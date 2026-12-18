@@ -150,9 +150,9 @@ unreadable file falls back to the defaults and never stops a withdraw.
 - **Buyer payment channel preparations.** Component `buyer-channel`, operation
   `prepare-channel`, phase `prepare`: when a preparation started by the desktop
   or `gyblos buyer start --prepare` fails while the buyer is running, it records
-  one `failure` at level `warn` with the typed session or protocol code when the
-  error carries one, otherwise the buyer error code. The record holds no error
-  text, seller address or amount.
+  one `failure` at level `warn` with the typed session, protocol or journal lock
+  code (`PRIVATE_FILE_UNAVAILABLE`) when the error carries one, otherwise the
+  buyer error code. The record holds no error text, seller address or amount.
 - **Unsent buyer payment channel openings.** Component `buyer-channel`,
   operation `reconcile-opening`, phase `reconcile`: when a seller is picked, the
   probe runs, under the gates in `packages/buyer/src/channel-observer.ts`, for
@@ -162,10 +162,11 @@ unreadable file falls back to the defaults and never stops a withdraw.
   released through the pool the buyer already holds, once per released opening
   however many checks waited on it. A probe that cannot prove absence and throws
   records one `failure` per probed opening: the typed session code when the
-  error carries one, otherwise the buyer error code
-  (`EXECUTION_INTERRUPTED_OR_UNKNOWN` when no mapping applies). A refused
-  release records nothing and keeps spending blocked. A probe stopped by an
-  abort or by the pass budget records nothing. The background start pass runs
+  error carries one. A journal lock that cannot be taken or read records
+  `PRIVATE_FILE_UNAVAILABLE` with cause `unavailable`. Otherwise the buyer error
+  code applies (`EXECUTION_INTERRUPTED_OR_UNKNOWN` when no mapping applies). A
+  refused release records nothing and keeps spending blocked. A probe stopped by
+  an abort or by the pass budget records nothing. The background start pass runs
   the same probe and writes the same records; a start pass that cannot read the
   pool records one `failure` for the same phase. The records hold no channel id,
   seller id, signature, address or error text.

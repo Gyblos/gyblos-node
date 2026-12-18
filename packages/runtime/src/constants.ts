@@ -35,6 +35,7 @@ export const DIAGNOSTIC_CAUSES = {
   ABORT: 'abort',
   TIMEOUT: 'timeout',
   SYNTAX: 'syntax',
+  UNAVAILABLE: 'unavailable',
 } as const;
 export type DiagnosticCause =
   (typeof DIAGNOSTIC_CAUSES)[keyof typeof DIAGNOSTIC_CAUSES];

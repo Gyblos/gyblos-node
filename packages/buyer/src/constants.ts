@@ -19,6 +19,7 @@ import {
   type ProtocolErrorCode,
 } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import { PRIVATE_FILE_CODES } from '@gyblos/runtime/constants';
 
 export const BUYER_COMMANDS = {
   START: 'start',
@@ -162,13 +163,12 @@ export const ERROR_DIAGNOSTICS = {
 export const BUYER_OPENING_RECONCILE_DIAGNOSTICS = {
   component: BUYER_EXPIRED_CHANNEL_DIAGNOSTICS.component,
   operation: 'reconcile-opening',
-  phases: {
-    RECONCILE: BUYER_EXPIRED_CHANNEL_DIAGNOSTICS.phases.RECONCILE,
-  },
+  phases: { RECONCILE: BUYER_EXPIRED_CHANNEL_DIAGNOSTICS.phases.RECONCILE },
   codes: [
     ...Object.values(PROTOCOL_ERROR_CODES),
     ...Object.values(ERROR_DIAGNOSTICS),
     ...Object.values(SESSION_CODES),
+    PRIVATE_FILE_CODES.UNAVAILABLE,
   ],
 } as const;
 export const BUYER_OPENING_RECONCILE = { budgetMs: 5_000 } as const;
