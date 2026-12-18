@@ -29,6 +29,7 @@ import {
   diagnosticCause,
   type DiagnosticSink,
 } from '@gyblos/runtime/diagnostics';
+import { PrivateFileError } from '@gyblos/runtime/private-file';
 
 import { paidChannelEligibility } from './channel-eligibility';
 import { observeReusing, openReuseWindow } from './channel-reuse';
@@ -206,7 +207,7 @@ function openingFailure(
   diagnostics.start().report({
     phase: BUYER_OPENING_RECONCILE_DIAGNOSTICS.phases.RECONCILE,
     code:
-      error instanceof PaymentSessionError
+      error instanceof PaymentSessionError || error instanceof PrivateFileError
         ? error.code
         : errorDiagnostic(error),
     outcome: DIAGNOSTIC_OUTCOMES.FAILURE,
