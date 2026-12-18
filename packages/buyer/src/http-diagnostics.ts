@@ -36,8 +36,10 @@ import {
   createDiagnostics,
   diagnosticCause,
   type DiagnosticSink,
+  type DiagnosticTiming,
 } from '@gyblos/runtime/diagnostics';
 import { idleTimeout } from '@gyblos/runtime/idle-timeout';
+import { createRequestTimer, stepCodeFor } from '@gyblos/runtime/request-timing';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import {
@@ -92,7 +94,21 @@ function failureCode(error: unknown) {
   }
   return errorDiagnostic(error);
 }
-export function httpDiagnostics(sink?: DiagnosticSink) {
+// Observers see the sealed timing even when diagnostics are off; a failing observer changes nothing.
+function observeTiming(
+  observer: ((timing: DiagnosticTiming) => void) | undefined,
+  timing: DiagnosticTiming,
+) {
+  try {
+    observer?.(timing);
+  } catch {
+    /* Measurement never changes the answer. */
+  }
+}
+export function httpDiagnostics(
+  sink?: DiagnosticSink,
+  onTiming?: (timing: DiagnosticTiming) => void,
+) {
   const channel = createDiagnostics({
     ...BUYER_HTTP_DIAGNOSTICS,
     phases: Object.values(BUYER_HTTP_DIAGNOSTICS.phases),
@@ -102,15 +118,24 @@ export function httpDiagnostics(sink?: DiagnosticSink) {
   });
   return () => {
     const operation = channel.start();
+    const timer = createRequestTimer();
     let phase: (typeof BUYER_HTTP_DIAGNOSTICS.phases)[keyof typeof BUYER_HTTP_DIAGNOSTICS.phases] =
       BUYER_HTTP_DIAGNOSTICS.phases.ADMISSION;
     let terminal = false;
     const report = (event: Parameters<typeof operation.report>[0]) => {
       if (terminal) return;
       terminal = true;
-      operation.report(event);
+      const timing = timer.seal(
+        stepCodeFor(
+          event.outcome ?? DIAGNOSTIC_OUTCOMES.FAILURE,
+          event.cause ?? DIAGNOSTIC_CAUSES.UNKNOWN,
+        ),
+      );
+      observeTiming(onTiming, timing);
+      operation.report({ ...event, timing });
     };
     return {
+      timer,
       input: () => {
         phase = BUYER_HTTP_DIAGNOSTICS.phases.INPUT;
       },

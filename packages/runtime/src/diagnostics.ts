@@ -14,13 +14,27 @@ import {
 import { diagnosticRecord } from './diagnostic-record';
 import { PrivateFileError } from './private-file';
 
-export { diagnosticRecord } from './diagnostic-record';
+export { diagnosticRecord, parseDiagnosticTiming } from './diagnostic-record';
 export { createDiagnosticLog } from './diagnostic-log';
 export {
   readDiagnostics,
   followDiagnostics,
   type DiagnosticFilter,
 } from './diagnostic-reader';
+// Durations, counts and closed tokens only: an owner's phase and code catalogs name every value.
+export interface DiagnosticTimingStep {
+  phase: string;
+  code: string;
+  durationMs: number;
+  count?: number;
+  index?: number;
+}
+export interface DiagnosticTiming {
+  totalMs: number;
+  transport?: string;
+  relay?: string;
+  steps: readonly DiagnosticTimingStep[];
+}
 export interface DiagnosticRecord {
   schema: typeof DIAGNOSTIC_FORMAT.schema;
   id: string;
@@ -43,6 +57,7 @@ export interface DiagnosticRecord {
   chainError?: string;
   instructionIndex?: number;
   programError?: number;
+  timing?: DiagnosticTiming;
 }
 export type DiagnosticSink = (record: DiagnosticRecord) => void;
 export interface DiagnosticEvent<P, C> {
@@ -59,6 +74,7 @@ export interface DiagnosticEvent<P, C> {
   chainError?: string;
   instructionIndex?: number;
   programError?: number;
+  timing?: DiagnosticTiming;
 }
 export function diagnosticCause(error: unknown): DiagnosticCause {
   try {

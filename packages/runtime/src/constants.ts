@@ -49,6 +49,28 @@ export const DIAGNOSTIC_FORMAT = {
   directoryEntryFactor: 4,
   maxInstructionIndex: 255,
   maxProgramError: 0xffff_ffff,
+  maxTimingSteps: 64,
+  maxTimingIndex: 64,
+} as const;
+export const DIAGNOSTIC_STEP_CODES = {
+  OK: 'STEP_OK',
+  FAILED: 'STEP_FAILED',
+  ABORTED: 'STEP_ABORTED',
+  TIMEOUT: 'STEP_TIMEOUT',
+} as const;
+// Marks and the phases derived from them are the envelope's standard layout; owners add their own steps.
+export const REQUEST_TIMING_MARKS = {
+  START: 'start',
+  WINNER: 'winner',
+  DISPATCH: 'dispatch',
+  FIRST_BYTE: 'first-byte',
+  LAST_BYTE: 'last-byte',
+} as const;
+export const REQUEST_TIMING_PHASES = {
+  DISPATCH: 'dispatch',
+  FIRST_BYTE: 'first-byte',
+  GENERATION: 'generation',
+  CLOSE: 'close',
 } as const;
 export const DIAGNOSTIC_READ_ERROR = 'DIAGNOSTICS_UNAVAILABLE';
 

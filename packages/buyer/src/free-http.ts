@@ -20,8 +20,12 @@ import {
   FREE_EXECUTION,
   OFFER_PRICING_KINDS,
 } from '@gyblos/protocol/constants';
-import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
+import type {
+  DiagnosticSink,
+  DiagnosticTiming,
+} from '@gyblos/runtime/diagnostics';
 import { acceptLoopbackHost } from '@gyblos/runtime/loopback-host';
+import { runWithRequestTimer } from '@gyblos/runtime/request-timing';
 
 import { buyerApiCaller } from './api-key-caller';
 import { buyerApiKeyExecutors } from './api-key-execution';
@@ -208,6 +212,7 @@ export function freeBuyerHandler(
   diagnostics?: DiagnosticSink,
   desktopPorts: Parameters<typeof createDesktopApi>[2] = {},
   identity?: PersonalIdentity,
+  onRequestTiming?: (timing: DiagnosticTiming) => void,
 ) {
   const mask = personalMask(identity ?? localIdentity());
   const desktop = createDesktopApi(
@@ -216,7 +221,7 @@ export function freeBuyerHandler(
     desktopPorts,
   );
   const accept = buyerApiCaller(authorize, apiKeys, desktopPolicy);
-  const observe = httpDiagnostics(diagnostics);
+  const observe = httpDiagnostics(diagnostics, onRequestTiming);
   let active = 0;
   const schedule = executionSlots(
     settings.parallel ?? TRANSPORT_LIMITS.maxConcurrent,
@@ -252,21 +257,23 @@ export function freeBuyerHandler(
     diagnostic.input();
     active++;
     try {
-      await serveChat(
-        request,
-        response,
-        visible,
-        scheduledExecutors(
-          schedule,
-          buyerApiKeyExecutors(apiKeys, caller.keyId, execute, stream),
+      await runWithRequestTimer(diagnostic.timer, () =>
+        serveChat(
+          request,
+          response,
+          visible,
+          scheduledExecutors(
+            schedule,
+            buyerApiKeyExecutors(apiKeys, caller.keyId, execute, stream),
+          ),
+          mask,
+          api,
+          requestMs,
+          diagnostic,
+          selectedSellerAllowed,
+          classify,
+          cancellation,
         ),
-        mask,
-        api,
-        requestMs,
-        diagnostic,
-        selectedSellerAllowed,
-        classify,
-        cancellation,
       );
     } finally {
       cancellation?.close();
@@ -285,6 +292,7 @@ export async function startFreeBuyerHttp(
     apiKeys?: BuyerApiKeys;
     diagnostics?: DiagnosticSink;
     identity?: PersonalIdentity;
+    onRequestTiming?: (timing: DiagnosticTiming) => void;
   } & BuyerDesktopOptions = {},
 ) {
   let inflight = 0;
@@ -306,6 +314,7 @@ export async function startFreeBuyerHttp(
       prepareChannel: options.prepareChannel,
     },
     options.identity,
+    options.onRequestTiming,
   );
   const server = createServer(
     {
