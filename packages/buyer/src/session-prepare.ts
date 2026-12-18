@@ -27,7 +27,7 @@ import {
 
 type Context = Parameters<BuyerExecutionFactory>[0];
 
-function preparationReason(error: unknown) {
+export function preparationReason(error: unknown) {
   const code =
     typeof error === 'object' && error !== null && 'code' in error
       ? error.code
