@@ -160,7 +160,8 @@ For seller fees and channel closure, see
   so an honest seller whose provider template adds more than 64 tokens per
   message is billed at the ceiling. Declared output above twice Gyblos's own
   estimate of the answer (one token per four UTF-8 bytes, plus 64 tokens per
-  answer and per tool call) is still paid, up to the answer's byte bound, the
+  answer and per tool call) is still paid, up to the answer's byte bound (its
+  UTF-8 bytes plus 64 tokens for the answer and for each tool call), the
   request's `maxTokens` and `maxAtomic`, and the buyer then stops choosing that
   seller for later paid requests. The stop is recorded when the count is seen,
   before the buyer approves the bill, so a bill that then fails approval still

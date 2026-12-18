@@ -351,8 +351,9 @@ offer, the catalog's Qwen3 hybrids, bills the tokenizer's count of the delivered
 output, so hidden thinking it emits is never counted. Offer defaults keep
 thinking off where a model allows it, although the Qwen3 cards default to
 thinking on. gpt-oss always reasons; its vendor default is `medium`, and the
-offer default is `low`. "Not verified" means the vendor's levels do not map
-one-to-one onto the closed set, so the catalog holds `null` for them.
+offer default is `low`, though no engine serves it at a level other than `off`
+yet. "Not verified" means the vendor's levels do not map one-to-one onto the
+closed set, so the catalog holds `null` for them.
 
 The catalog alias for Qwen3 30B is the hybrid `qwen3:30b-a3b-q4_K_M`. Ollama's
 bare `qwen3:30b-a3b` tag points at a thinking-only build that cannot turn
