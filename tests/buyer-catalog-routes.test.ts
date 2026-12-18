@@ -329,7 +329,7 @@ void test('in catalog mode a request that names no model is refused with the ser
   assert.equal(unknownModelError(routes).code, FREE_BUYER_CODES.MODEL);
 });
 
-void test('catalog routes are opt-in: they need discovery and cannot be combined with a configured model list', async (t) => {
+void test('catalog_models needs discovery and may be combined with a configured model list', async (t) => {
   const host = await selectionFixture();
   t.after(host.wire.close);
   const free = await selectionFixture(true);
@@ -339,27 +339,22 @@ void test('catalog routes are opt-in: they need discovery and cannot be combined
     () => parseBuyerSelectionConfig({ ...host.config, catalogModels: true }),
     BuyerSelectionError,
   );
-  assert.throws(
-    () =>
-      parseBuyerSelectionConfig({
-        ...free.config,
-        catalogModels: true,
-        discovery,
-        models: [
-          {
-            id: 'qwen3-0.6b',
-            aliases: [],
-            selection: host.config.request.selection,
-            maxTokens: 100,
-          },
-        ],
-      }),
-    BuyerSelectionError,
-  );
   const config = parseBuyerSelectionConfig({
     ...free.config,
     catalogModels: true,
     discovery,
+    models: [
+      {
+        id: 'qwen3-0.6b',
+        aliases: [],
+        selection: host.config.request.selection,
+        maxTokens: 100,
+      },
+    ],
   });
   assert.equal(config.catalogModels, true);
+  assert.deepEqual(
+    config.models?.map((model) => model.id),
+    ['qwen3-0.6b'],
+  );
 });
