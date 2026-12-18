@@ -37,14 +37,15 @@ stale subset heals on start without losing a route.
   setup keeps it as its default. With no configured names, the first served name
   by name is that default.
 - A bare model id such as `qwen3-0.6b` is an alias of the variant that carries
-  it, when the index lists no other name with that id, served or not. The
-  desktop sends its bare default id and existing tool configs keep working.
-  Otherwise the bare id is a 404 that lists the served names. A spelled name
-  such as `vendor/m` answers as `m` when that route is visible to the caller.
+  it, when the index announces no other name with that id, served or not. A
+  model whose read failed keeps the names it last announced. The desktop sends
+  its bare default id and existing tool configs keep working. Otherwise the bare
+  id is a 404 that lists the served names. A spelled name such as `vendor/m`
+  answers as `m` when that route is visible to the caller.
 - Limit, decided for review: a paid or otherwise unserved variant with the same
   id also blocks the alias for every caller, so a bare id can 404 while such a
-  variant is listed. Tying the alias to the caller's visible names would avoid
-  this, but would make the alias depend on the key.
+  variant is announced. Tying the alias to the caller's visible names would
+  avoid this, but would make the alias depend on the key.
 - `[[models]]` plus `catalog_models` now parses; the combination is no longer
   refused.
 - A free-only key still sees a configured name the index does not list. Every

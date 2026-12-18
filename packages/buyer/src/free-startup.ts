@@ -154,7 +154,7 @@ function buyerHttp(
         maxTokens: request.maxTokens,
         ...(models ? { models } : {}),
         ...(discovery && catalogServed(config)
-          ? catalogSettingsFor(request, discovery, diagnostics, models)
+          ? catalogSettingsFor(request, discovery, models, diagnostics)
           : {}),
         ...(contextTokens ? { contextTokens } : {}),
         // The selected execution policy, not its price, determines admission after capability validation.

@@ -118,7 +118,13 @@ export function mergeConfiguredRoutes(
     ...configured.map((route) =>
       offers.has(route.id) ? { ...route, offers: offers.get(route.id) } : route,
     ),
-    ...catalog.filter((route) => !claimed.has(route.id)).sort(byName),
+    ...catalog
+      .filter((route) => !claimed.has(route.id))
+      .map((route) => ({
+        ...route,
+        aliases: route.aliases.filter((alias) => !claimed.has(alias)),
+      }))
+      .sort(byName),
   ];
 }
 
@@ -148,22 +154,17 @@ function offeredRoutes(
       .filter((model) => !model.free)
       .map((model) => catalogRouteName(model)),
   );
-  const offered = [...claims].flatMap(([id, selection]) => {
-    if (!selection) return [];
-    const offers = {
-      free: freeNames.has(id),
-      paid: paid && paidNames.has(id),
-    };
-    return offers.free || offers.paid ? [{ id, selection, offers }] : [];
-  });
-  return offered
-    .map((route) => ({
-      id: route.id,
-      aliases: [],
-      selection: route.selection,
-      maxTokens,
-      offers: route.offers,
-    }))
+  return [...claims]
+    .flatMap(([id, selection]) => {
+      if (!selection) return [];
+      const offers = {
+        free: freeNames.has(id),
+        paid: paid && paidNames.has(id),
+      };
+      return offers.free || offers.paid
+        ? [{ id, aliases: [], selection, maxTokens, offers }]
+        : [];
+    })
     .sort(byName);
 }
 
@@ -172,49 +173,51 @@ function withBareAliases(
   models: readonly AnnouncedModel[],
 ): ModelRoute[] {
   const claims = catalogClaims(models);
-  const known: { modelId: string; name: string }[] = [
-    ...models.map((model) => ({
-      modelId: model.modelId,
-      name: catalogRouteName(model),
-    })),
-    ...routes.map((route) => ({
-      modelId: route.selection.modelId,
-      name: route.id,
-    })),
-  ];
   return routes.map((route) => ({
     ...route,
-    aliases: bareAliases(route.selection, known, claims),
+    aliases: bareAliases(route.selection, models, claims),
   }));
 }
 
 function bareAliases(
   selection: ModelSelection,
-  known: readonly { modelId: string; name: string }[],
+  models: readonly AnnouncedModel[],
   claims: Map<string, ModelSelection | null>,
 ): string[] {
   if (selection.variant !== null || selection.quantization === null) return [];
   const bare = selection.modelId;
   if (!routableName(bare) || claims.has(bare)) return [];
   const names = new Set(
-    known.filter((item) => item.modelId === bare).map((item) => item.name),
+    models.filter((model) => model.modelId === bare).map(catalogRouteName),
   );
   return names.size === 1 ? [bare] : [];
+}
+
+function rememberedModels(
+  models: readonly AnnouncedModel[],
+  previous: readonly AnnouncedModel[],
+  failed: ReadonlySet<string>,
+): AnnouncedModel[] {
+  return [...models, ...previous.filter((model) => failed.has(model.modelId))];
 }
 
 function withRetained(
   routes: ModelRoute[],
   held: readonly ModelRoute[],
   failed: ReadonlySet<string>,
-  claims: ReadonlyMap<string, ModelSelection | null>,
+  claimed: ReadonlySet<string>,
+  models: readonly AnnouncedModel[],
 ): ModelRoute[] {
-  if (!failed.size) return routes;
-  return [
-    ...routes,
-    ...held.filter(
-      (route) => failed.has(route.selection.modelId) && !claims.has(route.id),
-    ),
-  ].sort(byName);
+  return withBareAliases(
+    [
+      ...routes,
+      ...held.filter(
+        (route) =>
+          failed.has(route.selection.modelId) && !claimed.has(route.id),
+      ),
+    ].sort(byName),
+    models,
+  );
 }
 
 function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -241,6 +244,7 @@ export function createCatalogRoutes(settings: {
   diagnostics?: DiagnosticSink;
 }): CatalogRoutes {
   let held: { until: number; routes: readonly ModelRoute[] } | undefined;
+  let remembered: readonly AnnouncedModel[] = [];
   let retryAt = 0;
   let pending: Promise<readonly ModelRoute[]> | undefined;
   const diagnostics = createDiagnostics({
@@ -265,19 +269,18 @@ export function createCatalogRoutes(settings: {
       if (signal.aborted || catalog.state === CATALOG_STATE.ERROR)
         throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
       const claims = catalogClaims(catalog.models);
-      const routes = withBareAliases(
-        withRetained(
-          offeredRoutes(
-            catalog.models,
-            claims,
-            settings.maxTokens,
-            settings.paid === true,
-          ),
-          held?.routes ?? [],
-          failed,
+      remembered = rememberedModels(catalog.models, remembered, failed);
+      const routes = withRetained(
+        offeredRoutes(
+          catalog.models,
           claims,
+          settings.maxTokens,
+          settings.paid === true,
         ),
-        catalog.models,
+        held?.routes ?? [],
+        failed,
+        new Set(claims.keys()),
+        remembered,
       );
       held = { until: settings.now() + CATALOG_ROUTES.refreshMs, routes };
       return routes;
@@ -338,8 +341,8 @@ function catalogRoutesFor(
 export function catalogSettingsFor(
   request: Pick<SellerRequest, 'network' | 'maxTokens' | 'maxAtomic'>,
   discovery: { baseUrl: string },
-  diagnostics?: DiagnosticSink,
   configured: readonly ModelRoute[] = [],
+  diagnostics?: DiagnosticSink,
 ) {
   return {
     catalogRoutes: withConfiguredRoutes(
@@ -360,12 +363,7 @@ export async function listCatalogRoutes(
   discovery: { baseUrl: string; paidAuto?: true },
   configured: readonly ModelRoute[] = [],
 ): Promise<readonly ModelRoute[]> {
-  const { catalogRoutes } = catalogSettingsFor(
-    request,
-    discovery,
-    undefined,
-    configured,
-  );
+  const { catalogRoutes } = catalogSettingsFor(request, discovery, configured);
   const routes = (await catalogRoutes.routes()).filter(
     routeVisibility(false, discovery.paidAuto === true),
   );
