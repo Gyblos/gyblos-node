@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { parseDiagnosticTiming } from '@gyblos/runtime/diagnostics';
+import { PRIVATE_LOG_LIMITS } from '@gyblos/config';
+import {
+  DIAGNOSTIC_CAUSES,
+  DIAGNOSTIC_FORMAT,
+  DIAGNOSTIC_LEVELS,
+  DIAGNOSTIC_OUTCOMES,
+} from '@gyblos/runtime/constants';
+import {
+  diagnosticRecord,
+  parseDiagnosticTiming,
+} from '@gyblos/runtime/diagnostics';
 import {
   createRequestTimer,
   runWithRequestTimer,
@@ -14,6 +24,7 @@ function manualClock(start = 0) {
 }
 
 const CANARY = 'SYNTHETIC-CANARY-prompt-answer-address-endpoint';
+const RECORD_ID = '3f2b8c1e-5d4a-4e6f-9a7b-8c9d0e1f2a3b';
 
 void test('the sealed record derives dispatch, first byte, generation and close from marks', () => {
   const { clock, read } = manualClock();
@@ -226,4 +237,87 @@ void test('a step whose value reports failure is recorded as failed without thro
   assert.deepEqual(timer.seal('STEP_OK').steps.slice(0, 1), [
     { phase: 'quote-winner', code: 'STEP_FAILED', durationMs: 4 },
   ]);
+});
+
+void test('a request with many steps still fits one private log record', () => {
+  const { clock, read } = manualClock();
+  const timer = createRequestTimer(read);
+  for (let index = 1; index <= 60; index += 1) {
+    clock.now += 1;
+    timer.step('quote', 'STEP_FAILED', 999, { index });
+  }
+  clock.now = 100;
+  const record = diagnosticRecord({
+    schema: DIAGNOSTIC_FORMAT.schema,
+    id: RECORD_ID,
+    at: '2026-12-18T10:00:00.000Z',
+    version: 'test',
+    level: DIAGNOSTIC_LEVELS.WARN,
+    component: 'buyer-http',
+    operation: 'chat',
+    phase: 'execute',
+    correlationId: RECORD_ID,
+    code: 'STEP_FAILED',
+    outcome: DIAGNOSTIC_OUTCOMES.FAILURE,
+    cause: DIAGNOSTIC_CAUSES.UNKNOWN,
+    durationMs: 100,
+    timing: timer.seal('STEP_FAILED'),
+  });
+  assert.ok(record);
+  assert.ok(
+    Buffer.byteLength(`${JSON.stringify(record)}\n`) <=
+      PRIVATE_LOG_LIMITS.recordBytes,
+  );
+  assert.ok(record.timing);
+  assert.ok(record.timing.steps.length <= DIAGNOSTIC_FORMAT.maxTimingSteps);
+  assert.equal(record.timing.steps.at(-1)?.phase, 'close');
+});
+
+void test('a timing of more than twenty-four steps is dropped by the parser', () => {
+  assert.equal(
+    parseDiagnosticTiming({
+      totalMs: 1,
+      steps: Array.from({ length: 25 }, () => ({
+        phase: 'quote',
+        code: 'STEP_OK',
+        durationMs: 0,
+      })),
+    }),
+    undefined,
+  );
+});
+
+void test('a timing carries only catalog phases, step codes and relays', () => {
+  assert.equal(
+    parseDiagnosticTiming({
+      totalMs: 1,
+      steps: [{ phase: 'api.example.com', code: 'STEP_OK', durationMs: 1 }],
+    }),
+    undefined,
+  );
+  assert.equal(
+    parseDiagnosticTiming({
+      totalMs: 1,
+      steps: [{ phase: 'quote', code: 'relay.example.com', durationMs: 1 }],
+    }),
+    undefined,
+  );
+  assert.equal(
+    parseDiagnosticTiming({
+      totalMs: 1,
+      relay: 'relay.example.com',
+      steps: [],
+    }),
+    undefined,
+  );
+});
+
+void test('a failing clock cannot throw into the request: the timer seals to no timing', () => {
+  const timer = createRequestTimer(() => {
+    throw new Error('synthetic clock failure');
+  });
+  timer.mark('winner');
+  timer.step('quote', 'STEP_OK', 1, { index: 1 });
+  timer.route('direct');
+  assert.equal(timer.seal('STEP_OK'), undefined);
 });

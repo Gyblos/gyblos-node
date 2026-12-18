@@ -124,9 +124,16 @@ void test('an uncertain answer carries its failing close step in the JSON detail
   );
 });
 
-void test('the turn timing mailbox yields undefined once its bound passes and a delivered timing at once', async () => {
+void test('a timing that arrives after its turn bound is never shown on a later turn', async () => {
   const timings = createTurnTiming(1);
   assert.equal(await timings.next(), undefined);
+  timings.deliver(timing);
+  assert.equal(await timings.next(), undefined);
+});
+
+void test('a turn that begins takes the timing delivered before its next call', async () => {
+  const timings = createTurnTiming(50);
+  timings.begin();
   timings.deliver(timing);
   assert.deepEqual(await timings.next(), timing);
 });
