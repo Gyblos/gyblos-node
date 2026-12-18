@@ -114,3 +114,22 @@ export async function checkPreviousOpening<Remote extends BatchDestination>(
   }
   return false;
 }
+export async function checkHeldOpening<Remote extends BatchDestination>(
+  state: State<Remote>,
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (!state.current) return false;
+  const opened = await bounded(state.current, signal);
+  await checkPreviousOpening(state, opened, signal).catch((error: unknown) => {
+    if (!(error instanceof UnsentOpeningError)) throw error;
+  });
+  return true;
+}
+export function heldOpeningPorts<Remote extends BatchDestination>(
+  state: State<Remote>,
+) {
+  return {
+    checkHeldOpening: (signal: AbortSignal) => checkHeldOpening(state, signal),
+    releaseHeldOpening: (signal: AbortSignal) => releaseHeld(state, signal),
+  };
+}

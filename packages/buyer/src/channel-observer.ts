@@ -32,6 +32,7 @@ import {
 import { PrivateFileError } from '@gyblos/runtime/private-file';
 
 import { paidChannelEligibility } from './channel-eligibility';
+import { heldHere, heldJournal, type CheckHeld } from './channel-journal';
 import { observeReusing, openReuseWindow } from './channel-reuse';
 import {
   BUYER_OPENING_RECONCILE,
@@ -81,6 +82,13 @@ function releaseHeldVia(holder: {
     (await holder
       .releaseHeldOpening?.(sellerNodeId, signal)
       .catch(() => false)) === true;
+}
+
+export type { CheckHeld } from './channel-journal';
+
+function checkHeldVia(holder: { checkHeldOpening?: CheckHeld }): CheckHeld {
+  return async (sellerNodeId, signal) =>
+    (await holder.checkHeldOpening?.(sellerNodeId, signal)) === true;
 }
 
 function unsentOpeningFlights(holder: {
@@ -133,6 +141,7 @@ interface ReconcileOptions {
   rpcUrl: string;
   release: ReleaseOpening;
   releaseHeld?: ReleaseHeld;
+  checkHeld?: CheckHeld;
   diagnostics?: DiagnosticSink;
   rpc?: Parameters<typeof proveUnsentBatchOpening>[0]['rpc'];
   flights: UnsentOpeningFlights;
@@ -181,6 +190,8 @@ async function probeRow(
     if (signal.aborted || (await keysBlocked?.()) === true) throw error;
     const freed =
       (await options.releaseHeld?.(row.terms.sellerNodeId, signal)) === true;
+    if (!freed && heldHere(error, pool, row) && !signal.aborted)
+      return heldJournal(options.checkHeld, row, signal, probe, error, pool);
     if (!freed || signal.aborted || (await keysBlocked?.()) === true)
       throw error;
     return probe();
@@ -259,14 +270,19 @@ export function openingReconcilerFor(
   holder: {
     releaseOpening?: ReleaseOpening;
     releaseHeldOpening?: ReleaseHeld;
+    checkHeldOpening?: CheckHeld;
     unsentOpenings?: UnsentOpeningFlights;
   },
-  options: Omit<ReconcileOptions, 'release' | 'releaseHeld' | 'flights'>,
+  options: Omit<
+    ReconcileOptions,
+    'release' | 'releaseHeld' | 'checkHeld' | 'flights'
+  >,
 ): ReconcileOpening {
   return reconcileOpeningAt({
     ...options,
     release: releaseOpeningVia(holder),
     releaseHeld: releaseHeldVia(holder),
+    checkHeld: checkHeldVia(holder),
     flights: unsentOpeningFlights(holder),
   });
 }

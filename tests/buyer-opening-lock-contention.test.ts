@@ -5,12 +5,12 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { createBatchBuyer } from '@gyblos/payments-upto/batch-session';
+import { OPENING_STATUS } from '@gyblos/protocol/payment-session';
 import {
   DIAGNOSTIC_OUTCOMES,
   PRIVATE_FILE_CODES,
 } from '@gyblos/runtime/constants';
 import { acquireProcessLock } from '@gyblos/runtime/private-file';
-import { OPENING_STATUS } from '@gyblos/protocol/payment-session';
 
 import {
   channelPaths,
@@ -22,7 +22,6 @@ import {
 
 const NOW = 1_800_000_000_000;
 
-// The live buyer session of a chat or prepare: it keeps the seller's journal open after its opening.
 async function holdJournal(rig: Rig) {
   const vm = rig.vm;
   return createBatchBuyer({
@@ -62,7 +61,12 @@ void test('a stale opening probed while a live buyer session of this process hol
     },
   );
 
-  const result = await reconcile(pool, entries, {}, new AbortController().signal);
+  const result = await reconcile(
+    pool,
+    entries,
+    {},
+    new AbortController().signal,
+  );
 
   assert.equal(result, false);
   assert.deepEqual(asked, [rig.terms.sellerNodeId]);
@@ -77,7 +81,12 @@ void test('a stale opening probed while a short operation of this process holds 
   const freed = delay(150).then(() => lock.release());
   const reconcile = reconciler(local.rpc, release, records);
 
-  const result = await reconcile(pool, entries, {}, new AbortController().signal);
+  const result = await reconcile(
+    pool,
+    entries,
+    {},
+    new AbortController().signal,
+  );
   await freed;
 
   assert.equal(result, true);
@@ -98,7 +107,12 @@ void test('a journal held by another live process still fails at once and is not
   const reconcile = reconciler(local.rpc, release, records);
   const started = performance.now();
 
-  const result = await reconcile(pool, entries, {}, new AbortController().signal);
+  const result = await reconcile(
+    pool,
+    entries,
+    {},
+    new AbortController().signal,
+  );
 
   assert.equal(result, false);
   assert.ok(performance.now() - started < 2_000);
