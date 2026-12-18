@@ -160,26 +160,26 @@ For seller fees and channel closure, see
   so an honest seller whose provider template adds more than 64 tokens per
   message is billed at the ceiling. Declared output above twice Gyblos's own
   estimate of the answer (one token per four UTF-8 bytes, plus 64 tokens per
-  answer and per tool call) is still paid, up to the request's `maxTokens` and
-  `maxAtomic`, and the buyer then stops choosing that seller for later paid
-  requests. The stop is recorded when the count is seen, before the buyer
-  approves the bill, so a bill that then fails approval still stops that seller.
-  Its free offers stay available. The buyer remembers up to sixteen overbilled
-  sellers, and separately up to sixteen undelivered ones, in memory. Each list
-  releases its oldest first, and both are forgotten when the buyer restarts.
-  Saving Paid models in Billing also restarts it. The stop follows the seller's
-  node id, so a seller that serves under a new node id is not stopped, and one
-  operator with many identities can keep receiving overbilled responses. A
-  request that passed the stop check before the seller was marked may still open
-  a channel with it. A stop that lands while a request waits on a busy seller
-  fails that request with a routing error; moving it instead is a follow-up. A
-  stop marked after the seller was picked and before its quote is checked fails
-  that request as unavailable. A stop marked during the quote check or the
-  channel check moves that request to another seller that passes the same
-  checks, or fails it as unavailable when none does. A request pinned to one
-  seller without pinned fallback fails instead. A stop marked after the channel
-  check does not stop that request, which may still be sent to the seller; it
-  applies to later requests.
+  answer and per tool call) is still paid, up to the answer's byte bound, the
+  request's `maxTokens` and `maxAtomic`, and the buyer then stops choosing that
+  seller for later paid requests. The stop is recorded when the count is seen,
+  before the buyer approves the bill, so a bill that then fails approval still
+  stops that seller. Its free offers stay available. The buyer remembers up to
+  sixteen overbilled sellers, and separately up to sixteen undelivered ones, in
+  memory. Each list releases its oldest first, and both are forgotten when the
+  buyer restarts. Saving Paid models in Billing also restarts it. The stop
+  follows the seller's node id, so a seller that serves under a new node id is
+  not stopped, and one operator with many identities can keep receiving
+  overbilled responses. A request that passed the stop check before the seller
+  was marked may still open a channel with it. A stop that lands while a request
+  waits on a busy seller fails that request with a routing error; moving it
+  instead is a follow-up. A stop marked after the seller was picked and before
+  its quote is checked fails that request as unavailable. A stop marked during
+  the quote check or the channel check moves that request to another seller that
+  passes the same checks, or fails it as unavailable when none does. A request
+  pinned to one seller without pinned fallback fails instead. A stop marked
+  after the channel check does not stop that request, which may still be sent to
+  the seller; it applies to later requests.
 - Declared output and input within their bounds are not verified per seller, and
   padding is not detected. A seller can fill its delivered text with bytes,
   which raises its own estimate and its output bound together, so it can bill up
