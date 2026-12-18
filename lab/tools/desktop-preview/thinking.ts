@@ -80,6 +80,22 @@ export function previewCatalogId(modelId: string) {
   )?.id;
 }
 
+export function pollPreviewUntil(
+  ready: () => boolean,
+  run: () => void,
+  everyMs: number,
+  limit: number,
+) {
+  let polls = 0;
+  const timer = globalThis.setInterval(() => {
+    polls += 1;
+    if (ready()) {
+      globalThis.clearInterval(timer);
+      run();
+    } else if (polls >= limit) globalThis.clearInterval(timer);
+  }, everyMs);
+}
+
 const REASONING_NAMES: Record<ReasoningLevel, string> = {
   [REASONING_LEVELS.OFF]: 'Off',
   [REASONING_LEVELS.LOW]: 'Low',
@@ -97,7 +113,7 @@ export function thinkingLabel(
 ) {
   if (state.live)
     return `Thinking… ${Math.floor((now - state.startedAt) / MS_PER_SECOND)} s`;
-  return `Thought for ${Math.round((state.durationMs ?? 0) / MS_PER_SECOND)} s`;
+  return `Thought for ${Math.floor((state.durationMs ?? 0) / MS_PER_SECOND)} s`;
 }
 
 export function previewOutputSplit(

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 
 const preview = new URL('../../lab/tools/desktop-preview/', import.meta.url);
 
@@ -25,6 +25,7 @@ void test('the answer shows a thinking section between Activity and the answer t
 void test('the composer thinking menu offers the declared levels, names them and states the cost', async () => {
   const menu = await view('ReasoningDropdown');
   assert.match(menu, /Thinking costs more output tokens\./);
+  assert.match(menu, /support\.levels\.map\(/);
   const { previewReasoningName } =
     await import('../../lab/tools/desktop-preview/thinking');
   const { REASONING_LEVELS } = await import('@gyblos/protocol/constants');
@@ -36,12 +37,17 @@ void test('the composer thinking menu offers the declared levels, names them and
 
 void test('thinking is off by default wherever a catalog model can turn it off', async () => {
   const { MODEL_CATALOG } = await import('@gyblos/protocol/models');
+  const { REASONING_LEVELS } = await import('@gyblos/protocol/constants');
   const switchable = MODEL_CATALOG.filter((model) =>
-    model.reasoning?.levels.includes('off'),
+    model.reasoning?.levels.includes(REASONING_LEVELS.OFF),
   );
   assert.ok(switchable.length > 0);
   for (const model of switchable)
-    assert.equal(model.reasoning?.defaultReasoning, 'off', model.id);
+    assert.equal(
+      model.reasoning?.defaultReasoning,
+      REASONING_LEVELS.OFF,
+      model.id,
+    );
 });
 
 void test('the thinking disclosure is a kit component listed in the design catalog', async () => {
@@ -63,6 +69,30 @@ void test('the thinking clock counts whole seconds while live and reports the du
   assert.equal(thinkingLabel(live, 8400), 'Thinking… 7 s');
   const done = { live: false, startedAt: 1000, durationMs: 12400 };
   assert.equal(thinkingLabel(done, 99999), 'Thought for 12 s');
+  const almost = { live: false, startedAt: 1000, durationMs: 11600 };
+  assert.equal(thinkingLabel(almost, 99999), 'Thought for 11 s');
+});
+
+void test('a restore that never lands stops the streaming poll after its bound', async () => {
+  const { pollPreviewUntil } =
+    await import('../../lab/tools/desktop-preview/thinking');
+  mock.timers.enable({ apis: ['setInterval'] });
+  try {
+    let checks = 0;
+    pollPreviewUntil(
+      () => {
+        checks += 1;
+        return false;
+      },
+      () => assert.fail('the restore never lands'),
+      50,
+      4,
+    );
+    mock.timers.tick(2000);
+    assert.equal(checks, 4);
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 void test('output tokens split into thinking and answer only when the provider reported thinking tokens', async () => {

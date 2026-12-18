@@ -13,6 +13,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { PREVIEW_CONTINUED_TURN, PREVIEW_FAILURE } from './constants';
 import { PREVIEW_ANSWER, PREVIEW_MARKDOWN } from './markdown-sample';
 import {
+  pollPreviewUntil,
   PREVIEW_THINKING_DURATION_MS,
   PREVIEW_THINKING_TEXT,
   setPreviewThinking,
@@ -185,6 +186,7 @@ export function seedMarkdownAnswer(
 }
 
 const LIVE_POLL_MS = 50;
+const LIVE_POLL_LIMIT = 200;
 const LIVE_ELAPSED_MS = 7000;
 declare global {
   interface Window {
@@ -210,17 +212,22 @@ export function seedThinkingAnswer(
   const messageId = `${id}-assistant`;
   if (streaming) {
     const activeId = chat.getSnapshot().activeId;
-    const timer = window.setInterval(() => {
-      const app = window.previewChatController;
-      if (!app || app.getSnapshot().activeId !== activeId) return;
-      window.clearInterval(timer);
-      if (app.startPayment(PREVIEW_THINKING_TEXT.PROMPT, model, id, sessionId))
-        startLivePreviewThinking(
-          messageId,
-          PREVIEW_THINKING_TEXT.LONG,
-          LIVE_ELAPSED_MS,
-        );
-    }, LIVE_POLL_MS);
+    pollPreviewUntil(
+      () => window.previewChatController?.getSnapshot().activeId === activeId,
+      () => {
+        const app = window.previewChatController;
+        if (
+          app?.startPayment(PREVIEW_THINKING_TEXT.PROMPT, model, id, sessionId)
+        )
+          startLivePreviewThinking(
+            messageId,
+            PREVIEW_THINKING_TEXT.LONG,
+            LIVE_ELAPSED_MS,
+          );
+      },
+      LIVE_POLL_MS,
+      LIVE_POLL_LIMIT,
+    );
     return true;
   }
   const conversation = chat.getSnapshot().activeId;
