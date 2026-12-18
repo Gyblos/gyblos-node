@@ -28,8 +28,8 @@ quote that was signed for the request.
   `off` quote.
 - The stream gains a `reasoning` event with the same shape, event bound and
   sequence as `delta`. The terminal's `reasoning` must equal the joined
-  reasoning events, and its `text` must equal the joined `delta` events, on both
-  channels.
+  reasoning events, and its `text` must equal the joined `delta` events in the
+  session/4 stream terminal.
 - Reasoning and text share one output bound of 256 KiB, the existing
   `FREE_EXECUTION.outputBytes`. Each event is at most 8 KiB.
 - The free execution result (`gyblos/free/4`) and the session/6 checkpoint never
