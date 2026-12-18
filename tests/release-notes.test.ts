@@ -145,7 +145,7 @@ void test('the beta.19 notes state the buyer, RPC and offer changes that users s
   );
 });
 
-void test('the beta.19 notes say a pinned seller is the only one asked and the model catalog loads without waiting for each batch', () => {
+void test('the beta.19 notes say a pinned seller is asked without waiting for the others, and a slow model does not hold up the catalog', () => {
   const publish = read('scripts/publish-installer.sh');
   const notes = publish.slice(
     publish.indexOf('cat >"$out/notes.md" <<EOF'),
@@ -155,14 +155,9 @@ void test('the beta.19 notes say a pinned seller is the only one asked and the m
     notes.indexOf('## Changes\n'),
     notes.indexOf('## Desktop app'),
   );
-  assert.match(
-    changes,
-    /with a seller pinned, a request asks only that seller for its quote/,
-    'pinned quote asks only the pinned seller',
-  );
-  assert.match(
-    changes,
-    /model catalog loads faster/,
-    'catalog pages refill as each one finishes',
-  );
+  for (const bullet of [
+    '- Buyers: with a seller pinned (\\`pinned_node_id\\` or \\`--seller\\`), a request asks that seller for its quote without waiting for the other sellers to reply first.',
+    '- Buyers: the model catalog fills in faster. A slow model no longer holds up the models listed after it.',
+  ])
+    assert.ok(changes.includes(bullet), bullet);
 });
