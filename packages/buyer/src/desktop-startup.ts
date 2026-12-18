@@ -18,7 +18,10 @@ import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { controlAtomic } from '@gyblos/protocol/control-validation';
-import { acquireProcessLock } from '@gyblos/runtime/private-file';
+import {
+  acquireProcessLock,
+  tryAcquireProcessLock,
+} from '@gyblos/runtime/private-file';
 
 import { withAutoPrices } from './auto-settings';
 import {
@@ -137,12 +140,15 @@ async function settleDesktopSettings(options: BuyerInitOptions) {
     removeRetired: true,
   }).catch(() => undefined);
   if (current && !needsSettlement(current)) return;
-  const lock = await acquireProcessLock(
-    rolePathIn(options.environment, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
-  ).catch((error: unknown) => {
-    if (current === undefined || current.removed.length > 0) throw error;
-    return undefined;
-  });
+  const lockPath = rolePathIn(
+    options.environment,
+    P2P_ROLES.BUYER,
+    ROLE_FILES.buyerInitLock,
+  );
+  const lock =
+    current !== undefined && current.removed.length === 0
+      ? await tryAcquireProcessLock(lockPath)
+      : await acquireProcessLock(lockPath);
   if (!lock) return;
   try {
     const document = await readBuyerConfigDocument(options.environment, {

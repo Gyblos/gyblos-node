@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import test, { type TestContext } from 'node:test';
 
 import { setBuyerMaxChannels } from '@gyblos/buyer/auto-settings';
@@ -80,6 +80,19 @@ void test('an ordinary desktop start with the one-hour setup lifetime still star
   await prepareDesktopBuyer(desktopOptions(fixture.environment));
   const saved = await readBuyerConfig<Config>(fixture.path);
   assert.equal(saved.session.lifetimeMs, NEW_DEFAULT_LIFETIME_MS);
+});
+
+void test('an ordinary desktop start with the one-hour setup lifetime fails when its init lock cannot be used', async (t) => {
+  const fixture = await setupHome(t, OLD_SETUP_LIFETIME_MS);
+  await mkdir(
+    rolePathIn(fixture.environment, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
+  );
+  await assert.rejects(
+    prepareDesktopBuyer(desktopOptions(fixture.environment)),
+    { code: 'PRIVATE_FILE_UNAVAILABLE' },
+  );
+  const kept = await readBuyerConfig<Config>(fixture.path);
+  assert.equal(kept.session.lifetimeMs, OLD_SETUP_LIFETIME_MS);
 });
 
 void test('a desktop maximum change moves the one-hour setup lifetime to the default', async (t) => {

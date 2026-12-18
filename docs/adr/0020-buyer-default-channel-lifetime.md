@@ -36,9 +36,11 @@ keeps whatever lifetime it holds.
   session, which is now the new default. Before this ADR it wrote the one-hour
   default.
 - Desktop lock: the settings pass takes the buyer's init lock only when the
-  config needs a change. If another process holds that lock, a config whose only
-  change is the lifetime is left unchanged for this start and migrates on a
-  later one. A config with retired keys fails as before when the lock is busy.
+  config needs a change. If another live process holds that lock, a config whose
+  only change is the lifetime is left unchanged for this start and migrates on a
+  later one. Any other lock failure, an unusable lock path included, fails the
+  start. A config with retired keys or a missing config fails as before when the
+  lock is busy.
 - Command line: a config is never rewritten for this. A command-line profile
   keeps the lifetime it holds, including an explicit 3600000.
 
@@ -56,15 +58,18 @@ unchanged.
   the terms the buyer generated.
 - Idle-deposit release (ADR 0016) is unchanged. The buyer frees a live channel's
   refundable balance for a new seller only while `automatic` is on and
-  `when_exhausted` is `continue`. With `stop`, `ask`, or `automatic = false`,
-  the buyer does not free it early. In those modes the seller closes an open
-  channel that has had no requests for 10 minutes
-  (`BATCH_SESSION_DEFAULTS.idleMs`), which ends the hold on the deposit. If the
-  seller stays offline, the deposit is held until expiry.
+  `when_exhausted` is `continue`; with `stop`, `ask`, or `automatic = false` it
+  does not free one early. Separately, the seller closes an open channel that
+  has had no requests for 10 minutes (`BATCH_SESSION_DEFAULTS.idleMs`) in every
+  mode, when the channel has no requests, an unsigned request, or at least 0.01
+  USDC settled. A channel whose served requests total less than 0.01 USDC stays
+  open until expiry. If the seller stays offline, the deposit is held until
+  expiry.
 - Expired channels are returned by the running buyer's expiry check. It is keyed
-  to `expiresAt` and withdraws 10 minutes after expiry if the seller has not
-  closed the channel (`BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs`), so the
-  length of the lifetime does not change that path.
+  to `expiresAt`. After reconciling with the seller, it asks for the withdrawal
+  10 minutes after expiry (`BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs`)
+  unless a settlement is observed. The funds return after the withdraw delay,
+  900 seconds by default. The lifetime length does not change this path.
 - The rewrite writes the whole config file. Hand-added comments are dropped, and
   implicit parser defaults are written out. Desktop saves already behave this
   way.
