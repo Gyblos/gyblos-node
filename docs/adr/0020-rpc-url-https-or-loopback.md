@@ -20,11 +20,12 @@ setter and the `GYBLOS_RPC_URL` environment reader still accepted one.
 ## Decision
 
 An RPC URL must be `https`. Plain `http` is accepted only for `localhost`,
-`127.0.0.1` or `[::1]`. Every reader of a role RPC applies that rule, and the
-readers and the installer name the refused setting (`rpcUrl` in `role.json`,
-`GYBLOS_RPC_URL`) without echoing the value. `gyblos seller rpc set` keeps its
-own message. The environment reader reports `INSECURE_URL` for a remote
-plain-http value, as the flag and the file already do.
+`127.0.0.1` or `[::1]`. Every reader of a role RPC applies that rule. The error
+a reader or the installer raises names the refused setting (`rpcUrl` in
+`role.json`, `GYBLOS_RPC_URL`) without echoing the value; some commands print
+their own message instead, as `gyblos seller rpc set` does. The environment
+reader reports `INSECURE_URL` for a remote plain-http value, as the flag and
+the file already do.
 
 ## Consequences
 
