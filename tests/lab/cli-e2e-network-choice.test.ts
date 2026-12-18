@@ -133,6 +133,15 @@ void test(
       });
       assert.equal(init.code, 0, init.stderr || init.stdout);
       assert.equal(await roleMint(workspace, P2P_ROLES.BUYER), MAINNET_USDC);
+      const config = await readFile(
+        rolePathIn(
+          workspace.environment,
+          P2P_ROLES.BUYER,
+          ROLE_FILES.buyerConfig,
+        ),
+        'utf8',
+      );
+      assert.match(config, /^lifetime_ms = 85800000$/m);
     } finally {
       await rpc.close();
       await workspace.close();

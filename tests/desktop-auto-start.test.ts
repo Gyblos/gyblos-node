@@ -54,7 +54,7 @@ void test('desktop creates private open settings with no spending cap and unrate
       depositAtomic: '1000000',
       renewalBudgetAtomic: NO_SPENDING_CAP_ATOMIC,
       whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
-      lifetimeMs: 3600000,
+      lifetimeMs: 85_800_000,
       withdrawDelaySeconds: 900,
       automaticChannels: true,
     });

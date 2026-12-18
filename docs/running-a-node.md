@@ -1082,7 +1082,7 @@ output_usdc_per_mtok = "0.08"
 
 [channels]
 deposit_usdc = "1"
-lifetime_ms = 3600000
+lifetime_ms = 85800000
 withdraw_delay_seconds = 900
 
 [discovery]
@@ -1165,7 +1165,7 @@ get 503 `FREE_BUYER_NO_OFFER` until a read succeeds. A request that names no
 model gets the 404 with the names served: there is no default model. With no
 model the caller can see, every name gets the 404. `[channels]` is required for
 a positive `max_usdc` or with `paid_auto`; guided setup includes a deposit of 1
-USDC and a one-hour lifetime, and existing paid profiles can
+USDC and a 23 hour 50 minute lifetime, and existing paid profiles can
 [add the channel settings](payment-sessions.md#explicit-startup-policy).
 Optional keys the example leaves out: `[request.selection]` also holds the
 optional `variant` and `quantization`, `[request]` accepts `lowest_reasoning`

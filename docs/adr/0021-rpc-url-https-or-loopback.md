@@ -1,4 +1,4 @@
-# ADR 0020: An RPC URL is https, or plain http only on a loopback host
+# ADR 0021: An RPC URL is https, or plain http only on a loopback host
 
 - Status: Accepted
 - Date: 2026-12-18

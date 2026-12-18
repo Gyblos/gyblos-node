@@ -60,27 +60,30 @@ to make room for another buyer.
 
 ### Explicit startup policy
 
-New desktop and guided buyer profiles include a one-hour lifetime. Each payment
-channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; the
-buyer can lower it to 0.01 USDC. Choosing a higher amount is planned. If the
-wallet holds less than the deposit, the channel opens with the USDC the wallet
-has available when that is at least 0.01 USDC and covers the answer's maximum.
-When it does not, and `when_exhausted` is `continue` with `automatic` on, the
-buyer first closes idle channels to free their deposit (see Multiple sellers),
-but only if the wallet balance plus their estimated refunds reach the opening
-floor, and then opens with what the wallet has. Otherwise nothing is sent. The
-initial request ceiling remains zero. For an existing profile with a positive
-request ceiling, add the following `[channels]` table to `buyer/config.toml`,
-alongside `[request]` and `[[sellers]]`. Keep the existing price limits and
-private journals. Startup refuses paid settings until this table is present.
-When configuring a channel, set `deposit_usdc` to at least 0.01 USDC; the buyer
-checks this at startup. An older profile with a zero ceiling can still serve
-free requests.
+New desktop and guided buyer profiles include a lifetime of 23 hours 50 minutes
+(`lifetime_ms = 85800000`): the 24-hour seller limit less a 10-minute margin for
+clock differences. A desktop profile that still holds the one-hour setup value
+(`lifetime_ms = 3600000`) moves to this default when the desktop app starts; a
+command-line profile keeps the value it holds. Each payment channel opens with 1
+USDC. For safety, 1 USDC is also the maximum for now; the buyer can lower it to
+0.01 USDC. Choosing a higher amount is planned. If the wallet holds less than
+the deposit, the channel opens with the USDC the wallet has available when that
+is at least 0.01 USDC and covers the answer's maximum. When it does not, and
+`when_exhausted` is `continue` with `automatic` on, the buyer first closes idle
+channels to free their deposit (see Multiple sellers), but only if the wallet
+balance plus their estimated refunds reach the opening floor, and then opens
+with what the wallet has. Otherwise nothing is sent. The initial request ceiling
+remains zero. For an existing profile with a positive request ceiling, add the
+following `[channels]` table to `buyer/config.toml`, alongside `[request]` and
+`[[sellers]]`. Keep the existing price limits and private journals. Startup
+refuses paid settings until this table is present. When configuring a channel,
+set `deposit_usdc` to at least 0.01 USDC; the buyer checks this at startup. An
+older profile with a zero ceiling can still serve free requests.
 
 ```toml
 [channels]
 deposit_usdc = "1"
-lifetime_ms = 3600000
+lifetime_ms = 85800000
 withdraw_delay_seconds = 900
 ```
 
