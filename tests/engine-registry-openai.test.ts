@@ -261,3 +261,25 @@ void test('only a local Qwen3 server is asked to keep thinking off; a hosted one
   assert.deepEqual(bodies[0]!.chat_template_kwargs, { enable_thinking: false });
   assert.equal('chat_template_kwargs' in bodies[1]!, false);
 });
+
+void test('a hosted offer gets the top-level thinking switch only when its engine opts in', async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const fetch = (async (_input: unknown, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+    return new Response(COMPLETE, {
+      status: 200,
+      headers: { 'content-type': 'text/event-stream' },
+    });
+  }) as typeof globalThis.fetch;
+  for (const offer of [
+    { ...REMOTE, engine: { ...REMOTE.engine, disableThinking: true } },
+    REMOTE,
+  ])
+    await createSellerEngine(offer, {
+      fetch,
+      environment: { UPSTREAM_API_KEY: 'synthetic' },
+    }).engine.generate({ prompt: 'synthetic', maxTokens: 8 });
+  assert.equal(bodies[0]!.enable_thinking, false);
+  assert.equal('chat_template_kwargs' in bodies[0]!, false);
+  assert.equal('enable_thinking' in bodies[1]!, false);
+});

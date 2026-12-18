@@ -455,3 +455,15 @@ void test('USDC display preserves the last atomic unit at large amounts', () => 
   assert.equal(atomicToUsdc(1000000n), '1');
   assert.equal(atomicToUsdc(18446744073709551615n), '18446744073709.551615');
 });
+
+void test('engine disable_thinking is read as a flag on an openai offer', () => {
+  const result = parseNodeConfig(
+    BASE +
+      offer({
+        engine:
+          '{ kind = "openai", url = "https://api.example.com/v1", upstream_model = "acme-chat-small-2026", context_tokens = 131072, disable_thinking = true }',
+      }),
+  );
+  assert.ok(result.ok, JSON.stringify(result));
+  assert.equal(result.config.offers[0]!.engine.disableThinking, true);
+});
