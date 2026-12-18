@@ -23,7 +23,13 @@ void test('disable_thinking is removed, and its refusal names the keys that repl
         BASE + offer({ engine: `${OPENAI_ENGINE}, disable_thinking = true }` }),
       ),
     ),
-    [{ code: 'REMOVED_KEY', path: 'offers[0].engine.disable_thinking' }],
+    [
+      {
+        code: 'REMOVED_KEY',
+        path: 'offers[0].engine.disable_thinking',
+        replacement: 'thinking and reasoning',
+      },
+    ],
   );
 });
 

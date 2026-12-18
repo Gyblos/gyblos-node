@@ -1,13 +1,16 @@
 // Validates one config.toml [[offers]] engine table: kind, URL, the API key's environment variable name,
 // the upstream model name and, for remote kinds whose APIs do not report it, the context size. Values
 // are checked, never echoed.
+import {
+  OPENAI_THINKING_SWITCHES,
+  type OpenAiThinkingSwitch,
+} from '@gyblos/engine-openai/constants';
 import { ENGINE_KINDS, type EngineKind } from '@gyblos/protocol/constants';
 
 import { NODE_CONFIG_ISSUE_CODES, NODE_CONFIG_LIMITS } from './constants';
 import {
   ENGINE_URL_POLICY,
   envName,
-  flag,
   integer,
   oneOf,
   optional,
@@ -29,7 +32,7 @@ export interface OfferEngine {
   // Required for remote engine kinds, whose APIs do not report it; optional for Ollama, whose num_ctx it
   // sets.
   contextTokens?: number;
-  disableThinking?: boolean;
+  thinking?: OpenAiThinkingSwitch;
 }
 
 const ENGINE_KEYS = [
@@ -38,8 +41,10 @@ const ENGINE_KEYS = [
   'api_key_env',
   'upstream_model',
   'context_tokens',
-  'disable_thinking',
+  'thinking',
 ];
+
+const REMOVED_ENGINE_KEYS = ['disable_thinking'] as const;
 
 export function offerEngine(
   value: unknown,
@@ -64,13 +69,17 @@ export function offerEngine(
   const contextTokens = optional(engine, 'context_tokens', path, (item, at) =>
     contextSize(item, at, issues),
   );
-  const disableThinking = optional(
-    engine,
-    'disable_thinking',
-    path,
-    (item, at) => flag(item, at, issues),
+  const thinking = optional(engine, 'thinking', path, (item, at) =>
+    oneOf(item, Object.values(OPENAI_THINKING_SWITCHES), at, issues),
   );
-  unknownKeys(engine, path, ENGINE_KEYS, issues);
+  unknownKeys(engine, path, [...ENGINE_KEYS, ...REMOVED_ENGINE_KEYS], issues);
+  for (const key of REMOVED_ENGINE_KEYS)
+    if (Object.hasOwn(engine, key))
+      issues.add(
+        NODE_CONFIG_ISSUE_CODES.REMOVED_KEY,
+        [...path, key],
+        'thinking and reasoning',
+      );
   if (!issues.cleanSince(mark) || kind === undefined || url === undefined)
     return undefined;
   // Remote APIs do not report their context size; Ollama's is the num_ctx the seller chooses, with a
@@ -80,10 +89,10 @@ export function offerEngine(
       ...path,
       'context_tokens',
     ]);
-  if (disableThinking !== undefined && kind !== ENGINE_KINDS.OPENAI)
+  if (thinking !== undefined && kind !== ENGINE_KINDS.OPENAI)
     return issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_VALUE, [
       ...path,
-      'disable_thinking',
+      'thinking',
     ]);
   return withoutUndefined({
     kind,
@@ -91,7 +100,7 @@ export function offerEngine(
     apiKeyEnv,
     upstreamModel,
     contextTokens,
-    disableThinking,
+    thinking,
   });
 }
 

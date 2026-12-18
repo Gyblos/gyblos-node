@@ -25,7 +25,7 @@ export function cliE2eSellerConfig(
   engineUrl: string,
   offer: CliE2eOffer,
   price: CliE2ePrice,
-  options: { disableThinking?: boolean } = {},
+  options: { thinking?: 'enable_thinking' | 'chat_template' } = {},
 ) {
   return [
     'version = 1',
@@ -37,7 +37,7 @@ export function cliE2eSellerConfig(
     '[[offers]]',
     `model = "${CLI_E2E_MODEL}"`,
     'reasoning = ["off"]',
-    `engine = { kind = "openai", url = "${engineUrl}", upstream_model = "${FAKE_OPENAI_MODEL}", context_tokens = ${CLI_E2E_CONTEXT_TOKENS}${options.disableThinking ? ', disable_thinking = true' : ''} }`,
+    `engine = { kind = "openai", url = "${engineUrl}", upstream_model = "${FAKE_OPENAI_MODEL}", context_tokens = ${CLI_E2E_CONTEXT_TOKENS}${options.thinking ? `, thinking = "${options.thinking}"` : ''} }`,
     offer === CLI_E2E_OFFERS.FREE
       ? 'free = { daily_token_cap = 10000, per_buyer_cap = 1000 }'
       : `price = { input_per_mtok = "${price.input}", output_per_mtok = "${price.output}", currency = "USDC" }`,
