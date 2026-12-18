@@ -159,12 +159,13 @@ function boundedMeter(
     ? {
         ...live.meter,
         usage: (...args: Parameters<typeof live.meter.usage>) => {
-          const [text, , , toolCalls] = args;
+          const [text, , , toolCalls, reasoning] = args;
           const usage = live.meter.usage(...args);
           return (
             usage &&
             boundDeclaredUsage(input, {
               text,
+              ...(reasoning ? { reasoning } : {}),
               ...(toolCalls ? { toolCalls: [...toolCalls] } : {}),
               usage,
             })

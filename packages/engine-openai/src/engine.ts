@@ -23,6 +23,7 @@ import {
   providerCount,
   providerProgress,
   providerRoute,
+  reasoningTokensOf,
   visibleFragment,
   type JsonFields,
 } from '@gyblos/core/engine-provider';
@@ -142,7 +143,7 @@ interface Completion {
   text: string;
   reasoning: string;
   finish?: EngineDoneReason | typeof TOOL_CALLS_DONE;
-  usage?: { inputTokens: number; outputTokens: number };
+  usage?: { inputTokens: number; outputTokens: number; reasoningTokens?: number };
   toolProgress: boolean;
   calls: { id: string; name: string; arguments: string }[];
 }
@@ -151,11 +152,14 @@ const NO_FRAGMENTS = { text: '', reasoning: '' } as const;
 
 function applyEvent(event: JsonFields, completion: Completion) {
   if (event.error !== undefined) throw new FrameFailure(true);
-  if (isJsonFields(event.usage))
+  if (isJsonFields(event.usage)) {
+    const outputTokens = providerCount(event.usage.completion_tokens);
     completion.usage = {
       inputTokens: providerCount(event.usage.prompt_tokens),
-      outputTokens: providerCount(event.usage.completion_tokens),
+      outputTokens,
+      ...reasoningTokensOf(event.usage.completion_tokens_details, outputTokens),
     };
+  }
   const { choices } = event;
   // Some servers send the final usage alone, without choices.
   if (choices === undefined && isJsonFields(event.usage)) return NO_FRAGMENTS;

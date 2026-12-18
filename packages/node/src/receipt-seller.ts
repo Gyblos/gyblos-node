@@ -198,7 +198,7 @@ function sellerRecord(
         inputTokens,
         outputTokens: output ? meter.streamed(output) : 0,
       }),
-      reasoningTokens: null,
+      reasoningTokens: response.result?.usage.reasoningTokens ?? null,
     },
     sizes: receiptTextSizes(conversationText(request.input.messages), output),
     timing: {
