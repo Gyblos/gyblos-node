@@ -105,7 +105,7 @@ void test('a bare model id names the one served variant that carries it, and is 
   );
 });
 
-void test('a catalog name the buyer cannot send as `model` is left out instead of failing the whole list',async () => {
+void test('a catalog name the buyer cannot send as `model` is left out instead of failing the whole list', async () => {
   const routes = await routesFor(
     [announced('bad name with spaces'), announced('ok-model')],
     100,

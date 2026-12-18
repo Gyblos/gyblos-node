@@ -114,8 +114,8 @@ export function mergeConfiguredRoutes(
     ...configured.map((route) =>
       offers.has(route.id) ? { ...route, offers: offers.get(route.id) } : route,
     ),
-    ...catalog.filter((route) => !claimed.has(route.id)),
-  ].sort(byName);
+    ...catalog.filter((route) => !claimed.has(route.id)).sort(byName),
+  ];
 }
 
 function withConfiguredRoutes(
@@ -144,18 +144,40 @@ function offeredRoutes(
       .filter((model) => !model.free)
       .map((model) => catalogRouteName(model)),
   );
-  return [...claims]
-    .flatMap(([id, selection]) => {
-      if (!selection) return [];
-      const offers = {
-        free: freeNames.has(id),
-        paid: paid && paidNames.has(id),
-      };
-      return offers.free || offers.paid
-        ? [{ id, aliases: [], selection, maxTokens, offers }]
-        : [];
-    })
+  const offered = [...claims].flatMap(([id, selection]) => {
+    if (!selection) return [];
+    const offers = {
+      free: freeNames.has(id),
+      paid: paid && paidNames.has(id),
+    };
+    return offers.free || offers.paid ? [{ id, selection, offers }] : [];
+  });
+  return offered
+    .map((route) => ({
+      id: route.id,
+      aliases: bareAliases(route.selection, offered),
+      selection: route.selection,
+      maxTokens,
+      offers: route.offers,
+    }))
     .sort(byName);
+}
+
+function bareAliases(
+  selection: ModelSelection,
+  offered: readonly { id: string; selection: ModelSelection }[],
+): string[] {
+  if (selection.variant !== null || selection.quantization === null) return [];
+  const bare = selection.modelId;
+  if (!routableName(bare) || offered.some((route) => route.id === bare))
+    return [];
+  const carriers = offered.filter(
+    (route) =>
+      route.selection.modelId === bare &&
+      route.selection.variant === null &&
+      route.selection.quantization !== null,
+  );
+  return carriers.length === 1 ? [bare] : [];
 }
 
 function withRetained(
@@ -313,11 +335,15 @@ export async function listCatalogRoutes(
   discovery: { baseUrl: string; paidAuto?: true },
   configured: readonly ModelRoute[] = [],
 ): Promise<readonly ModelRoute[]> {
-  const { catalogRoutes } = catalogSettingsFor(request, discovery);
-  const routes = mergeConfiguredRoutes(
-    await catalogRoutes.routes(),
+  const { catalogRoutes } = catalogSettingsFor(
+    request,
+    discovery,
+    undefined,
     configured,
-  ).filter(routeVisibility(false, discovery.paidAuto === true));
+  );
+  const routes = (await catalogRoutes.routes()).filter(
+    routeVisibility(false, discovery.paidAuto === true),
+  );
   if (!routes.length) throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
   return routes;
 }
@@ -335,9 +361,7 @@ export async function routedSettings<
   const models = (await untilAborted(settings.catalogRoutes.routes(), signal))
     .filter(settings.routeVisible ?? routeVisibility(true, false))
     .map((route) =>
-      (settings.freeOnlyCaller ?? true) && route.offers
-        ? { ...route, freeOnly: true }
-        : route,
+      (settings.freeOnlyCaller ?? true) ? { ...route, freeOnly: true } : route,
     );
   if (!models.length)
     throw new FreeBuyerError(
