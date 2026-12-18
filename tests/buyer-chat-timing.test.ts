@@ -133,7 +133,7 @@ void test('an uncertain answer carries its failing close step in the JSON detail
   );
 });
 
-void test('a timing that arrives after its turn bound is never shown on a later turn', async () => {
+void test('a timing that arrives after its turn bound is dropped before the next turn begins', async () => {
   const timings = createTurnTiming(1);
   assert.equal(await timings.next(), undefined);
   timings.deliver(timing);

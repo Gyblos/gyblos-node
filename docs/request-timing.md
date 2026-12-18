@@ -13,8 +13,8 @@ Each buyer chat request seals one `timing` block when it finishes, on its
 block holds only integers and closed tokens:
 
 - `totalMs`: admission to seal.
-- `transport`: `loopback`, `iroh-direct`, `iroh-relay` or `unknown`; `relay`
-  (`na1`, `na2` or `other`) only with `iroh-relay`.
+- `transport`: `iroh-direct`, `iroh-relay` or `unknown`; `relay` (`na1`, `na2`
+  or `other`) only with `iroh-relay`.
 - `steps`: each entry has `phase`, `code`, `durationMs`, and optionally `index`
   (the quote candidate, from 1) and `count` (calls summed into one step, such as
   RPC reads).
@@ -71,14 +71,17 @@ in [diagnostics.md](diagnostics.md).
   recorded, and a new winner resets the attempt marks. A free request marks its
   winner again when the attempt starts, so its `dispatch` starts there.
 - A request keeps at most 24 steps, so its record stays within the private log
-  budget. The first 20 recorded steps are kept in order; `dispatch`,
-  `first-byte`, `generation` and `close` are always kept in the last four.
+  budget. The first 20 recorded steps are kept in order. The four derived steps
+  (`dispatch`, `first-byte`, `generation`, `close`) use the last four places;
+  `close` is always present, and the others when their marks exist.
 - `catalog` appears only when the request reads a discovery index.
 - `channel-check` times the status reads, not the snapshots.
 - `relay` is the position of the relay in the built-in relay list
   (`IROH_RELAYS`), not its name.
 - `--timing` waits up to two seconds after each answer for its timing. A timing
-  that arrives after that wait is dropped, never shown on a later answer.
+  that arrives after that wait is dropped, unless it arrives after the next turn
+  has begun. The mailbox has no request id, so that case is not excluded until
+  timings carry their request id.
 - The signed buyer receipt's `observed` block is unchanged. It starts after
   selection, so its numbers differ from this timing.
 

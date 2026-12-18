@@ -21,15 +21,17 @@ canonical bytes are fixed by golden vectors.
 - The signed buyer receipt's `observed` block is not extended. A timing field in
   a receipt changes the protocol and its golden vectors, so it needs its own
   protocol decision.
-- Every value in a timing is closed. Phases, step codes and relay labels come
+- The writer emits only closed values. Phases, step codes and relay labels come
   from catalogs owned by `packages/runtime/src/constants.ts`, and the parser
-  rejects any other value. The transport is a token from the transport route
-  constants, because `runtime` cannot import `transport-iroh`. A relay is the
-  position of its URL in the built-in relay list, so no URL is recorded.
+  rejects any other value. The transport is written from the transport route
+  constants; the parser checks only its token syntax, because `runtime` cannot
+  import `transport-iroh`. A relay is the position of its URL in the built-in
+  relay list, so no URL is recorded.
 - A timing keeps at most 24 steps. The first 20 recorded steps are kept, and
-  `dispatch`, `first-byte`, `generation` and `close` take the last four places.
-  The worst case record then stays well under the 4096-byte private log record
-  budget, so a long failover never loses its record.
+  `dispatch`, `first-byte`, `generation` and `close` use the last four places
+  when present. The worst case record then stays well under the 4096-byte
+  private log record budget, so the byte budget never drops its record. The
+  queue, storage and drain limits of the private log still apply.
 - A timer that cannot read its clock seals to no timing. Diagnostics never throw
   into a request.
 
