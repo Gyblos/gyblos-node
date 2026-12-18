@@ -6,18 +6,21 @@
 
 ## Context
 
-After a paid channel is open, every paid request on it made 14 chain reads on
-develop, measured at human pace by the lab budget test
-(`tests/lab/paid-warm-rpc-budget.test.ts`): three genesis checks, three epoch
-reads, six account reads, one signature listing and one transaction read. By the
-code path, ten of them came from the buyer's channel observer (two status reads
-per request, one per selection, and one settlement reconcile per request) and
-four from the seller's voucher verifications. The test counts per method, not
-per role, so this split is inferred.
+After a paid channel is open, every paid request on it made 14 chain reads
+before this change, at its branch point `e9ff7afb1`. The lab budget test
+`tests/lab/paid-warm-rpc-budget.test.ts` is added by this change; the baseline
+was measured by running that test against the branch point. The 14 reads were
+three genesis checks, three epoch reads, six account reads, one signature
+listing and one transaction read. By the code path, ten of them came from the
+buyer's channel observer (two status reads per request, one per selection, and
+one settlement reconcile per request) and four from the seller's voucher
+verifications. The test counts per method, not per role, so this split is
+inferred.
 
 The observer reads at finalized commitment, so a seller's settlement or close is
-reported only after finality. Each chain read is an RPC request, and reads go
-through the client-side rate limit in `rpc-rate-limit.ts`.
+reported only after finality. Each chain read is an RPC request. The public RPC
+limits requests per IP and answers HTTP 429; `rpc-rate-limit.ts` retries a 429
+within a bounded wait.
 
 ## Decision
 
