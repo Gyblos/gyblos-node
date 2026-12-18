@@ -109,7 +109,11 @@ export function mergeConfiguredRoutes(
   const claimed = new Set(
     configured.flatMap((route) => [route.id, ...route.aliases]),
   );
-  const offers = new Map(catalog.map((route) => [route.id, route.offers]));
+  const offers = new Map<string, ModelRoute['offers']>();
+  for (const route of catalog) offers.set(route.id, route.offers);
+  for (const route of catalog)
+    for (const alias of route.aliases)
+      if (!offers.has(alias)) offers.set(alias, route.offers);
   return [
     ...configured.map((route) =>
       offers.has(route.id) ? { ...route, offers: offers.get(route.id) } : route,
@@ -155,7 +159,7 @@ function offeredRoutes(
   return offered
     .map((route) => ({
       id: route.id,
-      aliases: bareAliases(route.selection, offered),
+      aliases: [],
       selection: route.selection,
       maxTokens,
       offers: route.offers,
@@ -163,34 +167,52 @@ function offeredRoutes(
     .sort(byName);
 }
 
+function withBareAliases(
+  routes: readonly ModelRoute[],
+  models: readonly AnnouncedModel[],
+): ModelRoute[] {
+  const claims = catalogClaims(models);
+  const known: { modelId: string; name: string }[] = [
+    ...models.map((model) => ({
+      modelId: model.modelId,
+      name: catalogRouteName(model),
+    })),
+    ...routes.map((route) => ({
+      modelId: route.selection.modelId,
+      name: route.id,
+    })),
+  ];
+  return routes.map((route) => ({
+    ...route,
+    aliases: bareAliases(route.selection, known, claims),
+  }));
+}
+
 function bareAliases(
   selection: ModelSelection,
-  offered: readonly { id: string; selection: ModelSelection }[],
+  known: readonly { modelId: string; name: string }[],
+  claims: Map<string, ModelSelection | null>,
 ): string[] {
   if (selection.variant !== null || selection.quantization === null) return [];
   const bare = selection.modelId;
-  if (!routableName(bare) || offered.some((route) => route.id === bare))
-    return [];
-  const carriers = offered.filter(
-    (route) =>
-      route.selection.modelId === bare &&
-      route.selection.variant === null &&
-      route.selection.quantization !== null,
+  if (!routableName(bare) || claims.has(bare)) return [];
+  const names = new Set(
+    known.filter((item) => item.modelId === bare).map((item) => item.name),
   );
-  return carriers.length === 1 ? [bare] : [];
+  return names.size === 1 ? [bare] : [];
 }
 
 function withRetained(
   routes: ModelRoute[],
   held: readonly ModelRoute[],
   failed: ReadonlySet<string>,
-  claimed: ReadonlySet<string>,
+  claims: ReadonlyMap<string, ModelSelection | null>,
 ): ModelRoute[] {
   if (!failed.size) return routes;
   return [
     ...routes,
     ...held.filter(
-      (route) => failed.has(route.selection.modelId) && !claimed.has(route.id),
+      (route) => failed.has(route.selection.modelId) && !claims.has(route.id),
     ),
   ].sort(byName);
 }
@@ -243,16 +265,19 @@ export function createCatalogRoutes(settings: {
       if (signal.aborted || catalog.state === CATALOG_STATE.ERROR)
         throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
       const claims = catalogClaims(catalog.models);
-      const routes = withRetained(
-        offeredRoutes(
-          catalog.models,
+      const routes = withBareAliases(
+        withRetained(
+          offeredRoutes(
+            catalog.models,
+            claims,
+            settings.maxTokens,
+            settings.paid === true,
+          ),
+          held?.routes ?? [],
+          failed,
           claims,
-          settings.maxTokens,
-          settings.paid === true,
         ),
-        held?.routes ?? [],
-        failed,
-        new Set(claims.keys()),
+        catalog.models,
       );
       held = { until: settings.now() + CATALOG_ROUTES.refreshMs, routes };
       return routes;
