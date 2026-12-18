@@ -32,9 +32,9 @@ export function composerFigures({
     available: balance === null ? null : usdcDigits(String(balance)) + stale,
     held: held === null ? null : usdcDigits(String(held)),
     total:
-      balance === null || held === null
+      current === null || held === null
         ? null
-        : usdcDigits(String(balance + held)) + stale,
+        : usdcDigits(String(current + held)),
     limit: composerLimit(cap, blocked),
   };
 }

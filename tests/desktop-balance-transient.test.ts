@@ -71,6 +71,6 @@ void test('a transient wallet balance failure keeps the last verified amount in 
     blocked: false,
   });
   assert.equal(figures.available, '2.00 · last checked');
-  assert.equal(figures.total, '3.00 · last checked');
+  assert.equal(figures.total, null);
   assert.equal(figures.held, '1.00');
 });
