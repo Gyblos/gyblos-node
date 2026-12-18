@@ -68,10 +68,17 @@ in [diagnostics.md](diagnostics.md).
 ## Limits
 
 - Retries and failovers overwrite the marks: the last attempt is what is
-  recorded, and a new winner resets the attempt marks.
+  recorded, and a new winner resets the attempt marks. A free request marks its
+  winner again when the attempt starts, so its `dispatch` starts there.
+- A request keeps at most 24 steps, so its record stays within the private log
+  budget. The first 20 recorded steps are kept in order; `dispatch`,
+  `first-byte`, `generation` and `close` are always kept in the last four.
 - `catalog` appears only when the request reads a discovery index.
 - `channel-check` times the status reads, not the snapshots.
-- `relay` is the position of the relay in the configured list, not its name.
+- `relay` is the position of the relay in the built-in relay list
+  (`IROH_RELAYS`), not its name.
+- `--timing` waits up to two seconds after each answer for its timing. A timing
+  that arrives after that wait is dropped, never shown on a later answer.
 - The signed buyer receipt's `observed` block is unchanged. It starts after
   selection, so its numbers differ from this timing.
 

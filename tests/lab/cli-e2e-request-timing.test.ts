@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import type { RequestTimingPhase } from '@gyblos/runtime/constants';
 import type { DiagnosticTiming } from '@gyblos/runtime/diagnostics';
 
 import { chatQuestions } from '../support/cli-e2e-chat';
@@ -26,7 +27,10 @@ function jsonTiming(stdout: string): DiagnosticTiming {
   return document.data.timing;
 }
 
-function assertPhases(timing: DiagnosticTiming, phases: readonly string[]) {
+function assertPhases(
+  timing: DiagnosticTiming,
+  phases: readonly RequestTimingPhase[],
+) {
   const recorded = timing.steps.map((step) => step.phase);
   for (const phase of phases)
     assert.ok(recorded.includes(phase), JSON.stringify(timing));

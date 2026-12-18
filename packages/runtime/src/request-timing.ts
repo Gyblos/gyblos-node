@@ -9,6 +9,10 @@ import {
   REQUEST_TIMING_PHASES,
   type DiagnosticCause,
   type DiagnosticOutcome,
+  type DiagnosticStepCode,
+  type RequestTimingMark,
+  type RequestTimingPhase,
+  type RequestTimingRelay,
 } from './constants';
 import {
   diagnosticCause,
@@ -18,16 +22,16 @@ import {
 
 export interface RequestTimer {
   now(): number;
-  mark(name: string): void;
+  mark(name: RequestTimingMark): void;
   step(
-    phase: string,
-    code: string,
+    phase: RequestTimingPhase,
+    code: DiagnosticStepCode,
     durationMs: number,
     options?: { index?: number },
   ): void;
-  tally(phase: string, durationMs: number): void;
-  route(transport: string, relay?: string): void;
-  seal(code: string): DiagnosticTiming | undefined;
+  tally(phase: RequestTimingPhase, durationMs: number): void;
+  route(transport: string, relay?: RequestTimingRelay): void;
+  seal(code: DiagnosticStepCode): DiagnosticTiming | undefined;
 }
 
 const { START, WINNER, DISPATCH, FIRST_BYTE, LAST_BYTE } = REQUEST_TIMING_MARKS;
@@ -44,8 +48,8 @@ const elapsed = (from: number, to: number) =>
   Math.max(0, Math.floor(to - from));
 
 function derivedSteps(
-  marks: ReadonlyMap<string, number>,
-  code: string,
+  marks: ReadonlyMap<RequestTimingMark, number>,
+  code: DiagnosticStepCode,
   end: number,
   closeFrom: number,
 ): DiagnosticTimingStep[] {
@@ -87,10 +91,10 @@ export function createRequestTimer(
 ): RequestTimer {
   const { read, state } = guardedClock(clock);
   const started = read();
-  const marks = new Map<string, number>([[START, started]]);
-  let latest: string = START;
+  const marks = new Map<RequestTimingMark, number>([[START, started]]);
+  let latest: RequestTimingMark = START;
   const steps: DiagnosticTimingStep[] = [];
-  let route: { transport: string; relay?: string } | undefined;
+  let route: { transport: string; relay?: RequestTimingRelay } | undefined;
   let sealed: DiagnosticTiming | undefined;
   const live = () => !state.failed && sealed === undefined;
   return {
@@ -171,7 +175,7 @@ export function currentRequestTimer(): RequestTimer | undefined {
 export function stepCodeFor(
   outcome: DiagnosticOutcome,
   cause: DiagnosticCause,
-): string {
+): DiagnosticStepCode {
   if (outcome === DIAGNOSTIC_OUTCOMES.SUCCESS) return DIAGNOSTIC_STEP_CODES.OK;
   if (
     outcome === DIAGNOSTIC_OUTCOMES.TIMEOUT ||
@@ -186,12 +190,16 @@ export function stepCodeFor(
   return DIAGNOSTIC_STEP_CODES.FAILED;
 }
 
-function stepCode(error: unknown): string {
+function stepCode(error: unknown): DiagnosticStepCode {
   return stepCodeFor(DIAGNOSTIC_OUTCOMES.FAILURE, diagnosticCause(error));
 }
 
 export function timedStep<T>(
-  step: { phase: string; index?: number; failed?: (value: T) => boolean },
+  step: {
+    phase: RequestTimingPhase;
+    index?: number;
+    failed?: (value: T) => boolean;
+  },
   run: () => Promise<T>,
 ): Promise<T> {
   const timer = currentRequestTimer();
@@ -200,7 +208,11 @@ export function timedStep<T>(
 
 async function timedRun<T>(
   timer: RequestTimer,
-  step: { phase: string; index?: number; failed?: (value: T) => boolean },
+  step: {
+    phase: RequestTimingPhase;
+    index?: number;
+    failed?: (value: T) => boolean;
+  },
   run: () => Promise<T>,
 ): Promise<T> {
   const begin = timer.now();

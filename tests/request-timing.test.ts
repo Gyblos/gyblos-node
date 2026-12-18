@@ -7,6 +7,7 @@ import {
   DIAGNOSTIC_FORMAT,
   DIAGNOSTIC_LEVELS,
   DIAGNOSTIC_OUTCOMES,
+  type DiagnosticStepCode,
 } from '@gyblos/runtime/constants';
 import {
   diagnosticRecord,
@@ -25,7 +26,10 @@ function manualClock(start = 0) {
   return { clock, read: () => clock.now };
 }
 
-function sealedTiming(timer: RequestTimer, code: string): DiagnosticTiming {
+function sealedTiming(
+  timer: RequestTimer,
+  code: DiagnosticStepCode,
+): DiagnosticTiming {
   const timing = timer.seal(code);
   assert.ok(timing);
   return timing;

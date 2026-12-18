@@ -58,13 +58,6 @@ export const DIAGNOSTIC_STEP_CODES = {
   ABORTED: 'STEP_ABORTED',
   TIMEOUT: 'STEP_TIMEOUT',
 } as const;
-export const REQUEST_TIMING_MARKS = {
-  START: 'start',
-  WINNER: 'winner',
-  DISPATCH: 'dispatch',
-  FIRST_BYTE: 'first-byte',
-  LAST_BYTE: 'last-byte',
-} as const;
 export const REQUEST_TIMING_PHASES = {
   CATALOG: 'catalog',
   QUOTE: 'quote',
@@ -77,11 +70,26 @@ export const REQUEST_TIMING_PHASES = {
   GENERATION: 'generation',
   CLOSE: 'close',
 } as const;
+export const REQUEST_TIMING_MARKS = {
+  START: 'start',
+  WINNER: 'winner',
+  DISPATCH: REQUEST_TIMING_PHASES.DISPATCH,
+  FIRST_BYTE: REQUEST_TIMING_PHASES.FIRST_BYTE,
+  LAST_BYTE: 'last-byte',
+} as const;
 export const REQUEST_TIMING_RELAYS = {
   NA1: 'na1',
   NA2: 'na2',
   OTHER: 'other',
 } as const;
+export type RequestTimingPhase =
+  (typeof REQUEST_TIMING_PHASES)[keyof typeof REQUEST_TIMING_PHASES];
+export type RequestTimingMark =
+  (typeof REQUEST_TIMING_MARKS)[keyof typeof REQUEST_TIMING_MARKS];
+export type RequestTimingRelay =
+  (typeof REQUEST_TIMING_RELAYS)[keyof typeof REQUEST_TIMING_RELAYS];
+export type DiagnosticStepCode =
+  (typeof DIAGNOSTIC_STEP_CODES)[keyof typeof DIAGNOSTIC_STEP_CODES];
 export const DIAGNOSTIC_READ_ERROR = 'DIAGNOSTICS_UNAVAILABLE';
 
 export const PRIVATE_LOG_STATES = {

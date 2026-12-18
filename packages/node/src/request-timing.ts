@@ -1,5 +1,8 @@
 import { IROH_RELAYS } from '@gyblos/config/network';
-import { REQUEST_TIMING_MARKS } from '@gyblos/runtime/constants';
+import {
+  REQUEST_TIMING_MARKS,
+  type RequestTimingRelay,
+} from '@gyblos/runtime/constants';
 import { currentRequestTimer, timedStep } from '@gyblos/runtime/request-timing';
 import { TRANSPORT_ROUTES } from '@gyblos/transport-iroh/constants';
 import type { DispatchPath } from '@gyblos/transport-iroh/types';
@@ -16,7 +19,9 @@ function originOf(url: string): string | undefined {
   }
 }
 
-export function relayTimingLabel(url: string | null | undefined): string {
+export function relayTimingLabel(
+  url: string | null | undefined,
+): RequestTimingRelay {
   const origin = url ? originOf(url) : undefined;
   if (origin === undefined) return REQUEST_TIMING.relays.OTHER;
   const index = IROH_RELAYS.urls.findIndex(

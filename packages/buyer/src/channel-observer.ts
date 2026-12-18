@@ -6,10 +6,10 @@ import {
 import { bounded } from '@gyblos/node/operation';
 import { timedRpcFetch } from '@gyblos/node/request-timing';
 import { REQUEST_TIMING } from '@gyblos/node/request-timing-constants';
+import { createBuyerObservationRpc } from '@gyblos/payments-upto';
 import {
   BATCH_CHANNEL_STATUS,
   batchSessionObserver,
-  createBuyerObservationRpc,
   inspectBatchPool,
   poolFundingPending,
   proveUnsentBatchOpening,

@@ -10,6 +10,7 @@ import {
 } from '@gyblos/node/request-timing';
 import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import type { DiagnosticStepCode } from '@gyblos/runtime/constants';
 import type { DiagnosticTiming } from '@gyblos/runtime/diagnostics';
 import {
   createRequestTimer,
@@ -20,7 +21,10 @@ import { TRANSPORT_ROUTES } from '@gyblos/transport-iroh/constants';
 
 const quote = { offer: {}, signature: '' } as SignedOfferV2;
 
-function sealedTiming(timer: RequestTimer, code: string): DiagnosticTiming {
+function sealedTiming(
+  timer: RequestTimer,
+  code: DiagnosticStepCode,
+): DiagnosticTiming {
   const timing = timer.seal(code);
   assert.ok(timing);
   return timing;

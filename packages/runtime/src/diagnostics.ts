@@ -10,6 +10,9 @@ import {
   type DiagnosticCause,
   type DiagnosticLevel,
   type DiagnosticOutcome,
+  type DiagnosticStepCode,
+  type RequestTimingPhase,
+  type RequestTimingRelay,
 } from './constants';
 import { diagnosticRecord } from './diagnostic-record';
 import { PrivateFileError } from './private-file';
@@ -22,8 +25,8 @@ export {
   type DiagnosticFilter,
 } from './diagnostic-reader';
 export interface DiagnosticTimingStep {
-  phase: string;
-  code: string;
+  phase: RequestTimingPhase;
+  code: DiagnosticStepCode;
   durationMs: number;
   count?: number;
   index?: number;
@@ -31,7 +34,7 @@ export interface DiagnosticTimingStep {
 export interface DiagnosticTiming {
   totalMs: number;
   transport?: string;
-  relay?: string;
+  relay?: RequestTimingRelay;
   steps: readonly DiagnosticTimingStep[];
 }
 export interface DiagnosticRecord {
