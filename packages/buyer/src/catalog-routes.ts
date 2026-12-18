@@ -27,6 +27,7 @@ import {
 import { FreeBuyerError } from './free-chat-error';
 import type { ModelRoute } from './model-routes';
 import { routeVisibility, type RouteVisible } from './route-visibility';
+import type { BuyerSelectionConfig } from './selection-config';
 
 function solanaNetwork(value: string): SolanaNetwork {
   if (value === DEVNET) return SOLANA_NETWORKS.DEVNET;
@@ -84,6 +85,47 @@ function catalogClaims(
 
 function byName(first: ModelRoute, second: ModelRoute): number {
   return first.id < second.id ? -1 : 1;
+}
+
+export function catalogServed(
+  config: Pick<
+    BuyerSelectionConfig,
+    'catalogModels' | 'discovery' | 'sellers' | 'pinnedNodeId'
+  >,
+): boolean {
+  if (!config.discovery) return false;
+  return (
+    config.catalogModels === true ||
+    (config.discovery.open === true &&
+      config.sellers.length === 0 &&
+      !config.pinnedNodeId)
+  );
+}
+
+export function mergeConfiguredRoutes(
+  catalog: readonly ModelRoute[],
+  configured: readonly ModelRoute[] = [],
+): ModelRoute[] {
+  const claimed = new Set(
+    configured.flatMap((route) => [route.id, ...route.aliases]),
+  );
+  const offers = new Map(catalog.map((route) => [route.id, route.offers]));
+  return [
+    ...configured.map((route) =>
+      offers.has(route.id) ? { ...route, offers: offers.get(route.id) } : route,
+    ),
+    ...catalog.filter((route) => !claimed.has(route.id)),
+  ].sort(byName);
+}
+
+function withConfiguredRoutes(
+  catalog: CatalogRoutes,
+  configured: readonly ModelRoute[],
+): CatalogRoutes {
+  return {
+    routes: async () =>
+      mergeConfiguredRoutes(await catalog.routes(), configured),
+  };
 }
 
 function offeredRoutes(
@@ -250,14 +292,18 @@ export function catalogSettingsFor(
   request: Pick<SellerRequest, 'network' | 'maxTokens' | 'maxAtomic'>,
   discovery: { baseUrl: string },
   diagnostics?: DiagnosticSink,
+  configured: readonly ModelRoute[] = [],
 ) {
   return {
-    catalogRoutes: catalogRoutesFor(
-      solanaNetwork(request.network),
-      discovery.baseUrl,
-      request.maxTokens,
-      request.maxAtomic !== '0',
-      diagnostics,
+    catalogRoutes: withConfiguredRoutes(
+      catalogRoutesFor(
+        solanaNetwork(request.network),
+        discovery.baseUrl,
+        request.maxTokens,
+        request.maxAtomic !== '0',
+        diagnostics,
+      ),
+      configured,
     ),
   };
 }
@@ -265,11 +311,13 @@ export function catalogSettingsFor(
 export async function listCatalogRoutes(
   request: Pick<SellerRequest, 'network' | 'maxTokens' | 'maxAtomic'>,
   discovery: { baseUrl: string; paidAuto?: true },
+  configured: readonly ModelRoute[] = [],
 ): Promise<readonly ModelRoute[]> {
   const { catalogRoutes } = catalogSettingsFor(request, discovery);
-  const routes = (await catalogRoutes.routes()).filter(
-    routeVisibility(false, discovery.paidAuto === true),
-  );
+  const routes = mergeConfiguredRoutes(
+    await catalogRoutes.routes(),
+    configured,
+  ).filter(routeVisibility(false, discovery.paidAuto === true));
   if (!routes.length) throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
   return routes;
 }

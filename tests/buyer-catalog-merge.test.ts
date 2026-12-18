@@ -5,6 +5,7 @@ import {
   catalogServed,
   mergeConfiguredRoutes,
 } from '@gyblos/buyer/catalog-routes';
+import { BUYER_DISCOVERY } from '@gyblos/buyer/constants';
 import type { ModelRoute } from '@gyblos/buyer/model-routes';
 
 const selection = (modelId: string) => ({
@@ -29,14 +30,18 @@ const SELLER = {
   relayUrl: null,
   directAddresses: [],
 };
-const OPEN = { baseUrl: 'https://index.example', open: true as const };
+const INDEX = {
+  baseUrl: 'https://index.example',
+  maxPages: BUYER_DISCOVERY.maxPages,
+};
+const OPEN = { ...INDEX, open: true as const };
 
 void test('the catalog is served with open discovery and no pinned seller, or with catalog_models on any discovery', () => {
   assert.equal(catalogServed({ discovery: OPEN, sellers: [] }), true);
   assert.equal(
     catalogServed({
       catalogModels: true,
-      discovery: { baseUrl: 'https://index.example' },
+      discovery: INDEX,
       sellers: [SELLER],
     }),
     true,
@@ -53,7 +58,7 @@ void test('the catalog is served with open discovery and no pinned seller, or wi
   );
   assert.equal(
     catalogServed({
-      discovery: { baseUrl: 'https://index.example' },
+      discovery: INDEX,
       sellers: [],
     }),
     false,

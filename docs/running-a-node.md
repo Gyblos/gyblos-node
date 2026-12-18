@@ -1130,12 +1130,16 @@ at the buyer's own prices; with open discovery, also the index's free sellers),
 so a prompt sized to it fits whichever seller is chosen. One read that finds it
 serves 30 seconds; the field is left out when no seller's catalog can be read
 within 4 seconds. An unknown name gets 404 `FREE_BUYER_MODEL_NOT_FOUND`. Paid
-modes refuse to start unless every listed model meets the paid limits.
-`catalog_models = true` (a root key that needs `[discovery]` and cannot be
-combined with `[[models]]`) serves up to 64 models the discovery index lists
-with an available seller, instead of a fixed list. A key whose spending limit is
-`0` (Free only) sees only the free ones. When `paid_auto` is on and `max_usdc`
-is above `0`, the owner and a key with a limit above `0` also see the paid-only
+modes refuse to start unless every listed model meets the paid limits. With open
+`[discovery]` and no `pinned_node_id` or `[[sellers]]`, the endpoint also serves
+up to 64 models the discovery index lists with an available seller, without any
+flag; `catalog_models = true` (a root key that needs `[discovery]`) serves that
+list with any discovery. A `[[models]]` name keeps its own selection, aliases
+and `max_tokens` and stays listed even when the index does not list it; the
+other catalog models are added. With a pinned seller and no `catalog_models`,
+the endpoint serves only the configured list. A key whose spending limit is `0`
+(Free only) sees only the free ones. When `paid_auto` is on and `max_usdc` is
+above `0`, the owner and a key with a limit above `0` also see the paid-only
 models. A catalog name the caller cannot see gets the same 404 as an unknown
 one. `buyer agent` lists the owner's view: the free models and, when `paid_auto`
 is on and `max_usdc` is above `0`, the paid-only models. A paid-only model it
