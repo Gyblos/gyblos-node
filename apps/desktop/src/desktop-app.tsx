@@ -395,7 +395,7 @@ export function DesktopApp() {
   }
   function choose(next: Model) {
     autoAttempt.current++;
-    preparation.select(next.free ? undefined : next.offerId);
+    if (next.free) preparation.select(undefined);
     if (next.id === model.id && (!next.offerId || next.free)) return;
     if (!next.free) {
       setPaidModel(next);
@@ -684,6 +684,7 @@ export function DesktopApp() {
             close={() => setPaidModel(null)}
             confirm={(policyId) => {
               setConfirmedPolicy(policyId);
+              preparation.select(paidModel.offerId);
               setModel(paidModel);
               setPaidModel(null);
               setToast('Model selected');
