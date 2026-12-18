@@ -146,6 +146,12 @@ Seller and installer flags and exit codes are in the [CLI reference](https://doc
 
 Going back to beta.18 or earlier is not supported once a payment journal holds more than 16 closed generations: those releases refuse such a journal. A seller on beta.18 or earlier also refuses a renewal past 16 generations before it takes a deposit, so update sellers before their buyers renew past 16 generations. Releases before beta.11 cannot read any renewed journal.
 
+Some beta.19 settings make older releases refuse their config, so remove them before you go back:
+
+- A seller on beta.18 or earlier refuses a node config that sets \`disable_thinking\` on an engine. Remove that line, or keep this release.
+- A buyer on beta.18 or earlier refuses a buyer config that has \`[[confirmed_listings]]\` entries, which this release's desktop app and \`gyblos buyer chat\` write. Delete those tables, and the older buyer loads the rest of the file.
+- A buyer on beta.18 or earlier refuses a buyer config that sets \`catalog_models = true\`, which you can set by hand. Remove that line.
+
 ## Verify a download
 
 - Checksum: every archive and installer has a \`.sha256\` next to it. Put both in one folder and run

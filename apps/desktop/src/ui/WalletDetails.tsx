@@ -263,7 +263,9 @@ function BuyerWallet({
             {funding?.balanceAtomic == null
               ? loading
                 ? 'Checking balance…'
-                : 'Unavailable'
+                : funding?.lastBalanceAtomic !== undefined
+                  ? fundingAmount(funding.lastBalanceAtomic) + ' · last checked'
+                  : 'Unavailable'
               : fundingAmount(funding.balanceAtomic)}
           </strong>
         </div>
