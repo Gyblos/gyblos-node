@@ -594,6 +594,7 @@
   "tests/lab/paid-conversation-tokenizer.test.ts": 1203592500,
   "tests/lab/paid-receipt-startup.test.ts": 9030605000,
   "tests/lab/paid-session-streaming.test.ts": 9407299500,
+  "tests/lab/paid-warm-rpc-budget.test.ts": 20987017600,
   "tests/lab/payment-fee-beta-native.test.ts": 1378211000,
   "tests/lab/receipt-acceptance.test.ts": 6639671500,
   "tests/lab/receipt-fetch-cancellation.test.ts": 1179333500,

@@ -17,8 +17,8 @@ import { canonicalJson } from '@gyblos/protocol';
 import {
   PaymentSessionError,
   SESSION_CODES,
+  SESSION_STATES,
   type PaymentSessionTerms,
-  type SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
 import {
   DIAGNOSTIC_LEVELS,
@@ -31,6 +31,7 @@ import {
 } from '@gyblos/runtime/diagnostics';
 
 import { paidChannelEligibility } from './channel-eligibility';
+import { observeReusing, openReuseWindow } from './channel-reuse';
 import {
   BUYER_OPENING_RECONCILE,
   BUYER_OPENING_RECONCILE_DIAGNOSTICS,
@@ -279,10 +280,14 @@ export type ObserveChannel = (
   | typeof SESSION_STATES.CLOSED
   | typeof BATCH_CHANNEL_STATUS.ADVANCED
 >;
+const openReads = openReuseWindow();
+export { observeReusing, openReuseWindow } from './channel-reuse';
 export function observeChannelAt(rpcUrl: string): ObserveChannel {
   const observers = new Map<string, ReturnType<typeof batchSessionObserver>>();
-  return (paths, terms, channelId, signal) => {
-    const key = [paths.state, channelId, canonicalJson(terms)].join('\0');
+  return async (paths, terms, channelId, signal) => {
+    const key = [rpcUrl, paths.state, channelId, canonicalJson(terms)].join(
+      '\0',
+    );
     let observer = observers.get(key);
     if (!observer) {
       if (observers.size >= BATCH_SESSION_DEFAULTS.maxSessions) {
@@ -292,7 +297,7 @@ export function observeChannelAt(rpcUrl: string): ObserveChannel {
       observer = batchSessionObserver({ paths, terms, rpcUrl });
       observers.set(key, observer);
     }
-    return observer.status(channelId, signal);
+    return observeReusing(openReads, key, observer, channelId, signal);
   };
 }
 
