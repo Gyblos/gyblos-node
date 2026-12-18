@@ -1,4 +1,4 @@
-# ADR 0020: Bound the chain reads of a warm paid request
+# ADR 0021: Bound the chain reads of a warm paid request
 
 - Status: Accepted
 - Date: 2026-12-18

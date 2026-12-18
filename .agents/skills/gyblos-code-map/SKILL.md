@@ -105,10 +105,8 @@ Splitting by concern inside a package uses a filename prefix, as in
    a contract, and a README link. `AGENTS.md` describes adapters by the regex,
    so it changes only for a new adapter kind or layer.
 7. Run the tier of the validation loop the change needs: the files that cover
-   it while iterating, `pnpm typecheck` and its suite before pushing, and the
-   authoritative loop named in `AGENTS.md` (`pnpm check`) before merge. Its
-   exact composition is the `check` script in `package.json`; do not copy that
-   composition here. Report exact counts.
+   it while iterating, `pnpm typecheck` before pushing, and CI on the final head
+   as the merge gate named in `AGENTS.md`. Report exact counts.
 
 ## 4. When a check fails
 

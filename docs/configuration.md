@@ -339,11 +339,21 @@ model with only a thinking on/off switch uses `off` and `high`.
 | Catalog model with verified levels          | Every level must be supported, else `REASONING_UNSUPPORTED` at `offers[i].reasoning[j]` | The model's default     |
 | Custom model, or catalog model not verified | Any list from the closed set, with the warning `REASONING_UNVERIFIED`                   | `["off"]`, same warning |
 
-Thinking tokens are not metered, so offer defaults keep thinking off where a
-model allows it, although the Qwen3 cards default to thinking on. gpt-oss always
-reasons; its vendor default is `medium`, and the offer default is `low`. "Not
-verified" means the vendor's levels do not map one-to-one onto the closed set,
-so the catalog holds `null` for them.
+A paid offer runs with reasoning `off`, and the paid path refuses any other
+level. If a provider emits hidden reasoning anyway, a paid declared offer bills
+the output tokens the provider reports, which then include that reasoning. The
+bill is at most the UTF-8 bytes of the delivered text and tool calls, plus 64
+tokens for the answer and for each tool call, and at most the request's
+`maxTokens`. The charge never exceeds `maxAtomic`. A count above twice Gyblos's
+estimate of the answer is still paid, but the buyer then stops choosing that
+seller for later paid requests (see [limitations](limitations.md)). A recounted
+offer, the catalog's Qwen3 hybrids, bills the tokenizer's count of the delivered
+output, so hidden thinking it emits is never counted. Offer defaults keep
+thinking off where a model allows it, although the Qwen3 cards default to
+thinking on. gpt-oss always reasons; its vendor default is `medium`, and the
+offer default is `low`, though no engine serves it yet, because it cannot turn
+reasoning off. "Not verified" means the vendor's levels do not map one-to-one
+onto the closed set, so the catalog holds `null` for them.
 
 The catalog alias for Qwen3 30B is the hybrid `qwen3:30b-a3b-q4_K_M`. Ollama's
 bare `qwen3:30b-a3b` tag points at a thinking-only build that cannot turn
