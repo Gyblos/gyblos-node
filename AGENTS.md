@@ -33,7 +33,7 @@ Node 24.22.1, the version the checks and the packaged seller require, and the pn
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm check          # the suite CI runs for code PRs; not run locally before a merge
+pnpm check          # the suite CI runs for code PRs; not run locally before a merge, except a stacked child PR
 pnpm typecheck      # includes tests and the desktop renderer
 pnpm lint           # static checks; composition in package.json
 pnpm test           # product suites
@@ -45,7 +45,7 @@ pnpm workers:check  # wrangler dry-run bundles
 pnpm desktop:build  # also desktop:start, desktop:smoke, desktop:package
 ```
 
-Checks run in two tiers. Locally, run `pnpm typecheck` and the test files that cover the change (`node --import tsx --test tests/<file>.test.ts`). The merge gate is CI on the exact head being merged: it runs the `pnpm check` suite for every code PR into `develop` or `main` (a docs-site-only PR runs a subset; see `docs/ci-tiers.md`), so do not run the full `pnpm check` or full suites locally before a merge; several agents doing so at once overload a shared machine and produce load-only failures. When CI fails, read its log, fix the cause and push, or rerun only the failed job for a known flake. A stacked child PR with no hosted run is the exception: validate its exact head locally with `pnpm check`.
+Checks run in two tiers. Locally, run `pnpm typecheck` and the test files that cover the change (`node --import tsx --test tests/<file>.test.ts`). The merge gate is CI on the exact head being merged: it runs the `pnpm check` suite for every code PR into `develop` or `main` (a docs-site-only PR into `develop` runs a subset; see `docs/ci-tiers.md`), so do not run the full `pnpm check` or full suites locally before a merge; several agents doing so at once overload a shared machine and produce load-only failures. When CI fails, read its log, fix the cause and push, or rerun only the failed job for a known flake. A stacked child PR with no hosted run is the exception: validate its exact head locally with `pnpm check`.
 
 None needs a funded wallet, engine or Docker. `gate:*`, funding, identity devnet and deployment are operational actions: never run them to validate a change. A 402 or local test is not proof of an on-chain paid run.
 

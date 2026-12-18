@@ -60,10 +60,10 @@ Before handoff, CI on the final head is the merge gate named in `AGENTS.md`;
 do not run the full `pnpm check` locally.
 
 Report exact passed, failed, cancelled and skipped counts for product, lab and
-tooling suites separately in the handoff, from your local runs or the CI job
-logs of the final head. If a runner, CI minute, Node version
-or native dependency is unavailable, record it as not verified; never report
-it as passing.
+tooling suites separately in the handoff, from the CI job logs of the final
+head. A local run of the covering test files is reported as that, not as a
+suite count. If a runner, CI minute, Node version or native dependency is
+unavailable, record it as not verified; never report it as passing.
 
 ## 5. Review and hand off
 

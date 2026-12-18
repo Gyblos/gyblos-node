@@ -128,7 +128,7 @@ For a behavior change, record the focused regression failing before the fix and
 passing after it. Before handoff, run `pnpm typecheck` and the test files that
 cover the change, then rely on CI on the final head, the merge gate in `AGENTS.md`, for the exact
 counts of `pnpm test`, `pnpm test:lab` and `pnpm tooling:test`. Report exact
-passed/failed/cancelled/skipped counts, lint warnings compared with `develop`,
+passed/failed/cancelled/skipped counts, and lint warnings compared with `develop` from the CI logs,
 unverified areas and every safety limit. Green tests never authorize a payment,
 deploy or merge.
 

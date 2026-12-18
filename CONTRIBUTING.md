@@ -101,10 +101,10 @@ belongs.
    `node --import tsx --test tests/<file>.test.ts`.
 
 2. Before pushing, run `pnpm typecheck`. CI runs lint and the full suites
-   (`pnpm test`, `pnpm test:lab`).
+   (`pnpm test`, `pnpm test:lab`) on pull requests into `develop` or `main`.
 
-3. CI runs the full checks on every code pull request, and its result on the
-   final head is the merge gate. Running them locally is optional:
+3. CI runs the full checks on every code pull request into `develop` or `main`,
+   and its result on the final head is the merge gate. Running them locally is optional:
 
    ```sh
    pnpm check
@@ -114,7 +114,7 @@ belongs.
    lint (including the tooling tests, skill check, import boundaries and
    drizzle-kit's migration check), every product, standalone package and lab
    test, and the docs site build and export tests. CI runs the same suite on
-   every code pull request; agents do not run it locally before a merge.
+   every code pull request into `develop` or `main`; agents do not run it locally before a merge.
    It needs no funded wallet, engine, Docker, Semgrep account or AI tool. It
    exits with status 0 when everything passes.
 
