@@ -35,12 +35,13 @@ keeps whatever lifetime it holds.
 - Desktop config with no `[channels]` table: a maximum change writes the default
   session, which is now the new default. Before this ADR it wrote the one-hour
   default.
-- Desktop lock: the settings pass takes the buyer's init lock only when the
-  config needs a change. If another live process holds that lock, a config whose
-  only change is the lifetime is left unchanged for this start and migrates on a
-  later one. Any other lock failure, an unusable lock path included, fails the
-  start. A config with retired keys or a missing config fails as before when the
-  lock is busy.
+- Desktop lock: the settings pass reads the config first and takes no lock when
+  there is nothing to change. A config whose only change is the lifetime takes
+  the buyer's init lock without waiting. If another live process holds that
+  lock, the config is left unchanged for this start and migrates on a later one.
+  A config with retired keys, or a missing config, takes the lock as a required
+  lock and fails the start when it is busy, as before. Any other lock failure,
+  an unusable lock path included, fails the start.
 - Command line: a config is never rewritten for this. A command-line profile
   keeps the lifetime it holds, including an explicit 3600000.
 
@@ -49,22 +50,23 @@ unchanged.
 
 ## Consequences
 
-- A channel holds its deposit for up to 23 hours 50 minutes, instead of one
-  hour, and its funds return later than before. The seller's expiry is
-  `expiresAt`; the buyer requests withdrawal 10 minutes after it (see the expiry
-  bullet below), and the funds return after the channel's 900-second grace
-  period plus a 5-second margin. That puts the last return at about 24 hours 15
-  minutes after opening for a default channel. The deposit amount, the renewal
+- A channel runs for up to 23 hours 50 minutes instead of one hour, and its
+  deposit is held until the funds return: about 24 hours 15 minutes after
+  opening for a default channel. The channel expires at `expiresAt`; the buyer
+  requests withdrawal 10 minutes after it (see the expiry bullet below), and the
+  funds return after the channel's 900-second grace period plus a 5-second
+  margin (`UPTO_WITHDRAW.graceMarginSeconds`). The deposit amount, the renewal
   budget and the request ceiling of each channel are unchanged.
 - The total held can grow. Up to `max_channels` deposits (default 5) can be live
   at once, bounded by the wallet balance. A `continue` budget counts each live
   deposit in full until it is refunded, so the same budget headroom is used for
   longer. The default renewal budget is no spending cap
   (`NO_SPENDING_CAP_ATOMIC`), so no budget value changes by default.
-- The buyer's acceptance window widens with the lifetime: a new or migrated
-  profile accepts seller terms up to 23 hours 50 minutes, where it accepted one
-  hour before. The seller cannot widen it, because the seller's reply must match
-  the terms the buyer generated.
+- The buyer's own channel check (`checkChannelAuthority`) accepts a channel
+  whose `expiresAt` is up to 23 hours 50 minutes after its clock, where it
+  accepted one hour before. The check applies to the terms the buyer opens with.
+  The seller cannot widen it, because the seller's reply must match the terms
+  the buyer generated.
 - Idle-deposit release (ADR 0016) is unchanged. The buyer frees a live channel's
   refundable balance for a new seller only while `automatic` is on and
   `when_exhausted` is `continue`; with `stop`, `ask`, or `automatic = false` it
@@ -73,8 +75,10 @@ unchanged.
   mode, when the channel is not generating and either has no requests, has an
   unsigned request, or has at least 0.01 USDC charged in its cumulative total
   (`minSettlementAtomic`). A channel that served requests totalling less than
-  0.01 USDC stays open until expiry. If the seller stays offline, the deposit is
-  held until expiry and the withdrawal below.
+  0.01 USDC is not closed for idleness: it stays open until expiry, until its
+  retained requests reach `BATCH_SESSION_DEFAULTS.maxRequests` (128), or until
+  the buyer requests a close. If the seller stays offline, the deposit is held
+  until expiry and the withdrawal below.
 - Expired channels are returned by the running buyer's expiry check, which is
   keyed to `expiresAt`. It reconciles with the seller first. Unless a settlement
   is observed, it requests withdrawal 10 minutes after expiry
