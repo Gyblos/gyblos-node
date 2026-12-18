@@ -108,7 +108,7 @@ Gyblos $version: the desktop app for buyers and the seller node.
 - Buyers: a new paid channel lasts 23 h 50 min by default, up from 1 h. When the desktop app loads its buyer settings, a config still at exactly 1 h is moved to the new default. CLI configs keep their value.
 - Buyers: the desktop app keeps the last verified balance on screen when a later read fails. An unavailable balance is read again after 5 s and then 15 s.
 - Buyers: a warm paid request reuses an open channel's status read if that read is less than one second old, so it makes fewer chain reads.
-- RPC URLs must use https. Plain http is accepted only for localhost, 127.0.0.1 or [::1]. Roles, \`GYBLOS_RPC_URL\`, \`--rpc-url\` and the mainnet installer refuse any other plain http endpoint, and the error names the setting. A role file that holds such an endpoint is refused when it loads: edit its \`rpcUrl\` to https by hand.
+- RPC URLs must use https. Plain http is accepted only for localhost, 127.0.0.1 or [::1]. Roles, \`GYBLOS_RPC_URL\` and the mainnet installer refuse any other plain http endpoint, and the error names the setting. A role file that holds such an endpoint is refused when it loads: edit its \`rpcUrl\` to https by hand.
 - Paid declared offers: when an answer is more than twice Gyblos's own estimate, it is still delivered and billed within your limits. The buyer then stops choosing that seller for later paid requests until the buyer restarts or sixteen other overbilled sellers have since been stopped.
 
 ## Desktop app
