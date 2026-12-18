@@ -209,11 +209,12 @@ async function run<Remote extends BatchDestination>(
 async function prepare<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   quote: SignedOfferV2,
-  signal: AbortSignal,
+  caller: AbortSignal,
 ) {
   const id = quote.offer.nodeId;
+  const signal = AbortSignal.any([caller, state.lifetime.signal]);
   state.admission.check();
-  return state.admission.touch(id, async () => {
+  return state.admission.prepare(id, quote.offer.requestId, async () => {
     try {
       await state.options.verify(quote, signal);
       const existing = (await (await catalog(state)).list()).find(
