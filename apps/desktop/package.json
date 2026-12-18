@@ -170,9 +170,9 @@
     "@electron/osx-sign": "2.7.2",
     "@electron/notarize": "3.1.2",
     "esbuild": "0.28.2",
-    "vite": "8.4.2",
+    "vite": "8.4.3",
     "@types/mdast": "4.0.4",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0"
   }
 }
