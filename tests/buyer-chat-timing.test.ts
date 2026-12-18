@@ -47,7 +47,10 @@ const run = async (options: {
 
 const lastDocument = (text: string) =>
   JSON.parse(
-    text.split('\n').filter((line) => line.startsWith('{')).at(-1) ?? 'null',
+    text
+      .split('\n')
+      .filter((line) => line.startsWith('{'))
+      .at(-1) ?? 'null',
   );
 
 void test('a JSON answer carries the delivered request timing when timing was requested', async () => {
@@ -117,9 +120,7 @@ void test('an uncertain answer carries its failing close step in the JSON detail
   human.deliver(failed);
   const text = await run({ timing: human, turn: uncertain });
   assert.ok(
-    text
-      .split('\n')
-      .includes('Timing: 9 ms total; close 9 ms STEP_FAILED.'),
+    text.split('\n').includes('Timing: 9 ms total; close 9 ms STEP_FAILED.'),
   );
 });
 

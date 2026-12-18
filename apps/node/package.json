@@ -24,6 +24,7 @@
     "./tokenizer": "./src/tokenizer.ts",
     "./buyer-agent-cli": "./src/buyer-agent-cli.ts",
     "./buyer-chat-cli": "./src/buyer-chat-cli.ts",
+    "./buyer-chat-timing": "./src/buyer-chat-timing.ts",
     "./buyer-entry": "./src/buyer-entry.ts",
     "./buyer-free-main": "./src/buyer-free-main.ts",
     "./buyer-init": "./src/buyer-init.ts",

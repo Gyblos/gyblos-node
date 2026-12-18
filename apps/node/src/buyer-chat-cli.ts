@@ -27,6 +27,7 @@ import { CHAT_USAGE } from './buyer-chat-json';
 import { openingProgressLine } from './buyer-chat-progress';
 import { reportTurn } from './buyer-chat-report';
 import { uncertainMessage, walletExitCode } from './buyer-chat-shortfall';
+import { turnTimingFor, type TurnTiming } from './buyer-chat-timing';
 import { startupMessage } from './buyer-free-main';
 import { listingOptions } from './buyer-listing-options';
 import { CLI_FAILURE_CODES } from './cli-constants';
@@ -47,6 +48,7 @@ export interface ChatSessionOptions {
   signal?: AbortSignal;
   json?: boolean;
   turn?: (options: ChatTurnOptions) => Promise<ChatTurnResult>;
+  timing?: TurnTiming;
 }
 type ChatStarter = (options: { port: number }) => Promise<{
   chat: {
@@ -57,6 +59,7 @@ type ChatStarter = (options: { port: number }) => Promise<{
     automatic?: boolean;
     network?: SolanaNetwork;
     request: typeof fetch;
+    timing?: TurnTiming;
   };
   close(): Promise<void>;
   inspectAndClose?: PaymentInspector;
@@ -232,7 +235,11 @@ export async function chatSession(
         ...messages,
         { role: FREE_CHAT_ROLES.ASSISTANT, content: result.text },
       ];
-    reportTurn(result, options.write, options.json);
+    const timing =
+      options.timing === undefined
+        ? undefined
+        : ((await options.timing.next()) ?? null);
+    reportTurn(result, options.write, options.json, timing);
     if (result.status === CHAT_TURN_STATUSES.UNCERTAIN) {
       if (!options.json) options.write(uncertainMessage(result.neverSent));
       return {
@@ -269,6 +276,7 @@ function parseChatArgs(argv: readonly string[] | undefined) {
         'no-auto-channel': { type: 'boolean', default: false },
         'accept-price-change': { type: 'boolean', default: false },
         json: { type: 'boolean', default: false },
+        timing: { type: 'boolean', default: false },
       },
       allowPositionals: false,
     });
@@ -291,6 +299,15 @@ function usageFailure(
       { code: CHAT_ERRORS.USAGE, usage: CHAT_USAGE },
     );
   process.exitCode = EXIT.failure;
+}
+
+function withTurnTiming(
+  host: Awaited<ReturnType<ChatStarter>>,
+  timing: TurnTiming | undefined,
+): Awaited<ReturnType<ChatStarter>> {
+  return timing === undefined
+    ? host
+    : { ...host, chat: { ...host.chat, timing } };
 }
 
 export async function main(
@@ -318,6 +335,7 @@ export async function main(
   }
   const progressOutput =
     options?.progress ?? ((text: string) => stderr.write(text));
+  const timing = turnTimingFor(parsed.values.timing);
   const buyerOptions: Parameters<typeof startBuyer>[0] = {
     ...options?.buyerOptions,
     onOpeningProgress: (progress) =>
@@ -326,6 +344,7 @@ export async function main(
       ? { pinnedNodeId: parsed.values.seller }
       : {}),
     ...(parsed.values['no-auto-channel'] ? { automaticChannels: false } : {}),
+    ...(timing === undefined ? {} : { onRequestTiming: timing.deliver }),
     ...listingOptions(parsed.values, progressOutput),
   };
   const controller = new AbortController();
@@ -336,10 +355,10 @@ export async function main(
       ? AbortSignal.any([controller.signal, options.signal])
       : controller.signal;
     const start: ChatStarter = async ({ port }) => {
-      const host = await (options?.start ?? startBuyer)({
-        ...buyerOptions,
-        port,
-      });
+      const host = withTurnTiming(
+        await (options?.start ?? startBuyer)({ ...buyerOptions, port }),
+        timing,
+      );
       try {
         return options?.onStarted?.(host) ?? host;
       } catch (error) {
