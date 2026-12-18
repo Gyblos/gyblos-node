@@ -150,7 +150,11 @@ interface Completion {
 
 const NO_FRAGMENTS = { text: '', reasoning: '' } as const;
 
-function applyEvent(event: JsonFields, completion: Completion) {
+function applyEvent(
+  event: JsonFields,
+  completion: Completion,
+  thinks: boolean,
+) {
   if (event.error !== undefined) throw new FrameFailure(true);
   if (isJsonFields(event.usage)) {
     const outputTokens = providerCount(event.usage.completion_tokens);
@@ -173,10 +177,12 @@ function applyEvent(event: JsonFields, completion: Completion) {
     content === undefined || content === null
       ? ''
       : visibleFragment(content, !!completion.finish);
-  const reasoning = visibleFragment(
-    delta.reasoning_content ?? delta.reasoning ?? '',
-    !!completion.finish,
-  );
+  const reasoning = thinks
+    ? visibleFragment(
+        delta.reasoning_content ?? delta.reasoning ?? '',
+        !!completion.finish,
+      )
+    : '';
   completion.toolProgress = applyToolDeltas(delta.tool_calls, completion.calls);
   if (choice.finish_reason !== undefined && choice.finish_reason !== null)
     completion.finish = TOOL_FINISHES.includes(String(choice.finish_reason))
@@ -227,7 +233,7 @@ async function readCompletion(
     if (data === OPENAI_STREAM_END) break;
     const event = jsonFields(data);
     completion.toolProgress = false;
-    const fragments = applyEvent(event, completion);
+    const fragments = applyEvent(event, completion, thinks);
     if (!fragments.text && !fragments.reasoning && completion.toolProgress)
       await providerProgress(input, attempt);
     if (thinks && fragments.reasoning) {
