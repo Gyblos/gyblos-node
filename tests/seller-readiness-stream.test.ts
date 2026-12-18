@@ -4,6 +4,7 @@ import test from 'node:test';
 
 import { observeControlReadiness } from '@gyblos/node/control-readiness';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
+import { BATCH_STREAM } from '@gyblos/protocol/batch-stream';
 import {
   FREE_CHAT_ROLES,
   FREE_EXECUTION_CODES,
@@ -139,7 +140,12 @@ async function exercise(
           _mode,
           _route,
           onFragment,
-        ) => run(signal, onText, onFragment),
+        ) =>
+          run(
+            signal,
+            onText && ((text) => onText(text, BATCH_STREAM.events.DELTA)),
+            onFragment,
+          ),
       },
       'peer',
       closed.resolve,

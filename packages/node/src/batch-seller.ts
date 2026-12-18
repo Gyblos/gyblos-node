@@ -113,9 +113,9 @@ function refuseReasoning(
   quote: SignedOfferV2,
 ) {
   if (event !== BATCH_STREAM.events.REASONING) return;
-  if (plan) return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
   if (quote.offer.reasoning === REASONING_LEVELS.OFF)
     return batchFail(PAID_EXECUTION_CODES.ENGINE);
+  if (plan) return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
 }
 async function executeObserved(
   request: BatchExecutionRequest,

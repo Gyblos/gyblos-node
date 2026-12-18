@@ -53,7 +53,7 @@ export interface BatchChannelService {
 }
 // What an exchange takes after its request, peer and signal; layers that only forward it pass it whole.
 export type BatchExchangeTail = [
-  onDelta?: (text: string, event?: BatchStreamTextEvent) => Promise<void>,
+  onDelta?: (text: string, event: BatchStreamTextEvent) => Promise<void>,
   blocks?: BatchBlockExchange,
   blockMode?: boolean,
   // Reads the connection's selected path for the execution's telemetry, as free execution does.

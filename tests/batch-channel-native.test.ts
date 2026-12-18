@@ -9,6 +9,7 @@ import {
   BATCH_METHODS,
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
+import { BATCH_STREAM } from '@gyblos/protocol/batch-stream';
 import {
   SESSION_CODES,
   SESSION_STATES,
@@ -54,7 +55,7 @@ for (const scenario of ['peer-connection', 'global-request'] as const)
             async exchange(_request, _peer, _signal, onDelta) {
               calls++;
               if (scenario === 'global-request') {
-                await onDelta?.(fixture.value.text);
+                await onDelta?.(fixture.value.text, BATCH_STREAM.events.DELTA);
                 return { value: fixture.value, bill: fixture.bill };
               }
               return {
