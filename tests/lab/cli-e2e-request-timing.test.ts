@@ -67,6 +67,8 @@ void test(
       assert.equal(paidChat.code, 0, paidChat.stderr);
       assert.equal(paidChat.stdout.includes(PAID_QUESTION), false);
       assert.match(paidChat.stdout, SUMMARY, paidChat.stdout);
+      for (const phase of ['dispatch', 'first-byte', 'generation', 'close'])
+        assert.match(paidChat.stdout, new RegExp(`${phase} \\d+ ms`));
       assert.equal(host.chain.errors().length, 0);
       assert.equal(host.externalBlocked(), false);
     } finally {
