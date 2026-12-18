@@ -12,6 +12,7 @@ import {
 } from '@gyblos/buyer/constants';
 import {
   namesNoModel,
+  requestedModel,
   unknownModelError,
   type ModelRoute,
 } from '@gyblos/buyer/model-routes';
@@ -103,6 +104,47 @@ void test('a bare model id names the one served variant that carries it, and is 
       ['qwen3-0.6b@Q4_K_M', ['qwen3-0.6b']],
     ],
   );
+});
+
+void test('a bare model id is no alias when another selection produces the same name', async () => {
+  const routes = await routesFor(
+    [
+      announced('llama3:8b'),
+      announced('llama3', { variant: '8b' }),
+      announced('llama3:8b', { quantization: 'Q4' }),
+    ],
+    512,
+  );
+  assert.deepEqual(
+    routes.map((route) => [route.id, route.aliases]),
+    [['llama3:8b@Q4', []]],
+  );
+});
+
+void test('a second quantization of the same model blocks the bare alias even when only paid', async () => {
+  const routes = await routesFor(
+    [
+      announced('qwen3-0.6b', { quantization: 'Q4_K_M' }),
+      announced('qwen3-0.6b', {
+        quantization: 'Q8_0',
+        free: false,
+        inputAtomicPerMtok: '5',
+        outputAtomicPerMtok: '7',
+        offerId: 'offer',
+        sellerFingerprint: 'abcd…wxyz',
+      }),
+    ],
+    512,
+  );
+  assert.deepEqual(
+    routes.map((route) => [route.id, route.aliases]),
+    [['qwen3-0.6b@Q4_K_M', []]],
+  );
+});
+
+void test('a spelled name answers the route whose bare alias it is, as the spelling rule always did', async () => {
+  const routes = await routesFor([announced('m', { quantization: 'Q4' })], 512);
+  assert.equal(requestedModel(routes, { model: 'vendor/m' }).route.id, 'm@Q4');
 });
 
 void test('a catalog name the buyer cannot send as `model` is left out instead of failing the whole list', async () => {
