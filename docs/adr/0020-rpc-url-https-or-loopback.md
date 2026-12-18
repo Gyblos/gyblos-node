@@ -27,10 +27,11 @@ plain-http value, as the flag and the file already do.
 
 ## Consequences
 
-- A role file that holds a remote plain-http RPC no longer loads. Roles created
-  by the beta.18 release already refused that URL at creation, so only a
-  hand-edited file is affected; its operator sets an `https` endpoint with
-  `gyblos seller rpc set` or by editing `rpcUrl`.
+- A role file that holds a remote plain-http RPC no longer loads. Homes created
+  by beta.13 or earlier can hold one, because `setupRole` did not check
+  `GYBLOS_RPC_URL` before beta.14. `gyblos seller rpc set` cannot repair a role
+  it cannot load, so its operator sets `rpcUrl` to an `https` endpoint by
+  editing `role.json`.
 - Local development on loopback is unchanged.
 - The environment reader still accepts a keyed `https` URL whose query names a
   key; only the scheme rule applies there. The flag and the file keep their
