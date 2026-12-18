@@ -38,15 +38,16 @@ Behavior changes and moves go in separate PRs.
 
 ## 3. Validation checks and exact-count report
 
-The merge gate is CI on the exact final head, which runs `pnpm check` (the
-`check` script in `package.json`; do not copy its composition here), including
-the docs build and export tests. Do not run the full `pnpm check` locally before
-a merge, except for a stacked child PR with no hosted run. Before pushing, run
-`pnpm typecheck` and the test files that cover the change. Take
-the exact counts for the report from the CI job logs of the final head.
+The merge gate is CI on the exact final head. For a code PR it runs the
+`pnpm check` suite (the `check` script in `package.json`; do not copy its
+composition here), split across the jobs in `docs/ci-tiers.md`, including the
+docs build and export tests. Do not run the full `pnpm check` locally before a
+merge, except for a stacked child PR with no hosted run. Before pushing, run
+`pnpm typecheck` and the test files that cover the change. Take the exact
+counts for the report from the CI job logs of the final head.
 
-Compare lint warnings with `develop` (`pnpm exec eslint .` on both). Report in the
-PR body and to the caller using this template:
+Compare lint warnings with `develop` from the CI logs of the final head and of
+develop's latest run. Report in the PR body and to the caller using this template:
 
 ```text
 Validation checks on <head SHA>:
@@ -56,7 +57,7 @@ Validation checks on <head SHA>:
 - product (pnpm test): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
 - lab (pnpm test:lab): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped (<reason for skips>)
 - tooling (pnpm tooling:test): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
-- docs export tests (CI docs job): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
+- docs export tests (CI static-tools job): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
 - automated reviews on <head SHA>: Devin <n findings, each fixed or dismissed in the PR body | none | not posted>; AI security review <clean | needs-validation, REPORT.md read | not run: state>
 - red -> green: <test name> failed on <SHA>, passes on <SHA>   (behavior changes only)
 Not verified: <anything not run, and why>

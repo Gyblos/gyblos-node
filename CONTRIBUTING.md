@@ -103,8 +103,8 @@ belongs.
 2. Before pushing, run `pnpm typecheck`. CI runs lint and the full suites
    (`pnpm test`, `pnpm test:lab`).
 
-3. CI runs the full checks on every pull request, and its result on the final
-   head is the merge gate. Running them locally is optional:
+3. CI runs the full checks on every code pull request, and its result on the
+   final head is the merge gate. Running them locally is optional:
 
    ```sh
    pnpm check
@@ -114,14 +114,15 @@ belongs.
    lint (including the tooling tests, skill check, import boundaries and
    drizzle-kit's migration check), every product, standalone package and lab
    test, and the docs site build and export tests. CI runs the same suite on
-   every pull request; agents do not run it locally before a merge.
+   every code pull request; agents do not run it locally before a merge.
    It needs no funded wallet, engine, Docker, Semgrep account or AI tool. It
    exits with status 0 when everything passes.
 
-4. If you changed the desktop app, also run `pnpm desktop:build`.
+4. For a desktop change, CI's `build` job runs `pnpm desktop:build`.
 
 5. Report the passed, failed, cancelled and skipped counts for product, lab and
-   tooling tests separately. Explain every skipped or unavailable check; a
+   tooling tests separately, from your local runs or the CI job logs of the
+   final head. Explain every skipped or unavailable check; a
    skipped native case proves nothing on that host.
 
 ## Submit
