@@ -7,7 +7,11 @@ import {
   routedSettings,
 } from '@gyblos/buyer/catalog-routes';
 import { CATALOG_ROUTES, FREE_BUYER_CODES } from '@gyblos/buyer/constants';
-import { requestedModel, type ModelRoute } from '@gyblos/buyer/model-routes';
+import {
+  findModelRoute,
+  requestedModel,
+  type ModelRoute,
+} from '@gyblos/buyer/model-routes';
 
 import {
   announced,
@@ -119,6 +123,85 @@ void test('a kept route loses its bare alias when a fresh variant of the same mo
     [
       ['qwen3-0.6b@Q4_K_M', []],
       ['qwen3-0.6b@Q8_0', []],
+    ],
+  );
+});
+
+void test('a configured alias is not answered by another model when the configured route is hidden', async () => {
+  const carriers = await routesFor(
+    [
+      announced('x', {
+        quantization: 'Q8',
+        free: false,
+        inputAtomicPerMtok: '5',
+        outputAtomicPerMtok: '7',
+        offerId: 'offer',
+        sellerFingerprint: 'abcd…wxyz',
+      }),
+      announced('b', { quantization: 'Q4' }),
+    ],
+    512,
+    true,
+  );
+  const configured: ModelRoute[] = [
+    {
+      id: 'x',
+      aliases: ['b'],
+      selection: { modelId: 'x-model', variant: null, quantization: null },
+      maxTokens: 512,
+    },
+  ];
+  const served = async (freeOnlyCaller: boolean, paidAuto: boolean) =>
+    (
+      await routedSettings({
+        models: configured,
+        catalogRoutes: {
+          routes: async () => mergeConfiguredRoutes(carriers, configured),
+        },
+        freeOnlyCaller,
+        routeVisible: (route) =>
+          !route.offers || route.offers.free || (!freeOnlyCaller && paidAuto),
+      })
+    ).models ?? [];
+  assert.equal(findModelRoute(await served(true, false), 'b'), undefined);
+  assert.equal(findModelRoute(await served(false, false), 'b'), undefined);
+  assert.equal(findModelRoute(await served(false, true), 'b')?.id, 'x');
+});
+
+void test('a bare alias does not depend on the read before: a failed read keeps the hidden variant in view', async () => {
+  let clock = 0;
+  let calls = 0;
+  const hidden = announced('qwen3-0.6b', {
+    quantization: 'Q8_0',
+    free: false,
+    inputAtomicPerMtok: '5',
+    outputAtomicPerMtok: '7',
+    offerId: 'offer',
+    sellerFingerprint: 'abcd…wxyz',
+  });
+  const full = [announced('qwen3-0.6b', { quantization: 'Q4_K_M' }), hidden];
+  const routes = createCatalogRoutes({
+    read: async (
+      _signal?: AbortSignal,
+      onReadFailure?: (model: string) => void,
+    ) => {
+      calls += 1;
+      if (calls === 2) {
+        onReadFailure?.('qwen3-0.6b');
+        return catalog([announced('alpha')]);
+      }
+      return catalog(full);
+    },
+    now: () => clock,
+    maxTokens: 64,
+  });
+  await routes.routes();
+  clock += CATALOG_ROUTES.refreshMs;
+  assert.deepEqual(
+    (await routes.routes()).map((route) => [route.id, route.aliases]),
+    [
+      ['alpha', []],
+      ['qwen3-0.6b@Q4_K_M', []],
     ],
   );
 });
