@@ -69,7 +69,7 @@ async function emit(
   text: string,
   check: () => void,
   write: Write,
-  event: BatchStreamTextEvent = BATCH_STREAM.events.DELTA,
+  event: BatchStreamTextEvent,
 ) {
   if (state.sealed || state.emitting) return batchFail(SESSION_CODES.LIMIT);
   await exclusive(state, async () => {

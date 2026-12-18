@@ -59,6 +59,11 @@ change. New vectors are added as `batch-stream-reasoning-v4.json`.
 - Billing that counts delivered reasoning is a separate change, the third part
   of the umbrella issue. Release order matters: no declared offer may be
   configured with a non-`off` level before that billing change is released.
+- Until the buyer surfaces reasoning (the buyer part of the umbrella issue), the
+  product buyer refuses a non-`off` level before it pays
+  (`checkPaidSellerRequest`), and the stream client refuses a `reasoning` frame
+  with `PAID_EXECUTION_UNSUPPORTED` instead of dropping it. The seller refuses
+  reasoning on an `off` quote with `PAID_EXECUTION_ENGINE_UNAVAILABLE`.
 
 ## References
 

@@ -92,14 +92,14 @@ async function close(state: State) {
 }
 function observeOutput(
   onDelta:
-    ((text: string, event?: BatchStreamTextEvent) => Promise<void>) | undefined,
+    ((text: string, event: BatchStreamTextEvent) => Promise<void>) | undefined,
   blocks: BatchBlockExchange | undefined,
 ) {
   let published = false;
   return {
     published: () => published,
     onDelta: onDelta
-      ? async (text: string, event?: BatchStreamTextEvent) => {
+      ? async (text: string, event: BatchStreamTextEvent) => {
           await onDelta(text, event);
           if (text) published = true;
         }
