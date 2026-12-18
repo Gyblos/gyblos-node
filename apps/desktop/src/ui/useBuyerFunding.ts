@@ -1,9 +1,16 @@
 // Discard obsolete balance reads when the selected offer or buyer changes.
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import type { BuyerFunding } from '../funding/model';
 import { createBuyerFundingReads } from './buyer-funding-reads';
 import { subscribeBuyerFundingRefresh } from './buyer-funding-refresh';
+import { balanceRetryDelay } from './status-balance';
 
 async function loadBuyerFunding(payer?: string, offerId?: string) {
   try {
@@ -58,6 +65,25 @@ export function useBuyerFunding(
     if (!followRefresh) return;
     return subscribeBuyerFundingRefresh(() => setAttempt((n) => n + 1));
   }, [followRefresh]);
+  const retry = useRef({ key: '', count: 0 });
+  useEffect(() => {
+    if (
+      !enabled ||
+      !snapshot ||
+      snapshot.payer !== payer ||
+      snapshot.offerId !== offerId ||
+      snapshot.attempt !== attempt
+    )
+      return;
+    const key = payer + '\0' + offerId;
+    if (retry.current.key !== key) retry.current = { key, count: 0 };
+    if (snapshot.funding?.balanceAtomic != null) retry.current.count = 0;
+    const delay = balanceRetryDelay(snapshot.funding, retry.current.count);
+    if (delay === null) return;
+    retry.current.count += 1;
+    const timer = setTimeout(() => setAttempt((n) => n + 1), delay);
+    return () => clearTimeout(timer);
+  }, [snapshot, enabled, payer, offerId, attempt]);
   const current =
     enabled &&
     snapshot &&
