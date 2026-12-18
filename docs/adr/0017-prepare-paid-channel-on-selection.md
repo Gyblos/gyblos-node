@@ -14,13 +14,23 @@ menu.
 ## Decision
 
 A buyer can prepare a channel for one seller it was asked to use: the desktop
-does so when the user picks a paid model or seller, and the command line does so
-with `gyblos buyer start --seller <nodeId> --prepare`. A preparation is the
+does so when the user confirms a paid model or seller, and the command line does
+so with `gyblos buyer start --seller <nodeId> --prepare`. A preparation is the
 opening that the first question would otherwise run, with no question attached.
 
-- The desktop waits 400 ms after the last pick before it asks. A free pick, or
-  another pick, cancels a pending request, so only the settled choice is
-  prepared, and nothing is asked for a free model.
+- The desktop waits 400 ms after the last confirmed pick before it asks. A free
+  pick, or another pick, cancels a pending request, so only the settled choice
+  is prepared, and nothing is asked for a free model or a dialog the user
+  closed.
+- The local buyer accepts the request (`202`) and runs the preparation in the
+  background on its own lifetime, so the opening keeps its full time budget and
+  no HTTP deadline cuts it short. A failure is recorded as a content-free
+  diagnostic (component `buyer-channel`, operation `prepare-channel`); the
+  command line prints only its code.
+- Before the pool is touched, the preparation passes the same channel check as a
+  question: channel eligibility, the start check (ADR 0013), the credential
+  gate, retired sellers and the sellers the buyer stopped paying. It is refused
+  when paid answers are off.
 - The preparation quotes the chosen seller with its minimum deposit as the
   maximum. The channel itself opens with the saved deposit, or the remaining
   balance below it (ADR 0015). The first question then uses the open channel
@@ -34,8 +44,13 @@ opening that the first question would otherwise run, with no question attached.
   abandoned or fails before the deposit leaves no pool state, and the next
   question behaves as it does today. Insufficient balance refuses before any
   entry is created.
-- A preparation never opens a channel when the policy forbids one: stop mode,
-  ask mode and automatic opening off refuse it, as they refuse a question.
+- A preparation never opens a channel when the policy forbids one: stop mode and
+  automatic opening off refuse it, as they refuse a question. Ask mode refuses
+  it too, even for a first channel a question could open, because a preparation
+  spends before the user has asked anything.
+- While a preparation runs, questions to other sellers and free questions go on;
+  a question to the seller being prepared waits as for any busy seller, and
+  closing the buyer stops the preparation.
 - The seller is an explicit choice, so an idle channel may be freed for it on
   the first attempt, under ADR 0016. Nothing is freed for a free model or when
   the policy refuses a new channel.
