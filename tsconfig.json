@@ -16,6 +16,9 @@
   "include": [
     "apps/**/*.ts",
     "apps/desktop/src/ui/MessageText.tsx",
+    "apps/desktop/src/ui/ComposerFunding.tsx",
+    "apps/desktop/src/ui/AnswerModel.tsx",
+    "apps/desktop/src/ui/ModelMark.tsx",
     "apps/desktop/src/ui/CodeBlock.tsx",
     "apps/desktop/src/ui/ScrollTable.tsx",
     "apps/desktop/src/ui/DataTable.tsx",
