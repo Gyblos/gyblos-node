@@ -291,6 +291,86 @@
       }
     },
     {
+      "name": "prepare-channel",
+      "request": {
+        "method": "POST",
+        "path": "/v1/gyblos/prepare-channel",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "content-type": "application/json",
+          "if-match": "\"<policy-id>\""
+        },
+        "body": {
+          "owner": "11111111111111111111111111111111",
+          "nodeId": "4444444444444444444444444444444444444444444444444444444444444444",
+          "modelId": "qwen3-0.6b",
+          "variant": null,
+          "quantization": null,
+          "contextTokens": 2048,
+          "expiresAt": 1900000000000,
+          "inputAtomicPerMtok": "1",
+          "outputAtomicPerMtok": "2"
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body": null
+      }
+    },
+    {
+      "name": "prepare-channel-not-json",
+      "request": {
+        "method": "POST",
+        "path": "/v1/gyblos/prepare-channel",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "content-type": "text/plain",
+          "if-match": "\"<policy-id>\""
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body": null
+      }
+    },
+    {
+      "name": "prepare-channel-browser-origin",
+      "request": {
+        "method": "POST",
+        "path": "/v1/gyblos/prepare-channel",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "content-type": "application/json",
+          "if-match": "\"<policy-id>\"",
+          "origin": "http://127.0.0.1:5173"
+        },
+        "body": {
+          "owner": "11111111111111111111111111111111",
+          "nodeId": "4444444444444444444444444444444444444444444444444444444444444444",
+          "modelId": "qwen3-0.6b",
+          "variant": null,
+          "quantization": null,
+          "contextTokens": 2048,
+          "expiresAt": 1900000000000,
+          "inputAtomicPerMtok": "1",
+          "outputAtomicPerMtok": "2"
+        }
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body": null
+      }
+    },
+    {
       "name": "prepare-paid-chat",
       "request": {
         "method": "POST",

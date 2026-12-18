@@ -368,6 +368,10 @@ export function createBuyerSessionManager<Remote extends BatchDestination>(
         state.active = false;
       }
     },
+    async open(quote: SignedOfferV2, signal: AbortSignal) {
+      const opened = await current(state, quote, signal);
+      await opened.host.open(quote, signal);
+    },
     async checkOpening(signal: AbortSignal) {
       const opened = await current(state, undefined, signal);
       return checkPreviousOpening(state, opened, signal);

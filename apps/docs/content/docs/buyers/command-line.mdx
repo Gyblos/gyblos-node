@@ -141,6 +141,11 @@ Keep it running while your tools use it. It listens on `http://127.0.0.1:4031`, 
 first start creates a private token in `~/.gyblos/buyer/api-token`. Every request must carry it, and the buyer
 never prints it.
 
+With `--seller <nodeId>`, `gyblos buyer start --prepare` also opens that seller's paid channel once the buyer
+starts, so the first paid question does not wait for the deposit. `--prepare` needs `--seller`. If the channel
+cannot open, the buyer prints `Channel not prepared` with a short reason on stderr and keeps running; the first
+question then works as usual.
+
 Anyone who can read that file, or run programs as your user, can use your buyer. Run it only on a machine you
 control. To replace the token, stop the buyer, delete the file and start it again.
 

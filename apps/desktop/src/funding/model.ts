@@ -32,6 +32,7 @@ export const FUNDING = {
   channelLimit: 'channel-limit',
   copy: 'desktop:copy-funding-address',
   faucet: 'desktop:open-devnet-faucet',
+  prepare: 'desktop:prepare-paid-channel',
   circle: 'https://faucet.circle.com/',
 } as const;
 export interface BuyerFunding {
@@ -390,6 +391,7 @@ declare global {
       balance(offerId?: string): Promise<BuyerFunding | null>;
       copyAddress(expectedPayer: string): Promise<boolean>;
       openFaucet(expectedPayer: string): Promise<boolean>;
+      prepareChannel(offerId: string): Promise<boolean>;
     };
   }
 }

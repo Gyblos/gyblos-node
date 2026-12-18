@@ -94,6 +94,7 @@ function createSummaryGate(
   expiries: ReturnType<typeof createExpiries>,
   track: <T>(operation: Promise<T>) => Promise<T>,
   closing: () => boolean,
+  preparing: Map<string, string>,
 ) {
   const touched = new Set<string>();
   let summarizing = false;
@@ -112,7 +113,8 @@ function createSummaryGate(
     touched: (entry: BatchPoolEntry) => touched.has(entry.terms.sellerNodeId),
     summarizing: () => summarizing,
     async maintain<T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> {
-      if (closing() || summarizing || leases.size) return forbid();
+      if (closing() || summarizing || leases.size || preparing.size)
+        return forbid();
       summarizing = true;
       try {
         await bounded(expiries.settled(), signal);
@@ -159,8 +161,26 @@ function createBlock(leases: Map<string, PoolLease>) {
     },
   };
 }
+function prepareSeller<T>(
+  touch: PoolTouch,
+  expiries: ReturnType<typeof createExpiries>,
+  preparing: Map<string, string>,
+  [id, requestId]: [string, string],
+  run: () => Promise<T>,
+) {
+  if (expiries.has(id)) throw new UnsentSellerBusyError(id, true);
+  return touch(id, async () => {
+    preparing.set(id, requestId);
+    try {
+      return await run();
+    } finally {
+      preparing.delete(id);
+    }
+  });
+}
 export function createPoolAdmissions() {
   const leases = new Map<string, PoolLease>();
+  const preparing = new Map<string, string>();
   const pending = new Set<Promise<unknown>>();
   const expiries = createExpiries();
   const blockState = createBlock(leases);
@@ -168,13 +188,22 @@ export function createPoolAdmissions() {
   let closing = false;
   const track = <T>(operation: Promise<T>) =>
     trackOperation(pending, operation);
-  const gate = createSummaryGate(leases, expiries, track, () => closing);
+  const gate = createSummaryGate(
+    leases,
+    expiries,
+    track,
+    () => closing,
+    preparing,
+  );
   return {
     leases,
     reserved: new Map<string, bigint>(),
     ...gate,
     ownsRequest: (id: string | null, seller: string) =>
-      ownsRequest(leases.get(seller), id),
+      ownsRequest(leases.get(seller), id) ||
+      (id !== null && preparing.get(seller) === id),
+    prepare: <T>(id: string, requestId: string, run: () => Promise<T>) =>
+      prepareSeller(gate.touch, expiries, preparing, [id, requestId], run),
     enter(id: string, requestId: string) {
       if (closing) return forbid();
       if (gate.touching(id) || expiries.has(id))
@@ -189,7 +218,7 @@ export function createPoolAdmissions() {
       if (leases.get(id) === lease) leases.delete(id);
     },
     expire: (id: string, run: () => Promise<void>) =>
-      closing || gate.summarizing() || leases.has(id)
+      closing || gate.summarizing() || leases.has(id) || preparing.has(id)
         ? Promise.resolve()
         : expiries.run(id, run),
     beforeExecute(id: string) {

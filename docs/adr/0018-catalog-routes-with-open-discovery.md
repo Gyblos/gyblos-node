@@ -1,4 +1,4 @@
-# ADR 0017: Serve the network catalog to open buyers alongside configured models
+# ADR 0018: Serve the network catalog to open buyers alongside configured models
 
 - Status: Accepted
 - Date: 2026-12-17

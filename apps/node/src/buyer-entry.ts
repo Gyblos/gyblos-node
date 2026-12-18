@@ -28,7 +28,7 @@ const USAGE = `Usage: gyblos buyer <command> [options]
        gyblos buyer ${BUYER_COMMANDS.CODE} <promo code> | off [--json]   (saves a signed promo code for discounted or free quotes)
        gyblos buyer ${BUYER_COMMANDS.UPDATE}     (installs the latest gyblos release, keeping the buyer home, wallet and settings)
 
-The chat, start and free commands accept [--seller <nodeId>] [--no-auto-channel]; chat also accepts [--json]. chat and start accept [--accept-price-change] for a price a seller raised above its confirmed one.
+The chat, start and free commands accept [--seller <nodeId>] [--no-auto-channel]; chat also accepts [--json]. start with --seller <nodeId> --prepare opens that seller's paid channel before the first question. chat and start accept [--accept-price-change] for a price a seller raised above its confirmed one.
 `;
 
 export const isBuyerUpdate = (command: string | undefined) =>

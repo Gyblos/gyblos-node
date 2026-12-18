@@ -64,6 +64,7 @@ export type BuyerExecutionFactory = (context: {
   ): Promise<ChatResult>;
   sellerChoice?: boolean;
   preparePaidChat?: () => Promise<void>;
+  prepareChannel?: import('./channel-eligibility-http').PrepareBuyerChannel;
   inspectChannel?: import('./channel-eligibility-http').InspectBuyerChannel;
   reconcilePool?: () => Promise<void>;
   closeChannel?(
@@ -175,6 +176,7 @@ function buyerHttp(
         requestMs: execution?.requestMs,
         classify: execution?.classify,
         preparePaidChat: execution?.preparePaidChat,
+        prepareChannel: execution?.prepareChannel,
         reconcilePool: execution?.reconcilePool,
         inspectChannel: execution?.inspectChannel,
       },

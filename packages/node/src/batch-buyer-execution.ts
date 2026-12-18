@@ -123,9 +123,12 @@ function verifiedCharge<Remote extends BatchDestination>(
       )
     : '0';
 }
-async function openBuyerChannel<Remote extends BatchDestination>(
+export async function openBuyerChannel<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
-  request: import('@gyblos/protocol/batch-channel').BatchExecutionRequest,
+  request: Pick<
+    import('@gyblos/protocol/batch-channel').BatchExecutionRequest,
+    'quote' | 'channelId'
+  >,
   signal: AbortSignal,
   payload: string,
 ) {
@@ -141,7 +144,7 @@ async function openBuyerChannel<Remote extends BatchDestination>(
     return batchFail(SESSION_CODES.BINDING);
   return snapshot;
 }
-function verifyOpeningTime(
+export function verifyOpeningTime(
   quote: SignedOfferV2,
   expiresAt: number,
   now: number,
@@ -149,7 +152,7 @@ function verifyOpeningTime(
   validateOfferV2Time(quote.offer, now);
   if (now >= expiresAt) return batchFail(SESSION_CODES.LIMIT);
 }
-function openSessionBuyer(
+export function openSessionBuyer(
   buyer: SessionBuyer,
   blocks: boolean,
   check: () => void,
@@ -184,7 +187,7 @@ export async function verifyPreparation<Remote extends BatchDestination>(
     throw error;
   }
 }
-async function verifyBuyerQuote<Remote extends BatchDestination>(
+export async function verifyBuyerQuote<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   quote: SignedOfferV2,
   signal: AbortSignal,
@@ -211,7 +214,7 @@ function rejectExpiredUnsent(seller: string, error: unknown): never {
   throw error;
 }
 
-function openingSink(
+export function openingSink(
   sink: ((progress: OpeningProgress) => void) | undefined,
   requestId: string,
 ) {

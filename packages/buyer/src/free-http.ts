@@ -303,6 +303,7 @@ export async function startFreeBuyerHttp(
       preparePaidChat: options.preparePaidChat,
       reconcilePool: options.reconcilePool,
       inspectChannel: options.inspectChannel,
+      prepareChannel: options.prepareChannel,
     },
     options.identity,
   );

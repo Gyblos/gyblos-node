@@ -304,3 +304,11 @@ to `/v1/gyblos/channel-eligibility` carrying the selected listing. It returns a
 refusal code and available escrow for that route. The lookup never reserves
 funds or dispatches a request. A verified response ceiling above the available
 escrow requires replacement authorization.
+
+When the user confirms a paid listing, Desktop sends the same
+owner-authenticated, policy-bound POST, carrying that listing, to
+`/v1/gyblos/prepare-channel`. The buyer answers `202` once the request is valid
+and opens that seller's channel in the background, under the same checks and
+policy as a question, with no question attached. A failed preparation is
+recorded as a diagnostic and leaves the first question to open the channel as
+usual.

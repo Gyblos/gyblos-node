@@ -75,6 +75,7 @@ export const RETRIES = {
 
 export const HTTP_STATUS = {
   ok: 200,
+  accepted: 202,
   noContent: 204,
   unauthorized: 401,
   paymentRequired: 402,
