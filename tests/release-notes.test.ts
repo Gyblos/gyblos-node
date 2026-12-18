@@ -61,3 +61,18 @@ void test('the beta.19 notes keep a beta.18 Windows home, state the wallet and C
     'buyer commands link their own page',
   );
 });
+
+void test('the going-back notes name the beta.19 keys that beta.18 and older releases refuse', () => {
+  const publish = read('scripts/publish-installer.sh');
+  const notes = publish.slice(
+    publish.indexOf('cat >"$out/notes.md" <<EOF'),
+    publish.indexOf('\nEOF\n'),
+  );
+  const back = notes.slice(
+    notes.indexOf('## Going back'),
+    notes.indexOf('## Verify a download'),
+  );
+  assert.ok(back.length > 0, 'going back section');
+  assert.match(back, /disable_thinking/, 'beta.18 sellers refuse disable_thinking');
+  assert.match(back, /confirmed_listings/, 'beta.18 buyers refuse confirmed_listings');
+});
