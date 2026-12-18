@@ -88,7 +88,9 @@ export type { CheckHeld } from './channel-journal';
 
 function checkHeldVia(holder: { checkHeldOpening?: CheckHeld }): CheckHeld {
   return async (sellerNodeId, signal) =>
-    (await holder.checkHeldOpening?.(sellerNodeId, signal)) === true;
+    (await holder
+      .checkHeldOpening?.(sellerNodeId, signal)
+      .catch(() => false)) === true;
 }
 
 function unsentOpeningFlights(holder: {
@@ -191,7 +193,15 @@ async function probeRow(
     const freed =
       (await options.releaseHeld?.(row.terms.sellerNodeId, signal)) === true;
     if (!freed && heldHere(error, pool, row) && !signal.aborted)
-      return heldJournal(options.checkHeld, row, signal, probe, error, pool);
+      return heldJournal({
+        row,
+        pool,
+        signal,
+        checkHeld: options.checkHeld,
+        keysBlocked,
+        probe,
+        busy: error,
+      });
     if (!freed || signal.aborted || (await keysBlocked?.()) === true)
       throw error;
     return probe();

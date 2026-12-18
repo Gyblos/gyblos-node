@@ -31,25 +31,30 @@ export function heldHere(
   );
 }
 
-export async function heldJournal(
-  checkHeld: CheckHeld | undefined,
-  row: BatchPoolEntry,
-  signal: AbortSignal,
-  probe: () => Promise<boolean>,
-  busy: unknown,
-  pool: BatchPoolPaths,
-): Promise<boolean> {
-  const waiting = AbortSignal.timeout(JOURNAL_WAIT_MS);
+export interface JournalWait {
+  row: BatchPoolEntry;
+  pool: BatchPoolPaths;
+  signal: AbortSignal;
+  checkHeld?: CheckHeld;
+  keysBlocked?: () => Promise<boolean>;
+  probe: () => Promise<boolean>;
+  busy: unknown;
+}
+
+export async function heldJournal(wait: JournalWait): Promise<boolean> {
+  const { row, pool, signal, checkHeld, keysBlocked, probe } = wait;
+  const limit = AbortSignal.any([signal, AbortSignal.timeout(JOURNAL_WAIT_MS)]);
+  let busy = wait.busy;
   for (;;) {
-    if (await checkHeld?.(row.terms.sellerNodeId, signal)) return false;
+    if ((await keysBlocked?.()) === true) throw busy;
+    if (await checkHeld?.(row.terms.sellerNodeId, limit)) return false;
     try {
-      await delay(JOURNAL_RETRY_MS, undefined, {
-        signal: AbortSignal.any([signal, waiting]),
-      });
+      await delay(JOURNAL_RETRY_MS, undefined, { signal: limit });
     } catch (error: unknown) {
       if (signal.aborted) throw error;
       throw busy;
     }
+    if ((await keysBlocked?.()) === true) throw busy;
     try {
       return await probe();
     } catch (error: unknown) {
