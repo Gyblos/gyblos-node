@@ -66,7 +66,7 @@ void test('the whole Qwen3 family shares the pinned tokenizer: recounted yes, de
   refusedModel(check('qwen3-4b', CONTROL_METERING_MODES.DECLARED));
 });
 
-void test('a non-off reasoning level is refused before payment, on the request and on the quote', () => {
+void test('the paid guard refuses a non-off reasoning level, on the request and on the quote', () => {
   const highRequest = {
     maxTokens: 100,
     reasoning: REASONING_LEVELS.HIGH,
