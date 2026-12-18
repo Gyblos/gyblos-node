@@ -2,12 +2,23 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+import {
+  DIAGNOSTIC_LEVELS,
+  DIAGNOSTIC_OUTCOMES,
+} from '@gyblos/runtime/constants';
+import {
+  createDiagnostics,
+  diagnosticCause,
+} from '@gyblos/runtime/diagnostics';
 
+import { errorDiagnostic } from './diagnostics';
 import { selectWinner } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
 import { routedRequest } from './model-routes';
+import { BUYER_CHANNEL_PREPARATION_DIAGNOSTICS } from './preparation-constants';
 import type { makeManager, SessionState } from './session-manager';
 import type { BuyerStartupOptions } from './session-requirements';
+import * as retiring from './session-retirement';
 import {
   choiceLimits,
   prepareChosenSeller,
@@ -16,13 +27,16 @@ import {
 
 type Context = Parameters<BuyerExecutionFactory>[0];
 
-export function preparationReason(error: unknown) {
-  return typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    typeof error.code === 'string'
-    ? error.code
-    : SESSION_CODES.UNAVAILABLE;
+function preparationReason(error: unknown) {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? error.code
+      : undefined;
+  return (
+    BUYER_CHANNEL_PREPARATION_DIAGNOSTICS.codes.find(
+      (known) => known === code,
+    ) ?? errorDiagnostic(error)
+  );
 }
 
 export async function prepareSellerChannel(
@@ -56,7 +70,7 @@ export async function prepareSellerChannel(
       relayOnly,
       promoCode: prepared.config.promoCode,
     },
-    new Set(),
+    new Set(retiring.stoppedSellers(state)),
     signal,
     {
       ...request,
@@ -84,7 +98,17 @@ export async function prepareWinner(
   maxAtomic: string,
   signal: AbortSignal,
 ) {
+  if (maxAtomic === '0') return sessionFail(SESSION_CODES.LIMIT);
+  const stopped = () => {
+    if (retiring.stoppedSellers(state).includes(winner.nodeId))
+      throw new retiring.RetiredSellerChannel(winner.nodeId);
+  };
+  stopped();
+  await manager.checkChannel(winner.quote, signal, undefined, false, false);
+  signal.throwIfAborted();
+  stopped();
   const id = winner.quote.offer.requestId;
+  if (state.selections.has(id)) return sessionFail(SESSION_CODES.BINDING);
   state.selections.set(id, winner);
   try {
     return await manager.prepare(winner.quote, signal);
@@ -100,28 +124,42 @@ export function startChannelPreparation(
   state: SessionState,
 ) {
   const lifetime = new AbortController();
-  const pinned = context.prepared.config.pinnedNodeId;
-  if (options.prepareChannel === true && pinned !== undefined)
+  const { component, operation, phases, codes } =
+    BUYER_CHANNEL_PREPARATION_DIAGNOSTICS;
+  const diagnostics = createDiagnostics({
+    component,
+    operation,
+    phases: Object.values(phases),
+    codes,
+    level: DIAGNOSTIC_LEVELS.WARN,
+    sink: context.diagnostics,
+  });
+  const run = (target: { nodeId: string; choice?: BuyerSellerChoice }) => {
     void prepareSellerChannel(
       context,
       options,
       manager,
       state,
-      { nodeId: pinned },
+      target,
       lifetime.signal,
-    ).catch((error: unknown) =>
-      options.onPreparationFailure?.(preparationReason(error)),
-    );
+    ).catch((error: unknown) => {
+      if (lifetime.signal.aborted) return;
+      const code = preparationReason(error);
+      diagnostics.start().report({
+        phase: phases.PREPARE,
+        code,
+        outcome: DIAGNOSTIC_OUTCOMES.FAILURE,
+        cause: diagnosticCause(error),
+      });
+      options.onPreparationFailure?.(code);
+    });
+  };
+  const pinned = context.prepared.config.pinnedNodeId;
+  if (options.prepareChannel === true && pinned !== undefined)
+    run({ nodeId: pinned });
   return {
-    prepareChannel: (choice: BuyerSellerChoice, signal: AbortSignal) =>
-      prepareSellerChannel(
-        context,
-        options,
-        manager,
-        state,
-        { nodeId: choice.nodeId, choice },
-        signal,
-      ).then(() => undefined),
+    prepareChannel: (choice: BuyerSellerChoice) =>
+      run({ nodeId: choice.nodeId, choice }),
     stop: () => lifetime.abort(),
   };
 }
