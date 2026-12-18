@@ -1,6 +1,7 @@
 export async function checkComposerFunding(scenario: string) {
   const maxAttempts = 200;
   const pollMs = 40;
+  const toggleSettleMs = 300;
   async function waitFor<T>(
     read: () => T | null | undefined | false,
     reason: string,
@@ -67,9 +68,11 @@ export async function checkComposerFunding(scenario: string) {
       'Total · USDC',
       'Available · USDC',
       'In open channels · USDC',
-    ])
+    ]) {
+      await waitFor(() => value(label) !== null, label + ' never settles');
       if (value(label) !== 'Unknown')
         throw new Error(label + ' is not shown as Unknown');
+    }
     if (/\b0\.00\b/.test(barText()))
       throw new Error('An unknown part is shown as 0');
   } else if (scenario === 'observation') {
@@ -88,6 +91,96 @@ export async function checkComposerFunding(scenario: string) {
       throw new Error('Total is not 4.50: ' + value('Total · USDC'));
     funding.balance = read;
     document.querySelector<HTMLElement>('.ui-model-trigger')?.click();
+  } else if (scenario === 'stable') {
+    const labels = [
+      'Total · USDC',
+      'Available · USDC',
+      'In open channels · USDC',
+    ];
+    const items = () =>
+      labels.map((label) => {
+        const item = figure(label);
+        if (!item) throw new Error('The composer lacks ' + label);
+        return item;
+      });
+    const measure = (element: Element) => {
+      const box = element.getBoundingClientRect();
+      return [box.left, box.top, box.width, box.height].map(
+        (edge) => Math.round(edge * 2) / 2,
+      );
+    };
+    const layout = () => {
+      const current = bar();
+      if (!current) throw new Error('No composer bar');
+      return JSON.stringify({
+        bar: measure(current),
+        items: items().map(measure),
+      });
+    };
+    const allBusy = (busy: string) =>
+      items().every((item) => item.getAttribute('aria-busy') === busy);
+    const trigger = () =>
+      document.querySelector<HTMLElement>('.ui-model-trigger');
+    const toggle = async () => {
+      trigger()?.click();
+      await new Promise((resolve) => setTimeout(resolve, toggleSettleMs));
+    };
+    await waitFor(
+      () => labels.every((label) => value(label) !== null),
+      'The composer never loads its balances',
+    );
+    const loaded = layout();
+    const funding = window.desktopFunding;
+    if (!funding) throw new Error('Missing funding bridge');
+    const read = funding.balance;
+    const settled = await read();
+    if (!settled) throw new Error('Missing funding observation');
+    let release:
+      ((value: Awaited<ReturnType<typeof read>>) => void) | undefined;
+    funding.balance = () =>
+      new Promise<Awaited<ReturnType<typeof read>>>((resolve) => {
+        release = resolve;
+      });
+    await toggle();
+    await waitFor(() => allBusy('true'), 'The balance never enters checking');
+    if (layout() !== loaded)
+      throw new Error('The composer shifts while the balance loads');
+    for (const label of labels) {
+      const item = figure(label);
+      if (
+        !item?.querySelector('.pk-value-placeholder') ||
+        item.querySelector('[data-value]')
+      )
+        throw new Error(label + ' is not a placeholder while it loads');
+    }
+    if (!release) throw new Error('Missing balance release');
+    release(settled);
+    funding.balance = read;
+    await waitFor(() => allBusy('false'), 'The balance never settles');
+    if (layout() !== loaded)
+      throw new Error('The composer shifts after the balance loads');
+    await toggle();
+    funding.balance = async () => null;
+    await toggle();
+    await waitFor(
+      () =>
+        value('Total · USDC') === 'Unknown' &&
+        value('Available · USDC') === 'Unknown',
+      'An unread balance is not shown as Unknown',
+    );
+    if (layout() !== loaded) throw new Error('Unknown shifts the composer');
+    funding.balance = read;
+    await toggle();
+  } else if (scenario === 'unconfigured') {
+    for (const label of ['Total · USDC', 'Available · USDC'])
+      await waitFor(
+        () => value(label) === 'Unknown',
+        label + ' never settles to Unknown',
+      );
+    if (document.querySelector('.pk-value-placeholder'))
+      throw new Error('A settled unconfigured buyer keeps a placeholder');
+    if (document.querySelector('.pk-tab-item[aria-busy="true"]'))
+      throw new Error('A settled unconfigured buyer stays busy');
   } else {
     throw new Error('Unknown scenario: ' + scenario);
   }

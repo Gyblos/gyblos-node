@@ -73,3 +73,18 @@ void test('unknown balance and channel holdings are shown as Unknown, never as 0
   assert.equal(result.error, undefined, result.error);
   assert.equal(result.passed, 'yes');
 });
+
+void test('an unconfigured buyer settles to Unknown without a loading placeholder', async () => {
+  const result = await probe(
+    { screen: 'chat', 'connection-state': 'unconfigured' },
+    "checkComposerFunding('unconfigured')",
+  );
+  assert.equal(result.error, undefined, result.error);
+  assert.equal(result.passed, 'yes');
+});
+
+void test('loading, loaded and Unknown balances keep the composer bar and its figures at the same size and position', async () => {
+  const result = await probe(KNOWN, "checkComposerFunding('stable')");
+  assert.equal(result.error, undefined, result.error);
+  assert.equal(result.passed, 'yes');
+});
