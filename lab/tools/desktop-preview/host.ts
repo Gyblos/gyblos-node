@@ -32,6 +32,7 @@ import { AGENT_TOOLS } from '@gyblos/node/agent-setup-constants';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { BUYER_API_KEYS } from '@gyblos/protocol/buyer-api-keys';
+import { MODEL_IDS } from '@gyblos/protocol/constants';
 
 import { accountBudgetSnapshot, accountLimitError } from './account-budget';
 import { previewAgentSetup } from './agent-setup';
@@ -41,6 +42,7 @@ import {
   seedContinuedTurn,
   seedFailedTurn,
   seedMarkdownAnswer,
+  seedThinkingAnswer,
   sharedReviewFailure,
 } from './chat-seed';
 import { PREVIEW, PREVIEW_FAILURE } from './constants';
@@ -72,6 +74,7 @@ export function createPreviewHost(search: string) {
   const model = 'qwen3-0.6b';
   const chatModel = {
     id: model,
+    catalogId: MODEL_IDS.QWEN3_0_6B,
     name: model,
     free: true,
   };
@@ -167,6 +170,12 @@ export function createPreviewHost(search: string) {
     ) &&
     !seedFailedTurn(conversations, chatModel, sessionId, query.get('review')) &&
     !seedMarkdownAnswer(
+      conversations,
+      chatModel,
+      sessionId,
+      query.get(PREVIEW_ANSWER.QUERY),
+    ) &&
+    !seedThinkingAnswer(
       conversations,
       chatModel,
       sessionId,
