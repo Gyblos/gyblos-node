@@ -73,7 +73,15 @@ void test('the going-back notes name the beta.19 keys that beta.18 and older rel
     notes.indexOf('## Verify a download'),
   );
   assert.ok(back.length > 0, 'going back section');
-  assert.match(back, /disable_thinking/, 'beta.18 sellers refuse disable_thinking');
-  assert.match(back, /confirmed_listings/, 'beta.18 buyers refuse confirmed_listings');
+  assert.match(
+    back,
+    /disable_thinking/,
+    'beta.18 sellers refuse disable_thinking',
+  );
+  assert.match(
+    back,
+    /confirmed_listings/,
+    'beta.18 buyers refuse confirmed_listings',
+  );
   assert.match(back, /catalog_models/, 'beta.18 buyers refuse catalog_models');
 });
