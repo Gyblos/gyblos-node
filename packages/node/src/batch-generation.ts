@@ -147,7 +147,6 @@ export async function generateBatch(
   return { value: run.generated.value, bill: run.settlement };
 }
 
-// Reuses the paid delivered-prefix tracker; session billing stays in runBatchSellerExecution.
 function boundedMeter(
   live: LiveSellerOffer,
   input: BatchExecutionRequest['input'],
@@ -173,6 +172,7 @@ function boundedMeter(
       }
     : live.meter;
 }
+// Reuses the paid delivered-prefix tracker; session billing stays in runBatchSellerExecution.
 function batchGeneration(
   live: LiveSellerOffer,
   input: BatchExecutionRequest['input'],

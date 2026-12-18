@@ -11,8 +11,15 @@ import {
   type BatchChannelRequest,
   type BatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
-import type { BatchStreamTextEvent } from '@gyblos/protocol/batch-stream';
-import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
+import {
+  BATCH_STREAM,
+  type BatchStreamTextEvent,
+} from '@gyblos/protocol/batch-stream';
+import {
+  FREE_EXECUTION_CODES,
+  REASONING_LEVELS,
+} from '@gyblos/protocol/constants';
+import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
@@ -100,6 +107,16 @@ async function releaseFailed(
         });
     });
 }
+function refuseReasoning(
+  event: BatchStreamTextEvent,
+  plan: unknown,
+  quote: SignedOfferV2,
+) {
+  if (event !== BATCH_STREAM.events.REASONING) return;
+  if (plan) return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
+  if (quote.offer.reasoning === REASONING_LEVELS.OFF)
+    return batchFail(PAID_EXECUTION_CODES.ENGINE);
+}
 async function executeObserved(
   request: BatchExecutionRequest,
   peer: string,
@@ -140,6 +157,7 @@ async function executeObserved(
       plan || onDelta
         ? async (text, check, event) => {
             if (text) first ??= Math.floor(performance.now() - started);
+            refuseReasoning(event, plan, request.quote);
             if (plan) await plan.delta(text, check);
             else await onDelta?.(text, event);
             if (text && !signal.aborted) observer?.firstToken();
