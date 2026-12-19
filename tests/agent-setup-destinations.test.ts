@@ -17,6 +17,7 @@ import test, { type TestContext } from 'node:test';
 
 import { FILE_MODES } from '@gyblos/config';
 import {
+  AGENT_SETUP,
   AGENT_SETUP_CODES,
   AGENT_TOOLS,
   agentFilePath,
@@ -142,3 +143,35 @@ void test(
       );
   },
 );
+
+void test(
+  'a readable first backup is preserved and blocks further changes',
+  { skip: WINDOWS },
+  async (t) => {
+    const home = await fixture(t);
+    const first = await writeAgentFile(AGENT_TOOLS.PI, ENDPOINT, home);
+    const before = await readFile(first.path, 'utf8');
+    const backup = first.path + AGENT_SETUP.backupSuffix;
+    await writeFile(backup, 'synthetic backup');
+    await chmod(backup, 0o644);
+    await assert.rejects(writeAgentFile(AGENT_TOOLS.PI, OTHER_ENDPOINT, home), {
+      code: AGENT_SETUP_CODES.FILE,
+    });
+    assert.equal(await readFile(first.path, 'utf8'), before);
+    assert.equal(await readFile(backup, 'utf8'), 'synthetic backup');
+  },
+);
+
+void test('stale cleanup leaves a multiply linked Codex profile alone', async (t) => {
+  const home = await fixture(t);
+  const first = await writeAgentFile(AGENT_TOOLS.CODEX, ENDPOINT, home);
+  const profile = first.profiles![0]!;
+  const outside = join(home, 'outside.toml');
+  await link(profile, outside);
+  const next = { ...ENDPOINT, models: [{ id: 'new', maxOutputTokens: 10 }] };
+  await writeAgentFile(AGENT_TOOLS.CODEX, next, home);
+  assert.equal(
+    await readFile(profile, 'utf8'),
+    await readFile(outside, 'utf8'),
+  );
+});
