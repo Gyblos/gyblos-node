@@ -75,6 +75,7 @@ function held(
 export interface UptoChannelTransfer {
   settled: UptoSettlementShown | undefined;
   deposited: boolean;
+  increased: boolean;
 }
 
 export function createUptoReceiptReader(
@@ -84,7 +85,7 @@ export function createUptoReceiptReader(
   const transfer = async (
     query: UptoReceiptQuery,
   ): Promise<UptoChannelTransfer> => {
-    const none = { settled: undefined, deposited: false };
+    const none = { settled: undefined, deposited: false, increased: false };
     let found: FoundTransaction;
     try {
       found = await rpc
@@ -116,6 +117,7 @@ export function createUptoReceiptReader(
     const after = held(meta.postTokenBalances, query.channelId, query.mint);
     const ceiling = BigInt(query.maxAtomic);
     const deposited = before < after && after >= ceiling;
+    const increased = before < after;
     const seller = change(query.payTo);
     const fee = change(query.treasury);
     const refund = change(query.payer);
@@ -131,9 +133,10 @@ export function createUptoReceiptReader(
       refund < 0n ||
       refund > outflow
     )
-      return { settled: undefined, deposited };
+      return { settled: undefined, deposited, increased };
     return {
       deposited,
+      increased,
       settled: {
         channelId: query.channelId,
         chargedAtomic: String(outflow - refund),

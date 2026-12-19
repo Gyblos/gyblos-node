@@ -17,11 +17,7 @@ import {
   batchPoolChannelPaths,
   type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
-import {
-  SESSION_CODES,
-  SESSION_STATES,
-  sessionFail,
-} from '@gyblos/protocol/payment-session';
+import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { originalBatchOpening } from './batch-opening-original';
 import {
@@ -32,9 +28,9 @@ import {
   type BatchOpeningAbsence,
   type BatchOpeningFailure,
 } from './batch-opening-proof';
+import { refundedOpeningProof } from './batch-opening-refund';
 import type { BatchPoolEntry } from './batch-pool-types';
 import { initialRecord } from './batch-session-common';
-import { batchSessionObserver } from './batch-session-observer';
 import { openBatchStore, type BatchStore } from './batch-session-store';
 import type { BatchPaths } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
@@ -109,38 +105,6 @@ async function proveAt(
   const channelId = store.read().channelId;
   await store.dispose();
   return proven && typeof channelId === 'string' ? channelId : undefined;
-}
-
-async function refundedOpeningProof(
-  store: BatchStore,
-  options: Parameters<typeof proveUnsentBatchOpening>[0],
-  paths: BatchPaths,
-  signal: AbortSignal,
-): Promise<boolean> {
-  const record = store.read();
-  if (
-    !record.channelId ||
-    record.cumulativeAtomic !== '0' ||
-    Object.keys(record.requests).length > 0
-  )
-    return false;
-  const observed = await batchSessionObserver({
-    terms: record.terms,
-    paths,
-    rpcUrl: options.rpcUrl,
-    rpc: options.rpc,
-  }).settlement(record.channelId, signal);
-  if (
-    !observed ||
-    observed.chargedAtomic !== '0' ||
-    observed.refundedAtomic !== record.terms.depositAtomic
-  )
-    return false;
-  await store.update((state) => {
-    state.settlement = observed;
-    state.state = SESSION_STATES.CLOSED;
-  });
-  return true;
 }
 
 export async function resolveAbsentBatchOpening(
