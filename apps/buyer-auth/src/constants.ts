@@ -1,0 +1,27 @@
+export const AUTH_BINDINGS = {
+  DB: 'AUTH_DB',
+  LIMITER: 'AUTH_IP_LIMITER',
+  CLIENT: 'AUTH_GITHUB_CLIENT_ID',
+  KID: 'AUTH_KEY_ID',
+  SIGNING_KEY: 'AUTH_SIGNING_KEY',
+} as const;
+export const AUTH_HTTP = {
+  INVALID: 400,
+  UNAUTHORIZED: 401,
+  DENIED: 403,
+  EXPIRED: 410,
+  TOO_LARGE: 413,
+  RATE_LIMITED: 429,
+  UNAVAILABLE: 503,
+} as const;
+export const AUTH_FLOW = {
+  tokenBytes: 32,
+  nonceBytes: 12,
+  githubTimeoutMs: 10_000,
+  githubMaxBytes: 65_536,
+  githubInterval: 5,
+  slowdown: 5,
+  start: 'https://github.com/login/device/code',
+  poll: 'https://github.com/login/oauth/access_token',
+  profile: 'https://api.github.com/user',
+} as const;

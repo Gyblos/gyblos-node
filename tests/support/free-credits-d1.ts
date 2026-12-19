@@ -73,16 +73,16 @@ interface ReadHold {
   opened: Promise<void>;
 }
 
-function migrationFiles(): string[] {
-  return readdirSync(MIGRATIONS)
+function migrationFiles(directory: URL): string[] {
+  return readdirSync(directory)
     .filter((file) => file.endsWith('.sql'))
     .sort()
-    .map((file) => readFileSync(new URL(file, MIGRATIONS), 'utf8'));
+    .map((file) => readFileSync(new URL(file, directory), 'utf8'));
 }
 
-export function createSqliteCreditsD1(): SqliteCreditsD1 {
+export function createSqliteCreditsD1(directory = MIGRATIONS): SqliteCreditsD1 {
   const raw = new DatabaseSync(':memory:');
-  for (const sql of migrationFiles()) raw.exec(sql);
+  for (const sql of migrationFiles(directory)) raw.exec(sql);
   const pending: InjectedFault[] = [];
   let hold: ReadHold | null = null;
   let tail: Promise<unknown> = Promise.resolve();
