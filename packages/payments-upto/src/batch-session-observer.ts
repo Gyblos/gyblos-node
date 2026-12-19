@@ -152,7 +152,7 @@ export async function context(state: ObserverState, external?: AbortSignal) {
     checkpointOpening: () => checkpointOpening,
   };
 }
-async function originalLanded(
+export async function originalLanded(
   state: ObserverState,
   current: Awaited<ReturnType<typeof context>>,
   cached = false,
@@ -232,7 +232,7 @@ export async function channel(
     return sessionFail(SESSION_CODES.UNVERIFIED);
   return state;
 }
-async function settlement(
+export async function settlement(
   state: ObserverState,
   current: Awaited<ReturnType<typeof context>>,
 ): Promise<SessionSettlement | undefined> {

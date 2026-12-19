@@ -7,29 +7,29 @@ import {
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 import {
-  batchSessionObserver,
   context,
   observerState,
+  originalLanded,
+  settlement,
 } from './batch-session-observer';
 import type { BatchStore } from './batch-session-store';
 import type { BatchPaths } from './batch-session-types';
 import { observationSdk } from './buyer-observation-sdk';
 
 type Observer = Parameters<typeof observerState>[0];
+type Current = Awaited<ReturnType<typeof context>>;
 
 async function fundedAfter(
-  observer: Observer,
+  state: ReturnType<typeof observerState>,
+  current: Current,
   settled: string,
-  signal: AbortSignal,
 ): Promise<boolean> {
-  const state = observerState(observer);
-  const current = await context(state, signal);
   const transactions = await current.signatures();
   const index = transactions.indexOf(settled);
   if (index === -1) return true;
   const { terms } = state;
   const receipts = createUptoReceiptReader(
-    observationSdk(state.rpc, signal),
+    observationSdk(state.rpc, current.signal),
     UPTO_FINAL_COMMITMENT,
   );
   for (const transaction of transactions.slice(index + 1))
@@ -51,6 +51,25 @@ async function fundedAfter(
   return false;
 }
 
+async function closedOnChain(
+  observer: Observer,
+  channelId: string,
+  signal: AbortSignal,
+) {
+  const state = observerState(observer);
+  const current = await context(state, signal);
+  await current.signatures();
+  if (
+    channelId !== current.record.channelId ||
+    !(await originalLanded(state, current))
+  )
+    return undefined;
+  const observed = await settlement(state, current);
+  if (!observed || (await fundedAfter(state, current, observed.transaction)))
+    return undefined;
+  return observed;
+}
+
 export async function refundedOpeningProof(
   store: BatchStore,
   options: { rpcUrl: string; rpc?: ReturnType<typeof createSolanaRpc> },
@@ -64,38 +83,27 @@ export async function refundedOpeningProof(
     Object.keys(record.requests).length > 0
   )
     return false;
-  const observer = {
-    terms: record.terms,
-    paths,
-    rpcUrl: options.rpcUrl,
-    rpc: options.rpc,
-  };
-  const stored = record.settlement;
   const observed =
-    stored ??
-    (await batchSessionObserver(observer)
-      .settlement(record.channelId, signal)
-      .catch(() => {
-        signal.throwIfAborted();
-        return undefined;
-      }));
+    record.settlement ??
+    (await closedOnChain(
+      {
+        terms: record.terms,
+        paths,
+        rpcUrl: options.rpcUrl,
+        rpc: options.rpc,
+      },
+      record.channelId,
+      signal,
+    ).catch(() => {
+      signal.throwIfAborted();
+      return undefined;
+    }));
   if (
     !observed ||
     observed.chargedAtomic !== '0' ||
     observed.refundedAtomic !== record.terms.depositAtomic
   )
     return false;
-  if (!stored) {
-    const funded = await fundedAfter(
-      observer,
-      observed.transaction,
-      signal,
-    ).catch(() => {
-      signal.throwIfAborted();
-      return true;
-    });
-    if (funded) return false;
-  }
   if (record.settlement === null || record.state !== SESSION_STATES.CLOSED)
     await store.update((state) => {
       state.settlement = observed;
