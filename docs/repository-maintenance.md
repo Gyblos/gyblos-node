@@ -57,7 +57,7 @@ pushes, force pushes and branch deletion are blocked.
 | Desktop packages (`desktop-packages.yml`)         | Manual and release tags                                | no       |
 | Desktop platforms (`desktop-platforms.yml`)       | Manual                                                 | no       |
 | Release seller image (`release-seller-image.yml`) | Release tags                                           | no       |
-| PR body (`pr-body.yml`)                           | PRs into `develop` and `main`, on open, edit and push  | no       |
+| PR body and fix gate (`pr-body.yml`)              | PRs into `develop` and `main`, on open, edit and push  | no       |
 
 The required check contexts are `CI / check`, `Security / Secrets`,
 `Security / Dependencies` and `Static analysis / Semgrep CE`. `CI / check`
@@ -90,6 +90,15 @@ build and the Windows jobs) succeeded or was skipped.
   It reports the review depth as not run rather than passing when it cannot read
   the changed files or the head. It is advisory until the founder promotes it to
   a required check context.
+- **Fix gate** checks that a pull request marked as a fix — a title starting
+  with `fix(` or `fix:`, or a `Fix` heading in the body — and changing a file
+  under `packages/payments-*/src/` or `packages/x402-upto-metered/src/` also
+  adds or changes a `.ts` or `.tsx` file under `tests/` or a package's `test/`
+  directory; a deletion does not count. It is advisory like the body check.
+  `pnpm pr-fix-gate:check` runs it by hand with `PR_TITLE`, `PR_BODY`, `PR_BASE`
+  and `PR_FILES` (the output of
+  `git -c core.quotePath=false diff --name-status --no-renames`) set, and
+  reports not run when they are absent.
 - **Static analysis** checks the tracked JS/TS/TSX snapshot against reviewed
   local Semgrep CE rules ([static-analysis.md](static-analysis.md)). Its stated
   coverage limits do not replace trust-boundary review or synthetic regressions.
