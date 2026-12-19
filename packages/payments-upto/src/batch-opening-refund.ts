@@ -1,4 +1,3 @@
-import type { createSolanaRpc } from '@solana/kit';
 import {
   createUptoReceiptReader,
   UPTO_FINAL_COMMITMENT,
@@ -8,19 +7,19 @@ import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 import {
   context,
+  landedSettlement,
   observerState,
-  originalLanded,
-  settlement,
+  type BatchObserverOptions,
+  type ObserverState,
 } from './batch-session-observer';
 import type { BatchStore } from './batch-session-store';
 import type { BatchPaths } from './batch-session-types';
 import { observationSdk } from './buyer-observation-sdk';
 
-type Observer = Parameters<typeof observerState>[0];
 type Current = Awaited<ReturnType<typeof context>>;
 
 async function fundedAfter(
-  state: ReturnType<typeof observerState>,
+  state: ObserverState,
   current: Current,
   settled: string,
 ): Promise<boolean> {
@@ -52,19 +51,15 @@ async function fundedAfter(
 }
 
 async function closedOnChain(
-  observer: Observer,
+  options: BatchObserverOptions,
   channelId: string,
   signal: AbortSignal,
 ) {
-  const state = observerState(observer);
+  const state = observerState(options);
   const current = await context(state, signal);
   await current.signatures();
-  if (
-    channelId !== current.record.channelId ||
-    !(await originalLanded(state, current))
-  )
-    return undefined;
-  const observed = await settlement(state, current);
+  if (channelId !== current.record.channelId) return undefined;
+  const observed = await landedSettlement(state, current);
   if (!observed || (await fundedAfter(state, current, observed.transaction)))
     return undefined;
   return observed;
@@ -72,7 +67,7 @@ async function closedOnChain(
 
 export async function refundedOpeningProof(
   store: BatchStore,
-  options: { rpcUrl: string; rpc?: ReturnType<typeof createSolanaRpc> },
+  options: Pick<BatchObserverOptions, 'rpcUrl' | 'rpc'>,
   paths: BatchPaths,
   signal: AbortSignal,
 ): Promise<boolean> {

@@ -291,6 +291,13 @@ export async function settlement(
     });
   return undefined;
 }
+export async function landedSettlement(
+  state: ObserverState,
+  current: Awaited<ReturnType<typeof context>>,
+) {
+  if (!(await originalLanded(state, current))) return undefined;
+  return settlement(state, current);
+}
 function openSettlement(
   state: ObserverState,
   current: Awaited<ReturnType<typeof context>>,
@@ -385,8 +392,7 @@ export function batchSessionObserver(options: BatchObserverOptions) {
       await current.signatures();
       if (channelId !== current.record.channelId)
         return sessionFail(SESSION_CODES.BINDING);
-      if (!(await originalLanded(state, current))) return undefined;
-      return settlement(state, current);
+      return landedSettlement(state, current);
     },
   };
 }
