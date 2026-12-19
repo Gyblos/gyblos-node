@@ -49,7 +49,10 @@ async function firstDelta(buyer: FreeAcceptanceBuyer, signal: AbortSignal) {
           signal,
           AbortSignal.timeout(ACCEPTANCE.queryMs),
         ]),
-        headers: { 'content-type': FREE_BUYER.contentType },
+        headers: {
+          authorization: `Bearer ${buyer.token}`,
+          'content-type': FREE_BUYER.contentType,
+        },
       },
       resolve,
     );

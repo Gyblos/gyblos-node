@@ -1,4 +1,4 @@
-# ADR 0025: Per-offer reasoning levels and the thinking switch
+# ADR 0027: Per-offer reasoning levels and the thinking switch
 
 - Status: Accepted
 - Date: 2026-12-18
@@ -44,7 +44,8 @@ server behind a chat template takes `chat_template_kwargs` and a
   deleted with it.
 - `anthropic` and `ollama` engines keep refusing a non-`off` level.
 - Release order: no declared offer may be configured with a non-`off` level
-  before the billing change in ADR 0023 is released.
+  before the billing change that bills streamed reasoning as declared output is
+  released.
 
 ### Generation timeout
 

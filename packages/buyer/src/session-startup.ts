@@ -57,6 +57,7 @@ function sessionExecutor(
       config.pinnedNodeId,
       request.maxAtomic,
       model?.sellerChoice,
+      config.discovery?.paidAuto ? request.priceCeilings : undefined,
     );
     const sessionPort = sessionSelection(
       context,

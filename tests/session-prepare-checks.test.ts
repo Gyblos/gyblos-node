@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { FREE_BUYER_CODES } from '@gyblos/buyer/constants';
 import type { SessionState } from '@gyblos/buyer/session-manager';
 import { prepareWinner } from '@gyblos/buyer/session-prepare';
 import { RetiredSellerChannel } from '@gyblos/buyer/session-retirement';
@@ -30,13 +31,14 @@ async function preparing(
       return true;
     },
   };
-  const run = (maxAtomic = '1000') =>
+  const run = (maxAtomic = '1000', checkSession?: () => Promise<boolean>) =>
     prepareWinner(
       manager,
       state,
       { nodeId: quote.offer.nodeId, quote },
       maxAtomic,
       new AbortController().signal,
+      checkSession,
     );
   return { quote, calls, state, run };
 }
@@ -76,4 +78,13 @@ void test('paid answers switched off prepare nothing', async (t) => {
       error.code === SESSION_CODES.LIMIT,
   );
   assert.deepEqual(calls, []);
+});
+
+void test('sign-out during the channel check stops preparation before any deposit', async (t) => {
+  const { calls, run } = await preparing(t);
+  await assert.rejects(
+    run('1000', async () => false),
+    { code: FREE_BUYER_CODES.CANCELLED },
+  );
+  assert.deepEqual(calls, ['check']);
 });

@@ -4,6 +4,10 @@ import { createSignableMessage, type KeyPairSigner } from '@solana/kit';
 
 import type { PromoRedemptionLedger } from '@gyblos/core/promo-codes';
 import {
+  verifiedBuyerAccessExpiry,
+  type BuyerAuthKey,
+} from '@gyblos/protocol/buyer-auth';
+import {
   CONTROL_RECORD_VERSION,
   DATA_RETENTION,
   OFFER_PRICING_KINDS,
@@ -29,6 +33,7 @@ import type { SellerSequence } from './public-sequence';
 import { listedPrices } from './seller-offer';
 
 interface SellerControlStartupOptions {
+  buyerAuthKeys?: readonly BuyerAuthKey[];
   owner: KeyPairSigner;
   nodeId: string;
   nodeSigner: Signer;
@@ -113,7 +118,12 @@ export async function prepareSellerControl(
     readiness: () => offers.readiness(),
     catalogMs: options.catalogMs ?? PUBLIC_RECORD_LIMITS.catalogLifetimeMs,
   });
+  const keys = options.buyerAuthKeys;
   const service = createSellerControlService({
+    verifyBuyerAccess:
+      keys === undefined
+        ? undefined
+        : (token, peer, at) => verifiedBuyerAccessExpiry(token, peer, keys, at),
     monotonic: options.monotonic,
     records,
     offers,

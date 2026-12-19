@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./session-access": "./src/session-access.ts",
+    "./profile-login": "./src/profile-login.ts",
+    "./profile-session": "./src/profile-session.ts",
     "./api-key-execution": "./src/api-key-execution.ts",
     "./idle-sparing": "./src/idle-sparing.ts",
     "./session-retirement": "./src/session-retirement.ts",
@@ -24,6 +27,7 @@
     "./paid-attempt": "./src/paid-attempt.ts",
     "./session-startup-ports": "./src/session-startup-ports.ts",
     "./session-requirements": "./src/session-requirements.ts",
+    "./command-constants": "./src/command-constants.ts",
     "./constants": "./src/constants.ts",
     "./chat-error-reason": "./src/chat-error-reason.ts",
     "./personal-data": "./src/personal-data.ts",

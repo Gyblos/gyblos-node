@@ -78,6 +78,12 @@ import { executionSlots } from './session-serial';
 
 export type { ChatErrorClassifier, ChatErrorView } from './chat-errors';
 
+export interface BuyerSessionAccess {
+  valid(): boolean;
+  check(): Promise<boolean>;
+  watch(controller: AbortController, dispatched: () => boolean): () => void;
+}
+
 const asksModels = (request: IncomingMessage) =>
   request.method === 'GET' &&
   isModelsRoute(request.url) &&
@@ -147,6 +153,7 @@ async function serveChat(
       expireChat(request, response, scoped, classify, api, format, cancel),
   );
   const controller = lifecycle.controller;
+  const unwatch = scoped.watch(controller);
   cancellation?.register(scoped.entered, controller);
   try {
     const { input, payload, route, model } = routedInput(
@@ -200,6 +207,7 @@ async function serveChat(
     diagnostic.failure(error);
     replyError(response, error, classify, api, format, scoped.dispatch);
   } finally {
+    unwatch?.();
     lifecycle.close();
   }
 }
@@ -216,14 +224,11 @@ export function freeBuyerHandler(
   desktopPorts: Parameters<typeof createDesktopApi>[2] = {},
   identity?: PersonalIdentity,
   onRequestTiming?: (timing: DiagnosticTiming) => void,
+  session?: BuyerSessionAccess,
 ) {
   const mask = personalMask(identity ?? localIdentity());
-  const desktop = createDesktopApi(
-    desktopPolicy,
-    authorize !== undefined,
-    desktopPorts,
-  );
-  const accept = buyerApiCaller(authorize, apiKeys, desktopPolicy);
+  const desktop = createDesktopApi(desktopPolicy, !!authorize, desktopPorts);
+  const accept = buyerApiCaller(authorize, apiKeys, desktopPolicy, session);
   const observe = httpDiagnostics(diagnostics, onRequestTiming);
   let active = 0;
   const schedule = executionSlots(
@@ -267,6 +272,7 @@ export function freeBuyerHandler(
         scheduledExecutors(
           schedule,
           buyerApiKeyExecutors(apiKeys, caller.keyId, execute, stream),
+          session,
         ),
         mask,
         api,
@@ -293,6 +299,7 @@ export async function startFreeBuyerHttp(
     apiKeys?: BuyerApiKeys;
     diagnostics?: DiagnosticSink;
     identity?: PersonalIdentity;
+    sessionAccess?: BuyerSessionAccess;
     onRequestTiming?: (timing: DiagnosticTiming) => void;
   } & BuyerDesktopOptions = {},
 ) {
@@ -308,14 +315,10 @@ export async function startFreeBuyerHttp(
     desktopApiPolicy(options, settings),
     options.apiKeys,
     options.diagnostics,
-    {
-      preparePaidChat: options.preparePaidChat,
-      reconcilePool: options.reconcilePool,
-      inspectChannel: options.inspectChannel,
-      prepareChannel: options.prepareChannel,
-    },
+    options,
     options.identity,
     options.onRequestTiming,
+    options.sessionAccess,
   );
   const server = createServer(
     {

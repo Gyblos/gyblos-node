@@ -1,4 +1,5 @@
-import { BUYER_COMMANDS, BUYER_HELP_FLAGS } from '@gyblos/buyer/constants';
+import { BUYER_COMMANDS } from '@gyblos/buyer/command-constants';
+import { BUYER_HELP_FLAGS } from '@gyblos/buyer/constants';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 
 import { BUYER_CHANNELS_COMMANDS } from './constants';
@@ -12,6 +13,9 @@ interface Output {
 }
 
 const USAGE = `Usage: gyblos buyer <command> [options]
+       gyblos buyer ${BUYER_COMMANDS.LOGIN}    (sign in with GitHub)
+       gyblos buyer ${BUYER_COMMANDS.WHOAMI} [--json]
+       gyblos buyer ${BUYER_COMMANDS.LOGOUT} [--all] [--json]
        gyblos buyer ${BUYER_COMMANDS.START}      (the buyer endpoint: free or paid, chosen from each signed quote)
        gyblos buyer ${BUYER_COMMANDS.FREE}       (the buyer endpoint for free quotes only)
        gyblos buyer ${BUYER_COMMANDS.CHAT}       (a terminal chat over the buyer)
@@ -28,13 +32,28 @@ const USAGE = `Usage: gyblos buyer <command> [options]
        gyblos buyer ${BUYER_COMMANDS.CODE} <promo code> | off [--json]   (saves a signed promo code for discounted or free quotes)
        gyblos buyer ${BUYER_COMMANDS.UPDATE}     (installs the latest gyblos release, keeping the buyer home, wallet and settings)
 
-The chat, start and free commands accept [--seller <nodeId>] [--no-auto-channel]; chat also accepts [--json]. start with --seller <nodeId> --prepare opens that seller's paid channel before the first question. chat and start accept [--accept-price-change] for a price a seller raised above its confirmed one.
+The chat, start and free commands accept [--seller <nodeId>] [--no-auto-channel]; chat also accepts [--json]. start with --seller <nodeId> --prepare opens that seller's paid channel before the first question. chat and start accept [--accept-price-change] for a price a seller raised above its confirmed one. Alternatively, use --price-tolerance 5 with --seller to allow up to 5% above confirmed rates, or --auto-price-ceilings without --seller to authorize Auto within the configured rates.
 `;
 
 export const isBuyerUpdate = (command: string | undefined) =>
   command === BUYER_COMMANDS.UPDATE;
 
 export const BUYER_ROUTES: BuyerRoutes = {
+  [BUYER_COMMANDS.LOGIN]: async (args) =>
+    (await import('./buyer-profile-cli')).profileCommand(
+      BUYER_COMMANDS.LOGIN,
+      args,
+    ),
+  [BUYER_COMMANDS.LOGOUT]: async (args) =>
+    (await import('./buyer-profile-cli')).profileCommand(
+      BUYER_COMMANDS.LOGOUT,
+      args,
+    ),
+  [BUYER_COMMANDS.WHOAMI]: async (args) =>
+    (await import('./buyer-profile-cli')).profileCommand(
+      BUYER_COMMANDS.WHOAMI,
+      args,
+    ),
   [BUYER_COMMANDS.START]: async (args) => {
     const { startBuyer } = await import('@gyblos/buyer/buyer-startup');
     return (await import('./buyer-free-main')).main(startBuyer, [...args]);

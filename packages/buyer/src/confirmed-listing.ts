@@ -1,5 +1,5 @@
 import { PRICE_GUARD_VERDICTS } from '@gyblos/core/constants';
-import { priceGuard } from '@gyblos/core/price-guard';
+import { priceGuard, withinPinnedMargin } from '@gyblos/core/price-guard';
 import type { KnownSeller } from '@gyblos/core/seller-selection';
 import {
   isFreePrices,
@@ -12,12 +12,11 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import type { FreeWinner } from './free-execution';
 import {
-  LISTING_RECORD,
+  listingAccess,
   listingFits,
   sameSeller,
   UnpricedSellerError,
   type ListingPrior,
-  type ListingRecord,
 } from './listing-record';
 import { affordableRouteSelect } from './quote-selection';
 import type { ConfirmedListing } from './selection-config';
@@ -61,6 +60,7 @@ export interface PriceDrop {
 }
 
 interface HeldListing {
+  expected: ListingPrior;
   write?: { listing: ConfirmedListing; prior: ListingPrior };
   drop?: PriceDrop;
 }
@@ -68,6 +68,8 @@ interface HeldListing {
 export interface ListingGuard {
   accept: boolean;
   pinned: boolean;
+  marginNodeId?: string;
+  autoCeilings?: TokenPricesV2;
   read(): Promise<readonly ConfirmedListing[]>;
   record(listing: ConfirmedListing, prior: ListingPrior): Promise<void>;
   onDrop?: (drop: PriceDrop) => void;
@@ -79,12 +81,6 @@ function listingKey(
 ): string {
   return JSON.stringify([listing.owner, listing.nodeId, listing.modelId]);
 }
-
-const KEPT_LISTINGS: readonly ListingRecord[] = [
-  LISTING_RECORD.ADDED,
-  LISTING_RECORD.REPLACED,
-  LISTING_RECORD.UNCHANGED,
-];
 
 function indexListings(
   sellers: readonly Pick<KnownSeller, 'catalog'>[],
@@ -166,13 +162,22 @@ export async function guardConfirmedListing<Winner extends GuardedWinner>(
 ): Promise<Winner> {
   const { offer } = winner.quote;
   if (isFreePrices(offer.prices)) return winner;
+  if (guard.autoCeilings) {
+    refusePriceRise(winner.nodeId, guard.autoCeilings, offer.prices);
+    return winner;
+  }
   const live = liveListing(winner);
   const listings = await guard.read();
   const stored = listings.find((listing) => sameSeller(listing, live));
   const reference = stored ?? referenceFor(guard, winner, live);
   const verdict = guard.accept
     ? priceGuard(reference, offer.prices)
-    : refusePriceRise(winner.nodeId, reference, offer.prices);
+    : refusePriceRise(
+        winner.nodeId,
+        reference,
+        offer.prices,
+        stored !== undefined && guard.marginNodeId === winner.nodeId,
+      );
   const rose = verdict.verdict === PRICE_GUARD_VERDICTS.RISE;
   const write = guard.accept
     ? stored === undefined || rose
@@ -200,6 +205,7 @@ export async function guardConfirmedListing<Winner extends GuardedWinner>(
         }
       : undefined;
   guard.held.set(listingKey(live), {
+    expected: guard.accept ? prior : reference,
     ...(guard.accept && write !== undefined
       ? { write: { listing: write, prior } }
       : {}),
@@ -209,15 +215,37 @@ export async function guardConfirmedListing<Winner extends GuardedWinner>(
   return winner;
 }
 
+export async function recheckListing(
+  guard: ListingGuard,
+  winner: GuardedWinner,
+) {
+  const live = liveListing(winner);
+  if (guard.autoCeilings) {
+    refusePriceRise(live.nodeId, guard.autoCeilings, live);
+    return;
+  }
+  const held = guard.held.get(listingKey(live));
+  if (!held)
+    throw new UnsentSellerChoiceError(SESSION_CODES.UNVERIFIED, live.nodeId);
+  const current = (await guard.read()).find((row) => sameSeller(row, live));
+  if (!current) {
+    if (!held.expected) return;
+    throw new UnsentSellerChoiceError(SESSION_CODES.UNVERIFIED, live.nodeId);
+  }
+  const change = priceGuard(held.expected ?? live, current);
+  if (change.verdict !== PRICE_GUARD_VERDICTS.SAME)
+    throw new UnsentSellerChoiceError(
+      SESSION_CODES.PRICE_CHANGED,
+      live.nodeId,
+      change,
+    );
+}
+
 export async function settleConfirmedListing(
   guard: ListingGuard,
   winner: GuardedWinner,
 ): Promise<void> {
-  const key = listingKey({
-    owner: winner.quote.offer.owner,
-    nodeId: winner.nodeId,
-    modelId: winner.quote.offer.selection.modelId,
-  });
+  const key = listingKey(liveListing(winner));
   const held = guard.held.get(key);
   if (held === undefined) return;
   guard.held.delete(key);
@@ -280,7 +308,8 @@ function riseRefusalFor<Winner extends GuardedWinner>(
 ):
   | ((winner: Winner) => Promise<UnsentSellerChoiceError | undefined>)
   | undefined {
-  if (guard === undefined || guard.accept) return undefined;
+  if (guard === undefined || guard.accept || guard.autoCeilings)
+    return undefined;
   return async (winner) => {
     const { offer } = winner.quote;
     const live = liveListing(winner);
@@ -290,6 +319,8 @@ function riseRefusalFor<Winner extends GuardedWinner>(
     const stored = listings.find((listing) => sameSeller(listing, live));
     if (stored === undefined) return undefined;
     const verdict = priceGuard(stored, offer.prices);
+    if (guard.marginNodeId === winner.nodeId && withinPinnedMargin(verdict))
+      return undefined;
     return verdict.verdict === PRICE_GUARD_VERDICTS.RISE
       ? new UnsentSellerChoiceError(
           SESSION_CODES.PRICE_CHANGED,
@@ -311,17 +342,23 @@ export function guardedAffordableSelect<
     route: Route,
   ) => Promise<Winner>,
   manager: {
-    preflight(
+    preflight: (
       quote: Winner['quote'],
       input: Input,
       signal: AbortSignal,
-    ): Promise<void>;
+    ) => Promise<void>;
   },
   input: Input,
   guard: ListingGuard | undefined,
 ) {
   return guardedSelect(
-    affordableRouteSelect(select, manager, input, riseRefusalFor(guard)),
+    affordableRouteSelect(
+      select,
+      manager,
+      input,
+      riseRefusalFor(guard),
+      guard?.autoCeilings,
+    ),
     guard,
   );
 }
@@ -329,11 +366,17 @@ export function guardedAffordableSelect<
 export function listingGuardFor(
   options: Pick<
     BuyerStartupOptions,
-    'readListings' | 'recordListing' | 'acceptPriceChange' | 'onPriceDrop'
+    | 'readListings'
+    | 'recordListing'
+    | 'acceptPriceChange'
+    | 'onPriceDrop'
+    | 'allowPinnedMargin'
+    | 'autoPriceCeilings'
   >,
   pinnedNodeId: string | undefined,
   maxAtomic: string,
   choice: BuyerSellerChoice | undefined,
+  ceilings?: TokenPricesV2,
 ): ListingGuard | undefined {
   if (
     options.readListings === undefined ||
@@ -345,31 +388,12 @@ export function listingGuardFor(
   return {
     accept: options.acceptPriceChange === true,
     pinned: pinnedNodeId !== undefined,
-    read: async () => {
-      try {
-        return await readListings();
-      } catch {
-        throw new UnsentSellerChoiceError(SESSION_CODES.UNVERIFIED);
-      }
-    },
-    record: async (listing, prior) => {
-      let status: unknown;
-      try {
-        status = recordListing
-          ? await recordListing(listing, prior)
-          : undefined;
-      } catch {
-        throw new UnsentSellerChoiceError(
-          SESSION_CODES.UNVERIFIED,
-          listing.nodeId,
-        );
-      }
-      if (!KEPT_LISTINGS.some((kept) => kept === status))
-        throw new UnsentSellerChoiceError(
-          SESSION_CODES.UNVERIFIED,
-          listing.nodeId,
-        );
-    },
+    ...listingAccess(readListings, recordListing),
+    ...(options.allowPinnedMargin &&
+      pinnedNodeId && { marginNodeId: pinnedNodeId }),
+    ...(options.autoPriceCeilings &&
+      !pinnedNodeId &&
+      ceilings && { autoCeilings: ceilings }),
     ...(onPriceDrop ? { onDrop: onPriceDrop } : {}),
     held: new Map(),
   };

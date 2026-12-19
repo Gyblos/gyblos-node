@@ -6,6 +6,7 @@ import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import type { buyerApiKeyExecutors } from './api-key-execution';
 import { FREE_BUYER_CODES } from './constants';
 import { FreeBuyerError } from './free-chat-error';
+import type { BuyerSessionAccess } from './free-http';
 import type { ChatRequestDispatch } from './model-routes';
 import { hasEmptyBody, matchesPolicy } from './policy-request';
 import type { executionSlots } from './session-serial';
@@ -63,13 +64,21 @@ type Executors = ReturnType<typeof buyerApiKeyExecutors>;
 export function scheduledExecutors(
   schedule: ReturnType<typeof executionSlots>,
   { execute, stream }: Executors,
+  sessionAccess?: BuyerSessionAccess,
 ) {
   let entered = false;
   let queued = false;
   const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
   const enter = <T>(signal: AbortSignal, run: () => Promise<T>) => {
     queued = true;
-    return schedule(signal, () => {
+    return schedule(signal, async () => {
+      if (
+        sessionAccess &&
+        (!(await sessionAccess.check().catch(() => false)) ||
+          !sessionAccess.valid())
+      )
+        throw new FreeBuyerError(FREE_BUYER_CODES.CANCELLED);
+      signal.throwIfAborted();
       entered = true;
       queued = false;
       return run();
@@ -77,6 +86,8 @@ export function scheduledExecutors(
   };
   return {
     dispatch,
+    watch: (controller) =>
+      sessionAccess?.watch(controller, () => dispatch.dispatched),
     entered: () => entered,
     queued: () => queued,
     execute: (input, signal, delta, model) =>
@@ -87,6 +98,7 @@ export function scheduledExecutors(
         enter(signal, () => stream(input, signal, delta, model))),
   } satisfies Executors & {
     dispatch: ChatRequestDispatch;
+    watch(controller: AbortController): (() => void) | undefined;
     queued(): boolean;
     entered(): boolean;
   };

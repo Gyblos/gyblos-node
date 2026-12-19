@@ -12,6 +12,8 @@ import {
   PAYMENT_ERROR_CODES,
 } from '@gyblos/protocol/constants';
 
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
+
 const approval = {
   approvedAtomic: '5',
   cumulativeAtomic: '5',
@@ -314,32 +316,31 @@ void test('owned buyer uses its actual startup budget and closes after the sessi
 });
 
 void test('streams from the real local buyer HTTP handler with a fake engine', async () => {
+  const answer = {
+    text: 'local',
+    finishReason: ENGINE_DONE_REASONS.STOP,
+    usage: { inputTokens: 1, outputTokens: 2 },
+  };
   const host = await startFreeBuyerHttp(
-    async () => ({
-      text: 'local',
-      finishReason: ENGINE_DONE_REASONS.STOP,
-      usage: { inputTokens: 1, outputTokens: 2 },
-    }),
+    async () => answer,
     {
       selection: { modelId: 'synthetic', variant: null, quantization: null },
       maxTokens: 8,
     },
     {
       port: 0,
+      token: OPERATOR_TOKEN,
       stream: async (_input, _signal, emit) => {
         await emit('local');
-        return {
-          text: 'local',
-          finishReason: ENGINE_DONE_REASONS.STOP,
-          usage: { inputTokens: 1, outputTokens: 2 },
-        };
+        return answer;
       },
     },
   );
   try {
     const { options, output } = setup();
     options.paid = false;
-    const request: typeof fetch = async (_url, init) => fetch(host.url, init);
+    const request: typeof fetch = async (_url, init) =>
+      operatorFetch(host.url, init);
     const result = await chatTurn(options, request);
     assert.equal(result.status, 'complete');
     assert.deepEqual(result.usage, { input: 1, output: 2 });

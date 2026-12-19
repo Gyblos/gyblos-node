@@ -1,5 +1,6 @@
 // Composes the real free buyer/HTTP endpoint with a local index and independent identity map.
 // Faults cut a native dial or lose an actual native response; no substitute transport executes requests.
+import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -191,27 +192,29 @@ export async function createFreeBuyer(
         AbortSignal.any([signal, run.signal]),
         onDelta,
       );
+    const token = randomUUID();
     const host = await startFreeBuyerHttp(
       execute,
       {
         selection: config.request.selection,
         maxTokens: config.request.maxTokens,
       },
-      { port: 0, stream: execute },
+      { port: 0, stream: execute, token },
     );
     closeHttp = host.close;
     return {
       url: host.url,
+      token,
       endpoint,
       dials,
       generations,
       selections: () => selections,
       queryGenerations: () => queryGenerations,
       queryEngineAttempts: () => queryEngineAttempts,
-      chat: () => acceptanceChat(host.url, run.signal),
+      chat: () => acceptanceChat(host.url, token, run.signal),
       async answer() {
         const before = generations();
-        assertChatAnswer(await acceptanceChat(host.url, run.signal));
+        assertChatAnswer(await acceptanceChat(host.url, token, run.signal));
         acceptanceAssert(generations() === before + 1);
       },
       refresh() {

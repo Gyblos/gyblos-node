@@ -8,6 +8,8 @@ import {
   FREE_CHAT_ROLES,
 } from '@gyblos/protocol/constants';
 
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
+
 const JSON_HEADERS = { 'content-type': 'application/json' };
 
 void test('free HTTP returns a complete completion and refuses unsupported input before execution', async () => {
@@ -26,14 +28,14 @@ void test('free HTTP returns a complete completion and refuses unsupported input
       selection: { modelId: 'synthetic', variant: null, quantization: null },
       maxTokens: 10,
     },
-    { port: 0 },
+    { port: 0, token: OPERATOR_TOKEN },
   );
   try {
     const body = {
       model: 'synthetic',
       messages: [{ role: FREE_CHAT_ROLES.USER, content: 'hello' }],
     };
-    const response = await fetch(server.url, {
+    const response = await operatorFetch(server.url, {
       method: 'POST',
       headers: JSON_HEADERS,
       body: JSON.stringify(body),
@@ -46,7 +48,7 @@ void test('free HTTP returns a complete completion and refuses unsupported input
       completion_tokens: 2,
       total_tokens: 6,
     });
-    const rejected = await fetch(server.url, {
+    const rejected = await operatorFetch(server.url, {
       method: 'POST',
       headers: JSON_HEADERS,
       body: JSON.stringify({ ...body, stream: true }),
@@ -56,7 +58,13 @@ void test('free HTTP returns a complete completion and refuses unsupported input
     const wrongHost = await new Promise<number>((resolve, reject) => {
       const request = httpRequest(
         server.url,
-        { method: 'POST', headers: { host: 'evil.example' } },
+        {
+          method: 'POST',
+          headers: {
+            host: 'evil.example',
+            authorization: `Bearer ${OPERATOR_TOKEN}`,
+          },
+        },
         (response) => {
           response.resume();
           resolve(response.statusCode!);
@@ -106,6 +114,7 @@ void test('free HTTP cancellation reaches execution and admission rejects excess
     },
     {
       port: 0,
+      token: OPERATOR_TOKEN,
       diagnostics: (record) => {
         if (record.code === BUYER_HTTP_DIAGNOSTICS.codes.CLOSED)
           notifyDisconnect();
@@ -121,7 +130,7 @@ void test('free HTTP cancellation reaches execution and admission rejects excess
     messages: [{ role: FREE_CHAT_ROLES.USER, content: 'hello' }],
   });
   const pending = controllers.map((controller) =>
-    fetch(server.url, {
+    operatorFetch(server.url, {
       method: 'POST',
       headers: JSON_HEADERS,
       body,
@@ -134,14 +143,14 @@ void test('free HTTP cancellation reaches execution and admission rejects excess
     assert.equal(calls, controllers.length);
     const waiters = Array.from({ length: 2 }, () => new AbortController());
     const queued = waiters.map((controller) =>
-      fetch(server.url, {
+      operatorFetch(server.url, {
         method: 'POST',
         headers: JSON_HEADERS,
         body,
         signal: controller.signal,
       }).catch(() => undefined),
     );
-    const refused = await fetch(server.url, {
+    const refused = await operatorFetch(server.url, {
       method: 'POST',
       headers: JSON_HEADERS,
       body,

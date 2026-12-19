@@ -65,6 +65,8 @@ export const SELLER_SELECTION_CODES = {
 export type SellerSelectionCode =
   (typeof SELLER_SELECTION_CODES)[keyof typeof SELLER_SELECTION_CODES];
 
+export const PINNED_PRICE_MARGIN_PERCENT = 5 as const;
+
 export const PRICE_GUARD_VERDICTS = {
   SAME: 'same',
   DROP: 'drop',

@@ -9,15 +9,18 @@ import {
   FREE_CHAT_ROLES,
 } from '@gyblos/protocol/constants';
 
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
+
 const JSON_HEADERS = { 'content-type': 'application/json' };
 const SETTINGS = {
   selection: { modelId: 'synthetic', variant: null, quantization: null },
   maxTokens: 10,
 };
-const CHAT = JSON.stringify({
+const CHAT_BODY = {
   model: 'synthetic',
   messages: [{ role: FREE_CHAT_ROLES.USER, content: 'hello' }],
-});
+};
+const CHAT = JSON.stringify(CHAT_BODY);
 const ANSWER = {
   text: 'answer',
   usage: { inputTokens: 4, outputTokens: 2 },
@@ -33,7 +36,7 @@ void test('free HTTP refuses browser-reachable requests (Origin, non-JSON conten
       return ANSWER;
     },
     SETTINGS,
-    { port: 0 },
+    { port: 0, token: OPERATOR_TOKEN },
   );
   try {
     // fetch sends a string body as text/plain when no type is given.
@@ -45,7 +48,7 @@ void test('free HTTP refuses browser-reachable requests (Origin, non-JSON conten
       {},
     ];
     for (const headers of browserReachable) {
-      const response = await fetch(server.url, {
+      const response = await operatorFetch(server.url, {
         method: 'POST',
         headers,
         body: CHAT,
@@ -54,7 +57,7 @@ void test('free HTTP refuses browser-reachable requests (Origin, non-JSON conten
       await response.body?.cancel();
     }
     assert.equal(calls, 0);
-    const accepted = await fetch(server.url, {
+    const accepted = await operatorFetch(server.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json; charset=utf-8' },
       body: CHAT,
@@ -77,7 +80,7 @@ void test('free HTTP refuses a declared oversize body at once without holding an
       return ANSWER;
     },
     SETTINGS,
-    { port: 0 },
+    { port: 0, token: OPERATOR_TOKEN },
   );
   const stalled: ReturnType<typeof httpRequest>[] = [];
   try {
@@ -92,6 +95,7 @@ void test('free HTTP refuses a declared oversize body at once without holding an
                 method: 'POST',
                 headers: {
                   ...JSON_HEADERS,
+                  authorization: `Bearer ${OPERATOR_TOKEN}`,
                   'content-length': String(FREE_EXECUTION.requestBytes + 1),
                 },
               },
@@ -108,7 +112,7 @@ void test('free HTTP refuses a declared oversize body at once without holding an
       ),
     );
     for (const status of statuses) assert.equal(status, 413);
-    const accepted = await fetch(server.url, {
+    const accepted = await operatorFetch(server.url, {
       method: 'POST',
       headers: JSON_HEADERS,
       body: CHAT,
@@ -150,10 +154,10 @@ void test('free HTTP tells clients never to retry a possibly sent prompt; caller
         throw error;
       },
       SETTINGS,
-      { port: 0 },
+      { port: 0, token: OPERATOR_TOKEN },
     );
     try {
-      const response = await fetch(server.url, {
+      const response = await operatorFetch(server.url, {
         method: 'POST',
         headers: JSON_HEADERS,
         body: CHAT,
@@ -187,10 +191,10 @@ void test('free HTTP answers its own deadline with 504 and no-retry instead of a
       throw new FreeClientError(FREE_EXECUTION_CODES.CANCELLED, true);
     },
     SETTINGS,
-    { port: 0, requestMs: 100 },
+    { port: 0, token: OPERATOR_TOKEN, requestMs: 100 },
   );
   try {
-    const response = await fetch(server.url, {
+    const response = await operatorFetch(server.url, {
       method: 'POST',
       headers: JSON_HEADERS,
       body: CHAT,
@@ -204,10 +208,10 @@ void test('free HTTP answers its own deadline with 504 and no-retry instead of a
         throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
       },
       SETTINGS,
-      { port: 0 },
+      { port: 0, token: OPERATOR_TOKEN },
     );
     try {
-      const retryable = await fetch(unavailable.url, {
+      const retryable = await operatorFetch(unavailable.url, {
         method: 'POST',
         headers: JSON_HEADERS,
         body: CHAT,
@@ -228,6 +232,7 @@ void test('free HTTP frees the admission slot when the deadline hits a stalled b
   const { TRANSPORT_LIMITS } = await import('@gyblos/config');
   const server = await api.startFreeBuyerHttp(async () => ANSWER, SETTINGS, {
     port: 0,
+    token: OPERATOR_TOKEN,
     requestMs: 100,
   });
   const stalled: ReturnType<typeof httpRequest>[] = [];
@@ -241,7 +246,11 @@ void test('free HTTP frees the admission slot when the deadline hits a stalled b
               server.url,
               {
                 method: 'POST',
-                headers: { ...JSON_HEADERS, 'content-length': '500' },
+                headers: {
+                  ...JSON_HEADERS,
+                  authorization: `Bearer ${OPERATOR_TOKEN}`,
+                  'content-length': '500',
+                },
               },
               (response) => {
                 response.resume();
@@ -259,7 +268,7 @@ void test('free HTTP frees the admission slot when the deadline hits a stalled b
     await new Promise((resolve) => setTimeout(resolve, 50));
     const after = await Promise.all(
       Array.from({ length: TRANSPORT_LIMITS.maxConcurrent }, () =>
-        fetch(server.url, {
+        operatorFetch(server.url, {
           method: 'POST',
           headers: JSON_HEADERS,
           body: CHAT,
@@ -292,10 +301,10 @@ void test('free HTTP reports why a seller could not continue, without retry', as
       );
     },
     SETTINGS,
-    { port: 0 },
+    { port: 0, token: OPERATOR_TOKEN },
   );
   try {
-    const response = await fetch(server.url, {
+    const response = await operatorFetch(server.url, {
       method: 'POST',
       headers: JSON_HEADERS,
       body: CHAT,
@@ -312,6 +321,34 @@ void test('free HTTP reports why a seller could not continue, without retry', as
         reason: FREE_EXECUTION_STOP_REASONS.QUOTA_EXHAUSTED,
       },
     });
+  } finally {
+    await server.close();
+  }
+});
+
+void test('missing operator configuration never grants callers ownership', async () => {
+  const { startFreeBuyerHttp } = await import('@gyblos/buyer/free-http');
+  let calls = 0;
+  const server = await startFreeBuyerHttp(
+    async () => {
+      calls++;
+      return ANSWER;
+    },
+    SETTINGS,
+    { port: 0 },
+  );
+  try {
+    for (const stream of [false, true]) {
+      const response = await fetch(server.url, {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ ...CHAT_BODY, stream }),
+      });
+      assert.equal(response.status, 401);
+      assert.equal(response.headers.get('www-authenticate'), 'Bearer');
+      await response.body?.cancel();
+    }
+    assert.equal(calls, 0);
   } finally {
     await server.close();
   }

@@ -9,6 +9,7 @@ import type { BatchSellerRegistry } from '@gyblos/payments-upto/batch-session';
 import {
   BATCH_CHANNEL,
   BATCH_METHODS,
+  buildBatchExecutionRequest,
   parseBatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
@@ -98,7 +99,7 @@ void test('separate buyers retain one global foreground turn without allocating 
   assert.deepEqual(rig.calls, []);
 });
 
-void test('a returning buyer can prepare, inspect and close its channel without enrollment', async (t) => {
+void test('an enforcing seller rejects legacy preparation but still accepts recovery of an open channel', async (t) => {
   const rig = await sessionRig({ depositAtomic: '10000' });
   t.after(rig.dispose);
   await rig.open();
@@ -131,6 +132,7 @@ void test('a returning buyer can prepare, inspect and close its channel without 
   };
   const host = await startSellerSessionHost({
     registry,
+    requireBuyerAccess: true,
     description: rig.terms,
     owner: rig.terms.owner,
     nodeId: rig.terms.sellerNodeId,
@@ -155,13 +157,48 @@ void test('a returning buyer can prepare, inspect and close its channel without 
       signal,
     ),
   );
+  const legacy = await offers.quote(1);
+  for (const request of [
+    {
+      method: BATCH_METHODS.PREPARE,
+      params: { terms: rig.terms, quote: legacy },
+    },
+    {
+      method: BATCH_METHODS.OPEN,
+      params: { terms: rig.terms, quote: legacy, payload: 'synthetic' },
+    },
+    {
+      method: BATCH_METHODS.EXECUTE,
+      params: buildBatchExecutionRequest(
+        rig.seller().snapshot().channelId,
+        legacy,
+        offers.input,
+      ),
+    },
+  ]) {
+    await assert.rejects(
+      host.service.exchange(
+        parseBatchChannelRequest({
+          version: BATCH_CHANNEL.version,
+          requestId: '32'.repeat(16),
+          ...request,
+        }),
+        rig.terms.buyerNodeId,
+        signal,
+      ),
+      { code: SESSION_CODES.BINDING },
+    );
+  }
   await assert.doesNotReject(
     host.service.exchange(
       parseBatchChannelRequest({
         version: BATCH_CHANNEL.version,
         requestId: '56'.repeat(16),
         method: BATCH_METHODS.PREPARE,
-        params: { terms: rig.terms, quote: await offers.quote(1) },
+        params: {
+          terms: rig.terms,
+          quote: await offers.quote(2, { buyerAccess: true }),
+        },
       }),
       rig.terms.buyerNodeId,
       signal,

@@ -179,7 +179,7 @@ setup on every run for this reason.
 | `buyer.json`                                        | buyer  | Buyer wallet key.                                                                                                      |
 | `owner.json`, `authorizer.json`, `facilitator.json` | seller | Owner, authorizer and fee payer keys.                                                                                  |
 | `config.toml`                                       | buyer  | Which sellers and terms the buyer accepts ([reference](#optional-buyer-config-toml-and-discovery)).                    |
-| `api-token`                                         | buyer  | Bearer token of the automatic buyer endpoint ([paid endpoint](#paid-v2-buyer-endpoint)).                               |
+| `api-token`                                         | buyer  | Operator token for both buyer modes ([endpoint token](#endpoint-token)).                                               |
 | `payments/`                                         | both   | The role's payment-session channel journals.                                                                           |
 | `status.json`                                       | both   | `starting` with a phase, then `ready`; a seller lists each offer's index, model, engine kind and whether it is listed. |
 | `engine-readiness.json`                             | seller | Each offer's latest private warmup outcome, by index.                                                                  |
@@ -1017,7 +1017,7 @@ endpoints on `127.0.0.1:4031`:
 | Command           | What it executes                                                         | Token                | Concurrency                                                                                                                           |
 | ----------------- | ------------------------------------------------------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm buyer`      | Free or paid, chosen from each verified signed quote within the ceilings | `api-token` required | One at a time; up to two on different sellers with [multi-seller sessions](payment-sessions.md#multiple-sellers-and-shared-authority) |
-| `pnpm buyer:free` | Free quotes only; loads no wallet signer, tokenizer or RPC               | none                 | Up to two at once, each on a different seller                                                                                         |
+| `pnpm buyer:free` | Free quotes only; loads no wallet signer, tokenizer or RPC               | `api-token` required | Up to two at once, each on a different seller                                                                                         |
 
 Both use the same `config.toml`. The `pnpm buyer*` scripts run `gyblos buyer`
 with a subcommand. Its subcommands are `start`, `free`, `chat`, `init`, `setup`,
@@ -1196,14 +1196,20 @@ again replaces its prices. The file keeps at most 256 entries: the desktop app
 does not record a new listing once the file is full. The buyer refuses a file
 that lists the same owner, seller and model twice. The command-line buyer
 (`chat` and `start`) and the desktop app's Auto route write these entries too.
-Without `--accept-price-change`, the first price of a seller and model is
-written before its question is sent; with it, the first price and any accepted
-rise are written after the question is sent. A write names the row it replaces,
-and the file refuses it when that row has changed since the question read it, so
-two questions that start together cannot both record a price: the refused one is
-not sent, or, after it was sent, is not recorded. A full file refuses a
-question. An index read that stopped before its last page refuses a first
-question unless `--accept-price-change` is set.
+For this run, `chat` and `start` can use `--auto-price-ceilings` to authorize
+paid Auto within the configured rates without reading or writing these rows.
+With `--seller <nodeId>`, `--price-tolerance 5` allows up to 5% above each
+stored rate without raising the baseline. Choose one option at most, including
+`--accept-price-change`. See [payment sessions](payment-sessions.md).
+
+With the default policy, the first price of a seller and model is written before
+its question is sent. With `--accept-price-change`, the first price and any
+accepted rise are written after the question is sent. A write names the row it
+replaces, and the file refuses it when that row has changed since the question
+read it, so two questions that start together cannot both record a price: the
+refused one is not sent, or, after it was sent, is not recorded. A full file
+refuses a question. An index read that stopped before its last page refuses a
+first question unless `--accept-price-change` is set.
 
 How selection works: the buyer verifies catalog, presence and withdrawal
 signatures and bindings, picks candidates, then asks for signed quotes in
@@ -1226,7 +1232,8 @@ tokenizer, and it does not contact RPC. It enforces zero ceilings even if
 configured relays still apply. A `promo_code` saved with `gyblos buyer code` is
 sent with every quote request, but only to sellers whose owner signed the code
 and only while the code verifies and has not expired, so promo-required free
-offers and discounted offers apply the code's terms.
+offers and discounted offers apply the code's terms. Authenticate each request
+with the [operator token](#endpoint-token), including model discovery.
 
 Set `request.reasoning` to `"off"`, leave `request.lowest_reasoning` unset, and
 set `request.max_tokens` to at most 32768 (default 4096, the sellers' default
@@ -1239,8 +1246,11 @@ and a next step, for example `BUYER_ROLE_MISSING` (run `gyblos buyer init`, or
 `SELECTION_STATS_INVALID`, `DISCOVERY_STATE_UNAVAILABLE`,
 `IDENTITY_STATE_UNAVAILABLE`, `SELECTION_MAX_TOKENS_TOO_HIGH`,
 `SELECTION_REASONING_UNSUPPORTED`, `BUYER_NODE_KEY_MISMATCH`, a relay code such
-as `INVALID_RELAY_TOKEN_LENGTH`, or `BUYER_PORT_IN_USE`. No path or file content
-is printed.
+as `INVALID_RELAY_TOKEN_LENGTH`, `BUYER_PORT_IN_USE` or
+`BUYER_API_TOKEN_INVALID`. The latter means `api-token` is invalid or unsafe. It
+must be a private 0600 regular file with one link, owned by you and holding a
+valid token. The buyer never repairs that file because the token might have been
+exposed. No path or file content is printed.
 
 #### Endpoint behavior
 
@@ -1409,8 +1419,8 @@ delete a journal or lock to bypass the block.
 #### Endpoint token
 
 The endpoint listens on loopback only and refuses browser requests, but loopback
-is not authentication. The automatic buyer therefore requires a bearer token on
-every request, including free ones. Its first start creates `api-token` in the
+is not authentication. Both buyer modes require authentication, even for free
+requests. Starting either mode for the first time creates `api-token` in the
 buyer home, a private 0600 file, and later starts reuse it. Send it as
 `Authorization: Bearer <token>` or, as Anthropic SDKs do, `x-api-key: <token>`.
 A request without it gets 401 `PAID_BUYER_UNAUTHORIZED` with
@@ -1432,8 +1442,8 @@ With an OpenAI SDK, set `baseURL` (`base_url` in Python) to
 > up to `request.max_usdc` of the buyer wallet's USDC per request, and an
 > on-chain payment cannot be undone. Run the paid buyer only on a machine you
 > control, with a wallet that holds only what you mean to spend. To rotate the
-> token, stop the buyer, delete `api-token` and start it again;
-> `pnpm buyer:free` needs no token.
+> token, stop the buyer, delete `api-token` and start it again. The same token
+> authorizes both modes, so protect it even when using only free quotes.
 
 Startup reasons beyond the free ones: `BUYER_PAYMENT_NETWORK_MISMATCH` (RPC,
 network or asset not the role's network and mint),
@@ -1441,10 +1451,8 @@ network or asset not the role's network and mint),
 family, or a declared quote for one; declared quotes buy any other model),
 `BUYER_PAID_MODELS_UNSUPPORTED` (the explicit paid entry `startPaidBuyer` serves
 only `request.selection`; the automatic buyer serves the `models` list),
-`BUYER_WALLET_KEY_INVALID`, `BUYER_TOKENIZER_UNAVAILABLE`,
-`BUYER_PAYMENT_JOURNAL_UNAVAILABLE` and `BUYER_API_TOKEN_INVALID` (`api-token`
-is not a private 0600 regular file with one link, owned by you and holding a
-token; it is never repaired, since its token may already have been read).
+`BUYER_WALLET_KEY_INVALID`, `BUYER_TOKENIZER_UNAVAILABLE` and
+`BUYER_PAYMENT_JOURNAL_UNAVAILABLE`.
 
 ## Control queries
 
@@ -1464,10 +1472,30 @@ correlation, signatures and exact quote terms. It does not choose a seller. Call
 `close()` when finished; the endpoint stays owned by the caller. There is no
 control CLI.
 
+A seller that requests proof of a buyer session receives a short-lived
+credential bound to the buyer's Iroh node. The buyer waits for a matching
+control challenge before presenting it. The seller verifies it locally. Keep the
+credential private. The signed quote records only that access was verified and
+expires no later than the proof.
+
 Quotes indicate observed availability, not guaranteed admission. A record or
 quote issued up to 5 s ahead of the buyer's clock is accepted; expiry has no
 grace. Keep automatic time sync (NTP) on. Queries have a 10-second absolute
 deadline. See [the protocol specification](../packages/protocol/SPEC.md).
+
+### Seller enforcement
+
+When enforcement is active, quotes without verified buyer access cannot start
+free or paid inference or open a channel. Existing channels can still be
+inspected, reconciled and closed. Buyers using an older client must update it to
+obtain a new quote.
+
+Seller enforcement is a separate release step. This build keeps
+`SELLER_REQUIRES_BUYER_AUTH` false while buyers upgrade. After provisioning
+trusted public issuer keys and shipping the compatible buyer, set it to true in
+`@gyblos/config/buyer-auth` for the seller release. Keep it true during key
+rotation. An enforcing build with an empty trust store refuses every new quote.
+There is no environment switch to bypass verification.
 
 ## Relays
 

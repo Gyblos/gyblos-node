@@ -81,6 +81,7 @@ async function errorCode(response: Response) {
 
 export async function replayRequest(
   url: string,
+  token: string,
   request: {
     tag: string;
     role: ReplayRole;
@@ -106,8 +107,12 @@ export async function replayRequest(
   try {
     const response = await fetch(url, {
       method: 'POST',
+      redirect: 'error',
       signal,
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+      },
       body: JSON.stringify({
         model: MODEL_IDS.QWEN3_0_6B,
         messages: request.messages,

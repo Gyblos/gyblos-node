@@ -8,6 +8,8 @@ import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { chatSession, runOwnedChat } from '@gyblos/node-app/buyer-chat-cli';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
+
 const DIGEST = 'ab'.repeat(32);
 const DELTA = JSON.stringify({
   gyblos_request_digest: DIGEST,
@@ -246,6 +248,7 @@ void test('the local stream includes a digest only for an opt-in buyer', async (
     },
     {
       port: 0,
+      token: OPERATOR_TOKEN,
       stream: async (_input, _signal, emit) => {
         await emit('synthetic', DIGEST);
         throw new Error('synthetic stop');
@@ -259,7 +262,7 @@ void test('the local stream includes a digest only for an opt-in buyer', async (
       max_tokens: 8,
       stream: true,
     };
-    const ordinary = await fetch(host.url, {
+    const ordinary = await operatorFetch(host.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(input),
@@ -273,7 +276,7 @@ void test('the local stream includes a digest only for an opt-in buyer', async (
         paid: true,
         write: () => {},
       },
-      (_url, init) => fetch(host.url, init),
+      (_url, init) => operatorFetch(host.url, init),
     );
     assert.equal(result.requestDigest, DIGEST);
     assert.equal(result.status, 'uncertain');

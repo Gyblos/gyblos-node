@@ -16,6 +16,7 @@ import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import type { FreeExecutionResult } from '@gyblos/protocol/free-execution';
 
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
 import { selectionFixture } from './support/buyer-selection';
 
 const SMALL = { modelId: 'qwen3-0.6b', variant: null, quantization: 'Q4_K_M' };
@@ -116,6 +117,7 @@ async function host(
     { selection: SMALL, maxTokens: 100, ...(models ? { models } : {}) },
     {
       port: 0,
+      token: OPERATOR_TOKEN,
       stream: async (input, _signal, onDelta, model) => {
         await onDelta('ok');
         return record(input.maxTokens, model);
@@ -124,7 +126,7 @@ async function host(
   );
 }
 const post = (url: string, body: unknown) =>
-  fetch(url, {
+  operatorFetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -136,7 +138,9 @@ void test('the endpoint lists every model and routes each request, whole or stre
   const asked: number[] = [];
   const server = await host(seen, asked);
   try {
-    const list = await (await fetch(`${base(server.url)}/v1/models`)).json();
+    const list = await (
+      await operatorFetch(`${base(server.url)}/v1/models`)
+    ).json();
     assert.deepEqual(
       list.data.map((model: { id: string; max_output_tokens: number }) => [
         model.id,
