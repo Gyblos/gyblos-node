@@ -71,9 +71,10 @@ in [diagnostics.md](diagnostics.md).
 - Retries and failovers overwrite the marks: the last attempt is what is
   recorded, and a new winner resets the attempt marks. A free request marks its
   winner again when the attempt starts, so its `dispatch` starts there.
-- A request keeps at most 24 steps, so its timing block is at most about 2.7 KB;
-  the record's other fields share the 4096-byte private log record budget. The
-  first 20 recorded steps are kept in order. The four derived steps (`dispatch`,
+- A request keeps at most 24 steps. The parser accepts a timing block of up to
+  about 2.9 KB, and the buyer's own blocks measure about 2.0 KB; the record's
+  other fields share the 4096-byte private log record budget. The first 20
+  recorded steps are kept in order. The four derived steps (`dispatch`,
   `first-byte`, `generation`, `close`) use the last four places; `close` is
   always present, and the others when their marks exist.
 - `catalog` appears only when the request reads a discovery index.
