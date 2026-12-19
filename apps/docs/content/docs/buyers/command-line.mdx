@@ -141,6 +141,10 @@ Keep it running while your tools use it. It listens on `http://127.0.0.1:4031`, 
 first start creates a private token in `~/.gyblos/buyer/api-token`. Every request must carry it, and the buyer
 never prints it.
 
+To accept only free quotes, run `gyblos buyer free`. It uses the same operator token as
+`gyblos buyer start`, even when listing models. A missing or invalid token returns HTTP 401 before the
+buyer contacts a seller.
+
 With `--seller <nodeId>`, `gyblos buyer start --prepare` also opens that seller's paid channel once the buyer
 starts, so the first paid question does not wait for the deposit. `--prepare` needs `--seller`. If the channel
 cannot open, the buyer prints `Channel not prepared` with a short reason on stderr and keeps running; the first
@@ -302,3 +306,7 @@ After buyer initialization, run `gyblos buyer login` in a terminal. Enter the di
 Use `gyblos buyer whoami` to check the local session. Run `gyblos buyer logout` for this device or `gyblos buyer logout --all` for all devices. Both status and logout accept `--json`. A confirmed global logout blocks renewals immediately. Existing access credentials expire within five minutes. If remote logout fails, sign in again and retry global logout.
 
 Sign-in requires a release with a trusted issuer configured. Profile linking does not transfer funds or authorize spending.
+
+In an enabled release, sign in before running `gyblos buyer start`, `gyblos buyer free`, or `gyblos buyer chat`. This applies to free and paid requests and to API keys. The buyer renews access in the background. If renewal fails, new requests stop when the five-minute access credential expires.
+
+Signing out blocks new requests and cancels queued requests. A generation already sent can finish within its original limits for up to 30 seconds. Global sign-out requests cancellation as soon as the device detects it. You can still reconcile payments, close channels and withdraw funds without signing in.

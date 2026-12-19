@@ -15,7 +15,7 @@ import { selectWinner, type FreeSelectionOptions } from './free-selection';
 import type { ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
-import { routedRequest } from './model-routes';
+import { dispatchSent, routedRequest } from './model-routes';
 import {
   delegatedFreeResends,
   selectConfiguredThenOpen,
@@ -135,7 +135,7 @@ function quoteExecutor(
               winner,
               executionSignal,
               onDelta,
-              undefined,
+              () => dispatchSent(model?.dispatch),
               () => {
                 unfit = true;
               },

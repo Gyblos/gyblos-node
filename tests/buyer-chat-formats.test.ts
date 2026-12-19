@@ -14,6 +14,8 @@ import {
 } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
+
 const SELECTION = { modelId: 'synthetic', variant: null, quantization: null };
 const RESULT = {
   text: 'firstsecond',
@@ -153,7 +155,7 @@ async function host(
     { selection: SELECTION, maxTokens: 10 },
     {
       port: 0,
-      token: options.token,
+      token: options.token ?? OPERATOR_TOKEN,
       stream: async (input, _signal, onDelta) => {
         options.seen?.push(input);
         await onDelta('first');
@@ -168,7 +170,7 @@ const base = (url: string) => url.replace(/\/v1\/chat\/completions$/, '');
 void test('GET /v1/models lists the one model this buyer asks for', async () => {
   const server = await host();
   try {
-    const response = await fetch(`${base(server.url)}/v1/models`);
+    const response = await operatorFetch(`${base(server.url)}/v1/models`);
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.object, 'list');
@@ -192,7 +194,7 @@ void test('POST /v1/messages answers in the Anthropic shape, whole or streamed',
   };
   try {
     const url = `${base(server.url)}/v1/messages?beta=true`;
-    const whole = await fetch(url, {
+    const whole = await operatorFetch(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(request),
@@ -212,7 +214,7 @@ void test('POST /v1/messages answers in the Anthropic shape, whole or streamed',
       maxTokens: 4,
     });
 
-    const streamed = await fetch(url, {
+    const streamed = await operatorFetch(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ...request, stream: true }),
@@ -237,7 +239,7 @@ void test('POST /v1/messages answers in the Anthropic shape, whole or streamed',
     assert.deepEqual(deltas, ['first', 'second']);
     assert.match(text, /"stop_reason":"max_tokens"/);
 
-    const refused = await fetch(url, {
+    const refused = await operatorFetch(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ...request, max_tokens: undefined }),
@@ -288,10 +290,10 @@ void test('when every seller is cooling down the answer says when to retry, so S
       );
     },
     { selection: SELECTION, maxTokens: 10 },
-    { port: 0 },
+    { port: 0, token: OPERATOR_TOKEN },
   );
   try {
-    const response = await fetch(server.url, {
+    const response = await operatorFetch(server.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({

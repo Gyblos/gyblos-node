@@ -11,6 +11,8 @@ import type {
 } from '@gyblos/runtime/diagnostics';
 import { timedStep } from '@gyblos/runtime/request-timing';
 
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
+
 const JSON_HEADERS = { 'content-type': 'application/json' };
 const PROMPT_CANARY = 'SYNTHETIC-CANARY-prompt-7f3a';
 const ANSWER_CANARY = 'SYNTHETIC-CANARY-answer-9c1d';
@@ -42,12 +44,13 @@ void test('a completed request seals one timing shared by the diagnostic record 
     },
     {
       port: 0,
+      token: OPERATOR_TOKEN,
       diagnostics: (record) => records.push(record),
       onRequestTiming: (timing) => timings.push(timing),
     },
   );
   try {
-    const response = await fetch(server.url, {
+    const response = await operatorFetch(server.url, {
       method: 'POST',
       headers: JSON_HEADERS,
       body: JSON.stringify(chatBody(PROMPT_CANARY)),
@@ -92,12 +95,13 @@ void test('a failed request records the failing step with a closed code and no e
     },
     {
       port: 0,
+      token: OPERATOR_TOKEN,
       diagnostics: (record) => records.push(record),
       onRequestTiming: (timing) => timings.push(timing),
     },
   );
   try {
-    const response = await fetch(server.url, {
+    const response = await operatorFetch(server.url, {
       method: 'POST',
       headers: JSON_HEADERS,
       body: JSON.stringify(chatBody(PROMPT_CANARY)),

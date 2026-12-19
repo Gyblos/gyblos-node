@@ -4,6 +4,11 @@ import {
   FREE_OUTPUT_TOKENS,
   TRANSPORT_LIMITS,
 } from '@gyblos/config';
+import {
+  BUYER_AUTH_KEYS,
+  BUYER_AUTH_ORIGIN,
+  BUYER_AUTH_REQUIRED,
+} from '@gyblos/config/buyer-auth';
 import type {
   BuyerApiKeyOperation,
   BuyerApiKeys,
@@ -21,10 +26,7 @@ import {
 import { P2P_ROLES, REASONING_LEVELS } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
-import type {
-  DiagnosticSink,
-  DiagnosticTiming,
-} from '@gyblos/runtime/diagnostics';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
 import { catalogServed, catalogSettingsFor } from './catalog-routes';
@@ -37,20 +39,25 @@ import { buyerReceipts } from './free-receipt-runtime';
 import { freeBuyerDependencies } from './free-selection';
 import type { ChatResult } from './free-sse';
 import type { RoutedModel } from './model-routes';
+import { sessionRequest } from './profile-login';
+import { buyerProfile } from './profile-session';
 import type { SelectionOverrides } from './selection-overrides';
 import type { SellerFailureReporter } from './seller-failures';
+import { sessionAccess, startWithBuyerAccess } from './session-access';
 import type { BuyerStartupOptions } from './session-requirements';
 import { withBuyerDiagnostics } from './startup-diagnostics';
 import {
   buyerNodeSecret,
   buyerRole,
   buyerSelection,
+  endpointToken,
   listenOrRefuse,
   refuse,
 } from './startup-refusal';
 
 // A host composition seam: transports, admission and quote verification remain in existing modules.
 export type BuyerExecutionFactory = (context: {
+  sessionAccess?: BuyerStartupOptions['sessionAccess'];
   prepared: Awaited<ReturnType<typeof buyerSelection>>;
   role: RoleConfig;
   endpoint: Awaited<ReturnType<typeof bindEndpoint>>;
@@ -102,8 +109,15 @@ export {
 function freeChat(
   request: Awaited<ReturnType<typeof buyerSelection>>['config']['request'],
   url: string,
+  token: string,
 ) {
-  return ownedChat(request.selection.modelId, request.maxTokens, '0', url);
+  return ownedChat(
+    request.selection.modelId,
+    request.maxTokens,
+    '0',
+    url,
+    token,
+  );
 }
 
 // Stop admission and bound draining before the endpoint closes; only then release payment journals.
@@ -140,12 +154,16 @@ async function closeBuyerResources(
 function buyerHttp(
   run: Awaited<ReturnType<BuyerExecutionFactory>>['execute'],
   config: Awaited<ReturnType<typeof buyerSelection>>['config'],
+  token: string,
   port?: number,
   execution?: Awaited<ReturnType<BuyerExecutionFactory>>,
   role?: RoleConfig,
   diagnostics?: DiagnosticSink,
   contextTokens?: FreeBuyerDependencies['contextTokens'],
-  onRequestTiming?: (timing: DiagnosticTiming) => void,
+  {
+    onRequestTiming,
+    sessionAccess,
+  }: Pick<BuyerStartupOptions, 'onRequestTiming' | 'sessionAccess'> = {},
 ) {
   const { request, models, session, discovery } = config;
   return listenOrRefuse(() =>
@@ -172,10 +190,11 @@ function buyerHttp(
         apiKeys: execution?.apiKeys,
         diagnostics,
         onRequestTiming,
+        sessionAccess,
         ...configuredBuyerAccess(
           request,
-          role,
-          execution?.token,
+          execution?.token ? role : undefined,
+          token,
           session,
           config,
         ),
@@ -192,7 +211,7 @@ function buyerHttp(
 
 function buyerHost(
   host: Awaited<ReturnType<typeof startFreeBuyerHttp>>,
-  request: Awaited<ReturnType<typeof buyerSelection>>['config']['request'],
+  chat: OwnedChat,
   receipts: ReturnType<typeof createBuyerReceiptRuntime>,
   endpoint: Awaited<ReturnType<typeof bindEndpoint>>,
   telemetry: ReturnType<typeof createLocalTelemetry>,
@@ -201,7 +220,7 @@ function buyerHost(
   return {
     url: host.url,
     pauseWhenIdle: host.pauseWhenIdle,
-    chat: execution?.chat(host.url) ?? freeChat(request, host.url),
+    chat,
     closeChannel: execution?.closeChannel,
     receipts: receipts.health,
     telemetry: telemetry.health,
@@ -259,16 +278,17 @@ type StartOwnedOptions = {
   onSellerFailure?: SellerFailureReporter;
   execution?: BuyerExecutionFactory;
 } & SelectionOverrides &
-  Pick<BuyerStartupOptions, 'onRequestTiming' | 'buyerAccessToken'>;
+  Pick<
+    BuyerStartupOptions,
+    'onRequestTiming' | 'buyerAccessToken' | 'sessionAccess' | 'recoveryOnly'
+  >;
 
 async function startOwnedFreeBuyer(
-  options: StartOwnedOptions = {},
+  options: StartOwnedOptions,
+  role: Extract<RoleConfig, { role: typeof P2P_ROLES.BUYER }>,
   diagnostics?: DiagnosticSink,
 ) {
   const telemetryEnabled = await loadLocalTelemetry(process.env);
-  const role = await buyerRole();
-  if (role.role !== P2P_ROLES.BUYER)
-    return refuse(FREE_BUYER_STARTUP.NOT_BUYER);
   const prepared = await buyerSelection(options);
   prepared.buyerAccessToken = options.buyerAccessToken;
   const { request } = prepared.config;
@@ -305,6 +325,7 @@ async function startOwnedFreeBuyer(
       parallel: options.execution ? 1 : TRANSPORT_LIMITS.maxConcurrent,
     });
     execution = await options.execution?.({
+      sessionAccess: options.sessionAccess,
       prepared,
       role,
       endpoint,
@@ -316,17 +337,21 @@ async function startOwnedFreeBuyer(
       execution?.execute ??
       ((input, signal, onDelta, model) =>
         executeBuyerFree(input, dependencies, signal, onDelta, model));
+    const token = execution?.token ?? (await endpointToken());
     const host = await buyerHttp(
       run,
       prepared.config,
+      token,
       options.port,
       execution,
       role,
       diagnostics,
       dependencies.contextTokens,
-      options.onRequestTiming,
+      options,
     );
-    return buyerHost(host, request, receipts, endpoint, telemetry, execution);
+    const chat =
+      execution?.chat(host.url) ?? freeChat(request, host.url, token);
+    return buyerHost(host, chat, receipts, endpoint, telemetry, execution);
   } catch (error) {
     await closeBuyerResources(
       receipts,
@@ -343,10 +368,31 @@ async function startOwnedFreeBuyer(
 export async function startFreeBuyer(
   options: Parameters<typeof startOwnedFreeBuyer>[0] = {},
 ) {
-  await buyerRole();
+  const role = await buyerRole();
+  if (role.role !== P2P_ROLES.BUYER)
+    return refuse(FREE_BUYER_STARTUP.NOT_BUYER);
   return withBuyerRuntime(process.env, () =>
-    withBuyerDiagnostics((diagnostics) =>
-      startOwnedFreeBuyer(options, diagnostics),
-    ),
+    withBuyerDiagnostics((diagnostics) => {
+      const start = (
+        ports: Pick<BuyerStartupOptions, 'sessionAccess' | 'buyerAccessToken'>,
+      ) => startOwnedFreeBuyer({ ...options, ...ports }, role, diagnostics);
+      if (options.recoveryOnly)
+        return start({
+          sessionAccess: {
+            check: async () => false,
+            valid: () => false,
+            watch: () => () => {},
+          },
+          buyerAccessToken: () => undefined,
+        });
+      if (!BUYER_AUTH_REQUIRED && !BUYER_AUTH_KEYS.length) return start({});
+      if (!BUYER_AUTH_KEYS.length)
+        return refuse(FREE_BUYER_STARTUP.LOGIN_REQUIRED);
+      const profile = buyerProfile(process.env, role.nodeId, BUYER_AUTH_KEYS);
+      return startWithBuyerAccess(
+        sessionAccess(profile, sessionRequest(BUYER_AUTH_ORIGIN)),
+        start,
+      );
+    }),
   );
 }

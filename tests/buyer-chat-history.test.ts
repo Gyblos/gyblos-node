@@ -12,6 +12,8 @@ import {
   OFFER_PRICING_KINDS,
 } from '@gyblos/protocol/constants';
 
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
+
 function response(text: string, paid = false, cumulative = '40') {
   const delta = {
     choices: [{ delta: { content: text }, finish_reason: null }],
@@ -224,6 +226,7 @@ void test('terminal history and new conversation traverse the product HTTP parse
     },
     {
       port: 0,
+      token: OPERATOR_TOKEN,
       stream: async (input, _signal, emit) => {
         messages.push(input.messages);
         await emit('local answer');
@@ -243,7 +246,7 @@ void test('terminal history and new conversation traverse the product HTTP parse
     maxAtomic: '0',
     ...read,
     write() {},
-    request: async (_url, options) => fetch(host.url, options),
+    request: async (_url, options) => operatorFetch(host.url, options),
   });
   assert.deepEqual(messages, [
     [{ role: FREE_CHAT_ROLES.USER, content: 'first' }],

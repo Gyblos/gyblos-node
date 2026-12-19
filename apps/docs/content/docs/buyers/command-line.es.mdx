@@ -145,6 +145,10 @@ Déjalo en marcha mientras tus herramientas lo usan. Escucha en `http://127.0.0.
 primer inicio crea un token privado en `~/.gyblos/buyer/api-token`. Cada solicitud debe llevarlo, y el
 comprador nunca lo muestra.
 
+Para aceptar solo ofertas gratuitas, ejecuta `gyblos buyer free`. Usa el mismo token del operador que
+`gyblos buyer start`, incluso para consultar los modelos. Si falta el token o es incorrecto, el comprador
+responde con HTTP 401 antes de contactar a un vendedor.
+
 Con `--seller <nodeId>`, `gyblos buyer start --prepare` también abre el canal de pago de ese vendedor una vez que
 el comprador arranca, para que la primera pregunta pagada no espere el depósito. `--prepare` necesita `--seller`.
 Si el canal no puede abrirse, el comprador imprime `Channel not prepared` con una razón breve en stderr y sigue
@@ -308,3 +312,7 @@ Después de inicializar el comprador, ejecuta `gyblos buyer login` en una termin
 Usa `gyblos buyer whoami` para consultar la sesión local. Ejecuta `gyblos buyer logout` para cerrar la sesión en este equipo o `gyblos buyer logout --all` para todos los dispositivos. Ambos comandos de consulta y cierre admiten `--json`. Al confirmar el cierre global se bloquean las renovaciones. Las credenciales vigentes caducan en un máximo de cinco minutos. Si falla el cierre remoto, vuelve a iniciar sesión y repite el cierre global.
 
 El inicio de sesión requiere una versión con un emisor de confianza configurado. Vincular el perfil no transfiere fondos ni autoriza gastos.
+
+En una versión habilitada, inicia sesión antes de ejecutar `gyblos buyer start`, `gyblos buyer free` o `gyblos buyer chat`. Esto aplica a las solicitudes gratuitas y de pago y a las claves de API. El comprador renueva el acceso en segundo plano. Si falla la renovación, dejará de aceptar solicitudes nuevas cuando venza la credencial de cinco minutos.
+
+Cerrar sesión bloquea las solicitudes nuevas y cancela las que están en cola. Una generación ya enviada puede terminar dentro de sus límites originales durante un máximo de 30 segundos. El cierre global solicita la cancelación cuando el dispositivo lo detecta. Puedes conciliar pagos, cerrar canales y retirar fondos sin iniciar sesión.

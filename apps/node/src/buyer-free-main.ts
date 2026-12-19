@@ -69,6 +69,8 @@ const HINTS: Readonly<Record<FreeBuyerStartupReason, string>> = {
     'the public tokenizer is missing or altered; run `gyblos buyer setup`',
   [FREE_BUYER_STARTUP.JOURNAL]:
     'the payment journal is unreadable or another buyer is running; stop the other buyer first',
+  [FREE_BUYER_STARTUP.LOGIN_REQUIRED]:
+    'sign in with gyblos buyer login, then retry',
   [FREE_BUYER_STARTUP.PAID_TOKEN]: `${PAID_BUYER.tokenFile} in the buyer home must be a private (0600) regular file you own holding a token; remove it to generate a new one`,
   [FREE_BUYER_STARTUP.UNKNOWN]: 'unexpected startup failure',
 };

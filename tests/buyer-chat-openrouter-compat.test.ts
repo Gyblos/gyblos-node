@@ -12,6 +12,8 @@ import type { ChatResult } from '@gyblos/buyer/free-sse';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
+
 const SELECTION = { modelId: 'synthetic', variant: null, quantization: null };
 const ASK = [{ role: 'user', content: 'hi' }];
 const USAGE = { inputTokens: 7, outputTokens: 9 };
@@ -71,12 +73,12 @@ void test('messages and responses refuse provider and usage', async () => {
   const server = await startFreeBuyerHttp(
     async () => RESULT,
     { selection: SELECTION, maxTokens: 10 },
-    { port: 0 },
+    { port: 0, token: OPERATOR_TOKEN },
   );
   try {
     const root = server.url.replace(/\/v1\/chat\/completions$/, '');
     const post = (path: string, body: unknown) =>
-      fetch(`${root}${path}`, {
+      operatorFetch(`${root}${path}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
@@ -133,6 +135,7 @@ void test('the usage compatibility field never changes token usage or adds cost'
     { selection: SELECTION, maxTokens: 10 },
     {
       port: 0,
+      token: OPERATOR_TOKEN,
       stream: async (_input, _signal, onDelta) => {
         await onDelta('ok');
         return RESULT;
@@ -141,7 +144,7 @@ void test('the usage compatibility field never changes token usage or adds cost'
   );
   try {
     const readUsage = async (usage?: unknown) => {
-      const response = await fetch(server.url, {
+      const response = await operatorFetch(server.url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -158,7 +161,7 @@ void test('the usage compatibility field never changes token usage or adds cost'
     assert.deepEqual(await readUsage({ include: true }), EXPECTED_USAGE);
 
     const readStreamUsage = async (usage?: unknown) => {
-      const response = await fetch(server.url, {
+      const response = await operatorFetch(server.url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -195,6 +198,7 @@ void test('a priced answer carries Gyblos payment details rather than usage cost
     { selection: SELECTION, maxTokens: 10 },
     {
       port: 0,
+      token: OPERATOR_TOKEN,
       stream: async (_input, _signal, onDelta) => {
         await onDelta('ok');
         return { ...RESULT, payment };
@@ -202,7 +206,7 @@ void test('a priced answer carries Gyblos payment details rather than usage cost
     },
   );
   try {
-    const response = await fetch(server.url, {
+    const response = await operatorFetch(server.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -216,7 +220,7 @@ void test('a priced answer carries Gyblos payment details rather than usage cost
     assert.deepEqual(body.usage, EXPECTED_USAGE);
     assert.deepEqual(body[PAID_BUYER.paymentField], payment);
 
-    const streamed = await fetch(server.url, {
+    const streamed = await operatorFetch(server.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({

@@ -13,6 +13,8 @@ import type {
 } from '@gyblos/protocol/free-execution';
 import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
+
 const SELECTION = { modelId: 'synthetic', variant: null, quantization: null };
 const SCHEMA = { type: 'object', properties: { zone: { type: 'string' } } };
 const CALL = { id: 'call_1', name: 'get_time', arguments: '{"zone":"UTC"}' };
@@ -179,6 +181,7 @@ async function host(seen: FreeExecutionBuildInput[], tools = true) {
     { selection: SELECTION, maxTokens: 50, tools },
     {
       port: 0,
+      token: OPERATOR_TOKEN,
       stream: async (input) => {
         seen.push(input);
         return RESULT;
@@ -188,7 +191,7 @@ async function host(seen: FreeExecutionBuildInput[], tools = true) {
 }
 const base = (url: string) => url.replace(/\/v1\/chat\/completions$/, '');
 const post = (url: string, body: unknown) =>
-  fetch(url, {
+  operatorFetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),

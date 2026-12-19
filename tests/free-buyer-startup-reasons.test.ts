@@ -140,6 +140,33 @@ void test('buyer:free names state, role, key, reasoning and port failures separa
       'BUYER_PORT_IN_USE',
     );
 
+    const host = await startFreeBuyer({ bind: fakeBind(nodeId), port: 0 });
+    try {
+      const models = new URL('/v1/models', host.url);
+      for (const headers of [
+        undefined,
+        { authorization: 'Bearer incorrect' },
+      ]) {
+        const denied = await fetch(models, { headers });
+        assert.equal(denied.status, 401);
+        await denied.body?.cancel();
+        const chat = await fetch(host.url, { method: 'POST', headers });
+        assert.equal(chat.status, 401);
+        await chat.body?.cancel();
+      }
+      const token = await readFile(join(buyer, 'api-token'), 'utf8');
+      const allowed = await fetch(models, {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      assert.equal(allowed.status, 200);
+      await allowed.body?.cancel();
+      const invalid = await host.chat.request(host.url, { method: 'POST' });
+      assert.equal(invalid.status, 400);
+      await invalid.body?.cancel();
+    } finally {
+      await host.close();
+    }
+
     const key = await readFile(join(buyer, 'node.key'));
     await unlink(join(buyer, 'node.key'));
     assert.equal(
