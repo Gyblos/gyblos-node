@@ -50,6 +50,6 @@ keep the 10-minute idle rule.
   hour. A buyer that retires one keeps its deposit locked until the seller's
   idle close settles it. A renewal with that seller is refused while the retired
   generation stays in the buyer's history, unless the current generation, with
-  that same seller, is unsigned or has no opening.
+  that same seller, is unsigned or its opening is proven absent.
 - No buyer code assumes the 10-minute seller close; the buyer frees idle
   deposits only on demand.
