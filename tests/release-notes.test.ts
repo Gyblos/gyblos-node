@@ -157,7 +157,7 @@ void test('the beta.19 notes say a pinned seller is asked without waiting for th
   );
   for (const bullet of [
     '- Buyers: with a seller pinned (\\`pinned_node_id\\` or \\`--seller\\`), a request asks that seller for its quote without waiting for the other sellers to reply first.',
-    '- Buyers: the model catalog fills in faster. A slow model no longer holds up the models listed after it.',
+    '- Buyers: the model catalog loads faster. A slow model no longer holds up the reads of the models listed after it.',
   ])
     assert.ok(changes.includes(bullet), bullet);
 });
