@@ -49,7 +49,47 @@ export const DIAGNOSTIC_FORMAT = {
   directoryEntryFactor: 4,
   maxInstructionIndex: 255,
   maxProgramError: 0xffff_ffff,
+  maxTimingSteps: 24,
+  maxTimingIndex: 64,
 } as const;
+export const DIAGNOSTIC_STEP_CODES = {
+  OK: 'STEP_OK',
+  FAILED: 'STEP_FAILED',
+  ABORTED: 'STEP_ABORTED',
+  TIMEOUT: 'STEP_TIMEOUT',
+} as const;
+export const REQUEST_TIMING_PHASES = {
+  CATALOG: 'catalog',
+  QUOTE: 'quote',
+  QUOTE_WINNER: 'quote-winner',
+  CHANNEL_CHECK: 'channel-check',
+  RPC_READ: 'rpc-read',
+  CHANNEL_OPEN: 'channel-open',
+  DISPATCH: 'dispatch',
+  FIRST_BYTE: 'first-byte',
+  GENERATION: 'generation',
+  CLOSE: 'close',
+} as const;
+export const REQUEST_TIMING_MARKS = {
+  START: 'start',
+  WINNER: 'winner',
+  DISPATCH: REQUEST_TIMING_PHASES.DISPATCH,
+  FIRST_BYTE: REQUEST_TIMING_PHASES.FIRST_BYTE,
+  LAST_BYTE: 'last-byte',
+} as const;
+export const REQUEST_TIMING_RELAYS = {
+  NA1: 'na1',
+  NA2: 'na2',
+  OTHER: 'other',
+} as const;
+export type RequestTimingPhase =
+  (typeof REQUEST_TIMING_PHASES)[keyof typeof REQUEST_TIMING_PHASES];
+export type RequestTimingMark =
+  (typeof REQUEST_TIMING_MARKS)[keyof typeof REQUEST_TIMING_MARKS];
+export type RequestTimingRelay =
+  (typeof REQUEST_TIMING_RELAYS)[keyof typeof REQUEST_TIMING_RELAYS];
+export type DiagnosticStepCode =
+  (typeof DIAGNOSTIC_STEP_CODES)[keyof typeof DIAGNOSTIC_STEP_CODES];
 export const DIAGNOSTIC_READ_ERROR = 'DIAGNOSTICS_UNAVAILABLE';
 
 export const PRIVATE_LOG_STATES = {

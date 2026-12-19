@@ -4,8 +4,15 @@ import {
   DIAGNOSTIC_FORMAT,
   DIAGNOSTIC_LEVELS,
   DIAGNOSTIC_OUTCOMES,
+  DIAGNOSTIC_STEP_CODES,
+  REQUEST_TIMING_PHASES,
+  REQUEST_TIMING_RELAYS,
 } from './constants';
-import type { DiagnosticRecord } from './diagnostics';
+import type {
+  DiagnosticRecord,
+  DiagnosticTiming,
+  DiagnosticTimingStep,
+} from './diagnostics';
 
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const UUID =
@@ -17,6 +24,12 @@ function token(value: unknown): value is string {
     value.length <= DIAGNOSTIC_FORMAT.tokenCharacters &&
     TOKEN.test(value)
   );
+}
+function catalogValue<T extends string>(
+  catalog: Readonly<Record<string, T>>,
+  value: unknown,
+): value is T {
+  return Object.values(catalog).some((item) => item === value);
 }
 function integer(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
@@ -30,7 +43,69 @@ function optionalInteger(
 ): value is number | undefined {
   return value === undefined || (integer(value) && value <= max);
 }
-function chainFields(field: (name: string) => unknown) {
+export function parseDiagnosticTiming(
+  value: unknown,
+): DiagnosticTiming | undefined {
+  try {
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      return undefined;
+    const field = (name: string): unknown =>
+      Object.getOwnPropertyDescriptor(value, name)?.value;
+    const totalMs = field('totalMs');
+    const transport = field('transport');
+    const relay = field('relay');
+    const steps = field('steps');
+    if (
+      !integer(totalMs) ||
+      (transport !== undefined && !token(transport)) ||
+      (relay !== undefined && !catalogValue(REQUEST_TIMING_RELAYS, relay)) ||
+      !Array.isArray(steps) ||
+      steps.length > DIAGNOSTIC_FORMAT.maxTimingSteps
+    )
+      return undefined;
+    const copied: DiagnosticTimingStep[] = [];
+    for (const item of steps) {
+      if (!item || typeof item !== 'object' || Array.isArray(item))
+        return undefined;
+      const step = (name: string): unknown =>
+        Object.getOwnPropertyDescriptor(item, name)?.value;
+      const phase = step('phase');
+      const code = step('code');
+      const durationMs = step('durationMs');
+      const count = step('count');
+      const index = step('index');
+      if (
+        !catalogValue(REQUEST_TIMING_PHASES, phase) ||
+        !catalogValue(DIAGNOSTIC_STEP_CODES, code) ||
+        !integer(durationMs) ||
+        (count !== undefined && !integer(count)) ||
+        (index !== undefined &&
+          !(
+            integer(index) &&
+            index >= 1 &&
+            index <= DIAGNOSTIC_FORMAT.maxTimingIndex
+          ))
+      )
+        return undefined;
+      copied.push({
+        phase,
+        code,
+        durationMs,
+        ...(typeof count === 'number' ? { count } : {}),
+        ...(typeof index === 'number' ? { index } : {}),
+      });
+    }
+    return {
+      totalMs,
+      ...(typeof transport === 'string' ? { transport } : {}),
+      ...(typeof relay === 'string' ? { relay } : {}),
+      steps: copied,
+    };
+  } catch {
+    return undefined;
+  }
+}
+function optionalFields(field: (name: string) => unknown) {
   const chainError = field('chainError');
   const instructionIndex = field('instructionIndex');
   const programError = field('programError');
@@ -40,10 +115,12 @@ function chainFields(field: (name: string) => unknown) {
     !optionalInteger(programError, DIAGNOSTIC_FORMAT.maxProgramError)
   )
     throw new TypeError('invalid chain fields');
+  const timing = parseDiagnosticTiming(field('timing'));
   return {
     ...(chainError === undefined ? {} : { chainError }),
     ...(instructionIndex === undefined ? {} : { instructionIndex }),
     ...(programError === undefined ? {} : { programError }),
+    ...(timing === undefined ? {} : { timing }),
   };
 }
 export function diagnosticRecord(input: unknown): DiagnosticRecord | undefined {
@@ -121,7 +198,7 @@ export function diagnosticRecord(input: unknown): DiagnosticRecord | undefined {
         : { signal: signal as NodeJS.Signals | null }),
       ...(stdoutBytes === undefined ? {} : { stdoutBytes }),
       ...(stderrBytes === undefined ? {} : { stderrBytes }),
-      ...chainFields(field),
+      ...optionalFields(field),
     };
   } catch {
     return undefined;
