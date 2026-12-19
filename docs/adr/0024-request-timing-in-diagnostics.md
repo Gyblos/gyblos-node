@@ -31,9 +31,10 @@ canonical bytes are fixed by golden vectors.
   `dispatch`, `first-byte`, `generation` and `close` use the last four places
   when present. The parser accepts a timing block of up to about 2.9 KB (2897
   bytes measured, every step at its widest value and an 80-character transport
-  token); the buyer's own blocks measure about 2.0 KB. Either way the block fits
-  the 4096-byte private log record budget, which the other record fields share.
-  The queue, storage and drain limits of the private log still apply.
+  token); the buyer writes at most about 2.0 KB, and a typical paid block is
+  about 0.5 KB. Either way the block fits the 4096-byte private log record
+  budget, which the other record fields share. The queue, storage and drain
+  limits of the private log still apply.
 - A timer that cannot read its clock seals to no timing. Diagnostics never throw
   into a request.
 
