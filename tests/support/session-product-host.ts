@@ -45,7 +45,10 @@ export async function sessionProductHost(
     ) => Promise<import('@gyblos/protocol/engine').EngineResult>;
     telemetry?: import('@gyblos/protocol/telemetry').TelemetrySink;
   },
-  capacity?: { maxSessions: number },
+  capacity?: {
+    maxSessions?: number;
+    routing?: BuyerSelectionConfig['routing'];
+  },
   budget?: {
     depositAtomic: string;
     renewalBudgetAtomic: string;
@@ -108,7 +111,7 @@ export async function sessionProductHost(
     const finance = await sessionProductPayments(roles, budget?.beforeDeposit);
     await paidSellerConfiguration(pricing, outputPerMtok);
     const configuration = process.env.GYBLOS_CONFIG!;
-    if (capacity)
+    if (capacity?.maxSessions !== undefined)
       await writeFile(
         configuration,
         `${await readFile(configuration, 'utf8')}\n[limits]\nmax_sessions = ${capacity.maxSessions}\n`,
@@ -176,6 +179,7 @@ export async function sessionProductHost(
     const selection = parseBuyerSelectionConfig(
       parseBuyerConfigToml(await readFile(path, 'utf8')),
     );
+    if (capacity?.routing) selection.routing = capacity.routing;
     if (conversation?.maxTokens)
       selection.request.maxTokens = conversation.maxTokens;
     delete selection.discovery;
