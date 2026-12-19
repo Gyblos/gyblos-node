@@ -1464,6 +1464,12 @@ correlation, signatures and exact quote terms. It does not choose a seller. Call
 `close()` when finished; the endpoint stays owned by the caller. There is no
 control CLI.
 
+A seller that requests proof of a buyer session receives a short-lived
+credential bound to the buyer's Iroh node. The buyer waits for a matching
+control challenge before presenting it. The seller verifies it locally.
+Keep the credential private. The signed quote records only that access was
+verified and expires no later than the proof.
+
 Quotes indicate observed availability, not guaranteed admission. A record or
 quote issued up to 5 s ahead of the buyer's clock is accepted; expiry has no
 grace. Keep automatic time sync (NTP) on. Queries have a 10-second absolute

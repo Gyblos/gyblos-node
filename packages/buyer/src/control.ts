@@ -8,6 +8,7 @@ import { IPV6_LOOPBACK, LOCALHOST } from '@gyblos/config';
 import { CONTROL_CAPACITY } from '@gyblos/core/constants';
 import { acceptControlQuote } from '@gyblos/core/control-quotes';
 import {
+  CONTROL_ACCESS_VERSION,
   CONTROL_CODES,
   CONTROL_LIMITS,
   CONTROL_METHODS,
@@ -37,9 +38,13 @@ import {
   type ControlTransport,
 } from '@gyblos/transport-iroh/control-client';
 
+import { BUYER_SELECTION } from './constants';
 import type { StaticControlSeller } from './selection-config';
 
+type AccessSource = () => string | undefined;
+const negotiated = new WeakMap<AccessSource, Set<string>>();
 export interface ControlSellerTrust {
+  buyerAccessToken?: AccessSource;
   owner: string;
   nodeId: string;
   relayAllowed: (origin: string) => boolean;
@@ -80,7 +85,51 @@ class BuyerControlClient {
       return controlFail(CONTROL_CODES.POLICY);
   }
   private async exchange(query: ControlQuery, signal?: AbortSignal) {
-    const value = await this.transport.exchange(query, signal);
+    const source = this.trust.buyerAccessToken;
+    if (query.method !== CONTROL_METHODS.OFFER || !source)
+      return this.send(query, query, signal);
+    const nodeId = this.trust.nodeId;
+    const sellers = negotiated.get(source) ?? new Set<string>();
+    negotiated.set(source, sellers);
+    if (!sellers.has(nodeId)) {
+      try {
+        return await this.send(query, query, signal);
+      } catch (error) {
+        if (
+          !(error instanceof SellerRefusal) ||
+          error.code !== CONTROL_CODES.ACCESS_REQUIRED
+        )
+          throw error;
+      }
+      if (sellers.size >= BUYER_SELECTION.maxSellers) sellers.clear();
+      sellers.add(nodeId);
+    }
+    if (signal?.aborted) return controlFail(CONTROL_CODES.CANCELLED);
+    const accessToken = source();
+    if (!accessToken) return controlFail(CONTROL_CODES.ACCESS_REQUIRED);
+    const result = await this.send(
+      query,
+      {
+        version: CONTROL_ACCESS_VERSION,
+        requestId: query.requestId,
+        query,
+        accessToken,
+      },
+      signal,
+    );
+    if (
+      result.method !== CONTROL_METHODS.OFFER ||
+      !result.offer.offer.buyerAccess
+    )
+      return controlFail(CONTROL_CODES.POLICY);
+    return result;
+  }
+  private async send(
+    query: ControlQuery,
+    frame: unknown,
+    signal?: AbortSignal,
+  ) {
+    const value = await this.transport.exchange(frame, signal);
     const response = parseControlResponse(value);
     if (response.error && response.requestId === query.requestId)
       throw new SellerRefusal(response.error.code);
@@ -271,6 +320,7 @@ export async function connectFreeControl(
   options: {
     endpoint: Endpoint;
     buyer?: string;
+    buyerAccessToken?: AccessSource;
     relayOnly: boolean;
     promoCode?: string;
   },
@@ -281,6 +331,7 @@ export async function connectFreeControl(
     options.endpoint,
     sellerAddress(seller, options.relayOnly),
     {
+      buyerAccessToken: options.buyerAccessToken,
       owner: seller.owner,
       nodeId: seller.nodeId,
       now,

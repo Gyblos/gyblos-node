@@ -129,7 +129,13 @@ const OFFER_KEYS = [
   'availability',
 ];
 export function parseOfferV2(value: unknown): InferenceOfferV2 {
-  const input = controlObject(value, OFFER_KEYS);
+  const authenticated =
+    !!value && typeof value === 'object' && Object.hasOwn(value, 'buyerAccess');
+  const input = controlObject(
+    value,
+    authenticated ? [...OFFER_KEYS, 'buyerAccess'] : OFFER_KEYS,
+  );
+  if (authenticated && input.buyerAccess !== true) return controlFail();
   if (
     input.schemaVersion !== CONTROL_RECORD_VERSION ||
     input.protocol !== CONTROL_PAID_ALPN
@@ -147,6 +153,7 @@ export function parseOfferV2(value: unknown): InferenceOfferV2 {
     return controlFail();
   const capabilities = capabilitiesV2(input.capabilities);
   return {
+    ...(authenticated ? { buyerAccess: true as const } : {}),
     schemaVersion: CONTROL_RECORD_VERSION,
     protocol: CONTROL_PAID_ALPN,
     owner: controlAddress(input.owner),

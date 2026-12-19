@@ -259,7 +259,7 @@ type StartOwnedOptions = {
   onSellerFailure?: SellerFailureReporter;
   execution?: BuyerExecutionFactory;
 } & SelectionOverrides &
-  Pick<BuyerStartupOptions, 'onRequestTiming'>;
+  Pick<BuyerStartupOptions, 'onRequestTiming' | 'buyerAccessToken'>;
 
 async function startOwnedFreeBuyer(
   options: StartOwnedOptions = {},
@@ -270,6 +270,7 @@ async function startOwnedFreeBuyer(
   if (role.role !== P2P_ROLES.BUYER)
     return refuse(FREE_BUYER_STARTUP.NOT_BUYER);
   const prepared = await buyerSelection(options);
+  prepared.buyerAccessToken = options.buyerAccessToken;
   const { request } = prepared.config;
   checkFreeRequest(request);
   const relayOnly = process.env[BUYER_RELAY_ONLY_ENV] === '1';
