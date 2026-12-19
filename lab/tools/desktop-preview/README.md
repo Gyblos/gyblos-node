@@ -33,6 +33,26 @@ reloads; other example changes last only until the page reloads. A copied API
 key is deliberately invalid. Connection examples can be copied from the setup
 guide on the API keys screen.
 
+## Buyer account proposal
+
+In Settings, use `?screen=settings&account=new` to review the first sign-in.
+Choose **Sign in with GitHub**, then **Simulate approval** to see the profile
+linking step. **Not now** leaves the profile unlinked. **Link this profile**
+shows the example account. **Manage session** offers local sign-out and a
+separate confirmation for sign-out everywhere.
+
+Use `account=out` for a linked profile that needs to sign in again, or
+`account=mismatch` to simulate a different GitHub account attempting to use that
+profile. The default is signed in. All account changes are in memory. The device
+code is a placeholder. Only **Copy** writes the example code to the clipboard.
+The preview does not contact GitHub, read an account, control access to other
+preview screens, manage real sessions or change any wallet or keys.
+
+Run `node --import tsx --test lab/tools/desktop-preview/buyer-session.test.ts`
+with `CHROME_BIN` set to the Chrome executable to exercise the proposal.
+
+## Wallet onboarding
+
 The desktop app opens on the first-run wallet onboarding until the wallet backup
 is verified or explicitly skipped. The preview skips it unless `onboarding` is
 set: `onboarding=new` starts without a wallet, `existing` with a wallet that has

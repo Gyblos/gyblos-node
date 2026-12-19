@@ -1,18 +1,18 @@
 // Appearance, account-wide buyer preferences (seller mode, free-model fallback, Testnet) with the
 // proposed buyer config.toml, and product information, built from the shared compact primitives.
-import { Check, Code, CurrencyCircleDollar, FileText, Gauge, Info, Palette, Question, Storefront, Ticket, Wallet } from '@phosphor-icons/react';
-import { useState } from 'react';
+import { Check, Code, CurrencyCircleDollar, FileText, Gauge, GithubLogo, Info, Palette, Question, Storefront, Ticket, Wallet } from '@phosphor-icons/react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { atomicToUsdc, usdcToAtomic } from '@gyblos/node/node-config-price';
 
 import { ActionButton } from './ActionButton';
 import { Appearance } from './Appearance';
-import { PREVIEW_EXHAUSTED, PREVIEW_POOL, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
+import { PREVIEW_ACCOUNT, PREVIEW_EXHAUSTED, PREVIEW_POOL, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
 import { BUTTON_VARIANT } from './constants';
 import { Dropdown } from './Dropdown';
-import { FormActions, FormField, FormInput } from './Form';
-import { ChoiceMenu, Section } from './Management';
+import { FormActions, FormField, FormInput, ValueField } from './Form';
+import { ChoiceMenu, Facts, Pair, Section } from './Management';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { WalletKeySection } from './PrivateKey';
@@ -24,7 +24,10 @@ import {
   PREVIEW_COPY,
   PREVIEW_EVENT,
   PREVIEW_EXHAUSTED_OPTIONS,
+  Notice,
   PreviewChoiceCards,
+  PreviewCopyButton,
+  TONE,
   PreviewKitShowcase,
   previewCompact,
   PreviewSectionIcon,
@@ -410,6 +413,130 @@ function BuyerPreferences() {
   );
 }
 
+const ACCOUNT_DIALOG = {
+  CODE: 'Sign in with GitHub',
+  LINK: 'Link this buyer profile?',
+  SESSION: 'Your session',
+  GLOBAL: 'Sign out everywhere?',
+  MISMATCH: 'Different GitHub account',
+} as const;
+type AccountDialog = (typeof ACCOUNT_DIALOG)[keyof typeof ACCOUNT_DIALOG];
+
+function BuyerAccount() {
+  const account = usePreviewSetting('account');
+  const active = account === PREVIEW_ACCOUNT.ACTIVE;
+  const linked = account !== PREVIEW_ACCOUNT.NEW;
+  const [dialog, setDialog] = useState<AccountDialog | null>(null);
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (dialog) body.current?.closest('dialog')?.querySelector('h2')?.focus();
+  }, [dialog]);
+  const close = () => setDialog(null);
+  const finish = (next: typeof PREVIEW_ACCOUNT.ACTIVE | typeof PREVIEW_ACCOUNT.OUT) => {
+    setPreviewSetting('account', next);
+    close();
+  };
+  const approve = () => {
+    if (!linked) setDialog(ACCOUNT_DIALOG.LINK);
+    else if (account === PREVIEW_ACCOUNT.MISMATCH) setDialog(ACCOUNT_DIALOG.MISMATCH);
+    else finish(PREVIEW_ACCOUNT.ACTIVE);
+  };
+  return (
+    <Section title="Buyer account" icon={<PreviewSectionIcon icon={GithubLogo} />}>
+      <div className="preview-settings-rows">
+        <div>
+          <span>
+            {linked ? PREVIEW_ACCOUNT.HANDLE : 'GitHub'}
+            <small className="ui-help-text">
+              {active
+                ? 'Signed in on this device. Sellers cannot see your GitHub name.'
+                : linked
+                  ? 'Signed out. Sign back in to resume chat and API keys.'
+                  : 'Sign in to use chat and API keys, including free models.'}
+            </small>
+          </span>
+          <Button
+            variant={active ? BUTTON_VARIANT.SECONDARY : BUTTON_VARIANT.PRIMARY}
+            onClick={() => setDialog(active ? ACCOUNT_DIALOG.SESSION : ACCOUNT_DIALOG.CODE)}
+          >
+            {active ? 'Manage session' : 'Sign in with GitHub'}
+          </Button>
+        </div>
+      </div>
+      <MotionPresence>{dialog && (
+        <Modal title={dialog} close={close} size="sm">
+          <div className="ui-section" ref={body}>
+            {dialog === ACCOUNT_DIALOG.CODE && (
+              <>
+                <Tag tone={TONE.INFO} dot>Waiting for approval</Tag>
+                <p>Enter this code at <strong>github.com/login/device</strong> to connect Gyblos.</p>
+                <ValueField label="Device code" value={PREVIEW_ACCOUNT.CODE}>
+                  <PreviewCopyButton label="Copy device code" onCopy={async () => {
+                    await navigator.clipboard.writeText(PREVIEW_ACCOUNT.CODE);
+                    return true;
+                  }} />
+                </ValueField>
+                <p className="ui-help-text">Preview only. This sample code never connects to GitHub.</p>
+                <FormActions>
+                  <Button onClick={close}>Cancel</Button>
+                  <Button variant={BUTTON_VARIANT.PRIMARY} onClick={approve}>Simulate approval</Button>
+                </FormActions>
+              </>
+            )}
+            {dialog === ACCOUNT_DIALOG.LINK && (
+              <>
+                <p>Link your existing API keys to <strong>{PREVIEW_ACCOUNT.HANDLE}</strong> on this device?</p>
+                <Facts compact>
+                  <Pair label="Wallet and balance" value="Unchanged" />
+                  <Pair label="Channels and limits" value="Unchanged" />
+                  <Pair label="Revoked keys" value="Stay revoked" />
+                </Facts>
+                <Notice tone={TONE.INFO}>Only this GitHub account can use this profile. You can still recover funds while signed out.</Notice>
+                <FormActions>
+                  <Button onClick={close}>Not now</Button>
+                  <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => finish(PREVIEW_ACCOUNT.ACTIVE)}>Link this profile</Button>
+                </FormActions>
+              </>
+            )}
+            {dialog === ACCOUNT_DIALOG.MISMATCH && (
+              <>
+                <Notice tone={TONE.WARNING}>This profile belongs to {PREVIEW_ACCOUNT.HANDLE}. Sign in with that account or use a separate profile.</Notice>
+                <p className="ui-help-text">Your wallet and keys are unchanged.</p>
+                <FormActions><Button onClick={close}>Close</Button></FormActions>
+              </>
+            )}
+            {dialog === ACCOUNT_DIALOG.SESSION && (
+              <>
+                <Facts>
+                  <Pair label="GitHub" value={PREVIEW_ACCOUNT.HANDLE} />
+                  <Pair label="This device" value={<Tag tone={TONE.SUCCESS} dot>Signed in</Tag>} />
+                </Facts>
+                <p className="ui-help-text">This 30-day session renews automatically.</p>
+                <p>Signing out here pauses your API keys and cancels queued requests. Active answers have up to 30 seconds to finish.</p>
+                <p className="ui-help-text">Sign in again with the same account to resume your keys. Wallet recovery stays available.</p>
+                <FormActions>
+                  <Button onClick={() => setDialog(ACCOUNT_DIALOG.GLOBAL)}>Sign out everywhere</Button>
+                  <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => finish(PREVIEW_ACCOUNT.OUT)}>Sign out here</Button>
+                </FormActions>
+              </>
+            )}
+            {dialog === ACCOUNT_DIALOG.GLOBAL && (
+              <>
+                <Notice tone={TONE.WARNING}>Other devices may keep access for up to five minutes after confirmation.</Notice>
+                <p>Each device will pause your API keys and request cancellation of active answers. You may still pay for tokens already used.</p>
+                <FormActions>
+                  <Button onClick={close}>Cancel</Button>
+                  <Button variant={BUTTON_VARIANT.DANGER} onClick={() => finish(PREVIEW_ACCOUNT.OUT)}>Confirm sign out</Button>
+                </FormActions>
+              </>
+            )}
+          </div>
+        </Modal>
+      )}</MotionPresence>
+    </Section>
+  );
+}
+
 export function Settings({
   light,
   onLightChange,
@@ -431,6 +558,7 @@ export function Settings({
     );
   return (
     <PagePanel>
+      <BuyerAccount />
       <Section title="Appearance" icon={<PreviewSectionIcon icon={Palette} />}>
         <div className="preview-settings-rows preview-settings-appearance">
           <Appearance label="Theme" light={light} onLightChange={onLightChange} />
