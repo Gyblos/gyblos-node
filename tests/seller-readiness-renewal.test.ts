@@ -147,26 +147,30 @@ void test('inference cancels a pending check; its late success cannot restore re
 
 void test('timed out checks retain their actual work slot until settlement without queued retries', async () => {
   const source = fixture();
-  let attempts = 0;
+  const recover = source.options.check;
   let finish!: () => void;
   source.options.check = async () => {
-    attempts++;
     await new Promise<void>((resolve) => {
       finish = resolve;
     });
     return { model: source.model, offerExpiresAt: 10500 };
   };
   source.setNow(10100);
-  assert.equal(await source.observed.tick(), false);
+  const checking = source.observed.tick();
+  assert.equal(source.observed.readiness().busy, true);
+  assert.equal(await checking, false);
   assert.equal(source.observed.readiness().busy, false);
   assert.equal(source.observed.readiness().validUntil, 0);
+  source.options.check = recover;
   for (let index = 0; index < 10; index++)
     assert.equal(await source.observed.tick(), false);
-  assert.equal(attempts, 1);
-  await source.observed.stop();
+  assert.equal(source.checks(), 0);
   finish();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.ok(source.observed.readiness().validUntil <= 10100);
+  assert.equal(source.observed.readiness().validUntil, 0);
+  assert.equal(await source.observed.tick(), true);
+  assert.equal(source.observed.readiness().validUntil, 10200);
+  await source.observed.stop();
 });
 
 void test('changed model identity, expired results and backwards clocks fail closed', async () => {
@@ -302,8 +306,7 @@ void test('a caller abort keeps readiness for other buyers', async () => {
   fail(cut.signal.reason);
   await assert.rejects(cutting, (error) => error === cut.signal.reason);
   assert.deepEqual(source.observed.readiness(), released);
-  assert.equal(source.observed.readiness().validUntil, 10100);
-  assert.equal(source.observed.readiness().busy, false);
+  assert.equal(released.validUntil, 10100);
   await source.observed.stop();
 });
 
