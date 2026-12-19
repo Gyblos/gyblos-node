@@ -28,7 +28,7 @@ export async function confirmedAnswer(
 ) {
   const calls = run.provider.calls();
   const saved = run.buyer().receipts().saved;
-  const response = await receiptHttp(run.buyer().url, streaming, signal);
+  const response = await receiptHttp(run, streaming, signal);
   acceptanceAssert(response.statusCode === HTTP_STATUS.ok);
   const body = await receiptBody(response);
   acceptanceAssert(body.includes(RECEIPT_ACCEPTANCE.text));
@@ -52,7 +52,7 @@ export async function missingReceipt(
   const dials = run.binding.dials();
   await chmod(paths.state, RECEIPT_ACCEPTANCE.unsafeFileMode);
   try {
-    const response = await receiptHttp(run.buyer().url, false, signal);
+    const response = await receiptHttp(run, false, signal);
     acceptanceAssert(
       response.statusCode === HTTP_STATUS.ok &&
         (await receiptBody(response)).includes(RECEIPT_ACCEPTANCE.text),
@@ -78,7 +78,7 @@ export async function cancelledAnswer(
   const dials = run.binding.dials();
   const cancelled = run.provider.cancellations();
   run.provider.hold();
-  const response = await receiptHttp(run.buyer().url, true, signal);
+  const response = await receiptHttp(run, true, signal);
   try {
     acceptanceAssert(response.statusCode === HTTP_STATUS.ok);
     const iterator = response[Symbol.asyncIterator]();
@@ -105,7 +105,7 @@ export async function failedAnswer(run: ReceiptScenario, signal: AbortSignal) {
   const dials = run.binding.dials();
   run.provider.setFailure(true);
   try {
-    const response = await receiptHttp(run.buyer().url, false, signal);
+    const response = await receiptHttp(run, false, signal);
     const body = await receiptBody(response);
     acceptanceAssert(
       response.statusCode === HTTP_STATUS.serviceUnavailable &&
@@ -122,7 +122,7 @@ export async function failedAnswer(run: ReceiptScenario, signal: AbortSignal) {
 export async function configuredCap(run: ReceiptScenario, signal: AbortSignal) {
   await run.restart(1);
   const calls = run.provider.calls();
-  const response = await receiptHttp(run.buyer().url, false, signal);
+  const response = await receiptHttp(run, false, signal);
   const body = await receiptBody(response);
   acceptanceAssert(body.includes(FREE_EXECUTION_CODES.BUYER_CAP));
   acceptanceAssert(run.provider.calls() === calls);

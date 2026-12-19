@@ -14,7 +14,7 @@ export function toolHttp(
   url: string,
   body: unknown,
   signal: AbortSignal,
-  token?: string,
+  token: string,
 ) {
   const target = new URL(url);
   acceptanceAssert(
@@ -28,7 +28,7 @@ export function toolHttp(
     ]),
     headers: {
       'content-type': 'application/json',
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      authorization: `Bearer ${token}`,
     },
   });
   const response = new Promise<import('node:http').IncomingMessage>(
