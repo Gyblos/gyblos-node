@@ -94,6 +94,7 @@ export const BUYER_SELECTION = {
   maxConfirmedListings: BUYER_CONFIG_LIMITS.confirmedListings,
   maxDecisions: 1024,
   snapshotMs: 10000,
+  snapshotBusyRetryMs: 250,
   windowMs: 3000,
   // How long another seller's quote waits for the one that served this conversation before.
   preferMs: 500,

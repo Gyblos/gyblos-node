@@ -72,30 +72,37 @@ class SellerReadiness {
         ? { supportsTools: () => engine.supportsTools!() }
         : {}),
       generate: async (input) => {
+        const { signal } = input;
+        signal?.throwIfAborted();
         this.active++;
         this.generation++;
-        this.checking?.abort();
-        try {
-          return await engine.generate(input);
-        } catch (error) {
-          if (
-            input.signal?.aborted
-              ? isDeadline(input.signal.reason)
-              : !isTransportReset(error)
-          )
-            this.validUntil = 0;
-          throw error;
-        } finally {
+        let released = false;
+        const release = () => {
+          if (released) return;
+          released = true;
+          if (signal?.aborted && isDeadline(signal.reason)) this.validUntil = 0;
           this.active--;
           this.generation++;
           if (this.active === 0 && this.validUntil === 0) this.wake?.();
+        };
+        signal?.addEventListener('abort', release, { once: true });
+        try {
+          this.checking?.abort();
+          signal?.throwIfAborted();
+          return await engine.generate(input);
+        } catch (error) {
+          if (!signal?.aborted && !isTransportReset(error)) this.validUntil = 0;
+          throw error;
+        } finally {
+          signal?.removeEventListener('abort', release);
+          release();
         }
       },
     };
   }
   readonly readiness = (): QuoteReadiness => ({
     generation: this.generation,
-    busy: this.active > 0 || !!this.checking,
+    busy: this.active > 0 || this.checking?.signal.aborted === false,
     observedAt: this.observedAt,
     validUntil: this.stopped ? 0 : this.validUntil,
   });
