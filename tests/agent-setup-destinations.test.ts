@@ -175,3 +175,20 @@ void test('stale cleanup leaves a multiply linked Codex profile alone', async (t
     await readFile(outside, 'utf8'),
   );
 });
+
+void test('invalid UTF-8 cannot silently change bytes in the first backup', async (t) => {
+  const home = await fixture(t);
+  const path = agentFilePath(AGENT_TOOLS.PI, home);
+  await mkdir(dirname(path), { recursive: true });
+  const original = Buffer.concat([
+    Buffer.from('{"note":"'),
+    Buffer.from([0xff]),
+    Buffer.from('"}'),
+  ]);
+  await writeFile(path, original);
+  await assert.rejects(writeAgentFile(AGENT_TOOLS.PI, ENDPOINT, home), {
+    code: AGENT_SETUP_CODES.FILE,
+  });
+  assert.deepEqual(await readFile(path), original);
+  assert.deepEqual(await readdir(dirname(path)), ['models.json']);
+});
