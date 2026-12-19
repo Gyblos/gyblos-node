@@ -34,7 +34,7 @@ void test('config validate prints the keys that replace a removed engine key', a
     assert.equal(code, 1);
     assert.match(
       stdout + stderr,
-      /REMOVED_KEY[^\n]*offers\[0\]\.engine\.disable_thinking[^\n]*thinking and reasoning/,
+      /REMOVED_KEY[^\n]*offers\[0\]\.engine\.disable_thinking[^\n]*thinking = "enable_thinking" \(hosted\) or "chat_template" \(local\), and reasoning = \["off"\]/,
     );
   } finally {
     await rm(dir, { recursive: true, force: true });

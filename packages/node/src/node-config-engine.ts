@@ -5,7 +5,11 @@ import {
   OPENAI_THINKING_SWITCHES,
   type OpenAiThinkingSwitch,
 } from '@gyblos/engine-openai/constants';
-import { ENGINE_KINDS, type EngineKind } from '@gyblos/protocol/constants';
+import {
+  ENGINE_KINDS,
+  REASONING_LEVELS,
+  type EngineKind,
+} from '@gyblos/protocol/constants';
 
 import { NODE_CONFIG_ISSUE_CODES, NODE_CONFIG_LIMITS } from './constants';
 import {
@@ -45,6 +49,7 @@ const ENGINE_KEYS = [
 ];
 
 const REMOVED_ENGINE_KEYS = ['disable_thinking'] as const;
+const REMOVED_KEY_REPLACEMENT = `thinking = "${OPENAI_THINKING_SWITCHES.ENABLE_THINKING}" (hosted) or "${OPENAI_THINKING_SWITCHES.CHAT_TEMPLATE}" (local), and reasoning = ["${REASONING_LEVELS.OFF}"]`;
 
 export function offerEngine(
   value: unknown,
@@ -78,7 +83,7 @@ export function offerEngine(
       issues.add(
         NODE_CONFIG_ISSUE_CODES.REMOVED_KEY,
         [...path, key],
-        'thinking and reasoning',
+        REMOVED_KEY_REPLACEMENT,
       );
   if (!issues.cleanSince(mark) || kind === undefined || url === undefined)
     return undefined;

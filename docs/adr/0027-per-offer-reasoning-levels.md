@@ -39,9 +39,9 @@ server behind a chat template takes `chat_template_kwargs` and a
   `chat_template` switch for `off`, as it did before, so its template still
   turns thinking off.
 - `disable_thinking` is removed. A config that still names it is refused with
-  `REMOVED_KEY` at its path, and the issue's replacement names `thinking` and
-  `reasoning`. The key is interim (ADR 0019); its tests and documents are
-  deleted with it.
+  `REMOVED_KEY` at its path. The issue names the exact replacement: `thinking`
+  on the engine and `reasoning = ["off"]` on the offer. The key is interim (ADR
+  0019); its tests and documents are deleted with it.
 - `anthropic` and `ollama` engines keep refusing a non-`off` level.
 - Release order: no declared offer may be configured with a non-`off` level
   before the billing change that bills streamed reasoning as declared output is
