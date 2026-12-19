@@ -20,7 +20,10 @@ import {
   SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
 
-import { observeChannelAt, type ObserveChannel } from './channel-observer';
+import {
+  observeChannelAt,
+  type ObserveChannel,
+} from './channel-reconcile-observer';
 import { idleFreeing, spareIdle } from './idle-sparing';
 import { longRefusals } from './long-refusals';
 import { pinnedFallback } from './pinned-policy';

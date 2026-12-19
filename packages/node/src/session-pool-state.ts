@@ -9,12 +9,15 @@ import {
   createPoolAdmissions,
   poolChannelBackend,
 } from './buyer-pool-admission';
-import type { ExpiryOptions, startExpiryCheck } from './buyer-pool-expiry';
 import type { summarizePool } from './buyer-pool-summary';
 import {
   createBuyerSessionManager,
   type BuyerSessionOptions,
 } from './buyer-session';
+import type {
+  ExpiryOptions,
+  startExpiryCheck,
+} from './channel-reconcile-job-expiry';
 import { bounded } from './operation';
 import { markRequestDispatch } from './request-timing';
 

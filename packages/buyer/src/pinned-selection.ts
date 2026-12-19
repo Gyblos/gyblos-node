@@ -19,7 +19,7 @@ import {
   type CheckHeld,
   type ReleaseHeld,
   type ReleaseOpening,
-} from './channel-observer';
+} from './channel-reconcile-observer';
 import { BUYER_SELECTION_CODES } from './constants';
 import { FreeSelectionFailure } from './free-execution';
 import { pinnedFallback } from './pinned-policy';

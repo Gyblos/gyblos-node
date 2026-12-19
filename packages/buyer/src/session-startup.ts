@@ -8,7 +8,7 @@ import {
   credentialGateFor,
   openingReconcilerFor,
   reportOpeningFailure,
-} from './channel-observer';
+} from './channel-reconcile-observer';
 import { ownedChat, paidChatMode } from './chat-owned';
 import { listingGuardFor } from './confirmed-listing';
 import { BUYER_OPENING_RECONCILE, PAID_BUYER_HTTP_MS } from './constants';

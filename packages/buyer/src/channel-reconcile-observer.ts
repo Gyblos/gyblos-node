@@ -36,7 +36,11 @@ import { PrivateFileError } from '@gyblos/runtime/private-file';
 import { timedStep } from '@gyblos/runtime/request-timing';
 
 import { paidChannelEligibility } from './channel-eligibility';
-import { heldHere, heldJournal, type CheckHeld } from './channel-journal';
+import {
+  heldHere,
+  heldJournal,
+  type CheckHeld,
+} from './channel-reconcile-journal';
 import { observeReusing, openReuseWindow } from './channel-reuse';
 import {
   BUYER_OPENING_RECONCILE,
@@ -88,7 +92,7 @@ function releaseHeldVia(holder: {
       .catch(() => false)) === true;
 }
 
-export type { CheckHeld } from './channel-journal';
+export type { CheckHeld } from './channel-reconcile-journal';
 
 function checkHeldVia(holder: { checkHeldOpening?: CheckHeld }): CheckHeld {
   return async (sellerNodeId, signal) =>

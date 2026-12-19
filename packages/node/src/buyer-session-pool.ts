@@ -25,10 +25,10 @@ import {
   createPoolAdmissions,
   type PoolLease,
 } from './buyer-pool-admission';
-import { startExpiryCheck } from './buyer-pool-expiry';
 import { closePool, closeSeller, summarizePool } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
-import { withOpeningPorts } from './opening-ports';
+import { startExpiryCheck } from './channel-reconcile-job-expiry';
+import { withOpeningPorts } from './channel-reconcile-opening-ports';
 import { bounded } from './operation';
 import { opensNoChannel, replacementNeedsConsent } from './session-policy';
 import {

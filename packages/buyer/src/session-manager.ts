@@ -42,7 +42,7 @@ import {
   type CheckHeld,
   type ReleaseHeld,
   type ReleaseOpening,
-} from './channel-observer';
+} from './channel-reconcile-observer';
 import { desktopPermissions, selectionConfirmed } from './desktop-permissions';
 import {
   permitsWinner,

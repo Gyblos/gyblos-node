@@ -114,7 +114,7 @@ export interface BuyerStartupOptions {
   onRequestTiming?: (timing: DiagnosticTiming) => void;
   observeSettlement?: BuyerSessionBackend['observe'];
   channelClock?: () => number;
-  observeChannel?: import('./channel-observer').ObserveChannel;
+  observeChannel?: import('./channel-reconcile-observer').ObserveChannel;
   desktopChosenPrices?: boolean;
   recordListing?: (
     listing: ConfirmedListing,

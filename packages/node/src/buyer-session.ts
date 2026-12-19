@@ -32,13 +32,6 @@ import {
   type StartChannelWork,
 } from './buyer-channel-prepare';
 import { UnsentOpeningError } from './buyer-opening-retry';
-import {
-  checkFundedChannel,
-  checkPreviousOpening,
-  disconnectChannel,
-  disposeAbsent,
-  heldOpeningPorts,
-} from './buyer-opening-state';
 import type { SummaryResult } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
 import {
@@ -50,6 +43,13 @@ import {
   verifyQuestion,
 } from './buyer-session-renewal';
 import { checkWalletBalance } from './buyer-wallet-check';
+import {
+  checkFundedChannel,
+  checkPreviousOpening,
+  disconnectChannel,
+  disposeAbsent,
+  heldOpeningPorts,
+} from './channel-reconcile-opening-state';
 import { bounded } from './operation';
 import { sessionApproval } from './session-accounting';
 import { getBackend, type BuyerSessionBackend } from './session-backend';

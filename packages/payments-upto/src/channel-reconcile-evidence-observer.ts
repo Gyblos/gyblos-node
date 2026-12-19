@@ -33,11 +33,6 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import {
-  openingProofKey,
-  reusedStatus,
-  verifiedOpeningRecord,
-} from './batch-session-reuse';
-import {
   readBatchScanCheckpoint,
   writeBatchScanCheckpoint,
 } from './batch-session-scan';
@@ -45,6 +40,11 @@ import type { BatchPaths, BatchRecord } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
 import { observationSdk } from './buyer-observation-sdk';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
+import {
+  openingProofKey,
+  reusedStatus,
+  verifiedOpeningRecord,
+} from './channel-reconcile-evidence-reuse';
 import { BATCH_CHANNEL_STATUS } from './constants';
 
 export interface BatchObserverOptions {

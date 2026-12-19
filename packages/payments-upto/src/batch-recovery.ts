@@ -25,7 +25,6 @@ import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { disproveArchivedAbsence } from './batch-archived-absence';
 import { archivedAbsenceDiagnostics } from './batch-archived-diagnostics';
-import { resolveAbsentBatchOpening } from './batch-opening-absence';
 import { batchOpeningAbsent } from './batch-opening-proof';
 import {
   batchRecoveryCheckpoint,
@@ -33,11 +32,12 @@ import {
 } from './batch-recovery-checkpoint';
 import { resumeBatchControl } from './batch-recovery-resend';
 import { openBuyer } from './batch-session-buyer';
-import { batchSessionObserver } from './batch-session-observer';
 import { readBatchRecord } from './batch-session-state';
 import { openBatchStore, type BatchStore } from './batch-session-store';
 import type { BatchBuyerOptions, BatchPaths } from './batch-session-types';
 import { createBuyerRecoveryRpc } from './buyer-observation-transport';
+import { resolveAbsentBatchOpening } from './channel-reconcile-evidence-absence';
+import { batchSessionObserver } from './channel-reconcile-evidence-observer';
 import {
   WITHDRAW_PHASES,
   WITHDRAW_STEPS,

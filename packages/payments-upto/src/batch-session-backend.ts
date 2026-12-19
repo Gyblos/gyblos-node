@@ -12,17 +12,12 @@ import {
   type SessionBuyer,
 } from '@gyblos/protocol/payment-session';
 
-import { resolveAbsentBatchOpening } from './batch-opening-absence';
 import { selfFundedOpeningFunds } from './batch-opening-funds';
 import { batchOpeningAbsent, isOpeningFailure } from './batch-opening-proof';
 import { requireVerifiedPayer } from './batch-sdk-diagnostics';
 import { createBatchBuyer } from './batch-session-buyer';
 import { openingFor, requirementsFor, termsFor } from './batch-session-checks';
 import { batchFacilitatorFor } from './batch-session-facilitator';
-import {
-  batchSessionObserver,
-  type BatchObserverOptions,
-} from './batch-session-observer';
 import { renewBatchSession } from './batch-session-renewal';
 import { createBatchSeller } from './batch-session-seller';
 import { inspectBatchSession } from './batch-session-state';
@@ -35,6 +30,11 @@ import type {
 import { waitBatch } from './batch-session-wait';
 import { paymentTokenBalance } from './buyer-funding';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
+import { resolveAbsentBatchOpening } from './channel-reconcile-evidence-absence';
+import {
+  batchSessionObserver,
+  type BatchObserverOptions,
+} from './channel-reconcile-evidence-observer';
 import { BATCH_OPENING_FAILURE, BATCH_OPENING_LIMITS } from './constants';
 import { assertFeeWire, limitedFeePayer } from './fee-payer';
 import {

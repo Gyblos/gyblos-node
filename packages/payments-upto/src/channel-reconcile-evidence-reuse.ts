@@ -5,9 +5,9 @@ import {
   sessionFail,
 } from '@gyblos/protocol/payment-session';
 
-import type { ObserverState } from './batch-session-observer';
 import { readBatchRecord } from './batch-session-state';
 import type { BatchRecord } from './batch-session-types';
+import type { ObserverState } from './channel-reconcile-evidence-observer';
 import { verifyPaymentNetwork } from './seller-network';
 
 export function openingProofKey(record: BatchRecord) {

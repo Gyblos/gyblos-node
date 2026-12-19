@@ -6,9 +6,9 @@ import type {
 } from '@gyblos/protocol/payment-session';
 
 import { blockCharge } from './batch-block-state';
-import { batchSessionObserver } from './batch-session-observer';
 import { readBatchRecord } from './batch-session-state';
 import type { BatchPaths, BatchRecord } from './batch-session-types';
+import { batchSessionObserver } from './channel-reconcile-evidence-observer';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
 export async function finalizedRequestCharge(

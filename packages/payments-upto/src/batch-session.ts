@@ -16,7 +16,7 @@ export {
   finalizedRequestCharge,
   finalizedKeyCharge,
 } from './batch-request-review';
-export { batchSessionObserver } from './batch-session-observer';
+export { batchSessionObserver } from './channel-reconcile-evidence-observer';
 export {
   openBatchSellerRegistry,
   type BatchSellerRegistry,
@@ -26,7 +26,7 @@ export { renewBatchSession } from './batch-session-renewal';
 export {
   proveUnsentBatchOpening,
   type UnsentOpeningFlights,
-} from './batch-opening-absence';
+} from './channel-reconcile-evidence-absence';
 export {
   openingFundsRequirement,
   rpcOpeningFunds,

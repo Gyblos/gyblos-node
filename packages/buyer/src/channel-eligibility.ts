@@ -31,7 +31,7 @@ import {
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
-import type { ObserveChannel } from './channel-observer';
+import type { ObserveChannel } from './channel-reconcile-observer';
 
 export async function sellerReplacementAuthorized(
   paidAuto: boolean,

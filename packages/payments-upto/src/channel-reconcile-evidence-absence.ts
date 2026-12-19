@@ -19,7 +19,6 @@ import {
 } from '@gyblos/config/home-payments';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
-import { originalBatchOpening } from './batch-opening-original';
 import {
   batchOpeningAbsent,
   openingDigest,
@@ -28,7 +27,6 @@ import {
   type BatchOpeningAbsence,
   type BatchOpeningFailure,
 } from './batch-opening-proof';
-import { refundedOpeningProof } from './batch-opening-refund';
 import type { BatchPoolEntry } from './batch-pool-types';
 import { initialRecord } from './batch-session-common';
 import { openBatchStore, type BatchStore } from './batch-session-store';
@@ -36,6 +34,8 @@ import type { BatchPaths } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
 import { observationSdk } from './buyer-observation-sdk';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
+import { originalBatchOpening } from './channel-reconcile-evidence-original';
+import { refundedOpeningProof } from './channel-reconcile-evidence-refund';
 import {
   BATCH_BUYER_CHECKPOINTS,
   BATCH_OPENING_FAILURE,
