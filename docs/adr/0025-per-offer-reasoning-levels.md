@@ -1,4 +1,4 @@
-# ADR 0024: Per-offer reasoning levels and the thinking switch
+# ADR 0025: Per-offer reasoning levels and the thinking switch
 
 - Status: Accepted
 - Date: 2026-12-18
