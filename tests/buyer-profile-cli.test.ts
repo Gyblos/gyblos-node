@@ -28,7 +28,7 @@ void test('buyer login does not start an unattended claim', async (t) => {
   const h = await home();
   t.after(() => rm(h.directory, { recursive: true, force: true }));
   const result = buyer(h.environment, ['login', '--json']);
-  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.status, 1);
   assert.equal(document(result.stdout).code, 'CLI_USAGE');
 });
 
