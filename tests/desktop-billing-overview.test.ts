@@ -351,3 +351,12 @@ void test('saved zero prices with paid models on stay zero instead of showing th
   assert.equal(draft.input, '0');
   assert.equal(draft.output, '0');
 });
+
+void test('Help supplies a payer for unreachable seller recovery only after wallet unlock', async () => {
+  const view = await readFile('apps/desktop/src/ui/FundsRecovery.tsx', 'utf8');
+  assert.match(view, /const ready = wallet.status === WALLET_STATUS.READY/);
+  assert.match(
+    view,
+    /<SellerRecovery\s+payer=\{ready \? wallet.address : undefined\}/,
+  );
+});
