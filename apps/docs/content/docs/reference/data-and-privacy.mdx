@@ -52,6 +52,11 @@ A desktop profile with paid chat enabled checks its local tokenizer when the buy
 
 ## Who can read your messages [#who-reads-messages]
 
+When a seller requires buyer sign-in, the buyer sends it a short-lived proof tied to the buyer
+node when requesting a quote. The proof contains the node ID, issuer, audience, issue time and
+expiration. The seller verifies it locally. It does not receive your GitHub user name, GitHub
+access token or session refresh credential. The signed quote can record that access was verified.
+
 - **The seller.** The seller that serves your request runs the model, so it can read your prompt and the
   answer. A free answer is not a private answer. Encryption protects messages on the way, not from the
   seller.
@@ -239,6 +244,8 @@ for the seller's own uptime by NodeId, which the seller already publishes there.
 addresses for rate limiting and stores none.
 
 ## Buyer sign-in with GitHub [#buyer-github]
+
+Signing in stores your numeric GitHub account ID and Gyblos access and refresh credentials in a private local buyer profile. Signing out removes the active credentials but keeps the account ID to prevent another account from taking over the profile. A different GitHub account requires a separate profile.
 
 The planned buyer sign-in uses a GitHub device code. You enter it on GitHub.
 Gyblos requests no extra permissions and reads your numeric account ID. The

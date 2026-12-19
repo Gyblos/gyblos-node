@@ -19,6 +19,7 @@ import type { FreeSellerOffer } from './seller-offer';
 import type { LiveSellerOffer } from './seller-offer-set';
 
 export interface SellerFreeOffersOptions {
+  requireBuyerAccess?: boolean;
   receipts?: {
     publisher: SellerReceiptPublisher;
     engineKind: (index: number) => EngineKind;
@@ -77,5 +78,8 @@ export function createSellerFreeOffers(
     services.set(live.index, created);
     return created;
   };
-  return createSellerFreeRouter(() => offers().filter(isFree).map(serve));
+  return createSellerFreeRouter(
+    () => offers().filter(isFree).map(serve),
+    options.requireBuyerAccess,
+  );
 }

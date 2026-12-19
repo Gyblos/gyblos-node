@@ -1472,10 +1472,30 @@ correlation, signatures and exact quote terms. It does not choose a seller. Call
 `close()` when finished; the endpoint stays owned by the caller. There is no
 control CLI.
 
+A seller that requests proof of a buyer session receives a short-lived
+credential bound to the buyer's Iroh node. The buyer waits for a matching
+control challenge before presenting it. The seller verifies it locally. Keep the
+credential private. The signed quote records only that access was verified and
+expires no later than the proof.
+
 Quotes indicate observed availability, not guaranteed admission. A record or
 quote issued up to 5 s ahead of the buyer's clock is accepted; expiry has no
 grace. Keep automatic time sync (NTP) on. Queries have a 10-second absolute
 deadline. See [the protocol specification](../packages/protocol/SPEC.md).
+
+### Seller enforcement
+
+When enforcement is active, quotes without verified buyer access cannot start
+free or paid inference or open a channel. Existing channels can still be
+inspected, reconciled and closed. Buyers using an older client must update it to
+obtain a new quote.
+
+Seller enforcement is a separate release step. This build keeps
+`SELLER_REQUIRES_BUYER_AUTH` false while buyers upgrade. After provisioning
+trusted public issuer keys and shipping the compatible buyer, set it to true in
+`@gyblos/config/buyer-auth` for the seller release. Keep it true during key
+rotation. An enforcing build with an empty trust store refuses every new quote.
+There is no environment switch to bypass verification.
 
 ## Relays
 

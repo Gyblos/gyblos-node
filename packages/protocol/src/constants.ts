@@ -146,6 +146,7 @@ export type CatalogModelId = (typeof MODEL_IDS)[keyof typeof MODEL_IDS];
 export const CONTROL_ALPN = 'gyblos/control/1';
 export const CONTROL_PAID_ALPN = 'gyblos/http/2';
 export const CONTROL_VERSION = 1;
+export const CONTROL_ACCESS_VERSION = 2;
 export const CONTROL_RECORD_VERSION = 2;
 export const CONTROL_METHODS = {
   CATALOG: 'catalog.get',
@@ -163,6 +164,7 @@ export type ReasoningLevel =
 export const CONTROL_CODES = {
   INVALID: 'INVALID_CONTROL_REQUEST',
   VERSION: 'UNSUPPORTED_CONTROL_VERSION',
+  ACCESS_REQUIRED: 'CONTROL_BUYER_ACCESS_REQUIRED',
   STALE: 'STALE_CONTROL_CATALOG',
   MODEL: 'CONTROL_MODEL_UNSUPPORTED',
   LEVEL: 'CONTROL_LEVEL_UNSUPPORTED',

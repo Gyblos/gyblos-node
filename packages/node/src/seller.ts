@@ -11,6 +11,7 @@ import {
 } from '@gyblos/config';
 import type { SolanaNetwork } from '@gyblos/config/network';
 import { FreeSellerLedger } from '@gyblos/core/free-admission';
+import type { BuyerAuthKey } from '@gyblos/protocol/buyer-auth';
 import {
   CONTROL_CODES,
   OFFER_PRICING_KINDS,
@@ -114,6 +115,7 @@ function offerStatus(settings: SellerSettings, offers: SellerOfferSet) {
 
 export async function startSeller(
   options: {
+    buyerAuthKeys?: readonly BuyerAuthKey[];
     telemetry?: TelemetrySink;
     // Explicit composition port; omission keeps the normal engine registry and pinned artifacts.
     createEngine?: typeof createSellerEngine;
@@ -223,6 +225,7 @@ export async function startSeller(
     const sessions = paid?.sessions
       ? await startSellerSessionHost({
           ...paid.sessions,
+          requireBuyerAccess: options.buyerAuthKeys !== undefined,
           longRequests: settings.limits.longRequests,
           receipts: (index) => ({
             publisher: receipts.paidPublisher,
@@ -327,6 +330,7 @@ export async function startSeller(
     });
     if (uploader) disposers.push(uploader.close);
     const control = await prepareSellerControl({
+      buyerAuthKeys: options.buyerAuthKeys,
       owner,
       sequence: publicSequence,
       promoLedger: await loadPromoRedemptions(process.env),
@@ -354,6 +358,7 @@ export async function startSeller(
         control: control.service,
         receipts: receipts.service,
         free: createSellerFreeOffers(() => offers.all(), {
+          requireBuyerAccess: options.buyerAuthKeys !== undefined,
           telemetry: telemetry.sink
             ? {
                 sink: telemetry.sink,

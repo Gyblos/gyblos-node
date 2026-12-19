@@ -17,7 +17,7 @@ import {
   PUBLIC_RECORD_KINDS,
   PUBLIC_RECORD_LIMITS,
 } from '@gyblos/protocol/constants';
-import { parseControlQuery } from '@gyblos/protocol/control-requests';
+import { parseControlExchange } from '@gyblos/protocol/control-requests';
 import type {
   ControlQuery,
   ControlResponse,
@@ -41,7 +41,12 @@ import { quoteModel, type ControlOffers } from './control-offers';
 import type { SellerPublicRecords } from './public-records';
 
 export interface SellerControlOptions {
-  context: Omit<QuoteContext, 'remoteNodeId' | 'signal'>;
+  context: Omit<QuoteContext, 'remoteNodeId' | 'signal' | 'buyerAccessExpiry'>;
+  verifyBuyerAccess?: (
+    token: string,
+    peer: string,
+    now: number,
+  ) => Promise<number | undefined>;
   ownerSigner: Signer;
   nodeSigner: Signer;
   monotonic?: () => number;
@@ -49,6 +54,21 @@ export interface SellerControlOptions {
   // The seller's listed offers, read per query: they replace the context's models, and each quote is
   // bound to its own offer's readiness instead of the catalog's.
   offers?: Pick<ControlOffers, 'listed'>;
+}
+
+async function verifyAccess(
+  { verifyBuyerAccess, context }: SellerControlOptions,
+  token: string | undefined,
+  peer: string,
+) {
+  if (token === undefined)
+    return verifyBuyerAccess
+      ? controlFail(CONTROL_CODES.ACCESS_REQUIRED)
+      : undefined;
+  const expiry = await verifyBuyerAccess?.(token, peer, context.now());
+  if (!expiry || expiry <= context.now())
+    return controlFail(CONTROL_CODES.EXPIRED);
+  return expiry;
 }
 
 export function createSellerControlService(
@@ -63,13 +83,15 @@ export function createSellerControlService(
     async respond(value, peer, signal): Promise<ControlResponse> {
       const requestId = validatedRequestId(value);
       try {
-        const query = parseControlQuery(value);
+        const { query, accessToken: token } = parseControlExchange(value, peer);
         const context = queryContext(options, query);
         if (signal.aborted) return controlFail(CONTROL_CODES.CANCELLED);
         if (query.method === CONTROL_METHODS.OFFER) {
+          const buyerAccessExpiry = await verifyAccess(options, token, peer);
+          assertUncancelled(signal);
           const offer = await createControlQuote(
             query,
-            { ...context, remoteNodeId: peer, signal },
+            { ...context, remoteNodeId: peer, signal, buyerAccessExpiry },
             options.ownerSigner,
           );
           if (options.records && options.records.current() !== context.catalog)

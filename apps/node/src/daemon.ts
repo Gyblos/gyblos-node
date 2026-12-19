@@ -1,5 +1,9 @@
 // Owns process lifetime for the native seller daemon.
 // Seller composition belongs to the node library.
+import {
+  BUYER_AUTH_KEYS,
+  SELLER_REQUIRES_BUYER_AUTH,
+} from '@gyblos/config/buyer-auth';
 import { createNode } from '@gyblos/node';
 import { NodeError } from '@gyblos/node/errors';
 import { shutdownSignal } from '@gyblos/runtime';
@@ -28,7 +32,9 @@ export function logUpdates(
 // Ctrl-C during startup still exits at once; after startup, the first signal stops the node and later
 // ones are absorbed until withdrawal and the public-sequence write finish.
 export async function main() {
-  const node = createNode();
+  const node = createNode({
+    buyerAuthKeys: SELLER_REQUIRES_BUYER_AUTH ? BUYER_AUTH_KEYS : undefined,
+  });
   let shutdown: ReturnType<typeof shutdownSignal> | undefined;
   let updates: ReturnType<typeof logUpdates> | undefined;
   try {

@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { BUYER_COMMANDS, FREE_BUYER_STARTUP } from '@gyblos/buyer/constants';
+import { BUYER_COMMANDS } from '@gyblos/buyer/command-constants';
+import { FREE_BUYER_STARTUP } from '@gyblos/buyer/constants';
 import { FreeBuyerStartupError } from '@gyblos/buyer/free-startup';
 import {
   BUYER_ROUTES,
