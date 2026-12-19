@@ -30,6 +30,8 @@ export async function sessionRig(nodes?: {
   mint?: string;
   network?: string;
   openingFunds?: () => Promise<void>;
+  idleWindows?: 'fast' | 'production';
+  lifetimeMs?: number;
 }) {
   const root = await mkdtemp(join(tmpdir(), 'gyb-batch-session-test-'));
   let now = 1_800_000_000_000;
@@ -53,7 +55,7 @@ export async function sessionRig(nodes?: {
     protocolFeeBps: PROTOCOL_FEE.bps,
     depositAtomic: nodes?.depositAtomic ?? '1000',
     withdrawDelaySeconds: 900,
-    expiresAt: now + 3_600_000,
+    expiresAt: now + (nodes?.lifetimeMs ?? 3_600_000),
   };
   const buyerOptions = {
     terms,
@@ -77,7 +79,9 @@ export async function sessionRig(nodes?: {
     now: () => now,
     paths: batchSessionPathsIn({ GYBLOS_HOME: root }, 'seller'),
     minSettlementAtomic: '100',
-    idleMs: 1000,
+    ...(nodes?.idleWindows === 'production'
+      ? {}
+      : { idleMs: 1000, unusedIdleMs: 1000 }),
     openingFunds: nodes?.openingFunds,
     closing: async () => closing,
     observeOpening: async () => opened,
