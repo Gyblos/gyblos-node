@@ -1,9 +1,9 @@
 # Buyer session issuer
 
 The buyer authentication Worker in `apps/buyer-auth` exposes a device flow
-independent of [signup credits](free-credits.md). The service contract is
-available for client integration. This change does not activate a hosted service
-or enforce login on existing clients. See
+independent of [signup credits](free-credits.md). The CLI supports optional
+sign-in with the hosted issuer. Desktop sign-in is still a preview. Existing
+clients retain their current inference access. See
 [ADR 0025](adr/0025-buyer-session-issuer.md).
 
 ## Session API
@@ -70,14 +70,17 @@ acknowledges it.
 
 ## Client rollout
 
-The planned Worker custom domain and client origin are both
-`https://auth.gyblos.com`. The checked-in route does not provision DNS. Before
-enabling sign-in, verify ownership of the zone, use a dedicated GitHub OAuth App
-with device flow enabled, provision the D1 binding and migration, and set the
-Worker bindings above. Validate the deployment separately before shipping
-matching public verification keys in `packages/config/src/buyer-auth.ts`. Never
-put a private signing key or a device code into a release or a log. The empty
-public key list deliberately disables sign-in in unprovisioned builds.
+The Worker serves `https://auth.gyblos.com`. Its Wrangler configuration contains
+the OAuth client ID, active signing key ID and dedicated D1 binding. Keep
+`AUTH_SIGNING_KEY` in Cloudflare secrets. For a new deployment, verify zone
+ownership, provision D1, apply the migration and enable device flow on the
+dedicated OAuth App. Validate the issuer before distributing its public key.
+
+The CLI uses `BUYER_LOGIN_KEYS` to verify sessions. Desktop uses a separate
+profile and cannot yet link an account in the shipped app. During this stage,
+logout revokes renewal for the selected sessions. It does not stop inference or
+disable local API keys. Never put a private signing key or a device code into a
+release or a log.
 
 After initialization use `gyblos buyer login` in an interactive terminal.
 Confirm the account ID when linking a profile, including its existing API keys.
@@ -91,18 +94,18 @@ wallet custody and channel recovery.
 
 ## Buyer runtime activation
 
-This checkout is a pre-activation build. `BUYER_AUTH_REQUIRED` is false and
-`BUYER_AUTH_KEYS` is empty. Local bearer authentication is always required. Once
-the clients and issuer are ready, ship the trusted public keys together with
-`BUYER_AUTH_REQUIRED` set to true. Keep it true during rotation. A required
-build with an empty trust set refuses new work. Even with the flag unset, a
-nonempty trust set enables enforcement.
+Keep `BUYER_AUTH_REQUIRED` false until both clients support sign-in. This leaves
+the inference trust list (`BUYER_AUTH_KEYS`) empty. Local bearer authentication
+remains required. Enabling the flag selects the trusted login keys for
+inference. A required build with no keys refuses new work. Keep the flag enabled
+during rotation. Enable seller enforcement only after buyers can present valid
+proofs.
 
-The buyer verifies the local session before binding for inference and on HTTP
-admission. Every execution slot checks again after upload or queueing. Renewal
-runs in the background and an expired access proof blocks new work even during
-an outage. Local logout cancels waiting requests. Dispatched work has up to 30
-seconds within its existing deadline and budget. Global logout cancels work on
-detection. The authenticated owner can still obtain the local policy and
-reconcile the pool. The channel-close process starts with inference disabled.
-Withdrawals remain independent of sign-in.
+Once enforcement is enabled, the buyer verifies the local session before binding
+for inference and on HTTP admission. Every execution slot checks again after
+upload or queueing. Renewal runs in the background and an expired access proof
+blocks new work even during an outage. Local logout cancels waiting requests.
+Dispatched work has up to 30 seconds within its existing deadline and budget.
+Global logout cancels work on detection. The authenticated owner can still
+obtain the local policy and reconcile the pool. The channel-close process starts
+with inference disabled. Withdrawals remain independent of sign-in.

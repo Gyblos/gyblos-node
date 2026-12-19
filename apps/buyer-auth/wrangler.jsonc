@@ -1,4 +1,15 @@
 {
+  "vars": {
+    "AUTH_GITHUB_CLIENT_ID": "Ov23liwkg0vMEM8N17Ap",
+    "AUTH_KEY_ID": "gyblos-auth-20261219-01",
+  },
+  "d1_databases": [
+    {
+      "binding": "AUTH_DB",
+      "database_name": "gyblos-buyer-auth",
+      "database_id": "71ed1a14-36f0-43f5-8876-6a4cb720fd36",
+    },
+  ],
   "name": "gyblos-buyer-auth",
   "main": "./src/worker.ts",
   "compatibility_date": "2026-10-01",
