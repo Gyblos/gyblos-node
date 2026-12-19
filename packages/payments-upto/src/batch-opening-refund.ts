@@ -27,7 +27,7 @@ export async function refundedOpeningProof(
       rpcUrl: options.rpcUrl,
       rpc: options.rpc,
     })
-      .settlement(record.channelId, signal)
+      .settlement(record.channelId, signal, true)
       .catch(() => {
         signal.throwIfAborted();
         return undefined;
