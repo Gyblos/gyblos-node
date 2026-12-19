@@ -131,8 +131,14 @@ async function selectOnce(
   const clients = new Map<string, BuyerControlClient>();
   try {
     const recalled = new Map<string, SignedPublicV2>();
+    const sellers =
+      config.pinnedNodeId === undefined
+        ? config.sellers
+        : config.sellers.filter(
+            (seller) => seller.nodeId === config.pinnedNodeId,
+          );
     const snapshots = await refreshSnapshots(
-      config,
+      { ...config, sellers },
       { ...dependencies, renewing },
       clients,
       recalled,

@@ -64,13 +64,13 @@ NodeId and owner wallet from an independent, trusted source.
 ## Chat in the terminal [#chat]
 
 ```sh
-gyblos buyer chat [--seller <nodeId>] [--no-auto-channel] [--accept-price-change] [--json]
+gyblos buyer chat [--seller <nodeId>] [--no-auto-channel] [--accept-price-change] [--json] [--timing]
 ```
 
 `gyblos buyer chat` runs an interactive chat in the terminal over its own local buyer. `--seller <nodeId>` pins
 this run to one seller, and an unknown NodeId is refused before anything is sent. `--no-auto-channel` stops the
 buyer from opening a paid channel automatically. `--json` adds one [result document](#json-output) for each
-turn. The `start` and `free` commands accept `--seller` and `--no-auto-channel` too; `chat` and `start` accept `--accept-price-change`; `free` parses it and has no effect.
+turn. `--timing` adds the request's phase timing: `data.timing` in the JSON document (`null` if it does not arrive within two seconds) and one `Timing:` summary line after each answer. It lists the milliseconds of each phase, such as the quote race, the dispatch, the first byte and the generation, and never contains prompt or answer text. The `start` and `free` commands accept `--seller` and `--no-auto-channel` too; `chat` and `start` accept `--accept-price-change`; `free` parses it and has no effect.
 
 Every paid question is checked against a confirmed price for its seller and model. The first paid question records it: the price the discovery index lists for that seller and model. On the automatic route, a seller that no index entry lists is recorded at the price its quote gives, but only when the buyer read the whole index; if the index read stopped before its last page, even when the seller's row is in the part that was read, or no discovery index is configured, that question is refused with a `PAYMENT_SESSION_UNVERIFIED` error before anything is sent, unless `--accept-price-change` is set. A later paid question to that seller for that model is refused with a `PAYMENT_SESSION_PRICE_CHANGED` error, before anything is sent, when the seller quotes a higher input or output price than the confirmed one. On the automatic route, that check applies only to a seller the buyer can afford for the question: a seller whose higher price is not affordable is skipped, and the next seller is asked. `--accept-price-change` accepts the new price: the confirmed price is replaced only after the question is sent, so a question that is not sent changes nothing. With the flag, the first paid question records the price its quote gives, not the index price. An accepted rise prints no line on stderr. A price that dropped is paid at the lower price, and the chat prints one line on stderr saying so once the question is sent; the confirmed price stays as it was. Two chats that check the same seller and model at the same time cannot both record a price: the one that loses is refused before it is sent, or, with the flag, its price is not recorded. A quote with both prices at zero is not checked. While no confirmed price exists yet, a seller whose index entries for the model disagree with each other, or with the variant, quantization or context length it quotes, is refused with a `PAYMENT_SESSION_UNVERIFIED` error before anything is sent. With `--seller`, a seller the index does not list is refused the same way, and the error says to choose another seller or, in the command line, to pass `--accept-price-change`; `gyblos buyer sellers` lists the sellers. The free buyer never pays, so the flag has no effect there.
 
@@ -98,7 +98,7 @@ succeed, or `{"ok": false, "version": 1, "code": ..., "message": ..., "remediati
 command's own reason, so a script can branch without reading the message. The exit code is the same as
 without `--json`: `buyer withdraw` and `channels close` still exit 2 when another run is needed.
 `buyer chat --json` writes one document for each turn instead, with `data.text`, `data.usage` and
-`data.payment` when the turn completed; the conversation itself still prints as text. A turn that did
+`data.payment` when the turn completed; the conversation itself still prints as text. With `--timing`, the document also has `data.timing`, and a failure's `detail` has `timing`. A turn that did
 not complete is a failure document whose `detail` names its `code` (`null` when the seller gave none)
 and carries `gyblos_never_sent`, the wallet shortfall fields when there are any, and `payment` when the
 seller reported one.

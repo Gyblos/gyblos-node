@@ -16,6 +16,7 @@ import {
   credentialGateFor,
   openingReconcilerFor,
   reconciledEligibility,
+  type CheckHeld,
   type ReleaseHeld,
   type ReleaseOpening,
 } from './channel-observer';
@@ -38,6 +39,7 @@ interface PinnedContext {
 interface PinnedState extends retiring.RetirementState {
   releaseOpening?: ReleaseOpening;
   releaseHeldOpening?: ReleaseHeld;
+  checkHeldOpening?: CheckHeld;
   unsentOpenings?: UnsentOpeningFlights;
   keysBlocked?: () => Promise<boolean>;
   activeRequest?(id: string, sellerNodeId: string): boolean;

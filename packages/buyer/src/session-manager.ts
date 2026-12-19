@@ -39,6 +39,7 @@ import {
   credentialGateFor,
   openingReconcilerFor,
   reconciledEligibility,
+  type CheckHeld,
   type ReleaseHeld,
   type ReleaseOpening,
 } from './channel-observer';
@@ -84,6 +85,7 @@ export interface SessionState extends retiring.RetirementState {
   activeRequest?: (id: string, seller: string) => boolean;
   releaseOpening?: ReleaseOpening;
   releaseHeldOpening?: ReleaseHeld;
+  checkHeldOpening?: CheckHeld;
   unsentOpenings?: UnsentOpeningFlights;
   keysBlocked?: () => Promise<boolean>;
   openingIntent?: AsyncLocalStorage<string | undefined>;

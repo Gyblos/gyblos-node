@@ -52,7 +52,7 @@ export async function disposeAbsent<Remote extends BatchDestination>(
     throw new UnsentOpeningError(SESSION_CODES.OPENING_ABSENT);
   }
 }
-export async function releaseHeld<Remote extends BatchDestination>(
+async function releaseHeld<Remote extends BatchDestination>(
   state: State<Remote>,
   signal: AbortSignal,
 ): Promise<boolean> {
@@ -113,4 +113,23 @@ export async function checkPreviousOpening<Remote extends BatchDestination>(
     return true;
   }
   return false;
+}
+async function checkHeldOpening<Remote extends BatchDestination>(
+  state: State<Remote>,
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (!state.current) return false;
+  const opened = await bounded(state.current, signal);
+  await checkPreviousOpening(state, opened, signal).catch((error: unknown) => {
+    if (!(error instanceof UnsentOpeningError)) throw error;
+  });
+  return true;
+}
+export function heldOpeningPorts<Remote extends BatchDestination>(
+  state: State<Remote>,
+) {
+  return {
+    checkHeldOpening: (signal: AbortSignal) => checkHeldOpening(state, signal),
+    releaseHeldOpening: (signal: AbortSignal) => releaseHeld(state, signal),
+  };
 }

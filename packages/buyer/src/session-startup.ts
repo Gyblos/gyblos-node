@@ -190,6 +190,7 @@ export async function startSessionQuoteRuntime(
   );
   state.releaseOpening = manager.resolveOpening;
   state.releaseHeldOpening = manager.releaseHeldOpening;
+  state.checkHeldOpening = manager.checkHeldOpening;
   const preparing = startChannelPreparation(context, options, manager, state);
   const router = sessionRouter(context, manager.unresolved);
   const inspect = (run: () => ReturnType<typeof manager.reconcile>) => {

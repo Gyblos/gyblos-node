@@ -21,7 +21,10 @@ import {
 import { P2P_ROLES, REASONING_LEVELS } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
-import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
+import type {
+  DiagnosticSink,
+  DiagnosticTiming,
+} from '@gyblos/runtime/diagnostics';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
 import { catalogServed, catalogSettingsFor } from './catalog-routes';
@@ -36,6 +39,7 @@ import type { ChatResult } from './free-sse';
 import type { RoutedModel } from './model-routes';
 import type { SelectionOverrides } from './selection-overrides';
 import type { SellerFailureReporter } from './seller-failures';
+import type { BuyerStartupOptions } from './session-requirements';
 import { withBuyerDiagnostics } from './startup-diagnostics';
 import {
   buyerNodeSecret,
@@ -141,6 +145,7 @@ function buyerHttp(
   role?: RoleConfig,
   diagnostics?: DiagnosticSink,
   contextTokens?: FreeBuyerDependencies['contextTokens'],
+  onRequestTiming?: (timing: DiagnosticTiming) => void,
 ) {
   const { request, models, session, discovery } = config;
   return listenOrRefuse(() =>
@@ -166,6 +171,7 @@ function buyerHttp(
         stream: run,
         apiKeys: execution?.apiKeys,
         diagnostics,
+        onRequestTiming,
         ...configuredBuyerAccess(
           request,
           role,
@@ -246,14 +252,17 @@ function buyerTelemetry(enabled: boolean, caip2: string, sink?: TelemetrySink) {
   return { telemetry, uploads: { caip2, observations } };
 }
 
+type StartOwnedOptions = {
+  bind?: typeof bindEndpoint;
+  port?: number;
+  telemetry?: TelemetrySink;
+  onSellerFailure?: SellerFailureReporter;
+  execution?: BuyerExecutionFactory;
+} & SelectionOverrides &
+  Pick<BuyerStartupOptions, 'onRequestTiming'>;
+
 async function startOwnedFreeBuyer(
-  options: {
-    bind?: typeof bindEndpoint;
-    port?: number;
-    telemetry?: TelemetrySink;
-    onSellerFailure?: SellerFailureReporter;
-    execution?: BuyerExecutionFactory;
-  } & SelectionOverrides = {},
+  options: StartOwnedOptions = {},
   diagnostics?: DiagnosticSink,
 ) {
   const telemetryEnabled = await loadLocalTelemetry(process.env);
@@ -314,6 +323,7 @@ async function startOwnedFreeBuyer(
       role,
       diagnostics,
       dependencies.contextTokens,
+      options.onRequestTiming,
     );
     return buyerHost(host, request, receipts, endpoint, telemetry, execution);
   } catch (error) {

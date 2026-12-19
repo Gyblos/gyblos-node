@@ -37,7 +37,7 @@ import {
   checkPreviousOpening,
   disconnectChannel,
   disposeAbsent,
-  releaseHeld,
+  heldOpeningPorts,
 } from './buyer-opening-state';
 import type { SummaryResult } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
@@ -376,7 +376,7 @@ export function createBuyerSessionManager<Remote extends BatchDestination>(
       const opened = await current(state, undefined, signal);
       return checkPreviousOpening(state, opened, signal);
     },
-    releaseHeldOpening: (signal: AbortSignal) => releaseHeld(state, signal),
+    ...heldOpeningPorts(state),
     async reconcile(signal: AbortSignal) {
       const stored = await options.inspect();
       if (!stored || stored.notCreated) return undefined;

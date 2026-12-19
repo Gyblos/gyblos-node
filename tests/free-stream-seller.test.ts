@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { qwenStreamCounter } from '@gyblos/engine-ollama/stream-counter';
+import { recountedMeter } from '@gyblos/node/free-meter';
 import {
   FREE_EXECUTION,
   FREE_EXECUTION_CODES,
@@ -328,4 +330,41 @@ void test('free seller seals retained engine callbacks after generation rejects'
     code: FREE_EXECUTION_CODES.CANCELLED,
   });
   assert.deepEqual(fragments, []);
+});
+
+void test('free streaming avoids repeated full recounts and stops before the first excess token', async () => {
+  const limit = 512;
+  let work = 0;
+  const count = (text: string) => {
+    work += text.length;
+    return text.split(' ').filter(Boolean).length;
+  };
+  const state = await fixture(
+    { dailyTokenCap: 1000, perBuyerCap: 1000 },
+    {
+      meter: recountedMeter({
+        input: () => 4,
+        chat: () => 4,
+        streamCounter: () => qwenStreamCounter(count),
+        count,
+      }),
+    },
+  );
+  const request = await state.request(1, undefined, { maxTokens: limit });
+  state.setGenerate(async (input) => {
+    for (let i = 0; i <= limit; i++) await input.onText?.('x ');
+    return streamResult('x '.repeat(limit + 1));
+  });
+  let emitted = 0;
+  const response = await state.service.stream(
+    request,
+    request.quote.offer.buyerNodeId,
+    new AbortController().signal,
+    async () => {
+      emitted++;
+    },
+  );
+  assert.equal(emitted, limit);
+  assert.equal(response.error?.code, FREE_EXECUTION_CODES.LIMIT);
+  assert.ok(work < limit * 16, String(work));
 });

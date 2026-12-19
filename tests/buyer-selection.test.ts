@@ -199,3 +199,27 @@ void test('a buffered downgrade that expires while exact offers are pending cann
     await lower.wire.close();
   }
 });
+
+void test('a pinned quote only connects to the pinned seller', async () => {
+  const run = await selectionFixture();
+  try {
+    const pin = run.config.sellers[0]!;
+    const other = { ...pin, nodeId: '3'.repeat(64) };
+    const calls: string[] = [];
+    const result = await selectVerifiedBuyerQuote(
+      { ...run.config, sellers: [other, pin], pinnedNodeId: pin.nodeId },
+      {
+        ...run.dependencies,
+        async connect(seller) {
+          calls.push(seller.nodeId);
+          if (seller === other) throw new Error('offline');
+          return run.client;
+        },
+      },
+    );
+    assert.equal(result.ok, true);
+    assert.deepEqual(calls, [pin.nodeId]);
+  } finally {
+    await run.wire.close();
+  }
+});
