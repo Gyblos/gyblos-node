@@ -240,6 +240,8 @@ addresses for rate limiting and stores none.
 
 ## Buyer sign-in with GitHub [#buyer-github]
 
+Signing in stores your numeric GitHub account ID and Gyblos access and refresh credentials in a private local buyer profile. Signing out removes the active credentials but keeps the account ID to prevent another account from taking over the profile. A different GitHub account requires a separate profile.
+
 The planned buyer sign-in uses a GitHub device code. You enter it on GitHub.
 Gyblos requests no extra permissions and reads your numeric account ID. The
 session service associates that ID with your buyer node, a refresh token digest
