@@ -1,25 +1,74 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 
+import type { ReleaseOpening } from '@gyblos/buyer/channel-observer';
 import {
   batchSessionObserver,
+  createBatchBuyer,
+  inspectBatchPool,
   inspectBatchSession,
   proveUnsentBatchOpening,
 } from '@gyblos/payments-upto/batch-session';
-import { SESSION_STATES } from '@gyblos/protocol/payment-session';
+import {
+  OPENING_STATUS,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
 
 import { ABSENCE_PREPARATIONS, batchAbsenceRig } from './support/batch-absence';
+import { sessionNativeRpc } from './support/session-native-rpc';
+import { heldPool, reconciler, type Records } from './support/unsent-opening';
+
+const NOW = 1_800_000_000_000;
+const RPC_URL = 'http://127.0.0.1:9';
+
+async function markedLandedRig(t: TestContext) {
+  const rig = await batchAbsenceRig(t, ABSENCE_PREPARATIONS.LANDED);
+  const vm = rig.financial.vm;
+  const marked = await createBatchBuyer({
+    terms: rig.financial.terms,
+    paths: rig.options.paths.legacy,
+    payer: vm.payer,
+    now: () => NOW,
+    hints: async () => ({
+      blockhash: vm.hints().recentBlockhash,
+      lastValidBlockHeight: vm.hints().lastValidBlockHeight,
+      slot: vm.hints().recentSlot,
+    }),
+    openingStatus: async () => OPENING_STATUS.PRESENT,
+  });
+  try {
+    assert.equal(await marked.openingRecovery!.claim(), true);
+  } finally {
+    await marked.dispose();
+  }
+  await rig.financial.restart();
+  const journal = await inspectBatchSession(rig.options.paths.legacy);
+  assert.ok(journal);
+  assert.equal(journal.openingPending, true);
+  return rig;
+}
+
+function probeRow(rig: Awaited<ReturnType<typeof markedLandedRig>>) {
+  return {
+    terms: rig.financial.terms,
+    legacy: true,
+    ready: true,
+    requestId: null,
+    uncertain: false,
+    refundedAtomic: '0',
+    stored: undefined,
+  };
+}
 
 void test('an opening that landed and whose seller closed it with the whole deposit refunded is proven returned and released', async (t) => {
-  const rig = await batchAbsenceRig(t, ABSENCE_PREPARATIONS.LANDED);
-  await rig.financial.restart();
+  const rig = await markedLandedRig(t);
   await rig.financial.seller().close();
   const journal = await inspectBatchSession(rig.options.paths.legacy);
   assert.ok(journal);
   const observed = await batchSessionObserver({
     terms: rig.financial.terms,
     paths: rig.options.paths.legacy,
-    rpcUrl: 'http://127.0.0.1:9',
+    rpcUrl: RPC_URL,
     rpc: rig.options.rpc,
   }).settlement(journal.snapshot.channelId, new AbortController().signal);
   assert.equal(observed?.chargedAtomic, '0');
@@ -28,17 +77,9 @@ void test('an opening that landed and whose seller closed it with the whole depo
   const proven = await proveUnsentBatchOpening(
     {
       pool: rig.options.paths,
-      row: {
-        terms: rig.financial.terms,
-        legacy: true,
-        ready: true,
-        requestId: null,
-        uncertain: false,
-        refundedAtomic: '0',
-        stored: undefined,
-      },
-      now: () => 1_800_000_000_000,
-      rpcUrl: 'http://127.0.0.1:9',
+      row: probeRow(rig),
+      now: () => NOW,
+      rpcUrl: RPC_URL,
       rpc: rig.options.rpc,
       flights: new Map(),
       release: async (channelId) => {
@@ -54,4 +95,58 @@ void test('an opening that landed and whose seller closed it with the whole depo
   const stored = await inspectBatchSession(rig.options.paths.legacy);
   assert.equal(stored?.snapshot.state, SESSION_STATES.CLOSED);
   assert.equal(stored?.openingReturned, true);
+});
+
+void test('an opening that landed and is still open on chain is not proven returned and keeps blocking', async (t) => {
+  const rig = await markedLandedRig(t);
+  const released: string[] = [];
+  const proven = await proveUnsentBatchOpening(
+    {
+      pool: rig.options.paths,
+      row: probeRow(rig),
+      now: () => NOW,
+      rpcUrl: RPC_URL,
+      rpc: rig.options.rpc,
+      flights: new Map(),
+      release: async (channelId) => {
+        released.push(channelId);
+        return true;
+      },
+    },
+    new AbortController().signal,
+  );
+
+  assert.equal(proven, false);
+  assert.equal(released.length, 0);
+  const stored = await inspectBatchSession(rig.options.paths.legacy);
+  assert.equal(stored?.snapshot.state, SESSION_STATES.OPEN);
+  assert.notEqual(stored?.openingReturned, true);
+});
+
+void test('reconcile releases a marked opening that the seller closed with the whole deposit refunded', async (t) => {
+  const rig = await markedLandedRig(t);
+  await rig.financial.seller().close();
+  const pool = rig.options.paths;
+  const held = await heldPool(rig.financial, NOW);
+  t.after(() => held.dispose());
+  const entries = await inspectBatchPool(pool, { includeLegacy: true });
+  const records: Records = [];
+  const released: string[] = [];
+  const release: ReleaseOpening = async (
+    sellerNodeId,
+    channelId,
+    requestId,
+  ) => {
+    released.push(channelId);
+    return held.resolve(sellerNodeId, undefined, channelId, requestId);
+  };
+  const local = sessionNativeRpc(rig.financial.vm);
+  const reconcile = reconciler(local.rpc, release, records);
+
+  assert.equal(
+    await reconcile(pool, entries, {}, new AbortController().signal),
+    true,
+  );
+  assert.equal(released.length, 1);
+  assert.equal((await held.budget()).committedAtomic, '0');
 });
