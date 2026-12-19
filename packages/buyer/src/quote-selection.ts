@@ -1,10 +1,16 @@
-import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
+import {
+  PRICE_GUARD_VERDICTS,
+  SELLER_SELECTION_CODES,
+} from '@gyblos/core/constants';
+import { priceGuard } from '@gyblos/core/price-guard';
 import { SessionContextOverflow } from '@gyblos/core/session-input';
+import { UnsentSessionPreflightError } from '@gyblos/node/batch-buyer';
 import {
   buyerQuoteKind,
   type BuyerQuoteWinner,
 } from '@gyblos/node/buyer-quote-execution';
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import type { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { BUYER_SELECTION, FREE_BUYER } from './constants';
@@ -162,13 +168,24 @@ export function affordableRouteSelect<
   },
   input: Input,
   riseRefusal?: (winner: Winner) => Promise<Error | undefined>,
+  ceilings?: Request['priceCeilings'],
 ) {
   return (excluded: ReadonlySet<string>, signal: AbortSignal, route: Route) =>
     selectAffordableAutoQuote(
       excluded,
       signal,
       (skip) => select(skip, signal, route),
-      (quote) => manager.preflight(quote, input, signal),
+      (quote) => {
+        if (
+          ceilings &&
+          priceGuard(ceilings, quote.offer.prices).verdict ===
+            PRICE_GUARD_VERDICTS.RISE
+        )
+          throw new UnsentSessionPreflightError(
+            PAID_EXECUTION_CODES.BUDGET_EXHAUSTED,
+          );
+        return manager.preflight(quote, input, signal);
+      },
       riseRefusal,
     );
 }

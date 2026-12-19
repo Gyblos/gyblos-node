@@ -375,6 +375,9 @@ function paidRoute(
           manager.unresolved,
           context.diagnostics,
           select,
+          listingGuard?.marginNodeId === winner.nodeId
+            ? request.priceCeilings
+            : listingGuard?.autoCeilings,
         ),
         context.diagnostics,
       );

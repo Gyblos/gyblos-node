@@ -234,6 +234,7 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
   unresolved: () => Promise<boolean>,
   diagnostics?: DiagnosticSink,
   reread: RouteSelect<Winner> = select,
+  authorizedCeilings?: TokenPricesV2,
 ): (previous: Winner) => Promise<Winner> {
   return async (previous) => {
     if (await bounded(unresolved(), signal))
@@ -241,7 +242,7 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
     const next = await select(new Set(), signal, {
       pinnedNodeId: previous.nodeId,
       waitingFor: previous.nodeId,
-      priceCeilings: UNBOUNDED_PRICE_CEILINGS,
+      priceCeilings: authorizedCeilings ?? UNBOUNDED_PRICE_CEILINGS,
       maxAtomic: previous.quote.offer.maxAtomic,
     }).catch(async (error: unknown) => {
       signal.throwIfAborted();
@@ -258,7 +259,7 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
     refuseMaxRise(previous, next);
     return sellerChoice
       ? next
-      : requotedPrice(previous.quote.offer.prices, next);
+      : requotedPrice(authorizedCeilings ?? previous.quote.offer.prices, next);
   };
 }
 

@@ -261,3 +261,45 @@ export function recordConfirmedListing(
   queue = result.catch(() => undefined);
   return result;
 }
+
+const KEPT_LISTINGS: readonly ListingRecord[] = [
+  LISTING_RECORD.ADDED,
+  LISTING_RECORD.REPLACED,
+  LISTING_RECORD.UNCHANGED,
+];
+
+export function listingAccess(
+  readListings: () => Promise<readonly ConfirmedListing[]>,
+  recordListing?: (
+    listing: ConfirmedListing,
+    prior?: ListingPrior,
+  ) => Promise<unknown>,
+) {
+  return {
+    read: async () => {
+      try {
+        return await readListings();
+      } catch {
+        throw new UnsentSellerChoiceError(SESSION_CODES.UNVERIFIED);
+      }
+    },
+    record: async (listing: ConfirmedListing, prior: ListingPrior) => {
+      let status: unknown;
+      try {
+        status = recordListing
+          ? await recordListing(listing, prior)
+          : undefined;
+      } catch {
+        throw new UnsentSellerChoiceError(
+          SESSION_CODES.UNVERIFIED,
+          listing.nodeId,
+        );
+      }
+      if (!KEPT_LISTINGS.some((kept) => kept === status))
+        throw new UnsentSellerChoiceError(
+          SESSION_CODES.UNVERIFIED,
+          listing.nodeId,
+        );
+    },
+  };
+}
