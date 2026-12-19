@@ -59,7 +59,7 @@ change. New vectors are added as `batch-stream-reasoning-v4.json`.
   only when the seller offers it.
 - Billing that counts delivered reasoning is a separate change, the third part
   of the umbrella issue, recorded in
-  [ADR 0026](0026-bill-streamed-reasoning-as-declared-output.md). Release order
+  [ADR 0028](0028-bill-streamed-reasoning-as-declared-output.md). Release order
   matters: no declared offer may be configured with a non-`off` level before
   that billing change is released.
 - Until the buyer surfaces reasoning (the buyer part of the umbrella issue), the

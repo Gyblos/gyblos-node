@@ -1487,7 +1487,7 @@ changes; the change is carried by the level already bound in the quote.
   reasoning in the delivered bytes it is checked against, the same as the text,
   and the seller keeps a provider's reported reasoning token count, only when it
   is a safe integer no larger than the completion tokens, for its receipt. The
-  wire carries input and output tokens only (ADR 0026).
+  wire carries input and output tokens only (ADR 0028).
 
 New independent vectors are `batch-stream-reasoning-v4.json`: a `high` quote
 with a `progress` event, one `reasoning` event, two `delta` events and a

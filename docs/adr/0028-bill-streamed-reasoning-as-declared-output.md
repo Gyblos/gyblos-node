@@ -1,4 +1,4 @@
-# ADR 0026: Bill streamed reasoning as declared output
+# ADR 0028: Bill streamed reasoning as declared output
 
 - Status: Accepted
 - Date: 2026-12-18
@@ -64,6 +64,6 @@ same bounds as the answer.
 ## References
 
 - [ADR 0023: Deliver model reasoning as bounded output on session/4](0023-reasoning-delivered-output.md)
-- [ADR 0025: Per-offer reasoning levels](0025-per-offer-reasoning-levels.md)
+- [ADR 0027: Per-offer reasoning levels](0027-per-offer-reasoning-levels.md)
 - [Protocol specification, reasoning output on session/4](../../packages/protocol/SPEC.md#reasoning-output-on-session4)
 - Issue #1405 (declared usage counted only the answer)
