@@ -98,6 +98,7 @@ export interface PublicTrustV2 {
   catalog?: PublicCatalogV2;
 }
 export interface InferenceOfferV2 {
+  buyerAccess?: true;
   schemaVersion: typeof CONTROL_RECORD_VERSION;
   protocol: typeof CONTROL_PAID_ALPN;
   owner: string;

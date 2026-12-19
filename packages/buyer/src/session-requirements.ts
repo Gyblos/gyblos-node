@@ -107,6 +107,7 @@ export async function tokenizer(): Promise<RecountTokenizer> {
 export { endpointToken } from './startup-refusal';
 
 export interface BuyerStartupOptions {
+  buyerAccessToken?: () => string | undefined;
   onRequestTiming?: (timing: DiagnosticTiming) => void;
   observeSettlement?: BuyerSessionBackend['observe'];
   channelClock?: () => number;
