@@ -235,7 +235,6 @@ export async function channel(
 async function settlement(
   state: ObserverState,
   current: Awaited<ReturnType<typeof context>>,
-  strict = false,
 ): Promise<SessionSettlement | undefined> {
   const { rpc, terms } = state;
   const channelId = current.record.channelId;
@@ -243,8 +242,8 @@ async function settlement(
     observationSdk(rpc, current.signal),
     UPTO_FINAL_COMMITMENT,
   );
-  const transfer = (transaction: string) =>
-    beforeAbort(current.signal, () =>
+  for (const transaction of await current.signatures()) {
+    const found = await beforeAbort(current.signal, () =>
       receipts.transfer({
         transaction,
         channelId,
@@ -256,14 +255,8 @@ async function settlement(
         required: true,
       }),
     );
-  const transactions = await current.signatures();
-  for (const [index, transaction] of transactions.entries()) {
-    const found = await transfer(transaction);
     const settled = found.settled;
     if (!settled) continue;
-    for (const later of strict ? transactions.slice(index + 1) : [])
-      if ((await transfer(later)).increased)
-        return sessionFail(SESSION_CODES.UNVERIFIED);
     const shares = settlementShares(
       settled.chargedAtomic,
       terms.protocolFeeBps,
@@ -387,13 +380,13 @@ export function batchSessionObserver(options: BatchObserverOptions) {
         UPTO_CHANNEL_ACCOUNT.statuses.CLOSING
       );
     },
-    async settlement(channelId: string, signal?: AbortSignal, strict = false) {
+    async settlement(channelId: string, signal?: AbortSignal) {
       const current = await context(state, signal);
       await current.signatures();
       if (channelId !== current.record.channelId)
         return sessionFail(SESSION_CODES.BINDING);
       if (!(await originalLanded(state, current))) return undefined;
-      return settlement(state, current, strict);
+      return settlement(state, current);
     },
   };
 }
