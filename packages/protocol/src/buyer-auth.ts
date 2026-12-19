@@ -153,7 +153,7 @@ function encode(bytes: Readonly<Uint8Array>) {
 function decode(part: string) {
   const bytes = Uint8Array.from(
     atob(part.replaceAll('-', '+').replaceAll('_', '/')),
-    (c) => c.charCodeAt(0),
+    (character) => character.charCodeAt(0),
   );
   if (encode(bytes) !== part) return invalid();
   return bytes;
@@ -163,13 +163,13 @@ function segment(value: unknown) {
 }
 function unsigned(kid: string, sub: string, iat: number) {
   const { alg, typ, aud, iss } = BUYER_AUTH_TOKEN;
-  const exp = positive(iat + LIMIT.accessMs / 1000);
+  const exp = positive(iat + LIMIT.accessMs / LIMIT.msPerSecond);
   return {
     input:
       segment({ alg, typ, kid: kidOf(kid) }) +
       '.' +
       segment({ aud, iss, iat, exp, sub: hex(sub) }),
-    expiresAt: positive(exp * 1000),
+    expiresAt: positive(exp * LIMIT.msPerSecond),
   };
 }
 export async function issueBuyerAccess(
@@ -181,10 +181,10 @@ export async function issueBuyerAccess(
   const { input, expiresAt } = unsigned(
     kid,
     buyerNodeId,
-    Math.floor(positive(nowMs) / 1000),
+    Math.floor(positive(nowMs) / LIMIT.msPerSecond),
   );
   const signature = await signer(encoder.encode(input));
-  if (signature.length !== 64) return invalid();
+  if (signature.length !== LIMIT.signatureBytes) return invalid();
   return { accessToken: input + '.' + encode(signature), expiresAt };
 }
 function jsonPart(part: string): unknown {
@@ -211,7 +211,7 @@ export async function verifiedBuyerAccessExpiry(
       !body ||
       !signature ||
       extra !== undefined ||
-      signature.length !== 86
+      signature.length !== LIMIT.signatureChars
     )
       return undefined;
     const { kid } = fields(jsonPart(head), ['alg', 'kid', 'typ']);
@@ -222,7 +222,7 @@ export async function verifiedBuyerAccessExpiry(
       typeof iat !== 'number' ||
       !Number.isSafeInteger(iat) ||
       iat < 0 ||
-      iat * 1000 > nowMs
+      iat * LIMIT.msPerSecond > nowMs
     )
       return undefined;
     const { input, expiresAt } = unsigned(key.kid, buyerNodeId, iat);

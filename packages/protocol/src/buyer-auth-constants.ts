@@ -19,6 +19,9 @@ export const BUYER_AUTH_ERRORS = {
 export type BuyerAuthError =
   (typeof BUYER_AUTH_ERRORS)[keyof typeof BUYER_AUTH_ERRORS];
 export const BUYER_AUTH_LIMITS = {
+  msPerSecond: 1_000,
+  signatureBytes: 64,
+  signatureChars: 86,
   accessMs: 300_000,
   refreshMs: 2_592_000_000,
   maxBodyBytes: 4096,
