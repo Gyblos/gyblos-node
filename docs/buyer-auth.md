@@ -70,12 +70,12 @@ acknowledges it.
 
 ## Client rollout
 
-The Worker serves `https://auth.gyblos.com`. Its Wrangler configuration
-contains the active signing key ID and dedicated D1 binding. Configure
-`AUTH_GITHUB_CLIENT_ID` as a Worker variable in Cloudflare. The public client
-ID is specific to the OAuth app. Wrangler preserves it with `keep_vars`.
-Keep `AUTH_SIGNING_KEY` in Cloudflare secrets. For a new deployment, verify
-zone ownership, provision D1, apply the migration and enable device flow on the
+The Worker serves `https://auth.gyblos.com`. Its Wrangler configuration contains
+the active signing key ID and dedicated D1 binding. Configure
+`AUTH_GITHUB_CLIENT_ID` as a Worker variable in Cloudflare. The public client ID
+is specific to the OAuth app. Wrangler preserves it with `keep_vars`. Keep
+`AUTH_SIGNING_KEY` in Cloudflare secrets. For a new deployment, verify zone
+ownership, provision D1, apply the migration and enable device flow on the
 dedicated OAuth App. Verify both bindings and validate the issuer before
 distributing its public key.
 
