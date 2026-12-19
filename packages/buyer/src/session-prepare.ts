@@ -11,7 +11,9 @@ import {
   diagnosticCause,
 } from '@gyblos/runtime/diagnostics';
 
+import { FREE_BUYER_CODES } from './constants';
 import { errorDiagnostic } from './diagnostics';
+import { FreeBuyerError } from './free-chat-error';
 import { selectWinner } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
 import { routedRequest } from './model-routes';
@@ -47,7 +49,10 @@ export async function prepareSellerChannel(
   target: { nodeId: string; choice?: BuyerSellerChoice },
   signal: AbortSignal,
 ) {
-  const { prepared, endpoint, relayOnly, role } = context;
+  const { prepared, endpoint, relayOnly, role, sessionAccess } = context;
+  const check = sessionAccess ? () => sessionAccess.check() : undefined;
+  if (check && !(await check()))
+    throw new FreeBuyerError(FREE_BUYER_CODES.CANCELLED);
   if (role.role !== P2P_ROLES.BUYER) return sessionFail(SESSION_CODES.BINDING);
   const { choice } = target;
   const chosen = choice ? prepareChosenSeller(prepared, choice) : undefined;
@@ -88,6 +93,7 @@ export async function prepareSellerChannel(
     { ...winner, ...(chosen && { seller: chosen.seller }) },
     prepared.config.request.maxAtomic,
     signal,
+    check,
   );
 }
 
@@ -97,6 +103,7 @@ export async function prepareWinner(
   winner: Parameters<SessionState['selections']['set']>[1],
   maxAtomic: string,
   signal: AbortSignal,
+  checkSession?: () => Promise<boolean>,
 ) {
   if (maxAtomic === '0') return sessionFail(SESSION_CODES.LIMIT);
   const stopped = () => {
@@ -105,6 +112,8 @@ export async function prepareWinner(
   };
   stopped();
   await manager.checkChannel(winner.quote, signal, undefined, false, false);
+  if (checkSession && !(await checkSession()))
+    throw new FreeBuyerError(FREE_BUYER_CODES.CANCELLED);
   signal.throwIfAborted();
   stopped();
   const id = winner.quote.offer.requestId;

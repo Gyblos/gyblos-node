@@ -88,3 +88,21 @@ renew the session. Use `gyblos buyer logout [--all]` to suspend credentials.
 Remote revocation needs a current refresh token. If confirmation fails, sign in
 again before requesting global revocation. Account binding is independent of
 wallet custody and channel recovery.
+
+## Buyer runtime activation
+
+This checkout is a pre-activation build. `BUYER_AUTH_REQUIRED` is false and
+`BUYER_AUTH_KEYS` is empty. Local bearer authentication is always required. Once
+the clients and issuer are ready, ship the trusted public keys together with
+`BUYER_AUTH_REQUIRED` set to true. Keep it true during rotation. A required
+build with an empty trust set refuses new work. Even with the flag unset, a
+nonempty trust set enables enforcement.
+
+The buyer verifies the local session before binding for inference and on HTTP
+admission. Every execution slot checks again after upload or queueing. Renewal
+runs in the background and an expired access proof blocks new work even during
+an outage. Local logout cancels waiting requests. Dispatched work has up to 30
+seconds within its existing deadline and budget. Global logout cancels work on
+detection. The authenticated owner can still obtain the local policy and
+reconcile the pool. The channel-close process starts with inference disabled.
+Withdrawals remain independent of sign-in.

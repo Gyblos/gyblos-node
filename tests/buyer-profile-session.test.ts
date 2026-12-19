@@ -4,24 +4,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 
+import { FREE_BUYER_CODES } from '@gyblos/buyer/constants';
 import { buyerProfile } from '@gyblos/buyer/profile-session';
+import {
+  sessionAccess,
+  startWithBuyerAccess,
+} from '@gyblos/buyer/session-access';
 import { BUYER_AUTH_STATUS } from '@gyblos/protocol/buyer-auth';
 import vector from '@gyblos/protocol/vectors/buyer-auth-v1.json' with { type: 'json' };
 
-const token = [
-  Buffer.from(JSON.stringify(vector.header)).toString('base64url'),
-  Buffer.from(JSON.stringify(vector.claims)).toString('base64url'),
-  vector.signature,
-].join('.');
-
-const session = {
-  status: BUYER_AUTH_STATUS.AUTHORIZED,
-  accountId: '42',
-  refreshToken: 'ab'.repeat(32),
-  accessToken: token,
-  expiresAt: vector.now + 300000,
-  refreshExpiresAt: vector.now + 2592000000,
-};
+import { batchDeferred } from './support/batch-deferred';
+import { session, token } from './support/buyer-session';
 
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'buyer-login-'));
@@ -234,4 +227,167 @@ void test('cleanup failures neither replace the original result nor expose detai
     /unavailable for this profile/,
   );
   assert.deepEqual(phases, ['revoke']);
+});
+void test('access checks are local and logout cancels queued work before dispatched work', async (t) => {
+  const { profile } = await fixture(t);
+  await profile.login(session, true);
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const access = sessionAccess(
+    profile,
+    async () => assert.fail('no remote check'),
+    () => vector.now,
+  );
+  t.after(() => access.close());
+  assert.equal(await access.check(), true);
+  assert.equal(access.buyerAccessToken(), token);
+  const queued = new AbortController();
+  const active = new AbortController();
+  access.watch(queued, () => false);
+  access.watch(active, () => true);
+  await profile.suspend();
+  assert.equal(await access.check(), false);
+  assert.equal(queued.signal.aborted, true);
+  assert.equal(active.signal.aborted, false);
+  t.mock.timers.tick(29999);
+  assert.equal(active.signal.aborted, false);
+  t.mock.timers.tick(1);
+  assert.equal(active.signal.aborted, true);
+  assert.equal(active.signal.reason.code, FREE_BUYER_CODES.TIMEOUT);
+  assert.equal(access.buyerAccessToken(), undefined);
+});
+
+void test('global revocation aborts dispatched work immediately and expired proof denies admission', async (t) => {
+  const { profile } = await fixture(t);
+  await profile.login(session, true);
+  let now = vector.now;
+  const access = sessionAccess(
+    profile,
+    async () => assert.fail('no remote check'),
+    () => now,
+  );
+  t.after(() => access.close());
+  assert.equal(await access.check(), true);
+  const active = new AbortController();
+  access.watch(active, () => true);
+  await profile.suspend(true);
+  assert.equal(await access.check(), false);
+  assert.equal(active.signal.aborted, true);
+  assert.equal(active.signal.reason.code, FREE_BUYER_CODES.TIMEOUT);
+  await profile.login(session, false);
+  assert.equal(await access.check(), true);
+  now = session.expiresAt;
+  assert.equal(access.valid(), false);
+});
+
+void test('one background renewal runs per session and a transient failure does not extend expiry', async (t) => {
+  const { profile } = await fixture(t);
+  await profile.login(session, true);
+  let calls = 0;
+  let now = session.expiresAt - 1000;
+  const access = sessionAccess(
+    profile,
+    async () => {
+      calls++;
+      throw new Error('offline');
+    },
+    () => now,
+  );
+  t.after(() => access.close());
+  await Promise.all([access.refresh(), access.refresh()]);
+  assert.equal(calls, 1);
+  assert.equal(await access.check(), true);
+  now += 1000;
+  assert.equal(await access.check(), false);
+});
+
+void test('authenticated startup refuses a signed-out profile before binding and closes access on failed startup', async (t) => {
+  const { profile } = await fixture(t);
+  const open = () =>
+    sessionAccess(
+      profile,
+      async () => assert.fail('unexpected refresh'),
+      () => vector.now,
+    );
+  const signedOut = open();
+  t.after(() => signedOut.close());
+  await assert.rejects(
+    startWithBuyerAccess(signedOut, async () => assert.fail('must not bind')),
+    /BUYER_LOGIN_REQUIRED/,
+  );
+  await profile.login(session, true);
+  assert.equal(await signedOut.check(), false);
+  const failed = open();
+  t.after(() => failed.close());
+  await assert.rejects(
+    startWithBuyerAccess(failed, async () => {
+      throw new Error('bind failed');
+    }),
+    /bind failed/,
+  );
+  assert.equal(await failed.check(), false);
+});
+
+void test('authenticated startup shares the verified proof with selection and stops watching on both terminal paths', async (t) => {
+  const { profile } = await fixture(t);
+  await profile.login(session, true);
+  for (const inspect of [false, true]) {
+    const access = sessionAccess(
+      profile,
+      async () => assert.fail('no remote check'),
+      () => vector.now,
+    );
+    t.after(() => access.close());
+    const host = await startWithBuyerAccess(
+      access,
+      async ({ sessionAccess: admission, buyerAccessToken }) => {
+        assert.equal(admission.valid(), true);
+        assert.equal(buyerAccessToken(), token);
+        return {
+          close: async () => {},
+          inspectAndClose: async (_digest: string) => undefined,
+        };
+      },
+    );
+    if (inspect) await host.inspectAndClose?.('synthetic');
+    else await host.close();
+    assert.equal(access.buyerAccessToken(), undefined);
+    assert.equal(await access.check(), false);
+  }
+});
+
+void test('a pending renewal never blocks the local logout poll', async (t) => {
+  const { profile } = await fixture(t);
+  await profile.login(session, true);
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const started = batchDeferred<void>();
+  const release = batchDeferred<void>();
+  let reads = 0;
+  const access = sessionAccess(
+    {
+      ...profile,
+      read: () => {
+        reads++;
+        return profile.read();
+      },
+    },
+    async () => {
+      started.resolve();
+      await release.promise;
+      throw new Error('offline');
+    },
+    () => session.expiresAt - 1000,
+  );
+  const pending = access.refresh();
+  try {
+    await started.promise;
+    await profile.suspend();
+    const before = reads;
+    t.mock.timers.tick(1000);
+    assert.ok(reads > before);
+    assert.equal(await access.check(), false);
+  } finally {
+    release.resolve();
+    await pending;
+    access.close();
+  }
 });

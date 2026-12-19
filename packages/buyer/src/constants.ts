@@ -305,6 +305,7 @@ export * from './requote-constants';
 export * from './chat-constants';
 // Why `buyer:free` could not start; printed after FREE_BUYER_CODES.CONFIG with a next step.
 export const FREE_BUYER_STARTUP = {
+  LOGIN_REQUIRED: 'BUYER_LOGIN_REQUIRED',
   TELEMETRY_CONFIG: 'BUYER_TELEMETRY_CONFIG_INVALID',
   ROLE_MISSING: 'BUYER_ROLE_MISSING',
   ROLE_INVALID: 'BUYER_ROLE_INVALID',
