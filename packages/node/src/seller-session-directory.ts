@@ -26,6 +26,7 @@ import {
 export interface SellerSessionComposition {
   registry: BatchSellerRegistry;
   longRequests?: boolean;
+  requireBuyerAccess?: boolean;
 }
 type Common = Omit<SellerSessionOptions, 'buyerNodeId' | 'backend'>;
 type Options = Common & SellerSessionComposition;
@@ -125,6 +126,12 @@ function exchange(
   const [onDelta, blocks, blockMode, route, onFragment] = tail;
   return run(state, signal, async () => {
     signal.throwIfAborted();
+    if (
+      state.options.requireBuyerAccess &&
+      'quote' in request.params &&
+      !request.params.quote.offer.buyerAccess
+    )
+      return batchFail(SESSION_CODES.BINDING);
     const cut = state.long.admit(request, peer);
     const current = await host(state, peer);
     const charged = current.chargedAtomic?.();

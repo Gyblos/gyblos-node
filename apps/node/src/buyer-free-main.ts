@@ -21,7 +21,11 @@ import { shutdownSignal } from '@gyblos/runtime';
 import type { RelayConfigurationCode } from '@gyblos/transport-iroh/constants';
 import { RelayConfigurationError } from '@gyblos/transport-iroh/relays';
 
-import { listingOptions } from './buyer-listing-options';
+import {
+  listingFlags,
+  listingOptions,
+  validListingFlags,
+} from './buyer-listing-options';
 
 const BUYER_DOCS = 'docs/running-a-node.md "Free v2 buyer endpoint"';
 // Next steps by reason; static text only, never a path from the environment.
@@ -69,6 +73,8 @@ const HINTS: Readonly<Record<FreeBuyerStartupReason, string>> = {
     'the public tokenizer is missing or altered; run `gyblos buyer setup`',
   [FREE_BUYER_STARTUP.JOURNAL]:
     'the payment journal is unreadable or another buyer is running; stop the other buyer first',
+  [FREE_BUYER_STARTUP.LOGIN_REQUIRED]:
+    'sign in with gyblos buyer login, then retry',
   [FREE_BUYER_STARTUP.PAID_TOKEN]: `${PAID_BUYER.tokenFile} in the buyer home must be a private (0600) regular file you own holding a token; remove it to generate a new one`,
   [FREE_BUYER_STARTUP.UNKNOWN]: 'unexpected startup failure',
 };
@@ -123,19 +129,21 @@ type BuyerStarter = (options: {
 
 function parseFreeArgs(argv: readonly string[] | undefined) {
   try {
-    return parseArgs({
+    const parsed = parseArgs({
       args: [...(argv ?? [])],
       options: {
         seller: { type: 'string' },
         'no-auto-channel': { type: 'boolean', default: false },
-        'accept-price-change': { type: 'boolean', default: false },
+        ...listingFlags,
         prepare: { type: 'boolean', default: false },
       },
       allowPositionals: false,
     });
+    if (!validListingFlags(parsed.values)) throw new Error();
+    return parsed;
   } catch {
     console.error(
-      "Usage: gyblos buyer start|free [--seller <nodeId>] [--no-auto-channel] [--accept-price-change]; start --seller <nodeId> --prepare opens that seller's paid channel before the first question\n",
+      "Usage: gyblos buyer start|free [--seller <nodeId>] [--no-auto-channel] [--accept-price-change | --price-tolerance 5 | --auto-price-ceilings]; start --seller <nodeId> --prepare opens that seller's paid channel before the first question\n",
     );
     process.exitCode = 1;
     return undefined;

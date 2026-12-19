@@ -10,7 +10,9 @@ import {
   SellerOfferSet,
   type LiveSellerOffer,
 } from '@gyblos/node/seller-offer-set';
+import type { BuyerAuthKey } from '@gyblos/protocol/buyer-auth';
 import {
+  CONTROL_ACCESS_VERSION,
   CONTROL_METHODS,
   CONTROL_VERSION,
   PUBLIC_RECORD_KINDS,
@@ -31,7 +33,10 @@ import { fakeLiveOffer } from './seller-offers';
 
 export const BUYER_NODE = '2'.repeat(64);
 
-export async function offerControlFixture(network: string = DEVNET) {
+export async function offerControlFixture(
+  network: string = DEVNET,
+  buyerAuthKeys?: readonly BuyerAuthKey[],
+) {
   const now = PUBLIC_TEST_NOW;
   const a = fakeLiveOffer(0, now);
   const b = fakeLiveOffer(1, now);
@@ -43,6 +48,7 @@ export async function offerControlFixture(network: string = DEVNET) {
   let sequence = 1;
   const { records, service } = await prepareSellerControl({
     owner,
+    buyerAuthKeys,
     nodeId: node.catalog.nodeId,
     nodeSigner: node.signer,
     network,
@@ -66,26 +72,35 @@ export async function offerControlFixture(network: string = DEVNET) {
   const quote = async (
     live: LiveSellerOffer,
     id = 1,
+    accessToken?: string,
   ): Promise<ControlResponse> => {
     const { record } = records.current();
-    return service.respond(
-      {
-        version: CONTROL_VERSION,
-        requestId: id.toString(16).padStart(32, '0'),
-        method: CONTROL_METHODS.OFFER,
-        params: {
-          buyer: owner.address,
-          buyerNodeId: BUYER_NODE,
-          selection: live.selection,
-          reasoning: REASONING_LEVELS.OFF,
-          maxTokens: 10,
-          maxAtomic: '0',
-          priceCeilings: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
-          network,
-          asset: PUBLIC_TEST_OWNER,
-          catalogDigest: await catalogDigestV2(record as PublicCatalogV2),
-        },
+    const query = {
+      version: CONTROL_VERSION,
+      requestId: id.toString(16).padStart(32, '0'),
+      method: CONTROL_METHODS.OFFER,
+      params: {
+        buyer: owner.address,
+        buyerNodeId: BUYER_NODE,
+        selection: live.selection,
+        reasoning: REASONING_LEVELS.OFF,
+        maxTokens: 10,
+        maxAtomic: '0',
+        priceCeilings: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
+        network,
+        asset: PUBLIC_TEST_OWNER,
+        catalogDigest: await catalogDigestV2(record as PublicCatalogV2),
       },
+    };
+    return service.respond(
+      accessToken === undefined
+        ? query
+        : {
+            version: CONTROL_ACCESS_VERSION,
+            requestId: query.requestId,
+            query,
+            accessToken,
+          },
       BUYER_NODE,
       new AbortController().signal,
     );

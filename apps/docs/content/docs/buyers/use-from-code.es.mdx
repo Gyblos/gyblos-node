@@ -97,6 +97,10 @@ La app cambia solo el proveedor `gyblos` y conserva el resto de tu configuració
 un archivo, guarda una copia del archivo anterior con el sufijo `.before-gyblos`. El comando que lee el
 archivo de key usa `cat` en macOS y Linux y PowerShell en Windows, así que no instalas nada más.
 
+La app escribe archivos de configuración privados. Rechaza archivos y perfiles enlazados y carpetas
+en las que otras cuentas pueden escribir. Si usas enlaces simbólicos, configura la herramienta
+manualmente con una clave de API.
+
 Después la app muestra el archivo de configuración, el archivo de key y el siguiente paso:
 
 - OpenCode: abre OpenCode y elige un modelo de Gyblos con `/models`.

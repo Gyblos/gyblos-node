@@ -271,6 +271,19 @@ request ID and, for results, its method before the buyer authenticates signature
 `parseControlQuery` and `parseControlResponse` return detached validated values;
 parsing a response alone does not authenticate its signed result.
 
+When a seller requires a buyer session it replies to an ordinary `offer.request`
+with `CONTROL_BUYER_ACCESS_REQUIRED` and the same request ID. After matching
+the authenticated peer and request ID the buyer sends one version 2 envelope
+`{ version: 2, requestId, query, accessToken }` on the same ALPN. The inner
+query is exactly the version 1 offer request with the same ID. The envelope
+does not apply to catalog or presence. The buyer may remember this negotiation
+for the same seller node and session. It never sends the refresh credential.
+The seller checks the short-lived proof for the authenticated buyer node and
+limits the signed quote to that proof's expiry. The signed offer includes
+`buyerAccess: true` only for a verified request. The control request digest is
+computed over the inner query. Responses retain version 1. The frame limits
+below apply to the full envelope.
+
 Each stream contains one uint32 big-endian byte length, canonical UTF-8 JSON and
 EOF. `ControlFrameReader` publishes only at `finish()`; the caller must enforce
 its absolute deadline, admission lease and EOF. Limits are 8 KiB requests,

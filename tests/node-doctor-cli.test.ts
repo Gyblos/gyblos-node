@@ -351,3 +351,24 @@ void test('doctor: a down engine warns while another offer’s engine answers, a
     [DOCTOR_STATUS.WARN, DOCTOR_STATUS.WARN],
   );
 });
+
+void test('doctor: a config that still sets disable_thinking fails the config check and names its replacement', () =>
+  scenario({}, async (run) => {
+    await writeFile(
+      join(run.root, 'config.toml'),
+      REMOTE_FREE.replace(
+        'api_key_env = "UPSTREAM_API_KEY"',
+        'api_key_env = "UPSTREAM_API_KEY", disable_thinking = true',
+      ),
+    );
+    const result = await doctor(run);
+    assert.equal(result.code, 1, result.output);
+    assert.match(
+      line(result.output, 'config'),
+      /FAIL\s+config\s+NODE_CONFIG_INVALID/,
+    );
+    assert.match(
+      result.output,
+      /REMOVED_KEY[^\n]*disable_thinking[^\n]*thinking = "enable_thinking" \(hosted\)/,
+    );
+  }));

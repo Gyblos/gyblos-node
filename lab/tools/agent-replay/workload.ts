@@ -17,6 +17,7 @@ function padding(turn: number) {
 
 export async function replayAgentSession(
   url: string,
+  token: string,
   origin: number,
   signal: AbortSignal,
 ) {
@@ -32,7 +33,13 @@ export async function replayAgentSession(
       ...history,
       { role: FREE_CHAT_ROLES.USER, content: tag },
     ];
-    return replayRequest(url, { tag, role, turn, messages }, origin, signal);
+    return replayRequest(
+      url,
+      token,
+      { tag, role, turn, messages },
+      origin,
+      signal,
+    );
   };
   const opening = await Promise.all([
     send(REPLAY_ROLES.TITLE, 0),

@@ -16,7 +16,7 @@ import {
 
 import { UnsentKeyReview } from './api-key-execution';
 import { FREE_BUYER } from './constants';
-import type { ChatErrorView } from './free-http';
+import type { BuyerSessionAccess, ChatErrorView } from './free-http';
 import { matchesPolicy } from './policy-request';
 
 async function command(request: IncomingMessage) {
@@ -47,6 +47,7 @@ export async function handleBuyerApiKeys(
   keys: BuyerApiKeys | undefined,
   owner: boolean,
   policy: BuyerApiPolicy | undefined,
+  sessionAccess?: BuyerSessionAccess,
 ) {
   if (request.url?.split('?')[0] !== BUYER_API_KEYS.PATH) return false;
   response.shouldKeepAlive = false;
@@ -67,6 +68,12 @@ export async function handleBuyerApiKeys(
       matchesPolicy(request, policy)
     ) {
       const input = await command(request);
+      if (sessionAccess && !(await sessionAccess.check().catch(() => false))) {
+        reply(response, HTTP_STATUS.unauthorized, {
+          error: { code: BUYER_KEY_CODES.UNAUTHORIZED },
+        });
+        return true;
+      }
       const created =
         input.action === BUYER_KEY_ACTION.CREATE
           ? await keys.create(input.name, input.limitAtomic)

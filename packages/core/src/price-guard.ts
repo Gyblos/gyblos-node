@@ -1,7 +1,11 @@
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { controlAtomic } from '@gyblos/protocol/control-validation';
 
-import { PRICE_GUARD_VERDICTS, type PriceGuardVerdict } from './constants';
+import {
+  PINNED_PRICE_MARGIN_PERCENT,
+  PRICE_GUARD_VERDICTS,
+  type PriceGuardVerdict,
+} from './constants';
 
 export interface PriceMove {
   listedAtomicPerMtok: string;
@@ -31,6 +35,16 @@ function move(listedValue: string, liveValue: string): PriceMove {
     changeBasisPoints:
       listed === 0n ? null : roundedBasisPoints(live - listed, listed),
   };
+}
+
+export function withinPinnedMargin(change: PriceGuardResult) {
+  const percent = 100n;
+  return [change.input, change.output].every(
+    (move) =>
+      BigInt(move.liveAtomicPerMtok) * percent <=
+      BigInt(move.listedAtomicPerMtok) *
+        (percent + BigInt(PINNED_PRICE_MARGIN_PERCENT)),
+  );
 }
 
 export function priceGuard(

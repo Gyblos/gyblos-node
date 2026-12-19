@@ -27,7 +27,8 @@ void test('disable_thinking is removed, and its refusal names the keys that repl
       {
         code: 'REMOVED_KEY',
         path: 'offers[0].engine.disable_thinking',
-        replacement: 'thinking and reasoning',
+        replacement:
+          'thinking = "enable_thinking" (hosted) or "chat_template" (local), and reasoning = ["off"]',
       },
     ],
   );

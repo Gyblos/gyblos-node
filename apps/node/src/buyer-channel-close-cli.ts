@@ -96,7 +96,7 @@ const usdc = (atomic: string) => atomicToUsdc(BigInt(atomic));
 
 async function startOwnBuyer(): Promise<CloseHost> {
   const { startBuyer } = await import('@gyblos/buyer/buyer-main');
-  return startBuyer({ port: 0 });
+  return startBuyer({ port: 0, recoveryOnly: true });
 }
 
 async function reportStopFailure(deps: CloseDeps) {

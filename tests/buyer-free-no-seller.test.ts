@@ -13,6 +13,8 @@ import {
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
+
 const SELECTION = { modelId: 'synthetic', variant: null, quantization: null };
 const INPUT = {
   messages: [{ role: 'user' as const, content: 'hi' }],
@@ -53,10 +55,10 @@ void test('the local endpoint answers a free request that found only a paid sell
   const server = await startFreeBuyerHttp(
     (input) => executeBuyerFree(input, onlyPaidLeft(Date.now() + 20_000)),
     { selection: SELECTION, maxTokens: 10 },
-    { port: 0 },
+    { port: 0, token: OPERATOR_TOKEN },
   );
   try {
-    const response = await fetch(server.url, {
+    const response = await operatorFetch(server.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({

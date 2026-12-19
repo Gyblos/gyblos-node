@@ -16,6 +16,8 @@ import {
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
+
 const SELECTION = { modelId: 'synthetic', variant: null, quantization: null };
 const CHAT = JSON.stringify({
   model: 'synthetic',
@@ -31,10 +33,10 @@ void test('the endpoint answers a sellerless selection with a reason and keeps t
       });
     },
     { selection: SELECTION, maxTokens: 10 },
-    { port: 0 },
+    { port: 0, token: OPERATOR_TOKEN },
   );
   try {
-    const response = await fetch(server.url, {
+    const response = await operatorFetch(server.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: CHAT,
@@ -58,6 +60,7 @@ void test('a stream that fails mid-answer carries the reason instead of the bare
     { selection: SELECTION, maxTokens: 10 },
     {
       port: 0,
+      token: OPERATOR_TOKEN,
       stream: async (_input, _signal, onDelta) => {
         await onDelta('first');
         throw new FreeClientError(
@@ -70,7 +73,7 @@ void test('a stream that fails mid-answer carries the reason instead of the bare
     },
   );
   try {
-    const response = await fetch(server.url, {
+    const response = await operatorFetch(server.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({

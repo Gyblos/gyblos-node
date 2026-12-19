@@ -91,3 +91,49 @@ void test('chat reports a seller price drop on its progress output and does not 
   assert.match(lines[0] ?? '', /input 100 -> 80/);
   assert.match(lines[0] ?? '', /paid at the lower price/);
 });
+
+void test('chat requests Auto ceilings only after explicit consent', async (t) => {
+  const options = await startOptions(t, ['--auto-price-ceilings']);
+  assert.equal(options.autoPriceCeilings, true);
+});
+
+void test('chat accepts the five percent flag for a pinned seller', async (t) => {
+  const options = await startOptions(t, [
+    '--seller',
+    NODE,
+    '--price-tolerance',
+    '5',
+  ]);
+  assert.equal(options.allowPinnedMargin, true);
+  assert.equal(options.acceptPriceChange, undefined);
+});
+
+void test('chat rejects mixed or invalid price consent before starting a buyer', async (t) => {
+  const previous = process.exitCode;
+  t.mock.method(console, 'error', () => undefined);
+  let starts = 0;
+  try {
+    for (const args of [
+      ['--price-tolerance', '5'],
+      ['--seller', NODE, '--price-tolerance', '10'],
+      ['--seller', NODE, '--price-tolerance', '5', '--accept-price-change'],
+      ['--seller', NODE, '--auto-price-ceilings'],
+      ['--auto-price-ceilings', '--accept-price-change'],
+    ]) {
+      process.exitCode = 0;
+      await main(
+        {
+          start: async () => {
+            starts++;
+            throw new Error('invalid consent');
+          },
+        },
+        args,
+      );
+      assert.equal(process.exitCode, 1);
+    }
+  } finally {
+    process.exitCode = previous;
+  }
+  assert.equal(starts, 0);
+});

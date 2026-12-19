@@ -14,7 +14,11 @@ import {
   recordApiKeyPayment,
   type reserveApiKey,
 } from './api-key-execution';
-import { guardedAffordableSelect, guardedSelect } from './confirmed-listing';
+import {
+  guardedAffordableSelect,
+  guardedSelect,
+  recheckListing,
+} from './confirmed-listing';
 import { observeBuyerExecution } from './execution-observation';
 import { selectWinner } from './free-selection';
 import type { ChatPayment, ChatResult } from './free-sse';
@@ -48,6 +52,7 @@ import { pinnedBusy } from './session-routing';
 import {
   channelSelector,
   choiceLimits,
+  lowerCeilings,
   prepareChosenSeller,
   verifyChosenOffer,
 } from './session-seller-choice';
@@ -93,7 +98,7 @@ export function sessionSelection(
   options: BuyerStartupOptions,
   buyer: string,
   getRequest: () => Context['prepared']['config']['request'],
-  input: Parameters<Awaited<ReturnType<BuyerExecutionFactory>>['execute']>[0],
+  input: Parameters<Execute>[0],
   permission: Parameters<typeof reserveApiKey>[0],
   previousSeller: ReturnType<typeof makeManager>['previousSeller'],
   choice?: BuyerSellerChoice,
@@ -163,7 +168,7 @@ export async function executePaidSession(
   manager: PaidManager,
   state: SessionState,
   winner: Parameters<BuyerRoutePorts<ChatResult>['paid']>[0],
-  input: Parameters<Awaited<ReturnType<BuyerExecutionFactory>>['execute']>[0],
+  input: Parameters<Execute>[0],
   current: AbortSignal,
   onDelta?: (text: string, requestDigest?: string) => Promise<void>,
   sending?: () => void,
@@ -173,6 +178,7 @@ export async function executePaidSession(
   dispatch?: ChatRequestDispatch,
   replacementConfirmed = false,
   requoted = false,
+  guard?: SessionPortDependencies['listingGuard'],
 ): Promise<ChatResult> {
   const { quote } = winner;
   current.throwIfAborted();
@@ -186,14 +192,13 @@ export async function executePaidSession(
     replacementConfirmed,
     requoted,
   );
+  if (guard && !current.aborted) await recheckListing(guard, winner);
   current.throwIfAborted();
   if (retiring.stoppedSellers(state).includes(winner.nodeId))
     throw new retiring.RetiredSellerChannel(winner.nodeId);
   const id = quote.offer.requestId;
   if (state.selections.has(id)) return sessionFail(SESSION_CODES.BINDING);
-  const scope = (state.openingIntent ??= new AsyncLocalStorage<
-    string | undefined
-  >());
+  const scope = (state.openingIntent ??= new AsyncLocalStorage());
   state.selections.set(id, {
     ...winner,
     permission,
@@ -286,18 +291,8 @@ export function sessionPorts(
 export function routePorts(
   dependencies: RoutePortDependencies,
 ): BuyerRoutePorts<ChatResult> {
-  const {
-    context,
-    manager,
-    input,
-    permission,
-    onDelta,
-    model,
-    onUnfit,
-    retries,
-    long,
-    select,
-  } = dependencies;
+  const { context, manager, input, permission, onDelta } = dependencies;
+  const { model, onUnfit, retries, long, select } = dependencies;
   const config = context.prepared.config;
   const paidInput = withBatchOutputLimit(input);
   const freeExecution = freeSessionExecution(
@@ -310,15 +305,11 @@ export function routePorts(
     retries,
     model?.explicitFree === true,
   );
+  const guard = dependencies.listingGuard;
   const routeSelect = fittingSelect(
     config.discovery?.paidAuto && !model?.sellerChoice
-      ? guardedAffordableSelect(
-          select,
-          manager,
-          paidInput,
-          dependencies.listingGuard,
-        )
-      : guardedSelect(select, dependencies.listingGuard),
+      ? guardedAffordableSelect(select, manager, paidInput, guard)
+      : guardedSelect(select, guard),
     input,
     onUnfit,
     parseBuyerRoutingPolicy(config.routing),
@@ -339,19 +330,16 @@ function paidRoute(
   paidInput: RoutePortDependencies['input'],
   select: BuyerRoutePorts<ChatResult>['select'],
 ): BuyerRoutePorts<ChatResult>['paid'] {
-  const {
-    context,
-    manager,
-    state,
-    request,
-    permission,
-    onDelta,
-    model,
-    retries,
-    long,
-  } = dependencies;
-  const guarded = guardedSelect(select, dependencies.listingGuard);
-  return (winner, current, sending, progress) =>
+  const { context, manager, state, request, permission } = dependencies;
+  const { onDelta, model, retries, long, listingGuard } = dependencies;
+  const guarded = guardedSelect(select, listingGuard);
+  return (
+    winner,
+    current,
+    sending,
+    progress,
+    routeCeilings = request.priceCeilings,
+  ) =>
     long.paid(winner.nodeId, async () => {
       if (retries.failure()) throw retries.failure();
       if (model?.freeOnly) return sessionFail(SESSION_CODES.LIMIT);
@@ -382,7 +370,8 @@ function paidRoute(
                 model?.dispatch,
                 model?.replacementConfirmed === true && !requoted,
                 requoted,
-              ).then(settleAnswer(dependencies.listingGuard, attempt));
+                listingGuard,
+              ).then(settleAnswer(listingGuard, attempt));
             },
           ),
         winner,
@@ -393,6 +382,10 @@ function paidRoute(
           manager.unresolved,
           context.diagnostics,
           select,
+          listingGuard?.marginNodeId === winner.nodeId
+            ? lowerCeilings(routeCeilings, request.priceCeilings)
+            : listingGuard?.autoCeilings &&
+                lowerCeilings(routeCeilings, listingGuard.autoCeilings),
         ),
         context.diagnostics,
       );

@@ -93,6 +93,10 @@ The app changes only the `gyblos` provider and keeps your other settings. The fi
 it keeps a copy of the previous file with the suffix `.before-gyblos`. The command that reads the key file
 uses `cat` on macOS and Linux and PowerShell on Windows, so you install nothing else.
 
+The app writes private settings files. It refuses linked files and profiles, as well as tool folders
+other accounts can write to. If you manage your settings with symbolic links, configure your tool
+manually with an API key.
+
 The app then shows the settings file, the key file and the next step:
 
 - OpenCode: open OpenCode and choose a Gyblos model with `/models`.

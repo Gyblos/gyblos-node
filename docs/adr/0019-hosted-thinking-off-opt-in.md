@@ -1,6 +1,6 @@
 # ADR 0019: Hosted thinking models turn thinking off only by an offer's opt-in
 
-- Status: Superseded by [ADR 0025](0025-per-offer-reasoning-levels.md)
+- Status: Superseded by [ADR 0027](0027-per-offer-reasoning-levels.md)
 - Date: 2026-12-18
 - Owners: Gyblos maintainers
 

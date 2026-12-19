@@ -29,7 +29,11 @@ import { reportTurn } from './buyer-chat-report';
 import { uncertainMessage, walletExitCode } from './buyer-chat-shortfall';
 import { turnTimingFor, type TurnTiming } from './buyer-chat-timing';
 import { startupMessage } from './buyer-free-main';
-import { listingOptions } from './buyer-listing-options';
+import {
+  listingFlags,
+  listingOptions,
+  validListingFlags,
+} from './buyer-listing-options';
 import { CLI_FAILURE_CODES } from './cli-constants';
 import { CHAT_ERRORS } from './cli-failure';
 import { jsonFailure, jsonRequested } from './cli-json';
@@ -275,7 +279,7 @@ function parseChatArgs(argv: readonly string[] | undefined) {
       options: {
         seller: { type: 'string' },
         'no-auto-channel': { type: 'boolean', default: false },
-        'accept-price-change': { type: 'boolean', default: false },
+        ...listingFlags,
         json: { type: 'boolean', default: false },
         timing: { type: 'boolean', default: false },
       },
@@ -330,7 +334,7 @@ export async function main(
     stdout: (text: string) => (options?.output ?? stdout).write(text),
   };
   const parsed = parseChatArgs(argv);
-  if (!parsed) {
+  if (!parsed || !validListingFlags(parsed.values)) {
     usageFailure(output, json);
     return;
   }
