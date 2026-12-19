@@ -48,6 +48,7 @@ export interface EngineDescription {
 export interface EngineUsage {
   inputTokens: number;
   outputTokens: number;
+  reasoningTokens?: number;
   totalDurationNs: number;
   loadDurationNs: number;
   inputDurationNs: number;

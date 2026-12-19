@@ -20,6 +20,7 @@ import {
   REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import { wireExecutionResult } from '@gyblos/protocol/execution-wire';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
@@ -166,7 +167,8 @@ async function executeObserved(
       (duration) => observer?.generated(duration),
       transport.onFragment,
     );
-    const completed = plan ? await plan.complete(result.value) : result;
+    const wire = { ...result, value: wireExecutionResult(result.value) };
+    const completed = plan ? await plan.complete(wire.value) : wire;
     // Every paid session request is attested, with or without blocks: the bill is the same signed
     // recount either way, and its digest is the one both halves of the receipt bind.
     if (options.receipts) {
