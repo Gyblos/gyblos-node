@@ -74,6 +74,28 @@ for (const method of ['getCatalog', 'getPresence'] as const)
     assert.equal(host.dependencies.stats.get(pinnedNodeId)?.failures, 0);
   });
 
+void test('a non-busy retry failure does not send the pinned seller to the wait queue', async (t) => {
+  const host = await selectionFixture(true);
+  t.after(host.wire.close);
+  const pinnedNodeId = host.catalog.nodeId;
+  const read = t.mock.method(host.client, 'getCatalog', async () => {
+    throw new SellerRefusal(CONTROL_CODES.INVALID);
+  });
+  read.mock.mockImplementationOnce(async () => {
+    throw new SellerRefusal(CONTROL_CODES.BUSY);
+  });
+  const result = await selectBusyAwareBuyerQuote(
+    { ...host.config, pinnedNodeId },
+    {
+      ...host.dependencies,
+      onPinnedBusy: () => assert.fail(),
+    },
+  );
+  assert.equal(result.ok, false);
+  assert.equal(read.mock.callCount(), 2);
+  assert.equal(host.dependencies.stats.get(pinnedNodeId)?.failures, 1);
+});
+
 void test('buyer config accepts the shared explicit routing settings and rejects unknown fields', async (t) => {
   const host = await selectionFixture();
   t.after(host.wire.close);

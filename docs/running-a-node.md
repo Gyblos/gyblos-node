@@ -1217,10 +1217,11 @@ parallel without sending the prompt. Seller snapshots have a 10-second
 collection budget. A peer that times out does not discard healthy snapshots. If
 a seller answers a catalog or presence query with `BUSY`, the buyer waits 250 ms
 and retries the snapshot once on the same connection within that budget. A
-second `BUSY` skips the seller for this pass without a cooldown. A downgrade
-cannot win while an exact candidate is pending. Quotes reserve no capacity. A
-seller that has not answered when the window closes is cooled down like one that
-refused.
+second `BUSY` skips the seller for this pass without a cooldown. For a pinned
+seller with `on_busy = "wait"`, it starts the bounded wait for that same seller
+before any prompt is sent. A downgrade cannot win while an exact candidate is
+pending. Quotes reserve no capacity. A seller that has not answered when the
+window closes is cooled down like one that refused.
 
 `selection-stats.json` beside it stores only local quote successes and failures,
 latency, cooldown and nullable wait metadata, written by staged replacement with
@@ -1469,8 +1470,14 @@ aborted, the check stops reporting `BUSY` and the offer remains expired. The
 seller discards late results and waits for the engine to finish before starting
 another check. Only a new successful check restores availability. If the engine
 never finishes the aborted check, the offer stays out of selection indefinitely.
-See [discovery.md](discovery.md#model-readiness) for timing and cancellation
-limits.
+
+An aborted generation also stops reporting `BUSY` for its own work. While it
+remains unsettled, the seller keeps the offer unavailable and starts neither a
+new generation nor a warmup on it. A late result is discarded. Once the engine
+finishes, a caller cancellation preserves the remaining lifetime of the previous
+observation. A seller deadline requires a new successful check. An engine that
+never finishes keeps the offer out of selection indefinitely. See
+[discovery.md](discovery.md#model-readiness) for timing and cancellation limits.
 
 The programmatic `@gyblos/buyer/control` client connects to one chosen seller
 with a caller-owned Iroh endpoint and independently confirmed owner, NodeId and

@@ -1,9 +1,18 @@
 // Owns cached seller readiness, actual inference activity and bounded background renewal.
+import { addAbortListener } from 'node:events';
+
 import { SELLER_READINESS } from '@gyblos/config';
 import type { QuoteReadiness } from '@gyblos/core/control-quotes';
-import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
+import {
+  ENGINE_ERROR_CODES,
+  FREE_EXECUTION_CODES,
+} from '@gyblos/protocol/constants';
 import { controlInteger } from '@gyblos/protocol/control-validation';
-import type { Engine, EngineDescription } from '@gyblos/protocol/engine';
+import {
+  EngineError,
+  type Engine,
+  type EngineDescription,
+} from '@gyblos/protocol/engine';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   BatchReadResetError,
@@ -41,6 +50,7 @@ export interface SellerReadinessRenewal {
 class SellerReadiness {
   readonly engine: Engine;
   private active = 0;
+  private draining = 0;
   private generation = 1;
   private observedAt: number;
   private validUntil: number;
@@ -74,37 +84,41 @@ class SellerReadiness {
       generate: async (input) => {
         const { signal } = input;
         signal?.throwIfAborted();
+        if (this.draining || this.checking?.signal.aborted)
+          throw new EngineError(ENGINE_ERROR_CODES.UNAVAILABLE);
         this.active++;
         this.generation++;
-        let released = false;
-        const release = () => {
-          if (released) return;
-          released = true;
-          if (signal?.aborted && isDeadline(signal.reason)) this.validUntil = 0;
-          this.active--;
+        const abort = () => {
+          this.draining++;
+          if (isDeadline(signal?.reason)) this.validUntil = 0;
           this.generation++;
-          if (this.active === 0 && this.validUntil === 0) this.wake?.();
         };
-        signal?.addEventListener('abort', release, { once: true });
+        const listener = signal && addAbortListener(signal, abort);
         try {
           this.checking?.abort();
           signal?.throwIfAborted();
-          return await engine.generate(input);
+          const result = await engine.generate(input);
+          signal?.throwIfAborted();
+          return result;
         } catch (error) {
           if (!signal?.aborted && !isTransportReset(error)) this.validUntil = 0;
           throw error;
         } finally {
-          signal?.removeEventListener('abort', release);
-          release();
+          listener?.[Symbol.dispose]();
+          if (signal?.aborted) this.draining--;
+          this.active--;
+          this.generation++;
+          if (this.active === 0 && this.validUntil === 0) this.wake?.();
         }
       },
     };
   }
   readonly readiness = (): QuoteReadiness => ({
     generation: this.generation,
-    busy: this.active > 0 || this.checking?.signal.aborted === false,
+    busy:
+      this.active > this.draining || this.checking?.signal.aborted === false,
     observedAt: this.observedAt,
-    validUntil: this.stopped ? 0 : this.validUntil,
+    validUntil: this.stopped || this.draining ? 0 : this.validUntil,
   });
   async tick(): Promise<boolean> {
     const renewal = this.renewal;

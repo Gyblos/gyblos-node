@@ -31,7 +31,7 @@ void test('aborted generations drain without admitting more work or accepting la
       async generate() {
         calls++;
         if (calls === 1) await first.promise;
-        if (calls === 2) await second.promise;
+        else if (calls === 2) await second.promise;
         return streamResult();
       },
     },
@@ -40,6 +40,9 @@ void test('aborted generations drain without admitting more work or accepting la
   );
   const a = new AbortController();
   const b = new AbortController();
+  a.signal.addEventListener('abort', (event) =>
+    event.stopImmediatePropagation(),
+  );
   const input = { prompt: 'synthetic', maxTokens: 1 };
   const runningA = observed.engine.generate({ ...input, signal: a.signal });
   const runningB = observed.engine.generate({ ...input, signal: b.signal });
