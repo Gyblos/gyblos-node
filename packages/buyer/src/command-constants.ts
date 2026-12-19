@@ -17,3 +17,5 @@ export const BUYER_COMMANDS = {
   CODE: 'code',
   UPDATE: 'update',
 } as const;
+
+export const BUYER_LOGOUT_FLAGS = { ALL: '--all' } as const;
