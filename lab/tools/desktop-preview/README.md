@@ -96,6 +96,22 @@ limit item is omitted. `limit=used` (2 USDC spent against a 1 USDC cap) shows
 100% of limit, the percentage capped at 100. `review=failed-turn` (an unfinished
 payment) shows Review payment.
 
+Open `?screen=chat&answer=thinking-streaming` for a turn that is still in
+progress: the thinking section counts seconds from 7, reveals its text over
+about a minute, and stays live because the answer has not started.
+`answer=thinking-done` shows the finished turn with **Thought for 12 s**
+collapsed above the answer, and its Response details split the output tokens
+into thinking and answer. `answer=thinking-long` shows a reasoning text that
+scrolls inside its section. The three thinking examples run on `glm-5.3-flash`,
+a paid declared offer, and the composer shows the level that request used (High)
+in every thinking state. Response details show a settled cost, with the thinking
+tokens billed as output. Thinking is off by default. The composer's Thinking
+menu lists only the levels the selected model declares, and the note that
+thinking costs more output tokens appears only where a level above Off exists. A
+recounted offer such as `qwen3-0.6b` (free) cannot think: its menu lists Off
+only, and the default chat keeps an answer with no thinking section. Reasoning
+text, prices and costs are synthetic.
+
 ## Approved brand assets
 
 The browser build applies the approved brand kit 3.0.0 terminal symbol and the
