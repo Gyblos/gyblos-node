@@ -249,6 +249,20 @@ Los compradores y la app de escritorio leen el índice para encontrar vendedores
 --online` además le pide el uptime del propio vendedor por su NodeId, que el vendedor ya publica ahí. El
 índice usa las direcciones IP para limitar la tasa de solicitudes y no guarda ninguna.
 
+## Inicio de sesión del comprador con GitHub [#buyer-github]
+
+El inicio de sesión previsto para compradores usa un código que introduces en
+GitHub. Gyblos lee el identificador numérico de tu cuenta sin pedir permisos
+adicionales. El servicio lo asocia con tu nodo de comprador, un resumen del
+token de renovación y un vencimiento renovable de 30 días. Los códigos pendientes
+se cifran y caducan en un máximo de 15 minutos. El servicio descarta el token de
+acceso de GitHub después de comprobar la cuenta.
+
+El vendedor puede verificar una credencial de cinco minutos para tu nodo sin
+recibir tu identificador, nombre de usuario ni token de GitHub. Cerrar todas las
+sesiones impide renovarlas. Una credencial ya emitida puede seguir vigente
+hasta cinco minutos. Iniciar sesión no reclama créditos ni mueve fondos.
+
 ## Verificación de GitHub [#github]
 
 Vincular una cuenta de GitHub a tu vendedor es opcional. No se envía nada salvo que ejecutes

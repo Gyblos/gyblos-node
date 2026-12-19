@@ -19,7 +19,12 @@ function observability(app: string): unknown {
 }
 
 void test('the discovery index, the free credits Worker and the collector keep problem logs without request logs or traces', () => {
-  for (const app of ['discovery-index', 'free-credits', 'metrics-collector'])
+  for (const app of [
+    'discovery-index',
+    'buyer-auth',
+    'free-credits',
+    'metrics-collector',
+  ])
     assert.deepEqual(
       observability(app),
       {

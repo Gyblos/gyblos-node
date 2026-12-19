@@ -1,0 +1,24 @@
+{
+  "name": "@gyblos/buyer-auth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "db:generate": "node --import tsx ../../tooling/d1-migrations.ts generate .",
+    "db:check": "drizzle-kit check"
+  },
+  "exports": {
+    "./schema": "./src/schema.ts",
+    "./worker": "./src/worker.ts"
+  },
+  "dependencies": {
+    "@gyblos/protocol": "workspace:*",
+    "@gyblos/runtime": "workspace:*",
+    "@gyblos/worker": "workspace:*",
+    "hono": "4.13.23",
+    "drizzle-orm": "0.45.4"
+  },
+  "devDependencies": {
+    "wrangler": "4.172.1"
+  }
+}
