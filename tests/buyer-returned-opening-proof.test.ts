@@ -249,7 +249,12 @@ const LATER_TOP_UP = getBase58Decoder().decode(new Uint8Array(64).fill(9));
 
 type Rpc = NonNullable<Parameters<typeof proveUnsentBatchOpening>[0]['rpc']>;
 
-function withLaterTopUp(rpc: Rpc, channelId: string, mint: string): Rpc {
+function withLaterTopUp(
+  rpc: Rpc,
+  channelId: string,
+  mint: string,
+  failing = false,
+): Rpc {
   const topUp = {
     meta: {
       err: null,
@@ -286,10 +291,12 @@ function withLaterTopUp(rpc: Rpc, channelId: string, mint: string): Rpc {
         });
       if (name === 'getTransaction')
         return (...args: Parameters<Rpc['getTransaction']>) => ({
-          send: async () =>
-            args[0] === LATER_TOP_UP
-              ? topUp
-              : target.getTransaction(...args).send(),
+          send: async () => {
+            if (args[0] !== LATER_TOP_UP)
+              return target.getTransaction(...args).send();
+            if (failing) assert.fail('synthetic later read failure');
+            return topUp;
+          },
         });
       return Reflect.get(target, name);
     },
@@ -315,17 +322,24 @@ void test('the shared settlement reading is unchanged: it still reports a close 
   assert.equal(observed?.refundedAtomic, rig.financial.terms.depositAtomic);
 });
 
-void test('an uncertain marker with no journal request is proven returned like an unrequested opening', async (t) => {
+void test('a read that fails on a later transaction keeps the close unproven', async (t) => {
   const rig = await markedLandedRig(t);
   await rig.financial.seller().close();
+  const journal = await inspectBatchSession(rig.options.paths.legacy);
+  assert.ok(journal);
   const released: string[] = [];
   const proven = await proveUnsentBatchOpening(
     {
       pool: rig.options.paths,
-      row: { ...probeRow(rig), requestId: '0'.repeat(32), uncertain: true },
+      row: probeRow(rig),
       now: () => NOW,
       rpcUrl: RPC_URL,
-      rpc: rig.options.rpc,
+      rpc: withLaterTopUp(
+        rig.options.rpc,
+        journal.snapshot.channelId,
+        rig.financial.terms.mint,
+        true,
+      ),
       flights: new Map(),
       release: async (channelId) => {
         released.push(channelId);
@@ -335,10 +349,10 @@ void test('an uncertain marker with no journal request is proven returned like a
     new AbortController().signal,
   );
 
-  assert.equal(proven, true);
-  assert.equal(released.length, 1);
+  assert.equal(proven, false);
+  assert.equal(released.length, 0);
   const stored = await inspectBatchSession(rig.options.paths.legacy);
-  assert.equal(stored?.snapshot.state, SESSION_STATES.CLOSED);
+  assert.equal(stored?.snapshot.state, SESSION_STATES.OPEN);
 });
 
 void test('an escrow top-up after the refund close keeps the close unproven', async (t) => {
