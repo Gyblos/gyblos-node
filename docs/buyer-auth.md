@@ -67,3 +67,24 @@ acknowledges it.
 - Generate schema changes with `pnpm auth:db:generate --name <change>`. Use
   synthetic signers, mocked GitHub and SQLite for local validation. Provisioning
   the OAuth App, remote migrations and deployment require founder approval.
+
+## Client rollout
+
+The planned Worker custom domain and client origin are both
+`https://auth.gyblos.com`. The checked-in route does not provision DNS. Before
+enabling sign-in, verify ownership of the zone, use a dedicated GitHub OAuth App
+with device flow enabled, provision the D1 binding and migration, and set the
+Worker bindings above. Validate the deployment separately before shipping
+matching public verification keys in `packages/config/src/buyer-auth.ts`. Never
+put a private signing key or a device code into a release or a log. The empty
+public key list deliberately disables sign-in in unprovisioned builds.
+
+After initialization use `gyblos buyer login` in an interactive terminal.
+Confirm the account ID when linking a profile, including its existing API keys.
+The profile record is private and retains the numeric account ID after logout.
+Reusing the profile with a different account fails. Use `gyblos buyer whoami` to
+check access. If the proof has expired, this command contacts the issuer to
+renew the session. Use `gyblos buyer logout [--all]` to suspend credentials.
+Remote revocation needs a current refresh token. If confirmation fails, sign in
+again before requesting global revocation. Account binding is independent of
+wallet custody and channel recovery.

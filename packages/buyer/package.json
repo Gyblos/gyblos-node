@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./profile-login": "./src/profile-login.ts",
+    "./profile-session": "./src/profile-session.ts",
     "./api-key-execution": "./src/api-key-execution.ts",
     "./idle-sparing": "./src/idle-sparing.ts",
     "./session-retirement": "./src/session-retirement.ts",

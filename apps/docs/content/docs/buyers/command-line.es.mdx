@@ -300,3 +300,11 @@ vuelve a ejecutarlo tras la espera que muestra (`retryAfterSeconds`).
 
 Firma transacciones con la billetera del comprador y paga sus comisiones en SOL. En mainnet pregunta antes de
 firmar nada. En un script, añade `--yes` para saltarte la pregunta.
+
+## Inicio de sesión con GitHub en versiones habilitadas
+
+Después de inicializar el comprador, ejecuta `gyblos buyer login` en una terminal. Introduce el código en GitHub y confirma el identificador numérico de la cuenta antes de vincular el perfil y sus claves de API. El perfil sigue vinculado al cerrar sesión. Otra cuenta necesita un perfil independiente. Iniciar sesión no concede créditos.
+
+Usa `gyblos buyer whoami` para consultar la sesión local. Ejecuta `gyblos buyer logout` para cerrar la sesión en este equipo o `gyblos buyer logout --all` para todos los dispositivos. Ambos comandos de consulta y cierre admiten `--json`. Al confirmar el cierre global se bloquean las renovaciones. Las credenciales vigentes caducan en un máximo de cinco minutos. Si falla el cierre remoto, vuelve a iniciar sesión y repite el cierre global.
+
+El inicio de sesión requiere una versión con un emisor de confianza configurado. Vincular el perfil no transfiere fondos ni autoriza gastos.

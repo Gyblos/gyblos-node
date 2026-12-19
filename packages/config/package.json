@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./buyer-auth": "./src/buyer-auth.ts",
     "./payment-fees": "./src/payment-fees.ts",
     ".": "./src/index.ts",
     "./constants": "./src/constants.ts",
