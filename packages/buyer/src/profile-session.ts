@@ -128,7 +128,9 @@ function profileStorage(environment: HomeEnvironment) {
     const value: unknown = JSON.parse(data);
     return parseProfile(value);
   }
-  async function update(change: (previous: Profile | undefined) => Profile) {
+  async function update(
+    change: (previous: Profile | undefined) => Profile | undefined,
+  ) {
     await assertRoleHome(role, environment);
     const lock = await acquireProcessLock(
       rolePathIn(environment, role, ROLE_FILES.buyerProfileLock),
@@ -136,6 +138,7 @@ function profileStorage(environment: HomeEnvironment) {
     try {
       const previous = await read();
       const next = change(previous);
+      if (next === undefined) return previous;
       await writePrivateFile(
         file,
         JSON.stringify(next),
@@ -223,7 +226,7 @@ export function buyerProfile(
     },
     async suspend(all = false) {
       const previous = await update((profile) => {
-        if (!profile) return refuse();
+        if (!profile) return all ? refuse() : undefined;
         return {
           revision: randomUUID(),
           accountId: profile.accountId,

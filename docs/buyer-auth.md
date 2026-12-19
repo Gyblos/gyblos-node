@@ -91,9 +91,10 @@ The profile record is private and retains the numeric account ID after logout.
 Reusing the profile with a different account fails. Use `gyblos buyer whoami` to
 check access. If the proof has expired, this command contacts the issuer to
 renew the session. Use `gyblos buyer logout [--all]` to suspend credentials.
-Remote revocation needs a current refresh token. If confirmation fails, sign in
-again before requesting global revocation. Account binding is independent of
-wallet custody and channel recovery.
+Local logout on an unlinked profile succeeds without writing a binding or
+sending a request. Remote revocation needs a current refresh token. If
+confirmation fails, sign in again before requesting global revocation. Account
+binding is independent of wallet custody and channel recovery.
 
 ## Buyer runtime activation
 

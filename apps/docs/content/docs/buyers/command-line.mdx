@@ -316,7 +316,7 @@ anything. In a script, add `--yes` to skip the question.
 
 After buyer initialization, run `gyblos buyer login` in a terminal. Enter the displayed code at GitHub and confirm the numeric account ID before linking an existing profile and its API keys. The profile stays linked after logout. A different account needs a separate profile. No signup credits are issued by login.
 
-Use `gyblos buyer whoami` to check the local session. Run `gyblos buyer logout` for this device or `gyblos buyer logout --all` for all devices. Both status and logout accept `--json`. A confirmed global logout blocks renewals immediately. Existing access credentials expire within five minutes. If remote logout fails, sign in again and retry global logout.
+Use `gyblos buyer whoami` to check the local session. Run `gyblos buyer logout` for this device or `gyblos buyer logout --all` for all devices. If you cancel your first login, local logout succeeds without contacting GitHub. Signing out everywhere requires an active session. Both status and logout accept `--json`. A confirmed global logout blocks renewals immediately. Existing access credentials expire within five minutes. If remote logout fails, sign in again and retry global logout.
 
 In builds with optional sign-in, you can complete the flow from your terminal and browser without installing the desktop app. Signing out in these builds leaves chat and API keys active. Profile linking does not transfer funds or authorize spending.
 
