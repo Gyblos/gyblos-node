@@ -296,6 +296,25 @@ function withLaterTopUp(rpc: Rpc, channelId: string, mint: string): Rpc {
   });
 }
 
+void test('the shared settlement reading still reports a close that a later top-up followed', async (t) => {
+  const rig = await markedLandedRig(t);
+  await rig.financial.seller().close();
+  const journal = await inspectBatchSession(rig.options.paths.legacy);
+  assert.ok(journal);
+  const observed = await batchSessionObserver({
+    terms: rig.financial.terms,
+    paths: rig.options.paths.legacy,
+    rpcUrl: RPC_URL,
+    rpc: withLaterTopUp(
+      rig.options.rpc,
+      journal.snapshot.channelId,
+      rig.financial.terms.mint,
+    ),
+  }).settlement(journal.snapshot.channelId, new AbortController().signal);
+  assert.equal(observed?.chargedAtomic, '0');
+  assert.equal(observed?.refundedAtomic, rig.financial.terms.depositAtomic);
+});
+
 void test('an escrow top-up after the refund close keeps the close unproven', async (t) => {
   const rig = await markedLandedRig(t);
   await rig.financial.seller().close();
