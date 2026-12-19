@@ -110,3 +110,35 @@ void test('new agent directories, merged settings and first backups are private'
       FILE_MODES.privateFile,
     );
 });
+
+void test(
+  'agent setup rejects a directory writable by other accounts',
+  { skip: WINDOWS },
+  async (t) => {
+    const home = await fixture(t);
+    const folder = dirname(agentFilePath(AGENT_TOOLS.PI, home));
+    await mkdir(folder, { recursive: true });
+    await chmod(folder, 0o777);
+    await assert.rejects(writeAgentFile(AGENT_TOOLS.PI, ENDPOINT, home), {
+      code: AGENT_SETUP_CODES.FILE,
+    });
+    assert.deepEqual(await readdir(folder), []);
+  },
+);
+
+void test(
+  'an unchanged setting is made private without broadening the first backup',
+  { skip: WINDOWS },
+  async (t) => {
+    const home = await fixture(t);
+    const first = await writeAgentFile(AGENT_TOOLS.PI, ENDPOINT, home);
+    await chmod(first.path, 0o644);
+    const same = await writeAgentFile(AGENT_TOOLS.PI, ENDPOINT, home);
+    assert.ok(same.backup);
+    for (const path of [same.path, same.backup])
+      assert.equal(
+        (await lstat(path)).mode & FILE_MODES.permissionMask,
+        FILE_MODES.privateFile,
+      );
+  },
+);
