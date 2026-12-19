@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
+import { getBase58Decoder } from '@solana/kit';
+
 import type { ReleaseOpening } from '@gyblos/buyer/channel-observer';
 import {
   batchSessionObserver,
@@ -16,7 +18,12 @@ import {
 
 import { ABSENCE_PREPARATIONS, batchAbsenceRig } from './support/batch-absence';
 import { sessionNativeRpc } from './support/session-native-rpc';
-import { heldPool, reconciler, type Records } from './support/unsent-opening';
+import {
+  heldPool,
+  reconciler,
+  withRpc,
+  type Records,
+} from './support/unsent-opening';
 
 const NOW = 1_800_000_000_000;
 const RPC_URL = 'http://127.0.0.1:9';
@@ -92,6 +99,7 @@ void test('an opening that landed and whose seller closed it with the whole depo
 
   assert.equal(proven, true);
   assert.equal(released.length, 1);
+  assert.equal(rig.signs(), 0);
   const stored = await inspectBatchSession(rig.options.paths.legacy);
   assert.equal(stored?.snapshot.state, SESSION_STATES.CLOSED);
   assert.equal(stored?.openingReturned, true);
@@ -149,4 +157,173 @@ void test('reconcile releases a marked opening that the seller closed with the w
   );
   assert.equal(released.length, 1);
   assert.equal((await held.budget()).committedAtomic, '0');
+});
+
+function failingRead(method: string) {
+  return {
+    [method]: () => ({
+      send: async () => assert.fail(`synthetic ${method} failure`),
+    }),
+  };
+}
+
+function forbiddenChainReads<T extends object>(rpc: T): T {
+  return new Proxy(rpc, {
+    get: (target, name) =>
+      typeof name === 'string' && /^(get|is|simulate)[A-Z]/.test(name)
+        ? () => ({ send: async () => assert.fail('chain read forbidden') })
+        : Reflect.get(target, name),
+  });
+}
+
+void test('a settlement read that fails leaves a marked opening unproven and unreleased', async (t) => {
+  const rig = await markedLandedRig(t);
+  await rig.financial.seller().close();
+  const released: string[] = [];
+  const proven = await proveUnsentBatchOpening(
+    {
+      pool: rig.options.paths,
+      row: probeRow(rig),
+      now: () => NOW,
+      rpcUrl: RPC_URL,
+      rpc: withRpc(rig.options.rpc, failingRead('getTransaction')),
+      flights: new Map(),
+      release: async (channelId) => {
+        released.push(channelId);
+        return true;
+      },
+    },
+    new AbortController().signal,
+  );
+
+  assert.equal(proven, false);
+  assert.equal(released.length, 0);
+  const stored = await inspectBatchSession(rig.options.paths.legacy);
+  assert.equal(stored?.snapshot.state, SESSION_STATES.OPEN);
+});
+
+void test('a proven return whose release failed is released again from its stored settlement without a chain read', async (t) => {
+  const rig = await markedLandedRig(t);
+  await rig.financial.seller().close();
+  const released: string[] = [];
+  const first = await proveUnsentBatchOpening(
+    {
+      pool: rig.options.paths,
+      row: probeRow(rig),
+      now: () => NOW,
+      rpcUrl: RPC_URL,
+      rpc: rig.options.rpc,
+      flights: new Map(),
+      release: async (channelId) => {
+        released.push(channelId);
+        return false;
+      },
+    },
+    new AbortController().signal,
+  );
+  assert.equal(first, false);
+
+  const second = await proveUnsentBatchOpening(
+    {
+      pool: rig.options.paths,
+      row: probeRow(rig),
+      now: () => NOW,
+      rpcUrl: RPC_URL,
+      rpc: forbiddenChainReads(rig.options.rpc),
+      flights: new Map(),
+      release: async (channelId) => {
+        released.push(channelId);
+        return true;
+      },
+    },
+    new AbortController().signal,
+  );
+
+  assert.equal(second, true);
+  assert.equal(released.length, 2);
+  const stored = await inspectBatchSession(rig.options.paths.legacy);
+  assert.equal(stored?.openingReturned, true);
+});
+
+const LATER_TOP_UP = getBase58Decoder().decode(new Uint8Array(64).fill(9));
+
+type Rpc = NonNullable<Parameters<typeof proveUnsentBatchOpening>[0]['rpc']>;
+
+function withLaterTopUp(rpc: Rpc, channelId: string, mint: string): Rpc {
+  const topUp = {
+    meta: {
+      err: null,
+      preTokenBalances: [
+        {
+          accountIndex: 1,
+          mint,
+          owner: channelId,
+          uiTokenAmount: { amount: '0' },
+        },
+      ],
+      postTokenBalances: [
+        {
+          accountIndex: 1,
+          mint,
+          owner: channelId,
+          uiTokenAmount: { amount: '500000' },
+        },
+      ],
+    },
+    transaction: { message: { accountKeys: [channelId] } },
+  };
+  return new Proxy(rpc, {
+    get: (target, name) => {
+      if (name === 'getSignaturesForAddress')
+        return (...args: Parameters<Rpc['getSignaturesForAddress']>) => ({
+          send: async () => {
+            const rows = await target.getSignaturesForAddress(...args).send();
+            const [newest] = rows;
+            return newest
+              ? [{ ...newest, signature: LATER_TOP_UP }, ...rows]
+              : rows;
+          },
+        });
+      if (name === 'getTransaction')
+        return (...args: Parameters<Rpc['getTransaction']>) => ({
+          send: async () =>
+            args[0] === LATER_TOP_UP
+              ? topUp
+              : target.getTransaction(...args).send(),
+        });
+      return Reflect.get(target, name);
+    },
+  });
+}
+
+void test('an escrow top-up after the refund close keeps the close unproven', async (t) => {
+  const rig = await markedLandedRig(t);
+  await rig.financial.seller().close();
+  const journal = await inspectBatchSession(rig.options.paths.legacy);
+  assert.ok(journal);
+  const released: string[] = [];
+  const proven = await proveUnsentBatchOpening(
+    {
+      pool: rig.options.paths,
+      row: probeRow(rig),
+      now: () => NOW,
+      rpcUrl: RPC_URL,
+      rpc: withLaterTopUp(
+        rig.options.rpc,
+        journal.snapshot.channelId,
+        rig.financial.terms.mint,
+      ),
+      flights: new Map(),
+      release: async (channelId) => {
+        released.push(channelId);
+        return true;
+      },
+    },
+    new AbortController().signal,
+  );
+
+  assert.equal(proven, false);
+  assert.equal(released.length, 0);
+  const stored = await inspectBatchSession(rig.options.paths.legacy);
+  assert.equal(stored?.snapshot.state, SESSION_STATES.OPEN);
 });
