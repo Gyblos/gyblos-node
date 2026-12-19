@@ -2,10 +2,10 @@ import { createInterface } from 'node:readline/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import {
-  BUYER_HELP_FLAGS,
   BUYER_LOGOUT_FLAGS,
   BUYER_COMMANDS as COMMANDS,
-} from '@gyblos/buyer/constants';
+} from '@gyblos/buyer/command-constants';
+import { BUYER_HELP_FLAGS } from '@gyblos/buyer/constants';
 import {
   buyerSignIn,
   buyerSignOut,

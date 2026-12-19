@@ -9,10 +9,8 @@ import {
   readBuyerConfigDocument,
   writeBuyerConfigDocument,
 } from '@gyblos/buyer/buyer-config-file';
-import {
-  BUYER_COMMANDS,
-  BUYER_SETTINGS_MESSAGES,
-} from '@gyblos/buyer/constants';
+import { BUYER_COMMANDS } from '@gyblos/buyer/command-constants';
+import { BUYER_SETTINGS_MESSAGES } from '@gyblos/buyer/constants';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
