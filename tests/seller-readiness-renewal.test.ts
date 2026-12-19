@@ -303,10 +303,10 @@ void test('a caller abort keeps readiness for other buyers', async () => {
   cut.abort();
   const released = source.observed.readiness();
   assert.equal(released.busy, false);
+  assert.equal(released.validUntil, 0);
   fail(cut.signal.reason);
   await assert.rejects(cutting, (error) => error === cut.signal.reason);
-  assert.deepEqual(source.observed.readiness(), released);
-  assert.equal(released.validUntil, 10100);
+  assert.equal(source.observed.readiness().validUntil, 10100);
   await source.observed.stop();
 });
 
@@ -353,11 +353,12 @@ void test('a seller deadline abort still invalidates readiness', async () => {
     deadline.abort(timeout);
     assert.equal(source.observed.readiness().busy, false);
     assert.ok(source.observed.readiness().validUntil <= 10000, code);
-    assert.equal(await source.observed.tick(), true);
-    const recovered = source.observed.readiness();
+    assert.equal(await source.observed.tick(), false);
+    assert.equal(source.checks(), 0);
     fail(timeout);
     await assert.rejects(running, (error) => error === timeout);
-    assert.deepEqual(source.observed.readiness(), recovered);
+    assert.equal(await source.observed.tick(), true);
+    assert.equal(source.checks(), 1);
     await source.observed.stop();
   }
 });
