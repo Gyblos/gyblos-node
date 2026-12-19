@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { OPENAI_THINKING_SWITCHES } from '@gyblos/engine-openai/constants';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import {
   REMOTE_READINESS,
@@ -262,7 +263,7 @@ void test('only a local Qwen3 server is asked to keep thinking off; a hosted one
   assert.equal('chat_template_kwargs' in bodies[1]!, false);
 });
 
-void test('a hosted offer gets the top-level thinking switch only when its engine opts in', async () => {
+void test('a hosted offer gets the thinking switch only when its engine names one', async () => {
   const bodies: Record<string, unknown>[] = [];
   const fetch = (async (_input: unknown, init?: RequestInit) => {
     bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
@@ -272,7 +273,13 @@ void test('a hosted offer gets the top-level thinking switch only when its engin
     });
   }) as typeof globalThis.fetch;
   for (const offer of [
-    { ...REMOTE, engine: { ...REMOTE.engine, disableThinking: true } },
+    {
+      ...REMOTE,
+      engine: {
+        ...REMOTE.engine,
+        thinking: OPENAI_THINKING_SWITCHES.ENABLE_THINKING,
+      },
+    },
     REMOTE,
   ])
     await createSellerEngine(offer, {
@@ -282,4 +289,59 @@ void test('a hosted offer gets the top-level thinking switch only when its engin
   assert.equal(bodies[0]!.enable_thinking, false);
   assert.equal('chat_template_kwargs' in bodies[0]!, false);
   assert.equal('enable_thinking' in bodies[1]!, false);
+});
+
+void test('a non-off level needs a thinking switch on a declared openai model; recounted models stay off', () => {
+  const switched: SellerEngineOffer = {
+    ...REMOTE,
+    engine: {
+      ...REMOTE.engine,
+      thinking: OPENAI_THINKING_SWITCHES.ENABLE_THINKING,
+    },
+    reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
+  };
+  assert.equal(engineOfferRefusal(switched), undefined);
+  assert.equal(
+    engineOfferRefusal({ ...switched, engine: REMOTE.engine }),
+    NODE_ERROR_CODES.SELLER_OFFER_REASONING_UNSUPPORTED,
+  );
+  assert.equal(
+    engineOfferRefusal({
+      ...LOCAL,
+      engine: {
+        ...LOCAL.engine,
+        thinking: OPENAI_THINKING_SWITCHES.CHAT_TEMPLATE,
+      },
+      reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.LOW],
+    }),
+    NODE_ERROR_CODES.SELLER_OFFER_REASONING_UNSUPPORTED,
+  );
+});
+
+void test('a non-off level reaches the server as the offer thinking switch, with its budget', async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const fetch = (async (_input: unknown, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+    return new Response(COMPLETE, {
+      status: 200,
+      headers: { 'content-type': 'text/event-stream' },
+    });
+  }) as typeof globalThis.fetch;
+  await createSellerEngine(
+    {
+      ...REMOTE,
+      engine: {
+        ...REMOTE.engine,
+        thinking: OPENAI_THINKING_SWITCHES.ENABLE_THINKING,
+      },
+      reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
+    },
+    { fetch, environment: { UPSTREAM_API_KEY: 'synthetic' } },
+  ).engine.generate({
+    prompt: 'synthetic',
+    maxTokens: 8,
+    reasoning: REASONING_LEVELS.HIGH,
+  });
+  assert.equal(bodies[0]!.enable_thinking, true);
+  assert.equal(bodies[0]!.thinking_budget, 3072);
 });

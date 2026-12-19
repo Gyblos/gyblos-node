@@ -4,6 +4,8 @@ import { isConversation, type ChatMessage } from '@gyblos/protocol/chat';
 import {
   CONTROL_METERING_MODES,
   ENGINE_ERROR_CODES,
+  REASONING_LEVELS,
+  type ReasoningLevel,
 } from '@gyblos/protocol/constants';
 import {
   EngineError,
@@ -72,15 +74,19 @@ export async function generateInference(options: {
   inputTokens: number;
   signal: AbortSignal;
   onText?: (text: string) => Promise<void>;
+  onReasoning?: (text: string) => Promise<void>;
+  reasoning?: ReasoningLevel;
   check?: () => void;
   generated?: (durationNs: number) => void;
   onFragment?: () => Promise<void>;
 }): Promise<InferenceResult> {
   options.signal.throwIfAborted();
   options.check?.();
+  const level = options.reasoning ?? REASONING_LEVELS.OFF;
   const output = await options.engine.generate({
     messages: options.input.messages,
     maxTokens: options.input.maxTokens,
+    reasoning: level,
     inputTokens: options.inputTokens,
     ...(options.input.tools ? { tools: options.input.tools } : {}),
     ...(options.input.toolChoice
@@ -89,6 +95,7 @@ export async function generateInference(options: {
     signal: options.signal,
     ...(options.onFragment && { onFragment: options.onFragment }),
     ...(options.onText ? { onText: options.onText } : {}),
+    ...(options.onReasoning ? { onReasoning: options.onReasoning } : {}),
   });
   options.signal.throwIfAborted();
   options.check?.();
@@ -99,12 +106,18 @@ export async function generateInference(options: {
   }
   let result: InferenceResult;
   try {
-    result = parseExecutionResult({
-      text: output.text,
-      usage: { inputTokens: options.inputTokens, outputTokens: 0 },
-      finishReason: output.finishReason,
-      ...(output.toolCalls ? { toolCalls: output.toolCalls } : {}),
-    });
+    result = parseExecutionResult(
+      {
+        text: output.text,
+        usage: { inputTokens: options.inputTokens, outputTokens: 0 },
+        finishReason: output.finishReason,
+        ...(output.toolCalls ? { toolCalls: output.toolCalls } : {}),
+        ...(output.reasoning !== undefined
+          ? { reasoning: output.reasoning }
+          : {}),
+      },
+      { reasoning: level !== REASONING_LEVELS.OFF },
+    );
     checkToolCalls(options.input, result.toolCalls);
   } catch {
     throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);

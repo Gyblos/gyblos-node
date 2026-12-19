@@ -22,7 +22,11 @@ export function issueLine(issue: NodeConfigIssue | NodeConfigWarning) {
     'line' in issue && issue.line !== undefined
       ? ` line ${issue.line} column ${issue.column ?? 0}`
       : '';
-  return `  ${issue.code.padEnd(COLUMN)} ${where}${position}\n`;
+  const replacement =
+    'replacement' in issue && issue.replacement
+      ? ` (use ${issue.replacement})`
+      : '';
+  return `  ${issue.code.padEnd(COLUMN)} ${where}${position}${replacement}\n`;
 }
 
 // scheme://host[:port] only; a path, query or fragment may hold a key (Alchemy /v2/<key>, QuickNode).

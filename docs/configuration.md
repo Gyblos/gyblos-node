@@ -263,14 +263,14 @@ An offer needs exactly one of `price` and `free` (`PRICING_MISSING`,
 
 #### `engine`
 
-| Key                | Required                   | Meaning                                                                                                                                                                                                                                               |
-| ------------------ | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kind`             | yes                        | `ollama`, `openai` or `anthropic`                                                                                                                                                                                                                     |
-| `url`              | yes                        | `https`; plain `http` only for `127.0.0.1`, `localhost`, `[::1]` or `host.docker.internal`. Each engine narrows this at startup ([Engine compatibility](#engine-compatibility))                                                                       |
-| `api_key_env`      | no (`anthropic`: yes)      | Name of the variable holding the provider key, at most 128 characters                                                                                                                                                                                 |
-| `upstream_model`   | no                         | The model name the engine expects, at most 256 characters; defaults to the offer's model as written (an alias such as `qwen3:8b` stays the alias). The validator does not check it                                                                    |
-| `context_tokens`   | `openai`, `anthropic`: yes | Context size, 1,024 to 2,000,000, because remote APIs do not report it. On `ollama` it is optional and sets `num_ctx`, 1,024 to 32,768; the seller uses 8,192 when it is omitted                                                                      |
-| `disable_thinking` | no                         | `openai` only, boolean. `true` adds `enable_thinking: false` to each request, for a hosted provider whose API accepts that field (Alibaba Model Studio's compatible mode documents it for its hybrid models). Unset by default: the field is not sent |
+| Key              | Required                            | Meaning                                                                                                                                                                                                                                                                                                                                                                         |
+| ---------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`           | yes                                 | `ollama`, `openai` or `anthropic`                                                                                                                                                                                                                                                                                                                                               |
+| `url`            | yes                                 | `https`; plain `http` only for `127.0.0.1`, `localhost`, `[::1]` or `host.docker.internal`. Each engine narrows this at startup ([Engine compatibility](#engine-compatibility))                                                                                                                                                                                                 |
+| `api_key_env`    | no (`anthropic`: yes)               | Name of the variable holding the provider key, at most 128 characters                                                                                                                                                                                                                                                                                                           |
+| `upstream_model` | no                                  | The model name the engine expects, at most 256 characters; defaults to the offer's model as written (an alias such as `qwen3:8b` stays the alias). The validator does not check it                                                                                                                                                                                              |
+| `context_tokens` | `openai`, `anthropic`: yes          | Context size, 1,024 to 2,000,000, because remote APIs do not report it. On `ollama` it is optional and sets `num_ctx`, 1,024 to 32,768; the seller uses 8,192 when it is omitted                                                                                                                                                                                                |
+| `thinking`       | no (required for a non-`off` level) | `openai` only. `enable_thinking` sends `enable_thinking` and `thinking_budget` to a hosted provider that accepts them (Alibaba Model Studio's compatible mode documents `enable_thinking` for its hybrid models); `chat_template` sends `chat_template_kwargs` and `reasoning.effort` to a local server. Unset by default: the field is not sent. `disable_thinking` is removed |
 
 A larger Ollama context uses more memory.
 
@@ -339,11 +339,14 @@ model with only a thinking on/off switch uses `off` and `high`.
 | Catalog model with verified levels          | Every level must be supported, else `REASONING_UNSUPPORTED` at `offers[i].reasoning[j]` | The model's default     |
 | Custom model, or catalog model not verified | Any list from the closed set, with the warning `REASONING_UNVERIFIED`                   | `["off"]`, same warning |
 
-A paid offer runs with reasoning `off`, and the paid path refuses any other
-level. If a provider emits hidden reasoning anyway, a paid declared offer bills
-the output tokens the provider reports, which then include that reasoning. The
-bill is at most the UTF-8 bytes of the delivered text and tool calls, plus 64
-tokens for the answer and for each tool call, and at most the request's
+A paid offer runs with reasoning `off` in this release. A non-`off` level makes
+the seller stream the reasoning, but the product buyer refuses a non-`off` level
+before it pays, and a paid declared offer does not bill that reasoning as output
+until the billing change that counts it is released, so until then configure
+`off` only. If a provider emits hidden reasoning anyway, a paid declared offer
+bills the output tokens the provider reports, which then include that reasoning.
+The bill is at most the UTF-8 bytes of the delivered text and tool calls, plus
+64 tokens for the answer and for each tool call, and at most the request's
 `maxTokens`. The charge never exceeds `maxAtomic`. A count above twice Gyblos's
 estimate of the answer is still paid, but the buyer then stops choosing that
 seller for later paid requests (see [limitations](limitations.md)). A recounted
@@ -441,12 +444,16 @@ OpenAI-compatible APIs):
   server there. An answer whose whole budget went to hidden reasoning is refused
   as invalid.
 - A hosted model that thinks by default can be told to stop with
-  `disable_thinking = true` on its `openai` engine. The seller then adds
-  `enable_thinking: false` at the top level of each request. On a loopback
-  server, the existing switch for recounted Qwen3 models is still sent. Alibaba
-  Model Studio's compatible mode documents `enable_thinking` for its hybrid
-  models; a thinking-only model cannot turn thinking off. Set the field only for
-  a provider that accepts it; a strict provider could refuse the request.
+  `thinking = "enable_thinking"` on its `openai` engine. For `off` the seller
+  then adds `enable_thinking: false` at the top level of each request; a
+  non-`off` level adds `enable_thinking: true` and a `thinking_budget` of 1024
+  (`low`), 2048 (`medium`) or 3072 (`high`) tokens. On a loopback server, the
+  existing switch for recounted Qwen3 models is still sent. Alibaba Model
+  Studio's compatible mode documents `enable_thinking` for its hybrid models; a
+  thinking-only model cannot turn thinking off. Set the switch only for a
+  provider that accepts these fields; a strict provider could refuse the
+  request. A config that still sets `disable_thinking` is refused and names
+  `thinking` and `reasoning` as its replacement.
 - OpenAI's own API (`api.openai.com` and its regional hosts) gets
   `max_completion_tokens`; other servers get `max_tokens`.
 
@@ -687,7 +694,8 @@ Errors (`NODE_CONFIG_ISSUE_CODES` in `packages/node/src/constants.ts`):
 `INVALID_ENV_NAME`, `INLINE_SECRET`, `DUPLICATE_VALUE`, `TOO_MANY`,
 `UNKNOWN_MODEL`, `NON_CANONICAL_DECIMAL`, `PRICE_OUT_OF_RANGE`, `PRICE_ZERO`,
 `PRICING_CONFLICT`, `PRICING_MISSING`, `INVALID_CAP`, `RELAY_ONLY_CONFLICT`,
-`INVALID_LIMIT`, `REASONING_UNSUPPORTED`.
+`INVALID_LIMIT`, `REASONING_UNSUPPORTED`, `REMOVED_KEY`,
+`REASONING_NEEDS_THINKING`.
 
 Warnings (`NODE_CONFIG_WARNING_CODES`): `ENV_SWITCH_NOT_STRICT` (a switch
 variable other than `1` or `0`), `REASONING_UNVERIFIED` (an offer whose levels

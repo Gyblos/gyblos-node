@@ -320,7 +320,7 @@
           },
           "then": {
             "not": {
-              "required": ["disable_thinking"]
+              "required": ["thinking"]
             }
           }
         }
@@ -355,9 +355,9 @@
           "maximum": 2000000,
           "description": "The model's context size in tokens; required for openai and anthropic engines, whose APIs do not report it; optional for ollama, where it sets num_ctx (default 8192, at most 32768)."
         },
-        "disable_thinking": {
-          "type": "boolean",
-          "description": "Only for kind openai: sends enable_thinking = false with each request, so a hosted thinking model answers without hidden reasoning. The provider must accept that field; Alibaba Model Studio's compatible mode documents it for its hybrid thinking models. A loopback server with a recounted Qwen3 model also keeps its existing switch."
+        "thinking": {
+          "enum": ["enable_thinking", "chat_template"],
+          "description": "Only for kind openai: how requests switch the model's thinking. enable_thinking sends enable_thinking and thinking_budget to a hosted provider that accepts them; chat_template sends chat_template_kwargs and reasoning.effort to a local server. Required for any non-off reasoning level on the offer; a recounted local model always uses chat_template."
         }
       }
     },

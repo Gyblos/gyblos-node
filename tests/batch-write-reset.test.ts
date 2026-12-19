@@ -90,7 +90,7 @@ void test('a whole-response write reset reaches generation as buyer cancellation
     {
       async exchange(_request, _peer, _signal, onDelta) {
         try {
-          await onDelta?.('ok');
+          await onDelta?.('ok', BATCH_STREAM.events.DELTA);
         } catch (error) {
           observed = error;
           throw error;

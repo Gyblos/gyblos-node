@@ -3,7 +3,10 @@
 // pins is recounted; any other is declared by its provider. A loopback server runs on this machine and is
 // warmed like Ollama; a remote API is only described for readiness, so readiness never spends the
 // seller's credit. The API key is read from the variable the offer names and reaches only the engine.
-import { OPENAI_LOCAL_READINESS } from '@gyblos/engine-openai/constants';
+import {
+  OPENAI_LOCAL_READINESS,
+  OPENAI_THINKING_SWITCHES,
+} from '@gyblos/engine-openai/constants';
 import { createOpenAiEngine } from '@gyblos/engine-openai/engine';
 import {
   CONTROL_METERING_MODES,
@@ -31,6 +34,13 @@ export const OPENAI_READINESS = {
   localResources: true,
 } as const satisfies EngineReadinessPolicy;
 
+function switchable(offer: SellerEngineOffer) {
+  return (
+    offer.engine.thinking !== undefined &&
+    !recountsWithPinnedTokenizer(offer.model)
+  );
+}
+
 function refuse(offer: SellerEngineOffer) {
   if (
     !providerEngineUrl(offer.engine.url) ||
@@ -38,8 +48,10 @@ function refuse(offer: SellerEngineOffer) {
   )
     return NODE_ERROR_CODES.SELLER_OFFER_ENGINE_UNSUPPORTED;
   if (
-    offer.reasoning.length !== 1 ||
-    offer.reasoning[0] !== REASONING_LEVELS.OFF
+    offer.reasoning.length === 0 ||
+    offer.reasoning.some(
+      (level) => level !== REASONING_LEVELS.OFF && !switchable(offer),
+    )
   )
     return NODE_ERROR_CODES.SELLER_OFFER_REASONING_UNSUPPORTED;
   return undefined;
@@ -54,6 +66,10 @@ export const OPENAI_ENGINE_FACTORY: EngineFactory = {
       throw new Error('OpenAI offer was not checked before creation.');
     const recounted = recountsWithPinnedTokenizer(offer.model);
     const apiKey = apiKeyEnv ? environment[apiKeyEnv] : undefined;
+    const thinking =
+      recounted && isLocalEngineUrl(url)
+        ? OPENAI_THINKING_SWITCHES.CHAT_TEMPLATE
+        : offer.engine.thinking;
     return {
       engine: createOpenAiEngine(
         {
@@ -61,8 +77,7 @@ export const OPENAI_ENGINE_FACTORY: EngineFactory = {
           model: upstreamModelName(offer),
           contextTokens,
           recountable: recounted,
-          disableThinking: recounted && isLocalEngineUrl(url),
-          providerThinkingOff: offer.engine.disableThinking === true,
+          ...(thinking ? { thinking } : {}),
           ...(apiKey ? { apiKey } : {}),
         },
         fetch,

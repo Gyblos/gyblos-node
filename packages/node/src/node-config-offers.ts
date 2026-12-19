@@ -8,6 +8,7 @@ import {
   type ReasoningSupport,
 } from '@gyblos/protocol';
 import {
+  ENGINE_KINDS,
   MODEL_CLASSIFICATIONS,
   OFFER_PRICING_KINDS,
   REASONING_LEVELS,
@@ -350,6 +351,15 @@ function readOffer(
     : listedReasoning(entry.reasoning, [...path, 'reasoning'], issues);
   const pricing = offerPricing(entry, path, issues);
   unknownKeys(entry, path, OFFER_KEYS, issues);
+  if (
+    engine?.kind === ENGINE_KINDS.OPENAI &&
+    engine.thinking === undefined &&
+    reasoning?.some((level) => level !== REASONING_LEVELS.OFF)
+  )
+    issues.add(NODE_CONFIG_ISSUE_CODES.REASONING_NEEDS_THINKING, [
+      ...path,
+      'reasoning',
+    ]);
   if (!resolved || !engine || !reasoning || !pricing) return undefined;
   return { model: resolved.model, engine, reasoning, pricing };
 }

@@ -100,7 +100,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
     price: CliE2ePrice = CLI_E2E_PRICES.LOW,
     feePayerLamports: bigint = CLI_E2E.sellerLamports,
     completion: Completion = contractCompletion('ok'),
-    options: { disableThinking?: boolean } = {},
+    options: { thinking?: 'enable_thinking' | 'chat_template' } = {},
   ) {
     const engine = await startFakeOpenAi(completion);
     engines.push(engine);
