@@ -2,6 +2,7 @@ import { boundedText } from '@gyblos/core/engine-http';
 import {
   BUYER_AUTH_LIMITS,
   BUYER_AUTH_STATUS,
+  parseBuyerAuthError,
   parseBuyerDeviceStart,
   parseBuyerLogout,
   parseBuyerSession,
@@ -9,6 +10,7 @@ import {
   BUYER_AUTH_ROUTES as ROUTES,
 } from '@gyblos/protocol/buyer-auth';
 
+import { PROFILE_DIAGNOSTICS } from './constants';
 import type { BuyerProfile } from './profile-session';
 
 export type SessionRequest = (
@@ -32,8 +34,8 @@ export function sessionRequest(origin: string): SessionRequest {
       signal: AbortSignal.timeout(REQUEST_MS),
     });
     const text = await boundedText(response, BUYER_AUTH_LIMITS.maxBodyBytes);
-    if (!response.ok) throw new Error('Authentication request refused.');
     const value: unknown = JSON.parse(text);
+    if (!response.ok) throw new Error(parseBuyerAuthError(value));
     return value;
   };
 }
@@ -71,13 +73,15 @@ export async function buyerSignIn(
     try {
       await profile.checked(result);
       const confirmed = !previous && (await ui.confirm(result.accountId));
-      await profile.login(result, confirmed);
+      await profile.login(result, confirmed, { revision: previous?.revision });
       return result.accountId;
     } catch (error) {
       await request(ROUTES.LOGOUT, {
         refreshToken: result.refreshToken,
         all: false,
-      }).catch(() => undefined);
+      })
+        .then(parseBuyerLogout)
+        .catch(() => profile.reportCleanup(PROFILE_DIAGNOSTICS.phases.REVOKE));
       throw error;
     }
   }
@@ -104,9 +108,22 @@ export async function renewBuyerSession(
   request: SessionRequest,
   refreshToken: string,
 ) {
-  const result = parseBuyerSession(
-    await request(ROUTES.REFRESH, { refreshToken }),
-  );
-  await profile.rotate(refreshToken, result);
-  return result;
+  return profile.withRefresh(refreshToken, async () => {
+    const result = parseBuyerSession(
+      await request(ROUTES.REFRESH, { refreshToken }),
+    );
+    await profile.rotate(refreshToken, result);
+    return result;
+  });
+}
+
+export async function currentBuyerSession(
+  profile: BuyerProfile,
+  request: SessionRequest,
+) {
+  const saved = await profile.read();
+  if (!saved?.session) return undefined;
+  if (await profile.renewable(Date.now()))
+    return renewBuyerSession(profile, request, saved.session.refreshToken);
+  return profile.checked(saved.session);
 }

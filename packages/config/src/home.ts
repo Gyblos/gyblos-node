@@ -47,6 +47,7 @@ export const ROLE_FILES = {
   buyerApiKeys: 'api-keys.json',
   buyerApiKeysLock: 'api-keys.lock',
   buyerProfile: 'github-session.json',
+  buyerRefreshLock: 'github-refresh.lock',
   buyerProfileLock: 'github-session.lock',
   buyerInitLock: 'init.lock',
   nodeKey: 'node.key',

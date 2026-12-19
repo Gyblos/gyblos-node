@@ -110,3 +110,122 @@ void test('a failed global logout suspends this profile without claiming remote 
   );
   assert.equal((await profile.read())?.session, undefined);
 });
+
+for (const existing of [true, false]) {
+  void test(`login cannot overwrite a concurrent profile decision (existing=${existing})`, async (t) => {
+    const { profile } = await fixture(t);
+    const { buyerSignIn } = await import('@gyblos/buyer/profile-login');
+    if (existing) await profile.login(session, true);
+    const replies: unknown[] = [
+      {
+        deviceToken: 'cd'.repeat(32),
+        verificationUri: 'https://github.com/login/device',
+        userCode: 'ABCD-1234',
+        interval: 5,
+        expiresIn: 900,
+      },
+      session,
+      { revoked: true },
+    ];
+    await assert.rejects(
+      buyerSignIn(profile, vector.buyerNodeId, async () => replies.shift(), {
+        now: () => vector.now,
+        wait: async () => {
+          if (existing) await profile.suspend();
+        },
+        display: () => undefined,
+        confirm: async () => {
+          await profile.login(
+            { ...session, refreshToken: 'ef'.repeat(32) },
+            true,
+          );
+          return false;
+        },
+      }),
+    );
+    assert.equal(replies.length, 0);
+    assert.equal(
+      (await profile.read())?.session?.refreshToken,
+      existing ? undefined : 'ef'.repeat(32),
+    );
+  });
+}
+
+void test('an idle buyer can distinguish expired proof from an expired session', async (t) => {
+  const { profile } = await fixture(t);
+  await profile.login(session, true);
+  assert.equal(await profile.renewable(session.expiresAt), true);
+  assert.equal(await profile.renewable(session.refreshExpiresAt), false);
+});
+
+void test('subsecond issuance rounding tolerates refresh expiry within the signed second', async (t) => {
+  const { profile } = await fixture(t);
+  await profile.login(
+    { ...session, refreshExpiresAt: session.refreshExpiresAt + 100 },
+    true,
+  );
+  await assert.rejects(
+    profile.login(
+      { ...session, refreshExpiresAt: session.refreshExpiresAt + 1000 },
+      true,
+    ),
+  );
+});
+
+void test('two processes never send the same refresh token concurrently', async (t) => {
+  const { profile, open } = await fixture(t);
+  const { renewBuyerSession } = await import('@gyblos/buyer/profile-login');
+  await profile.login(session, true);
+  let calls = 0;
+  const request = async () => {
+    calls++;
+    return { ...session, refreshToken: 'cc'.repeat(32) };
+  };
+  const results = await Promise.allSettled(
+    [profile, open()].map((p) =>
+      renewBuyerSession(p, request, session.refreshToken),
+    ),
+  );
+  assert.equal(calls, 1);
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+});
+
+void test('cleanup failures neither replace the original result nor expose details', async (t) => {
+  const { profile } = await fixture(t);
+  const { buyerSignIn } = await import('@gyblos/buyer/profile-login');
+  const phases: string[] = [];
+  const replies: unknown[] = [
+    {
+      deviceToken: 'cd'.repeat(32),
+      verificationUri: 'https://github.com/login/device',
+      userCode: 'ABCD-1234',
+      interval: 5,
+      expiresIn: 900,
+    },
+    session,
+  ];
+  const reported = {
+    ...profile,
+    reportCleanup: async (phase: string) => {
+      phases.push(phase);
+    },
+  };
+  await assert.rejects(
+    buyerSignIn(
+      reported,
+      vector.buyerNodeId,
+      async () => {
+        if (!replies.length) throw new Error('private synthetic canary');
+        return replies.shift();
+      },
+      {
+        now: () => vector.now,
+        wait: async () => {},
+        display: () => undefined,
+        confirm: async () => false,
+      },
+    ),
+    /unavailable for this profile/,
+  );
+  assert.deepEqual(phases, ['revoke']);
+});

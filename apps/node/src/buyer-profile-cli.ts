@@ -5,6 +5,7 @@ import { BUYER_COMMANDS as COMMANDS } from '@gyblos/buyer/constants';
 import {
   buyerSignIn,
   buyerSignOut,
+  currentBuyerSession,
   sessionRequest,
 } from '@gyblos/buyer/profile-login';
 import { buyerProfile } from '@gyblos/buyer/profile-session';
@@ -99,13 +100,12 @@ export async function profileCommand(
       });
       return ok(`Signed in with GitHub account ${accountId}.`, { accountId });
     }
-    const saved = await profile.read();
-    if (!saved?.session) return ok('Signed out.', { signedIn: false });
-    await profile.checked(saved.session);
+    const saved = await currentBuyerSession(profile, request);
+    if (!saved) return ok('Signed out.', { signedIn: false });
     return ok(`GitHub account ${saved.accountId}`, {
       signedIn: true,
       accountId: saved.accountId,
-      expiresAt: saved.session.expiresAt,
+      expiresAt: saved.expiresAt,
     });
   } catch {
     if (logout)

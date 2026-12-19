@@ -401,3 +401,10 @@ export const BUYER_LISTING_DIAGNOSTICS = {
     RELEASE_FAILED: 'BUYER_LISTING_LOCK_RELEASE_FAILED',
   },
 } as const;
+
+export const PROFILE_DIAGNOSTICS = {
+  component: 'buyer',
+  operation: 'profile',
+  phases: { LOCK: 'lock', REVOKE: 'revoke' },
+  code: 'PROFILE_CLEANUP_FAILED',
+} as const;
