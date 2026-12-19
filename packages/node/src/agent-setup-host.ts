@@ -3,17 +3,13 @@
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import {
-  chmod,
   copyFile,
   lstat,
-  mkdir,
   open,
   readdir,
-  readFile,
   realpath,
   rename,
   rm,
-  stat,
   writeFile,
 } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
@@ -21,6 +17,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { FILE_MODES } from '@gyblos/config';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
+import { WINDOWS } from '@gyblos/runtime/private-mode';
 
 import {
   AGENT_SETUP,
@@ -43,6 +40,7 @@ import {
 } from './agent-setup';
 import { AGENT_SETUP_DIAGNOSTICS, CODEX_MARKS } from './agent-setup-constants';
 import { cleanupReport, type CleanupReport } from './agent-setup-diagnostics';
+import { agentDirectory, existing, privateFile } from './agent-setup-files';
 import { withAgentSetupLock } from './agent-setup-lock';
 
 // What to print for a tool: its file's gyblos part, or the environment for one shell.
@@ -72,15 +70,6 @@ export function agentText(tool: AgentTool, endpoint: AgentEndpoint) {
   return claudeCodeEnvironment(endpoint);
 }
 
-async function existing(path: string) {
-  try {
-    return await readFile(path, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw error;
-  }
-}
-
 export async function writeAgentFile(
   tool: Exclude<AgentTool, typeof AGENT_TOOLS.CLAUDE_CODE>,
   endpoint: AgentEndpoint,
@@ -92,7 +81,7 @@ export async function writeAgentFile(
   if (tool === AGENT_TOOLS.CODEX) codexProfiles(endpoint);
   else agentText(tool, endpoint);
   const path = agentFilePath(tool, home, environment);
-  await mkdir(dirname(path), { recursive: true });
+  await agentDirectory(dirname(path));
   const report = cleanupReport(sink);
   return withAgentSetupLock(
     dirname(path),
@@ -101,12 +90,20 @@ export async function writeAgentFile(
   );
 }
 
-async function firstCopy(path: string, backup: string, report: CleanupReport) {
-  return writeFile(backup, await readFile(path), {
+async function firstCopy(
+  before: string,
+  backup: string,
+  report: CleanupReport,
+) {
+  return writeFile(backup, before, {
     flag: 'wx',
     mode: FILE_MODES.privateFile,
   }).then(
-    () => true,
+    async () => {
+      if (WINDOWS && !(await privateFile(backup)))
+        throw new AgentSetupError(AGENT_SETUP_CODES.FILE);
+      return true;
+    },
     async (error: NodeJS.ErrnoException) => {
       if (error.code !== 'EEXIST') {
         await rm(backup, { force: true }).catch(() =>
@@ -114,8 +111,7 @@ async function firstCopy(path: string, backup: string, report: CleanupReport) {
         );
         throw error;
       }
-      const info = await lstat(backup).catch(() => undefined);
-      if (!info?.isFile() || info.nlink !== 1)
+      if (!(await privateFile(backup)))
         throw new AgentSetupError(AGENT_SETUP_CODES.FILE);
       return false;
     },
@@ -155,7 +151,8 @@ async function writeAgentFileUnlocked(
         )
       : [];
   const backup = `${path}${AGENT_SETUP.backupSuffix}`;
-  const saved = before !== undefined && (await firstCopy(path, backup, report));
+  const saved =
+    before !== undefined && (await firstCopy(before, backup, report));
   try {
     await replaced(path, text, before, report);
   } catch (error) {
@@ -197,7 +194,7 @@ export async function writeClaudeCodeSettings(
 ) {
   const text = claudeCodeSettings(endpoint);
   const directory = dirname(path);
-  await mkdir(directory, { recursive: true });
+  await agentDirectory(directory);
   const report = cleanupReport(sink);
   await withAgentSetupLock(
     directory,
@@ -233,12 +230,14 @@ async function removeStaleProfiles(
   for (const name of names) {
     const file = join(directory, name);
     if (!isProfileFile(name)) continue;
-    if (!(await lstat(file)).isFile()) continue;
-    // Replacement follows an existing target: filesystem identity preserves its actual casing.
+    const info = await lstat(file);
+    if (!info.isFile() || info.nlink !== 1) continue;
     if (kept.has(await realpath(file))) continue;
     let text: string;
     try {
-      text = await readFile(file, 'utf8');
+      const previous = await existing(file);
+      if (previous === undefined) continue;
+      text = previous;
       mergedCodexProfile('', text);
       if (!isUneditedProfile(text)) continue;
     } catch {
@@ -269,7 +268,10 @@ async function archiveProfile(
     );
     throw error;
   }
-  if ((await readFile(backup, 'utf8')) !== snapshot) {
+  const archived = await lstat(backup);
+  if (!archived.isFile() || archived.nlink !== 1)
+    return { backup, removed: false };
+  if ((await existing(backup)) !== snapshot) {
     await copyFile(backup, file, constants.COPYFILE_EXCL).catch(
       (error: unknown) => {
         if (
@@ -312,9 +314,7 @@ async function identicalBackup(
 
 async function readRegular(path: string) {
   try {
-    return (await lstat(path)).isFile()
-      ? await readFile(path, 'utf8')
-      : undefined;
+    return await existing(path);
   } catch {
     return undefined;
   }
@@ -353,8 +353,6 @@ async function renameRetrying(
   }
 }
 
-// The new text goes to a temporary file beside the real target and is renamed over it, so a crash never
-// leaves half a file and a symlinked config stays a symlink.
 async function replaced(
   path: string,
   text: string,
@@ -364,17 +362,17 @@ async function replaced(
   if (before === text) {
     if ((await existing(path)) !== before)
       throw new AgentSetupError(AGENT_SETUP_CODES.FILE);
-    return;
+    if (await privateFile(path)) return;
   }
-  const target = before === undefined ? path : await realpath(path);
-  const temporary = `${target}.${randomUUID()}.tmp`;
+  const temporary = `${path}.${randomUUID()}.tmp`;
   try {
     await writeFile(temporary, text, {
       flag: 'wx',
       mode: FILE_MODES.privateFile,
     });
-    if (before !== undefined) await chmod(temporary, (await stat(target)).mode);
-    await renameReplacing(temporary, target, before);
+    if (WINDOWS && !(await privateFile(temporary)))
+      throw new AgentSetupError(AGENT_SETUP_CODES.FILE);
+    await renameReplacing(temporary, path, before);
   } finally {
     await rm(temporary, { force: true }).catch(() =>
       report(AGENT_SETUP_DIAGNOSTICS.phases.TEMPORARY),

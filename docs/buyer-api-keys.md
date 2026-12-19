@@ -138,8 +138,14 @@ and writes a copy for each tool you connect, pointing that tool at it:
   configuration; otherwise every new session would make an extra charged
   request. Other OpenCode agent settings are preserved.
 - Writes use the CLI's atomic writer. It preserves other settings, keeps the
-  first `.before-gyblos` backup, creates new files as private, and keeps an
-  existing symlink as a link. A refused settings file leaves no new key file.
+  first `.before-gyblos` backup and publishes private settings and profile
+  files. It refuses user-created symlinks along the destination path, files with
+  extra hard links and tool folders other accounts can write to. Only root-owned
+  intermediate directory links are trusted on POSIX. Newly created tool folders
+  use mode 0700 and published files use 0600 on macOS and Linux. On Windows the
+  writer checks the destination ACL and refuses a shared folder or file. It
+  never resets the permissions of an existing tool folder. A refused settings
+  file leaves no new key file.
 - Codex gets its provider in `config.toml` plus one managed profile file per
   model beside it, using the Responses interface with HTTP and stream retries
   off, because a retry would resend the prompt. Each file is replaced
