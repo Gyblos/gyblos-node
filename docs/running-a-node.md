@@ -1196,14 +1196,20 @@ again replaces its prices. The file keeps at most 256 entries: the desktop app
 does not record a new listing once the file is full. The buyer refuses a file
 that lists the same owner, seller and model twice. The command-line buyer
 (`chat` and `start`) and the desktop app's Auto route write these entries too.
-Without `--accept-price-change`, the first price of a seller and model is
-written before its question is sent; with it, the first price and any accepted
-rise are written after the question is sent. A write names the row it replaces,
-and the file refuses it when that row has changed since the question read it, so
-two questions that start together cannot both record a price: the refused one is
-not sent, or, after it was sent, is not recorded. A full file refuses a
-question. An index read that stopped before its last page refuses a first
-question unless `--accept-price-change` is set.
+For this run, `chat` and `start` can use `--auto-price-ceilings` to authorize
+paid Auto within the configured rates without reading or writing these rows.
+With `--seller <nodeId>`, `--price-tolerance 5` allows up to 5% above each
+stored rate without raising the baseline. Choose one option at most, including
+`--accept-price-change`. See [payment sessions](payment-sessions.md).
+
+With the default policy, the first price of a seller and model is written before
+its question is sent. With `--accept-price-change`, the first price and any
+accepted rise are written after the question is sent. A write names the row it
+replaces, and the file refuses it when that row has changed since the question
+read it, so two questions that start together cannot both record a price: the
+refused one is not sent, or, after it was sent, is not recorded. A full file
+refuses a question. An index read that stopped before its last page refuses a
+first question unless `--accept-price-change` is set.
 
 How selection works: the buyer verifies catalog, presence and withdrawal
 signatures and bindings, picks candidates, then asks for signed quotes in

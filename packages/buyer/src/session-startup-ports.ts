@@ -52,6 +52,7 @@ import { pinnedBusy } from './session-routing';
 import {
   channelSelector,
   choiceLimits,
+  lowerCeilings,
   prepareChosenSeller,
   verifyChosenOffer,
 } from './session-seller-choice';
@@ -332,7 +333,13 @@ function paidRoute(
   const { context, manager, state, request, permission } = dependencies;
   const { onDelta, model, retries, long, listingGuard } = dependencies;
   const guarded = guardedSelect(select, listingGuard);
-  return (winner, current, sending, progress) =>
+  return (
+    winner,
+    current,
+    sending,
+    progress,
+    routeCeilings = request.priceCeilings,
+  ) =>
     long.paid(winner.nodeId, async () => {
       if (retries.failure()) throw retries.failure();
       if (model?.freeOnly) return sessionFail(SESSION_CODES.LIMIT);
@@ -375,6 +382,10 @@ function paidRoute(
           manager.unresolved,
           context.diagnostics,
           select,
+          listingGuard?.marginNodeId === winner.nodeId
+            ? lowerCeilings(routeCeilings, request.priceCeilings)
+            : listingGuard?.autoCeilings &&
+                lowerCeilings(routeCeilings, listingGuard.autoCeilings),
         ),
         context.diagnostics,
       );

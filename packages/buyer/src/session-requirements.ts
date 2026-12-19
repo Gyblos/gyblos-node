@@ -127,6 +127,8 @@ export interface BuyerStartupOptions {
   ) => Promise<unknown>;
   readListings?: () => Promise<readonly ConfirmedListing[]>;
   acceptPriceChange?: boolean;
+  autoPriceCeilings?: boolean;
+  allowPinnedMargin?: boolean;
   onPriceDrop?: (drop: PriceDrop) => void;
   onOpeningProgress?: (progress: OpeningProgress) => void;
   preparePaidTokenizer?: boolean;
