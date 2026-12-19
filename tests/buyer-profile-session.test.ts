@@ -391,13 +391,3 @@ void test('a pending renewal never blocks the local logout poll', async (t) => {
     access.close();
   }
 });
-
-void test('local logout after a cancelled first login leaves the profile unlinked', async (t) => {
-  const { profile } = await fixture(t);
-  const { buyerSignOut } = await import('@gyblos/buyer/profile-login');
-  const request = t.mock.fn(async () => ({ revoked: true }));
-  await buyerSignOut(profile, false, request);
-  await assert.rejects(buyerSignOut(profile, true, request));
-  assert.equal(request.mock.callCount(), 0);
-  assert.equal(await profile.read(), undefined);
-});

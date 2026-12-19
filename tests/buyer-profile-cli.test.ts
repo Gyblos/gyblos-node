@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { ROLE_FILES, rolePathIn } from '@gyblos/config/home';
@@ -72,7 +72,7 @@ void test('CLI login trusts the deployed issuer without enforcing inference duri
   assert.equal(databases[0].database_name, 'gyblos-buyer-auth');
 });
 
-void test('interactive buyer login displays the device challenge and handles denial without Desktop', async (t) => {
+async function initializedHome(t: TestContext) {
   const h = await home();
   t.after(() => rm(h.directory, { recursive: true, force: true }));
   const file = rolePathIn(
@@ -82,6 +82,11 @@ void test('interactive buyer login displays the device challenge and handles den
   );
   await mkdir(dirname(file), { recursive: true, mode: 0o700 });
   await writeFile(file, JSON.stringify(role()), { mode: 0o600 });
+  return h;
+}
+
+void test('interactive buyer login displays the device challenge and handles denial without Desktop', async (t) => {
+  const h = await initializedHome(t);
   const child = fileURLToPath(
     new URL('./support/buyer-login-child.ts', import.meta.url),
   );
@@ -103,4 +108,17 @@ void test('interactive buyer login displays the device challenge and handles den
   assert.match(result.stderr, /Could not verify the session/);
   assert.equal(result.stdout, '');
   assert.ok(!result.stderr.includes('ab'.repeat(32)));
+});
+
+void test('local logout after a cancelled first login leaves the profile unlinked', async (t) => {
+  const h = await initializedHome(t);
+  const { buyerProfile } = await import('@gyblos/buyer/profile-session');
+  const { BUYER_LOGIN_KEYS } = await import('@gyblos/config/buyer-auth');
+  const profile = buyerProfile(h.environment, role().nodeId, BUYER_LOGIN_KEYS);
+  const { buyerSignOut } = await import('@gyblos/buyer/profile-login');
+  const request = t.mock.fn(async () => ({ revoked: true }));
+  await buyerSignOut(profile, false, request);
+  await assert.rejects(buyerSignOut(profile, true, request));
+  assert.equal(request.mock.callCount(), 0);
+  assert.equal(await profile.read(), undefined);
 });
