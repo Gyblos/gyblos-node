@@ -262,6 +262,7 @@ export async function selectWinner(
 ): Promise<FreeWinner> {
   const now = options.now ?? Date.now;
   const policy = prepared.config;
+  const control = { ...options, buyerAccessToken: prepared.buyerAccessToken };
   const verification = buyerIdentityVerification(prepared.identity);
   const base = routedPolicy(policy, excluded, request, route);
   const indexed = indexCapture();
@@ -300,7 +301,7 @@ export async function selectWinner(
               allowOwnerChange: Boolean(prepared.identity),
             })
         : undefined,
-      connect: (seller) => connectFreeControl(seller, options, now),
+      connect: (seller) => connectFreeControl(seller, control, now),
       snapshots: options.snapshots ?? rememberedFor(prepared.stats).snapshots,
       ...(backoff ? { backoff: backoff.backoff } : {}),
       onSellerFailure: options.onSellerFailure,

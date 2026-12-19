@@ -52,6 +52,12 @@ Al iniciar el comprador, la app comprueba el tokenizador local si el perfil tien
 
 ## Quién puede leer tus mensajes [#quién-lee-tus-mensajes]
 
+Cuando un vendedor exige iniciar sesión, el comprador le envía una prueba temporal vinculada a su
+nodo al pedir una cotización. La prueba contiene el identificador del nodo, el emisor, el
+destinatario y las fechas de emisión y vencimiento. El vendedor la verifica localmente. No recibe
+tu nombre de usuario de GitHub, tu token de acceso a GitHub ni la credencial de renovación de la
+sesión. La cotización firmada puede indicar que se verificó el acceso.
+
 - **El vendedor.** El vendedor que atiende tu solicitud ejecuta el modelo, así que puede leer tu prompt y
   la respuesta. Una respuesta gratis no es una respuesta privada. El cifrado protege los mensajes en el
   camino, no frente al vendedor.
@@ -250,6 +256,8 @@ Los compradores y la app de escritorio leen el índice para encontrar vendedores
 índice usa las direcciones IP para limitar la tasa de solicitudes y no guarda ninguna.
 
 ## Inicio de sesión del comprador con GitHub [#buyer-github]
+
+Al iniciar sesión, el perfil privado del comprador guarda en el equipo tu identificador numérico de GitHub y las credenciales de acceso y renovación de Gyblos. Al cerrar sesión se eliminan las credenciales activas y se conserva el identificador para impedir que otra cuenta tome el control del perfil. Otra cuenta de GitHub requiere un perfil independiente.
 
 El inicio de sesión previsto para compradores usa un código que introduces en
 GitHub. Gyblos lee el identificador numérico de tu cuenta sin pedir permisos

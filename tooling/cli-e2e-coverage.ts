@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { BUYER_COMMANDS } from '@gyblos/buyer/constants';
+import { BUYER_COMMANDS } from '@gyblos/buyer/command-constants';
 import {
   BUYER_CHANNELS_COMMANDS,
   CLI_COMMANDS,

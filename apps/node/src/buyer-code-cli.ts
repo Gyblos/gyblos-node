@@ -1,7 +1,5 @@
-import {
-  BUYER_COMMANDS,
-  BUYER_SETTINGS_MESSAGES,
-} from '@gyblos/buyer/constants';
+import { BUYER_COMMANDS } from '@gyblos/buyer/command-constants';
+import { BUYER_SETTINGS_MESSAGES } from '@gyblos/buyer/constants';
 import { PromoSettingsError, setPromoCode } from '@gyblos/buyer/promo-settings';
 
 import { reportRetiredSettings } from './buyer-retired-notice';

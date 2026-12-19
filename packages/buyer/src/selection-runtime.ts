@@ -10,6 +10,7 @@ import type { BuyerSelectionConfig } from './selection-config';
 import { selectionStats } from './selection-stats';
 
 export interface PreparedBuyerSelection {
+  buyerAccessToken?: () => string | undefined;
   config: BuyerSelectionConfig;
   stats: Awaited<ReturnType<typeof selectionStats>>;
   discovery: Awaited<ReturnType<typeof buyerDiscoveryState>> | undefined;
