@@ -40,7 +40,7 @@ export function acceptBuyerCaller(
   apiKeys: BuyerApiKeys | undefined,
 ) {
   if (!acceptLoopbackHost(request, response)) return undefined;
-  const owner = authorize?.(request) ?? true;
+  const owner = authorize?.(request) ?? false;
   const keyId = owner ? undefined : apiKeys?.authenticate(buyerBearer(request));
   if (owner || keyId !== undefined) return { owner, keyId };
   response.shouldKeepAlive = false;

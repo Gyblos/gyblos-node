@@ -2,6 +2,8 @@ import type { PersonalIdentity } from '@gyblos/buyer/personal-data';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import type { FreeExecutionResult } from '@gyblos/protocol/free-execution';
 
+import { operatorFetch } from './buyer-http-auth';
+
 export const SELECTION = {
   modelId: 'synthetic',
   variant: null,
@@ -29,7 +31,7 @@ export function answer(text: string): FreeExecutionResult {
 }
 
 export function post(url: string, body: unknown) {
-  return fetch(url, {
+  return operatorFetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),

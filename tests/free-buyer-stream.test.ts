@@ -12,6 +12,7 @@ import {
 } from '@gyblos/protocol/constants';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
 import { freeSellerFixture } from './support/free-seller';
 
 const settings = {
@@ -43,6 +44,7 @@ void test('free HTTP delivers the first SSE delta before generation finishes and
     settings,
     {
       port: 0,
+      token: OPERATOR_TOKEN,
       stream: async (_input, signal, onDelta) => {
         assert.deepEqual(Object.keys(_input).sort(), ['maxTokens', 'messages']);
         await onDelta('first');
@@ -54,7 +56,7 @@ void test('free HTTP delivers the first SSE delta before generation finishes and
     },
   );
   try {
-    const response = await fetch(host.url, {
+    const response = await operatorFetch(host.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body,
@@ -94,6 +96,7 @@ void test('closing the HTTP stream cancels execution and prohibits later chunks'
   });
   const host = await startFreeBuyerHttp(async () => result, settings, {
     port: 0,
+    token: OPERATOR_TOKEN,
     stream: async (_input, signal, onDelta) => {
       await onDelta('first');
       await new Promise<void>((resolve) =>
@@ -112,7 +115,7 @@ void test('closing the HTTP stream cancels execution and prohibits later chunks'
   });
   const controller = new AbortController();
   try {
-    const response = await fetch(host.url, {
+    const response = await operatorFetch(host.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body,
@@ -143,13 +146,14 @@ void test('closing the HTTP stream cancels execution and prohibits later chunks'
 void test('a failure after streaming starts sends a static SSE error and no success terminal', async () => {
   const host = await startFreeBuyerHttp(async () => result, settings, {
     port: 0,
+    token: OPERATOR_TOKEN,
     stream: async (_input, _signal, onDelta) => {
       await onDelta('first');
       throw new Error('PRIVATE_ENGINE_PROMPT');
     },
   });
   try {
-    const response = await fetch(host.url, {
+    const response = await operatorFetch(host.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body,
@@ -198,6 +202,7 @@ void test('observed streamed content prevents failover even if an injected port 
 void test('free HTTP ends a stream with the stop reason and delivered usage when the seller cannot continue', async () => {
   const host = await startFreeBuyerHttp(async () => result, settings, {
     port: 0,
+    token: OPERATOR_TOKEN,
     stream: async (_input, _signal, onDelta) => {
       await onDelta('first');
       throw new FreeClientError(
@@ -212,7 +217,7 @@ void test('free HTTP ends a stream with the stop reason and delivered usage when
     },
   });
   try {
-    const response = await fetch(host.url, {
+    const response = await operatorFetch(host.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body,

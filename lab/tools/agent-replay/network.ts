@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 
 import {
@@ -174,6 +175,7 @@ export async function startReplayNetwork(
       },
     );
     const execute = traced(dependencies, nodes, traces, origin);
+    const token = randomUUID();
     const host = await startFreeBuyerHttp(
       (input, deadline, _onDelta, model) =>
         execute(input, deadline, async () => {}, model),
@@ -182,10 +184,11 @@ export async function startReplayNetwork(
         maxTokens: config.request.maxTokens,
         tools: true,
       },
-      { port: 0, stream: execute },
+      { port: 0, stream: execute, token },
     );
     return {
       url: host.url,
+      token,
       origin,
       traces,
       cooldowns,

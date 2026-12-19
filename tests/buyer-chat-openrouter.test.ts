@@ -15,6 +15,8 @@ import {
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
+
 const SELECTION = { modelId: 'synthetic', variant: null, quantization: null };
 const ASK = [{ role: 'user', content: 'hi' }];
 const USAGE = { inputTokens: 7, outputTokens: 9 };
@@ -54,6 +56,7 @@ function host(
     },
     {
       port: 0,
+      token: OPERATOR_TOKEN,
       stream: async (input, _signal, onDelta, model) => {
         seen.push({ input, model });
         for (const fragment of fragments) await onDelta(fragment);
@@ -64,7 +67,7 @@ function host(
 }
 const base = (url: string) => url.replace(/\/v1\/chat\/completions$/, '');
 const post = (url: string, body: unknown) =>
-  fetch(url, {
+  operatorFetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),

@@ -6,6 +6,7 @@ import {
   FREE_EXECUTION,
 } from '@gyblos/protocol/constants';
 
+import { operatorFetch } from './support/buyer-http-auth';
 import { host, MODEL, post } from './support/buyer-responses';
 
 void test('streaming size accounting scans each fragment once, not the whole prefix per delta', async () => {
@@ -68,7 +69,7 @@ void test('a stop sequence splitting surrogate pairs does not falsely reject out
     };
   }, seen);
   try {
-    const response = await fetch(server.url, {
+    const response = await operatorFetch(server.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({

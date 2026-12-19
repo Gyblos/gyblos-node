@@ -8,6 +8,7 @@ import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
+import { OPERATOR_TOKEN } from './support/buyer-http-auth';
 import {
   answer,
   LINUX,
@@ -37,7 +38,7 @@ void test('the seller receives no personal folder, user or host', async () => {
       return answer('run /home/user/project on user-host now');
     },
     { selection: SELECTION, maxTokens: 100, tools: true },
-    { port: 0, identity: MACOS },
+    { port: 0, token: OPERATOR_TOKEN, identity: MACOS },
   );
   try {
     const response = await post(server.url, {
@@ -95,7 +96,7 @@ void test('previous tool call arguments leave without the personal folder', asyn
       };
     },
     { selection: SELECTION, maxTokens: 100, tools: true },
-    { port: 0, identity: WINDOWS },
+    { port: 0, token: OPERATOR_TOKEN, identity: WINDOWS },
   );
   try {
     const response = await post(server.url, {

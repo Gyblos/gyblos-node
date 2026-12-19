@@ -17,6 +17,7 @@ import {
 } from '@gyblos/protocol/constants';
 import { ControlError } from '@gyblos/protocol/control-validation';
 
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
 import { selectionFixture } from './support/buyer-selection';
 
 const SELECTION = { modelId: 'synthetic', variant: null, quantization: null };
@@ -106,10 +107,10 @@ void test('free HTTP returns the field in param and the reason in message', asyn
       throw new Error('never executed');
     },
     { selection: SELECTION, maxTokens: 128 },
-    { port: 0 },
+    { port: 0, token: OPERATOR_TOKEN },
   );
   try {
-    const response = await fetch(server.url, {
+    const response = await operatorFetch(server.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ...CHAT, max_tokens: 0 }),
@@ -119,7 +120,7 @@ void test('free HTTP returns the field in param and the reason in message', asyn
     assert.equal(value.error.code, 'FREE_BUYER_INVALID_REQUEST');
     assert.equal(value.error.param, 'max_tokens');
     assert.match(value.error.message, /max_tokens must be a positive integer/);
-    const broken = await fetch(server.url, {
+    const broken = await operatorFetch(server.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: '{"model":',
