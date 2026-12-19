@@ -390,9 +390,8 @@ export function registerDesktopX402(
       closeFunding();
       apiKeys.close();
       ipcMain.removeHandler(USDC_API.CHANNEL);
-      await client.close();
-      await managed.close();
       ipcMain.removeHandler(DESKTOP_X402.CHANNEL);
+      await Promise.all([client.close(), managed.close()]);
       await release();
     },
   };

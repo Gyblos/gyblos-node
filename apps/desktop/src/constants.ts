@@ -284,6 +284,7 @@ export const DESKTOP_LOGIN = {
   STATE: 'desktop:login-state',
   READ: 'desktop:login-read',
   EARLY_MS: 45000,
+  LOGOUT_MS: 70000,
   DIAGNOSTICS: {
     component: 'desktop-login',
     operation: 'sign-in',

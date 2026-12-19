@@ -105,7 +105,6 @@ async function loadDesktopWindows(
     signal,
     registerStartupProgress(loading, signal),
   );
-  // Startup prepares local services; protected custody is activated from Wallet.
   handoff.prepared();
   try {
     await loading.loadURL(
@@ -125,6 +124,8 @@ type DesktopServices = {
   node: ReturnType<typeof registerDesktopNode> | null;
   chats: ReturnType<typeof registerChatArchive> | null;
   x402: ReturnType<typeof registerDesktopX402> | null;
+  shuttingDown?: Promise<void>;
+  finishLogin?: () => Promise<void>;
   recovery: (() => void) | null;
   promo: (() => void) | null;
   diagnostics: Awaited<ReturnType<typeof openLocalDiagnostics>> | null;
@@ -150,7 +151,6 @@ async function createDesktopServices(smoke: boolean): Promise<DesktopServices> {
 function installDesktopServices(
   services: DesktopServices,
   window: BrowserWindow,
-  walletRoot: string,
   smoke: boolean,
   signal: AbortSignal,
   network: SolanaNetwork,
@@ -158,7 +158,7 @@ function installDesktopServices(
   const sink = services.diagnostics?.write;
   const wallet = registerDesktopWallet(
     window,
-    walletRoot,
+    join(app.getPath('appData'), WALLET.ROOT),
     smoke,
     signal,
     smoke ? undefined : { GYBLOS_HOME: app.getPath('userData') },
@@ -173,6 +173,7 @@ function installDesktopServices(
     registerDesktopOnboarding(window, signal, profile);
     services.chats = registerChatArchive(window, profile);
     const openBuyer = (selected: SolanaNetwork) => {
+      if (services.shuttingDown) return;
       const home = desktopNetworkProfile(profile, selected);
       prepareWalletProfile(home);
       const x402 = registerDesktopX402(
@@ -245,6 +246,7 @@ function registerDesktopQuit(
     'before-quit',
     waitForWalletBeforeQuit(
       async () => {
+        await services().finishLogin?.();
         controller.abort();
         const { wallet, node, chats, x402, recovery, promo, diagnostics } =
           services();
@@ -254,7 +256,7 @@ function registerDesktopQuit(
           wallet?.settled() ?? Promise.resolve(),
           node?.close() ?? Promise.resolve(),
           chats?.close() ?? Promise.resolve(),
-          x402?.close() ?? Promise.resolve(),
+          services().shuttingDown ?? x402?.close() ?? Promise.resolve(),
           releaseClipboardSecret(),
         ]);
         await diagnostics?.close().catch(() => {});
@@ -335,7 +337,6 @@ async function main() {
   const smoke = process.argv.includes(DESKTOP.SMOKE_FLAG);
   let network: SolanaNetwork = SOLANA_NETWORKS.MAINNET;
   app.setName(WALLET.APP_NAME);
-  const walletRoot = join(app.getPath('appData'), WALLET.ROOT);
   if (!smoke) {
     const profile = join(app.getPath('appData'), WALLET.PROFILE);
     prepareWalletProfile(profile);
@@ -366,33 +367,28 @@ async function main() {
   applyDockIcon();
   const window = createProbeWindow();
   const loading = smoke ? null : createProbeWindow(true);
+  const { signal } = controller;
   const unlock = () =>
-    installDesktopServices(
-      services,
-      window,
-      walletRoot,
-      smoke,
-      controller.signal,
-      network,
-    );
+    installDesktopServices(services, window, smoke, signal, network);
   if (smoke) unlock();
   else
-    registerLogin(
+    services.finishLogin = registerLogin(
       window,
-      controller.signal,
+      signal,
       services.diagnostics?.write,
       unlock,
+      () => {
+        services.shuttingDown ??=
+          services.x402?.close().catch(() => {}) ?? Promise.resolve();
+      },
     );
   app.on('second-instance', () => {
     focusExistingWindow(loading && !loading.isDestroyed() ? loading : window);
   });
   registerProbe(window, smoke, controller, cancelWatchdog);
-  window.on('closed', () => {
-    controller.abort();
-    app.quit();
-  });
+  window.on('closed', () => app.quit());
   await settleDesktopStartup(
-    loadDesktopWindows(window, loading, controller.signal),
+    loadDesktopWindows(window, loading, signal),
     () => services.node?.close() ?? Promise.resolve(),
   );
 }

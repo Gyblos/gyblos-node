@@ -12,11 +12,8 @@ import {
 } from 'electron';
 
 import {
-  LOGIN_ACTION as A,
   LOGIN_WORKER,
-  parseLoginState,
   LOGIN_STATE as S,
-  type LoginAction,
   type LoginState,
 } from '@gyblos/config/desktop-login';
 import { desktopNetworkProfile } from '@gyblos/config/home-desktop';
@@ -27,7 +24,7 @@ import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { DESKTOP_LOGIN as IPC } from './constants';
 import { desktopDiagnostics } from './desktop-diagnostics';
-import { allowedLoginAction } from './login-model';
+import { allowedLoginAction, loginSession } from './login-model';
 import { prepareWalletProfile } from './wallet/lifecycle';
 import { DESKTOP_X402 } from './x402/constants';
 
@@ -38,6 +35,7 @@ export function registerLogin(
   signal: AbortSignal,
   sink: DiagnosticSink | undefined,
   unlock: () => void,
+  suspend: () => void,
 ) {
   const report = desktopDiagnostics({
     ...D,
@@ -45,21 +43,21 @@ export function registerLogin(
     codes: [D.code],
     sink,
   });
-  const home = desktopNetworkProfile(
-    app.getPath('userData'),
-    SOLANA_NETWORKS.MAINNET,
-  );
-  prepareWalletProfile(home);
-  const child = utilityProcess.fork(
-    join(__dirname, DESKTOP_X402.SERVICE_FILE),
-    [LOGIN_WORKER],
-    {
-      cwd: home,
-      stdio: 'ignore',
-      env: { GYBLOS_HOME: home },
+  const child = loginWorker();
+  const logout = logoutCompletion(child);
+  const session = loginSession({
+    closed: () => signal.aborted || window.isDestroyed(),
+    restart() {
+      window.hide();
+      app.relaunch();
+      app.quit();
     },
-  );
-  const session = loginSession(window, signal, child, unlock, report);
+    unlock,
+    suspend,
+    display: (state) => window.webContents.send(IPC.STATE, state),
+    post: (action) => child.postMessage(action),
+    observe: observeLogin(report),
+  });
   function failed() {
     if (session.stopped()) return;
     report(D.phases.WORKER, D.code, DIAGNOSTIC_LEVELS.WARN);
@@ -94,66 +92,20 @@ export function registerLogin(
   );
   ipcMain.on(IPC.ACTION, (event, action: unknown) => {
     if (!accepts(event) || !allowedLoginAction(session.read(), action)) return;
+    if (session.read().phase === S.ACTIVE) logout.begin();
     session.send(action);
   });
+  return logout.wait;
 }
 
-type LoginReport = (
-  phase: (typeof D.phases)[keyof typeof D.phases],
-  code: typeof D.code,
-  level: typeof DIAGNOSTIC_LEVELS.WARN,
-) => void;
-
-function loginSession(
-  window: BrowserWindow,
-  signal: AbortSignal,
-  child: ReturnType<typeof utilityProcess.fork>,
-  unlock: () => void,
-  report: LoginReport,
+function observeLogin(
+  report: (
+    phase: (typeof D.phases)[keyof typeof D.phases],
+    code: typeof D.code,
+    level: typeof DIAGNOSTIC_LEVELS.WARN,
+  ) => void,
 ) {
-  let state: LoginState = { phase: S.CHECK };
-  let opened = false;
-  let closing = false;
-  let refresh: NodeJS.Timeout | undefined;
-  let expiry: NodeJS.Timeout | undefined;
-  const stopped = () => signal.aborted || window.isDestroyed() || closing;
-  function restart() {
-    if (stopped()) return;
-    closing = true;
-    window.hide();
-    app.relaunch();
-    app.quit();
-  }
-  function display(next: LoginState) {
-    state = next;
-    window.webContents.send(IPC.STATE, state);
-  }
-  function active(next: Extract<LoginState, { phase: typeof S.ACTIVE }>) {
-    const remaining = next.expiresAt - Date.now();
-    if (remaining <= 0 || remaining > BUYER_AUTH_LIMITS.accessMs)
-      throw new Error('Expired desktop session.');
-    if (!opened) {
-      unlock();
-      opened = true;
-    }
-    clear();
-    refresh = setTimeout(
-      () => {
-        if (!stopped() && state.phase === S.ACTIVE)
-          child.postMessage(A.REFRESH);
-      },
-      Math.max(0, remaining - IPC.EARLY_MS),
-    );
-    expiry = setTimeout(restart, remaining);
-    display(next);
-  }
-  function receive(input: unknown) {
-    if (stopped()) return;
-    const next = parseLoginState(input);
-    if (next.phase === S.ACTIVE) {
-      if (state.phase !== S.ENDING) active(next);
-      return;
-    }
+  return (next: LoginState) => {
     if (next.phase === S.FAILED)
       report(D.phases.SESSION, D.code, DIAGNOSTIC_LEVELS.WARN);
     if (next.phase === S.REVOKE_FAILED) {
@@ -163,23 +115,57 @@ function loginSession(
         'Gyblos could not confirm sign-out. Check your session when the app reopens.',
       );
     }
-    if (opened && next.phase !== S.ENDING) return restart();
-    display(next);
     if (next.phase === S.CODE)
       void shell
         .openExternal(BUYER_AUTH_LIMITS.verificationUri)
         .catch(() => report(D.phases.BROWSER, D.code, DIAGNOSTIC_LEVELS.WARN));
+  };
+}
+
+function loginWorker() {
+  const home = desktopNetworkProfile(
+    app.getPath('userData'),
+    SOLANA_NETWORKS.MAINNET,
+  );
+  prepareWalletProfile(home);
+  return utilityProcess.fork(
+    join(__dirname, DESKTOP_X402.SERVICE_FILE),
+    [LOGIN_WORKER],
+    {
+      cwd: home,
+      stdio: 'ignore',
+      env: { GYBLOS_HOME: home },
+    },
+  );
+}
+
+function logoutCompletion(child: ReturnType<typeof utilityProcess.fork>) {
+  let done: Promise<void> | undefined;
+  function begin() {
+    done = new Promise<void>((resolve) => {
+      const finish = () => {
+        clearTimeout(timer);
+        child.off('message', check);
+        resolve();
+      };
+      const check = (input: unknown) => {
+        if (
+          input &&
+          typeof input === 'object' &&
+          'phase' in input &&
+          (input.phase === S.OUT || input.phase === S.REVOKE_FAILED)
+        )
+          finish();
+      };
+      const timer = setTimeout(finish, IPC.LOGOUT_MS);
+      child.on('message', check);
+      child.once('exit', finish);
+    });
   }
-  function clear() {
-    clearTimeout(refresh);
-    clearTimeout(expiry);
-  }
-  function send(action: LoginAction) {
-    if (action === A.ALL || action === A.LOGOUT) {
-      clearTimeout(refresh);
-      display({ phase: S.ENDING });
-    } else display({ phase: S.WAIT });
-    child.postMessage(action);
-  }
-  return { stopped, receive, clear, send, read: () => state };
+  return {
+    begin,
+    wait: async () => {
+      await done;
+    },
+  };
 }

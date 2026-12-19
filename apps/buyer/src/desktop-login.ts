@@ -16,7 +16,7 @@ import { loadRole, setupRole } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 export async function runDesktopLogin(
-  port: NonNullable<typeof process.parentPort>,
+  port: NonNullable<NodeJS.Process['parentPort']>,
 ) {
   const publish = (state: LoginState) => port.postMessage(state);
   const role = P2P_ROLES.BUYER;

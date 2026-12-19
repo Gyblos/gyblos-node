@@ -150,3 +150,47 @@ void test('a later invalid profile read cannot replace the verified desktop cred
   await pending;
   assert.equal(f.states.at(-1)?.phase, S.FAILED);
 });
+
+async function host(t: TestContext) {
+  const { loginSession } = await import('@gyblos/desktop/login-model');
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: vector.now });
+  const events: string[] = [];
+  const bridge = loginSession({
+    closed: () => false,
+    observe: () => {},
+    display: () => {},
+    restart: () => events.push('restart'),
+    unlock: () => events.push('unlock'),
+    suspend: () => events.push('suspend'),
+    post: (action) => events.push(action),
+  });
+  t.after(() => bridge.clear());
+  bridge.receive({
+    phase: S.ACTIVE,
+    accountId: '42',
+    expiresAt: vector.now + 50000,
+  });
+  t.mock.timers.tick(5000);
+  return { bridge, events };
+}
+void test('logout stops the buyer before requesting remote revocation', async (t) => {
+  const { bridge, events } = await host(t);
+  bridge.send(A.LOGOUT);
+  assert.deepEqual(events.slice(-2), ['suspend', A.LOGOUT]);
+});
+void test('refresh failure and expiry cannot interrupt queued sign-out', async (t) => {
+  const { bridge, events } = await host(t);
+  bridge.send(A.ALL);
+  bridge.receive({ phase: S.FAILED });
+  t.mock.timers.tick(46000);
+  assert.ok(!events.includes('restart'));
+  bridge.receive({ phase: S.OUT });
+  assert.equal(events.at(-1), 'restart');
+});
+void test('an early refresh outage never restarts a still valid session', async (t) => {
+  const { bridge, events } = await host(t);
+  bridge.receive({ phase: S.FAILED });
+  assert.ok(!events.includes('restart'));
+  t.mock.timers.tick(45000);
+  assert.equal(events.at(-1), 'restart');
+});
