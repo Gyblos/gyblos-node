@@ -4,7 +4,7 @@ import { parseArgs } from 'node:util';
 
 import { loadBuyerSelectionConfig } from '@gyblos/buyer/buyer-config-file';
 import { catalogServed, listCatalogRoutes } from '@gyblos/buyer/catalog-routes';
-import { BUYER_COMMANDS } from '@gyblos/buyer/constants';
+import { BUYER_COMMANDS } from '@gyblos/buyer/command-constants';
 import { endpointRoutes, type ModelRoute } from '@gyblos/buyer/model-routes';
 import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { LOCALHOST, PORTS } from '@gyblos/config';

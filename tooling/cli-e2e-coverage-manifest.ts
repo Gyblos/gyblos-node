@@ -1,4 +1,4 @@
-import { BUYER_LOGOUT_FLAGS } from '@gyblos/buyer/constants';
+import { BUYER_LOGOUT_FLAGS } from '@gyblos/buyer/command-constants';
 import {
   ARGUMENT_VALUES,
   SELLER_PROMO_LIMITS,
