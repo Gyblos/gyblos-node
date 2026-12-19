@@ -26,6 +26,8 @@ is [apps/docs](../apps/docs/README.md).
   `config.toml`.
 - [Diagnostics](diagnostics.md): content-free operational logs and how to read
   them.
+- [Request timing](request-timing.md): per-request phase timing of the buyer and
+  the `--timing` output.
 
 ## Payments
 

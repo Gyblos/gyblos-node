@@ -8,7 +8,11 @@ import {
   ENGINE_ERROR_CODES,
   REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
-import type { Engine, EngineInput, EngineResult } from '@gyblos/protocol/engine';
+import type {
+  Engine,
+  EngineInput,
+  EngineResult,
+} from '@gyblos/protocol/engine';
 import type { InferenceBuildInput } from '@gyblos/protocol/inference';
 
 const usage = {

@@ -1,0 +1,104 @@
+# Request timing
+
+Per-request phase timing for the buyer. It measures where one chat request
+spends its time: catalog, quotes, channel checks and opening, dispatch, first
+byte, generation and close. It is measurement only: it never changes routing,
+payment, admission, retry, cancellation or deadlines, and a failing observer
+changes nothing.
+
+## What is recorded
+
+Each buyer chat request seals one `timing` block when it finishes, on its
+`buyer-http` terminal record (component `buyer-http`, operation `chat`). The
+block holds integers and closed values as the buyer writes them. The parser
+checks only the token syntax of `transport`:
+
+- `totalMs`: from the start of the buyer's request handler to the seal.
+- `transport`: `iroh-direct`, `iroh-relay` or `unknown`; `relay` (`na1`, `na2`
+  or `other`) only with `iroh-relay`.
+- `steps`: each entry has `phase`, `code`, `durationMs`, and optionally `index`
+  (the quote candidate, from 1) and `count` (calls summed into one step, such as
+  RPC reads).
+
+Step codes are `STEP_OK`, `STEP_FAILED`, `STEP_ABORTED` and `STEP_TIMEOUT`.
+
+| Phase           | Measures                                                                                                   |
+| --------------- | ---------------------------------------------------------------------------------------------------------- |
+| `catalog`       | the discovery index read, when the request reads one                                                       |
+| `quote`         | one quote per candidate seller (`index`)                                                                   |
+| `quote-winner`  | the whole quote race, until a winner is chosen or none is                                                  |
+| `channel-check` | the channel status reads of the buyer's observer                                                           |
+| `rpc-read`      | Solana RPC reads inside the channel checks (`count`, summed `durationMs`)                                  |
+| `channel-open`  | the open step of every paid request; long only when a channel is really opened                             |
+| `dispatch`      | from the winner to the hand-off to the transport; includes `channel-open` when the request opens a channel |
+| `first-byte`    | from dispatch to the first answer text                                                                     |
+| `generation`    | from the first byte to the last                                                                            |
+| `close`         | from the latest boundary to the seal; on a failure it locates where it failed                              |
+
+A non-streamed answer arrives whole, so its first byte is its last.
+
+## How to measure a run
+
+1. Run `gyblos buyer chat --timing`. After each answer it prints one `Timing:`
+   line. With `--json`, the answer document carries `data.timing` (`null` if it
+   did not arrive within two seconds). A failed turn carries it in
+   `detail.timing`. The flag works at any diagnostics level.
+2. To keep the records locally, set `level = "debug"` under `[diagnostics]` in
+   the buyer's `config.toml`. Failed requests are recorded at the default `warn`
+   level with their timing; successful ones need `debug`. Then read them with:
+
+   ```sh
+   gyblos logs --role buyer --json --component buyer-http --operation chat
+   ```
+
+Records stay in `<GYBLOS_HOME>/buyer/diagnostics/` and follow the usual bounds
+in [diagnostics.md](diagnostics.md).
+
+## Reading the phases
+
+- A large `quote-winner` with `quote` steps of similar length means the slowest
+  candidates set the pace.
+- A long `dispatch` includes `channel-open` when the request opened a channel.
+  Subtract it to see the transport's share.
+- `first-byte` is the wait for the first answer text after dispatch, including
+  the seller's work before it streams. `generation` is the streaming time from
+  the first byte to the last.
+- `rpc-read` with a high `count` means the channel checks read the chain many
+  times for one request.
+
+## Limits
+
+- Retries and failovers overwrite the marks: the last attempt is what is
+  recorded, and a new winner resets the attempt marks. A free request marks its
+  winner again when the attempt starts, so its `dispatch` starts there.
+- A request keeps at most 24 steps. The parser accepts a timing block of up to
+  about 2.9 KB. The buyer writes at most about 2.0 KB, and a typical paid block
+  is about 0.5 KB; the record's other fields share the 4096-byte private log
+  record budget. The first 20 recorded steps are kept in order. The four derived
+  steps (`dispatch`, `first-byte`, `generation`, `close`) use the last four
+  places; `close` is always present, and the others when their marks exist.
+- `catalog` appears only when the request reads a discovery index.
+- `channel-check` times the status reads, not the snapshots.
+- `relay` is the position of the relay in the built-in relay list
+  (`IROH_RELAYS`), not its name.
+- `--timing` waits up to two seconds after each answer for its timing. A timing
+  that arrives after that wait is dropped, unless it arrives after the next turn
+  has begun. The mailbox has no request id, so that case is not excluded until
+  timings carry their request id.
+- The signed buyer receipt's `observed` block is unchanged. It starts after
+  selection, so its numbers differ from this timing.
+
+## Privacy and tests
+
+The timing block never carries a prompt, an answer, a key, an endpoint, an
+address or an error message; parsing drops any other field. Tests:
+
+- `tests/request-timing.test.ts`: marks, derived steps, tallies, closed codes
+  and the parser.
+- `tests/buyer-request-phases.test.ts`: quote race, relay labels and RPC
+  tallies, with an injected clock.
+- `tests/buyer-request-timing.test.ts`: one timing per request, shared by the
+  record and the observer; canary-free on success and failure.
+- `tests/buyer-chat-timing.test.ts`: the `--timing` output and the turn mailbox.
+- `tests/lab/cli-e2e-request-timing.test.ts`: a free and a paid answer through
+  the real CLI.

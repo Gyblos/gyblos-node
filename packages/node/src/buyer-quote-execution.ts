@@ -11,6 +11,7 @@ import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 import { PaidBuyerError } from './buyer-paid-error';
 import { BUYER_PAID_TIMEOUTS, PAID_BUYER_CODES } from './constants';
 import { bounded } from './operation';
+import { markRequestWinner } from './request-timing';
 
 export interface BuyerQuoteWinner {
   nodeId: string;
@@ -77,6 +78,7 @@ export async function executeBuyerQuote<T>(
       if (excluded.has(winner.nodeId) && !dependencies.retry?.(winner.nodeId))
         break;
       excluded.add(winner.nodeId);
+      markRequestWinner();
       const kind = buyerQuoteKind(winner.quote);
       const free = kind === OFFER_PRICING_KINDS.FREE;
       const result = free

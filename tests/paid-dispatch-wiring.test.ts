@@ -243,7 +243,7 @@ void test('routePorts: a paid attempt rerouted to the free port whose seller rec
   const dependencies: FreeBuyerDependencies = {
     select: async () => ({ nodeId, quote }),
     execute: async (_winner, _req, signal, _onDelta, beforeExecute) => {
-      beforeExecute?.();
+      beforeExecute?.({ route: 'unknown', relayUrl: null });
       await stalled(signal);
       throw signal.reason;
     },
