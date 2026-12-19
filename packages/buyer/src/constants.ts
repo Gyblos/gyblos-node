@@ -21,25 +21,7 @@ import {
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { PRIVATE_FILE_CODES } from '@gyblos/runtime/constants';
 
-export const BUYER_COMMANDS = {
-  LOGIN: 'login',
-  LOGOUT: 'logout',
-  WHOAMI: 'whoami',
-  START: 'start',
-  FREE: 'free',
-  CHAT: 'chat',
-  INIT: 'init',
-  SETUP: 'setup',
-  AUTO: 'auto',
-  WHEN_EXHAUSTED: 'when-exhausted',
-  MAX_CHANNELS: 'max-channels',
-  AGENT: 'agent',
-  WITHDRAW: 'withdraw',
-  SELLERS: 'sellers',
-  CHANNELS: 'channels',
-  CODE: 'code',
-  UPDATE: 'update',
-} as const;
+export { BUYER_COMMANDS } from './command-constants';
 export const CHAT_COMMANDS = {
   NEW: '/new',
   EXIT: '/exit',
