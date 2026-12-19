@@ -161,3 +161,20 @@ void test('the beta.19 notes say a pinned seller is asked without waiting for th
   ])
     assert.ok(changes.includes(bullet), bullet);
 });
+
+void test('the beta.19 notes say a held payment journal is waited for in the desktop app, and buyer chat --timing prints step times', () => {
+  const publish = read('scripts/publish-installer.sh');
+  const notes = publish.slice(
+    publish.indexOf('cat >"$out/notes.md" <<EOF'),
+    publish.indexOf('\nEOF\n'),
+  );
+  const changes = notes.slice(
+    notes.indexOf('## Changes\n'),
+    notes.indexOf('## Desktop app'),
+  );
+  for (const bullet of [
+    '- Desktop app: when the app itself is still holding its payment journal, a channel check waits up to 2 seconds for it, instead of failing at once.',
+    '- Buyers: \\`gyblos buyer chat --timing\\` prints a \\`Timing:\\` line after each answer, showing how long each step took. Without the flag, the output is unchanged.',
+  ])
+    assert.ok(changes.includes(bullet), bullet);
+});
