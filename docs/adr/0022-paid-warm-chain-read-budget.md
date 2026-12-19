@@ -40,11 +40,12 @@ check and disables reuse until the next read.
   fails stores nothing.
 - A reuse does not read the chain for the status. It runs the genesis check
   (`verifyPaymentNetwork`) and the journal check the status read runs before any
-  chain read (`verifiedOpeningRecord`, in `batch-session-reuse.ts`): the opening
-  record must exist with the same terms, and the channel must match. The journal
-  state must be `open`; any other state (opening, closing, closed) is not
-  reused. A settlement this observer has already proven is reported as `CLOSED`,
-  and that reuse leaves the entry as it is.
+  chain read (`verifiedOpeningRecord`, in
+  `channel-reconcile-evidence-reuse.ts`): the opening record must exist with the
+  same terms, and the channel must match. The journal state must be `open`; any
+  other state (opening, closing, closed) is not reused. A settlement this
+  observer has already proven is reported as `CLOSED`, and that reuse leaves the
+  entry as it is.
 - If a reuse fails for any reason (a failed check, a transient RPC error), or
   its result arrives after the window has passed, the observer runs a full
   status read. That read clears the entry and reports failures as it always has.
