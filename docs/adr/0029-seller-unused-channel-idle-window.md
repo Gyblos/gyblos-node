@@ -49,6 +49,7 @@ keep the 10-minute idle rule.
 - An unused open channel counts toward the buyer's `max_channels` for up to an
   hour. A buyer that retires one keeps its deposit locked until the seller's
   idle close settles it. A renewal with that seller is refused while the retired
-  generation stays in the buyer's history.
+  generation stays in the buyer's history, unless the current generation, with
+  that same seller, is unsigned or has no opening.
 - No buyer code assumes the 10-minute seller close; the buyer frees idle
   deposits only on demand.
