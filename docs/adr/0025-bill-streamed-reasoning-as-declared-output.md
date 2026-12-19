@@ -26,9 +26,10 @@ same bounds as the answer.
   `reasoningTokens` only when it is a safe integer no larger than the completion
   tokens. Any other value is dropped, not billed.
 - Declared verification refuses an input or output count outside its bounds, as
-  before. A `reasoningTokens` value is never refused: a value that is negative,
-  not an integer, or larger than the output tokens is dropped before
-  verification. The bill stays at most the byte bound, at most the request's
+  before. The seller drops a `reasoningTokens` value that is negative, not an
+  integer, or larger than the output tokens before verification, so it never
+  fails a request; `verifyDeclaredUsage` keeps the same check for any count that
+  reaches it. The bill stays at most the byte bound, at most the request's
   `maxTokens`, and at most `maxAtomic`.
 - The declared overbill ratio is unchanged: a count above twice the estimate of
   the delivered output is still paid, and the buyer stops choosing that seller.

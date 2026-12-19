@@ -23,7 +23,6 @@ import {
   providerCount,
   providerProgress,
   providerRoute,
-  providerUsage,
   visibleFragment,
   type JsonFields,
 } from '@gyblos/core/engine-provider';
@@ -58,6 +57,7 @@ import {
   type OpenAiThinkingSwitch,
 } from './constants';
 import { applyToolDeltas, openAiMessages, openAiTools } from './tools';
+import { providerUsage } from './usage';
 
 export interface OpenAiEngineSettings {
   // The API base, ending in its version (https://api.example.com/v1).

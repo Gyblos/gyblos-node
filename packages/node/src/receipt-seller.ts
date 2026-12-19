@@ -177,6 +177,7 @@ function sellerRecord(
   partial: string,
   first: number | null,
   total: number,
+  reasoning: number | undefined,
 ): FreeSellerReceiptInput | undefined {
   if (!response.result && meter.mode !== CONTROL_METERING_MODES.RECOUNTED)
     return undefined;
@@ -198,7 +199,7 @@ function sellerRecord(
         inputTokens,
         outputTokens: output ? meter.streamed(output) : 0,
       }),
-      reasoningTokens: response.result?.usage.reasoningTokens ?? null,
+      reasoningTokens: response.result ? (reasoning ?? null) : null,
     },
     sizes: receiptTextSizes(conversationText(request.input.messages), output),
     timing: {
@@ -232,12 +233,16 @@ export function sellerReceiptObservation(
     const start = clock();
     let first: number | null = null;
     let inputTokens: number | undefined;
+    let reasoningTokens: number | undefined;
     let partial = '';
     let terminal = false;
     let usable = true;
     return {
       started(tokens: number) {
         inputTokens = tokens;
+      },
+      reasoning(tokens: number | undefined) {
+        reasoningTokens = tokens;
       },
       text(text: string) {
         try {
@@ -266,6 +271,7 @@ export function sellerReceiptObservation(
             partial,
             first,
             Math.floor(clock() - start),
+            reasoningTokens,
           );
           partial = '';
           if (record) options.publisher.publish(record);

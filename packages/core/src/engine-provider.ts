@@ -52,28 +52,8 @@ export function providerCount(value: unknown) {
   return value;
 }
 
-export function reasoningTokensOf(details: unknown, completionTokens: number) {
-  if (!isJsonFields(details)) return {};
-  const reasoning = details.reasoning_tokens;
-  return typeof reasoning === 'number' &&
-    Number.isSafeInteger(reasoning) &&
-    reasoning >= 0 &&
-    reasoning <= completionTokens
-    ? { reasoningTokens: reasoning }
-    : {};
-}
-
 // The `error` object of a refused request's body, read within maxBytes and never kept; undefined when
 // the body is unreadable or has none.
-export function providerUsage(usage: JsonFields) {
-  const outputTokens = providerCount(usage.completion_tokens);
-  return {
-    inputTokens: providerCount(usage.prompt_tokens),
-    outputTokens,
-    ...reasoningTokensOf(usage.completion_tokens_details, outputTokens),
-  };
-}
-
 export async function errorFields(response: Response, maxBytes: number) {
   try {
     const error = jsonFields(await boundedText(response, maxBytes)).error;
