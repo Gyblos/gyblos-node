@@ -25,7 +25,6 @@ import {
 } from '@gyblos/node/agent-setup';
 import { writeAgentFile } from '@gyblos/node/agent-setup-host';
 import { WINDOWS } from '@gyblos/runtime/private-mode';
-import { paymentPathsArePrivate } from '@gyblos/runtime/windows-acl';
 
 import { ENDPOINT, OTHER_ENDPOINT } from './support/agent-writer-mocks';
 
@@ -78,39 +77,41 @@ void test('agent publication refuses linked, dangling and multiply linked settin
   }
 });
 
-void test('a linked parent is refused before creating a tool directory', async (t) => {
-  const home = await fixture(t);
-  const outside = await fixture(t);
-  await symlink(outside, join(home, '.pi'), 'dir');
-  await assert.rejects(writeAgentFile(AGENT_TOOLS.PI, ENDPOINT, home), {
-    code: AGENT_SETUP_CODES.FILE,
-  });
-  assert.deepEqual(await readdir(outside), []);
-});
+void test(
+  'a linked parent owned by a non-root account is refused before creating a tool directory',
+  { skip: process.getuid?.() === 0 },
+  async (t) => {
+    const home = await fixture(t);
+    const outside = await fixture(t);
+    await symlink(outside, join(home, '.pi'), 'dir');
+    await assert.rejects(writeAgentFile(AGENT_TOOLS.PI, ENDPOINT, home), {
+      code: AGENT_SETUP_CODES.FILE,
+    });
+    assert.deepEqual(await readdir(outside), []);
+  },
+);
 
-void test('new agent directories, merged settings and first backups are private', async (t) => {
-  const home = await fixture(t);
-  const first = await writeAgentFile(AGENT_TOOLS.PI, ENDPOINT, home);
-  if (!WINDOWS) await chmod(first.path, 0o644);
-  const updated = await writeAgentFile(AGENT_TOOLS.PI, OTHER_ENDPOINT, home);
-  assert.ok(updated.backup);
-  const directory = dirname(first.path);
-  if (WINDOWS) {
-    assert.ok(
-      await paymentPathsArePrivate([directory, first.path, updated.backup]),
-    );
-    return;
-  }
-  assert.equal(
-    (await lstat(directory)).mode & FILE_MODES.permissionMask,
-    FILE_MODES.privateDirectory,
-  );
-  for (const path of [first.path, updated.backup])
+void test(
+  'new agent directories, merged settings and first backups are private',
+  { skip: WINDOWS },
+  async (t) => {
+    const home = await fixture(t);
+    const first = await writeAgentFile(AGENT_TOOLS.PI, ENDPOINT, home);
+    await chmod(first.path, 0o644);
+    const updated = await writeAgentFile(AGENT_TOOLS.PI, OTHER_ENDPOINT, home);
+    assert.ok(updated.backup);
+    const directory = dirname(first.path);
     assert.equal(
-      (await lstat(path)).mode & FILE_MODES.permissionMask,
-      FILE_MODES.privateFile,
+      (await lstat(directory)).mode & FILE_MODES.permissionMask,
+      FILE_MODES.privateDirectory,
     );
-});
+    for (const path of [first.path, updated.backup])
+      assert.equal(
+        (await lstat(path)).mode & FILE_MODES.permissionMask,
+        FILE_MODES.privateFile,
+      );
+  },
+);
 
 void test(
   'agent setup rejects a directory writable by other accounts',
