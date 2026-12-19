@@ -357,6 +357,6 @@ void test('Help supplies a payer for unreachable seller recovery only after wall
   assert.match(view, /const ready = wallet.status === WALLET_STATUS.READY/);
   assert.match(
     view,
-    /<SellerRecovery\s+payer=\{ready \? wallet.address : undefined\}/,
+    /<SellerRecovery\s+payer=\{ready && wallet.address \? wallet.address : undefined\}/,
   );
 });

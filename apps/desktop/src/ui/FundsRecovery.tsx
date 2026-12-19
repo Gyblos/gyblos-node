@@ -66,7 +66,9 @@ export function FundsRecovery({
             }
           />
         )}
-        <SellerRecovery payer={ready ? wallet.address : undefined} />
+        <SellerRecovery
+          payer={ready && wallet.address ? wallet.address : undefined}
+        />
         <FormActions>
           <Button onClick={close}>Back to sign-in</Button>
         </FormActions>

@@ -35,7 +35,6 @@
   "apps/desktop/src/funding/handlers.ts": 1,
   "apps/desktop/src/funding/host.ts": 1,
   "apps/desktop/src/funding/model.ts": 1,
-  "apps/desktop/src/main.ts": 1,
   "apps/desktop/src/mockup-base.css": 10,
   "apps/desktop/src/native-probe.ts": 2,
   "apps/desktop/src/node-handlers.ts": 1,
