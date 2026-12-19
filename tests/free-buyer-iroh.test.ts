@@ -23,6 +23,7 @@ import {
 } from '@gyblos/protocol/constants';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
 import { freeSellerFixture } from './support/free-seller';
 import { endpoint, within } from './support/native-fixture';
 import { NATIVE_CAPABILITY } from './support/native-runtime';
@@ -145,12 +146,14 @@ void test(
         maxTokens: 10,
         contextTokens: dependencies.contextTokens,
       },
-      { port: 0 },
+      { port: 0, token: OPERATOR_TOKEN },
     );
     try {
       // The model list reports the context the seller's verified catalog lists, without a quote or engine.
       const listed = await (
-        await within(fetch(host.url.replace(/chat\/completions$/, 'models')))
+        await within(
+          operatorFetch(host.url.replace(/chat\/completions$/, 'models')),
+        )
       ).json();
       const offered = source.catalog.models.find(
         (model) => model.modelId === request.selection.modelId,
@@ -159,7 +162,7 @@ void test(
       assert.equal(listed.data[0].context_length, offered.contextTokens);
       assert.equal(fixture.calls(), 0);
       const response = await within(
-        fetch(host.url, {
+        operatorFetch(host.url, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
@@ -203,8 +206,16 @@ void test(
         max_tokens: 10,
       });
       const overlapping = Promise.all([
-        fetch(host.url, { method: 'POST', headers: JSON_HEADERS, body }),
-        fetch(host.url, { method: 'POST', headers: JSON_HEADERS, body }),
+        operatorFetch(host.url, {
+          method: 'POST',
+          headers: JSON_HEADERS,
+          body,
+        }),
+        operatorFetch(host.url, {
+          method: 'POST',
+          headers: JSON_HEADERS,
+          body,
+        }),
       ]);
       try {
         assert.equal(

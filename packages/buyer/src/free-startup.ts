@@ -45,6 +45,7 @@ import {
   buyerNodeSecret,
   buyerRole,
   buyerSelection,
+  endpointToken,
   listenOrRefuse,
   refuse,
 } from './startup-refusal';
@@ -102,8 +103,15 @@ export {
 function freeChat(
   request: Awaited<ReturnType<typeof buyerSelection>>['config']['request'],
   url: string,
+  token: string,
 ) {
-  return ownedChat(request.selection.modelId, request.maxTokens, '0', url);
+  return ownedChat(
+    request.selection.modelId,
+    request.maxTokens,
+    '0',
+    url,
+    token,
+  );
 }
 
 // Stop admission and bound draining before the endpoint closes; only then release payment journals.
@@ -140,6 +148,7 @@ async function closeBuyerResources(
 function buyerHttp(
   run: Awaited<ReturnType<BuyerExecutionFactory>>['execute'],
   config: Awaited<ReturnType<typeof buyerSelection>>['config'],
+  token: string,
   port?: number,
   execution?: Awaited<ReturnType<BuyerExecutionFactory>>,
   role?: RoleConfig,
@@ -174,8 +183,8 @@ function buyerHttp(
         onRequestTiming,
         ...configuredBuyerAccess(
           request,
-          role,
-          execution?.token,
+          execution?.token ? role : undefined,
+          token,
           session,
           config,
         ),
@@ -192,7 +201,7 @@ function buyerHttp(
 
 function buyerHost(
   host: Awaited<ReturnType<typeof startFreeBuyerHttp>>,
-  request: Awaited<ReturnType<typeof buyerSelection>>['config']['request'],
+  chat: OwnedChat,
   receipts: ReturnType<typeof createBuyerReceiptRuntime>,
   endpoint: Awaited<ReturnType<typeof bindEndpoint>>,
   telemetry: ReturnType<typeof createLocalTelemetry>,
@@ -201,7 +210,7 @@ function buyerHost(
   return {
     url: host.url,
     pauseWhenIdle: host.pauseWhenIdle,
-    chat: execution?.chat(host.url) ?? freeChat(request, host.url),
+    chat,
     closeChannel: execution?.closeChannel,
     receipts: receipts.health,
     telemetry: telemetry.health,
@@ -315,9 +324,11 @@ async function startOwnedFreeBuyer(
       execution?.execute ??
       ((input, signal, onDelta, model) =>
         executeBuyerFree(input, dependencies, signal, onDelta, model));
+    const token = execution?.token ?? (await endpointToken());
     const host = await buyerHttp(
       run,
       prepared.config,
+      token,
       options.port,
       execution,
       role,
@@ -325,7 +336,9 @@ async function startOwnedFreeBuyer(
       dependencies.contextTokens,
       options.onRequestTiming,
     );
-    return buyerHost(host, request, receipts, endpoint, telemetry, execution);
+    const chat =
+      execution?.chat(host.url) ?? freeChat(request, host.url, token);
+    return buyerHost(host, chat, receipts, endpoint, telemetry, execution);
   } catch (error) {
     await closeBuyerResources(
       receipts,

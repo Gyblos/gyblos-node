@@ -154,6 +154,10 @@ Déjalo en marcha mientras tus herramientas lo usan. Escucha en `http://127.0.0.
 primer inicio crea un token privado en `~/.gyblos/buyer/api-token`. Cada solicitud debe llevarlo, y el
 comprador nunca lo muestra.
 
+Para aceptar solo ofertas gratuitas, ejecuta `gyblos buyer free`. Usa el mismo token del operador que
+`gyblos buyer start`, incluso para consultar los modelos. Si falta el token o es incorrecto, el comprador
+responde con HTTP 401 antes de contactar a un vendedor.
+
 Con `--seller <nodeId>`, `gyblos buyer start --prepare` también abre el canal de pago de ese vendedor una vez que
 el comprador arranca, para que la primera pregunta pagada no espere el depósito. `--prepare` necesita `--seller`.
 Si el canal no puede abrirse, el comprador imprime `Channel not prepared` con una razón breve en stderr y sigue

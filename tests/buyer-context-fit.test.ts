@@ -27,6 +27,7 @@ import {
 import type { FreeExecutionRequest } from '@gyblos/protocol/free-execution';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
+import { operatorFetch } from './support/buyer-http-auth';
 import { CODEX, host } from './support/buyer-responses';
 import { policy } from './support/desktop-stream';
 import { freeSellerFixture } from './support/free-seller';
@@ -207,7 +208,7 @@ void test('a full context is reported with the OpenAI code coding agents compact
     throw sellerRefusal;
   }, []);
   try {
-    const response = await fetch(server.url, {
+    const response = await operatorFetch(server.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -245,7 +246,7 @@ void test('a full context is reported in the words Anthropic clients compact on'
     throw sellerRefusal;
   }, []);
   try {
-    const response = await fetch(messagesUrl(server.url), {
+    const response = await operatorFetch(messagesUrl(server.url), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -269,7 +270,7 @@ void test('no seller fitting the conversation reaches the client as a full conte
     throw nobodyFits;
   }, []);
   try {
-    const response = await fetch(server.url, {
+    const response = await operatorFetch(server.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({

@@ -25,6 +25,7 @@ import type {
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 
 import { discoveryRun } from './support/buyer-discovery';
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
 import { freeSellerFixture } from './support/free-seller';
 import { multisellerLoopback } from './support/multiseller-session';
 
@@ -142,10 +143,10 @@ void test('the endpoint answers INSUFFICIENT_WALLET_BALANCE with 402, x-should-r
       selection: request.quote.offer.selection,
       maxTokens: request.quote.offer.maxTokens,
     },
-    { port: 0, classify: classifyPaidError },
+    { port: 0, token: OPERATOR_TOKEN, classify: classifyPaidError },
   );
   t.after(host.close);
-  const response = await fetch(host.url, {
+  const response = await operatorFetch(host.url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({

@@ -41,6 +41,7 @@ void test(
       for (const tag of ['replay-request-1', 'replay-request-2']) {
         const timing = await replayRequest(
           network.url,
+          network.token,
           {
             tag,
             role: 'main',

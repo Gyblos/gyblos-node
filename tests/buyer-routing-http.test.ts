@@ -16,6 +16,7 @@ import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
 import { freeSellerFixture } from './support/free-seller';
 
 void test('routing busy and independently proven unsent remote busy are classified as 429 and neverSent', () => {
@@ -43,12 +44,13 @@ void test('the real loopback buyer endpoint returns a static unsent routing-busy
     },
     {
       port: 0,
+      token: OPERATOR_TOKEN,
       classify: classifyPaidError,
       diagnostics: (record) => records.push(record),
     },
   );
   t.after(host.close);
-  const response = await fetch(host.url, {
+  const response = await operatorFetch(host.url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
@@ -91,10 +93,10 @@ void test('a financial blocker during free reselection retains its code and disa
       selection: request.quote.offer.selection,
       maxTokens: request.quote.offer.maxTokens,
     },
-    { port: 0, classify: classifyPaidError },
+    { port: 0, token: OPERATOR_TOKEN, classify: classifyPaidError },
   );
   t.after(host.close);
-  const resp = await fetch(host.url, {
+  const resp = await operatorFetch(host.url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({

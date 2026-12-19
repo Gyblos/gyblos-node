@@ -31,6 +31,7 @@ import {
   batchConversation,
   CONVERSATION_INPUT,
 } from './support/batch-conversation';
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
 import { selectionFixture } from './support/buyer-selection';
 
 const JSON_HEADERS = { 'content-type': 'application/json' };
@@ -195,14 +196,22 @@ void test('a paid attempt rerouted to a free seller that receives the prompt and
       throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
     },
     SETTINGS,
-    { port: 0, requestMs: 120, classify: classifyPaidError },
+    {
+      port: 0,
+      token: OPERATOR_TOKEN,
+      requestMs: 120,
+      classify: classifyPaidError,
+    },
   );
   t.after(host.close);
-  const response = await fetch(new URL(ROUTES.completions!.path, host.url), {
-    method: 'POST',
-    headers: JSON_HEADERS,
-    body: ROUTES.completions!.body,
-  });
+  const response = await operatorFetch(
+    new URL(ROUTES.completions!.path, host.url),
+    {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: ROUTES.completions!.body,
+    },
+  );
   assert.equal(response.headers.get('x-should-retry'), 'false');
   const body = await response.json();
   assert.equal(body.error[BUYER_API.NEVER_SENT_FIELD], false);
@@ -220,7 +229,12 @@ async function stalledPaidHost(
       throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
     },
     SETTINGS,
-    { port: 0, requestMs: 100, classify: classifyPaidError },
+    {
+      port: 0,
+      token: OPERATOR_TOKEN,
+      requestMs: 100,
+      classify: classifyPaidError,
+    },
   );
   t.after(host.close);
   return host;
@@ -232,7 +246,7 @@ for (const [name, route] of Object.entries(ROUTES)) {
       attemptRouteStarted(dispatch, true);
       dispatchSent(dispatch);
     });
-    const response = await fetch(new URL(route.path, host.url), {
+    const response = await operatorFetch(new URL(route.path, host.url), {
       method: 'POST',
       headers: JSON_HEADERS,
       body: route.body,
@@ -249,7 +263,7 @@ for (const [name, route] of Object.entries(ROUTES)) {
     const host = await stalledPaidHost(t, (dispatch) => {
       attemptRouteStarted(dispatch, true);
     });
-    const response = await fetch(new URL(route.path, host.url), {
+    const response = await operatorFetch(new URL(route.path, host.url), {
       method: 'POST',
       headers: JSON_HEADERS,
       body: route.body,

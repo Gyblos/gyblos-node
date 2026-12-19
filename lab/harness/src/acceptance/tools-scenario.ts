@@ -1,15 +1,13 @@
 // Runs one fresh tool scenario through product startup and selection; only engine capability is varied for refusal.
-import { readFile } from 'node:fs/promises';
 
 import { startBuyer } from '@gyblos/buyer/buyer-main';
-import { PAID_BUYER } from '@gyblos/buyer/constants';
-import { HTTP_STATUS, rolePathIn } from '@gyblos/config';
+import { HTTP_STATUS } from '@gyblos/config';
 import { createSellerEngine } from '@gyblos/node/engine-registry';
-import { GYBLOS_ALPN, P2P_ROLES } from '@gyblos/protocol/constants';
+import { GYBLOS_ALPN } from '@gyblos/protocol/constants';
 import { withDiagnosticCleanup } from '@gyblos/runtime/diagnostic-cleanup';
 
 import { acceptanceAssert } from './errors';
-import { receiptBody } from './receipt-http';
+import { receiptBody, receiptBuyerToken } from './receipt-http';
 import { receiptWait, startReceiptScenario } from './receipt-startup';
 import {
   TOOL_ACCEPTANCE,
@@ -103,18 +101,7 @@ export async function toolScenario(
       const url = anthropic
         ? run.buyer().url.replace('/v1/chat/completions', '/v1/messages')
         : run.buyer().url;
-      const token = automatic
-        ? (
-            await readFile(
-              rolePathIn(
-                run.environment,
-                P2P_ROLES.BUYER,
-                PAID_BUYER.tokenFile,
-              ),
-              'utf8',
-            )
-          ).trim()
-        : undefined;
+      const token = await receiptBuyerToken(run);
       if (positive(scenario)) {
         for (const followup of [false, true]) {
           phase(TOOL_DIAGNOSTICS.phases.REQUEST);
@@ -139,7 +126,7 @@ export async function toolScenario(
             run.binding.controlDials() >= 2,
         );
       } else if (scenario === TOOL_ACCEPTANCE_CASES.CANCEL) {
-        const outgoing = toolHttp(url, toolRequest(false, true), signal);
+        const outgoing = toolHttp(url, toolRequest(false, true), signal, token);
         const completion = outgoing.response.then(receiptBody).catch(() => '');
         await receiptWait(() => provider.calls() === 1, signal);
         phase(TOOL_DIAGNOSTICS.phases.CANCEL);
@@ -149,18 +136,6 @@ export async function toolScenario(
         provider.release();
         acceptanceAssert(provider.calls() === 1 && run.binding.dials() === 1);
       } else {
-        const token = automatic
-          ? (
-              await readFile(
-                rolePathIn(
-                  run.environment,
-                  P2P_ROLES.BUYER,
-                  PAID_BUYER.tokenFile,
-                ),
-                'utf8',
-              )
-            ).trim()
-          : undefined;
         const response = await toolHttp(
           url,
           scenario === TOOL_ACCEPTANCE_CASES.CUT

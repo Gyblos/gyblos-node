@@ -20,6 +20,7 @@ import {
 } from '../packages/buyer/src/free-context';
 import { startFreeBuyerHttp } from '../packages/buyer/src/free-http';
 import type { ModelRoute } from '../packages/buyer/src/model-routes';
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
 import {
   MODEL,
   nodeId,
@@ -302,11 +303,11 @@ void test('/v1/models adds context_length when the buyer knows it, and omits it 
         return known.get(route.id);
       },
     },
-    { port: 0 },
+    { port: 0, token: OPERATOR_TOKEN },
   );
   try {
     const url = server.url.replace(/\/v1\/chat\/completions$/, '/v1/models');
-    const list = await (await fetch(url)).json();
+    const list = await (await operatorFetch(url)).json();
     assert.deepEqual(
       list.data.map((row: Record<string, unknown>) => [
         row.id,
@@ -336,11 +337,11 @@ void test('/v1/models still answers when finding the context fails', async () =>
         throw new Error('sellers unreachable');
       },
     },
-    { port: 0 },
+    { port: 0, token: OPERATOR_TOKEN },
   );
   try {
     const url = server.url.replace(/\/v1\/chat\/completions$/, '/v1/models');
-    const response = await fetch(url);
+    const response = await operatorFetch(url);
     assert.equal(response.status, 200);
     const list = await response.json();
     assert.equal(list.data[0].id, MODEL.modelId);
@@ -372,11 +373,11 @@ void test('/v1/models reports the paid session bound for a route only a paid ses
       models,
       contextTokens: async (route) => limits.get(route.id),
     },
-    { port: 0 },
+    { port: 0, token: OPERATOR_TOKEN },
   );
   try {
     const url = server.url.replace(/\/v1\/chat\/completions$/, '/v1/models');
-    const list = await (await fetch(url)).json();
+    const list = await (await operatorFetch(url)).json();
     assert.deepEqual(
       list.data.map((row: Record<string, unknown>) => [
         row.id,

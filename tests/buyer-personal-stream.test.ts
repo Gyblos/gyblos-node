@@ -8,6 +8,7 @@ import {
 } from '@gyblos/buyer/personal-data';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 
+import { OPERATOR_TOKEN } from './support/buyer-http-auth';
 import {
   answer,
   fragments,
@@ -24,6 +25,7 @@ async function streamed(body: unknown, identity: PersonalIdentity) {
     { selection: SELECTION, maxTokens: 100 },
     {
       port: 0,
+      token: OPERATOR_TOKEN,
       identity,
       stream: async (_input, _signal, onDelta) => {
         const parts = Array.isArray(body) ? body : [];

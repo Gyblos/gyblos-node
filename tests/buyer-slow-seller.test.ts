@@ -15,6 +15,8 @@ import {
 import type { FreeExecutionStop } from '@gyblos/protocol/free-execution';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
+
 const SELECTION = { modelId: 'synthetic', variant: null, quantization: null };
 const ROUTES = {
   openai: '/v1/chat/completions',
@@ -60,10 +62,14 @@ async function call(api: Api, stream: boolean, delivered: boolean) {
   const server = await startFreeBuyerHttp(
     () => fail(async () => {}),
     { selection: SELECTION, maxTokens: 10 },
-    { port: 0, stream: (_input, _signal, onDelta) => fail(onDelta) },
+    {
+      port: 0,
+      token: OPERATOR_TOKEN,
+      stream: (_input, _signal, onDelta) => fail(onDelta),
+    },
   );
   try {
-    const response = await fetch(new URL(ROUTES[api], server.url), {
+    const response = await operatorFetch(new URL(ROUTES[api], server.url), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(BODIES[api](stream)),
@@ -87,10 +93,14 @@ async function callMappedStop(api: Api) {
   const server = await startFreeBuyerHttp(
     () => fail(async () => {}),
     { selection: SELECTION, maxTokens: 10 },
-    { port: 0, stream: (_input, _signal, onDelta) => fail(onDelta) },
+    {
+      port: 0,
+      token: OPERATOR_TOKEN,
+      stream: (_input, _signal, onDelta) => fail(onDelta),
+    },
   );
   try {
-    const response = await fetch(new URL(ROUTES[api], server.url), {
+    const response = await operatorFetch(new URL(ROUTES[api], server.url), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(BODIES[api](true)),
@@ -161,10 +171,10 @@ void test('other seller stops answer with their reason as the message', async ()
       });
     },
     { selection: SELECTION, maxTokens: 10 },
-    { port: 0 },
+    { port: 0, token: OPERATOR_TOKEN },
   );
   try {
-    const response = await fetch(server.url, {
+    const response = await operatorFetch(server.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(BODIES.openai(false)),

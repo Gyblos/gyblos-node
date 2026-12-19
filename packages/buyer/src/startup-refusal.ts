@@ -1,12 +1,14 @@
-import { loadRole, nodeSecret } from '@gyblos/node/roles';
+import { loadRole, nodeSecret, rolePath } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { loadBuyerSelectionConfig } from './buyer-config-file';
 import {
   BUYER_SELECTION_CODES,
   FREE_BUYER_STARTUP,
+  PAID_BUYER,
   type FreeBuyerStartupReason,
 } from './constants';
+import { paidToken } from './paid-token';
 import { BuyerSelectionError } from './selection-config';
 import {
   mergeSelectionOverrides,
@@ -25,6 +27,14 @@ export class FreeBuyerStartupError extends Error {
 export const refuse = (reason: FreeBuyerStartupReason): never => {
   throw new FreeBuyerStartupError(reason);
 };
+
+export async function endpointToken() {
+  try {
+    return await paidToken(rolePath(P2P_ROLES.BUYER, PAID_BUYER.tokenFile));
+  } catch {
+    return refuse(FREE_BUYER_STARTUP.PAID_TOKEN);
+  }
+}
 
 export async function buyerRole() {
   try {
