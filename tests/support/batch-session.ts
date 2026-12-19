@@ -30,7 +30,7 @@ export async function sessionRig(nodes?: {
   mint?: string;
   network?: string;
   openingFunds?: () => Promise<void>;
-  idleWindows?: 'fast' | 'production';
+  productionIdleWindows?: boolean;
   lifetimeMs?: number;
 }) {
   const root = await mkdtemp(join(tmpdir(), 'gyb-batch-session-test-'));
@@ -79,7 +79,7 @@ export async function sessionRig(nodes?: {
     now: () => now,
     paths: batchSessionPathsIn({ GYBLOS_HOME: root }, 'seller'),
     minSettlementAtomic: '100',
-    ...(nodes?.idleWindows === 'production'
+    ...(nodes?.productionIdleWindows
       ? {}
       : { idleMs: 1000, unusedIdleMs: 1000 }),
     openingFunds: nodes?.openingFunds,

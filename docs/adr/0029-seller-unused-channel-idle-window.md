@@ -11,8 +11,7 @@
 The desktop app prepares a paid payment channel as soon as a paid model is
 picked (ADR 0017). A buyer that picks a model, reads, and only then asks can
 leave that channel without a request for longer than 10 minutes. The seller then
-closes it as idle, refunds it in full, and does not tell the buyer. On
-2026-12-18 a desktop buyer was left blocked on an expired payment channel.
+closes it as idle, refunds it in full, and does not tell the buyer.
 
 The 10-minute idle close (`BATCH_SESSION_DEFAULTS.idleMs`) protects channels
 that carry work: it finalizes what was served. A channel that never served a
@@ -40,5 +39,10 @@ keep the 10-minute idle rule.
   buyer's own idle-deposit release (ADR 0016) is unchanged and frees a channel
   only when another seller needs the balance.
 - A buyer that prepares a channel and sends within an hour keeps it.
+- An unused channel holds one of the seller's open session slots
+  (`max_sessions`) for up to an hour instead of 10 minutes.
+- An unused open channel counts toward the buyer's `max_channels` for up to an
+  hour, and a buyer that retires one waits up to an hour for the seller's idle
+  close.
 - No buyer code assumes the 10-minute seller close; the buyer frees idle
   deposits only on demand.
