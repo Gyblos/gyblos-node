@@ -162,14 +162,14 @@ Limits of the confirmed-price store:
   without sending. A missing previously stored price or failed read returns
   `PAYMENT_SESSION_UNVERIFIED`. A change after that read remains possible
   because the buyer releases the configuration lock before network calls.
-- A first price without
-  `--accept-price-change` is written before the question is sent, and an
-  accepted rise is written only after it is sent. Each write names the row it
-  replaces (none for a first price), and the store refuses it when that row has
-  changed since the question read it. Before a question is sent, that refusal is
-  `PAYMENT_SESSION_UNVERIFIED` and nothing is sent; after a question is sent, an
-  accepted rise that loses the race is not recorded and the stored price stays.
-  The router writes no first price for a candidate it skips as unaffordable.
+- A first price without `--accept-price-change` is written before the question
+  is sent, and an accepted rise is written only after it is sent. Each write
+  names the row it replaces (none for a first price), and the store refuses it
+  when that row has changed since the question read it. Before a question is
+  sent, that refusal is `PAYMENT_SESSION_UNVERIFIED` and nothing is sent; after
+  a question is sent, an accepted rise that loses the race is not recorded and
+  the stored price stays. The router writes no first price for a candidate it
+  skips as unaffordable.
 - With `--accept-price-change`, an accepted rise prints no line on stderr, and
   it replaces both stored prices with the current quote, so one price can go
   down with it. A price drop is reported once per question for as long as the
