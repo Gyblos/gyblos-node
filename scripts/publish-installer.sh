@@ -112,8 +112,8 @@ Gyblos $version: the desktop app for buyers and the seller node.
 - Paid declared offers: when an answer is more than twice Gyblos's own estimate, it is still delivered and billed within your limits. The buyer then stops choosing that seller for later paid requests until the buyer restarts or sixteen other overbilled sellers have since been stopped.
 - Buyers: with a seller pinned (\`pinned_node_id\` or \`--seller\`), a request asks that seller for its quote without waiting for the other sellers to reply first.
 - Buyers: the model catalog loads faster. A slow model no longer holds up the reads of the models listed after it.
-- Desktop app: when the app itself is still holding its payment journal, a channel check waits up to 2 seconds for it, instead of failing at once.
-- Buyers: \`gyblos buyer chat --timing\` prints a \`Timing:\` line after each answer, showing how long each step took. Without the flag, the output is unchanged.
+- Buyers: when this buyer process is still holding its own payment journal, a channel check waits up to 2 seconds for it, instead of failing at once.
+- Buyers: \`gyblos buyer chat --timing\` prints a \`Timing:\` line after each answer, showing how long each step took. Without the flag, each answer prints as before.
 
 ## Desktop app
 
