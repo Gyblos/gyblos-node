@@ -51,7 +51,7 @@ async function claimPoll(deps: Dependencies, hash: string, now: number) {
   const [row] = await deps.db
     .update(challenges)
     .set({
-      next: sql`${now} + max(${challenges.interval} * ${LIMIT.msPerSecond}, ${AUTH_FLOW.githubTimeoutMs})`,
+      next: sql`${now} + max(${challenges.interval} * ${LIMIT.msPerSecond}, ${AUTH_FLOW.pollLeaseMs})`,
     })
     .where(and(match, gt(challenges.expiry, now), lte(challenges.next, now)))
     .returning();

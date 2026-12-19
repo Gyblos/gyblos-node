@@ -28,7 +28,8 @@ async function exchange(
   )
     return unavailable();
   const data = await readJson(response, FLOW.githubMaxBytes, unavailable);
-  if (!isRecord(data)) return unavailable();
+  if (!isRecord(data) || (!response.ok && typeof data.error !== 'string'))
+    return unavailable();
   return data;
 }
 function isRecord(value: unknown): value is Record<string, unknown> {

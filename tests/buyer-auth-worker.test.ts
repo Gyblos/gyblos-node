@@ -24,7 +24,15 @@ const fixture = (t: TestContext) => {
     new URL('../apps/buyer-auth/migrations/', import.meta.url),
   );
   t.after(() => database.raw.close());
-  const state = { now: clock, id: 42, calls: 0, error: '', rate: true };
+  const state = {
+    now: clock,
+    id: 42,
+    calls: 0,
+    error: '',
+    rate: true,
+    tokenStatus: 200,
+    onProfile: async (): Promise<void> => undefined,
+  };
   const keys = generateKeyPairSync('ed25519');
   const key = {
     kid: 'test',
@@ -59,13 +67,17 @@ const fixture = (t: TestContext) => {
       }
       if (url === 'https://github.com/login/oauth/access_token') {
         if (state.error) return Response.json({ error: state.error });
-        return Response.json({ access_token: 'synthetic-oauth-token' });
+        return Response.json(
+          { access_token: 'synthetic-oauth-token' },
+          { status: state.tokenStatus },
+        );
       }
       assert.equal(url, 'https://api.github.com/user');
       assert.equal(
         new Headers(init.headers).get('authorization'),
         'Bearer synthetic-oauth-token',
       );
+      await state.onProfile();
       return Response.json({
         id: state.id,
         login: 'synthetic-account',
@@ -274,4 +286,36 @@ void test('private GitHub errors are static and do not contain tokens or account
   assert.equal(result.status, 503);
   assert.equal(parseBuyerAuthError(await result.json()), ERROR.UNAVAILABLE);
   assert.equal(result.headers.get('cache-control'), 'no-store');
+});
+
+void test('an HTTP error carrying an OAuth token never authorizes a session', async (t) => {
+  const { post, state, begin, database } = fixture(t);
+  const device = await begin();
+  state.tokenStatus = 400;
+  const response = await post(PATH.COMPLETE, device);
+  assert.equal(response.status, 503);
+  assert.equal(parseBuyerAuthError(await response.json()), ERROR.UNAVAILABLE);
+  assert.equal(state.calls, 2);
+  assert.equal(
+    database.raw.prepare('select * from buyer_sessions').all().length,
+    0,
+  );
+});
+
+void test('a slow profile request retains the poll lease across both GitHub exchanges', async (t) => {
+  const { post, state, begin } = fixture(t);
+  const device = await begin();
+  let duplicate: unknown;
+  state.onProfile = async () => {
+    state.onProfile = async () => undefined;
+    state.now += 11000;
+    duplicate = await (await post(PATH.COMPLETE, device)).json();
+  };
+  const response = await post(PATH.COMPLETE, device);
+  assert.equal(response.status, 200);
+  assert.equal(parseBuyerSession(await response.json()).accountId, '42');
+  assert.ok(
+    duplicate && typeof duplicate === 'object' && 'interval' in duplicate,
+  );
+  assert.equal(state.calls, 3);
 });

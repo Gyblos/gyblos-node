@@ -14,10 +14,13 @@ export const AUTH_HTTP = {
   RATE_LIMITED: 429,
   UNAVAILABLE: 503,
 } as const;
+const GITHUB_TIMEOUT_MS = 10_000;
+const POLL_OVERHEAD_MS = 5_000;
 export const AUTH_FLOW = {
   tokenBytes: 32,
   nonceBytes: 12,
-  githubTimeoutMs: 10_000,
+  githubTimeoutMs: GITHUB_TIMEOUT_MS,
+  pollLeaseMs: 2 * GITHUB_TIMEOUT_MS + POLL_OVERHEAD_MS,
   githubMaxBytes: 65_536,
   githubInterval: 5,
   slowdown: 5,
