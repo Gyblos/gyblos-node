@@ -116,6 +116,7 @@ export async function endpointToken() {
 }
 
 export interface BuyerStartupOptions {
+  buyerAccessToken?: () => string | undefined;
   onRequestTiming?: (timing: DiagnosticTiming) => void;
   observeSettlement?: BuyerSessionBackend['observe'];
   channelClock?: () => number;

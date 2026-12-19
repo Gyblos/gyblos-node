@@ -72,6 +72,7 @@ export interface QuoteReadiness {
   validUntil: number;
 }
 export interface QuoteContext {
+  buyerAccessExpiry?: number;
   catalog: SignedPublicV2;
   owner: string;
   nodeId: string;
@@ -202,6 +203,7 @@ async function buildQuote(
   if (!free && [context.feePayer, context.authorizer].includes(context.payTo))
     return controlFail(CONTROL_CODES.POLICY);
   return parseOfferV2({
+    ...(context.buyerAccessExpiry !== undefined ? { buyerAccess: true } : {}),
     schemaVersion: CONTROL_RECORD_VERSION,
     protocol: CONTROL_PAID_ALPN,
     owner: context.owner,
@@ -220,16 +222,14 @@ async function buildQuote(
     authorizer: context.authorizer,
     issuedAt: now,
     expiresAt: Math.min(
+      context.buyerAccessExpiry ?? Number.MAX_SAFE_INTEGER,
       now + CONTROL_LIMITS.quoteLifetimeMs,
       catalog.expiresAt,
       state.validUntil,
     ),
     endpoint: context.endpoint,
     relayOnly: context.relayOnly,
-    prices: {
-      inputAtomicPerMtok: prices.inputAtomicPerMtok,
-      outputAtomicPerMtok: prices.outputAtomicPerMtok,
-    },
+    prices,
     maxAtomic,
     maxTokens: query.params.maxTokens,
     model: mapped.model,
