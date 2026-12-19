@@ -71,10 +71,10 @@ export function scheduledExecutors(
   const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
   const enter = <T>(signal: AbortSignal, run: () => Promise<T>) => {
     queued = true;
-    return schedule(signal, async (waited) => {
+    return schedule(signal, async () => {
       if (
         sessionAccess &&
-        ((waited && !(await sessionAccess.check().catch(() => false))) ||
+        (!(await sessionAccess.check().catch(() => false)) ||
           !sessionAccess.valid())
       )
         throw new FreeBuyerError(FREE_BUYER_CODES.CANCELLED);

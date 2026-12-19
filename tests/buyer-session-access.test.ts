@@ -191,7 +191,7 @@ void test('the next slot rechecks the local session before dispatch, even when t
       port: 0,
       sessionAccess: {
         valid: () => true,
-        check: async () => ++checks <= 2,
+        check: async () => ++checks <= 3,
         watch: () => {
           if (runs) waiting.resolve();
           return () => {};
@@ -218,7 +218,7 @@ void test('the next slot rechecks the local session before dispatch, even when t
   assert.ok((await first).ok);
   assert.equal((await second).ok, false);
   assert.equal(runs, 1);
-  assert.equal(checks, 3);
+  assert.equal(checks, 4);
 });
 
 void test('a sign-out during command upload prevents issuing a new API key', async (t) => {
@@ -262,4 +262,40 @@ void test('a sign-out during command upload prevents issuing a new API key', asy
   });
   assert.equal(response.status, HTTP_STATUS.unauthorized);
   assert.equal((await keys.snapshot()).keys.length, 0);
+});
+
+void test('logout during chat upload blocks an immediate slot before inference', async (t) => {
+  let runs = 0;
+  let signedIn = true;
+  const host = await startFreeBuyerHttp(
+    async () => {
+      runs++;
+      return {
+        text: 'ok',
+        usage: { inputTokens: 1, outputTokens: 1 },
+        finishReason: 'stop',
+      };
+    },
+    settings,
+    {
+      token,
+      port: 0,
+      sessionAccess: {
+        valid: () => true,
+        check: async () => signedIn,
+        watch: () => {
+          signedIn = false;
+          return () => {};
+        },
+      },
+    },
+  );
+  t.after(host.close);
+  const response = await fetch(host.url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ ...JSON.parse(body), stream: false }),
+  });
+  assert.equal(runs, 0);
+  assert.equal(response.ok, false);
 });

@@ -1,13 +1,9 @@
 export function executionSlots(limit: number) {
   let active = 0;
   const waiting = new Set<() => void>();
-  return async <T>(
-    signal: AbortSignal,
-    run: (waited: boolean) => Promise<T>,
-  ) => {
+  return async <T>(signal: AbortSignal, run: () => Promise<T>) => {
     signal.throwIfAborted();
-    const waited = active >= limit;
-    if (waited) {
+    if (active >= limit) {
       await new Promise<void>((resolve, reject) => {
         const resume = () => {
           waiting.delete(resume);
@@ -24,7 +20,7 @@ export function executionSlots(limit: number) {
     } else active++;
     try {
       signal.throwIfAborted();
-      return await run(waited);
+      return await run();
     } finally {
       const next = waiting.values().next().value;
       if (next) next();
