@@ -160,7 +160,12 @@ async function selectForChannel<Winner>(
   ) => Promise<Winner>,
 ) {
   if (!config.discovery?.paidAuto || candidate.maxAtomic === '0')
-    return pick(candidate, selectionRoute);
+    return pick(
+      candidate,
+      candidate.maxAtomic === '0'
+        ? { ...selectionRoute, open: true }
+        : selectionRoute,
+    );
   const previous = await previousSeller();
   if (previous?.partial)
     return selectForSettledPartial(
