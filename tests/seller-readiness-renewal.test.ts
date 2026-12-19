@@ -158,6 +158,8 @@ void test('timed out checks retain their actual work slot until settlement witho
   };
   source.setNow(10100);
   assert.equal(await source.observed.tick(), false);
+  assert.equal(source.observed.readiness().busy, false);
+  assert.equal(source.observed.readiness().validUntil, 0);
   for (let index = 0; index < 10; index++)
     assert.equal(await source.observed.tick(), false);
   assert.equal(attempts, 1);
@@ -283,13 +285,10 @@ void test('stop and inference abort clear the deadline timer even while the actu
 
 void test('a caller abort keeps readiness for other buyers', async () => {
   const source = fixture();
-  source.engine.generate = (input) =>
+  let fail!: (error: unknown) => void;
+  source.engine.generate = () =>
     new Promise((_resolve, reject) => {
-      input.signal?.addEventListener(
-        'abort',
-        () => reject(input.signal?.reason),
-        { once: true },
-      );
+      fail = reject;
     });
   const cut = new AbortController();
   const cutting = source.observed.engine.generate({
@@ -298,7 +297,11 @@ void test('a caller abort keeps readiness for other buyers', async () => {
     signal: cut.signal,
   });
   cut.abort();
+  const released = source.observed.readiness();
+  assert.equal(released.busy, false);
+  fail(cut.signal.reason);
   await assert.rejects(cutting, (error) => error === cut.signal.reason);
+  assert.deepEqual(source.observed.readiness(), released);
   assert.equal(source.observed.readiness().validUntil, 10100);
   assert.equal(source.observed.readiness().busy, false);
   await source.observed.stop();
@@ -332,13 +335,10 @@ void test('a seller deadline abort still invalidates readiness', async () => {
     FREE_EXECUTION_CODES.TIMEOUT,
   ]) {
     const source = fixture();
-    source.engine.generate = (input) =>
+    let fail!: (error: unknown) => void;
+    source.engine.generate = () =>
       new Promise((_resolve, reject) => {
-        input.signal?.addEventListener(
-          'abort',
-          () => reject(input.signal?.reason),
-          { once: true },
-        );
+        fail = reject;
       });
     const deadline = new AbortController();
     const timeout = Object.assign(new Error(code), { code });
@@ -348,8 +348,13 @@ void test('a seller deadline abort still invalidates readiness', async () => {
       signal: deadline.signal,
     });
     deadline.abort(timeout);
-    await assert.rejects(running, (error) => error === timeout);
+    assert.equal(source.observed.readiness().busy, false);
     assert.ok(source.observed.readiness().validUntil <= 10000, code);
+    assert.equal(await source.observed.tick(), true);
+    const recovered = source.observed.readiness();
+    fail(timeout);
+    await assert.rejects(running, (error) => error === timeout);
+    assert.deepEqual(source.observed.readiness(), recovered);
     await source.observed.stop();
   }
 });
