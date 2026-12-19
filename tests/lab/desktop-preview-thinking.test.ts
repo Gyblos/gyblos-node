@@ -194,15 +194,23 @@ void test('during a thinking answer the composer shows the level that request us
       level: REASONING_LEVELS.HIGH,
     });
   }
-  const off = previewThinkingChoice(
+  const picked = previewThinkingChoice(
     qwen,
     { modelId: PREVIEW_THINKING_MODEL.id, level: REASONING_LEVELS.OFF },
     '?screen=chat&answer=thinking-done',
   );
-  assert.deepEqual(off.selection, {
+  assert.deepEqual(picked.selection, {
     modelId: PREVIEW_THINKING_MODEL.id,
-    level: REASONING_LEVELS.OFF,
+    level: REASONING_LEVELS.HIGH,
   });
+});
+
+void test('a catalog model that can only be off gets no thinking menu, while a recounted offer keeps an Off-only menu', async () => {
+  const { previewReasoningSupport } =
+    await import('../../lab/tools/desktop-preview/thinking');
+  const { MODEL_IDS } = await import('@gyblos/protocol/constants');
+  assert.equal(previewReasoningSupport(MODEL_IDS.LLAMA_3_3_70B), null);
+  assert.notEqual(previewReasoningSupport(MODEL_IDS.QWEN3_0_6B), null);
 });
 
 void test('outside the thinking answers the composer keeps its own model and selection', async () => {

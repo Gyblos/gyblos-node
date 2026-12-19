@@ -128,11 +128,11 @@ export function previewReasoningSupport(
 ): Readonly<ReasoningSupport> | null {
   if (!catalogId) return null;
   if (usesPinnedTokenizer(catalogId)) return CANNOT_THINK;
-  return (
+  const support =
     PREVIEW_REASONING[catalogId] ??
     MODEL_CATALOG.find((item) => item.id === catalogId)?.reasoning ??
-    null
-  );
+    null;
+  return support && support.levels.length >= 2 ? support : null;
 }
 
 const THINKING_EXAMPLES: readonly string[] = [
@@ -158,11 +158,9 @@ export function previewThinkingChoice(
       },
       selection,
     };
-  const chosen =
-    selection?.modelId === PREVIEW_THINKING_MODEL.id ? selection : null;
   return {
     model: PREVIEW_THINKING_MODEL,
-    selection: chosen ?? {
+    selection: {
       modelId: PREVIEW_THINKING_MODEL.id,
       level: REASONING_LEVELS.HIGH,
     },
