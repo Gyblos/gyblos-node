@@ -52,11 +52,11 @@ Al iniciar el comprador, la app comprueba el tokenizador local si el perfil tien
 
 ## Quién puede leer tus mensajes [#quién-lee-tus-mensajes]
 
-Para pedir una cotización a un vendedor actualizado, el comprador le envía una prueba temporal
-vinculada a su nodo. La prueba contiene el identificador del nodo, el emisor, el destinatario y
-las fechas de emisión y vencimiento. El vendedor la verifica localmente. No recibe tu nombre de
-usuario de GitHub, tu token de acceso a GitHub ni la credencial de renovación de la sesión. La
-cotización firmada puede indicar que se verificó el acceso.
+Cuando un vendedor exige iniciar sesión, el comprador le envía una prueba temporal vinculada a su
+nodo al pedir una cotización. La prueba contiene el identificador del nodo, el emisor, el
+destinatario y las fechas de emisión y vencimiento. El vendedor la verifica localmente. No recibe
+tu nombre de usuario de GitHub, tu token de acceso a GitHub ni la credencial de renovación de la
+sesión. La cotización firmada puede indicar que se verificó el acceso.
 
 - **El vendedor.** El vendedor que atiende tu solicitud ejecuta el modelo, así que puede leer tu prompt y
   la respuesta. Una respuesta gratis no es una respuesta privada. El cifrado protege los mensajes en el

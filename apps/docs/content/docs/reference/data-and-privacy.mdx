@@ -52,10 +52,10 @@ A desktop profile with paid chat enabled checks its local tokenizer when the buy
 
 ## Who can read your messages [#who-reads-messages]
 
-To request a quote from an updated seller, the buyer sends it a short-lived proof tied to the
-buyer node. The proof contains the node ID, issuer, audience, issue time and expiration. The
-seller verifies it locally. It does not receive your GitHub user name, GitHub access token or
-session refresh credential. The signed quote can record that access was verified.
+When a seller requires buyer sign-in, the buyer sends it a short-lived proof tied to the buyer
+node when requesting a quote. The proof contains the node ID, issuer, audience, issue time and
+expiration. The seller verifies it locally. It does not receive your GitHub user name, GitHub
+access token or session refresh credential. The signed quote can record that access was verified.
 
 - **The seller.** The seller that serves your request runs the model, so it can read your prompt and the
   answer. A free answer is not a private answer. Encryption protects messages on the way, not from the

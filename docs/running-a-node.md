@@ -1464,7 +1464,7 @@ correlation, signatures and exact quote terms. It does not choose a seller. Call
 `close()` when finished; the endpoint stays owned by the caller. There is no
 control CLI.
 
-The seller daemon requires proof of a buyer session. It receives a short-lived
+When buyer authentication is required, the seller receives a short-lived
 credential bound to the buyer's Iroh node. The buyer waits for a matching
 control challenge before presenting it. The seller verifies it locally. Keep the
 credential private. The signed quote records only that access was verified and
@@ -1473,9 +1473,12 @@ start free or paid inference or open a channel. Existing channels can still be
 inspected, reconciled and closed. Buyers using an older client must update it to
 obtain a new quote.
 
-Before releasing the enforcing daemon, provision trusted public issuer keys in
-`@gyblos/config/buyer-auth` and ship the compatible buyer. An empty trust store
-refuses every new quote. There is no environment switch to bypass verification.
+Seller enforcement is a separate release step. This build keeps
+`SELLER_REQUIRES_BUYER_AUTH` false while buyers upgrade. After provisioning
+trusted public issuer keys and shipping the compatible buyer, set it to true in
+`@gyblos/config/buyer-auth` for the seller release. Keep it true during key
+rotation. An enforcing build with an empty trust store refuses every new quote.
+There is no environment switch to bypass verification.
 
 Quotes indicate observed availability, not guaranteed admission. A record or
 quote issued up to 5 s ahead of the buyer's clock is accepted; expiry has no
