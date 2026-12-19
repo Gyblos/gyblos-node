@@ -5,10 +5,12 @@
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 
-import { hasPrivateMode } from '@gyblos/runtime/private-mode';
+import { AGENT_TOOLS } from '@gyblos/node/agent-setup';
+import { writeAgentFile } from '@gyblos/node/agent-setup-host';
+import { hasPrivateMode, WINDOWS } from '@gyblos/runtime/private-mode';
 import {
   ACL_VERDICTS,
   aclIsPrivate,
@@ -22,6 +24,8 @@ import {
   WINDOWS_SIDS,
   type AclTools,
 } from '@gyblos/runtime/windows-acl';
+
+import { ENDPOINT, OTHER_ENDPOINT } from './support/agent-writer-mocks';
 
 const SID = 'S-1-5-21-1111111111-2222222222-3333333333-1001';
 const OTHER = 'S-1-5-21-1111111111-2222222222-3333333333-1002';
@@ -218,3 +222,22 @@ void test('interrupted child creation leaves the financial registry available on
   await createWindowsPaymentDirectory(join(children, next), acl, root);
   assert.deepEqual((await readdir(children)).sort(), [previous, next]);
 });
+
+void test(
+  'Windows agent directories, merged settings and first backups have private ACLs',
+  { skip: !WINDOWS },
+  async (t) => {
+    const home = await mkdtemp(join(tmpdir(), 'gyblos-agent-acl-'));
+    t.after(() => rm(home, { recursive: true, force: true }));
+    await writeAgentFile(AGENT_TOOLS.PI, ENDPOINT, home);
+    const updated = await writeAgentFile(AGENT_TOOLS.PI, OTHER_ENDPOINT, home);
+    assert.ok(updated.backup);
+    assert.ok(
+      await paymentPathsArePrivate([
+        dirname(updated.path),
+        updated.path,
+        updated.backup,
+      ]),
+    );
+  },
+);
