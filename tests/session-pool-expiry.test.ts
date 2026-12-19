@@ -396,3 +396,20 @@ void test('settlement waiting for a running expiry ends at its own deadline and 
   await expiring;
   await buyer.settle(signal);
 });
+
+void test('an idle seller close is credited before expiry without contacting the seller again', async (t) => {
+  const { f, buyer, signal, row } = await expiredPool(t);
+  f.a.time(f.a.now() + BATCH_SESSION_DEFAULTS.idleMs);
+  assert.ok(f.a.now() < row.terms.expiresAt);
+  await f.a.seller().close();
+  await buyer.returnExpired(signal);
+  const [after] = await inspectBatchPool(f.paths);
+  assert.equal(after?.stored?.snapshot.state, SESSION_STATES.CLOSED);
+  assert.equal(
+    after.refundedAtomic,
+    String(
+      BigInt(row.terms.depositAtomic) -
+        BigInt(row.stored.snapshot.cumulativeAtomic),
+    ),
+  );
+});

@@ -13,6 +13,7 @@ import {
 } from '@gyblos/payments-upto/batch-session';
 import {
   OPENING_STATUS,
+  SESSION_CODES,
   SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
 
@@ -385,4 +386,75 @@ void test('an escrow top-up after the refund close keeps the close unproven', as
   assert.equal(released.length, 0);
   const stored = await inspectBatchSession(rig.options.paths.legacy);
   assert.equal(stored?.snapshot.state, SESSION_STATES.OPEN);
+});
+
+for (const writer of ['seller', 'buyer', 'recovery'] as const) {
+  void test(`a later escrow increase blocks the ${writer} settlement write`, async (t) => {
+    const rig = await markedLandedRig(t);
+    const { financial, options } = rig;
+    t.after(() => financial.dispose());
+    const journal = await inspectBatchSession(options.paths.legacy);
+    assert.ok(journal);
+    const channelId = journal.snapshot.channelId;
+    const rpc = withLaterTopUp(options.rpc, channelId, financial.terms.mint);
+    const paths =
+      writer === 'seller'
+        ? financial.sellerOptions.paths
+        : options.paths.legacy;
+    const observer = batchSessionObserver({
+      paths,
+      terms: financial.terms,
+      rpcUrl: RPC_URL,
+      rpc,
+    });
+    if (writer === 'seller') {
+      financial.sellerOptions.observe = async (id) =>
+        (await financial.observe(id)) ? observer.settlement(id) : undefined;
+      await financial.restart();
+      await assert.rejects(financial.seller().close(), {
+        code: SESSION_CODES.UNVERIFIED,
+      });
+    } else {
+      await financial.seller().close();
+      if (writer === 'buyer') {
+        const buyer = await createBatchBuyer(financial.buyerOptions);
+        t.after(() => buyer.dispose());
+        await assert.rejects(buyer.reconcile(observer.settlement), {
+          code: SESSION_CODES.UNVERIFIED,
+        });
+      } else {
+        options.rpc = rpc;
+        const [result] = await rig.recover();
+        assert.equal(result?.failure, SESSION_CODES.UNVERIFIED);
+      }
+    }
+    const after = await inspectBatchSession(paths);
+    assert.ok(after);
+    assert.notEqual(after.snapshot.state, SESSION_STATES.CLOSED);
+    assert.equal(after.settled, undefined);
+  });
+}
+
+void test('a later receipt failure leaves one content-free diagnostic and no refund credit', async (t) => {
+  const rig = await markedLandedRig(t);
+  await rig.financial.seller().close();
+  const pool = rig.options.paths;
+  const entries = await inspectBatchPool(pool, { includeLegacy: true });
+  const id = entries[0]?.stored?.snapshot.channelId;
+  assert.ok(id);
+  const records: Records = [];
+  const reconcile = reconciler(
+    withLaterTopUp(rig.options.rpc, id, rig.financial.terms.mint, true),
+    async () => assert.fail('no credit'),
+    records,
+  );
+  assert.equal(
+    await reconcile(pool, entries, {}, new AbortController().signal),
+    false,
+  );
+  assert.equal(records.length, 1);
+  assert.equal(records[0]?.phase, 'reconcile');
+  assert.equal(records[0]?.outcome, 'failure');
+  assert.ok(!JSON.stringify(records).includes(id));
+  assert.ok(!JSON.stringify(records).includes('synthetic later read failure'));
 });
