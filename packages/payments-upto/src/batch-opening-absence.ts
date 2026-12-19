@@ -28,6 +28,7 @@ import {
   type BatchOpeningAbsence,
   type BatchOpeningFailure,
 } from './batch-opening-proof';
+import { refundedOpeningProof } from './batch-opening-refund';
 import type { BatchPoolEntry } from './batch-pool-types';
 import { initialRecord } from './batch-session-common';
 import { openBatchStore, type BatchStore } from './batch-session-store';
@@ -89,20 +90,21 @@ async function proveAt(
     initialRecord(options.row.terms, options.now()),
     true,
   );
-  let absent: boolean;
+  let proven: boolean;
   try {
-    absent = await resolveAbsentBatchOpening(
-      store,
-      options.rpc ?? createBuyerObservationRpc(options.rpcUrl),
-      signal,
-    );
+    proven =
+      (await resolveAbsentBatchOpening(
+        store,
+        options.rpc ?? createBuyerObservationRpc(options.rpcUrl),
+        signal,
+      )) || (await refundedOpeningProof(store, options, paths, signal));
   } catch (error) {
     await store.dispose().catch(() => undefined);
     throw error;
   }
   const channelId = store.read().channelId;
   await store.dispose();
-  return absent && typeof channelId === 'string' ? channelId : undefined;
+  return proven && typeof channelId === 'string' ? channelId : undefined;
 }
 
 export async function resolveAbsentBatchOpening(
