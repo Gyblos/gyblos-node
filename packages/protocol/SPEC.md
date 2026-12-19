@@ -1479,6 +1479,10 @@ changes; the change is carried by the level already bound in the quote.
   an unknown key as an invalid response.
 - The free execution result (`gyblos/free/4`) and the session/6 checkpoint
   terminal never carry reasoning.
+- A quote whose level is not `off` is served only with declared metering. A
+  recounted quote with a level other than `off` is refused with
+  `PAID_EXECUTION_UNSUPPORTED` before any reservation, whether or not it uses
+  blocks.
 
 New independent vectors are `batch-stream-reasoning-v4.json`: a `high` quote
 with a `progress` event, one `reasoning` event, two `delta` events and a

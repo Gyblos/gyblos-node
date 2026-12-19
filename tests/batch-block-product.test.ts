@@ -361,3 +361,37 @@ for (const blocks of [true, false])
       routeChanged: false,
     });
   });
+
+void test('an off block session fails with ENGINE when its engine emits reasoning', async (t) => {
+  const f = await blockProduct({
+    offer: (offers) => {
+      offers.generate(async (input) => {
+        await input.onReasoning?.('think');
+        await input.onText?.('aa ');
+        return {
+          text: 'aa ',
+          reasoning: 'think',
+          finishReason: ENGINE_DONE_REASONS.STOP,
+          usage: {
+            inputTokens: 2,
+            outputTokens: 3,
+            totalDurationNs: 0,
+            loadDurationNs: 0,
+            inputDurationNs: 0,
+            outputDurationNs: 0,
+          },
+        };
+      });
+    },
+  });
+  t.after(f.close);
+  await assert.rejects(
+    f.buyer.execute(
+      await f.offers.quote(1),
+      f.offers.input,
+      undefined,
+      async () => {},
+    ),
+    { code: PAID_EXECUTION_CODES.ENGINE },
+  );
+});
