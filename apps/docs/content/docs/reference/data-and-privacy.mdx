@@ -238,6 +238,21 @@ Buyers and the desktop app read the index to find sellers. `gyblos seller status
 for the seller's own uptime by NodeId, which the seller already publishes there. The index uses IP
 addresses for rate limiting and stores none.
 
+## Buyer sign-in with GitHub [#buyer-github]
+
+Signing in stores your numeric GitHub account ID and Gyblos access and refresh credentials in a private local buyer profile. Signing out removes the active credentials but keeps the account ID to prevent another account from taking over the profile. A different GitHub account requires a separate profile.
+
+The planned buyer sign-in uses a GitHub device code. You enter it on GitHub.
+Gyblos requests no extra permissions and reads your numeric account ID. The
+session service associates that ID with your buyer node, a refresh token digest
+and a renewable 30-day expiry. Pending codes are encrypted and expire within
+15 minutes. The service discards the GitHub access token after the account check.
+
+A seller can verify a five-minute credential for your node without receiving
+your GitHub ID, username or OAuth token. Ending all sessions blocks renewal.
+A previously issued credential can remain valid for up to five minutes.
+Signing in does not claim a credit or move funds.
+
 ## GitHub verification [#github]
 
 Linking a GitHub account to your seller is optional. Nothing is sent unless you run

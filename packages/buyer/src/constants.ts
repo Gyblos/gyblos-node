@@ -22,6 +22,9 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { PRIVATE_FILE_CODES } from '@gyblos/runtime/constants';
 
 export const BUYER_COMMANDS = {
+  LOGIN: 'login',
+  LOGOUT: 'logout',
+  WHOAMI: 'whoami',
   START: 'start',
   FREE: 'free',
   CHAT: 'chat',
@@ -397,4 +400,11 @@ export const BUYER_LISTING_DIAGNOSTICS = {
     RECORD_FAILED: 'BUYER_LISTING_RECORD_FAILED',
     RELEASE_FAILED: 'BUYER_LISTING_LOCK_RELEASE_FAILED',
   },
+} as const;
+
+export const PROFILE_DIAGNOSTICS = {
+  component: 'buyer',
+  operation: 'profile',
+  phases: { LOCK: 'lock', REVOKE: 'revoke' },
+  code: 'PROFILE_CLEANUP_FAILED',
 } as const;

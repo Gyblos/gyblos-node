@@ -294,3 +294,11 @@ prints (`retryAfterSeconds`).
 
 It signs transactions with the buyer's wallet and pays their fees in SOL. On mainnet it asks before it signs
 anything. In a script, add `--yes` to skip the question.
+
+## GitHub sign-in for enabled builds
+
+After buyer initialization, run `gyblos buyer login` in a terminal. Enter the displayed code at GitHub and confirm the numeric account ID before linking an existing profile and its API keys. The profile stays linked after logout. A different account needs a separate profile. No signup credits are issued by login.
+
+Use `gyblos buyer whoami` to check the local session. Run `gyblos buyer logout` for this device or `gyblos buyer logout --all` for all devices. Both status and logout accept `--json`. A confirmed global logout blocks renewals immediately. Existing access credentials expire within five minutes. If remote logout fails, sign in again and retry global logout.
+
+Sign-in requires a release with a trusted issuer configured. Profile linking does not transfer funds or authorize spending.

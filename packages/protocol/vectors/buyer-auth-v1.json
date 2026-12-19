@@ -1,0 +1,9 @@
+{
+  "key": {
+    "kid": "synthetic-1",
+    "publicKey": "fe918da23f9fe17ce3354e659653aad762ce651d8780086388a1f9f9a4508673"
+  },
+  "buyerNodeId": "abababababababababababababababababababababababababababababababab",
+  "now": 1800000000000,
+  "token": "eyJhbGciOiJFZERTQSIsImtpZCI6InN5bnRoZXRpYy0xIiwidHlwIjoiZ3libG9zLWJ1eWVyK2p3dCJ9.eyJhdWQiOiJneWJsb3MtaW5mZXJlbmNlIiwiZXhwIjoxODAwMDAwMzAwLCJpYXQiOjE4MDAwMDAwMDAsImlzcyI6Imd5Ymxvcy1idXllci1hdXRoIiwic3ViIjoiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYiJ9.efa1xIbIqYHH9K4bfhiJtpTN20uXkFPtoHy4TZG0RwNg6iWW_eCUaDL7O7ctu0UTXvYeYunDPGgM8v8UDq-HAQ"
+}
