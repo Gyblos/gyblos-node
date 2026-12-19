@@ -154,11 +154,11 @@ export function affordableRouteSelect<
     route: Route,
   ) => Promise<Winner>,
   manager: {
-    preflight(
+    preflight: (
       quote: Winner['quote'],
       input: Input,
       signal: AbortSignal,
-    ): Promise<void>;
+    ) => Promise<void>;
   },
   input: Input,
   riseRefusal?: (winner: Winner) => Promise<Error | undefined>,

@@ -61,6 +61,7 @@ export interface PriceDrop {
 }
 
 interface HeldListing {
+  expected: ListingPrior;
   write?: { listing: ConfirmedListing; prior: ListingPrior };
   drop?: PriceDrop;
 }
@@ -200,6 +201,7 @@ export async function guardConfirmedListing<Winner extends GuardedWinner>(
         }
       : undefined;
   guard.held.set(listingKey(live), {
+    expected: guard.accept ? prior : reference,
     ...(guard.accept && write !== undefined
       ? { write: { listing: write, prior } }
       : {}),
@@ -207,6 +209,28 @@ export async function guardConfirmedListing<Winner extends GuardedWinner>(
   });
   if (write !== undefined && !guard.accept) await guard.record(write, prior);
   return winner;
+}
+
+export async function recheckListing(
+  guard: ListingGuard,
+  winner: GuardedWinner,
+) {
+  const live = liveListing(winner);
+  const held = guard.held.get(listingKey(live));
+  if (!held)
+    throw new UnsentSellerChoiceError(SESSION_CODES.UNVERIFIED, live.nodeId);
+  const current = (await guard.read()).find((row) => sameSeller(row, live));
+  if (!current) {
+    if (!held.expected) return;
+    throw new UnsentSellerChoiceError(SESSION_CODES.UNVERIFIED, live.nodeId);
+  }
+  const change = priceGuard(held.expected ?? live, current);
+  if (change.verdict !== PRICE_GUARD_VERDICTS.SAME)
+    throw new UnsentSellerChoiceError(
+      SESSION_CODES.PRICE_CHANGED,
+      live.nodeId,
+      change,
+    );
 }
 
 export async function settleConfirmedListing(
@@ -311,11 +335,11 @@ export function guardedAffordableSelect<
     route: Route,
   ) => Promise<Winner>,
   manager: {
-    preflight(
+    preflight: (
       quote: Winner['quote'],
       input: Input,
       signal: AbortSignal,
-    ): Promise<void>;
+    ) => Promise<void>;
   },
   input: Input,
   guard: ListingGuard | undefined,
