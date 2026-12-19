@@ -250,7 +250,22 @@ declare global {
   }
 }
 
+export const PREVIEW_ACCOUNT = {
+  QUERY: 'account',
+  NEW: 'new',
+  OUT: 'out',
+  MISMATCH: 'mismatch',
+  ACTIVE: 'active',
+  HANDLE: '@example-buyer',
+  CODE: 'DEMO-ONLY',
+} as const;
+
 export interface PreviewSettings {
+  account:
+    | typeof PREVIEW_ACCOUNT.NEW
+    | typeof PREVIEW_ACCOUNT.ACTIVE
+    | typeof PREVIEW_ACCOUNT.MISMATCH
+    | typeof PREVIEW_ACCOUNT.OUT;
   freeFallback: boolean;
   showTestnet: boolean;
   sellerMode: string;
