@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
-import { rm } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { ROLE_FILES, rolePathIn } from '@gyblos/config/home';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { buyer, document } from './support/buyer-cli-json';
-import { home } from './support/buyer-init';
+import { home, role } from './support/buyer-init';
 
 void test('buyer session commands support offline help and refuse unexpected arguments', async (t) => {
   const h = await home();
@@ -22,7 +28,7 @@ void test('buyer login does not start an unattended claim', async (t) => {
   const h = await home();
   t.after(() => rm(h.directory, { recursive: true, force: true }));
   const result = buyer(h.environment, ['login', '--json']);
-  assert.equal(result.status, 1);
+  assert.equal(result.status, 0, result.stderr);
   assert.equal(document(result.stdout).code, 'CLI_USAGE');
 });
 
@@ -37,4 +43,64 @@ void test('the buyer release origin matches the dedicated auth Worker domain', a
   assert.equal(domain.protocol, 'https:');
   assert.ok(file.includes('"pattern": "' + domain.hostname + '"'));
   assert.ok(file.includes('"custom_domain": true'));
+});
+
+void test('CLI login trusts the deployed issuer without enforcing inference during rollout', async () => {
+  const config = await import('@gyblos/config/buyer-auth');
+  const { parseBuyerAuthKey } = await import('@gyblos/protocol/buyer-auth');
+  const { readFileSync } = await import('node:fs');
+  const { default: ts } = await import('typescript');
+  const file = new URL('../apps/buyer-auth/wrangler.jsonc', import.meta.url);
+  const { config: worker, error } = ts.parseConfigFileTextToJson(
+    file.pathname,
+    readFileSync(file, 'utf8'),
+  );
+  assert.equal(error, undefined);
+  assert.equal(config.BUYER_AUTH_REQUIRED, false);
+  assert.equal(config.SELLER_REQUIRES_BUYER_AUTH, false);
+  assert.deepEqual(config.BUYER_AUTH_KEYS, []);
+  assert.ok(config.BUYER_LOGIN_KEYS?.length, 'Missing trusted login keys');
+  const keys = config.BUYER_LOGIN_KEYS.map(parseBuyerAuthKey);
+  const vars = Reflect.get(worker, 'vars');
+  assert.ok(keys.some((key) => key.kid === Reflect.get(vars, 'AUTH_KEY_ID')));
+  assert.equal(Reflect.get(worker, 'keep_vars'), true);
+  assert.equal(Reflect.has(vars, 'AUTH_GITHUB_CLIENT_ID'), false);
+  assert.equal(Reflect.has(vars, 'AUTH_SIGNING_KEY'), false);
+  const databases = Reflect.get(worker, 'd1_databases');
+  assert.equal(databases.length, 1);
+  assert.equal(databases[0].binding, 'AUTH_DB');
+  assert.equal(databases[0].database_name, 'gyblos-buyer-auth');
+});
+
+void test('interactive buyer login displays the device challenge and handles denial without Desktop', async (t) => {
+  const h = await home();
+  t.after(() => rm(h.directory, { recursive: true, force: true }));
+  const file = rolePathIn(
+    h.environment,
+    P2P_ROLES.BUYER,
+    ROLE_FILES.roleConfig,
+  );
+  await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+  await writeFile(file, JSON.stringify(role()), { mode: 0o600 });
+  const child = fileURLToPath(
+    new URL('./support/buyer-login-child.ts', import.meta.url),
+  );
+  const result = spawnSync(process.execPath, ['--import', 'tsx', child], {
+    env: {
+      PATH: process.env.PATH,
+      SystemRoot: process.env.SystemRoot,
+      HOME: h.directory,
+      USERPROFILE: h.directory,
+      ...h.environment,
+    },
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(
+    result.stderr,
+    /Open https:\/\/github\.com\/login\/device and enter DEMO-TEST/,
+  );
+  assert.match(result.stderr, /Could not verify the session/);
+  assert.equal(result.stdout, '');
+  assert.ok(!result.stderr.includes('ab'.repeat(32)));
 });
