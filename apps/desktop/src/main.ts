@@ -23,6 +23,7 @@ import { registerNetworkCatalog } from './catalog/host';
 import { registerChatArchive } from './chat-archive-host';
 import { refusalMessage, refusedSwitch } from './command-line';
 import { DESKTOP, PROBE_STATUS, STARTUP_WINDOW } from './constants';
+import { registerLogin } from './login-host';
 import { networkFailure } from './network/diagnostics';
 import { registerDesktopNetwork, reloadDesktopWindow } from './network/host';
 import { networkSelector } from './network/session';
@@ -92,7 +93,6 @@ function createProbeWindow(startup = false) {
 async function loadDesktopWindows(
   window: BrowserWindow,
   loading: BrowserWindow | null,
-  preparation: Promise<unknown>,
   signal: AbortSignal,
 ) {
   if (!loading) {
@@ -106,21 +106,16 @@ async function loadDesktopWindows(
     registerStartupProgress(loading, signal),
   );
   // Startup prepares local services; protected custody is activated from Wallet.
-  const settled = preparation.then(
-    () => handoff.prepared(),
-    () => handoff.prepared(),
-  );
+  handoff.prepared();
   try {
     await loading.loadURL(
       `${rendererUrl()}?${STARTUP_WINDOW.QUERY}=${STARTUP_WINDOW.QUERY_VALUE}`,
     );
     if (handoff.cancelled()) return;
     await window.loadURL(rendererUrl());
-    await settled;
   } catch (error) {
     if (handoff.cancelled()) return;
     if (!loading.isDestroyed()) loading.destroy();
-    await settled;
     throw error;
   }
 }
@@ -240,7 +235,6 @@ function installDesktopServices(
     registerAppHostServices(window, signal, sink, selector.current);
     services.node = registerDesktopNode(window, __dirname, signal);
   }
-  return Promise.resolve();
 }
 
 function registerDesktopQuit(
@@ -307,6 +301,35 @@ function bootstrapDesktop() {
   return true;
 }
 
+function registerProbe(
+  window: BrowserWindow,
+  smoke: boolean,
+  controller: AbortController,
+  cancelWatchdog: () => void,
+) {
+  if (smoke) window.webContents.on('render-process-gone', failProbe);
+  let pending: Promise<ProbeResult> | undefined;
+  ipcMain.handle(DESKTOP.CHANNEL, (event) => {
+    if (
+      event.sender !== window.webContents ||
+      event.senderFrame !== window.webContents.mainFrame
+    )
+      throw new Error('Unsupported probe sender.');
+    pending ??= probeInUtility(__dirname, controller.signal);
+    if (smoke) {
+      return pending.then((result) => {
+        cancelWatchdog();
+        process.stdout.write(`${JSON.stringify(result)}\n`);
+        setTimeout(() => {
+          app.exit(result.status === PROBE_STATUS.PASSED ? 0 : 1);
+        }, DESKTOP.EXIT_DELAY_MS);
+        return result;
+      });
+    }
+    return pending;
+  });
+}
+
 async function main() {
   if (!bootstrapDesktop()) return;
   const smoke = process.argv.includes(DESKTOP.SMOKE_FLAG);
@@ -343,44 +366,33 @@ async function main() {
   applyDockIcon();
   const window = createProbeWindow();
   const loading = smoke ? null : createProbeWindow(true);
-  const preparation = installDesktopServices(
-    services,
-    window,
-    walletRoot,
-    smoke,
-    controller.signal,
-    network,
-  );
+  const unlock = () =>
+    installDesktopServices(
+      services,
+      window,
+      walletRoot,
+      smoke,
+      controller.signal,
+      network,
+    );
+  if (smoke) unlock();
+  else
+    registerLogin(
+      window,
+      controller.signal,
+      services.diagnostics?.write,
+      unlock,
+    );
   app.on('second-instance', () => {
     focusExistingWindow(loading && !loading.isDestroyed() ? loading : window);
   });
-  if (smoke) window.webContents.on('render-process-gone', failProbe);
-  let pending: Promise<ProbeResult> | undefined;
-  ipcMain.handle(DESKTOP.CHANNEL, (event) => {
-    if (
-      event.sender !== window.webContents ||
-      event.senderFrame !== window.webContents.mainFrame
-    )
-      throw new Error('Unsupported probe sender.');
-    pending ??= probeInUtility(__dirname, controller.signal);
-    if (smoke) {
-      return pending.then((result) => {
-        cancelWatchdog();
-        process.stdout.write(`${JSON.stringify(result)}\n`);
-        setTimeout(() => {
-          app.exit(result.status === PROBE_STATUS.PASSED ? 0 : 1);
-        }, DESKTOP.EXIT_DELAY_MS);
-        return result;
-      });
-    }
-    return pending;
-  });
+  registerProbe(window, smoke, controller, cancelWatchdog);
   window.on('closed', () => {
     controller.abort();
     app.quit();
   });
   await settleDesktopStartup(
-    loadDesktopWindows(window, loading, preparation, controller.signal),
+    loadDesktopWindows(window, loading, controller.signal),
     () => services.node?.close() ?? Promise.resolve(),
   );
 }

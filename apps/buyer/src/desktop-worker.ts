@@ -17,6 +17,7 @@ import {
   writeWhenExhaustedJson,
 } from '@gyblos/buyer/sidecar-settings';
 import { solanaChain } from '@gyblos/config/chain';
+import { LOGIN_WORKER } from '@gyblos/config/desktop-login';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import {
   bindBuyerPayer,
@@ -34,6 +35,7 @@ import {
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { desktopListingOptions } from './desktop-listing-options';
+import { runDesktopLogin } from './desktop-login';
 
 async function recoverChannel(
   port: Parameters<typeof runBuyerRecovery>[0],
@@ -66,6 +68,7 @@ export async function startBuyerWorker() {
     process.exitCode = 1;
     return;
   }
+  if (process.argv[2] === LOGIN_WORKER) return runDesktopLogin(port);
   if (process.argv[2] === BUYER_SIDECAR.SET_WHEN_EXHAUSTED) {
     const success = await writeWhenExhaustedJson(process.env, process.argv[3]);
     process.exit(success ? 0 : 1);
