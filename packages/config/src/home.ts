@@ -46,6 +46,8 @@ export const ROLE_FILES = {
   buyerSelectionMigrated: 'selection.json.migrated',
   buyerApiKeys: 'api-keys.json',
   buyerApiKeysLock: 'api-keys.lock',
+  buyerProfile: 'github-session.json',
+  buyerProfileLock: 'github-session.lock',
   buyerInitLock: 'init.lock',
   nodeKey: 'node.key',
   trust: 'trust.json',

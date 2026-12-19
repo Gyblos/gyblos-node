@@ -12,6 +12,9 @@ interface Output {
 }
 
 const USAGE = `Usage: gyblos buyer <command> [options]
+       gyblos buyer ${BUYER_COMMANDS.LOGIN}    (sign in with GitHub)
+       gyblos buyer ${BUYER_COMMANDS.WHOAMI} [--json]
+       gyblos buyer ${BUYER_COMMANDS.LOGOUT} [--all] [--json]
        gyblos buyer ${BUYER_COMMANDS.START}      (the buyer endpoint: free or paid, chosen from each signed quote)
        gyblos buyer ${BUYER_COMMANDS.FREE}       (the buyer endpoint for free quotes only)
        gyblos buyer ${BUYER_COMMANDS.CHAT}       (a terminal chat over the buyer)
@@ -35,6 +38,21 @@ export const isBuyerUpdate = (command: string | undefined) =>
   command === BUYER_COMMANDS.UPDATE;
 
 export const BUYER_ROUTES: BuyerRoutes = {
+  [BUYER_COMMANDS.LOGIN]: async (args) =>
+    (await import('./buyer-profile-cli')).profileCommand(
+      BUYER_COMMANDS.LOGIN,
+      args,
+    ),
+  [BUYER_COMMANDS.LOGOUT]: async (args) =>
+    (await import('./buyer-profile-cli')).profileCommand(
+      BUYER_COMMANDS.LOGOUT,
+      args,
+    ),
+  [BUYER_COMMANDS.WHOAMI]: async (args) =>
+    (await import('./buyer-profile-cli')).profileCommand(
+      BUYER_COMMANDS.WHOAMI,
+      args,
+    ),
   [BUYER_COMMANDS.START]: async (args) => {
     const { startBuyer } = await import('@gyblos/buyer/buyer-startup');
     return (await import('./buyer-free-main')).main(startBuyer, [...args]);

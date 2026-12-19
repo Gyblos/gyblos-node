@@ -22,6 +22,9 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { PRIVATE_FILE_CODES } from '@gyblos/runtime/constants';
 
 export const BUYER_COMMANDS = {
+  LOGIN: 'login',
+  LOGOUT: 'logout',
+  WHOAMI: 'whoami',
   START: 'start',
   FREE: 'free',
   CHAT: 'chat',
