@@ -90,6 +90,23 @@ void test('a finished but unaccepted request closes at ten minutes, not one hour
   assert.ok(settlement);
   assert.equal(settlement.chargedAtomic, '0');
 });
+void test('an interrupted opening is not idle-closed by the unused window', async (t) => {
+  const rig = await sessionRig({
+    productionIdleWindows: true,
+    lifetimeMs: TWO_HOURS_MS,
+  });
+  t.after(rig.dispose);
+  const payload = await rig.buyer.open();
+  t.mock.method(rig.sellerOptions, 'observeOpening', async () => {
+    throw new Error('Simulated observation outage');
+  });
+  await rig.restart();
+  await assert.rejects(rig.seller().open(payload));
+  rig.time(rig.now() + ONE_HOUR_MS + 1000);
+  assert.equal(await rig.seller().tick(), undefined);
+  assert.equal(rig.seller().snapshot().state, SESSION_STATES.OPENING);
+  assert.deepEqual(rig.calls, []);
+});
 void test('seller refuses a non-positive unused idle window', async () => {
   const rig = await sessionRig();
   await rig.dispose();

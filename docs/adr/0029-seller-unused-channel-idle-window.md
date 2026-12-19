@@ -39,10 +39,14 @@ keep the 10-minute idle rule.
   buyer's own idle-deposit release (ADR 0016) is unchanged and frees a channel
   only when another seller needs the balance.
 - A buyer that prepares a channel and sends within an hour keeps it.
-- An unused channel holds one of the seller's open session slots
-  (`max_sessions`) for up to an hour instead of 10 minutes.
+- Each unused channel holds one of the seller's open session slots
+  (`max_sessions`) for up to an hour instead of 10 minutes. One buyer NodeId
+  holds one slot, so 16 NodeIds can fill the default and refuse new sessions.
+  Holding a slot for an hour takes one channel instead of six. This trade-off
+  was accepted with the decision. A per-source cap on unused channels, or a
+  smaller share of `max_sessions` for them, remains an open option.
 - An unused open channel counts toward the buyer's `max_channels` for up to an
-  hour, and a buyer that retires one waits up to an hour for the seller's idle
-  close.
+  hour. A buyer that retires one keeps its deposit locked until the seller's
+  idle close settles it, and a renewal with that seller is refused until then.
 - No buyer code assumes the 10-minute seller close; the buyer frees idle
   deposits only on demand.
