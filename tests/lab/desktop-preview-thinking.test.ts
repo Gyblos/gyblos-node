@@ -4,12 +4,15 @@ import { mock, test } from 'node:test';
 
 const preview = new URL('../../lab/tools/desktop-preview/', import.meta.url);
 
-async function view(name: string) {
+async function transformed(file: string) {
   const { transformBrand } =
     await import('../../lab/tools/desktop-preview/brand-build');
-  const file = 'apps/desktop/src/ui/' + name + '.tsx';
   const source = await readFile(file, 'utf8');
   return transformBrand(source, file, 'apps/desktop') ?? source;
+}
+
+async function view(name: string) {
+  return transformed('apps/desktop/src/ui/' + name + '.tsx');
 }
 
 void test('the answer shows a thinking section between Activity and the answer text', async () => {
@@ -33,6 +36,14 @@ void test('the composer thinking menu offers the declared levels, names them and
   assert.equal(previewReasoningName(REASONING_LEVELS.LOW), 'Low');
   assert.equal(previewReasoningName(REASONING_LEVELS.MEDIUM), 'Medium');
   assert.equal(previewReasoningName(REASONING_LEVELS.HIGH), 'High');
+});
+
+void test('the cost hint appears only in a menu whose model can think', async () => {
+  const menu = await view('ReasoningDropdown');
+  assert.match(
+    menu,
+    /support\.levels\.some\(\(level\) => level !== REASONING_LEVELS\.OFF\) && \(/,
+  );
 });
 
 void test('thinking is off by default wherever a catalog model can turn it off', async () => {
@@ -124,11 +135,9 @@ void test('the preview answers include streaming, finished and long thinking exa
 });
 
 void test('announced network models carry their catalog id, so the composer thinking menu follows the catalog', async () => {
-  const { transformBrand } =
-    await import('../../lab/tools/desktop-preview/brand-build');
-  const file = 'apps/desktop/src/ui/announced-models.ts';
-  const source = await readFile(file, 'utf8');
-  const announced = transformBrand(source, file, 'apps/desktop') ?? source;
+  const announced = await transformed(
+    'apps/desktop/src/ui/announced-models.ts',
+  );
   assert.match(announced, /catalogId: previewCatalogId\(item\.modelId\)/);
   const { previewCatalogId } =
     await import('../../lab/tools/desktop-preview/thinking');
@@ -136,15 +145,124 @@ void test('announced network models carry their catalog id, so the composer thin
   assert.equal(previewCatalogId('not-a-catalog-model'), undefined);
 });
 
-void test('the preview composer shows the thinking menu on the paid path as well', async () => {
-  const { transformBrand } =
-    await import('../../lab/tools/desktop-preview/brand-build');
-  const file = 'apps/desktop/src/ui/chat-send-state.ts';
-  const source = await readFile(file, 'utf8');
-  const sendState = transformBrand(source, file, 'apps/desktop') ?? source;
+void test('the composer takes its model and thinking level from the thinking choice on every path, paid included', async () => {
+  const sendState = await transformed('apps/desktop/src/ui/chat-send-state.ts');
   assert.match(
     sendState,
-    /thinking: chatReasoningChoice\(\s*\{ \.\.\.composerModel, catalogId: previewCatalogId\(composerModel\.id\) \},\s*props\.reasoning,\s*\),/,
+    /const shown = previewThinkingChoice\(composerModel, props\.reasoning, window\.location\.search\);/,
+  );
+  assert.match(
+    sendState,
+    /composerModel: shown\.model,\s*thinking: chatReasoningChoice\(shown\.model, shown\.selection\),/,
   );
   assert.doesNotMatch(sendState, /thinking: usingX402/);
+});
+
+void test('the menu reads the preview support table, so the demo levels reach the composer', async () => {
+  const reasoning = await transformed('apps/desktop/src/ui/chat-reasoning.ts');
+  assert.match(
+    reasoning,
+    /const support = previewReasoningSupport\(model\.catalogId\);/,
+  );
+  assert.doesNotMatch(reasoning, /MODEL_CATALOG\.find/);
+});
+
+void test('during a thinking answer the composer shows the level that request uses, in streaming, finished and the open menu', async () => {
+  const { previewThinkingChoice, PREVIEW_THINKING_MODEL } =
+    await import('../../lab/tools/desktop-preview/thinking');
+  const { REASONING_LEVELS } = await import('@gyblos/protocol/constants');
+  const qwen = {
+    id: 'qwen3-0.6b',
+    name: 'qwen3-0.6b',
+    free: true,
+    input: 0,
+    output: 0,
+  };
+  for (const answer of [
+    'thinking-streaming',
+    'thinking-done',
+    'thinking-long',
+  ]) {
+    const choice = previewThinkingChoice(
+      qwen,
+      null,
+      '?screen=chat&answer=' + answer,
+    );
+    assert.equal(choice.model.id, PREVIEW_THINKING_MODEL.id, answer);
+    assert.deepEqual(choice.selection, {
+      modelId: PREVIEW_THINKING_MODEL.id,
+      level: REASONING_LEVELS.HIGH,
+    });
+  }
+  const off = previewThinkingChoice(
+    qwen,
+    { modelId: PREVIEW_THINKING_MODEL.id, level: REASONING_LEVELS.OFF },
+    '?screen=chat&answer=thinking-done',
+  );
+  assert.deepEqual(off.selection, {
+    modelId: PREVIEW_THINKING_MODEL.id,
+    level: REASONING_LEVELS.OFF,
+  });
+});
+
+void test('outside the thinking answers the composer keeps its own model and selection', async () => {
+  const { previewThinkingChoice } =
+    await import('../../lab/tools/desktop-preview/thinking');
+  const qwen = {
+    id: 'qwen3-0.6b',
+    name: 'qwen3-0.6b',
+    free: true,
+    input: 0,
+    output: 0,
+  };
+  const plain = previewThinkingChoice(qwen, null, '?screen=chat');
+  assert.equal(plain.model.id, 'qwen3-0.6b');
+  assert.equal(plain.model.catalogId, 'qwen3-0.6b');
+  assert.equal(plain.selection, null);
+});
+
+void test('the thinking demo is a paid declared GLM offer, and a recounted qwen3 offer can only be off', async () => {
+  const { PREVIEW_THINKING_MODEL, previewReasoningSupport } =
+    await import('../../lab/tools/desktop-preview/thinking');
+  const { MODEL_IDS, REASONING_LEVELS } =
+    await import('@gyblos/protocol/constants');
+  assert.equal(PREVIEW_THINKING_MODEL.catalogId, MODEL_IDS.GLM_5_3_FLASH);
+  assert.equal(PREVIEW_THINKING_MODEL.free, false);
+  assert.deepEqual(previewReasoningSupport(MODEL_IDS.GLM_5_3_FLASH), {
+    levels: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
+    defaultReasoning: REASONING_LEVELS.OFF,
+  });
+  assert.deepEqual(previewReasoningSupport(MODEL_IDS.QWEN3_0_6B), {
+    levels: [REASONING_LEVELS.OFF],
+    defaultReasoning: REASONING_LEVELS.OFF,
+  });
+  assert.equal(previewReasoningSupport(undefined), null);
+  assert.equal(previewReasoningSupport(MODEL_IDS.DEEPSEEK_V4_1_FLASH), null);
+});
+
+void test('thinking turns carry a settled, non-zero cost in USDC', async () => {
+  const { PREVIEW_THINKING_COST } =
+    await import('../../lab/tools/desktop-preview/thinking');
+  for (const amount of [
+    PREVIEW_THINKING_COST.SHORT,
+    PREVIEW_THINKING_COST.LONG,
+  ]) {
+    assert.match(amount, /^(0|[1-9][0-9]*)\.[0-9]{1,6}$/);
+    assert.ok(Number(amount) > 0, amount);
+  }
+  const seeds = await readFile(
+    new URL('../../lab/tools/desktop-preview/chat-seed.ts', import.meta.url),
+    'utf8',
+  );
+  assert.match(
+    seeds,
+    /export function seedThinkingAnswer\(\s*chat: ChatController,\s*sessionId: string,/,
+  );
+  assert.match(seeds, /amount: PREVIEW_THINKING_COST\.SHORT/);
+  assert.match(seeds, /amount: PREVIEW_THINKING_COST\.LONG/);
+  const host = await readFile(
+    new URL('../../lab/tools/desktop-preview/host.ts', import.meta.url),
+    'utf8',
+  );
+  assert.match(host, /seedThinkingAnswer\(\s*conversations,\s*sessionId,/);
 });

@@ -1,8 +1,16 @@
 import {
+  MODEL_IDS,
   REASONING_LEVELS,
+  type CatalogModelId,
   type ReasoningLevel,
 } from '@gyblos/protocol/constants';
-import { MODEL_CATALOG } from '@gyblos/protocol/models';
+import {
+  MODEL_CATALOG,
+  usesPinnedTokenizer,
+  type ReasoningSupport,
+} from '@gyblos/protocol/models';
+
+import { PREVIEW_ANSWER } from './markdown-sample';
 
 export type PreviewThinkingState = {
   live: boolean;
@@ -78,6 +86,87 @@ export function previewCatalogId(modelId: string) {
   return MODEL_CATALOG.find(
     (item) => item.id === modelId || item.aliases.includes(modelId),
   )?.id;
+}
+
+type PreviewModel = {
+  id: string;
+  name: string;
+  free: boolean;
+  catalogId?: CatalogModelId;
+  input: number;
+  output: number;
+};
+export type PreviewSelection = {
+  modelId: string;
+  level: ReasoningLevel;
+} | null;
+
+export const PREVIEW_THINKING_MODEL: PreviewModel = {
+  id: MODEL_IDS.GLM_5_3_FLASH,
+  catalogId: MODEL_IDS.GLM_5_3_FLASH,
+  name: MODEL_IDS.GLM_5_3_FLASH,
+  free: false,
+  input: 0,
+  output: 0,
+};
+
+const PREVIEW_REASONING: Partial<
+  Record<CatalogModelId, Readonly<ReasoningSupport>>
+> = {
+  [MODEL_IDS.GLM_5_3_FLASH]: {
+    levels: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
+    defaultReasoning: REASONING_LEVELS.OFF,
+  },
+};
+const CANNOT_THINK: Readonly<ReasoningSupport> = {
+  levels: [REASONING_LEVELS.OFF],
+  defaultReasoning: REASONING_LEVELS.OFF,
+};
+
+export function previewReasoningSupport(
+  catalogId: CatalogModelId | undefined,
+): Readonly<ReasoningSupport> | null {
+  if (!catalogId) return null;
+  if (usesPinnedTokenizer(catalogId)) return CANNOT_THINK;
+  return (
+    PREVIEW_REASONING[catalogId] ??
+    MODEL_CATALOG.find((item) => item.id === catalogId)?.reasoning ??
+    null
+  );
+}
+
+const THINKING_EXAMPLES: readonly string[] = [
+  PREVIEW_ANSWER.THINKING_STREAMING,
+  PREVIEW_ANSWER.THINKING_DONE,
+  PREVIEW_ANSWER.THINKING_LONG,
+];
+export function previewThinkingDemo(search: string) {
+  const example = new URLSearchParams(search).get(PREVIEW_ANSWER.QUERY);
+  return example !== null && THINKING_EXAMPLES.includes(example);
+}
+
+export function previewThinkingChoice(
+  model: PreviewModel,
+  selection: PreviewSelection,
+  search: string,
+) {
+  if (!previewThinkingDemo(search))
+    return {
+      model: {
+        ...model,
+        catalogId: model.catalogId ?? previewCatalogId(model.id),
+      },
+      selection,
+    };
+  const chosen =
+    selection?.modelId === PREVIEW_THINKING_MODEL.id ? selection : null;
+  return {
+    model: PREVIEW_THINKING_MODEL,
+    selection: chosen ?? {
+      modelId: PREVIEW_THINKING_MODEL.id,
+      level: REASONING_LEVELS.HIGH,
+    },
+  };
 }
 
 export function pollPreviewUntil(
@@ -182,4 +271,9 @@ export const PREVIEW_THINKING_TEXT = {
 export const PREVIEW_THINKING_DURATION_MS = {
   SHORT: 12400,
   LONG: 38000,
+} as const;
+
+export const PREVIEW_THINKING_COST = {
+  SHORT: '0.003897',
+  LONG: '0.008693',
 } as const;

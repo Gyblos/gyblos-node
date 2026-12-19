@@ -177,7 +177,6 @@ export function createPreviewHost(search: string) {
     ) &&
     !seedThinkingAnswer(
       conversations,
-      chatModel,
       sessionId,
       query.get(PREVIEW_ANSWER.QUERY),
     )

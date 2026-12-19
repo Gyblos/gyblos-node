@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { InlineConfig, Plugin } from 'vite';
 
 import { replaceBetween, replaceEach, replaceOnce } from './brand-replace';
+import { thinkingPatch } from './brand-thinking';
 import brand from './brand.json' with { type: 'json' };
 import {
   PREVIEW_CONTINUED_TURN,
@@ -276,59 +277,8 @@ export function transformBrand(source: string, id: string, desktop: string) {
         ],
       ])
     );
-  if (target === `${base}/src/ui/announced-models.ts`)
-    return replaceOnce(
-      "import { previewCatalogId } from '../../../../lab/tools/desktop-preview/thinking';\n" +
-        source,
-      '        name: item.modelId,\n',
-      '        name: item.modelId,\n        catalogId: previewCatalogId(item.modelId),\n',
-    );
-  if (target === `${base}/src/ui/chat-send-state.ts`)
-    return replaceOnce(
-      "import { previewCatalogId } from '../../../../lab/tools/desktop-preview/thinking';\n" +
-        source,
-      '    thinking: usingX402\n      ? null\n      : chatReasoningChoice(composerModel, props.reasoning),\n',
-      '    thinking: chatReasoningChoice(\n      { ...composerModel, catalogId: previewCatalogId(composerModel.id) },\n      props.reasoning,\n    ),\n',
-    );
-  if (target === `${base}/src/ui/ResponseMetrics.tsx`)
-    return replaceEach(
-      "import { DetailSummary, previewOutputSplit, previewThinkingState } from './PreviewKit';\n" +
-        source,
-      [
-        [
-          '  const output = message.metrics?.outputTokens ?? null;\n',
-          '  const output = message.metrics?.outputTokens ?? null;\n  const split = previewOutputSplit(output, previewThinkingState(message.id)?.reasoningTokens ?? null);\n',
-        ],
-        [
-          `      <dl className="ui-meter-legend">
-        <div>
-          <dt>Input</dt>
-          <dd>{input ?? '—'}</dd>
-        </div>
-        <div>
-          <dt>Output</dt>
-          <dd>{output ?? '—'}</dd>
-        </div>
-      </dl>
-`,
-          `      <DetailSummary
-        totals={[
-          { label: 'Input', value: input ?? '—' },
-          { label: 'Output', value: output ?? '—' },
-        ]}
-        rows={
-          split
-            ? [
-                { label: 'Thinking', value: split.thinking, note: 'Billed as output' },
-                { label: 'Answer', value: split.answer },
-              ]
-            : []
-        }
-      />
-`,
-        ],
-      ],
-    );
+  const thinking = thinkingPatch(target, base, source);
+  if (thinking !== null) return thinking;
   if (target === `${base}/src/theme.ts`) {
     for (const [name, value] of Object.entries(brand.themeTokens)) {
       const pattern = new RegExp(`  ${name}: '[^']+',`);

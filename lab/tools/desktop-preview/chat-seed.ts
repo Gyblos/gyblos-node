@@ -14,7 +14,9 @@ import { PREVIEW_CONTINUED_TURN, PREVIEW_FAILURE } from './constants';
 import { PREVIEW_ANSWER, PREVIEW_MARKDOWN } from './markdown-sample';
 import {
   pollPreviewUntil,
+  PREVIEW_THINKING_COST,
   PREVIEW_THINKING_DURATION_MS,
+  PREVIEW_THINKING_MODEL,
   PREVIEW_THINKING_TEXT,
   setPreviewThinking,
   startLivePreviewThinking,
@@ -194,13 +196,22 @@ declare global {
   }
 }
 const THINKING_SHAPE = {
-  SHORT: { reasoningTokens: 1240, outputTokens: 1550, responseMs: 14100 },
-  LONG: { reasoningTokens: 3120, outputTokens: 3730, responseMs: 41200 },
+  SHORT: {
+    reasoningTokens: 1240,
+    outputTokens: 1550,
+    responseMs: 14100,
+    amount: PREVIEW_THINKING_COST.SHORT,
+  },
+  LONG: {
+    reasoningTokens: 3120,
+    outputTokens: 3730,
+    responseMs: 41200,
+    amount: PREVIEW_THINKING_COST.LONG,
+  },
 } as const;
 
 export function seedThinkingAnswer(
   chat: ChatController,
-  model: Parameters<ChatController['startPayment']>[1],
   sessionId: string,
   example: string | null,
 ) {
@@ -217,7 +228,12 @@ export function seedThinkingAnswer(
       () => {
         const app = window.previewChatController;
         if (
-          app?.startPayment(PREVIEW_THINKING_TEXT.PROMPT, model, id, sessionId)
+          app?.startPayment(
+            PREVIEW_THINKING_TEXT.PROMPT,
+            PREVIEW_THINKING_MODEL,
+            id,
+            sessionId,
+          )
         )
           startLivePreviewThinking(
             messageId,
@@ -231,7 +247,14 @@ export function seedThinkingAnswer(
     return true;
   }
   const conversation = chat.getSnapshot().activeId;
-  if (!chat.startPayment(PREVIEW_THINKING_TEXT.PROMPT, model, id, sessionId))
+  if (
+    !chat.startPayment(
+      PREVIEW_THINKING_TEXT.PROMPT,
+      PREVIEW_THINKING_MODEL,
+      id,
+      sessionId,
+    )
+  )
     return false;
   const shape = long ? THINKING_SHAPE.LONG : THINKING_SHAPE.SHORT;
   setPreviewThinking(messageId, {
@@ -249,7 +272,7 @@ export function seedThinkingAnswer(
     long
       ? PREVIEW_THINKING_TEXT.LONG_ANSWER
       : PREVIEW_THINKING_TEXT.SHORT_ANSWER,
-    model,
+    PREVIEW_THINKING_MODEL,
     {
       inputTokens: 812,
       outputTokens: shape.outputTokens,
@@ -257,7 +280,7 @@ export function seedThinkingAnswer(
       generationMs: null,
       responseMs: shape.responseMs,
       cost: {
-        amount: '0',
+        amount: shape.amount,
         unit: RESPONSE_COST_UNIT.USDC,
         kind: RESPONSE_COST_KIND.SETTLED,
       },
