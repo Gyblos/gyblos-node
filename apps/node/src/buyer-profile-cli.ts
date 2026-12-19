@@ -13,7 +13,7 @@ import {
   sessionRequest,
 } from '@gyblos/buyer/profile-login';
 import { buyerProfile } from '@gyblos/buyer/profile-session';
-import { BUYER_AUTH_KEYS, BUYER_AUTH_ORIGIN } from '@gyblos/config/buyer-auth';
+import { BUYER_AUTH_ORIGIN, BUYER_LOGIN_KEYS } from '@gyblos/config/buyer-auth';
 import { loadRole } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
@@ -79,7 +79,7 @@ export async function profileCommand(
   const role = await loadRole(P2P_ROLES.BUYER).catch(() => undefined);
   if (role?.role !== P2P_ROLES.BUYER)
     return fail(ERRORS.CONFIG_MISSING, 'Run gyblos buyer init first.');
-  const profile = buyerProfile(process.env, role.nodeId, BUYER_AUTH_KEYS);
+  const profile = buyerProfile(process.env, role.nodeId, BUYER_LOGIN_KEYS);
   const request = sessionRequest(BUYER_AUTH_ORIGIN);
   try {
     if (logout) {
@@ -90,7 +90,7 @@ export async function profileCommand(
       );
     }
     if (login) {
-      if (!BUYER_AUTH_KEYS.length)
+      if (!BUYER_LOGIN_KEYS.length)
         return fail(
           ERRORS.CONFIG_MISSING,
           'This build has no trusted GitHub sign-in service configured.',

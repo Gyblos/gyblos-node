@@ -318,14 +318,16 @@ vuelve a ejecutarlo tras la espera que muestra (`retryAfterSeconds`).
 Firma transacciones con la billetera del comprador y paga sus comisiones en SOL. En mainnet pregunta antes de
 firmar nada. En un script, añade `--yes` para saltarte la pregunta.
 
-## Inicio de sesión con GitHub en versiones habilitadas
+## Inicio de sesión con GitHub desde la terminal
 
 Después de inicializar el comprador, ejecuta `gyblos buyer login` en una terminal. Introduce el código en GitHub y confirma el identificador numérico de la cuenta antes de vincular el perfil y sus claves de API. El perfil sigue vinculado al cerrar sesión. Otra cuenta necesita un perfil independiente. Iniciar sesión no concede créditos.
 
 Usa `gyblos buyer whoami` para consultar la sesión local. Ejecuta `gyblos buyer logout` para cerrar la sesión en este equipo o `gyblos buyer logout --all` para todos los dispositivos. Ambos comandos de consulta y cierre admiten `--json`. Al confirmar el cierre global se bloquean las renovaciones. Las credenciales vigentes caducan en un máximo de cinco minutos. Si falla el cierre remoto, vuelve a iniciar sesión y repite el cierre global.
 
-El inicio de sesión requiere una versión con un emisor de confianza configurado. Vincular el perfil no transfiere fondos ni autoriza gastos.
+En las versiones con inicio de sesión opcional puedes completar todo el proceso desde la terminal y el navegador sin instalar la app de escritorio. Cerrar sesión en estas versiones no detiene el chat ni desactiva las claves de API. Vincular el perfil no transfiere fondos ni autoriza gastos.
 
-En una versión habilitada, inicia sesión antes de ejecutar `gyblos buyer start`, `gyblos buyer free` o `gyblos buyer chat`. Esto aplica a las solicitudes gratuitas y de pago y a las claves de API. El comprador renueva el acceso en segundo plano. Si falla la renovación, dejará de aceptar solicitudes nuevas cuando venza la credencial de cinco minutos.
+### Versiones que requieren iniciar sesión
+
+En estas versiones, inicia sesión antes de ejecutar `gyblos buyer start`, `gyblos buyer free` o `gyblos buyer chat`. Esto aplica a las solicitudes gratuitas y de pago y a las claves de API. El comprador renueva el acceso en segundo plano. Si falla la renovación, dejará de aceptar solicitudes nuevas cuando venza la credencial de cinco minutos.
 
 Cerrar sesión bloquea las solicitudes nuevas y cancela las que están en cola. Una generación ya enviada puede terminar dentro de sus límites originales durante un máximo de 30 segundos. El cierre global solicita la cancelación cuando el dispositivo lo detecta. Puedes conciliar pagos, cerrar canales y retirar fondos sin iniciar sesión.
