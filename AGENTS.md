@@ -54,6 +54,14 @@ None needs a funded wallet, engine or Docker. `gate:*`, funding, identity devnet
 - Humans and AI-assisted contributors follow the same loop: orient, define scope, inspect, implement, verify locally, review and hand off. The procedure is [`.agents/skills/gyblos-contributor-workflow/SKILL.md`](.agents/skills/gyblos-contributor-workflow/SKILL.md); its public onboarding explanation is [CONTRIBUTING.md](CONTRIBUTING.md#using-ai-tools).
 - Provider-specific files may help a tool load the repository, but they add no rules and replace no project context. A handoff must be reproducible from the branch, repository files and reported checks, without a private prompt or transcript.
 
+## Task completion and evidence
+
+- Define the outcome and how to verify it before starting. If an approach fails, try another within scope and continue independent work. Ask before substituting a different outcome or expanding access, cost or scope. Report what remains unverified and why.
+- Evaluate suggestions against the evidence, including those from the founder and other reviewers. Correct mistakes explicitly and explain unresolved disagreements. Keep confirmed decisions and approval boundaries intact.
+- Reuse verified results while their inputs and assumptions still hold. Share only the context needed for each decision. Consolidate updates around findings, blockers and changes of direction. Keep session budgets, model settings and temporary assignments out of repository rules.
+- For experiments, define the baseline, success criteria and reasons to reject a change before measuring. Separate development and independent evaluation data. Label synthetic and measured results, record negative findings and state what the evidence supports. See [Research workflow](.agents/skills/gyblos-research-workflow/SKILL.md).
+- When delegation is authorized, give reviewers space to assess evidence independently before discussion. For team research, separate the proposal, critique and response from independent verification and the final decision. See [Agent coordination](.agents/skills/gyblos-agent-orchestration/SKILL.md). The PR review requirements below still apply.
+
 ## Writing code
 
 - State your assumptions before coding. When readings of a request lead to different behavior or scope, ask the founder or a maintainer; otherwise state your choice and continue. When a simpler approach exists, say so.
