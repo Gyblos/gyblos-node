@@ -21,7 +21,7 @@ import {
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { PRIVATE_FILE_CODES } from '@gyblos/runtime/constants';
 
-export { BUYER_COMMANDS } from './command-constants';
+export { BUYER_COMMANDS, BUYER_LOGOUT_FLAGS } from './command-constants';
 export const CHAT_COMMANDS = {
   NEW: '/new',
   EXIT: '/exit',

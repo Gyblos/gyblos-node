@@ -1,3 +1,4 @@
+import { BUYER_LOGOUT_FLAGS } from '@gyblos/buyer/constants';
 import {
   ARGUMENT_VALUES,
   SELLER_PROMO_LIMITS,
@@ -25,7 +26,10 @@ const CLI_TABLE_OWNERS: Readonly<
   entry: { name: 'ENTRY_COMMANDS', file: 'apps/node/src/entry.ts' },
   cli: { name: 'CLI_COMMANDS', file: 'apps/node/src/constants.ts' },
   config: { name: 'CONFIG_COMMANDS', file: 'apps/node/src/constants.ts' },
-  buyer: { name: 'BUYER_COMMANDS', file: 'packages/buyer/src/constants.ts' },
+  buyer: {
+    name: 'BUYER_COMMANDS',
+    file: 'packages/buyer/src/command-constants.ts',
+  },
   buyerChannels: {
     name: 'BUYER_CHANNELS_COMMANDS',
     file: 'apps/node/src/constants.ts',
@@ -38,6 +42,12 @@ const CLI_TABLE_OWNERS: Readonly<
 };
 
 export const CLI_ARGUMENT_TABLES: readonly CliArgumentTable[] = [
+  {
+    name: 'BUYER_LOGOUT_FLAGS',
+    file: 'packages/buyer/src/command-constants.ts',
+    values: BUYER_LOGOUT_FLAGS,
+    reason: 'The global revocation flag for buyer logout.',
+  },
   {
     name: 'CHANNEL_WHEN_EXHAUSTED',
     file: 'packages/node/src/buyer-init-constants.ts',
@@ -122,6 +132,9 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
       'tests/lab/cli-e2e-request-timing.test.ts',
     ],
     'buyer when-exhausted': ['tests/lab/cli-e2e-pool-exhausted.test.ts'],
+    'buyer login': ['tests/lab/cli-e2e-buyer-profile.test.ts'],
+    'buyer logout': ['tests/lab/cli-e2e-buyer-profile.test.ts'],
+    'buyer whoami': ['tests/lab/cli-e2e-buyer-profile.test.ts'],
     'buyer withdraw': ['tests/lab/cli-e2e-pool-restart.test.ts'],
     'buyer channels': ['tests/lab/cli-e2e-channel-close.test.ts'],
     'buyer channels close': ['tests/lab/cli-e2e-channel-close.test.ts'],
