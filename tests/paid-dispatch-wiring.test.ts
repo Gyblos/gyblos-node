@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { FREE_BUYER_CODES } from '@gyblos/buyer/constants';
+import { FREE_BUYER_CODES, FREE_BUYER_STARTUP } from '@gyblos/buyer/constants';
 import type { FreeBuyerDependencies } from '@gyblos/buyer/free-execution';
 import type { ChatResult } from '@gyblos/buyer/free-sse';
 import {
@@ -336,4 +336,76 @@ void test('executePaidSession does not send to a seller stopped while its channe
       error.nodeId === quote.offer.nodeId,
   );
   assert.equal(sent, 0);
+});
+
+void test('a paid attempt with a non-off reasoning level is refused before the session manager is reached', async (t) => {
+  const run = await selectionFixture();
+  t.after(() => run.wire.close());
+  const f = await batchConversation();
+  t.after(f.close);
+  const quote = await f.quote(1);
+  const nodeId = quote.offer.nodeId;
+  const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
+  const state: SessionState = { selections: new Map(), sending: new Map() };
+  const role: RoleConfig = {
+    schemaVersion: ROLE_CONFIG_SCHEMA_VERSION,
+    rpcUrl: 'http://127.0.0.1:1',
+    mint: quote.offer.mint,
+    assetLabel: CONFIG_ASSET_LABELS.TEST_TOKEN,
+    nodeId: '12'.repeat(32),
+    role: P2P_ROLES.BUYER,
+    buyer: quote.offer.buyer,
+  };
+  const request = {
+    ...run.config.request,
+    maxTokens: 10,
+    reasoning: REASONING_LEVELS.HIGH,
+    lowestReasoning: null,
+    network: quote.offer.network,
+    asset: quote.offer.mint,
+  };
+  let reached = false;
+  const dependencies: FreeBuyerDependencies = {
+    select: async () => ({ nodeId, quote }),
+    execute: async () => {
+      throw new Error('the free port is not used by this test');
+    },
+  };
+  const manager = {
+    preflight: async () => {},
+    checkChannel: async () => {},
+    execute: async (): Promise<never> => {
+      reached = true;
+      throw new UnsentSellerBusyError(nodeId);
+    },
+    unresolved: async () => false,
+    pinned: async () => ({ blocker: null, channelRemainingAtomic: null }),
+    retired: async () => ({ blocker: null, channelRemainingAtomic: null }),
+  };
+  const ports = routePorts({
+    context: {
+      prepared: { config: { ...run.config, request } },
+      role,
+      dependencies,
+    },
+    manager,
+    state,
+    request,
+    input: CONVERSATION_INPUT,
+    permission: undefined,
+    onDelta: undefined,
+    model: { selection: request.selection, maxTokens: 10, dispatch },
+    onUnfit: () => {},
+    retries: delegatedFreeResends(false),
+    long: refusals(state, {}),
+    select: async () => ({ nodeId, quote }),
+  });
+  await assert.rejects(
+    ports.paid({ nodeId, quote }, new AbortController().signal, () => {}),
+    (error: unknown) =>
+      error instanceof Error &&
+      'reason' in error &&
+      error.reason === FREE_BUYER_STARTUP.REASONING,
+  );
+  assert.equal(reached, false);
 });
