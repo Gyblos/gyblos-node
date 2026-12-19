@@ -172,6 +172,7 @@ export function registerDesktopWallet(
   signal: AbortSignal,
   buyer?: HomeEnvironment,
   sink?: DiagnosticSink,
+  recoveryOnly = false,
 ) {
   const listeners = new Set<() => Promise<unknown>>();
   const location = recoveryFileLocation(window);
@@ -223,7 +224,7 @@ export function registerDesktopWallet(
   ipcMain.handle(BACKUP_FLOW.LOCATION_CHANNEL, (event, ...args: unknown[]) =>
     handlers.location(event, args),
   );
-  registerPrivateKey(handlers);
+  if (!recoveryOnly) registerPrivateKey(handlers);
   ipcMain.handle(WALLET.GUIDE_CHANNEL, (event, ...args: unknown[]) =>
     handlers.guide(event, args),
   );

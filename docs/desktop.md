@@ -16,17 +16,23 @@ until then they are unsigned.
 ## Desktop sign-in
 
 The main process waits for a verified [buyer session](buyer-auth.md) before
-registering wallet, chat, network, API key or inference services. The buyer
-utility uses the Desktop Mainnet buyer node as the one account binding for
-the installation, even when the UI switches payment networks. The CLI keeps
-its own profile. The renderer receives a device code and numeric account ID
-but never the device token, access token or refresh token.
+registering chat, API key or inference services. The buyer utility uses the
+Desktop Mainnet buyer node as the one account binding for the installation, even
+when the UI switches payment networks. The CLI keeps its own profile. The
+renderer receives a device code and numeric account ID but never the device
+token, access token or refresh token.
 
-Choose **Continue with GitHub**, enter the code on GitHub and confirm the
-first profile link. Cancel to stay signed out. Settings supports signing out
-here or everywhere. Desktop restarts to shut down the local services after
-sign-out or loss of access. Signing in does not claim signup credits.
-This controls Desktop startup independently of seller enforcement.
+Choose **Continue with GitHub**, enter the code on GitHub and confirm the first
+profile link. Cancel to stay signed out. Settings supports signing out here or
+everywhere. Desktop restarts to shut down the local services after sign-out or
+loss of access. Signing in does not claim signup credits. This controls Desktop
+startup independently of seller enforcement.
+
+When signed out, choose **Help → Recover funds and close channels** and select
+Mainnet or Testnet. This mode keeps local wallet protection in place and allows
+encrypted backup, restore and channel closure. The recovery worker denies
+inference. Chat, private key export and API key handlers remain unregistered.
+**Back to sign-in** restarts Desktop.
 
 ## Screens
 

@@ -12,6 +12,7 @@ import {
   LOGIN_STATE as S,
   type LoginState,
 } from '@gyblos/config/desktop-login';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { BUYER_AUTH_ROUTES as R } from '@gyblos/protocol/buyer-auth';
 import vector from '@gyblos/protocol/vectors/buyer-auth-v1.json' with { type: 'json' };
 
@@ -201,4 +202,46 @@ void test('invalid login worker output stops buyer access before reporting the f
   assert.equal(events.at(-1), 'suspend');
   t.mock.timers.tick(50000);
   assert.ok(!events.includes('restart'));
+});
+
+void test('only native Help can enter recovery and it cannot unlock the buyer', async (t) => {
+  const { loginSession, allowedLoginAction } =
+    await import('@gyblos/desktop/login-model');
+  const recovery = t.mock.fn(() => SOLANA_NETWORKS.MAINNET);
+  const unlock = t.mock.fn();
+  const bridge = loginSession({
+    closed: () => false,
+    observe: () => {},
+    display: () => {},
+    restart: () => {},
+    suspend: () => {},
+    post: () => {},
+    unlock,
+  });
+  t.after(() => bridge.clear());
+  bridge.receive({ phase: S.OUT });
+  assert.equal(allowedLoginAction(bridge.read(), 'recovery'), false);
+  assert.equal(bridge.recover(recovery), true);
+  assert.equal(bridge.read().phase, S.RECOVERY);
+  assert.equal(bridge.recover(recovery), false);
+  for (const action of Object.values(A))
+    assert.equal(
+      allowedLoginAction(bridge.read(), action),
+      action === A.RETURN,
+    );
+  bridge.receive({
+    phase: S.ACTIVE,
+    accountId: '42',
+    expiresAt: Date.now() + 300000,
+  });
+  assert.equal(unlock.mock.callCount(), 0);
+  assert.equal(recovery.mock.callCount(), 1);
+  assert.equal(bridge.read().phase, S.RECOVERY);
+});
+void test('Help cannot open another buyer over a verified session', async (t) => {
+  const { bridge } = await host(t);
+  assert.equal(
+    bridge.recover(() => assert.fail()),
+    false,
+  );
 });

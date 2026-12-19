@@ -250,7 +250,7 @@ export function BillingChannels(props: {
   buyer?: X402View;
   channels: ReturnType<typeof useChannels>;
   onAddFunds(): void;
-  onSettings(): void;
+  onSettings?(): void;
 }) {
   const { channels, shown, rows, solLamports, action, has } = useChannelRows(
     props.channels,
@@ -281,10 +281,12 @@ export function BillingChannels(props: {
           payer={props.buyer?.state.policy?.payer}
         />
       </Section>
-      <ChannelSettingsSummary
-        buyer={props.buyer}
-        onSettings={props.onSettings}
-      />
+      {props.onSettings && (
+        <ChannelSettingsSummary
+          buyer={props.buyer}
+          onSettings={props.onSettings}
+        />
+      )}
       <MotionPresence>
         {recover && (
           <RecoverChannelDialog

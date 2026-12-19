@@ -1,19 +1,11 @@
 // Main-frame bridge and private budget storage; the buyer runs as an isolated executable.
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import {
-  app,
-  clipboard,
-  ipcMain,
-  shell,
-  utilityProcess,
-  type BrowserWindow,
-} from 'electron';
+import { app, utilityProcess, type BrowserWindow } from 'electron';
 
+import { RECOVERY_ENV } from '@gyblos/config/desktop-login';
 import { desktopX402Paths } from '@gyblos/config/home-desktop';
 import type { SolanaNetwork } from '@gyblos/config/network';
-import { reviewDesktopCharge } from '@gyblos/node/buyer-funding';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 import {
   BUYER_SIDECAR,
@@ -26,18 +18,21 @@ import {
   type ProcessLock,
 } from '@gyblos/runtime/private-file';
 
+import { registerBuyerIpc } from './buyer-ipc';
 import { closeThroughBuyer } from './channels/close';
 import { CHANNEL_CLOSE_LIMITS } from './channels/constants';
-import { registerFunding } from './funding/host';
+import { desktopDiagnostics } from './desktop-diagnostics';
 import { payerSync } from './payer-sync';
-import { DESKTOP_RECOVERY } from './recovery/constants';
+import {
+  DESKTOP_RECOVERY,
+  RECOVERY_CODE_LEVELS,
+  RECOVERY_CODES,
+  RECOVERY_DIAGNOSTICS,
+  RECOVERY_PHASES,
+} from './recovery/constants';
 import { RecoveryPayerError } from './recovery/errors';
-import { writeClipboardText } from './secret-clipboard-electron';
-import { createUsdcApiHandlers } from './usdc-api-handlers';
-import { USDC_API } from './usdc-api-model';
 import { X402Budget } from './x402-budget';
 import { X402Client } from './x402-client';
-import { createX402Handlers } from './x402-handlers';
 import { buyerEnvironment, ManagedBuyer } from './x402-managed';
 import {
   channelTermsRefusal,
@@ -77,6 +72,7 @@ function managedBuyer(
   budget: X402Budget,
   connected: () => void,
   network: SolanaNetwork,
+  recoveryOnly: boolean,
 ) {
   const environment = buyerEnvironment(
     profile,
@@ -90,7 +86,9 @@ function managedBuyer(
     utilityProcess.fork(join(directory, DESKTOP_X402.SERVICE_FILE), args, {
       cwd: profile,
       stdio: output ? ['ignore', 'pipe', 'ignore'] : 'ignore',
-      env: environment,
+      env: recoveryOnly
+        ? { ...environment, [RECOVERY_ENV]: RECOVERY_ENV }
+        : environment,
     });
   const read = (args: string[]) => readSidecarJson(fork(args, true));
   const write = (
@@ -260,13 +258,6 @@ function syncPayingWallet(
   });
   return { sync, unsubscribe: wallet.onChange(() => sync(true)) };
 }
-function frameOwner(window: BrowserWindow) {
-  return {
-    contents: window.webContents,
-    mainFrame: () => window.webContents.mainFrame,
-    destroyed: () => window.isDestroyed(),
-  };
-}
 function ownedBudget(profile: string) {
   const paths = desktopX402Paths(profile);
   let ownership: Promise<ProcessLock> | null = null;
@@ -303,20 +294,13 @@ function channelCloser(
       late,
     );
 }
-function paidCopy(client: X402Client, wallet: PayingWallet) {
-  return (value: string) => {
-    if (value === client.policy()?.payer && !wallet.fundable(value))
-      throw new Error('Unlock the paying wallet before copying it.');
-    return clipboard.writeText(value);
-  };
-}
 export function registerDesktopX402(
   window: BrowserWindow,
   profile: string,
   directory: string,
-  resolveOffer: ReturnType<
-    typeof import('./catalog/host').registerNetworkCatalog
-  >,
+  resolveOffer:
+    | ReturnType<typeof import('./catalog/host').registerNetworkCatalog>
+    | undefined,
   wallet: PayingWallet,
   network: SolanaNetwork,
   sink: import('@gyblos/runtime/diagnostics').DiagnosticSink | undefined,
@@ -331,6 +315,7 @@ export function registerDesktopX402(
     budget,
     () => connected(),
     network,
+    !resolveOffer,
   );
   const { sync, unsubscribe } = syncPayingWallet(
     wallet,
@@ -339,47 +324,35 @@ export function registerDesktopX402(
     (address) => managed.rebindPayer(address),
   );
   connected = () => void sync();
-  const closeFunding = registerFunding(
-    window,
-    environment,
-    () => client.policy(),
-    () => client.managed(),
-    (seller) => client.inspectChannel(seller),
-    (seller) => client.prepareChannel(seller),
-    resolveOffer.current,
-    async (payer) => wallet.fundable(payer),
-  );
-  const owner = frameOwner(window);
-  const handle = createX402Handlers(
-    client,
-    budget,
-    owner,
-    (url) => shell.openExternal(url),
-    {
-      ...managed,
-      review: (ref, policy, signal) =>
-        reviewDesktopCharge(environment, ref, policy, signal),
-    },
-    paidCopy(client, wallet),
-    (progress) =>
-      window.webContents.mainFrame.send(
-        DESKTOP_X402.PROGRESS_CHANNEL,
-        progress,
-      ),
-    resolveOffer.current,
-  );
-  const apiKeys = createUsdcApiHandlers(client, owner, writeClipboardText, {
-    home: homedir(),
-    environment,
-    profile: app.getPath('userData'),
-    sink,
-  });
-  ipcMain.handle(USDC_API.CHANNEL, (event, ...args: unknown[]) =>
-    apiKeys.run(event, args),
-  );
-  ipcMain.handle(DESKTOP_X402.CHANNEL, (event, ...args: unknown[]) =>
-    handle(event, args),
-  );
+  const detach = resolveOffer
+    ? registerBuyerIpc({
+        window,
+        environment,
+        client,
+        budget,
+        resolveOffer,
+        wallet,
+        managed,
+        sink,
+      })
+    : undefined;
+  if (!resolveOffer) {
+    const report = desktopDiagnostics({
+      ...RECOVERY_DIAGNOSTICS,
+      phases: [RECOVERY_PHASES.START],
+      codes: [RECOVERY_CODES.STATE_FAILED],
+      sink,
+    });
+    void managed
+      .start()
+      .catch(() =>
+        report(
+          RECOVERY_PHASES.START,
+          RECOVERY_CODES.STATE_FAILED,
+          RECOVERY_CODE_LEVELS[RECOVERY_CODES.STATE_FAILED],
+        ),
+      );
+  }
   return {
     policy: () => client.policy(),
     recover: recoveryStep(wallet, managed, fork),
@@ -387,10 +360,7 @@ export function registerDesktopX402(
     retire: () => managed.retire(),
     async close() {
       unsubscribe();
-      closeFunding();
-      apiKeys.close();
-      ipcMain.removeHandler(USDC_API.CHANNEL);
-      ipcMain.removeHandler(DESKTOP_X402.CHANNEL);
+      detach?.();
       await Promise.all([client.close(), managed.close()]);
       await release();
     },

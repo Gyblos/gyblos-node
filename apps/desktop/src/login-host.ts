@@ -17,7 +17,7 @@ import {
   type LoginState,
 } from '@gyblos/config/desktop-login';
 import { desktopNetworkProfile } from '@gyblos/config/home-desktop';
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { BUYER_AUTH_LIMITS } from '@gyblos/protocol/buyer-auth';
 import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
@@ -25,6 +25,7 @@ import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { DESKTOP_LOGIN as IPC } from './constants';
 import { desktopDiagnostics } from './desktop-diagnostics';
 import { allowedLoginAction, loginSession } from './login-model';
+import { installRecoveryMenu } from './recovery-menu';
 import { prepareWalletProfile } from './wallet/lifecycle';
 import { DESKTOP_X402 } from './x402/constants';
 
@@ -36,6 +37,7 @@ export function registerLogin(
   sink: DiagnosticSink | undefined,
   unlock: () => void,
   suspend: () => void,
+  openRecovery: (network: SolanaNetwork) => void,
 ) {
   const report = desktopDiagnostics({
     ...D,
@@ -45,6 +47,16 @@ export function registerLogin(
   });
   const child = loginWorker();
   const logout = logoutCompletion(child);
+  const menu = installRecoveryMenu((network) => {
+    try {
+      session.recover(() => {
+        openRecovery(network);
+        return network;
+      });
+    } catch {
+      failed();
+    }
+  });
   const session = loginSession({
     closed: () => signal.aborted || window.isDestroyed(),
     restart() {
@@ -54,7 +66,10 @@ export function registerLogin(
     },
     unlock,
     suspend,
-    display: (state) => window.webContents.send(IPC.STATE, state),
+    display(state) {
+      menu.update(state);
+      window.webContents.send(IPC.STATE, state);
+    },
     post: (action) => child.postMessage(action),
     observe: observeLogin(report),
   });
@@ -75,7 +90,9 @@ export function registerLogin(
       failed();
     }
   });
-  child.once('exit', failed);
+  child.once('exit', () => {
+    if (session.read().phase !== S.RECOVERY) failed();
+  });
   signal.addEventListener(
     'abort',
     () => {
@@ -84,6 +101,14 @@ export function registerLogin(
     },
     { once: true },
   );
+  return connectLogin(window, session, logout);
+}
+
+function connectLogin(
+  window: BrowserWindow,
+  session: ReturnType<typeof loginSession>,
+  logout: ReturnType<typeof logoutCompletion>,
+) {
   const accepts = (event: IpcMainEvent | IpcMainInvokeEvent) =>
     !session.stopped() &&
     event.sender === window.webContents &&

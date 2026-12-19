@@ -5,6 +5,7 @@ import {
   type LoginAction,
   type LoginState,
 } from '@gyblos/config/desktop-login';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import { BUYER_AUTH_LIMITS } from '@gyblos/protocol/buyer-auth';
 
 import { DESKTOP_LOGIN as IPC } from './constants';
@@ -22,6 +23,8 @@ export function allowedLoginAction(
       return action === A.CANCEL;
     case S.LINK:
       return action === A.CANCEL || action === A.LINK;
+    case S.RECOVERY:
+      return action === A.RETURN;
     case S.ACTIVE:
       return action === A.LOGOUT || action === A.ALL;
     default:
@@ -52,8 +55,7 @@ export function loginSession(ports: LoginPorts) {
   let state: LoginState = { phase: S.CHECK };
   let opened = false;
   let closing = false;
-  let refresh: NodeJS.Timeout | undefined;
-  let expiry: NodeJS.Timeout | undefined;
+  const { clear, schedule } = accessTimers();
   const stopped = () => ports.closed() || closing;
   function restart() {
     if (stopped()) return;
@@ -72,19 +74,20 @@ export function loginSession(ports: LoginPorts) {
       ports.unlock();
       opened = true;
     }
-    clear();
-    refresh = setTimeout(
+    schedule(
+      remaining,
       () => {
         if (!stopped() && state.phase === S.ACTIVE) ports.post(A.REFRESH);
       },
-      Math.max(0, remaining - IPC.EARLY_MS),
+      restart,
     );
-    expiry = setTimeout(restart, remaining);
     display(next);
   }
   function accept(input: unknown) {
+    if (state.phase === S.RECOVERY) return;
     if (stopped()) return;
     const next = parseLoginState(input);
+    if (next.phase === S.RECOVERY) throw new Error('Unexpected worker state.');
     if (next.phase === S.ACTIVE) {
       if (state.phase !== S.ENDING) active(next);
       return;
@@ -94,11 +97,8 @@ export function loginSession(ports: LoginPorts) {
     if (opened && next.phase !== S.ENDING) return restart();
     display(next);
   }
-  function clear() {
-    clearTimeout(refresh);
-    clearTimeout(expiry);
-  }
   function send(action: LoginAction) {
+    if (action === A.RETURN) return restart();
     if (action === A.ALL || action === A.LOGOUT) {
       clear();
       ports.suspend();
@@ -111,13 +111,48 @@ export function loginSession(ports: LoginPorts) {
     if (opened) ports.suspend();
     opened = false;
   }
-  function receive(input: unknown) {
+  function recover(open: () => SolanaNetwork) {
+    if (stopped() || opened || !allowedLoginAction(state, A.START))
+      return false;
+    display({ phase: S.RECOVERY, network: open() });
+    return true;
+  }
+  return {
+    stopped,
+    receive: checkedMessage(accept, disconnect),
+    clear,
+    send,
+    disconnect,
+    recover,
+    read: () => state,
+  };
+}
+
+function accessTimers() {
+  let refresh: NodeJS.Timeout | undefined;
+  let expiry: NodeJS.Timeout | undefined;
+  function clear() {
+    clearTimeout(refresh);
+    clearTimeout(expiry);
+  }
+  function schedule(remaining: number, renew: () => void, restart: () => void) {
+    clear();
+    refresh = setTimeout(renew, Math.max(0, remaining - IPC.EARLY_MS));
+    expiry = setTimeout(restart, remaining);
+  }
+  return { clear, schedule };
+}
+
+function checkedMessage(
+  accept: (input: unknown) => void,
+  disconnect: () => void,
+) {
+  return (input: unknown) => {
     try {
       accept(input);
     } catch (error) {
       disconnect();
       throw error;
     }
-  }
-  return { stopped, receive, clear, send, disconnect, read: () => state };
+  };
 }

@@ -21,12 +21,14 @@ import { prefersLightTheme, themeStyle } from '../theme';
 import { COPY_VARIANT, BUTTON_VARIANT as V } from './constants';
 import { CopyButton } from './CopyButton';
 import { FormActions, ValueField } from './Form';
+import { FundsRecovery } from './FundsRecovery';
 import { Section } from './Management';
 import { Modal } from './Modal';
 import { Notice } from './Notice';
 import { TONE } from './status-tone';
 import { Tag } from './Tag';
 import { Button } from './UI';
+import { DesktopWalletProvider } from './WalletState';
 
 const Account = createContext('');
 function send(action: LoginAction) {
@@ -85,9 +87,8 @@ function DeviceDialog({ state }: { state: LoginState }) {
   return null;
 }
 
-export function BuyerWelcome({ children }: { children: ReactNode }) {
+function useLoginState() {
   const [state, setState] = useState<LoginState>({ phase: S.CHECK });
-  const [light] = useState(prefersLightTheme);
   useEffect(() => {
     const bridge = window.desktopLogin;
     if (!bridge) {
@@ -112,6 +113,12 @@ export function BuyerWelcome({ children }: { children: ReactNode }) {
       stop();
     };
   }, []);
+  return state;
+}
+
+export function BuyerWelcome({ children }: { children: ReactNode }) {
+  const [light] = useState(prefersLightTheme);
+  const state = useLoginState();
   if (state.phase === S.ACTIVE)
     return (
       <Account.Provider value={state.accountId}>{children}</Account.Provider>
@@ -125,37 +132,43 @@ export function BuyerWelcome({ children }: { children: ReactNode }) {
       style={themeStyle(light)}
       className={'app desktop-frame buyer-welcome' + (light ? ' light' : '')}
     >
-      <div className="buyer-welcome-body">
-        <img src="./assets/brand/vortex.png" alt="" />
-        <h1>Welcome to Gyblos</h1>
-        <p>Sign in to chat with models and manage your API keys.</p>
-        {state.phase === S.FAILED && (
-          <Notice tone={TONE.DANGER}>
-            Could not verify your session. Please try again.
-          </Notice>
-        )}
-        {state.phase === S.MISMATCH && (
-          <Notice tone={TONE.WARNING}>
-            Use the GitHub account linked to this profile.
-          </Notice>
-        )}
-        <Button
-          variant={V.PRIMARY}
-          disabled={busy || !window.desktopLogin}
-          onClick={() => send(A.START)}
-        >
-          <span className="buyer-github-mark" aria-hidden="true" />
-          {state.phase === S.ENDING
-            ? 'Signing out…'
-            : busy
-              ? 'Please wait…'
-              : 'Continue with GitHub'}
-        </Button>
-        <small>
-          <LockSimple aria-hidden="true" /> Sellers can’t see your GitHub
-          username.
-        </small>
-      </div>
+      {state.phase === S.RECOVERY ? (
+        <DesktopWalletProvider>
+          <FundsRecovery network={state.network} close={() => send(A.RETURN)} />
+        </DesktopWalletProvider>
+      ) : (
+        <div className="buyer-welcome-body">
+          <img src="./assets/brand/vortex.png" alt="" />
+          <h1>Welcome to Gyblos</h1>
+          <p>Sign in to chat with models and manage your API keys.</p>
+          {state.phase === S.FAILED && (
+            <Notice tone={TONE.DANGER}>
+              Could not verify your session. Please try again.
+            </Notice>
+          )}
+          {state.phase === S.MISMATCH && (
+            <Notice tone={TONE.WARNING}>
+              Use the GitHub account linked to this profile.
+            </Notice>
+          )}
+          <Button
+            variant={V.PRIMARY}
+            disabled={busy || !window.desktopLogin}
+            onClick={() => send(A.START)}
+          >
+            <span className="buyer-github-mark" aria-hidden="true" />
+            {state.phase === S.ENDING
+              ? 'Signing out…'
+              : busy
+                ? 'Please wait…'
+                : 'Continue with GitHub'}
+          </Button>
+          <small>
+            <LockSimple aria-hidden="true" /> Sellers can’t see your GitHub
+            username.
+          </small>
+        </div>
+      )}
       <DeviceDialog state={state} />
     </main>
   );

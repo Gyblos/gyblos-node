@@ -3,14 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import {
-  app,
-  BrowserWindow,
-  ipcMain,
-  nativeTheme,
-  net,
-  protocol,
-} from 'electron';
+import { app, BrowserWindow, nativeTheme, net, protocol } from 'electron';
 
 import { desktopNetworkProfile } from '@gyblos/config/home-desktop';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
@@ -22,7 +15,7 @@ import { registerAppHostServices } from './app-host';
 import { registerNetworkCatalog } from './catalog/host';
 import { registerChatArchive } from './chat-archive-host';
 import { refusalMessage, refusedSwitch } from './command-line';
-import { DESKTOP, PROBE_STATUS, STARTUP_WINDOW } from './constants';
+import { DESKTOP, STARTUP_WINDOW } from './constants';
 import { registerLogin } from './login-host';
 import { networkFailure } from './network/diagnostics';
 import { registerDesktopNetwork, reloadDesktopWindow } from './network/host';
@@ -30,8 +23,8 @@ import { networkSelector } from './network/session';
 import { desktopNetworkStore } from './network/store';
 import { registerDesktopNode } from './node-host';
 import { registerDesktopOnboarding } from './onboarding-host';
-import { probeInUtility } from './probe-host';
-import { failedProbe, type ProbeResult } from './probe-model';
+import { registerProbe } from './probe-host';
+import { failedProbe } from './probe-model';
 import { registerDesktopPromo } from './promo-host';
 import { registerDesktopRecovery } from './recovery/host';
 import {
@@ -154,6 +147,7 @@ function installDesktopServices(
   smoke: boolean,
   signal: AbortSignal,
   network: SolanaNetwork,
+  recoveryOnly = false,
 ) {
   const sink = services.diagnostics?.write;
   const wallet = registerDesktopWallet(
@@ -163,15 +157,22 @@ function installDesktopServices(
     signal,
     smoke ? undefined : { GYBLOS_HOME: app.getPath('userData') },
     sink,
+    recoveryOnly,
   );
   services.wallet = wallet;
   registerDesktopSecrets(window);
   if (!smoke) {
     const profile = app.getPath('userData');
-    const resolveOffer = registerNetworkCatalog(window, signal, network);
-    registerDesktopUpdate(window, signal);
-    registerDesktopOnboarding(window, signal, profile);
-    services.chats = registerChatArchive(window, profile);
+    const resolveOffer = registerNetworkCatalog(
+      recoveryOnly ? undefined : window,
+      signal,
+      network,
+    );
+    if (!recoveryOnly) {
+      registerDesktopUpdate(window, signal);
+      registerDesktopOnboarding(window, signal, profile);
+      services.chats = registerChatArchive(window, profile);
+    }
     const openBuyer = (selected: SolanaNetwork) => {
       if (services.shuttingDown) return;
       const home = desktopNetworkProfile(profile, selected);
@@ -180,7 +181,7 @@ function installDesktopServices(
         window,
         home,
         __dirname,
-        resolveOffer,
+        recoveryOnly ? undefined : resolveOffer,
         wallet,
         selected,
         sink,
@@ -197,6 +198,7 @@ function installDesktopServices(
         step: (channelId, payer) => x402.recover(channelId, payer),
         close: (nodeId, late) => x402.closeChannel(nodeId, late),
       });
+      if (recoveryOnly) return;
       services.promo?.();
       services.promo = registerDesktopPromo({
         window,
@@ -206,6 +208,7 @@ function installDesktopServices(
       });
     };
     openBuyer(network);
+    if (recoveryOnly) return;
     const store = desktopNetworkStore(profile);
     const selector = networkSelector({
       initial: network,
@@ -303,35 +306,6 @@ function bootstrapDesktop() {
   return true;
 }
 
-function registerProbe(
-  window: BrowserWindow,
-  smoke: boolean,
-  controller: AbortController,
-  cancelWatchdog: () => void,
-) {
-  if (smoke) window.webContents.on('render-process-gone', failProbe);
-  let pending: Promise<ProbeResult> | undefined;
-  ipcMain.handle(DESKTOP.CHANNEL, (event) => {
-    if (
-      event.sender !== window.webContents ||
-      event.senderFrame !== window.webContents.mainFrame
-    )
-      throw new Error('Unsupported probe sender.');
-    pending ??= probeInUtility(__dirname, controller.signal);
-    if (smoke) {
-      return pending.then((result) => {
-        cancelWatchdog();
-        process.stdout.write(`${JSON.stringify(result)}\n`);
-        setTimeout(() => {
-          app.exit(result.status === PROBE_STATUS.PASSED ? 0 : 1);
-        }, DESKTOP.EXIT_DELAY_MS);
-        return result;
-      });
-    }
-    return pending;
-  });
-}
-
 async function main() {
   if (!bootstrapDesktop()) return;
   const smoke = process.argv.includes(DESKTOP.SMOKE_FLAG);
@@ -381,11 +355,13 @@ async function main() {
         services.shuttingDown ??=
           services.x402?.close().catch(() => {}) ?? Promise.resolve();
       },
+      (selected) =>
+        installDesktopServices(services, window, false, signal, selected, true),
     );
   app.on('second-instance', () => {
     focusExistingWindow(loading && !loading.isDestroyed() ? loading : window);
   });
-  registerProbe(window, smoke, controller, cancelWatchdog);
+  registerProbe(window, smoke, controller, cancelWatchdog, failProbe);
   window.on('closed', () => app.quit());
   await settleDesktopStartup(
     loadDesktopWindows(window, loading, signal),

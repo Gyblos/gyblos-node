@@ -1,3 +1,5 @@
+import { SOLANA_NETWORKS, type SolanaNetwork } from './network';
+
 export const LOGIN_ACTION = {
   START: 'start',
   LINK: 'link',
@@ -5,10 +7,12 @@ export const LOGIN_ACTION = {
   LOGOUT: 'logout',
   ALL: 'logout-all',
   REFRESH: 'refresh',
+  RETURN: 'return',
 } as const;
 export type LoginAction = (typeof LOGIN_ACTION)[keyof typeof LOGIN_ACTION];
 export const LOGIN_STATE = {
   CHECK: 'checking',
+  RECOVERY: 'recovery',
   OUT: 'out',
   WAIT: 'waiting',
   CODE: 'code',
@@ -21,13 +25,14 @@ export const LOGIN_STATE = {
 } as const;
 const S = LOGIN_STATE;
 export type LoginState =
+  | { phase: typeof S.RECOVERY; network: SolanaNetwork }
   | { phase: typeof S.CODE; code: string }
   | { phase: typeof S.LINK; accountId: string }
   | { phase: typeof S.ACTIVE; accountId: string; expiresAt: number }
   | {
       phase: Exclude<
         (typeof S)[keyof typeof S],
-        typeof S.CODE | typeof S.LINK | typeof S.ACTIVE
+        typeof S.CODE | typeof S.LINK | typeof S.ACTIVE | typeof S.RECOVERY
       >;
     };
 export const LOGIN_WORKER = 'desktop-login';
@@ -35,6 +40,14 @@ export function parseLoginState(value: unknown): LoginState {
   if (value && typeof value === 'object' && 'phase' in value) {
     const { phase } = value;
     switch (phase) {
+      case S.RECOVERY:
+        if (
+          'network' in value &&
+          (value.network === SOLANA_NETWORKS.MAINNET ||
+            value.network === SOLANA_NETWORKS.DEVNET)
+        )
+          return { phase, network: value.network };
+        break;
       case S.CODE:
         if (
           'code' in value &&
@@ -72,3 +85,5 @@ export function parseLoginState(value: unknown): LoginState {
   }
   throw new Error('Invalid desktop login state.');
 }
+
+export const RECOVERY_ENV = 'GYBLOS_DESKTOP_RECOVERY_ONLY';
