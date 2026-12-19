@@ -77,8 +77,10 @@ unchanged.
   (`minSettlementAtomic`). A channel that served requests totalling less than
   0.01 USDC is not closed for idleness: it stays open until expiry, until its
   retained requests reach `BATCH_SESSION_DEFAULTS.maxRequests` (128), or until
-  the buyer requests a close. If the seller stays offline, the deposit is held
-  until expiry and the withdrawal below.
+  the buyer requests a close. A channel that never served a request waits one
+  hour instead ([ADR 0029](0029-seller-unused-channel-idle-window.md)). If the
+  seller stays offline, the deposit is held until expiry and the withdrawal
+  below.
 - Expired channels are returned by the running buyer's expiry check, which is
   keyed to `expiresAt`. It reconciles with the seller first. Unless a settlement
   is observed, it requests withdrawal 10 minutes after expiry

@@ -61,6 +61,10 @@ import { waitBatch } from './batch-session-wait';
 
 function checkSellerOptions(options: BatchSellerOptions) {
   controlInteger(options.idleMs ?? BATCH_SESSION_DEFAULTS.idleMs, 1);
+  controlInteger(
+    options.unusedIdleMs ?? BATCH_SESSION_DEFAULTS.unusedIdleMs,
+    1,
+  );
   controlInteger(options.pollMs ?? BATCH_SESSION_DEFAULTS.pollMs, 1);
   controlInteger(options.operationMs ?? BATCH_SESSION_DEFAULTS.operationMs, 1);
   controlInteger(

@@ -11,6 +11,7 @@ export const BATCH_SESSION_DEFAULTS = {
   millisecondsPerSecond: 1000,
   withdrawDelaySeconds: 900,
   idleMs: 10 * 60 * 1000,
+  unusedIdleMs: 60 * 60 * 1000,
   minSettlementAtomic: '10000',
   pollMs: 15 * 1000,
   expiredCheckMs: 60 * 1000,

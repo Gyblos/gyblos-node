@@ -107,12 +107,19 @@ export async function tickBatch(context: BatchSellerContext) {
   const { options, store } = context;
   const state = store.read();
   if (!state.opening || state.state === SESSION_STATES.CLOSED) return undefined;
+  const sinceActivity = options.now() - state.lastActivity;
   const idle =
-    options.now() - state.lastActivity >=
-    (options.idleMs ?? BATCH_SESSION_DEFAULTS.idleMs);
+    sinceActivity >= (options.idleMs ?? BATCH_SESSION_DEFAULTS.idleMs);
   const requests = Object.values(state.requests);
   const retained =
     requests.length + Object.keys(state.releasedRequests ?? {}).length;
+  const unusedOpen =
+    state.state === SESSION_STATES.OPEN &&
+    retained === 0 &&
+    BigInt(state.cumulativeAtomic) === 0n;
+  const unusedIdle =
+    sinceActivity >=
+    (options.unusedIdleMs ?? BATCH_SESSION_DEFAULTS.unusedIdleMs);
   const unsigned = requests.some(
     (request) =>
       !request.accepted &&
@@ -136,11 +143,13 @@ export async function tickBatch(context: BatchSellerContext) {
       !generating &&
       !unsigned) ||
     (await waitBatch(options.closing(state.channelId), options.operationMs)) ||
-    (idle &&
-      !generating &&
-      ((state.state === SESSION_STATES.OPEN && requests.length === 0) ||
-        unsigned ||
-        BigInt(state.cumulativeAtomic) >= threshold))
+    (unusedOpen
+      ? unusedIdle
+      : idle &&
+        !generating &&
+        ((state.state === SESSION_STATES.OPEN && requests.length === 0) ||
+          unsigned ||
+          BigInt(state.cumulativeAtomic) >= threshold))
   )
     return closeBatch(context);
   return undefined;

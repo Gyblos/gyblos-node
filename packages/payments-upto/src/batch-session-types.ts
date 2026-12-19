@@ -158,6 +158,7 @@ export interface BatchSellerOptions extends BatchCommonOptions {
   reclaimReleasedSlot?: boolean;
   openingFunds?: () => Promise<void>;
   idleMs?: number;
+  unusedIdleMs?: number;
   minSettlementAtomic?: string;
   pollMs?: number;
   operationMs?: number;
