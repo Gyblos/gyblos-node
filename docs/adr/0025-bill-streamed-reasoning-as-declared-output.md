@@ -25,9 +25,11 @@ same bounds as the answer.
   (`completion_tokens_details.reasoning_tokens`) is kept on the usage as
   `reasoningTokens` only when it is a safe integer no larger than the completion
   tokens. Any other value is dropped, not billed.
-- Declared verification refuses a `reasoningTokens` value that is negative, not
-  an integer, or larger than the output tokens. The bill stays at most the byte
-  bound, at most the request's `maxTokens`, and at most `maxAtomic`.
+- Declared verification refuses an input or output count outside its bounds, as
+  before. A `reasoningTokens` value is never refused: a value that is negative,
+  not an integer, or larger than the output tokens is dropped before
+  verification. The bill stays at most the byte bound, at most the request's
+  `maxTokens`, and at most `maxAtomic`.
 - The declared overbill ratio is unchanged: a count above twice the estimate of
   the delivered output is still paid, and the buyer stops choosing that seller.
 - A recounted offer is unchanged. It bills the tokenizer's count of the
@@ -52,8 +54,11 @@ same bounds as the answer.
   answer with a short visible text can reach the bound first.
 - The change lifts the restriction in ADR 0023 only once it is released. Until
   then no declared offer may be configured with a non-`off` level.
-- Existing `off` bills are unchanged, because `off` delivers no reasoning and
-  its usage keeps the same fields.
+- Existing `off` bills are unchanged: the charge uses the same input and output
+  tokens. A provider's `reasoningTokens` can reach the seller's usage under
+  `off`, but the paid and free wire carries only input and output tokens, so a
+  buyer parses the same usage shape as before. The seller keeps the count for
+  its receipt.
 
 ## References
 

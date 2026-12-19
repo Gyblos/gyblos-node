@@ -65,6 +65,15 @@ export function reasoningTokensOf(details: unknown, completionTokens: number) {
 
 // The `error` object of a refused request's body, read within maxBytes and never kept; undefined when
 // the body is unreadable or has none.
+export function providerUsage(usage: JsonFields) {
+  const outputTokens = providerCount(usage.completion_tokens);
+  return {
+    inputTokens: providerCount(usage.prompt_tokens),
+    outputTokens,
+    ...reasoningTokensOf(usage.completion_tokens_details, outputTokens),
+  };
+}
+
 export async function errorFields(response: Response, maxBytes: number) {
   try {
     const error = jsonFields(await boundedText(response, maxBytes)).error;

@@ -61,22 +61,25 @@ export function boundDeclaredUsage(
 ): InferenceUsage | undefined {
   const bounds = declaredBounds(input, result);
   if (bounds.outputFloor > bounds.output) return undefined;
+  // A count below the delivered text's floor is refused earlier (DECLARED_METER.usage); this only keeps
+  // the bill inside both bounds.
+  const outputTokens = Math.min(
+    Math.max(bounds.outputFloor, result.usage.outputTokens),
+    bounds.output,
+  );
   return {
     inputTokens: Math.max(1, Math.min(result.usage.inputTokens, bounds.input)),
-    // A count below the delivered text's floor is refused earlier (DECLARED_METER.usage); this only keeps
-    // the bill inside both bounds.
-    outputTokens: Math.min(
-      Math.max(bounds.outputFloor, result.usage.outputTokens),
-      bounds.output,
-    ),
-    ...reasoningOf(result.usage, bounds.output),
+    outputTokens,
+    ...reasoningOf(result.usage, outputTokens),
   };
 }
 
-function reasoningOf(usage: InferenceUsage, cap: number) {
-  return usage.reasoningTokens === undefined
-    ? {}
-    : { reasoningTokens: Math.min(usage.reasoningTokens, cap) };
+function reasoningOf(usage: InferenceUsage, outputTokens: number) {
+  return usage.reasoningTokens !== undefined &&
+    count(usage.reasoningTokens) &&
+    usage.reasoningTokens <= outputTokens
+    ? { reasoningTokens: usage.reasoningTokens }
+    : {};
 }
 
 // The buyer's check of a declared bill; refuses anything outside the bounds.

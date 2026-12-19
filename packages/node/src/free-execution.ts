@@ -28,6 +28,7 @@ import {
   type EngineCapabilities,
   type EngineDescription,
 } from '@gyblos/protocol/engine';
+import { wireExecutionResult } from '@gyblos/protocol/execution-wire';
 import {
   freeExecutionFail as fail,
   freeExecutionDigest,
@@ -312,7 +313,10 @@ async function generateResponse(
     });
     checkSignal(signal);
     streaming?.complete(result.text);
-    return parseFreeExecutionResponse({ ...header, result });
+    return parseFreeExecutionResponse({
+      ...header,
+      result: wireExecutionResult(result),
+    });
   } catch (error) {
     if (error instanceof EngineError && !signal.aborted)
       return cannotContinue(

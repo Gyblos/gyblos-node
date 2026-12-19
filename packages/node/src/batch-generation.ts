@@ -23,6 +23,7 @@ import {
   REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
 import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
+import { wireUsage } from '@gyblos/protocol/execution-wire';
 import type { ExecutionResult } from '@gyblos/protocol/free-execution';
 import { InferenceError } from '@gyblos/protocol/inference';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
@@ -239,7 +240,7 @@ function batchGeneration(
       generated: import('@gyblos/inference').Generated<ExecutionResult>,
     ) =>
       'value' in generated
-        ? { ...generated.value.usage, completed: true }
+        ? { ...wireUsage(generated.value.usage), completed: true }
         : { inputTokens, outputTokens: 0, completed: false },
   };
 }
