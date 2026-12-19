@@ -149,6 +149,15 @@ export function parseExecutionResult(
 export function parseFreeExecutionResult(value: unknown): FreeExecutionResult {
   return parseExecutionResult(value);
 }
+export function wireUsage(usage: {
+  inputTokens: number;
+  outputTokens: number;
+}): { inputTokens: number; outputTokens: number } {
+  return { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens };
+}
+export function wireExecutionResult(result: ExecutionResult): ExecutionResult {
+  return { ...result, usage: wireUsage(result.usage) };
+}
 function parseResult(value: unknown, reasoning: boolean): ExecutionResult {
   const calls = hasField(value, 'toolCalls');
   const thinks = reasoning && hasField(value, 'reasoning');

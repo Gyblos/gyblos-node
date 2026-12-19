@@ -44,7 +44,8 @@ export function recountSessionInput(
   const input = batchExecutionInput(quote, data);
   const mode = quote.offer.meteringMode;
   if (
-    quote.offer.reasoning !== REASONING_LEVELS.OFF ||
+    (quote.offer.reasoning !== REASONING_LEVELS.OFF &&
+      mode !== CONTROL_METERING_MODES.DECLARED) ||
     (mode !== CONTROL_METERING_MODES.RECOUNTED &&
       mode !== CONTROL_METERING_MODES.DECLARED)
   )

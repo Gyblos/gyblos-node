@@ -28,6 +28,7 @@ import {
   type EngineCapabilities,
   type EngineDescription,
 } from '@gyblos/protocol/engine';
+import { wireExecutionResult } from '@gyblos/protocol/execution-wire';
 import {
   freeExecutionFail as fail,
   freeExecutionDigest,
@@ -198,6 +199,7 @@ async function respond(
           window,
           observedOutput(onDelta, receipt, observer, window),
           observer,
+          receipt,
         );
         if (!response.result) return fail(FREE_EXECUTION_CODES.INTERNAL);
         // Before the policy finishes, so a sale is reported before its tokens return to the caps.
@@ -288,6 +290,7 @@ async function generateResponse(
   signal: AbortSignal,
   onDelta: ((text: string) => Promise<void>) | undefined,
   observer: ReturnType<typeof sellerExecutionTelemetry>,
+  receipt: ReturnType<typeof sellerReceiptObservation>,
 ): Promise<FreeExecutionResponse> {
   const streaming = onDelta
     ? createFreeStreamOutput(
@@ -312,7 +315,11 @@ async function generateResponse(
     });
     checkSignal(signal);
     streaming?.complete(result.text);
-    return parseFreeExecutionResponse({ ...header, result });
+    receipt?.reasoning(result.usage.reasoningTokens);
+    return parseFreeExecutionResponse({
+      ...header,
+      result: wireExecutionResult(result),
+    });
   } catch (error) {
     if (error instanceof EngineError && !signal.aborted)
       return cannotContinue(

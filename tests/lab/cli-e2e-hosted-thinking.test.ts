@@ -14,7 +14,7 @@ import { contractCompletion } from '../support/fake-openai';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 void test(
-  'a seller that sets disable_thinking sends the top-level switch to its engine on the free route, and no template switch',
+  'a seller that sets thinking = enable_thinking sends the top-level switch to its engine on the free route, and no template switch',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
     const host = await cliE2eHost();
@@ -24,7 +24,7 @@ void test(
         CLI_E2E_PRICES.LOW,
         CLI_E2E.sellerLamports,
         contractCompletion('ok'),
-        { disableThinking: true },
+        { thinking: 'enable_thinking' },
       );
       const buyer = await host.buyer([seller], (config) => {
         config.request.maxAtomic = '0';

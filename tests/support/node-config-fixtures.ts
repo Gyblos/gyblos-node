@@ -55,7 +55,7 @@ export const VALID_FIXTURES: readonly { name: string; toml: string }[] = [
       BASE +
       offer({
         engine:
-          '{ kind = "openai", url = "https://api.example.com/v1", api_key_env = "UPSTREAM_API_KEY", upstream_model = "acme-chat-small-2026", context_tokens = 131072, disable_thinking = true }',
+          '{ kind = "openai", url = "https://api.example.com/v1", api_key_env = "UPSTREAM_API_KEY", upstream_model = "acme-chat-small-2026", context_tokens = 131072, thinking = "enable_thinking" }',
       }),
   },
   {

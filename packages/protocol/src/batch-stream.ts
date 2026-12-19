@@ -21,6 +21,9 @@ import { freeStreamDeltas } from './free-stream';
 import { SESSION_CODES } from './payment-session';
 
 export { BATCH_STREAM } from './batch/constants';
+
+export type BatchStreamTextEvent =
+  typeof BATCH_STREAM.events.DELTA | typeof BATCH_STREAM.events.REASONING;
 interface Header {
   version: typeof BATCH_CHANNEL.version;
   requestId: string;

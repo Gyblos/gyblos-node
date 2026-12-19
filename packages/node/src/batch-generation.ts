@@ -14,11 +14,16 @@ import {
   type BatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
 import {
+  BATCH_STREAM,
+  type BatchStreamTextEvent,
+} from '@gyblos/protocol/batch-stream';
+import {
   CONTROL_METERING_MODES,
   OFFER_PRICING_KINDS,
   REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
 import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
+import { wireUsage } from '@gyblos/protocol/execution-wire';
 import type { ExecutionResult } from '@gyblos/protocol/free-execution';
 import { InferenceError } from '@gyblos/protocol/inference';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
@@ -53,7 +58,6 @@ export function batchLiveOffer(
     canonicalJson(live.model) !== canonicalJson(offer.model) ||
     canonicalJson(live.capabilities) !== canonicalJson(offer.capabilities) ||
     live.meter.mode !== offer.meteringMode ||
-    offer.reasoning !== REASONING_LEVELS.OFF ||
     !live.offer.reasoning.includes(offer.reasoning)
   )
     return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
@@ -71,7 +75,11 @@ export async function generateBatch(
   live: LiveSellerOffer,
   now: () => number,
   signal: AbortSignal,
-  onDelta?: (text: string, check: () => void) => Promise<void>,
+  onDelta?: (
+    text: string,
+    check: () => void,
+    event: BatchStreamTextEvent,
+  ) => Promise<void>,
   generated?: (duration: number) => void,
   onFragment?: () => Promise<void>,
 ) {
@@ -140,13 +148,45 @@ export async function generateBatch(
   return { value: run.generated.value, bill: run.settlement };
 }
 
+function boundedMeter(
+  live: LiveSellerOffer,
+  input: BatchExecutionRequest['input'],
+) {
+  // A declared bill is held to the bounds the buyer checks before the shared pipeline validates it, so a
+  // provider count past maxTokens is capped instead of failing an answer that was delivered. A delivery
+  // whose byte floor exceeds maxTokens has no bill and fails as an invalid response.
+  return live.meter.mode === CONTROL_METERING_MODES.DECLARED
+    ? {
+        ...live.meter,
+        usage: (...args: Parameters<typeof live.meter.usage>) => {
+          const [text, , , toolCalls, reasoning] = args;
+          const usage = live.meter.usage(...args);
+          return (
+            usage &&
+            boundDeclaredUsage(input, {
+              text,
+              ...(reasoning ? { reasoning } : {}),
+              ...(toolCalls ? { toolCalls: [...toolCalls] } : {}),
+              usage,
+            })
+          );
+        },
+      }
+    : live.meter;
+}
 // Reuses the paid delivered-prefix tracker; session billing stays in runBatchSellerExecution.
 function batchGeneration(
   live: LiveSellerOffer,
   input: BatchExecutionRequest['input'],
   inputTokens: number,
   window: { signal: AbortSignal; check: () => void },
-  onDelta: ((text: string, check: () => void) => Promise<void>) | undefined,
+  onDelta:
+    | ((
+        text: string,
+        check: () => void,
+        event: BatchStreamTextEvent,
+      ) => Promise<void>)
+    | undefined,
   onGenerated: ((duration: number) => void) | undefined,
   onFragment?: () => Promise<void>,
 ) {
@@ -154,31 +194,17 @@ function batchGeneration(
     live.meter,
     input.maxTokens,
     window.signal,
-    onDelta ? (text) => onDelta(text, window.check) : async () => {},
+    onDelta
+      ? (text) => onDelta(text, window.check, BATCH_STREAM.events.DELTA)
+      : async () => {},
     window.check,
+    onDelta
+      ? (text) => onDelta(text, window.check, BATCH_STREAM.events.REASONING)
+      : undefined,
   );
   let emitted = false;
-  // A declared bill is held to the bounds the buyer checks before the shared pipeline validates it, so a
-  // provider count past maxTokens is capped instead of failing an answer that was delivered. A delivery
-  // whose byte floor exceeds maxTokens has no bill and fails as an invalid response.
-  const meter =
-    live.meter.mode === CONTROL_METERING_MODES.DECLARED
-      ? {
-          ...live.meter,
-          usage: (...args: Parameters<typeof live.meter.usage>) => {
-            const [text, , , toolCalls] = args;
-            const usage = live.meter.usage(...args);
-            return (
-              usage &&
-              boundDeclaredUsage(input, {
-                text,
-                ...(toolCalls ? { toolCalls: [...toolCalls] } : {}),
-                usage,
-              })
-            );
-          },
-        }
-      : live.meter;
+  let emittedReasoning = false;
+  const meter = boundedMeter(live, input);
   return {
     stop: output.stop,
     generate: async () => {
@@ -189,6 +215,7 @@ function batchGeneration(
         inputTokens,
         meter,
         contextTokens: live.model.contextTokens,
+        reasoning: input.reasoning,
         signal: window.signal,
         check: window.check,
         generated: onGenerated,
@@ -197,17 +224,23 @@ function batchGeneration(
           if (text) emitted = true;
           await output.onText(text);
         },
+        onReasoning: async (text) => {
+          if (text) emittedReasoning = true;
+          await output.onReasoning(text);
+        },
       });
       window.check();
       if (!emitted && generated.text) await output.onText(generated.text);
-      output.complete(generated.text);
+      if (!emittedReasoning && generated.reasoning)
+        await output.onReasoning(generated.reasoning);
+      output.complete(generated.text, generated.reasoning ?? '');
       return generated;
     },
     measure: (
       generated: import('@gyblos/inference').Generated<ExecutionResult>,
     ) =>
       'value' in generated
-        ? { ...generated.value.usage, completed: true }
+        ? { ...wireUsage(generated.value.usage), completed: true }
         : { inputTokens, outputTokens: 0, completed: false },
   };
 }

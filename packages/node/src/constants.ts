@@ -275,6 +275,8 @@ export const NODE_CONFIG_ISSUE_CODES = {
   INVALID_LIMIT: 'INVALID_LIMIT',
   // A catalog model with verified levels (protocol MODEL_CATALOG) does not support the listed level.
   REASONING_UNSUPPORTED: 'REASONING_UNSUPPORTED',
+  REMOVED_KEY: 'REMOVED_KEY',
+  REASONING_NEEDS_THINKING: 'REASONING_NEEDS_THINKING',
 } as const;
 export type NodeConfigIssueCode =
   (typeof NODE_CONFIG_ISSUE_CODES)[keyof typeof NODE_CONFIG_ISSUE_CODES];

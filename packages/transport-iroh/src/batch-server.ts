@@ -16,6 +16,7 @@ import {
   type BatchChannelResponse,
   type BatchChannelResult,
 } from '@gyblos/protocol/batch-channel';
+import type { BatchStreamTextEvent } from '@gyblos/protocol/batch-stream';
 import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
 import { encodeControlFrame } from '@gyblos/protocol/control-framing';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
@@ -52,7 +53,7 @@ export interface BatchChannelService {
 }
 // What an exchange takes after its request, peer and signal; layers that only forward it pass it whole.
 export type BatchExchangeTail = [
-  onDelta?: (text: string) => Promise<void>,
+  onDelta?: (text: string, event: BatchStreamTextEvent) => Promise<void>,
   blocks?: BatchBlockExchange,
   blockMode?: boolean,
   // Reads the connection's selected path for the execution's telemetry, as free execution does.
