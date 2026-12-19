@@ -82,7 +82,7 @@ export function loginSession(ports: LoginPorts) {
     expiry = setTimeout(restart, remaining);
     display(next);
   }
-  function receive(input: unknown) {
+  function accept(input: unknown) {
     if (stopped()) return;
     const next = parseLoginState(input);
     if (next.phase === S.ACTIVE) {
@@ -106,5 +106,18 @@ export function loginSession(ports: LoginPorts) {
     } else display({ phase: S.WAIT });
     ports.post(action);
   }
-  return { stopped, receive, clear, send, read: () => state };
+  function disconnect() {
+    clear();
+    if (opened) ports.suspend();
+    opened = false;
+  }
+  function receive(input: unknown) {
+    try {
+      accept(input);
+    } catch (error) {
+      disconnect();
+      throw error;
+    }
+  }
+  return { stopped, receive, clear, send, disconnect, read: () => state };
 }

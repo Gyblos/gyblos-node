@@ -194,3 +194,11 @@ void test('an early refresh outage never restarts a still valid session', async 
   t.mock.timers.tick(45000);
   assert.equal(events.at(-1), 'restart');
 });
+
+void test('invalid login worker output stops buyer access before reporting the failure', async (t) => {
+  const { bridge, events } = await host(t);
+  assert.throws(() => bridge.receive({ phase: 'invalid' }));
+  assert.equal(events.at(-1), 'suspend');
+  t.mock.timers.tick(50000);
+  assert.ok(!events.includes('restart'));
+});

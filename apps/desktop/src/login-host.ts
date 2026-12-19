@@ -60,6 +60,7 @@ export function registerLogin(
   });
   function failed() {
     if (session.stopped()) return;
+    session.disconnect();
     report(D.phases.WORKER, D.code, DIAGNOSTIC_LEVELS.WARN);
     dialog.showErrorBox(
       'Sign-in unavailable',
