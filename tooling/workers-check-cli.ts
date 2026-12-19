@@ -11,6 +11,7 @@ const WORKERS = [
   { dir: 'apps/metrics-collector', env: 'mainnet' },
   { dir: 'apps/discovery-index', env: '' },
   { dir: 'apps/discovery-index', env: 'mainnet' },
+  { dir: 'apps/buyer-auth', env: '' },
   { dir: 'apps/free-credits', env: '' },
   { dir: 'apps/free-credits', env: 'mainnet' },
 ] as const;

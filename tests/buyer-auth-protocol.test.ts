@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import test from 'node:test';
+
+import {
+  issueBuyerAccess,
+  parseBuyerAuthKey,
+  parseBuyerDeviceStart,
+  parseBuyerSession,
+  verifyBuyerAccess,
+} from '@gyblos/protocol/buyer-auth';
+import vector from '@gyblos/protocol/vectors/buyer-auth-v1.json' with { type: 'json' };
+
+const { key, buyerNodeId, now, token } = vector;
+
+void test('buyer credential vector requires the signed issuer, trusted key, peer and five minute window', async () => {
+  assert.equal(await verifyBuyerAccess(token, buyerNodeId, [key], now), true);
+  assert.equal(
+    await verifyBuyerAccess(token, buyerNodeId, [key], now + 299999),
+    true,
+  );
+  assert.equal(
+    await verifyBuyerAccess(token, buyerNodeId, [key], now + 300000),
+    false,
+  );
+  assert.equal(
+    await verifyBuyerAccess(token, buyerNodeId, [key], now - 1),
+    false,
+  );
+  assert.equal(await verifyBuyerAccess(token, buyerNodeId, [], now), false);
+  assert.equal(
+    await verifyBuyerAccess(
+      token,
+      buyerNodeId,
+      [{ ...key, kid: 'different' }],
+      now,
+    ),
+    false,
+  );
+  assert.equal(
+    await verifyBuyerAccess(token, 'cc'.repeat(32), [key], now),
+    false,
+  );
+  for (const bad of [
+    null,
+    {},
+    token + '.',
+    token + '=',
+    token.slice(0, -4) + 'aaaa',
+    'x'.repeat(4096),
+  ])
+    assert.equal(await verifyBuyerAccess(bad, buyerNodeId, [key], now), false);
+});
+
+void test('issuer signs a canonical compact token with only public node claims', async () => {
+  const pair = generateKeyPairSync('ed25519');
+  const publicKey = Buffer.from(
+    pair.publicKey.export({ format: 'jwk' }).x!,
+    'base64url',
+  ).toString('hex');
+  const issued = await issueBuyerAccess(
+    key.kid,
+    buyerNodeId,
+    now + 119,
+    async (bytes) => sign(null, bytes, pair.privateKey),
+  );
+  assert.equal(issued.expiresAt, now + 300000);
+  assert.deepEqual(
+    issued.accessToken.split('.').slice(0, 2),
+    token.split('.').slice(0, 2),
+  );
+  assert.equal(
+    await verifyBuyerAccess(
+      issued.accessToken,
+      buyerNodeId,
+      [{ ...key, publicKey }],
+      now + 119,
+    ),
+    true,
+  );
+  assert.equal(
+    await verifyBuyerAccess(issued.accessToken, buyerNodeId, [key], now + 119),
+    false,
+  );
+});
+
+void test('auth parsers reject untrusted device links, response fields and malformed keys', () => {
+  assert.deepEqual(parseBuyerAuthKey(key), key);
+  assert.throws(() => parseBuyerAuthKey({ ...key, publicKey: 'bad' }));
+  const device = {
+    deviceToken: 'ab'.repeat(32),
+    userCode: 'ABCD-1234',
+    verificationUri: 'https://github.com/login/device',
+    expiresIn: 900,
+    interval: 5,
+  };
+  assert.deepEqual(parseBuyerDeviceStart(device), device);
+  assert.throws(() =>
+    parseBuyerDeviceStart({
+      ...device,
+      verificationUri: 'https://example.invalid',
+    }),
+  );
+  assert.throws(() =>
+    parseBuyerDeviceStart({ ...device, userCode: '\x1b[31m' }),
+  );
+  assert.throws(() => parseBuyerSession({ accountId: 1, privileged: true }));
+});

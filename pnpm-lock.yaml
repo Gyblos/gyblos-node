@@ -26,6 +26,9 @@ importers:
       '@gyblos/buyer':
         specifier: workspace:*
         version: link:packages/buyer
+      '@gyblos/buyer-auth':
+        specifier: workspace:*
+        version: link:apps/buyer-auth
       '@gyblos/config':
         specifier: workspace:*
         version: link:packages/config
@@ -207,6 +210,28 @@ importers:
       '@gyblos/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+
+  apps/buyer-auth:
+    dependencies:
+      '@gyblos/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@gyblos/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      '@gyblos/worker':
+        specifier: workspace:*
+        version: link:../../packages/worker
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20261207.1)(@opentelemetry/api@1.10.0)
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
+    devDependencies:
+      wrangler:
+        specifier: 4.172.1
+        version: 4.172.1(@types/node@26.6.11)
 
   apps/desktop:
     dependencies:

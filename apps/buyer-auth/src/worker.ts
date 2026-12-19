@@ -1,0 +1,118 @@
+import { Hono } from 'hono';
+
+import {
+  BUYER_AUTH_ERRORS as ERROR,
+  parseBuyerAuthKeyId,
+  BUYER_AUTH_ROUTES as ROUTE,
+} from '@gyblos/protocol/buyer-auth';
+import { publicHex, publicObject } from '@gyblos/protocol/public-validation';
+import { ipKey } from '@gyblos/runtime/ip-key';
+import { binding, isDatabase, isLimiter } from '@gyblos/worker/bindings';
+import { errorResponse } from '@gyblos/worker/envelope';
+import { allowed } from '@gyblos/worker/rate-limit';
+import { isSecureRequest } from '@gyblos/worker/secure-request';
+
+import {
+  AUTH_FLOW,
+  AUTH_BINDINGS as BIND,
+  AUTH_HTTP as HTTP,
+} from './constants';
+import type { GithubFetch } from './github';
+import { AuthRefusal, bodyOf, invalid, unavailable } from './http';
+import {
+  authDb,
+  complete,
+  logout,
+  refresh,
+  removeExpired,
+  start,
+} from './sessions';
+import { signingKey } from './tokens';
+
+function databaseOf(bindings: unknown) {
+  const db = binding(bindings, BIND.DB);
+  if (!isDatabase(db)) return unavailable();
+  return db;
+}
+function required(bindings: unknown, name: string) {
+  const value = binding(bindings, name);
+  if (typeof value !== 'string' || !value) return unavailable();
+  return value;
+}
+function readToken(value: unknown, field: string, logoutRequest = false) {
+  try {
+    const row = publicObject(value, logoutRequest ? [field, 'all'] : [field]);
+    if (logoutRequest && typeof row.all !== 'boolean') return invalid();
+    return {
+      token: publicHex(row[field], AUTH_FLOW.tokenBytes),
+      all: row.all === true,
+    };
+  } catch {
+    return invalid();
+  }
+}
+
+export function createAuthWorker(now: () => number, github: GithubFetch) {
+  const app = new Hono();
+  app.onError((error, context) =>
+    error instanceof AuthRefusal
+      ? errorResponse(context, error.code, error.status)
+      : errorResponse(context, ERROR.UNAVAILABLE, HTTP.UNAVAILABLE),
+  );
+  app.notFound((context) =>
+    errorResponse(context, ERROR.INVALID, HTTP.INVALID),
+  );
+  app.use('*', async (context, next) => {
+    context.header('Cache-Control', 'no-store');
+    if (!isSecureRequest(context.req.url, false, new Set<string>()))
+      return invalid();
+    const limiter = binding(context.env, BIND.LIMITER);
+    if (!isLimiter(limiter)) return unavailable();
+    if (
+      !(await allowed(limiter, ipKey(context.req.header('cf-connecting-ip'))))
+    )
+      throw new AuthRefusal(ERROR.RATE_LIMITED, HTTP.RATE_LIMITED);
+    await next();
+  });
+  for (const path of Object.values(ROUTE)) {
+    app.post(path, async (context) => {
+      const bindings = context.env;
+      const body = await bodyOf(context.req.raw);
+      const deps = {
+        db: authDb(databaseOf(bindings)),
+        now,
+        github,
+        kid: parseBuyerAuthKeyId(required(bindings, BIND.KID)),
+        clientId: required(bindings, BIND.CLIENT),
+        signer: await signingKey(required(bindings, BIND.SIGNING_KEY)),
+      };
+      switch (path) {
+        case ROUTE.START:
+          return context.json(
+            await start(deps, readToken(body, 'buyerNodeId').token),
+          );
+        case ROUTE.COMPLETE:
+          return context.json(
+            await complete(deps, readToken(body, 'deviceToken').token),
+          );
+        case ROUTE.REFRESH:
+          return context.json(
+            await refresh(deps, readToken(body, 'refreshToken').token),
+          );
+        case ROUTE.LOGOUT: {
+          const { token, all } = readToken(body, 'refreshToken', true);
+          return context.json(await logout(deps, token, all));
+        }
+      }
+    });
+  }
+  return {
+    async fetch(request: Request, bindings: unknown) {
+      return app.fetch(request, bindings);
+    },
+    async scheduled(_event: unknown, bindings: unknown) {
+      await removeExpired(databaseOf(bindings), now());
+    },
+  };
+}
+export default createAuthWorker(Date.now, (url, init) => fetch(url, init));

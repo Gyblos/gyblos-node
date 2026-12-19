@@ -22,6 +22,7 @@ export const PRODUCT_ENTRYPOINTS = [
   'apps/desktop/src/node-worker.ts',
   'apps/discovery-index/src/worker.ts',
   'apps/explorer/scheduled.ts',
+  'apps/buyer-auth/src/worker.ts',
   'apps/free-credits/src/worker.ts',
   'apps/metrics-collector/src/worker.ts',
   'apps/model-verifier/src/main.ts',
