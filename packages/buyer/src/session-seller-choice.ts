@@ -80,7 +80,7 @@ export function choiceLimits(
     lowerCeilings(route.priceCeilings, request.priceCeilings)
   );
 }
-function lowerCeilings(
+export function lowerCeilings(
   routeCeilings: TokenPricesV2,
   requestCeilings: TokenPricesV2,
 ): TokenPricesV2 {

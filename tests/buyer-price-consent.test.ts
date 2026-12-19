@@ -7,7 +7,9 @@ import {
   recheckListing,
   settleConfirmedListing,
 } from '@gyblos/buyer/confirmed-listing';
+import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { ExpiredFundedQuoteError } from '@gyblos/node/batch-buyer';
+import { createBuyerRouter } from '@gyblos/node/buyer-routing';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
@@ -218,4 +220,52 @@ void test('a funded requote within a fixed seller margin keeps the original maxi
     /reached the authorized quote/,
   );
   assert.deepEqual(sent, [first.offer.requestId, setup.second.offer.requestId]);
+});
+
+void test('a funded Auto requote honors tighter route ceilings even if the selector ignores them', async (t) => {
+  const setup = await routeSetup(t, { prices: prices('1050000', '1000000') });
+  const { first, second, nodeId } = setup;
+  const limits = prices('1100000', '1100000');
+  setup.request.priceCeilings = limits;
+  const guard = listingGuardFor(
+    { readListings: async () => [], autoPriceCeilings: true },
+    undefined,
+    '1',
+    undefined,
+    limits,
+  );
+  assert.ok(guard);
+  const sellers = [
+    { nodeId, quote: first },
+    { nodeId, quote: second },
+  ];
+  const sent: string[] = [];
+  const ports = portsFor(
+    setup,
+    manager(async (quote) => {
+      sent.push(quote.offer.requestId);
+      sellers.shift();
+      throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+    }),
+    { selection: setup.request.selection, maxTokens: 10 },
+    { selections: new Map(), sending: new Map() },
+    [],
+    { listingGuard: guard, sellers },
+  );
+  const router = createBuyerRouter({
+    policy: parseBuyerRoutingPolicy({}),
+    priceCeilings: limits,
+    unresolved: async () => false,
+    reference: async () => undefined,
+  });
+  t.after(() => router.close());
+  assert.equal(second.offer.maxAtomic, first.offer.maxAtomic);
+  await assert.rejects(
+    router.execute(ports, new AbortController().signal, {
+      key: first.offer.selection.modelId,
+      priceCeilings: first.offer.prices,
+    }),
+    { code: SESSION_CODES.PRICE_CHANGED },
+  );
+  assert.deepEqual(sent, [first.offer.requestId]);
 });

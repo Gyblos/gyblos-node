@@ -83,6 +83,7 @@ export interface BuyerRoutePorts<T> {
     signal: AbortSignal,
     sending?: () => void,
     progress?: () => void,
+    routeCeilings?: TokenPricesV2,
   ): Promise<T | undefined>;
   select(
     excluded: ReadonlySet<string>,
@@ -264,7 +265,13 @@ async function attempt<T>(
       request.waitingFor = undefined;
       request.progress?.();
     };
-    const result = await run(winner, current, sending, request.progress);
+    const result = await run(
+      winner,
+      current,
+      sending,
+      request.progress,
+      request.priceCeilings,
+    );
     if (result === undefined && !request.ports.takeRefusal?.())
       request.priceCeilings = nextQuoteCeilings(
         state.options.policy,

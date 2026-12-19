@@ -150,8 +150,9 @@ existing behavior stays in effect when neither new option is given.
   before any tolerance can apply.
 - The options are mutually exclusive and neither combines with
   `--accept-price-change`. After a funded quote expires the replacement must
-  stay within the applicable rates and cannot raise the question maximum. The
-  existing rules for uncertain payments and the desktop app still apply.
+  stay within both the authorized rates and any tighter fallback limits. It
+  cannot raise the question maximum. The existing rules for uncertain payments
+  and the desktop app still apply.
 
 By default, every paid question is checked against that confirmed price: the
 first one records the index price, or with `--accept-price-change` the price its

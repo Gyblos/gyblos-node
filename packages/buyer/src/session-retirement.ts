@@ -371,10 +371,10 @@ export function refusals(
           tried.add(winner.nodeId);
           return winner;
         },
-        async paid(winner, signal, sending, progress) {
+        async paid(winner, signal, ...rest) {
           refuseStopped(state, winner);
           try {
-            return await ports.paid(winner, signal, sending, progress);
+            return await ports.paid(winner, signal, ...rest);
           } catch (error) {
             if (recordUndelivered(state, winner.nodeId, error)) throw error;
             const open = sellerRefusal(error, winner.nodeId);
@@ -389,7 +389,7 @@ export function refusals(
           }
           if (!next) {
             refuseStopped(state, winner);
-            return ports.paid(winner, signal, sending, progress);
+            return ports.paid(winner, signal, ...rest);
           }
           refused = true;
           return undefined;
