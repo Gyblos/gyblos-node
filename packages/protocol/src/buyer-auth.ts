@@ -64,12 +64,12 @@ function positive(value: unknown, max: number = Number.MAX_SAFE_INTEGER) {
 function hex(value: unknown) {
   return text(value, /^[0-9a-f]{64}$/u);
 }
-function kidOf(value: unknown) {
+export function parseBuyerAuthKeyId(value: unknown) {
   return text(value, /^[A-Za-z0-9_-]{1,64}$/u);
 }
 export function parseBuyerAuthKey(value: unknown): BuyerAuthKey {
   const data = fields(value, ['kid', 'publicKey']);
-  return { kid: kidOf(data.kid), publicKey: hex(data.publicKey) };
+  return { kid: parseBuyerAuthKeyId(data.kid), publicKey: hex(data.publicKey) };
 }
 export function parseBuyerDeviceStart(value: unknown): BuyerDeviceStart {
   const data = fields(value, [
@@ -166,7 +166,7 @@ function unsigned(kid: string, sub: string, iat: number) {
   const exp = positive(iat + LIMIT.accessMs / LIMIT.msPerSecond);
   return {
     input:
-      segment({ alg, typ, kid: kidOf(kid) }) +
+      segment({ alg, typ, kid: parseBuyerAuthKeyId(kid) }) +
       '.' +
       segment({ aud, iss, iat, exp, sub: hex(sub) }),
     expiresAt: positive(exp * LIMIT.msPerSecond),
