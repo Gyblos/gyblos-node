@@ -1,6 +1,3 @@
-// The default channel-policy runtime must reach selection with open discovery for a free candidate. The
-// existing open-runtime test strips the channel policy, so this route was never exercised. Synthetic
-// signed offers and an isolated child prove the wiring without financial bootstrap.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
