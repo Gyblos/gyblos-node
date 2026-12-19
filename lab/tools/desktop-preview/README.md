@@ -42,11 +42,11 @@ shows the example account. **Manage session** offers local sign-out and a
 separate confirmation for sign-out everywhere.
 
 Use `account=out` for a linked profile that needs to sign in again, or
-`account=mismatch` to simulate a different GitHub account attempting to use
-that profile. The default is signed in. All account changes are in memory.
-The device code is a placeholder. Only **Copy** writes the example code to the
-clipboard. The preview does not contact GitHub, read an account, control access
-to other preview screens, manage real sessions or change any wallet or keys.
+`account=mismatch` to simulate a different GitHub account attempting to use that
+profile. The default is signed in. All account changes are in memory. The device
+code is a placeholder. Only **Copy** writes the example code to the clipboard.
+The preview does not contact GitHub, read an account, control access to other
+preview screens, manage real sessions or change any wallet or keys.
 
 Run `node --import tsx --test lab/tools/desktop-preview/buyer-session.test.ts`
 with `CHROME_BIN` set to the Chrome executable to exercise the proposal.
