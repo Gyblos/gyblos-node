@@ -44,6 +44,7 @@ import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+import type { DiagnosticTiming } from '@gyblos/runtime/diagnostics';
 import type { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
 import type { PriceDrop } from './confirmed-listing';
@@ -115,6 +116,7 @@ export async function endpointToken() {
 }
 
 export interface BuyerStartupOptions {
+  onRequestTiming?: (timing: DiagnosticTiming) => void;
   observeSettlement?: BuyerSessionBackend['observe'];
   channelClock?: () => number;
   observeChannel?: import('./channel-observer').ObserveChannel;

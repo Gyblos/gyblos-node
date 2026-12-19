@@ -30,6 +30,14 @@ export function selectedRoute(connection: PathSource): TransportRoute {
   return routeOf(selectedPath(connection));
 }
 
+export function observedRoute(connection: PathSource): TransportRoute {
+  try {
+    return selectedRoute(connection);
+  } catch {
+    return TRANSPORT_ROUTES.UNKNOWN;
+  }
+}
+
 // Relay-only hides each peer's IP. A relay-only endpoint binds only loopback, so the one direct
 // path it can select leads to a process on the same machine and reveals no address; it is allowed
 // so a buyer and a seller can run on one host. Any other direct path is refused. Caveat: a local

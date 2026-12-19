@@ -16,6 +16,7 @@ import {
   type BuyerSessionOptions,
 } from './buyer-session';
 import { bounded } from './operation';
+import { markRequestDispatch } from './request-timing';
 
 export type Options<Remote extends BatchDestination> = Omit<
   BuyerSessionOptions<Remote>,
@@ -62,9 +63,10 @@ export function manager<Remote extends BatchDestination>(
       preparation,
       transport: {
         ...state.options.transport,
-        beforeExecute: (request) => {
+        beforeExecute: (request, path) => {
           state.admission.beforeExecute(id);
-          state.options.transport?.beforeExecute?.(request);
+          markRequestDispatch(path);
+          state.options.transport?.beforeExecute?.(request, path);
         },
       },
       inspect: async () =>

@@ -2,9 +2,11 @@ import type { ChatTurnResult } from '@gyblos/buyer/chat-cli-turn';
 import { CHAT_TURN_STATUSES } from '@gyblos/buyer/constants';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
+import type { DiagnosticTiming } from '@gyblos/runtime/diagnostics';
 
 import { chatFailureEntry } from './buyer-chat-json';
 import { uncertainMessage, walletShortfallText } from './buyer-chat-shortfall';
+import { timingSummary } from './buyer-chat-timing';
 import {
   failureDocument,
   successDocument,
@@ -17,7 +19,10 @@ function turnMessage(result: ChatTurnResult) {
   return uncertainMessage(result.neverSent).trim();
 }
 
-function turnDetail(result: ChatTurnResult) {
+function turnDetail(
+  result: ChatTurnResult,
+  timing: DiagnosticTiming | null | undefined,
+) {
   return {
     code: result.code ?? null,
     ...(result.neverSent === undefined
@@ -25,6 +30,7 @@ function turnDetail(result: ChatTurnResult) {
       : { gyblos_never_sent: result.neverSent }),
     ...(result.wallet ?? {}),
     ...(result.payment === undefined ? {} : { payment: result.payment }),
+    ...(timing === undefined ? {} : { timing }),
   };
 }
 
@@ -32,6 +38,7 @@ export function reportTurn(
   result: ChatTurnResult,
   write: (text: string) => void,
   json?: boolean,
+  timing?: DiagnosticTiming | null,
 ) {
   write('\n');
   const output = { stdout: write };
@@ -43,6 +50,7 @@ export function reportTurn(
           text: result.text,
           usage: result.usage ?? null,
           payment: result.payment ?? null,
+          ...(timing === undefined ? {} : { timing }),
         }),
       );
     else
@@ -51,7 +59,7 @@ export function reportTurn(
         failureDocument(
           chatFailureEntry(result.code),
           turnMessage(result),
-          turnDetail(result),
+          turnDetail(result, timing),
         ),
       );
     return;
@@ -75,4 +83,8 @@ export function reportTurn(
         : `Payment: ${verdict}; reported charge: ${charged ?? 'unknown'} atomic units (not confirmed)\n`,
     );
   }
+  if (timing !== undefined)
+    write(
+      `${timing === null ? 'Timing: not recorded.' : timingSummary(timing)}\n`,
+    );
 }

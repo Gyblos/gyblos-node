@@ -10,17 +10,33 @@ import {
   type DiagnosticCause,
   type DiagnosticLevel,
   type DiagnosticOutcome,
+  type DiagnosticStepCode,
+  type RequestTimingPhase,
+  type RequestTimingRelay,
 } from './constants';
 import { diagnosticRecord } from './diagnostic-record';
 import { PrivateFileError } from './private-file';
 
-export { diagnosticRecord } from './diagnostic-record';
+export { diagnosticRecord, parseDiagnosticTiming } from './diagnostic-record';
 export { createDiagnosticLog } from './diagnostic-log';
 export {
   readDiagnostics,
   followDiagnostics,
   type DiagnosticFilter,
 } from './diagnostic-reader';
+export interface DiagnosticTimingStep {
+  phase: RequestTimingPhase;
+  code: DiagnosticStepCode;
+  durationMs: number;
+  count?: number;
+  index?: number;
+}
+export interface DiagnosticTiming {
+  totalMs: number;
+  transport?: string;
+  relay?: RequestTimingRelay;
+  steps: readonly DiagnosticTimingStep[];
+}
 export interface DiagnosticRecord {
   schema: typeof DIAGNOSTIC_FORMAT.schema;
   id: string;
@@ -43,6 +59,7 @@ export interface DiagnosticRecord {
   chainError?: string;
   instructionIndex?: number;
   programError?: number;
+  timing?: DiagnosticTiming;
 }
 export type DiagnosticSink = (record: DiagnosticRecord) => void;
 export interface DiagnosticEvent<P, C> {
@@ -59,6 +76,7 @@ export interface DiagnosticEvent<P, C> {
   chainError?: string;
   instructionIndex?: number;
   programError?: number;
+  timing?: DiagnosticTiming;
 }
 export function diagnosticCause(error: unknown): DiagnosticCause {
   try {

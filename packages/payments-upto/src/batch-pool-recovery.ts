@@ -94,7 +94,9 @@ async function catalogRefusal(
   }
   if (error instanceof PrivateFileError) {
     try {
-      const lock = await acquireProcessLock(paths.lock);
+      const lock = await acquireProcessLock(paths.lock, {
+        allowTakeover: false,
+      });
       await lock.release();
       return true;
     } catch {

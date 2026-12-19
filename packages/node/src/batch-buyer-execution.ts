@@ -66,6 +66,7 @@ import {
   verifyDeclaredUsage,
 } from './declared-usage';
 import { bounded } from './operation';
+import { firstByteAt, markRequestLastByte, timedOpen } from './request-timing';
 
 export function batchBuyerSnapshot(
   result: BatchChannelResult,
@@ -299,7 +300,9 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
       const started = performance.now();
       await verify(signal);
       return async () => {
-        await openBuyerChannel(context, prepared, signal, payload);
+        await timedOpen(() =>
+          openBuyerChannel(context, prepared, signal, payload),
+        );
         return { request: prepared, started };
       };
     },
@@ -364,7 +367,7 @@ async function runBuyerSession<Remote extends BatchDestination>(
           request,
           signal,
           async (text) => {
-            if (text) first ??= Math.floor(performance.now() - started);
+            if (text) first ??= firstByteAt(started);
             await onDelta?.(text);
           },
         ).catch((error: unknown) =>
@@ -380,6 +383,7 @@ async function runBuyerSession<Remote extends BatchDestination>(
     pending,
     signal,
   );
+  markRequestLastByte(first !== null);
   const bill = billed;
   if (bill)
     publishBuyerSessionReceipt(

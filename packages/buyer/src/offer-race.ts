@@ -1,7 +1,9 @@
 // Races already selected candidates before authorization, preserving exact-level priority.
 // No payment, transport retries, persistence or seller selection belongs here.
 import type { SellerCandidate } from '@gyblos/core/seller-selection';
+import { REQUEST_TIMING } from '@gyblos/node/request-timing-constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import { timedStep } from '@gyblos/runtime/request-timing';
 
 import { BUYER_SELECTION } from './constants';
 
@@ -84,6 +86,22 @@ export function raceControlOffers(
     preferMs?: number;
   } = {},
 ): Promise<WinningQuote | undefined> {
+  return timedStep(
+    {
+      phase: REQUEST_TIMING.phases.QUOTE_WINNER,
+      failed: (winner) => winner === undefined,
+    },
+    () => raceOffers(candidates, request, options),
+  );
+}
+function raceOffers(
+  candidates: readonly SellerCandidate[],
+  request: (
+    candidate: SellerCandidate,
+    signal: AbortSignal,
+  ) => Promise<SignedOfferV2>,
+  options: NonNullable<Parameters<typeof raceControlOffers>[2]>,
+): Promise<WinningQuote | undefined> {
   return new Promise((resolve) => {
     const controller = new AbortController();
     const unanswered = new Set(candidates);
@@ -92,7 +110,14 @@ export function raceControlOffers(
       (item) => item.nodeId === options.preferred && !item.downgrade,
     );
     const run: RaceRun = {
-      request,
+      request: (candidate, signal) =>
+        timedStep(
+          {
+            phase: REQUEST_TIMING.phases.QUOTE,
+            index: candidates.indexOf(candidate) + 1,
+          },
+          () => request(candidate, signal),
+        ),
       controller,
       preferMs: options.preferMs,
       preferred,

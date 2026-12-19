@@ -118,3 +118,73 @@ void test('a held opening whose absence is proven later is released through the 
   );
   assert.equal(await sellerOpeningPending(fixture), true);
 });
+
+void test('a seller with no live owner in this process answers that it holds nothing', async (t) => {
+  const fixture = await multisellerLoopback();
+  const buyer = createBuyerSessionPool(fixture.options);
+  t.after(async () => {
+    await buyer.close();
+    await fixture.close();
+  });
+
+  assert.equal(
+    await buyer.checkHeldOpening(
+      fixture.a.terms.sellerNodeId,
+      new AbortController().signal,
+    ),
+    false,
+  );
+});
+
+void test('a live owner with an unconfirmed opening answers that it holds the journal and keeps its opening', async (t) => {
+  const fixture = await multisellerLoopback();
+  const buyer = createBuyerSessionPool(fixture.options);
+  t.after(async () => {
+    await buyer.close();
+    await fixture.close();
+  });
+  Object.assign(fixture.a.buyerOptions, {
+    openingStatus: async () => OPENING_STATUS.UNKNOWN,
+  });
+  await holdSellerOpening(fixture, buyer);
+  const before = await inspectBatchPool(fixture.paths);
+  const signal = new AbortController().signal;
+
+  assert.equal(
+    await buyer.checkHeldOpening(fixture.a.terms.sellerNodeId, signal),
+    true,
+  );
+  assert.deepEqual(await inspectBatchPool(fixture.paths), before);
+  assert.equal(await sellerOpeningPending(fixture), true);
+  assert.equal(
+    await buyer.releaseHeldOpening(fixture.a.terms.sellerNodeId, signal),
+    false,
+  );
+});
+
+void test('a live owner whose absence is proven answers that it holds the journal and clears its owner', async (t) => {
+  const fixture = await multisellerLoopback();
+  const buyer = createBuyerSessionPool(fixture.options);
+  t.after(async () => {
+    await buyer.close();
+    await fixture.close();
+  });
+  let proven = false;
+  Object.assign(fixture.a.buyerOptions, {
+    openingStatus: async () =>
+      proven ? OPENING_STATUS.ABSENT : OPENING_STATUS.UNKNOWN,
+  });
+  await holdSellerOpening(fixture, buyer);
+  proven = true;
+  const signal = new AbortController().signal;
+
+  assert.equal(
+    await buyer.checkHeldOpening(fixture.a.terms.sellerNodeId, signal),
+    true,
+  );
+  assert.equal(
+    await buyer.releaseHeldOpening(fixture.a.terms.sellerNodeId, signal),
+    false,
+  );
+  assert.equal(await sellerOpeningPending(fixture), true);
+});
