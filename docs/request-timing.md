@@ -71,10 +71,11 @@ in [diagnostics.md](diagnostics.md).
 - Retries and failovers overwrite the marks: the last attempt is what is
   recorded, and a new winner resets the attempt marks. A free request marks its
   winner again when the attempt starts, so its `dispatch` starts there.
-- A request keeps at most 24 steps, so its record stays within the private log
-  budget. The first 20 recorded steps are kept in order. The four derived steps
-  (`dispatch`, `first-byte`, `generation`, `close`) use the last four places;
-  `close` is always present, and the others when their marks exist.
+- A request keeps at most 24 steps, so its timing block is about 2.4 KB at most;
+  the record's other fields share the 4096-byte private log record budget. The
+  first 20 recorded steps are kept in order. The four derived steps (`dispatch`,
+  `first-byte`, `generation`, `close`) use the last four places; `close` is
+  always present, and the others when their marks exist.
 - `catalog` appears only when the request reads a discovery index.
 - `channel-check` times the status reads, not the snapshots.
 - `relay` is the position of the relay in the built-in relay list

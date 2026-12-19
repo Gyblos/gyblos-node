@@ -29,8 +29,8 @@ canonical bytes are fixed by golden vectors.
   relay list, so no URL is recorded.
 - A timing keeps at most 24 steps. The first 20 recorded steps are kept, and
   `dispatch`, `first-byte`, `generation` and `close` use the last four places
-  when present. The worst case record then stays well under the 4096-byte
-  private log record budget, so the byte budget never drops its record. The
+  when present. The timing block of 24 steps at the widest values is about 2.4
+  KB; the other record fields share the 4096-byte private log record budget. The
   queue, storage and drain limits of the private log still apply.
 - A timer that cannot read its clock seals to no timing. Diagnostics never throw
   into a request.
