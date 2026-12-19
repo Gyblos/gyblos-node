@@ -6,3 +6,5 @@ export const BUYER_AUTH_KEYS: readonly {
 }[] = [];
 
 export const BUYER_AUTH_ORIGIN = 'https://auth.gyblos.com';
+
+export const SELLER_REQUIRES_BUYER_AUTH = false;

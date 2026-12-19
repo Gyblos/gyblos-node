@@ -16,6 +16,7 @@ import {
   freeExecutionDigest,
   parseFreeExecutionRequest,
 } from '@gyblos/protocol/free-execution';
+import { signOfferV2 } from '@gyblos/protocol/offer-v2';
 
 import { freeSellerFixture, freeSellerSignal } from './support/free-seller';
 import { freeStreamSellerFixture } from './support/free-stream-seller';
@@ -108,4 +109,33 @@ void test('a value that is not a free request rejects, as a single offer did', a
   const pending = router.respond({ nope: 1 }, 'peer', freeSellerSignal());
   assert.ok(pending instanceof Promise);
   await assert.rejects(pending);
+});
+
+void test('an enforcing seller refuses pre-upgrade free quotes and requires a signed access decision for streams too', async () => {
+  const f = await freeStreamSellerFixture();
+  const peer = f.source.request.params.buyerNodeId;
+  const router = createSellerFreeRouter(
+    () => [{ selection: f.options.selection, service: f.service }],
+    true,
+  );
+  const request = await f.request(1);
+  const signal = freeSellerSignal();
+  const blocked = await router.respond(request, peer, signal);
+  assert.equal(blocked.error?.code, FREE_EXECUTION_CODES.UNSUPPORTED);
+  const blockedStream = await router.stream(request, peer, signal, async () =>
+    assert.fail(),
+  );
+  assert.equal(blockedStream.error?.code, FREE_EXECUTION_CODES.UNSUPPORTED);
+  const offer = { ...request.quote.offer, buyerAccess: true as const };
+  const tampered = await router.respond(
+    { ...request, quote: { ...request.quote, offer } },
+    peer,
+    signal,
+  );
+  assert.ok(tampered.error);
+  assert.equal(f.calls(), 0);
+  const quote = await signOfferV2(offer, f.source.ownerSigner);
+  const valid = await router.respond({ ...request, quote }, peer, signal);
+  assert.equal(valid.result?.text, 'answer');
+  assert.equal(f.calls(), 1);
 });

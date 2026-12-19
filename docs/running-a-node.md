@@ -1483,6 +1483,20 @@ quote issued up to 5 s ahead of the buyer's clock is accepted; expiry has no
 grace. Keep automatic time sync (NTP) on. Queries have a 10-second absolute
 deadline. See [the protocol specification](../packages/protocol/SPEC.md).
 
+### Seller enforcement
+
+When enforcement is active, quotes without verified buyer access cannot start
+free or paid inference or open a channel. Existing channels can still be
+inspected, reconciled and closed. Buyers using an older client must update it to
+obtain a new quote.
+
+Seller enforcement is a separate release step. This build keeps
+`SELLER_REQUIRES_BUYER_AUTH` false while buyers upgrade. After provisioning
+trusted public issuer keys and shipping the compatible buyer, set it to true in
+`@gyblos/config/buyer-auth` for the seller release. Keep it true during key
+rotation. An enforcing build with an empty trust store refuses every new quote.
+There is no environment switch to bypass verification.
+
 ## Relays
 
 - Default relays: `https://na1.relay.gyblos.com/` and
