@@ -9,6 +9,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const D1_APPS = [
   'apps/discovery-index',
   'apps/metrics-collector',
+  'apps/buyer-auth',
   'apps/free-credits',
 ] as const;
 

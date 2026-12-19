@@ -1,0 +1,190 @@
+import { and, eq, gt, inArray, lte, sql } from 'drizzle-orm';
+
+import {
+  BUYER_AUTH_ERRORS as ERROR,
+  issueBuyerAccess,
+  BUYER_AUTH_LIMITS as LIMIT,
+  BUYER_AUTH_STATUS as STATUS,
+  type BuyerSession,
+  type BuyerSessionPending,
+} from '@gyblos/protocol/buyer-auth';
+import type { Signer } from '@gyblos/protocol/signing';
+import { createD1Orm, type D1Database } from '@gyblos/worker/d1';
+
+import { AUTH_FLOW } from './constants';
+import { begin, poll, type GithubDevice } from './github';
+import { AuthRefusal, expired, unauthorized } from './http';
+import * as schema from './schema';
+import { challenges, sessions } from './schema';
+import { digest, openCode, randomToken, seal } from './tokens';
+
+export function authDb(database: D1Database) {
+  return createD1Orm(database, schema, 'buyer auth');
+}
+export interface Dependencies extends GithubDevice {
+  db: ReturnType<typeof authDb>;
+  kid: string;
+  signer: Signer;
+  now: () => number;
+}
+
+export async function start(deps: Dependencies, node: string) {
+  const deviceToken = randomToken();
+  const now = deps.now();
+  const { device, code } = await begin(deps, deviceToken);
+  await deps.db.insert(challenges).values({
+    digest: await digest(deviceToken),
+    node,
+    code: await seal(deviceToken, code),
+    interval: device.interval,
+    next: now + device.interval * LIMIT.msPerSecond,
+    expiry: now + device.expiresIn * LIMIT.msPerSecond,
+  });
+  return device;
+}
+
+function pending(interval: number): BuyerSessionPending {
+  return { status: STATUS.PENDING, interval };
+}
+async function claimPoll(deps: Dependencies, hash: string, now: number) {
+  const match = eq(challenges.digest, hash);
+  const [row] = await deps.db
+    .update(challenges)
+    .set({
+      next: sql`${now} + max(${challenges.interval} * ${LIMIT.msPerSecond}, ${AUTH_FLOW.pollLeaseMs})`,
+    })
+    .where(and(match, gt(challenges.expiry, now), lte(challenges.next, now)))
+    .returning();
+  if (row) return row;
+  const [current] = await deps.db.select().from(challenges).where(match);
+  if (!current) return unauthorized();
+  if (current.expiry <= now) return expired();
+  return pending(
+    Math.max(1, Math.ceil((current.next - now) / LIMIT.msPerSecond)),
+  );
+}
+export async function complete(
+  deps: Dependencies,
+  deviceToken: string,
+): Promise<BuyerSession | BuyerSessionPending> {
+  const hash = await digest(deviceToken);
+  const challenge = await claimPoll(deps, hash, deps.now());
+  if ('status' in challenge) return challenge;
+  const match = and(
+    eq(challenges.digest, hash),
+    eq(challenges.next, challenge.next),
+  );
+  const code = await openCode(deviceToken, challenge.code);
+  const result = await poll(deps, code, challenge.interval).catch(
+    async (error: unknown) => {
+      if (
+        error instanceof AuthRefusal &&
+        (error.code === ERROR.DENIED || error.code === ERROR.EXPIRED)
+      )
+        await deps.db.delete(challenges).where(match);
+      throw error;
+    },
+  );
+  const now = deps.now();
+  if (now >= challenge.expiry) return expired();
+  if (result.interval !== undefined) {
+    await deps.db
+      .update(challenges)
+      .set({
+        interval: result.interval,
+        next: now + result.interval * LIMIT.msPerSecond,
+      })
+      .where(match);
+    return pending(result.interval);
+  }
+  const removed = await deps.db
+    .delete(challenges)
+    .where(match)
+    .returning({ digest: challenges.digest });
+  if (!removed.length) return unauthorized();
+  const refreshToken = randomToken();
+  const expiry = now + LIMIT.refreshMs;
+  const issued = await issueBuyerAccess(
+    deps.kid,
+    challenge.node,
+    now,
+    deps.signer,
+  );
+  await deps.db.insert(sessions).values({
+    digest: await digest(refreshToken),
+    node: challenge.node,
+    account: result.account,
+    expiry,
+  });
+  return {
+    status: STATUS.AUTHORIZED,
+    accountId: result.account,
+    ...issued,
+    refreshToken,
+    refreshExpiresAt: expiry,
+  };
+}
+
+async function active(refreshToken: string, now: number) {
+  return and(
+    eq(sessions.digest, await digest(refreshToken)),
+    gt(sessions.expiry, now),
+  );
+}
+export async function refresh(
+  deps: Dependencies,
+  previous: string,
+): Promise<BuyerSession> {
+  const now = deps.now();
+  const refreshToken = randomToken();
+  const refreshExpiresAt = now + LIMIT.refreshMs;
+  const [session] = await deps.db
+    .update(sessions)
+    .set({ digest: await digest(refreshToken), expiry: refreshExpiresAt })
+    .where(await active(previous, now))
+    .returning();
+  if (!session) return unauthorized();
+  const issued = await issueBuyerAccess(
+    deps.kid,
+    session.node,
+    now,
+    deps.signer,
+  );
+  return {
+    status: STATUS.AUTHORIZED,
+    accountId: session.account,
+    ...issued,
+    refreshToken,
+    refreshExpiresAt,
+  };
+}
+
+export async function logout(
+  deps: Dependencies,
+  refreshToken: string,
+  all: boolean,
+) {
+  const match = await active(refreshToken, deps.now());
+  const scope = all
+    ? inArray(
+        sessions.account,
+        deps.db
+          .select({ account: sessions.account })
+          .from(sessions)
+          .where(match),
+      )
+    : match;
+  const removed = await deps.db
+    .delete(sessions)
+    .where(scope)
+    .returning({ account: sessions.account });
+  if (!removed.length) return unauthorized();
+  return { revoked: true };
+}
+export async function removeExpired(database: D1Database, now: number) {
+  const db = authDb(database);
+  await db.batch([
+    db.delete(challenges).where(lte(challenges.expiry, now)),
+    db.delete(sessions).where(lte(sessions.expiry, now)),
+  ]);
+}
