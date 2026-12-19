@@ -19,6 +19,8 @@
     ".": "./src/index.ts",
     "./artifacts": "./src/artifacts.ts",
     "./constants": "./src/constants.ts",
+    "./request-timing": "./src/request-timing.ts",
+    "./request-timing-constants": "./src/request-timing-constants.ts",
     "./engine-factory": "./src/engine-factory.ts",
     "./engine-readiness": "./src/engine-readiness.ts",
     "./engine-registry": "./src/engine-registry.ts",

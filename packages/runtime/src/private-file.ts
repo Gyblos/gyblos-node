@@ -451,14 +451,26 @@ async function create(
   }
 }
 
+// The canonical directory, so one directory reached by two spellings is one key.
+function lockKey(path: string) {
+  return join(realpathSync.native(dirname(path)), basename(path));
+}
+
+export function heldInProcess(path: string): boolean {
+  try {
+    return HELD.has(lockKey(path));
+  } catch {
+    return false;
+  }
+}
+
 export function acquireProcessLock(
   path: string,
   options: { allowTakeover?: boolean; tag?: string } = {},
 ): Promise<ProcessLock> {
   let key: string;
   try {
-    // The canonical directory, so one directory reached by two spellings is one key.
-    key = join(realpathSync.native(dirname(path)), basename(path));
+    key = lockKey(path);
   } catch {
     return guarded(async () => fail());
   }

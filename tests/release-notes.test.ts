@@ -144,3 +144,37 @@ void test('the beta.19 notes state the buyer, RPC and offer changes that users s
     'the stop lasts until a restart',
   );
 });
+
+void test('the beta.19 notes say a pinned seller is asked without waiting for the others, and a slow model does not hold up the catalog', () => {
+  const publish = read('scripts/publish-installer.sh');
+  const notes = publish.slice(
+    publish.indexOf('cat >"$out/notes.md" <<EOF'),
+    publish.indexOf('\nEOF\n'),
+  );
+  const changes = notes.slice(
+    notes.indexOf('## Changes\n'),
+    notes.indexOf('## Desktop app'),
+  );
+  for (const bullet of [
+    '- Buyers: with a seller pinned (\\`pinned_node_id\\` or \\`--seller\\`), a request asks that seller for its quote without waiting for the other sellers to reply first.',
+    '- Buyers: the model catalog loads faster. A slow model no longer holds up the reads of the models listed after it.',
+  ])
+    assert.ok(changes.includes(bullet), bullet);
+});
+
+void test('the beta.19 notes say a buyer process waits for its own held payment journal, and buyer chat --timing prints step times', () => {
+  const publish = read('scripts/publish-installer.sh');
+  const notes = publish.slice(
+    publish.indexOf('cat >"$out/notes.md" <<EOF'),
+    publish.indexOf('\nEOF\n'),
+  );
+  const changes = notes.slice(
+    notes.indexOf('## Changes\n'),
+    notes.indexOf('## Desktop app'),
+  );
+  for (const bullet of [
+    '- Buyers: when this buyer process is still holding its own payment journal, a channel check waits up to 2 seconds for it, instead of failing at once.',
+    '- Buyers: \\`gyblos buyer chat --timing\\` prints a \\`Timing:\\` line after each answer, showing how long each step took. Without the flag, each answer prints as before.',
+  ])
+    assert.ok(changes.includes(bullet), bullet);
+});

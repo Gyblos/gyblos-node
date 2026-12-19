@@ -110,6 +110,10 @@ Gyblos $version: the desktop app for buyers and the seller node.
 - Buyers: a warm paid request reuses an open channel's status read if that read is less than one second old, so it makes fewer chain reads.
 - RPC URLs must use https. Plain http is accepted only for localhost, 127.0.0.1 or [::1]. Roles, \`GYBLOS_RPC_URL\` and the mainnet installer refuse any other plain http endpoint, and the error names the setting. A role file that holds such an endpoint is refused when it loads: edit its \`rpcUrl\` to https by hand.
 - Paid declared offers: when an answer is more than twice Gyblos's own estimate, it is still delivered and billed within your limits. The buyer then stops choosing that seller for later paid requests until the buyer restarts or sixteen other overbilled sellers have since been stopped.
+- Buyers: with a seller pinned (\`pinned_node_id\` or \`--seller\`), a request asks that seller for its quote without waiting for the other sellers to reply first.
+- Buyers: the model catalog loads faster. A slow model no longer holds up the reads of the models listed after it.
+- Buyers: when this buyer process is still holding its own payment journal, a channel check waits up to 2 seconds for it, instead of failing at once.
+- Buyers: \`gyblos buyer chat --timing\` prints a \`Timing:\` line after each answer, showing how long each step took. Without the flag, each answer prints as before.
 
 ## Desktop app
 

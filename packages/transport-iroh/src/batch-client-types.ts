@@ -7,6 +7,7 @@ import type {
 } from '@gyblos/protocol/batch-channel';
 
 import type { ControlStream } from './control-io';
+import type { DispatchPath } from './types';
 
 export interface BatchDestination {
   id(): { toString(): string };
@@ -25,7 +26,7 @@ export interface BatchEndpoint<Remote extends BatchDestination> {
 export interface BatchClientOptions {
   blocks?: boolean;
   onProgress?(request: BatchExecutionRequest): void;
-  beforeExecute?(request: BatchExecutionRequest): void;
+  beforeExecute?(request: BatchExecutionRequest, path: DispatchPath): void;
   beforeDispatch?(request: BatchChannelRequest): void;
   now?: () => number;
   requestMs?: number;

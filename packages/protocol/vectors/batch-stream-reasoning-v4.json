@@ -1,0 +1,177 @@
+{
+  "request": {
+    "version": 4,
+    "requestId": "abababababababababababababababab",
+    "method": "execute",
+    "params": {
+      "channelId": "11111111111111111111111111111111",
+      "requestId": "00112233445566778899aabbccddeeff",
+      "quote": {
+        "offer": {
+          "schemaVersion": 2,
+          "protocol": "gyblos/http/2",
+          "owner": "BVYffz3iHiSp76z5YT5cY2NaZ85PdbzUPXjQYWNXpL2H",
+          "nodeId": "9bcc0ad65a5b0eafc7e2e51aa51b69864de7a2ba88d2eae035677d5df7d18884",
+          "endpoint": {
+            "relayUrl": null,
+            "directAddresses": []
+          },
+          "relayOnly": false,
+          "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+          "mint": "11111111111111111111111111111111",
+          "payTo": "9qu3LDEBERqxRZh6NMu8exiGfXqa2cjYori8T1yvhWQ4",
+          "feePayer": "4EhLnDY3tkdTh96NkdznFrDuBR7tsJa2oC3jM7kkBmd3",
+          "authorizer": "HaSERM8yVkNNfjRnqcd5PfVCY41q96MAJNzbtyu2KiWX",
+          "buyer": "11111111111111111111111111111111",
+          "issuedAt": 1800000000000,
+          "expiresAt": 1800000030000,
+          "prices": {
+            "inputAtomicPerMtok": "100000",
+            "outputAtomicPerMtok": "200000"
+          },
+          "maxAtomic": "1000",
+          "maxTokens": 32,
+          "model": {
+            "name": "synthetic/α-model",
+            "digest": "synthetic-model-digest",
+            "contextTokens": 2048
+          },
+          "capabilities": {
+            "reportsUsage": true,
+            "logprobs": false,
+            "cancellable": true,
+            "recountable": true,
+            "modelIdentity": "digest"
+          },
+          "meteringMode": "recounted",
+          "buyerNodeId": "abababababababababababababababababababababababababababababababab",
+          "requestId": "00112233445566778899aabbccddeeff",
+          "requestDigest": "d43ae532e69d2ff5d0b4e85c418d173dc6392d8a0a1dfde16059993ac28ded5a",
+          "catalogDigest": "9205548d0a5cec43637b7236fcd61c096bdf1154932c60ceeafb6c4c684fb339",
+          "selection": {
+            "modelId": "qwen3-0.6b",
+            "variant": null,
+            "quantization": "Q4_K_M"
+          },
+          "reasoning": "high",
+          "availability": {
+            "state": "ready",
+            "observedAt": 1800000000000
+          }
+        },
+        "signature": "KTDHCnlYZgKwUwcHHHOg+V6YF8BJJG4WykWRbjUlfCURJXQQocJHWdS9e2b1Tz00SQYfWZBpuM7+4I09XBAlAg=="
+      },
+      "input": {
+        "messages": [
+          {
+            "role": "system",
+            "content": "Synthetic system"
+          },
+          {
+            "role": "user",
+            "content": "Synthetic question"
+          },
+          {
+            "role": "assistant",
+            "content": "Synthetic prior answer"
+          },
+          {
+            "role": "user",
+            "content": "Synthetic follow-up"
+          }
+        ],
+        "selection": {
+          "modelId": "qwen3-0.6b",
+          "variant": null,
+          "quantization": "Q4_K_M"
+        },
+        "reasoning": "high",
+        "maxTokens": 32
+      }
+    }
+  },
+  "requestDigest": "603619bbc41394086d22d5ede4262b0a2fbcbb279d4c1a14386bb892659079dc",
+  "vectors": [
+    {
+      "event": {
+        "version": 4,
+        "requestId": "abababababababababababababababab",
+        "requestDigest": "603619bbc41394086d22d5ede4262b0a2fbcbb279d4c1a14386bb892659079dc",
+        "sequence": 0,
+        "type": "progress"
+      },
+      "canonical": "{\"requestDigest\":\"603619bbc41394086d22d5ede4262b0a2fbcbb279d4c1a14386bb892659079dc\",\"requestId\":\"abababababababababababababababab\",\"sequence\":0,\"type\":\"progress\",\"version\":4}",
+      "frameHex": "000000ae7b2272657175657374446967657374223a2236303336313962626334313339343038366432326435656465343236326230613266626362623237396434633161313433383662623839323635393037396463222c22726571756573744964223a226162616261626162616261626162616261626162616261626162616261626162222c2273657175656e6365223a302c2274797065223a2270726f6772657373222c2276657273696f6e223a347d"
+    },
+    {
+      "event": {
+        "version": 4,
+        "requestId": "abababababababababababababababab",
+        "requestDigest": "603619bbc41394086d22d5ede4262b0a2fbcbb279d4c1a14386bb892659079dc",
+        "sequence": 1,
+        "type": "reasoning",
+        "text": "think"
+      },
+      "canonical": "{\"requestDigest\":\"603619bbc41394086d22d5ede4262b0a2fbcbb279d4c1a14386bb892659079dc\",\"requestId\":\"abababababababababababababababab\",\"sequence\":1,\"text\":\"think\",\"type\":\"reasoning\",\"version\":4}",
+      "frameHex": "000000be7b2272657175657374446967657374223a2236303336313962626334313339343038366432326435656465343236326230613266626362623237396434633161313433383662623839323635393037396463222c22726571756573744964223a226162616261626162616261626162616261626162616261626162616261626162222c2273657175656e6365223a312c2274657874223a227468696e6b222c2274797065223a22726561736f6e696e67222c2276657273696f6e223a347d"
+    },
+    {
+      "event": {
+        "version": 4,
+        "requestId": "abababababababababababababababab",
+        "requestDigest": "603619bbc41394086d22d5ede4262b0a2fbcbb279d4c1a14386bb892659079dc",
+        "sequence": 2,
+        "type": "delta",
+        "text": "ok"
+      },
+      "canonical": "{\"requestDigest\":\"603619bbc41394086d22d5ede4262b0a2fbcbb279d4c1a14386bb892659079dc\",\"requestId\":\"abababababababababababababababab\",\"sequence\":2,\"text\":\"ok\",\"type\":\"delta\",\"version\":4}",
+      "frameHex": "000000b77b2272657175657374446967657374223a2236303336313962626334313339343038366432326435656465343236326230613266626362623237396434633161313433383662623839323635393037396463222c22726571756573744964223a226162616261626162616261626162616261626162616261626162616261626162222c2273657175656e6365223a322c2274657874223a226f6b222c2274797065223a2264656c7461222c2276657273696f6e223a347d"
+    },
+    {
+      "event": {
+        "version": 4,
+        "requestId": "abababababababababababababababab",
+        "requestDigest": "603619bbc41394086d22d5ede4262b0a2fbcbb279d4c1a14386bb892659079dc",
+        "sequence": 3,
+        "type": "delta",
+        "text": "!"
+      },
+      "canonical": "{\"requestDigest\":\"603619bbc41394086d22d5ede4262b0a2fbcbb279d4c1a14386bb892659079dc\",\"requestId\":\"abababababababababababababababab\",\"sequence\":3,\"text\":\"!\",\"type\":\"delta\",\"version\":4}",
+      "frameHex": "000000b67b2272657175657374446967657374223a2236303336313962626334313339343038366432326435656465343236326230613266626362623237396434633161313433383662623839323635393037396463222c22726571756573744964223a226162616261626162616261626162616261626162616261626162616261626162222c2273657175656e6365223a332c2274657874223a2221222c2274797065223a2264656c7461222c2276657273696f6e223a347d"
+    },
+    {
+      "event": {
+        "version": 4,
+        "requestId": "abababababababababababababababab",
+        "requestDigest": "603619bbc41394086d22d5ede4262b0a2fbcbb279d4c1a14386bb892659079dc",
+        "sequence": 4,
+        "type": "terminal",
+        "response": {
+          "version": 4,
+          "requestId": "abababababababababababababababab",
+          "requestDigest": "603619bbc41394086d22d5ede4262b0a2fbcbb279d4c1a14386bb892659079dc",
+          "result": {
+            "value": {
+              "text": "ok!",
+              "reasoning": "think",
+              "usage": {
+                "inputTokens": 12,
+                "outputTokens": 3
+              },
+              "finishReason": "stop"
+            },
+            "bill": {
+              "requestId": "00112233445566778899aabbccddeeff",
+              "requestDigest": "b83bf60c91bd031e49031496c4d3e20c6b5ef6bf21705e7493df363828bb01ae",
+              "maxAtomic": "1000",
+              "chargedAtomic": "2",
+              "cumulativeAtomic": "2"
+            }
+          }
+        }
+      },
+      "canonical": "{\"requestDigest\":\"603619bbc41394086d22d5ede4262b0a2fbcbb279d4c1a14386bb892659079dc\",\"requestId\":\"abababababababababababababababab\",\"response\":{\"requestDigest\":\"603619bbc41394086d22d5ede4262b0a2fbcbb279d4c1a14386bb892659079dc\",\"requestId\":\"abababababababababababababababab\",\"result\":{\"bill\":{\"chargedAtomic\":\"2\",\"cumulativeAtomic\":\"2\",\"maxAtomic\":\"1000\",\"requestDigest\":\"b83bf60c91bd031e49031496c4d3e20c6b5ef6bf21705e7493df363828bb01ae\",\"requestId\":\"00112233445566778899aabbccddeeff\"},\"value\":{\"finishReason\":\"stop\",\"reasoning\":\"think\",\"text\":\"ok!\",\"usage\":{\"inputTokens\":12,\"outputTokens\":3}}},\"version\":4},\"sequence\":4,\"type\":\"terminal\",\"version\":4}",
+      "frameHex": "0000028a7b2272657175657374446967657374223a2236303336313962626334313339343038366432326435656465343236326230613266626362623237396434633161313433383662623839323635393037396463222c22726571756573744964223a226162616261626162616261626162616261626162616261626162616261626162222c22726573706f6e7365223a7b2272657175657374446967657374223a2236303336313962626334313339343038366432326435656465343236326230613266626362623237396434633161313433383662623839323635393037396463222c22726571756573744964223a226162616261626162616261626162616261626162616261626162616261626162222c22726573756c74223a7b2262696c6c223a7b226368617267656441746f6d6963223a2232222c2263756d756c617469766541746f6d6963223a2232222c226d617841746f6d6963223a2231303030222c2272657175657374446967657374223a2262383362663630633931626430333165343930333134393663346433653230633662356566366266323137303565373439336466333633383238626230316165222c22726571756573744964223a223030313132323333343435353636373738383939616162626363646465656666227d2c2276616c7565223a7b2266696e697368526561736f6e223a2273746f70222c22726561736f6e696e67223a227468696e6b222c2274657874223a226f6b21222c227573616765223a7b22696e707574546f6b656e73223a31322c226f7574707574546f6b656e73223a337d7d7d2c2276657273696f6e223a347d2c2273657175656e6365223a342c2274797065223a227465726d696e616c222c2276657273696f6e223a347d"
+    }
+  ]
+}

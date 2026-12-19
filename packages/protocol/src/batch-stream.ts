@@ -9,7 +9,7 @@ import { batchBoundary, batchFail } from './batch-channel-validation';
 import { batchInputBoundary } from './batch-input';
 import { BATCH_CHANNEL, BATCH_METHODS, BATCH_STREAM } from './batch/constants';
 import { canonicalJson } from './canonical';
-import { CONTROL_LIMITS, FREE_EXECUTION } from './constants';
+import { CONTROL_LIMITS, FREE_EXECUTION, REASONING_LEVELS } from './constants';
 import { ControlFrameReader, encodeControlFrame } from './control-framing';
 import {
   controlHex,
@@ -31,6 +31,7 @@ type BatchStreamEvent = Header &
   (
     | { type: typeof BATCH_STREAM.events.PROGRESS }
     | { type: typeof BATCH_STREAM.events.DELTA; text: string }
+    | { type: typeof BATCH_STREAM.events.REASONING; text: string }
     | { type: typeof BATCH_STREAM.events.TERMINAL; response: unknown }
   );
 function parseBatchStreamEvent(value: unknown): BatchStreamEvent {
@@ -39,11 +40,9 @@ function parseBatchStreamEvent(value: unknown): BatchStreamEvent {
       value && typeof value === 'object' && 'type' in value
         ? value.type
         : undefined;
-    const delta =
-      !!value &&
-      typeof value === 'object' &&
-      'type' in value &&
-      value.type === BATCH_STREAM.events.DELTA;
+    const textual =
+      type === BATCH_STREAM.events.DELTA ||
+      type === BATCH_STREAM.events.REASONING;
     const row = controlObject(value, [
       'version',
       'requestId',
@@ -52,7 +51,7 @@ function parseBatchStreamEvent(value: unknown): BatchStreamEvent {
       'type',
       ...(type === BATCH_STREAM.events.PROGRESS
         ? []
-        : [delta ? 'text' : 'response']),
+        : [textual ? 'text' : 'response']),
     ]);
     if (row.version !== BATCH_CHANNEL.version) return batchFail();
     const header = {
@@ -67,6 +66,11 @@ function parseBatchStreamEvent(value: unknown): BatchStreamEvent {
       const text = freeExecutionText(row.text, BATCH_STREAM.deltaBytes);
       if (!text) return batchFail();
       return { ...header, type: BATCH_STREAM.events.DELTA, text };
+    }
+    if (row.type === BATCH_STREAM.events.REASONING) {
+      const text = freeExecutionText(row.text, BATCH_STREAM.deltaBytes);
+      if (!text) return batchFail();
+      return { ...header, type: BATCH_STREAM.events.REASONING, text };
     }
     if (row.type !== BATCH_STREAM.events.TERMINAL) return batchFail();
     return {
@@ -94,8 +98,12 @@ export function decodeBatchStreamEvent(bytes: Uint8Array) {
 export async function createBatchStreamVerifier(request: BatchChannelRequest) {
   if (request.method !== BATCH_METHODS.EXECUTE) return batchFail();
   const digest = await batchChannelDigest(request);
+  const reasoningAllowed =
+    request.params.quote.offer.reasoning !== REASONING_LEVELS.OFF;
   let sequence = 0;
   let text = '';
+  let thinking = '';
+  let output = 0;
   let bytes = 0;
   let ended = false;
   let failed = false;
@@ -103,6 +111,7 @@ export async function createBatchStreamVerifier(request: BatchChannelRequest) {
     async accept(value: unknown): Promise<{
       progress?: true;
       delta?: string;
+      reasoning?: string;
       terminal?: BatchChannelResponse;
     }> {
       if (ended || failed) return batchFail();
@@ -122,14 +131,22 @@ export async function createBatchStreamVerifier(request: BatchChannelRequest) {
         sequence++;
         if (event.type === BATCH_STREAM.events.PROGRESS)
           return { progress: true };
-        if (event.type === BATCH_STREAM.events.DELTA) {
+        if (event.type === BATCH_STREAM.events.REASONING && !reasoningAllowed)
+          return batchFail(SESSION_CODES.BINDING);
+        if (
+          event.type === BATCH_STREAM.events.DELTA ||
+          event.type === BATCH_STREAM.events.REASONING
+        ) {
           if (sequence >= BATCH_STREAM.maxEvents)
             return batchFail(SESSION_CODES.LIMIT);
-          text += event.text;
-          if (
-            new TextEncoder().encode(text).length > FREE_EXECUTION.outputBytes
-          )
+          output += new TextEncoder().encode(event.text).length;
+          if (output > FREE_EXECUTION.outputBytes)
             return batchFail(SESSION_CODES.LIMIT);
+          if (event.type === BATCH_STREAM.events.REASONING) {
+            thinking += event.text;
+            return { reasoning: event.text };
+          }
+          text += event.text;
           return { delta: event.text };
         }
         const terminal = await matchBatchChannelResponse(
@@ -139,7 +156,8 @@ export async function createBatchStreamVerifier(request: BatchChannelRequest) {
         if (
           !terminal.result ||
           !('value' in terminal.result) ||
-          terminal.result.value.text !== text
+          terminal.result.value.text !== text ||
+          (terminal.result.value.reasoning ?? '') !== thinking
         )
           return batchFail(SESSION_CODES.BINDING);
         ended = true;
