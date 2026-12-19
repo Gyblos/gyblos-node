@@ -176,6 +176,10 @@ el archivo de configuración de la herramienta y guarda una copia del archivo an
 configuración. Claude Code lee sus ajustes de la terminal, así que para `claude` el comando muestra las líneas
 que debes ejecutar ahí.
 
+Usa un archivo normal en una carpeta en la que solo tú puedas escribir. Gyblos rechaza archivos de
+configuración y perfiles enlazados. Si usas enlaces simbólicos, omite `--write` e integra manualmente
+los ajustes que muestra el comando. En Windows, usa una carpeta y archivos de configuración privados.
+
 Otros programas que usan la API de OpenAI o de Anthropic usan la misma dirección y el mismo token:
 
 ```sh

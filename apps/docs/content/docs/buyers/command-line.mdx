@@ -171,6 +171,10 @@ the tool's own configuration file and keeps a copy of the previous file. Without
 configuration instead. Claude Code reads its settings from the shell, so for `claude` the command prints the
 lines to run there.
 
+Use a regular file in a folder only you can write to. Gyblos refuses linked configuration files and
+profiles. If you manage your settings with symbolic links, omit `--write` and merge the printed settings
+yourself. On Windows, use a private folder and private configuration files.
+
 Other programs that speak the OpenAI or Anthropic API use the same address and token:
 
 ```sh
