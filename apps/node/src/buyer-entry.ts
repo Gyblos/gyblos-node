@@ -1,4 +1,5 @@
-import { BUYER_COMMANDS, BUYER_HELP_FLAGS } from '@gyblos/buyer/constants';
+import { BUYER_COMMANDS } from '@gyblos/buyer/command-constants';
+import { BUYER_HELP_FLAGS } from '@gyblos/buyer/constants';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 
 import { BUYER_CHANNELS_COMMANDS } from './constants';
