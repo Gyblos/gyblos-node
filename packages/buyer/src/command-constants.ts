@@ -1,0 +1,21 @@
+export const BUYER_COMMANDS = {
+  LOGIN: 'login',
+  LOGOUT: 'logout',
+  WHOAMI: 'whoami',
+  START: 'start',
+  FREE: 'free',
+  CHAT: 'chat',
+  INIT: 'init',
+  SETUP: 'setup',
+  AUTO: 'auto',
+  WHEN_EXHAUSTED: 'when-exhausted',
+  MAX_CHANNELS: 'max-channels',
+  AGENT: 'agent',
+  WITHDRAW: 'withdraw',
+  SELLERS: 'sellers',
+  CHANNELS: 'channels',
+  CODE: 'code',
+  UPDATE: 'update',
+} as const;
+
+export const BUYER_LOGOUT_FLAGS = { ALL: '--all' } as const;

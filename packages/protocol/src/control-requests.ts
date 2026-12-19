@@ -1,5 +1,7 @@
 // Parses detached control requests and hashes all terms; transport supplies authenticated peer identity.
+import { BUYER_AUTH_LIMITS } from './buyer-auth-constants';
 import {
+  CONTROL_ACCESS_VERSION,
   CONTROL_CODES,
   CONTROL_DOMAINS,
   CONTROL_LIMITS,
@@ -139,6 +141,36 @@ export function parseOfferQuery(
   )
     return controlFail(CONTROL_CODES.POLICY);
   return query;
+}
+export function parseControlExchange(
+  value: unknown,
+  peer: string,
+): {
+  query: ControlQuery;
+  accessToken?: string;
+} {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    Object.getOwnPropertyDescriptor(value, 'version')?.value !==
+      CONTROL_ACCESS_VERSION
+  )
+    return { query: parseControlQuery(value) };
+  const frame = controlObject(value, [
+    'version',
+    'requestId',
+    'query',
+    'accessToken',
+  ]);
+  const query = parseOfferQuery(frame.query, peer);
+  if (frame.requestId !== query.requestId) return controlFail();
+  return {
+    query,
+    accessToken: controlText(
+      frame.accessToken,
+      BUYER_AUTH_LIMITS.maxAccessChars,
+    ),
+  };
 }
 export async function controlRequestDigest(value: unknown): Promise<string> {
   const query = parseControlQuery(value);

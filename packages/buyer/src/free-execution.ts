@@ -40,7 +40,7 @@ import {
   failBuyerTelemetry,
 } from './free-telemetry';
 import { estimatedInputTokens, fittedAnswer } from './input-size';
-import type { RoutedModel } from './model-routes';
+import { dispatchSent, type RoutedModel } from './model-routes';
 import type { SelectionDecision } from './selection';
 import type { StaticControlSeller } from './selection-config';
 
@@ -171,7 +171,7 @@ export async function executeBuyerFree(
           winner,
           signal,
           onDelta,
-          undefined,
+          () => dispatchSent(model?.dispatch),
           dependencies.resendAfterSend === true &&
             resends < FREE_BUYER.maxResends,
         );

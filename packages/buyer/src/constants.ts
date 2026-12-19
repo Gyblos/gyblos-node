@@ -21,22 +21,6 @@ import {
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { PRIVATE_FILE_CODES } from '@gyblos/runtime/constants';
 
-export const BUYER_COMMANDS = {
-  START: 'start',
-  FREE: 'free',
-  CHAT: 'chat',
-  INIT: 'init',
-  SETUP: 'setup',
-  AUTO: 'auto',
-  WHEN_EXHAUSTED: 'when-exhausted',
-  MAX_CHANNELS: 'max-channels',
-  AGENT: 'agent',
-  WITHDRAW: 'withdraw',
-  SELLERS: 'sellers',
-  CHANNELS: 'channels',
-  CODE: 'code',
-  UPDATE: 'update',
-} as const;
 export const CHAT_COMMANDS = {
   NEW: '/new',
   EXIT: '/exit',
@@ -321,6 +305,7 @@ export * from './requote-constants';
 export * from './chat-constants';
 // Why `buyer:free` could not start; printed after FREE_BUYER_CODES.CONFIG with a next step.
 export const FREE_BUYER_STARTUP = {
+  LOGIN_REQUIRED: 'BUYER_LOGIN_REQUIRED',
   TELEMETRY_CONFIG: 'BUYER_TELEMETRY_CONFIG_INVALID',
   ROLE_MISSING: 'BUYER_ROLE_MISSING',
   ROLE_INVALID: 'BUYER_ROLE_INVALID',
@@ -397,4 +382,11 @@ export const BUYER_LISTING_DIAGNOSTICS = {
     RECORD_FAILED: 'BUYER_LISTING_RECORD_FAILED',
     RELEASE_FAILED: 'BUYER_LISTING_LOCK_RELEASE_FAILED',
   },
+} as const;
+
+export const PROFILE_DIAGNOSTICS = {
+  component: 'buyer',
+  operation: 'profile',
+  phases: { LOCK: 'lock', REVOKE: 'revoke' },
+  code: 'PROFILE_CLEANUP_FAILED',
 } as const;

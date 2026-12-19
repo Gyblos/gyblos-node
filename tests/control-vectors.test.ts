@@ -1,10 +1,15 @@
 // Checks v2 contracts against an independent Node/OpenSSL vector; v1 vectors remain untouched.
 import assert from 'node:assert/strict';
-import { createPublicKey, verify as opensslVerify } from 'node:crypto';
+import {
+  createHash,
+  createPublicKey,
+  verify as opensslVerify,
+} from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import {
+  CONTROL_ACCESS_VERSION,
   CONTROL_CODES,
   CONTROL_DOMAINS,
   CONTROL_LIMITS,
@@ -17,10 +22,14 @@ import {
   ControlFrameReader,
   encodeControlFrame,
 } from '@gyblos/protocol/control-framing';
-import { controlRequestDigest } from '@gyblos/protocol/control-requests';
+import {
+  controlRequestDigest,
+  parseControlExchange,
+  parseOfferQuery,
+} from '@gyblos/protocol/control-requests';
 import { parseControlResponse } from '@gyblos/protocol/control-response';
 import type { PublicCatalogV2 } from '@gyblos/protocol/control-types';
-import { verifyOfferV2 } from '@gyblos/protocol/offer-v2';
+import { offerDigestV2, verifyOfferV2 } from '@gyblos/protocol/offer-v2';
 import {
   catalogDigestV2,
   parsePublicV2,
@@ -231,5 +240,44 @@ void test('historical per-token v2 vectors are rejected without reinterpreting t
       now: vector.signedOffer.offer.issuedAt,
     }),
     { code: CONTROL_CODES.INVALID },
+  );
+});
+
+void test('buyer access envelope has stable bytes and preserves v1 terms while the owner signs the access decision', async () => {
+  const vector: Vector = JSON.parse(
+    await readFile(
+      new URL(
+        import.meta.resolve('@gyblos/protocol/vectors/control-v2-mtok.json'),
+      ),
+      'utf8',
+    ),
+  );
+  const query = parseOfferQuery(vector.request);
+  const frame = {
+    version: CONTROL_ACCESS_VERSION,
+    requestId: query.requestId,
+    query,
+    accessToken: 'synthetic-proof',
+  };
+  assert.equal(
+    createHash('sha256').update(encodeControlFrame(frame)).digest('hex'),
+    '2c821bd251b7e65ac718f305b3e96a1b9567b3b6e21356e4d17cd760cfafd9f5',
+  );
+  const { query: terms } = parseControlExchange(
+    frame,
+    query.params.buyerNodeId,
+  );
+  assert.equal(await controlRequestDigest(terms), vector.requestDigest);
+  const offer = { ...vector.signedOffer.offer, buyerAccess: true };
+  assert.equal(
+    await offerDigestV2(offer),
+    '6152ff2829dc3f52d21e97a0bf9945f9a7ebdc316608a2d88b2aa1615c0ce830',
+  );
+  await assert.rejects(
+    verifyOfferV2(
+      { ...vector.signedOffer, offer },
+      { owner: offer.owner, nodeId: offer.nodeId, now: offer.issuedAt },
+    ),
+    { code: CONTROL_CODES.SIGNATURE },
   );
 });

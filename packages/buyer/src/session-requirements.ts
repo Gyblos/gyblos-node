@@ -52,6 +52,7 @@ import {
   isFreeAtomic,
   PAID_BUYER_HTTP_MS,
 } from './constants';
+import type { BuyerSessionAccess } from './free-http';
 import { refuse } from './free-startup';
 import type { ListingPrior } from './listing-record';
 import type { ConfirmedListing } from './selection-config';
@@ -107,6 +108,9 @@ export async function tokenizer(): Promise<RecountTokenizer> {
 export { endpointToken } from './startup-refusal';
 
 export interface BuyerStartupOptions {
+  recoveryOnly?: boolean;
+  buyerAccessToken?: () => string | undefined;
+  sessionAccess?: BuyerSessionAccess;
   onRequestTiming?: (timing: DiagnosticTiming) => void;
   observeSettlement?: BuyerSessionBackend['observe'];
   channelClock?: () => number;
