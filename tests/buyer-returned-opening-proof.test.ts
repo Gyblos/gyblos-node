@@ -296,7 +296,7 @@ function withLaterTopUp(rpc: Rpc, channelId: string, mint: string): Rpc {
   });
 }
 
-void test('the shared settlement reading still reports a close that a later top-up followed', async (t) => {
+void test('the shared settlement reading is unchanged: it still reports a close that a later top-up followed', async (t) => {
   const rig = await markedLandedRig(t);
   await rig.financial.seller().close();
   const journal = await inspectBatchSession(rig.options.paths.legacy);
@@ -313,6 +313,32 @@ void test('the shared settlement reading still reports a close that a later top-
   }).settlement(journal.snapshot.channelId, new AbortController().signal);
   assert.equal(observed?.chargedAtomic, '0');
   assert.equal(observed?.refundedAtomic, rig.financial.terms.depositAtomic);
+});
+
+void test('an uncertain marker with no journal request is proven returned like an unrequested opening', async (t) => {
+  const rig = await markedLandedRig(t);
+  await rig.financial.seller().close();
+  const released: string[] = [];
+  const proven = await proveUnsentBatchOpening(
+    {
+      pool: rig.options.paths,
+      row: { ...probeRow(rig), requestId: '0'.repeat(32), uncertain: true },
+      now: () => NOW,
+      rpcUrl: RPC_URL,
+      rpc: rig.options.rpc,
+      flights: new Map(),
+      release: async (channelId) => {
+        released.push(channelId);
+        return true;
+      },
+    },
+    new AbortController().signal,
+  );
+
+  assert.equal(proven, true);
+  assert.equal(released.length, 1);
+  const stored = await inspectBatchSession(rig.options.paths.legacy);
+  assert.equal(stored?.snapshot.state, SESSION_STATES.CLOSED);
 });
 
 void test('an escrow top-up after the refund close keeps the close unproven', async (t) => {
