@@ -11,6 +11,7 @@ import {
   listedFree,
 } from '@gyblos/core/seller-selection';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
+import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 
 import {
   cachedRouteContext,
@@ -135,17 +136,17 @@ void test('a route is paid only when no seller the buyer could reach lists it fr
     });
   assert.deepEqual(limits([paid], false), {
     contextTokens: 8192,
-    reasoning: ['off', 'high'],
+    reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
     paidOnly: true,
   });
   assert.deepEqual(limits([paid, openFree], true), {
     contextTokens: 8192,
-    reasoning: ['off', 'high'],
+    reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
     paidOnly: false,
   });
   assert.deepEqual(limits([paid, openFree], false), {
     contextTokens: 8192,
-    reasoning: ['off', 'high'],
+    reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
     paidOnly: true,
   });
   assert.equal(limits([], true), undefined);
@@ -158,7 +159,11 @@ void test('a route is paid only when no seller the buyer could reach lists it fr
       pinned: nodeId(1),
       now: NOW,
     }),
-    { contextTokens: 8192, reasoning: ['off', 'high'], paidOnly: true },
+    {
+      contextTokens: 8192,
+      reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
+      paidOnly: true,
+    },
   );
 });
 
@@ -181,17 +186,17 @@ void test('a pin that may fall back announces the smallest context among the rep
   const reroute = { onBusy: 'reroute', allowPinnedFallback: true };
   assert.deepEqual(limits(), {
     contextTokens: 32_768,
-    reasoning: ['off', 'high'],
+    reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
     paidOnly: true,
   });
   assert.deepEqual(limits(reroute), {
     contextTokens: 16_384,
-    reasoning: ['off', 'high'],
+    reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
     paidOnly: true,
   });
   assert.deepEqual(limits({ ...reroute, allowHigherPriceFallback: true }), {
     contextTokens: 8192,
-    reasoning: ['off', 'high'],
+    reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
     paidOnly: true,
   });
 });
@@ -292,7 +297,11 @@ void test('/v1/models adds context_length when the buyer knows it, and omits it 
   const known = new Map<string, RouteLimits>([
     [
       'small',
-      { contextTokens: 16_384, paidOnly: false, reasoning: ['off', 'high'] },
+      {
+        contextTokens: 16_384,
+        paidOnly: false,
+        reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
+      },
     ],
   ]);
   const asked: string[] = [];
@@ -414,8 +423,8 @@ void test('model levels include only reachable offers within price limits', () =
   const limits = routeLimits({
     request: request(),
     sellers: [
-      seller(1, { reasoning: ['high'] }),
-      seller(2, { reasoning: ['medium'], input: '1000' }),
+      seller(1, { reasoning: [REASONING_LEVELS.HIGH] }),
+      seller(2, { reasoning: [REASONING_LEVELS.MEDIUM], input: '1000' }),
     ],
     configured: new Set([nodeId(1), nodeId(2)]),
     open: false,

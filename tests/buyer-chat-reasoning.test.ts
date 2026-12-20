@@ -145,3 +145,141 @@ void test('invalid and conflicting levels fail before execution and excluded rea
     assert.doesNotMatch(visible, /ught|answer/);
   }
 });
+
+for (const [stop, parts, text, thought] of [
+  [
+    'X',
+    [
+      ['ok', false],
+      ['X', true],
+    ],
+    'ok',
+    '',
+  ],
+  [
+    'X',
+    [
+      ['ok', true],
+      ['X', false],
+    ],
+    '',
+    'ok',
+  ],
+  [
+    'END',
+    [
+      ['aE', false],
+      ['b', true],
+      ['N', false],
+      ['c', true],
+      ['Dhidden', false],
+    ],
+    'a',
+    'bc',
+  ],
+  [
+    'END',
+    [
+      ['aE', true],
+      ['b', false],
+      ['N', true],
+      ['c', false],
+      ['Dhidden', true],
+    ],
+    'bc',
+    'a',
+  ],
+  [
+    'END',
+    [
+      ['ok', false],
+      ['planEND', true],
+    ],
+    'ok',
+    'plan',
+  ],
+] as const) {
+  void test(`first streamed stop preserves both prefixes for ${JSON.stringify(parts)}`, async (t) => {
+    const chunks = [
+      ...parts,
+      ['hiddenXEND', false],
+      ['hiddenXEND', true],
+    ] as const;
+    const join = (thinking: boolean) =>
+      chunks
+        .filter(([, channel]) => channel === thinking)
+        .map(([fragment]) => fragment)
+        .join('');
+    const server = await startFreeBuyerHttp(
+      async () => answer,
+      { selection, maxTokens: 100, tools: true },
+      {
+        port: 0,
+        token: OPERATOR_TOKEN,
+        stream: async (_input, _signal, emit) => {
+          for (const [fragment, thinking] of chunks)
+            await emit(fragment, undefined, thinking);
+          return {
+            ...answer,
+            text: join(false),
+            reasoning: join(true),
+            toolCalls: [{ id: 'call', name: 'hidden', arguments: '{}' }],
+          };
+        },
+      },
+    );
+    t.after(server.close);
+    for (const anthropic of [false, true]) {
+      const fields = anthropic
+        ? {
+            max_tokens: 100,
+            thinking: { type: 'enabled', budget_tokens: 1024 },
+            stop_sequences: [stop],
+          }
+        : { reasoning_effort: 'low', stop };
+      const response = await operatorFetch(
+        anthropic ? new URL('/v1/messages', server.url) : server.url,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            model: selection.modelId,
+            messages,
+            stream: true,
+            ...fields,
+          }),
+        },
+      );
+      const body = await response.text();
+      assert.equal(response.status, 200, body);
+      assert.doesNotMatch(
+        body,
+        /hidden|tool_calls|tool_use|INTERNAL|event: error/,
+      );
+      const frames = body
+        .split('\n')
+        .filter((line) => line.startsWith('data: {'))
+        .map((line) => JSON.parse(line.slice(6)));
+      const deltas = frames.map((frame) =>
+        anthropic ? frame.delta : frame.choices[0].delta,
+      );
+      assert.equal(
+        deltas.map((delta) => delta?.text ?? delta?.content).join(''),
+        text,
+      );
+      assert.equal(
+        deltas.map((delta) => delta?.thinking ?? delta?.reasoning).join(''),
+        thought,
+      );
+      if (anthropic) {
+        assert.equal(frames.at(-2).delta.stop_sequence, stop);
+        assert.equal(frames.at(-2).usage.output_tokens, 3);
+        assert.match(body, /event: message_stop/);
+      } else {
+        assert.equal(frames.at(-1).choices[0].finish_reason, 'stop');
+        assert.equal(frames.at(-1).usage.completion_tokens, 3);
+        assert.match(body, /data: \[DONE\]/);
+      }
+    }
+  });
+}

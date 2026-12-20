@@ -4,12 +4,14 @@ import test from 'node:test';
 
 import { chatTurn, type ChatTurnOptions } from '@gyblos/buyer/chat-cli-turn';
 import { ownedChat } from '@gyblos/buyer/chat-owned';
+import { CHAT_TURN_STATUSES } from '@gyblos/buyer/constants';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import { chatSession, runOwnedChat } from '@gyblos/node-app/buyer-chat-cli';
 import {
   ENGINE_DONE_REASONS,
   PAYMENT_ERROR_CODES,
+  REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
 
 import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
@@ -406,7 +408,7 @@ void test('chat sends the requested effort and keeps reasoning out of history', 
   });
   let body: unknown;
   const result = await chatTurn(
-    { ...options, reasoning: 'low' },
+    { ...options, reasoning: REASONING_LEVELS.LOW },
     async (_, init) => {
       body = JSON.parse(String(init?.body));
       return stream(
@@ -421,5 +423,8 @@ void test('chat sends the requested effort and keeps reasoning out of history', 
       body.reasoning_effort === 'low',
   );
   assert.match(output.join(''), /thought/);
-  assert.equal(result.status === 'complete' && result.text, 'Hello');
+  assert.equal(
+    result.status === CHAT_TURN_STATUSES.COMPLETE && result.text,
+    'Hello',
+  );
 });
