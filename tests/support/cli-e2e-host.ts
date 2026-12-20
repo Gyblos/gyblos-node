@@ -70,7 +70,10 @@ export {
   type CliE2ePrice,
 } from './cli-e2e-setup';
 
-export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
+export async function cliE2eHost(
+  extra: Readonly<Record<string, string>> = {},
+  initialSellerRoot?: string,
+) {
   const issuer = acceptanceIssuer();
   const renewals: (() => Promise<void>)[] = [];
   const signal = AbortSignal.timeout(CLI_E2E.hostMs);
@@ -173,6 +176,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
         cliE2eStart(['seller', 'start'], {
           cwd: home.root,
           env: { ...env, GYBLOS_P2P_RUN_ID: runId },
+          root: starts === 1 ? initialSellerRoot : undefined,
         }),
       );
       running = started;

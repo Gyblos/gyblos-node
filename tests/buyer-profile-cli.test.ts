@@ -150,13 +150,25 @@ void test('valid buyer admission, dispatch and seller checks make no issuer requ
   );
   const access = sessionAccess(profile, request, () => now);
   t.after(() => access.close());
-  for (let i = 0; i < 24; i++) {
+  const samples: number[] = [];
+  const iterations = 200;
+  const p95 = 0.95;
+  assert.ok(await access.check());
+  for (let i = 0; i < iterations; i++) {
+    const start = performance.now();
     assert.ok(await access.check());
     assert.ok(await access.check());
     const proof = access.buyerAccessToken();
     assert.ok(proof);
     assert.ok(await verifyBuyerAccess(proof, nodeId, keys, now));
+    samples.push(performance.now() - start);
   }
+  samples.sort((a, b) => a - b);
+  const median = samples[iterations / 2 - 1]!;
+  const tail = samples[Math.ceil(iterations * p95) - 1]!;
+  t.diagnostic(
+    `Local auth checks (ms, n=${iterations}) p50=${median.toFixed(3)} p95=${tail.toFixed(3)}`,
+  );
   assert.equal(request.mock.callCount(), 0);
   await profile.suspend();
   assert.equal(await access.check(), false);
