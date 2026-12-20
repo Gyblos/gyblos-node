@@ -7,6 +7,7 @@ import {
 import { CHANNEL_ACTIONS, type ChannelAction } from './constants';
 
 interface ChannelRow {
+  legacy?: boolean;
   requestId: string | null;
   uncertain: boolean;
   ready: boolean;
@@ -34,7 +35,6 @@ function eligibleChannel(row: ChannelRow) {
   if (
     !stored ||
     !row.ready ||
-    row.uncertain ||
     row.requestId !== null ||
     stored.pending ||
     stored.recoverable ||
@@ -51,6 +51,7 @@ function eligibleChannel(row: ChannelRow) {
 export function idleReleaseAllowed(row: ChannelRow, now: number) {
   const stored = eligibleChannel(row);
   return (
+    !row.uncertain &&
     stored?.snapshot.state === SESSION_STATES.OPEN &&
     !stored.settledPartial &&
     !stored.openingPending &&
@@ -98,6 +99,13 @@ export function channelAction(
   if (!stored) return CHANNEL_ACTIONS.HOLD;
   const { terms } = row;
   const { state } = stored.snapshot;
+  if (row.uncertain)
+    return row.legacy &&
+      stored.openingPending &&
+      stored.snapshot.cumulativeAtomic === '0' &&
+      (state === SESSION_STATES.OPENING || state === SESSION_STATES.OPEN)
+      ? CHANNEL_ACTIONS.PROBE
+      : CHANNEL_ACTIONS.HOLD;
   if (state === SESSION_STATES.CLOSED)
     return row.refundedAtomic === '0' &&
       stored.settlementRefundAtomic !== undefined &&
