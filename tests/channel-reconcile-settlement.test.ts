@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  batchSessionObserver,
+  createBatchBuyer,
+  inspectBatchSession,
+} from '@gyblos/payments-upto/batch-session';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
+
+import { ABSENCE_PREPARATIONS, batchAbsenceRig } from './support/batch-absence';
+import { OFFLINE_RPC_URL, withLaterTopUp } from './support/unsent-opening';
+
+for (const writer of ['seller', 'buyer', 'recovery'] as const) {
+  for (const missing of ['copy', 'pre', 'post'] as const) {
+    if (writer === 'recovery' && missing === 'copy') continue;
+    void test(`${writer} rejects ${missing === 'copy' ? 'a copied settlement without history' : 'missing ' + missing + '-balances after the close'}`, async (t) => {
+      const rig = await batchAbsenceRig(t, ABSENCE_PREPARATIONS.LANDED);
+      const { financial, options } = rig;
+      t.after(() => financial.dispose());
+      const paths =
+        writer === 'seller'
+          ? financial.sellerOptions.paths
+          : options.paths.legacy;
+      const before = await inspectBatchSession(paths);
+      assert.ok(before);
+      const rpc =
+        missing === 'copy'
+          ? options.rpc
+          : withLaterTopUp(
+              options.rpc,
+              before.snapshot.channelId,
+              financial.terms.mint,
+              false,
+              missing,
+            );
+      const observer = batchSessionObserver({
+        paths,
+        terms: financial.terms,
+        rpcUrl: OFFLINE_RPC_URL,
+        rpc,
+      });
+      const observe = async (id: string) => {
+        const found = await observer.settlement(id);
+        return found && missing === 'copy' ? { ...found } : found;
+      };
+      const unverified = { code: SESSION_CODES.UNVERIFIED };
+      if (writer === 'seller') {
+        financial.sellerOptions.observe = async (id) =>
+          (await financial.observe(id)) ? observe(id) : undefined;
+        await financial.restart();
+        await assert.rejects(financial.seller().close(), unverified);
+      } else {
+        await financial.restart();
+        await financial.seller().close();
+        if (writer === 'buyer') {
+          const buyer = await createBatchBuyer(financial.buyerOptions);
+          t.after(() => buyer.dispose());
+          await assert.rejects(buyer.reconcile(observe), unverified);
+        } else {
+          options.rpc = rpc;
+          const [result] = await rig.recover();
+          assert.equal(result?.failure, SESSION_CODES.UNVERIFIED);
+        }
+      }
+      const after = await inspectBatchSession(paths);
+      assert.ok(after);
+      assert.notEqual(after.snapshot.state, SESSION_STATES.CLOSED);
+      assert.equal(after.settled, undefined);
+    });
+  }
+}

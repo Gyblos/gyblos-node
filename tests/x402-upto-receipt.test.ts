@@ -197,3 +197,53 @@ void test('a top-up that leaves the escrow below the ceiling is reported as an i
     { settled: undefined, deposited: false, increased: true },
   );
 });
+
+type RequiredTransaction = Awaited<
+  ReturnType<ReturnType<UptoTransactionRpc['getTransaction']>['send']>
+>;
+
+function required(found: RequiredTransaction) {
+  return createUptoReceiptReader({
+    getTransaction: () => ({ send: async () => found }),
+  }).transfer({
+    transaction: SIGNATURE,
+    channelId: CHANNEL,
+    mint: MINT,
+    maxAtomic: '1000',
+    payer: PAYER,
+    payTo: PAY_TO,
+    treasury: TREASURY,
+    required: true,
+  });
+}
+
+for (const side of ['preTokenBalances', 'postTokenBalances'] as const) {
+  for (const missing of [null, undefined]) {
+    void test(`a required channel receipt rejects ${side} when ${missing}`, async () => {
+      const found = transaction(CLAIM);
+      await assert.rejects(
+        required({ ...found, meta: { ...found.meta, [side]: missing } }),
+        { code: UPTO_ERROR_CODES.UNAVAILABLE },
+      );
+    });
+  }
+}
+
+void test('required receipts distinguish empty lists and absent accounts from missing metadata', async () => {
+  const none = { settled: undefined, deposited: false, increased: false };
+  assert.deepEqual(await required(transaction([])), none);
+  const opening = transaction([{ owner: CHANNEL, before: null, after: 1000n }]);
+  assert.equal((await required(opening)).deposited, true);
+  const close = transaction(CLAIM);
+  close.meta.postTokenBalances = close.meta.postTokenBalances.filter(
+    (row) => row.owner !== CHANNEL,
+  );
+  assert.equal((await required(close)).settled?.chargedAtomic, '10');
+  for (const overrides of [{ keys: [PAYER] }, { err: 'failed' }]) {
+    const found = transaction([], overrides);
+    assert.deepEqual(
+      await required({ ...found, meta: { err: found.meta.err } }),
+      none,
+    );
+  }
+});
