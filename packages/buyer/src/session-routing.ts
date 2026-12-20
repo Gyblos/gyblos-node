@@ -108,7 +108,8 @@ export function sessionRouter(
           signal.throwIfAborted();
           if (
             error instanceof SellerRefusal &&
-            error.code === CONTROL_CODES.BUSY
+            (error.code === CONTROL_CODES.BUSY ||
+              error.code === CONTROL_CODES.STALE)
           )
             return undefined;
           throw error;

@@ -29,6 +29,7 @@ for (const scenario of [
   BUYER_BUSY_POLICIES.REJECT,
   BUYER_BUSY_POLICIES.REROUTE,
   BUYER_BUSY_POLICIES.WAIT,
+  CONTROL_CODES.STALE,
   'invalid',
   'local',
   'cancel',
@@ -77,6 +78,8 @@ for (const scenario of [
       t.mock.method(source.context, 'now', () => {
         reads++;
         if (reads === 3 && scenario === 'cancel') controller.abort(reason);
+        if (reads === 3 && scenario === CONTROL_CODES.STALE)
+          throw new ControlError(CONTROL_CODES.STALE);
         throw new ControlError(
           reads === 3 && scenario === 'invalid'
             ? CONTROL_CODES.INVALID
@@ -170,7 +173,11 @@ for (const scenario of [
         );
       assert.equal(
         selections,
-        scenario === BUYER_BUSY_POLICIES.REROUTE || wait ? 2 : 1,
+        scenario === BUYER_BUSY_POLICIES.REROUTE ||
+          wait ||
+          scenario === CONTROL_CODES.STALE
+          ? 2
+          : 1,
       );
       assert.equal(reads, reject || wait || scenario === 'local' ? 2 : 3);
       assert.equal(dials, reject || wait ? 1 : 2);
