@@ -37,6 +37,7 @@ a day, and `GYBLOS_UPDATE_CHECK=0` turns it off.
 
 ```sh
 gyblos buyer init
+gyblos buyer login
 ```
 
 It sets up a buyer on Solana [mainnet](#mainnet); to test without real funds, set it up on
@@ -312,14 +313,14 @@ prints (`retryAfterSeconds`).
 It signs transactions with the buyer's wallet and pays their fees in SOL. On mainnet it asks before it signs
 anything. In a script, add `--yes` to skip the question.
 
-## GitHub sign-in for enabled builds
+## GitHub sign-in from the command line
 
 After buyer initialization, run `gyblos buyer login` in a terminal. Enter the displayed code at GitHub and confirm the numeric account ID before linking an existing profile and its API keys. The profile stays linked after logout. A different account needs a separate profile. No signup credits are issued by login.
 
-Use `gyblos buyer whoami` to check the local session. Run `gyblos buyer logout` for this device or `gyblos buyer logout --all` for all devices. Both status and logout accept `--json`. A confirmed global logout blocks renewals immediately. Existing access credentials expire within five minutes. If remote logout fails, sign in again and retry global logout.
+Use `gyblos buyer whoami` to check the local session. Run `gyblos buyer logout` for this device or `gyblos buyer logout --all` for all devices. If you cancel your first login, local logout succeeds without contacting GitHub. Signing out everywhere requires an active session. Both status and logout accept `--json`. A confirmed global logout blocks renewals immediately. Existing access credentials expire within five minutes. If remote logout fails, sign in again and retry global logout.
 
-Sign-in requires a release with a trusted issuer configured. Profile linking does not transfer funds or authorize spending.
+You can use the terminal and browser without installing Desktop. Linking a profile does not transfer funds or authorize spending.
 
-In an enabled release, sign in before running `gyblos buyer start`, `gyblos buyer free`, or `gyblos buyer chat`. This applies to free and paid requests and to API keys. The buyer renews access in the background. If renewal fails, new requests stop when the five-minute access credential expires.
+Sign in before running `gyblos buyer start`, `gyblos buyer free`, or `gyblos buyer chat`. This applies to free and paid requests and to API keys. The buyer renews access in the background. If renewal fails, new requests stop when the five-minute access credential expires.
 
 Signing out blocks new requests and cancels queued requests. A generation already sent can finish within its original limits for up to 30 seconds. Global sign-out requests cancellation as soon as the device detects it. You can still reconcile payments, close channels and withdraw funds without signing in.

@@ -12,17 +12,15 @@ export const DESKTOP_NETWORK = {
   CURRENT_CHANNEL: 'desktop:network-current',
   SELECT_CHANNEL: 'desktop:network-select',
   MAX_BYTES: 256,
-  RELOAD_MS: 15000,
 } as const;
 
 export const NETWORK_DIAGNOSTICS = {
   component: 'desktop-network',
   operation: 'switch',
-  phases: { SAVE: 'save', OPEN: 'open', RELOAD: 'reload' },
+  phases: { SAVE: 'save', OPEN: 'open' },
   codes: {
     SAVE_FAILED: 'NETWORK_SAVE_FAILED',
     OPEN_FAILED: 'NETWORK_OPEN_FAILED',
-    RELOAD_FAILED: 'NETWORK_RELOAD_FAILED',
   },
 } as const;
 export type NetworkPhase =

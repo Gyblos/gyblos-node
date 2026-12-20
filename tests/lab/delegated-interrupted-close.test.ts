@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
+import { signInAcceptanceBuyer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import { BUYER_API, parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
   ENGINE_DONE_REASONS,
@@ -84,6 +85,7 @@ void test(
     assert.match(await first.text(), new RegExp(interruptedFragment.trim()));
     const now = Date.now.bind(Date);
     t.mock.method(Date, 'now', () => now() + 3_601_000);
+    await signInAcceptanceBuyer();
     await host.restartBoth();
     let next = await ask('new synthetic question');
     if (next.status === 503) {

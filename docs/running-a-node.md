@@ -1504,12 +1504,11 @@ free or paid inference or open a channel. Existing channels can still be
 inspected, reconciled and closed. Buyers using an older client must update it to
 obtain a new quote.
 
-Seller enforcement is a separate release step. This build keeps
-`SELLER_REQUIRES_BUYER_AUTH` false while buyers upgrade. After provisioning
-trusted public issuer keys and shipping the compatible buyer, set it to true in
-`@gyblos/config/buyer-auth` for the seller release. Keep it true during key
-rotation. An enforcing build with an empty trust store refuses every new quote.
-There is no environment switch to bypass verification.
+This release requires buyer authentication on both sides. Distribute the
+compatible buyer first and sign in with `gyblos buyer login` before inference.
+Keep seller enforcement enabled during key rotation. An enforcing build with an
+empty trust store refuses every new quote. There is no environment switch to
+bypass verification.
 
 ## Relays
 

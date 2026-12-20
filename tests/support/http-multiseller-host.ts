@@ -26,6 +26,7 @@ import {
   type BuyerBusyPolicy,
 } from '@gyblos/core/constants';
 import { fetchSellers } from '@gyblos/discovery-http';
+import { signInAcceptanceBuyer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import { IDENTITY_ACCEPTANCE } from '@gyblos/lab-harness/acceptance/identity-constants';
 import { createAcceptanceRegistry } from '@gyblos/lab-harness/acceptance/identity-registry';
 import { createAcceptanceWorkspace } from '@gyblos/lab-harness/acceptance/workspace';
@@ -140,6 +141,7 @@ export async function httpMultisellerHost(
       { mode: FILE_MODES.privateFile },
     );
     const role = await setupRole({ role: P2P_ROLES.BUYER, mint: DEVNET_USDC });
+    await signInAcceptanceBuyer();
     const payer = await roleSigner(P2P_ROLES.BUYER, P2P_ROLES.BUYER);
     const ledger = httpMultiLedger(payer);
     for (let i = 0; i < 2; i++) {

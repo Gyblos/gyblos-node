@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { CompatibilityView } from './compatibility-view';
 import { STARTUP_WINDOW } from './constants';
 import { DesktopApp } from './desktop-app';
+import { BuyerWelcome } from './ui/BuyerWelcome';
 import { DesktopNetworkProvider } from './ui/DesktopNetworkState';
 import { restoreInterfaceFont } from './ui/interface-font';
 import { StartupSplash } from './ui/StartupSplash';
@@ -21,10 +22,12 @@ createRoot(root).render(
   ) : new URLSearchParams(window.location.search).get('probe') === '1' ? (
     <CompatibilityView />
   ) : (
-    <DesktopWalletProvider>
-      <DesktopNetworkProvider>
-        <DesktopApp />
-      </DesktopNetworkProvider>
-    </DesktopWalletProvider>
+    <BuyerWelcome>
+      <DesktopWalletProvider>
+        <DesktopNetworkProvider>
+          <DesktopApp />
+        </DesktopNetworkProvider>
+      </DesktopWalletProvider>
+    </BuyerWelcome>
   ),
 );

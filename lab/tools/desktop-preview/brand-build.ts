@@ -90,6 +90,11 @@ export function transformBrand(source: string, id: string, desktop: string) {
   source = source.replaceAll('\r\n', '\n');
   const target = moduleId(id);
   const base = moduleId(desktop).replace(/\/$/, '');
+  if (target === `${base}/src/renderer.tsx`)
+    return replaceEach(source, [
+      ['<BuyerWelcome>', '<>'],
+      ['</BuyerWelcome>', '</>'],
+    ]);
   for (const component of [
     'DataTable',
     'CopyButton',

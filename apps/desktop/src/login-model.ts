@@ -1,0 +1,158 @@
+import {
+  LOGIN_ACTION as A,
+  parseLoginState,
+  LOGIN_STATE as S,
+  type LoginAction,
+  type LoginState,
+} from '@gyblos/config/desktop-login';
+import type { SolanaNetwork } from '@gyblos/config/network';
+import { BUYER_AUTH_LIMITS } from '@gyblos/protocol/buyer-auth';
+
+import { DESKTOP_LOGIN as IPC } from './constants';
+
+export function allowedLoginAction(
+  state: LoginState,
+  action: unknown,
+): action is LoginAction {
+  switch (state.phase) {
+    case S.OUT:
+    case S.FAILED:
+    case S.MISMATCH:
+      return action === A.START;
+    case S.CODE:
+      return action === A.CANCEL;
+    case S.LINK:
+      return action === A.CANCEL || action === A.LINK;
+    case S.RECOVERY:
+      return action === A.RETURN;
+    case S.ACTIVE:
+      return action === A.LOGOUT || action === A.ALL;
+    default:
+      return false;
+  }
+}
+
+declare global {
+  interface Window {
+    desktopLogin?: {
+      read(): Promise<LoginState>;
+      send(action: LoginAction): void;
+      subscribe(listener: (state: LoginState) => void): () => void;
+    };
+  }
+}
+
+interface LoginPorts {
+  closed(): boolean;
+  restart(): void;
+  unlock(): void;
+  suspend(): void;
+  display(state: LoginState): void;
+  observe(state: LoginState): void;
+  post(action: LoginAction): void;
+}
+export function loginSession(ports: LoginPorts) {
+  let state: LoginState = { phase: S.CHECK };
+  let opened = false;
+  let closing = false;
+  const { clear, schedule } = accessTimers();
+  const stopped = () => ports.closed() || closing;
+  function restart() {
+    if (stopped()) return;
+    closing = true;
+    ports.restart();
+  }
+  function display(next: LoginState) {
+    state = next;
+    ports.display(state);
+  }
+  function active(next: Extract<LoginState, { phase: typeof S.ACTIVE }>) {
+    const remaining = next.expiresAt - Date.now();
+    if (remaining <= 0 || remaining > BUYER_AUTH_LIMITS.accessMs)
+      throw new Error('Expired desktop session.');
+    if (!opened) {
+      ports.unlock();
+      opened = true;
+    }
+    schedule(
+      remaining,
+      () => {
+        if (!stopped() && state.phase === S.ACTIVE) ports.post(A.REFRESH);
+      },
+      restart,
+    );
+    display(next);
+  }
+  function accept(input: unknown) {
+    if (state.phase === S.RECOVERY) return;
+    if (stopped()) return;
+    const next = parseLoginState(input);
+    if (next.phase === S.RECOVERY) throw new Error('Unexpected worker state.');
+    if (next.phase === S.ACTIVE) {
+      if (state.phase !== S.ENDING) active(next);
+      return;
+    }
+    ports.observe(next);
+    if (opened && next.phase === S.FAILED) return;
+    if (opened && next.phase !== S.ENDING) return restart();
+    display(next);
+  }
+  function send(action: LoginAction) {
+    if (action === A.RETURN) return restart();
+    if (action === A.ALL || action === A.LOGOUT) {
+      clear();
+      ports.suspend();
+      display({ phase: S.ENDING });
+    } else display({ phase: S.WAIT });
+    ports.post(action);
+  }
+  function disconnect() {
+    clear();
+    if (opened) ports.suspend();
+    opened = false;
+  }
+  function recover(open: () => SolanaNetwork) {
+    if (stopped() || opened || !allowedLoginAction(state, A.START))
+      return false;
+    display({ phase: S.RECOVERY, network: open() });
+    return true;
+  }
+  return {
+    stopped,
+    receive: checkedMessage(accept, disconnect),
+    clear,
+    send,
+    disconnect,
+    recover,
+    read: () => state,
+  };
+}
+
+function accessTimers() {
+  let refresh: NodeJS.Timeout | undefined;
+  let expiry: NodeJS.Timeout | undefined;
+  function clear() {
+    clearTimeout(refresh);
+    clearTimeout(expiry);
+  }
+  function schedule(remaining: number, renew: () => void, restart: () => void) {
+    clear();
+    refresh = setTimeout(renew, Math.max(0, remaining - IPC.EARLY_MS));
+    expiry = setTimeout(restart, remaining);
+  }
+  return { clear, schedule };
+}
+
+function checkedMessage(
+  accept: (input: unknown) => void,
+  disconnect: () => void,
+) {
+  return (input: unknown) => {
+    try {
+      accept(input);
+    } catch (error) {
+      disconnect();
+      throw error;
+    }
+  };
+}
