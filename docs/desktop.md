@@ -271,6 +271,11 @@ immediately.
 A legacy buyer profile without channel settings first accepts the spending
 maximum, then verifies the channel before the seller can be confirmed.
 
+In **Billing → Channels**, **Check status** on an **Opening** row runs the same
+bounded pool check as the chat budget when available. The app reads the list
+again and matches both seller and channel before reporting an open channel or a
+returned amount. If the channel is still opening, check again later.
+
 In **Models**, select a paid offer and choose **Check payment channel** to see
 its verified status, remaining escrow and wallet balance. **Check status**
 checks that seller through the [buyer reconciliation job](channel-reconcile.md)
