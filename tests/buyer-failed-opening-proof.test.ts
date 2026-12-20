@@ -285,3 +285,26 @@ void test('an expired opening whose deposit landed is not released by the absent
   assert.equal(rig.released.length, 0);
   assert.equal(picked.blocker, SESSION_CODES.EXPIRED);
 });
+
+for (const err of [{}, 'BlockhashNotFound']) {
+  void test(`an ambiguous or mismatched injected deposit failure cannot release credit (${JSON.stringify(err)})`, async (t) => {
+    const rig = await unsentRig(t, false);
+    const deposit = await landedDeposit(rig);
+    const rpc = withRpc(
+      rig.local.rpc,
+      chainRpc(
+        deposit,
+        { signature: SYNTHETIC_SIGNATURE, confirmationStatus: 'finalized' },
+        { err },
+      ),
+    );
+    await eligibility(
+      rig.rig,
+      1_800_000_000_000,
+      rpc,
+      rig.records,
+      rig.release,
+    );
+    assert.equal(rig.released.length, 0);
+  });
+}

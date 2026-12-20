@@ -12,6 +12,7 @@ import {
 import {
   createUptoChannelHistory,
   createUptoReceiptReader,
+  hasUptoTransactionStatus,
   UPTO_CHANNEL_ACCOUNT,
   UPTO_FINAL_COMMITMENT,
   uptoDistributionHash,
@@ -86,7 +87,8 @@ async function openingTransactionMatches(
       })
       .send({ abortSignal: signal }),
   );
-  if (!found || found.meta?.err !== null) return false;
+  if (!found || !hasUptoTransactionStatus(found.meta, { err: null }))
+    return false;
   const decoded = getTransactionDecoder().decode(
     Buffer.from(found.transaction[0], 'base64'),
   );
@@ -253,7 +255,7 @@ export async function settlement(
         payer: terms.buyer,
         payTo: terms.payTo,
         treasury: terms.treasury,
-        required: true,
+        expectedSuccess: true,
       }),
     );
     const settled = found.settled;

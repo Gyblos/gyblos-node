@@ -4,13 +4,14 @@ import {
   parseJsonWithBigInts,
   stringifyJsonWithBigInts,
 } from '@solana/rpc-spec-types';
-import { hasUptoTokenAttribution } from 'x402-upto-metered';
+import {
+  hasUptoTokenAmount,
+  hasUptoTokenAttribution,
+  hasUptoTransactionStatus,
+} from 'x402-upto-metered';
 
 import { TIMEOUTS } from '@gyblos/config';
-import {
-  PAYMENT_ERROR_CODES,
-  PUBLIC_RECORD_LIMITS,
-} from '@gyblos/protocol/constants';
+import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/constants';
 import { PaymentError } from '@gyblos/protocol/payment';
 
 import { beforeAbort } from './buyer-observation-rpc';
@@ -94,10 +95,8 @@ function tokenBalances(value: unknown): boolean {
   if (value === null) return true;
   if (!value || typeof value !== 'object' || !('meta' in value)) return false;
   const meta = value.meta;
-  if (meta === null) return true;
   if (
-    !meta ||
-    typeof meta !== 'object' ||
+    !hasUptoTransactionStatus(meta) ||
     !('preTokenBalances' in meta) ||
     !('postTokenBalances' in meta)
   )
@@ -105,30 +104,11 @@ function tokenBalances(value: unknown): boolean {
   return [meta.preTokenBalances, meta.postTokenBalances].every(
     (balances) =>
       Array.isArray(balances) &&
-      balances.every((balance: unknown) => {
-        if (
-          !balance ||
-          typeof balance !== 'object' ||
-          ('err' in meta &&
-            meta.err === null &&
-            !hasUptoTokenAttribution(balance)) ||
-          !('uiTokenAmount' in balance)
-        )
-          return false;
-        const amount = balance.uiTokenAmount;
-        if (
-          !amount ||
-          typeof amount !== 'object' ||
-          !('amount' in amount) ||
-          typeof amount.amount !== 'string'
-        )
-          return false;
-        return (
-          amount.amount.length <= PUBLIC_RECORD_LIMITS.maxAtomicDigits &&
-          /^(0|[1-9][0-9]*)$/.test(amount.amount) &&
-          BigInt(amount.amount) <= BigInt(PUBLIC_RECORD_LIMITS.maxAtomic)
-        );
-      }),
+      balances.every(
+        (balance: unknown) =>
+          hasUptoTokenAmount(balance) &&
+          (meta.err !== null || hasUptoTokenAttribution(balance)),
+      ),
   );
 }
 function envelope(text: string, id: string, method: string): unknown {

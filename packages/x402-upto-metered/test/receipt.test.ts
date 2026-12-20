@@ -52,7 +52,7 @@ type RequiredTransaction = Awaited<
   ReturnType<ReturnType<UptoTransactionRpc['getTransaction']>['send']>
 >;
 
-function required(found: RequiredTransaction) {
+function required(found: RequiredTransaction, expectedSuccess = false) {
   return createUptoReceiptReader({
     getTransaction: () => ({ send: async () => found }),
   }).transfer({
@@ -63,7 +63,8 @@ function required(found: RequiredTransaction) {
     payer: PAYER,
     payTo: PAY_TO,
     treasury: TREASURY,
-    required: true,
+    required: !expectedSuccess,
+    expectedSuccess,
   });
 }
 
@@ -89,7 +90,11 @@ void test('required receipts distinguish empty lists and absent accounts from mi
     (row) => row.owner !== CHANNEL,
   );
   assert.equal((await required(close)).settled?.chargedAtomic, '10');
-  for (const overrides of [{ keys: [PAYER] }, { err: 'failed' }]) {
+  for (const overrides of [
+    { keys: [PAYER] },
+    { err: 'BlockhashNotFound' },
+    { err: { InstructionError: [0, { Custom: 1 }] } },
+  ]) {
     const found = transaction([], overrides);
     assert.deepEqual(
       await required({ ...found, meta: { err: found.meta.err } }),
@@ -109,3 +114,72 @@ for (const field of ['owner', 'mint']) {
     });
   }
 }
+
+for (const err of [
+  undefined,
+  false,
+  0,
+  '',
+  'unknown',
+  [],
+  {},
+  { InstructionError: [0, 'Custom'] },
+  { InsufficientFundsForRent: {} },
+]) {
+  void test(`required receipt refuses an increase with ambiguous err ${JSON.stringify(err)}`, async () => {
+    const found = transaction([{ owner: CHANNEL, before: 0n, after: 25n }], {
+      err,
+    });
+    if (err === undefined) Reflect.deleteProperty(found.meta, 'err');
+    await assert.rejects(required(found), {
+      code: UPTO_ERROR_CODES.UNAVAILABLE,
+    });
+  });
+}
+for (const field of ['owner', 'mint'] as const) {
+  for (const invalid of ['whitespace', 'invalid address']) {
+    void test(`required receipt refuses ${invalid} in ${field} on an increase`, async () => {
+      const found = transaction([{ owner: CHANNEL, before: 0n, after: 25n }]);
+      const after = found.meta.postTokenBalances[0]!;
+      after[field] =
+        invalid === 'whitespace' ? ' ' + after[field] : '0'.repeat(32);
+      await assert.rejects(required(found), {
+        code: UPTO_ERROR_CODES.UNAVAILABLE,
+      });
+    });
+  }
+}
+void test('required receipt rejects a contradictory legacy status', async () => {
+  const found = transaction([{ owner: CHANNEL, before: 0n, after: 25n }]);
+  Reflect.set(found.meta, 'status', { Err: 'BlockhashNotFound' });
+  await assert.rejects(required(found), { code: UPTO_ERROR_CODES.UNAVAILABLE });
+});
+
+void test('required receipts reject noncanonical amounts instead of coercing to zero', async () => {
+  const found = transaction([{ owner: CHANNEL, before: 0n, after: 25n }]);
+  found.meta.postTokenBalances[0]!.uiTokenAmount.amount = ' ';
+  await assert.rejects(required(found), { code: UPTO_ERROR_CODES.UNAVAILABLE });
+});
+
+void test('explicit failures agree with legacy status but cannot match successful history', async () => {
+  for (const err of [
+    'BlockhashNotFound',
+    { InstructionError: [0, 'InvalidArgument'] },
+    { InstructionError: [0n, { Custom: 1n }] },
+    { InsufficientFundsForRent: { account_index: 0n } },
+    { DuplicateInstruction: 0 },
+    { ProgramExecutionTemporarilyRestricted: { account_index: 1 } },
+  ]) {
+    const found = transaction([{ owner: CHANNEL, before: 0n, after: 25n }], {
+      err,
+    });
+    Reflect.set(found.meta, 'status', { Err: err });
+    assert.equal((await required(found)).increased, false);
+    await assert.rejects(required(found, true), {
+      code: UPTO_ERROR_CODES.UNAVAILABLE,
+    });
+  }
+  const success = transaction([{ owner: CHANNEL, before: 0n, after: 25n }]);
+  Reflect.set(success.meta, 'status', { Ok: null });
+  assert.equal((await required(success, true)).increased, true);
+});

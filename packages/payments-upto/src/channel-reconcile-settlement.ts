@@ -49,7 +49,7 @@ async function fundedAfter(
             payer: terms.buyer,
             payTo: terms.payTo,
             treasury: terms.treasury,
-            required: true,
+            expectedSuccess: true,
           }),
         )
       ).increased

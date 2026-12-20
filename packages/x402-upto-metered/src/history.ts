@@ -10,6 +10,7 @@ import {
   UPTO_HISTORY_PAGES,
 } from './constants';
 import { UptoError } from './errors';
+import { hasUptoTransactionStatus } from './transaction-status';
 
 type Final = { commitment: typeof UPTO_FINAL_COMMITMENT };
 // Reads that must reflect at least the finalized tip already seen.
@@ -37,7 +38,11 @@ export interface UptoSignaturesRpc {
 // Successful transactions only, oldest first, from the RPC's newest-first listing.
 const successful = (found: readonly { signature: Signature; err: unknown }[]) =>
   found
-    .filter((entry) => entry.err === null)
+    .filter((entry) => {
+      if (!hasUptoTransactionStatus(entry))
+        throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
+      return entry.err === null;
+    })
     .map((entry) => String(entry.signature))
     .reverse();
 

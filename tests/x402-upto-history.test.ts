@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { address } from '@solana/kit';
 import {
   createUptoChannelHistory,
   UPTO_ERROR_CODES,
@@ -142,4 +143,22 @@ void test('an unreachable RPC is unavailable, without its URL', async () => {
         error.code === UPTO_ERROR_CODES.UNAVAILABLE &&
         !error.message.includes('rpc.example'),
     );
+});
+
+void test('history cannot silently discard a signature without explicit status', async () => {
+  const { rpc } = chain(1);
+  const entries = await rpc
+    .getSignaturesForAddress(address(CHANNEL), {
+      commitment: 'finalized',
+      limit: 1,
+    })
+    .send();
+  Reflect.deleteProperty(entries[0]!, 'err');
+  const history = createUptoChannelHistory({
+    ...rpc,
+    getSignaturesForAddress: () => ({ send: async () => entries }),
+  });
+  await assert.rejects(history.signatures(CHANNEL), {
+    code: UPTO_ERROR_CODES.UNAVAILABLE,
+  });
 });

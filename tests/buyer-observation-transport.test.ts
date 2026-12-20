@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { signature as asSignature } from '@solana/kit';
+import { signature as asSignature, getBase58Decoder } from '@solana/kit';
 
 import {
   BUYER_OBSERVATION,
@@ -190,13 +190,21 @@ void test('transaction token balances reject oversized numeric strings before re
     async (_url, init) => {
       const request: unknown = JSON.parse(String(init.body));
       assert.ok(request && typeof request === 'object' && 'id' in request);
-      const balance = { uiTokenAmount: { amount: '9'.repeat(10000) } };
+      const balance = {
+        owner: channel,
+        mint,
+        uiTokenAmount: { amount: '9'.repeat(10000) },
+      };
       return new Response(
         JSON.stringify({
           jsonrpc: '2.0',
           id: request.id,
           result: {
-            meta: { preTokenBalances: [balance], postTokenBalances: [] },
+            meta: {
+              err: null,
+              preTokenBalances: [balance],
+              postTokenBalances: [],
+            },
           },
         }),
       );
@@ -235,27 +243,48 @@ void test('buyer RPC retries a throttled observation with the same request', asy
   assert.deepEqual(bodies, [bodies[0], bodies[0]]);
 });
 
-for (const field of ['owner', 'mint']) {
-  void test(`an RPC receipt with a later increase missing ${field} is incomplete`, async () => {
+const channel = getBase58Decoder().decode(new Uint8Array(32).fill(1));
+const mint = getBase58Decoder().decode(new Uint8Array(32).fill(2));
+for (const [field, err] of [
+  ['owner', null],
+  ['mint', null],
+  ['ownerSpace', null],
+  ['mintSpace', null],
+  ['missingErr', undefined],
+  ['invalidErr', false],
+  ['invalidStatus', null],
+  ['malformedFailure', { InstructionError: [] }],
+  ['unknownFailure', 'unknown'],
+  ['valid', null],
+  ['failed', { InstructionError: [0, { Custom: 1 }] }],
+] as const) {
+  void test(`RPC validates ${field} on a later increase`, async () => {
     const rpc = createBuyerObservationRpc(
       'https://synthetic.invalid',
       async (_, init) => {
         const { id } = JSON.parse(String(init.body));
         const before = {
           accountIndex: 1,
-          owner: 'channel',
-          mint: 'mint',
+          owner: channel,
+          mint,
           uiTokenAmount: { amount: '0' },
         };
         const after = { ...before, uiTokenAmount: { amount: '25' } };
-        Reflect.deleteProperty(after, field);
+        if (field === 'owner' || field === 'mint')
+          Reflect.deleteProperty(after, field);
+        if (field === 'ownerSpace') after.owner += ' ';
+        if (field === 'mintSpace') after.mint = ' ' + mint;
         return Response.json({
           jsonrpc: '2.0',
           id,
           result: {
-            transaction: { message: { accountKeys: ['channel'] } },
+            transaction: { message: { accountKeys: [channel] } },
             meta: {
-              err: null,
+              err,
+              status:
+                field === 'invalidStatus'
+                  ? { Err: 'BlockhashNotFound' }
+                  : undefined,
               preTokenBalances: [before],
               postTokenBalances: [after],
             },
@@ -263,14 +292,14 @@ for (const field of ['owner', 'mint']) {
         });
       },
     );
-    await assert.rejects(
-      rpc
-        .getTransaction(asSignature(signatureOf(1)), {
-          commitment: 'finalized',
-          encoding: 'json',
-          maxSupportedTransactionVersion: 0,
-        })
-        .send(),
-    );
+    const result = rpc
+      .getTransaction(asSignature(signatureOf(1)), {
+        commitment: 'finalized',
+        encoding: 'json',
+        maxSupportedTransactionVersion: 0,
+      })
+      .send();
+    if (field === 'valid' || field === 'failed') assert.ok(await result);
+    else await assert.rejects(result);
   });
 }

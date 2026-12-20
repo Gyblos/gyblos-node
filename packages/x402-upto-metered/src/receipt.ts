@@ -1,7 +1,11 @@
 // The buyer's view of a channel transaction, from its token balances: a deposit that funded the escrow
 // to the ceiling, or a final claim that emptied it, with what payTo, the fee treasury and the payer
 // received and the charge as the escrow's outflow minus the refund. No Gyblos imports.
-import { signature as asSignature, type Signature } from '@solana/kit';
+import {
+  signature as asSignature,
+  isAddress,
+  type Signature,
+} from '@solana/kit';
 
 import {
   UPTO_COMMITMENT,
@@ -9,6 +13,8 @@ import {
   type UptoCommitment,
 } from './constants';
 import { UptoError } from './errors';
+import { hasUptoTransactionStatus } from './transaction-status';
+import { isUptoU64 } from './u64';
 
 interface TokenBalance {
   mint: string;
@@ -24,15 +30,33 @@ export function hasUptoTokenAttribution(
     typeof value === 'object' &&
     'owner' in value &&
     typeof value.owner === 'string' &&
-    value.owner.trim().length > 0 &&
+    isAddress(value.owner) &&
     'mint' in value &&
     typeof value.mint === 'string' &&
-    value.mint.trim().length > 0
+    isAddress(value.mint)
+  );
+}
+
+export function hasUptoTokenAmount(value: unknown) {
+  if (!value || typeof value !== 'object' || !('uiTokenAmount' in value))
+    return false;
+  const amount = value.uiTokenAmount;
+  return (
+    !!amount &&
+    typeof amount === 'object' &&
+    'amount' in amount &&
+    isUptoU64(amount.amount)
   );
 }
 
 function attributedBalances(balances: unknown) {
-  return Array.isArray(balances) && balances.every(hasUptoTokenAttribution);
+  return (
+    Array.isArray(balances) &&
+    balances.every(
+      (balance: unknown) =>
+        hasUptoTokenAttribution(balance) && hasUptoTokenAmount(balance),
+    )
+  );
 }
 
 type FoundTransaction = {
@@ -69,6 +93,7 @@ export interface UptoReceiptQuery {
   payTo: string;
   treasury: string;
   required?: boolean;
+  expectedSuccess?: boolean;
 }
 
 export interface UptoSettlementShown {
@@ -97,6 +122,37 @@ export interface UptoChannelTransfer {
   increased: boolean;
 }
 
+function channelMetadata(found: FoundTransaction, query: UptoReceiptQuery) {
+  const required = query.required || query.expectedSuccess;
+  const meta = found?.meta;
+  if (!found || !meta) {
+    if (required) throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
+    return;
+  }
+  if (
+    required &&
+    !hasUptoTransactionStatus(
+      meta,
+      query.expectedSuccess ? { err: null } : undefined,
+    )
+  )
+    throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
+  if (meta.err !== null) return;
+  const keys = [
+    ...found.transaction.message.accountKeys,
+    ...(meta.loadedAddresses?.writable ?? []),
+    ...(meta.loadedAddresses?.readonly ?? []),
+  ].map(String);
+  if (!keys.includes(query.channelId)) return;
+  if (
+    required &&
+    (!attributedBalances(meta.preTokenBalances) ||
+      !attributedBalances(meta.postTokenBalances))
+  )
+    throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
+  return meta;
+}
+
 export function createUptoReceiptReader(
   rpc: UptoTransactionRpc,
   commitment: UptoCommitment = UPTO_COMMITMENT,
@@ -117,24 +173,8 @@ export function createUptoReceiptReader(
     } catch {
       throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
     }
-    const meta = found?.meta;
-    if (!found || !meta) {
-      if (query.required) throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
-      return none;
-    }
-    if (meta.err !== null) return none;
-    const keys = [
-      ...found.transaction.message.accountKeys,
-      ...(meta.loadedAddresses?.writable ?? []),
-      ...(meta.loadedAddresses?.readonly ?? []),
-    ].map(String);
-    if (!keys.includes(query.channelId)) return none;
-    if (
-      query.required &&
-      (!attributedBalances(meta.preTokenBalances) ||
-        !attributedBalances(meta.postTokenBalances))
-    )
-      throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
+    const meta = channelMetadata(found, query);
+    if (!meta) return none;
     const change = (owner: string) =>
       held(meta.postTokenBalances, owner, query.mint) -
       held(meta.preTokenBalances, owner, query.mint);

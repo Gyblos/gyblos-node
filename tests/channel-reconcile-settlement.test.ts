@@ -12,12 +12,28 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { ABSENCE_PREPARATIONS, batchAbsenceRig } from './support/batch-absence';
-import { OFFLINE_RPC_URL, withLaterTopUp } from './support/unsent-opening';
+import {
+  OFFLINE_RPC_URL,
+  withLaterTopUp,
+  withRpc,
+} from './support/unsent-opening';
 
 for (const writer of ['seller', 'buyer', 'recovery'] as const) {
-  for (const missing of ['copy', 'pre', 'post', 'owner', 'mint'] as const) {
+  for (const missing of [
+    'copy',
+    'pre',
+    'post',
+    'owner',
+    'mint',
+    'missingErr',
+    'invalidErr',
+    'ownerSpace',
+    'mintSpace',
+    'contradiction',
+    'invalidStatus',
+  ] as const) {
     if (writer === 'recovery' && missing === 'copy') continue;
-    void test(`${writer} rejects ${missing === 'copy' ? 'a copied settlement without history' : 'missing ' + missing + ' in a receipt after the close'}`, async (t) => {
+    void test(`${writer} rejects ${missing === 'copy' ? 'a copied settlement without history' : 'ambiguous ' + missing + ' in a receipt after the close'}`, async (t) => {
       const rig = await batchAbsenceRig(t, ABSENCE_PREPARATIONS.LANDED);
       const { financial, options } = rig;
       t.after(() => financial.dispose());
@@ -68,8 +84,11 @@ for (const writer of ['seller', 'buyer', 'recovery'] as const) {
           await assert.rejects(buyer.reconcile(observe), unverified);
         } else {
           options.rpc = rpc;
+          const budget = await rig.budget();
           const [result] = await rig.recover();
           assert.equal(result?.failure, SESSION_CODES.UNVERIFIED);
+          assert.deepEqual(await rig.budget(), budget);
+          assert.equal(rig.signs(), 0);
         }
       }
       if (writer !== 'recovery') assert.ok(observed);
@@ -80,3 +99,39 @@ for (const writer of ['seller', 'buyer', 'recovery'] as const) {
     });
   }
 }
+
+void test('an injected opening with contradictory status cannot attest a close', async (t) => {
+  const { financial, options } = await batchAbsenceRig(
+    t,
+    ABSENCE_PREPARATIONS.LANDED,
+  );
+  t.after(() => financial.dispose());
+  await financial.restart();
+  const closed = await financial.seller().close();
+  let checked = false;
+  const rpc = withRpc(options.rpc, {
+    getTransaction: (
+      ...args: Parameters<typeof options.rpc.getTransaction>
+    ) => ({
+      send: async () => {
+        const found = await options.rpc.getTransaction(...args).send();
+        if (found?.meta && Array.isArray(found.transaction)) {
+          checked = true;
+          return {
+            ...found,
+            meta: { ...found.meta, status: { Err: 'BlockhashNotFound' } },
+          };
+        }
+        return found;
+      },
+    }),
+  });
+  const observer = batchSessionObserver({
+    paths: options.paths.legacy,
+    terms: financial.terms,
+    rpcUrl: OFFLINE_RPC_URL,
+    rpc,
+  });
+  assert.equal(await observer.settlement(closed.channelId), undefined);
+  assert.ok(checked);
+});

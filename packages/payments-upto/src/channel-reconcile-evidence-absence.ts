@@ -9,6 +9,7 @@ import {
 } from '@solana/kit';
 import {
   createUptoChannelHistory,
+  hasUptoTransactionStatus,
   UPTO_FINAL_COMMITMENT,
 } from 'x402-upto-metered';
 
@@ -216,6 +217,7 @@ async function finalizedOpeningFailure(
   for (const row of rows) {
     if (
       row.slot < since ||
+      !hasUptoTransactionStatus(row) ||
       row.err === null ||
       row.confirmationStatus !== UPTO_FINAL_COMMITMENT
     )
@@ -230,7 +232,8 @@ async function finalizedOpeningFailure(
         .send({ abortSignal: signal }),
     ).catch(() => undefined);
     external?.throwIfAborted();
-    if (!found || !found.meta || !found.meta.err) continue;
+    if (!found || !found.meta || !hasUptoTransactionStatus(found.meta, row))
+      continue;
     const decoded = getTransactionDecoder().decode(
       Buffer.from(found.transaction[0], 'base64'),
     );
@@ -336,13 +339,8 @@ function openingHistory(
           if (
             !row ||
             typeof row !== 'object' ||
-            !Object.hasOwn(row, 'err') ||
-            !isSignature(row.signature) ||
-            (row.err !== null &&
-              typeof row.err !== 'string' &&
-              (typeof row.err !== 'object' ||
-                !row.err ||
-                Array.isArray(row.err)))
+            !hasUptoTransactionStatus(row) ||
+            !isSignature(row.signature)
           )
             return sessionFail(SESSION_CODES.UNVERIFIED);
         return rows;

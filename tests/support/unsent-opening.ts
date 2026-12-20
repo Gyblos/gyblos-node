@@ -274,7 +274,17 @@ export function withLaterTopUp(
   channelId: string,
   mint: string,
   failing = false,
-  missing?: 'pre' | 'post' | 'owner' | 'mint',
+  missing?:
+    | 'pre'
+    | 'post'
+    | 'owner'
+    | 'mint'
+    | 'missingErr'
+    | 'invalidErr'
+    | 'ownerSpace'
+    | 'mintSpace'
+    | 'contradiction'
+    | 'invalidStatus',
 ): SettlementRpc {
   const topUp = {
     meta: {
@@ -318,9 +328,22 @@ export function withLaterTopUp(
             if (args[0] !== LATER_TOP_UP)
               return target.getTransaction(...args).send();
             if (failing) assert.fail('synthetic later read failure');
-            if (missing === 'owner' || missing === 'mint') {
+            if (missing && missing !== 'pre' && missing !== 'post') {
               const after = topUp.meta.postTokenBalances[0]!;
-              Reflect.deleteProperty(after, missing);
+              if (missing === 'owner' || missing === 'mint')
+                Reflect.deleteProperty(after, missing);
+              if (missing === 'ownerSpace') after.owner += ' ';
+              if (missing === 'mintSpace') after.mint = ' ' + mint;
+              if (missing === 'missingErr')
+                Reflect.deleteProperty(topUp.meta, 'err');
+              if (missing === 'invalidErr')
+                Reflect.set(topUp.meta, 'err', false);
+              if (missing === 'contradiction')
+                Reflect.set(topUp.meta, 'err', {
+                  InstructionError: [0, { Custom: 1 }],
+                });
+              if (missing === 'invalidStatus')
+                Reflect.set(topUp.meta, 'status', { Err: 'BlockhashNotFound' });
               after.uiTokenAmount.amount = '25';
               return topUp;
             }
