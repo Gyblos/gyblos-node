@@ -2,6 +2,7 @@
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
 import { ControlError } from '@gyblos/protocol/control-validation';
 
+import { SellerRefusal } from './control';
 import {
   selectVerifiedBuyerQuote,
   type VerifiedSelectionDependencies,
@@ -25,26 +26,32 @@ export async function selectBusyAwareBuyerQuote(
       ...dependencies,
       connect: async (seller) => {
         const client = await dependencies.connect(seller);
+        const observe = async <T>(
+          read: () => Promise<T>,
+          refusal: typeof ControlError,
+        ) => {
+          busy = false;
+          try {
+            return await read();
+          } catch (error) {
+            busy =
+              seller.nodeId === config.pinnedNodeId &&
+              error instanceof refusal &&
+              error.code === CONTROL_CODES.BUSY;
+            throw error;
+          }
+        };
         return {
-          getCatalog: (...args) => client.getCatalog(...args),
-          getPresence: (...args) => client.getPresence(...args),
+          getCatalog: (...args) =>
+            observe(() => client.getCatalog(...args), SellerRefusal),
+          getPresence: (...args) =>
+            observe(() => client.getPresence(...args), SellerRefusal),
           close: () => client.close(),
           ...(client.useCatalog
             ? { useCatalog: client.useCatalog.bind(client) }
             : {}),
-          requestOffer: async (...args) => {
-            try {
-              return await client.requestOffer(...args);
-            } catch (error) {
-              if (
-                seller.nodeId === config.pinnedNodeId &&
-                error instanceof ControlError &&
-                error.code === CONTROL_CODES.BUSY
-              )
-                busy = true;
-              throw error;
-            }
-          },
+          requestOffer: (...args) =>
+            observe(() => client.requestOffer(...args), ControlError),
         };
       },
     },
