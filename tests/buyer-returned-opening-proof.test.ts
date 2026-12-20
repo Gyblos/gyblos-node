@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
-import { getBase58Decoder } from '@solana/kit';
-
 import type { ReleaseOpening } from '@gyblos/buyer/channel-observer';
 import {
   batchSessionObserver,
@@ -22,6 +20,7 @@ import { sessionNativeRpc } from './support/session-native-rpc';
 import {
   heldPool,
   reconciler,
+  withLaterTopUp,
   withRpc,
   type Records,
 } from './support/unsent-opening';
@@ -246,64 +245,6 @@ void test('a proven return whose release failed is released again from its store
   assert.equal(stored?.openingReturned, true);
 });
 
-const LATER_TOP_UP = getBase58Decoder().decode(new Uint8Array(64).fill(9));
-
-type Rpc = NonNullable<Parameters<typeof proveUnsentBatchOpening>[0]['rpc']>;
-
-function withLaterTopUp(
-  rpc: Rpc,
-  channelId: string,
-  mint: string,
-  failing = false,
-): Rpc {
-  const topUp = {
-    meta: {
-      err: null,
-      preTokenBalances: [
-        {
-          accountIndex: 1,
-          mint,
-          owner: channelId,
-          uiTokenAmount: { amount: '0' },
-        },
-      ],
-      postTokenBalances: [
-        {
-          accountIndex: 1,
-          mint,
-          owner: channelId,
-          uiTokenAmount: { amount: '500000' },
-        },
-      ],
-    },
-    transaction: { message: { accountKeys: [channelId] } },
-  };
-  return new Proxy(rpc, {
-    get: (target, name) => {
-      if (name === 'getSignaturesForAddress')
-        return (...args: Parameters<Rpc['getSignaturesForAddress']>) => ({
-          send: async () => {
-            const rows = await target.getSignaturesForAddress(...args).send();
-            const [newest] = rows;
-            return newest
-              ? [{ ...newest, signature: LATER_TOP_UP }, ...rows]
-              : rows;
-          },
-        });
-      if (name === 'getTransaction')
-        return (...args: Parameters<Rpc['getTransaction']>) => ({
-          send: async () => {
-            if (args[0] !== LATER_TOP_UP)
-              return target.getTransaction(...args).send();
-            if (failing) assert.fail('synthetic later read failure');
-            return topUp;
-          },
-        });
-      return Reflect.get(target, name);
-    },
-  });
-}
-
 void test('the shared settlement reading is unchanged: it still reports a close that a later top-up followed', async (t) => {
   const rig = await markedLandedRig(t);
   await rig.financial.seller().close();
@@ -407,21 +348,18 @@ for (const writer of ['seller', 'buyer', 'recovery'] as const) {
       rpcUrl: RPC_URL,
       rpc,
     });
+    const unverified = { code: SESSION_CODES.UNVERIFIED };
     if (writer === 'seller') {
       financial.sellerOptions.observe = async (id) =>
         (await financial.observe(id)) ? observer.settlement(id) : undefined;
       await financial.restart();
-      await assert.rejects(financial.seller().close(), {
-        code: SESSION_CODES.UNVERIFIED,
-      });
+      await assert.rejects(financial.seller().close(), unverified);
     } else {
       await financial.seller().close();
       if (writer === 'buyer') {
         const buyer = await createBatchBuyer(financial.buyerOptions);
         t.after(() => buyer.dispose());
-        await assert.rejects(buyer.reconcile(observer.settlement), {
-          code: SESSION_CODES.UNVERIFIED,
-        });
+        await assert.rejects(buyer.reconcile(observer.settlement), unverified);
       } else {
         options.rpc = rpc;
         const [result] = await rig.recover();

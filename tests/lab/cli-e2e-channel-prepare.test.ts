@@ -98,7 +98,7 @@ void test(
       assert.equal(await buyer.balance(), funded);
       const sent = host.chain.sent().length;
       const reply = await buyer.ask('short question after the idle close');
-      assert.equal(reply.execution, 'paid');
+      assert.equal(reply.execution, 'paid', reply.error);
       const [next] = await buyer.pool();
       assert.ok(next?.stored);
       assert.notEqual(next.stored.snapshot.channelId, prepared);

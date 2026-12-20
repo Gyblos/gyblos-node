@@ -264,3 +264,63 @@ export function rpcAnswering(
     failedDepositAnswers(deposit, err),
   );
 }
+
+const LATER_TOP_UP = getBase58Decoder().decode(new Uint8Array(64).fill(9));
+
+type SettlementRpc = NonNullable<Rpc>;
+
+export function withLaterTopUp(
+  rpc: SettlementRpc,
+  channelId: string,
+  mint: string,
+  failing = false,
+): SettlementRpc {
+  const topUp = {
+    meta: {
+      err: null,
+      preTokenBalances: [
+        {
+          accountIndex: 1,
+          mint,
+          owner: channelId,
+          uiTokenAmount: { amount: '0' },
+        },
+      ],
+      postTokenBalances: [
+        {
+          accountIndex: 1,
+          mint,
+          owner: channelId,
+          uiTokenAmount: { amount: '500000' },
+        },
+      ],
+    },
+    transaction: { message: { accountKeys: [channelId] } },
+  };
+  return new Proxy(rpc, {
+    get: (target, name) => {
+      if (name === 'getSignaturesForAddress')
+        return (
+          ...args: Parameters<SettlementRpc['getSignaturesForAddress']>
+        ) => ({
+          send: async () => {
+            const rows = await target.getSignaturesForAddress(...args).send();
+            const [newest] = rows;
+            return newest
+              ? [{ ...newest, signature: LATER_TOP_UP }, ...rows]
+              : rows;
+          },
+        });
+      if (name === 'getTransaction')
+        return (...args: Parameters<SettlementRpc['getTransaction']>) => ({
+          send: async () => {
+            if (args[0] !== LATER_TOP_UP)
+              return target.getTransaction(...args).send();
+            if (failing) assert.fail('synthetic later read failure');
+            return topUp;
+          },
+        });
+      return Reflect.get(target, name);
+    },
+  });
+}

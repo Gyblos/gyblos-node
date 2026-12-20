@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { channelAction } from '@gyblos/core/channel-reconcile';
 import { CHANNEL_ACTIONS } from '@gyblos/core/constants';
+import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 import { NOW, row } from './support/buyer-idle-rows';
+import { multisellerLoopback } from './support/multiseller-session';
 
 const prepared = row('prepared', { openingPending: true, cumulative: '0' });
 const returned = row('returned', {
@@ -73,3 +77,136 @@ for (const [name, entry, action] of [
     assert.equal(channelAction(entry, NOW), action);
   });
 }
+
+void test('opening passes cap work, rotate sellers and back off an unproven generation', async (t) => {
+  const f = await multisellerLoopback(null);
+  t.after(f.close);
+  const entries = Array.from({ length: 6 }, (_, i) =>
+    row(String(i), { openingPending: true, cumulative: '0' }),
+  );
+  const checked: string[] = [];
+  let now = NOW;
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    now: () => now,
+    inspect: async () => entries,
+    probeOpening: async (entry) => {
+      checked.push(entry.terms.sellerNodeId);
+      return false;
+    },
+  });
+  t.after(buyer.close);
+  const signal = new AbortController().signal;
+  await buyer.returnExpired(signal);
+  assert.deepEqual(checked, ['0', '1', '2', '3']);
+  now += BATCH_SESSION_DEFAULTS.expiredCheckMs;
+  await buyer.returnExpired(signal);
+  assert.deepEqual(checked, ['0', '1', '2', '3', '4', '5']);
+  now += BATCH_SESSION_DEFAULTS.expiredCheckMs;
+  await buyer.returnExpired(signal);
+  assert.deepEqual(checked.slice(6), ['0', '1', '2', '3']);
+});
+
+void test('an idle seller close is credited before expiry without contacting the seller again', async (t) => {
+  const f = await multisellerLoopback(null);
+  t.after(f.close);
+  const buyer = createBuyerSessionPool(f.options);
+  t.after(buyer.close);
+  const signal = new AbortController().signal;
+  const offer = f.offers[0]!;
+  await buyer.execute(await offer.quote(1), offer.input, signal);
+  const [row] = await inspectBatchPool(f.paths);
+  assert.ok(row?.stored);
+  f.a.time(f.a.now() + BATCH_SESSION_DEFAULTS.idleMs);
+  assert.ok(f.a.now() < row.terms.expiresAt);
+  await f.a.seller().close();
+  await buyer.returnExpired(signal);
+  const [after] = await inspectBatchPool(f.paths);
+  assert.equal(after?.stored?.snapshot.state, SESSION_STATES.CLOSED);
+  assert.equal(
+    after.refundedAtomic,
+    String(
+      BigInt(row.terms.depositAtomic) -
+        BigInt(row.stored.snapshot.cumulativeAtomic),
+    ),
+  );
+});
+
+void test('an idle deposit probe cannot turn into a withdrawal if the row changes while taking the lock', async (t) => {
+  const f = await multisellerLoopback(null);
+  t.after(f.close);
+  let reads = 0;
+  let withdrawals = 0;
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    now: () => NOW,
+    inspect: async () => [
+      row('other', {
+        openingPending: ++reads === 1,
+        state: SESSION_STATES.CLOSING,
+      }),
+    ],
+    withdrawExpired: async () => {
+      withdrawals++;
+      return undefined;
+    },
+  });
+  t.after(buyer.close);
+  await buyer.returnExpired(new AbortController().signal);
+  assert.equal(withdrawals, 0);
+});
+
+void test('withdrawal failures back off for the same channel and a new generation gets its own attempt', async (t) => {
+  const f = await multisellerLoopback(null);
+  t.after(f.close);
+  let channelId = 'old';
+  const withdrawals: string[] = [];
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    now: () => NOW,
+    inspect: async () => [
+      row('other', { channelId, state: SESSION_STATES.CLOSING }),
+    ],
+    withdrawExpired: async () => {
+      withdrawals.push(channelId);
+      throw new Error('synthetic');
+    },
+  });
+  t.after(buyer.close);
+  const signal = new AbortController().signal;
+  await buyer.returnExpired(signal);
+  await buyer.returnExpired(signal);
+  channelId = 'new';
+  await buyer.returnExpired(signal);
+  assert.deepEqual(withdrawals, ['old', 'new']);
+});
+
+void test('a low balance probes pending openings and refreshes spendable funds before freeing idle channels', async (t) => {
+  const f = await multisellerLoopback(null);
+  t.after(f.close);
+  const pool = await f.options.pool();
+  const calls: string[] = [];
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    inspect: async () => [...(await f.options.inspect()), prepared],
+    pool: async () => ({
+      ...pool,
+      spendableBalance: async () => {
+        calls.push('balance');
+        return calls.length === 1 ? '0' : f.options.policy.depositAtomic;
+      },
+    }),
+    probeOpening: async (entry) => {
+      calls.push(entry.terms.sellerNodeId);
+      return true;
+    },
+  });
+  t.after(buyer.close);
+  const offer = f.offers[0]!;
+  await buyer.execute(
+    await offer.quote(1),
+    offer.input,
+    new AbortController().signal,
+  );
+  assert.deepEqual(calls, ['balance', 'prepared', 'balance']);
+});

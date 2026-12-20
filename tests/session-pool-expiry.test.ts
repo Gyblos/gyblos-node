@@ -16,7 +16,6 @@ import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
 import { adoptedPool } from './support/adopted-pool';
 import { batchDeferred } from './support/batch-deferred';
-import { NOW, row } from './support/buyer-idle-rows';
 import { multisellerLoopback } from './support/multiseller-session';
 
 async function expiredPool(t: { after(run: () => Promise<void>): void }) {
@@ -396,50 +395,4 @@ void test('settlement waiting for a running expiry ends at its own deadline and 
   release.resolve();
   await expiring;
   await buyer.settle(signal);
-});
-
-void test('an idle seller close is credited before expiry without contacting the seller again', async (t) => {
-  const { f, buyer, signal, row } = await expiredPool(t);
-  f.a.time(f.a.now() + BATCH_SESSION_DEFAULTS.idleMs);
-  assert.ok(f.a.now() < row.terms.expiresAt);
-  await f.a.seller().close();
-  await buyer.returnExpired(signal);
-  const [after] = await inspectBatchPool(f.paths);
-  assert.equal(after?.stored?.snapshot.state, SESSION_STATES.CLOSED);
-  assert.equal(
-    after.refundedAtomic,
-    String(
-      BigInt(row.terms.depositAtomic) -
-        BigInt(row.stored.snapshot.cumulativeAtomic),
-    ),
-  );
-});
-
-void test('opening passes cap work, rotate sellers and back off an unproven generation', async (t) => {
-  const f = await multisellerLoopback(null);
-  t.after(f.close);
-  const entries = Array.from({ length: 6 }, (_, i) =>
-    row(String(i), { openingPending: true, cumulative: '0' }),
-  );
-  const checked: string[] = [];
-  let now = NOW;
-  const buyer = createBuyerSessionPool({
-    ...f.options,
-    now: () => now,
-    inspect: async () => entries,
-    probeOpening: async (entry) => {
-      checked.push(entry.terms.sellerNodeId);
-      return false;
-    },
-  });
-  t.after(buyer.close);
-  const signal = new AbortController().signal;
-  await buyer.returnExpired(signal);
-  assert.deepEqual(checked, ['0', '1', '2', '3']);
-  now += BATCH_SESSION_DEFAULTS.expiredCheckMs;
-  await buyer.returnExpired(signal);
-  assert.deepEqual(checked, ['0', '1', '2', '3', '4', '5']);
-  now += BATCH_SESSION_DEFAULTS.expiredCheckMs;
-  await buyer.returnExpired(signal);
-  assert.deepEqual(checked.slice(6), ['0', '1', '2', '3']);
 });
