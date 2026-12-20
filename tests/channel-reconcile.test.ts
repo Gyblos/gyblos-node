@@ -298,3 +298,30 @@ void test('only Billing can observe the matching approved request and retry its 
   entry.stored.settled = true;
   assert.equal(channelAction(entry, NOW, {}), CHANNEL_ACTIONS.CREDIT);
 });
+
+void test('uncertain close waits for expiry and courtesy, never from manual review', () => {
+  const entry = row('offline', {
+    expiresAt: NOW,
+    uncertain: true,
+    requestId: 'held',
+    pending: true,
+    reserved: '100',
+  });
+  const due = NOW + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs;
+  assert.equal(channelAction(entry, due - 1), CHANNEL_ACTIONS.HOLD);
+  assert.equal(channelAction(entry, due, {}), CHANNEL_ACTIONS.HOLD);
+  assert.equal(
+    channelAction(entry, due, { seller: 'offline' }),
+    CHANNEL_ACTIONS.HOLD,
+  );
+  assert.equal(idleReleaseAllowed(entry, due), false);
+  assert.equal(channelAction(entry, due), CHANNEL_ACTIONS.RECOVER);
+  assert.ok(entry.stored);
+  entry.stored.snapshot.state = SESSION_STATES.CLOSING;
+  assert.equal(channelAction(entry, due), CHANNEL_ACTIONS.RECOVER);
+  entry.stored.snapshot.state = SESSION_STATES.CLOSED;
+  assert.equal(channelAction(entry, due), CHANNEL_ACTIONS.HOLD);
+  entry.stored.settled = true;
+  entry.stored.settlementRefundAtomic = '1000000';
+  assert.equal(channelAction(entry, due), CHANNEL_ACTIONS.CREDIT);
+});
