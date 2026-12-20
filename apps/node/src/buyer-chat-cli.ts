@@ -242,7 +242,7 @@ export async function chatSession(
       options.write('\nQuestion rejected before sending.\n');
       continue;
     }
-    if (result.status === CHAT_TURN_STATUSES.COMPLETE)
+    if (result.status === CHAT_TURN_STATUSES.COMPLETE && result.text)
       history = [
         ...messages,
         { role: FREE_CHAT_ROLES.ASSISTANT, content: result.text },
