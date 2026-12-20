@@ -17,6 +17,17 @@ and the key ledger checks. After a release it rechecks spendable funds,
 deducting other sellers' reservations. The usual balance, channel count, consent
 and deposit checks still apply.
 
+The seller picker uses `reconcileNow(seller, signal)` before reading
+eligibility. The desktop budget check uses the same job across the pool. These
+explicit checks get five seconds and bypass the timer's backoff without changing
+its rotation. They observe even a recently used open channel, probe an opening
+or credit a verified refund. They never initiate a withdrawal or resume one in
+progress. The buyer reads the journal again after a check. A finalized close
+takes precedence over local expiry. An open channel past expiry remains
+unavailable. Missing evidence leaves the status unknown. In an uncapped pool,
+observing a used channel close cannot by itself authorize another deposit.
+Explicit replacement authority and configured renewal limits still apply.
+
 Only one pass runs at a time. Each pass takes up to four seller slots, rotating
 the starting position. A busy or ineligible row takes no slot. A failed action
 or inconclusive observation waits two, four, then at most eight timer intervals
@@ -60,6 +71,23 @@ channel. Its original terms and deadlines remain binding. An uncertain payment
 stays blocked, including after expiry.
 
 ## Evidence and writes
+
+`channel-reconcile-evidence-reader.ts` bounds each finalized observation to 32
+logical RPC calls, including genesis, pagination and transaction reads. Each
+observation has the RPC timeout and inherits the caller's deadline. Opening
+failure and absence share a budget. A settlement and all its later receipts also
+share a budget. Transport retries remain independently limited. A scan too long
+to finish in this budget cannot authorize a write. A later observation can start
+again from a validated checkpoint.
+
+The observer keeps the verified opening signature in memory for the exact
+channel and original opening under its fixed terms and RPC. It rechecks the
+network and journal, then reuses that proof for historical charge reviews only
+when a fresh history lists the signature. Settlement writes and saved
+checkpoints require fresh opening verification. A cached opening never replaces
+the distribution or subsequent funding checks. The
+[short open-status window](adr/0022-paid-warm-chain-read-budget.md) applies only
+to eligibility reads.
 
 Absence follows the [opening recovery rules](recovery.md). For a returned
 opening the journal must contain no requests, the charge must be zero and the

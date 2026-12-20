@@ -193,7 +193,7 @@ function pickerChannel(
   context: Context,
   options: BuyerStartupOptions,
   state: SessionState,
-  reconcile: ReturnType<typeof openingReconcilerFor>,
+  manager: ReturnType<typeof createBuyerSessionPool>,
 ) {
   const config = context.prepared.config;
   const observe = retiring.observe(state, options, context.role.rpcUrl);
@@ -226,7 +226,7 @@ function pickerChannel(
       options.channelClock ?? Date.now,
       observe,
       signal,
-      reconcile,
+      manager,
       credentialGateFor(state),
     );
   };
@@ -372,7 +372,7 @@ export function makeManager(
   return {
     ...manager,
     checkChannel: retiring.check(state, checkChannel),
-    inspectChannel: pickerChannel(context, options, state, reconcile),
+    inspectChannel: pickerChannel(context, options, state, manager),
     pinned: pinnedConfirmation(context, options, state),
     retired: retiredConfirmation(context, options, state),
     confirmKeyCharge: keyProof(

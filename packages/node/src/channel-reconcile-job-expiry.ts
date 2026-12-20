@@ -107,6 +107,7 @@ async function reconcileRow(
   action: ChannelAction,
   signal: AbortSignal,
   eligible: () => void,
+  review: boolean,
 ) {
   const id = entry.terms.sellerNodeId;
   const { phases, codes } = BUYER_EXPIRED_CHANNEL_DIAGNOSTICS;
@@ -127,7 +128,7 @@ async function reconcileRow(
       ports.options.retired?.(current.stored.snapshot.channelId)
     )
       return undefined;
-    if (channelAction(current, ports.options.now()) !== action)
+    if (channelAction(current, ports.options.now(), review) !== action)
       return undefined;
     eligible();
     if (action === CHANNEL_ACTIONS.PROBE)
@@ -204,22 +205,29 @@ function selectedForPass(
   );
 }
 
+function reviewDeadline(signal: AbortSignal) {
+  return AbortSignal.any([
+    signal,
+    AbortSignal.timeout(BATCH_SESSION_DEFAULTS.openingProbeMs),
+  ]);
+}
 function createPass(ports: ExpiryPorts) {
   const retries = new Map<string, Retry>();
   const { options, admission } = ports;
-  let cursor = 0;
+  let next = 0;
+  let nextReview = 0;
   let running = false;
-  return async function pass(signal: AbortSignal, openingFor?: string) {
+  return async function pass(
+    signal: AbortSignal,
+    openingFor?: string,
+    review?: { seller?: string },
+  ) {
     if (running) return false;
     running = true;
     let released = false;
+    let cursor = review ? nextReview : next;
     const budget =
-      openingFor === undefined
-        ? signal
-        : AbortSignal.any([
-            signal,
-            AbortSignal.timeout(BATCH_SESSION_DEFAULTS.openingProbeMs),
-          ]);
+      openingFor === undefined && !review ? signal : reviewDeadline(signal);
     try {
       budget.throwIfAborted();
       const entries = await bounded(options.inspect(), budget);
@@ -231,7 +239,8 @@ function createPass(ports: ExpiryPorts) {
         cursor %= entries.length;
         const entry = entries[cursor]!;
         const id = entry.terms.sellerNodeId;
-        const action = channelAction(entry, options.now());
+        if (review?.seller !== undefined && review.seller !== id) continue;
+        const action = channelAction(entry, options.now(), !!review);
         if (!entry.stored || !selectedForPass(action, id, openingFor)) continue;
         const channelId = entry.stored.snapshot.channelId;
         const prior = retries.get(id);
@@ -239,7 +248,7 @@ function createPass(ports: ExpiryPorts) {
           prior?.channelId === channelId && prior.action === action
             ? prior
             : undefined;
-        if (retry && options.now() < retry.until) continue;
+        if (!review && retry && options.now() < retry.until) continue;
         if (
           options.keysBlocked &&
           (await bounded(options.keysBlocked(), budget))
@@ -256,7 +265,9 @@ function createPass(ports: ExpiryPorts) {
             () => {
               remaining--;
             },
+            !!review,
           );
+          if (review) return;
           if (result !== false) {
             retries.delete(id);
             released ||= result === true;
@@ -267,11 +278,14 @@ function createPass(ports: ExpiryPorts) {
             );
         });
       }
+      if (review) budget.throwIfAborted();
       return released;
     } catch (error) {
-      if (!budget.aborted || signal.aborted) throw error;
+      if (review || !budget.aborted || signal.aborted) throw error;
       return released;
     } finally {
+      if (!review) next = cursor;
+      else if (review.seller === undefined) nextReview = cursor;
       running = false;
     }
   };
@@ -299,6 +313,11 @@ export function startChannelReconciliation(
   return {
     async run(signal: AbortSignal) {
       await run(signal);
+    },
+    reconcileNow: async (seller: string | undefined, signal: AbortSignal) => {
+      await ports.admission.track(
+        pass(AbortSignal.any([signal, lifetime]), undefined, { seller }),
+      );
     },
     forIdleRelease: (signal: AbortSignal, seller: string) =>
       run(signal, seller),

@@ -318,6 +318,7 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
   );
   return withOpeningPorts(state.managers, () => catalog(state), {
     returnExpired: state.reconciliation.run,
+    reconcileNow: state.reconciliation.reconcileNow,
     checkBeforeExternalExecution: state.admission.check,
     checkInterruptedQuestion: (
       input: FreeExecutionBuildInput,

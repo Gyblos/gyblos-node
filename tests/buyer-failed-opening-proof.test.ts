@@ -360,3 +360,18 @@ for (const variant of [
     if (variant === 'missing pair') assert.equal(reads, 0);
   });
 }
+
+void test('failed opening evidence from another network cannot release the channel', async (t) => {
+  const rig = await unsentRig(t, false);
+  const deposit = await landedDeposit(rig);
+  const rpc = withRpc(rig.local.rpc, {
+    ...chainRpc(
+      deposit,
+      { signature: SYNTHETIC_SIGNATURE, confirmationStatus: 'finalized' },
+      { err: RENT_FAILURE },
+    ),
+    getGenesisHash: () => ({ send: async () => 'wrong-network' }),
+  });
+  await eligibility(rig.rig, 1_800_000_000_000, rpc, rig.records, rig.release);
+  assert.equal(rig.released.length, 0);
+});

@@ -8,7 +8,7 @@ import {
 import { readBatchRecord } from './batch-session-state';
 import type { BatchRecord } from './batch-session-types';
 import type { ObserverState } from './channel-reconcile-evidence-observer';
-import { verifyPaymentNetwork } from './seller-network';
+import { verifyPaymentNetwork, type PaymentGenesisRpc } from './seller-network';
 
 export function openingProofKey(record: BatchRecord) {
   return record.channelId + '\0' + canonicalJson(record.opening);
@@ -17,8 +17,9 @@ export function openingProofKey(record: BatchRecord) {
 export async function verifiedOpeningRecord(
   state: ObserverState,
   signal?: AbortSignal,
+  rpc: PaymentGenesisRpc = state.rpc,
 ) {
-  await verifyPaymentNetwork(state.rpc, state.terms.network, signal);
+  await verifyPaymentNetwork(rpc, state.terms.network, signal);
   const record = await readBatchRecord(
     state.options.paths,
     state.options.generationChannelId,

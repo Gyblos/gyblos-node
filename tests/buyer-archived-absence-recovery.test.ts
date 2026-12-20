@@ -317,3 +317,28 @@ void test('after an archived first channel is recovered and settled, a same-sell
   const otherSeller = '56'.repeat(32);
   assert.equal((await eligibility(otherSeller, '1')).blocker, null);
 });
+
+void test('a named archived absence requires the original network before reading the account', async (t) => {
+  const rig = await batchAbsenceRig(t, ABSENCE_PREPARATIONS.VOUCHER);
+  rig.financial.vm.expire();
+  await rig.recover();
+  const first = (await rig.read()).channelId;
+  await replaceInPool(rig);
+  let accounts = 0;
+  rig.patch({
+    getGenesisHash: () => ({ send: async () => 'another-network' }),
+    getAccountInfo: () => ({
+      send: async () => {
+        accounts++;
+        return { value: null };
+      },
+    }),
+  });
+  const results = await recoverBatchPool({ ...rig.options, channelId: first });
+  const row = results.find((result) => result.channelId === first);
+  assert.ok(row);
+  assert.notEqual(row.failure, null);
+  assert.notEqual(row.notCreated, true);
+  assert.equal(accounts, 0);
+  assert.equal(rig.signs(), 0);
+});

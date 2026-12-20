@@ -245,13 +245,19 @@ export function createSessionPreflight(
 
 export async function checkDesktopPool(
   manager: {
-    reconcile(signal: AbortSignal): Promise<unknown>;
+    reconcileNow(
+      seller: string | undefined,
+      signal: AbortSignal,
+    ): Promise<void>;
     unresolved(): Promise<boolean>;
   },
   busy: () => boolean,
 ) {
   if (busy()) return sessionFail(SESSION_CODES.BUSY);
-  await manager.reconcile(AbortSignal.timeout(PAID_BUYER_HTTP_MS));
+  await manager.reconcileNow(
+    undefined,
+    AbortSignal.timeout(PAID_BUYER_HTTP_MS),
+  );
   if (await manager.unresolved()) return sessionFail(SESSION_CODES.UNVERIFIED);
 }
 

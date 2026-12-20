@@ -143,9 +143,9 @@ export function openBatchBuyerBackend(
       observer = current;
       return buyer;
     },
-    observe: async (channelId: string) => {
+    observe: async (channelId: string, signal?: AbortSignal) => {
       if (!observer) return sessionFail(SESSION_CODES.UNAVAILABLE);
-      return observer.settlement(channelId);
+      return observer.settlement(channelId, signal);
     },
   };
 }

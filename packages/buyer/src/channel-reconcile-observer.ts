@@ -10,7 +10,6 @@ import { createBuyerObservationRpc } from '@gyblos/payments-upto';
 import {
   BATCH_CHANNEL_STATUS,
   batchSessionObserver,
-  inspectBatchPool,
   poolFundingPending,
   proveUnsentBatchOpening,
   type BatchPoolEntry,
@@ -35,7 +34,6 @@ import {
 import { PrivateFileError } from '@gyblos/runtime/private-file';
 import { timedStep } from '@gyblos/runtime/request-timing';
 
-import { paidChannelEligibility } from './channel-eligibility';
 import {
   heldHere,
   heldJournal,
@@ -366,33 +364,4 @@ export function poolOpeningProbe(
       reconcile(batchPoolPathsIn(process.env), [row], { keysBlocked }, signal),
   };
 }
-export async function reconciledEligibility(
-  environment: Parameters<typeof paidChannelEligibility>[0],
-  selection: Parameters<typeof paidChannelEligibility>[1],
-  now: Parameters<typeof paidChannelEligibility>[2],
-  observe: ObserveChannel,
-  signal: AbortSignal,
-  reconcile: ReconcileOpening | undefined,
-  keysBlocked: CredentialGate,
-): ReturnType<typeof paidChannelEligibility> {
-  if (
-    reconcile &&
-    !(await keysBlocked()) &&
-    (!selection.pinnedNodeId || selection.pinnedNodeId === selection.nodeId)
-  ) {
-    const pool = batchPoolPathsIn(environment);
-    const entries = await bounded(
-      inspectBatchPool(pool, { includeLegacy: true }),
-      signal,
-    ).catch(() => undefined);
-    if (entries)
-      await reconcile(pool, entries, { ...selection, keysBlocked }, signal);
-  }
-  return paidChannelEligibility(
-    environment,
-    { ...selection, credentialBlocked: await keysBlocked() },
-    now,
-    observe,
-    signal,
-  );
-}
+export { reconciledEligibility } from './channel-reconcile-eligibility';

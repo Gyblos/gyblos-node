@@ -252,22 +252,25 @@ maximum, then verifies the channel before the seller can be confirmed.
 
 In **Models**, select a paid offer and choose **Check payment channel** to see
 its verified status, remaining escrow and wallet balance. **Check status**
-refreshes the observation. When an API key reservation needs review, it first
-checks for finalized evidence and reconciles the reservation when possible.
-**Refresh wallet** only updates the observation. When the key ledger needs
-review, **Connect agents → Review payments** runs the same check first and opens
-**Billing** only if the review remains. Before sending to a pinned paid seller,
-Chat checks the channel again and keeps the draft if spending is blocked. A
-known short wallet does not block the send: when idle channels cannot free
-enough balance either, the buyer refuses it with `INSUFFICIENT_WALLET_BALANCE`
-before anything is signed, and the failed turn shows the balance and the network
-with **Copy wallet address**, **Refresh balance** and, once the balance can open
-a channel (at least 0.01 USDC, or the deposit), **Send again** for the kept
-draft. A draft that needs a new channel the balance cannot fund is refused
-before anything is sent. A locked wallet offers **Unlock wallet** and never asks
-for the backup. Choosing paid Auto with a short wallet also stays in Chat. If
-the wallet observation fails, the last verified balance and its time appear when
-available.
+checks that seller through the [buyer reconciliation job](channel-reconcile.md)
+and refreshes the observation. **Check channel status** in the chat budget
+requests a bounded pool check. Both can record a verified return without opening
+a channel, sending a question or starting a withdrawal. When an API key
+reservation needs review, **Check status** first checks for finalized evidence
+and reconciles the reservation when possible. **Refresh wallet** only updates
+the observation. When the key ledger needs review, **Connect agents → Review
+payments** runs the same check first and opens **Billing** only if the review
+remains. Before sending to a pinned paid seller, Chat checks the channel again
+and keeps the draft if spending is blocked. A known short wallet does not block
+the send: when idle channels cannot free enough balance either, the buyer
+refuses it with `INSUFFICIENT_WALLET_BALANCE` before anything is signed, and the
+failed turn shows the balance and the network with **Copy wallet address**,
+**Refresh balance** and, once the balance can open a channel (at least 0.01
+USDC, or the deposit), **Send again** for the kept draft. A draft that needs a
+new channel the balance cannot fund is refused before anything is sent. A locked
+wallet offers **Unlock wallet** and never asks for the backup. Choosing paid
+Auto with a short wallet also stays in Chat. If the wallet observation fails,
+the last verified balance and its time appear when available.
 
 **Settings → Payment channels** holds the **Open payment channels
 automatically** switch and the **Deposit per channel** field (0.01 to 1 USDC,

@@ -57,7 +57,11 @@ export function idleReleaseAllowed(row: ChannelRow, now: number) {
   );
 }
 
-export function channelAction(row: ChannelRow, now: number): ChannelAction {
+export function channelAction(
+  row: ChannelRow,
+  now: number,
+  review = false,
+): ChannelAction {
   const stored = eligibleChannel(row);
   if (!stored) return CHANNEL_ACTIONS.HOLD;
   const { terms } = row;
@@ -68,9 +72,11 @@ export function channelAction(row: ChannelRow, now: number): ChannelAction {
       stored.settlementRefundAtomic !== '0'
       ? CHANNEL_ACTIONS.CREDIT
       : CHANNEL_ACTIONS.HOLD;
-  if (state === SESSION_STATES.CLOSING) return CHANNEL_ACTIONS.RECOVER;
+  if (state === SESSION_STATES.CLOSING)
+    return review ? CHANNEL_ACTIONS.HOLD : CHANNEL_ACTIONS.RECOVER;
   if (stored.openingPending) return CHANNEL_ACTIONS.PROBE;
   if (state !== SESSION_STATES.OPEN) return CHANNEL_ACTIONS.HOLD;
+  if (review) return CHANNEL_ACTIONS.OBSERVE;
   if (now >= terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs)
     return CHANNEL_ACTIONS.RECOVER;
   if (

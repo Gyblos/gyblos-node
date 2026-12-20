@@ -1,8 +1,3 @@
-import {
-  createUptoReceiptReader,
-  UPTO_FINAL_COMMITMENT,
-} from 'x402-upto-metered';
-
 import { canonicalJson } from '@gyblos/protocol';
 import {
   SESSION_CODES,
@@ -15,17 +10,12 @@ import { atomic } from './batch-session-checks';
 import type { BatchStore } from './batch-session-store';
 import type { BatchRecord } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
-import { observationSdk } from './buyer-observation-sdk';
-import type {
-  context,
-  ObserverState,
-} from './channel-reconcile-evidence-observer';
+import type { context } from './channel-reconcile-evidence-observer';
 import { openingProofKey } from './channel-reconcile-evidence-reuse';
 
 type Current = Awaited<ReturnType<typeof context>>;
 
 async function fundedAfter(
-  state: ObserverState,
   current: Current,
   settled: string,
 ): Promise<boolean> {
@@ -33,10 +23,7 @@ async function fundedAfter(
   const index = transactions.indexOf(settled);
   if (index === -1) return true;
   const { terms } = current.record;
-  const receipts = createUptoReceiptReader(
-    observationSdk(state.rpc, current.signal),
-    UPTO_FINAL_COMMITMENT,
-  );
+  const { receipts } = current.reader;
   for (const transaction of transactions.slice(index + 1))
     if (
       (
@@ -64,15 +51,12 @@ const histories = new WeakMap<
 >();
 
 export async function settlementProof(
-  state: ObserverState,
   current: Current,
   settlement: SessionSettlement,
 ) {
-  const increased = await fundedAfter(
-    state,
-    current,
-    settlement.transaction,
-  ).catch(() => true);
+  const increased = await fundedAfter(current, settlement.transaction).catch(
+    () => true,
+  );
   if (!increased && !current.signal.aborted)
     histories.set(settlement, {
       opening: openingProofKey(current.record),

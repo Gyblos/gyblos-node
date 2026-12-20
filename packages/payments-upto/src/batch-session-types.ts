@@ -38,7 +38,10 @@ export interface BatchBuyerBackend {
   ): Promise<string | null>;
   inspect(): Promise<BatchStoredSession | undefined>;
   create(terms: PaymentSessionTerms): Promise<SessionBuyer>;
-  observe(channelId: string): Promise<SessionSettlement | undefined>;
+  observe(
+    channelId: string,
+    signal?: AbortSignal,
+  ): Promise<SessionSettlement | undefined>;
   renew?(
     expectedChannelId: string,
     terms: PaymentSessionTerms,
