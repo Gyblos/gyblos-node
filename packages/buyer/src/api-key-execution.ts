@@ -204,7 +204,11 @@ export function buyerApiKeyExecutors(
       ? (
           input: FreeExecutionBuildInput,
           signal: AbortSignal,
-          onDelta: (text: string, requestDigest?: string) => Promise<void>,
+          onDelta: (
+            text: string,
+            requestDigest?: string,
+            reasoning?: boolean,
+          ) => Promise<void>,
           model?: RoutedModel,
         ) =>
           executeApiKey(keys, keyId, signal, (current, permission) =>

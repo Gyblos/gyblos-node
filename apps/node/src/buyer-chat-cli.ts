@@ -21,7 +21,11 @@ import {
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { prepareBuyerConversation } from '@gyblos/core/buyer-conversation';
 import type { ChatMessage } from '@gyblos/protocol/chat';
-import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+import {
+  FREE_CHAT_ROLES,
+  REASONING_LEVELS,
+  type ReasoningLevel,
+} from '@gyblos/protocol/constants';
 
 import { CHAT_USAGE } from './buyer-chat-json';
 import { openingProgressLine } from './buyer-chat-progress';
@@ -40,6 +44,7 @@ import { jsonFailure, jsonRequested } from './cli-json';
 import { EXIT } from './constants';
 
 export interface ChatSessionOptions {
+  reasoning?: ReasoningLevel;
   session?: ReturnType<typeof ownedChat>['session'];
   model: string;
   maxTokens: number;
@@ -56,6 +61,7 @@ export interface ChatSessionOptions {
 }
 type ChatStarter = (options: { port: number }) => Promise<{
   chat: {
+    reasoning?: ReasoningLevel;
     session?: ChatSessionOptions['session'];
     model: string;
     maxTokens: number;
@@ -219,6 +225,7 @@ export async function chatSession(
     }
     const input = {
       model: options.model,
+      ...(options.reasoning && { reasoning: options.reasoning }),
       maxTokens: options.maxTokens,
       prompt,
       history,
@@ -278,6 +285,7 @@ function parseChatArgs(argv: readonly string[] | undefined) {
       args: [...(argv ?? [])],
       options: {
         seller: { type: 'string' },
+        reasoning: { type: 'string' },
         'no-auto-channel': { type: 'boolean', default: false },
         ...listingFlags,
         json: { type: 'boolean', default: false },
@@ -334,7 +342,14 @@ export async function main(
     stdout: (text: string) => (options?.output ?? stdout).write(text),
   };
   const parsed = parseChatArgs(argv);
-  if (!parsed || !validListingFlags(parsed.values)) {
+  const reasoning = Object.values(REASONING_LEVELS).find(
+    (level) => level === parsed?.values.reasoning,
+  );
+  if (
+    !parsed ||
+    (parsed.values.reasoning !== undefined && !reasoning) ||
+    !validListingFlags(parsed.values)
+  ) {
     usageFailure(output, json);
     return;
   }
@@ -365,7 +380,10 @@ export async function main(
         timing,
       );
       try {
-        return options?.onStarted?.(host) ?? host;
+        const started = options?.onStarted?.(host) ?? host;
+        return reasoning
+          ? { ...started, chat: { ...started.chat, reasoning } }
+          : started;
       } catch (error) {
         await host.close();
         throw error;

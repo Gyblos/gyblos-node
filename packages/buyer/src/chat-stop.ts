@@ -42,13 +42,16 @@ function firstStop(text: string, stops: readonly string[], from = 0) {
 export function stoppedResult(
   result: ChatResult,
   stops: readonly string[],
-  found = firstStop(result.text, stops),
 ): ChatResult {
+  const thought = firstStop(result.reasoning ?? '', stops);
+  const found = thought ?? firstStop(result.text, stops);
   if (!found) return result;
   const { toolCalls: _calls, ...rest } = result;
   return {
     ...rest,
-    text: result.text.slice(0, found.index),
+    ...(thought
+      ? { reasoning: result.reasoning?.slice(0, thought.index), text: '' }
+      : { text: result.text.slice(0, found.index) }),
     finishReason: ENGINE_DONE_REASONS.STOP,
     stopSequence: found.sequence,
   };
@@ -63,31 +66,37 @@ export function stoppingStream(
 ): FreeChatStreamExecutor {
   const hold = Math.max(...stops.map((stop) => stop.length)) - 1;
   return async (input, signal, onDelta, model, permission) => {
-    let seen = '';
-    let shown = 0;
+    const text = { seen: '', shown: 0 };
+    const reasoning = { seen: '', shown: 0 };
     let found: ReturnType<typeof firstStop>;
     let digest: string | undefined;
-    const show = async (end: number) => {
-      if (end <= shown) return;
-      const fragment = seen.slice(shown, end);
-      shown = end;
-      await onDelta(fragment, digest);
+    const show = async (channel: typeof text, end: number) => {
+      if (end <= channel.shown) return;
+      const fragment = channel.seen.slice(channel.shown, end);
+      channel.shown = end;
+      await onDelta(fragment, digest, channel === reasoning);
     };
     const result = await execute(
       input,
       signal,
-      async (fragment, requestDigest) => {
+      async (fragment, requestDigest, thinking) => {
         digest = requestDigest ?? digest;
         if (found) return;
-        seen += fragment;
-        found = firstStop(seen, stops, Math.max(0, shown - hold));
-        await show(found ? found.index : seen.length - hold);
+        const channel = thinking ? reasoning : text;
+        channel.seen += fragment;
+        found = firstStop(
+          channel.seen,
+          stops,
+          Math.max(0, channel.shown - hold),
+        );
+        await show(channel, found ? found.index : channel.seen.length - hold);
       },
       model,
       permission,
     );
-    const stopped = stoppedResult(result, stops, found);
-    await show(stopped.text.length);
+    const stopped = stoppedResult(result, stops);
+    await show(reasoning, stopped.reasoning?.length ?? 0);
+    await show(text, stopped.text.length);
     return stopped;
   };
 }

@@ -38,6 +38,11 @@ const messageItem = (id: string, text: string, status: string) => ({
   role: 'assistant',
   content: status === 'completed' ? [textPart(text)] : [],
 });
+const reasoningItem = (id: string, text: string) => ({
+  type: 'reasoning',
+  id,
+  summary: text ? [{ type: 'summary_text', text }] : [],
+});
 const callItems = (result: ChatResult) =>
   (result.toolCalls ?? []).map((call) => ({
     type: 'function_call',
@@ -50,7 +55,8 @@ const callItems = (result: ChatResult) =>
 // The items of a whole answer: its text as a message (unless a turn only calls tools), then its calls.
 function outputItems(messageId: string, result: ChatResult) {
   return [
-    ...(result.text || !result.toolCalls?.length
+    ...(result.reasoning ? [reasoningItem(hexId('rs'), result.reasoning)] : []),
+    ...(result.text || (!result.reasoning && !result.toolCalls?.length)
       ? [messageItem(messageId, result.text, 'completed')]
       : []),
     ...callItems(result),
@@ -60,7 +66,9 @@ const usage = (result: ChatResult) => ({
   input_tokens: result.usage.inputTokens,
   input_tokens_details: { cached_tokens: 0 },
   output_tokens: result.usage.outputTokens,
-  output_tokens_details: { reasoning_tokens: 0 },
+  output_tokens_details: {
+    reasoning_tokens: result.usage.reasoningTokens ?? 0,
+  },
   total_tokens: result.usage.inputTokens + result.usage.outputTokens,
 });
 const shell = (id: string, model: string, created: number) => ({
@@ -173,6 +181,10 @@ export function responsesStream(model: string): ChatStreamFormat {
   let sequence = 0;
   let text = '';
   let opened = false;
+  const reasoningId = hexId('rs');
+  let reasoning = '';
+  const summary = { item_id: reasoningId, output_index: 0, summary_index: 0 };
+
   const event: Emit = (type, data) =>
     `event: ${type}\ndata: ${JSON.stringify({ type, sequence_number: sequence++, ...data })}\n\n`;
   const at = { item_id: messageId, output_index: 0, content_index: 0 };
@@ -182,7 +194,7 @@ export function responsesStream(model: string): ChatStreamFormat {
       : event('response.output_text.done', { ...at, text }) +
         event('response.content_part.done', { ...at, part: textPart(text) }) +
         event('response.output_item.done', {
-          output_index: 0,
+          output_index: at.output_index,
           item: messageItem(messageId, text, 'completed'),
         });
   return {
@@ -194,11 +206,33 @@ export function responsesStream(model: string): ChatStreamFormat {
           output: [],
         },
       }),
-    delta: (fragment) => {
+    delta: (fragment, _first, _digest, thinking) => {
+      if (thinking) {
+        const start = reasoning
+          ? ''
+          : event('response.output_item.added', {
+              output_index: summary.output_index,
+              item: reasoningItem(reasoningId, ''),
+            }) +
+            event('response.reasoning_summary_part.added', {
+              ...summary,
+              part: { type: 'summary_text', text: '' },
+            });
+        reasoning += fragment;
+        if (!opened) at.output_index = 1;
+        return (
+          start +
+          event('response.reasoning_summary_text.delta', {
+            ...summary,
+            delta: fragment,
+          })
+        );
+      }
+      if (!reasoning) summary.output_index = 1;
       const start = opened
         ? ''
         : event('response.output_item.added', {
-            output_index: 0,
+            output_index: at.output_index,
             item: messageItem(messageId, '', 'in_progress'),
           }) +
           event('response.content_part.added', {
@@ -213,16 +247,36 @@ export function responsesStream(model: string): ChatStreamFormat {
     },
     close: (result) => {
       // Events are numbered as written: the message closes before the calls open.
-      const message = closeMessage();
-      const first = opened ? 1 : 0;
+      const thought = reasoningItem(reasoningId, reasoning);
+      const finishThought = () =>
+        reasoning
+          ? event('response.reasoning_summary_text.done', {
+              ...summary,
+              text: reasoning,
+            }) +
+            event('response.reasoning_summary_part.done', {
+              ...summary,
+              part: thought.summary[0],
+            }) +
+            event('response.output_item.done', {
+              output_index: summary.output_index,
+              item: thought,
+            })
+          : '';
+      const message =
+        summary.output_index === 0
+          ? finishThought() + closeMessage()
+          : closeMessage() + finishThought();
+      const first = Number(opened) + Number(Boolean(reasoning));
       const calls = callItems(result);
       const items = calls
         .map((item, offset) => callEvents(event, item, first + offset))
         .join('');
-      const output = [
+      const output: unknown[] = [
         ...(opened ? [messageItem(messageId, text, 'completed')] : []),
         ...calls,
       ];
+      if (reasoning) output.splice(summary.output_index, 0, thought);
       return (
         message +
         items +

@@ -2,7 +2,11 @@
 // served, which are accepted and ignored because they do not change what is asked, and which are refused
 // unless they hold the value that changes nothing. Refusal text is fixed and never quotes the request.
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
-import { FREE_CHAT_ROLES, FREE_EXECUTION } from '@gyblos/protocol/constants';
+import {
+  FREE_CHAT_ROLES,
+  FREE_EXECUTION,
+  REASONING_LEVELS,
+} from '@gyblos/protocol/constants';
 import { TOOL_LIMITS } from '@gyblos/protocol/tools';
 
 export const FREE_CHAT_FIELDS = {
@@ -30,10 +34,7 @@ const OPENAI_ROLES: Readonly<Record<string, ChatRole>> = {
   assistant: FREE_CHAT_ROLES.ASSISTANT,
 };
 
-// Extras that clients written for OpenRouter send alongside OpenAI's fields. Routing preferences (provider,
-// route), prompt transforms, usage accounting, debug echo, extra sampling knobs, reasoning settings (reasoning
-// is always off on Gyblos offers), verbosity and predicted output do not change what is asked of a seller, so
-// they are accepted and ignored. `models` (a fallback list) is honored by the endpoint before parsing.
+// OpenRouter routing and sampling hints are ignored. The endpoint handles model fallbacks before parsing.
 export const OPENROUTER = {
   ignored: [
     'provider',
@@ -45,7 +46,6 @@ export const OPENROUTER = {
     'min_p',
     'top_a',
     'repetition_penalty',
-    'reasoning',
     'verbosity',
     'prediction',
   ],
@@ -75,6 +75,8 @@ export const OPENAI_CHAT = {
       'tool_choice',
       // Honored by the buyer: the answer ends before the first stop sequence (see chat-stop.ts).
       'stop',
+      'reasoning',
+      'reasoning_effort',
     ] as readonly string[],
     // Sampling hints and bookkeeping the official SDKs and agents send by default, and the extras clients
     // written for OpenRouter add. None changes what is asked; sellers do not receive them.
@@ -89,7 +91,6 @@ export const OPENAI_CHAT = {
       'store',
       'stream_options',
       'parallel_tool_calls',
-      'reasoning_effort',
       'service_tier',
       ...OPENROUTER.ignored,
     ],
@@ -142,16 +143,15 @@ export const ANTHROPIC_CHAT = {
       'tool_choice',
       // Honored by the buyer, as OpenAI's stop is.
       'stop_sequences',
+      'thinking',
     ] as readonly string[],
-    // Sampling hints, bookkeeping and the settings agents such as Claude Code always send: thinking is
-    // always off on Gyblos offers, and effort and context management do not change what is asked.
+    // Sampling hints, bookkeeping and context management.
     ignored: [
       'temperature',
       'top_p',
       'top_k',
       'metadata',
       'service_tier',
-      'thinking',
       'output_config',
       'context_management',
     ],
@@ -184,7 +184,7 @@ export const RESPONSES_CHAT = {
       'tools',
       'tool_choice',
     ] as readonly string[],
-    // Reasoning is always off on Gyblos offers; caching keys, metadata and tiers do not change the answer.
+    // Caching keys, metadata and tiers do not change the answer.
     ignored: [
       'include',
       'prompt_cache_key',
@@ -209,7 +209,11 @@ export const RESPONSES_CHAT = {
           Object.keys(row).every(
             (key) => key === 'summary' || key === 'effort',
           ) &&
-          (absent(row.effort) || row.effort === 'none') &&
+          (absent(row.effort) ||
+            row.effort === 'none' ||
+            Object.values(REASONING_LEVELS).some(
+              (level) => level === row.effort,
+            )) &&
           (absent(row.summary) || row.summary === 'auto')
         );
       },

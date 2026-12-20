@@ -135,14 +135,17 @@ void test('a route is paid only when no seller the buyer could reach lists it fr
     });
   assert.deepEqual(limits([paid], false), {
     contextTokens: 8192,
+    reasoning: ['off', 'high'],
     paidOnly: true,
   });
   assert.deepEqual(limits([paid, openFree], true), {
     contextTokens: 8192,
+    reasoning: ['off', 'high'],
     paidOnly: false,
   });
   assert.deepEqual(limits([paid, openFree], false), {
     contextTokens: 8192,
+    reasoning: ['off', 'high'],
     paidOnly: true,
   });
   assert.equal(limits([], true), undefined);
@@ -155,7 +158,7 @@ void test('a route is paid only when no seller the buyer could reach lists it fr
       pinned: nodeId(1),
       now: NOW,
     }),
-    { contextTokens: 8192, paidOnly: true },
+    { contextTokens: 8192, reasoning: ['off', 'high'], paidOnly: true },
   );
 });
 
@@ -176,10 +179,19 @@ void test('a pin that may fall back announces the smallest context among the rep
       now: NOW,
     });
   const reroute = { onBusy: 'reroute', allowPinnedFallback: true };
-  assert.deepEqual(limits(), { contextTokens: 32_768, paidOnly: true });
-  assert.deepEqual(limits(reroute), { contextTokens: 16_384, paidOnly: true });
+  assert.deepEqual(limits(), {
+    contextTokens: 32_768,
+    reasoning: ['off', 'high'],
+    paidOnly: true,
+  });
+  assert.deepEqual(limits(reroute), {
+    contextTokens: 16_384,
+    reasoning: ['off', 'high'],
+    paidOnly: true,
+  });
   assert.deepEqual(limits({ ...reroute, allowHigherPriceFallback: true }), {
     contextTokens: 8192,
+    reasoning: ['off', 'high'],
     paidOnly: true,
   });
 });
@@ -277,8 +289,11 @@ void test('a caller that gives up does not stop the shared read, and a read that
 });
 
 void test('/v1/models adds context_length when the buyer knows it, and omits it when it does not', async () => {
-  const known = new Map([
-    ['small', { contextTokens: 16_384, paidOnly: false }],
+  const known = new Map<string, RouteLimits>([
+    [
+      'small',
+      { contextTokens: 16_384, paidOnly: false, reasoning: ['off', 'high'] },
+    ],
   ]);
   const asked: string[] = [];
   const models: ModelRoute[] = [
@@ -319,6 +334,7 @@ void test('/v1/models adds context_length when the buyer knows it, and omits it 
         ['unknown', 200, undefined],
       ],
     );
+    assert.deepEqual(list.data[0].reasoning_levels, ['off', 'high']);
     assert.deepEqual(asked.sort(), ['small', 'unknown']);
   } finally {
     await server.close();

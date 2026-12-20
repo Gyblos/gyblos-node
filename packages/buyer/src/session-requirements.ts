@@ -67,7 +67,7 @@ export function checkPaidSellerRequest(
   if (request.maxTokens > INFERENCE_REQUEST_LIMITS.maxOutputTokens)
     refuse(FREE_BUYER_STARTUP.MAX_TOKENS);
   if (
-    request.reasoning !== REASONING_LEVELS.OFF ||
+    (quote && quote.offer.reasoning !== request.reasoning) ||
     request.lowestReasoning !== null
   )
     refuse(FREE_BUYER_STARTUP.REASONING);

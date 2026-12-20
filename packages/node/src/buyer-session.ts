@@ -192,7 +192,7 @@ async function run<Remote extends BatchDestination>(
   input: FreeExecutionBuildInput,
   signal: AbortSignal,
   start: StartChannelWork,
-  onDelta?: (text: string) => Promise<void>,
+  onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
 ) {
   const { options } = state;
   const extended = await verifyQuestion(state, quote, input, signal);
@@ -344,7 +344,7 @@ export function createBuyerSessionManager<Remote extends BatchDestination>(
       quote: SignedOfferV2,
       data: FreeExecutionBuildInput,
       signal: AbortSignal,
-      onDelta?: (text: string) => Promise<void>,
+      onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
     ) {
       if (state.active) return sessionFail(SESSION_CODES.BUSY);
       const currentSignal = AbortSignal.any([signal, state.lifetime.signal]);

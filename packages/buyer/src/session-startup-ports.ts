@@ -170,7 +170,11 @@ export async function executePaidSession(
   winner: Parameters<BuyerRoutePorts<ChatResult>['paid']>[0],
   input: Parameters<Execute>[0],
   current: AbortSignal,
-  onDelta?: (text: string, requestDigest?: string) => Promise<void>,
+  onDelta?: (
+    text: string,
+    requestDigest?: string,
+    reasoning?: boolean,
+  ) => Promise<void>,
   sending?: () => void,
   permission?: BuyerApiKeyOperation,
   openingIntent?: string,
@@ -221,7 +225,8 @@ export async function executePaidSession(
           input,
           current,
           onDelta
-            ? (text) => onDelta(text, winner.quote.offer.requestDigest)
+            ? (text, reasoning) =>
+                onDelta(text, winner.quote.offer.requestDigest, reasoning)
             : undefined,
         ),
       ),

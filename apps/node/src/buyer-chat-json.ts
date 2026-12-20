@@ -15,7 +15,7 @@ import { CLI_FAILURE_CODES, type CliFailureEntry } from './cli-constants';
 import { failureEntry } from './cli-failure';
 
 export const CHAT_USAGE =
-  'Usage: gyblos buyer chat [--seller <nodeId>] [--no-auto-channel] [--accept-price-change | --price-tolerance 5 | --auto-price-ceilings] [--json] [--timing]\n';
+  'Usage: gyblos buyer chat [--reasoning off|low|medium|high] [--seller <nodeId>] [--no-auto-channel] [--accept-price-change | --price-tolerance 5 | --auto-price-ceilings] [--json] [--timing]\n';
 
 const CHAT_REMOTE_CODES: ReadonlySet<string> = new Set([
   ...Object.values(FREE_BUYER_CODES),

@@ -35,6 +35,8 @@ export interface ModelRoute {
 
 // What a request needs to find and quote a seller for one model.
 export type RoutedModel = Pick<ModelRoute, 'selection' | 'maxTokens'> & {
+  reasoning?: SellerRequest['reasoning'];
+  excludeReasoning?: boolean;
   progress?: () => void;
   sellerWait?(waiting: boolean): void;
   openingIntent?: string;
@@ -131,6 +133,10 @@ export function routedRequest<Request extends SellerRequest>(
     ? {
         ...request,
         selection: model.selection,
+        ...(model.reasoning && {
+          reasoning: model.reasoning,
+          lowestReasoning: null,
+        }),
         maxTokens: model.maxTokens,
         ...(model.freeOnly && {
           maxAtomic: '0',

@@ -5,6 +5,7 @@ import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import {
   ENGINE_DONE_REASONS,
   REASONING_LEVELS,
+  type ReasoningLevel,
 } from '@gyblos/protocol/constants';
 
 import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
@@ -52,7 +53,7 @@ for (const [path, fields, level, whole, delta] of [
   ],
 ] as const) {
   void test(`${path} routes ${level} and separates reasoning from the answer`, async (t) => {
-    let selected;
+    let selected: ReasoningLevel | undefined;
     const server = await startFreeBuyerHttp(
       async (_input, _signal, _emit, model) => {
         selected = model?.reasoning;
@@ -86,3 +87,61 @@ for (const [path, fields, level, whole, delta] of [
     }
   });
 }
+
+void test('invalid and conflicting levels fail before execution and excluded reasoning stays private', async (t) => {
+  let calls = 0;
+  const server = await startFreeBuyerHttp(
+    async () => {
+      calls++;
+      return answer;
+    },
+    { selection, maxTokens: 100 },
+    {
+      port: 0,
+      token: OPERATOR_TOKEN,
+      stream: async (_input, _signal, emit) => {
+        calls++;
+        await emit('thou', undefined, true);
+        await emit('ght', undefined, true);
+        await emit('answer');
+        return answer;
+      },
+    },
+  );
+  t.after(server.close);
+  const post = (fields: object) =>
+    operatorFetch(server.url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: selection.modelId, messages, ...fields }),
+    });
+  for (const fields of [
+    { reasoning_effort: 'invalid' },
+    { reasoning_effort: 'high', reasoning: { enabled: false } },
+    { reasoning: { max_tokens: -1 } },
+  ]) {
+    const response = await post(fields);
+    assert.equal(response.status, 400);
+    await response.text();
+  }
+  assert.equal(calls, 0);
+  for (const stream of [false, true]) {
+    const excluded = await post({
+      stream,
+      reasoning: { effort: 'high', exclude: true },
+    });
+    assert.equal(excluded.status, 200);
+    const body = await excluded.text();
+    assert.doesNotMatch(body, /thou|ght/);
+    assert.match(body, /answer/);
+    const stopped = await post({
+      stream,
+      reasoning_effort: 'low',
+      stop: 'ught',
+    });
+    assert.equal(stopped.status, 200);
+    const visible = await stopped.text();
+    assert.match(visible, /tho/);
+    assert.doesNotMatch(visible, /ught|answer/);
+  }
+});

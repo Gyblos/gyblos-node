@@ -200,7 +200,15 @@ async function serveChat(
     );
     diagnostic.responding();
     if (!controller.signal.aborted) {
-      replyJson(response, api.completion(model, result));
+      replyJson(
+        response,
+        api.completion(
+          model,
+          routed.excludeReasoning
+            ? { ...result, reasoning: undefined }
+            : result,
+        ),
+      );
       diagnostic.success();
     }
   } catch (error) {

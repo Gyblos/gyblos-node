@@ -32,6 +32,7 @@ import {
   ENGINE_ERROR_CODES,
   MODEL_IDENTITIES,
   REASONING_LEVELS,
+  THINKING_BUDGETS,
   type EngineDoneReason,
   type ReasoningLevel,
 } from '@gyblos/protocol/constants';
@@ -51,7 +52,6 @@ import {
   OPENAI_QUOTA_CODE,
   OPENAI_ROUTES,
   OPENAI_STREAM_END,
-  OPENAI_THINKING_BUDGETS,
   OPENAI_THINKING_SWITCHES,
   OPENAI_TIMEOUTS,
   type OpenAiThinkingSwitch,
@@ -287,7 +287,7 @@ function thinkingFields(
       ? { enable_thinking: false }
       : {
           enable_thinking: true,
-          thinking_budget: OPENAI_THINKING_BUDGETS[level],
+          thinking_budget: THINKING_BUDGETS[level],
         };
   if (thinking === OPENAI_THINKING_SWITCHES.CHAT_TEMPLATE)
     return {

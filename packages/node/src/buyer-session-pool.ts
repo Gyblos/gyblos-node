@@ -95,7 +95,7 @@ async function execute<Remote extends BatchDestination>(
   input: FreeExecutionBuildInput,
   signal: AbortSignal,
   lease: PoolLease,
-  onDelta?: (text: string) => Promise<void>,
+  onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
 ) {
   const extended = requiresAgentLimits(
     recountSessionInput(quote, input, state.options.meter).input,
@@ -160,7 +160,7 @@ async function run<Remote extends BatchDestination>(
   quote: SignedOfferV2,
   input: FreeExecutionBuildInput,
   signal: AbortSignal,
-  onDelta?: (text: string) => Promise<void>,
+  onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
 ) {
   const id = quote.offer.nodeId;
   const lease = state.admission.enter(id, quote.offer.requestId);
@@ -320,7 +320,7 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
       quote: SignedOfferV2,
       input: FreeExecutionBuildInput,
       signal: AbortSignal,
-      onDelta?: (text: string) => Promise<void>,
+      onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
     ) => run(state, quote, input, signal, onDelta),
     prepare: (quote: SignedOfferV2, signal: AbortSignal) =>
       state.admission.track(prepare(state, quote, signal)),

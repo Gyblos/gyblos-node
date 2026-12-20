@@ -48,6 +48,7 @@ export function reportTurn(
         output,
         successDocument({
           text: result.text,
+          ...(result.reasoning && { reasoning: result.reasoning }),
           usage: result.usage ?? null,
           payment: result.payment ?? null,
           ...(timing === undefined ? {} : { timing }),

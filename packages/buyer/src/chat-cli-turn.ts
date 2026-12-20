@@ -14,6 +14,7 @@ import {
   FREE_STREAM,
   OFFER_PRICING_KINDS,
   PAYMENT_ERROR_CODES,
+  type ReasoningLevel,
 } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -38,6 +39,7 @@ import {
 } from './constants';
 
 export interface ChatTurnOptions {
+  reasoning?: ReasoningLevel;
   model: string;
   maxTokens: number;
   prompt: string;
@@ -64,7 +66,11 @@ type ChatTerminal = ChatAccounting & {
 };
 export type ChatTurnResult = ChatAccounting &
   (
-    | { status: typeof CHAT_TURN_STATUSES.COMPLETE; text: string }
+    | {
+        status: typeof CHAT_TURN_STATUSES.COMPLETE;
+        text: string;
+        reasoning?: string;
+      }
     | {
         status:
           | typeof CHAT_TURN_STATUSES.UNCERTAIN
@@ -240,6 +246,7 @@ export async function chatTurn(
         },
         body: JSON.stringify({
           model: options.model,
+          reasoning_effort: options.reasoning,
           messages,
           max_tokens: options.maxTokens,
           stream: true,
@@ -296,8 +303,9 @@ function frameDigest(
     !choice ||
     !delta ||
     choice.finish_reason !== null ||
-    typeof delta.content !== 'string' ||
-    delta.content.length === 0
+    ![delta.content, delta.reasoning].some(
+      (value) => typeof value === 'string' && value.length > 0,
+    )
   )
     throw new Error('digest');
   return streamDigest(candidate, previous);
@@ -319,6 +327,12 @@ async function readStream(
   let done = false;
   let terminal: ChatTerminal | undefined;
   const output = createChatText(options.write);
+  let thinking = false;
+  const reasoning = createChatText((fragment) => {
+    if (!thinking) options.write('Thinking: ');
+    thinking = true;
+    options.write(fragment);
+  });
   let requestDigest: string | undefined;
   try {
     while (true) {
@@ -367,6 +381,12 @@ async function readStream(
           const choice = record(body.choices[0]);
           const delta = record(choice?.delta);
           if (!choice || !delta) throw new Error('choice');
+          reasoning.append(delta.reasoning);
+          if (delta.reasoning) progress();
+          if (thinking && delta.content) {
+            options.write('\n');
+            thinking = false;
+          }
           output.append(delta.content);
           if (typeof delta.content === 'string' && delta.content.length)
             progress();
@@ -379,7 +399,12 @@ async function readStream(
     }
     pending += decoder.decode();
     if (!done || pending || !terminal) return uncertain(requestDigest);
-    return verifiedStreamResult(terminal, requestDigest, output.value());
+    return verifiedStreamResult(
+      terminal,
+      requestDigest,
+      output.value(),
+      reasoning.value(),
+    );
   } catch {
     return uncertain(requestDigest);
   } finally {
@@ -391,9 +416,15 @@ function verifiedStreamResult(
   terminal: ChatTerminal,
   requestDigest: string | undefined,
   text: string,
+  reasoning: string,
 ): ChatTurnResult {
   if (terminal.status === CHAT_TURN_STATUSES.COMPLETE)
-    return { ...terminal, status: CHAT_TURN_STATUSES.COMPLETE, text };
+    return {
+      ...terminal,
+      status: CHAT_TURN_STATUSES.COMPLETE,
+      text,
+      ...(reasoning && { reasoning }),
+    };
   return requestDigest
     ? { ...terminal, status: CHAT_TURN_STATUSES.UNCERTAIN, requestDigest }
     : { ...terminal, status: CHAT_TURN_STATUSES.UNCERTAIN };

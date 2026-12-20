@@ -68,7 +68,11 @@ export type BuyerExecutionFactory = (context: {
   execute(
     input: FreeExecutionBuildInput,
     signal: AbortSignal,
-    onDelta?: (text: string, requestDigest?: string) => Promise<void>,
+    onDelta?: (
+      text: string,
+      requestDigest?: string,
+      reasoning?: boolean,
+    ) => Promise<void>,
     // The model the request named, when the endpoint serves several.
     model?: RoutedModel,
     permission?: BuyerApiKeyOperation,
