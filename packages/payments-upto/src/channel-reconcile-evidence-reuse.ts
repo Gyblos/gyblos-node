@@ -47,9 +47,10 @@ export async function reusedStatus(state: ObserverState, channelId: string) {
   return SESSION_STATES.OPEN;
 }
 
-const rpcIdentities = new WeakMap<object, symbol>();
+let rpcIdentities: WeakMap<object, symbol> | undefined;
 function rpcIdentity(rpc: BatchObserverOptions['rpc']) {
   if (!rpc) return undefined;
+  rpcIdentities ??= new WeakMap();
   const previous = rpcIdentities.get(rpc);
   if (previous) return previous;
   const identity = Symbol();

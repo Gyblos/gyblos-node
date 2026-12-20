@@ -11,7 +11,8 @@ import type { BatchPaths, BatchRecord } from './batch-session-types';
 import { historicalSettlementReader } from './channel-reconcile-evidence-observer';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
-const historicalSettlement = historicalSettlementReader();
+let historicalSettlement:
+  ReturnType<typeof historicalSettlementReader> | undefined;
 
 export async function finalizedRequestCharge(
   paths: BatchPaths,
@@ -48,7 +49,7 @@ export async function finalizedRequestCharge(
     return { chargeAtomic: '0', transaction: null };
   const confirmed =
     record.settlement ??
-    (await historicalSettlement(
+    (await (historicalSettlement ??= historicalSettlementReader())(
       {
         paths,
         rpcUrl,
