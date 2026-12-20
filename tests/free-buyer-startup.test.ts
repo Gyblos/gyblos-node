@@ -10,6 +10,7 @@ import { startFreeBuyer } from '@gyblos/buyer/free-startup';
 import { FILE_MODES, ROLE_FILES } from '@gyblos/config';
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
 import { SELLER_BADGES } from '@gyblos/core/constants';
+import { signInAcceptanceBuyer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import {
   NODE_ERROR_CODES,
   ROLE_CONFIG_SCHEMA_VERSION,
@@ -56,6 +57,7 @@ void test(
         nodeId: secret.public().toString(),
         buyer: source.request.params.buyer,
       });
+      await signInAcceptanceBuyer();
       await write(ROLE_FILES.nodeKey, secret.toBytes());
       const {
         buyer: _buyer,

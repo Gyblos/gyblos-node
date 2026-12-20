@@ -1,4 +1,4 @@
-export const BUYER_AUTH_REQUIRED = false;
+export const BUYER_AUTH_REQUIRED = true;
 
 export const BUYER_LOGIN_KEYS: readonly {
   kid: string;
@@ -15,4 +15,4 @@ export const BUYER_AUTH_KEYS = BUYER_AUTH_REQUIRED ? BUYER_LOGIN_KEYS : [];
 
 export const BUYER_AUTH_ORIGIN = 'https://auth.gyblos.com';
 
-export const SELLER_REQUIRES_BUYER_AUTH = false;
+export const SELLER_REQUIRES_BUYER_AUTH = true;

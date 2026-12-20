@@ -21,7 +21,7 @@ export function registerNetworkCatalog(
   });
   const indexEndpoint = (network: SolanaNetwork) =>
     new URL(`${DISCOVERY_INDEX_URLS[network]}/sellers`);
-  let endpoint = indexEndpoint(initial);
+  const endpoint = indexEndpoint(initial);
   isolated.setPermissionRequestHandler((_contents, _permission, callback) =>
     callback(false),
   );
@@ -39,38 +39,28 @@ export function registerNetworkCatalog(
       });
     },
   );
-  const open = (network: SolanaNetwork) => {
-    const controller = new AbortController();
-    const scope = AbortSignal.any([signal, controller.signal]);
-    const createSession = () =>
-      createCatalogSession(
-        (url, init) =>
-          isolated.fetch(url, {
-            ...init,
-            credentials: 'omit',
-            cache: 'no-store',
-          }),
-        Date.now,
-        scope,
-        (record) => console.error(JSON.stringify(record)),
-        network,
-      );
-    const catalog = createSession();
-    const search = createSession();
-    return {
-      controller,
-      catalog,
-      search,
-      resolve: createOfferResolver(catalog, search),
-    };
-  };
-  let current = open(initial);
+  const createSession = () =>
+    createCatalogSession(
+      (url, init) =>
+        isolated.fetch(url, {
+          ...init,
+          credentials: 'omit',
+          cache: 'no-store',
+        }),
+      Date.now,
+      signal,
+      (record) => console.error(JSON.stringify(record)),
+      initial,
+    );
+  const catalog = createSession();
+  const search = createSession();
+  const resolve = createOfferResolver(catalog, search);
   if (window)
     registerCatalogHandlers(
       (channel, handler) => ipcMain.handle(channel, handler),
       {
-        summary: () => current.catalog.browse(),
-        lookup: (model, automatic) => current.search.lookup(model, automatic),
+        summary: () => catalog.browse(),
+        lookup: (model, automatic) => search.lookup(model, automatic),
       },
       {
         contents: window.webContents,
@@ -79,12 +69,7 @@ export function registerNetworkCatalog(
       },
     );
   return {
-    current: (offerId: string) => current.resolve(offerId),
-    listedSellers: () => current.catalog.sellers(),
-    select(network: SolanaNetwork) {
-      current.controller.abort();
-      endpoint = indexEndpoint(network);
-      current = open(network);
-    },
+    current: (offerId: string) => resolve(offerId),
+    listedSellers: () => catalog.sellers(),
   };
 }

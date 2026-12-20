@@ -16,11 +16,11 @@ until then they are unsigned.
 ## Desktop sign-in
 
 The main process waits for a verified [buyer session](buyer-auth.md) before
-registering chat, API key or inference services. The buyer utility uses the
-Desktop Mainnet buyer node as the one account binding for the installation, even
-when the UI switches payment networks. The CLI keeps its own profile. The
-renderer receives a device code and numeric account ID but never the device
-token, access token or refresh token.
+registering chat, API key or inference services. Each network uses its own
+node-bound proof and both require the same GitHub account. Local sign-out
+suspends both network sessions. The CLI keeps its own profile. The renderer
+receives a device code and numeric account ID but never the device token, access
+token or refresh token.
 
 Choose **Continue with GitHub**, enter the code on GitHub and confirm the first
 profile link. Cancel to stay signed out. Settings supports signing out here or
@@ -189,8 +189,8 @@ keys. Conversations are shared. The selected network is saved in the profile as
 `desktop-network-v1.json`; without it the app follows the first-start rules
 above. Changing it is refused while the buyer is busy: a buyer request, an API
 key request, a settings change or a channel withdraw. Otherwise the app stops
-the idle buyer, saves the choice and starts the buyer services of the other
-network, or restarts itself if that swap fails.
+the idle buyer, saves the choice and restarts to verify the selected network's
+session before opening services.
 
 The app can withdraw one reusable channel of the current network by itself
 (`window.desktopRecovery`). A channel is listed when it is still open, has

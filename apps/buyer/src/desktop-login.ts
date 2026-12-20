@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { desktopLogin } from '@gyblos/buyer/desktop-login';
+import { desktopBuyerNetwork } from '@gyblos/buyer/desktop-startup';
 import { sessionRequest } from '@gyblos/buyer/profile-login';
 import { buyerProfile } from '@gyblos/buyer/profile-session';
 import { BUYER_AUTH_ORIGIN, BUYER_LOGIN_KEYS } from '@gyblos/config/buyer-auth';
@@ -10,19 +11,36 @@ import {
   LOGIN_STATE as S,
   type LoginState,
 } from '@gyblos/config/desktop-login';
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { keylessBuyerRole } from '@gyblos/node/buyer-payer';
 import { loadRole, setupRole } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
+
+async function otherProfile() {
+  const home = process.argv[3];
+  if (!home) throw new Error('Missing desktop profile.');
+  const environment = { GYBLOS_HOME: home };
+  try {
+    const role = await loadRole(P2P_ROLES.BUYER, environment);
+    return buyerProfile(environment, role.nodeId, BUYER_LOGIN_KEYS);
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
+      return undefined;
+    throw error;
+  }
+}
 
 export async function runDesktopLogin(
   port: NonNullable<NodeJS.Process['parentPort']>,
 ) {
   const publish = (state: LoginState) => port.postMessage(state);
   const role = P2P_ROLES.BUYER;
-  const mint = solanaChain(SOLANA_NETWORKS.MAINNET).usdc;
+  const mint = solanaChain(desktopBuyerNetwork(process.env)).usdc;
+  const sibling = await otherProfile();
+  const linkedAccount = (await sibling?.read())?.accountId;
   function open(nodeId: string) {
     return desktopLogin({
+      linkedAccount,
+      sibling,
       profile: buyerProfile(process.env, nodeId, BUYER_LOGIN_KEYS),
       nodeId,
       request: sessionRequest(BUYER_AUTH_ORIGIN),

@@ -8,6 +8,8 @@ Every task on this page keeps your seller keys. Run Docker commands from the ins
 `install.sh`. Windows has no installer script: the seller is installed and updated with npm, as the
 [seller guide](/en/sellers/beta-guide#windows) describes.
 
+Updated sellers require a valid buyer session for free and paid quotes. Upgrade buyers first. Sellers verify the proof locally without contacting GitHub. Existing channels can still be closed during a GitHub outage.
+
 | Task            | Docker seller                                     | Native seller (macOS or Linux)      |
 | --------------- | ------------------------------------------------- | ----------------------------------- |
 | Status          | `docker compose exec seller gyblos seller status` | `gyblos seller status`              |

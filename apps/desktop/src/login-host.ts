@@ -18,6 +18,7 @@ import {
 } from '@gyblos/config/desktop-login';
 import { desktopNetworkProfile } from '@gyblos/config/home-desktop';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
+import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 import { BUYER_AUTH_LIMITS } from '@gyblos/protocol/buyer-auth';
 import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
@@ -35,6 +36,7 @@ export function registerLogin(
   window: BrowserWindow,
   signal: AbortSignal,
   sink: DiagnosticSink | undefined,
+  network: SolanaNetwork,
   unlock: () => void,
   suspend: () => void,
   openRecovery: (network: SolanaNetwork) => void,
@@ -45,7 +47,7 @@ export function registerLogin(
     codes: [D.code],
     sink,
   });
-  const child = loginWorker();
+  const child = loginWorker(network);
   const logout = logoutCompletion(child);
   const menu = installRecoveryMenu((network) => {
     try {
@@ -148,19 +150,23 @@ function observeLogin(
   };
 }
 
-function loginWorker() {
-  const home = desktopNetworkProfile(
-    app.getPath('userData'),
-    SOLANA_NETWORKS.MAINNET,
+function loginWorker(network: SolanaNetwork) {
+  const root = app.getPath('userData');
+  const home = desktopNetworkProfile(root, network);
+  const other = desktopNetworkProfile(
+    root,
+    network === SOLANA_NETWORKS.MAINNET
+      ? SOLANA_NETWORKS.DEVNET
+      : SOLANA_NETWORKS.MAINNET,
   );
   prepareWalletProfile(home);
   return utilityProcess.fork(
     join(__dirname, DESKTOP_X402.SERVICE_FILE),
-    [LOGIN_WORKER],
+    [LOGIN_WORKER, other],
     {
       cwd: home,
       stdio: 'ignore',
-      env: { GYBLOS_HOME: home },
+      env: { GYBLOS_HOME: home, [BUYER_SIDECAR.NETWORK_ENVIRONMENT]: network },
     },
   );
 }

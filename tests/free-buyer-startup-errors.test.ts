@@ -54,12 +54,12 @@ function run(
   });
 }
 const start = (home: string, extra?: Record<string, string>) =>
-  run('apps/node/src/bin.ts', home, ['buyer', 'free'], extra);
+  run('tests/support/signed-buyer-child.ts', home, ['buyer', 'free'], extra);
 
 void test('buyer:free explains each startup failure without printing the home path', async () => {
   const home = await mkdtemp(join(tmpdir(), 'gyblos-free-start-'));
   try {
-    const noRole = start(home);
+    const noRole = run('apps/node/src/bin.ts', home, ['buyer', 'free']);
     assert.equal(noRole.status, 1);
     assert.match(
       noRole.stderr,
