@@ -343,3 +343,48 @@ for (const race of ['revision', 'lease', 'external', 'keys', 'cancel']) {
     manager.checkBeforeExternalExecution();
   });
 }
+
+void test('Billing observes a finalized seller close after approval without a delivery acknowledgement', async (t) => {
+  const f = await multisellerLoopback(null);
+  t.after(f.close);
+  const { a } = f;
+  const id = a.terms.sellerNodeId;
+  const pool = await f.options.pool();
+  await pool.allocate(a.terms);
+  const pending = a.request(3);
+  await pool.begin(id, pending.requestId);
+  const buyer = await createBatchBuyer({
+    ...a.buyerOptions,
+    paths: batchPoolChannelPaths(f.paths, id),
+  });
+  await a.seller().open(await buyer.open());
+  await buyer.begin(pending);
+  await a.seller().reserve(pending, a.terms.buyerNodeId);
+  const bill = await a.seller().finish(pending.requestId, '100');
+  const voucher = await buyer.approve(bill, '100');
+  await a.seller().accept(bill, voucher, a.terms.buyerNodeId);
+  await buyer.dispose();
+  await pool.dispose();
+  a.time(a.terms.expiresAt);
+  const settlement = await a.seller().close();
+  const calls = [...a.calls];
+  a.confirmed(false);
+  const manager = createBuyerSessionPool(f.options);
+  t.after(manager.close);
+  await assert.rejects(
+    checkDesktopPool(manager, () => false),
+    { code: SESSION_CODES.UNVERIFIED },
+  );
+  assert.equal(
+    (await inspectBatchPool(f.paths))[0]?.requestId,
+    pending.requestId,
+  );
+  a.confirmed(true);
+  await checkDesktopPool(manager, () => false);
+  const [after] = await inspectBatchPool(f.paths);
+  assert.equal(after?.requestId, null);
+  assert.equal(after.uncertain, false);
+  assert.equal(after.refundedAtomic, settlement.refundedAtomic);
+  assert.equal(after.stored?.settled, true);
+  assert.deepEqual(a.calls, calls);
+});

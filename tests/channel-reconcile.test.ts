@@ -275,3 +275,26 @@ void test('only a seller review may release the exact settled return of an aband
     );
   }
 });
+
+void test('only Billing can observe the matching approved request and retry its verified credit', () => {
+  const entry = row('interrupted', {
+    uncertain: true,
+    requestId: 'a',
+    pending: true,
+    recoverable: true,
+  });
+  assert.ok(entry.stored);
+  entry.stored.approvedRequestId = 'b';
+  assert.equal(channelAction(entry, NOW, {}), CHANNEL_ACTIONS.HOLD);
+  entry.stored.approvedRequestId = 'a';
+  assert.equal(channelAction(entry, NOW), CHANNEL_ACTIONS.HOLD);
+  assert.equal(
+    channelAction(entry, NOW, { seller: 'interrupted' }),
+    CHANNEL_ACTIONS.HOLD,
+  );
+  assert.equal(channelAction(entry, NOW, {}), CHANNEL_ACTIONS.OBSERVE);
+  entry.stored.snapshot.state = SESSION_STATES.CLOSED;
+  assert.equal(channelAction(entry, NOW, {}), CHANNEL_ACTIONS.HOLD);
+  entry.stored.settled = true;
+  assert.equal(channelAction(entry, NOW, {}), CHANNEL_ACTIONS.CREDIT);
+});

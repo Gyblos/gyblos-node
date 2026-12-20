@@ -15,6 +15,7 @@ interface ChannelRow {
   refundedAtomic: string;
   stored?: {
     snapshot: SessionSnapshot;
+    approvedRequestId?: string;
     pending: boolean;
     recoverable: boolean;
     openingPending?: boolean;
@@ -60,11 +61,33 @@ export function idleReleaseAllowed(row: ChannelRow, now: number) {
   );
 }
 
+function approvedBillAction(row: ChannelRow) {
+  const stored = row.stored;
+  if (
+    row.ready &&
+    row.requestId !== null &&
+    stored?.approvedRequestId === row.requestId &&
+    stored.snapshot.channelId &&
+    !stored.openingPending &&
+    !stored.notCreated &&
+    !stored.released &&
+    !stored.empty
+  ) {
+    if (stored.snapshot.state === SESSION_STATES.OPEN)
+      return CHANNEL_ACTIONS.OBSERVE;
+    if (stored.snapshot.state === SESSION_STATES.CLOSED && stored.settled)
+      return CHANNEL_ACTIONS.CREDIT;
+  }
+  return CHANNEL_ACTIONS.HOLD;
+}
+
 export function channelAction(
   row: ChannelRow,
   now: number,
   review?: { seller?: string },
 ): ChannelAction {
+  if (review && review.seller === undefined && row.stored?.approvedRequestId)
+    return approvedBillAction(row);
   const opening = row.stored;
   if (
     review?.seller === row.terms.sellerNodeId &&

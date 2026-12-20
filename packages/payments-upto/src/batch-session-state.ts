@@ -33,6 +33,7 @@ export interface BatchStoredSession {
   settledPartial?: true;
   interruptedQuestions?: string[];
   renewalLimitReached?: true;
+  approvedRequestId?: string;
   pending: boolean;
   recoverable: boolean;
   notCreated?: true;
@@ -161,6 +162,15 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
   const pending = Object.values(record.requests).filter(
     (request) => !request.accepted,
   );
+  const interrupted = pending.length === 1 ? pending[0] : undefined;
+  const approvedRequestId =
+    interrupted?.bill &&
+    !record.blocks?.[interrupted.requestId] &&
+    interrupted.bill.chargedAtomic !== '0' &&
+    interrupted.bill.cumulativeAtomic === record.cumulativeAtomic &&
+    record.voucher?.maxClaimableAmount === record.cumulativeAtomic
+      ? interrupted.requestId
+      : undefined;
   const notCreated = batchOpeningAbsent(record) !== undefined;
   const recoverable =
     !notCreated &&
@@ -181,6 +191,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     ...(renewalLimitReached(record) && {
       renewalLimitReached: true as const,
     }),
+    ...(approvedRequestId && { approvedRequestId }),
     ...(partial && { settledPartial: true as const }),
     ...(interruptedQuestions.length && { interruptedQuestions }),
     ...(retiredSellerNodeIds.length && { retiredSellerNodeIds }),
