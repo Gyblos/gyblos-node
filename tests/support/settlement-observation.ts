@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
-import { getBase58Decoder, isSignature } from '@solana/kit';
+import { getBase58Decoder, getBase58Encoder, isSignature } from '@solana/kit';
 
 import { createBuyerObservationRpc } from '@gyblos/payments-upto';
 import {
@@ -59,6 +59,9 @@ export async function settlementHistory(
   const later = syntheticSignature(channelId, 'later');
   const { terms } = stored;
   const journal = JSON.parse(await readFile(paths.state, 'utf8'));
+  const deposit = Buffer.from(journal.opening.deposit.transaction, 'base64');
+  assert.equal(deposit[0], 2);
+  deposit.set(getBase58Encoder().encode(opened), 1);
   const shares = settlementShares(chargedAtomic, terms.protocolFeeBps);
   const balance = (owner: string, amount: string) => ({
     mint: terms.mint,
@@ -92,7 +95,10 @@ export async function settlementHistory(
             onLaterReceipt?.();
             return {
               meta: { err: null, preTokenBalances: [], postTokenBalances: [] },
-              transaction: { message: { accountKeys: [channelId] } },
+              transaction: {
+                signatures: [later],
+                message: { accountKeys: [channelId] },
+              },
             };
           }
           const opening = params[0] === opened;
@@ -106,12 +112,15 @@ export async function settlementHistory(
             assert.ok(opening);
             return {
               meta,
-              transaction: [journal.opening.deposit.transaction, 'base64'],
+              transaction: [deposit.toString('base64'), 'base64'],
             };
           }
           return {
             meta,
-            transaction: { message: { accountKeys: [channelId] } },
+            transaction: {
+              signatures: [opening ? opened : closed],
+              message: { accountKeys: [channelId] },
+            },
           };
         }
         default:

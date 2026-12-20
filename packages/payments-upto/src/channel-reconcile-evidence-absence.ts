@@ -2,8 +2,6 @@
 import {
   address,
   blockhash,
-  getSignatureFromTransaction,
-  getTransactionDecoder,
   isSignature,
   type createSolanaRpc,
 } from '@solana/kit';
@@ -35,7 +33,10 @@ import type { BatchPaths } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
 import { observationSdk } from './buyer-observation-sdk';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
-import { originalBatchOpening } from './channel-reconcile-evidence-original';
+import {
+  matchesOpeningWire,
+  originalBatchOpening,
+} from './channel-reconcile-evidence-original';
 import { refundedOpeningProof } from './channel-reconcile-evidence-refund';
 import {
   BATCH_BUYER_CHECKPOINTS,
@@ -216,15 +217,18 @@ async function finalizedOpeningFailure(
   const message = openingMessage(record);
   for (const row of rows) {
     if (
-      row.slot < since ||
       !hasUptoTransactionStatus(row) ||
+      typeof row.signature !== 'string' ||
+      !isSignature(row.signature) ||
+      row.slot < since ||
       row.err === null ||
       row.confirmationStatus !== UPTO_FINAL_COMMITMENT
     )
       continue;
+    const requested = row.signature;
     const found = await beforeAbort(signal, () =>
       rpc
-        .getTransaction(row.signature, {
+        .getTransaction(requested, {
           encoding: 'base64',
           commitment: UPTO_FINAL_COMMITMENT,
           maxSupportedTransactionVersion: 0,
@@ -234,17 +238,12 @@ async function finalizedOpeningFailure(
     external?.throwIfAborted();
     if (!found || !found.meta || !hasUptoTransactionStatus(found.meta, row))
       continue;
-    const decoded = getTransactionDecoder().decode(
-      Buffer.from(found.transaction[0], 'base64'),
-    );
-    if (!Buffer.from(decoded.messageBytes).equals(Buffer.from(message)))
-      continue;
-    if (firstSignature(decoded) !== row.signature) continue;
+    if (!matchesOpeningWire(found.transaction, requested, message)) continue;
     const original = await originalBatchOpening(record);
     const proof: BatchOpeningFailure = {
       channelId: original.channelId,
       messageDigest: openingDigest(message),
-      signature: row.signature,
+      signature: requested,
       slot: String(row.slot),
       reason: rentFailure(found.meta.err)
         ? BATCH_OPENING_FAILURE.FEE_PAYER_RENT
@@ -259,15 +258,6 @@ async function finalizedOpeningFailure(
     return true;
   }
   return false;
-}
-function firstSignature(
-  transaction: Parameters<typeof getSignatureFromTransaction>[0],
-) {
-  try {
-    return getSignatureFromTransaction(transaction);
-  } catch {
-    return undefined;
-  }
 }
 function rentFailure(error: unknown) {
   if (typeof error !== 'object' || error === null) return false;

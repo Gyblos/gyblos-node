@@ -308,3 +308,55 @@ for (const err of [{}, 'BlockhashNotFound']) {
     assert.equal(rig.released.length, 0);
   });
 }
+
+for (const variant of [
+  'missing pair',
+  'secondary',
+  'noncanonical wire',
+  'encoding',
+]) {
+  void test(`a failed opening with ${variant} cannot prove absence or release credit`, async (t) => {
+    const rig = await unsentRig(t, false);
+    const deposit = await landedDeposit(rig);
+    const wire = Buffer.from(deposit.wire, 'base64');
+    const index = {
+      signature: SYNTHETIC_SIGNATURE,
+      confirmationStatus: 'finalized' as const,
+    };
+    if (variant === 'missing pair') {
+      Reflect.deleteProperty(index, 'signature');
+      wire.fill(0, 1, 65);
+    }
+    if (variant === 'secondary') {
+      wire.copyWithin(65, 1, 65);
+      wire.fill(9, 1, 65);
+    }
+    deposit.wire =
+      wire.toString('base64') + (variant === 'noncanonical wire' ? '!' : '');
+    const methods = chainRpc(deposit, index, { err: RENT_FAILURE });
+    let reads = 0;
+    const rpc = withRpc(rig.local.rpc, {
+      ...methods,
+      getTransaction: () => ({
+        send: async () => {
+          reads++;
+          const found = await methods.getTransaction().send();
+          if (variant === 'encoding') found.transaction[1] = 'base58';
+          return found;
+        },
+      }),
+    });
+    const paths = channelPaths(rig.rig);
+    const before = await readFile(paths.state);
+    await eligibility(
+      rig.rig,
+      1_800_000_000_000,
+      rpc,
+      rig.records,
+      rig.release,
+    );
+    assert.equal(rig.released.length, 0);
+    assert.ok((await readFile(paths.state)).equals(before));
+    if (variant === 'missing pair') assert.equal(reads, 0);
+  });
+}

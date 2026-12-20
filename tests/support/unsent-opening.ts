@@ -285,8 +285,13 @@ export function withLaterTopUp(
     | 'ownerSpace'
     | 'mintSpace'
     | 'contradiction'
-    | 'invalidStatus',
+    | 'invalidStatus'
+    | 'replayedClose'
+    | 'secondarySignature'
+    | 'absentSignature',
+  replayed?: (signature: string) => void,
 ): SettlementRpc {
+  let close: Parameters<SettlementRpc['getTransaction']>[0] | undefined;
   const topUp = {
     meta: {
       err: null,
@@ -307,7 +312,10 @@ export function withLaterTopUp(
         },
       ],
     },
-    transaction: { message: { accountKeys: [channelId] } },
+    transaction: {
+      signatures: [LATER_TOP_UP],
+      message: { accountKeys: [channelId] },
+    },
   };
   return new Proxy(rpc, {
     get: (target, name) => {
@@ -318,6 +326,7 @@ export function withLaterTopUp(
           send: async () => {
             const rows = await target.getSignaturesForAddress(...args).send();
             const [newest] = rows;
+            close = newest?.signature;
             return newest
               ? [{ ...newest, signature: LATER_TOP_UP }, ...rows]
               : rows;
@@ -329,6 +338,25 @@ export function withLaterTopUp(
             if (args[0] !== LATER_TOP_UP)
               return target.getTransaction(...args).send();
             if (failing) assert.fail('synthetic later read failure');
+            if (
+              missing === 'replayedClose' ||
+              missing === 'secondarySignature' ||
+              missing === 'absentSignature'
+            ) {
+              assert.ok(close);
+              const found = await target.getTransaction(close, args[1]).send();
+              assert.ok(found);
+              assert.equal(found.transaction.signatures[0], close);
+              if (missing === 'secondarySignature')
+                Reflect.set(found.transaction, 'signatures', [
+                  close,
+                  LATER_TOP_UP,
+                ]);
+              if (missing === 'absentSignature')
+                Reflect.deleteProperty(found.transaction, 'signatures');
+              replayed?.(close);
+              return found;
+            }
             if (missing && missing !== 'pre' && missing !== 'post') {
               const after = topUp.meta.postTokenBalances[0]!;
               if (missing === 'owner' || missing === 'mint')

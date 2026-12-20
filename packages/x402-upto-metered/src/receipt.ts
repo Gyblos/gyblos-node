@@ -69,7 +69,10 @@ type FoundTransaction = {
       readonly: readonly string[];
     };
   } | null;
-  transaction: { message: { accountKeys: readonly string[] } };
+  transaction: {
+    signatures: readonly string[];
+    message: { accountKeys: readonly string[] };
+  };
 } | null;
 
 // The slice of a @solana/kit RPC the reader uses.
@@ -129,6 +132,11 @@ function channelMetadata(found: FoundTransaction, query: UptoReceiptQuery) {
     if (required) throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
     return;
   }
+  const signatures = found.transaction?.signatures;
+  if (!Array.isArray(signatures) || signatures[0] !== query.transaction) {
+    if (required) throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
+    return;
+  }
   if (
     required &&
     !hasUptoTransactionStatus(
@@ -166,8 +174,9 @@ export function createUptoReceiptReader(
   commitment: UptoCommitment = UPTO_COMMITMENT,
 ) {
   const transfer = async (
-    query: UptoReceiptQuery,
+    input: UptoReceiptQuery,
   ): Promise<UptoChannelTransfer> => {
+    const query = { ...input };
     const none = { settled: undefined, deposited: false, increased: false };
     let found: FoundTransaction;
     try {

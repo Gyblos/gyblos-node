@@ -79,9 +79,11 @@ valid. Each balance must identify its owner and mint, including balances at an
 index seen before the transaction. Owner and mint must be canonical Solana
 addresses. A missing or invalid transaction status or a receipt that contradicts
 the finalized signature history prevents verification. Each successful receipt
-in that history must list the channel as a static or loaded account. A valid
-failed transaction with a matching failure in history contributes no balance
-change.
+in that history must list the channel as a static or loaded account. Each
+receipt must have the requested transaction signature first. For successful and
+failed openings, the decoded transaction must also match the saved opening
+message, including when revalidating a scan checkpoint. A valid failed
+transaction with a matching failure in history contributes no balance change.
 
 Request and key charge review use `historicalSettlement`, which stops at the
 verified distribution and cannot authorize a close. Writers check subsequent

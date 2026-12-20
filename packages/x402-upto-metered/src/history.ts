@@ -1,7 +1,12 @@
 // What finalized chain history says about a channel address, for reconciliation: the finalized tip
 // (read first, so later reads are at least that recent), its successful transactions oldest first, the
 // oldest slot the RPC still serves, and whether the account exists. No Gyblos imports.
-import { address, type Address, type Signature } from '@solana/kit';
+import {
+  address,
+  isSignature,
+  type Address,
+  type Signature,
+} from '@solana/kit';
 
 import {
   UPTO_ERROR_CODES,
@@ -38,12 +43,8 @@ export interface UptoSignaturesRpc {
 // Successful transactions only, oldest first, from the RPC's newest-first listing.
 const successful = (found: readonly { signature: Signature; err: unknown }[]) =>
   found
-    .filter((entry) => {
-      if (!hasUptoTransactionStatus(entry))
-        throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
-      return entry.err === null;
-    })
-    .map((entry) => String(entry.signature))
+    .filter((entry) => entry.err === null)
+    .map((entry) => entry.signature)
     .reverse();
 
 async function read<T>(call: () => Promise<T>): Promise<T> {
@@ -90,11 +91,20 @@ export function createUptoChannelHistory(rpc: UptoSignaturesRpc) {
             })
             .send(),
         );
-        if (page === 0 && batch[0]) newest = String(batch[0].signature);
+        if (!Array.isArray(batch))
+          throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
+        for (const entry of batch) {
+          if (
+            !hasUptoTransactionStatus(entry) ||
+            !('signature' in entry) ||
+            typeof entry.signature !== 'string' ||
+            !isSignature(entry.signature)
+          )
+            throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
+        }
+        if (page === 0 && batch[0]) newest = batch[0].signature;
         const stop = scannedThrough
-          ? batch.findIndex(
-              (entry) => String(entry.signature) === scannedThrough,
-            )
+          ? batch.findIndex((entry) => entry.signature === scannedThrough)
           : -1;
         found.push(...(stop === -1 ? batch : batch.slice(0, stop)));
         if (stop !== -1)

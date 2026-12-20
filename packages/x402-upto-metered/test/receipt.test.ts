@@ -43,6 +43,7 @@ function transaction(
       ),
     },
     transaction: {
+      signatures: [SIGNATURE],
       message: { accountKeys: overrides.keys ?? [PAYER, CHANNEL] },
     },
   };
@@ -225,4 +226,31 @@ void test('history with no message keys is unavailable without exposing a parser
   await assert.rejects(required(found, true), {
     code: UPTO_ERROR_CODES.UNAVAILABLE,
   });
+});
+
+const OTHER = getBase58Decoder().decode(new Uint8Array(64).fill(8));
+for (const [variant, signatures] of [
+  ['missing', undefined],
+  ['empty', []],
+  ['not an array', SIGNATURE],
+  ['malformed', ['invalid']],
+  ['mismatched', [OTHER]],
+  ['secondary', [OTHER, SIGNATURE]],
+  ['coerced', [[SIGNATURE]]],
+] as const) {
+  void test(`required history rejects ${variant} transaction signature`, async () => {
+    const found = transaction(CLAIM);
+    if (signatures === undefined)
+      Reflect.deleteProperty(found.transaction, 'signatures');
+    else Reflect.set(found.transaction, 'signatures', signatures);
+    for (const expected of [true, false])
+      await assert.rejects(required(found, expected), {
+        code: UPTO_ERROR_CODES.UNAVAILABLE,
+      });
+  });
+}
+void test('history accepts the requested first signature with additional signers', async () => {
+  const found = transaction(CLAIM);
+  found.transaction.signatures.push(OTHER);
+  assert.equal((await required(found, true)).settled?.chargedAtomic, '10');
 });

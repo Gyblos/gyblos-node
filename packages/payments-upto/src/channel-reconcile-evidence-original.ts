@@ -5,10 +5,12 @@ import {
   getCompiledTransactionMessageDecoder,
   getProgramDerivedAddress,
   getPublicKeyFromAddress,
+  getSignatureFromTransaction,
   getTransactionDecoder,
   getU64Encoder,
   getUtf8Encoder,
   verifySignature,
+  type Signature,
 } from '@solana/kit';
 
 import { canonicalJson } from '@gyblos/protocol';
@@ -21,6 +23,40 @@ import type { BatchBuyerOptions, BatchRecord } from './batch-session-types';
 import { BATCH_BUYER_CHECKPOINTS, BATCH_OPENING_LIMITS } from './constants';
 
 const CHANNEL_SEED = 'channel';
+
+export function matchesOpeningWire(
+  transaction: unknown,
+  requested: Signature,
+  expected: Uint8Array,
+): boolean {
+  if (
+    !Array.isArray(transaction) ||
+    transaction.length !== 2 ||
+    transaction[1] !== 'base64'
+  )
+    return false;
+  const wire: unknown = transaction[0];
+  if (
+    typeof wire !== 'string' ||
+    wire.length > BATCH_OPENING_LIMITS.transactionBase64Chars
+  )
+    return false;
+  const bytes = Buffer.from(wire, 'base64');
+  if (
+    bytes.length > BATCH_OPENING_LIMITS.transactionBytes ||
+    bytes.toString('base64') !== wire
+  )
+    return false;
+  try {
+    const decoded = getTransactionDecoder().decode(bytes);
+    return (
+      getSignatureFromTransaction(decoded) === requested &&
+      Buffer.from(decoded.messageBytes).equals(expected)
+    );
+  } catch {
+    return false;
+  }
+}
 
 async function unsignedOpeningMessage(record: BatchRecord) {
   const stop = new Error('Opening message captured');

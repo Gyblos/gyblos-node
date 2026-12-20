@@ -1,10 +1,5 @@
 // Independently proves finalized batch opening/settlement from bounded RPC history, never peer claims.
-import {
-  address,
-  getTransactionDecoder,
-  signature,
-  type createSolanaRpc,
-} from '@solana/kit';
+import { address, signature, type createSolanaRpc } from '@solana/kit';
 import {
   discoverChannelsByRentPayer,
   type BatchDepositPayload,
@@ -33,6 +28,7 @@ import {
   type SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
+import { openingMessage } from './batch-opening-proof';
 import {
   readBatchScanCheckpoint,
   writeBatchScanCheckpoint,
@@ -41,6 +37,7 @@ import type { BatchPaths, BatchRecord } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
 import { observationSdk } from './buyer-observation-sdk';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
+import { matchesOpeningWire } from './channel-reconcile-evidence-original';
 import {
   openingProofKey,
   reusedStatus,
@@ -67,20 +64,16 @@ export interface ObserverState {
   advanced?: string;
 }
 
-function expectedOpening(record: BatchRecord) {
-  return getTransactionDecoder().decode(
-    Buffer.from(record.opening!.deposit.transaction, 'base64'),
-  ).messageBytes;
-}
 async function openingTransactionMatches(
   rpc: ObserverState['rpc'],
   transaction: string,
-  expected: ReturnType<typeof expectedOpening>,
+  expected: Uint8Array,
   signal: AbortSignal,
 ) {
+  const requested = signature(transaction);
   const found = await beforeAbort(signal, () =>
     rpc
-      .getTransaction(signature(transaction), {
+      .getTransaction(requested, {
         encoding: 'base64',
         commitment: UPTO_FINAL_COMMITMENT,
         maxSupportedTransactionVersion: 0,
@@ -89,10 +82,7 @@ async function openingTransactionMatches(
   );
   if (!found || !hasUptoTransactionStatus(found.meta, { err: null }))
     return false;
-  const decoded = getTransactionDecoder().decode(
-    Buffer.from(found.transaction[0], 'base64'),
-  );
-  return Buffer.from(decoded.messageBytes).equals(Buffer.from(expected));
+  return matchesOpeningWire(found.transaction, requested, expected);
 }
 export async function context(state: ObserverState, external?: AbortSignal) {
   const { options, rpc, terms } = state;
@@ -117,7 +107,7 @@ export async function context(state: ObserverState, external?: AbortSignal) {
       await openingTransactionMatches(
         rpc,
         checkpoint.openingTransaction,
-        expectedOpening(record),
+        openingMessage(record),
         signal,
       )
     ) {
@@ -168,7 +158,7 @@ export async function originalLanded(
     if (!cached) state.provenOpening = key;
     return true;
   }
-  const expected = expectedOpening(current.record);
+  const expected = openingMessage(current.record);
   for (const transaction of transactions) {
     if (
       await openingTransactionMatches(

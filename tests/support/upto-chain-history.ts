@@ -101,7 +101,10 @@ export function chainDouble(state: ChainState) {
             preTokenBalances: balances(flows, 'before'),
             postTokenBalances: balances(flows, 'after'),
           },
-          transaction: { message: { accountKeys: [known.account] } },
+          transaction: {
+            signatures: [known.entry.signature],
+            message: { accountKeys: [known.account] },
+          },
         };
       },
     }),

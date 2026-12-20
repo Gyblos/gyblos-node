@@ -58,6 +58,7 @@ function transaction(
       ),
     },
     transaction: {
+      signatures: [SIGNATURE],
       message: { accountKeys: overrides.keys ?? [PAYER, CHANNEL] },
     },
   };

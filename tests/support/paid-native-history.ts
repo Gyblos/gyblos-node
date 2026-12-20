@@ -103,7 +103,10 @@ export function nativeHistory(vm: Pick<LiteSVM, 'getAccount' | 'getClock'>) {
               preTokenBalances: record.pre,
               postTokenBalances: record.post,
             },
-            transaction: { message: { accountKeys: record.keys } },
+            transaction: {
+              signatures: [record.signature],
+              message: { accountKeys: record.keys },
+            },
           }
         : null;
     },
