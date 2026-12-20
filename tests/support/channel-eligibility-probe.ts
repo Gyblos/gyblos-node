@@ -23,7 +23,9 @@ export async function probeChannelEligibility(
     {
       method: 'POST',
       headers: {
-        ...(picker && { [BUYER_API.CHANNEL_PICKER_HEADER]: '1' }),
+        ...(picker && {
+          [BUYER_API.CHANNEL_PICKER_HEADER]: BUYER_API.CHANNEL_PICKER_VALUE,
+        }),
         'content-type': 'application/json',
         'if-match': '"' + policy.policyId + '"',
       },

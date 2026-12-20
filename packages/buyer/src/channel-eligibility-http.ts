@@ -94,7 +94,9 @@ export async function inspectChannelRequest(
     return;
   }
   try {
-    const picker = request.headers[BUYER_API.CHANNEL_PICKER_HEADER] === '1';
+    const picker =
+      request.headers[BUYER_API.CHANNEL_PICKER_HEADER] ===
+      BUYER_API.CHANNEL_PICKER_VALUE;
     replyJson(response, await bounded(inspect(choice, signal, picker), signal));
   } catch {
     response.writeHead(HTTP_STATUS.serviceUnavailable).end();
