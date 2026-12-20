@@ -313,3 +313,30 @@ void test('options, items and tools this endpoint cannot serve are refused by na
     await server.close();
   }
 });
+
+void test('Responses differentiates unavailable reasoning counts from measured zero on tool turns', async (t) => {
+  for (const reasoningTokens of [undefined, 0, 2]) {
+    const server = await host(
+      { ...CALLS, usage: { ...CALLS.usage, reasoningTokens } },
+      [],
+    );
+    t.after(server.close);
+    for (const stream of [false, true]) {
+      const response = await post(server.url, {
+        ...CODEX,
+        input: 'hello',
+        stream,
+        reasoning: { effort: 'high' },
+      });
+      assert.equal(response.status, 200);
+      const body = stream
+        ? events(await response.text()).at(-1).response
+        : await response.json();
+      assert.equal(
+        body.usage.output_tokens_details?.reasoning_tokens,
+        reasoningTokens,
+      );
+      assert.equal(body.output[0].type, 'function_call');
+    }
+  }
+});

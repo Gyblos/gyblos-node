@@ -432,3 +432,33 @@ void test('model levels include only reachable offers within price limits', () =
   });
   assert.deepEqual(limits?.reasoning, ['high']);
 });
+
+void test('free discovery never advertises paid reasoning or a free non-off level', () => {
+  const free = seller(1, { input: '0', output: '0' });
+  const paid = seller(2);
+  const input = {
+    request: request(),
+    sellers: [free, paid],
+    configured: new Set<string>(),
+    open: true,
+    now: NOW,
+  };
+  assert.deepEqual(routeLimits(input)?.reasoning, ['off']);
+  assert.deepEqual(routeLimits({ ...input, paidAuto: true })?.reasoning, [
+    'off',
+    'high',
+  ]);
+  assert.equal(
+    routeLimits({
+      ...input,
+      sellers: [
+        seller(3, {
+          input: '0',
+          output: '0',
+          reasoning: [REASONING_LEVELS.HIGH],
+        }),
+      ],
+    }),
+    undefined,
+  );
+});
