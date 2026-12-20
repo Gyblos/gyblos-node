@@ -153,7 +153,7 @@ void test('a concurrent opening check cannot lend evidence to a rejected checkpo
   const resume = batchDeferred<void>();
   let suspend = false;
   const rpc = withRpc(local.rpc, {
-    getTransaction: (...args: Parameters<typeof local.rpc.getTransaction>) => ({
+    getTransaction: (...args: Parameters<typeof local.getTransaction>) => ({
       send: async () => {
         if (suspend && args[1].encoding === 'base64') {
           suspend = false;
@@ -161,7 +161,7 @@ void test('a concurrent opening check cannot lend evidence to a rejected checkpo
           await resume.promise;
           return null;
         }
-        return local.rpc.getTransaction(...args).send();
+        return local.getTransaction(...args).send();
       },
     }),
   });

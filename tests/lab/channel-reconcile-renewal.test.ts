@@ -47,9 +47,7 @@ for (const side of ['buyer', 'seller'] as const) {
           { signature: extra, err: null },
         ],
       }),
-      getTransaction: (
-        ...args: Parameters<typeof local.rpc.getTransaction>
-      ) => ({
+      getTransaction: (...args: Parameters<typeof local.getTransaction>) => ({
         send: async () => {
           if (args[0] === later) {
             return {
@@ -84,7 +82,7 @@ for (const side of ['buyer', 'seller'] as const) {
             };
           }
           if (args[1].encoding === 'base64') originals++;
-          return local.rpc.getTransaction(...args).send();
+          return local.getTransaction(...args).send();
         },
       }),
     });
