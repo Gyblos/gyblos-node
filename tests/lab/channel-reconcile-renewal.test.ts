@@ -2,12 +2,17 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { batchSessionPathsIn } from '@gyblos/config/home-payments';
+import {
+  batchPoolPathsIn,
+  batchSellerPathsIn,
+  batchSessionPathsIn,
+} from '@gyblos/config/home-payments';
 import {
   createBatchBuyer,
   inspectBatchSession,
   openBatchBuyerBackend,
-  openBatchSellerBackend,
+  openBatchBuyerPool,
+  openBatchSellerRegistry,
 } from '@gyblos/payments-upto/batch-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
@@ -99,25 +104,67 @@ for (const side of ['buyer', 'seller'] as const) {
     const payload = await next.open();
     const paths = batchSessionPathsIn({ GYBLOS_HOME: rig.root }, side);
     const options = { paths, rpcUrl: OFFLINE_RPC_URL, rpc, now };
-    const buyer = openBatchBuyerBackend({ ...options, payer: rig.vm.payer });
-    const seller = openBatchSellerBackend({
-      ...options,
-      feePayer: rig.vm.feePayer,
-      authorizer: rig.vm.authorizer,
-      signer: rig.vm.signer,
-    });
-    const renew = () =>
-      side === 'buyer'
-        ? buyer.renew!(close.channelId, terms)
-        : seller.renew!(close.channelId, terms, payload);
+    let creations = 0;
+    const env = { GYBLOS_HOME: rig.root };
+    const openBuyer = () =>
+      openBatchBuyerPool({
+        paths: batchPoolPathsIn(env),
+        now,
+        backend: async (child) => {
+          creations++;
+          return openBatchBuyerBackend({
+            ...options,
+            paths: child,
+            payer: rig.vm.payer,
+          });
+        },
+      });
+    let buyer = await openBuyer();
+    t.after(() => buyer.dispose());
+    assert.equal(await buyer.resolve(terms.sellerNodeId), true);
+    const openSeller = () =>
+      openBatchSellerRegistry({
+        ...options,
+        paths: batchSellerPathsIn(env),
+        maxSessions: 2,
+        feePayer: rig.vm.feePayer,
+        authorizer: rig.vm.authorizer,
+        signer: rig.vm.signer,
+      });
+    let seller = await openSeller();
+    t.after(() => seller.dispose());
+    const renew = () => {
+      if (side === 'buyer')
+        return buyer.renew(terms.sellerNodeId, close.channelId, terms, false);
+      creations++;
+      return seller.backend(terms.buyerNodeId).renew!(
+        close.channelId,
+        terms,
+        payload,
+      );
+    };
     const sends = rig.vm.sends();
     local.failReceipts(true);
     await assert.rejects(renew());
     assert.equal(probes, 1);
     assert.equal(originals, 1);
     await assert.rejects(renew());
+    assert.equal(creations, 2);
     assert.equal(probes, 1);
     assert.equal(originals, 2);
+    if (side === 'buyer') {
+      options.rpc = withRpc(rpc, {});
+      await assert.rejects(renew());
+      assert.equal(probes, 2);
+      await buyer.dispose();
+      buyer = await openBuyer();
+    } else {
+      await seller.dispose();
+      seller = await openSeller();
+    }
+    const previousProbes = probes;
+    await assert.rejects(renew());
+    assert.equal(probes, previousProbes + 1);
     local.failReceipts(false);
     local.hideOriginal(true);
     await assert.rejects(renew(), { code: SESSION_CODES.UNVERIFIED });

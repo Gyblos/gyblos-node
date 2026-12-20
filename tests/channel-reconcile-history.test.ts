@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   batchSessionObserver,
   finalizedRequestCharge,
+  historicalSettlementReader,
 } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
@@ -71,15 +72,20 @@ void test('request review stops at the historical distribution and reads no late
     terms,
     rpcUrl: 'http://127.0.0.1:9',
   });
-  await assert.rejects(rig.buyer.reconcile(observer.historicalSettlement), {
+  const read = historicalSettlementReader();
+  const historical = (channelId: string) =>
+    read(
+      { terms, paths: buyerOptions.paths, rpcUrl: 'http://127.0.0.1:9' },
+      channelId,
+      t.signal,
+    );
+  await assert.rejects(rig.buyer.reconcile(historical), {
     code: SESSION_CODES.UNVERIFIED,
   });
   assert.equal(rig.buyer.snapshot().state, SESSION_STATES.OPEN);
   assert.equal(later, 0);
   assert.equal(fetch.mock.callCount(), 12);
-  assert.ok(
-    await observer.historicalSettlement(settlement.channelId, t.signal),
-  );
+  assert.ok(await historical(settlement.channelId));
   assert.equal(fetch.mock.callCount(), 17);
   const observed = await rig.buyer.reconcile(observer.settlement);
   assert.equal(fetch.mock.callCount(), 24);
@@ -196,8 +202,10 @@ void test('a cached opening never hides new funding after an observed distributi
     paths,
     rpcUrl: 'http://127.0.0.1:9',
   });
-  assert.ok(await observer.historicalSettlement(close.channelId, t.signal));
-  assert.ok(await observer.historicalSettlement(close.channelId, t.signal));
+  const read = historicalSettlementReader();
+  const options = { terms, paths, rpcUrl: 'http://127.0.0.1:9' };
+  assert.ok(await read(options, close.channelId, t.signal));
+  assert.ok(await read(options, close.channelId, t.signal));
   assert.equal(reads, 1);
   changed = true;
   await assert.rejects(rig.buyer.reconcile(observer.settlement), {

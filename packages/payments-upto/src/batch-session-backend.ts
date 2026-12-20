@@ -95,7 +95,7 @@ export function openBatchBuyerBackend(
       await verifyPaymentNetwork(rpc, terms.network);
       return paymentTokenBalance(rpc, terms.buyer, terms.mint, signal);
     },
-    async renew(expectedChannelId, terms, switchSeller, retire, pooled) {
+    async renew(expectedChannelId, terms, switchSeller, retire, pooled, hints) {
       if (options.payer.address !== terms.buyer || switchSeller)
         return sessionFail(SESSION_CODES.BINDING);
       const existing = await inspectBatchSession(options.paths);
@@ -107,7 +107,7 @@ export function openBatchBuyerBackend(
         retire: retire ?? false,
         pooled: pooled ?? false,
         now: options.now ?? Date.now,
-        observe: (id) => renewal(existing.terms, id),
+        observe: (id) => renewal(existing.terms, id, hints),
       });
     },
     async create(terms: PaymentSessionTerms): Promise<SessionBuyer> {
@@ -201,11 +201,7 @@ export function openBatchSellerBackend(
   const renewal = renewalSettlementReader(options);
   return {
     inspect: () => inspectBatchSession(options.paths),
-    async renew(
-      expectedChannelId: string,
-      terms: PaymentSessionTerms,
-      payload: string,
-    ) {
+    async renew(expectedChannelId, terms, payload, hints) {
       if (
         options.feePayer.address !== terms.feePayer ||
         options.authorizer.address !== terms.authorizer
@@ -219,7 +215,7 @@ export function openBatchSellerBackend(
         expectedChannelId,
         terms,
         now: options.now ?? Date.now,
-        observe: (id) => renewal(existing.terms, id),
+        observe: (id) => renewal(existing.terms, id, hints),
       });
     },
     async create(terms: PaymentSessionTerms, payload?: string) {

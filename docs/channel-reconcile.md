@@ -46,13 +46,14 @@ the next pass.
 The job takes the existing per-seller lock, rereads the row and verifies the
 channel and action before acting. It skips live leases, preparations and other
 maintenance, checks the key ledger before each row, and stops on shutdown.
-Cancellation stops waits for the catalog and recovery RPCs. A late catalog
-response cannot start a credit or release. Recovery checks the deadline after
-recording `CLOSING` and before dispatch. Once dispatch starts, it holds the
-journal lock until the HTTP request resolves or rejects, even if the provider
-ignores cancellation. An ambiguous first status leaves the signed attempt
-pending. Credit uses the expected channel and request identifiers. A refused
-credit leaves the journal proof in place. The outstanding amount comes from the
+Cancellation stops waits for the catalog, admission queue and recovery RPCs. A
+late catalog response or a queued callback that starts after cancellation cannot
+start a credit or release. Recovery checks the deadline after recording
+`CLOSING` and before dispatch. Once dispatch starts, it holds the journal lock
+until the HTTP request resolves or rejects, even if the provider ignores
+cancellation. An ambiguous first status leaves the signed attempt pending.
+Credit uses the expected channel and request identifiers. A refused credit
+leaves the journal proof in place. The outstanding amount comes from the
 verified settlement refund, even when the buyer authorized the full deposit.
 
 ## Decision table
@@ -63,6 +64,7 @@ matching condition wins.
 
 | Condition                                                                                                     | Action                                                                                                                             |
 | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Seller check for an opening with a pending intent and a verified full return                                  | Retry only the local release under the seller lock. A live request, partial refund or unverified settlement still blocks it.       |
 | Seller check for an abandoned opening with an outstanding intent and no charge or recoverable bill            | Under the seller lock, prove absence or retry release of an opening already proved absent. A live request keeps the lock.          |
 | Missing or unready row, request, uncertainty, pending delivery, reserved amount or missing channel identifier | Hold. No automatic withdrawal or release.                                                                                          |
 | Opening proved absent                                                                                         | Hold. No deposit was made.                                                                                                         |
@@ -91,8 +93,10 @@ again from a validated checkpoint.
 Each reader retains at most 16 verified opening signatures in memory. The cache
 key binds the RPC endpoint, journal path, parties, terms, channel generation and
 original opening. Request reviews share a reader in the process, API key reviews
-within one buyer manager and renewals within one backend. Each call gets its own
-deadline, read budget and observation state.
+within one buyer manager and renewals within one buyer pool or seller registry.
+A new backend can look up the previous signature without retaining a signer,
+credentials or an RPC client. Injected RPC clients have separate identities.
+Each call gets its own deadline, read budget and observation state.
 
 A historical charge review rechecks the network and journal and can reuse an
 opening only when a new finalized scan lists its signature. A rejected
@@ -106,10 +110,12 @@ to eligibility reads.
 
 Absence follows the [opening recovery rules](recovery.md). For a returned
 opening the journal must contain no requests, the charge must be zero and the
-refund must equal the entire deposit. A stored close can be reused. Otherwise
-the adapter checks the original opening and distribution against finalized
-history, including the fee split. A later increase in escrow or an unreadable
-later receipt prevents acceptance.
+refund must equal the entire deposit. If the journal recorded the return before
+release failed, a seller check can finish that release after restart. It matches
+the stored channel and request without another RPC read or a second credit.
+Otherwise the adapter checks the original opening and distribution against
+finalized history, including the fee split. A later increase in escrow or an
+unreadable later receipt prevents acceptance.
 
 The seller close, buyer reconciliation and recovery writers share
 `acceptClosedSettlement`. It verifies the channel, transaction, amount and

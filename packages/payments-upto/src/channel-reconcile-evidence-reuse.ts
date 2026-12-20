@@ -9,7 +9,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { readBatchRecord } from './batch-session-state';
-import type { BatchRecord } from './batch-session-types';
+import type { BatchRecord, OpeningHints } from './batch-session-types';
 import type {
   BatchObserverOptions,
   ObserverState,
@@ -47,8 +47,17 @@ export async function reusedStatus(state: ObserverState, channelId: string) {
   return SESSION_STATES.OPEN;
 }
 
-export function openingCache() {
-  const proofs = new Map<string, { readonly signature: string }>();
+const rpcIdentities = new WeakMap<object, symbol>();
+function rpcIdentity(rpc: BatchObserverOptions['rpc']) {
+  if (!rpc) return undefined;
+  const previous = rpcIdentities.get(rpc);
+  if (previous) return previous;
+  const identity = Symbol();
+  rpcIdentities.set(rpc, identity);
+  return identity;
+}
+
+export function openingCache(proofs: OpeningHints = new Map()) {
   return (options: BatchObserverOptions, record: BatchRecord) => {
     const scope = createHash('sha256')
       .update(
@@ -62,6 +71,7 @@ export function openingCache() {
         ]),
       )
       .digest('hex');
+    const rpc = rpcIdentity(options.rpc);
     const prior = proofs.get(scope);
     let fresh: string | undefined;
     const invalidate = () => {
@@ -74,6 +84,7 @@ export function openingCache() {
         if (
           prior &&
           proofs.get(scope) === prior &&
+          prior.rpc === rpc &&
           transactions.includes(prior.signature)
         )
           return prior.signature;
@@ -87,7 +98,7 @@ export function openingCache() {
           const oldest = proofs.keys().next();
           if (!oldest.done) proofs.delete(oldest.value);
         }
-        proofs.set(scope, { signature: transaction });
+        proofs.set(scope, { signature: transaction, rpc });
       },
     };
   };

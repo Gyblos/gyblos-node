@@ -25,7 +25,11 @@ import {
   readBatchScanCheckpoint,
   writeBatchScanCheckpoint,
 } from './batch-session-scan';
-import type { BatchPaths, BatchRecord } from './batch-session-types';
+import type {
+  BatchPaths,
+  BatchRecord,
+  OpeningHints,
+} from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
 import { evidenceReader } from './channel-reconcile-evidence-reader';
@@ -282,6 +286,7 @@ export function observerState(
     options: {
       paths: { paymentRoot, directory, state, lock, scan },
       rpcUrl,
+      rpc,
       generationChannelId,
       terms,
     },
@@ -357,7 +362,6 @@ export function batchSessionObserver(options: BatchObserverOptions) {
       );
     },
     settlement: readSettlement(state, { forWrite: true }),
-    historicalSettlement: readSettlement(state, { forWrite: false }),
   };
 }
 
@@ -379,9 +383,12 @@ export function renewalSettlementReader({
   rpcUrl,
   rpc,
 }: Omit<BatchObserverOptions, 'terms'>) {
-  const openings = openingCache();
-  return (terms: PaymentSessionTerms, channelId: string) => {
-    const state = observerState({ paths, rpcUrl, rpc, terms }, openings);
+  const local: OpeningHints = new Map();
+  return (terms: PaymentSessionTerms, channelId: string, hints = local) => {
+    const state = observerState(
+      { paths, rpcUrl, rpc, terms },
+      openingCache(hints),
+    );
     return readSettlement(state, { forWrite: true, renewal: true })(channelId);
   };
 }

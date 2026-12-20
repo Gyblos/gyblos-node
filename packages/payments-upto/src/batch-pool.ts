@@ -290,6 +290,7 @@ export async function openBatchBuyerPool(
   };
   const live = await liveRows(options.paths, store);
   const context: PoolContext = {
+    hints: new Map(),
     options,
     total,
     store,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { batchSessionPathsIn } from '@gyblos/config/home-payments';
@@ -18,50 +18,108 @@ import {
 } from '@gyblos/runtime/private-file';
 
 import { batchDeferred } from './support/batch-deferred';
-import { batchRecoveryRig } from './support/batch-recovery';
 import { sessionRig } from './support/batch-session';
 import { settlementHistory } from './support/settlement-observation';
-import { withRpc } from './support/unsent-opening';
+
+async function checkpointHistory(t: TestContext) {
+  const rig = await sessionRig();
+  t.after(rig.dispose);
+  await rig.open();
+  const close = await rig.seller().close();
+  const {
+    terms,
+    buyerOptions: { paths },
+  } = rig;
+  const history = await settlementHistory(paths, close);
+  assert.ok(history);
+  let receipts = 0;
+  const control = {
+    hideOriginal: false,
+    showClose: false,
+    suspend: false,
+    start: batchDeferred<void>(),
+    resume: batchDeferred<void>(),
+  };
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    const { id, method, params } = JSON.parse(String(init.body));
+    if (method === 'getTransaction') {
+      if (params[1].encoding === 'base64') {
+        if (control.suspend) {
+          control.suspend = false;
+          control.start.resolve();
+          await control.resume.promise;
+          return Response.json({ id, jsonrpc: '2.0', result: null });
+        }
+        if (control.hideOriginal)
+          return Response.json({ id, jsonrpc: '2.0', result: null });
+      } else receipts++;
+    }
+    const response = await history.fetcher(url, init);
+    if (method !== 'getSignaturesForAddress' || control.showClose)
+      return response;
+    const data = await response.json();
+    data.result.shift();
+    return Response.json(data);
+  });
+  const historical = historicalSettlementReader();
+  const options = { terms, paths, rpcUrl: 'http://127.0.0.1:9' };
+  return {
+    control,
+    scan: paths.scan,
+    receipts: () => receipts,
+    read: () => historical(options, close.channelId, t.signal),
+    fresh: () =>
+      batchSessionObserver(options).settlement(close.channelId, t.signal),
+  };
+}
 
 void test('historical cache alone cannot persist a scan checkpoint', async (t) => {
-  const { options, financial, local, read } = await batchRecoveryRig(t);
-  const observer = batchSessionObserver({ ...options, terms: financial.terms });
-  const { channelId } = await read();
-  await observer.bound(channelId, t.signal);
-  local.hideOriginal(true);
-  let receipts = 0;
-  local.beforeReceiptRead(async () => {
-    receipts++;
-  });
-  assert.equal(
-    await observer.historicalSettlement(channelId, t.signal),
-    undefined,
-  );
-  assert.ok(receipts > 0);
-  await assert.rejects(readFile(options.paths.scan), { code: 'ENOENT' });
-  local.hideOriginal(false);
-  assert.equal(await observer.settlement(channelId, t.signal), undefined);
-  assert.ok((await readFile(options.paths.scan)).length > 0);
+  const { control, read, receipts, scan, fresh } = await checkpointHistory(t);
+  control.showClose = true;
+  assert.ok(await read());
+  control.showClose = false;
+  control.hideOriginal = true;
+  const before = receipts();
+  assert.equal(await read(), undefined);
+  assert.ok(receipts() > before);
+  await assert.rejects(readFile(scan), { code: 'ENOENT' });
+  control.hideOriginal = false;
+  assert.equal(await fresh(), undefined);
+  assert.ok((await readFile(scan)).length > 0);
 });
 
 void test('a rejected checkpoint invalidates the prior proof even when its signature is still listed', async (t) => {
-  const { options, financial, local, read } = await batchRecoveryRig(t);
-  const observer = batchSessionObserver({ ...options, terms: financial.terms });
-  const { channelId } = await read();
-  await observer.settlement(channelId, t.signal);
-  const before = await readFile(options.paths.scan);
-  local.hideOriginal(true);
-  let receipts = 0;
-  local.beforeReceiptRead(async () => {
-    receipts++;
-  });
-  await observer.historicalSettlement(channelId, t.signal);
-  assert.equal(receipts, 0);
-  assert.deepEqual(await readFile(options.paths.scan), before);
-  await rename(options.paths.scan, options.paths.scan + '.held');
-  await observer.historicalSettlement(channelId, t.signal);
-  assert.equal(receipts, 0);
-  await assert.rejects(readFile(options.paths.scan), { code: 'ENOENT' });
+  const { control, read, receipts, scan } = await checkpointHistory(t);
+  await read();
+  const before = await readFile(scan);
+  const count = receipts();
+  control.hideOriginal = true;
+  await read();
+  assert.equal(receipts(), count);
+  assert.deepEqual(await readFile(scan), before);
+  await rename(scan, scan + '.held');
+  await read();
+  assert.equal(receipts(), count);
+  await assert.rejects(readFile(scan), { code: 'ENOENT' });
+});
+
+void test('a concurrent opening check cannot lend evidence to a rejected checkpoint', async (t) => {
+  const { control, read, receipts, scan } = await checkpointHistory(t);
+  await read();
+  const before = await readFile(scan);
+  control.suspend = true;
+  const pending = read();
+  await control.start.promise;
+  try {
+    await read();
+    control.hideOriginal = true;
+  } finally {
+    control.resume.resolve();
+  }
+  const count = receipts();
+  await pending;
+  assert.equal(receipts(), count);
+  assert.deepEqual(await readFile(scan), before);
 });
 
 void test('request charge reviews reuse an opening only within the same bounded RPC and journal scope', async (t) => {
@@ -144,50 +202,6 @@ void test('request charge reviews reuse an opening only within the same bounded 
   assert.equal(reads, count + 5);
   await review(0);
   assert.equal(reads, count + 5);
-});
-
-void test('a concurrent opening check cannot lend evidence to a rejected checkpoint', async (t) => {
-  const { options, local, financial, read } = await batchRecoveryRig(t);
-  const { channelId } = await read();
-  const start = batchDeferred<void>();
-  const resume = batchDeferred<void>();
-  let suspend = false;
-  const rpc = withRpc(local.rpc, {
-    getTransaction: (...args: Parameters<typeof local.getTransaction>) => ({
-      send: async () => {
-        if (suspend && args[1].encoding === 'base64') {
-          suspend = false;
-          start.resolve();
-          await resume.promise;
-          return null;
-        }
-        return local.getTransaction(...args).send();
-      },
-    }),
-  });
-  const observer = batchSessionObserver({
-    ...options,
-    terms: financial.terms,
-    rpc,
-  });
-  await observer.settlement(channelId, t.signal);
-  const before = await readFile(options.paths.scan);
-  let receipts = 0;
-  local.beforeReceiptRead(async () => {
-    receipts++;
-  });
-  suspend = true;
-  const pending = observer.historicalSettlement(channelId, t.signal);
-  await start.promise;
-  try {
-    await observer.bound(channelId, t.signal);
-    local.hideOriginal(true);
-  } finally {
-    resume.resolve();
-  }
-  await pending;
-  assert.equal(receipts, 0);
-  assert.deepEqual(await readFile(options.paths.scan), before);
 });
 
 void test('a new channel generation under the same journal and terms cannot reuse a listed older signature', async (t) => {
@@ -283,16 +297,16 @@ void test('a reader snapshots inherited journal paths and endpoint before the fi
     }
   }
   let urls = 0;
-  const observer = batchSessionObserver({
+  const options = {
     terms,
     paths: new Location(),
     get rpcUrl() {
       urls++;
       return 'http://127.0.0.1:9';
     },
-  });
+  };
   assert.equal(
-    (await observer.historicalSettlement(close.channelId, t.signal))
+    (await historicalSettlementReader()(options, close.channelId, t.signal))
       ?.transaction,
     history.closed,
   );
