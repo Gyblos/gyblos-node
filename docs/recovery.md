@@ -113,7 +113,12 @@ clears uncertainty. The pool releases only that unfunded reservation and keeps
 deposits and consumed amounts remain committed. The common buyer startup guard
 recognizes this terminal outcome, and the original slot cannot reopen.
 
-The buyer's eligibility check runs the same proof, without the command, for a
+The [reconciliation job](channel-reconcile.md) checks openings with no request
+at startup, on a timer and before releasing idle deposits. It can also prove
+that the original deposit landed and the seller returned it in full. A later
+escrow increase or a failed receipt read prevents a new settlement write.
+
+The buyer's eligibility check runs the absence proof, without the command, for a
 sent opening that is still pending, or whose absence is already recorded but not
 yet released. The proof needs the finalized blockhash expiry, so the reservation
 stays blocked until then. A proven absence releases only that reservation,

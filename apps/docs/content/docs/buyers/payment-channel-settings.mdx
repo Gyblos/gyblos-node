@@ -105,7 +105,9 @@ In the desktop app, open **Settings → Payment channels**, enter a number from 
 
 ## When a channel expires [#expired]
 
-While the buyer is running, it checks expired channels every minute. When the seller has already closed one, the buyer records the refund and that deposit stops counting against your limit, with nothing for you to do. If the seller still hasn't closed it ten minutes after it expired, the buyer closes it on its own: it requests the close, waits out the channel's grace period (15 minutes by default) and gets the unspent part back, paying the network fees. A channel with a request in flight or an uncertain payment is never touched, and requests to other sellers continue meanwhile.
+Your buyer checks channels at startup and every minute in small groups. It also looks for refunds on idle channels before they expire. If a seller closes a prepared channel before you use it, your buyer verifies the full refund. With automatic opening enabled and within your limits, your next question can open a new channel. Checks take longer when the network is slow or a channel is busy.
+
+When the seller has already closed an expired channel, the buyer records the refund and that deposit stops counting against your limit, with nothing for you to do. If the seller still hasn't closed it ten minutes after it expired, the buyer closes it on its own: it requests the close, waits out the channel's grace period (15 minutes by default) and gets the unspent part back, paying the network fees. A channel with a request in flight or an uncertain payment is never touched, and requests to other sellers continue meanwhile.
 
 ## Close a channel [#close-a-channel]
 
@@ -126,7 +128,7 @@ The seller is asked to settle now and your refund arrives right away. If the sel
 - **The seller can only claim what you signed** for answers you received, never more.
 - **The channel stops being used immediately.** Only the refund waits for the window to end; then the rest
   comes back to your wallet automatically while the buyer runs (the desktop app or `gyblos buyer start`). If the
-  buyer isn't running at that moment, it finishes within a minute of its next start.
+  buyer isn't running at that moment, it resumes the checks the next time it starts.
 - **It needs a small SOL network fee**, paid from your wallet for the on-chain transactions.
 
 A channel with a request in flight or an uncertain payment is never closed.
