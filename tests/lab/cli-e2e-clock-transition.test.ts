@@ -12,7 +12,7 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { batchDeferred } from '../support/batch-deferred';
 import { role } from '../support/buyer-init';
-import { cliE2eClock } from '../support/cli-e2e-clock';
+import { cliE2eClock, cliE2eNow } from '../support/cli-e2e-clock';
 
 void test('an active buyer accepts its session throughout short and long clock jumps', async (t) => {
   const workspace = await createAcceptanceWorkspace();
@@ -24,7 +24,7 @@ void test('an active buyer accepts its session throughout short and long clock j
   const clock = await cliE2eClock(workspace.root);
   const start = Date.now();
   t.mock.method(Date, 'now', () => start);
-  const now = () => start + Number(readFileSync(clock.path, 'utf8'));
+  const now = cliE2eNow(clock.path);
   await issuer.login(environment, now());
   const profile = buyerProfile(environment, role().nodeId, issuer.keys, now);
   const request = t.mock.fn(async () =>

@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 
 import { PORTS } from '@gyblos/config';
@@ -6,6 +5,7 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { trustAcceptanceIssuer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import { isMain } from '@gyblos/runtime';
 
+import { cliE2eNow } from './cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
 
 const LOOPBACK_HOSTS: readonly string[] = ['127.0.0.1', 'localhost', '[::1]'];
@@ -44,17 +44,7 @@ export function installCliE2eHooks() {
       enumerable: true,
     });
   const clock = process.env[CLI_E2E_ENV.clock];
-  if (clock) {
-    const real = Date.now.bind(Date);
-    let offset = 0;
-    const refresh = () => {
-      const value = Number(readFileSync(clock, 'utf8'));
-      if (Number.isSafeInteger(value)) offset = value;
-    };
-    refresh();
-    setInterval(refresh, CLI_E2E.pollMs).unref();
-    Date.now = () => real() + offset;
-  }
+  if (clock) Date.now = cliE2eNow(clock);
   const expiredCheckMs = process.env[CLI_E2E_ENV.expiredCheckMs];
   if (expiredCheckMs)
     Object.defineProperty(BATCH_SESSION_DEFAULTS, 'expiredCheckMs', {
