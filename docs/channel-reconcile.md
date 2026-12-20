@@ -45,6 +45,7 @@ matching condition wins.
 
 | Condition                                                                                                     | Action                                                                                                                             |
 | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Ready legacy opening sent, uncertain, OPENING or OPEN, no request, charge, reservation or pending delivery    | Only check for a missing deposit or a full refund. No withdrawal or idle release while uncertain.                                  |
 | Missing or unready row, request, uncertainty, pending delivery, reserved amount or missing channel identifier | Hold. No automatic withdrawal or release.                                                                                          |
 | Opening proved absent                                                                                         | Hold. No deposit was made.                                                                                                         |
 | Closed with a stored settlement and an outstanding refund                                                     | Credit the pool once, including a returned prepared opening.                                                                       |
