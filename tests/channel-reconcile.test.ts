@@ -211,3 +211,36 @@ void test('a low balance probes pending openings and refreshes spendable funds b
   );
   assert.deepEqual(calls, ['balance', 'prepared', 'balance']);
 });
+
+void test('only a seller review may release the exact settled return of an abandoned opening', () => {
+  const stored = returned.stored!;
+  const blocked = {
+    ...returned,
+    uncertain: true,
+    requestId: 'intent',
+    stored: { ...stored, archivedProof: true as const },
+  };
+  const review = { seller: blocked.terms.sellerNodeId };
+  assert.equal(channelAction(blocked, NOW, review), CHANNEL_ACTIONS.CREDIT);
+  assert.equal(channelAction(blocked, NOW, {}), CHANNEL_ACTIONS.HOLD);
+  assert.equal(channelAction(blocked, NOW), CHANNEL_ACTIONS.HOLD);
+  for (const patch of [
+    { openingReturned: undefined },
+    { settled: undefined },
+    { archivedProof: undefined },
+    { settlementRefundAtomic: '1' },
+    { pending: true },
+    { recoverable: true },
+    { snapshot: { ...stored.snapshot, cumulativeAtomic: '1' } },
+    { snapshot: { ...stored.snapshot, reservedAtomic: '1' } },
+  ]) {
+    assert.equal(
+      channelAction(
+        { ...blocked, stored: { ...blocked.stored, ...patch } },
+        NOW,
+        review,
+      ),
+      CHANNEL_ACTIONS.HOLD,
+    );
+  }
+});

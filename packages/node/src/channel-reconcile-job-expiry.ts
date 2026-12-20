@@ -107,6 +107,21 @@ async function probe(
   return ports.resolve(row, signal);
 }
 
+function creditAfterClose(
+  ports: ExpiryPorts,
+  row: BatchPoolEntry,
+  signal: AbortSignal,
+) {
+  const budget = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(ports.operationMs),
+  ]);
+  return ports.admission.serial(() => {
+    budget.throwIfAborted();
+    return ports.resolve(row, budget);
+  }, budget);
+}
+
 async function reconcileRow(
   ports: ExpiryPorts,
   entry: BatchPoolEntry,
@@ -147,7 +162,7 @@ async function reconcileRow(
       current.stored.snapshot.state === SESSION_STATES.OPEN &&
       (await reconcileSeller(ports, current, signal))
     )
-      return await ports.admission.serial(() => ports.resolve(current, signal));
+      return await creditAfterClose(ports, current, signal);
     signal.throwIfAborted();
     if (action !== CHANNEL_ACTIONS.RECOVER || !ports.options.withdrawExpired)
       return false;
@@ -163,7 +178,7 @@ async function reconcileRow(
     const result = await ports.options.withdrawExpired(current, recovery);
     recovery.throwIfAborted();
     if (result?.settlement)
-      return await ports.admission.serial(() => ports.resolve(current, signal));
+      return await creditAfterClose(ports, current, recovery);
     return !result?.failure;
   } catch {
     reportFailure(ports, failure);

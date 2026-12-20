@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test, type TestContext } from 'node:test';
+import { test } from 'node:test';
 
 import type { ReleaseOpening } from '@gyblos/buyer/channel-observer';
 import {
@@ -10,12 +10,11 @@ import {
   proveUnsentBatchOpening,
 } from '@gyblos/payments-upto/batch-session';
 import {
-  OPENING_STATUS,
   SESSION_CODES,
   SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
 
-import { ABSENCE_PREPARATIONS, batchAbsenceRig } from './support/batch-absence';
+import { markedLandedRig } from './support/batch-absence';
 import { sessionNativeRpc } from './support/session-native-rpc';
 import {
   heldPool,
@@ -27,33 +26,6 @@ import {
 
 const NOW = 1_800_000_000_000;
 const RPC_URL = 'http://127.0.0.1:9';
-
-async function markedLandedRig(t: TestContext) {
-  const rig = await batchAbsenceRig(t, ABSENCE_PREPARATIONS.LANDED);
-  const vm = rig.financial.vm;
-  const marked = await createBatchBuyer({
-    terms: rig.financial.terms,
-    paths: rig.options.paths.legacy,
-    payer: vm.payer,
-    now: () => NOW,
-    hints: async () => ({
-      blockhash: vm.hints().recentBlockhash,
-      lastValidBlockHeight: vm.hints().lastValidBlockHeight,
-      slot: vm.hints().recentSlot,
-    }),
-    openingStatus: async () => OPENING_STATUS.PRESENT,
-  });
-  try {
-    assert.equal(await marked.openingRecovery!.claim(), true);
-  } finally {
-    await marked.dispose();
-  }
-  await rig.financial.restart();
-  const journal = await inspectBatchSession(rig.options.paths.legacy);
-  assert.ok(journal);
-  assert.equal(journal.openingPending, true);
-  return rig;
-}
 
 function probeRow(rig: Awaited<ReturnType<typeof markedLandedRig>>) {
   return {
