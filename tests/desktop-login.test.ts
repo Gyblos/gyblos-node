@@ -274,3 +274,13 @@ void test('signing out here suspends both local networks', async (t) => {
   assert.equal((await other.profile.read())?.session, undefined);
   assert.deepEqual(f.calls, [R.LOGOUT, R.LOGOUT]);
 });
+
+void test('global logout succeeds when the other network has a role but no login', async (t) => {
+  const other = await fixture(t);
+  const f = await fixture(t, '42', undefined, other.profile);
+  await f.profile.login(session, true);
+  await f.login.logout(true);
+  assert.equal(f.states.at(-1)?.phase, S.OUT);
+  assert.equal(await other.profile.read(), undefined);
+  assert.deepEqual(f.calls, [R.LOGOUT]);
+});

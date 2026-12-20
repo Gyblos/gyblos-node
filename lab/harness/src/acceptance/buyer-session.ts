@@ -13,6 +13,7 @@ import {
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 const kid = 'local-acceptance';
+const REFRESH_TOKEN_BYTES = 32;
 
 export function trustAcceptanceIssuer(publicKey: string) {
   const key = parseBuyerAuthKey({ kid, publicKey });
@@ -21,10 +22,9 @@ export function trustAcceptanceIssuer(publicKey: string) {
 
 export function acceptanceIssuer() {
   const pair = generateKeyPairSync('ed25519');
-  const publicKey = pair.publicKey
-    .export({ type: 'spki', format: 'der' })
-    .subarray(-32)
-    .toString('hex');
+  const { x } = pair.publicKey.export({ format: 'jwk' });
+  if (!x) throw new Error('Missing synthetic issuer key.');
+  const publicKey = Buffer.from(x, 'base64url').toString('hex');
   const keys = [{ kid, publicKey }];
   async function login(environment: HomeEnvironment, now = Date.now()) {
     const { nodeId } = await loadRole(P2P_ROLES.BUYER, environment);
@@ -37,7 +37,7 @@ export function acceptanceIssuer() {
         ...proof,
         status: BUYER_AUTH_STATUS.AUTHORIZED,
         accountId: '42',
-        refreshToken: randomBytes(32).toString('hex'),
+        refreshToken: randomBytes(REFRESH_TOKEN_BYTES).toString('hex'),
         refreshExpiresAt: now + BUYER_AUTH_LIMITS.refreshMs,
       },
       true,

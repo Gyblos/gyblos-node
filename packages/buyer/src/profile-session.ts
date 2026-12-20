@@ -226,7 +226,7 @@ export function buyerProfile(
     },
     async suspend(all = false) {
       const previous = await update((profile) => {
-        if (!profile) return all ? refuse() : undefined;
+        if (!profile) return undefined;
         return {
           revision: randomUUID(),
           accountId: profile.accountId,
