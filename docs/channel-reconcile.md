@@ -46,15 +46,19 @@ the next pass.
 The job takes the existing per-seller lock, rereads the row and verifies the
 channel and action before acting. It skips live leases, preparations and other
 maintenance, checks the key ledger before each row, and stops on shutdown.
-Cancellation stops waits for the catalog, admission queue and recovery RPCs. A
-late catalog response or a queued callback that starts after cancellation cannot
-start a credit or release. Recovery checks the deadline after recording
-`CLOSING` and before dispatch. Once dispatch starts, it holds the journal lock
-until the HTTP request resolves or rejects, even if the provider ignores
-cancellation. An ambiguous first status leaves the signed attempt pending.
-Credit uses the expected channel and request identifiers. A refused credit
-leaves the journal proof in place. The outstanding amount comes from the
-verified settlement refund, even when the buyer authorized the full deposit.
+Cancellation stops waits for admission, pool access and recovery RPCs. A credit
+or release checks the deadline again after reading the child journal, after
+verifying the lock and before publishing the catalog. A cancelled wait leaves
+the request, uncertainty flag and in-memory budget unchanged. Once publication
+starts, the seller turn lasts until the write resolves or rejects.
+
+Recovery checks the deadline after recording `CLOSING` and before dispatch. Once
+dispatch starts, it holds the journal lock until the HTTP request resolves or
+rejects, even if the provider ignores cancellation. An ambiguous first status
+leaves the signed attempt pending. Credit uses the expected channel and request
+identifiers. A refused credit leaves the journal proof in place. The outstanding
+amount comes from the verified settlement refund, even when the buyer authorized
+the full deposit.
 
 ## Decision table
 

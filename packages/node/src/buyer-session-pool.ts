@@ -28,7 +28,10 @@ import {
 import { closePool, closeSeller, summarizePool } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
 import { startChannelReconciliation } from './channel-reconcile-job-expiry';
-import { withOpeningPorts } from './channel-reconcile-opening-ports';
+import {
+  poolResolver,
+  withOpeningPorts,
+} from './channel-reconcile-opening-ports';
 import { bounded } from './operation';
 import { opensNoChannel, replacementNeedsConsent } from './session-policy';
 import {
@@ -295,28 +298,25 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
       BATCH_SESSION_DEFAULTS.operationMs,
     ),
   };
+  const resolve = poolResolver(() => catalog(state), state.admission.resolving);
   state.reconciliation = startChannelReconciliation(
     {
       options,
       admission: state.admission,
       managers: state.managers,
       host: (entry) => manager(state, entry),
-      resolve: async (entry, signal) => {
-        signal.throwIfAborted();
-        const pool = await bounded(catalog(state), signal);
-        signal.throwIfAborted();
-        return pool.resolve(
+      resolve: (entry, signal) =>
+        resolve(
           entry.terms.sellerNodeId,
-          undefined,
           entry.stored?.snapshot.channelId,
           entry.requestId,
-        );
-      },
+          signal,
+        ),
       operationMs: state.operationMs,
     },
     state.lifetime.signal,
   );
-  return withOpeningPorts(state.managers, () => catalog(state), {
+  return withOpeningPorts(state.managers, resolve, {
     returnExpired: state.reconciliation.run,
     reconcileNow: state.reconciliation.reconcileNow,
     checkBeforeExternalExecution: state.admission.check,
