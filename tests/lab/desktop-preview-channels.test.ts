@@ -220,3 +220,31 @@ void test('the status bar reports a bug on GitHub with the bug form and the app 
     /^Gyblos desktop \d+\.\d+\.\d+/,
   );
 });
+
+void test('only the opening row offers Check status and keeps an inconclusive result retryable', async () => {
+  const source = await readFile(
+    new URL(
+      '../../lab/tools/desktop-preview/check-opening.ts',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  for (const opening of ['returned', 'unknown', 'open']) {
+    assert.deepEqual(
+      await probePreview({
+        root,
+        dist,
+        source,
+        invoke: `checkOpening('${opening}')`,
+        params: {
+          screen: 'payments',
+          tab: 'channels',
+          pool: 'several',
+          opening,
+        },
+        width: opening === 'returned' ? 720 : DESKTOP.MIN_WIDTH,
+      }),
+      { passed: 'yes', error: undefined },
+    );
+  }
+});

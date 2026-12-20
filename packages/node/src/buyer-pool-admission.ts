@@ -66,15 +66,27 @@ function abortUnsent(leases: Map<string, PoolLease>, code: SessionCode) {
     if (!lease.sent) lease.controller.abort(new PaymentSessionError(code));
 }
 function createExpiries() {
-  const expiring = new Set<string>();
+  const expiring = new Map<string, Set<Promise<unknown>>>();
   const pending = new Set<Promise<unknown>>();
   return {
     has: (id: string) => expiring.has(id),
+    resolving(id: string, operation: Promise<boolean>) {
+      const resolutions = expiring.get(id);
+      return resolutions ? trackOperation(resolutions, operation) : operation;
+    },
     async run(id: string, run: () => Promise<void>) {
       if (expiring.has(id)) return;
-      expiring.add(id);
+      const resolutions = new Set<Promise<unknown>>();
+      expiring.set(id, resolutions);
       try {
-        await trackOperation(pending, Promise.resolve().then(run));
+        await trackOperation(
+          pending,
+          Promise.resolve()
+            .then(run)
+            .finally(async () => {
+              while (resolutions.size) await Promise.allSettled(resolutions);
+            }),
+        );
       } finally {
         expiring.delete(id);
       }
@@ -112,14 +124,16 @@ function createSummaryGate(
       touched.delete(sellerNodeId);
     }
   };
+  const idle = () =>
+    !closing() && !summarizing && !leases.size && !preparing.size;
   return {
+    idle,
     touch,
     touching: (id: string) => touched.has(id) || expiries.has(id),
     touched: (entry: BatchPoolEntry) => touched.has(entry.terms.sellerNodeId),
     summarizing: () => summarizing,
     async maintain<T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> {
-      if (closing() || summarizing || leases.size || preparing.size)
-        return forbid();
+      if (!idle()) return forbid();
       summarizing = true;
       try {
         await bounded(expiries.settled(), signal);
@@ -191,8 +205,7 @@ export function createPoolAdmissions() {
   const blockState = createBlock(leases);
   let queue = Promise.resolve();
   let closing = false;
-  const track = <T>(operation: Promise<T>) =>
-    trackOperation(pending, operation);
+  const track = <T>(task: Promise<T>) => trackOperation(pending, task);
   const gate = createSummaryGate(
     leases,
     expiries,
@@ -221,6 +234,7 @@ export function createPoolAdmissions() {
     leave(id: string, lease: PoolLease) {
       if (leases.get(id) === lease) leases.delete(id);
     },
+    resolving: expiries.resolving,
     expire: (id: string, run: () => Promise<void>) =>
       closing ||
       gate.summarizing() ||

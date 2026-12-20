@@ -2,6 +2,26 @@ import type { BatchBuyerPool } from '@gyblos/payments-upto/batch-session';
 
 import { bounded } from './operation';
 
+export function poolResolver(
+  load: () => Promise<BatchBuyerPool>,
+  resolving: (id: string, task: Promise<boolean>) => Promise<boolean>,
+) {
+  return async (
+    id: string,
+    channelId: string | undefined,
+    requestId: string | null,
+    signal: AbortSignal,
+  ) => {
+    signal.throwIfAborted();
+    const pool = await bounded(load(), signal);
+    signal.throwIfAborted();
+    return resolving(
+      id,
+      pool.resolve(id, undefined, channelId, requestId, signal),
+    );
+  };
+}
+
 export function withOpeningPorts<Pool extends object>(
   managers: ReadonlyMap<
     string,
@@ -10,22 +30,17 @@ export function withOpeningPorts<Pool extends object>(
       checkHeldOpening(signal: AbortSignal): Promise<boolean>;
     }
   >,
-  load: () => Promise<BatchBuyerPool>,
+  resolve: (
+    id: string,
+    channelId: string,
+    requestId: string | null,
+    signal: AbortSignal,
+  ) => Promise<boolean>,
   base: Pool,
 ) {
   return {
     ...base,
-    resolveOpening: async (
-      id: string,
-      channelId: string,
-      requestId: string | null,
-      signal: AbortSignal,
-    ) => {
-      signal.throwIfAborted();
-      const pool = await bounded(load(), signal);
-      signal.throwIfAborted();
-      return pool.resolve(id, undefined, channelId, requestId);
-    },
+    resolveOpening: resolve,
     releaseHeldOpening: async (id: string, signal: AbortSignal) =>
       (await managers.get(id)?.releaseHeldOpening(signal)) === true,
     checkHeldOpening: async (id: string, signal: AbortSignal) =>

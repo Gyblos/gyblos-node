@@ -11,7 +11,7 @@ interface ChannelRow {
   requestId: string | null;
   uncertain: boolean;
   ready: boolean;
-  terms: { expiresAt: number };
+  terms: { expiresAt: number; depositAtomic: string; sellerNodeId: string };
   refundedAtomic: string;
   stored?: {
     snapshot: SessionSnapshot;
@@ -19,6 +19,8 @@ interface ChannelRow {
     recoverable: boolean;
     openingPending?: boolean;
     openingReturned?: boolean;
+    archivedProof?: boolean;
+    settled?: boolean;
     notCreated?: boolean;
     settlementRefundAtomic?: string;
     released?: boolean;
@@ -58,7 +60,41 @@ export function idleReleaseAllowed(row: ChannelRow, now: number) {
   );
 }
 
-export function channelAction(row: ChannelRow, now: number): ChannelAction {
+export function channelAction(
+  row: ChannelRow,
+  now: number,
+  review?: { seller?: string },
+): ChannelAction {
+  const opening = row.stored;
+  if (
+    review?.seller === row.terms.sellerNodeId &&
+    row.ready &&
+    (row.requestId !== null || row.uncertain) &&
+    opening?.snapshot.channelId &&
+    (opening.openingPending || opening.notCreated) &&
+    !opening.recoverable &&
+    !opening.released &&
+    !opening.empty &&
+    opening.snapshot.cumulativeAtomic === '0'
+  ) {
+    if (
+      opening.snapshot.state === SESSION_STATES.OPEN ||
+      opening.snapshot.state === SESSION_STATES.OPENING
+    )
+      return CHANNEL_ACTIONS.PROBE;
+    if (
+      opening.snapshot.state === SESSION_STATES.CLOSED &&
+      opening.openingReturned &&
+      opening.settled &&
+      opening.archivedProof &&
+      !opening.pending &&
+      opening.snapshot.reservedAtomic === '0' &&
+      opening.settlementRefundAtomic === row.terms.depositAtomic &&
+      (row.refundedAtomic === '0' ||
+        row.refundedAtomic === row.terms.depositAtomic)
+    )
+      return CHANNEL_ACTIONS.CREDIT;
+  }
   const stored = eligibleChannel(row);
   if (!stored) return CHANNEL_ACTIONS.HOLD;
   const { terms } = row;
@@ -76,9 +112,11 @@ export function channelAction(row: ChannelRow, now: number): ChannelAction {
       stored.settlementRefundAtomic !== '0'
       ? CHANNEL_ACTIONS.CREDIT
       : CHANNEL_ACTIONS.HOLD;
-  if (state === SESSION_STATES.CLOSING) return CHANNEL_ACTIONS.RECOVER;
+  if (state === SESSION_STATES.CLOSING)
+    return review ? CHANNEL_ACTIONS.HOLD : CHANNEL_ACTIONS.RECOVER;
   if (stored.openingPending) return CHANNEL_ACTIONS.PROBE;
   if (state !== SESSION_STATES.OPEN) return CHANNEL_ACTIONS.HOLD;
+  if (review) return CHANNEL_ACTIONS.OBSERVE;
   if (now >= terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs)
     return CHANNEL_ACTIONS.RECOVER;
   if (

@@ -1,7 +1,10 @@
 // Bounded routing across independently persisted seller sessions; the private catalog owns all budget credit.
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { recountSessionInput } from '@gyblos/core/session-input';
-import { batchSessionTerminal } from '@gyblos/payments-upto/batch-session';
+import {
+  batchSessionTerminal,
+  poolFundingPending,
+} from '@gyblos/payments-upto/batch-session';
 import { requiresAgentLimits } from '@gyblos/protocol/batch-channel';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { controlInteger } from '@gyblos/protocol/control-validation';
@@ -28,7 +31,10 @@ import {
 import { closePool, closeSeller, summarizePool } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
 import { startChannelReconciliation } from './channel-reconcile-job-expiry';
-import { withOpeningPorts } from './channel-reconcile-opening-ports';
+import {
+  poolResolver,
+  withOpeningPorts,
+} from './channel-reconcile-opening-ports';
 import { bounded } from './operation';
 import { opensNoChannel, replacementNeedsConsent } from './session-policy';
 import {
@@ -40,6 +46,37 @@ import {
 } from './session-pool-state';
 import { poolTerms } from './session-pool-terms';
 
+function checkBilling<Remote extends BatchDestination>(
+  { admission, options }: PoolState<Remote>,
+  revision: number,
+  signal: AbortSignal,
+) {
+  return admission.serial(async () => {
+    signal.throwIfAborted();
+    const rows = await bounded(options.inspect(), signal);
+    signal.throwIfAborted();
+    if (
+      rows.some(
+        (row) =>
+          row.uncertain ||
+          row.requestId !== null ||
+          row.stored?.pending ||
+          poolFundingPending(row),
+      )
+    )
+      return sessionFail(admission.reason());
+    if (admission.isBlocked()) {
+      if (await bounded(options.unresolved(), signal))
+        return sessionFail(admission.reason());
+      signal.throwIfAborted();
+      if (options.keysBlocked && (await bounded(options.keysBlocked(), signal)))
+        return sessionFail(admission.reason());
+      signal.throwIfAborted();
+      if (admission.idle()) admission.block(false, revision);
+    }
+    admission.check();
+  }, signal);
+}
 async function unresolved<Remote extends BatchDestination>(
   state: PoolState<Remote>,
 ) {
@@ -295,29 +332,28 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
       BATCH_SESSION_DEFAULTS.operationMs,
     ),
   };
+  const resolve = poolResolver(() => catalog(state), state.admission.resolving);
   state.reconciliation = startChannelReconciliation(
     {
       options,
       admission: state.admission,
+      checkBilling: (revision, signal) => checkBilling(state, revision, signal),
       managers: state.managers,
       host: (entry) => manager(state, entry),
-      resolve: async (entry, signal) => {
-        signal.throwIfAborted();
-        const pool = await bounded(catalog(state), signal);
-        signal.throwIfAborted();
-        return pool.resolve(
+      resolve: (entry, signal) =>
+        resolve(
           entry.terms.sellerNodeId,
-          undefined,
           entry.stored?.snapshot.channelId,
           entry.requestId,
-        );
-      },
+          signal,
+        ),
       operationMs: state.operationMs,
     },
     state.lifetime.signal,
   );
-  return withOpeningPorts(state.managers, () => catalog(state), {
+  return withOpeningPorts(state.managers, resolve, {
     returnExpired: state.reconciliation.run,
+    reconcileNow: state.reconciliation.reconcileNow,
     checkBeforeExternalExecution: state.admission.check,
     checkInterruptedQuestion: (
       input: FreeExecutionBuildInput,

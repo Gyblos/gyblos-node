@@ -245,14 +245,18 @@ export function createSessionPreflight(
 
 export async function checkDesktopPool(
   manager: {
-    reconcile(signal: AbortSignal): Promise<unknown>;
-    unresolved(): Promise<boolean>;
+    reconcileNow(
+      seller: string | undefined,
+      signal: AbortSignal,
+    ): Promise<void>;
   },
   busy: () => boolean,
 ) {
   if (busy()) return sessionFail(SESSION_CODES.BUSY);
-  await manager.reconcile(AbortSignal.timeout(PAID_BUYER_HTTP_MS));
-  if (await manager.unresolved()) return sessionFail(SESSION_CODES.UNVERIFIED);
+  await manager.reconcileNow(
+    undefined,
+    AbortSignal.timeout(PAID_BUYER_HTTP_MS),
+  );
 }
 
 export function questionBoundFor(load: ReturnType<typeof sessionMeter>) {

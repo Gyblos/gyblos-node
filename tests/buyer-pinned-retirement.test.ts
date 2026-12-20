@@ -235,13 +235,15 @@ void test('an expired pinned channel keeps its expiry verdict even when the runt
       rig.buyer.snapshot().channelId!,
     );
     rig.time(rig.terms.expiresAt);
+    const confirm = journalConfirmation(config, buyerRole(rig), state, rig.now);
+    const verdict = await withHome(rig.root, () =>
+      confirm(new AbortController().signal),
+    );
+    assert.equal(verdict.blocker, SESSION_CODES.EXPIRED);
+    assert.equal(verdict.channelRemainingAtomic, null);
     const failure = noOffer();
     const outcome = await withHome(rig.root, () =>
-      pinnedFailure(
-        journalConfirmation(config, buyerRole(rig), state, rig.now),
-        rig.terms.sellerNodeId,
-        failure,
-      ),
+      pinnedFailure(confirm, rig.terms.sellerNodeId, failure),
     );
     assert.equal(outcome, failure);
   } finally {

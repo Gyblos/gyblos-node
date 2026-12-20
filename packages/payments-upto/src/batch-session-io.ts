@@ -51,3 +51,29 @@ export async function withBatchState<T>(
     if (access.pending === 0) accesses.delete(key);
   }
 }
+
+export class CancelledPublication extends Error {}
+
+export async function untilPublication<T>(
+  exclusive: <R>(work: () => Promise<R>) => Promise<R>,
+  signal: AbortSignal | undefined,
+  run: (begin?: () => void) => Promise<T>,
+): Promise<T> {
+  if (!signal) return exclusive(() => run());
+  signal.throwIfAborted();
+  let abort = () => {};
+  const stopped = new Promise<never>((_, reject) => {
+    abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
+  });
+  const begin = () => {
+    signal.removeEventListener('abort', abort);
+    if (signal.aborted) throw new CancelledPublication();
+  };
+  try {
+    const wait = (work: Promise<T>) => Promise.race([work, stopped]);
+    return await wait(exclusive(() => wait(run(begin))));
+  } finally {
+    signal.removeEventListener('abort', abort);
+  }
+}

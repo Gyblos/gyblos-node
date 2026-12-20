@@ -18,7 +18,6 @@ import {
 } from '@gyblos/payments-upto/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
 import { batchFail } from '@gyblos/protocol/batch-channel';
-import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_CODES, buyerKeyFail } from '@gyblos/protocol/buyer-api-keys';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
@@ -32,6 +31,7 @@ import {
   replacementConfirmedFor,
   sellerReplacementAuthorized,
 } from './channel-eligibility';
+import type { InspectBuyerChannel } from './channel-eligibility-http';
 import {
   credentialGateFor,
   openingReconcilerFor,
@@ -193,11 +193,11 @@ function pickerChannel(
   context: Context,
   options: BuyerStartupOptions,
   state: SessionState,
-  reconcile: ReturnType<typeof openingReconcilerFor>,
-) {
+  manager: ReturnType<typeof createBuyerSessionPool>,
+): InspectBuyerChannel {
   const config = context.prepared.config;
   const observe = retiring.observe(state, options, context.role.rpcUrl);
-  return async (choice: BuyerSellerChoice, signal: AbortSignal) => {
+  return async (choice, signal, picker) => {
     if (context.role.role !== P2P_ROLES.BUYER)
       return sessionFail(SESSION_CODES.BINDING);
     const known = config.sellers.find(
@@ -215,6 +215,7 @@ function pickerChannel(
       process.env,
       {
         ...choice,
+        picker,
         payer: context.role.buyer,
         network: config.request.network,
         mint: config.request.asset,
@@ -226,7 +227,7 @@ function pickerChannel(
       options.channelClock ?? Date.now,
       observe,
       signal,
-      reconcile,
+      manager,
       credentialGateFor(state),
     );
   };
@@ -372,7 +373,7 @@ export function makeManager(
   return {
     ...manager,
     checkChannel: retiring.check(state, checkChannel),
-    inspectChannel: pickerChannel(context, options, state, reconcile),
+    inspectChannel: pickerChannel(context, options, state, manager),
     pinned: pinnedConfirmation(context, options, state),
     retired: retiredConfirmation(context, options, state),
     confirmKeyCharge: keyProof(

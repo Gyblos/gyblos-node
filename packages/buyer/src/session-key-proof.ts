@@ -5,9 +5,9 @@ import {
 import type { ConfirmKeyCharge } from '@gyblos/node/buyer-api-keys';
 import { reviewPayment } from '@gyblos/node/buyer-payment-review';
 import {
-  batchSessionObserver,
   declinedKeyCharge,
   finalizedKeyCharge,
+  historicalSettlementReader,
   inspectBatchPool,
 } from '@gyblos/payments-upto/batch-session';
 
@@ -20,6 +20,7 @@ export function keyProof(
   reconcile?: (signal: AbortSignal) => Promise<unknown>,
   release?: (signal: AbortSignal) => Promise<unknown>,
 ): ConfirmKeyCharge {
+  const historicalSettlement = historicalSettlementReader();
   return async (ref, scope, deadline) => {
     const pool = batchPoolPathsIn(process.env);
     const entries = await inspectBatchPool(pool, { includeLegacy: false });
@@ -42,12 +43,16 @@ export function keyProof(
         buyerNodeId,
         (terms, channelId) =>
           options.observeSettlement
-            ? options.observeSettlement(channelId)
-            : batchSessionObserver({
-                paths,
-                terms,
-                rpcUrl: context.role.rpcUrl,
-              }).historicalSettlement(channelId, signal),
+            ? options.observeSettlement(channelId, signal)
+            : historicalSettlement(
+                {
+                  paths,
+                  terms,
+                  rpcUrl: context.role.rpcUrl,
+                },
+                channelId,
+                signal,
+              ),
       );
       if (charge !== undefined) await reconcile?.(signal);
       return charge;

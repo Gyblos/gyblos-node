@@ -4,7 +4,14 @@ import {
   batchPoolChannelPaths,
   type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
-import type { BatchPoolEntry } from '@gyblos/payments-upto/batch-session';
+import { ownJournal } from '@gyblos/node/buyer-pool-return';
+import { bounded } from '@gyblos/node/operation';
+import {
+  inspectBatchPool,
+  inspectBatchSession,
+  type BatchPoolEntry,
+} from '@gyblos/payments-upto/batch-session';
+import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 import { heldInProcess, PrivateFileError } from '@gyblos/runtime/private-file';
 
 const JOURNAL_RETRY_MS = 50;
@@ -62,4 +69,30 @@ export async function heldJournal(wait: JournalWait): Promise<boolean> {
       busy = error;
     }
   }
+}
+
+export async function priorChannel(pool: BatchPoolPaths, nodeId: string) {
+  const prior = await inspectBatchSession(batchPoolChannelPaths(pool, nodeId));
+  return prior?.snapshot.state === SESSION_STATES.CLOSED;
+}
+
+export async function readChannelRow(
+  pool: BatchPoolPaths,
+  nodeId: string,
+  signal: AbortSignal,
+) {
+  const entries = await bounded(
+    inspectBatchPool(pool, { includeLegacy: true }),
+    signal,
+  );
+  const matching = entries.find((entry) => entry.terms.sellerNodeId === nodeId);
+  const paths =
+    matching && !matching.legacy
+      ? batchPoolChannelPaths(pool, nodeId)
+      : pool.legacy;
+  const stored = matching
+    ? matching.stored
+    : await ownJournal(paths, nodeId, signal);
+
+  return { pool, entries, matching, paths, stored };
 }

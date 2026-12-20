@@ -43,6 +43,7 @@ export interface BatchBuyerPool {
     unsentRequestId?: string,
     expectedChannelId?: string,
     expectedRequestId?: string | null,
+    signal?: AbortSignal,
   ): Promise<boolean>;
   withdrawLegacy(nodeId: string): Promise<boolean>;
   retiredLegacy(nodeId: string): Promise<

@@ -18,6 +18,7 @@ import { matchesPolicy } from './policy-request';
 export type InspectBuyerChannel = (
   choice: BuyerSellerChoice,
   signal: AbortSignal,
+  picker?: boolean,
 ) => Promise<PaidChannelEligibility>;
 
 export type PrepareBuyerChannel = (choice: BuyerSellerChoice) => void;
@@ -93,7 +94,10 @@ export async function inspectChannelRequest(
     return;
   }
   try {
-    replyJson(response, await bounded(inspect(choice, signal), signal));
+    const picker =
+      request.headers[BUYER_API.CHANNEL_PICKER_HEADER] ===
+      BUYER_API.CHANNEL_PICKER_VALUE;
+    replyJson(response, await bounded(inspect(choice, signal, picker), signal));
   } catch {
     response.writeHead(HTTP_STATUS.serviceUnavailable).end();
   }
