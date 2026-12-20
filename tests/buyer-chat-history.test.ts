@@ -14,9 +14,14 @@ import {
 
 import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
 
-function response(text: string, paid = false, cumulative = '40') {
+function response(
+  text: string,
+  paid = false,
+  cumulative = '40',
+  reasoning?: string,
+) {
   const delta = {
-    choices: [{ delta: { content: text }, finish_reason: null }],
+    choices: [{ delta: { content: text, reasoning }, finish_reason: null }],
   };
   const terminal = {
     choices: [{ delta: {}, finish_reason: ENGINE_DONE_REASONS.STOP }],
@@ -257,4 +262,39 @@ void test('terminal history and new conversation traverse the product HTTP parse
     ],
     [{ role: FREE_CHAT_ROLES.USER, content: 'fresh' }],
   ]);
+});
+
+void test('a paid reasoning-only turn reports usage and timing without breaking confirmed history', async () => {
+  const requests: unknown[] = [];
+  let output = '';
+  await chatSession({
+    model: 'synthetic',
+    maxTokens: 8,
+    maxAtomic: '100',
+    automatic: true,
+    ...input(['first', 'unanswered', 'next', '/exit']),
+    write: (fragment) => {
+      output += fragment;
+    },
+    timing: { begin() {}, deliver() {}, next: async () => undefined },
+    request: async (_url, options) => {
+      requests.push(submittedMessages(options));
+      return requests.length === 2
+        ? response('', true, '80', 'private thought')
+        : response('confirmed', true, String(requests.length * 40));
+    },
+  });
+  const prior = [
+    { role: FREE_CHAT_ROLES.USER, content: 'first' },
+    { role: FREE_CHAT_ROLES.ASSISTANT, content: 'confirmed' },
+  ];
+  assert.deepEqual(requests, [
+    [prior[0]],
+    [...prior, { role: FREE_CHAT_ROLES.USER, content: 'unanswered' }],
+    [...prior, { role: FREE_CHAT_ROLES.USER, content: 'next' }],
+  ]);
+  assert.match(output, /private thought/);
+  assert.match(output, /cumulative: 80/);
+  assert.equal(output.match(/Timing: not recorded/g)?.length, 3);
+  assert.equal(output.match(/Tokens: 2 input, 3 output/g)?.length, 3);
 });
