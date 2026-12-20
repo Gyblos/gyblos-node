@@ -55,6 +55,17 @@ export function interruptedClose(
   const started = batchDeferred<void>();
   const release = batchDeferred<void>();
   let hold: AbortSignal | undefined;
+  const refused = async () => {
+    const directory = rolePathIn(
+      process.env,
+      P2P_ROLES.BUYER,
+      ROLE_FILES.diagnostics,
+    );
+    const { component, operation, code } = BUYER_CHANNEL_DIAGNOSTICS;
+    return (await readDiagnostics(directory, { component, operation })).some(
+      (row) => row.code === code,
+    );
+  };
   finance.refuseClose(async () => {
     started.resolve();
     if (scenario === 'held') {
@@ -71,23 +82,15 @@ export function interruptedClose(
       const deadline = AbortSignal.timeout(10000);
       await bounded(started.promise, deadline);
       if (scenario === 'held') return;
-      const directory = rolePathIn(
-        process.env,
-        P2P_ROLES.BUYER,
-        ROLE_FILES.diagnostics,
-      );
-      const { component, operation, code } = BUYER_CHANNEL_DIAGNOSTICS;
-      await acceptanceWait(
-        async () =>
-          (await readDiagnostics(directory, { component, operation })).some(
-            (row) => row.code === code,
-          ),
-        deadline,
-      );
+      await acceptanceWait(refused, deadline);
       assert.equal(finance.settled.size, 0);
     },
-    assertHeld() {
-      assert.equal(hold?.aborted, false);
+    async finishHeld() {
+      assert.ok(hold);
+      hold.throwIfAborted();
+      assert.equal(await refused(), false);
+      release.resolve();
+      await acceptanceWait(refused, hold);
     },
   };
 }

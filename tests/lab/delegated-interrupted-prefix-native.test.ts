@@ -332,7 +332,6 @@ for (const [scenario, name] of interruptedCases)
       };
       if (scenario === 'held' || scenario === 'absent') {
         const refused = await follow('new question');
-        if (scenario === 'held') close!.assertHeld();
         await assertBlockedFollowup(
           refused,
           scenario === 'absent',
@@ -340,6 +339,7 @@ for (const [scenario, name] of interruptedCases)
           await status(),
           dispatches,
         );
+        if (scenario === 'held') await close!.finishHeld();
         return;
       }
       const next = await afterCooldown('new question');
