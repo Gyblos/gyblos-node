@@ -107,7 +107,9 @@ In the desktop app, open **Settings → Payment channels**, enter a number from 
 
 Your buyer checks channels at startup and every minute in small groups. It also looks for refunds on idle channels before they expire. If a seller closes a prepared channel before you use it, your buyer verifies the full refund. With automatic opening enabled and within your limits, your next question can open a new channel. Checks take longer when the network is slow or a channel is busy.
 
-When the seller has already closed an expired channel, the buyer records the refund and that deposit stops counting against your limit, with nothing for you to do. If the seller still hasn't closed it ten minutes after it expired, the buyer closes it on its own: it requests the close, waits out the channel's grace period (15 minutes by default) and gets the unspent part back, paying the network fees. A channel with a request in flight or an uncertain payment is never touched, and requests to other sellers continue meanwhile.
+When the seller has already closed an expired channel, the buyer records the refund and that deposit stops counting against your limit, with nothing for you to do. If the seller still hasn't closed it ten minutes after it expired, the buyer closes it on its own: it requests the close, waits out the channel's grace period (15 minutes by default) and gets the unspent part back, paying the network fees. The buyer skips automatic closure while a request is in flight or a payment is uncertain.
+
+If an earlier version of the buyer sent the opening transaction but recorded no usage request, charge or reservation, the buyer can still check whether the deposit never landed or was refunded in full. While the outcome is uncertain, the buyer cannot withdraw funds or close that channel for inactivity.
 
 ## Close a channel [#close-a-channel]
 
