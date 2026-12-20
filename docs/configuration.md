@@ -339,24 +339,27 @@ model with only a thinking on/off switch uses `off` and `high`.
 | Catalog model with verified levels          | Every level must be supported, else `REASONING_UNSUPPORTED` at `offers[i].reasoning[j]` | The model's default     |
 | Custom model, or catalog model not verified | Any list from the closed set, with the warning `REASONING_UNVERIFIED`                   | `["off"]`, same warning |
 
-A paid offer runs with reasoning `off` in this release. A non-`off` level makes
-the seller stream the reasoning, and a paid declared offer bills that streamed
-reasoning as output tokens. Under `off`, reasoning the engine emits is refused,
-so the answer fails rather than being billed. Buyers that cannot show streamed
-reasoning refuse it, so keep `off` until a release both bills streamed reasoning
-and gives buyers support for it. The bill is at most the UTF-8 bytes of the
-delivered text, streamed reasoning and tool calls, plus 64 tokens for the answer
-and for each tool call, and at most the request's `maxTokens`. The charge never
-exceeds `maxAtomic`. A count above twice Gyblos's estimate of the answer is
-still paid, but the buyer then stops choosing that seller for later paid
-requests (see [limitations](limitations.md)). A recounted offer, the catalog's
-Qwen3 hybrids, bills the tokenizer's count of the delivered output, so hidden
-thinking it emits is never counted. Offer defaults keep thinking off where a
-model allows it, although the Qwen3 cards default to thinking on. gpt-oss always
-reasons; its vendor default is `medium`, and the offer default is `low`, though
-no engine serves it yet, because it cannot turn reasoning off. "Not verified"
-means the vendor's levels do not map one-to-one onto the closed set, so the
-catalog holds `null` for them.
+Free execution and recounted offers support only `off`. A compatible buyer can
+request an exact non-`off` level on a paid declared session/4 offer with an
+OpenAI-compatible thinking switch. The seller streams reasoning and bills it as
+output. Under `off`, an engine that emits reasoning fails the answer. Older
+buyers may reject reasoning streams and older sellers may only offer `off`. The
+1024, 2048 and 3072 token budgets remain unvalidated. Keep production offers at
+`off` until a paid run has validated each level.
+
+The bill is at most the UTF-8 bytes of the delivered text, streamed reasoning
+and tool calls, plus 64 tokens for the answer and for each tool call, and at
+most the request's `maxTokens`. The charge never exceeds `maxAtomic`. A count
+above twice Gyblos's estimate of the answer is still paid, but the buyer then
+stops choosing that seller for later paid requests (see
+[limitations](limitations.md)). A recounted offer, the catalog's Qwen3 hybrids,
+bills the tokenizer's count of the delivered output, so hidden thinking it emits
+is never counted. Offer defaults keep thinking off where a model allows it,
+although the Qwen3 cards default to thinking on. gpt-oss always reasons. Its
+vendor default is `medium` and the offer default is `low`. Leave it out of
+production while the budgets remain unvalidated. "Not verified" means the
+vendor's levels do not map one-to-one onto the closed set, so the catalog holds
+`null` for them.
 
 The catalog alias for Qwen3 30B is the hybrid `qwen3:30b-a3b-q4_K_M`. Ollama's
 bare `qwen3:30b-a3b` tag points at a thinking-only build that cannot turn
@@ -414,9 +417,9 @@ start succeeds.
 
 Every engine refuses plain `http` to `localhost`, `host.docker.internal` or any
 host other than a literal loopback address, and a URL with a query or fragment,
-with `SELLER_OFFER_ENGINE_UNSUPPORTED`. A LAN server needs `https`. Every engine
-serves reasoning `["off"]` only (`SELLER_OFFER_REASONING_UNSUPPORTED`
-otherwise).
+with `SELLER_OFFER_ENGINE_UNSUPPORTED`. A LAN server needs `https`. Only a
+declared OpenAI-compatible engine with a thinking switch can serve non-`off`
+levels.
 
 `ollama`:
 
@@ -566,7 +569,7 @@ seller registration. On mainnet:
 | `SELLER_OFFERS_MISSING`               | No file, or no `[[offers]]`                                                                                                           |
 | `SELLER_OFFER_MODEL_UNSUPPORTED`      | The engine cannot serve this model                                                                                                    |
 | `SELLER_OFFER_ENGINE_UNSUPPORTED`     | The engine URL or kind is not allowed for this engine                                                                                 |
-| `SELLER_OFFER_REASONING_UNSUPPORTED`  | A reasoning level other than `off`                                                                                                    |
+| `SELLER_OFFER_REASONING_UNSUPPORTED`  | A reasoning level the engine cannot serve                                                                                             |
 | `SELLER_OFFER_API_KEY_MISSING`        | `api_key_env` is required, or names an unset or empty variable                                                                        |
 | `SELLER_OFFER_API_KEY_UNSAFE`         | `api_key_env` names a `GYBLOS_*` variable or the relay token's variable                                                               |
 | `SELLER_PAID_EXECUTION_UNAVAILABLE`   | A paid offer, but the caller wired no payment server (a library caller of `@gyblos/node`)                                             |
@@ -732,7 +735,7 @@ a copy elsewhere, update or delete it.
 
 The examples marked "no" are valid files that the seller refuses at startup:
 they set `[node]` keys the role files own (`SELLER_SETTING_UNSUPPORTED`) or list
-reasoning levels other than `off` (`SELLER_OFFER_REASONING_UNSUPPORTED`). The
+levels unsupported by the engine (`SELLER_OFFER_REASONING_UNSUPPORTED`). The
 custom models in `anthropic-free.toml` and `anthropic-reseller.toml` validate
 with the `REASONING_UNVERIFIED` warning.
 
