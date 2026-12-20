@@ -247,10 +247,19 @@ Por defecto, un vendedor atiende a cada comprador hasta **30 respuestas por minu
 como máximo **4096 tokens**. Una oferta gratis puede permitir hasta 32.768; una respuesta por canal de pago
 nunca supera 4.096. Una respuesta más larga se corta en el límite con finish reason `length`.
 
-La API Responses rechaza `parallel_tool_calls: false`, el muestreo distinto del predeterminado y el
-razonamiento no neutro antes de contactar a un vendedor, porque la solicitud firmada no puede llevar esas
+La API Responses rechaza `parallel_tool_calls: false` y el muestreo distinto del predeterminado antes de contactar a un vendedor, porque la solicitud firmada no puede llevar esas
 restricciones. Las versiones de Codex que las exigen no funcionan. En todos los clientes, desactiva los
 reintentos HTTP y de stream.
+
+## Razonamiento [#reasoning]
+
+El valor predeterminado es `off`. Consulta `reasoning_levels` en `GET /v1/models` cuando el comprador conoce las ofertas. Auto solo elige ofertas del nivel pedido. Si el vendedor fijado no lo ofrece, la solicitud falla antes del pago. El razonamiento cuenta para el límite y el precio de salida, incluso si lo ocultas.
+
+- **Chat Completions** acepta `"reasoning_effort": "low"` o `"reasoning": {"effort": "low"}` de OpenRouter. Lee `message.reasoning` o `delta.reasoning`. Con `exclude: true` dentro de `reasoning`, se oculta el texto.
+- **Messages** acepta `"thinking": {"type": "enabled", "budget_tokens": 2048}`. Recibes bloques `thinking` y eventos `thinking_delta`.
+- **Responses** acepta `"reasoning": {"effort": "high"}`. Lee el resumen del elemento `reasoning` o los eventos `response.reasoning_summary_text.delta`.
+
+Los niveles son `off`, `low`, `medium` y `high`. Un presupuesto positivo de hasta 1024 tokens pide `low`, hasta 2048 pide `medium` y uno mayor pide `high`. Son niveles, no garantías de consumo.
 
 ## Herramientas [#herramientas]
 
@@ -355,12 +364,12 @@ cada vez menos a medida que los vendedores se miden.
 
 ## Opciones y errores [#opciones-y-errores]
 
-| Opción                                                                                           | Comportamiento                                                                              |
-| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `temperature`, `top_p`, `user`, `metadata`, `stream_options`; Anthropic `thinking` (siempre off) | Se aceptan y se ignoran                                                                     |
-| `response_format`, `n`, `logprobs`                                                               | Se rechazan salvo que sean neutros: `text`, `1`, `false`                                    |
-| `stop` (hasta 4 cadenas) y `stop_sequences` de Anthropic                                         | Se respetan en tu equipo                                                                    |
-| Imágenes                                                                                         | Chat Completions y Anthropic las rechazan; Responses las reemplaza por un marcador de texto |
+| Opción                                                       | Comportamiento                                                                              |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| `temperature`, `top_p`, `user`, `metadata`, `stream_options` | Se aceptan y se ignoran                                                                     |
+| `response_format`, `n`, `logprobs`                           | Se rechazan salvo que sean neutros: `text`, `1`, `false`                                    |
+| `stop` (hasta 4 cadenas) y `stop_sequences` de Anthropic     | Se respetan en tu equipo                                                                    |
+| Imágenes                                                     | Chat Completions y Anthropic las rechazan; Responses las reemplaza por un marcador de texto |
 
 Gyblos aplica las secuencias de parada en tu equipo: la respuesta termina justo antes de la primera
 secuencia, con finish reason `stop` (Anthropic: `stop_reason: "stop_sequence"`). Una respuesta cortada no
@@ -408,7 +417,7 @@ como `provider` y `usage`. Este es el contrato de compatibilidad admitido, no un
   preferencia de recolección de datos o de retención cero en `provider` no tiene efecto; la elección de
   vendedor sigue la configuración del propio comprador. El vendedor que responde puede leer el prompt, como
   explica [Datos y privacidad](/es/reference/data-and-privacy).
-- `transforms`, `usage`, `debug`, `reasoning`, `verbosity`, `prediction` y los campos de muestreo `top_k`,
+- `transforms`, `usage`, `debug`, `verbosity`, `prediction` y los campos de muestreo `top_k`,
   `min_p`, `top_a` y `repetition_penalty` se aceptan y se ignoran. No cambian lo que se le pide a un vendedor.
 - El uso de tokens va en cada respuesta completada; `usage` no cambia eso ni agrega los campos de costo en
   créditos de OpenRouter. Una respuesta pagada lleva los detalles de pago de Gyblos en `gyblos_payment`, no

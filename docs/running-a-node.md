@@ -1262,6 +1262,16 @@ details matter when you change or debug the endpoint:
   `POST /v1/responses` and `GET /v1/models`. `POST /v1/messages/count_tokens`
   answers an estimate (about four bytes per token over system, messages and
   tools) without contacting a seller.
+- **Reasoning.** Keep the configured default at `off`. For one terminal session
+  use `gyblos buyer chat --reasoning low`. The buyer maps Chat Completions
+  `reasoning_effort`, OpenRouter and Responses `reasoning.effort`, and Messages
+  `thinking.budget_tokens` to an exact offer level. Positive budgets through
+  1024, through 2048 and above 2048 select low, medium and high respectively.
+  Auto never lowers the level. A mismatched quote fails before payment.
+  `GET /v1/models` reports `reasoning_levels` from reachable verified offers.
+  Reasoning is billed output, returned separately in Chat Completions
+  `reasoning`, Messages thinking blocks and Responses reasoning summaries.
+  Masking and stops apply to both streams. Only the answer enters CLI history.
 - **Request bounds.** A conversation holds at most 1024 messages and 256 KiB of
   text. A body declared larger than 384 KiB gets 413 before it is read; a larger
   streamed body gets the same 413 once it passes the limit. Both close the
@@ -1285,10 +1295,10 @@ details matter when you change or debug the endpoint:
   tools, and audio or file parts are refused with a 400 that names them. For
   Codex sessions, the `web_search` tool, `namespace` tool groups, `reasoning`
   and `web_search_call` records from another provider are left out, and images
-  become a short `[image omitted ...]` text. Non-neutral reasoning, sampling
-  settings and `parallel_tool_calls: false` are refused, because the signed
-  protocol cannot express those constraints. A failure after the stream starts
-  is `response.failed` with code `invalid_prompt` and the Gyblos code in
+  become a short `[image omitted ...]` text. Non-default sampling settings and
+  `parallel_tool_calls: false` are refused, because the signed protocol cannot
+  express those constraints. A failure after the stream starts is
+  `response.failed` with code `invalid_prompt` and the Gyblos code in
   `gyblos_code`. A conversation larger than the network carries, or one a seller
   refuses as too long, gets `context_length_exceeded`, so Codex compacts it.
 - **Context fit.** Before sending, the buyer lowers `max_tokens` to what fits in

@@ -67,8 +67,10 @@ propietaria desde una fuente independiente y de confianza.
 ## Chatea en la terminal [#chat]
 
 ```sh
-gyblos buyer chat [--seller <nodeId>] [--no-auto-channel] [--accept-price-change | --price-tolerance 5 | --auto-price-ceilings] [--json] [--timing]
+gyblos buyer chat [--reasoning off|low|medium|high] [--seller <nodeId>] [--no-auto-channel] [--accept-price-change | --price-tolerance 5 | --auto-price-ceilings] [--json] [--timing]
 ```
+
+Usa `gyblos buyer chat --reasoning low` para ver el razonamiento antes de la respuesta. Por defecto está desactivado. El JSON lo devuelve en `data.reasoning` y el historial conserva solo la respuesta. Los tokens de razonamiento se cobran como salida.
 
 `gyblos buyer chat` ejecuta un chat interactivo en la terminal sobre su propio comprador local. `--seller <nodeId>`
 fija esta ejecución a un vendedor, y un NodeId desconocido se rechaza antes de enviar nada.

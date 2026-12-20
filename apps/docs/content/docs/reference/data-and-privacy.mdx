@@ -108,6 +108,8 @@ received. A receipt contains:
   authorization before and after this request, and the channel's fee rate;
 - a digest (a hash) of the request, never its text.
 
+Reasoning is answer content. Receipts can include the level and reasoning token count. Reasoning text stays out of receipts, diagnostics and telemetry.
+
 Each upload also names the uploader's role, client kind (`seller-node`, `buyer-cli` or
 `buyer-desktop`), release version, operating system and processor architecture.
 
