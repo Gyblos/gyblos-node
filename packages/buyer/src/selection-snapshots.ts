@@ -26,6 +26,7 @@ import {
   type StaticControlSeller,
 } from './selection-config';
 import { closedInTime, settledValues } from './selection-settled';
+import { retryBusySnapshot } from './selection-snapshot-retry';
 import type { LocalSellerStats } from './selection-stats';
 import {
   sellerFailureCode as failureCode,
@@ -265,7 +266,9 @@ async function freshSnapshot(
   deadline: AbortSignal,
   failed: ReturnType<typeof failureReporter>,
 ) {
-  const snapshot = await verifiedSnapshot(client, seller, now, deadline);
+  const read = () => verifiedSnapshot(client, seller, now, deadline);
+  const snapshot = await retryBusySnapshot(read, deadline, failed);
+  if (!snapshot) return undefined;
   const { known, signed } = snapshot;
   if (
     dependencies.observeVerified &&
