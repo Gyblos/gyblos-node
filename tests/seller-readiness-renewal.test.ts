@@ -12,6 +12,8 @@ import {
 import { EngineError, type Engine } from '@gyblos/protocol/engine';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
+import { batchDeferred } from './support/batch-deferred';
+
 function fixture() {
   let now = 10000;
   let checks = 0;
@@ -66,6 +68,17 @@ function fixture() {
       now = value;
     },
   };
+}
+
+function holdCheck(source: ReturnType<typeof fixture>) {
+  const started = batchDeferred<AbortSignal>();
+  const finish = batchDeferred<void>();
+  source.options.check = async (signal) => {
+    started.resolve(signal);
+    await finish.promise;
+    return { model: source.model, offerExpiresAt: 10500 };
+  };
+  return { started: started.promise, finish: finish.resolve };
 }
 
 void test('renewal extends only a freshly checked deadline and changes observation generation', async () => {
@@ -126,19 +139,15 @@ void test('active inference prevents a readiness check and recovery does not rep
 void test('inference cancels a pending check; its late success cannot restore readiness', async (context) => {
   context.mock.timers.enable({ apis: ['setTimeout'] });
   const source = fixture();
-  let finish!: () => void;
-  let signal!: AbortSignal;
-  source.options.check = async (input) => {
-    signal = input;
-    await new Promise<void>((resolve) => {
-      finish = resolve;
-    });
-    return { model: source.model, offerExpiresAt: 10500 };
-  };
+  const { started, finish } = holdCheck(source);
   source.setNow(10080);
   const checking = source.observed.tick();
-  setImmediate(() => context.mock.timers.tick(source.options.timeoutMs));
-  await new Promise((resolve) => setImmediate(resolve));
+  const deadline = setImmediate(() =>
+    context.mock.timers.tick(source.options.timeoutMs),
+  );
+  context.after(() => clearImmediate(deadline));
+  const signal = await started;
+  assert.equal(signal.aborted, false);
   await source.observed.engine.generate({ prompt: 'synthetic', maxTokens: 1 });
   assert.equal(signal.aborted, true);
   finish();
@@ -151,13 +160,7 @@ void test('inference cancels a pending check; its late success cannot restore re
 void test('timed out checks retain their actual work slot until settlement without queued retries', async () => {
   const source = fixture();
   const recover = source.options.check;
-  let finish!: () => void;
-  source.options.check = async () => {
-    await new Promise<void>((resolve) => {
-      finish = resolve;
-    });
-    return { model: source.model, offerExpiresAt: 10500 };
-  };
+  const { finish } = holdCheck(source);
   source.setNow(10100);
   const checking = source.observed.tick();
   assert.equal(source.observed.readiness().busy, true);
@@ -200,16 +203,10 @@ void test('changed model identity, expired results and backwards clocks fail clo
 
 void test('stop invalidates immediately and rejects a late successful check', async () => {
   const source = fixture();
-  let finish!: () => void;
-  source.options.check = async () => {
-    await new Promise<void>((resolve) => {
-      finish = resolve;
-    });
-    return { model: source.model, offerExpiresAt: 10500 };
-  };
+  const { started, finish } = holdCheck(source);
   source.setNow(10080);
   const checking = source.observed.tick();
-  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal((await started).aborted, false);
   await source.observed.stop();
   assert.ok(source.observed.readiness().validUntil <= 10080);
   finish();
@@ -260,16 +257,10 @@ void test('stop and inference abort clear the deadline timer even while the actu
   const clear = context.mock.method(globalThis, 'clearTimeout');
   for (const mode of ['stop', 'inference']) {
     const source = fixture();
-    let finish!: () => void;
-    source.options.check = async () => {
-      await new Promise<void>((resolve) => {
-        finish = resolve;
-      });
-      return { model: source.model, offerExpiresAt: 10500 };
-    };
+    const { started, finish } = holdCheck(source);
     source.setNow(10080);
     const checking = source.observed.tick();
-    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal((await started).aborted, false);
     const before = clear.mock.calls.filter(
       (call) => call.arguments[0] !== undefined,
     ).length;
