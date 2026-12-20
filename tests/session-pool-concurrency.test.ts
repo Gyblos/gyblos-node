@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
@@ -335,4 +336,47 @@ void test(
   'A becoming uncertain cancels B held before its first prompt write after a slow channel setup',
   { timeout: 30_000 },
   (t) => uncertainACancelsHeldB(t, SLOW_SETUP_MS),
+);
+
+void test(
+  'uncertain close skips a live seller lease even past the courtesy window',
+  { timeout: 30000 },
+  async (t) => {
+    const f = await multisellerLoopback(null);
+    const started = batchDeferred<void>();
+    const finish = batchDeferred<void>();
+    let withdrawals = 0;
+    const buyer = createBuyerSessionPool({
+      ...f.options,
+      withdrawExpired: async () => {
+        withdrawals++;
+        return undefined;
+      },
+    });
+    t.after(async () => {
+      finish.resolve();
+      await buyer.close();
+      await f.close();
+    });
+    const offer = f.offers[0]!;
+    offer.generate(async () => {
+      started.resolve();
+      await finish.promise;
+      return completed();
+    });
+    const time = f.a.now();
+    const answer = buyer.execute(await offer.quote(1), offer.input, t.signal);
+    await started.promise;
+    try {
+      f.a.time(
+        f.a.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs,
+      );
+      await buyer.returnExpired(t.signal);
+      assert.equal(withdrawals, 0);
+    } finally {
+      f.a.time(time);
+      finish.resolve();
+      assert.equal((await answer).value.text, 'ok!');
+    }
+  },
 );

@@ -307,7 +307,15 @@ void test('uncertain close waits for expiry and courtesy, never from manual revi
     pending: true,
     reserved: '100',
   });
+  assert.ok(entry.stored);
   const due = NOW + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs;
+  assert.equal(channelAction(entry, due), CHANNEL_ACTIONS.HOLD);
+  const stored = { ...entry.stored, pendingRequestId: 'held' };
+  assert.equal(
+    channelAction({ ...entry, stored, requestId: 'different' }, due),
+    CHANNEL_ACTIONS.HOLD,
+  );
+  entry.stored = stored;
   assert.equal(channelAction(entry, due - 1), CHANNEL_ACTIONS.HOLD);
   assert.equal(channelAction(entry, due, {}), CHANNEL_ACTIONS.HOLD);
   assert.equal(
