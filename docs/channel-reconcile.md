@@ -31,11 +31,11 @@ maintenance, checks the key ledger before each row, and stops on shutdown.
 Cancellation stops waits for the catalog and recovery RPCs. A late catalog
 response cannot start a credit or release. Recovery checks the deadline after
 recording `CLOSING` and before dispatch. Once dispatch starts, it holds the
-journal lock until the send settles and keeps the signed attempt pending if
-confirmation is uncertain. Credit uses the expected channel and request
-identifiers. A refused credit leaves the journal proof in place. The outstanding
-amount comes from the verified settlement refund, even when the buyer authorized
-the full deposit.
+journal lock until the HTTP request resolves or rejects, even if the provider
+ignores cancellation. An ambiguous first status leaves the signed attempt
+pending. Credit uses the expected channel and request identifiers. A refused
+credit leaves the journal proof in place. The outstanding amount comes from the
+verified settlement refund, even when the buyer authorized the full deposit.
 
 ## Decision table
 
@@ -78,8 +78,10 @@ that reference the channel must have both token balance arrays. Empty arrays are
 valid. Each balance must identify its owner and mint, including balances at an
 index seen before the transaction. Owner and mint must be canonical Solana
 addresses. A missing or invalid transaction status or a receipt that contradicts
-the finalized signature history prevents verification. A valid failed
-transaction with a matching failure in history contributes no balance change.
+the finalized signature history prevents verification. Each successful receipt
+in that history must list the channel as a static or loaded account. A valid
+failed transaction with a matching failure in history contributes no balance
+change.
 
 Request and key charge review use `historicalSettlement`, which stops at the
 verified distribution and cannot authorize a close. Writers check subsequent

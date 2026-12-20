@@ -19,6 +19,7 @@ import {
   BUYER_OBSERVATION,
   BUYER_OBSERVATION_RPC_METHODS,
   BUYER_RECOVERY_RPC_METHODS,
+  BUYER_SEND_TRANSACTION,
 } from './constants';
 import { rateLimitedFetch } from './rpc-rate-limit';
 
@@ -175,8 +176,8 @@ function boundedRpc(
         typeof payload.method !== 'string'
       )
         return invalid();
-      response = await beforeAbort(signal, () => {
-        const pending = send(url, {
+      const dispatch = () =>
+        send(url, {
           method: 'POST',
           body: stringifyJsonWithBigInts(payload),
           signal,
@@ -186,15 +187,20 @@ function boundedRpc(
             'content-type': 'application/json; charset=utf-8',
           },
         });
-        void pending.then(
-          (late) => {
-            if (late instanceof Response && signal.aborted)
-              late.body?.cancel().catch(() => {});
-          },
-          () => {},
-        );
-        return pending;
-      });
+      response =
+        payload.method === BUYER_SEND_TRANSACTION
+          ? await dispatch()
+          : await beforeAbort(signal, () => {
+              const pending = dispatch();
+              void pending.then(
+                (late) => {
+                  if (late instanceof Response && signal.aborted)
+                    late.body?.cancel().catch(() => {});
+                },
+                () => {},
+              );
+              return pending;
+            });
       if (!(response instanceof Response) || !response.ok || signal.aborted)
         return invalid();
       active(signal, deadline, now);
