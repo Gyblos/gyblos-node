@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { channelAction } from '@gyblos/core/channel-reconcile';
+import {
+  channelAction,
+  idleReleaseAllowed,
+} from '@gyblos/core/channel-reconcile';
 import { CHANNEL_ACTIONS } from '@gyblos/core/constants';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
@@ -78,6 +81,34 @@ for (const [name, entry, action] of [
     assert.equal(channelAction(entry, NOW), action);
   });
 }
+
+void test('uncertain legacy openings allow only proof before or after expiry', () => {
+  const opening = {
+    legacy: true,
+    uncertain: true,
+    openingPending: true,
+    cumulative: '0',
+  };
+  for (const now of [NOW, Number.MAX_SAFE_INTEGER]) {
+    assert.equal(
+      channelAction(row('legacy', opening), now),
+      CHANNEL_ACTIONS.PROBE,
+    );
+    for (const change of [
+      { requestId: 'held' },
+      { pending: true },
+      { legacy: false },
+      { cumulative: '1' },
+      { reserved: '1' },
+      { openingPending: false },
+      { state: SESSION_STATES.CLOSING },
+    ]) {
+      const entry = row('blocked', { ...opening, ...change });
+      assert.equal(channelAction(entry, now), CHANNEL_ACTIONS.HOLD);
+      assert.equal(idleReleaseAllowed(entry, now), false);
+    }
+  }
+});
 
 void test('opening passes cap work, rotate sellers and back off an unproven generation', async (t) => {
   const f = await multisellerLoopback(null);
