@@ -12,7 +12,10 @@ import {
   markRequestLastByte,
   markRequestWinner,
 } from '@gyblos/node/request-timing';
-import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
+import {
+  FREE_EXECUTION_CODES,
+  REASONING_LEVELS,
+} from '@gyblos/protocol/constants';
 import type {
   ModelSelection,
   SignedOfferV2,
@@ -279,6 +282,11 @@ async function attemptSelectedFree(
   beforeExecute: ((path: DispatchPath) => void) | undefined,
   resend: boolean,
 ): Promise<FreeExecutionResult | Resent | Unfit | undefined> {
+  if (winner.quote.offer.reasoning !== REASONING_LEVELS.OFF)
+    throw new FreeSelectionFailure({
+      ok: false,
+      code: SELLER_SELECTION_CODES.LEVEL_UNSUPPORTED,
+    });
   const maxTokens = fittedAnswer(input, winner.quote.offer);
   if (maxTokens === undefined) return new Unfit();
   const request = buildFreeExecutionRequest(

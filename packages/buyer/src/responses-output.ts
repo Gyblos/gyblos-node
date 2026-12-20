@@ -66,9 +66,9 @@ const usage = (result: ChatResult) => ({
   input_tokens: result.usage.inputTokens,
   input_tokens_details: { cached_tokens: 0 },
   output_tokens: result.usage.outputTokens,
-  output_tokens_details: {
-    reasoning_tokens: result.usage.reasoningTokens ?? 0,
-  },
+  ...(result.usage.reasoningTokens !== undefined && {
+    output_tokens_details: { reasoning_tokens: result.usage.reasoningTokens },
+  }),
   total_tokens: result.usage.inputTokens + result.usage.outputTokens,
 });
 const shell = (id: string, model: string, created: number) => ({

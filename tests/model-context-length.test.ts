@@ -123,7 +123,11 @@ void test('a route is paid only when no seller the buyer could reach lists it fr
     false,
   );
   assert.equal(
-    listedFree({ request: request(), sellers: [openFree], now: NOW }),
+    listedFree({
+      request: request({ reasoning: REASONING_LEVELS.OFF }),
+      sellers: [openFree],
+      now: NOW,
+    }),
     true,
   );
   const limits = (sellers: ReturnType<typeof seller>[], open: boolean) =>

@@ -106,7 +106,6 @@ void test('a Codex request becomes one conversation: instructions first, calls g
       input_tokens: 7,
       input_tokens_details: { cached_tokens: 0 },
       output_tokens: 2,
-      output_tokens_details: { reasoning_tokens: 0 },
       total_tokens: 9,
     });
   } finally {
