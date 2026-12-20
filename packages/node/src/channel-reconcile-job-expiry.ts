@@ -34,7 +34,7 @@ interface ExpiryPorts {
   host(entry: BatchPoolEntry): {
     reconcile(signal: AbortSignal): Promise<unknown>;
   };
-  resolve(entry: BatchPoolEntry): Promise<boolean>;
+  resolve(entry: BatchPoolEntry, signal: AbortSignal): Promise<boolean>;
   operationMs: number;
 }
 
@@ -81,7 +81,13 @@ async function probe(
   row: BatchPoolEntry,
   signal: AbortSignal,
 ) {
-  if (await ports.options.probeOpening?.(row, signal)) return true;
+  signal.throwIfAborted();
+  if (
+    ports.options.probeOpening &&
+    (await bounded(ports.options.probeOpening(row, signal), signal))
+  )
+    return true;
+  signal.throwIfAborted();
   const after = (await bounded(ports.options.inspect(), signal)).find(
     (item) => item.terms.sellerNodeId === row.terms.sellerNodeId,
   );
@@ -92,7 +98,7 @@ async function probe(
   )
     return false;
   signal.throwIfAborted();
-  return ports.resolve(row);
+  return ports.resolve(row, signal);
 }
 
 async function reconcileRow(
@@ -100,6 +106,7 @@ async function reconcileRow(
   entry: BatchPoolEntry,
   action: ChannelAction,
   signal: AbortSignal,
+  eligible: () => void,
 ) {
   const id = entry.terms.sellerNodeId;
   const { phases, codes } = BUYER_EXPIRED_CHANNEL_DIAGNOSTICS;
@@ -108,6 +115,7 @@ async function reconcileRow(
     code: codes.RECONCILE_FAILED,
   };
   try {
+    signal.throwIfAborted();
     const current = (await bounded(ports.options.inspect(), signal)).find(
       (row) => row.terms.sellerNodeId === id,
     );
@@ -121,14 +129,17 @@ async function reconcileRow(
       return undefined;
     if (channelAction(current, ports.options.now()) !== action)
       return undefined;
+    eligible();
     if (action === CHANNEL_ACTIONS.PROBE)
       return await probe(ports, current, signal);
-    if (action === CHANNEL_ACTIONS.CREDIT) return await ports.resolve(current);
+    if (action === CHANNEL_ACTIONS.CREDIT)
+      return await ports.resolve(current, signal);
     if (
       current.stored.snapshot.state === SESSION_STATES.OPEN &&
       (await reconcileSeller(ports, current, signal))
     )
-      return await ports.admission.serial(() => ports.resolve(current));
+      return await ports.admission.serial(() => ports.resolve(current, signal));
+    signal.throwIfAborted();
     if (action !== CHANNEL_ACTIONS.RECOVER || !ports.options.withdrawExpired)
       return false;
     failure = { phase: phases.WITHDRAW, code: codes.WITHDRAW_FAILED };
@@ -136,15 +147,14 @@ async function reconcileRow(
     ports.managers.delete(id);
     await cached?.close();
     signal.throwIfAborted();
-    const result = await ports.options.withdrawExpired(
-      current,
-      AbortSignal.any([
-        signal,
-        AbortSignal.timeout(BATCH_SESSION_DEFAULTS.openMs),
-      ]),
-    );
+    const recovery = AbortSignal.any([
+      signal,
+      AbortSignal.timeout(BATCH_SESSION_DEFAULTS.openMs),
+    ]);
+    const result = await ports.options.withdrawExpired(current, recovery);
+    recovery.throwIfAborted();
     if (result?.settlement)
-      return await ports.admission.serial(() => ports.resolve(current));
+      return await ports.admission.serial(() => ports.resolve(current, signal));
     return !result?.failure;
   } catch {
     reportFailure(ports, failure);
@@ -163,6 +173,7 @@ function nextRetry(
   entry: BatchPoolEntry,
   action: ChannelAction,
   now: number,
+  started: number,
   previous?: Retry,
 ) {
   const intervals = Math.min(
@@ -175,7 +186,7 @@ function nextRetry(
     action,
     intervals,
     until:
-      action === CHANNEL_ACTIONS.OBSERVE && now < entry.terms.expiresAt
+      action === CHANNEL_ACTIONS.OBSERVE && started < entry.terms.expiresAt
         ? Math.min(until, entry.terms.expiresAt)
         : until,
   };
@@ -205,21 +216,23 @@ export function startChannelReconciliation(
     if (running) return false;
     running = true;
     let released = false;
+    const budget =
+      openingFor === undefined
+        ? signal
+        : AbortSignal.any([
+            signal,
+            AbortSignal.timeout(BATCH_SESSION_DEFAULTS.openingProbeMs),
+          ]);
     try {
-      const entries = await bounded(options.inspect(), signal);
+      budget.throwIfAborted();
+      const entries = await bounded(options.inspect(), budget);
       const live = new Set(entries.map((row) => row.terms.sellerNodeId));
       for (const id of retries.keys()) if (!live.has(id)) retries.delete(id);
-      const budget =
-        openingFor === undefined
-          ? signal
-          : AbortSignal.any([
-              signal,
-              AbortSignal.timeout(BATCH_SESSION_DEFAULTS.openingProbeMs),
-            ]);
       let remaining = BATCH_SESSION_DEFAULTS.reconciliationRows;
-      for (let i = 0; i < entries.length && remaining > 0; i++) {
+      for (let i = 0; i < entries.length && remaining > 0; i++, cursor++) {
+        if (budget.aborted) break;
         cursor %= entries.length;
-        const entry = entries[cursor++]!;
+        const entry = entries[cursor]!;
         const id = entry.terms.sellerNodeId;
         const action = channelAction(entry, options.now());
         if (!entry.stored || !selectedForPass(action, id, openingFor)) continue;
@@ -230,17 +243,36 @@ export function startChannelReconciliation(
             ? prior
             : undefined;
         if (retry && options.now() < retry.until) continue;
-        if (budget.aborted || (await options.keysBlocked?.())) break;
+        if (
+          options.keysBlocked &&
+          (await bounded(options.keysBlocked(), budget))
+        )
+          break;
+        if (budget.aborted) break;
         await admission.expire(id, async () => {
-          remaining--;
-          const result = await reconcileRow(ports, entry, action, budget);
+          const started = options.now();
+          const result = await reconcileRow(
+            ports,
+            entry,
+            action,
+            budget,
+            () => {
+              remaining--;
+            },
+          );
           if (result !== false) {
             retries.delete(id);
             released ||= result === true;
           } else if (!budget.aborted)
-            retries.set(id, nextRetry(entry, action, options.now(), retry));
+            retries.set(
+              id,
+              nextRetry(entry, action, options.now(), started, retry),
+            );
         });
       }
+      return released;
+    } catch (error) {
+      if (!budget.aborted || signal.aborted) throw error;
       return released;
     } finally {
       running = false;

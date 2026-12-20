@@ -29,6 +29,7 @@ export interface BatchStoredSession {
   lastActivity: number;
   archivedProof?: true;
   settled?: true;
+  settlementRefundAtomic?: string;
   settledPartial?: true;
   interruptedQuestions?: string[];
   renewalLimitReached?: true;
@@ -189,7 +190,10 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     }),
     ...(archivedProof ? { archivedProof: true as const } : {}),
     ...(record.state === SESSION_STATES.CLOSED &&
-      record.settlement !== null && { settled: true as const }),
+      record.settlement !== null && {
+        settled: true as const,
+        settlementRefundAtomic: record.settlement.refundedAtomic,
+      }),
     ...(notCreated ? { notCreated: true as const } : {}),
     ...(record.released ? { released: true as const } : {}),
     ...(emptyPreparation(record) ? { empty: true as const } : {}),

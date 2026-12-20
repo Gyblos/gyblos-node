@@ -182,6 +182,7 @@ async function probeRow(
             new PaymentSessionError(SESSION_CODES.UNVERIFIED),
           ),
         release: async (channelId) => {
+          signal.throwIfAborted();
           const released = await options.release(
             row.terms.sellerNodeId,
             channelId,
@@ -278,6 +279,7 @@ export function reconcileOpeningAt(
     let released = false;
     for (const row of selectedSellerFirst(entries, selection.nodeId)) {
       if (pass.aborted || (await selection.keysBlocked?.()) === true) break;
+      if (pass.aborted) break;
       if (openingProbeable(row, selection, options.retired))
         released =
           (await bounded(

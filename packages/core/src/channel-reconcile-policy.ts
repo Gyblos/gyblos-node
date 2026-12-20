@@ -10,7 +10,7 @@ interface ChannelRow {
   requestId: string | null;
   uncertain: boolean;
   ready: boolean;
-  terms: { expiresAt: number; depositAtomic: string };
+  terms: { expiresAt: number };
   refundedAtomic: string;
   stored?: {
     snapshot: SessionSnapshot;
@@ -19,7 +19,7 @@ interface ChannelRow {
     openingPending?: boolean;
     openingReturned?: boolean;
     notCreated?: boolean;
-    settled?: boolean;
+    settlementRefundAtomic?: string;
     released?: boolean;
     empty?: boolean;
     settledPartial?: boolean;
@@ -63,14 +63,13 @@ export function channelAction(row: ChannelRow, now: number): ChannelAction {
   const { terms } = row;
   const { state } = stored.snapshot;
   if (state === SESSION_STATES.CLOSED)
-    return stored.settled &&
-      row.refundedAtomic === '0' &&
-      (stored.openingReturned ||
-        stored.snapshot.cumulativeAtomic !== terms.depositAtomic)
+    return row.refundedAtomic === '0' &&
+      stored.settlementRefundAtomic !== undefined &&
+      stored.settlementRefundAtomic !== '0'
       ? CHANNEL_ACTIONS.CREDIT
       : CHANNEL_ACTIONS.HOLD;
-  if (stored.openingPending) return CHANNEL_ACTIONS.PROBE;
   if (state === SESSION_STATES.CLOSING) return CHANNEL_ACTIONS.RECOVER;
+  if (stored.openingPending) return CHANNEL_ACTIONS.PROBE;
   if (state !== SESSION_STATES.OPEN) return CHANNEL_ACTIONS.HOLD;
   if (now >= terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs)
     return CHANNEL_ACTIONS.RECOVER;

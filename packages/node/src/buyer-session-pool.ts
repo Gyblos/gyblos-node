@@ -301,13 +301,17 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
       admission: state.admission,
       managers: state.managers,
       host: (entry) => manager(state, entry),
-      resolve: async (entry) =>
-        (await catalog(state)).resolve(
+      resolve: async (entry, signal) => {
+        signal.throwIfAborted();
+        const pool = await catalog(state);
+        signal.throwIfAborted();
+        return pool.resolve(
           entry.terms.sellerNodeId,
           undefined,
           entry.stored?.snapshot.channelId,
           entry.requestId,
-        ),
+        );
+      },
       operationMs: state.operationMs,
     },
     state.lifetime.signal,

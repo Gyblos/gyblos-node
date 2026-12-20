@@ -20,6 +20,7 @@ const returned = row('returned', {
 assert.ok(returned.stored);
 returned.stored.openingReturned = true;
 returned.stored.settled = true;
+returned.stored.settlementRefundAtomic = returned.terms.depositAtomic;
 
 for (const [name, entry, action] of [
   [
@@ -143,7 +144,7 @@ void test('an idle deposit probe cannot turn into a withdrawal if the row change
     inspect: async () => [
       row('other', {
         openingPending: ++reads === 1,
-        state: SESSION_STATES.CLOSING,
+        state: reads === 1 ? SESSION_STATES.OPEN : SESSION_STATES.CLOSING,
       }),
     ],
     withdrawExpired: async () => {
