@@ -52,16 +52,19 @@ function useChannelList(enabled: boolean, scope: string | null) {
   const [now, setNow] = useState(() => Date.now());
   const cycle = useRef(0);
   const sequence = useRef(0);
+  const reading = useRef(false);
   const [awaitingNotice, setAwaitingNotice] = useState(false);
   const pendingNotice = useRef<OpeningNotice | null>(null);
   const refresh = useCallback(async (onCurrent?: OpeningNotice) => {
     const read = ++sequence.current;
+    reading.current = true;
     if (onCurrent) {
       pendingNotice.current = onCurrent;
       setAwaitingNotice(true);
     }
     const next = await window.desktopChannels?.list().catch(() => null);
     if (read !== sequence.current) return;
+    reading.current = false;
     if (next) setList(next);
     setFailed(!next);
     setNow(Date.now());
@@ -79,11 +82,12 @@ function useChannelList(enabled: boolean, scope: string | null) {
     if (!enabled) return;
     void refresh();
     const timer = window.setInterval(() => {
-      if (pendingNotice.current === null) void refresh();
+      if (!reading.current) void refresh();
     }, CHANNEL_ROWS.pollMs);
     return () => {
       cycle.current++;
       sequence.current++;
+      reading.current = false;
       pendingNotice.current = null;
       window.clearInterval(timer);
     };
