@@ -1214,10 +1214,14 @@ first question unless `--accept-price-change` is set.
 How selection works: the buyer verifies catalog, presence and withdrawal
 signatures and bindings, picks candidates, then asks for signed quotes in
 parallel without sending the prompt. Seller snapshots have a 10-second
-collection budget; a peer that times out does not discard healthy snapshots. A
-downgrade cannot win while an exact candidate is pending. Quotes reserve no
-capacity. A seller that has not answered when the window closes is cooled down
-like one that refused.
+collection budget. A peer that times out does not discard healthy snapshots. If
+a seller answers a catalog or presence query with `BUSY`, the buyer waits 250 ms
+and retries the snapshot once on the same connection within that budget. A
+second `BUSY` skips the seller for this pass without a cooldown. For a pinned
+seller with `on_busy = "wait"`, it starts the bounded wait for that same seller
+before any prompt is sent. A downgrade cannot win while an exact candidate is
+pending. Quotes reserve no capacity. A seller that has not answered when the
+window closes is cooled down like one that refused.
 
 `selection-stats.json` beside it stores only local quote successes and failures,
 latency, cooldown and nullable wait metadata, written by staged replacement with
@@ -1461,9 +1465,19 @@ The seller exposes `catalog.get`, `presence.get` and `offer.request` on the
 inference, takes a payment or reserves capacity, and never triggers a warmup.
 The catalog lists every ready offer; a request for an unsupported reasoning
 level or a busy offer is refused. A background lifecycle renews availability
-through bounded private warmups and memory checks; a failed or expired check, or
-busy inference, blocks availability until a later check succeeds. See
-[discovery.md](discovery.md#seller-duties) for timing and cancellation limits.
+through private warmups and memory checks. A live check reports `BUSY`. Once
+aborted, the check stops reporting `BUSY` and the offer remains expired. The
+seller discards late results and waits for the engine to finish before starting
+another check. Only a new successful check restores availability. If the engine
+never finishes the aborted check, the offer stays out of selection indefinitely.
+
+An aborted generation also stops reporting `BUSY` for its own work. While it
+remains unsettled, the seller keeps the offer unavailable and starts neither a
+new generation nor a warmup on it. A late result is discarded. Once the engine
+finishes, a caller cancellation preserves the remaining lifetime of the previous
+observation. A seller deadline requires a new successful check. An engine that
+never finishes keeps the offer out of selection indefinitely. See
+[discovery.md](discovery.md#model-readiness) for timing and cancellation limits.
 
 The programmatic `@gyblos/buyer/control` client connects to one chosen seller
 with a caller-owned Iroh endpoint and independently confirmed owner, NodeId and
