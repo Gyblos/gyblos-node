@@ -393,3 +393,17 @@ void test('/v1/models reports the paid session bound for a route only a paid ses
     await server.close();
   }
 });
+
+void test('model levels include only reachable offers within price limits', () => {
+  const limits = routeLimits({
+    request: request(),
+    sellers: [
+      seller(1, { reasoning: ['high'] }),
+      seller(2, { reasoning: ['medium'], input: '1000' }),
+    ],
+    configured: new Set([nodeId(1), nodeId(2)]),
+    open: false,
+    now: NOW,
+  });
+  assert.deepEqual(limits?.reasoning, ['high']);
+});

@@ -66,7 +66,7 @@ void test('the whole Qwen3 family shares the pinned tokenizer: recounted yes, de
   refusedModel(check('qwen3-4b', CONTROL_METERING_MODES.DECLARED));
 });
 
-void test('the paid guard refuses a non-off reasoning level, on the request and on the quote', () => {
+void test('the paid guard requires an exact reasoning match', () => {
   const highRequest = {
     maxTokens: 100,
     reasoning: REASONING_LEVELS.HIGH,
@@ -92,6 +92,9 @@ void test('the paid guard refuses a non-off reasoning level, on the request and 
       mint: MINT,
     },
   } as never;
+  assert.doesNotThrow(() =>
+    checkPaidSellerRequest(highRequest, role, highQuote),
+  );
   const refusedReasoning = (run: () => void) =>
     assert.throws(
       run,

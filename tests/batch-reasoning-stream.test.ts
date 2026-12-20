@@ -14,7 +14,7 @@ import {
   CONVERSATION_INPUT,
 } from './support/batch-conversation';
 
-void test('a buyer refuses a high quote until it can show streamed reasoning', async (t) => {
+void test('a buyer delivers reasoning separately on a high quote', async (t) => {
   const f = await batchConversation();
   t.after(f.close);
   f.offers.live.meter = DECLARED_METER;
@@ -38,21 +38,18 @@ void test('a buyer refuses a high quote until it can show streamed reasoning', a
     };
   });
   const chunks: string[] = [];
-  await assert.rejects(
-    f.buyer().execute(
-      await f.quote(1, {
-        reasoning: REASONING_LEVELS.HIGH,
-        meteringMode: CONTROL_METERING_MODES.DECLARED,
-      }),
-      CONVERSATION_INPUT,
-      new AbortController().signal,
-      async (text: string) => {
-        chunks.push(text);
-      },
-    ),
-    { code: PAID_EXECUTION_CODES.UNSUPPORTED },
+  await f.buyer().execute(
+    await f.quote(1, {
+      reasoning: REASONING_LEVELS.HIGH,
+      meteringMode: CONTROL_METERING_MODES.DECLARED,
+    }),
+    CONVERSATION_INPUT,
+    new AbortController().signal,
+    async (text, reasoning) => {
+      chunks.push(reasoning ? 'reasoning:' + text : text);
+    },
   );
-  assert.deepEqual(chunks, []);
+  assert.deepEqual(chunks, ['reasoning:think', 'ok']);
 });
 
 void test('an off quote never streams reasoning, even when its engine emits it', async (t) => {

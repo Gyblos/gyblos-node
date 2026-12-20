@@ -398,3 +398,28 @@ void test('owned paid connection sends its token only to the endpoint it started
     await host.close();
   }
 });
+
+void test('chat sends the requested effort and keeps reasoning out of history', async () => {
+  const { options, output } = setup();
+  const thought = JSON.stringify({
+    choices: [{ delta: { reasoning: 'thought' }, finish_reason: null }],
+  });
+  let body: unknown;
+  const result = await chatTurn(
+    { ...options, reasoning: 'low' },
+    async (_, init) => {
+      body = JSON.parse(String(init?.body));
+      return stream(
+        `data: ${thought}\n\ndata: ${delta}\n\ndata: ${terminal}\n\ndata: [DONE]\n\n`,
+      );
+    },
+  );
+  assert.ok(
+    body &&
+      typeof body === 'object' &&
+      'reasoning_effort' in body &&
+      body.reasoning_effort === 'low',
+  );
+  assert.match(output.join(''), /thought/);
+  assert.equal(result.status === 'complete' && result.text, 'Hello');
+});
