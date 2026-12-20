@@ -130,7 +130,7 @@ export async function recoverBatchBuyer(
         acceptRecoverySettlement(store, known),
       );
     const status = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
-      observer.bound(channelId),
+      observer.bound(channelId, input.signal),
     );
     await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
       retireCompletedControlIntent(

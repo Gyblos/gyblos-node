@@ -303,7 +303,7 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
       host: (entry) => manager(state, entry),
       resolve: async (entry, signal) => {
         signal.throwIfAborted();
-        const pool = await catalog(state);
+        const pool = await bounded(catalog(state), signal);
         signal.throwIfAborted();
         return pool.resolve(
           entry.terms.sellerNodeId,

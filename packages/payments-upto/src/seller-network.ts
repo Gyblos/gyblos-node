@@ -17,9 +17,13 @@ export interface PaymentGenesisRpc {
 export async function verifyPaymentNetwork(
   rpc: PaymentGenesisRpc,
   network: string,
+  external?: AbortSignal,
 ) {
   const [namespace, reference, ...rest] = network.split(':');
-  const signal = AbortSignal.timeout(TIMEOUTS.rpc);
+  const timeoutSignal = AbortSignal.timeout(TIMEOUTS.rpc);
+  const signal = external
+    ? AbortSignal.any([external, timeoutSignal])
+    : timeoutSignal;
   const aborted = () => new PaymentError(PAYMENT_ERROR_CODES.UNAVAILABLE);
   let genesis: string;
   let onAbort = () => {};

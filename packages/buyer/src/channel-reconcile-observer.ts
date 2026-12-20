@@ -68,14 +68,13 @@ export type ReleaseOpening = (
   sellerNodeId: string,
   channelId: string,
   requestId: string | null,
+  signal: AbortSignal,
 ) => Promise<boolean>;
 
 function releaseOpeningVia(holder: {
   releaseOpening?: ReleaseOpening;
 }): ReleaseOpening {
-  return async (sellerNodeId, channelId, requestId) =>
-    (await holder.releaseOpening?.(sellerNodeId, channelId, requestId)) ===
-    true;
+  return async (...args) => (await holder.releaseOpening?.(...args)) === true;
 }
 
 export type ReleaseHeld = (
@@ -187,6 +186,7 @@ async function probeRow(
             row.terms.sellerNodeId,
             channelId,
             row.requestId,
+            signal,
           );
           if (released)
             diagnostics.start().report({

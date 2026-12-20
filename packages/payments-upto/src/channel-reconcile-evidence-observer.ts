@@ -98,7 +98,7 @@ export async function context(state: ObserverState, external?: AbortSignal) {
     AbortSignal.timeout(TIMEOUTS.rpc),
     ...(external ? [external] : []),
   ]);
-  const record = await verifiedOpeningRecord(state);
+  const record = await verifiedOpeningRecord(state, signal);
   const history = createUptoChannelHistory(observationSdk(rpc, signal));
   const tip = await beforeAbort(signal, () => history.tip());
   const key = openingProofKey(record);
@@ -356,8 +356,8 @@ export function batchSessionObserver(options: BatchObserverOptions) {
         return SESSION_STATES.CLOSED;
       return sessionFail(SESSION_CODES.UNVERIFIED);
     },
-    async bound(channelId: string) {
-      const current = await context(state);
+    async bound(channelId: string, signal?: AbortSignal) {
+      const current = await context(state, signal);
       await current.signatures();
       if (
         channelId !== current.record.channelId ||

@@ -14,8 +14,11 @@ export function openingProofKey(record: BatchRecord) {
   return record.channelId + '\0' + canonicalJson(record.opening);
 }
 
-export async function verifiedOpeningRecord(state: ObserverState) {
-  await verifyPaymentNetwork(state.rpc, state.terms.network);
+export async function verifiedOpeningRecord(
+  state: ObserverState,
+  signal?: AbortSignal,
+) {
+  await verifyPaymentNetwork(state.rpc, state.terms.network, signal);
   const record = await readBatchRecord(
     state.options.paths,
     state.options.generationChannelId,

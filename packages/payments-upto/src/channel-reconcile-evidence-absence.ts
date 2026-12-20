@@ -121,9 +121,7 @@ export async function resolveAbsentBatchOpening(
     AbortSignal.timeout(TIMEOUTS.rpc),
     ...(external ? [external] : []),
   ]);
-  await beforeAbort(signal, () =>
-    verifyPaymentNetwork(rpc, record.terms.network),
-  );
+  await verifyPaymentNetwork(rpc, record.terms.network, signal);
   const history = openingHistory(rpc, signal);
   const tip = await beforeAbort(signal, () => history.tip());
   if (
