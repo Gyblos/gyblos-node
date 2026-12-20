@@ -234,3 +234,43 @@ void test('buyer RPC retries a throttled observation with the same request', asy
   assert.equal(await rpc.getGenesisHash().send(), 'synthetic-genesis');
   assert.deepEqual(bodies, [bodies[0], bodies[0]]);
 });
+
+for (const field of ['owner', 'mint']) {
+  void test(`an RPC receipt with a later increase missing ${field} is incomplete`, async () => {
+    const rpc = createBuyerObservationRpc(
+      'https://synthetic.invalid',
+      async (_, init) => {
+        const { id } = JSON.parse(String(init.body));
+        const before = {
+          accountIndex: 1,
+          owner: 'channel',
+          mint: 'mint',
+          uiTokenAmount: { amount: '0' },
+        };
+        const after = { ...before, uiTokenAmount: { amount: '25' } };
+        Reflect.deleteProperty(after, field);
+        return Response.json({
+          jsonrpc: '2.0',
+          id,
+          result: {
+            transaction: { message: { accountKeys: ['channel'] } },
+            meta: {
+              err: null,
+              preTokenBalances: [before],
+              postTokenBalances: [after],
+            },
+          },
+        });
+      },
+    );
+    await assert.rejects(
+      rpc
+        .getTransaction(asSignature(signatureOf(1)), {
+          commitment: 'finalized',
+          encoding: 'json',
+          maxSupportedTransactionVersion: 0,
+        })
+        .send(),
+    );
+  });
+}

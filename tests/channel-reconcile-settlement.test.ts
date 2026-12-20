@@ -15,9 +15,9 @@ import { ABSENCE_PREPARATIONS, batchAbsenceRig } from './support/batch-absence';
 import { OFFLINE_RPC_URL, withLaterTopUp } from './support/unsent-opening';
 
 for (const writer of ['seller', 'buyer', 'recovery'] as const) {
-  for (const missing of ['copy', 'pre', 'post'] as const) {
+  for (const missing of ['copy', 'pre', 'post', 'owner', 'mint'] as const) {
     if (writer === 'recovery' && missing === 'copy') continue;
-    void test(`${writer} rejects ${missing === 'copy' ? 'a copied settlement without history' : 'missing ' + missing + '-balances after the close'}`, async (t) => {
+    void test(`${writer} rejects ${missing === 'copy' ? 'a copied settlement without history' : 'missing ' + missing + ' in a receipt after the close'}`, async (t) => {
       const rig = await batchAbsenceRig(t, ABSENCE_PREPARATIONS.LANDED);
       const { financial, options } = rig;
       t.after(() => financial.dispose());

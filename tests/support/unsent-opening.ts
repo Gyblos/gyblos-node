@@ -274,7 +274,7 @@ export function withLaterTopUp(
   channelId: string,
   mint: string,
   failing = false,
-  missing?: 'pre' | 'post',
+  missing?: 'pre' | 'post' | 'owner' | 'mint',
 ): SettlementRpc {
   const topUp = {
     meta: {
@@ -318,6 +318,12 @@ export function withLaterTopUp(
             if (args[0] !== LATER_TOP_UP)
               return target.getTransaction(...args).send();
             if (failing) assert.fail('synthetic later read failure');
+            if (missing === 'owner' || missing === 'mint') {
+              const after = topUp.meta.postTokenBalances[0]!;
+              Reflect.deleteProperty(after, missing);
+              after.uiTokenAmount.amount = '25';
+              return topUp;
+            }
             if (missing)
               return {
                 ...topUp,
