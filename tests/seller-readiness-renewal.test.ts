@@ -12,6 +12,8 @@ import {
 import { EngineError, type Engine } from '@gyblos/protocol/engine';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
+import { batchDeferred } from './support/batch-deferred';
+
 function fixture() {
   let now = 10000;
   let checks = 0;
@@ -66,6 +68,17 @@ function fixture() {
       now = value;
     },
   };
+}
+
+function holdCheck(source: ReturnType<typeof fixture>) {
+  const started = batchDeferred<AbortSignal>();
+  const finish = batchDeferred<void>();
+  source.options.check = async (signal) => {
+    started.resolve(signal);
+    await finish.promise;
+    return { model: source.model, offerExpiresAt: 10500 };
+  };
+  return { started: started.promise, finish: finish.resolve };
 }
 
 void test('renewal extends only a freshly checked deadline and changes observation generation', async () => {
@@ -123,23 +136,22 @@ void test('active inference prevents a readiness check and recovery does not rep
   await source.observed.stop();
 });
 
-void test('inference cancels a pending check; its late success cannot restore readiness', async () => {
+void test('inference cancels a pending check; its late success cannot restore readiness', async (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
   const source = fixture();
-  let finish!: () => void;
-  let signal!: AbortSignal;
-  source.options.check = async (input) => {
-    signal = input;
-    await new Promise<void>((resolve) => {
-      finish = resolve;
-    });
-    return { model: source.model, offerExpiresAt: 10500 };
-  };
+  const { started, finish } = holdCheck(source);
   source.setNow(10080);
   const checking = source.observed.tick();
-  await new Promise((resolve) => setImmediate(resolve));
+  const deadline = setImmediate(() =>
+    context.mock.timers.tick(source.options.timeoutMs),
+  );
+  context.after(() => clearImmediate(deadline));
+  const signal = await started;
+  assert.equal(signal.aborted, false);
   await source.observed.engine.generate({ prompt: 'synthetic', maxTokens: 1 });
   assert.equal(signal.aborted, true);
   finish();
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(await checking, false);
   assert.ok(source.observed.readiness().validUntil <= 10080);
   await source.observed.stop();
@@ -147,24 +159,28 @@ void test('inference cancels a pending check; its late success cannot restore re
 
 void test('timed out checks retain their actual work slot until settlement without queued retries', async () => {
   const source = fixture();
-  let attempts = 0;
-  let finish!: () => void;
-  source.options.check = async () => {
-    attempts++;
-    await new Promise<void>((resolve) => {
-      finish = resolve;
-    });
-    return { model: source.model, offerExpiresAt: 10500 };
-  };
+  const recover = source.options.check;
+  const { finish } = holdCheck(source);
   source.setNow(10100);
-  assert.equal(await source.observed.tick(), false);
+  const checking = source.observed.tick();
+  assert.equal(source.observed.readiness().busy, true);
+  assert.equal(await checking, false);
+  assert.equal(source.observed.readiness().busy, false);
+  assert.equal(source.observed.readiness().validUntil, 0);
+  await assert.rejects(
+    source.observed.engine.generate({ prompt: 'synthetic', maxTokens: 1 }),
+    { code: ENGINE_ERROR_CODES.UNAVAILABLE },
+  );
+  source.options.check = recover;
   for (let index = 0; index < 10; index++)
     assert.equal(await source.observed.tick(), false);
-  assert.equal(attempts, 1);
-  await source.observed.stop();
+  assert.equal(source.checks(), 0);
   finish();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.ok(source.observed.readiness().validUntil <= 10100);
+  assert.equal(source.observed.readiness().validUntil, 0);
+  assert.equal(await source.observed.tick(), true);
+  assert.equal(source.observed.readiness().validUntil, 10200);
+  await source.observed.stop();
 });
 
 void test('changed model identity, expired results and backwards clocks fail closed', async () => {
@@ -187,16 +203,10 @@ void test('changed model identity, expired results and backwards clocks fail clo
 
 void test('stop invalidates immediately and rejects a late successful check', async () => {
   const source = fixture();
-  let finish!: () => void;
-  source.options.check = async () => {
-    await new Promise<void>((resolve) => {
-      finish = resolve;
-    });
-    return { model: source.model, offerExpiresAt: 10500 };
-  };
+  const { started, finish } = holdCheck(source);
   source.setNow(10080);
   const checking = source.observed.tick();
-  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal((await started).aborted, false);
   await source.observed.stop();
   assert.ok(source.observed.readiness().validUntil <= 10080);
   finish();
@@ -247,16 +257,10 @@ void test('stop and inference abort clear the deadline timer even while the actu
   const clear = context.mock.method(globalThis, 'clearTimeout');
   for (const mode of ['stop', 'inference']) {
     const source = fixture();
-    let finish!: () => void;
-    source.options.check = async () => {
-      await new Promise<void>((resolve) => {
-        finish = resolve;
-      });
-      return { model: source.model, offerExpiresAt: 10500 };
-    };
+    const { started, finish } = holdCheck(source);
     source.setNow(10080);
     const checking = source.observed.tick();
-    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal((await started).aborted, false);
     const before = clear.mock.calls.filter(
       (call) => call.arguments[0] !== undefined,
     ).length;
@@ -283,13 +287,10 @@ void test('stop and inference abort clear the deadline timer even while the actu
 
 void test('a caller abort keeps readiness for other buyers', async () => {
   const source = fixture();
-  source.engine.generate = (input) =>
+  let fail!: (error: unknown) => void;
+  source.engine.generate = () =>
     new Promise((_resolve, reject) => {
-      input.signal?.addEventListener(
-        'abort',
-        () => reject(input.signal?.reason),
-        { once: true },
-      );
+      fail = reject;
     });
   const cut = new AbortController();
   const cutting = source.observed.engine.generate({
@@ -298,9 +299,12 @@ void test('a caller abort keeps readiness for other buyers', async () => {
     signal: cut.signal,
   });
   cut.abort();
+  const released = source.observed.readiness();
+  assert.equal(released.busy, false);
+  assert.equal(released.validUntil, 0);
+  fail(cut.signal.reason);
   await assert.rejects(cutting, (error) => error === cut.signal.reason);
   assert.equal(source.observed.readiness().validUntil, 10100);
-  assert.equal(source.observed.readiness().busy, false);
   await source.observed.stop();
 });
 
@@ -332,13 +336,10 @@ void test('a seller deadline abort still invalidates readiness', async () => {
     FREE_EXECUTION_CODES.TIMEOUT,
   ]) {
     const source = fixture();
-    source.engine.generate = (input) =>
+    let fail!: (error: unknown) => void;
+    source.engine.generate = () =>
       new Promise((_resolve, reject) => {
-        input.signal?.addEventListener(
-          'abort',
-          () => reject(input.signal?.reason),
-          { once: true },
-        );
+        fail = reject;
       });
     const deadline = new AbortController();
     const timeout = Object.assign(new Error(code), { code });
@@ -348,8 +349,14 @@ void test('a seller deadline abort still invalidates readiness', async () => {
       signal: deadline.signal,
     });
     deadline.abort(timeout);
-    await assert.rejects(running, (error) => error === timeout);
+    assert.equal(source.observed.readiness().busy, false);
     assert.ok(source.observed.readiness().validUntil <= 10000, code);
+    assert.equal(await source.observed.tick(), false);
+    assert.equal(source.checks(), 0);
+    fail(timeout);
+    await assert.rejects(running, (error) => error === timeout);
+    assert.equal(await source.observed.tick(), true);
+    assert.equal(source.checks(), 1);
     await source.observed.stop();
   }
 });

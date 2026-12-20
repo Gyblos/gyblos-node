@@ -3,11 +3,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
-import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
+import {
+  BUYER_SELECTION_CODES,
+  SELLER_FAILURE_PHASES,
+} from '@gyblos/buyer/constants';
+import { SellerRefusal } from '@gyblos/buyer/control';
+import {
+  selectVerifiedBuyerQuote,
+  verifiedSnapshots,
+} from '@gyblos/buyer/selection';
+import { createSnapshotCache } from '@gyblos/buyer/selection-cache';
 import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
+import type { SellerFailure } from '@gyblos/buyer/seller-failures';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
-import { PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
+import { CONTROL_CODES, PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
 import { catalogDigestV2, signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import { selectionFixture } from './support/buyer-selection';
@@ -222,4 +231,75 @@ void test('a pinned quote only connects to the pinned seller', async () => {
   } finally {
     await run.wire.close();
   }
+});
+
+void test('a busy catalog or presence gets one retry on the same client and deadline', async (t) => {
+  for (const method of ['getCatalog', 'getPresence'] as const) {
+    const run = await selectionFixture();
+    t.after(run.wire.close);
+    const connect = t.mock.method(run.dependencies, 'connect');
+    const read = t.mock.method(run.client, method);
+    read.mock.mockImplementationOnce(async () => {
+      throw new SellerRefusal(CONTROL_CODES.BUSY);
+    });
+    const result = await selectVerifiedBuyerQuote(run.config, run.dependencies);
+    assert.equal(result.ok, true, method);
+    assert.equal(connect.mock.callCount(), 1);
+    assert.equal(read.mock.callCount(), 2);
+    assert.equal(
+      read.mock.calls[0]!.arguments[0],
+      read.mock.calls[1]!.arguments[0],
+    );
+    assert.equal(run.dependencies.stats.get(run.catalog.nodeId)?.failures, 0);
+  }
+});
+
+void test('persistent snapshot BUSY is reported without retirement, cache eviction or cooldown', async (t) => {
+  const run = await selectionFixture();
+  t.after(run.wire.close);
+  const snapshots = createSnapshotCache();
+  const retire = t.mock.method(snapshots, 'retire');
+  const drop = t.mock.method(snapshots, 'drop');
+  const close = t.mock.method(run.client, 'close');
+  const read = t.mock.method(run.client, 'getCatalog', async () => {
+    throw new SellerRefusal(CONTROL_CODES.BUSY);
+  });
+  const reports: SellerFailure[] = [];
+  const result = await verifiedSnapshots(
+    run.config,
+    {
+      ...run.dependencies,
+      snapshots,
+      onSellerFailure: (failure) => reports.push(failure),
+    },
+    new AbortController().signal,
+  );
+  assert.deepEqual(result, []);
+  assert.equal(read.mock.callCount(), 2);
+  assert.equal(close.mock.callCount(), 1);
+  assert.equal(retire.mock.callCount(), 0);
+  assert.equal(drop.mock.callCount(), 0);
+  assert.equal(run.dependencies.stats.size, 0);
+  assert.deepEqual(reports, [
+    {
+      nodeId: run.catalog.nodeId,
+      phase: SELLER_FAILURE_PHASES.CONNECT,
+      code: CONTROL_CODES.BUSY,
+    },
+  ]);
+});
+
+void test('the snapshot deadline can cut the busy retry short without penalizing the seller', async (t) => {
+  const run = await selectionFixture();
+  t.after(run.wire.close);
+  const read = t.mock.method(run.client, 'getCatalog', async () => {
+    throw new SellerRefusal(CONTROL_CODES.BUSY);
+  });
+  const result = await selectVerifiedBuyerQuote(run.config, {
+    ...run.dependencies,
+    snapshotMs: 10,
+  });
+  assert.equal(result.ok, false);
+  assert.equal(read.mock.callCount(), 1);
+  assert.equal(run.dependencies.stats.size, 0);
 });
