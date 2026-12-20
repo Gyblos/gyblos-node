@@ -123,7 +123,8 @@ void test('active inference prevents a readiness check and recovery does not rep
   await source.observed.stop();
 });
 
-void test('inference cancels a pending check; its late success cannot restore readiness', async () => {
+void test('inference cancels a pending check; its late success cannot restore readiness', async (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
   const source = fixture();
   let finish!: () => void;
   let signal!: AbortSignal;
@@ -136,10 +137,12 @@ void test('inference cancels a pending check; its late success cannot restore re
   };
   source.setNow(10080);
   const checking = source.observed.tick();
+  setImmediate(() => context.mock.timers.tick(source.options.timeoutMs));
   await new Promise((resolve) => setImmediate(resolve));
   await source.observed.engine.generate({ prompt: 'synthetic', maxTokens: 1 });
   assert.equal(signal.aborted, true);
   finish();
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(await checking, false);
   assert.ok(source.observed.readiness().validUntil <= 10080);
   await source.observed.stop();
@@ -161,6 +164,10 @@ void test('timed out checks retain their actual work slot until settlement witho
   assert.equal(await checking, false);
   assert.equal(source.observed.readiness().busy, false);
   assert.equal(source.observed.readiness().validUntil, 0);
+  await assert.rejects(
+    source.observed.engine.generate({ prompt: 'synthetic', maxTokens: 1 }),
+    { code: ENGINE_ERROR_CODES.UNAVAILABLE },
+  );
   source.options.check = recover;
   for (let index = 0; index < 10; index++)
     assert.equal(await source.observed.tick(), false);
