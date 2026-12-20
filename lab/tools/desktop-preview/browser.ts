@@ -1,5 +1,7 @@
 // Installs synthetic browser-only host adapters explicitly; importing this module has no side effects.
+import { LOGIN_STATE, type LoginState } from '@gyblos/config/desktop-login';
 import { UI_VIEW } from '@gyblos/desktop/catalog-state';
+import { BUYER_AUTH_LIMITS } from '@gyblos/protocol/buyer-auth';
 
 import { PREVIEW, PREVIEW_DENSITY } from './constants';
 import { createPreviewHost } from './host';
@@ -21,7 +23,17 @@ declare global {
   }
 }
 export function startPreview() {
-  Object.assign(window, createPreviewHost(location.search));
+  Object.assign(window, createPreviewHost(location.search), {
+    desktopLogin: {
+      read: async (): Promise<LoginState> => ({
+        phase: LOGIN_STATE.ACTIVE,
+        accountId: '42',
+        expiresAt: Date.now() + BUYER_AUTH_LIMITS.accessMs,
+      }),
+      subscribe: () => () => {},
+      send: () => {},
+    },
+  });
   document.title = PREVIEW.title;
   const query = new URLSearchParams(location.search);
   const compact = query.get('density') !== PREVIEW_DENSITY.COMFORTABLE;

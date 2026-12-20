@@ -8,6 +8,7 @@ import {
   type BuyerSelectionConfig,
 } from '@gyblos/buyer/selection-config';
 import { FILE_MODES, ROLE_FILES, rolePathIn } from '@gyblos/config';
+import { signInAcceptanceBuyer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import { receiptNativeBinding } from '@gyblos/lab-harness/acceptance/receipt-native';
 import { createAcceptanceWorkspace } from '@gyblos/lab-harness/acceptance/workspace';
 import { createNode } from '@gyblos/node';
@@ -108,6 +109,7 @@ export async function sessionProductHost(
   };
   try {
     const roles = await paidAcceptanceRoles();
+    await signInAcceptanceBuyer();
     const finance = await sessionProductPayments(roles, budget?.beforeDeposit);
     await paidSellerConfiguration(pricing, outputPerMtok);
     const configuration = process.env.GYBLOS_CONFIG!;

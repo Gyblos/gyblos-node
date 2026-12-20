@@ -7,6 +7,7 @@ import { startFreeBuyer } from '@gyblos/buyer/free-startup';
 import { createNode } from '@gyblos/node';
 import { FREE_EXECUTION, RECEIPT_CHANNEL } from '@gyblos/protocol/constants';
 
+import { signInAcceptanceBuyer } from './buyer-session';
 import { acceptanceAssert, assertAcceptanceActive } from './errors';
 import { IDENTITY_ACCEPTANCE } from './identity-constants';
 import {
@@ -74,6 +75,7 @@ export async function startReceiptScenario(
   } = {},
 ) {
   const { root, sellerRole } = await receiptRoles();
+  await signInAcceptanceBuyer();
   const registry = await createAcceptanceRegistry(signal);
   const services = createReceiptServices(
     sellerRole.nodeId,
