@@ -91,11 +91,15 @@ void test('uncertain close preserves the request through seller grace and credit
   await rig.buyer.approve(bill, '100');
   await rig.dispose();
   const paths = batchPoolPathsIn({ GYBLOS_HOME: rig.root });
+  let connections = 0;
   const pool = await openBatchBuyerPool({
     paths,
     totalDepositAtomic: rig.terms.depositAtomic,
     now: () => now,
-    backend: async () => assert.fail('Do not reconnect or replay'),
+    backend: async () => {
+      connections++;
+      return assert.fail('Do not reconnect or replay');
+    },
   });
   const local = sessionNativeRpc(rig.vm);
   const manager = createBuyerSessionPool({
@@ -130,6 +134,8 @@ void test('uncertain close preserves the request through seller grace and credit
   advance(due);
   await manager.returnExpired(t.signal);
   assert.equal((await row()).stored?.snapshot.state, SESSION_STATES.CLOSING);
+  assert.equal(await manager.unresolved(), true);
+  assert.equal(connections, 0);
   const requested = rig.vm.sends();
   assert.ok(requested > sends);
   advance(due + 60000);
@@ -142,6 +148,7 @@ void test('uncertain close preserves the request through seller grace and credit
   await manager.returnExpired(t.signal);
   await manager.returnExpired(t.signal);
   const closed = await row();
+  assert.equal(await manager.unresolved(), false);
   assert.equal(closed.stored?.settled, true);
   assert.equal(closed.requestId, null);
   assert.equal(closed.uncertain, false);
