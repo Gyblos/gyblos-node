@@ -13,6 +13,18 @@ una respuesta salvo que tú lo autorices.
 
 La barra de arranque avanza de izquierda a derecha. Muestra 0 %, 50 % o 100 % según hayan terminado la preparación local y la primera renderización de la ventana.
 
+## Inicia sesión con GitHub [#sign-in]
+
+La app requiere una cuenta de GitHub para los modelos gratuitos y de pago.
+
+1. Elige **Continue with GitHub**. Si el navegador no se abre, visita [la página de activación de GitHub](https://github.com/login/device).
+2. Introduce el código que aparece en Gyblos y autoriza la solicitud. Usa solo un código que hayas solicitado tú.
+3. Vuelve a Gyblos. La primera vez, confirma el identificador de tu cuenta con **Link this profile**. Se vinculan también las API keys existentes. Necesitarás la misma cuenta para volver a abrir el perfil.
+
+Gyblos renueva la sesión automáticamente. En **Settings → Manage session**, elige **Sign out here** para cerrar la sesión local o **Sign out everywhere** para cerrarlas todas. La app se reinicia y las respuestas en curso pueden interrumpirse. Iniciar sesión no otorga créditos. Consulta [los datos de inicio de sesión](/es/reference/data-and-privacy#buyer-github).
+
+Si GitHub no está disponible, abre **Ayuda → Recover funds and close channels** y elige **Mainnet** o **Testnet**. Desbloquea tu billetera en el equipo para gestionar copias de seguridad o cerrar canales. El chat y las API keys siguen bloqueados. **Back to sign-in** reinicia Gyblos.
+
 ## Descarga [#descargar]
 
 Descarga el archivo para tu sistema desde la
@@ -171,7 +183,7 @@ El historial conserva las respuestas parciales, el método de pago y cualquier b
 
 La barra de título muestra la red de pago. Una instalación nueva abre en **Mainnet**, que paga con USDC real en Solana. La app recuerda la red que eliges, y una instalación que ya usaba Testnet antes de que mainnet fuera la red por defecto sigue en Testnet.
 Para probar sin fondos reales, elige **Testnet** (devnet de Solana), que paga con USDC de prueba del faucet de
-Circle. Elegir la otra red reinicia las pantallas de la app en esa red.
+Circle. Al cambiar de red, Gyblos se reinicia. Cada red necesita su propia sesión con la misma cuenta de GitHub. Cerrar sesión en este equipo afecta a ambas redes de la app.
 Si el cambio falla o no termina en un minuto, termina los pagos abiertos y vuelve a intentarlo.
 
 En Mainnet, **Add funds** muestra la dirección de tu billetera de comprador, su saldo y cuánto falta para

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { address } from '@solana/kit';
 
-import { PAID_BUYER } from '@gyblos/buyer/constants';
+import { CHAT_ROUTES, PAID_BUYER } from '@gyblos/buyer/constants';
 import {
   parseBuyerSelectionConfig,
   type BuyerSelectionConfig,
@@ -19,6 +19,7 @@ import {
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { MAINNET_IDENTITY_REGISTRY } from '@gyblos/identity/registry';
+import { acceptanceIssuer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import { IDENTITY_ACCEPTANCE } from '@gyblos/lab-harness/acceptance/identity-constants';
 import { createAcceptanceRegistry } from '@gyblos/lab-harness/acceptance/identity-registry';
 import {
@@ -69,7 +70,13 @@ export {
   type CliE2ePrice,
 } from './cli-e2e-setup';
 
-export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
+export async function cliE2eHost(
+  extra: Readonly<Record<string, string>> = {},
+  initialSellerRoot?: string,
+) {
+  const issuer = acceptanceIssuer();
+  const buyers: CliE2eProcess[] = [];
+  const renewals: ((now: number) => Promise<void>)[] = [];
   const signal = AbortSignal.timeout(CLI_E2E.hostMs);
   const workspaces: AcceptanceWorkspace[] = [];
   const processes: CliE2eProcess[] = [];
@@ -113,6 +120,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
       GYBLOS_CONFIG: join(home.root, 'config.toml'),
       GYBLOS_RELAY_ONLY: '0',
       GYBLOS_IROH_BIND: `${LOCALHOST}:${await ports.reserve()}`,
+      [CLI_E2E_ENV.issuer]: issuer.publicKey,
       [CLI_E2E_ENV.addresses]: addresses,
       [CLI_E2E_ENV.clock]: clock.path,
       ...extra,
@@ -169,6 +177,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
         cliE2eStart(['seller', 'start'], {
           cwd: home.root,
           env: { ...env, GYBLOS_P2P_RUN_ID: runId },
+          root: starts === 1 ? initialSellerRoot : undefined,
         }),
       );
       running = started;
@@ -216,6 +225,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
       ...home.environment,
       HOME: home.root,
       GYBLOS_RPC_URL: chain.url,
+      [CLI_E2E_ENV.issuer]: issuer.publicKey,
       [CLI_E2E_ENV.buyerPort]: String(buyerPort),
       [CLI_E2E_ENV.terminal]: '1',
       [CLI_E2E_ENV.clock]: clock.path,
@@ -248,6 +258,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
     );
     assert.ok(role.role === P2P_ROLES.BUYER);
     assert.equal(role.mint, MAINNET_USDC);
+    await issuer.login(home.environment, clock.now());
     const tokens = options.usdcAtomic ?? CLI_E2E.buyerTokens;
     await chain.fund(role.buyer, CLI_E2E.buyerLamports, tokens);
     const configPath = rolePathIn(
@@ -277,6 +288,22 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
           'utf8',
         )
       ).trim();
+    const accepts = async (
+      path: typeof CHAT_ROUTES.models | typeof BUYER_API.STATUS_PATH,
+    ) => {
+      const response = await fetch(url + path, {
+        headers: {
+          authorization: `${PAID_BUYER.authScheme} ${await token()}`,
+        },
+      });
+      await response.body?.cancel();
+      return response.ok;
+    };
+    renewals.push(async (now) => {
+      await issuer.login(home.environment, now);
+      if (running && !running.finished())
+        assert.ok(await accepts(CHAT_ROUTES.models));
+    });
     const start = async (args: readonly string[] = [], root?: string) => {
       const started = track(
         cliE2eStart(['buyer', 'start', ...args], {
@@ -286,17 +313,10 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
           desktop: options.desktopChosenPrices !== undefined,
         }),
       );
+      buyers.push(started);
       running = started;
       await until(
-        async () => {
-          const response = await fetch(url + BUYER_API.STATUS_PATH, {
-            headers: {
-              authorization: `${PAID_BUYER.authScheme} ${await token()}`,
-            },
-          });
-          await response.body?.cancel();
-          return response.ok ? true : undefined;
-        },
+        async () => (await accepts(BUYER_API.STATUS_PATH)) || undefined,
         () => started.finished()?.stderr,
         'buyer start',
       );
@@ -358,7 +378,11 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
     buyer,
     close,
     advance: async (ms: number) => {
-      await clock.advance(ms);
+      await clock.advance(
+        ms,
+        renewals,
+        buyers.some((buyer) => !buyer.finished()),
+      );
       chain.sync();
     },
     externalBlocked: () =>
