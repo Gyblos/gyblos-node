@@ -13,6 +13,8 @@ void test('a block-mode paid answer marks its first text and last text in the re
   t.after(f.close);
   const quote = await f.offers.quote(1);
   const timer = createRequestTimer();
+  timer.mark('winner');
+  timer.mark('dispatch');
   const value = await runWithRequestTimer(timer, () =>
     f.buyer.execute(quote, f.offers.input, undefined, async () => {}),
   );
