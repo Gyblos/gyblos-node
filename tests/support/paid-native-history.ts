@@ -17,7 +17,9 @@ import {
 } from '@solana/kit';
 import { FailedTransactionMetadata, type LiteSVM } from 'litesvm';
 
-export function nativeHistory(vm: Pick<LiteSVM, 'getAccount' | 'getClock'>) {
+export function nativeHistory(
+  vm: Pick<LiteSVM, 'getAccount' | 'getClock' | 'getTransaction'>,
+) {
   const balances = (keys: readonly Address[]) =>
     keys.flatMap((key, accountIndex) => {
       const found = vm.getAccount(key);
@@ -70,6 +72,11 @@ export function nativeHistory(vm: Pick<LiteSVM, 'getAccount' | 'getClock'>) {
       result: ReturnType<LiteSVM['sendTransaction']>,
     ) {
       if (records.has(observed.signature)) return;
+      if (
+        result instanceof FailedTransactionMetadata &&
+        vm.getTransaction(observed.signature) === null
+      )
+        return;
       records.set(observed.signature, {
         ...observed,
         post: balances(observed.keys),
