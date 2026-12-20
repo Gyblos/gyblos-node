@@ -14,7 +14,10 @@ import {
   openBatchBuyerPool,
   recoverBatchBuyer,
 } from '@gyblos/payments-upto/batch-session';
-import { SESSION_STATES } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
 
 import { batchNativeFinancial } from '../support/batch-native';
 import { multisellerLoopback } from '../support/multiseller-session';
@@ -135,6 +138,9 @@ void test('uncertain close preserves the request through seller grace and credit
   await manager.returnExpired(t.signal);
   assert.equal((await row()).stored?.snapshot.state, SESSION_STATES.CLOSING);
   assert.equal(await manager.unresolved(), true);
+  assert.throws(manager.checkBeforeExternalExecution, {
+    code: SESSION_CODES.UNVERIFIED,
+  });
   assert.equal(connections, 0);
   const requested = rig.vm.sends();
   assert.ok(requested > sends);

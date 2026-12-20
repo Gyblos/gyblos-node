@@ -66,8 +66,10 @@ settle/distribute shape stays unrecovered with `PAYMENT_SESSION_UNVERIFIED` at
 the observation boundary. Missing evidence keeps the channel blocked. While the
 channel is open, an unanswered request is released only after the seller's
 snapshot shows the channel open with the buyer's total, so the seller has
-charged nothing the buyer does not know about; while that seller stays
-unreachable the block reports `PAYMENT_SESSION_STATUS_UNKNOWN`. A crash between
+charged nothing the buyer does not know about. A failed attempt to reconnect to
+an unreachable seller reports `PAYMENT_SESSION_STATUS_UNKNOWN`. Expiry recovery
+skips reconnection for a matching interrupted request. Its default block is
+`PAYMENT_SESSION_UNVERIFIED` until settlement is verified. A crash between
 settling a retired generation and crediting it in the catalog leaves the buyer
 blocked until `gyblos buyer withdraw` runs again.
 
