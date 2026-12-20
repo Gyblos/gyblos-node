@@ -4,6 +4,7 @@ import {
   parseJsonWithBigInts,
   stringifyJsonWithBigInts,
 } from '@solana/rpc-spec-types';
+import { hasUptoTokenAttribution } from 'x402-upto-metered';
 
 import { TIMEOUTS } from '@gyblos/config';
 import {
@@ -108,6 +109,9 @@ function tokenBalances(value: unknown): boolean {
         if (
           !balance ||
           typeof balance !== 'object' ||
+          ('err' in meta &&
+            meta.err === null &&
+            !hasUptoTokenAttribution(balance)) ||
           !('uiTokenAmount' in balance)
         )
           return false;

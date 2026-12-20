@@ -16,6 +16,25 @@ interface TokenBalance {
   uiTokenAmount: { amount: string };
 }
 
+export function hasUptoTokenAttribution(
+  value: unknown,
+): value is { owner: string; mint: string } {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    'owner' in value &&
+    typeof value.owner === 'string' &&
+    value.owner.trim().length > 0 &&
+    'mint' in value &&
+    typeof value.mint === 'string' &&
+    value.mint.trim().length > 0
+  );
+}
+
+function attributedBalances(balances: unknown) {
+  return Array.isArray(balances) && balances.every(hasUptoTokenAttribution);
+}
+
 type FoundTransaction = {
   meta: {
     err: unknown;
@@ -112,8 +131,8 @@ export function createUptoReceiptReader(
     if (!keys.includes(query.channelId)) return none;
     if (
       query.required &&
-      (!Array.isArray(meta.preTokenBalances) ||
-        !Array.isArray(meta.postTokenBalances))
+      (!attributedBalances(meta.preTokenBalances) ||
+        !attributedBalances(meta.postTokenBalances))
     )
       throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
     const change = (owner: string) =>

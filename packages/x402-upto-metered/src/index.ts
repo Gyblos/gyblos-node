@@ -21,6 +21,7 @@ export { parseUptoWithdrawalAttempt } from './withdraw-recovery';
 export { createUptoChannelHistory, type UptoSignaturesRpc } from './history';
 export {
   createUptoReceiptReader,
+  hasUptoTokenAttribution,
   type UptoReceiptQuery,
   type UptoSettlementShown,
   type UptoChannelTransfer,
