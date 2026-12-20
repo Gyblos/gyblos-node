@@ -239,15 +239,14 @@ async function picker(t: TestContext, refuse = false) {
   const f = await multisellerLoopback(null);
   t.after(f.close);
   let attempts = 0;
-  const reconcile = reconciler(
-    local.rpc,
-    async (...args) => {
-      attempts++;
-      if (refuse && attempts === 1) return false;
-      return data.release(...args);
-    },
-    records,
-  );
+  const release: ReleaseOpening = async (...args) => {
+    attempts++;
+    if (refuse && attempts === 1) return false;
+    const result = await manager.resolveOpening(...args);
+    if (result) data.released.push(args[1]);
+    return result;
+  };
+  const reconcile = reconciler(local.rpc, release, records);
   const entered = batchDeferred<void>();
   const resume = batchDeferred<void>();
   const manager = createBuyerSessionPool({
