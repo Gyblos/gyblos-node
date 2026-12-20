@@ -1,4 +1,8 @@
+import { appendFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
+import { setTimeout as delay } from 'node:timers/promises';
+
+import { Connection } from '@number0/iroh';
 
 import { PORTS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
@@ -7,12 +11,25 @@ import { isMain } from '@gyblos/runtime';
 
 import { cliE2eNow } from './cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
+import { chainReadBody } from './cli-e2e-latency';
 
 const LOOPBACK_HOSTS: readonly string[] = ['127.0.0.1', 'localhost', '[::1]'];
 
 function requestUrl(input: Parameters<typeof fetch>[0]) {
   if (input instanceof Request) return new URL(input.url);
   return new URL(String(input));
+}
+
+function delayStreamOpens(ms: number) {
+  const open = Connection.prototype.openBi;
+  Object.defineProperty(Connection.prototype, 'openBi', {
+    configurable: true,
+    writable: true,
+    value: async function openDelayed(this: Connection) {
+      await delay(ms);
+      return open.call(this);
+    },
+  });
 }
 
 export function installCliE2eHooks() {
@@ -30,13 +47,22 @@ export function installCliE2eHooks() {
     },
   });
   const original = globalThis.fetch;
+  const readLog = process.env[CLI_E2E_ENV.readLog];
+  const chainReadMs = Number(process.env[CLI_E2E_ENV.chainReadMs] ?? 0);
   globalThis.fetch = async (input, init) => {
     if (!LOOPBACK_HOSTS.includes(requestUrl(input).hostname)) {
       process.stderr.write(CLI_E2E.externalBlocked + '\n');
       throw new Error('External fetch forbidden in the CLI E2E.');
     }
+    const chainRead =
+      requestUrl(input).origin === process.env.GYBLOS_RPC_URL &&
+      chainReadBody(init?.body);
+    if (chainRead && readLog) appendFileSync(readLog, 'read\n');
+    if (chainRead && chainReadMs > 0) await delay(chainReadMs);
     return original(input, init);
   };
+  const messageMs = Number(process.env[CLI_E2E_ENV.sellerMessageMs] ?? 0);
+  if (messageMs > 0) delayStreamOpens(messageMs);
   const port = process.env[CLI_E2E_ENV.buyerPort];
   if (port)
     Object.defineProperty(PORTS, 'buyerProxy', {
