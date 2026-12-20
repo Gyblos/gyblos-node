@@ -48,7 +48,7 @@ export async function sessionProductPayments(
   let acknowledgmentSkips = 0;
   let approvals = 0;
   let walletBalance: string | null = '1000000';
-  let refuseClose = false;
+  let refuseClose: boolean | (() => Promise<void>) = false;
   const acknowledged = () => {
     approvals++;
     if (acknowledgmentSkips) {
@@ -145,8 +145,10 @@ export async function sessionProductPayments(
             };
           },
           async settle(payment) {
-            if (refuseClose && payment.payload.type !== 'deposit')
+            if (refuseClose && payment.payload.type !== 'deposit') {
+              if (typeof refuseClose === 'function') await refuseClose();
               throw new Error('Synthetic close refused');
+            }
             calls.push(String(payment.payload.type));
             const raw = payment.payload.voucher as {
               channelId: string;
@@ -224,7 +226,7 @@ export async function sessionProductPayments(
       close: async () => {},
     }),
     calls,
-    refuseClose(value: boolean) {
+    refuseClose(value: boolean | (() => Promise<void>)) {
       refuseClose = value;
     },
     settled,
