@@ -8,8 +8,10 @@ import type {
 import { blockCharge } from './batch-block-state';
 import { readBatchRecord } from './batch-session-state';
 import type { BatchPaths, BatchRecord } from './batch-session-types';
-import { batchSessionObserver } from './channel-reconcile-evidence-observer';
+import { historicalSettlementReader } from './channel-reconcile-evidence-observer';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
+
+const historicalSettlement = historicalSettlementReader();
 
 export async function finalizedRequestCharge(
   paths: BatchPaths,
@@ -46,11 +48,15 @@ export async function finalizedRequestCharge(
     return { chargeAtomic: '0', transaction: null };
   const confirmed =
     record.settlement ??
-    (await batchSessionObserver({
-      paths,
-      rpcUrl,
-      terms: record.terms,
-    }).historicalSettlement(ref.channelId, signal));
+    (await historicalSettlement(
+      {
+        paths,
+        rpcUrl,
+        terms: record.terms,
+      },
+      ref.channelId,
+      signal,
+    ));
   if (!confirmed || confirmed.channelId !== ref.channelId) return undefined;
   record = await readGeneration();
   if (

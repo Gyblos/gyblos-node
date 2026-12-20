@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
 import {
   SESSION_CODES,
@@ -7,7 +10,10 @@ import {
 
 import { readBatchRecord } from './batch-session-state';
 import type { BatchRecord } from './batch-session-types';
-import type { ObserverState } from './channel-reconcile-evidence-observer';
+import type {
+  BatchObserverOptions,
+  ObserverState,
+} from './channel-reconcile-evidence-observer';
 import { verifyPaymentNetwork, type PaymentGenesisRpc } from './seller-network';
 
 export function openingProofKey(record: BatchRecord) {
@@ -39,4 +45,50 @@ export async function reusedStatus(state: ObserverState, channelId: string) {
   if (state.provenSettlement === openingProofKey(record))
     return SESSION_STATES.CLOSED;
   return SESSION_STATES.OPEN;
+}
+
+export function openingCache() {
+  const proofs = new Map<string, { readonly signature: string }>();
+  return (options: BatchObserverOptions, record: BatchRecord) => {
+    const scope = createHash('sha256')
+      .update(
+        canonicalJson([
+          options.rpcUrl,
+          options.paths.state,
+          options.generationChannelId ?? null,
+          record.terms,
+          record.channelId,
+          record.opening,
+        ]),
+      )
+      .digest('hex');
+    const prior = proofs.get(scope);
+    let fresh: string | undefined;
+    const invalidate = () => {
+      if (prior && proofs.get(scope) === prior) proofs.delete(scope);
+    };
+    return {
+      fresh: () => fresh,
+      invalidate,
+      listed(transactions: readonly string[]) {
+        if (
+          prior &&
+          proofs.get(scope) === prior &&
+          transactions.includes(prior.signature)
+        )
+          return prior.signature;
+        invalidate();
+        return undefined;
+      },
+      verified(transaction: string) {
+        fresh = transaction;
+        proofs.delete(scope);
+        if (proofs.size >= BATCH_SESSION_DEFAULTS.maxSessions) {
+          const oldest = proofs.keys().next();
+          if (!oldest.done) proofs.delete(oldest.value);
+        }
+        proofs.set(scope, { signature: transaction });
+      },
+    };
+  };
 }

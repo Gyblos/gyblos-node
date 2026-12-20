@@ -27,7 +27,10 @@ record proven outcomes and credit refunds locally. The reader bounds RPC work
 and reuses the verified original opening for historical charge reviews when it
 still appears in a new finalized scan. Later funding can change the meaning of
 an earlier close, so each write still requires fresh opening evidence and a
-check of the remaining history.
+check of the remaining history. Renewals use the cached signature only to locate
+the opening. A rejected checkpoint discards the old proof. Separate observations
+share only a bounded set of verified signatures scoped to the endpoint, journal,
+terms and original channel generation.
 
 ## Consequences
 

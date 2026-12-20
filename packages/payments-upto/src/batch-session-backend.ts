@@ -33,6 +33,7 @@ import { createBuyerObservationRpc } from './buyer-observation-transport';
 import { resolveAbsentBatchOpening } from './channel-reconcile-evidence-absence';
 import {
   batchSessionObserver,
+  renewalSettlementReader,
   type BatchObserverOptions,
 } from './channel-reconcile-evidence-observer';
 import { BATCH_OPENING_FAILURE, BATCH_OPENING_LIMITS } from './constants';
@@ -86,6 +87,7 @@ export function openBatchBuyerBackend(
 ): BatchBuyerBackend {
   const rpc = options.rpc ?? createBuyerObservationRpc(options.rpcUrl);
   let observer: ReturnType<typeof batchSessionObserver> | undefined;
+  const renewal = renewalSettlementReader(options);
   return {
     inspect: () => inspectBatchSession(options.paths),
     async availableBalance(terms, signal) {
@@ -98,10 +100,6 @@ export function openBatchBuyerBackend(
         return sessionFail(SESSION_CODES.BINDING);
       const existing = await inspectBatchSession(options.paths);
       if (!existing) return sessionFail(SESSION_CODES.UNAVAILABLE);
-      const oldObserver = batchSessionObserver({
-        ...options,
-        terms: existing.terms,
-      });
       await renewBatchSession({
         paths: options.paths,
         expectedChannelId,
@@ -109,7 +107,7 @@ export function openBatchBuyerBackend(
         retire: retire ?? false,
         pooled: pooled ?? false,
         now: options.now ?? Date.now,
-        observe: oldObserver.historicalSettlement,
+        observe: (id) => renewal(existing.terms, id),
       });
     },
     async create(terms: PaymentSessionTerms): Promise<SessionBuyer> {
@@ -200,6 +198,7 @@ export function openBatchSellerBackend(
       rpc: options.rpc ?? rateLimitedSolanaRpc(options.rpcUrl),
       feePayer: terms.feePayer,
     });
+  const renewal = renewalSettlementReader(options);
   return {
     inspect: () => inspectBatchSession(options.paths),
     async renew(
@@ -215,16 +214,12 @@ export function openBatchSellerBackend(
       const existing = await inspectBatchSession(options.paths);
       if (!existing) return sessionFail(SESSION_CODES.UNAVAILABLE);
       await firstProof(batchFacilitatorFor(signer, terms), terms, payload);
-      const observer = batchSessionObserver({
-        ...options,
-        terms: existing.terms,
-      });
       await renewBatchSession({
         paths: options.paths,
         expectedChannelId,
         terms,
         now: options.now ?? Date.now,
-        observe: observer.historicalSettlement,
+        observe: (id) => renewal(existing.terms, id),
       });
     },
     async create(terms: PaymentSessionTerms, payload?: string) {

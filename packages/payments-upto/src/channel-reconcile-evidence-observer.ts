@@ -30,11 +30,15 @@ import { beforeAbort } from './buyer-observation-rpc';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
 import { evidenceReader } from './channel-reconcile-evidence-reader';
 import {
+  openingCache,
   openingProofKey,
   reusedStatus,
   verifiedOpeningRecord,
 } from './channel-reconcile-evidence-reuse';
-import { settlementProof } from './channel-reconcile-settlement';
+import {
+  checkClosedSettlement,
+  settlementProof,
+} from './channel-reconcile-settlement';
 import { BATCH_CHANNEL_STATUS } from './constants';
 
 export interface BatchObserverOptions {
@@ -49,8 +53,7 @@ export interface ObserverState {
   rpc: NonNullable<BatchObserverOptions['rpc']>;
   terms: PaymentSessionTerms;
   provenOpening?: string;
-  provenOpeningTransaction?: string;
-  provenOpeningEvidence?: string;
+  openings: ReturnType<typeof openingCache>;
   provenSettlement?: string;
   advanced?: string;
 }
@@ -61,16 +64,16 @@ export async function context(state: ObserverState, external?: AbortSignal) {
   const { signal, history } = reader;
   const record = await verifiedOpeningRecord(state, signal, reader.sdk);
   const tip = await beforeAbort(signal, () => history.tip());
-  const key = openingProofKey(record);
-  let checkpoint = await readBatchScanCheckpoint(
+  const proof = state.openings(options, record);
+  const checkpoint = await readBatchScanCheckpoint(
     options.paths,
     terms,
     record.channelId,
   );
-  let checkpointOpening = false;
   const validateCheckpoint = async () => {
-    if (!checkpoint) return false;
-    if (checkpointOpening) return true;
+    if (!checkpoint) return undefined;
+    proof.invalidate();
+    state.provenOpening = undefined;
     if (
       await reader.opening(
         signature(checkpoint.openingTransaction),
@@ -78,26 +81,20 @@ export async function context(state: ObserverState, external?: AbortSignal) {
         { err: null },
       )
     ) {
-      checkpointOpening = true;
-      state.provenOpeningEvidence = key;
-      state.provenOpeningTransaction = checkpoint.openingTransaction;
-      return true;
+      proof.verified(checkpoint.openingTransaction);
+      return checkpoint.scannedThrough;
     }
-    checkpoint = undefined;
-    return false;
+    return undefined;
   };
   let scanCursor: string | undefined;
-  let scannedThrough = checkpoint?.scannedThrough;
+  let scannedThrough: string | undefined;
   const scan = async () => {
-    scanCursor =
-      checkpoint && (await validateCheckpoint())
-        ? checkpoint.scannedThrough
-        : undefined;
+    scanCursor = await validateCheckpoint();
     const found = await beforeAbort(signal, () =>
       history.signatures(record.channelId, tip.slot, scanCursor),
     );
     if (!found.complete) return sessionFail(SESSION_CODES.UNVERIFIED);
-    scannedThrough = found.newest ?? scannedThrough;
+    scannedThrough = found.newest ?? scanCursor;
     return found.signatures;
   };
   let scanned: ReturnType<typeof scan> | undefined;
@@ -110,7 +107,7 @@ export async function context(state: ObserverState, external?: AbortSignal) {
     signatures,
     scannedThrough: () => scannedThrough,
     scanAdvanced: () => scannedThrough !== scanCursor,
-    checkpointOpening: () => checkpointOpening,
+    proof,
   };
 }
 export async function originalLanded(
@@ -121,20 +118,21 @@ export async function originalLanded(
   const key = openingProofKey(current.record);
   if (cached && state.provenOpening === key) return true;
   const transactions = await current.signatures();
-  if (current.checkpointOpening()) {
+  if (current.proof.fresh()) {
     if (!cached) state.provenOpening = key;
     return true;
   }
   const expected = openingMessage(current.record);
-  for (const transaction of transactions) {
+  const hint = current.proof.listed(transactions);
+  current.proof.invalidate();
+  for (const transaction of hint ? [hint] : transactions) {
     if (
       await current.reader.opening(signature(transaction), expected, {
         err: null,
       })
     ) {
       if (!cached) state.provenOpening = key;
-      state.provenOpeningEvidence = key;
-      state.provenOpeningTransaction = transaction;
+      current.proof.verified(transaction);
       return true;
     }
   }
@@ -228,33 +226,33 @@ export async function settlement(
     };
   }
   const scannedThrough = current.scannedThrough();
-  if (
-    scannedThrough &&
-    current.scanAdvanced() &&
-    state.provenOpeningEvidence === openingProofKey(current.record) &&
-    state.provenOpeningTransaction
-  )
+  const openingTransaction = current.proof.fresh();
+  current.signal.throwIfAborted();
+  if (scannedThrough && current.scanAdvanced() && openingTransaction)
     await writeBatchScanCheckpoint(state.options.paths, terms, channelId, {
       scannedThrough,
-      openingTransaction: state.provenOpeningTransaction,
+      openingTransaction,
     });
   return undefined;
 }
-function readSettlement(state: ObserverState, forWrite: boolean) {
+function readSettlement(
+  state: ObserverState,
+  options: { forWrite: true; renewal?: true } | { forWrite: false },
+) {
   return async (channelId: string, signal?: AbortSignal) => {
     const current = await context(state, signal);
     const transactions = await current.signatures();
     if (channelId !== current.record.channelId)
       return sessionFail(SESSION_CODES.BINDING);
     const historicalOpening =
-      !forWrite &&
-      state.provenOpeningEvidence === openingProofKey(current.record) &&
-      state.provenOpeningTransaction &&
-      transactions.includes(state.provenOpeningTransaction);
+      !options.forWrite && current.proof.listed(transactions);
     if (!historicalOpening && !(await originalLanded(state, current)))
       return undefined;
     const found = await settlement(state, current);
-    return found && forWrite ? settlementProof(current, found) : found;
+    if (!found || !options.forWrite) return found;
+    const proof = await settlementProof(current, found);
+    if (options.renewal) checkClosedSettlement(proof, current.record);
+    return proof;
   };
 }
 function openSettlement(
@@ -272,11 +270,23 @@ function openSettlement(
     return undefined;
   });
 }
-export function observerState(options: BatchObserverOptions): ObserverState {
+export function observerState(
+  options: BatchObserverOptions,
+  openings = openingCache(),
+): ObserverState {
+  const { rpcUrl, rpc, generationChannelId } = options;
+  const { paymentRoot, directory, state, lock, scan } = options.paths;
+  const terms = structuredClone(options.terms);
   return {
-    options,
-    rpc: options.rpc ?? createBuyerObservationRpc(options.rpcUrl),
-    terms: structuredClone(options.terms),
+    openings,
+    options: {
+      paths: { paymentRoot, directory, state, lock, scan },
+      rpcUrl,
+      generationChannelId,
+      terms,
+    },
+    rpc: rpc ?? createBuyerObservationRpc(rpcUrl),
+    terms,
   };
 }
 export function batchSessionObserver(options: BatchObserverOptions) {
@@ -346,7 +356,32 @@ export function batchSessionObserver(options: BatchObserverOptions) {
         UPTO_CHANNEL_ACCOUNT.statuses.CLOSING
       );
     },
-    settlement: readSettlement(state, true),
-    historicalSettlement: readSettlement(state, false),
+    settlement: readSettlement(state, { forWrite: true }),
+    historicalSettlement: readSettlement(state, { forWrite: false }),
+  };
+}
+
+export function historicalSettlementReader() {
+  const openings = openingCache();
+  return (
+    options: Pick<BatchObserverOptions, 'paths' | 'rpcUrl' | 'terms'>,
+    channelId: string,
+    signal?: AbortSignal,
+  ) => {
+    const { paths, rpcUrl, terms } = options;
+    const state = observerState({ paths, rpcUrl, terms }, openings);
+    return readSettlement(state, { forWrite: false })(channelId, signal);
+  };
+}
+
+export function renewalSettlementReader({
+  paths,
+  rpcUrl,
+  rpc,
+}: Omit<BatchObserverOptions, 'terms'>) {
+  const openings = openingCache();
+  return (terms: PaymentSessionTerms, channelId: string) => {
+    const state = observerState({ paths, rpcUrl, rpc, terms }, openings);
+    return readSettlement(state, { forWrite: true, renewal: true })(channelId);
   };
 }
