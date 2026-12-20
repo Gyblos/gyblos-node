@@ -14,7 +14,6 @@ import {
   CHANNEL_VIEW,
   channelEnds,
   channelModels,
-  channelNeedsAction,
   channelSettingsSummary,
   channelSummary,
   channelTag,
@@ -37,7 +36,6 @@ import type { X402View } from './useX402';
 
 const HEADINGS = ['Seller', 'Model', 'Used / deposit', 'Ends', 'State'];
 type Row = ReturnType<typeof useChannelRows>['rows'][number];
-const needsAction = ({ view }: Row) => channelNeedsAction(view);
 
 function ChannelModel({ channel }: { channel: DesktopChannel }) {
   const models = channelModels(channel);
@@ -104,10 +102,19 @@ function ChannelRow({
           {tag.text}
         </Tag>
       </DataCell>
-      {action && !needsAction(row) && <td role="cell" />}
-      {needsAction(row) && (
+      {action && !row.needsAction && <td role="cell" />}
+      {row.needsAction && (
         <DataCell label="Action">
-          {view === CHANNEL_VIEW.NEEDS_SOL ? (
+          {view === CHANNEL_VIEW.OPENING ? (
+            <Button
+              onClick={row.check}
+              disabled={row.checkBusy}
+              aria-busy={row.checking}
+              aria-label={'Check status for ' + seller}
+            >
+              {row.checking ? 'Checking…' : 'Check status'}
+            </Button>
+          ) : view === CHANNEL_VIEW.NEEDS_SOL ? (
             <Button
               variant={BUTTON_VARIANT.PRIMARY}
               onClick={onRecover}
@@ -254,6 +261,7 @@ export function BillingChannels(props: {
 }) {
   const { channels, shown, rows, solLamports, action, has } = useChannelRows(
     props.channels,
+    props.buyer,
   );
   const [recover, setRecover] = useState<Row | null>(null);
   const [closing, setClosing] = useState<Row | null>(null);

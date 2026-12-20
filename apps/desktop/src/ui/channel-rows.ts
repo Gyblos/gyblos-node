@@ -34,10 +34,35 @@ const channelClosable = ({ state }: Pick<DesktopChannel, 'state'>) =>
   state === BUYER_CHANNEL_STATES.OPEN ||
   state === BUYER_CHANNEL_STATES.EXPIRING;
 
-export const channelNeedsAction = (view: ChannelView) =>
+export const channelNeedsAction = (view: ChannelView, canCheck: boolean) =>
+  (canCheck && view === CHANNEL_VIEW.OPENING) ||
   view === CHANNEL_VIEW.NEEDS_SOL ||
   view === CHANNEL_VIEW.OPEN ||
   view === CHANNEL_VIEW.EXPIRING;
+
+export function openingMessage(
+  original: Pick<DesktopChannel, 'sellerNodeId' | 'channelId'>,
+  rows: readonly Pick<
+    DesktopChannel,
+    'sellerNodeId' | 'channelId' | 'state' | 'returnsAtomic'
+  >[],
+) {
+  const current = rows.find(
+    (row) =>
+      row.sellerNodeId === original.sellerNodeId &&
+      row.channelId === original.channelId,
+  );
+  if (current?.state === CHANNEL_VIEW.OPENING)
+    return CHANNEL_COPY.openingPending;
+  if (current && channelClosable(current)) return CHANNEL_COPY.openingReady;
+  if (
+    current?.state === CHANNEL_VIEW.CLOSED &&
+    current.returnsAtomic &&
+    BigInt(current.returnsAtomic) > 0n
+  )
+    return CHANNEL_COPY.openingReturned(current.returnsAtomic);
+  return CHANNEL_COPY.unavailable;
+}
 
 export const channelFeeLamports = (
   row: Pick<DesktopChannel, 'withdrawRequested'>,

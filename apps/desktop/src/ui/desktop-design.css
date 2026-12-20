@@ -3134,6 +3134,16 @@ html .app.desktop-frame .pk-empty-line svg {
   border-color: color-mix(in srgb, currentColor 30%, transparent);
   border-top-color: currentColor;
 }
+@container (max-width: 780px) {
+  html
+    .app.desktop-frame
+    .content
+    .ui-table-region[aria-label='Payment channels table']
+    .ui-data-table
+    :is(th, td) {
+    padding-inline: var(--space-2);
+  }
+}
 .desktop-frame .channel-model-cell {
   display: inline-flex;
   align-items: center;
