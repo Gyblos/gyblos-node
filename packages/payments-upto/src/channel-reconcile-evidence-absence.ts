@@ -340,6 +340,8 @@ function openingHistory(
             !row ||
             typeof row !== 'object' ||
             !hasUptoTransactionStatus(row) ||
+            !('signature' in row) ||
+            typeof row.signature !== 'string' ||
             !isSignature(row.signature)
           )
             return sessionFail(SESSION_CODES.UNVERIFIED);
