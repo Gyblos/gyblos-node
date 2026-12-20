@@ -53,7 +53,7 @@ None needs a funded wallet, engine or Docker. `gate:*`, funding, identity devnet
 
 - Humans and AI-assisted contributors follow the same loop: orient, define scope, inspect, implement, verify locally, review and hand off. The procedure is [`.agents/skills/gyblos-contributor-workflow/SKILL.md`](.agents/skills/gyblos-contributor-workflow/SKILL.md); its public onboarding explanation is [CONTRIBUTING.md](CONTRIBUTING.md#using-ai-tools).
 - Provider-specific files may help a tool load the repository, but they add no rules and replace no project context. A handoff must be reproducible from the branch, repository files and reported checks, without a private prompt or transcript.
-- Shift left: when the founder, a maintainer, an orchestrator or a reviewer corrects an agent, fix the instance and move the lesson to the earliest point that would have caught it: a failing test, a lint or check script, a skill step or a rule in this file. Do it in the same PR, or open an issue when it is larger. Whoever corrects an agent says "shift left" and names the check it expects.
+- Shift left: when the founder, a maintainer, an orchestrator or a confirmed review finding corrects an agent, fix the instance and move the lesson to the earliest point that would have caught it: a failing test, a lint or check script, a skill step or a rule in this file. Do it in the same PR, or open an issue when it is larger or the PR is a structural move. Whoever corrects an agent says "shift left" and names the check it expects.
 
 ## Writing code
 
