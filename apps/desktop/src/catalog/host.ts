@@ -12,7 +12,7 @@ import { NETWORK_CATALOG_IPC } from './constants';
 import { registerCatalogHandlers } from './handlers';
 
 export function registerNetworkCatalog(
-  window: BrowserWindow,
+  window: BrowserWindow | undefined,
   signal: AbortSignal,
   initial: SolanaNetwork,
 ) {
@@ -65,18 +65,19 @@ export function registerNetworkCatalog(
     };
   };
   let current = open(initial);
-  registerCatalogHandlers(
-    (channel, handler) => ipcMain.handle(channel, handler),
-    {
-      summary: () => current.catalog.browse(),
-      lookup: (model, automatic) => current.search.lookup(model, automatic),
-    },
-    {
-      contents: window.webContents,
-      mainFrame: () => window.webContents.mainFrame,
-      destroyed: () => window.isDestroyed(),
-    },
-  );
+  if (window)
+    registerCatalogHandlers(
+      (channel, handler) => ipcMain.handle(channel, handler),
+      {
+        summary: () => current.catalog.browse(),
+        lookup: (model, automatic) => current.search.lookup(model, automatic),
+      },
+      {
+        contents: window.webContents,
+        mainFrame: () => window.webContents.mainFrame,
+        destroyed: () => window.isDestroyed(),
+      },
+    );
   return {
     current: (offerId: string) => current.resolve(offerId),
     listedSellers: () => current.catalog.sellers(),

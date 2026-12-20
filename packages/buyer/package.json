@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./desktop-login": "./src/desktop-login.ts",
     "./session-access": "./src/session-access.ts",
     "./profile-login": "./src/profile-login.ts",
     "./profile-session": "./src/profile-session.ts",

@@ -35,7 +35,7 @@ export async function copyAddress(address: string) {
     throw new Error('Address copy unavailable.');
 }
 
-function WalletFacts({ address }: Pick<WalletSummary, 'address'>) {
+export function WalletFacts({ address }: Pick<WalletSummary, 'address'>) {
   return (
     <dl className="wallet-facts">
       <div className="wallet-fact-address">
@@ -137,14 +137,16 @@ function PayingWalletNote({ payer }: { payer: string }) {
   );
 }
 
-function WalletAccess() {
+export function WalletAccess({ recovery = false }: { recovery?: boolean }) {
   const { busy, activate } = useDesktopWalletActions();
   return (
     <section className="ui-section" aria-label="Unlock protected wallet">
       <Note>
-        Free chat works without this wallet. Continue only when you want to use
-        its wallet or backup features. Gyblos will explain your device's secure
-        storage prompt before opening it. No payment is authorized here.
+        {recovery
+          ? 'Unlock your wallet on this device to use its recovery features.'
+          : 'Free chat works without this wallet. Continue only when you want to use its wallet or backup features.'}{' '}
+        Gyblos will explain your device's secure storage prompt before opening
+        it. No payment is authorized here.
       </Note>
       <Button
         variant={BUTTON_VARIANT.PRIMARY}
@@ -157,7 +159,7 @@ function WalletAccess() {
   );
 }
 
-function WalletRecovery({
+export function WalletRecovery({
   ready,
   onBackup,
 }: {

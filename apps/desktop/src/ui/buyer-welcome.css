@@ -1,0 +1,67 @@
+html .app.desktop-frame.buyer-welcome {
+  display: grid;
+  grid-template: 1fr / 1fr;
+  place-items: center;
+  background:
+    radial-gradient(ellipse 60% 64% at 50% 0%, var(--soft), transparent),
+    var(--bg);
+  overflow: auto;
+}
+.buyer-welcome-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  color: var(--ink);
+}
+.buyer-welcome-body img {
+  width: calc(var(--space-8) * 2);
+  border-radius: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+.buyer-welcome-body h1 {
+  margin: 0;
+  font-size: var(--space-8);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+}
+.buyer-welcome-body p {
+  color: var(--muted);
+  margin: 0;
+  font-size: var(--space-4);
+  line-height: 1.5;
+  max-width: calc(var(--space-8) * 9);
+  text-wrap: balance;
+}
+html .buyer-welcome-body .ui-button {
+  margin: var(--space-4) 0 var(--space-1);
+  width: calc(var(--space-8) * 7);
+  height: calc(var(--space-8) + var(--space-1));
+  font-size: calc(var(--space-3) + var(--space-1) / 2);
+  gap: var(--space-2);
+  border-radius: var(--radius-panel);
+}
+.buyer-welcome-body .buyer-github-mark {
+  width: calc(var(--space-4) + var(--space-1));
+  aspect-ratio: 1;
+  background: currentColor;
+  mask: url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBkPSJNMTAuMjI2IDE3LjI4NGMtMi45NjUtLjM2LTUuMDU0LTIuNDkzLTUuMDU0LTUuMjU2IDAtMS4xMjMuNDA0LTIuMzM2IDEuMDc4LTMuMTQ0LS4yOTItLjc0MS0uMjQ3LTIuMzE0LjA5LTIuOTY1Ljg5OC0uMTEyIDIuMTExLjM2IDIuODMgMS4wMS44NTMtLjI2OSAxLjc1Mi0uNDA0IDIuODUzLS40MDQgMS4xIDAgMS45OTkuMTM1IDIuODA3LjM4Mi42OTYtLjYyOSAxLjkzMi0xLjEgMi44My0uOTg4LjMxNS42MDYuMzYgMi4xNzkuMDY3IDIuOTQyLjcyLjg1NCAxLjEwMSAyIDEuMTAxIDMuMTY3IDAgMi43NjMtMi4wODkgNC44NTItNS4wOTggNS4yMzQuNzYzLjQ5NCAxLjI4IDEuNTcyIDEuMjggMi44MDd2Mi4zMzZjMCAuNjc0LjU2MSAxLjA1NiAxLjIzNS43ODYgNC4wNjYtMS41NSA3LjI1NS01LjYxNSA3LjI1NS0xMC42NDZDMjMuNSA2LjE4OCAxOC4zMzQgMSAxMS45NzggMSA1LjYyIDEgLjUgNi4xODguNSAxMi41NDVjMCA0Ljk4NiAzLjE2NyA5LjEyIDcuNDM1IDEwLjY2OS42MDYuMjI1IDEuMTktLjE4IDEuMTktLjc4NlYyMC42M2EyLjkgMi45IDAgMCAxLTEuMDc4LjIyNGMtMS40ODMgMC0yLjM1OS0uODA4LTIuOTg3LTIuMzEzLS4yNDctLjYwNy0uNTE3LS45NjYtMS4wMzQtMS4wMzMtLjI3LS4wMjMtLjM1OS0uMTM1LS4zNTktLjI3IDAtLjI3LjQ1LS40NzEuODk4LS40NzEuNjUyIDAgMS4yMTMuNDA0IDEuNzk3IDEuMjM1LjQ1LjY1MS45MjEuOTQzIDEuNDgzLjk0My41NjEgMCAuOTItLjIwMiAxLjQzNy0uNzE5LjM4Mi0uMzgxLjY3NC0uNzE4Ljk0NC0uOTQzIi8+PC9zdmc+Cg==')
+    center / contain no-repeat;
+}
+.buyer-welcome-body small {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--muted);
+  font-size: var(--ui-detail);
+}
+.buyer-welcome::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--space-8);
+  -webkit-app-region: drag;
+}
