@@ -110,6 +110,12 @@ export function createUptoReceiptReader(
       ...(meta.loadedAddresses?.readonly ?? []),
     ].map(String);
     if (!keys.includes(query.channelId)) return none;
+    if (
+      query.required &&
+      (!Array.isArray(meta.preTokenBalances) ||
+        !Array.isArray(meta.postTokenBalances))
+    )
+      throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
     const change = (owner: string) =>
       held(meta.postTokenBalances, owner, query.mint) -
       held(meta.preTokenBalances, owner, query.mint);
