@@ -6,14 +6,14 @@ import {
   UnsentSellerBusyError,
   type BuyerRouteScope,
 } from '@gyblos/node/buyer-routing';
-import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { CONTROL_CODES, P2P_ROLES } from '@gyblos/protocol/constants';
 import type {
   PublicCatalogV2,
   TokenPricesV2,
 } from '@gyblos/protocol/control-types';
 import { sessionFail } from '@gyblos/protocol/payment-session';
 
-import { connectFreeControl } from './control';
+import { connectFreeControl, SellerRefusal } from './control';
 import { FreeSelectionFailure } from './free-execution';
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
@@ -99,8 +99,22 @@ export function sessionRouter(
         Date.now,
       );
       try {
-        const known = await verifiedSeller(client, seller, Date.now, signal);
+        const known = await verifiedSeller(
+          client,
+          seller,
+          Date.now,
+          signal,
+        ).catch((error: unknown) => {
+          signal.throwIfAborted();
+          if (
+            error instanceof SellerRefusal &&
+            error.code === CONTROL_CODES.BUSY
+          )
+            return undefined;
+          throw error;
+        });
         if (
+          !known ||
           known.withdrawal ||
           !(await verifyBuyerIdentity(prepared.identity, seller, signal))
         )

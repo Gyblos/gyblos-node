@@ -167,6 +167,8 @@ async function select<T>(
       }
       if (!(error instanceof UnsentSellerBusyError)) throw error;
       checking.throwIfAborted();
+      if (state.options.policy.onBusy === BUYER_BUSY_POLICIES.REJECT)
+        return busy();
       if (state.options.policy.onBusy === BUYER_BUSY_POLICIES.WAIT) {
         await waitForSeller(state, request, error.nodeId, signal, true);
         continue;
@@ -176,6 +178,7 @@ async function select<T>(
         signal,
         request.scope,
       );
+      checking.throwIfAborted();
       if (!error.waitable) fallback(state, request, error.nodeId, reference);
       else if (deferLocal(state, request, error.nodeId, reference, true))
         await idle(state, request, error.nodeId, signal, true);
