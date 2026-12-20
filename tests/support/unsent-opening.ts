@@ -207,6 +207,7 @@ export async function landedDeposit(
   assert.equal(bytes[0], 2);
   bytes.fill(7, 1, 65);
   return {
+    genesis: rig.rig.terms.network.slice('solana:'.length) + '111111111111',
     slot: BigInt(journal.hints.slot),
     wire: bytes.toString('base64'),
   };
@@ -232,10 +233,11 @@ export function answersOver(methods: Record<string, unknown>) {
 }
 
 export function failedDepositAnswers(
-  deposit: { slot: bigint; wire: string },
+  deposit: Awaited<ReturnType<typeof landedDeposit>>,
   err: unknown,
 ) {
   return answersOver({
+    getGenesisHash: deposit.genesis,
     getSignaturesForAddress: [
       {
         signature: SYNTHETIC_SIGNATURE,
@@ -256,7 +258,7 @@ export function failedDepositAnswers(
 }
 
 export function rpcAnswering(
-  deposit: { slot: bigint; wire: string },
+  deposit: Awaited<ReturnType<typeof landedDeposit>>,
   err: unknown,
 ) {
   return createBuyerObservationRpc(

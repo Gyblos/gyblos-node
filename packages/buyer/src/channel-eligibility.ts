@@ -89,6 +89,7 @@ interface Selection {
   pinnedNodeId?: string;
   credentialBlocked?: boolean;
   retiredSellerIds?: ReadonlySet<string>;
+  retiredChannel?(channelId: string): boolean;
   activeRequest?(id: string, sellerNodeId: string): boolean;
   renewalFits?: boolean;
 }
@@ -255,18 +256,12 @@ function settledReplacement(
   };
 }
 function unopened(
-  current: Exclude<
-    Awaited<ReturnType<ObserveChannel>>,
-    typeof SESSION_STATES.OPEN
-  >,
+  closed: boolean,
   stored: BatchStoredSession,
   selection: Selection,
   switching: boolean,
 ): PaidChannelEligibility {
-  if (
-    current === SESSION_STATES.CLOSED ||
-    retiredSeller(stored, selection.nodeId)
-  )
+  if (closed || retiredSeller(stored, selection.nodeId))
     return unavailable(SESSION_CODES.CLOSED);
   if (selection.renewalPolicy && opensNoChannel(selection.renewalPolicy))
     return unavailable(SESSION_CODES.REPLACEMENT_REQUIRED);
@@ -379,15 +374,20 @@ async function eligibleStored(
     opensNoChannel(selection.renewalPolicy)
   )
     return unavailable(SESSION_CODES.REPLACEMENT_REQUIRED);
+  if (selection.retiredChannel?.(snapshot.channelId))
+    return unavailable(
+      now() >= terms.expiresAt ? SESSION_CODES.EXPIRED : SESSION_CODES.CLOSED,
+    );
   const current = await bounded(
     observe(paths, terms, snapshot.channelId, signal),
     signal,
   );
-  if (current !== SESSION_STATES.CLOSED && now() >= terms.expiresAt)
+  const closed = current === SESSION_STATES.CLOSED;
+  if (!closed && now() >= terms.expiresAt)
     return unavailable(SESSION_CODES.EXPIRED);
   if (current !== SESSION_STATES.OPEN)
     return unopened(
-      current,
+      closed,
       stored,
       { ...selection, renewalFits: await renewalFits(pool, selection) },
       switching,
