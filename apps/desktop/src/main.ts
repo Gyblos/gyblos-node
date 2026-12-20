@@ -3,14 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import {
-  app,
-  BrowserWindow,
-  ipcMain,
-  nativeTheme,
-  net,
-  protocol,
-} from 'electron';
+import { app, BrowserWindow, nativeTheme, net, protocol } from 'electron';
 
 import { desktopNetworkProfile } from '@gyblos/config/home-desktop';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
@@ -22,15 +15,16 @@ import { registerAppHostServices } from './app-host';
 import { registerNetworkCatalog } from './catalog/host';
 import { registerChatArchive } from './chat-archive-host';
 import { refusalMessage, refusedSwitch } from './command-line';
-import { DESKTOP, PROBE_STATUS, STARTUP_WINDOW } from './constants';
+import { DESKTOP, STARTUP_WINDOW } from './constants';
+import { registerLogin } from './login-host';
 import { networkFailure } from './network/diagnostics';
 import { registerDesktopNetwork, reloadDesktopWindow } from './network/host';
 import { networkSelector } from './network/session';
 import { desktopNetworkStore } from './network/store';
 import { registerDesktopNode } from './node-host';
 import { registerDesktopOnboarding } from './onboarding-host';
-import { probeInUtility } from './probe-host';
-import { failedProbe, type ProbeResult } from './probe-model';
+import { registerProbe } from './probe-host';
+import { failedProbe } from './probe-model';
 import { registerDesktopPromo } from './promo-host';
 import { registerDesktopRecovery } from './recovery/host';
 import {
@@ -92,7 +86,6 @@ function createProbeWindow(startup = false) {
 async function loadDesktopWindows(
   window: BrowserWindow,
   loading: BrowserWindow | null,
-  preparation: Promise<unknown>,
   signal: AbortSignal,
 ) {
   if (!loading) {
@@ -105,22 +98,16 @@ async function loadDesktopWindows(
     signal,
     registerStartupProgress(loading, signal),
   );
-  // Startup prepares local services; protected custody is activated from Wallet.
-  const settled = preparation.then(
-    () => handoff.prepared(),
-    () => handoff.prepared(),
-  );
+  handoff.prepared();
   try {
     await loading.loadURL(
       `${rendererUrl()}?${STARTUP_WINDOW.QUERY}=${STARTUP_WINDOW.QUERY_VALUE}`,
     );
     if (handoff.cancelled()) return;
     await window.loadURL(rendererUrl());
-    await settled;
   } catch (error) {
     if (handoff.cancelled()) return;
     if (!loading.isDestroyed()) loading.destroy();
-    await settled;
     throw error;
   }
 }
@@ -130,6 +117,8 @@ type DesktopServices = {
   node: ReturnType<typeof registerDesktopNode> | null;
   chats: ReturnType<typeof registerChatArchive> | null;
   x402: ReturnType<typeof registerDesktopX402> | null;
+  shuttingDown?: Promise<void>;
+  finishLogin?: () => Promise<void>;
   recovery: (() => void) | null;
   promo: (() => void) | null;
   diagnostics: Awaited<ReturnType<typeof openLocalDiagnostics>> | null;
@@ -155,36 +144,44 @@ async function createDesktopServices(smoke: boolean): Promise<DesktopServices> {
 function installDesktopServices(
   services: DesktopServices,
   window: BrowserWindow,
-  walletRoot: string,
   smoke: boolean,
   signal: AbortSignal,
   network: SolanaNetwork,
+  recoveryOnly = false,
 ) {
   const sink = services.diagnostics?.write;
   const wallet = registerDesktopWallet(
     window,
-    walletRoot,
+    join(app.getPath('appData'), WALLET.ROOT),
     smoke,
     signal,
     smoke ? undefined : { GYBLOS_HOME: app.getPath('userData') },
     sink,
+    recoveryOnly,
   );
   services.wallet = wallet;
   registerDesktopSecrets(window);
   if (!smoke) {
     const profile = app.getPath('userData');
-    const resolveOffer = registerNetworkCatalog(window, signal, network);
-    registerDesktopUpdate(window, signal);
-    registerDesktopOnboarding(window, signal, profile);
-    services.chats = registerChatArchive(window, profile);
+    const resolveOffer = registerNetworkCatalog(
+      recoveryOnly ? undefined : window,
+      signal,
+      network,
+    );
+    if (!recoveryOnly) {
+      registerDesktopUpdate(window, signal);
+      registerDesktopOnboarding(window, signal, profile);
+      services.chats = registerChatArchive(window, profile);
+    }
     const openBuyer = (selected: SolanaNetwork) => {
+      if (services.shuttingDown) return;
       const home = desktopNetworkProfile(profile, selected);
       prepareWalletProfile(home);
       const x402 = registerDesktopX402(
         window,
         home,
         __dirname,
-        resolveOffer,
+        recoveryOnly ? undefined : resolveOffer,
         wallet,
         selected,
         sink,
@@ -201,6 +198,7 @@ function installDesktopServices(
         step: (channelId, payer) => x402.recover(channelId, payer),
         close: (nodeId, late) => x402.closeChannel(nodeId, late),
       });
+      if (recoveryOnly) return;
       services.promo?.();
       services.promo = registerDesktopPromo({
         window,
@@ -210,6 +208,7 @@ function installDesktopServices(
       });
     };
     openBuyer(network);
+    if (recoveryOnly) return;
     const store = desktopNetworkStore(profile);
     const selector = networkSelector({
       initial: network,
@@ -240,7 +239,6 @@ function installDesktopServices(
     registerAppHostServices(window, signal, sink, selector.current);
     services.node = registerDesktopNode(window, __dirname, signal);
   }
-  return Promise.resolve();
 }
 
 function registerDesktopQuit(
@@ -251,6 +249,7 @@ function registerDesktopQuit(
     'before-quit',
     waitForWalletBeforeQuit(
       async () => {
+        await services().finishLogin?.();
         controller.abort();
         const { wallet, node, chats, x402, recovery, promo, diagnostics } =
           services();
@@ -260,7 +259,7 @@ function registerDesktopQuit(
           wallet?.settled() ?? Promise.resolve(),
           node?.close() ?? Promise.resolve(),
           chats?.close() ?? Promise.resolve(),
-          x402?.close() ?? Promise.resolve(),
+          services().shuttingDown ?? x402?.close() ?? Promise.resolve(),
           releaseClipboardSecret(),
         ]);
         await diagnostics?.close().catch(() => {});
@@ -312,7 +311,6 @@ async function main() {
   const smoke = process.argv.includes(DESKTOP.SMOKE_FLAG);
   let network: SolanaNetwork = SOLANA_NETWORKS.MAINNET;
   app.setName(WALLET.APP_NAME);
-  const walletRoot = join(app.getPath('appData'), WALLET.ROOT);
   if (!smoke) {
     const profile = join(app.getPath('appData'), WALLET.PROFILE);
     prepareWalletProfile(profile);
@@ -343,44 +341,30 @@ async function main() {
   applyDockIcon();
   const window = createProbeWindow();
   const loading = smoke ? null : createProbeWindow(true);
-  const preparation = installDesktopServices(
-    services,
-    window,
-    walletRoot,
-    smoke,
-    controller.signal,
-    network,
-  );
+  const { signal } = controller;
+  const unlock = () =>
+    installDesktopServices(services, window, smoke, signal, network);
+  if (smoke) unlock();
+  else
+    services.finishLogin = registerLogin(
+      window,
+      signal,
+      services.diagnostics?.write,
+      unlock,
+      () => {
+        services.shuttingDown ??=
+          services.x402?.close().catch(() => {}) ?? Promise.resolve();
+      },
+      (selected) =>
+        installDesktopServices(services, window, false, signal, selected, true),
+    );
   app.on('second-instance', () => {
     focusExistingWindow(loading && !loading.isDestroyed() ? loading : window);
   });
-  if (smoke) window.webContents.on('render-process-gone', failProbe);
-  let pending: Promise<ProbeResult> | undefined;
-  ipcMain.handle(DESKTOP.CHANNEL, (event) => {
-    if (
-      event.sender !== window.webContents ||
-      event.senderFrame !== window.webContents.mainFrame
-    )
-      throw new Error('Unsupported probe sender.');
-    pending ??= probeInUtility(__dirname, controller.signal);
-    if (smoke) {
-      return pending.then((result) => {
-        cancelWatchdog();
-        process.stdout.write(`${JSON.stringify(result)}\n`);
-        setTimeout(() => {
-          app.exit(result.status === PROBE_STATUS.PASSED ? 0 : 1);
-        }, DESKTOP.EXIT_DELAY_MS);
-        return result;
-      });
-    }
-    return pending;
-  });
-  window.on('closed', () => {
-    controller.abort();
-    app.quit();
-  });
+  registerProbe(window, smoke, controller, cancelWatchdog, failProbe);
+  window.on('closed', () => app.quit());
   await settleDesktopStartup(
-    loadDesktopWindows(window, loading, preparation, controller.signal),
+    loadDesktopWindows(window, loading, signal),
     () => services.node?.close() ?? Promise.resolve(),
   );
 }

@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./desktop-login": "./src/desktop-login.ts",
     "./buyer-auth": "./src/buyer-auth.ts",
     "./payment-fees": "./src/payment-fees.ts",
     ".": "./src/index.ts",

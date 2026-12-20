@@ -240,3 +240,58 @@ void test('the input ceiling counts a multi-byte prompt in UTF-8 bytes, not char
     { inputTokens: ceiling, outputTokens: 2 },
   );
 });
+
+void test('streamed reasoning is delivered output: an honest declared count is accepted and not reported as overbilled', () => {
+  const honest = {
+    text: 'a'.repeat(300),
+    reasoning: 'z'.repeat(400),
+    usage: { inputTokens: 3, outputTokens: 300 },
+  } as never;
+  const usage = verifyDeclaredUsage(input, honest);
+  assert.equal(declaredInflated(usage, honest), false);
+});
+
+void test('the seller keeps a declared count that includes streamed reasoning, within the bounds', () => {
+  assert.deepEqual(
+    boundDeclaredUsage(input, {
+      text: 'respuesta',
+      reasoning: 'z'.repeat(400),
+      usage: { inputTokens: 3, outputTokens: 110 },
+    } as never),
+    { inputTokens: 3, outputTokens: 110 },
+  );
+});
+
+void test('a reported reasoning token count within the output count is kept in the verified usage', () => {
+  const honest = {
+    text: 'respuesta',
+    reasoning: 'z'.repeat(400),
+    usage: { inputTokens: 3, outputTokens: 110, reasoningTokens: 100 },
+  } as never;
+  assert.deepEqual(verifyDeclaredUsage(input, honest), {
+    inputTokens: 3,
+    outputTokens: 110,
+    reasoningTokens: 100,
+  });
+});
+
+void test('a reasoning count above the output it sits in is dropped from the bill, not refused', () => {
+  assert.deepEqual(
+    boundDeclaredUsage(input, {
+      text: 'respuesta',
+      usage: { inputTokens: 3, outputTokens: 50, reasoningTokens: 60 },
+    } as never),
+    { inputTokens: 3, outputTokens: 50 },
+  );
+});
+
+void test('a declared free reasoning count above the output is not kept', () => {
+  assert.deepEqual(
+    DECLARED_METER.usage(
+      'answer',
+      { inputTokens: 9, outputTokens: 3, reasoningTokens: 500 } as never,
+      9,
+    ),
+    { inputTokens: 9, outputTokens: 3 },
+  );
+});

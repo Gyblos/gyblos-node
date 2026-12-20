@@ -1,0 +1,197 @@
+import { join } from 'node:path';
+
+import {
+  app,
+  dialog,
+  ipcMain,
+  shell,
+  utilityProcess,
+  type BrowserWindow,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+} from 'electron';
+
+import {
+  LOGIN_WORKER,
+  LOGIN_STATE as S,
+  type LoginState,
+} from '@gyblos/config/desktop-login';
+import { desktopNetworkProfile } from '@gyblos/config/home-desktop';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
+import { BUYER_AUTH_LIMITS } from '@gyblos/protocol/buyer-auth';
+import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
+
+import { DESKTOP_LOGIN as IPC } from './constants';
+import { desktopDiagnostics } from './desktop-diagnostics';
+import { allowedLoginAction, loginSession } from './login-model';
+import { installRecoveryMenu } from './recovery-menu';
+import { prepareWalletProfile } from './wallet/lifecycle';
+import { DESKTOP_X402 } from './x402/constants';
+
+const D = IPC.DIAGNOSTICS;
+
+export function registerLogin(
+  window: BrowserWindow,
+  signal: AbortSignal,
+  sink: DiagnosticSink | undefined,
+  unlock: () => void,
+  suspend: () => void,
+  openRecovery: (network: SolanaNetwork) => void,
+) {
+  const report = desktopDiagnostics({
+    ...D,
+    phases: Object.values(D.phases),
+    codes: [D.code],
+    sink,
+  });
+  const child = loginWorker();
+  const logout = logoutCompletion(child);
+  const menu = installRecoveryMenu((network) => {
+    try {
+      session.recover(() => {
+        openRecovery(network);
+        return network;
+      });
+    } catch {
+      failed();
+    }
+  });
+  const session = loginSession({
+    closed: () => signal.aborted || window.isDestroyed(),
+    restart() {
+      window.hide();
+      app.relaunch();
+      app.quit();
+    },
+    unlock,
+    suspend,
+    display(state) {
+      menu.update(state);
+      window.webContents.send(IPC.STATE, state);
+    },
+    post: (action) => child.postMessage(action),
+    observe: observeLogin(report),
+  });
+  function failed() {
+    if (session.stopped()) return;
+    session.disconnect();
+    report(D.phases.WORKER, D.code, DIAGNOSTIC_LEVELS.WARN);
+    dialog.showErrorBox(
+      'Sign-in unavailable',
+      'Please reopen Gyblos to try again.',
+    );
+    app.quit();
+  }
+  child.on('message', (input: unknown) => {
+    try {
+      session.receive(input);
+    } catch {
+      failed();
+    }
+  });
+  child.once('exit', () => {
+    if (session.read().phase !== S.RECOVERY) failed();
+  });
+  signal.addEventListener(
+    'abort',
+    () => {
+      session.clear();
+      child.kill();
+    },
+    { once: true },
+  );
+  return connectLogin(window, session, logout);
+}
+
+function connectLogin(
+  window: BrowserWindow,
+  session: ReturnType<typeof loginSession>,
+  logout: ReturnType<typeof logoutCompletion>,
+) {
+  const accepts = (event: IpcMainEvent | IpcMainInvokeEvent) =>
+    !session.stopped() &&
+    event.sender === window.webContents &&
+    event.senderFrame === window.webContents.mainFrame;
+  ipcMain.handle(IPC.READ, (event) =>
+    accepts(event) ? session.read() : { phase: S.FAILED },
+  );
+  ipcMain.on(IPC.ACTION, (event, action: unknown) => {
+    if (!accepts(event) || !allowedLoginAction(session.read(), action)) return;
+    if (session.read().phase === S.ACTIVE) logout.begin();
+    session.send(action);
+  });
+  return logout.wait;
+}
+
+function observeLogin(
+  report: (
+    phase: (typeof D.phases)[keyof typeof D.phases],
+    code: typeof D.code,
+    level: typeof DIAGNOSTIC_LEVELS.WARN,
+  ) => void,
+) {
+  return (next: LoginState) => {
+    if (next.phase === S.FAILED)
+      report(D.phases.SESSION, D.code, DIAGNOSTIC_LEVELS.WARN);
+    if (next.phase === S.REVOKE_FAILED) {
+      report(D.phases.LOGOUT, D.code, DIAGNOSTIC_LEVELS.WARN);
+      dialog.showErrorBox(
+        'Sign-out not confirmed',
+        'Gyblos could not confirm sign-out. Check your session when the app reopens.',
+      );
+    }
+    if (next.phase === S.CODE)
+      void shell
+        .openExternal(BUYER_AUTH_LIMITS.verificationUri)
+        .catch(() => report(D.phases.BROWSER, D.code, DIAGNOSTIC_LEVELS.WARN));
+  };
+}
+
+function loginWorker() {
+  const home = desktopNetworkProfile(
+    app.getPath('userData'),
+    SOLANA_NETWORKS.MAINNET,
+  );
+  prepareWalletProfile(home);
+  return utilityProcess.fork(
+    join(__dirname, DESKTOP_X402.SERVICE_FILE),
+    [LOGIN_WORKER],
+    {
+      cwd: home,
+      stdio: 'ignore',
+      env: { GYBLOS_HOME: home },
+    },
+  );
+}
+
+function logoutCompletion(child: ReturnType<typeof utilityProcess.fork>) {
+  let done: Promise<void> | undefined;
+  function begin() {
+    done = new Promise<void>((resolve) => {
+      const finish = () => {
+        clearTimeout(timer);
+        child.off('message', check);
+        resolve();
+      };
+      const check = (input: unknown) => {
+        if (
+          input &&
+          typeof input === 'object' &&
+          'phase' in input &&
+          (input.phase === S.OUT || input.phase === S.REVOKE_FAILED)
+        )
+          finish();
+      };
+      const timer = setTimeout(finish, IPC.LOGOUT_MS);
+      child.on('message', check);
+      child.once('exit', finish);
+    });
+  }
+  return {
+    begin,
+    wait: async () => {
+      await done;
+    },
+  };
+}

@@ -178,3 +178,22 @@ void test('a channel reached through an address lookup table still counts as tou
   };
   assert.equal((await read(loaded))?.chargedAtomic, '10');
 });
+
+void test('a top-up that leaves the escrow below the ceiling is reported as an increase and no settlement', async () => {
+  const topUp: Flow[] = [
+    { owner: CHANNEL, before: 0n, after: 500n },
+    { owner: PAYER, before: 990n, after: 490n },
+  ];
+  assert.deepEqual(
+    await createUptoReceiptReader(rpc(transaction(topUp))).transfer({
+      transaction: SIGNATURE,
+      channelId: CHANNEL,
+      mint: MINT,
+      maxAtomic: '1000',
+      payer: PAYER,
+      payTo: PAY_TO,
+      treasury: TREASURY,
+    }),
+    { settled: undefined, deposited: false, increased: true },
+  );
+});

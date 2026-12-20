@@ -23,6 +23,7 @@ import {
   REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
 import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
+import { wireUsage } from '@gyblos/protocol/execution-wire';
 import type { ExecutionResult } from '@gyblos/protocol/free-execution';
 import { InferenceError } from '@gyblos/protocol/inference';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
@@ -158,12 +159,13 @@ function boundedMeter(
     ? {
         ...live.meter,
         usage: (...args: Parameters<typeof live.meter.usage>) => {
-          const [text, , , toolCalls] = args;
+          const [text, , , toolCalls, reasoning] = args;
           const usage = live.meter.usage(...args);
           return (
             usage &&
             boundDeclaredUsage(input, {
               text,
+              ...(reasoning ? { reasoning } : {}),
               ...(toolCalls ? { toolCalls: [...toolCalls] } : {}),
               usage,
             })
@@ -238,7 +240,7 @@ function batchGeneration(
       generated: import('@gyblos/inference').Generated<ExecutionResult>,
     ) =>
       'value' in generated
-        ? { ...generated.value.usage, completed: true }
+        ? { ...wireUsage(generated.value.usage), completed: true }
         : { inputTokens, outputTokens: 0, completed: false },
   };
 }

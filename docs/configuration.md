@@ -340,23 +340,23 @@ model with only a thinking on/off switch uses `off` and `high`.
 | Custom model, or catalog model not verified | Any list from the closed set, with the warning `REASONING_UNVERIFIED`                   | `["off"]`, same warning |
 
 A paid offer runs with reasoning `off` in this release. A non-`off` level makes
-the seller stream the reasoning, but the product buyer refuses a non-`off` level
-before it pays, and a paid declared offer does not bill that reasoning as output
-until the billing change that counts it is released, so until then configure
-`off` only. If a provider emits hidden reasoning anyway, a paid declared offer
-bills the output tokens the provider reports, which then include that reasoning.
-The bill is at most the UTF-8 bytes of the delivered text and tool calls, plus
-64 tokens for the answer and for each tool call, and at most the request's
-`maxTokens`. The charge never exceeds `maxAtomic`. A count above twice Gyblos's
-estimate of the answer is still paid, but the buyer then stops choosing that
-seller for later paid requests (see [limitations](limitations.md)). A recounted
-offer, the catalog's Qwen3 hybrids, bills the tokenizer's count of the delivered
-output, so hidden thinking it emits is never counted. Offer defaults keep
-thinking off where a model allows it, although the Qwen3 cards default to
-thinking on. gpt-oss always reasons; its vendor default is `medium`, and the
-offer default is `low`, though no engine serves it yet, because it cannot turn
-reasoning off. "Not verified" means the vendor's levels do not map one-to-one
-onto the closed set, so the catalog holds `null` for them.
+the seller stream the reasoning, and a paid declared offer bills that streamed
+reasoning as output tokens. Under `off`, reasoning the engine emits is refused,
+so the answer fails rather than being billed. Buyers that cannot show streamed
+reasoning refuse it, so keep `off` until a release both bills streamed reasoning
+and gives buyers support for it. The bill is at most the UTF-8 bytes of the
+delivered text, streamed reasoning and tool calls, plus 64 tokens for the answer
+and for each tool call, and at most the request's `maxTokens`. The charge never
+exceeds `maxAtomic`. A count above twice Gyblos's estimate of the answer is
+still paid, but the buyer then stops choosing that seller for later paid
+requests (see [limitations](limitations.md)). A recounted offer, the catalog's
+Qwen3 hybrids, bills the tokenizer's count of the delivered output, so hidden
+thinking it emits is never counted. Offer defaults keep thinking off where a
+model allows it, although the Qwen3 cards default to thinking on. gpt-oss always
+reasons; its vendor default is `medium`, and the offer default is `low`, though
+no engine serves it yet, because it cannot turn reasoning off. "Not verified"
+means the vendor's levels do not map one-to-one onto the closed set, so the
+catalog holds `null` for them.
 
 The catalog alias for Qwen3 30B is the hybrid `qwen3:30b-a3b-q4_K_M`. Ollama's
 bare `qwen3:30b-a3b` tag points at a thinking-only build that cannot turn

@@ -152,7 +152,7 @@ export async function context(state: ObserverState, external?: AbortSignal) {
     checkpointOpening: () => checkpointOpening,
   };
 }
-async function originalLanded(
+export async function originalLanded(
   state: ObserverState,
   current: Awaited<ReturnType<typeof context>>,
   cached = false,
@@ -232,7 +232,7 @@ export async function channel(
     return sessionFail(SESSION_CODES.UNVERIFIED);
   return state;
 }
-async function settlement(
+export async function settlement(
   state: ObserverState,
   current: Awaited<ReturnType<typeof context>>,
 ): Promise<SessionSettlement | undefined> {
@@ -290,6 +290,13 @@ async function settlement(
       openingTransaction: state.provenOpeningTransaction,
     });
   return undefined;
+}
+export async function landedSettlement(
+  state: ObserverState,
+  current: Awaited<ReturnType<typeof context>>,
+) {
+  if (!(await originalLanded(state, current))) return undefined;
+  return settlement(state, current);
 }
 function openSettlement(
   state: ObserverState,
@@ -385,8 +392,7 @@ export function batchSessionObserver(options: BatchObserverOptions) {
       await current.signatures();
       if (channelId !== current.record.channelId)
         return sessionFail(SESSION_CODES.BINDING);
-      if (!(await originalLanded(state, current))) return undefined;
-      return settlement(state, current);
+      return landedSettlement(state, current);
     },
   };
 }

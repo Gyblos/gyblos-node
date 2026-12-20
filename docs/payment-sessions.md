@@ -900,7 +900,8 @@ seller's authorizer signs the close and its fee payer pays for it.
 | Terms expire                                                   | The online seller worker finalizes the latest accepted total. If both parties are offline, nothing is submitted until one returns.                                              |
 | A running buyer finds a channel expired                        | Every minute it records a seller close and credits the refund. Ten minutes after expiry, if the seller hasn't closed it, the buyer forces the close and pays the fees.          |
 | Deposit is fully approved                                      | The seller worker finalizes; the refund is zero. There is no automatic top-up.                                                                                                  |
-| Ten minutes idle without any requests                          | The seller closes the unused channel and verifies the full refund.                                                                                                              |
+| One hour idle with no request ever reserved                    | The seller closes the unused channel and verifies the full refund.                                                                                                              |
+| Ten minutes idle after every request was released              | The seller closes the channel and verifies the full refund.                                                                                                                     |
 | Ten minutes idle with at least 10,000 atomic units accrued     | The seller worker finalizes. The threshold is a soft default, not an extra charge.                                                                                              |
 | Interrupted or unsigned work becomes idle                      | The seller finalizes the previous accepted total, even below the threshold. A runtime lease stops a live generation from counting as abandoned.                                 |
 | Retained request limit reached with no active or unsigned work | The seller finalizes before the record outgrows its bound.                                                                                                                      |
@@ -908,8 +909,9 @@ seller's authorizer signs the close and its fee payer pays for it.
 | Recovery after a crash                                         | The seller resumes its saved finalization. The buyer can resend original messages, or seal and distribute after the grace if the seller is gone, paying its own fees.           |
 | An opening expired and was proved never created                | No settlement and no refund: the unfunded reservation is released.                                                                                                              |
 
-The defaults (10-minute idle, 10,000-unit threshold, 15-second worker tick) live
-in `BATCH_SESSION_DEFAULTS` in `packages/config/src/batch-session.ts`. The
+The defaults (10-minute idle, one-hour idle for a channel with no request ever
+reserved, 10,000-unit threshold, 15-second worker tick) live in
+`BATCH_SESSION_DEFAULTS` in `packages/config/src/batch-session.ts`. The
 threshold is not a measured break-even point or a minimum charge. Explicit
 closure, an exhausted deposit, the request-record bound, expiry, a buyer-forced
 close and an abandoned unsigned response all bypass it. The seller pays normal

@@ -321,6 +321,29 @@ void test('provider reasoning token details do not change the reported output co
   }
 });
 
+void test('a provider reasoning token count within the completion count is reported as reasoningTokens', async () => {
+  const server = await startFakeOpenAi(
+    streamOf(
+      thinking('t') +
+        answer('ok') +
+        ended() +
+        counted(5, { reasoning_tokens: 3 }) +
+        DONE,
+    ),
+  );
+  try {
+    const result = await engineAt(server.base, 'enable_thinking').generate({
+      prompt: 'synthetic',
+      maxTokens: 64,
+      reasoning: REASONING_LEVELS.LOW,
+      onReasoning: async () => {},
+    });
+    assert.equal(result.usage.reasoningTokens, 3);
+  } finally {
+    await server.close();
+  }
+});
+
 void test('an off request ignores malformed hidden reasoning, as it did before reasoning was delivered', async () => {
   const server = await startFakeOpenAi(
     streamOf(

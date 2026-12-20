@@ -57,6 +57,7 @@ import {
   type OpenAiThinkingSwitch,
 } from './constants';
 import { applyToolDeltas, openAiMessages, openAiTools } from './tools';
+import { providerUsage } from './usage';
 
 export interface OpenAiEngineSettings {
   // The API base, ending in its version (https://api.example.com/v1).
@@ -142,7 +143,11 @@ interface Completion {
   text: string;
   reasoning: string;
   finish?: EngineDoneReason | typeof TOOL_CALLS_DONE;
-  usage?: { inputTokens: number; outputTokens: number };
+  usage?: {
+    inputTokens: number;
+    outputTokens: number;
+    reasoningTokens?: number;
+  };
   toolProgress: boolean;
   calls: { id: string; name: string; arguments: string }[];
 }
@@ -155,11 +160,7 @@ function applyEvent(
   thinks: boolean,
 ) {
   if (event.error !== undefined) throw new FrameFailure(true);
-  if (isJsonFields(event.usage))
-    completion.usage = {
-      inputTokens: providerCount(event.usage.prompt_tokens),
-      outputTokens: providerCount(event.usage.completion_tokens),
-    };
+  if (isJsonFields(event.usage)) completion.usage = providerUsage(event.usage);
   const { choices } = event;
   // Some servers send the final usage alone, without choices.
   if (choices === undefined && isJsonFields(event.usage)) return NO_FRAGMENTS;

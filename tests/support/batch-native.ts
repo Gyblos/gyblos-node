@@ -144,6 +144,7 @@ export async function batchNativeFinancial(
     },
     minSettlementAtomic: '100',
     idleMs: 1000,
+    unusedIdleMs: 1000,
     pollMs: 20,
   };
   const buyer = await createBatchBuyer(buyerOptions);

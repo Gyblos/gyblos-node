@@ -184,3 +184,25 @@ void test('a declared stream completes with the provider’s usage, or stops as 
     delivered: { outputTokens: 6 },
   });
 });
+
+void test('a declared free answer that reports reasoning tokens is delivered with input and output only', async () => {
+  const state = await freeSellerFixture(CAPS, declared);
+  state.setRun(async () => ({
+    text: 'answer',
+    usage: {
+      inputTokens: 9,
+      outputTokens: 3,
+      reasoningTokens: 2,
+      totalDurationNs: 0,
+      loadDurationNs: 0,
+      inputDurationNs: 0,
+      outputDurationNs: 0,
+    },
+    finishReason: ENGINE_DONE_REASONS.STOP,
+  }));
+  const { request, response } = await respond(state);
+  assert.deepEqual(
+    (await matchFreeExecutionResponse(response, request)).usage,
+    { inputTokens: 9, outputTokens: 3 },
+  );
+});

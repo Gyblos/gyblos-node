@@ -17,7 +17,11 @@ export const DECLARED: Partial<InferenceOfferV2> = {
   maxTokens: 100,
 };
 
-export function declaredSeller(outputTokens: number, text = 'hola mundo') {
+export function declaredSeller(
+  outputTokens: number,
+  text = 'hola mundo',
+  reasoningTokens?: number,
+) {
   return (offers: Awaited<ReturnType<typeof batchOfferFixture>>) => {
     offers.live.meter = DECLARED_METER;
     offers.live.meteringMode = CONTROL_METERING_MODES.DECLARED;
@@ -33,6 +37,7 @@ export function declaredSeller(outputTokens: number, text = 'hola mundo') {
         usage: {
           inputTokens: 7,
           outputTokens,
+          ...(reasoningTokens === undefined ? {} : { reasoningTokens }),
           totalDurationNs: 0,
           loadDurationNs: 0,
           inputDurationNs: 0,

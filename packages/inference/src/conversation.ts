@@ -127,6 +127,7 @@ export async function generateInference(options: {
     output.usage,
     options.inputTokens,
     result.toolCalls,
+    result.reasoning,
   );
   if (
     !usage ||
