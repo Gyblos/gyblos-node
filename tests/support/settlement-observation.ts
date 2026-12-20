@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+import { getBase58Decoder } from '@solana/kit';
+
+import { createBuyerObservationRpc } from '@gyblos/payments-upto';
+import {
+  batchSessionObserver,
+  inspectBatchSession,
+} from '@gyblos/payments-upto/batch-session';
+import { settlementShares } from '@gyblos/protocol/payment-binding';
+import type { SessionSettlement } from '@gyblos/protocol/payment-session';
+
+const opened = getBase58Decoder().decode(new Uint8Array(64).fill(7));
+const closed = getBase58Decoder().decode(new Uint8Array(64).fill(8));
+const later = getBase58Decoder().decode(new Uint8Array(64).fill(9));
+const rpcUrl = 'http://127.0.0.1:9';
+
+export async function observedSettlement(
+  paths: Parameters<typeof batchSessionObserver>[0]['paths'],
+  settlement: SessionSettlement | undefined,
+  onLaterReceipt?: () => void,
+) {
+  if (!settlement) return undefined;
+  assert.ok(settlement.transaction);
+  const { channelId, chargedAtomic, refundedAtomic } = settlement;
+  const stored = await inspectBatchSession(paths);
+  if (stored?.snapshot.channelId !== channelId) return undefined;
+  const { terms } = stored;
+  const journal = JSON.parse(await readFile(paths.state, 'utf8'));
+  const shares = settlementShares(chargedAtomic, terms.protocolFeeBps);
+  const balance = (owner: string, amount: string) => ({
+    mint: terms.mint,
+    owner,
+    uiTokenAmount: { amount },
+  });
+  const escrow = balance(channelId, terms.depositAtomic);
+  const paid = [
+    balance(terms.buyer, refundedAtomic),
+    balance(terms.payTo, shares.sellerAtomic),
+    balance(terms.treasury, shares.feeAtomic),
+  ];
+  const rpc = createBuyerObservationRpc(rpcUrl, async (_, init) => {
+    const { id, method, params } = JSON.parse(String(init.body));
+    function result() {
+      switch (method) {
+        case 'getGenesisHash':
+          return terms.network.split(':')[1];
+        case 'getEpochInfo':
+          return { absoluteSlot: 10, blockHeight: 10 };
+        case 'getSignaturesForAddress':
+          assert.equal(params[0], channelId);
+          return (
+            onLaterReceipt ? [later, closed, opened] : [closed, opened]
+          ).map((signature) => ({
+            signature,
+            err: null,
+          }));
+        case 'getTransaction': {
+          if (params[0] === later) {
+            onLaterReceipt?.();
+            return {
+              meta: { err: null, preTokenBalances: [], postTokenBalances: [] },
+              transaction: { message: { accountKeys: [channelId] } },
+            };
+          }
+          const opening = params[0] === opened;
+          if (!opening) assert.equal(params[0], closed);
+          const meta = {
+            err: null,
+            preTokenBalances: opening ? [] : [escrow],
+            postTokenBalances: opening ? [escrow] : paid,
+          };
+          if (params[1].encoding === 'base64') {
+            assert.ok(opening);
+            return {
+              meta,
+              transaction: [journal.opening.deposit.transaction, 'base64'],
+            };
+          }
+          return {
+            meta,
+            transaction: { message: { accountKeys: [channelId] } },
+          };
+        }
+        default:
+          assert.fail('Unexpected synthetic observation');
+      }
+    }
+    return Response.json({ jsonrpc: '2.0', id, result: result() });
+  });
+  const observed = await batchSessionObserver({
+    paths,
+    terms,
+    rpcUrl,
+    rpc,
+  }).settlement(channelId);
+  assert.deepEqual(observed, { ...settlement, transaction: closed });
+  return observed;
+}

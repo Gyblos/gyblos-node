@@ -15,6 +15,7 @@ import type {
 } from '@gyblos/runtime/diagnostics';
 
 import { multisellerLoopback } from './support/multiseller-session';
+import { observedSettlement } from './support/settlement-observation';
 
 const WAIT_MS = 30_000;
 
@@ -230,12 +231,14 @@ void test('a finalized refund on the chain clears the unanswered request even wh
     attempts++;
     throw new Error('seller unreachable');
   });
-  t.mock.method(rig.fixture.a.sellerOptions, 'observe', async (id: string) => ({
-    channelId: id,
-    chargedAtomic: String(charged),
-    refundedAtomic: String(deposit - charged),
-    transaction: 'synthetic-confirmed-close',
-  }));
+  t.mock.method(rig.fixture.a.sellerOptions, 'observe', async (id: string) =>
+    observedSettlement(rig.fixture.a.sellerOptions.paths, {
+      channelId: id,
+      chargedAtomic: String(charged),
+      refundedAtomic: String(deposit - charged),
+      transaction: 'synthetic-confirmed-close',
+    }),
+  );
   await hung.release();
   assert.deepEqual(
     await bounded(rig.buyer.reconcile(AbortSignal.timeout(WAIT_MS))),

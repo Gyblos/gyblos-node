@@ -11,6 +11,7 @@ import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 import { batchDeferred } from './support/batch-deferred';
 import { NOW, row } from './support/buyer-idle-rows';
 import { multisellerLoopback } from './support/multiseller-session';
+import { observedSettlement } from './support/settlement-observation';
 
 const openings = Array.from({ length: 5 }, (_, i) =>
   row(String(i), { openingPending: true }),
@@ -181,4 +182,27 @@ void test('a recovery finishing after cancellation cannot credit the pool', asyn
   t.after(buyer.close);
   await buyer.returnExpired(stop.signal);
   assert.equal(resolve.mock.callCount(), 0);
+});
+
+void test('cancellation during a later receipt read cannot persist a buyer settlement', async (t) => {
+  const f = await multisellerLoopback(null);
+  t.after(f.close);
+  const buyer = createBuyerSessionPool(f.options);
+  t.after(buyer.close);
+  const offer = f.offers[0]!;
+  await buyer.execute(await offer.quote(1), offer.input, t.signal);
+  const [entry] = await inspectBatchPool(f.paths);
+  assert.ok(entry?.stored);
+  f.a.time(entry.terms.expiresAt + 1);
+  const settlement = await f.a.seller().close();
+  const stop = new AbortController();
+  t.mock.method(f.a.sellerOptions, 'observe', () =>
+    observedSettlement(f.a.sellerOptions.paths, settlement, () => stop.abort()),
+  );
+  await buyer.returnExpired(stop.signal);
+  await buyer.close();
+  assert.equal(stop.signal.aborted, true);
+  const [after] = await inspectBatchPool(f.paths);
+  assert.equal(after?.stored?.snapshot.state, SESSION_STATES.OPEN);
+  assert.equal(after.refundedAtomic, '0');
 });

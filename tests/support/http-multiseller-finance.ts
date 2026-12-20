@@ -40,6 +40,7 @@ import {
   type HttpMultiMethod,
 } from './http-multiseller-constants';
 import type { HttpMultiIpc } from './http-multiseller-ipc';
+import { observedSettlement } from './settlement-observation';
 import { singleBuyerRegistry } from './single-buyer-registry';
 
 export function httpMultiLedger(payer: KeyPairSigner) {
@@ -52,7 +53,7 @@ export function httpMultiLedger(payer: KeyPairSigner) {
     paths: ReturnType<typeof batchSessionPathsIn>,
   ): Promise<BuyerSessionBackend> => ({
     inspect: () => inspectBatchSession(paths),
-    observe,
+    observe: (id) => observedSettlement(paths, settled.get(id)),
     create: (terms) =>
       createBatchBuyer({
         terms,
@@ -200,12 +201,12 @@ export async function httpMultiSellerPayments(
           assert.equal(typeof value.chargedAtomic, 'string');
           assert.equal(typeof value.refundedAtomic, 'string');
           assert.equal(typeof value.transaction, 'string');
-          return {
+          return observedSettlement(paths, {
             channelId: String(value.channelId),
             chargedAtomic: String(value.chargedAtomic),
             refundedAtomic: String(value.refundedAtomic),
             transaction: String(value.transaction),
-          };
+          });
         },
         closing: async () => false,
         facilitator: async () => ({

@@ -3,6 +3,7 @@ import {
   UPTO_FINAL_COMMITMENT,
 } from 'x402-upto-metered';
 
+import { canonicalJson } from '@gyblos/protocol';
 import {
   SESSION_CODES,
   SESSION_STATES,
@@ -12,12 +13,14 @@ import {
 
 import { atomic } from './batch-session-checks';
 import type { BatchStore } from './batch-session-store';
+import type { BatchRecord } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
 import { observationSdk } from './buyer-observation-sdk';
 import type {
   context,
   ObserverState,
 } from './channel-reconcile-evidence-observer';
+import { openingProofKey } from './channel-reconcile-evidence-reuse';
 
 type Current = Awaited<ReturnType<typeof context>>;
 
@@ -29,7 +32,7 @@ async function fundedAfter(
   const transactions = await current.signatures();
   const index = transactions.indexOf(settled);
   if (index === -1) return true;
-  const { terms } = state;
+  const { terms } = current.record;
   const receipts = createUptoReceiptReader(
     observationSdk(state.rpc, current.signal),
     UPTO_FINAL_COMMITMENT,
@@ -55,33 +58,41 @@ async function fundedAfter(
   return false;
 }
 
-const verifyHistory = Symbol();
+const histories = new WeakMap<
+  SessionSettlement,
+  { opening: string; terms: string; signal: AbortSignal }
+>();
 
-interface SettlementProof extends SessionSettlement {
-  [verifyHistory]?: () => Promise<boolean>;
-}
-
-export function settlementProof(
+export async function settlementProof(
   state: ObserverState,
   current: Current,
   settlement: SessionSettlement,
 ) {
-  Object.defineProperty(settlement, verifyHistory, {
-    value: async () => {
-      const increased = await fundedAfter(
-        state,
-        current,
-        settlement.transaction,
-      );
-      current.signal.throwIfAborted();
-      return increased;
-    },
-  });
+  const increased = await fundedAfter(
+    state,
+    current,
+    settlement.transaction,
+  ).catch(() => true);
+  if (!increased && !current.signal.aborted)
+    histories.set(settlement, {
+      opening: openingProofKey(current.record),
+      terms: canonicalJson(current.record.terms),
+      signal: current.signal,
+    });
   return Object.freeze(settlement);
 }
 
-export async function checkClosedSettlement(proof: SettlementProof) {
-  if (await proof[verifyHistory]?.().catch(() => true))
+export function checkClosedSettlement(
+  proof: SessionSettlement,
+  record: BatchRecord,
+) {
+  const history = histories.get(proof);
+  if (
+    !history ||
+    history.signal.aborted ||
+    history.opening !== openingProofKey(record) ||
+    history.terms !== canonicalJson(record.terms)
+  )
     sessionFail(SESSION_CODES.UNVERIFIED);
 }
 
@@ -100,7 +111,7 @@ export async function acceptClosedSettlement(
     !proof.transaction
   )
     return sessionFail(SESSION_CODES.UNVERIFIED);
-  await checkClosedSettlement(proof);
+  checkClosedSettlement(proof, current);
   const settlement = { ...proof };
   await store.update((state) => {
     state.settlement = settlement;

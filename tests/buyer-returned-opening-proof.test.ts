@@ -350,6 +350,7 @@ for (const writer of ['seller', 'buyer', 'recovery'] as const) {
     });
     const unverified = { code: SESSION_CODES.UNVERIFIED };
     if (writer === 'seller') {
+      delete financial.sellerOptions.pollMs;
       financial.sellerOptions.observe = async (id) =>
         (await financial.observe(id)) ? observer.settlement(id) : undefined;
       await financial.restart();

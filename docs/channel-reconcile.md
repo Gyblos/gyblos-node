@@ -12,7 +12,8 @@ The buyer starts a background pass when its credential gate is bound. That pass
 has a five-second deadline. A timer requests a pass every 60 seconds while the
 pool is running. Before freeing idle deposits for another seller, the buyer also
 requests a five-second pass for pending openings and uncredited refunds,
-excluding the selected seller. After a release it rechecks spendable funds,
+excluding the selected seller. The deadline includes the initial catalog read
+and the key ledger checks. After a release it rechecks spendable funds,
 deducting other sellers' reservations. The usual balance, channel count, consent
 and deposit checks still apply.
 
@@ -28,7 +29,8 @@ The job takes the existing per-seller lock, rereads the row and verifies the
 channel and action before acting. It skips live leases, preparations and other
 maintenance, checks the key ledger before each row, and stops on shutdown.
 Credit uses the expected channel and request identifiers. A refused credit
-leaves the journal proof in place.
+leaves the journal proof in place. The outstanding amount comes from the
+verified settlement refund, even when the buyer authorized the full deposit.
 
 ## Decision table
 
@@ -42,8 +44,8 @@ matching condition wins.
 | Opening proved absent                                                                                         | Hold. No deposit was made.                                                                                                         |
 | Closed with a stored settlement and an outstanding refund                                                     | Credit the pool once, including a returned prepared opening.                                                                       |
 | Other closed row                                                                                              | Hold.                                                                                                                              |
+| Close already requested, even with a sent opening marker                                                      | Continue the existing withdrawal, respecting the seller's grace.                                                                   |
 | Sent opening with no request                                                                                  | Check the original opening for absence or a full refund, even after expiry. An unresolved opening stays protected from idle close. |
-| Close already requested                                                                                       | Continue the existing withdrawal, respecting the seller's grace.                                                                   |
 | Open at least ten minutes past expiry                                                                         | Observe settlement first. If still unsettled, run the existing withdrawal step.                                                    |
 | Open and expired or idle for at least ten minutes                                                             | Observe a seller settlement. A local clock alone cannot prove one.                                                                 |
 | Other row                                                                                                     | Hold.                                                                                                                              |
@@ -64,7 +66,11 @@ later receipt prevents acceptance.
 The seller close, buyer reconciliation and recovery writers share
 `acceptClosedSettlement`. It verifies the channel, transaction, amount and
 deposit total, and checks later transactions from the same finalized scan before
-writing. The seller requires its frozen charge exactly. The buyer and recovery
+writing. Injected observers must return the original frozen result of
+`batchSessionObserver.settlement`. Its in-memory proof binds the opening and
+terms to that exact result. A copy lacks this proof. Successful transactions
+that reference the channel must have both token balance arrays. Empty arrays are
+valid. The seller requires its frozen charge exactly. The buyer and recovery
 reject any charge above the approved total. A historical read alone does not
 authorize a write. Failures use the [diagnostic envelope](diagnostics.md)
 without identifiers, signatures, balances or raw errors.

@@ -20,7 +20,7 @@ async function closedOnChain(
   await current.signatures();
   if (channelId !== current.record.channelId) return undefined;
   const observed = await landedSettlement(state, current);
-  if (observed) await checkClosedSettlement(observed);
+  if (observed) checkClosedSettlement(observed, current.record);
   return observed;
 }
 

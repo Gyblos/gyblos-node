@@ -43,12 +43,18 @@ for (const writer of ['seller', 'buyer', 'recovery'] as const) {
         rpcUrl: OFFLINE_RPC_URL,
         rpc,
       });
+      let observed = false;
       const observe = async (id: string) => {
         const found = await observer.settlement(id);
-        return found && missing === 'copy' ? { ...found } : found;
+        assert.ok(found);
+        assert.equal(found.channelId, before.snapshot.channelId);
+        assert.ok(Object.isFrozen(found));
+        observed = true;
+        return missing === 'copy' ? { ...found } : found;
       };
       const unverified = { code: SESSION_CODES.UNVERIFIED };
       if (writer === 'seller') {
+        delete financial.sellerOptions.pollMs;
         financial.sellerOptions.observe = async (id) =>
           (await financial.observe(id)) ? observe(id) : undefined;
         await financial.restart();
@@ -66,6 +72,7 @@ for (const writer of ['seller', 'buyer', 'recovery'] as const) {
           assert.equal(result?.failure, SESSION_CODES.UNVERIFIED);
         }
       }
+      if (writer !== 'recovery') assert.ok(observed);
       const after = await inspectBatchSession(paths);
       assert.ok(after);
       assert.notEqual(after.snapshot.state, SESSION_STATES.CLOSED);
