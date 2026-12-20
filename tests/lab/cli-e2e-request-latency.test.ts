@@ -24,16 +24,27 @@ type Scenario = keyof typeof BUDGET;
 
 interface Sample {
   firstTextMs: number;
+  derivedFirstTextMs: number;
   chainReads: number;
   buyerReads: number;
+  timedReads: number;
+  rpcReads: number;
+  methods: string;
+  phases?: string;
 }
 
-function firstTextMs(timing: DiagnosticTiming) {
+function derivedFirstTextMs(timing: DiagnosticTiming) {
   const spent = (phase: string) =>
     timing.steps
       .filter((step) => step.phase === phase)
       .reduce((sum, step) => sum + step.durationMs, 0);
   return timing.totalMs - spent('generation') - spent('close');
+}
+
+function rpcReadsOf(timing: DiagnosticTiming) {
+  return timing.steps
+    .filter((step) => step.phase === 'rpc-read')
+    .reduce((sum, step) => sum + (step.count ?? 1), 0);
 }
 
 function timingOf(stdout: string): DiagnosticTiming {
@@ -66,13 +77,15 @@ void test(
             CLI_E2E_WRITE_METHODS.includes(method) ? sum : sum + count,
           0,
         );
+      const buyerLog = async () =>
+        (await buyer.chainLog()).split('\n').filter((line) => line !== '');
 
       const measure = async (
         seller: { role: { nodeId: string } },
         question: string,
       ): Promise<Sample> => {
         const chainBefore = readCalls();
-        const buyerBefore = await buyer.chainReads();
+        const logBefore = (await buyerLog()).length;
         const chat = await buyer.run(
           [
             'buyer',
@@ -85,10 +98,17 @@ void test(
           chatQuestions(question),
         );
         assert.equal(chat.code, 0, chat.stderr);
+        const added = (await buyerLog()).slice(logBefore);
+        const timing = timingOf(chat.stdout);
         return {
-          firstTextMs: firstTextMs(timingOf(chat.stdout)),
+          firstTextMs: timing.firstTextMs ?? Number.NaN,
+          derivedFirstTextMs: derivedFirstTextMs(timing),
           chainReads: readCalls() - chainBefore,
-          buyerReads: (await buyer.chainReads()) - buyerBefore,
+          buyerReads: added.length,
+          timedReads: added.filter((line) => line.startsWith('timed ')).length,
+          rpcReads: rpcReadsOf(timing),
+          methods: added.join(' | '),
+          phases: `${timing.steps.map((step) => `${step.phase}:${step.durationMs}`).join(' ')} total=${timing.totalMs}`,
         };
       };
 
@@ -101,6 +121,16 @@ void test(
       for (const scenario of Object.keys(BUDGET) as Scenario[]) {
         const sample = samples[scenario];
         const budget = BUDGET[scenario];
+        assert.equal(
+          sample.rpcReads,
+          sample.timedReads,
+          `${scenario}: rpc-read counts ${sample.rpcReads} of ${sample.timedReads} chain reads made inside the request`,
+        );
+        assert.equal(
+          sample.firstTextMs,
+          sample.derivedFirstTextMs,
+          `${scenario}: firstTextMs is not the total minus generation and close`,
+        );
         assert.ok(
           sample.firstTextMs <= budget.firstTextMs,
           `${scenario}: time to first text ${sample.firstTextMs} ms is over ${budget.firstTextMs} ms`,

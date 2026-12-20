@@ -100,6 +100,33 @@ void test('the route is recorded once as a closed transport and relay label', ()
   assert.deepEqual(parseDiagnosticTiming(sealed), sealed);
 });
 
+void test('the sealed record reports the time to the first answer text from request start', () => {
+  const { clock, read } = manualClock();
+  const timer = createRequestTimer(read);
+  clock.now = 10;
+  timer.mark('winner');
+  clock.now = 15;
+  timer.mark('dispatch');
+  clock.now = 40;
+  timer.mark('first-byte');
+  clock.now = 100;
+  timer.mark('last-byte');
+  clock.now = 120;
+  const sealed = sealedTiming(timer, 'STEP_OK');
+  assert.equal(sealed.firstTextMs, 40);
+  assert.deepEqual(parseDiagnosticTiming(sealed), sealed);
+});
+
+void test('a timing without a first answer text reports no time to first text', () => {
+  const { clock, read } = manualClock();
+  const timer = createRequestTimer(read);
+  clock.now = 10;
+  timer.mark('winner');
+  clock.now = 20;
+  const sealed = sealedTiming(timer, 'STEP_FAILED');
+  assert.equal(sealed.firstTextMs, undefined);
+});
+
 void test('marks, steps and routes after seal change nothing, and seal is idempotent', () => {
   const { clock, read } = manualClock();
   const timer = createRequestTimer(read);

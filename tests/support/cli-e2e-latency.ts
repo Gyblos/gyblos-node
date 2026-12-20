@@ -2,31 +2,36 @@ import { readFile } from 'node:fs/promises';
 
 import { CLI_E2E_WRITE_METHODS } from './cli-e2e-constants';
 
-export function chainReadBody(body: BodyInit | null | undefined) {
-  if (typeof body !== 'string') return false;
+export function chainReadMethods(
+  body: BodyInit | null | undefined,
+): string | undefined {
+  if (typeof body !== 'string') return undefined;
   try {
     const parsed: unknown = JSON.parse(body);
     const calls = Array.isArray(parsed) ? parsed : [parsed];
-    return (
-      calls.length > 0 &&
-      calls.every(
-        (call) =>
-          typeof call === 'object' &&
-          call !== null &&
-          'jsonrpc' in call &&
-          call.jsonrpc === '2.0' &&
-          'method' in call &&
-          typeof call.method === 'string' &&
-          !CLI_E2E_WRITE_METHODS.includes(call.method),
-      )
+    const methods = calls.map((call) =>
+      typeof call === 'object' &&
+      call !== null &&
+      'jsonrpc' in call &&
+      call.jsonrpc === '2.0' &&
+      'method' in call &&
+      typeof call.method === 'string'
+        ? call.method
+        : undefined,
     );
+    if (
+      methods.length === 0 ||
+      methods.some(
+        (method) =>
+          method === undefined || CLI_E2E_WRITE_METHODS.includes(method),
+      )
+    )
+      return undefined;
+    return methods.join(',');
   } catch {
-    return false;
+    return undefined;
   }
 }
 
-export const readLines = (file: string) =>
-  readFile(file, 'utf8').then(
-    (text) => text.split('\n').filter((line) => line !== '').length,
-    () => 0,
-  );
+export const readChainLog = (file: string) =>
+  readFile(file, 'utf8').catch(() => '');

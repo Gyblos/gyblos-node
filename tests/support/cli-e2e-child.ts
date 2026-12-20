@@ -8,10 +8,11 @@ import { PORTS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { trustAcceptanceIssuer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import { isMain } from '@gyblos/runtime';
+import { currentRequestTimer } from '@gyblos/runtime/request-timing';
 
 import { cliE2eNow } from './cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
-import { chainReadBody } from './cli-e2e-latency';
+import { chainReadMethods } from './cli-e2e-latency';
 
 const LOOPBACK_HOSTS: readonly string[] = ['127.0.0.1', 'localhost', '[::1]'];
 
@@ -54,11 +55,18 @@ export function installCliE2eHooks() {
       process.stderr.write(CLI_E2E.externalBlocked + '\n');
       throw new Error('External fetch forbidden in the CLI E2E.');
     }
-    const chainRead =
-      requestUrl(input).origin === process.env.GYBLOS_RPC_URL &&
-      chainReadBody(init?.body);
-    if (chainRead && readLog) appendFileSync(readLog, 'read\n');
-    if (chainRead && chainReadMs > 0) await delay(chainReadMs);
+    const methods =
+      requestUrl(input).origin === process.env.GYBLOS_RPC_URL
+        ? chainReadMethods(init?.body)
+        : undefined;
+    if (methods !== undefined) {
+      if (readLog)
+        appendFileSync(
+          readLog,
+          (currentRequestTimer() ? 'timed ' : 'untimed ') + methods + '\n',
+        );
+      if (chainReadMs > 0) await delay(chainReadMs);
+    }
     return original(input, init);
   };
   const messageMs = Number(process.env[CLI_E2E_ENV.sellerMessageMs] ?? 0);
