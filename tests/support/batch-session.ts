@@ -20,6 +20,8 @@ import type {
   SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
+import { observedSettlement } from './settlement-observation';
+
 export async function sessionRig(nodes?: {
   buyerNodeId?: string;
   sellerNodeId?: string;
@@ -73,6 +75,13 @@ export async function sessionRig(nodes?: {
   let closing = false;
   let opened = false;
   let chainSettlement: SessionSettlement | undefined;
+  const observeAt = (paths: BatchSellerOptions['paths'], id: string) =>
+    observedSettlement(
+      paths,
+      confirmed && chainSettlement?.channelId === id
+        ? chainSettlement
+        : undefined,
+    );
   const sellerOptions: BatchSellerOptions = {
     terms,
     authorizer,
@@ -85,7 +94,7 @@ export async function sessionRig(nodes?: {
     openingFunds: nodes?.openingFunds,
     closing: async () => closing,
     observeOpening: async () => opened,
-    observe: async () => (confirmed ? chainSettlement : undefined),
+    observe: (id) => observeAt(sellerOptions.paths, id),
     facilitator: async () => ({
       async verify(payment) {
         const raw = payment.payload;
@@ -158,6 +167,7 @@ export async function sessionRig(nodes?: {
     terms,
     buyer,
     buyerOptions,
+    observeAt,
     sellerOptions,
     calls,
     request,

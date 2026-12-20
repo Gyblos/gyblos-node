@@ -20,7 +20,7 @@ import {
   SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
 
-import { observeChannelAt, type ObserveChannel } from './channel-observer';
+import * as observer from './channel-reconcile-observer';
 import { idleFreeing, spareIdle } from './idle-sparing';
 import { longRefusals } from './long-refusals';
 import { pinnedFallback } from './pinned-policy';
@@ -97,10 +97,10 @@ function bounded<T>(values: Set<T> | Map<T, unknown>) {
 }
 export function observe(
   state: RetirementState,
-  options: { observeChannel?: ObserveChannel },
+  options: { observeChannel?: observer.ObserveChannel },
   rpcUrl: string,
-): ObserveChannel {
-  const read = options.observeChannel ?? observeChannelAt(rpcUrl);
+): observer.ObserveChannel {
+  const read = options.observeChannel ?? observer.observeChannelAt(rpcUrl);
   return async (paths, terms, channelId, signal) => {
     const retirement = retirementOf(state);
     if (retirement.channels.has(channelId))
@@ -119,15 +119,9 @@ export function retiredSellers(state: RetirementState): ReadonlySet<string> {
   const retirement = retirementOf(state);
   return new Set([...retirement.channels.values(), ...retirement.discovered]);
 }
-export function closedWhenRetired(
-  state: RetirementState,
-  read: ObserveChannel,
-  sellerNodeId: string,
-): ObserveChannel {
-  return (paths, terms, channelId, signal) =>
-    retirementOf(state).channels.get(channelId) === sellerNodeId
-      ? Promise.resolve(SESSION_STATES.CLOSED)
-      : read(paths, terms, channelId, signal);
+export function retiredChannel(state: RetirementState, sellerNodeId: string) {
+  return (channelId: string) =>
+    retirementOf(state).channels.get(channelId) === sellerNodeId;
 }
 export function channels<
   Quote extends { offer: { nodeId: string } },

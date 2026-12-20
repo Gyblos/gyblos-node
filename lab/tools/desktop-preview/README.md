@@ -332,3 +332,11 @@ output directory (a new temporary directory by default). It drives the same
 headless Chrome DevTools session as the layout probes and adds
 `Page.captureScreenshot`; no server is needed. Set `CHROME_BIN` when Chrome or
 Chromium is not `google-chrome` on `PATH`.
+
+### Opening status proposal
+
+Open `?screen=payments&tab=channels&pool=several`. Use **Check status** on the
+**Opening** row. While it reads **Checking…** the button is disabled. The
+default synthetic result returns the deposit. Add `&opening=open` to confirm the
+channel or `&opening=unknown` to leave it opening and try again. This
+interaction is confined to the preview.

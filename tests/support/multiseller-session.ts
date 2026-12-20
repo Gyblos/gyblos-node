@@ -97,7 +97,7 @@ export async function multisellerSession(
                     (terms.sellerNodeId === a.terms.sellerNodeId
                       ? a
                       : b
-                    ).sellerOptions.observe(id),
+                    ).observeAt(child, id),
                 }),
           observe: (id) => {
             observations.set(sellerId, (observations.get(sellerId) ?? 0) + 1);

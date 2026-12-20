@@ -65,6 +65,7 @@ async function retrying<T>(
   const now = options.now ?? Date.now;
   let spent = 0;
   for (let attempt = 0; ; attempt += 1) {
+    signal?.throwIfAborted();
     let outcome: { value?: T; error?: unknown };
     try {
       outcome = { value: await send() };
@@ -85,7 +86,6 @@ async function retrying<T>(
     if (release && 'value' in outcome) release(outcome.value as T);
     spent += wait;
     await sleep(wait, signal);
-    signal?.throwIfAborted();
   }
 }
 

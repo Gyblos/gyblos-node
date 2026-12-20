@@ -1,3 +1,5 @@
+import type { BuyerFunding } from '../funding/model';
+
 export type BuyerFundingRead<T> = {
   readonly id: number;
   readonly payer?: string;
@@ -30,4 +32,17 @@ export function createBuyerFundingReads<T>() {
       return newest;
     },
   };
+}
+
+export async function readAutoFunding(
+  offers: readonly { offerId?: string }[],
+  balance: (id: string) => Promise<BuyerFunding | null>,
+  current: () => boolean,
+) {
+  const results: (BuyerFunding | null)[] = [];
+  for (const { offerId } of offers) {
+    if (!current()) break;
+    results.push(offerId ? await balance(offerId).catch(() => null) : null);
+  }
+  return results;
 }

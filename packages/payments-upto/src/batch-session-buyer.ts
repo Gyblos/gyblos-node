@@ -33,6 +33,7 @@ import {
 } from './batch-session-common';
 import { openBatchStore, serial, type BatchStore } from './batch-session-store';
 import type { BatchBuyerOptions } from './batch-session-types';
+import { acceptClosedSettlement } from './channel-reconcile-settlement';
 import {
   BATCH_BLOCK_STATE,
   BATCH_BUYER_CHECKPOINTS,
@@ -93,21 +94,7 @@ export async function createBatchBuyer(
         if (current.settlement) return current.settlement;
         const observed = await observe(current.channelId);
         if (!observed) return undefined;
-        if (
-          observed.channelId !== current.channelId ||
-          BigInt(atomic(observed.chargedAtomic)) >
-            BigInt(current.cumulativeAtomic) ||
-          BigInt(atomic(observed.refundedAtomic)) +
-            BigInt(observed.chargedAtomic) !==
-            BigInt(options.terms.depositAtomic) ||
-          !observed.transaction
-        )
-          sessionFail(SESSION_CODES.UNVERIFIED);
-        await store.update((state) => {
-          state.settlement = observed;
-          state.state = SESSION_STATES.CLOSED;
-        });
-        return observed;
+        return acceptClosedSettlement(store, observed, false);
       }),
     recoverApproval: () => exclusive(() => recoverApproval(options, store)),
     snapshot: () => snapshot(store),

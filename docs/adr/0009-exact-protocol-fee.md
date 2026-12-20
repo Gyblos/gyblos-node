@@ -192,6 +192,6 @@ payment, devnet or mainnet transaction.
   `packages/protocol/src/payment-binding.ts`
 - Combined once-only usage pricing in `packages/core/src/pricing-v2.ts`
 - Current channel-distribution observation in
-  `packages/payments-upto/src/batch-session-observer.ts`
+  `packages/payments-upto/src/channel-reconcile-evidence-observer.ts`
 - Deposit construction in `packages/payments-upto/src/batch-opening-build.ts`
   and the x402 split-approval patch in `patches/@x402__svm@2.34.0.patch`

@@ -2,24 +2,20 @@
 import {
   address,
   blockhash,
-  getSignatureFromTransaction,
-  getTransactionDecoder,
   isSignature,
   type createSolanaRpc,
 } from '@solana/kit';
 import {
-  createUptoChannelHistory,
+  hasUptoTransactionStatus,
   UPTO_FINAL_COMMITMENT,
 } from 'x402-upto-metered';
 
-import { TIMEOUTS } from '@gyblos/config';
 import {
   batchPoolChannelPaths,
   type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
-import { originalBatchOpening } from './batch-opening-original';
 import {
   batchOpeningAbsent,
   openingDigest,
@@ -28,14 +24,18 @@ import {
   type BatchOpeningAbsence,
   type BatchOpeningFailure,
 } from './batch-opening-proof';
-import { refundedOpeningProof } from './batch-opening-refund';
 import type { BatchPoolEntry } from './batch-pool-types';
 import { initialRecord } from './batch-session-common';
 import { openBatchStore, type BatchStore } from './batch-session-store';
 import type { BatchPaths } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
-import { observationSdk } from './buyer-observation-sdk';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
+import { originalBatchOpening } from './channel-reconcile-evidence-original';
+import {
+  evidenceReader,
+  type EvidenceReader,
+} from './channel-reconcile-evidence-reader';
+import { refundedOpeningProof } from './channel-reconcile-evidence-refund';
 import {
   BATCH_BUYER_CHECKPOINTS,
   BATCH_OPENING_FAILURE,
@@ -55,6 +55,7 @@ export function proveUnsentBatchOpening(
     rpcUrl: string;
     rpc?: ReturnType<typeof createSolanaRpc>;
     flights: UnsentOpeningFlights;
+    reportRefundFailure?: () => void;
     release: (channelId: string) => Promise<boolean>;
   },
   signal: AbortSignal,
@@ -114,16 +115,11 @@ export async function resolveAbsentBatchOpening(
 ) {
   const record = store.read();
   if (batchOpeningAbsent(record)) return true;
-  if (await finalizedOpeningFailure(store, rpc, external)) return true;
   if (!record.hints || !unfundedOpening(record)) return false;
-  const signal = AbortSignal.any([
-    AbortSignal.timeout(TIMEOUTS.rpc),
-    ...(external ? [external] : []),
-  ]);
-  await beforeAbort(signal, () =>
-    verifyPaymentNetwork(rpc, record.terms.network),
-  );
-  const history = openingHistory(rpc, signal);
+  const reader = evidenceReader(rpc, external);
+  const { signal, history } = reader;
+  await verifyPaymentNetwork(reader.sdk, record.terms.network, signal);
+  if (await finalizedOpeningFailure(store, rpc, reader)) return true;
   const tip = await beforeAbort(signal, () => history.tip());
   if (
     typeof tip.slot !== 'bigint' ||
@@ -134,7 +130,7 @@ export async function resolveAbsentBatchOpening(
     return sessionFail(SESSION_CODES.UNVERIFIED);
   if (tip.height <= BigInt(record.hints.lastValidBlockHeight)) return false;
   const original = await originalBatchOpening(record);
-  const valid = await beforeAbort(signal, () =>
+  const valid = await reader.read(() =>
     rpc
       .isBlockhashValid(blockhash(record.hints!.blockhash), {
         commitment: UPTO_FINAL_COMMITMENT,
@@ -152,12 +148,10 @@ export async function resolveAbsentBatchOpening(
   if (valid.value) return false;
   if (
     !(await absentAtBank(
-      rpc,
       original.channelId,
       record.hints.slot,
       valid.context.slot,
-      history,
-      signal,
+      reader,
     ))
   )
     return false;
@@ -183,7 +177,7 @@ export async function resolveAbsentBatchOpening(
 async function finalizedOpeningFailure(
   store: BatchStore,
   rpc: ReturnType<typeof createSolanaRpc>,
-  external?: AbortSignal,
+  reader: EvidenceReader,
 ) {
   const record = store.read();
   if (!record.hints || !unfundedOpening(record)) return false;
@@ -192,20 +186,19 @@ async function finalizedOpeningFailure(
     !record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_TRANSACTION]
   )
     return false;
-  const signal = AbortSignal.any([
-    AbortSignal.timeout(TIMEOUTS.rpc),
-    ...(external ? [external] : []),
-  ]);
+  const { signal } = reader;
   const since = BigInt(record.hints.slot);
-  const rows = await beforeAbort(signal, () =>
-    rpc
-      .getSignaturesForAddress(address(record.terms.buyer), {
-        commitment: UPTO_FINAL_COMMITMENT,
-        limit: FAILED_OPENING_SCAN_LIMIT,
-      })
-      .send({ abortSignal: signal }),
-  ).catch(() => undefined);
-  external?.throwIfAborted();
+  const rows = await reader
+    .read(() =>
+      rpc
+        .getSignaturesForAddress(address(record.terms.buyer), {
+          commitment: UPTO_FINAL_COMMITMENT,
+          limit: FAILED_OPENING_SCAN_LIMIT,
+        })
+        .send({ abortSignal: signal }),
+    )
+    .catch(() => undefined);
+  signal.throwIfAborted();
   if (!rows) return false;
   const oldest = rows.at(-1);
   if (
@@ -216,39 +209,31 @@ async function finalizedOpeningFailure(
   const message = openingMessage(record);
   for (const row of rows) {
     if (
+      !hasUptoTransactionStatus(row) ||
+      typeof row.signature !== 'string' ||
+      !isSignature(row.signature) ||
       row.slot < since ||
       row.err === null ||
       row.confirmationStatus !== UPTO_FINAL_COMMITMENT
     )
       continue;
-    const found = await beforeAbort(signal, () =>
-      rpc
-        .getTransaction(row.signature, {
-          encoding: 'base64',
-          commitment: UPTO_FINAL_COMMITMENT,
-          maxSupportedTransactionVersion: 0,
-        })
-        .send({ abortSignal: signal }),
-    ).catch(() => undefined);
-    external?.throwIfAborted();
-    if (!found || !found.meta || !found.meta.err) continue;
-    const decoded = getTransactionDecoder().decode(
-      Buffer.from(found.transaction[0], 'base64'),
-    );
-    if (!Buffer.from(decoded.messageBytes).equals(Buffer.from(message)))
-      continue;
-    if (firstSignature(decoded) !== row.signature) continue;
+    const requested = row.signature;
+    const meta = await reader
+      .opening(requested, message, row)
+      .catch(() => undefined);
+    signal.throwIfAborted();
+    if (!meta) continue;
     const original = await originalBatchOpening(record);
     const proof: BatchOpeningFailure = {
       channelId: original.channelId,
       messageDigest: openingDigest(message),
-      signature: row.signature,
+      signature: requested,
       slot: String(row.slot),
-      reason: rentFailure(found.meta.err)
+      reason: rentFailure(meta.err)
         ? BATCH_OPENING_FAILURE.FEE_PAYER_RENT
         : BATCH_OPENING_FAILURE.FAILED,
     };
-    external?.throwIfAborted();
+    signal.throwIfAborted();
     await store.update((state) => {
       state.channelId = original.channelId;
       state.pending[BATCH_BUYER_CHECKPOINTS.OPENING_ABSENT] =
@@ -257,15 +242,6 @@ async function finalizedOpeningFailure(
     return true;
   }
   return false;
-}
-function firstSignature(
-  transaction: Parameters<typeof getSignatureFromTransaction>[0],
-) {
-  try {
-    return getSignatureFromTransaction(transaction);
-  } catch {
-    return undefined;
-  }
 }
 function rentFailure(error: unknown) {
   if (typeof error !== 'object' || error === null) return false;
@@ -277,13 +253,12 @@ function rentFailure(error: unknown) {
 }
 
 async function absentAtBank(
-  rpc: ReturnType<typeof createSolanaRpc>,
   channelId: string,
   openSlot: string,
   slot: bigint,
-  history: ReturnType<typeof createUptoChannelHistory>,
-  signal: AbortSignal,
+  reader: EvidenceReader,
 ) {
+  const { signal, history } = reader;
   const found = await beforeAbort(signal, () =>
     history.signatures(channelId, slot),
   );
@@ -293,15 +268,7 @@ async function absentAtBank(
   const oldest = await beforeAbort(signal, () => history.oldestSlot());
   if (typeof oldest !== 'bigint' || oldest < 0n || oldest > BigInt(openSlot))
     return sessionFail(SESSION_CODES.UNVERIFIED);
-  const account = await beforeAbort(signal, () =>
-    rpc
-      .getAccountInfo(address(channelId), {
-        encoding: 'base64',
-        commitment: UPTO_FINAL_COMMITMENT,
-        minContextSlot: slot,
-      })
-      .send({ abortSignal: signal }),
-  );
+  const account = await reader.account(channelId, slot);
   if (
     !account.context ||
     typeof account.context.slot !== 'bigint' ||
@@ -310,51 +277,4 @@ async function absentAtBank(
     return sessionFail(SESSION_CODES.UNVERIFIED);
   if (account.value !== null) return false;
   return true;
-}
-
-function openingHistory(
-  rpc: ReturnType<typeof createSolanaRpc>,
-  signal: AbortSignal,
-) {
-  const base = observationSdk(rpc, signal);
-  return createUptoChannelHistory({
-    ...base,
-    minimumLedgerSlot: () => ({
-      send: () => retainedSlot(() => base.minimumLedgerSlot().send(), signal),
-    }),
-    getFirstAvailableBlock: () => ({
-      send: () =>
-        retainedSlot(() => base.getFirstAvailableBlock().send(), signal),
-    }),
-    getSignaturesForAddress: (account, config) => ({
-      send: async () => {
-        const rows = await beforeAbort(signal, () =>
-          base.getSignaturesForAddress(account, config).send(),
-        );
-        if (!Array.isArray(rows) || rows.length > config.limit)
-          return sessionFail(SESSION_CODES.UNVERIFIED);
-        for (const row of rows)
-          if (
-            !row ||
-            typeof row !== 'object' ||
-            !Object.hasOwn(row, 'err') ||
-            !isSignature(row.signature) ||
-            (row.err !== null &&
-              typeof row.err !== 'string' &&
-              (typeof row.err !== 'object' ||
-                !row.err ||
-                Array.isArray(row.err)))
-          )
-            return sessionFail(SESSION_CODES.UNVERIFIED);
-        return rows;
-      },
-    }),
-  });
-}
-
-async function retainedSlot(read: () => Promise<bigint>, signal: AbortSignal) {
-  const value = await beforeAbort(signal, read);
-  if (typeof value !== 'bigint' || value < 0n)
-    return sessionFail(SESSION_CODES.UNVERIFIED);
-  return value;
 }

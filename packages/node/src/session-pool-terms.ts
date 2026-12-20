@@ -13,7 +13,7 @@ import {
 } from './buyer-channel-prepare';
 import { checkPoolBudget, sellerRow } from './buyer-pool-admission';
 import { admitReturningSeller, returnableSeller } from './buyer-pool-return';
-import { openingWithRelease } from './idle-deposit-release';
+import { openingWithRelease } from './channel-reconcile-job-idle';
 import { newSessionTerms, replacementConfigured } from './session-policy';
 import { catalog, manager, type PoolState } from './session-pool-state';
 

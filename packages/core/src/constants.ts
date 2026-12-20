@@ -260,3 +260,14 @@ export const BUYER_ROUTING_CODES = {
 } as const;
 export type BuyerRoutingCode =
   (typeof BUYER_ROUTING_CODES)[keyof typeof BUYER_ROUTING_CODES];
+
+export const CHANNEL_ACTIONS = {
+  HOLD: 'hold',
+  PROBE: 'probe-opening',
+  CREDIT: 'credit-settlement',
+  OBSERVE: 'observe-settlement',
+  RECOVER: 'recover-expired',
+} as const;
+
+export type ChannelAction =
+  (typeof CHANNEL_ACTIONS)[keyof typeof CHANNEL_ACTIONS];

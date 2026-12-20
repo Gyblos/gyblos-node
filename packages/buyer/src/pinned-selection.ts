@@ -19,7 +19,7 @@ import {
   type CheckHeld,
   type ReleaseHeld,
   type ReleaseOpening,
-} from './channel-observer';
+} from './channel-reconcile-observer';
 import { BUYER_SELECTION_CODES } from './constants';
 import { FreeSelectionFailure } from './free-execution';
 import { pinnedFallback } from './pinned-policy';
@@ -79,11 +79,12 @@ function sellerReader(
         pinnedNodeId: config.pinnedNodeId,
         activeRequest: state.activeRequest,
         retiredSellerIds: retired,
+        retiredChannel: retiring.retiredChannel(state, seller.nodeId),
         nodeId: seller.nodeId,
         owner: seller.owner,
       },
       options.channelClock ?? Date.now,
-      retiring.closedWhenRetired(state, observe, seller.nodeId),
+      observe,
       signal,
       reconcile,
       credentialGateFor(state),

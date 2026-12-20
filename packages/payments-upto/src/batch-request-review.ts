@@ -6,10 +6,13 @@ import type {
 } from '@gyblos/protocol/payment-session';
 
 import { blockCharge } from './batch-block-state';
-import { batchSessionObserver } from './batch-session-observer';
 import { readBatchRecord } from './batch-session-state';
 import type { BatchPaths, BatchRecord } from './batch-session-types';
+import { historicalSettlementReader } from './channel-reconcile-evidence-observer';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
+
+let historicalSettlement:
+  ReturnType<typeof historicalSettlementReader> | undefined;
 
 export async function finalizedRequestCharge(
   paths: BatchPaths,
@@ -46,11 +49,15 @@ export async function finalizedRequestCharge(
     return { chargeAtomic: '0', transaction: null };
   const confirmed =
     record.settlement ??
-    (await batchSessionObserver({
-      paths,
-      rpcUrl,
-      terms: record.terms,
-    }).settlement(ref.channelId, signal));
+    (await (historicalSettlement ??= historicalSettlementReader())(
+      {
+        paths,
+        rpcUrl,
+        terms: record.terms,
+      },
+      ref.channelId,
+      signal,
+    ));
   if (!confirmed || confirmed.channelId !== ref.channelId) return undefined;
   record = await readGeneration();
   if (

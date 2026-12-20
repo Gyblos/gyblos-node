@@ -24,7 +24,7 @@ import {
   type BatchStoredSession,
 } from './batch-session-state';
 import { serial } from './batch-session-store';
-import type { BatchSellerBackend } from './batch-session-types';
+import type { BatchSellerBackend, OpeningHints } from './batch-session-types';
 import { BATCH_SELLER_REGISTRY } from './constants';
 
 export interface BatchSellerRegistryEntry {
@@ -50,6 +50,7 @@ interface Options extends Omit<
 }
 interface State {
   options: Options;
+  hints: OpeningHints;
   store: Awaited<ReturnType<typeof openSellerRegistryStore>>;
   exclusive: ReturnType<typeof serial>;
   closing: boolean;
@@ -197,7 +198,7 @@ function backend(state: State, peer: string): BatchSellerBackend {
           });
         }
         if (!base.renew) return sessionFail(SESSION_CODES.UNAVAILABLE);
-        await base.renew(expected, terms, payload);
+        await base.renew(expected, terms, payload, state.hints);
       }),
   };
 }
@@ -217,7 +218,13 @@ export async function openBatchSellerRegistry(
     if (error instanceof PaymentSessionError) throw error;
     return sessionFail(SESSION_CODES.UNAVAILABLE);
   });
-  const state: State = { options, store, exclusive: serial(), closing: false };
+  const state: State = {
+    hints: new Map(),
+    options,
+    store,
+    exclusive: serial(),
+    closing: false,
+  };
   let disposing: Promise<void> | undefined;
   return {
     list: () => run(state, () => rows(state)),

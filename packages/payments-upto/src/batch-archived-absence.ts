@@ -1,13 +1,13 @@
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { recoverableRetiredGeneration } from './batch-session-history';
+import type { BatchStore } from './batch-session-store';
 import {
   channel,
   context,
   observerState,
   type BatchObserverOptions,
-} from './batch-session-observer';
-import type { BatchStore } from './batch-session-store';
+} from './channel-reconcile-evidence-observer';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
 async function finalizedChannelAccount(

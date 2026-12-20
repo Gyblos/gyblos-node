@@ -6,9 +6,11 @@ import type { TestContext } from 'node:test';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import {
   createBatchBuyer,
+  inspectBatchSession,
   openBatchBuyerPool,
   recoverBatchPool,
 } from '@gyblos/payments-upto/batch-session';
+import { OPENING_STATUS } from '@gyblos/protocol/payment-session';
 
 import { batchNativeFinancial } from './batch-native';
 import { sessionNativeRpc } from './session-native-rpc';
@@ -126,4 +128,31 @@ export async function batchAbsenceRig(
       }
     },
   };
+}
+
+export async function markedLandedRig(t: TestContext) {
+  const rig = await batchAbsenceRig(t, ABSENCE_PREPARATIONS.LANDED);
+  const vm = rig.financial.vm;
+  const marked = await createBatchBuyer({
+    terms: rig.financial.terms,
+    paths: rig.options.paths.legacy,
+    payer: vm.payer,
+    now: Date.now,
+    hints: async () => ({
+      blockhash: vm.hints().recentBlockhash,
+      lastValidBlockHeight: vm.hints().lastValidBlockHeight,
+      slot: vm.hints().recentSlot,
+    }),
+    openingStatus: async () => OPENING_STATUS.PRESENT,
+  });
+  try {
+    assert.equal(await marked.openingRecovery!.claim(), true);
+  } finally {
+    await marked.dispose();
+  }
+  await rig.financial.restart();
+  const journal = await inspectBatchSession(rig.options.paths.legacy);
+  assert.ok(journal);
+  assert.equal(journal.openingPending, true);
+  return rig;
 }

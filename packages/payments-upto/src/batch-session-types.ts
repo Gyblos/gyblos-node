@@ -31,6 +31,11 @@ import type { SessionBlockIntent } from '@gyblos/protocol/session-blocks';
 import type { BatchStoredSession } from './batch-session-state';
 import type { BATCH_BLOCK_STATE, BATCH_RENEWAL_STATE } from './constants';
 
+export type OpeningHints = Map<
+  string,
+  { readonly signature: string; readonly rpc?: symbol }
+>;
+
 export interface BatchBuyerBackend {
   availableBalance?(
     terms: PaymentSessionTerms,
@@ -38,13 +43,17 @@ export interface BatchBuyerBackend {
   ): Promise<string | null>;
   inspect(): Promise<BatchStoredSession | undefined>;
   create(terms: PaymentSessionTerms): Promise<SessionBuyer>;
-  observe(channelId: string): Promise<SessionSettlement | undefined>;
+  observe(
+    channelId: string,
+    signal?: AbortSignal,
+  ): Promise<SessionSettlement | undefined>;
   renew?(
     expectedChannelId: string,
     terms: PaymentSessionTerms,
     switchSeller?: boolean,
     retire?: boolean,
     pooled?: boolean,
+    hints?: OpeningHints,
   ): Promise<void>;
   admitRenewal?(terms: PaymentSessionTerms, retire: boolean): Promise<void>;
 }
@@ -55,6 +64,7 @@ export interface BatchSellerBackend {
     expectedChannelId: string,
     terms: PaymentSessionTerms,
     payload: string,
+    hints?: OpeningHints,
   ): Promise<void>;
 }
 

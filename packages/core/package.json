@@ -26,6 +26,7 @@
     "./receipt-collector": "./src/receipt-collector.ts",
     "./mainnet-pilot": "./src/mainnet-pilot.ts",
     "./buyer-routing": "./src/buyer-routing.ts",
+    "./channel-reconcile": "./src/channel-reconcile-policy.ts",
     "./session-input": "./src/session-input.ts",
     "./rent-reclaim": "./src/rent-reclaim.ts"
   },

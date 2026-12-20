@@ -32,13 +32,6 @@ import {
   type StartChannelWork,
 } from './buyer-channel-prepare';
 import { UnsentOpeningError } from './buyer-opening-retry';
-import {
-  checkFundedChannel,
-  checkPreviousOpening,
-  disconnectChannel,
-  disposeAbsent,
-  heldOpeningPorts,
-} from './buyer-opening-state';
 import type { SummaryResult } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
 import {
@@ -50,6 +43,13 @@ import {
   verifyQuestion,
 } from './buyer-session-renewal';
 import { checkWalletBalance } from './buyer-wallet-check';
+import {
+  checkFundedChannel,
+  checkPreviousOpening,
+  disconnectChannel,
+  disposeAbsent,
+  heldOpeningPorts,
+} from './channel-reconcile-opening-state';
 import { bounded } from './operation';
 import { sessionApproval } from './session-accounting';
 import { getBackend, type BuyerSessionBackend } from './session-backend';
@@ -93,7 +93,7 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   preparation?: PreparedChannel;
   receipt?: BuyerBatchSessionOptions<Remote>['receipt'];
   policy: BuyerSessionPolicy;
-  inspect(): Promise<BatchStoredSession | undefined>;
+  inspect(signal?: AbortSignal): Promise<BatchStoredSession | undefined>;
   backend(): Promise<BuyerSessionBackend>;
   endpoint: BatchEndpoint<Remote>;
   destination(terms: PaymentSessionTerms): Remote;
@@ -125,7 +125,7 @@ async function openCurrent<Remote extends BatchDestination>(
   extended: boolean,
 ): Promise<Current<Remote>> {
   const options = state.options;
-  const stored = await bounded(options.inspect(), signal);
+  const stored = await bounded(options.inspect(signal), signal);
   checkFundedChannel(opensNoChannel(options.policy), stored, quote);
   if (stored?.notCreated || stored?.openingReturned) {
     if (!quote) return sessionFail(SESSION_CODES.CLOSED);
@@ -378,12 +378,12 @@ export function createBuyerSessionManager<Remote extends BatchDestination>(
     },
     ...heldOpeningPorts(state),
     async reconcile(signal: AbortSignal) {
-      const stored = await options.inspect();
+      const stored = await bounded(options.inspect(signal), signal);
       if (!stored || stored.notCreated) return undefined;
       return (await current(state, undefined, signal)).host.reconcile(signal);
     },
     async settle(signal: AbortSignal, closeMs?: number) {
-      const stored = await options.inspect();
+      const stored = await bounded(options.inspect(signal), signal);
       if (!stored || stored.notCreated) return undefined;
       const opened = await current(state, undefined, signal);
       return (

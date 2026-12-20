@@ -211,7 +211,11 @@ export async function openingTerms(
   pool: BatchBuyerPool,
   quote: SignedOfferV2,
   signal: AbortSignal,
-  release?: (available: bigint, target: bigint) => Promise<bigint>,
+  release?: (
+    available: bigint,
+    target: bigint,
+    refresh: () => Promise<bigint | null>,
+  ) => Promise<bigint>,
 ) {
   const { options } = state;
   const { reserved } = state.admission;
@@ -231,6 +235,10 @@ export async function openingTerms(
     available = await release(
       available,
       openingFloorAtomic(quote.offer.maxAtomic),
+      async () => {
+        const updated = await spendableOf(pool, full, signal);
+        return updated === null ? null : BigInt(updated) - held;
+      },
     );
     deposit = openingDepositAtomic(
       options.policy.depositAtomic,

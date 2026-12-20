@@ -10,7 +10,6 @@ import { createBuyerObservationRpc } from '@gyblos/payments-upto';
 import {
   BATCH_CHANNEL_STATUS,
   batchSessionObserver,
-  inspectBatchPool,
   poolFundingPending,
   proveUnsentBatchOpening,
   type BatchPoolEntry,
@@ -35,8 +34,11 @@ import {
 import { PrivateFileError } from '@gyblos/runtime/private-file';
 import { timedStep } from '@gyblos/runtime/request-timing';
 
-import { paidChannelEligibility } from './channel-eligibility';
-import { heldHere, heldJournal, type CheckHeld } from './channel-journal';
+import {
+  heldHere,
+  heldJournal,
+  type CheckHeld,
+} from './channel-reconcile-journal';
 import { observeReusing, openReuseWindow } from './channel-reuse';
 import {
   BUYER_OPENING_RECONCILE,
@@ -64,14 +66,13 @@ export type ReleaseOpening = (
   sellerNodeId: string,
   channelId: string,
   requestId: string | null,
+  signal: AbortSignal,
 ) => Promise<boolean>;
 
 function releaseOpeningVia(holder: {
   releaseOpening?: ReleaseOpening;
 }): ReleaseOpening {
-  return async (sellerNodeId, channelId, requestId) =>
-    (await holder.releaseOpening?.(sellerNodeId, channelId, requestId)) ===
-    true;
+  return async (...args) => (await holder.releaseOpening?.(...args)) === true;
 }
 
 export type ReleaseHeld = (
@@ -88,7 +89,7 @@ function releaseHeldVia(holder: {
       .catch(() => false)) === true;
 }
 
-export type { CheckHeld } from './channel-journal';
+export type { CheckHeld } from './channel-reconcile-journal';
 
 function checkHeldVia(holder: { checkHeldOpening?: CheckHeld }): CheckHeld {
   return async (sellerNodeId, signal) =>
@@ -172,11 +173,18 @@ async function probeRow(
         rpcUrl: options.rpcUrl,
         rpc: options.rpc,
         flights: options.flights,
+        reportRefundFailure: () =>
+          openingFailure(
+            diagnostics,
+            new PaymentSessionError(SESSION_CODES.UNVERIFIED),
+          ),
         release: async (channelId) => {
+          signal.throwIfAborted();
           const released = await options.release(
             row.terms.sellerNodeId,
             channelId,
             row.requestId,
+            signal,
           );
           if (released)
             diagnostics.start().report({
@@ -269,6 +277,7 @@ export function reconcileOpeningAt(
     let released = false;
     for (const row of selectedSellerFirst(entries, selection.nodeId)) {
       if (pass.aborted || (await selection.keysBlocked?.()) === true) break;
+      if (pass.aborted) break;
       if (openingProbeable(row, selection, options.retired))
         released =
           (await bounded(
@@ -345,33 +354,14 @@ export function credentialGateFor(state: {
   return async () =>
     (state.keysBlocked ? await state.keysBlocked() : true) === true;
 }
-export async function reconciledEligibility(
-  environment: Parameters<typeof paidChannelEligibility>[0],
-  selection: Parameters<typeof paidChannelEligibility>[1],
-  now: Parameters<typeof paidChannelEligibility>[2],
-  observe: ObserveChannel,
-  signal: AbortSignal,
-  reconcile: ReconcileOpening | undefined,
+export function poolOpeningProbe(
+  reconcile: ReconcileOpening,
   keysBlocked: CredentialGate,
-): ReturnType<typeof paidChannelEligibility> {
-  if (
-    reconcile &&
-    !(await keysBlocked()) &&
-    (!selection.pinnedNodeId || selection.pinnedNodeId === selection.nodeId)
-  ) {
-    const pool = batchPoolPathsIn(environment);
-    const entries = await bounded(
-      inspectBatchPool(pool, { includeLegacy: true }),
-      signal,
-    ).catch(() => undefined);
-    if (entries)
-      await reconcile(pool, entries, { ...selection, keysBlocked }, signal);
-  }
-  return paidChannelEligibility(
-    environment,
-    { ...selection, credentialBlocked: await keysBlocked() },
-    now,
-    observe,
-    signal,
-  );
+) {
+  return {
+    keysBlocked,
+    probeOpening: (row: BatchPoolEntry, signal: AbortSignal) =>
+      reconcile(batchPoolPathsIn(process.env), [row], { keysBlocked }, signal),
+  };
 }
+export { reconciledEligibility } from './channel-reconcile-eligibility';
