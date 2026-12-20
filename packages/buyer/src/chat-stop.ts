@@ -46,14 +46,26 @@ export function stoppedResult(
   const thought = firstStop(result.reasoning ?? '', stops);
   const found = thought ?? firstStop(result.text, stops);
   if (!found) return result;
-  const { toolCalls: _calls, ...rest } = result;
+  return cut(
+    result,
+    found.sequence,
+    thought ? '' : result.text.slice(0, found.index),
+    thought ? result.reasoning?.slice(0, thought.index) : result.reasoning,
+  );
+}
+function cut(
+  result: ChatResult,
+  stopSequence: string,
+  text: string,
+  reasoning?: string,
+): ChatResult {
+  const { toolCalls: _calls, reasoning: _reasoning, ...rest } = result;
   return {
     ...rest,
-    ...(thought
-      ? { reasoning: result.reasoning?.slice(0, thought.index), text: '' }
-      : { text: result.text.slice(0, found.index) }),
+    text,
+    ...(reasoning && { reasoning }),
     finishReason: ENGINE_DONE_REASONS.STOP,
-    stopSequence: found.sequence,
+    stopSequence,
   };
 }
 
@@ -68,7 +80,7 @@ export function stoppingStream(
   return async (input, signal, onDelta, model, permission) => {
     const text = { seen: '', shown: 0 };
     const reasoning = { seen: '', shown: 0 };
-    let found: ReturnType<typeof firstStop>;
+    let stopSequence: string | undefined;
     let digest: string | undefined;
     const show = async (channel: typeof text, end: number) => {
       if (end <= channel.shown) return;
@@ -81,20 +93,27 @@ export function stoppingStream(
       signal,
       async (fragment, requestDigest, thinking) => {
         digest = requestDigest ?? digest;
-        if (found) return;
+        if (stopSequence) return;
         const channel = thinking ? reasoning : text;
         channel.seen += fragment;
-        found = firstStop(
+        const found = firstStop(
           channel.seen,
           stops,
           Math.max(0, channel.shown - hold),
         );
-        await show(channel, found ? found.index : channel.seen.length - hold);
+        if (found) {
+          stopSequence = found.sequence;
+          channel.seen = channel.seen.slice(0, found.index);
+          return;
+        }
+        await show(channel, channel.seen.length - hold);
       },
       model,
       permission,
     );
-    const stopped = stoppedResult(result, stops);
+    const stopped = stopSequence
+      ? cut(result, stopSequence, text.seen, reasoning.seen)
+      : result;
     await show(reasoning, stopped.reasoning?.length ?? 0);
     await show(text, stopped.text.length);
     return stopped;
