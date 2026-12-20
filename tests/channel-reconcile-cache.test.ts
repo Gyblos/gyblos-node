@@ -3,6 +3,7 @@ import { readFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
+import { ROLE_DIRECTORIES } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { batchSessionPathsIn } from '@gyblos/config/home-payments';
 import {
@@ -181,7 +182,7 @@ void test('request charge reviews reuse an opening only within the same bounded 
   assert.equal(reads, count + 2);
   const copy = batchSessionPathsIn(
     { GYBLOS_HOME: join(rig.root, 'copy') },
-    'buyer',
+    ROLE_DIRECTORIES.buyer,
   );
   await ensurePrivatePaymentPaths(copy);
   const data = await readFile(paths.state, 'utf8');
@@ -217,7 +218,7 @@ void test('a new channel generation under the same journal and terms cannot reus
   assert.ok(first);
   const nextPaths = batchSessionPathsIn(
     { GYBLOS_HOME: join(rig.root, 'next') },
-    'buyer',
+    ROLE_DIRECTORIES.buyer,
   );
   const buyer = await createBatchBuyer({
     ...rig.buyerOptions,

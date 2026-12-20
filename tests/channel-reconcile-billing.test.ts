@@ -232,3 +232,114 @@ for (const cancel of [false, true]) {
     assert.equal(reads, cancel ? 1 : 2);
   });
 }
+
+void test('Billing releases a stale block after the catch resolves an accepted request in the same pool', async (t) => {
+  const f = await multisellerLoopback();
+  t.after(f.close);
+  const pool = await f.options.pool();
+  const failure = new Error('Interrupted catalog resolution');
+  const resolve = t.mock.method(pool, 'resolve');
+  resolve.mock.mockImplementationOnce(async () => {
+    throw failure;
+  });
+  const manager = createBuyerSessionPool({
+    ...f.options,
+    pool: async () => pool,
+  });
+  t.after(manager.close);
+  const offer = f.offers[0]!;
+  await assert.rejects(
+    manager.execute(await offer.quote(1), offer.input, t.signal),
+    failure,
+  );
+  assert.equal(resolve.mock.callCount(), 2);
+  assert.equal(await resolve.mock.calls[1]!.result, true);
+  const [entry] = await inspectBatchPool(f.paths);
+  assert.ok(entry);
+  assert.equal(entry.requestId, null);
+  assert.equal(entry.uncertain, false);
+  assert.equal(entry.stored?.pending, false);
+  assert.throws(manager.checkBeforeExternalExecution, {
+    code: SESSION_CODES.UNVERIFIED,
+  });
+  const hash = await journalHash(f.paths, f.a.terms.sellerNodeId);
+  const calls = [...f.a.calls];
+  await checkDesktopPool(manager, () => false);
+  manager.checkBeforeExternalExecution();
+  assert.equal(await journalHash(f.paths, f.a.terms.sellerNodeId), hash);
+  assert.deepEqual(f.a.calls, calls);
+  assert.equal(offer.generations(), 1);
+  assert.equal(resolve.mock.callCount(), 2);
+});
+
+for (const race of ['revision', 'lease', 'external', 'keys', 'cancel']) {
+  void test(`Billing retains the admission block during a concurrent change (${race})`, async (t) => {
+    const f = await multisellerLoopback();
+    t.after(f.close);
+    const started = batchDeferred<void>();
+    const resume = batchDeferred<void>();
+    const stop = new AbortController();
+    const releaseLease = batchDeferred<void>();
+    let external = true;
+    let keys = false;
+    let reads = 0;
+    const manager = createBuyerSessionPool({
+      ...f.options,
+      inspect: async () => {
+        if (++reads === (race === 'revision' ? 1 : 2)) {
+          started.resolve();
+          await resume.promise;
+        }
+        return [];
+      },
+      keysBlocked: async () => keys,
+      unresolved: async () => external,
+      verify: async () => {
+        await releaseLease.promise;
+        throw new Error('Synthetic refusal');
+      },
+    });
+    t.after(manager.close);
+    assert.equal(await manager.unresolved(), true);
+    external = race === 'external';
+    keys = race === 'keys';
+    const review = manager.reconcileNow(undefined, stop.signal);
+    let execution: Promise<void> | undefined;
+    try {
+      await started.promise;
+      if (race === 'revision') {
+        external = true;
+        assert.equal(await manager.unresolved(), true);
+        external = false;
+      }
+      if (race === 'lease') {
+        const offer = f.offers[0]!;
+        execution = assert.rejects(
+          manager.execute(await offer.quote(1), offer.input, t.signal),
+          /Synthetic refusal/,
+        );
+      }
+      if (race === 'cancel') stop.abort();
+    } finally {
+      resume.resolve();
+    }
+    try {
+      await assert.rejects(
+        review,
+        race === 'cancel'
+          ? { name: 'AbortError' }
+          : { code: SESSION_CODES.UNVERIFIED },
+      );
+    } finally {
+      releaseLease.resolve();
+      await execution;
+    }
+    assert.throws(manager.checkBeforeExternalExecution, {
+      code: SESSION_CODES.UNVERIFIED,
+    });
+    external = false;
+    keys = false;
+    await checkDesktopPool(manager, () => false);
+    manager.checkBeforeExternalExecution();
+  });
+}

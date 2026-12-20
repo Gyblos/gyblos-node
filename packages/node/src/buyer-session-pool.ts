@@ -1,7 +1,10 @@
 // Bounded routing across independently persisted seller sessions; the private catalog owns all budget credit.
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { recountSessionInput } from '@gyblos/core/session-input';
-import { batchSessionTerminal } from '@gyblos/payments-upto/batch-session';
+import {
+  batchSessionTerminal,
+  poolFundingPending,
+} from '@gyblos/payments-upto/batch-session';
 import { requiresAgentLimits } from '@gyblos/protocol/batch-channel';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { controlInteger } from '@gyblos/protocol/control-validation';
@@ -43,6 +46,37 @@ import {
 } from './session-pool-state';
 import { poolTerms } from './session-pool-terms';
 
+function checkBilling<Remote extends BatchDestination>(
+  { admission, options }: PoolState<Remote>,
+  revision: number,
+  signal: AbortSignal,
+) {
+  return admission.serial(async () => {
+    signal.throwIfAborted();
+    const rows = await bounded(options.inspect(), signal);
+    signal.throwIfAborted();
+    if (
+      rows.some(
+        (row) =>
+          row.uncertain ||
+          row.requestId !== null ||
+          row.stored?.pending ||
+          poolFundingPending(row),
+      )
+    )
+      return sessionFail(admission.reason());
+    if (admission.isBlocked()) {
+      if (await bounded(options.unresolved(), signal))
+        return sessionFail(admission.reason());
+      signal.throwIfAborted();
+      if (options.keysBlocked && (await bounded(options.keysBlocked(), signal)))
+        return sessionFail(admission.reason());
+      signal.throwIfAborted();
+      if (admission.idle()) admission.block(false, revision);
+    }
+    admission.check();
+  }, signal);
+}
 async function unresolved<Remote extends BatchDestination>(
   state: PoolState<Remote>,
 ) {
@@ -303,6 +337,7 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
     {
       options,
       admission: state.admission,
+      checkBilling: (revision, signal) => checkBilling(state, revision, signal),
       managers: state.managers,
       host: (entry) => manager(state, entry),
       resolve: (entry, signal) =>

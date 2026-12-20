@@ -2,7 +2,6 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { channelAction } from '@gyblos/core/channel-reconcile';
 import { CHANNEL_ACTIONS, type ChannelAction } from '@gyblos/core/constants';
 import {
-  poolFundingPending,
   type BatchPoolEntry,
   type BatchRecoveryResult,
 } from '@gyblos/payments-upto/batch-session';
@@ -33,6 +32,7 @@ export interface ExpiryOptions {
   ): Promise<BatchRecoveryResult | undefined>;
 }
 interface ExpiryPorts {
+  checkBilling(revision: number, signal: AbortSignal): Promise<void>;
   options: ExpiryOptions;
   admission: ReturnType<typeof createPoolAdmissions>;
   managers: Map<string, { close(): Promise<void> }>;
@@ -239,19 +239,6 @@ function reviewDeadline(signal: AbortSignal) {
     AbortSignal.timeout(BATCH_SESSION_DEFAULTS.openingProbeMs),
   ]);
 }
-async function checkBilling(ports: ExpiryPorts, signal: AbortSignal) {
-  signal.throwIfAborted();
-  const rows = await bounded(ports.options.inspect(), signal);
-  signal.throwIfAborted();
-  ports.admission.check();
-  if (
-    rows.some(
-      (row) =>
-        row.uncertain || row.requestId !== null || poolFundingPending(row),
-    )
-  )
-    return sessionFail(SESSION_CODES.UNVERIFIED);
-}
 interface Review {
   seller?: string;
 }
@@ -301,6 +288,7 @@ function createPass(ports: ExpiryPorts) {
   let next = 0;
   let nextReview = 0;
   return exclusivePass(async (signal, budget, openingFor, review) => {
+    const revision = admission.revision();
     let released = false;
     let cursor = review ? nextReview : next;
     try {
@@ -352,7 +340,7 @@ function createPass(ports: ExpiryPorts) {
         });
       }
       if (review && review.seller === undefined)
-        await checkBilling(ports, budget);
+        await ports.checkBilling(revision, budget);
       if (review) budget.throwIfAborted();
       return released;
     } catch (error) {

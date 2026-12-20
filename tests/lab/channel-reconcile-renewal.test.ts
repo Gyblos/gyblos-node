@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { ROLE_DIRECTORIES } from '@gyblos/config';
 import {
   batchPoolPathsIn,
   batchSellerPathsIn,
@@ -21,7 +22,7 @@ import { sessionNativeRpc } from '../support/session-native-rpc';
 import { OFFLINE_RPC_URL, withRpc } from '../support/unsent-opening';
 import { signatureOf } from '../support/upto-chain-history';
 
-for (const side of ['buyer', 'seller'] as const) {
+for (const side of Object.values(ROLE_DIRECTORIES)) {
   void test(`${side} renewal locates the prior opening faster but verifies it again before rotating`, async (t) => {
     const now = () => 1800000000000;
     t.mock.method(Date, 'now', now);
@@ -97,7 +98,7 @@ for (const side of ['buyer', 'seller'] as const) {
       terms,
       paths: batchSessionPathsIn(
         { GYBLOS_HOME: join(rig.root, 'next') },
-        'buyer',
+        ROLE_DIRECTORIES.buyer,
       ),
     });
     t.after(next.dispose);
@@ -134,7 +135,7 @@ for (const side of ['buyer', 'seller'] as const) {
     let seller = await openSeller();
     t.after(() => seller.dispose());
     const renew = () => {
-      if (side === 'buyer')
+      if (side === ROLE_DIRECTORIES.buyer)
         return buyer.renew(terms.sellerNodeId, close.channelId, terms, false);
       creations++;
       return seller.backend(terms.buyerNodeId).renew!(
@@ -152,7 +153,7 @@ for (const side of ['buyer', 'seller'] as const) {
     assert.equal(creations, 2);
     assert.equal(probes, 1);
     assert.equal(originals, 2);
-    if (side === 'buyer') {
+    if (side === ROLE_DIRECTORIES.buyer) {
       options.rpc = withRpc(rpc, {});
       await assert.rejects(renew());
       assert.equal(probes, 2);

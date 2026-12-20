@@ -124,14 +124,16 @@ function createSummaryGate(
       touched.delete(sellerNodeId);
     }
   };
+  const idle = () =>
+    !closing() && !summarizing && !leases.size && !preparing.size;
   return {
+    idle,
     touch,
     touching: (id: string) => touched.has(id) || expiries.has(id),
     touched: (entry: BatchPoolEntry) => touched.has(entry.terms.sellerNodeId),
     summarizing: () => summarizing,
     async maintain<T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> {
-      if (closing() || summarizing || leases.size || preparing.size)
-        return forbid();
+      if (!idle()) return forbid();
       summarizing = true;
       try {
         await bounded(expiries.settled(), signal);
