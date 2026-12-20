@@ -77,6 +77,7 @@ interface Selection {
   owner: string;
   maxAtomic?: string;
   requestId?: string;
+  picker?: boolean;
   replacementAuthorized?: boolean;
   replacementConfirmed?: boolean;
   renewalPolicy?: Pick<
@@ -93,9 +94,7 @@ interface Selection {
   activeRequest?(id: string, sellerNodeId: string): boolean;
   renewalFits?: boolean;
 }
-function unavailable(
-  blocker: PaidChannelBlocker | null,
-): PaidChannelEligibility {
+function unavailable(blocker: PaidChannelBlocker | null) {
   return { blocker, channelRemainingAtomic: null };
 }
 function retiredSeller(stored: BatchStoredSession | undefined, nodeId: string) {
@@ -185,7 +184,7 @@ function closedChannel(
     return unavailable(SESSION_CODES.CLOSED);
   if (
     stored.snapshot.cumulativeAtomic !== '0' &&
-    !selection.replacementAuthorized &&
+    !(selection.replacementAuthorized ?? selection.picker) &&
     !replacementNeedsConsent(policy) &&
     (policy.renewalBudgetAtomic === undefined ||
       policy.renewalBudgetAtomic === NO_SPENDING_CAP_ATOMIC)

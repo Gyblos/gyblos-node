@@ -215,6 +215,7 @@ function pickerChannel(
       process.env,
       {
         ...choice,
+        picker: true,
         payer: context.role.buyer,
         network: config.request.network,
         mint: config.request.asset,

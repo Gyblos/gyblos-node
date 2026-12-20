@@ -26,7 +26,10 @@ progress. The buyer reads the journal again after a check. A finalized close
 takes precedence over local expiry. An open channel past expiry remains
 unavailable. Missing evidence leaves the status unknown. In an uncapped pool,
 observing a used channel close cannot by itself authorize another deposit.
-Explicit replacement authority and configured renewal limits still apply.
+Desktop Auto checks eligible sellers one at a time to avoid competing for the
+manual turn. With uncapped Continue, the picker can show a returnable seller
+after verified settlement. Sending still requires replacement authority and
+obeys the configured renewal limits.
 
 A manual check can wait for a background pass within its original deadline. If
 another manual check holds the turn or the wait times out, the job returns

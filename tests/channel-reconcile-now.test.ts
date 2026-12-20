@@ -74,7 +74,7 @@ void test('a seller check observes a recently used channel without waiting for e
     sellerNodeId: nodeId,
     depositAtomic,
   } = f.a.terms;
-  for (const replacementAuthorized of [false, true]) {
+  for (const replacementAuthorized of [false, true, undefined]) {
     const status = await paidChannelEligibility(
       { GYBLOS_HOME: join(f.a.root, 'multi') },
       {
@@ -83,7 +83,9 @@ void test('a seller check observes a recently used channel without waiting for e
         network,
         owner,
         nodeId,
-        replacementAuthorized,
+        ...(replacementAuthorized === undefined
+          ? { picker: true }
+          : { replacementAuthorized }),
         renewalPolicy: {
           depositAtomic,
           renewalBudgetAtomic: NO_SPENDING_CAP_ATOMIC,
@@ -95,7 +97,7 @@ void test('a seller check observes a recently used channel without waiting for e
     );
     assert.equal(
       status.blocker,
-      replacementAuthorized ? null : SESSION_CODES.CLOSED,
+      replacementAuthorized === false ? SESSION_CODES.CLOSED : null,
     );
   }
 });
