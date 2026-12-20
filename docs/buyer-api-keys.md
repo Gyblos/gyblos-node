@@ -309,7 +309,11 @@ Desktop queries the running buyer with an owner-authenticated, policy-bound POST
 to `/v1/gyblos/channel-eligibility` carrying the selected listing. It returns a
 refusal code and available escrow for that route. The lookup never reserves
 funds or dispatches a request. A verified response ceiling above the available
-escrow requires replacement authorization.
+escrow requires replacement authorization. Desktop sends
+`gyblos-channel-picker: 1` to check whether a settled seller can be selected
+again under uncapped Continue. Without this header the lookup still reports the
+used channel as closed. The header grants no authority to open a channel or
+spend funds.
 
 When the user confirms a paid listing, Desktop sends the same
 owner-authenticated, policy-bound POST, carrying that listing, to

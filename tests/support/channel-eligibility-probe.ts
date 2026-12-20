@@ -11,6 +11,7 @@ export async function probeChannelEligibility(
   host: { buyer(): { url: string } },
   owner: (url: URL, init?: RequestInit) => Promise<Response>,
   terms: { sellerNodeId: string; owner: string },
+  picker = false,
 ): Promise<PaidChannelEligibility> {
   const policy = parseBuyerApiPolicy(
     await (
@@ -22,6 +23,7 @@ export async function probeChannelEligibility(
     {
       method: 'POST',
       headers: {
+        ...(picker && { [BUYER_API.CHANNEL_PICKER_HEADER]: '1' }),
         'content-type': 'application/json',
         'if-match': '"' + policy.policyId + '"',
       },

@@ -121,6 +121,7 @@ export async function inspectDesktopChannel(
         redirect: 'error',
         signal: AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs),
         headers: {
+          [BUYER_API.CHANNEL_PICKER_HEADER]: '1',
           authorization: 'Bearer ' + connection.token,
           'content-type': 'application/json',
           'if-match': '"' + connection.policy.policyId + '"',

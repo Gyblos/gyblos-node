@@ -36,13 +36,13 @@ export async function withBuyerApiKeys(
       ...runtime,
       apiKeys,
       inspectChannel: runtime.inspectChannel
-        ? async (choice, signal) => {
+        ? async (choice, signal, picker) => {
             if ((await apiKeys.snapshot()).blocked)
               return {
                 blocker: BUYER_KEY_CODES.REVIEW,
                 channelRemainingAtomic: null,
               };
-            return runtime.inspectChannel!(choice, signal);
+            return runtime.inspectChannel!(choice, signal, picker);
           }
         : undefined,
       reconcilePool: runtime.confirmKeyCharge

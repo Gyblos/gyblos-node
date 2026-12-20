@@ -60,17 +60,20 @@ for (const expired of [false, true])
         });
       const calls = [...host.finance.calls];
       const generations = host.engine.attempts();
+      const probe = (picker = false) =>
+        probeChannelEligibility(host, owner, existing.terms, picker);
       for (const restart of [false, true]) {
         if (restart) await host.restartBuyer();
-        const eligibility = await probeChannelEligibility(
-          host,
-          owner,
-          existing.terms,
-        );
+        const eligibility = await probe();
         assert.equal(
           eligibility.blocker,
           expired ? SESSION_CODES.EXPIRED : SESSION_CODES.CLOSED,
         );
+        if (!expired) {
+          const picker = await probe(true);
+          assert.equal(picker.blocker, null);
+          assert.equal(picker.channelRemainingAtomic, null);
+        }
         const denied = await ask(64);
         assert.equal(denied.status, 400, await denied.clone().text());
         assert.equal(denied.headers.get('x-should-retry'), 'false');
