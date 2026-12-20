@@ -38,6 +38,7 @@ import type { BatchBuyerOptions, BatchPaths } from './batch-session-types';
 import { createBuyerRecoveryRpc } from './buyer-observation-transport';
 import { resolveAbsentBatchOpening } from './channel-reconcile-evidence-absence';
 import { batchSessionObserver } from './channel-reconcile-evidence-observer';
+import { acceptClosedSettlement } from './channel-reconcile-settlement';
 import {
   WITHDRAW_PHASES,
   WITHDRAW_STEPS,
@@ -122,7 +123,7 @@ export async function recoverBatchBuyer(
     );
     const channelId = store.read().channelId;
     const known = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
-      observer.settlement(channelId),
+      observer.settlement(channelId, input.signal),
     );
     if (known)
       return await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
@@ -309,7 +310,7 @@ async function withdrawBatch(
   );
   const settled = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () => {
     input.signal?.throwIfAborted();
-    return observer.settlement(channelId);
+    return observer.settlement(channelId, input.signal);
   });
   if (settled)
     return await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
@@ -360,23 +361,11 @@ function withdrawalRpc(
 }
 async function acceptRecoverySettlement(
   store: BatchStore,
-  settlement: SessionSettlement,
+  observed: SessionSettlement,
 ): Promise<BatchRecoveryResult> {
-  const current = store.read();
-  if (
-    settlement.channelId !== current.channelId ||
-    BigInt(settlement.chargedAtomic) > BigInt(current.cumulativeAtomic) ||
-    BigInt(settlement.chargedAtomic) + BigInt(settlement.refundedAtomic) !==
-      BigInt(current.terms.depositAtomic) ||
-    !settlement.transaction
-  )
-    return sessionFail(SESSION_CODES.UNVERIFIED);
-  await store.update((state) => {
-    state.settlement = settlement;
-    state.state = SESSION_STATES.CLOSED;
-  });
+  const settlement = await acceptClosedSettlement(store, observed, false);
   return {
-    channelId: current.channelId,
+    channelId: settlement.channelId,
     step: WITHDRAW_STEPS.DISTRIBUTED,
     transaction: settlement.transaction,
     confirmed: true,

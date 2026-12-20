@@ -45,6 +45,7 @@ import {
   reusedStatus,
   verifiedOpeningRecord,
 } from './channel-reconcile-evidence-reuse';
+import { settlementProof } from './channel-reconcile-settlement';
 import { BATCH_CHANNEL_STATUS } from './constants';
 
 export interface BatchObserverOptions {
@@ -296,7 +297,8 @@ export async function landedSettlement(
   current: Awaited<ReturnType<typeof context>>,
 ) {
   if (!(await originalLanded(state, current))) return undefined;
-  return settlement(state, current);
+  const found = await settlement(state, current);
+  return found && settlementProof(state, current, found);
 }
 function openSettlement(
   state: ObserverState,

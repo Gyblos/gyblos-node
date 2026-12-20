@@ -176,6 +176,11 @@ async function probeRow(
         rpcUrl: options.rpcUrl,
         rpc: options.rpc,
         flights: options.flights,
+        reportRefundFailure: () =>
+          openingFailure(
+            diagnostics,
+            new PaymentSessionError(SESSION_CODES.UNVERIFIED),
+          ),
         release: async (channelId) => {
           const released = await options.release(
             row.terms.sellerNodeId,
@@ -348,6 +353,16 @@ export function credentialGateFor(state: {
 }): CredentialGate {
   return async () =>
     (state.keysBlocked ? await state.keysBlocked() : true) === true;
+}
+export function poolOpeningProbe(
+  reconcile: ReconcileOpening,
+  keysBlocked: CredentialGate,
+) {
+  return {
+    keysBlocked,
+    probeOpening: (row: BatchPoolEntry, signal: AbortSignal) =>
+      reconcile(batchPoolPathsIn(process.env), [row], { keysBlocked }, signal),
+  };
 }
 export async function reconciledEligibility(
   environment: Parameters<typeof paidChannelEligibility>[0],

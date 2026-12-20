@@ -55,6 +55,7 @@ export function proveUnsentBatchOpening(
     rpcUrl: string;
     rpc?: ReturnType<typeof createSolanaRpc>;
     flights: UnsentOpeningFlights;
+    reportRefundFailure?: () => void;
     release: (channelId: string) => Promise<boolean>;
   },
   signal: AbortSignal,
