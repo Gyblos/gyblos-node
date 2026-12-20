@@ -50,7 +50,7 @@ export async function finalizedRequestCharge(
       paths,
       rpcUrl,
       terms: record.terms,
-    }).settlement(ref.channelId, signal));
+    }).historicalSettlement(ref.channelId, signal));
   if (!confirmed || confirmed.channelId !== ref.channelId) return undefined;
   record = await readGeneration();
   if (

@@ -292,13 +292,16 @@ export async function settlement(
     });
   return undefined;
 }
-export async function landedSettlement(
-  state: ObserverState,
-  current: Awaited<ReturnType<typeof context>>,
-) {
-  if (!(await originalLanded(state, current))) return undefined;
-  const found = await settlement(state, current);
-  return found && settlementProof(state, current, found);
+function readSettlement(state: ObserverState, forWrite: boolean) {
+  return async (channelId: string, signal?: AbortSignal) => {
+    const current = await context(state, signal);
+    await current.signatures();
+    if (channelId !== current.record.channelId)
+      return sessionFail(SESSION_CODES.BINDING);
+    if (!(await originalLanded(state, current))) return undefined;
+    const found = await settlement(state, current);
+    return found && forWrite ? settlementProof(state, current, found) : found;
+  };
 }
 function openSettlement(
   state: ObserverState,
@@ -389,12 +392,7 @@ export function batchSessionObserver(options: BatchObserverOptions) {
         UPTO_CHANNEL_ACCOUNT.statuses.CLOSING
       );
     },
-    async settlement(channelId: string, signal?: AbortSignal) {
-      const current = await context(state, signal);
-      await current.signatures();
-      if (channelId !== current.record.channelId)
-        return sessionFail(SESSION_CODES.BINDING);
-      return landedSettlement(state, current);
-    },
+    settlement: readSettlement(state, true),
+    historicalSettlement: readSettlement(state, false),
   };
 }

@@ -28,9 +28,11 @@ grace remains eligible on the next pass.
 The job takes the existing per-seller lock, rereads the row and verifies the
 channel and action before acting. It skips live leases, preparations and other
 maintenance, checks the key ledger before each row, and stops on shutdown.
-Credit uses the expected channel and request identifiers. A refused credit
-leaves the journal proof in place. The outstanding amount comes from the
-verified settlement refund, even when the buyer authorized the full deposit.
+Cancellation stops waits for the catalog and recovery RPCs. A late catalog
+response cannot start a credit or release. Credit uses the expected channel and
+request identifiers. A refused credit leaves the journal proof in place. The
+outstanding amount comes from the verified settlement refund, even when the
+buyer authorized the full deposit.
 
 ## Decision table
 
@@ -70,10 +72,17 @@ writing. Injected observers must return the original frozen result of
 `batchSessionObserver.settlement`. Its in-memory proof binds the opening and
 terms to that exact result. A copy lacks this proof. Successful transactions
 that reference the channel must have both token balance arrays. Empty arrays are
-valid. The seller requires its frozen charge exactly. The buyer and recovery
-reject any charge above the approved total. A historical read alone does not
-authorize a write. Failures use the [diagnostic envelope](diagnostics.md)
-without identifiers, signatures, balances or raw errors.
+valid. Each balance must identify its owner and mint, including balances at an
+index seen before the transaction. Missing attribution can hide a later deposit.
+
+Request and key charge review use `historicalSettlement`, which stops at the
+verified distribution and cannot authorize a close. Writers check subsequent
+receipts in the same scan, within the observation deadline.
+
+The seller requires its frozen charge exactly. The buyer and recovery reject any
+charge above the approved total. A historical read alone does not authorize a
+write. Failures use the [diagnostic envelope](diagnostics.md) without
+identifiers, signatures, balances or raw errors.
 
 After the full return is credited, the next authorized question can open a new
 channel under the buyer's automatic policy. The job never retries a payment. See

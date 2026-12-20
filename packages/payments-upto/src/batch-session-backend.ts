@@ -109,7 +109,7 @@ export function openBatchBuyerBackend(
         retire: retire ?? false,
         pooled: pooled ?? false,
         now: options.now ?? Date.now,
-        observe: oldObserver.settlement,
+        observe: oldObserver.historicalSettlement,
       });
     },
     async create(terms: PaymentSessionTerms): Promise<SessionBuyer> {
@@ -224,7 +224,7 @@ export function openBatchSellerBackend(
         expectedChannelId,
         terms,
         now: options.now ?? Date.now,
-        observe: observer.settlement,
+        observe: observer.historicalSettlement,
       });
     },
     async create(terms: PaymentSessionTerms, payload?: string) {

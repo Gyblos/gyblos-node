@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
-import { getBase58Decoder } from '@solana/kit';
+import { getBase58Decoder, isSignature } from '@solana/kit';
 
 import { createBuyerObservationRpc } from '@gyblos/payments-upto';
 import {
@@ -11,10 +12,13 @@ import {
 import { settlementShares } from '@gyblos/protocol/payment-binding';
 import type { SessionSettlement } from '@gyblos/protocol/payment-session';
 
-const opened = getBase58Decoder().decode(new Uint8Array(64).fill(7));
-const closed = getBase58Decoder().decode(new Uint8Array(64).fill(8));
-const later = getBase58Decoder().decode(new Uint8Array(64).fill(9));
 const rpcUrl = 'http://127.0.0.1:9';
+
+function syntheticSignature(...parts: string[]) {
+  return getBase58Decoder().decode(
+    createHash('sha512').update(JSON.stringify(parts)).digest(),
+  );
+}
 
 export async function observedSettlement(
   paths: Parameters<typeof batchSessionObserver>[0]['paths'],
@@ -22,22 +26,20 @@ export async function observedSettlement(
   onLaterReceipt?: () => void,
 ) {
   if (!settlement) return undefined;
-  assert.ok(settlement.transaction);
-  const { channelId } = settlement;
-  const stored = await inspectBatchSession(paths);
-  if (stored?.snapshot.channelId !== channelId) return undefined;
-  const { terms } = stored;
-  const rpc = createBuyerObservationRpc(
-    rpcUrl,
-    await settlementHistory(paths, settlement, onLaterReceipt),
-  );
+  const history = await settlementHistory(paths, settlement, onLaterReceipt);
+  if (!history) return undefined;
+  const { terms, closed, fetcher } = history;
+  const rpc = createBuyerObservationRpc(rpcUrl, fetcher);
   const observed = await batchSessionObserver({
     paths,
     terms,
     rpcUrl,
     rpc,
-  }).settlement(channelId);
-  assert.deepEqual(observed, { ...settlement, transaction: closed });
+  }).settlement(settlement.channelId);
+  assert.deepEqual(observed, {
+    ...settlement,
+    transaction: closed,
+  });
   return observed;
 }
 
@@ -46,9 +48,15 @@ export async function settlementHistory(
   settlement: SessionSettlement,
   onLaterReceipt?: () => void,
 ) {
+  const { channelId, chargedAtomic, refundedAtomic, transaction } = settlement;
+  assert.ok(transaction);
   const stored = await inspectBatchSession(paths);
-  assert.ok(stored);
-  const { channelId, chargedAtomic, refundedAtomic } = settlement;
+  if (stored?.snapshot.channelId !== channelId) return undefined;
+  const opened = syntheticSignature(channelId, 'open');
+  const closed = isSignature(transaction)
+    ? transaction
+    : syntheticSignature(channelId, 'close', transaction);
+  const later = syntheticSignature(channelId, 'later');
   const { terms } = stored;
   const journal = JSON.parse(await readFile(paths.state, 'utf8'));
   const shares = settlementShares(chargedAtomic, terms.protocolFeeBps);
@@ -63,7 +71,7 @@ export async function settlementHistory(
     balance(terms.payTo, shares.sellerAtomic),
     balance(terms.treasury, shares.feeAtomic),
   ];
-  return async (_url: string, init: RequestInit) => {
+  const fetcher = async (_url: string, init: RequestInit) => {
     const { id, method, params } = JSON.parse(String(init.body));
     function result() {
       switch (method) {
@@ -112,4 +120,5 @@ export async function settlementHistory(
     }
     return Response.json({ jsonrpc: '2.0', id, result: result() });
   };
+  return { terms, closed, fetcher };
 }

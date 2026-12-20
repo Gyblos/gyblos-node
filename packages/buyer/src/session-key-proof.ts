@@ -47,7 +47,7 @@ export function keyProof(
                 paths,
                 terms,
                 rpcUrl: context.role.rpcUrl,
-              }).settlement(channelId, signal),
+              }).historicalSettlement(channelId, signal),
       );
       if (charge !== undefined) await reconcile?.(signal);
       return charge;

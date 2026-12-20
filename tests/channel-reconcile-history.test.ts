@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { finalizedRequestCharge } from '@gyblos/payments-upto/batch-session';
+import {
+  batchSessionObserver,
+  finalizedRequestCharge,
+} from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
   SESSION_CODES,
@@ -23,14 +26,15 @@ void test('request review stops at the historical distribution and reads no late
   const settlement = await rig.seller().close();
   const { terms, buyerOptions } = rig;
   let later = 0;
-  const fetcher = await settlementHistory(
+  const history = await settlementHistory(
     buyerOptions.paths,
     settlement,
     () => {
       later++;
     },
   );
-  const fetch = t.mock.method(globalThis, 'fetch', fetcher);
+  assert.ok(history);
+  const fetch = t.mock.method(globalThis, 'fetch', history.fetcher);
   const charge = await finalizedRequestCharge(
     buyerOptions.paths,
     'http://127.0.0.1:9',
@@ -55,11 +59,19 @@ void test('request review stops at the historical distribution and reads no late
   assert.equal(charge?.chargeAtomic, '40');
   assert.equal(later, 0);
   assert.equal(fetch.mock.callCount(), 6);
-  const observed = await rig.buyer.reconcile(() =>
-    observedSettlement(buyerOptions.paths, settlement, () => {
-      later++;
-    }),
-  );
+  const observer = batchSessionObserver({
+    paths: buyerOptions.paths,
+    terms,
+    rpcUrl: 'http://127.0.0.1:9',
+  });
+  await assert.rejects(rig.buyer.reconcile(observer.historicalSettlement), {
+    code: SESSION_CODES.UNVERIFIED,
+  });
+  assert.equal(rig.buyer.snapshot().state, SESSION_STATES.OPEN);
+  assert.equal(later, 0);
+  assert.equal(fetch.mock.callCount(), 12);
+  const observed = await rig.buyer.reconcile(observer.settlement);
+  assert.equal(fetch.mock.callCount(), 19);
   assert.deepEqual(observed, settlement);
   assert.equal(later, 1);
 });

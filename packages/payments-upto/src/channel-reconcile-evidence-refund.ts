@@ -1,26 +1,23 @@
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 import type { BatchStore } from './batch-session-store';
-import type { BatchPaths } from './batch-session-types';
+import type { BatchPaths, BatchRecord } from './batch-session-types';
 import {
-  context,
-  landedSettlement,
-  observerState,
+  batchSessionObserver,
   type BatchObserverOptions,
 } from './channel-reconcile-evidence-observer';
 import { checkClosedSettlement } from './channel-reconcile-settlement';
 
 async function closedOnChain(
   options: BatchObserverOptions,
-  channelId: string,
+  record: BatchRecord,
   signal: AbortSignal,
 ) {
-  const state = observerState(options);
-  const current = await context(state, signal);
-  await current.signatures();
-  if (channelId !== current.record.channelId) return undefined;
-  const observed = await landedSettlement(state, current);
-  if (observed) checkClosedSettlement(observed, current.record);
+  const observed = await batchSessionObserver(options).settlement(
+    record.channelId,
+    signal,
+  );
+  if (observed) checkClosedSettlement(observed, record);
   return observed;
 }
 
@@ -48,7 +45,7 @@ export async function refundedOpeningProof(
         rpcUrl: options.rpcUrl,
         rpc: options.rpc,
       },
-      record.channelId,
+      record,
       signal,
     ).catch(() => {
       signal.throwIfAborted();
