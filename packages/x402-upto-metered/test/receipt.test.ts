@@ -53,10 +53,8 @@ type RequiredTransaction = Awaited<
   ReturnType<ReturnType<UptoTransactionRpc['getTransaction']>['send']>
 >;
 
-function required(found: RequiredTransaction, expectedSuccess = false) {
-  return createUptoReceiptReader({
-    getTransaction: () => ({ send: async () => found }),
-  }).transfer({
+function receiptQuery() {
+  return {
     transaction: SIGNATURE,
     channelId: CHANNEL,
     mint: MINT,
@@ -64,6 +62,14 @@ function required(found: RequiredTransaction, expectedSuccess = false) {
     payer: PAYER,
     payTo: PAY_TO,
     treasury: TREASURY,
+  };
+}
+
+function required(found: RequiredTransaction, expectedSuccess = false) {
+  return createUptoReceiptReader({
+    getTransaction: () => ({ send: async () => found }),
+  }).transfer({
+    ...receiptQuery(),
     required: !expectedSuccess,
     expectedSuccess,
   });
@@ -253,4 +259,70 @@ void test('history accepts the requested first signature with additional signers
   const found = transaction(CLAIM);
   found.transaction.signatures.push(OTHER);
   assert.equal((await required(found, true)).settled?.chargedAtomic, '10');
+});
+
+for (const variant of ['absent', 'mismatched']) {
+  const receipt = () => {
+    if (variant === 'absent') return null;
+    const found = transaction(CLAIM);
+    found.transaction.signatures[0] = OTHER;
+    return found;
+  };
+
+  for (const flag of ['required', 'expectedSuccess']) {
+    void test(`inherited ${flag} rejects a receipt that is ${variant}`, async () => {
+      let reads = 0;
+      let enabled = true;
+      const query = receiptQuery();
+      Object.setPrototypeOf(query, {
+        get [flag]() {
+          reads++;
+          return enabled;
+        },
+      });
+      const reader = createUptoReceiptReader({
+        getTransaction: () => ({
+          send: async () => {
+            enabled = false;
+            query.transaction = OTHER;
+            return receipt();
+          },
+        }),
+      });
+      await assert.rejects(reader.transfer(query), {
+        code: UPTO_ERROR_CODES.UNAVAILABLE,
+      });
+      assert.equal(reads, 1);
+    });
+  }
+
+  void test(`an optional receipt that is ${variant} shows no transfer`, async () => {
+    const reader = createUptoReceiptReader({
+      getTransaction: () => ({ send: async () => receipt() }),
+    });
+    assert.deepEqual(await reader.transfer(receiptQuery()), {
+      settled: undefined,
+      deposited: false,
+      increased: false,
+    });
+  });
+}
+
+void test('a pending receipt keeps the original query values', async () => {
+  const query = receiptQuery();
+  const reader = createUptoReceiptReader({
+    getTransaction: () => ({
+      send: async () => {
+        for (const key of Object.keys(query)) Reflect.set(query, key, OTHER);
+        return transaction(CLAIM);
+      },
+    }),
+  });
+  assert.deepEqual(await reader.settlement(query), {
+    channelId: CHANNEL,
+    chargedAtomic: '10',
+    refundedAtomic: '990',
+    sellerAtomic: '10',
+    feeAtomic: '0',
+  });
 });

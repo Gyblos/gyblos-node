@@ -176,7 +176,17 @@ export function createUptoReceiptReader(
   const transfer = async (
     input: UptoReceiptQuery,
   ): Promise<UptoChannelTransfer> => {
-    const query = { ...input };
+    const query: UptoReceiptQuery = {
+      transaction: input.transaction,
+      channelId: input.channelId,
+      mint: input.mint,
+      maxAtomic: input.maxAtomic,
+      payer: input.payer,
+      payTo: input.payTo,
+      treasury: input.treasury,
+      required: input.required,
+      expectedSuccess: input.expectedSuccess,
+    };
     const none = { settled: undefined, deposited: false, increased: false };
     let found: FoundTransaction;
     try {
