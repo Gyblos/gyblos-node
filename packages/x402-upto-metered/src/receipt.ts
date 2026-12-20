@@ -139,11 +139,19 @@ function channelMetadata(found: FoundTransaction, query: UptoReceiptQuery) {
     throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
   if (meta.err !== null) return;
   const keys = [
-    ...found.transaction.message.accountKeys,
-    ...(meta.loadedAddresses?.writable ?? []),
-    ...(meta.loadedAddresses?.readonly ?? []),
-  ].map(String);
-  if (!keys.includes(query.channelId)) return;
+    found.transaction?.message?.accountKeys,
+    meta.loadedAddresses?.writable,
+    meta.loadedAddresses?.readonly,
+  ];
+  if (
+    !keys.some(
+      (group) => Array.isArray(group) && group.includes(query.channelId),
+    )
+  ) {
+    if (query.expectedSuccess)
+      throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
+    return;
+  }
   if (
     required &&
     (!attributedBalances(meta.preTokenBalances) ||

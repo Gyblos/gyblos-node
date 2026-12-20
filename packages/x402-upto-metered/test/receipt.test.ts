@@ -183,3 +183,46 @@ void test('explicit failures agree with legacy status but cannot match successfu
   Reflect.set(success.meta, 'status', { Ok: null });
   assert.equal((await required(success, true)).increased, true);
 });
+
+void test('a successful channel history receipt cannot omit the channel key', async () => {
+  const found = transaction([{ owner: CHANNEL, before: 0n, after: 25n }], {
+    keys: [PAYER],
+  });
+  assert.equal((await required(found)).increased, false);
+  await assert.rejects(required(found, true), {
+    code: UPTO_ERROR_CODES.UNAVAILABLE,
+  });
+});
+for (const side of ['writable', 'readonly']) {
+  void test(`a channel key in loaded ${side} addresses binds a history receipt`, async () => {
+    const found = transaction([{ owner: CHANNEL, before: 0n, after: 25n }], {
+      keys: [PAYER],
+    });
+    const loadedAddresses = { writable: [], readonly: [], [side]: [CHANNEL] };
+    assert.equal(
+      (
+        await required(
+          { ...found, meta: { ...found.meta, loadedAddresses } },
+          true,
+        )
+      ).increased,
+      true,
+    );
+  });
+}
+
+void test('a nested array cannot impersonate a channel key by string coercion', async () => {
+  const found = transaction([{ owner: CHANNEL, before: 0n, after: 25n }]);
+  Reflect.set(found.transaction.message.accountKeys, 1, [CHANNEL]);
+  await assert.rejects(required(found, true), {
+    code: UPTO_ERROR_CODES.UNAVAILABLE,
+  });
+});
+
+void test('history with no message keys is unavailable without exposing a parser error', async () => {
+  const found = transaction([{ owner: CHANNEL, before: 0n, after: 25n }]);
+  Reflect.deleteProperty(found.transaction.message, 'accountKeys');
+  await assert.rejects(required(found, true), {
+    code: UPTO_ERROR_CODES.UNAVAILABLE,
+  });
+});

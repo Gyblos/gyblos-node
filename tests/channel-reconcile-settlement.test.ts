@@ -25,6 +25,7 @@ for (const writer of ['seller', 'buyer', 'recovery'] as const) {
     'post',
     'owner',
     'mint',
+    'channelKey',
     'missingErr',
     'invalidErr',
     'ownerSpace',

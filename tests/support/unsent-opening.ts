@@ -279,6 +279,7 @@ export function withLaterTopUp(
     | 'post'
     | 'owner'
     | 'mint'
+    | 'channelKey'
     | 'missingErr'
     | 'invalidErr'
     | 'ownerSpace'
@@ -334,6 +335,8 @@ export function withLaterTopUp(
                 Reflect.deleteProperty(after, missing);
               if (missing === 'ownerSpace') after.owner += ' ';
               if (missing === 'mintSpace') after.mint = ' ' + mint;
+              if (missing === 'channelKey')
+                topUp.transaction.message.accountKeys = [mint];
               if (missing === 'missingErr')
                 Reflect.deleteProperty(topUp.meta, 'err');
               if (missing === 'invalidErr')

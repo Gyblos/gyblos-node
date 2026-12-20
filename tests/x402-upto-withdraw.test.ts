@@ -319,7 +319,7 @@ void test('an unconfirmed send is rechecked later; a landed error or a preflight
     {},
     {
       outcome: {
-        err: { InstructionError: [0, 'Custom'] },
+        err: { InstructionError: [0, { Custom: 1 }] },
         confirmationStatus: 'confirmed',
       },
     },
