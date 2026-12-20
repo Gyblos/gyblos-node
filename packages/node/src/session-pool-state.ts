@@ -74,10 +74,14 @@ export function manager<Remote extends BatchDestination>(
           state.options.transport?.beforeExecute?.(request, path);
         },
       },
-      inspect: async () =>
-        (await (await catalog(state)).list()).find(
+      inspect: async (signal = state.lifetime.signal) => {
+        signal.throwIfAborted();
+        const pool = await bounded(catalog(state), signal);
+        signal.throwIfAborted();
+        return (await bounded(pool.list(), signal)).find(
           (entry) => entry.terms.sellerNodeId === id,
-        )?.stored,
+        )?.stored;
+      },
       backend: async () => poolChannelBackend(await catalog(state), id),
     });
     state.managers.set(id, found);

@@ -35,6 +35,7 @@ import { openBuyer } from './batch-session-buyer';
 import { readBatchRecord } from './batch-session-state';
 import { openBatchStore, type BatchStore } from './batch-session-store';
 import type { BatchBuyerOptions, BatchPaths } from './batch-session-types';
+import { beforeAbort } from './buyer-observation-rpc';
 import { createBuyerRecoveryRpc } from './buyer-observation-transport';
 import { resolveAbsentBatchOpening } from './channel-reconcile-evidence-absence';
 import { batchSessionObserver } from './channel-reconcile-evidence-observer';
@@ -156,12 +157,14 @@ async function channelAccountExists(
     AbortSignal.timeout(TIMEOUTS.rpc),
     ...(external ? [external] : []),
   ]);
-  const { value } = await rpc
-    .getAccountInfo(address(channelId), {
-      encoding: 'base64',
-      commitment: UPTO_FINAL_COMMITMENT,
-    })
-    .send({ abortSignal: signal });
+  const { value } = await beforeAbort(signal, () =>
+    rpc
+      .getAccountInfo(address(channelId), {
+        encoding: 'base64',
+        commitment: UPTO_FINAL_COMMITMENT,
+      })
+      .send({ abortSignal: signal }),
+  );
   return value !== null;
 }
 
@@ -274,12 +277,16 @@ async function withdrawBatch(
   const rpc = input.rpc ?? createBuyerRecoveryRpc(input.rpcUrl);
   const transport = withdrawalRpc(rpc, checkpoint.lifetime);
   const withdrawal = await recoveryBoundary(WITHDRAW_PHASES.WITHDRAWAL, () =>
-    createUptoWithdrawal(transport, {
-      payer: input.payer,
-      network: terms.network,
-      tokenProgram: TOKEN_PROGRAM_ADDRESS,
-      ...(input.sleep ? { sleep: input.sleep } : {}),
-    }),
+    createUptoWithdrawal(
+      transport,
+      {
+        payer: input.payer,
+        network: terms.network,
+        tokenProgram: TOKEN_PROGRAM_ADDRESS,
+        ...(input.sleep ? { sleep: input.sleep } : {}),
+      },
+      input.signal,
+    ),
   );
   await recoveryBoundary(WITHDRAW_PHASES.POOL, () => {
     input.signal?.throwIfAborted();
