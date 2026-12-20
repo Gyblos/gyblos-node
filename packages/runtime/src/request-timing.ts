@@ -146,8 +146,12 @@ export function createRequestTimer(
       if (sealed !== undefined) return sealed;
       const end = read();
       if (state.failed) return undefined;
+      const first = marks.get(FIRST_BYTE);
       sealed = {
         totalMs: elapsed(started, end),
+        ...(first === undefined
+          ? {}
+          : { firstTextMs: elapsed(started, first) }),
         ...(route ?? {}),
         steps: [
           ...steps,

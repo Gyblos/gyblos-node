@@ -29,8 +29,6 @@ interface Sample {
   buyerReads: number;
   timedReads: number;
   rpcReads: number;
-  methods: string;
-  phases?: string;
 }
 
 function derivedFirstTextMs(timing: DiagnosticTiming) {
@@ -107,8 +105,6 @@ void test(
           buyerReads: added.length,
           timedReads: added.filter((line) => line.startsWith('timed ')).length,
           rpcReads: rpcReadsOf(timing),
-          methods: added.join(' | '),
-          phases: `${timing.steps.map((step) => `${step.phase}:${step.durationMs}`).join(' ')} total=${timing.totalMs}`,
         };
       };
 
@@ -126,10 +122,9 @@ void test(
           sample.timedReads,
           `${scenario}: rpc-read counts ${sample.rpcReads} of ${sample.timedReads} chain reads made inside the request`,
         );
-        assert.equal(
-          sample.firstTextMs,
-          sample.derivedFirstTextMs,
-          `${scenario}: firstTextMs is not the total minus generation and close`,
+        assert.ok(
+          Math.abs(sample.firstTextMs - sample.derivedFirstTextMs) <= 1,
+          `${scenario}: firstTextMs ${sample.firstTextMs} ms is not the total minus generation and close (${sample.derivedFirstTextMs} ms)`,
         );
         assert.ok(
           sample.firstTextMs <= budget.firstTextMs,

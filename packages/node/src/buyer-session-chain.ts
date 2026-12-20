@@ -4,6 +4,7 @@ import {
   batchPoolChannelPaths,
   batchPoolPathsIn,
 } from '@gyblos/config/home-payments';
+import { createBuyerObservationRpc } from '@gyblos/payments-upto';
 import {
   openBatchBuyerBackend,
   openBatchBuyerPool,
@@ -15,7 +16,11 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import type { BuyerPayer } from './buyer-payer';
 import { poolWalletFunding } from './buyer-wallet-check';
+import { timedRpcFetch } from './request-timing';
 import { roleSigner, type RoleConfig } from './roles';
+
+const buyerRpc = (rpcUrl: string) =>
+  createBuyerObservationRpc(rpcUrl, timedRpcFetch(globalThis.fetch));
 
 const filePayer: BuyerPayer = () =>
   roleSigner(P2P_ROLES.BUYER, P2P_ROLES.BUYER);
@@ -38,6 +43,7 @@ export async function buyerSessionPoolChain(
     fund: poolWalletFunding(async (terms, signal) => {
       const backend = openBatchBuyerBackend({
         paths: paths.legacy,
+        rpc: buyerRpc(role.rpcUrl),
         rpcUrl: role.rpcUrl,
         payer: await payer(),
       });
@@ -46,6 +52,7 @@ export async function buyerSessionPoolChain(
     backend: async (paths) => {
       return openBatchBuyerBackend({
         paths,
+        rpc: buyerRpc(role.rpcUrl),
         rpcUrl: role.rpcUrl,
         payer: await payer(),
       });

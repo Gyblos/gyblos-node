@@ -38,6 +38,7 @@ import {
 import { verifyDecline } from './buyer-declined-request';
 import { PaidUndeliveredError } from './buyer-paid-error';
 import { bounded } from './operation';
+import { firstByteAt, markRequestLastByte } from './request-timing';
 import { sessionApproval } from './session-accounting';
 
 function priced(
@@ -240,7 +241,7 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
       request,
       signal,
       async (text) => {
-        if (text) first ??= Math.floor(performance.now() - started);
+        if (text) first ??= firstByteAt(started);
         await onDelta?.(text);
       },
       callbacks,
@@ -256,6 +257,7 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
         signal,
       ),
     );
+  markRequestLastByte(first !== null);
   signal.throwIfAborted();
   if (
     !('bill' in result) ||
