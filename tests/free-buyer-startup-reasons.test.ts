@@ -12,6 +12,7 @@ import test from 'node:test';
 import { generateKeyPairSigner } from '@solana/kit';
 
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
+import { signInAcceptanceBuyer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import type { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
 import { writeBuyerConfig } from './support/buyer-config';
@@ -95,6 +96,7 @@ void test('buyer:free names state, role, key, reasoning and port failures separa
     assert.equal(setup.status, 0, setup.stderr);
     const role = await readFile(join(buyer, 'role.json'), 'utf8');
     const { nodeId } = JSON.parse(role) as { nodeId: string };
+    await signInAcceptanceBuyer();
     const selection = join(buyer, 'config.toml');
     const write = (value: unknown) => writeBuyerConfig(selection, value);
 
@@ -255,6 +257,7 @@ void test('free startup reads the buyer config exactly once', async (context) =>
         typeof role.nodeId === 'string',
     );
     const selection = join(buyer, 'config.toml');
+    await signInAcceptanceBuyer();
     await writeBuyerConfig(selection, SELECTION);
     const original = fs.open;
     let opens = 0;

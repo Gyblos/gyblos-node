@@ -13,6 +13,27 @@ mainnet (**Mainnet**), chosen in the title bar. Release packages are signed once
 the signing accounts are set up ([desktop-signing.md](desktop-signing.md));
 until then they are unsigned.
 
+## Desktop sign-in
+
+The main process waits for a verified [buyer session](buyer-auth.md) before
+registering chat, API key or inference services. Each network uses its own
+node-bound proof and both require the same GitHub account. Local sign-out
+suspends both network sessions. The CLI keeps its own profile. The renderer
+receives a device code and numeric account ID but never the device token, access
+token or refresh token.
+
+Choose **Continue with GitHub**, enter the code on GitHub and confirm the first
+profile link. Cancel to stay signed out. Settings supports signing out here or
+everywhere. Desktop restarts to shut down the local services after sign-out or
+loss of access. Signing in does not claim signup credits. This controls Desktop
+startup independently of seller enforcement.
+
+When signed out, choose **Help → Recover funds and close channels** and select
+Mainnet or Testnet. This mode keeps local wallet protection in place and allows
+encrypted backup, restore and channel closure. The recovery worker denies
+inference. Chat, private key export and API key handlers remain unregistered.
+**Back to sign-in** restarts Desktop.
+
 ## Screens
 
 | Screen   | What it does                                                                                     |
@@ -168,8 +189,8 @@ keys. Conversations are shared. The selected network is saved in the profile as
 `desktop-network-v1.json`; without it the app follows the first-start rules
 above. Changing it is refused while the buyer is busy: a buyer request, an API
 key request, a settings change or a channel withdraw. Otherwise the app stops
-the idle buyer, saves the choice and starts the buyer services of the other
-network, or restarts itself if that swap fails.
+the idle buyer, saves the choice and restarts to verify the selected network's
+session before opening services.
 
 The app can withdraw one reusable channel of the current network by itself
 (`window.desktopRecovery`). A channel is listed when it is still open, has

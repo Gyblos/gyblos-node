@@ -19,6 +19,7 @@ import {
   type PromoState,
 } from '../promo-model';
 import { Appearance } from './Appearance';
+import { BuyerAccount } from './BuyerWelcome';
 import { BUTTON_VARIANT } from './constants';
 import { FormActions, FormField, FormInput } from './Form';
 import { setInterfaceFont } from './interface-font';
@@ -54,6 +55,7 @@ export function Settings({
   const [aboutOpen, setAboutOpen] = useState(false);
   return (
     <PagePanel>
+      <BuyerAccount />
       <Section title="Appearance" icon={<Palette size={16} weight="bold" />}>
         <div className="preview-settings-rows preview-settings-appearance">
           <Appearance

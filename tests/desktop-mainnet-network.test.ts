@@ -108,10 +108,9 @@ void test('the selected network persists privately and anything unreadable falls
   );
 });
 
-void test('selecting a network refuses while a paid request is active and swaps the buyer services when idle', async () => {
+void test('selecting a network refuses while a paid request is active and restarts for a node-bound login when idle', async () => {
   const calls: string[] = [];
   let idle = false;
-  let openFails = false;
   const selector = networkSelector({
     initial: SOLANA_NETWORKS.DEVNET,
     retire: async () => {
@@ -121,12 +120,8 @@ void test('selecting a network refuses while a paid request is active and swaps 
     persist: async (network) => {
       calls.push('persist:' + network);
     },
-    open: async (network) => {
-      calls.push('open:' + network);
-      if (openFails) throw new Error('synthetic');
-    },
-    reload: async () => {
-      calls.push('reload');
+    reopen: async () => {
+      calls.push('open:devnet');
     },
     relaunch: () => {
       calls.push('relaunch');
@@ -144,22 +139,7 @@ void test('selecting a network refuses while a paid request is active and swaps 
   calls.length = 0;
   assert.equal(await selector.select('mainnet'), true);
   assert.equal(selector.current(), SOLANA_NETWORKS.MAINNET);
-  assert.deepEqual(calls, [
-    'retire',
-    'persist:mainnet',
-    'open:mainnet',
-    'reload',
-  ]);
-  openFails = true;
-  calls.length = 0;
-  assert.equal(await selector.select('devnet'), true);
-  assert.deepEqual(calls, [
-    'retire',
-    'persist:devnet',
-    'open:devnet',
-    'failed:open',
-    'relaunch',
-  ]);
+  assert.deepEqual(calls, ['retire', 'persist:mainnet', 'relaunch']);
 });
 
 void test('a failed save keeps the current network and reopens its services', async () => {
@@ -170,11 +150,8 @@ void test('a failed save keeps the current network and reopens its services', as
     persist: async () => {
       throw new Error('synthetic');
     },
-    open: async (network) => {
-      calls.push('open:' + network);
-    },
-    reload: async () => {
-      calls.push('reload');
+    reopen: async () => {
+      calls.push('open:devnet');
     },
     relaunch: () => {
       calls.push('relaunch');
