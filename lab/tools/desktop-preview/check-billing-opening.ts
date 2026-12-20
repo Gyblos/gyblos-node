@@ -55,6 +55,7 @@ function installFixture(
   const channels = window.desktopChannels!;
   const list = channels.list;
   const manual = deferred();
+  const replacement = deferred();
   let started = false;
   const older = deferred();
   const pending = deferred();
@@ -83,6 +84,12 @@ function installFixture(
       await manual.promise;
       if (scenario === 'poll-failure') throw new Error('List failed');
     }
+    if (
+      !manualRead &&
+      started &&
+      ['poll-close', 'poll-retry'].includes(scenario)
+    )
+      await replacement.promise;
     if (delayed) await older.promise;
     const original = await list();
     if (!original) throw new Error('Missing fixture');
@@ -113,6 +120,7 @@ function installFixture(
     reads: () => reads,
     reviewed: () => reviewed,
     manual,
+    replacement,
     started: () => started,
     poll: () => poll?.(),
     pending,
@@ -176,6 +184,15 @@ async function checkSecondRow(
   confirm()!.click();
   await wait(() => !!document.querySelector('.toast'));
   fixture.manual.resolve();
+  await new Promise((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve)),
+  );
+  const check = document.querySelector<HTMLButtonElement>(
+    'button[aria-label^="Check status for "]',
+  );
+  if (!check?.disabled)
+    throw new Error('Second check could replace pending notice');
+  fixture.replacement.resolve();
   await wait(
     () =>
       document.body.innerText.includes('updated-model') &&
