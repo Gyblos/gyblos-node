@@ -1,4 +1,6 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { channelAction } from '@gyblos/core/channel-reconcile';
+import { CHANNEL_ACTIONS, type ChannelAction } from '@gyblos/core/constants';
 import type {
   BatchPoolEntry,
   BatchRecoveryResult,
@@ -17,6 +19,9 @@ export interface ExpiryOptions {
   inspect(): Promise<BatchPoolEntry[]>;
   now(): number;
   diagnostics?: DiagnosticSink;
+  keysBlocked?(): Promise<boolean>;
+  probeOpening?(row: BatchPoolEntry, signal: AbortSignal): Promise<boolean>;
+  retired?(channelId: string): boolean;
   withdrawExpired?(
     entry: BatchPoolEntry,
     signal: AbortSignal,
@@ -29,7 +34,7 @@ interface ExpiryPorts {
   host(entry: BatchPoolEntry): {
     reconcile(signal: AbortSignal): Promise<unknown>;
   };
-  resolve(nodeId: string): Promise<boolean>;
+  resolve(entry: BatchPoolEntry): Promise<boolean>;
   operationMs: number;
 }
 
@@ -37,25 +42,6 @@ type ExpiryCatalog = typeof BUYER_EXPIRED_CHANNEL_DIAGNOSTICS;
 interface ExpiryFailure {
   phase: ExpiryCatalog['phases'][keyof ExpiryCatalog['phases']];
   code: ExpiryCatalog['codes'][keyof ExpiryCatalog['codes']];
-}
-
-const closeRequested = (entry: BatchPoolEntry) =>
-  entry.stored?.snapshot.state === SESSION_STATES.CLOSING;
-
-function expiredOpen(entry: BatchPoolEntry, now: number) {
-  const stored = entry.stored;
-  return (
-    stored !== undefined &&
-    !stored.notCreated &&
-    !stored.pending &&
-    !stored.openingPending &&
-    (stored.snapshot.state === SESSION_STATES.OPEN ||
-      stored.snapshot.state === SESSION_STATES.CLOSING) &&
-    stored.snapshot.channelId !== '' &&
-    entry.requestId === null &&
-    !entry.uncertain &&
-    (closeRequested(entry) || now >= entry.terms.expiresAt)
-  );
 }
 
 function reportFailure(ports: ExpiryPorts, failure: ExpiryFailure) {
@@ -90,9 +76,29 @@ async function reconcileSeller(
   }
 }
 
-async function returnOne(
+async function probe(
+  ports: ExpiryPorts,
+  row: BatchPoolEntry,
+  signal: AbortSignal,
+) {
+  if (await ports.options.probeOpening?.(row, signal)) return true;
+  const after = (await bounded(ports.options.inspect(), signal)).find(
+    (item) => item.terms.sellerNodeId === row.terms.sellerNodeId,
+  );
+  if (
+    !after?.stored ||
+    after.stored.snapshot.channelId !== row.stored?.snapshot.channelId ||
+    (!after.stored.openingReturned && !after.stored.notCreated)
+  )
+    return false;
+  signal.throwIfAborted();
+  return ports.resolve(row);
+}
+
+async function reconcileRow(
   ports: ExpiryPorts,
   entry: BatchPoolEntry,
+  action: ChannelAction,
   signal: AbortSignal,
 ) {
   const id = entry.terms.sellerNodeId;
@@ -102,29 +108,34 @@ async function returnOne(
     code: codes.RECONCILE_FAILED,
   };
   try {
-    const current = (await ports.options.inspect()).find(
+    const current = (await bounded(ports.options.inspect(), signal)).find(
       (row) => row.terms.sellerNodeId === id,
     );
-    if (!current || !expiredOpen(current, ports.options.now())) return;
+    signal.throwIfAborted();
     if (
-      current.stored?.snapshot.state === SESSION_STATES.OPEN &&
-      (await reconcileSeller(ports, current, signal))
-    ) {
-      await ports.admission.serial(() => ports.resolve(id));
-      return;
-    }
-    if (
-      !ports.options.withdrawExpired ||
-      (!closeRequested(current) &&
-        ports.options.now() <
-          current.terms.expiresAt +
-            BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs)
+      !current ||
+      !current.stored ||
+      current.stored.snapshot.channelId !== entry.stored?.snapshot.channelId ||
+      ports.options.retired?.(current.stored.snapshot.channelId)
     )
-      return;
+      return undefined;
+    if (channelAction(current, ports.options.now()) !== action)
+      return undefined;
+    if (action === CHANNEL_ACTIONS.PROBE)
+      return await probe(ports, current, signal);
+    if (action === CHANNEL_ACTIONS.CREDIT) return await ports.resolve(current);
+    if (
+      current.stored.snapshot.state === SESSION_STATES.OPEN &&
+      (await reconcileSeller(ports, current, signal))
+    )
+      return await ports.admission.serial(() => ports.resolve(current));
+    if (action !== CHANNEL_ACTIONS.RECOVER || !ports.options.withdrawExpired)
+      return false;
     failure = { phase: phases.WITHDRAW, code: codes.WITHDRAW_FAILED };
     const cached = ports.managers.get(id);
     ports.managers.delete(id);
     await cached?.close();
+    signal.throwIfAborted();
     const result = await ports.options.withdrawExpired(
       current,
       AbortSignal.any([
@@ -133,28 +144,126 @@ async function returnOne(
       ]),
     );
     if (result?.settlement)
-      await ports.admission.serial(() => ports.resolve(id));
+      return await ports.admission.serial(() => ports.resolve(current));
+    return !result?.failure;
   } catch {
     reportFailure(ports, failure);
+    return false;
   }
 }
 
-async function returnExpiredChannels(ports: ExpiryPorts, signal: AbortSignal) {
-  const now = ports.options.now();
-  for (const entry of await bounded(ports.options.inspect(), signal))
-    if (expiredOpen(entry, now))
-      await ports.admission.expire(entry.terms.sellerNodeId, () =>
-        returnOne(ports, entry, signal),
-      );
+interface Retry {
+  channelId: string;
+  action: ChannelAction;
+  until: number;
+  intervals: number;
 }
-export function startExpiryCheck(ports: ExpiryPorts, lifetime: AbortSignal) {
-  const run = (signal: AbortSignal) =>
-    ports.admission.track(
-      returnExpiredChannels(ports, AbortSignal.any([signal, lifetime])),
-    );
+
+function nextRetry(
+  entry: BatchPoolEntry,
+  action: ChannelAction,
+  now: number,
+  previous?: Retry,
+) {
+  const intervals = Math.min(
+    (previous?.intervals ?? 1) * 2,
+    BATCH_SESSION_DEFAULTS.reconciliationBackoffIntervals,
+  );
+  const until = now + intervals * BATCH_SESSION_DEFAULTS.expiredCheckMs;
+  return {
+    channelId: entry.stored!.snapshot.channelId,
+    action,
+    intervals,
+    until:
+      action === CHANNEL_ACTIONS.OBSERVE && now < entry.terms.expiresAt
+        ? Math.min(until, entry.terms.expiresAt)
+        : until,
+  };
+}
+
+function selectedForPass(
+  action: ChannelAction,
+  seller: string,
+  openingFor?: string,
+) {
+  if (openingFor === undefined) return action !== CHANNEL_ACTIONS.HOLD;
+  return (
+    seller !== openingFor &&
+    (action === CHANNEL_ACTIONS.PROBE || action === CHANNEL_ACTIONS.CREDIT)
+  );
+}
+
+export function startChannelReconciliation(
+  ports: ExpiryPorts,
+  lifetime: AbortSignal,
+) {
+  const retries = new Map<string, Retry>();
+  const { options, admission } = ports;
+  let cursor = 0;
+  let running = false;
+  async function pass(signal: AbortSignal, openingFor?: string) {
+    if (running) return false;
+    running = true;
+    let released = false;
+    try {
+      const entries = await bounded(options.inspect(), signal);
+      const live = new Set(entries.map((row) => row.terms.sellerNodeId));
+      for (const id of retries.keys()) if (!live.has(id)) retries.delete(id);
+      const budget =
+        openingFor === undefined
+          ? signal
+          : AbortSignal.any([
+              signal,
+              AbortSignal.timeout(BATCH_SESSION_DEFAULTS.openingProbeMs),
+            ]);
+      let remaining = BATCH_SESSION_DEFAULTS.reconciliationRows;
+      for (let i = 0; i < entries.length && remaining > 0; i++) {
+        cursor %= entries.length;
+        const entry = entries[cursor++]!;
+        const id = entry.terms.sellerNodeId;
+        const action = channelAction(entry, options.now());
+        if (!entry.stored || !selectedForPass(action, id, openingFor)) continue;
+        const channelId = entry.stored.snapshot.channelId;
+        const prior = retries.get(id);
+        const retry =
+          prior?.channelId === channelId && prior.action === action
+            ? prior
+            : undefined;
+        if (retry && options.now() < retry.until) continue;
+        if (budget.aborted || (await options.keysBlocked?.())) break;
+        await admission.expire(id, async () => {
+          remaining--;
+          const result = await reconcileRow(ports, entry, action, budget);
+          if (result !== false) {
+            retries.delete(id);
+            released ||= result === true;
+          } else if (!budget.aborted)
+            retries.set(id, nextRetry(entry, action, options.now(), retry));
+        });
+      }
+      return released;
+    } finally {
+      running = false;
+    }
+  }
+  const run = (signal: AbortSignal, openingFor?: string) =>
+    admission.track(pass(AbortSignal.any([signal, lifetime]), openingFor));
   const timer = setInterval(() => {
-    void run(lifetime).catch(() => undefined);
+    void run(lifetime).catch(() => {
+      if (!lifetime.aborted)
+        reportFailure(ports, {
+          phase: BUYER_EXPIRED_CHANNEL_DIAGNOSTICS.phases.RECONCILE,
+          code: BUYER_EXPIRED_CHANNEL_DIAGNOSTICS.codes.RECONCILE_FAILED,
+        });
+    });
   }, BATCH_SESSION_DEFAULTS.expiredCheckMs);
   timer.unref();
-  return { run, stop: () => clearInterval(timer) };
+  return {
+    async run(signal: AbortSignal) {
+      await run(signal);
+    },
+    forIdleRelease: (signal: AbortSignal, seller: string) =>
+      run(signal, seller),
+    stop: () => clearInterval(timer),
+  };
 }

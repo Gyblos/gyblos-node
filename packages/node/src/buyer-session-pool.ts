@@ -27,7 +27,7 @@ import {
 } from './buyer-pool-admission';
 import { closePool, closeSeller, summarizePool } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
-import { startExpiryCheck } from './channel-reconcile-job-expiry';
+import { startChannelReconciliation } from './channel-reconcile-job-expiry';
 import { withOpeningPorts } from './channel-reconcile-opening-ports';
 import { bounded } from './operation';
 import { opensNoChannel, replacementNeedsConsent } from './session-policy';
@@ -295,19 +295,25 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
       BATCH_SESSION_DEFAULTS.operationMs,
     ),
   };
-  state.expiry = startExpiryCheck(
+  state.reconciliation = startChannelReconciliation(
     {
       options,
       admission: state.admission,
       managers: state.managers,
       host: (entry) => manager(state, entry),
-      resolve: async (id) => (await catalog(state)).resolve(id),
+      resolve: async (entry) =>
+        (await catalog(state)).resolve(
+          entry.terms.sellerNodeId,
+          undefined,
+          entry.stored?.snapshot.channelId,
+          entry.requestId,
+        ),
       operationMs: state.operationMs,
     },
     state.lifetime.signal,
   );
   return withOpeningPorts(state.managers, () => catalog(state), {
-    returnExpired: state.expiry.run,
+    returnExpired: state.reconciliation.run,
     checkBeforeExternalExecution: state.admission.check,
     checkInterruptedQuestion: (
       input: FreeExecutionBuildInput,

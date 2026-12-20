@@ -1,13 +1,11 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { idleReleaseAllowed } from '@gyblos/core/channel-reconcile';
 import type {
   BatchBuyerPool,
   BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
-import {
-  SESSION_STATES,
-  UnsentChannelLimitError,
-} from '@gyblos/protocol/payment-session';
+import { UnsentChannelLimitError } from '@gyblos/protocol/payment-session';
 import {
   createDiagnostics,
   type DiagnosticSink,
@@ -111,7 +109,11 @@ function releaser<Remote extends BatchDestination>(
   signal: AbortSignal,
   ports: SummaryPorts,
 ) {
-  return async (available: bigint, target: bigint) => {
+  return async (
+    available: bigint,
+    target: bigint,
+    refresh: () => Promise<bigint | null>,
+  ) => {
     const now = state.options.now();
     await verifyUnsentPoolQuote(
       quote,
@@ -120,9 +122,15 @@ function releaser<Remote extends BatchDestination>(
       now,
     );
     const sellerNodeId = quote.offer.nodeId;
+    if (await state.reconciliation?.forIdleRelease(signal, sellerNodeId)) {
+      const updated = await refresh();
+      if (updated === null) return available;
+      available = updated;
+    }
+    signal.throwIfAborted();
     const candidates = idleOpenChannels(await pool.list(), {
       sellerNodeId,
-      now,
+      now: state.options.now(),
       busy: (id) =>
         state.admission.leases.has(id) || state.admission.touching(id),
       retired: (channelId) => state.options.retired?.(channelId) === true,
@@ -186,22 +194,8 @@ function idleOpen(entry: BatchPoolEntry, query: IdleQuery) {
     entry.terms.sellerNodeId !== query.sellerNodeId &&
     !query.busy(entry.terms.sellerNodeId) &&
     !entry.legacy &&
-    entry.ready &&
-    entry.requestId === null &&
-    !entry.uncertain &&
-    !stored.pending &&
-    !stored.recoverable &&
-    !stored.settledPartial &&
-    !stored.openingPending &&
-    !stored.openingReturned &&
-    !stored.notCreated &&
-    !stored.released &&
-    !stored.empty &&
-    stored.snapshot.state === SESSION_STATES.OPEN &&
-    stored.snapshot.channelId !== '' &&
-    stored.snapshot.reservedAtomic === '0' &&
+    idleReleaseAllowed(entry, query.now) &&
     query.retired?.(stored.snapshot.channelId) !== true &&
-    query.now < entry.terms.expiresAt &&
     refundableAtomic(entry) > 0n
   );
 }

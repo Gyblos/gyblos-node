@@ -16,7 +16,7 @@ import {
 } from './buyer-session';
 import type {
   ExpiryOptions,
-  startExpiryCheck,
+  startChannelReconciliation,
 } from './channel-reconcile-job-expiry';
 import { bounded } from './operation';
 import { markRequestDispatch } from './request-timing';
@@ -28,6 +28,8 @@ export type Options<Remote extends BatchDestination> = Omit<
   inspect(): Promise<BatchPoolEntry[]>;
   pool(): Promise<BatchBuyerPool>;
   withdrawExpired?: ExpiryOptions['withdrawExpired'];
+  probeOpening?: ExpiryOptions['probeOpening'];
+  keysBlocked?: ExpiryOptions['keysBlocked'];
   operationMs?: number;
 };
 export interface PoolState<Remote extends BatchDestination> {
@@ -38,7 +40,7 @@ export interface PoolState<Remote extends BatchDestination> {
   admission: ReturnType<typeof createPoolAdmissions>;
   closing?: Promise<void>;
   operationMs: number;
-  expiry?: ReturnType<typeof startExpiryCheck>;
+  reconciliation?: ReturnType<typeof startChannelReconciliation>;
 }
 export function catalog<Remote extends BatchDestination>(
   state: PoolState<Remote>,

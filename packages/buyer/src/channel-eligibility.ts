@@ -4,12 +4,12 @@ import {
   batchPoolPathsIn,
   type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
-import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { ownJournal, returnableSeller } from '@gyblos/node/buyer-pool-return';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 import { bounded } from '@gyblos/node/operation';
 import {
   opensNoChannel,
+  replacementConfigured,
   replacementNeedsConsent,
   type BuyerSessionPolicy,
 } from '@gyblos/node/session-policy';
@@ -18,6 +18,7 @@ import {
   inspectBatchSession,
   poolFundingPending,
   poolRenewalFits,
+  type BatchPoolEntry,
   type BatchStoredSession,
 } from '@gyblos/payments-upto/batch-session';
 import type {
@@ -106,7 +107,7 @@ function retiredSeller(stored: BatchStoredSession | undefined, nodeId: string) {
 async function missingChannel(
   selection: Selection,
   stored: BatchStoredSession | undefined,
-  others: Awaited<ReturnType<typeof inspectBatchPool>>,
+  others: BatchPoolEntry[],
   returning: () => Promise<boolean>,
 ) {
   if (retiredSeller(others.find((row) => row.legacy)?.stored, selection.nodeId))
@@ -144,10 +145,7 @@ function retiredClosure(
   const settled = stored?.snapshot.cumulativeAtomic;
   return settled === undefined || BigInt(settled) === 0n;
 }
-function blocksPoolRequest(
-  row: Awaited<ReturnType<typeof inspectBatchPool>>[number],
-  selection: Selection,
-) {
+function blocksPoolRequest(row: BatchPoolEntry, selection: Selection) {
   if (!poolFundingPending(row)) return false;
   return (
     !row.requestId ||
@@ -175,15 +173,12 @@ function remainingChannel(
     channelId: snapshot.channelId ?? undefined,
   };
 }
-function settledLegacy(
-  stored: BatchStoredSession,
-  matching: Awaited<ReturnType<typeof inspectBatchPool>>[number] | undefined,
-) {
-  return stored.settled === true && matching?.legacy === true;
+function settledLegacy(stored: BatchStoredSession, row?: BatchPoolEntry) {
+  return stored.settled === true && row?.legacy === true;
 }
 function closedChannel(
   stored: BatchStoredSession,
-  matching: Awaited<ReturnType<typeof inspectBatchPool>>[number] | undefined,
+  matching: BatchPoolEntry | undefined,
   selection: Selection,
 ) {
   const policy = selection.renewalPolicy;
@@ -211,8 +206,7 @@ function selectedChannel(
   if (
     result.blocker === SESSION_CODES.REPLACEMENT_REQUIRED &&
     selection.renewalPolicy &&
-    (selection.renewalPolicy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK ||
-      selection.renewalPolicy.renewalBudgetAtomic) &&
+    replacementConfigured(selection.renewalPolicy) &&
     !stored.openingPending &&
     snapshot.state === SESSION_STATES.OPEN &&
     snapshot.reservedAtomic === '0'
@@ -241,9 +235,7 @@ function settledReplacement(
 ): PaidChannelEligibility {
   if (retiredSeller(stored, stored.terms.sellerNodeId))
     return unavailable(SESSION_CODES.CLOSED);
-  const continuing =
-    policy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK ||
-    policy.renewalBudgetAtomic !== undefined;
+  const continuing = replacementConfigured(policy);
   if (stored.renewalLimitReached || (continuing && !renewalFits))
     return unavailable(SESSION_CODES.LIMIT);
   if (
@@ -326,7 +318,14 @@ export async function paidChannelEligibility(
           ? SESSION_CODES.CLOSED
           : SESSION_CODES.STATUS_UNKNOWN,
       );
-    if (stored?.openingReturned)
+    if (
+      stored?.openingReturned &&
+      (matching?.refundedAtomic !== stored.terms.depositAtomic ||
+        selection.replacementAuthorized === false ||
+        !selection.renewalPolicy ||
+        replacementNeedsConsent(selection.renewalPolicy) ||
+        opensNoChannel(selection.renewalPolicy))
+    )
       return unavailable(SESSION_CODES.OPENING_RETURNED);
     if (!stored || stored.empty || stored.notCreated)
       return missingChannel(
@@ -351,8 +350,7 @@ export async function paidChannelEligibility(
       !switching &&
       stored.settledPartial &&
       selection.renewalPolicy &&
-      (selection.renewalPolicy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK ||
-        selection.renewalPolicy.renewalBudgetAtomic !== undefined)
+      replacementConfigured(selection.renewalPolicy)
     )
       return settledReplacement(
         stored,

@@ -151,7 +151,7 @@ export function closeSeller(
 export async function closePool<Remote extends BatchDestination>(
   state: PoolState<Remote>,
 ) {
-  state.expiry?.stop();
+  state.reconciliation?.stop();
   state.lifetime.abort();
   await state.admission.drain();
   await Promise.allSettled(

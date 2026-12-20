@@ -99,7 +99,12 @@ function createSummaryGate(
   const touched = new Set<string>();
   let summarizing = false;
   const touch: PoolTouch = async (sellerNodeId, work) => {
-    if (touched.has(sellerNodeId) || leases.has(sellerNodeId)) return forbid();
+    if (
+      touched.has(sellerNodeId) ||
+      leases.has(sellerNodeId) ||
+      expiries.has(sellerNodeId)
+    )
+      return forbid();
     touched.add(sellerNodeId);
     try {
       return await work();
@@ -109,7 +114,7 @@ function createSummaryGate(
   };
   return {
     touch,
-    touching: (id: string) => touched.has(id),
+    touching: (id: string) => touched.has(id) || expiries.has(id),
     touched: (entry: BatchPoolEntry) => touched.has(entry.terms.sellerNodeId),
     summarizing: () => summarizing,
     async maintain<T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> {
@@ -206,8 +211,7 @@ export function createPoolAdmissions() {
       prepareSeller(gate.touch, expiries, preparing, [id, requestId], run),
     enter(id: string, requestId: string) {
       if (closing) return forbid();
-      if (gate.touching(id) || expiries.has(id))
-        throw new UnsentSellerBusyError(id, true);
+      if (gate.touching(id)) throw new UnsentSellerBusyError(id, true);
       if (leases.has(id) || leases.size >= TRANSPORT_LIMITS.maxConcurrent)
         return forbid();
       const lease = createLease(requestId);
@@ -218,7 +222,11 @@ export function createPoolAdmissions() {
       if (leases.get(id) === lease) leases.delete(id);
     },
     expire: (id: string, run: () => Promise<void>) =>
-      closing || gate.summarizing() || leases.has(id) || preparing.has(id)
+      closing ||
+      gate.summarizing() ||
+      leases.has(id) ||
+      gate.touching(id) ||
+      preparing.has(id)
         ? Promise.resolve()
         : expiries.run(id, run),
     beforeExecute(id: string) {
