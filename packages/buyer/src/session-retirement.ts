@@ -20,10 +20,7 @@ import {
   SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
 
-import {
-  observeChannelAt,
-  type ObserveChannel,
-} from './channel-reconcile-observer';
+import * as observer from './channel-reconcile-observer';
 import { idleFreeing, spareIdle } from './idle-sparing';
 import { longRefusals } from './long-refusals';
 import { pinnedFallback } from './pinned-policy';
@@ -100,10 +97,10 @@ function bounded<T>(values: Set<T> | Map<T, unknown>) {
 }
 export function observe(
   state: RetirementState,
-  options: { observeChannel?: ObserveChannel },
+  options: { observeChannel?: observer.ObserveChannel },
   rpcUrl: string,
-): ObserveChannel {
-  const read = options.observeChannel ?? observeChannelAt(rpcUrl);
+): observer.ObserveChannel {
+  const read = options.observeChannel ?? observer.observeChannelAt(rpcUrl);
   return async (paths, terms, channelId, signal) => {
     const retirement = retirementOf(state);
     if (retirement.channels.has(channelId))
@@ -124,9 +121,9 @@ export function retiredSellers(state: RetirementState): ReadonlySet<string> {
 }
 export function closedWhenRetired(
   state: RetirementState,
-  read: ObserveChannel,
+  read: observer.ObserveChannel,
   sellerNodeId: string,
-): ObserveChannel {
+): observer.ObserveChannel {
   return (paths, terms, channelId, signal) =>
     retirementOf(state).channels.get(channelId) === sellerNodeId
       ? Promise.resolve(SESSION_STATES.CLOSED)
