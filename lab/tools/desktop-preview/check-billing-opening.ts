@@ -79,6 +79,7 @@ function installFixture(
     const manualRead = reviewed && scenario.startsWith('poll-') && !started;
     const open = reviewed && !scenario.startsWith('poll-');
     reads++;
+    if (scenario === 'slow-list') await older.promise;
     if (manualRead) {
       started = true;
       await manual.promise;
@@ -294,6 +295,18 @@ export async function checkBillingOpening(
   billing()!.click();
   await wait(() => !!tab('channels'));
   tab('channels')!.click();
+  if (scenario === 'slow-list') {
+    await wait(() => fixture.ready() && fixture.reads() > 0);
+    const reads = fixture.reads();
+    fixture.poll();
+    fixture.older.resolve();
+    await wait(() => !!action());
+    if (fixture.reads() !== reads) throw new Error('Poll superseded slow list');
+    fixture.poll();
+    await wait(() => fixture.reads() > reads);
+    document.documentElement.dataset.probePassed = 'yes';
+    return;
+  }
   await wait(() => !!action() && !action()?.disabled && fixture.ready());
   if (scenario === 'reverse' || scenario === 'cycle') {
     fixture.delay();

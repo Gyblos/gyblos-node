@@ -252,6 +252,7 @@ void test('only the opening row offers Check status and keeps an inconclusive re
 });
 
 for (const scenario of [
+  'slow-list',
   'poll-close',
   'poll-retry',
   'poll-success',
