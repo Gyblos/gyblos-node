@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
 import {
   SESSION_CODES,
@@ -6,16 +9,23 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { readBatchRecord } from './batch-session-state';
-import type { BatchRecord } from './batch-session-types';
-import type { ObserverState } from './channel-reconcile-evidence-observer';
-import { verifyPaymentNetwork } from './seller-network';
+import type { BatchRecord, OpeningHints } from './batch-session-types';
+import type {
+  BatchObserverOptions,
+  ObserverState,
+} from './channel-reconcile-evidence-observer';
+import { verifyPaymentNetwork, type PaymentGenesisRpc } from './seller-network';
 
 export function openingProofKey(record: BatchRecord) {
   return record.channelId + '\0' + canonicalJson(record.opening);
 }
 
-export async function verifiedOpeningRecord(state: ObserverState) {
-  await verifyPaymentNetwork(state.rpc, state.terms.network);
+export async function verifiedOpeningRecord(
+  state: ObserverState,
+  signal?: AbortSignal,
+  rpc: PaymentGenesisRpc = state.rpc,
+) {
+  await verifyPaymentNetwork(rpc, state.terms.network, signal);
   const record = await readBatchRecord(
     state.options.paths,
     state.options.generationChannelId,
@@ -35,4 +45,62 @@ export async function reusedStatus(state: ObserverState, channelId: string) {
   if (state.provenSettlement === openingProofKey(record))
     return SESSION_STATES.CLOSED;
   return SESSION_STATES.OPEN;
+}
+
+let rpcIdentities: WeakMap<object, symbol> | undefined;
+function rpcIdentity(rpc: BatchObserverOptions['rpc']) {
+  if (!rpc) return undefined;
+  rpcIdentities ??= new WeakMap();
+  const previous = rpcIdentities.get(rpc);
+  if (previous) return previous;
+  const identity = Symbol();
+  rpcIdentities.set(rpc, identity);
+  return identity;
+}
+
+export function openingCache(proofs: OpeningHints = new Map()) {
+  return (options: BatchObserverOptions, record: BatchRecord) => {
+    const scope = createHash('sha256')
+      .update(
+        canonicalJson([
+          options.rpcUrl,
+          options.paths.state,
+          options.generationChannelId ?? null,
+          record.terms,
+          record.channelId,
+          record.opening,
+        ]),
+      )
+      .digest('hex');
+    const rpc = rpcIdentity(options.rpc);
+    const prior = proofs.get(scope);
+    let fresh: string | undefined;
+    const invalidate = () => {
+      if (prior && proofs.get(scope) === prior) proofs.delete(scope);
+    };
+    return {
+      fresh: () => fresh,
+      invalidate,
+      listed(transactions: readonly string[]) {
+        if (
+          prior &&
+          proofs.get(scope) === prior &&
+          prior.rpc === rpc &&
+          transactions.includes(prior.signature)
+        )
+          return prior.signature;
+        invalidate();
+        return undefined;
+      },
+      verified(transaction: string) {
+        fresh = transaction;
+        proofs.delete(scope);
+        if (proofs.size >= BATCH_SESSION_DEFAULTS.maxSessions) {
+          const oldest = proofs.keys().next();
+          if (!oldest.done) proofs.delete(oldest.value);
+        }
+        proofs.set(scope, { signature: transaction, rpc });
+      },
+    };
+  };
 }

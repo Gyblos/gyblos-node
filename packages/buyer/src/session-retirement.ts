@@ -119,15 +119,9 @@ export function retiredSellers(state: RetirementState): ReadonlySet<string> {
   const retirement = retirementOf(state);
   return new Set([...retirement.channels.values(), ...retirement.discovered]);
 }
-export function closedWhenRetired(
-  state: RetirementState,
-  read: observer.ObserveChannel,
-  sellerNodeId: string,
-): observer.ObserveChannel {
-  return (paths, terms, channelId, signal) =>
-    retirementOf(state).channels.get(channelId) === sellerNodeId
-      ? Promise.resolve(SESSION_STATES.CLOSED)
-      : read(paths, terms, channelId, signal);
+export function retiredChannel(state: RetirementState, sellerNodeId: string) {
+  return (channelId: string) =>
+    retirementOf(state).channels.get(channelId) === sellerNodeId;
 }
 export function channels<
   Quote extends { offer: { nodeId: string } },

@@ -57,7 +57,10 @@ export interface BuyerBatchSessionOptions<Remote extends BatchDestination> {
   // Existing discovery/catalog/request/budget and independent 8004/manual-override verification.
   verify: (quote: SignedOfferV2, signal: AbortSignal) => Promise<void>;
   // Must prove finalized transaction and amounts independently, never from the seller's reply alone.
-  observe: (channelId: string) => Promise<SessionSettlement | undefined>;
+  observe: (
+    channelId: string,
+    signal?: AbortSignal,
+  ) => Promise<SessionSettlement | undefined>;
 }
 
 export interface BuyerBatchContext<Remote extends BatchDestination> {

@@ -26,6 +26,7 @@ import {
   automaticOffersAvailable,
 } from './ui/announced-models';
 import { Applications } from './ui/Applications';
+import { readAutoFunding } from './ui/buyer-funding-reads';
 import { AddFundsDialog } from './ui/BuyerFunding';
 import { BuyerSidebar } from './ui/BuyerSidebar';
 import { Chat, type ChatHandle } from './ui/Chat';
@@ -356,14 +357,10 @@ export function DesktopApp() {
         return;
       }
       setToast('Checking channel funds…');
-      const funding = await Promise.all(
-        eligible.map(async (item) =>
-          item.offerId
-            ? ((await window.desktopFunding
-                ?.balance(item.offerId)
-                .catch(() => null)) ?? null)
-            : null,
-        ),
+      const funding = await readAutoFunding(
+        eligible,
+        async (id) => (await window.desktopFunding?.balance(id)) ?? null,
+        () => attempt === autoAttempt.current,
       );
       if (attempt !== autoAttempt.current) return;
       const available = autoFundingAvailable(policy, funding);

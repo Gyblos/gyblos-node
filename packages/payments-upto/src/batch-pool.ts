@@ -49,6 +49,7 @@ import type {
   PoolRow,
 } from './batch-pool-types';
 import { termsFor } from './batch-session-checks';
+import { untilPublication } from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
 import { inspectBatchSession, storedBatchSession } from './batch-session-state';
 import { serial } from './batch-session-store';
@@ -182,16 +183,18 @@ async function resolve(
   unsentRequestId?: string,
   expectedChannelId?: string,
   expectedRequestId?: string | null,
+  signal?: AbortSignal,
+  begin?: () => void,
 ) {
-  const { options, store, rowFor } = context;
-  if (!listedIn(store.read().entries, id)) return true;
-  const row = rowFor(id);
+  signal?.throwIfAborted();
+  if (!listedIn(context.store.read().entries, id)) return true;
+  const row = context.rowFor(id);
   if (expectedRequestId !== undefined && row.requestId !== expectedRequestId)
     return false;
-  const record = await poolChild(options.paths, row);
+  const record = await poolChild(context.options.paths, row);
+  signal?.throwIfAborted();
   if (expectedChannelId !== undefined && record.channelId !== expectedChannelId)
     return false;
-  const notCreated = batchOpeningAbsent(record) !== undefined;
   const closed =
     record.state === SESSION_STATES.CLOSED && record.settlement !== null;
   const accepted =
@@ -226,8 +229,8 @@ async function resolve(
       (record.state === SESSION_STATES.OPEN &&
         Object.values(record.requests).every((request) => request.accepted)));
   if (
+    batchOpeningAbsent(record) === undefined &&
     !closed &&
-    !notCreated &&
     !declined &&
     !unsent &&
     (row.uncertain || row.requestId !== null) &&
@@ -235,23 +238,23 @@ async function resolve(
     !pristine
   )
     return false;
-  noteLive(context.live, record);
+  if (!signal) noteLive(context.live, record);
   if (
-    row.requestId === null &&
-    !row.uncertain &&
-    (!closed || row.refundedAtomic === record.settlement!.refundedAtomic)
+    row.requestId !== null ||
+    row.uncertain ||
+    (closed && row.refundedAtomic !== record.settlement!.refundedAtomic)
   ) {
-    if (holdsNoDeposit(record)) context.live.unfunded.add(id);
-    return true;
-  }
-  await store.update((next) => {
-    const current = next.entries.find(
-      (entry) => entry.terms.sellerNodeId === id,
-    )!;
-    current.requestId = null;
-    current.uncertain = false;
-    if (closed) current.refundedAtomic = record.settlement!.refundedAtomic;
-  });
+    await context.store.update((next) => {
+      signal?.throwIfAborted();
+      const current = next.entries.find(
+        (entry) => entry.terms.sellerNodeId === id,
+      )!;
+      current.requestId = null;
+      current.uncertain = false;
+      if (closed) current.refundedAtomic = record.settlement!.refundedAtomic;
+    }, begin);
+  } else begin?.();
+  if (signal) noteLive(context.live, record);
   if (holdsNoDeposit(record)) context.live.unfunded.add(id);
   return true;
 }
@@ -290,6 +293,7 @@ export async function openBatchBuyerPool(
   };
   const live = await liveRows(options.paths, store);
   const context: PoolContext = {
+    hints: new Map(),
     options,
     total,
     store,
@@ -334,15 +338,9 @@ export async function openBatchBuyerPool(
           row.uncertain = true;
         });
       }),
-    resolve: (id, unsentRequestId, expectedChannelId, expectedRequestId) =>
-      exclusive(() =>
-        resolve(
-          context,
-          id,
-          unsentRequestId,
-          expectedChannelId,
-          expectedRequestId,
-        ),
+    resolve: (id, unsent, channel, request, signal) =>
+      untilPublication(exclusive, signal, (begin) =>
+        resolve(context, id, unsent, channel, request, signal, begin),
       ),
     withdrawLegacy: (id) => exclusive(() => withdrawLegacy(context, id)),
     retiredLegacy: (id) => exclusive(() => retired(options.paths, store, id)),

@@ -16,7 +16,10 @@ export {
   finalizedRequestCharge,
   finalizedKeyCharge,
 } from './batch-request-review';
-export { batchSessionObserver } from './channel-reconcile-evidence-observer';
+export {
+  batchSessionObserver,
+  historicalSettlementReader,
+} from './channel-reconcile-evidence-observer';
 export {
   openBatchSellerRegistry,
   type BatchSellerRegistry,

@@ -207,6 +207,7 @@ export async function landedDeposit(
   assert.equal(bytes[0], 2);
   bytes.fill(7, 1, 65);
   return {
+    genesis: rig.rig.terms.network.slice('solana:'.length) + '111111111111',
     slot: BigInt(journal.hints.slot),
     wire: bytes.toString('base64'),
   };
@@ -232,10 +233,11 @@ export function answersOver(methods: Record<string, unknown>) {
 }
 
 export function failedDepositAnswers(
-  deposit: { slot: bigint; wire: string },
+  deposit: Awaited<ReturnType<typeof landedDeposit>>,
   err: unknown,
 ) {
   return answersOver({
+    getGenesisHash: deposit.genesis,
     getSignaturesForAddress: [
       {
         signature: SYNTHETIC_SIGNATURE,
@@ -256,11 +258,141 @@ export function failedDepositAnswers(
 }
 
 export function rpcAnswering(
-  deposit: { slot: bigint; wire: string },
+  deposit: Awaited<ReturnType<typeof landedDeposit>>,
   err: unknown,
 ) {
   return createBuyerObservationRpc(
     OFFLINE_RPC_URL,
     failedDepositAnswers(deposit, err),
   );
+}
+
+const LATER_TOP_UP = getBase58Decoder().decode(new Uint8Array(64).fill(9));
+
+type SettlementRpc = NonNullable<Rpc>;
+
+export function withLaterTopUp(
+  rpc: SettlementRpc,
+  channelId: string,
+  mint: string,
+  failing = false,
+  missing?:
+    | 'pre'
+    | 'post'
+    | 'owner'
+    | 'mint'
+    | 'channelKey'
+    | 'missingErr'
+    | 'invalidErr'
+    | 'ownerSpace'
+    | 'mintSpace'
+    | 'contradiction'
+    | 'invalidStatus'
+    | 'replayedClose'
+    | 'secondarySignature'
+    | 'absentSignature',
+  replayed?: (signature: string) => void,
+): SettlementRpc {
+  let close: Parameters<SettlementRpc['getTransaction']>[0] | undefined;
+  const topUp = {
+    meta: {
+      err: null,
+      preTokenBalances: [
+        {
+          accountIndex: 1,
+          mint,
+          owner: channelId,
+          uiTokenAmount: { amount: '0' },
+        },
+      ],
+      postTokenBalances: [
+        {
+          accountIndex: 1,
+          mint,
+          owner: channelId,
+          uiTokenAmount: { amount: '500000' },
+        },
+      ],
+    },
+    transaction: {
+      signatures: [LATER_TOP_UP],
+      message: { accountKeys: [channelId] },
+    },
+  };
+  return new Proxy(rpc, {
+    get: (target, name) => {
+      if (name === 'getSignaturesForAddress')
+        return (
+          ...args: Parameters<SettlementRpc['getSignaturesForAddress']>
+        ) => ({
+          send: async () => {
+            const rows = await target.getSignaturesForAddress(...args).send();
+            const [newest] = rows;
+            close = newest?.signature;
+            return newest
+              ? [{ ...newest, signature: LATER_TOP_UP }, ...rows]
+              : rows;
+          },
+        });
+      if (name === 'getTransaction')
+        return (...args: Parameters<SettlementRpc['getTransaction']>) => ({
+          send: async () => {
+            if (args[0] !== LATER_TOP_UP)
+              return target.getTransaction(...args).send();
+            if (failing) assert.fail('synthetic later read failure');
+            if (
+              missing === 'replayedClose' ||
+              missing === 'secondarySignature' ||
+              missing === 'absentSignature'
+            ) {
+              assert.ok(close);
+              const found = await target.getTransaction(close, args[1]).send();
+              assert.ok(found);
+              assert.equal(found.transaction.signatures[0], close);
+              if (missing === 'secondarySignature')
+                Reflect.set(found.transaction, 'signatures', [
+                  close,
+                  LATER_TOP_UP,
+                ]);
+              if (missing === 'absentSignature')
+                Reflect.deleteProperty(found.transaction, 'signatures');
+              replayed?.(close);
+              return found;
+            }
+            if (missing && missing !== 'pre' && missing !== 'post') {
+              const after = topUp.meta.postTokenBalances[0]!;
+              if (missing === 'owner' || missing === 'mint')
+                Reflect.deleteProperty(after, missing);
+              if (missing === 'ownerSpace') after.owner += ' ';
+              if (missing === 'mintSpace') after.mint = ' ' + mint;
+              if (missing === 'channelKey')
+                topUp.transaction.message.accountKeys = [mint];
+              if (missing === 'missingErr')
+                Reflect.deleteProperty(topUp.meta, 'err');
+              if (missing === 'invalidErr')
+                Reflect.set(topUp.meta, 'err', false);
+              if (missing === 'contradiction')
+                Reflect.set(topUp.meta, 'err', {
+                  InstructionError: [0, { Custom: 1 }],
+                });
+              if (missing === 'invalidStatus')
+                Reflect.set(topUp.meta, 'status', { Err: 'BlockhashNotFound' });
+              after.uiTokenAmount.amount = '25';
+              return topUp;
+            }
+            if (missing)
+              return {
+                ...topUp,
+                meta: {
+                  err: null,
+                  preTokenBalances: missing === 'pre' ? null : [],
+                  postTokenBalances: missing === 'post' ? null : [],
+                },
+              };
+            return topUp;
+          },
+        });
+      return Reflect.get(target, name);
+    },
+  });
 }

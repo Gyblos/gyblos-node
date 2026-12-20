@@ -156,7 +156,9 @@ export const BUYER_OPENING_RECONCILE_DIAGNOSTICS = {
     PRIVATE_FILE_CODES.UNAVAILABLE,
   ],
 } as const;
-export const BUYER_OPENING_RECONCILE = { budgetMs: 5_000 } as const;
+export const BUYER_OPENING_RECONCILE = {
+  budgetMs: BATCH_SESSION_DEFAULTS.openingProbeMs,
+} as const;
 export const BUYER_CHANNEL_OBSERVATION = { openReuseMs: 1_000 } as const;
 
 export type ErrorDiagnosticCode =

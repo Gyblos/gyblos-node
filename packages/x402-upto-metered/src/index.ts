@@ -16,11 +16,14 @@ export {
   type UptoCommitment,
   type UptoErrorCode,
 } from './constants';
+export { hasUptoTransactionStatus } from './transaction-status';
 export { UptoError, uptoError } from './errors';
 export { parseUptoWithdrawalAttempt } from './withdraw-recovery';
 export { createUptoChannelHistory, type UptoSignaturesRpc } from './history';
 export {
   createUptoReceiptReader,
+  hasUptoTokenAttribution,
+  hasUptoTokenAmount,
   type UptoReceiptQuery,
   type UptoSettlementShown,
   type UptoChannelTransfer,

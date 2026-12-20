@@ -1,5 +1,7 @@
 // Public local-buyer API names; these do not change the signed inference protocol.
 export const BUYER_API = {
+  CHANNEL_PICKER_VALUE: '1',
+  CHANNEL_PICKER_HEADER: 'gyblos-channel-picker',
   CHANNEL_ELIGIBILITY_PATH: '/v1/gyblos/channel-eligibility',
   CHANNEL_PREPARE_PATH: '/v1/gyblos/prepare-channel',
   STATUS_PATH: '/v1/gyblos/status',

@@ -898,7 +898,7 @@ seller's authorizer signs the close and its fee payer pays for it.
 | A new seller's opening needs the balance                       | The buyer asks the seller to close idle channels, least recently used first, only as many as the opening needs (see Multiple sellers). The seller being opened is never closed. |
 | Buyer closes one channel (`gyblos buyer channels close`)       | The seller settles that channel only. If it does not answer, the buyer requests the close on chain for that channel, and a running buyer distributes it after the grace.        |
 | Terms expire                                                   | The online seller worker finalizes the latest accepted total. If both parties are offline, nothing is submitted until one returns.                                              |
-| A running buyer finds a channel expired                        | Every minute it records a seller close and credits the refund. Ten minutes after expiry, if the seller hasn't closed it, the buyer forces the close and pays the fees.          |
+| A running buyer finds a channel expired                        | It checks for a seller close and credits a verified refund. After ten minutes past expiry, if still open, the buyer starts withdrawal and pays the fees.                        |
 | Deposit is fully approved                                      | The seller worker finalizes; the refund is zero. There is no automatic top-up.                                                                                                  |
 | One hour idle with no request ever reserved                    | The seller closes the unused channel and verifies the full refund.                                                                                                              |
 | Ten minutes idle after every request was released              | The seller closes the channel and verifies the full refund.                                                                                                                     |
@@ -924,15 +924,17 @@ For a deposit D and a verified gross charge C, the buyer receives D − C. The
 payout address and the Gyblos treasury share C with the fee split frozen at
 opening ([Protocol fee](payments.md#protocol-fee)).
 
-A running buyer checks only expired channels, and channels whose close it
-already requested on chain (journal state `closing`, for example after
-`gyblos buyer channels close` fell back to withdrawal), with no request in
-flight and no uncertain payment, one seller at a time; requests to other sellers
-continue. A requested close continues as soon as it is seen, expired or not. A
-forced close moves one step per check (request close, wait out the grace,
-distribute); after a step that reports `retryAfterSeconds`, that channel is not
-tried again in this process until the delay passes. A buyer stopped in the
-middle resumes on its next run.
+The [buyer reconciliation job](channel-reconcile.md) checks pending openings,
+idle or expired channels and requested closes at startup and on a minute timer.
+It rotates through eligible sellers with a per-pass limit and backs off after
+inconclusive reads. A verified full return on a prepared channel lets the next
+authorized question open a new channel under the automatic policy. A request in
+flight or an uncertain payment keeps the channel protected. Other sellers can
+continue while one channel is checked.
+
+A requested close continues even before expiry. Each check can advance one
+withdrawal step (request close, wait out the grace, distribute). The buyer
+resumes an interrupted close on its next run.
 
 Shutting down the buyer or seller, an HTTP disconnect or switching from seller A
 to B doesn't close a channel by itself. A seller that stays offline through the

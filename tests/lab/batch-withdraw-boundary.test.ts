@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import filesystem, { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -20,6 +21,7 @@ import { batchNativeFinancial } from '../support/batch-native';
 import { sessionNativeRpc } from '../support/session-native-rpc';
 
 const NOW = 1_800_000_000_000;
+const WITHDRAWAL_INTENT = 'gyblos:withdrawal:intent';
 
 async function withdrawRig(t: TestContext) {
   t.mock.method(Date, 'now', () => NOW);
@@ -64,12 +66,16 @@ async function withdrawRig(t: TestContext) {
   return { local, options, paths };
 }
 
-void test('a corrupt journaled withdrawal intent is a journal refusal, not chain evidence', async (t) => {
-  const { local: _local, options, paths } = await withdrawRig(t);
-  const state = JSON.parse(await readFile(paths.legacy.state, 'utf8')) as {
+async function journal(path: string) {
+  return JSON.parse(await readFile(path, 'utf8')) as {
     pending: Record<string, string>;
   };
-  state.pending['gyblos:withdrawal:intent'] = JSON.stringify({
+}
+
+void test('a corrupt journaled withdrawal intent is a journal refusal, not chain evidence', async (t) => {
+  const { local: _local, options, paths } = await withdrawRig(t);
+  const state = await journal(paths.legacy.state);
+  state.pending[WITHDRAWAL_INTENT] = JSON.stringify({
     step: 'bogus',
     wire: 'AA==',
     lastValidBlockHeight: '0',
@@ -94,18 +100,52 @@ void test('a withdrawal transaction that cannot be signed is a signing failure',
   assert.equal(interrupted[0]!.failurePhase, WITHDRAW_PHASES.WITHDRAWAL);
 });
 
-void test('a cancel while writing the withdrawal intent names the journal, not signing', async (t) => {
-  const { local, options } = await withdrawRig(t);
-  const journaled = new AbortController();
+void test('a cancel during the withdrawal account read stops before the journal intent', async (t) => {
+  const { local, options, paths } = await withdrawRig(t);
+  const reading = new AbortController();
   let accountReads = 0;
   local.beforeAccountRead(async () => {
     accountReads += 1;
-    if (accountReads === 2) journaled.abort();
+    if (accountReads === 2) reading.abort();
   });
+  const cancelled = await recoverBatchPool({
+    ...options,
+    signal: reading.signal,
+  });
+  assert.equal(accountReads, 2);
+  assert.equal(
+    (await journal(paths.legacy.state)).pending[WITHDRAWAL_INTENT],
+    undefined,
+  );
+  assert.equal(cancelled.length, 1);
+  assert.equal(cancelled[0]!.failure, SESSION_CODES.UNAVAILABLE);
+  assert.equal(cancelled[0]!.failurePhase, WITHDRAW_PHASES.WITHDRAWAL);
+});
+
+void test('a cancel while writing the withdrawal intent names the journal, not signing', async (t) => {
+  const { options, paths } = await withdrawRig(t);
+  const journaled = new AbortController();
+  const rename = filesystem.rename;
+  const patched = t.mock.method(
+    filesystem,
+    'rename',
+    async (...args: Parameters<typeof rename>) => {
+      await rename(...args);
+      if (args[1] !== paths.legacy.state) return;
+      const state = await journal(paths.legacy.state);
+      if (state.pending[WITHDRAWAL_INTENT]) journaled.abort();
+    },
+  );
+  t.after(() => {
+    patched.mock.restore();
+    syncBuiltinESMExports();
+  });
+  syncBuiltinESMExports();
   const cancelled = await recoverBatchPool({
     ...options,
     signal: journaled.signal,
   });
+  assert.equal(journaled.signal.aborted, true);
   assert.equal(cancelled.length, 1);
   assert.equal(cancelled[0]!.failure, SESSION_CODES.UNAVAILABLE);
   assert.equal(cancelled[0]!.failurePhase, WITHDRAW_PHASES.POOL);

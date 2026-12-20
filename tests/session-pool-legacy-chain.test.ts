@@ -12,6 +12,7 @@ import {
 import type { SessionSettlement } from '@gyblos/protocol/payment-session';
 
 import { multisellerLoopback } from './support/multiseller-session';
+import { observedSettlement } from './support/settlement-observation';
 
 type Chain = (
   channelId: string,
@@ -34,7 +35,11 @@ async function legacyOpening(t: TestContext, chain: Chain) {
         backend: async () => ({
           inspect: () => inspectBatchSession(f.a.buyerOptions.paths),
           create: (terms) => createBatchBuyer({ ...f.a.buyerOptions, terms }),
-          observe: (channelId) => chain(channelId, f.a.terms.depositAtomic),
+          observe: async (channelId) =>
+            observedSettlement(
+              f.a.buyerOptions.paths,
+              await chain(channelId, f.a.terms.depositAtomic),
+            ),
         }),
       }),
   });

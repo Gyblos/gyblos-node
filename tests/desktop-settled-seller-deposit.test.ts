@@ -24,6 +24,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { multisellerLoopback } from './support/multiseller-session';
+import { observedSettlement } from './support/settlement-observation';
 
 type Fixture = Awaited<ReturnType<typeof multisellerLoopback>>;
 type Manager = ReturnType<typeof createBuyerSessionPool>;
@@ -204,12 +205,13 @@ void test('a seller whose channel is still open is refused a second deposit', as
 void test('a settled seller whose settlement is short of its spend is refused a new deposit', async (t) => {
   const { fixture, manager } = await paidPool(t, null);
   await pay(t.signal, manager, fixture, 0);
-  fixture.a.sellerOptions.observe = async (channelId: string) => ({
-    channelId,
-    chargedAtomic: '0',
-    refundedAtomic: DEPOSIT,
-    transaction: 'syntheticShortSettlement',
-  });
+  fixture.a.sellerOptions.observe = async (channelId: string) =>
+    observedSettlement(fixture.a.sellerOptions.paths, {
+      channelId,
+      chargedAtomic: '0',
+      refundedAtomic: DEPOSIT,
+      transaction: 'syntheticShortSettlement',
+    });
   await checkDesktopPool(manager, () => false);
   const row = (await inspectBatchPool(fixture.paths)).find(
     (entry) => entry.terms.sellerNodeId === fixture.a.terms.sellerNodeId,

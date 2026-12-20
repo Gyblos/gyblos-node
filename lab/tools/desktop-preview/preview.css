@@ -107,6 +107,15 @@ html
   overflow-wrap: normal;
 }
 @container (max-width: 780px) {
+  html
+    .app.desktop-frame
+    .content
+    .ui-table-region[aria-label='Payment channels table']
+    .ui-data-table
+    :is(th, td) {
+    padding-inline: var(--space-2);
+  }
+
   .desktop-frame
     .preview-activity
     [aria-label='Session history table']

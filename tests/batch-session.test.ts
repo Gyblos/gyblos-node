@@ -306,7 +306,8 @@ void test('buyer records a verified final refund without opening a replacement c
   await rig.open();
   await rig.serve(1, '145');
   const settled = await rig.seller().close();
-  await rig.buyer.reconcile(async () => settled);
+  const recorded = await rig.buyer.reconcile(rig.sellerOptions.observe);
+  assert.deepEqual(recorded, settled);
   assert.equal(rig.buyer.snapshot().state, SESSION_STATES.CLOSED);
   await assert.rejects(rig.buyer.open(), { code: SESSION_CODES.CLOSED });
   assert.deepEqual(rig.calls, ['deposit', 'refund']);

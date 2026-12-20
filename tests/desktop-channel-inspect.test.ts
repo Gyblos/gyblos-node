@@ -58,7 +58,11 @@ function recorder() {
   };
 }
 function answering(response: () => Response): typeof fetch {
-  return async (url) => {
+  return async (url, init) => {
+    assert.equal(
+      new Headers(init?.headers).get(BUYER_API.CHANNEL_PICKER_HEADER),
+      '1',
+    );
     assert.equal(
       new URL(String(url)).pathname,
       BUYER_API.CHANNEL_ELIGIBILITY_PATH,

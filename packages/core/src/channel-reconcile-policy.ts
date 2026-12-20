@@ -1,0 +1,151 @@
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import {
+  SESSION_STATES,
+  type SessionSnapshot,
+} from '@gyblos/protocol/payment-session';
+
+import { CHANNEL_ACTIONS, type ChannelAction } from './constants';
+
+interface ChannelRow {
+  legacy?: boolean;
+  requestId: string | null;
+  uncertain: boolean;
+  ready: boolean;
+  terms: { expiresAt: number; depositAtomic: string; sellerNodeId: string };
+  refundedAtomic: string;
+  stored?: {
+    snapshot: SessionSnapshot;
+    approvedRequestId?: string;
+    pending: boolean;
+    recoverable: boolean;
+    openingPending?: boolean;
+    openingReturned?: boolean;
+    archivedProof?: boolean;
+    settled?: boolean;
+    notCreated?: boolean;
+    settlementRefundAtomic?: string;
+    released?: boolean;
+    empty?: boolean;
+    settledPartial?: boolean;
+    lastActivity: number;
+  };
+}
+
+function eligibleChannel(row: ChannelRow) {
+  const { stored } = row;
+  if (
+    !stored ||
+    !row.ready ||
+    row.requestId !== null ||
+    stored.pending ||
+    stored.recoverable ||
+    stored.notCreated ||
+    stored.empty ||
+    stored.released ||
+    !stored.snapshot.channelId ||
+    stored.snapshot.reservedAtomic !== '0'
+  )
+    return undefined;
+  return stored;
+}
+
+export function idleReleaseAllowed(row: ChannelRow, now: number) {
+  const stored = eligibleChannel(row);
+  return (
+    !row.uncertain &&
+    stored?.snapshot.state === SESSION_STATES.OPEN &&
+    !stored.settledPartial &&
+    !stored.openingPending &&
+    !stored.openingReturned &&
+    now < row.terms.expiresAt
+  );
+}
+
+function approvedBillAction(row: ChannelRow) {
+  const stored = row.stored;
+  if (
+    row.ready &&
+    row.requestId !== null &&
+    stored?.approvedRequestId === row.requestId &&
+    stored.snapshot.channelId &&
+    !stored.openingPending &&
+    !stored.notCreated &&
+    !stored.released &&
+    !stored.empty
+  ) {
+    if (stored.snapshot.state === SESSION_STATES.OPEN)
+      return CHANNEL_ACTIONS.OBSERVE;
+    if (stored.snapshot.state === SESSION_STATES.CLOSED && stored.settled)
+      return CHANNEL_ACTIONS.CREDIT;
+  }
+  return CHANNEL_ACTIONS.HOLD;
+}
+
+export function channelAction(
+  row: ChannelRow,
+  now: number,
+  review?: { seller?: string },
+): ChannelAction {
+  if (review && review.seller === undefined && row.stored?.approvedRequestId)
+    return approvedBillAction(row);
+  const opening = row.stored;
+  if (
+    review?.seller === row.terms.sellerNodeId &&
+    row.ready &&
+    (row.requestId !== null || row.uncertain) &&
+    opening?.snapshot.channelId &&
+    (opening.openingPending || opening.notCreated) &&
+    !opening.recoverable &&
+    !opening.released &&
+    !opening.empty &&
+    opening.snapshot.cumulativeAtomic === '0'
+  ) {
+    if (
+      opening.snapshot.state === SESSION_STATES.OPEN ||
+      opening.snapshot.state === SESSION_STATES.OPENING
+    )
+      return CHANNEL_ACTIONS.PROBE;
+    if (
+      opening.snapshot.state === SESSION_STATES.CLOSED &&
+      opening.openingReturned &&
+      opening.settled &&
+      opening.archivedProof &&
+      !opening.pending &&
+      opening.snapshot.reservedAtomic === '0' &&
+      opening.settlementRefundAtomic === row.terms.depositAtomic &&
+      (row.refundedAtomic === '0' ||
+        row.refundedAtomic === row.terms.depositAtomic)
+    )
+      return CHANNEL_ACTIONS.CREDIT;
+  }
+  const stored = eligibleChannel(row);
+  if (!stored) return CHANNEL_ACTIONS.HOLD;
+  const { terms } = row;
+  const { state } = stored.snapshot;
+  if (row.uncertain)
+    return row.legacy &&
+      stored.openingPending &&
+      stored.snapshot.cumulativeAtomic === '0' &&
+      (state === SESSION_STATES.OPENING || state === SESSION_STATES.OPEN)
+      ? CHANNEL_ACTIONS.PROBE
+      : CHANNEL_ACTIONS.HOLD;
+  if (state === SESSION_STATES.CLOSED)
+    return row.refundedAtomic === '0' &&
+      stored.settlementRefundAtomic !== undefined &&
+      stored.settlementRefundAtomic !== '0'
+      ? CHANNEL_ACTIONS.CREDIT
+      : CHANNEL_ACTIONS.HOLD;
+  if (state === SESSION_STATES.CLOSING)
+    return review ? CHANNEL_ACTIONS.HOLD : CHANNEL_ACTIONS.RECOVER;
+  if (stored.openingPending) return CHANNEL_ACTIONS.PROBE;
+  if (state !== SESSION_STATES.OPEN) return CHANNEL_ACTIONS.HOLD;
+  if (review) return CHANNEL_ACTIONS.OBSERVE;
+  if (now >= terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs)
+    return CHANNEL_ACTIONS.RECOVER;
+  if (
+    now >= terms.expiresAt ||
+    now - stored.lastActivity >= BATCH_SESSION_DEFAULTS.idleMs
+  )
+    return CHANNEL_ACTIONS.OBSERVE;
+  return CHANNEL_ACTIONS.HOLD;
+}

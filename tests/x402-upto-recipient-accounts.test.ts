@@ -134,7 +134,7 @@ function chainDouble(state: Chain) {
             : {
                 err:
                   state.outcome === 'failed'
-                    ? { InstructionError: [0, 'Custom'] }
+                    ? { InstructionError: [0, { Custom: 1 }] }
                     : null,
                 confirmationStatus: 'confirmed' as const,
               },

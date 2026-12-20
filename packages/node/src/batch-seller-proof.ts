@@ -84,7 +84,7 @@ export async function reconcileUnanswered<Remote extends BatchDestination>(
     unproven = error;
   }
   const settled = await options.buyer.reconcile((id) =>
-    bounded(options.observe(id), current),
+    bounded(options.observe(id, current), current),
   );
   if (settled) return settled;
   if (unproven !== undefined) throw unproven;

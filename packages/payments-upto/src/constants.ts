@@ -10,7 +10,10 @@ import { UPTO_WITHDRAW_STEPS } from 'x402-upto-metered';
 
 import { OPENING_STATUS } from '@gyblos/protocol/payment-session';
 
-export const BUYER_OBSERVATION = { maxResponseBytes: 1024 * 1024 } as const;
+export const BUYER_OBSERVATION = {
+  maxResponseBytes: 1024 * 1024,
+  maxEvidenceReads: 32,
+} as const;
 export const BATCH_BUYER_CHECKPOINTS = {
   DECLINED_REQUEST: 'gyblos:request:declined',
   OPENING_SENT: 'gyblos:opening:sent',
@@ -38,10 +41,11 @@ export const BUYER_OBSERVATION_RPC_METHODS = [
   'getFirstAvailableBlock',
   'isBlockhashValid',
 ] as const;
+export const BUYER_SEND_TRANSACTION = 'sendTransaction' as const;
 export const BUYER_RECOVERY_RPC_METHODS = [
   ...BUYER_OBSERVATION_RPC_METHODS,
   'getBlockTime',
-  'sendTransaction',
+  BUYER_SEND_TRANSACTION,
   'getSignatureStatuses',
 ] as const;
 

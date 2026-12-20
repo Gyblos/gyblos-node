@@ -1,16 +1,14 @@
 // Buyer-controlled recovery of the existing batch journal; never executes inference or trusts a seller reply.
-import { address, type createSolanaRpc } from '@solana/kit';
+import type { createSolanaRpc } from '@solana/kit';
 import { TOKEN_PROGRAM_ADDRESS } from '@x402/svm';
 import {
   UPTO_CHANNEL_ACCOUNT,
   UPTO_ERROR_CODES,
-  UPTO_FINAL_COMMITMENT,
   UPTO_WITHDRAW,
   uptoError,
   type UptoWithdrawResult,
 } from 'x402-upto-metered';
 
-import { TIMEOUTS } from '@gyblos/config';
 import { batchGenerationScanPath } from '@gyblos/config/home-payments';
 import { paymentSplits } from '@gyblos/protocol/payment-binding';
 import {
@@ -38,6 +36,8 @@ import type { BatchBuyerOptions, BatchPaths } from './batch-session-types';
 import { createBuyerRecoveryRpc } from './buyer-observation-transport';
 import { resolveAbsentBatchOpening } from './channel-reconcile-evidence-absence';
 import { batchSessionObserver } from './channel-reconcile-evidence-observer';
+import { evidenceReader } from './channel-reconcile-evidence-reader';
+import { acceptClosedSettlement } from './channel-reconcile-settlement';
 import {
   WITHDRAW_PHASES,
   WITHDRAW_STEPS,
@@ -50,6 +50,7 @@ import {
   recoveryFail,
   recoveryFailure,
 } from './errors';
+import { verifyPaymentNetwork } from './seller-network';
 import { createUptoWithdrawal, type UptoWithdrawRpc } from './withdrawal';
 
 export interface BatchRecoveryOptions {
@@ -122,14 +123,14 @@ export async function recoverBatchBuyer(
     );
     const channelId = store.read().channelId;
     const known = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
-      observer.settlement(channelId),
+      observer.settlement(channelId, input.signal),
     );
     if (known)
       return await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
         acceptRecoverySettlement(store, known),
       );
     const status = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
-      observer.bound(channelId),
+      observer.bound(channelId, input.signal),
     );
     await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
       retireCompletedControlIntent(
@@ -144,24 +145,6 @@ export async function recoverBatchBuyer(
   } finally {
     await recoveryBoundary(WITHDRAW_PHASES.POOL, () => store.dispose());
   }
-}
-
-async function channelAccountExists(
-  rpc: ReturnType<typeof createSolanaRpc>,
-  channelId: string,
-  external?: AbortSignal,
-) {
-  const signal = AbortSignal.any([
-    AbortSignal.timeout(TIMEOUTS.rpc),
-    ...(external ? [external] : []),
-  ]);
-  const { value } = await rpc
-    .getAccountInfo(address(channelId), {
-      encoding: 'base64',
-      commitment: UPTO_FINAL_COMMITMENT,
-    })
-    .send({ abortSignal: signal });
-  return value !== null;
 }
 
 function notCreatedRecovery(store: BatchStore): BatchRecoveryResult {
@@ -181,13 +164,16 @@ function notCreatedRecovery(store: BatchStore): BatchRecoveryResult {
 async function archivedAccountExists(
   input: BatchRecoveryOptions,
   channelId: string,
+  network: string,
 ) {
   try {
-    return await channelAccountExists(
+    const reader = evidenceReader(
       input.rpc ?? createBuyerRecoveryRpc(input.rpcUrl),
-      channelId,
       input.signal,
     );
+    await verifyPaymentNetwork(reader.sdk, network, reader.signal);
+    const account = await reader.account(channelId);
+    return account.value !== null;
   } catch (error) {
     if (input.signal?.aborted) throw error;
     archivedAbsenceDiagnostics(input.diagnostics)(error);
@@ -207,7 +193,7 @@ async function resolveRecoveryOpening(
 ): Promise<BatchRecoveryResult | undefined> {
   if (input.generationChannelId !== undefined && batchOpeningAbsent(record)) {
     const exists = await recoveryBoundary(WITHDRAW_PHASES.OPENING, () =>
-      archivedAccountExists(input, record.channelId),
+      archivedAccountExists(input, record.channelId, record.terms.network),
     );
     if (!exists) return notCreatedRecovery(store);
     await recoveryBoundary(WITHDRAW_PHASES.OPENING, () =>
@@ -273,12 +259,16 @@ async function withdrawBatch(
   const rpc = input.rpc ?? createBuyerRecoveryRpc(input.rpcUrl);
   const transport = withdrawalRpc(rpc, checkpoint.lifetime);
   const withdrawal = await recoveryBoundary(WITHDRAW_PHASES.WITHDRAWAL, () =>
-    createUptoWithdrawal(transport, {
-      payer: input.payer,
-      network: terms.network,
-      tokenProgram: TOKEN_PROGRAM_ADDRESS,
-      ...(input.sleep ? { sleep: input.sleep } : {}),
-    }),
+    createUptoWithdrawal(
+      transport,
+      {
+        payer: input.payer,
+        network: terms.network,
+        tokenProgram: TOKEN_PROGRAM_ADDRESS,
+        ...(input.sleep ? { sleep: input.sleep } : {}),
+      },
+      input.signal,
+    ),
   );
   await recoveryBoundary(WITHDRAW_PHASES.POOL, () => {
     input.signal?.throwIfAborted();
@@ -309,7 +299,7 @@ async function withdrawBatch(
   );
   const settled = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () => {
     input.signal?.throwIfAborted();
-    return observer.settlement(channelId);
+    return observer.settlement(channelId, input.signal);
   });
   if (settled)
     return await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
@@ -360,23 +350,11 @@ function withdrawalRpc(
 }
 async function acceptRecoverySettlement(
   store: BatchStore,
-  settlement: SessionSettlement,
+  observed: SessionSettlement,
 ): Promise<BatchRecoveryResult> {
-  const current = store.read();
-  if (
-    settlement.channelId !== current.channelId ||
-    BigInt(settlement.chargedAtomic) > BigInt(current.cumulativeAtomic) ||
-    BigInt(settlement.chargedAtomic) + BigInt(settlement.refundedAtomic) !==
-      BigInt(current.terms.depositAtomic) ||
-    !settlement.transaction
-  )
-    return sessionFail(SESSION_CODES.UNVERIFIED);
-  await store.update((state) => {
-    state.settlement = settlement;
-    state.state = SESSION_STATES.CLOSED;
-  });
+  const settlement = await acceptClosedSettlement(store, observed, false);
   return {
-    channelId: current.channelId,
+    channelId: settlement.channelId,
     step: WITHDRAW_STEPS.DISTRIBUTED,
     transaction: settlement.transaction,
     confirmed: true,

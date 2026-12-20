@@ -11,7 +11,9 @@ import {
   UPTO_WITHDRAW_STEPS,
 } from './constants';
 import { UptoError } from './errors';
+import { hasUptoTransactionStatus } from './transaction-status';
 import { uptoRead } from './transactions';
+import { isUptoU64 } from './u64';
 import type {
   UptoWithdrawalAttempt,
   UptoWithdrawalRecovery,
@@ -26,11 +28,6 @@ const FIELDS = [
   'checkedSlot',
   'pending',
 ] as const;
-const DECIMAL = /^(0|[1-9][0-9]{0,19})$/;
-const height = (value: unknown): value is string =>
-  typeof value === 'string' &&
-  DECIMAL.test(value) &&
-  BigInt(value) <= UPTO_U64_MAX;
 
 export function parseUptoWithdrawalAttempt(
   value: unknown,
@@ -58,8 +55,8 @@ export function parseUptoWithdrawalAttempt(
       step !== UPTO_WITHDRAW_STEPS.DISTRIBUTED) ||
     typeof transaction !== 'string' ||
     !isSignature(transaction) ||
-    !height(lastValidBlockHeight) ||
-    !height(checkedSlot) ||
+    !isUptoU64(lastValidBlockHeight) ||
+    !isUptoU64(checkedSlot) ||
     typeof pending !== 'boolean'
   )
     throw new UptoError(UPTO_ERROR_CODES.INVALID_TERMS);
@@ -129,17 +126,9 @@ async function originalStatus(
     throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
   const status = statuses.value[0];
   if (
-    status &&
-    (!Object.hasOwn(status, 'err') ||
-      !Object.hasOwn(status, 'confirmationStatus') ||
-      (status.err !== null &&
-        !(typeof status.err === 'string' && status.err.length > 0) &&
-        !(
-          typeof status.err === 'object' &&
-          status.err !== null &&
-          !Array.isArray(status.err) &&
-          Object.keys(status.err).length === 1
-        )))
+    status !== null &&
+    (!hasUptoTransactionStatus(status) ||
+      !Object.hasOwn(status, 'confirmationStatus'))
   )
     throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
   return status;
