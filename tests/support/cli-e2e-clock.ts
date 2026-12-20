@@ -11,7 +11,12 @@ export async function cliE2eClock(directory: string) {
   return {
     path,
     now: () => Date.now() + offsetMs,
-    async advance(ms: number) {
+    async advance(
+      ms: number,
+      renewals: readonly ((now: number) => Promise<void>)[],
+    ) {
+      const next = Date.now() + offsetMs + ms;
+      await Promise.all(renewals.map((renew) => renew(next)));
       offsetMs += ms;
       await writeFile(path + '.next', String(offsetMs));
       await rename(path + '.next', path);

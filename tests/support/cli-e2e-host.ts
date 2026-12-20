@@ -75,7 +75,7 @@ export async function cliE2eHost(
   initialSellerRoot?: string,
 ) {
   const issuer = acceptanceIssuer();
-  const renewals: (() => Promise<void>)[] = [];
+  const renewals: ((now: number) => Promise<void>)[] = [];
   const signal = AbortSignal.timeout(CLI_E2E.hostMs);
   const workspaces: AcceptanceWorkspace[] = [];
   const processes: CliE2eProcess[] = [];
@@ -257,8 +257,8 @@ export async function cliE2eHost(
     );
     assert.ok(role.role === P2P_ROLES.BUYER);
     assert.equal(role.mint, MAINNET_USDC);
-    const renew = () => issuer.login(home.environment, clock.now());
-    await renew();
+    const renew = (now: number) => issuer.login(home.environment, now);
+    await renew(clock.now());
     renewals.push(renew);
     const tokens = options.usdcAtomic ?? CLI_E2E.buyerTokens;
     await chain.fund(role.buyer, CLI_E2E.buyerLamports, tokens);
@@ -370,8 +370,7 @@ export async function cliE2eHost(
     buyer,
     close,
     advance: async (ms: number) => {
-      await clock.advance(ms);
-      await Promise.all(renewals.map((renew) => renew()));
+      await clock.advance(ms, renewals);
       chain.sync();
     },
     externalBlocked: () =>
