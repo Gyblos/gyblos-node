@@ -204,15 +204,12 @@ function selectedForPass(
   );
 }
 
-export function startChannelReconciliation(
-  ports: ExpiryPorts,
-  lifetime: AbortSignal,
-) {
+function createPass(ports: ExpiryPorts) {
   const retries = new Map<string, Retry>();
   const { options, admission } = ports;
   let cursor = 0;
   let running = false;
-  async function pass(signal: AbortSignal, openingFor?: string) {
+  return async function pass(signal: AbortSignal, openingFor?: string) {
     if (running) return false;
     running = true;
     let released = false;
@@ -277,9 +274,18 @@ export function startChannelReconciliation(
     } finally {
       running = false;
     }
-  }
+  };
+}
+
+export function startChannelReconciliation(
+  ports: ExpiryPorts,
+  lifetime: AbortSignal,
+) {
+  const pass = createPass(ports);
   const run = (signal: AbortSignal, openingFor?: string) =>
-    admission.track(pass(AbortSignal.any([signal, lifetime]), openingFor));
+    ports.admission.track(
+      pass(AbortSignal.any([signal, lifetime]), openingFor),
+    );
   const timer = setInterval(() => {
     void run(lifetime).catch(() => {
       if (!lifetime.aborted)
