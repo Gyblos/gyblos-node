@@ -249,7 +249,6 @@ export async function checkDesktopPool(
       seller: string | undefined,
       signal: AbortSignal,
     ): Promise<void>;
-    unresolved(): Promise<boolean>;
   },
   busy: () => boolean,
 ) {
@@ -258,7 +257,6 @@ export async function checkDesktopPool(
     undefined,
     AbortSignal.timeout(PAID_BUYER_HTTP_MS),
   );
-  if (await manager.unresolved()) return sessionFail(SESSION_CODES.UNVERIFIED);
 }
 
 export function questionBoundFor(load: ReturnType<typeof sessionMeter>) {

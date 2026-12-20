@@ -1,11 +1,16 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { channelAction } from '@gyblos/core/channel-reconcile';
 import { CHANNEL_ACTIONS, type ChannelAction } from '@gyblos/core/constants';
-import type {
-  BatchPoolEntry,
-  BatchRecoveryResult,
+import {
+  poolFundingPending,
+  type BatchPoolEntry,
+  type BatchRecoveryResult,
 } from '@gyblos/payments-upto/batch-session';
-import { SESSION_STATES } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+  sessionFail,
+} from '@gyblos/protocol/payment-session';
 import {
   createDiagnostics,
   type DiagnosticSink,
@@ -88,6 +93,7 @@ async function probe(
   )
     return true;
   signal.throwIfAborted();
+  if (row.requestId !== null || row.uncertain) return false;
   const after = (await bounded(ports.options.inspect(), signal)).find(
     (item) => item.terms.sellerNodeId === row.terms.sellerNodeId,
   );
@@ -107,7 +113,7 @@ async function reconcileRow(
   action: ChannelAction,
   signal: AbortSignal,
   eligible: () => void,
-  review: boolean,
+  review: Review | undefined,
 ) {
   const id = entry.terms.sellerNodeId;
   const { phases, codes } = BUYER_EXPIRED_CHANNEL_DIAGNOSTICS;
@@ -124,6 +130,8 @@ async function reconcileRow(
     if (
       !current ||
       !current.stored ||
+      current.requestId !== entry.requestId ||
+      current.uncertain !== entry.uncertain ||
       current.stored.snapshot.channelId !== entry.stored?.snapshot.channelId ||
       ports.options.retired?.(current.stored.snapshot.channelId)
     )
@@ -170,6 +178,11 @@ interface Retry {
   intervals: number;
 }
 
+function pruneRetries(retries: Map<string, Retry>, entries: BatchPoolEntry[]) {
+  const live = new Set(entries.map((row) => row.terms.sellerNodeId));
+  for (const id of retries.keys()) if (!live.has(id)) retries.delete(id);
+}
+
 function nextRetry(
   entry: BatchPoolEntry,
   action: ChannelAction,
@@ -211,28 +224,73 @@ function reviewDeadline(signal: AbortSignal) {
     AbortSignal.timeout(BATCH_SESSION_DEFAULTS.openingProbeMs),
   ]);
 }
+async function checkBilling(ports: ExpiryPorts, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const rows = await bounded(ports.options.inspect(), signal);
+  signal.throwIfAborted();
+  ports.admission.check();
+  if (
+    rows.some(
+      (row) =>
+        row.uncertain || row.requestId !== null || poolFundingPending(row),
+    )
+  )
+    return sessionFail(SESSION_CODES.UNVERIFIED);
+}
+interface Review {
+  seller?: string;
+}
+
+function exclusivePass(
+  run: (
+    signal: AbortSignal,
+    budget: AbortSignal,
+    openingFor?: string,
+    review?: Review,
+  ) => Promise<boolean>,
+) {
+  let running: Promise<void> | undefined;
+  let manual = false;
+  return async (signal: AbortSignal, openingFor?: string, review?: Review) => {
+    signal.throwIfAborted();
+    if (running && !review) return false;
+    const budget =
+      openingFor === undefined && !review ? signal : reviewDeadline(signal);
+    if (running && !manual) {
+      try {
+        await bounded(running, budget);
+      } catch {
+        signal.throwIfAborted();
+        return sessionFail(SESSION_CODES.BUSY);
+      }
+      signal.throwIfAborted();
+    }
+    if (running || budget.aborted) return sessionFail(SESSION_CODES.BUSY);
+    manual = !!review;
+    let release!: () => void;
+    running = new Promise<void>((done) => {
+      release = done;
+    });
+    try {
+      return await run(signal, budget, openingFor, review);
+    } finally {
+      running = undefined;
+      release();
+    }
+  };
+}
+
 function createPass(ports: ExpiryPorts) {
   const retries = new Map<string, Retry>();
   const { options, admission } = ports;
   let next = 0;
   let nextReview = 0;
-  let running = false;
-  return async function pass(
-    signal: AbortSignal,
-    openingFor?: string,
-    review?: { seller?: string },
-  ) {
-    if (running) return false;
-    running = true;
+  return exclusivePass(async (signal, budget, openingFor, review) => {
     let released = false;
     let cursor = review ? nextReview : next;
-    const budget =
-      openingFor === undefined && !review ? signal : reviewDeadline(signal);
     try {
-      budget.throwIfAborted();
       const entries = await bounded(options.inspect(), budget);
-      const live = new Set(entries.map((row) => row.terms.sellerNodeId));
-      for (const id of retries.keys()) if (!live.has(id)) retries.delete(id);
+      pruneRetries(retries, entries);
       let remaining = BATCH_SESSION_DEFAULTS.reconciliationRows;
       for (let i = 0; i < entries.length && remaining > 0; i++, cursor++) {
         if (budget.aborted) break;
@@ -240,7 +298,7 @@ function createPass(ports: ExpiryPorts) {
         const entry = entries[cursor]!;
         const id = entry.terms.sellerNodeId;
         if (review?.seller !== undefined && review.seller !== id) continue;
-        const action = channelAction(entry, options.now(), !!review);
+        const action = channelAction(entry, options.now(), review);
         if (!entry.stored || !selectedForPass(action, id, openingFor)) continue;
         const channelId = entry.stored.snapshot.channelId;
         const prior = retries.get(id);
@@ -265,7 +323,7 @@ function createPass(ports: ExpiryPorts) {
             () => {
               remaining--;
             },
-            !!review,
+            review,
           );
           if (review) return;
           if (result !== false) {
@@ -278,6 +336,8 @@ function createPass(ports: ExpiryPorts) {
             );
         });
       }
+      if (review && review.seller === undefined)
+        await checkBilling(ports, budget);
       if (review) budget.throwIfAborted();
       return released;
     } catch (error) {
@@ -286,9 +346,8 @@ function createPass(ports: ExpiryPorts) {
     } finally {
       if (!review) next = cursor;
       else if (review.seller === undefined) nextReview = cursor;
-      running = false;
     }
-  };
+  });
 }
 
 export function startChannelReconciliation(

@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 
-import type { ReleaseOpening } from '@gyblos/buyer/channel-observer';
+import {
+  reconciledEligibility,
+  type ReleaseOpening,
+} from '@gyblos/buyer/channel-observer';
+import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import { batchDeferred } from './support/batch-deferred';
 import { batchNativeFinancial } from './support/batch-native';
+import { multisellerLoopback } from './support/multiseller-session';
 import { sessionNativeRpc } from './support/session-native-rpc';
 import {
   channelPaths,
@@ -225,4 +231,108 @@ void test('a request still owned by this process is not probed', async (t) => {
   assert.deepEqual(released, []);
   assert.deepEqual(records, []);
   assert.equal(entries[0]!.requestId, REQUEST_ID);
+});
+
+async function picker(t: TestContext, refuse = false) {
+  const data = await unsentRig(t);
+  const { rig, pool, local, records, held } = data;
+  const f = await multisellerLoopback(null);
+  t.after(f.close);
+  let attempts = 0;
+  const reconcile = reconciler(
+    local.rpc,
+    async (...args) => {
+      attempts++;
+      if (refuse && attempts === 1) return false;
+      return data.release(...args);
+    },
+    records,
+  );
+  const entered = batchDeferred<void>();
+  const resume = batchDeferred<void>();
+  const manager = createBuyerSessionPool({
+    ...f.options,
+    pool: async () => held,
+    inspect: () => held.list(),
+    probeOpening: (row, signal) => reconcile(pool, [row], {}, signal),
+    verify: async () => {
+      entered.resolve();
+      await resume.promise;
+      throw new Error('stopped synthetic execution');
+    },
+  });
+  t.after(manager.close);
+  const {
+    buyer: payer,
+    network,
+    mint,
+    sellerNodeId: nodeId,
+    owner,
+  } = rig.terms;
+  const check = () =>
+    reconciledEligibility(
+      { GYBLOS_HOME: rig.root },
+      {
+        payer,
+        network,
+        mint,
+        nodeId,
+        owner,
+        activeRequest: manager.ownsRequest,
+      },
+      Date.now,
+      async () => assert.fail('No open channel'),
+      t.signal,
+      manager,
+      async () => false,
+    );
+  return {
+    check,
+    attempts: () => attempts,
+    data,
+    entered,
+    resume,
+    manager,
+    offer: f.offers[0]!,
+  };
+}
+
+for (const refuse of [false, true]) {
+  void test(`a real seller check proves abandoned intent and releases it with retry=${refuse}`, async (t) => {
+    const { check, attempts, data } = await picker(t, refuse);
+    const sends = data.rig.vm.sends();
+    const [before] = await data.held.list();
+    assert.equal(before?.requestId, REQUEST_ID);
+    assert.equal(before?.uncertain, true);
+    if (refuse) {
+      assert.equal((await check()).blocker, SESSION_CODES.STATUS_UNKNOWN);
+      assert.equal(attempts(), 1);
+      const [row] = await data.held.list();
+      assert.equal(row?.stored?.notCreated, true);
+      assert.equal(row?.requestId, REQUEST_ID);
+    }
+    assert.equal((await check()).blocker, null);
+    assert.equal(data.released.length, 1);
+    assert.equal((await data.held.budget()).committedAtomic, '0');
+    assert.equal(data.rig.vm.sends(), sends);
+    assert.equal((await check()).blocker, null);
+    assert.equal(data.released.length, 1);
+  });
+}
+void test('a seller check leaves abandoned intent untouched while a request owns the seller lock', async (t) => {
+  const { check, attempts, data, entered, resume, manager, offer } =
+    await picker(t);
+  const quote = await offer.quote(1);
+  assert.equal(quote.offer.nodeId, data.rig.terms.sellerNodeId);
+  const active = manager.execute(quote, offer.input, t.signal);
+  await entered.promise;
+  try {
+    assert.equal((await check()).blocker, SESSION_CODES.STATUS_UNKNOWN);
+    assert.equal(attempts(), 0);
+  } finally {
+    resume.resolve();
+    await assert.rejects(active);
+  }
+  assert.equal((await check()).blocker, null);
+  assert.equal(attempts(), 1);
 });

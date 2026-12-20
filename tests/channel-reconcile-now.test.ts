@@ -116,7 +116,10 @@ void test('Billing checks openings through the same job and skips uncertain rows
     },
   });
   t.after(manager.close);
-  await checkDesktopPool(manager, () => false);
+  await assert.rejects(
+    checkDesktopPool(manager, () => false),
+    { code: SESSION_CODES.UNVERIFIED },
+  );
   assert.deepEqual(seen, ['a']);
 });
 

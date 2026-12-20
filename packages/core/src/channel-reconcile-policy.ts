@@ -60,8 +60,23 @@ export function idleReleaseAllowed(row: ChannelRow, now: number) {
 export function channelAction(
   row: ChannelRow,
   now: number,
-  review = false,
+  review?: { seller?: string },
 ): ChannelAction {
+  const opening = row.stored;
+  if (
+    review?.seller !== undefined &&
+    row.ready &&
+    (row.requestId !== null || row.uncertain) &&
+    opening?.snapshot.channelId &&
+    (opening.openingPending || opening.notCreated) &&
+    !opening.recoverable &&
+    !opening.released &&
+    !opening.empty &&
+    opening.snapshot.cumulativeAtomic === '0' &&
+    (opening.snapshot.state === SESSION_STATES.OPEN ||
+      opening.snapshot.state === SESSION_STATES.OPENING)
+  )
+    return CHANNEL_ACTIONS.PROBE;
   const stored = eligibleChannel(row);
   if (!stored) return CHANNEL_ACTIONS.HOLD;
   const { terms } = row;
