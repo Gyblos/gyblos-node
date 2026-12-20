@@ -17,6 +17,8 @@ import {
 import type { BuyerProfile } from './profile-session';
 
 interface Options {
+  linkedAccount?: string;
+  sibling?: BuyerProfile;
   profile: BuyerProfile;
   nodeId: string;
   request: SessionRequest;
@@ -26,7 +28,7 @@ interface Options {
 }
 
 function devicePrompt(
-  { profile, nodeId, request, publish, now, wait }: Options,
+  { profile, nodeId, request, publish, now, wait, linkedAccount }: Options,
   active: (session: BuyerSession | undefined) => void,
 ) {
   let pending: AbortController | undefined;
@@ -45,7 +47,10 @@ function devicePrompt(
           ...profile,
           async login(value, confirmed, expected) {
             signal.throwIfAborted();
-            mismatch = !!previous && previous.accountId !== value.accountId;
+            mismatch =
+              (!!previous && previous.accountId !== value.accountId) ||
+              (!!linkedAccount && linkedAccount !== value.accountId);
+            if (mismatch) throw new Error('Account mismatch');
             pending = undefined;
             await profile.login(value, confirmed, expected);
           },
@@ -106,6 +111,8 @@ export function desktopLogin(options: Options) {
   }
   function active(session: BuyerSession | undefined) {
     if (!session) return publish({ phase: S.OUT });
+    if (options.linkedAccount && options.linkedAccount !== session.accountId)
+      return publish({ phase: S.MISMATCH });
     publish({
       phase: S.ACTIVE,
       accountId: session.accountId,
@@ -133,7 +140,14 @@ export function desktopLogin(options: Options) {
     busy = true;
     publish({ phase: S.ENDING });
     try {
-      await buyerSignOut(profile, all, request);
+      const other = options.sibling;
+      const results = await Promise.allSettled([
+        buyerSignOut(profile, all, request),
+        other &&
+          (all ? other.suspend(true) : buyerSignOut(other, false, request)),
+      ]);
+      if (results.some((result) => result.status === 'rejected'))
+        return publish({ phase: S.REVOKE_FAILED });
       publish({ phase: S.OUT });
     } catch {
       publish({ phase: S.REVOKE_FAILED });

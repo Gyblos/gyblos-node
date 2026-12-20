@@ -18,7 +18,7 @@ import { refusalMessage, refusedSwitch } from './command-line';
 import { DESKTOP, STARTUP_WINDOW } from './constants';
 import { registerLogin } from './login-host';
 import { networkFailure } from './network/diagnostics';
-import { registerDesktopNetwork, reloadDesktopWindow } from './network/host';
+import { registerDesktopNetwork } from './network/host';
 import { networkSelector } from './network/session';
 import { desktopNetworkStore } from './network/store';
 import { registerDesktopNode } from './node-host';
@@ -224,11 +224,9 @@ function installDesktopServices(
         return true;
       },
       persist: (selected) => store.write(selected),
-      async open(selected) {
-        resolveOffer.select(selected);
-        openBuyer(selected);
+      async reopen() {
+        openBuyer(network);
       },
-      reload: () => reloadDesktopWindow(window),
       relaunch() {
         app.relaunch();
         app.quit();
@@ -350,6 +348,7 @@ async function main() {
       window,
       signal,
       services.diagnostics?.write,
+      network,
       unlock,
       () => {
         services.shuttingDown ??=

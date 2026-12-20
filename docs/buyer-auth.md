@@ -1,9 +1,10 @@
 # Buyer session issuer
 
 The buyer authentication Worker in `apps/buyer-auth` exposes a device flow
-independent of [signup credits](free-credits.md). The CLI supports optional
-sign-in with the hosted issuer. Desktop sign-in is still a preview. Existing
-clients retain their current inference access. See
+independent of [signup credits](free-credits.md). Both Desktop and the CLI
+require GitHub sign-in before free or paid inference. Existing profiles must
+link once. Third-party clients use their local API key while the buyer maintains
+the session. The seller verifies the buyer node's proof locally. See
 [ADR 0025](adr/0025-buyer-session-issuer.md).
 
 ## Session API
@@ -79,11 +80,10 @@ ownership, provision D1, apply the migration and enable device flow on the
 dedicated OAuth App. Verify both bindings and validate the issuer before
 distributing its public key.
 
-The CLI uses `BUYER_LOGIN_KEYS` to verify sessions. Desktop uses a separate
-profile and cannot yet link an account in the shipped app. During this stage,
-logout revokes renewal for the selected sessions. It does not stop inference or
-disable local API keys. Never put a private signing key or a device code into a
-release or a log.
+Desktop and the CLI verify credentials with the pinned public issuer keys. Each
+CLI profile is independent. Desktop uses separate proofs for each network and
+requires the same account on both. Never put a private signing key or a device
+code into a release or a log.
 
 After initialization use `gyblos buyer login` in an interactive terminal.
 Confirm the account ID when linking a profile, including its existing API keys.
@@ -98,18 +98,17 @@ binding is independent of wallet custody and channel recovery.
 
 ## Buyer runtime activation
 
-Keep `BUYER_AUTH_REQUIRED` false until both clients support sign-in. This leaves
-the inference trust list (`BUYER_AUTH_KEYS`) empty. Local bearer authentication
-remains required. Enabling the flag selects the trusted login keys for
-inference. A required build with no keys refuses new work. Keep the flag enabled
-during rotation. Enable seller enforcement only after buyers can present valid
-proofs.
+This build enables buyer and seller authentication. Distribute compatible buyers
+before updating sellers. Earlier buyers cannot answer the seller's challenge.
+The first quote can add one control round trip per seller. Further quotes reuse
+the negotiation and verify fresh proofs locally without GitHub. An empty trust
+store blocks new work. Keep local bearer authentication enabled.
 
-Once enforcement is enabled, the buyer verifies the local session before binding
-for inference and on HTTP admission. Every execution slot checks again after
-upload or queueing. Renewal runs in the background and an expired access proof
-blocks new work even during an outage. Local logout cancels waiting requests.
-Dispatched work has up to 30 seconds within its existing deadline and budget.
-Global logout cancels work on detection. The authenticated owner can still
-obtain the local policy and reconcile the pool. The channel-close process starts
-with inference disabled. Withdrawals remain independent of sign-in.
+At runtime the buyer verifies the local session before binding for inference and
+on HTTP admission. Every execution slot checks again after upload or queueing.
+Renewal runs in the background and an expired access proof blocks new work even
+during an outage. Local logout cancels waiting requests. Dispatched work has up
+to 30 seconds within its existing deadline and budget. Global logout cancels
+work on detection. The authenticated owner can still obtain the local policy and
+reconcile the pool. The channel-close process starts with inference disabled.
+Withdrawals remain independent of sign-in.

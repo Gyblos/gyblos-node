@@ -19,6 +19,7 @@ import {
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { MAINNET_IDENTITY_REGISTRY } from '@gyblos/identity/registry';
+import { acceptanceIssuer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import { IDENTITY_ACCEPTANCE } from '@gyblos/lab-harness/acceptance/identity-constants';
 import { createAcceptanceRegistry } from '@gyblos/lab-harness/acceptance/identity-registry';
 import {
@@ -70,6 +71,8 @@ export {
 } from './cli-e2e-setup';
 
 export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
+  const issuer = acceptanceIssuer();
+  const renewals: (() => Promise<void>)[] = [];
   const signal = AbortSignal.timeout(CLI_E2E.hostMs);
   const workspaces: AcceptanceWorkspace[] = [];
   const processes: CliE2eProcess[] = [];
@@ -113,6 +116,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
       GYBLOS_CONFIG: join(home.root, 'config.toml'),
       GYBLOS_RELAY_ONLY: '0',
       GYBLOS_IROH_BIND: `${LOCALHOST}:${await ports.reserve()}`,
+      [CLI_E2E_ENV.issuer]: issuer.publicKey,
       [CLI_E2E_ENV.addresses]: addresses,
       [CLI_E2E_ENV.clock]: clock.path,
       ...extra,
@@ -216,6 +220,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
       ...home.environment,
       HOME: home.root,
       GYBLOS_RPC_URL: chain.url,
+      [CLI_E2E_ENV.issuer]: issuer.publicKey,
       [CLI_E2E_ENV.buyerPort]: String(buyerPort),
       [CLI_E2E_ENV.terminal]: '1',
       [CLI_E2E_ENV.clock]: clock.path,
@@ -248,6 +253,9 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
     );
     assert.ok(role.role === P2P_ROLES.BUYER);
     assert.equal(role.mint, MAINNET_USDC);
+    const renew = () => issuer.login(home.environment, clock.now());
+    await renew();
+    renewals.push(renew);
     const tokens = options.usdcAtomic ?? CLI_E2E.buyerTokens;
     await chain.fund(role.buyer, CLI_E2E.buyerLamports, tokens);
     const configPath = rolePathIn(
@@ -359,6 +367,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
     close,
     advance: async (ms: number) => {
       await clock.advance(ms);
+      await Promise.all(renewals.map((renew) => renew()));
       chain.sync();
     },
     externalBlocked: () =>

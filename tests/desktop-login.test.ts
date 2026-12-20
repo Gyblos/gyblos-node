@@ -18,7 +18,12 @@ import vector from '@gyblos/protocol/vectors/buyer-auth-v1.json' with { type: 'j
 
 import { session } from './support/buyer-session';
 
-async function fixture(t: TestContext, accountId = '42') {
+async function fixture(
+  t: TestContext,
+  accountId = '42',
+  linkedAccount?: string,
+  sibling?: ReturnType<typeof buyerProfile>,
+) {
   const root = await mkdtemp(join(tmpdir(), 'desktop-sign-in-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'buyer'), { mode: 0o700 });
@@ -31,6 +36,8 @@ async function fixture(t: TestContext, accountId = '42') {
   const states: LoginState[] = [];
   const calls: string[] = [];
   const login = desktopLogin({
+    linkedAccount,
+    sibling,
     profile,
     nodeId: vector.buyerNodeId,
     now: () => vector.now,
@@ -244,4 +251,26 @@ void test('Help cannot open another buyer over a verified session', async (t) =>
     bridge.recover(() => assert.fail()),
     false,
   );
+});
+
+void test('Desktop rejects an account linked to a different user on the other network', async (t) => {
+  const f = await fixture(t, '42', '99');
+  const pending = f.login.start();
+  await f.expect(S.LINK);
+  f.login.answer(true);
+  await pending;
+  assert.equal(f.states.at(-1)?.phase, S.MISMATCH);
+  assert.equal(await f.profile.read(), undefined);
+  assert.equal(f.calls.at(-1), R.LOGOUT);
+});
+
+void test('signing out here suspends both local networks', async (t) => {
+  const other = await fixture(t);
+  const f = await fixture(t, '42', '42', other.profile);
+  await f.profile.login(session, true);
+  await other.profile.login(session, true);
+  await f.login.logout(false);
+  assert.equal((await f.profile.read())?.session, undefined);
+  assert.equal((await other.profile.read())?.session, undefined);
+  assert.deepEqual(f.calls, [R.LOGOUT, R.LOGOUT]);
 });

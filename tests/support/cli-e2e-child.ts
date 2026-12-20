@@ -3,6 +3,7 @@ import { registerHooks } from 'node:module';
 
 import { PORTS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { trustAcceptanceIssuer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import { isMain } from '@gyblos/runtime';
 
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
@@ -15,6 +16,8 @@ function requestUrl(input: Parameters<typeof fetch>[0]) {
 }
 
 export function installCliE2eHooks() {
+  const issuer = process.env[CLI_E2E_ENV.issuer];
+  if (issuer) trustAcceptanceIssuer(issuer);
   const shim = new URL('./cli-e2e-endpoint.ts', import.meta.url).href;
   registerHooks({
     resolve(specifier, context, next) {

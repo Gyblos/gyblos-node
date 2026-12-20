@@ -38,6 +38,7 @@ stderr; la consulta se hace como mucho una vez al día y `GYBLOS_UPDATE_CHECK=0`
 
 ```sh
 gyblos buyer init
+gyblos buyer login
 ```
 
 Prepara un comprador en [mainnet](#mainnet) de Solana; para probar sin fondos reales, prepáralo en
@@ -324,10 +325,8 @@ Después de inicializar el comprador, ejecuta `gyblos buyer login` en una termin
 
 Usa `gyblos buyer whoami` para consultar la sesión local. Ejecuta `gyblos buyer logout` para cerrar la sesión en este equipo o `gyblos buyer logout --all` para todos los dispositivos. Si cancelas el primer inicio de sesión, puedes cerrar la sesión local sin contactar con GitHub. Para cerrarla en todos los dispositivos necesitas una sesión activa. Ambos comandos de consulta y cierre admiten `--json`. Al confirmar el cierre global se bloquean las renovaciones. Las credenciales vigentes caducan en un máximo de cinco minutos. Si falla el cierre remoto, vuelve a iniciar sesión y repite el cierre global.
 
-En las versiones con inicio de sesión opcional puedes completar todo el proceso desde la terminal y el navegador sin instalar la app de escritorio. Cerrar sesión en estas versiones no detiene el chat ni desactiva las claves de API. Vincular el perfil no transfiere fondos ni autoriza gastos.
+Puedes usar la terminal y el navegador sin instalar la app de escritorio. Vincular el perfil no transfiere fondos ni autoriza gastos.
 
-### Versiones que requieren iniciar sesión
-
-En estas versiones, inicia sesión antes de ejecutar `gyblos buyer start`, `gyblos buyer free` o `gyblos buyer chat`. Esto aplica a las solicitudes gratuitas y de pago y a las claves de API. El comprador renueva el acceso en segundo plano. Si falla la renovación, dejará de aceptar solicitudes nuevas cuando venza la credencial de cinco minutos.
+Inicia sesión antes de ejecutar `gyblos buyer start`, `gyblos buyer free` o `gyblos buyer chat`. Esto aplica a las solicitudes gratuitas y de pago y a las claves de API. El comprador renueva el acceso en segundo plano. Si falla la renovación, dejará de aceptar solicitudes nuevas cuando venza la credencial de cinco minutos.
 
 Cerrar sesión bloquea las solicitudes nuevas y cancela las que están en cola. Una generación ya enviada puede terminar dentro de sus límites originales durante un máximo de 30 segundos. El cierre global solicita la cancelación cuando el dispositivo lo detecta. Puedes conciliar pagos, cerrar canales y retirar fondos sin iniciar sesión.

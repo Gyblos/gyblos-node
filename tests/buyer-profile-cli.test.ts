@@ -45,7 +45,7 @@ void test('the buyer release origin matches the dedicated auth Worker domain', a
   assert.ok(file.includes('"custom_domain": true'));
 });
 
-void test('CLI login trusts the deployed issuer without enforcing inference during rollout', async () => {
+void test('buyer and seller require the deployed issuer for free and paid inference', async () => {
   const config = await import('@gyblos/config/buyer-auth');
   const { parseBuyerAuthKey } = await import('@gyblos/protocol/buyer-auth');
   const { readFileSync } = await import('node:fs');
@@ -56,9 +56,9 @@ void test('CLI login trusts the deployed issuer without enforcing inference duri
     readFileSync(file, 'utf8'),
   );
   assert.equal(error, undefined);
-  assert.equal(config.BUYER_AUTH_REQUIRED, false);
-  assert.equal(config.SELLER_REQUIRES_BUYER_AUTH, false);
-  assert.deepEqual(config.BUYER_AUTH_KEYS, []);
+  assert.equal(config.BUYER_AUTH_REQUIRED, true);
+  assert.equal(config.SELLER_REQUIRES_BUYER_AUTH, true);
+  assert.deepEqual(config.BUYER_AUTH_KEYS, config.BUYER_LOGIN_KEYS);
   assert.ok(config.BUYER_LOGIN_KEYS?.length, 'Missing trusted login keys');
   const keys = config.BUYER_LOGIN_KEYS.map(parseBuyerAuthKey);
   const vars = Reflect.get(worker, 'vars');
@@ -121,4 +121,44 @@ void test('local logout after a cancelled first login leaves the profile unlinke
   await assert.rejects(buyerSignOut(profile, true, request));
   assert.equal(request.mock.callCount(), 0);
   assert.equal(await profile.read(), undefined);
+});
+
+void test('unsigned CLI buyers cannot start free or paid inference', async (t) => {
+  const h = await initializedHome(t);
+  for (const command of ['free', 'start', 'chat']) {
+    const result = buyer(h.environment, [command]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /gyblos buyer login/);
+  }
+});
+
+void test('valid buyer admission, dispatch and seller checks make no issuer requests', async (t) => {
+  const h = await initializedHome(t);
+  const { acceptanceIssuer } =
+    await import('@gyblos/lab-harness/acceptance/buyer-session');
+  const { buyerProfile } = await import('@gyblos/buyer/profile-session');
+  const { sessionAccess } = await import('@gyblos/buyer/session-access');
+  const { verifyBuyerAccess } = await import('@gyblos/protocol/buyer-auth');
+  const issuer = acceptanceIssuer();
+  const now = Date.now();
+  await issuer.login(h.environment, now);
+  const { keys } = issuer;
+  const nodeId = role().nodeId;
+  const profile = buyerProfile(h.environment, nodeId, keys, () => now);
+  const request = t.mock.fn(async () =>
+    assert.fail('unexpected issuer request'),
+  );
+  const access = sessionAccess(profile, request, () => now);
+  t.after(() => access.close());
+  for (let i = 0; i < 24; i++) {
+    assert.ok(await access.check());
+    assert.ok(await access.check());
+    const proof = access.buyerAccessToken();
+    assert.ok(proof);
+    assert.ok(await verifyBuyerAccess(proof, nodeId, keys, now));
+  }
+  assert.equal(request.mock.callCount(), 0);
+  await profile.suspend();
+  assert.equal(await access.check(), false);
+  assert.equal(access.buyerAccessToken(), undefined);
 });
