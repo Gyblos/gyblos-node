@@ -1,5 +1,7 @@
 // Bounded routing across independently persisted seller sessions; the private catalog owns all budget credit.
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { channelAction } from '@gyblos/core/channel-reconcile';
+import { CHANNEL_ACTIONS } from '@gyblos/core/constants';
 import { recountSessionInput } from '@gyblos/core/session-input';
 import {
   batchSessionTerminal,
@@ -107,7 +109,12 @@ async function unresolved<Remote extends BatchDestination>(
       continue;
     }
     if (entry.uncertain || entry.requestId !== null || entry.stored?.pending) {
-      if (state.admission.touched(entry)) return state.admission.block(true);
+      if (
+        state.admission.touching(entry.terms.sellerNodeId) ||
+        (entry.uncertain &&
+          channelAction(entry, state.options.now()) === CHANNEL_ACTIONS.RECOVER)
+      )
+        return state.admission.block(true);
       await state.admission.recover(async () => {
         await bounded(manager(state, entry).unresolved(), signal);
         if (entry.legacy && !entry.stored?.pending)

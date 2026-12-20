@@ -54,18 +54,22 @@ release the deposit reservation. Recovery independently verifies the original
 opening and final token transfers, checks the charge against the buyer's
 cumulative authorization and checks charge plus refund against the deposit. Only
 then does it persist `closed`, clear uncertainty and credit the verified refund
-in the catalog. For a retired generation, the full deposit counts against the
-continue limit and the signed watermark stays recorded until that proof; the
-proven settled charge then replaces the watermark in the catalog and the retired
-deposit stops counting. A seller close is reconciled without sending another
-buyer transaction. Finalized evidence outside the normal settle/distribute shape
-stays unrecovered with `PAYMENT_SESSION_UNVERIFIED` at the observation boundary.
-Missing evidence keeps the channel blocked. An unanswered request is released
-only after the seller's snapshot shows the channel open with the buyer's total,
-so the seller has charged nothing the buyer does not know about; while that
-seller stays unreachable the block reports `PAYMENT_SESSION_STATUS_UNKNOWN`. A
-crash between settling a retired generation and crediting it in the catalog
-leaves the buyer blocked until `gyblos buyer withdraw` runs again.
+in the catalog. For an interrupted request, the background job can start this
+process ten minutes after expiry if the request matches the journal and the
+seller has no live lease. The buyer pays network fees in SOL and the seller
+retains its grace period. For a retired generation, the full deposit counts
+against the continue limit and the signed watermark stays recorded until that
+proof; the proven settled charge then replaces the watermark in the catalog and
+the retired deposit stops counting. A seller close is reconciled without sending
+another buyer transaction. Finalized evidence outside the normal
+settle/distribute shape stays unrecovered with `PAYMENT_SESSION_UNVERIFIED` at
+the observation boundary. Missing evidence keeps the channel blocked. While the
+channel is open, an unanswered request is released only after the seller's
+snapshot shows the channel open with the buyer's total, so the seller has
+charged nothing the buyer does not know about; while that seller stays
+unreachable the block reports `PAYMENT_SESSION_STATUS_UNKNOWN`. A crash between
+settling a retired generation and crediting it in the catalog leaves the buyer
+blocked until `gyblos buyer withdraw` runs again.
 
 Local journals and the catalog are hints, not prerequisites. When the catalog or
 a channel journal refuses to open — rejected by local validation or unreadable

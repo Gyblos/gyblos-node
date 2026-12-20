@@ -75,6 +75,7 @@ matching condition wins.
 | Seller check for an abandoned opening with an outstanding intent and no charge or recoverable bill            | Under the seller lock, prove absence or retry release of an opening already proved absent. A live request keeps the lock.          |
 | Ready legacy opening sent, uncertain, OPENING or OPEN, no request, charge, reservation or pending delivery    | Only check for a missing deposit or a full refund. No withdrawal or idle release while uncertain.                                  |
 | Billing, one signed non-block bill awaiting confirmation for this request                                     | Observe under the seller lock. Credit only a verified close. Retry interrupted local credit.                                       |
+| Background, ready channel ten minutes past expiry, no live lease, sole pending request matches uncertainty    | Resume withdrawal on OPEN or CLOSING. Retry local credit on a proved settlement. Otherwise hold.                                   |
 | Missing or unready row, request, uncertainty, pending delivery, reserved amount or missing channel identifier | Hold. No automatic withdrawal or release.                                                                                          |
 | Opening proved absent                                                                                         | Hold. No deposit was made.                                                                                                         |
 | Closed with a stored settlement and an outstanding refund                                                     | Credit the pool once, including a returned prepared opening.                                                                       |
@@ -87,7 +88,10 @@ matching condition wins.
 
 A seller that changes keys or disappears supplies no evidence about the old
 channel. Its original terms and deadlines remain binding. An uncertain payment
-stays blocked, including after expiry.
+blocks new spending even after expiry. The background exception above uses the
+buyer's SOL for network fees and respects the seller's grace period. It skips
+seller reconnection and waits for finalized settlement evidence. See
+[ADR 0031](adr/0031-expired-interrupted-requests.md).
 
 ## Evidence and writes
 

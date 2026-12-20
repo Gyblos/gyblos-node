@@ -15,6 +15,7 @@ interface ChannelRow {
   refundedAtomic: string;
   stored?: {
     snapshot: SessionSnapshot;
+    pendingRequestId?: string;
     approvedRequestId?: string;
     pending: boolean;
     recoverable: boolean;
@@ -81,11 +82,35 @@ function approvedBillAction(row: ChannelRow) {
   return CHANNEL_ACTIONS.HOLD;
 }
 
+function expiredRequestAction(row: ChannelRow, now: number) {
+  const stored = row.stored;
+  if (
+    !row.ready ||
+    !stored?.snapshot.channelId ||
+    stored.pendingRequestId !== row.requestId ||
+    stored.openingPending ||
+    stored.notCreated ||
+    stored.released ||
+    stored.empty ||
+    now < row.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs
+  )
+    return CHANNEL_ACTIONS.HOLD;
+  const { state } = stored.snapshot;
+  if (state === SESSION_STATES.CLOSED && stored.settled)
+    return CHANNEL_ACTIONS.CREDIT;
+  return stored.pending &&
+    (state === SESSION_STATES.OPEN || state === SESSION_STATES.CLOSING)
+    ? CHANNEL_ACTIONS.RECOVER
+    : CHANNEL_ACTIONS.HOLD;
+}
+
 export function channelAction(
   row: ChannelRow,
   now: number,
   review?: { seller?: string },
 ): ChannelAction {
+  if (!review && row.uncertain && row.requestId !== null)
+    return expiredRequestAction(row, now);
   if (review && review.seller === undefined && row.stored?.approvedRequestId)
     return approvedBillAction(row);
   const opening = row.stored;

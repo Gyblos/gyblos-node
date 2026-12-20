@@ -130,7 +130,6 @@ function createSummaryGate(
     idle,
     touch,
     touching: (id: string) => touched.has(id) || expiries.has(id),
-    touched: (entry: BatchPoolEntry) => touched.has(entry.terms.sellerNodeId),
     summarizing: () => summarizing,
     async maintain<T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> {
       if (!idle()) return forbid();
