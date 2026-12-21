@@ -103,6 +103,8 @@ void test('negative DeepSeek V4.1 conformance cases are explicit vector data', a
       'think-start-control',
       'think-end-control',
       'dsml-control',
+      'dsml-open-control',
+      'dsml-close-control',
       'fullwidth-placeholder-control',
       'ascii-placeholder-control',
       'tool-result-control',
@@ -129,7 +131,7 @@ void test('negative DeepSeek V4.1 conformance cases are explicit vector data', a
 
 void test('DeepSeek V4.1 text renderer matches the encoding.py golden vectors exactly', async () => {
   const { vectors } = await deepseekV41();
-  assert.equal(vectors.cases.length, 28);
+  assert.equal(vectors.cases.length, 30);
   assertTokenizerConformance(vectors.cases, {
     render: renderDeepSeekV41Conversation,
   });

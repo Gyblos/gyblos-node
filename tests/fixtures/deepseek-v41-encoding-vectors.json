@@ -363,6 +363,32 @@
       "profileError": "Unsupported content"
     },
     {
+      "name": "dsml-open-control",
+      "messages": [
+        {
+          "role": "user",
+          "content": "before <dsml: after"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>before <dsml: after<｜Assistant｜></think>",
+      "inputTokens": 8,
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "dsml-close-control",
+      "messages": [
+        {
+          "role": "user",
+          "content": "before </dsml: after"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>before </dsml: after<｜Assistant｜></think>",
+      "inputTokens": 8,
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
       "name": "fullwidth-placeholder-control",
       "messages": [
         {
