@@ -48,6 +48,10 @@ async function fixture(t: test.TestContext, freshLookupMs?: number) {
     verifier,
     subject: { nodeId, owner },
     reads: () => rpc.state.calls.length,
+    outage() {
+      for (const method of rpc.state.calls)
+        rpc.state.failingMethods.add(method);
+    },
     at(ms: number) {
       elapsed = ms;
     },
@@ -98,4 +102,14 @@ void test('a manually trusted seller is never read in the background', async (t)
     true,
   );
   assert.equal(f.reads(), 0);
+});
+
+void test('a background read that fails keeps the binding for the rest of its reuse', async (t) => {
+  const f = await fixture(t);
+  assert.equal((await f.verifier.verify(f.subject)).ok, true);
+  f.outage();
+  f.at(245_000);
+  await f.verifier.refresh!(f.subject).catch(() => false);
+  f.at(250_000);
+  assert.equal((await f.verifier.verify(f.subject)).ok, true);
 });

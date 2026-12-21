@@ -5,7 +5,11 @@ import { createBuyerControlClient } from '@gyblos/buyer/control';
 import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
 import { createSnapshotCache } from '@gyblos/buyer/selection-cache';
 import type { StaticControlSeller } from '@gyblos/buyer/selection-config';
-import { createSelectionRefresh } from '@gyblos/buyer/selection-refresh';
+import {
+  closeSelectionRefresh,
+  createSelectionRefresh,
+  selectionRefreshFor,
+} from '@gyblos/buyer/selection-refresh';
 
 import { selectionFixture } from './support/buyer-selection';
 
@@ -149,7 +153,7 @@ void test('only the eight most recently used sellers are refreshed, one read at 
     running--;
     return true;
   };
-  for (let index = 1; index <= 9; index++)
+  for (const index of [1, 2, 3, 4, 5, 6, 7, 8, 1, 9])
     refresh.used(seller(index), {
       snapshot: work(index),
       identity: work(index),
@@ -157,7 +161,7 @@ void test('only the eight most recently used sellers are refreshed, one read at 
   await refresh.tick();
   assert.deepEqual(
     [...new Set(read)].sort((a, b) => a - b),
-    [2, 3, 4, 5, 6, 7, 8, 9],
+    [1, 3, 4, 5, 6, 7, 8, 9],
   );
   assert.equal(most, 1);
   await refresh.close();
@@ -177,4 +181,53 @@ void test('a seller whose identity refresh is refused is forgotten', async () =>
   await refresh.tick();
   assert.equal(checks, 1);
   await refresh.close();
+});
+
+void test('closing aborts the read in flight and ignores later use', async () => {
+  const refresh = createSelectionRefresh(() => 0);
+  let aborted = false;
+  let started: () => void = () => {};
+  const running = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  refresh.used(seller(1), {
+    snapshot: (signal) =>
+      new Promise<boolean>((resolve) => {
+        started();
+        signal.addEventListener('abort', () => {
+          aborted = true;
+          resolve(false);
+        });
+      }),
+  });
+  const tick = refresh.tick();
+  await running;
+  await refresh.close();
+  await tick;
+  assert.equal(aborted, true);
+  let reads = 0;
+  refresh.used(seller(2), {
+    snapshot: async () => {
+      reads++;
+      return true;
+    },
+  });
+  await refresh.tick();
+  assert.equal(reads, 0);
+});
+
+void test('a buyer endpoint keeps one refresh, closed with it', async () => {
+  const endpoint = {};
+  const refresh = selectionRefreshFor(endpoint);
+  assert.equal(selectionRefreshFor(endpoint), refresh);
+  await closeSelectionRefresh(endpoint);
+  let reads = 0;
+  selectionRefreshFor(endpoint).used(seller(1), {
+    snapshot: async () => {
+      reads++;
+      return true;
+    },
+  });
+  await selectionRefreshFor(endpoint).tick();
+  assert.equal(reads, 0);
 });
