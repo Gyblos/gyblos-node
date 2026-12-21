@@ -90,6 +90,8 @@ is [apps/docs](../apps/docs/README.md).
   endpoints, security model and storage.
 - [Metrics collector](metrics-collector.md): the metrics collector Worker that
   receives receipts and observations and serves public stats.
+- [Seller probe](seller-probe.md): the Gyblos-run free-offer probe, its home,
+  private question, runs and identity rotation.
 - [Buyer authentication](buyer-auth.md) covers the GitHub session issuer,
   credentials and operator setup.
 - [Free credits](free-credits.md): the free signup credit Worker: GitHub claims,
