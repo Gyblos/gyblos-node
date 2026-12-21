@@ -68,7 +68,6 @@ export {
   UnsentChannelRequestError,
   UnsentLongRequestError,
 } from './buyer-channel-prepare';
-
 export interface BuyerSessionOptions<Remote extends BatchDestination> {
   // Known capability of the financial adapter. Unspecified adapters negotiate after construction.
   financialPermission?: BuyerBatchSessionOptions<Remote>['financialPermission'];
