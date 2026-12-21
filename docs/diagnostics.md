@@ -89,6 +89,12 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `catalog_models`) emits one `BUYER_CATALOG_REFRESH_FAILED` warning with
   component `buyer-catalog`, operation `routes` and phase `refresh`. The record
   omits model names, seller identifiers, URLs and error text.
+- **Buyer auth Worker.** Component `buyer-auth` in the Worker's own logs, not
+  the local home. Each `UNAVAILABLE` response emits `BUYER_AUTH_UNAVAILABLE`
+  with its phase and a status class, network, timeout or allowlisted GitHub
+  code. A failed delete of a closed challenge emits `BUYER_AUTH_CLEANUP` with
+  phase `d1`. See [buyer-auth.md](buyer-auth.md#session-api). The record holds
+  no token, code, ID or upstream body.
 - **Lab tool acceptance workers.** Validated phase frames while starting,
   requesting, verifying, cancelling and closing resources. On failure the parent
   adds the child's exit code, signal and stdout/stderr byte counts, never raw
@@ -338,6 +344,13 @@ unreadable file falls back to the defaults and never stops a withdraw.
   category. The one-shot verifier command emits the content-free record as JSON
   on stderr before its separate `ok:false` result; it is not stored in buyer,
   seller or lab diagnostic logs.
+
+- **Seller probe cleanup.** Component `seller-probe`, operation `run`, phase
+  `cleanup`: failure to close the session, the receipt uploader, the endpoint or
+  telemetry after a `pnpm seller-probe --once` run. The only code is
+  `CLEANUP_FAILED`, with outcome `cleanup_failure` and a fixed cause category.
+  The one-shot command emits the content-free record as JSON on stderr before
+  its result; a run that already failed keeps its own code.
 
 - **Agent setup.** Component `agent-setup`, operation `write`, from
   `gyblos buyer agent <tool> --write` (buyer records in

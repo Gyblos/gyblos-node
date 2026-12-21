@@ -213,6 +213,20 @@ Con las observaciones desactivadas, los recibos se siguen subiendo.
 `[telemetry] file = true` en `config.toml` es una opción aparte y local: escribe archivos privados de
 telemetría en la carpeta `telemetry/` del rol y no envía nada. Viene desactivada.
 
+## Sondeo de Gyblos a las ofertas gratuitas [#sondeo]
+
+Gyblos sondea las ofertas gratuitas con su propio comprador: hace a cada vendedor y modelo como mucho
+una pregunta corta por hora, que no se publica, limitada a unos 64 tokens de salida, y sube sus recibos y
+observaciones como cualquier comprador. Las cifras del sondeo se guardan aparte del uso real y se marcan
+como cifras de sondeo: sus pedidos nunca cuentan en los pedidos, compradores, tokens, éxito, latencia o
+velocidad de un vendedor. El recolector no cuenta los recibos de los pedidos del sondeo ni las
+observaciones del vendedor sobre ellos; quedan solo en la subida firmada privada, como toda subida. No se publica qué NodeIds sondean.
+
+Por vendedor y modelo, por hora UTC y por día UTC, el recolector publica los pedidos completados y
+fallidos del sondeo, su tiempo de extremo a extremo hasta el primer texto y su velocidad de decodificación
+(tiempo por token de salida y tokens por segundo), como histogramas de conteos por intervalo. El sondeo
+mide estos tiempos por su cuenta, desde una sola máquina y red, así que incluyen esa red.
+
 ## Índice de descubrimiento y registro [#descubrimiento]
 
 Cada red tiene su propio índice de descubrimiento: `discovery-mainnet.gyblos.com` en mainnet y
@@ -262,6 +276,17 @@ Los compradores y la app de escritorio leen el índice para encontrar vendedores
 índice usa las direcciones IP para limitar la tasa de solicitudes y no guarda ninguna.
 
 ## Inicio de sesión del comprador con GitHub [#buyer-github]
+
+El servicio de sesión también guarda la fecha de creación de tu cuenta de
+GitHub. Durante la campaña, al abrir Billing se envía al servicio de créditos
+una consulta firmada con tu identificador numérico, la fecha de creación de
+la cuenta y la clave pública del nodo comprador. Solo **Claim** reserva un
+cupo. El servicio conserva la solicitud vinculada a tu cuenta para evitar
+duplicados y registra el saldo y el vencimiento. El registro de uso incluye
+el nodo vendedor, el modelo, los precios y el recuento de tokens. El servicio
+de créditos no recibe tus preguntas ni el token de acceso de GitHub.
+
+El comprador firma cada consulta de autorización y renovación con la clave local del nodo. El servicio verifica la firma sin guardar la prueba. La clave privada permanece en tu dispositivo. El servicio limita las solicitudes por IP, identificador de nodo verificado e identificador numérico de GitHub.
 
 Tanto la app de escritorio como la CLI exigen iniciar sesión para usar modelos gratuitos y de pago, incluso mediante API keys. Desde Ayuda puedes recuperar la billetera y cerrar canales sin GitHub. Estas operaciones pueden consultar el índice de descubrimiento y Solana en la red elegida. La app mantiene un perfil independiente del de la CLI.
 

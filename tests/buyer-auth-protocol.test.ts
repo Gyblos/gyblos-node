@@ -3,6 +3,8 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import test from 'node:test';
 
 import {
+  BUYER_AUTH_ROUTES,
+  buyerProofBytes,
   issueBuyerAccess,
   parseBuyerAuthKey,
   parseBuyerDeviceStart,
@@ -110,4 +112,38 @@ void test('auth parsers reject untrusted device links, response fields and malfo
     parseBuyerDeviceStart({ ...device, userCode: '\x1b[31m' }),
   );
   assert.throws(() => parseBuyerSession({ accountId: 1, privileged: true }));
+});
+
+void test('the buyer proof domain and canonical fields pin each signed operation', () => {
+  const token = '12'.repeat(32);
+  for (const [route, path] of [
+    [BUYER_AUTH_ROUTES.COMPLETE, '/v1/sessions/complete'],
+    [BUYER_AUTH_ROUTES.REFRESH, '/v1/sessions/refresh'],
+  ] as const) {
+    const expected =
+      'gyblos/buyer-session-proof/v1\n' +
+      JSON.stringify({ buyerNodeId, route: path, token });
+    assert.deepEqual(
+      buyerProofBytes(route, buyerNodeId, token),
+      new TextEncoder().encode(expected),
+    );
+  }
+});
+
+void test('both credit proofs bind the published welcome terms', () => {
+  const token = '12'.repeat(32);
+  const offerDigest =
+    'c633c123c1f9474c3dbd1df84d1dc547041223a2372ecb975638c1c332c52ffa';
+  for (const route of [
+    BUYER_AUTH_ROUTES.CREDIT_CLAIM,
+    BUYER_AUTH_ROUTES.CREDIT_STATUS,
+  ] as const) {
+    const expected =
+      'gyblos/buyer-session-proof/v1\n' +
+      JSON.stringify({ buyerNodeId, offerDigest, route, token });
+    assert.deepEqual(
+      buyerProofBytes(route, buyerNodeId, token),
+      new TextEncoder().encode(expected),
+    );
+  }
 });

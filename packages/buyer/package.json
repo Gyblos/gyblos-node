@@ -58,6 +58,7 @@
     "./free-chat": "./src/free-chat.ts",
     "./free-sse": "./src/free-sse.ts",
     "./free-execution": "./src/free-execution.ts",
+    "./free-receipt-runtime": "./src/free-receipt-runtime.ts",
     "./free-http": "./src/free-http.ts",
     "./free-parallel": "./src/free-parallel.ts",
     "./free-selection": "./src/free-selection.ts",

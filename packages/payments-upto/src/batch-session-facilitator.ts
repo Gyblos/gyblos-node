@@ -1,6 +1,6 @@
 // Composes the pinned batch SDK with durable pending operations and a reconstructed receiver binding.
 // No rent-cleanup worker or network process starts here; the host supplies its chain signer.
-import type { FacilitatorSvmSigner } from '@x402/svm';
+import { isBatchPayload, type FacilitatorSvmSigner } from '@x402/svm';
 import {
   BatchSvmScheme,
   InMemoryBatchChannelStorage,
@@ -56,7 +56,10 @@ export function batchFacilitatorFor(
     return {
       verify: (payload, requirements) =>
         verifying.verify(payload, requirements),
-      settle: (payload, requirements) => settling.settle(payload, requirements),
+      settle: (payload, requirements) =>
+        isBatchPayload(payload.payload) && payload.payload.type === 'deposit'
+          ? verifying.settle(payload, requirements)
+          : settling.settle(payload, requirements),
     };
   };
 }

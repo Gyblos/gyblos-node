@@ -27,6 +27,7 @@ export const PRODUCT_ENTRYPOINTS = [
   'apps/rpc-proxy/src/worker.ts',
   'apps/metrics-collector/src/worker.ts',
   'apps/model-verifier/src/main.ts',
+  'apps/seller-probe/src/main.ts',
   'apps/receipt-collector/src/main.ts',
 ] as const;
 

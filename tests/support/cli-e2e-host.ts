@@ -118,6 +118,7 @@ export async function cliE2eHost(
       ...home.environment,
       HOME: home.root,
       GYBLOS_RPC_URL: chain.url,
+      [CLI_E2E_ENV.readLog]: join(home.root, 'chain-reads.log'),
       GYBLOS_CONFIG: join(home.root, 'config.toml'),
       GYBLOS_RELAY_ONLY: '0',
       GYBLOS_IROH_BIND: `${LOCALHOST}:${await ports.reserve()}`,
@@ -212,6 +213,7 @@ export async function cliE2eHost(
       generations: () =>
         engine.seen.filter((seen) => seen.url === '/v1/chat/completions')
           .length,
+      chainLog: () => readChainLog(env[CLI_E2E_ENV.readLog]!),
     };
   }
   type Seller = Awaited<ReturnType<typeof seller>>;
@@ -222,7 +224,6 @@ export async function cliE2eHost(
     options: { desktopChosenPrices?: boolean; usdcAtomic?: bigint } = {},
   ) {
     const home = await workspace();
-    const readLog = join(home.root, 'chain-reads.log');
     const env = cliE2eEnvironment({
       ...home.environment,
       HOME: home.root,
@@ -231,7 +232,7 @@ export async function cliE2eHost(
       [CLI_E2E_ENV.buyerPort]: String(buyerPort),
       [CLI_E2E_ENV.terminal]: '1',
       [CLI_E2E_ENV.clock]: clock.path,
-      [CLI_E2E_ENV.readLog]: readLog,
+      [CLI_E2E_ENV.readLog]: join(home.root, 'chain-reads.log'),
       [CLI_E2E_ENV.desktopChosenPrices]:
         options.desktopChosenPrices === true ? '1' : '0',
       ...extra,
@@ -355,7 +356,7 @@ export async function cliE2eHost(
         answers?: readonly string[],
         root?: string,
       ) => cliE2eRun(args, { cwd: home.root, env, answers, root }),
-      chainLog: () => readChainLog(readLog),
+      chainLog: () => readChainLog(env[CLI_E2E_ENV.readLog]!),
     };
   }
 
@@ -381,6 +382,7 @@ export async function cliE2eHost(
     seller,
     buyer,
     close,
+    now: clock.now,
     advance: async (ms: number) => {
       await clock.advance(
         ms,

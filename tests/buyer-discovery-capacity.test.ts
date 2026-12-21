@@ -80,6 +80,59 @@ void test('a conflict ends eligibility without forgetting the conflicting sequen
   assert.equal(reopened.eligible([conflicted], f.now()).length, 0);
 });
 
+void test('admits ignores a newer catalog digest but still refuses another owner, expiry, withdrawal and conflict', async (t) => {
+  const f = await discoveryCapacityFixture(t);
+  const row = f.rows[0]!;
+  row.presenceExpiresAt = f.now() + 1;
+  await f.write(f.rows);
+  const state = await f.open();
+  const { owner, nodeId, catalogDigest } = row;
+  assert.equal(
+    await state.permits(owner, nodeId, catalogDigest, f.now()),
+    true,
+  );
+  assert.equal(
+    await state.permits(owner, nodeId, 'a'.repeat(64), f.now()),
+    false,
+  );
+  assert.equal(await state.admits(owner, nodeId, f.now()), true);
+  assert.equal(await state.admits('another-owner', nodeId, f.now()), false);
+  f.setNow(f.now() + 1);
+  assert.equal(await state.admits(owner, nodeId, f.now()), false);
+  const old = f.seller(2);
+  const forked = f.seller(3);
+  for (const live of [old, forked])
+    assert.equal(
+      await state.admits(live.catalog.owner, live.catalog.nodeId, f.now()),
+      true,
+    );
+  await state.observe({
+    ...old,
+    withdrawal: {
+      schemaVersion: old.catalog.schemaVersion,
+      kind: PUBLIC_RECORD_KINDS.WITHDRAWAL,
+      owner: old.catalog.owner,
+      nodeId: old.catalog.nodeId,
+      sequence: old.presence!.sequence + 1,
+      issuedAt: f.now(),
+      expiresAt: old.presence!.expiresAt,
+      catalogDigest: f.rows[1]!.catalogDigest,
+    },
+  });
+  assert.equal(
+    await state.admits(old.catalog.owner, old.catalog.nodeId, f.now()),
+    false,
+  );
+  await state.observe({
+    ...forked,
+    presence: { ...forked.presence!, issuedAt: forked.presence!.issuedAt + 1 },
+  });
+  assert.equal(
+    await state.admits(forked.catalog.owner, forked.catalog.nodeId, f.now()),
+    false,
+  );
+});
+
 void test('a full history refuses new open sellers but keeps room for configured ones', async (t) => {
   const f = await discoveryCapacityFixture(t, BUYER_DISCOVERY.maxStateRows - 1);
   await f.write(f.rows.map((row) => ({ ...row, presenceExpiresAt: 0 })));

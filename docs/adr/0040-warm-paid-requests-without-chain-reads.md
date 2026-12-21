@@ -4,6 +4,8 @@
 - Date: 2026-12-20
 - Owners: Gyblos maintainers
 - Supersedes: [ADR 0022](0022-paid-warm-chain-read-budget.md)
+- Amended by: [ADR 0043](0043-seller-opening-verified-once.md), for the seller's
+  opening verification and deposit settle.
 - Scope: the payment layer only. Control connection reuse, quote reuse and
   background catalog refresh are selection-layer work in #1415 and are not
   decided here.
@@ -168,8 +170,8 @@ whether any other instruction moves funds, are not verified.
   RPC calls, so removing its account cache fails it.
 - A buyer process that serves one request, such as each `gyblos buyer chat`
   call, has no window and runs the full pre-request check. The CLI latency lab
-  test records its warm budget at 7 chain reads inside the request and 14 for
-  every process, which leaves room for one seller poll and two spare reads.
+  test records its warm budget at 7 chain reads inside the request and 8 for
+  every process, with seller polls kept out of the measured chat.
 - A seller's settle or close is seen after the answer, or up to one background
   interval (15 s) later than a fresh read would show it.
 - The background read adds RPC reads only while paid requests use the channel.

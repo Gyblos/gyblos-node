@@ -8,6 +8,7 @@ on:
     branches: [develop, main]
   push:
     branches: [develop, main]
+  merge_group:
   schedule:
     - cron: '17 3 * * *'
 
@@ -38,7 +39,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           TARGET: ${{ github.base_ref }}
         run: bash .github/scripts/ci-changes.sh >> "$GITHUB_OUTPUT"
 
@@ -96,7 +97,7 @@ jobs:
       - if: needs.changes.outputs.code == 'true'
         run: pnpm comments:check
         env:
-          COMMENT_BASE_SHA: ${{ (github.ref == 'refs/heads/main' || (github.base_ref == 'main' && (github.head_ref == 'develop' || startsWith(github.head_ref, 'release/')))) && github.sha || github.event.pull_request.base.sha || github.event.before }}
+          COMMENT_BASE_SHA: ${{ (github.ref == 'refs/heads/main' || (github.base_ref == 'main' && (github.head_ref == 'develop' || startsWith(github.head_ref, 'release/')))) && github.sha || github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
       - if: needs.changes.outputs.code == 'true'
         run: pnpm tooling:test
       - if: needs.changes.outputs.code == 'true'
@@ -118,7 +119,7 @@ jobs:
           pnpm comments:check
           pnpm cli-e2e:check
         env:
-          COMMENT_BASE_SHA: ${{ (github.ref == 'refs/heads/main' || (github.base_ref == 'main' && (github.head_ref == 'develop' || startsWith(github.head_ref, 'release/')))) && github.sha || github.event.pull_request.base.sha || github.event.before }}
+          COMMENT_BASE_SHA: ${{ (github.ref == 'refs/heads/main' || (github.base_ref == 'main' && (github.head_ref == 'develop' || startsWith(github.head_ref, 'release/')))) && github.sha || github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
       - run: pnpm docs:build
       - run: pnpm docs:test
       - run: node --import tsx --test "tests/docs-*.test.ts"
@@ -210,7 +211,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm desktop:build
-      - run: node --import tsx --test lab/tools/desktop-preview/channel-exhausted.test.ts lab/tools/desktop-preview/minimum-layout.test.ts lab/tools/desktop-preview/private-key.test.ts lab/tools/desktop-preview/short-wallet.test.ts lab/tools/desktop-preview/wallet-onboarding.test.ts lab/tools/desktop-preview/window-chrome.test.ts
+      - run: node --import tsx --test lab/tools/desktop-preview/channel-exhausted.test.ts lab/tools/desktop-preview/minimum-layout.test.ts lab/tools/desktop-preview/private-key.test.ts lab/tools/desktop-preview/short-wallet.test.ts lab/tools/desktop-preview/wallet-onboarding.test.ts lab/tools/desktop-preview/welcome-credit.test.ts lab/tools/desktop-preview/window-chrome.test.ts
       # The release's path: pinned Node and iroh downloads, then the packaged seller runs.
       - name: Build the packaged seller for linux-x64
         run: |
