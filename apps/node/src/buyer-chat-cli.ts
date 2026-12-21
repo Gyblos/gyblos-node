@@ -25,7 +25,7 @@ import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 
 import { CHAT_USAGE } from './buyer-chat-json';
 import { openingProgressLine } from './buyer-chat-progress';
-import { amountText, reportTurn, settlementText } from './buyer-chat-report';
+import { amountText, reportTurn, settleChat } from './buyer-chat-report';
 import { uncertainMessage, walletExitCode } from './buyer-chat-shortfall';
 import { turnTimingFor, type TurnTiming } from './buyer-chat-timing';
 import { startupMessage } from './buyer-free-main';
@@ -257,23 +257,6 @@ export async function chatSession(
     }
   }
   return undefined;
-}
-async function settleChat(
-  session: NonNullable<ChatSessionOptions['session']>,
-  write: (text: string) => void,
-  usdc?: boolean,
-) {
-  const settled = await Promise.resolve()
-    .then(() => session.settle?.())
-    .then(
-      (value) => ({ value }),
-      () => undefined,
-    );
-  write(
-    settled
-      ? settlementText(settled.value, usdc)
-      : 'Settlement could not be verified; the original channel is retained.\n',
-  );
 }
 function parseChatArgs(argv: readonly string[] | undefined) {
   try {
