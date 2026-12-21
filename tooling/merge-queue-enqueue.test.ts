@@ -176,6 +176,14 @@ void test('merge queue enqueue: accepts a queue state name such as AWAITING_CHEC
   );
 });
 
+void test('merge queue enqueue: refuses a state word that is not one of the queue states, even in capitals', () => {
+  const message = thrownMessage(() =>
+    queuedState(queuedResponse(HEAD, 'a'.repeat(40), 'CANARYSTATE'), HEAD),
+  );
+  assert.match(message, /not recognized/);
+  assert.doesNotMatch(message, /CANARY/);
+});
+
 function thrownMessage(run: () => unknown): string {
   try {
     run();
