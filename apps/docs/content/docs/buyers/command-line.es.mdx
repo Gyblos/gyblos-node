@@ -111,7 +111,7 @@ salen bien, o `{"ok": false, "version": 1, "code": ..., "message": ..., "remedia
 motivo propio del comando, así que un script puede ramificar sin leer el mensaje. El código de salida es el
 mismo que sin `--json`: `buyer withdraw` y `channels close` siguen saliendo con 2 cuando hace falta otra
 ejecución. `buyer chat --json` escribe un documento por turno, con `data.text`, `data.usage` y
-`data.payment` cuando el turno se completó; la conversación misma sigue imprimiéndose como texto. Con `--timing`, el documento también tiene `data.timing`, y el `detail` de un fallo tiene `timing`. Un
+`data.payment` cuando el turno se completó. La salida estándar lleva solo esos documentos: el encabezado del chat, la respuesta en streaming, el indicador `You:` y las líneas de estado van a la salida de error estándar, así que un script lee la respuesta en `data.text`. Una pregunta rechazada antes de enviarse escribe un documento de fallo con código `CLI_USAGE`, `detail.code` `BUYER_CHAT_REJECTED` y `gyblos_never_sent` en `true`. Con `--timing`, el documento también tiene `data.timing`, y el `detail` de un fallo tiene `timing`. Un
 turno que no se completó es un documento de fallo cuyo `detail` nombra su `code` (`null` cuando el
 vendedor no dio ninguno) y lleva `gyblos_never_sent`, los campos del faltante de la billetera cuando los
 haya, y `payment` cuando el vendedor lo reportó. Un comando de comprador desconocido o ausente con `--json`

@@ -65,7 +65,10 @@ export const CHANNEL_LIST_ERRORS = {
   UNREADABLE: 'CHANNEL_LIST_UNREADABLE',
 } as const;
 
-export const CHAT_ERRORS = { USAGE: 'BUYER_CHAT_USAGE' } as const;
+export const CHAT_ERRORS = {
+  USAGE: 'BUYER_CHAT_USAGE',
+  REJECTED: 'BUYER_CHAT_REJECTED',
+} as const;
 
 export const LOG_ERRORS = { USAGE: 'LOGS_USAGE' } as const;
 
