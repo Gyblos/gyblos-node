@@ -204,6 +204,20 @@ Receipts are still uploaded with observations off.
 `[telemetry] file = true` in `config.toml` is a separate, local option: it writes private telemetry
 files under the role's `telemetry/` folder and sends nothing. It is off by default.
 
+## Gyblos probe of free offers [#probe]
+
+Gyblos probes free offers with its own buyer: it asks each seller and model at most one short, fixed
+question an hour, limited to about 64 output tokens, and uploads its receipts and observations like any
+buyer. The probe's figures are kept apart from real use and labeled as probe figures: its requests never
+count in a seller's requests, buyers, tokens, success, latency or speed. The collector counts neither the
+receipts of probe requests nor the seller's observations about them; they stay only in the private signed
+upload, as every upload does. Which NodeIds probe is not published.
+
+Per seller and model, per UTC hour and per UTC day, the collector publishes the probe's completed and
+failed requests, its end-to-end time to first text and its decode speed (time per output token and
+tokens per second), as histograms of counts per bucket. The probe measures these times itself, from one
+machine and network, so they include that network.
+
 ## Discovery index and registration [#discovery]
 
 Each network has its own discovery index: `discovery-mainnet.gyblos.com` on mainnet and

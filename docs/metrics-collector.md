@@ -181,6 +181,35 @@ These events carry what receipts cannot:
 - the time each request started (`at` on the request's events, joined by
   `requestId`).
 
+### Seller probe
+
+Gyblos runs its own buyer that asks free offers one short question per seller
+and model ([ADR 0041](adr/0041-seller-probe.md)). The collector keeps its
+figures apart from real use. Which NodeIds probe is read from the Worker secret
+`COLLECTOR_SELLER_PROBE_NODE_IDS`: comma-separated lowercase hex NodeIds, set by
+the operator and never committed with real values. Entries that are not NodeIds
+are ignored and logged `COLLECTOR_SELLER_PROBES_INVALID`; without the secret no
+NodeId probes. At ingest:
+
+- A buyer observation upload signed by a configured NodeId is stored in
+  `collector_probe_observations` instead of `collector_observations`.
+- Any other event naming a configured NodeId as `buyerNodeId` (the seller's own
+  events for a probe request) is dropped.
+- A receipt item whose buyer is a configured NodeId is dropped from seller and
+  buyer uploads alike: no receipt, report, conflict or history row.
+
+The envelope is stored verbatim like any other, and the answer is the one any
+buyer gets (`accepted` counts every event or item), so the answer does not tell
+an uploader whether a NodeId is configured. The collector as a whole does not
+hide it: a seller that signs a receipt naming a NodeId it suspects and watches
+its own public counts, or times the answer, can confirm that guess. Only the
+envelope signature decides: data counts as probe data only when it is signed by
+a configured NodeId, and a real buyer is never relabeled unless the operator
+lists its NodeId. Changing the list never moves stored rows. The probe identity
+is rotated weekly: the new NodeId is added, and the retired one stays configured
+for at least 31 days (an event's `at` may be up to 30 days before `sentAt`), so
+its late uploads never count as real use.
+
 ## Uploader (nodes)
 
 `@gyblos/node/receipt-uploader` sends a role's pending receipts and buffered
@@ -305,8 +334,8 @@ Each day's batch also writes its `collector_agg_days` row: `cutoff` (the run's
 time: every raw row stored before it is counted) and `revision`, which grows by
 one each time the day is recomputed, so the day's totals and its coverage always
 change together. The receipt part of a run is four or five reads, one scan batch
-of 5 statements (one more while some day is open, four more once after a formula
-change) and 32 statements per day, whatever the day's row count (the chain part
+of 9 statements (one more while some day is open, five more once after a formula
+change) and 36 statements per day, whatever the day's row count (the chain part
 follows with its own reads and batches); no statement binds more than a few
 values, except the calendar's, one per open day (at most 92). Sums use SQLite
 `total()`, which cannot overflow: they are exact while a day's total stays below
@@ -476,6 +505,21 @@ is the buyer's own measurement: the seller does not sign it, and a buyer can
 report any value for its own requests. Formula 8 added it, so every day is
 recomputed once.
 
+**Probe figures** come from `collector_probe_observations` alone and are never
+joined to receipts or added to any real-use figure. One sample is one probe
+request (request, seller, model, variant and quantization): completed when it
+has a `completed` event, failed when it has only a `failed` one; a request with
+neither (a refusal, a lost upload) adds nothing. Its time to first text is the
+lowest `firstTextMs` of its streaming `completed` or `failed` events. Its time
+per output token and tokens per second use the decode formulas above with the
+probe's own `first_token` and `completed` times and `usage.outputTokens`, so
+they are measured by the buyer and include the network. They are grouped on the
+hour of the request's last event into `collector_agg_probe_hourly`, and the
+day's hourly rows are summed into `collector_agg_probe_daily`, with the same
+buckets. A request whose first token and completion fall on different UTC days
+counts on the later day without a decode sample. New probe observations mark
+their day dirty like other observations.
+
 The aggregates do not include a signed daily snapshot (Merkle root and inclusion
 proofs) or online sellers from presence, which the
 [discovery index](discovery-index.md#uptime) reports. Chain figures are in
@@ -598,14 +642,14 @@ answer whose days have no data can still carry `buyerTotals`.
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /v1/stats/network`         | `days`: every day of the range with `free` and `paid` (plus `conflicts`, `activeSellers`, `modelsServed`, `buyers`, `withheld`); `observed` (`buyerLatency.firstToken`, `buyerLatency.total`, `routes.direct`, `routes.relay`, `routes.unknown`), `null` without observations that day; and `demand`: up to 20 models per day, largest first, each `modelId`, `unserved`, `refusedBeforeSelection`, `connectFailed`; `origins`: each `client`, `paid`, `requests`, `outcomes` (`completed`, `failed`, `cancelled`), `buyers`, `withheld`; and `failures`: each `side`, `client`, `event`, `reason`, `events`, `buyers`, `withheld`, most events first. Also `buyerTotals` with `free` and `paid`, each `allTime` and `newInRange` (`buyers`, `withheld`).                                                                                 |
 | `GET /v1/stats/models`          | `models`: up to 100 models (model, variant and quantization) with the most completed requests, free and paid together, each with `free` and `paid` (plus `sellers`, and `observed`: `buyerFirstToken` as a latency, and `engineSpeed` with `samples`, `p50MinTokensPerSecond` (the lower bound of the median's bucket; `null` only without samples), `bucketsTokensPerSecond` and `counts`; `observed` is `null` without any observation joined to a receipt of that side, and either metric is empty, with `samples` 0, when only the other has data). Each side also has `decode`: `null` without a streamed completion of that side, else `samples`, `tpot` (`p50Ms` and `p95Ms`, upper bounds, with `bucketsMs` and `counts`) and `tokensPerSecond` (`p50Min` and `p5Min`, lower bounds, with `bucketsTokensPerSecond` and `counts`). |
-| `GET /v1/stats/sellers/:nodeId` | `days`: every day of the range with `free` and `paid` plus `buyers` and `withheld`; `models`: up to 100 of the seller's models over the range, ordered as above, each side with `decode` as on the models route and `firstText`: the end-to-end time to first text as a latency (`samples`, `p50Ms`, `p95Ms`, `bucketsMs`, `counts`), `null` without one on that side.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `GET /v1/stats/sellers/:nodeId` | `days`: every day of the range with `free` and `paid` plus `buyers` and `withheld`; `models`: up to 100 of the seller's models over the range, ordered as above, each side with `decode` as on the models route and `firstText`: the end-to-end time to first text as a latency (`samples`, `p50Ms`, `p95Ms`, `bucketsMs`, `counts`), `null` without one on that side; `probe`: the seller's [probe figures](#seller-probe) per model, apart from `models` and outside the envelope, ordered by model, variant and quantization, each with `modelId`, `variant`, `quantization`, `completed`, `failed`, `firstText` (`null` without a sample) and `decode` as above; with `range=all` it covers every probe day up to `to`, including days before the seller's first real use.                                                            |
 
 Each daily stats request is one batch of reads over aggregate tables: eleven
-statements for the network answer, five for the seller answer, three in one
-batch for models, two for chain, whatever the range; the chain transaction list
-is one statement per page. Histograms are summed and lists are capped in SQL.
-The one read whose cost grows with history is the network answer's buyer totals:
-one grouped count over every first-seen buyer row, whatever the range.
+statements for the network answer, six for the seller answer, three in one batch
+for models, two for chain, whatever the range; the chain transaction list is one
+statement per page. Histograms are summed and lists are capped in SQL. The one
+read whose cost grows with history is the network answer's buyer totals: one
+grouped count over every first-seen buyer row, whatever the range.
 
 ### Time windows
 
@@ -648,8 +692,9 @@ is read as a window, so a day range mixed with them answers `400 INVALID_QUERY`.
   with its totals and `sellers` (distinct sellers with a receipt of the model in
   the window); no `observed`.
 - seller: `nodeId`, `historyStart`, `buckets` (as for the network, for that
-  seller) and `models`, each side with `decode` and `firstText` as on the day
-  route.
+  seller), `models`, each side with `decode` and `firstText` as on the day
+  route, and `probe` as on the day route, summed from
+  `collector_agg_probe_hourly`.
 - chain: `network`, `programId`, `mint`, `index` and `buckets`, each `start`,
   `end` and `gyblosClaimed`, read from the chain index tables, which are public
   chain data, from `historyFloorMs` at the earliest. Its envelope differs: the
@@ -690,7 +735,7 @@ request, and the seller route shows it for one seller, as a quiet day already
 does at day resolution.
 
 Each window answer is one round trip: a batch of six statements for the network
-(the bucketed totals and five coverage reads), nine for the seller and five for
+(the bucketed totals and five coverage reads), ten for the seller and five for
 chain, and two statements for models, totals and decode speed. Bucket bounds are
 written into the SQL as validated integers, so a window binds at most a few
 parameters. Network and model reads follow the hourly table's primary key, which
@@ -1265,6 +1310,7 @@ applied. Apply migrations to the remote database only with founder approval.
 | `src/schema-model-observed.ts` | `0013_agg_model_observed_daily_by_model.sql` | An index on `collector_agg_model_observed_daily` (`model_id`, `variant`, `quantization`, `day`, `paid`) for exact model lookups, applied before deploying                                                                                           |
 | `src/schema-aggregates.ts`     | `0017_seller_speed.sql`                      | `collector_agg_seller_speed_daily` and `collector_agg_seller_speed_hourly`, the decode speed histograms per seller, model and paid flag; additive, apply before deploying the Worker, and formula 7 recomputes every day once                       |
 | `src/schema-aggregates.ts`     | `0018_seller_first_text.sql`                 | `collector_agg_seller_first_text_daily` and `collector_agg_seller_first_text_hourly`, the buyer end-to-end time to first text per seller, model and paid flag; additive, apply before deploying the Worker, and formula 8 recomputes every day once |
+| `src/schema-probe.ts`          | `0019_seller_probe.sql`                      | `collector_probe_observations`, `collector_agg_probe_hourly` and `collector_agg_probe_daily`, the [seller probe](#seller-probe) apart from real use; additive, apply before deploying the Worker                                                    |
 
 Drizzle cannot declare `WITHOUT ROWID`, so tables created by generated
 migrations are ordinary rowid tables, and a change that makes drizzle-kit
@@ -1286,14 +1332,15 @@ Raw rows are append-only. Envelopes are never pruned: a conflict's signed
 receipt is kept only in its envelope's `signed_json`. Nothing stores an IP, a
 request header, a prompt, a response or an endpoint address.
 
-| Table                      | One row per                      | Holds                                                                                                                                                                         |
-| -------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `collector_envelopes`      | Accepted envelope                | The canonical signed envelope and its signature (re-verifiable), uploader, role, client kind/version/platform/arch, `sent_at`, `received_at`, skew, unique (uploader, nonce). |
-| `collector_reports`        | Item per reporting side          | The receipt key and digests, the uploader's `stored_at`, `started_at` and offer facts, and an advisory merge label.                                                           |
-| `collector_receipts`       | Request (seller, buyer, request) | The first accepted version: digests, status, normalized seller fields for aggregation, the receipt, and the first report time per side.                                       |
-| `collector_conflicts`      | Conflicting report               | Seller or buyer conflict. The signed receipt is in its envelope.                                                                                                              |
-| `collector_observations`   | Telemetry event                  | Type, the uploader's `at`, request id, seller, model, and the validated record (other fields read with `json_extract`).                                                       |
-| `collector_status_history` | Status change                    | Insert as seller-only, bilateral or disputed, and a later upgrade.                                                                                                            |
+| Table                          | One row per                      | Holds                                                                                                                                                                         |
+| ------------------------------ | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `collector_envelopes`          | Accepted envelope                | The canonical signed envelope and its signature (re-verifiable), uploader, role, client kind/version/platform/arch, `sent_at`, `received_at`, skew, unique (uploader, nonce). |
+| `collector_reports`            | Item per reporting side          | The receipt key and digests, the uploader's `stored_at`, `started_at` and offer facts, and an advisory merge label.                                                           |
+| `collector_receipts`           | Request (seller, buyer, request) | The first accepted version: digests, status, normalized seller fields for aggregation, the receipt, and the first report time per side.                                       |
+| `collector_conflicts`          | Conflicting report               | Seller or buyer conflict. The signed receipt is in its envelope.                                                                                                              |
+| `collector_observations`       | Telemetry event                  | Type, the uploader's `at`, request id, seller, model, and the validated record (other fields read with `json_extract`).                                                       |
+| `collector_probe_observations` | Probe telemetry event            | The same columns, for events uploaded by a configured [seller probe](#seller-probe).                                                                                          |
+| `collector_status_history`     | Status change                    | Insert as seller-only, bilateral or disputed, and a later upgrade.                                                                                                            |
 
 **Query cost.** One upload costs one typed read for all its keys and one
 transactional batch:
@@ -1352,14 +1399,14 @@ a balanced distribute payout), against the SQLite-backed D1 test harness:
 ```text
 operation            statements  round trips  batches  max params  full scans
 -------------------  ----------  -----------  -------  ----------  ----------
-agg.day1             50          9            3        6           7
-agg.days31           1010        39           33       6           97
+agg.day1             55          9            3        6           8
+agg.days31           1135        39           33       6           128
 window.network30     6           1            1        2           0
 window.networkAll    6           1            1        2           0
 window.chain30       5           1            1        8           5
 ```
 
-Each pending day is one batch of 32 statements; the run adds its scan batch, the
+Each pending day is one batch of 36 statements; the run adds its scan batch, the
 chain scan batch and six reads. Full scans grow with the pending days because
 each day's batch has statements whose plan scans an intermediate result. The
 chain window's full scans are its grouped intermediate results and the
@@ -1376,6 +1423,12 @@ Buyer observations with `firstTextMs` need a collector that knows the field: an
 older one refuses the whole upload, because ingest rejects any undeclared field,
 and the buyer drops observations it cannot send. Apply migration 0018 and deploy
 the collector before releasing buyers that send it.
+
+The seller probe needs migration 0019 and a collector that reads
+`COLLECTOR_SELLER_PROBE_NODE_IDS`, with the probe's NodeId set in that secret,
+before the probe's first run; otherwise its requests count as real use. After
+setting it, check the Worker log for `COLLECTOR_SELLER_PROBES_INVALID`: an entry
+that is not 64 lowercase hex characters is ignored.
 
 Migration 0009 is additive and safe to apply before deploying: every follow poll
 selects `dealloc_slot` and normal follow updates write it, so the column must

@@ -157,10 +157,11 @@ export function insertObservation(
   envelopeId: string,
   record: Record<string, unknown> & { type: string; at: number },
   insertedAt = record.at,
+  table = 'collector_observations',
 ) {
   database.raw
     .prepare(
-      `INSERT INTO collector_observations (event_key, envelope_id, event_index, type, at, request_id,
+      `INSERT INTO ${table} (event_key, envelope_id, event_index, type, at, request_id,
         seller_node_id, model_id, record_json, inserted_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )

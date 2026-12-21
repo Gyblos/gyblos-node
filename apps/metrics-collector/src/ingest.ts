@@ -35,6 +35,7 @@ export interface IngestContext {
   admitNode(uploaderNodeId: string): Promise<boolean>;
   // The shared write budget, spent only by fully verified uploads right before the write.
   admitWrite(): Promise<boolean>;
+  sellerProbes: ReadonlySet<string>;
 }
 export interface IngestResult {
   receivedAt: number;
@@ -128,15 +129,19 @@ export async function ingestUpload(
     return collectorReject(COLLECTOR_ERRORS.UPLOAD_POLICY);
   if (!(await context.admitWrite()))
     return collectorReject(COLLECTOR_ERRORS.RATE_LIMITED);
+  const kept = entries.flatMap((incoming, index) =>
+    context.sellerProbes.has(incoming.receipt.seller.record.buyerNodeId)
+      ? []
+      : [{ incoming, item: upload.items[index]! }],
+  );
   // The pre-read only labels reports; storage decides first versions and conflicts atomically.
   const stored = await context.storage.readEntries(
-    entries.map((entry) => entry.key),
+    kept.map(({ incoming }) => incoming.key),
   );
   const id = await envelopeId(signature);
   const receipts: ReceiptWrite[] = [];
   const reports: ReportRow[] = [];
-  entries.forEach((incoming, index) => {
-    const item = upload.items[index]!;
+  kept.forEach(({ incoming, item }) => {
     const { merge } = mergePublicReceipt(
       stored.get(incoming.key) ?? null,
       incoming,
@@ -177,5 +182,5 @@ export async function ingestUpload(
   );
   if (result === COMMIT_RESULTS.REPLAYED)
     return collectorReject(COLLECTOR_ERRORS.REPLAYED_UPLOAD);
-  return { receivedAt: context.now, accepted: receipts.length };
+  return { receivedAt: context.now, accepted: upload.items.length };
 }
