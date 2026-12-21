@@ -75,9 +75,9 @@
     {
       "idx": 17,
       "version": "6",
-      "when": 1797815130168,
+      "when": 1797816255133,
       "tag": "0017_seller_speed",
-      "breakpoints": true
+      "breakpoints": false
     }
   ]
 }

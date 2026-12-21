@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "1f74b478-8c53-4750-b897-dca9342b30d2",
+  "id": "9994b671-4270-4ee2-8a92-8a73e86bd0d8",
   "prevId": "9e970a69-b48e-4466-997f-04e76d091154",
   "tables": {
     "collector_agg_chain_daily": {
