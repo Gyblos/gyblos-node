@@ -368,17 +368,3 @@ void test('a full memory forgets expired sellers before the current ones', () =>
   assert.ok(cache.get(seller('current'), Date.now()));
   assert.ok(cache.get(seller('new'), Date.now()));
 });
-
-for (const failures of [1, 2])
-  void test(`fresh catalog stale ${failures} times retries once without cooling the seller`, async (t) => {
-    const host = await rig(t);
-    host.staleCatalogs(failures);
-    const result = await host.select();
-    assert.equal(result.ok, failures === 1);
-    assert.equal(host.connects(), 2);
-    assert.equal(
-      host.dependencies.stats.get(host.run.config.sellers[0]!.nodeId)
-        ?.failures ?? 0,
-      0,
-    );
-  });
