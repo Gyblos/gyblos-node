@@ -59,11 +59,13 @@ founder approval. The Worker builds with `pnpm workers:check`. Local checks use
 only the proxy tests and the typecheck:
 
 ```sh
-node --import tsx --test tests/rpc-proxy-worker.test.ts tests/rpc-proxy-budget.test.ts tests/rpc-proxy-config.test.ts tests/worker-observability.test.ts
+node --import tsx --test tests/rpc-proxy-*.test.ts tests/worker-entrypoints.test.ts tests/worker-observability.test.ts
 pnpm typecheck
 pnpm workers:check
 ```
 
 Tune `RPC_DAILY_CAP` and the rate limits from the provider's bill and the
 observed traffic. Raising the cap or the limits changes the bill, so it is a
-founder decision.
+founder decision. The placeholder `1000000` does not fit the current monthly
+provider budget: set the real cap from the provider plan before the first
+deploy.
