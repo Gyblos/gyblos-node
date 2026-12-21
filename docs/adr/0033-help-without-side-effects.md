@@ -1,4 +1,4 @@
-# ADR 0032: Answer help without reading state, the network or the update check
+# ADR 0033: Answer help without reading state, the network or the update check
 
 - Status: Accepted
 - Date: 2026-12-20
