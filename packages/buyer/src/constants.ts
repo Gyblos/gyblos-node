@@ -354,15 +354,6 @@ export const BUYER_EXECUTION_FIELD = BUYER_API.EXECUTION_FIELD;
 
 // The guided form uses this explicit marker to clear a nullable field without changing blank defaults.
 export const BUYER_INIT_INPUT = { CLEAR: '-', EMPTY_LABEL: 'none' } as const;
-export const BUYER_INIT_FLAGS = {
-  ADVANCED: '--advanced',
-  HELP: '--help',
-  NETWORK: '--network',
-} as const;
-export const BUYER_HELP_FLAGS: readonly string[] = [
-  BUYER_INIT_FLAGS.HELP,
-  '-h',
-];
 
 // Operational HTTP diagnostics, separate from inference observations and receipts.
 export const BUYER_HTTP_DIAGNOSTICS = {

@@ -5,8 +5,8 @@ import { createInterface } from 'node:readline/promises';
 import {
   BUYER_HELP_FLAGS,
   BUYER_INIT_FLAGS,
-  BUYER_INIT_INPUT,
-} from '@gyblos/buyer/constants';
+} from '@gyblos/buyer/command-constants';
+import { BUYER_INIT_INPUT } from '@gyblos/buyer/constants';
 import { FREE_OUTPUT_TOKENS } from '@gyblos/config';
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { solanaChain } from '@gyblos/config/chain';
@@ -273,11 +273,8 @@ function initNetwork(args: readonly string[]) {
     network = value;
     index++;
   }
-  return rest.every((argument) =>
-    [BUYER_INIT_FLAGS.ADVANCED, ...BUYER_HELP_FLAGS].includes(argument),
-  )
-    ? network
-    : undefined;
+  const flags = [BUYER_INIT_FLAGS.ADVANCED, ...BUYER_HELP_FLAGS];
+  return rest.every((flag) => flags.includes(flag)) ? network : undefined;
 }
 const USAGE =
   'Usage: gyblos buyer init [--advanced] [--network mainnet|devnet] [--json] [--help]';
