@@ -27,6 +27,7 @@ import { getSellerStats, getSellerUtcDays } from '../lib/seller-stats';
 import {
   countText,
   dailyRequests,
+  firstTextPair,
   firstTokenPair,
   latencyText,
   observedSum,
@@ -119,7 +120,12 @@ function RequestCharts({
   );
 }
 
-const PAIR_COLUMNS = [firstTokenPair, tokenTimePair, tokensPerSecondPair];
+const PAIR_COLUMNS = [
+  firstTextPair,
+  firstTokenPair,
+  tokenTimePair,
+  tokensPerSecondPair,
+];
 
 const MODELS_HEAD = [
   prefixedColumn('Model', 'model'),
@@ -128,6 +134,7 @@ const MODELS_HEAD = [
   { label: 'Output / 1M', right: true },
   ...sideColumns('Requests'),
   ...sideColumns('Success'),
+  ...sideColumns('End-to-end first token p50 / p95'),
   ...sideColumns('Seller first token p50 / p95'),
   ...sideColumns('Time per token p50 / p95'),
   ...sideColumns('Tokens per second p50 / p5'),
