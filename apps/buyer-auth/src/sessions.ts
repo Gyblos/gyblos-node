@@ -224,10 +224,12 @@ export async function rpc(
   deps: Dependencies,
   proof: NodeProof,
 ): Promise<BuyerRpcAccess> {
-  const [stored] = await deps.db
-    .select({ node: sessions.node, account: sessions.account })
-    .from(sessions)
-    .where(await active(proof.token, deps.now()));
+  const [stored] = await d1(
+    deps.db
+      .select({ node: sessions.node, account: sessions.account })
+      .from(sessions)
+      .where(await active(proof.token, deps.now())),
+  );
   if (!stored) return unauthorized();
   await proveNode(deps.nodeLimiter, ROUTE.RPC, stored.node, proof);
   await admit(deps.accountLimiter, stored.account);
