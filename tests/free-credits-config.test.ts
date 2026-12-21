@@ -222,6 +222,22 @@ void test('the deployed credit Worker trusts the pinned sign-in key and serves t
     }),
     [{ binding: 'CREDITS_DB', name: 'gyblos-credits-mainnet' }],
   );
+  const id = /"database_id": "([0-9a-f-]{36})"/u;
+  const own = id.exec(JSON.stringify(databases, null, 1))?.[1];
+  assert.ok(own);
+  for await (const file of glob('apps/*/wrangler.jsonc')) {
+    if (file.includes('free-credits')) continue;
+    assert.ok(!(await readFile(file, 'utf8')).includes(own), file);
+  }
+  const named = Object.fromEntries(Object.entries(vars));
+  assert.notEqual(
+    named[CREDIT_VARS.GRANT_PUBLIC_KEY],
+    named[CREDIT_VARS.AUTH_PUBLIC_KEY],
+  );
+  const mainnet = await wrangler('free-credits', 'env', 'mainnet');
+  assert.ok(mainnet && typeof mainnet === 'object');
+  for (const inherited of ['workers_dev', 'preview_urls', 'observability'])
+    assert.ok(!(inherited in mainnet), inherited + ' stays inherited');
 });
 
 void test('sign-in reaches only the mainnet credit Worker, and no secret is committed', async () => {
@@ -229,11 +245,14 @@ void test('sign-in reaches only the mainnet credit Worker, and no secret is comm
   assert.deepEqual(await wrangler('buyer-auth', 'services'), [
     { binding: 'AUTH_CREDITS', service: name },
   ]);
-  const source = await readFile(
-    new URL('../apps/free-credits/wrangler.jsonc', import.meta.url),
-    'utf8',
-  );
-  assert.doesNotMatch(source, /CREDIT_GRANT_PRIVATE_KEY|CREDIT_CLAIM_ACCESS/u);
+  for (const app of ['free-credits', 'buyer-auth'])
+    assert.doesNotMatch(
+      await readFile(
+        new URL('../apps/' + app + '/wrangler.jsonc', import.meta.url),
+        'utf8',
+      ),
+      /CREDIT_GRANT_PRIVATE_KEY|CREDIT_CLAIM_ACCESS|AUTH_SIGNING_KEY/u,
+    );
 });
 
 void test('mainnet maps each Billing model to its exact seller node key', async () => {

@@ -213,5 +213,10 @@ Previously issued access tokens expire within five minutes. Wait at least that
 long after the last old issuer stops before relying on node proof for RPC
 budgets. Existing database links are not retroactive proof. Exclude unverified
 historical rows from attribution until their thirty-day window has drained or
-verification is established separately. No database rewrite or migration is
-needed for the new login flow.
+verification is established separately. Node proof itself needs no database
+rewrite or migration.
+
+Apply `0001_welcome_account_age.sql` to `AUTH_DB` before deploying an issuer
+that includes it. The previous issuer keeps working on the migrated database.
+Deployed the other way around, sign-in and refresh answer 503 until the
+migration runs, and every buyer loses access within five minutes.
