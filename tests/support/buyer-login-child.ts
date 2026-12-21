@@ -6,9 +6,17 @@ import {
   BUYER_AUTH_ERRORS,
   BUYER_AUTH_LIMITS,
   BUYER_AUTH_ROUTES,
+  BUYER_AUTH_STATUS,
   buyerProofBytes,
 } from '@gyblos/protocol/buyer-auth';
 
+const reply = process.env.BUYER_LOGIN_REPLY ?? BUYER_AUTH_ERRORS.UNAUTHORIZED;
+const expiresIn = Number(process.env.BUYER_LOGIN_EXPIRES_IN ?? 60);
+function replyStatus(code: string) {
+  if (code === BUYER_AUTH_ERRORS.EXPIRED) return 410;
+  if (code === BUYER_AUTH_ERRORS.DENIED) return 403;
+  return 401;
+}
 Object.defineProperty(process.stdin, 'isTTY', { value: true });
 Object.defineProperty(process.stderr, 'isTTY', { value: true });
 let nodeId = '';
@@ -25,7 +33,7 @@ globalThis.fetch = async (input, init) => {
       deviceToken: 'ab'.repeat(32),
       userCode: 'DEMO-TEST',
       verificationUri: BUYER_AUTH_LIMITS.verificationUri,
-      expiresIn: 60,
+      expiresIn,
       interval: 1,
     });
   }
@@ -45,7 +53,9 @@ globalThis.fetch = async (input, init) => {
     ),
   );
   requests.push('verified');
-  return Response.json({ error: BUYER_AUTH_ERRORS.DENIED }, { status: 403 });
+  if (reply === BUYER_AUTH_STATUS.PENDING)
+    return Response.json({ status: BUYER_AUTH_STATUS.PENDING, interval: 1 });
+  return Response.json({ error: reply }, { status: replyStatus(reply) });
 };
 await run(['buyer', 'login']);
 assert.deepEqual(requests, [start, complete, 'verified']);

@@ -1,0 +1,41 @@
+diff --git a/dist/index.browser.js b/dist/index.browser.js
+index 5b427a53c1927829d5c7ee51648b7b2206b1ed21..b5f15ec0e4981ad9a4f8cb253ec569d18b28dcde 100644
+--- a/dist/index.browser.js
++++ b/dist/index.browser.js
+@@ -1,6 +1,15 @@
++import { parse } from './parse.browser.js';
++import { parseOpenStep } from './parse-openstep.js';
++import { parseBinary } from './parse-binary.js';
++import { build } from './build.browser.js';
++import { buildBinary } from './build-binary.js';
++
+ export { parse } from './parse.browser.js';
+ export { parseOpenStep } from './parse-openstep.js';
+ export { parseBinary } from './parse-binary.js';
+ export { build } from './build.browser.js';
+ export { buildBinary } from './build-binary.js';
++
++const plist = { parse, parseOpenStep, parseBinary, build, buildBinary };
++export default plist;
+ //# sourceMappingURL=index.browser.js.map
+\ No newline at end of file
+diff --git a/dist/index.js b/dist/index.js
+index bdcfcacb71b0eacc9c902f37f3c0010af448ca35..e49897daf3fab84aa0fbbfdcd1c977282aa1835e 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1,6 +1,15 @@
++import { parse } from './parse.js';
++import { parseOpenStep } from './parse-openstep.js';
++import { parseBinary } from './parse-binary.js';
++import { build } from './build.js';
++import { buildBinary } from './build-binary.js';
++
+ export { parse } from './parse.js';
+ export { parseOpenStep } from './parse-openstep.js';
+ export { parseBinary } from './parse-binary.js';
+ export { build } from './build.js';
+ export { buildBinary } from './build-binary.js';
++
++const plist = { parse, parseOpenStep, parseBinary, build, buildBinary };
++export default plist;
+ //# sourceMappingURL=index.js.map
