@@ -157,9 +157,13 @@ whether any other instruction moves funds, are not verified.
 - A warm paid request on an open channel makes 0 chain reads before its answer
   and at most 1 after it, on both sides. Under ADR 0022 the lab test
   `tests/lab/paid-warm-rpc-budget.test.ts` asserted at most 12 reads per warm
-  ask. It now asserts 0 before the seller's engine dispatch, and at most 1 after
-  it, counting the buyer's reads until they settle after the answer, so any new
-  read before the answer fails it.
+  ask. It now asserts that each warm ask waits on 0 chain reads (the reads made
+  inside the buyer's request timer), so any new read on the request path fails
+  it. The buyer's other reads, counted until they settle after each answer, stay
+  within 1 per answer plus one background refresh per 15 s; the run pauses 15 s
+  before its last ask so that refresh always happens and is checked. Seller
+  background polls are not counted there: `tests/batch-session-warm.test.ts`
+  shows a seller within its bound serving paid work while its RPC is down.
 - A buyer process that serves one request, such as each `gyblos buyer chat`
   call, has no window and runs the full pre-request check. The CLI latency lab
   test records its warm budget at 12 chain reads.

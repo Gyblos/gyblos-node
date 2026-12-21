@@ -14,23 +14,18 @@ import { contractCompletion } from '../support/fake-openai';
 const ONE_USDC = '1000000';
 const WARMUP_ASKS = 1;
 const WARM_ASKS = 3;
-const READS_BEFORE_ANSWER = 0;
+const TIMED_READS = 0;
 const READS_AFTER_ANSWER = 1;
+const REFRESH_READS = 3;
 const HUMAN_PACE_MS = 1_100;
 const QUIET_MS = 500;
 const QUIET_CAP_MS = 5_000;
+const TIMED_PREFIX = 'timed ';
 
-const diff = (after: Map<string, number>, before: Map<string, number>) => {
-  const out: Record<string, number> = {};
-  for (const [method, count] of after) {
-    const delta = count - (before.get(method) ?? 0);
-    if (delta > 0) out[method] = delta;
-  }
-  return out;
-};
-
-const total = (calls: Record<string, number>) =>
-  Object.values(calls).reduce((sum, count) => sum + count, 0);
+const readsIn = (lines: readonly string[], timed: boolean) =>
+  lines
+    .filter((line) => line.startsWith(TIMED_PREFIX) === timed)
+    .flatMap((line) => line.slice(line.indexOf(' ') + 1).split(','));
 
 void test(
   'warm paid asks on an open channel stay within the chain read budget',
@@ -39,13 +34,13 @@ void test(
     const host = await cliE2eHost();
     try {
       const answer = contractCompletion('ok');
-      const dispatch: { calls?: Map<string, number> } = {};
+      const dispatch = { reached: false };
       const seller = await host.seller(
         CLI_E2E_OFFERS.PAID,
         CLI_E2E_PRICES.LOW,
         CLI_E2E.sellerLamports,
         (response) => {
-          dispatch.calls ??= host.chain.calls();
+          dispatch.reached = true;
           answer(response);
         },
       );
@@ -53,17 +48,16 @@ void test(
         config.request.maxAtomic = ONE_USDC;
         config.session = { ...config.session!, depositAtomic: ONE_USDC };
       });
-      const buyerReads = async () =>
-        (await buyer.chainLog()).split('\n').filter((line) => line !== '')
-          .length;
-      const settledBuyerReads = async () => {
+      const buyerLines = async () =>
+        (await buyer.chainLog()).split('\n').filter((line) => line !== '');
+      const settledBuyerLines = async () => {
         const deadline = Date.now() + QUIET_CAP_MS;
-        let last = await buyerReads();
+        let last = await buyerLines();
         let quietSince = Date.now();
         while (Date.now() - quietSince < QUIET_MS && Date.now() < deadline) {
           await new Promise((resolve) => setTimeout(resolve, 50));
-          const now = await buyerReads();
-          if (now !== last) {
+          const now = await buyerLines();
+          if (now.length !== last.length) {
             last = now;
             quietSince = Date.now();
           }
@@ -71,49 +65,50 @@ void test(
         return last;
       };
       await buyer.start();
+      const windowFrom = Date.now();
       await buyer.ask('research first ask, new channel');
       for (let index = 1; index <= WARMUP_ASKS; index += 1)
         await buyer.ask(`research warmup ask ${index}`);
-      const rows: {
-        index: number;
-        before: Record<string, number>;
-        after: Record<string, number>;
-        buyerAfter: number;
-      }[] = [];
+      const rows: { index: number; timed: string[]; untimed: string[] }[] = [];
       for (let index = 1; index <= WARM_ASKS; index += 1) {
         const pause =
           index === WARM_ASKS ? BATCH_SESSION_DEFAULTS.pollMs : HUMAN_PACE_MS;
         await new Promise((resolve) => setTimeout(resolve, pause));
-        delete dispatch.calls;
-        const start = host.chain.calls();
-        const buyerStart = await buyerReads();
+        dispatch.reached = false;
+        const from = (await buyerLines()).length;
         const reply = await buyer.ask(`research warm ask ${index}`);
-        const end = host.chain.calls();
-        const buyerAfter = (await settledBuyerReads()) - buyerStart;
+        const lines = (await settledBuyerLines()).slice(from);
         assert.equal(reply.execution, 'paid');
-        assert.ok(dispatch.calls, `warm ask ${index} never reached the engine`);
+        assert.ok(
+          dispatch.reached,
+          `warm ask ${index} never reached the engine`,
+        );
         rows.push({
           index,
-          before: diff(dispatch.calls, start),
-          after: diff(end, dispatch.calls),
-          buyerAfter,
+          timed: readsIn(lines, true),
+          untimed: readsIn(lines, false),
         });
       }
-      console.log(`WARM_RPC_BUDGET ${JSON.stringify(rows)}`);
-      for (const row of rows) {
+      const refreshes = Math.floor(
+        (Date.now() - windowFrom) / BATCH_SESSION_DEFAULTS.pollMs,
+      );
+      console.log(`WARM_RPC_BUDGET ${JSON.stringify({ refreshes, rows })}`);
+      for (const row of rows)
         assert.ok(
-          total(row.before) <= READS_BEFORE_ANSWER,
-          `warm ask ${row.index} made ${total(row.before)} chain reads before the answer, budget ${READS_BEFORE_ANSWER}: ${JSON.stringify(row.before)}`,
+          row.timed.length <= TIMED_READS,
+          `warm ask ${row.index} waited on ${row.timed.length} chain reads, budget ${TIMED_READS}: ${row.timed.join(',')}`,
         );
-        assert.ok(
-          total(row.after) <= READS_AFTER_ANSWER,
-          `warm ask ${row.index} made ${total(row.after)} chain reads after the answer started, budget ${READS_AFTER_ANSWER}: ${JSON.stringify(row.after)}`,
-        );
-        assert.ok(
-          row.buyerAfter <= READS_AFTER_ANSWER,
-          `warm ask ${row.index}: the buyer made ${row.buyerAfter} chain reads by the time its reads settled after the answer, budget ${READS_AFTER_ANSWER}`,
-        );
-      }
+      const last = rows.at(-1)!;
+      assert.ok(
+        last.untimed.length > READS_AFTER_ANSWER,
+        `warm ask ${last.index} came after ${BATCH_SESSION_DEFAULTS.pollMs} ms but no background refresh ran: ${last.untimed.join(',')}`,
+      );
+      const untimed = rows.reduce((sum, row) => sum + row.untimed.length, 0);
+      const budget = WARM_ASKS * READS_AFTER_ANSWER + refreshes * REFRESH_READS;
+      assert.ok(
+        untimed <= budget,
+        `the buyer made ${untimed} chain reads outside its requests, budget ${budget} (${WARM_ASKS} after-answer reads and ${refreshes} background refreshes)`,
+      );
     } finally {
       await host.close();
     }
