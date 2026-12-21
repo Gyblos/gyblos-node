@@ -36,8 +36,8 @@ import type { StatusSystem } from './status-system';
 export type { CliContext } from './cli-context';
 
 // `seller init`'s flags, declared once for parsing and for refusing them on other commands.
-const USAGE =
-  'Usage: gyblos seller start   (runs the seller daemon)\n       gyblos logs [--role buyer|seller|lab] [--follow] [--json]\n       gyblos setup --role seller --mint <mint>\n       gyblos tokenizer [--json]\n       gyblos --version\n       gyblos config validate [--config <path>] [--json]\n       gyblos doctor [--online] [--json]   (reads GYBLOS_CONFIG or config.toml, like gyblos seller start; --online also calls remote engines)\n       gyblos seller service install [--memory 3G] [--cpu 100%] [--dry-run] [--json]   (as the seller account, never root)\n       gyblos seller service uninstall [--dry-run] [--json]\n       gyblos seller service restart [--dry-run] [--json]   (keeps the installed service settings)\n       gyblos seller init [--engine ollama|openai|anthropic] [--url <url>] [--model <id>] [--upstream-model <name>] [--context-tokens <n>] [--api-key-env <NAME>|none] [--daily-cap <n>] [--per-buyer-cap <n>] [--network mainnet|devnet] [--publish|--no-publish] [--force] [--json]\n       gyblos seller status [--online] [--json]   (--online also looks the seller up in the discovery index)\n       gyblos seller update   (installs the latest release in place, keeping this home, its keys and settings)\n       gyblos seller register [--json]\n       gyblos seller rpc [set|reset] [--json]   (the Solana RPC; set asks on a terminal, or takes GYBLOS_RPC_URL in scripts)\n       gyblos seller verify github <user> [--gist <url|id>] [--json]   (links this seller to a GitHub account through a public or unlisted gist; its id becomes public)\n       gyblos seller verify github --status | --cancel [--json]\n       gyblos seller promo mint <count> <discountBps> <days> | list [--json]   (signed codes: 10000 bps is 100% free; a buyer redeems one at quote time)\n       gyblos seller name "<name>" | --clear | --status [--json]   (an optional public name, not verified and not unique; put -- before a name that starts with -)\n       gyblos buyer <command>   (the buyer; gyblos buyer --help lists its commands)\n';
+export const USAGE =
+  'Usage: gyblos seller start   (runs the seller daemon)\n       gyblos logs [--role buyer|seller|lab] [--follow] [--json]\n       gyblos setup --role buyer|seller --mint <mint>\n       gyblos tokenizer [--json]\n       gyblos --version\n       gyblos config validate [--config <path>] [--json]\n       gyblos doctor [--online] [--json]   (reads GYBLOS_CONFIG or config.toml, like gyblos seller start; --online also calls remote engines)\n       gyblos seller service install [--memory 3G] [--cpu 100%] [--dry-run] [--json]   (as the seller account, never root)\n       gyblos seller service uninstall [--dry-run] [--json]\n       gyblos seller service restart [--dry-run] [--json]   (keeps the installed service settings)\n       gyblos seller init [--engine ollama|openai|anthropic] [--url <url>] [--model <id>] [--upstream-model <name>] [--context-tokens <n>] [--api-key-env <NAME>|none] [--daily-cap <n>] [--per-buyer-cap <n>] [--network mainnet|devnet] [--publish|--no-publish] [--force] [--json]\n       gyblos seller status [--online] [--json]   (--online also looks the seller up in the discovery index)\n       gyblos seller update   (installs the latest release in place, keeping this home, its keys and settings)\n       gyblos seller register [--json]\n       gyblos seller rpc [set|reset] [--json]   (the Solana RPC; set asks on a terminal, or takes GYBLOS_RPC_URL in scripts)\n       gyblos seller verify github <user> [--gist <url|id>] [--json]   (links this seller to a GitHub account through a public or unlisted gist; its id becomes public)\n       gyblos seller verify github --status | --cancel [--json]\n       gyblos seller promo mint <count> <discountBps> <days> | list [--json]   (signed codes: 10000 bps is 100% free; a buyer redeems one at quote time)\n       gyblos seller name "<name>" | --clear | --status [--json]   (an optional public name, not verified and not unique; put -- before a name that starts with -)\n       gyblos buyer <command>   (the buyer; gyblos buyer --help lists its commands)\n';
 
 const INIT_OPTIONS = {
   engine: { type: 'string' },
@@ -185,17 +185,13 @@ function runRegister(context: CliContext, json: boolean) {
   );
 }
 
-function printUsage(
-  context: CliContext,
-  code: typeof EXIT.ok | typeof EXIT.failure,
-) {
-  if (code === EXIT.ok) context.stdout(USAGE);
-  else context.stderr(USAGE);
-  return code;
+function printUsage(context: CliContext) {
+  context.stderr(USAGE);
+  return EXIT.failure;
 }
 
 function usageFailure(context: CliContext, json: boolean) {
-  if (!json) return printUsage(context, EXIT.failure);
+  if (!json) return printUsage(context);
   return jsonFailure(
     context,
     CLI_FAILURE_CODES.USAGE,
@@ -258,8 +254,6 @@ export async function runCli(
   args: readonly string[],
   context: CliContext,
 ): Promise<number> {
-  if (args.length === 1 && (args[0] === '--help' || args[0] === '-h'))
-    return printUsage(context, EXIT.ok);
   if (args[0] === CLI_COMMANDS.LOGS) return logsCommand(args.slice(1), context);
   const json = jsonRequested(args);
   const active: CliContext = json

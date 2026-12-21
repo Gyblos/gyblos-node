@@ -35,6 +35,7 @@ import {
   parseCompletedKey,
   type BuyerKeyReservation,
   type BuyerKeyState,
+  type KeyFollowUp,
 } from './buyer-api-key-state';
 import {
   BUYER_KEY_LEDGER_DIAGNOSTICS,
@@ -54,6 +55,7 @@ export type ConfirmKeyCharge = (
   scope: BuyerKeyScope,
   signal: AbortSignal,
 ) => Promise<string | undefined>;
+export type { FollowedKeys, KeyFollowUp } from './buyer-api-key-state';
 export class BuyerApiKeys {
   private nextReviewAt = 0;
   private proof?: Promise<void>;
@@ -69,6 +71,7 @@ export class BuyerApiKeys {
     private readonly confirmCharge?: ConfirmKeyCharge,
     sink?: DiagnosticSink,
     private readonly reviewOnRequest = false,
+    private readonly followUp?: KeyFollowUp,
   ) {
     const catalog = BUYER_KEY_LEDGER_DIAGNOSTICS;
     this.diagnostics = createDiagnostics({
@@ -257,8 +260,12 @@ export class BuyerApiKeys {
     if (!this.proof)
       this.proof = this.recoverCharge(manual).finally(() => {
         this.proof = undefined;
+        this.followUp?.schedule(this);
       });
     return this.proof;
+  }
+  reviewable() {
+    return this.state.pending.filter((item) => !this.active.has(item.id));
   }
   private async recoverCharge(manual: boolean) {
     const prove = this.confirmCharge;
@@ -366,6 +373,7 @@ export class BuyerApiKeys {
   }
   async close() {
     this.closed = true;
+    this.followUp?.stop();
     for (const controller of this.active.values()) controller.abort();
     await this.queue;
     await this.files.close?.();
@@ -378,6 +386,7 @@ export async function createBuyerApiKeys(options: {
   confirmCharge?: ConfirmKeyCharge;
   diagnostics?: DiagnosticSink;
   reviewOnRequest?: boolean;
+  followUp?: KeyFollowUp;
 }) {
   const scope = parseBuyerKeyScope(options.scope);
   return new BuyerApiKeys(
@@ -386,5 +395,6 @@ export async function createBuyerApiKeys(options: {
     options.confirmCharge,
     options.diagnostics,
     options.reviewOnRequest,
+    options.followUp,
   );
 }

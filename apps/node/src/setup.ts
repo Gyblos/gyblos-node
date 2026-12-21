@@ -7,17 +7,34 @@ import { isSolanaAddress } from '@gyblos/node/configuration';
 import { publicRole, setupRole } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import { EXIT } from './constants';
+
+const SETUP_USAGE = 'Usage: gyblos setup --role buyer|seller --mint <mint>';
+
+function parseSetupArgs(args: string[]) {
+  try {
+    return parseArgs({
+      args,
+      options: {
+        role: { type: 'string' },
+        mint: { type: 'string' },
+        // Earlier releases' paid seller setup; refused with an explanation.
+        buyer: { type: 'string' },
+        'pay-to': { type: 'string' },
+      },
+    }).values;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function main(args = process.argv.slice(2)) {
-  const { values } = parseArgs({
-    args,
-    options: {
-      role: { type: 'string' },
-      mint: { type: 'string' },
-      // Earlier releases' paid seller setup; refused with an explanation.
-      buyer: { type: 'string' },
-      'pay-to': { type: 'string' },
-    },
-  });
+  const values = parseSetupArgs(args);
+  if (!values) {
+    process.stderr.write(`${SETUP_USAGE}\n`);
+    process.exitCode = EXIT.failure;
+    return;
+  }
   if (values.buyer !== undefined || values['pay-to'] !== undefined)
     throw new Error(
       '--buyer and --pay-to are no longer used: every seller gets its payment keys, paid to its owner.',

@@ -66,13 +66,15 @@ export function buyerIdentityVerification(
     verifyIdentities: (
       sellers: readonly StaticControlSeller[],
       signal?: AbortSignal,
-    ) => verifyBuyerIdentityBatch(verifier, sellers, signal),
+      onDecision?: (accepted: boolean) => Promise<void>,
+    ) => verifyBuyerIdentityBatch(verifier, sellers, signal, onDecision),
   };
 }
 export async function verifyBuyerIdentityBatch(
   verifier: BuyerIdentityVerifier | undefined,
   sellers: readonly StaticControlSeller[],
   signal?: AbortSignal,
+  onDecision?: (accepted: boolean) => Promise<void>,
 ) {
   if (!verifier) return sellers.map(() => true);
   try {
@@ -80,12 +82,14 @@ export async function verifyBuyerIdentityBatch(
       const trusted: boolean[] = [];
       for (const seller of sellers) {
         signal?.throwIfAborted();
-        trusted.push((await verifier.verify(seller, signal)).ok);
+        const { ok } = await verifier.verify(seller, signal);
+        trusted.push(ok);
+        await onDecision?.(ok);
         signal?.throwIfAborted();
       }
       return trusted;
     }
-    const decisions = await verifier.verifyBatch(sellers, signal);
+    const decisions = await verifier.verifyBatch(sellers, signal, onDecision);
     return decisions.map((decision) => decision.ok);
   } catch (error) {
     if (

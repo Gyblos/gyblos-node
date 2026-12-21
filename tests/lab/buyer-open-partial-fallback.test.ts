@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { link, rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { batchPoolPathsIn } from '@gyblos/config';
+import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { FREE_CHAT_ROLES, MODEL_IDS } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -14,6 +17,22 @@ import { httpMultiText } from '../support/http-multiseller-http';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import { interruptedFragment } from '../support/opencode-interruption';
 import { buyerClient } from '../support/session-product-client';
+
+function stuck(
+  error: unknown,
+  started: number,
+  rows: Awaited<ReturnType<typeof inspectBatchPool>>,
+  host: Awaited<ReturnType<typeof httpMultisellerHost>>,
+) {
+  return `${String(error)} after ${Date.now() - started} ms: ${JSON.stringify({
+    rows: rows.map(({ ready, requestId, uncertain }) => ({
+      ready,
+      requestId,
+      uncertain,
+    })),
+    calls: host.ledger.calls.map((call) => [call.type, call.at - started]),
+  })}`;
+}
 
 void test(
   'open paid Auto uses an independently published free seller after a settled interruption and rejects replay',
@@ -65,27 +84,21 @@ void test(
       assert.ok(!chunk.done);
       text += Buffer.from(chunk.value).toString();
     }
+    const started = Date.now();
     cut.abort();
     await acceptanceWait(
       async () => (await a.health()).cancellations === 1,
       host.signal,
     );
-    const cancelled = Date.now();
     let rows: Awaited<ReturnType<typeof inspectBatchPool>> = [];
-    await acceptanceWait(async () => {
-      rows = await inspectBatchPool(batchPoolPathsIn(process.env));
-      return rows.every((row) => row.requestId === null && !row.uncertain);
-    }, host.signal).catch((error: unknown) =>
-      assert.fail(
-        `${String(error)} after ${Date.now() - cancelled} ms: ${JSON.stringify(
-          rows.map(({ ready, requestId, uncertain }) => ({
-            ready,
-            requestId,
-            uncertain,
-          })),
-        )}`,
-      ),
-    );
+    await acceptanceWait(
+      async () => {
+        rows = await inspectBatchPool(batchPoolPathsIn(process.env));
+        return rows.every((row) => row.requestId === null && !row.uncertain);
+      },
+      host.signal,
+      2 * BUYER_PAYMENT_REVIEW.deadlineMs + BUYER_PAYMENT_REVIEW.followUpMs,
+    ).catch((error: unknown) => assert.fail(stuck(error, started, rows, host)));
     const record = await buyerChannel();
     assert.ok(record?.snapshot.channelId);
     const { channelId, cumulativeAtomic } = record.snapshot;
@@ -117,5 +130,103 @@ void test(
         [a.role.nodeId, 'refund'],
       ],
     );
+  },
+);
+
+function lateCase(
+  name: string,
+  delay: (
+    ledger: Awaited<ReturnType<typeof httpMultisellerHost>>['ledger'],
+  ) => (() => void) | void,
+) {
+  void test(name, { skip: NATIVE_CAPABILITY.transportSkip }, async (t) => {
+    const request = globalThis.fetch;
+    const host = await httpMultisellerHost(undefined, null, true);
+    t.after(host.close);
+    const a = host.sellers[0]!;
+    const list = host.index.storage.list.bind(host.index.storage);
+    host.index.storage.list = async (query) =>
+      (await list(query)).filter((row) => row.nodeId === a.role.nodeId);
+    const { delegated } = await buyerClient(host, request, '100000');
+    await a.call(HTTP_MULTI_METHODS.HOLD);
+    const check = delay(host.ledger);
+    const cut = new AbortController();
+    t.after(() => cut.abort());
+    const response = await request(host.buyer().url, {
+      method: 'POST',
+      signal: AbortSignal.any([host.signal, cut.signal]),
+      headers: {
+        authorization: 'Bearer ' + delegated,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: MODEL_IDS.QWEN3_0_6B,
+        messages: [{ role: FREE_CHAT_ROLES.USER, content: 'late settlement' }],
+        max_completion_tokens: 128,
+        stream: true,
+      }),
+    });
+    assert.equal(response.status, 200);
+    assert.ok(response.body);
+    const reader = response.body.getReader();
+    let text = '';
+    while (!text.includes(interruptedFragment.trim())) {
+      const chunk = await reader.read();
+      assert.ok(!chunk.done);
+      text += Buffer.from(chunk.value).toString();
+    }
+    const started = Date.now();
+    cut.abort();
+    await acceptanceWait(
+      async () => (await a.health()).cancellations === 1,
+      host.signal,
+    );
+    let rows: Awaited<ReturnType<typeof inspectBatchPool>> = [];
+    await acceptanceWait(
+      async () => {
+        const read = await inspectBatchPool(
+          batchPoolPathsIn(process.env),
+        ).catch(() => undefined);
+        if (!read) return false;
+        rows = read;
+        return rows.every((row) => row.requestId === null && !row.uncertain);
+      },
+      host.signal,
+      2 * BUYER_PAYMENT_REVIEW.deadlineMs + BUYER_PAYMENT_REVIEW.followUpMs,
+    ).catch((error: unknown) => assert.fail(stuck(error, started, rows, host)));
+    assert.ok(Date.now() - started > BUYER_PAYMENT_REVIEW.deadlineMs);
+    check?.();
+    assert.deepEqual(
+      host.ledger.calls.map((call) => [call.seller, call.type]),
+      [
+        [a.role.nodeId, 'deposit'],
+        [a.role.nodeId, 'refund'],
+      ],
+    );
+  });
+}
+
+lateCase(
+  'an interrupted paid request whose settlement shows after the review window clears on a follow-up review',
+  (ledger) =>
+    ledger.delaySettlements(BUYER_PAYMENT_REVIEW.offsetsMs.at(-1)! + 1000),
+);
+lateCase(
+  'an interrupted paid request whose charge is proven before its pool row clears gets the row reconciled on a follow-up',
+  (ledger) =>
+    ledger.delayPoolSettlements(BUYER_PAYMENT_REVIEW.deadlineMs + 2000),
+);
+lateCase(
+  'an interrupted paid request whose pool state is held right after its charge is proven still gets the row reconciled on a follow-up',
+  (ledger) => {
+    ledger.delayPoolSettlements(BUYER_PAYMENT_REVIEW.deadlineMs + 2000);
+    let held = false;
+    ledger.holdPoolAfterKeyProof(async () => {
+      const second = join(process.env.GYBLOS_HOME!, 'held-pool-state');
+      await link(batchPoolPathsIn(process.env).state, second);
+      held = true;
+      setTimeout(() => void rm(second, { force: true }), 2000).unref();
+    });
+    return () => assert.ok(held, 'the pool state was held after the proof');
   },
 );

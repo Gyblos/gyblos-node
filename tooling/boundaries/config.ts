@@ -112,7 +112,7 @@ function workerRules(): IRegularForbiddenRuleType[] {
     rule(
       'only-apps-import-the-worker',
       {
-        path: '^(?:packages/(?!worker/)|apps/(?!(?:discovery-index|metrics-collector|buyer-auth|free-credits)/)|lab/|tests/|tooling/)',
+        path: '^(?:packages/(?!worker/)|apps/(?!(?:discovery-index|metrics-collector|buyer-auth|free-credits|rpc-proxy)/)|lab/|tests/|tooling/)',
       },
       { path: '^packages/worker/' },
     ),

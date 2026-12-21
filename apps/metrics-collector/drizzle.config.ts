@@ -5,5 +5,5 @@ export default defineConfig({
   schema: './src/schema.ts',
   out: './migrations',
   migrations: { prefix: 'index' },
-  breakpoints: true,
+  breakpoints: false,
 });

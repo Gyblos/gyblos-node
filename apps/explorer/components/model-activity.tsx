@@ -17,6 +17,11 @@ import {
   usdcDecimal,
 } from '../lib/format';
 import { mergedLatency } from '../lib/latency';
+import {
+  firstTokenPair,
+  tokensPerSecondPair,
+  tokenTimePair,
+} from '../lib/usage';
 import { Flow } from './board/animated-number';
 import { delta, type Delta } from './board/delta';
 import { StatCard } from './board/stat-card';
@@ -72,6 +77,19 @@ const measures: {
         ),
         side.observed?.buyerFirstToken.samples,
       ),
+  },
+  {
+    label: 'Seller first token p50 / p95',
+    value: (side) =>
+      sampled(firstTokenPair(side), side.sellerLatency.firstToken.samples),
+  },
+  {
+    label: 'Time per token p50 / p95',
+    value: (side) => sampled(tokenTimePair(side), side.decode?.samples),
+  },
+  {
+    label: 'Tokens per second p50 / p5',
+    value: (side) => sampled(tokensPerSecondPair(side), side.decode?.samples),
   },
   {
     label: 'Engine speed p50',

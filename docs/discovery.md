@@ -221,10 +221,12 @@ Open discovery has its own bounds:
   a random order, so which sellers get a lookup never depends on the index's
   order.
 - Each selection makes at most 16 identity lookups of index-only sellers.
-  Configured sellers are checked on every selection besides. A failed check of
-  an index-only seller (a registry refusal, an RPC failure, or a full identity
-  history) skips that NodeId and owner for five minutes in this process, for at
-  most 1,024 pairs.
+  Registry reads run up to four at a time, in draw order, never past the room
+  left in the candidate list. Decisions are applied in draw order, and one
+  already made is kept when a later read is cancelled. Configured sellers are
+  checked on every selection besides. A failed check of an index-only seller (a
+  registry refusal, an RPC failure, or a full identity history) skips that
+  NodeId and owner for five minutes in this process, for at most 1,024 pairs.
 - Every looked-up seller with a verified identity and live signed records is
   eligible; there is no cap on how many. Expiry, withdrawal or conflict ends
   eligibility without deleting any replay floor. Ranking among eligible sellers
