@@ -7,6 +7,8 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 
+import { BUYER_COMMANDS } from '@gyblos/buyer/command-constants';
+
 import { UPDATE } from '../apps/node/src/cli-update';
 
 const GUARD = pathToFileURL(resolve('tests/support/cli-help-guard.ts')).href;
@@ -104,6 +106,16 @@ async function filesUnder(directory: string) {
   }
 }
 
+void test('the help table names every buyer command', () => {
+  const listed = new Set(
+    HELP_PATHS.filter((path) => path[0] === 'buyer').map((path) => path[1]),
+  );
+  assert.deepEqual(
+    Object.values(BUYER_COMMANDS).filter((command) => !listed.has(command)),
+    [],
+  );
+});
+
 void test('every command answers --help and -h with its usage, exit 0, and no network, prompt or write', async (t) => {
   const failures: string[] = [];
   const cases = [
@@ -187,7 +199,7 @@ void test('the root help lists seller name and the -- separator for names that s
   assert.match(result.stdout, /-- before a name that starts with -/);
 });
 
-void test('buyer setup help does not download the tokenizer, and bad setup options are refused before any work', async (t) => {
+void test('buyer setup help does not download the tokenizer, and bad setup options are refused without a network call or a write', async (t) => {
   const box = await sandbox();
   t.after(() => rm(box.directory, { recursive: true, force: true }));
   const help = run(box, ['buyer', 'setup', '--help']);
@@ -200,7 +212,7 @@ void test('buyer setup help does not download the tokenizer, and bad setup optio
   assert.equal((await filesUnder(box.directory)).length, 0);
 });
 
-void test('setup refuses an unknown option with its usage, before any work', async (t) => {
+void test('setup refuses an unknown option with its usage, without a network call or a write', async (t) => {
   const box = await sandbox();
   t.after(() => rm(box.directory, { recursive: true, force: true }));
   const refused = run(box, ['setup', '--bogus']);
@@ -238,6 +250,24 @@ void test("--json before the command path still answers that command's own usage
     assert.equal(document.ok, true);
     assert.match(document.data.usage, /^Usage: gyblos seller status /m);
     assert.doesNotMatch(document.data.usage, /gyblos logs/);
+  }
+});
+
+void test('--json before buyer init still answers help with exit 0', async (t) => {
+  for (const args of [
+    ['buyer', '--json', 'init', '--help'],
+    ['--json', 'buyer', 'init', '--help'],
+  ]) {
+    const box = await sandbox();
+    t.after(() => rm(box.directory, { recursive: true, force: true }));
+    const result = run(box, args);
+    assert.equal(result.status, 0, `${args.join(' ')}: ${result.stderr}`);
+    const document = JSON.parse(result.stdout) as {
+      ok: boolean;
+      data: { usage: string };
+    };
+    assert.equal(document.ok, true);
+    assert.ok(document.data.usage.includes('gyblos buyer init'));
   }
 });
 
