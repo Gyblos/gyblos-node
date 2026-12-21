@@ -33,6 +33,7 @@ import {
   type StaticControlSeller,
 } from './selection-config';
 import { raceCandidates } from './selection-quotes';
+import type { SelectionRefresh } from './selection-refresh';
 import { refreshSnapshots, verifiedSeller } from './selection-snapshots';
 import type { LocalSellerStats } from './selection-stats';
 import {
@@ -65,6 +66,11 @@ export interface VerifiedSelectionDependencies {
     signal?: AbortSignal,
   ) => Promise<boolean>;
   observeVerified?: (seller: KnownSeller) => Promise<boolean>;
+  refreshIdentity?: (
+    seller: StaticControlSeller,
+    signal?: AbortSignal,
+  ) => Promise<boolean>;
+  refresh?: SelectionRefresh;
   // Snapshots kept from earlier requests (selection-cache.ts); absent, every request asks every seller.
   snapshots?: SnapshotCache;
   // Longer cooldowns for sellers failing again and again (selection-backoff.ts); absent, always 30 s.

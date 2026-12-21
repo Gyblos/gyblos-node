@@ -1,0 +1,105 @@
+// Background refresh of a registry binding in the last minute of its reuse: the next request needs no
+// registry read, a revocation found in the background blocks it, and nothing is read when the reuse
+// is shorter than that minute. Deterministic clocks, synthetic signed accounts and loopback RPC.
+import assert from 'node:assert/strict';
+import { realpath } from 'node:fs/promises';
+import test from 'node:test';
+
+import { getAddressEncoder } from '@solana/kit';
+
+import { openBuyerIdentityVerifier } from '@gyblos/node/identity-verifier';
+
+import { discoveryHome } from './support/buyer-discovery';
+import { addClaimant, type SyntheticChain } from './support/identity-accounts';
+import { fixedSigner } from './support/identity-fixture';
+import { startFakeRpc } from './support/identity-rpc-fake';
+
+async function fixture(t: test.TestContext, freshLookupMs?: number) {
+  const home = await discoveryHome();
+  const node = await fixedSigner(61);
+  const owner = (await fixedSigner(62)).address;
+  const asset = (await fixedSigner(63)).address;
+  const nodeId = Buffer.from(getAddressEncoder().encode(node.address)).toString(
+    'hex',
+  );
+  const chain: SyntheticChain = new Map();
+  const accounts = await addClaimant(chain, {
+    node,
+    owner,
+    asset,
+    sequence: 1n,
+  });
+  const rpc = await startFakeRpc(chain);
+  t.after(async () => {
+    await rpc.close();
+    await home.close();
+  });
+  let elapsed = 0;
+  const verifier = await openBuyerIdentityVerifier(
+    { GYBLOS_HOME: await realpath(home.directory) },
+    rpc.rpc,
+    undefined,
+    {
+      now: () => 1_000_000 + elapsed,
+      monotonicNow: () => elapsed,
+      ...(freshLookupMs === undefined ? {} : { freshLookupMs }),
+    },
+  );
+  return {
+    chain,
+    accounts,
+    verifier,
+    subject: { nodeId, owner },
+    reads: () => rpc.state.calls.length,
+    at(ms: number) {
+      elapsed = ms;
+    },
+  };
+}
+
+void test('a binding refreshed in its last minute keeps the next request off the registry', async (t) => {
+  const f = await fixture(t);
+  assert.equal((await f.verifier.verify(f.subject)).ok, true);
+  const first = f.reads();
+  assert.ok(first > 0);
+  f.at(180_000);
+  assert.equal(await f.verifier.refresh!(f.subject), true);
+  assert.equal(f.reads(), first);
+  f.at(241_000);
+  assert.equal(await f.verifier.refresh!(f.subject), true);
+  const refreshed = f.reads();
+  assert.ok(refreshed > first);
+  // Past the five minutes of the first read, within those of the background read.
+  f.at(330_000);
+  assert.equal((await f.verifier.verify(f.subject)).ok, true);
+  assert.equal(f.reads(), refreshed);
+});
+
+void test('a revocation found in the background blocks the next request', async (t) => {
+  const f = await fixture(t);
+  assert.equal((await f.verifier.verify(f.subject)).ok, true);
+  f.chain.delete(f.accounts.core);
+  f.at(241_000);
+  assert.equal(await f.verifier.refresh!(f.subject), false);
+  const decision = await f.verifier.verify(f.subject);
+  assert.equal(decision.ok, false);
+  assert.equal(decision.state?.revoked, true);
+});
+
+void test('no background read when the reuse is shorter than the refresh minute', async (t) => {
+  const f = await fixture(t, 30_000);
+  assert.equal((await f.verifier.verify(f.subject)).ok, true);
+  const first = f.reads();
+  f.at(29_000);
+  assert.equal(await f.verifier.refresh!(f.subject), true);
+  assert.equal(f.reads(), first);
+});
+
+void test('a manually trusted seller is never read in the background', async (t) => {
+  const f = await fixture(t);
+  assert.equal(
+    await f.verifier.refresh!({ ...f.subject, manualTrust: true }),
+    true,
+  );
+  assert.equal(f.reads(), 0);
+});

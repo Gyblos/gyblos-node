@@ -41,6 +41,7 @@
     "./selection-backoff": "./src/selection-backoff.ts",
     "./selection-snapshots": "./src/selection-snapshots.ts",
     "./selection-cache": "./src/selection-cache.ts",
+    "./selection-refresh": "./src/selection-refresh.ts",
     "./selection-config": "./src/selection-config.ts",
     "./buyer-config-file": "./src/buyer-config-file.ts",
     "./model-routes": "./src/model-routes.ts",

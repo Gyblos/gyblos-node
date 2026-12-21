@@ -35,6 +35,10 @@ export interface BuyerIdentityVerifier {
     signal?: AbortSignal,
     onDecision?: (accepted: boolean) => Promise<void>,
   ): Promise<IdentityPolicyDecision[]>;
+  refresh?(
+    subject: BuyerIdentitySubject,
+    signal?: AbortSignal,
+  ): Promise<boolean>;
 }
 const registryFor = (chain?: SolanaChain) =>
   chain ? identityRegistry(chain) : DEVNET_IDENTITY_REGISTRY;
@@ -114,7 +118,8 @@ export async function openBuyerIdentityVerifier(
       onDecision,
     );
   }
-  return { verify, verifyBatch };
+  const refresh = async (_subject: BuyerIdentitySubject) => true;
+  return { verify, verifyBatch, refresh };
 }
 async function commitKept<
   Subject extends { nodeId: string },
