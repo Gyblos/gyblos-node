@@ -6,6 +6,7 @@
   "exports": {
     "./buyer-auth": "./src/buyer-auth.ts",
     "./vectors/buyer-auth-v1.json": "./vectors/buyer-auth-v1.json",
+    "./vectors/buyer-rpc-v1.json": "./vectors/buyer-rpc-v1.json",
     "./buyer-api-keys": "./src/buyer-api-keys.ts",
     "./vectors/buyer-api-v1.json": "./vectors/buyer-api-v1.json",
     "./vectors/buyer-api-v2.json": "./vectors/buyer-api-v2.json",

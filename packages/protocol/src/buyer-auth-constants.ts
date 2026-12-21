@@ -36,3 +36,9 @@ export const BUYER_AUTH_TOKEN = {
   aud: 'gyblos-inference',
   iss: 'gyblos-buyer-auth',
 } as const;
+export const BUYER_RPC_TOKEN = {
+  alg: 'EdDSA',
+  typ: 'gyblos-rpc+jwt',
+  aud: 'gyblos-rpc',
+  iss: 'gyblos-buyer-auth',
+} as const;
