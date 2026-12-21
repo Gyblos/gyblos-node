@@ -439,6 +439,19 @@ publicly specified TEST 1 key from RFC 8032 section 7.1. Sign the supplied
 presence record under the v2 presence domain, then sign the declaration bytes
 above. Both computed signatures must match the vector.
 
+## Buyer session node proof
+
+For each device poll and refresh send `nodeProof`, a 64-byte Ed25519 signature
+in lowercase hex. Sign the UTF-8 bytes of `gyblos/buyer-session-proof/v1\n`
+(ending with one LF) followed by canonical JSON of
+`{ buyerNodeId, route, token }`. The node ID is the 32-byte Ed25519 public key
+in lowercase hex. Use the exact route `/v1/sessions/complete` with its device
+token or `/v1/sessions/refresh` with its refresh token. Both tokens are 32 bytes
+in lowercase hex. The issuer looks up the expected public key from the stored
+challenge or session and verifies before use. The same challenge proof may be
+used for pending polls until consumption or expiry. A rotated token needs a
+new signature. Access credential encoding is unchanged.
+
 ## Free credit tokens, version 1
 
 `@gyblos/protocol/free-credit` defines the signed tokens of the free signup

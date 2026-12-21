@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -87,6 +88,25 @@ async function initializedHome(t: TestContext) {
 
 void test('interactive buyer login displays the device challenge and handles denial without Desktop', async (t) => {
   const h = await initializedHome(t);
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const secret = Buffer.from(
+    privateKey.export({ format: 'jwk' }).d!,
+    'base64url',
+  );
+  const nodeId = Buffer.from(
+    publicKey.export({ format: 'jwk' }).x!,
+    'base64url',
+  ).toString('hex');
+  const file = (name: string) =>
+    rolePathIn(h.environment, P2P_ROLES.BUYER, name);
+  await writeFile(file(ROLE_FILES.nodeKey), JSON.stringify([...secret]), {
+    mode: 0o600,
+  });
+  await writeFile(
+    file(ROLE_FILES.roleConfig),
+    JSON.stringify({ ...role(), nodeId }),
+    { mode: 0o600 },
+  );
   const child = fileURLToPath(
     new URL('./support/buyer-login-child.ts', import.meta.url),
   );

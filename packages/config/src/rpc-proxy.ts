@@ -1,4 +1,5 @@
 import { HTTP_STATUS } from './limits';
+import { CHANNEL_PROGRAM } from './network';
 
 export const RPC_PROXY_ORIGIN = 'https://rpc.gyblos.com' as const;
 
@@ -8,6 +9,7 @@ export const RPC_PROXY_URL = `${RPC_PROXY_ORIGIN}${RPC_PROXY_PATH}` as const;
 
 export const RPC_PROXY_LIMITS = {
   maxBatch: 20,
+  maxTransactionBytes: 1232,
   maxBodyBytes: 128 * 1024,
   maxResponseBytes: 1024 * 1024,
   upstreamMs: 8_000,
@@ -56,3 +58,10 @@ export const RPC_PROXY_METHODS = [
   'sendTransaction',
   'simulateTransaction',
 ] as const;
+
+export const RPC_PROXY_PAYMENT_PROGRAMS = {
+  paymentChannels: CHANNEL_PROGRAM,
+  computeBudget: 'ComputeBudget111111111111111111111111111111',
+  memo: 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr',
+  associatedToken: 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL',
+} as const;

@@ -43,7 +43,7 @@ export async function runDesktopLogin(
       sibling,
       profile: buyerProfile(process.env, nodeId, BUYER_LOGIN_KEYS),
       nodeId,
-      request: sessionRequest(BUYER_AUTH_ORIGIN),
+      request: sessionRequest(BUYER_AUTH_ORIGIN, nodeId),
       publish,
       now: Date.now,
       wait: (ms, signal) => delay(ms, undefined, { signal }),

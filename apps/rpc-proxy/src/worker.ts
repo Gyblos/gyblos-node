@@ -17,22 +17,29 @@ export { RpcBudget } from './budget-object';
 const NAMES = {
   PROVIDER_URL: 'RPC_PROVIDER_URL',
   DAILY_CAP: 'RPC_DAILY_CAP',
+  ACCOUNT_DAILY_CAP: 'RPC_ACCOUNT_DAILY_CAP',
   IP_LIMITER: 'RPC_IP_LIMITER',
   NODE_LIMITER: 'RPC_NODE_LIMITER',
   BUDGET: 'RPC_BUDGET',
 } as const;
 
+function capOf(bindings: unknown, name: string): number | null {
+  const cap = Number(binding(bindings, name));
+  return Number.isSafeInteger(cap) && cap >= 1 ? cap : null;
+}
+
 function providerConfig(bindings: unknown): RpcProxyConfig | null {
   const url = binding(bindings, NAMES.PROVIDER_URL);
-  const cap = Number(binding(bindings, NAMES.DAILY_CAP));
+  const dailyCap = capOf(bindings, NAMES.DAILY_CAP);
+  const accountDailyCap = capOf(bindings, NAMES.ACCOUNT_DAILY_CAP);
   if (
     typeof url !== 'string' ||
     !url.startsWith('https://') ||
-    !Number.isSafeInteger(cap) ||
-    cap < 1
+    dailyCap === null ||
+    accountDailyCap === null
   )
     return null;
-  return { upstreamUrl: url, dailyCap: cap };
+  return { upstreamUrl: url, dailyCap, accountDailyCap };
 }
 
 function dependenciesFor(bindings: unknown): RpcProxyDeps {

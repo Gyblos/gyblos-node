@@ -11,7 +11,7 @@
     "logs": { "invocation_logs": false },
     "traces": { "enabled": false },
   },
-  "vars": { "RPC_DAILY_CAP": "1000000" },
+  "vars": { "RPC_DAILY_CAP": "16666", "RPC_ACCOUNT_DAILY_CAP": "2000" },
   "durable_objects": {
     "bindings": [{ "name": "RPC_BUDGET", "class_name": "RpcBudget" }],
   },
@@ -20,12 +20,12 @@
     {
       "name": "RPC_IP_LIMITER",
       "namespace_id": "42621035",
-      "simple": { "limit": 1200, "period": 60 },
+      "simple": { "limit": 300, "period": 60 },
     },
     {
       "name": "RPC_NODE_LIMITER",
       "namespace_id": "42621036",
-      "simple": { "limit": 600, "period": 60 },
+      "simple": { "limit": 120, "period": 60 },
     },
   ],
 }

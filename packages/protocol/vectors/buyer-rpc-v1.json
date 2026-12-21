@@ -1,0 +1,23 @@
+{
+  "key": {
+    "kid": "synthetic-rpc-1",
+    "publicKey": "6b329e4479b1f2126b6aa1cb39792333fbefa598576f1cf9e2e38f76befbbb6d"
+  },
+  "buyerNodeId": "abababababababababababababababababababababababababababababababab",
+  "accountId": "123456789",
+  "now": 1800000000000,
+  "header": {
+    "alg": "EdDSA",
+    "kid": "synthetic-rpc-1",
+    "typ": "gyblos-rpc+jwt"
+  },
+  "claims": {
+    "acct": "123456789",
+    "aud": "gyblos-rpc",
+    "exp": 1800000300,
+    "iat": 1800000000,
+    "iss": "gyblos-buyer-auth",
+    "sub": "abababababababababababababababababababababababababababababababab"
+  },
+  "signature": "i3l4RUTA-1DK_ie_3Ei_rvibwSypMIMVnHH4jiNmrzCRpoktg8UZWfTvmo98rVNb1wqZMOSkvsjrPanD4uIsAw"
+}
