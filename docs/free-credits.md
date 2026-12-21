@@ -88,12 +88,12 @@ value. The domains are:
 | Report  | `gyblos/free-credit-report/v2`  | Designated seller         |
 
 A claim token is `gyblos-claim-v2.<payload>.<signature>`, with the same encoding
-as a grant. Its payload fields are `claim`, `buyer`, `accountId`, `createdAt`
-and `issuedAt`. Timestamps are Unix milliseconds. Assertions expire after 60
-seconds. Each domain string ends with a newline. A signature for one domain does
-not verify for another, so a claim token cannot be presented as a grant or the
-reverse. A token whose payload is not in canonical JSON is refused even when its
-signature matches. The golden vector
+as a grant. Its payload fields are `claim`, `offerDigest`, `buyer`, `accountId`,
+`createdAt` and `issuedAt`. Timestamps are Unix milliseconds. Assertions expire
+after 60 seconds. Each domain string ends with a newline. A signature for one
+domain does not verify for another, so a claim token cannot be presented as a
+grant or the reverse. A token whose payload is not in canonical JSON is refused
+even when its signature matches. The golden vector
 `packages/protocol/vectors/free-credit-grant-v2.json` pins the grant bytes and
 uses a synthetic test key.
 

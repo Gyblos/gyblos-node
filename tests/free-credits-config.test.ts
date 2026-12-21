@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { glob, readFile } from 'node:fs/promises';
 import test from 'node:test';
 
+import ts from 'typescript';
+
 import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { parseCreditConfig } from '@gyblos/free-credits/config';
 import { CREDIT_DEFAULTS, CREDIT_VARS } from '@gyblos/free-credits/constants';
@@ -126,6 +128,7 @@ void test('the operator table documents every welcome credit setting', async () 
     new URL('../docs/free-credits.md', import.meta.url),
     'utf8',
   );
+  assert.match(page, /Its payload fields[^.]+`offerDigest`/u);
   const section =
     page.split('## Configuration')[1]?.split('## Bindings')[0] ?? '';
   const names = Array.from(
@@ -170,22 +173,26 @@ void test('mainnet maps each Billing model to its exact seller node key', async 
     new URL('../apps/free-credits/wrangler.jsonc', import.meta.url),
     'utf8',
   );
-  assert.equal(
-    await creditOfferDigest({
-      ...CREDIT_DEFAULTS,
-      designatedSellers: WELCOME_NODES.map((entry) =>
-        publicAddressFromHex(entry.node),
-      ),
-    }),
-    WELCOME_OFFER_DIGEST,
+  const { config: raw, error } = ts.parseConfigFileTextToJson(
+    'wrangler.jsonc',
+    config,
   );
-  const mainnet = config.split('"mainnet":')[1] ?? '';
-  assert.equal(
-    mainnet.match(/"CREDIT_MODELS":\s*"([^"]+)"/u)?.[1],
-    WELCOME_NODES.map((entry) => entry.id).join(','),
+  assert.equal(error, undefined);
+  let value: unknown = raw;
+  for (const key of ['env', 'mainnet', 'vars']) {
+    assert.ok(value && typeof value === 'object');
+    value = Object.fromEntries(Object.entries(value))[key];
+  }
+  assert.ok(value && typeof value === 'object');
+  const terms = parseCreditConfig({ ...REQUIRED, ...value });
+  assert.ok(terms);
+  assert.deepEqual(
+    terms.models,
+    WELCOME_NODES.map((entry) => entry.id),
   );
-  assert.equal(
-    mainnet.match(/"CREDIT_DESIGNATED_SELLERS":\s*"([^"]+)"/u)?.[1],
-    WELCOME_NODES.map((entry) => publicAddressFromHex(entry.node)).join(','),
+  assert.deepEqual(
+    terms.designatedSellers,
+    WELCOME_NODES.map((entry) => publicAddressFromHex(entry.node)),
   );
+  assert.equal(await creditOfferDigest(terms), WELCOME_OFFER_DIGEST);
 });

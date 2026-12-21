@@ -472,7 +472,7 @@ is not strict base64 or not exactly its canonical JSON, or a signature that is
 not 64 bytes. `vectors/free-credit-grant-v2.json` pins the grant signing bytes
 and a token, made with a synthetic RFC 8032 test key.
 
-A claim binds the numeric GitHub account id, account creation and issue times in Unix milliseconds and buyer node address. The buyer auth issuer signs the boolean `claim` together with those fields. A status query sets it to false and cannot allocate a grant. No GitHub credential is included.
+A claim binds the numeric GitHub account id, account creation and issue times in Unix milliseconds and buyer node address. The buyer auth issuer signs the boolean `claim` and the same `offerDigest` as the buyer proof together with those fields. A status query sets it to false and cannot allocate a grant. No GitHub credential is included.
 
 A grant binds a buyer to an initial value in USD micros. The Worker enforces the stored expiry at reservation time.
 Use and reserve sign the same grant id, use id, seller, model id, input and
