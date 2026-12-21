@@ -20,7 +20,7 @@ patchedDependencies:
     hash: d2f7d76779f5a9865a8baae63c2afd0669497dc2587895412f231a82d5f33aec
     path: patches/@x402__svm@2.34.0.patch
   plist@5.0.1:
-    hash: cee2249bb677586cf093c197a183f195627ee9ee760b8b9d521fdd68b64af03a
+    hash: 50b0c3be603b59df869e2927c35e53962a0fdf02bc2b54e5125dcc32266ec2f1
     path: patches/plist@5.0.1.patch
 
 importers:
@@ -7485,7 +7485,7 @@ snapshots:
     dependencies:
       debug: 4.4.3
       isbinaryfile: 4.0.10
-      plist: 5.0.1(patch_hash=cee2249bb677586cf093c197a183f195627ee9ee760b8b9d521fdd68b64af03a)
+      plist: 5.0.1(patch_hash=50b0c3be603b59df869e2927c35e53962a0fdf02bc2b54e5125dcc32266ec2f1)
       semver: 7.8.6
     transitivePeerDependencies:
       - supports-color
@@ -7505,7 +7505,7 @@ snapshots:
       galactus: 2.0.2
       graceful-fs: 4.2.12
       junk: 4.0.1
-      plist: 5.0.1(patch_hash=cee2249bb677586cf093c197a183f195627ee9ee760b8b9d521fdd68b64af03a)
+      plist: 5.0.1(patch_hash=50b0c3be603b59df869e2927c35e53962a0fdf02bc2b54e5125dcc32266ec2f1)
       resedit: 2.0.3
       semver: 7.8.6
       yargs-parser: 22.0.0
@@ -7516,7 +7516,7 @@ snapshots:
     dependencies:
       '@electron/asar': 4.3.1
       debug: 4.4.3
-      plist: 5.0.1(patch_hash=cee2249bb677586cf093c197a183f195627ee9ee760b8b9d521fdd68b64af03a)
+      plist: 5.0.1(patch_hash=50b0c3be603b59df869e2927c35e53962a0fdf02bc2b54e5125dcc32266ec2f1)
     transitivePeerDependencies:
       - supports-color
 
@@ -11780,7 +11780,7 @@ snapshots:
 
   pkce-challenge@5.0.2: {}
 
-  plist@5.0.1(patch_hash=cee2249bb677586cf093c197a183f195627ee9ee760b8b9d521fdd68b64af03a):
+  plist@5.0.1(patch_hash=50b0c3be603b59df869e2927c35e53962a0fdf02bc2b54e5125dcc32266ec2f1):
     dependencies:
       '@xmldom/xmldom': 0.9.12
       xmlbuilder: 15.1.1
