@@ -45,6 +45,14 @@ async function fixture(t: test.TestContext, freshLookupMs?: number) {
   return {
     chain,
     accounts,
+    async rebind(nextOwner: string) {
+      await addClaimant(chain, {
+        node,
+        owner: nextOwner as typeof owner,
+        asset,
+        sequence: 1n,
+      });
+    },
     verifier,
     subject: { nodeId, owner },
     reads: () => rpc.state.calls.length,
@@ -112,4 +120,16 @@ void test('a background read that fails keeps the binding for the rest of its re
   await f.verifier.refresh!(f.subject).catch(() => false);
   f.at(250_000);
   assert.equal((await f.verifier.verify(f.subject)).ok, true);
+});
+
+void test('a binding the registry refuses in the background is not reused by the next request', async (t) => {
+  const f = await fixture(t);
+  assert.equal((await f.verifier.verify(f.subject)).ok, true);
+  await f.rebind((await fixedSigner(64)).address);
+  f.at(241_000);
+  assert.equal(await f.verifier.refresh!(f.subject), false);
+  const reads = f.reads();
+  f.at(250_000);
+  assert.equal((await f.verifier.verify(f.subject)).ok, false);
+  assert.ok(f.reads() > reads);
 });
