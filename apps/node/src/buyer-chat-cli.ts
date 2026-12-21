@@ -86,6 +86,8 @@ type PaymentInspector = (
     }
   | undefined
 >;
+const isTerminal = (stream: object) =>
+  'isTTY' in stream && stream.isTTY === true;
 export async function runTerminal(
   start: ChatStarter,
   inputStream: Readable,
@@ -96,7 +98,13 @@ export async function runTerminal(
 ): Promise<number | undefined> {
   if (signal?.aborted) return;
   const controller = new AbortController();
-  const input = createInterface({ input: inputStream, output });
+  const input = createInterface({
+    input: inputStream,
+    output,
+    ...(document
+      ? { terminal: isTerminal(inputStream) && isTerminal(output) }
+      : {}),
+  });
   const abort = () => {
     controller.abort();
     input.close();
