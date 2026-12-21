@@ -10,6 +10,7 @@ import {
   type SellerBackoffMemory,
 } from './selection-backoff';
 import type { StaticControlSeller } from './selection-config';
+import { BUYER_SELECTION_REFRESH } from './selection-refresh-constants';
 
 export interface SnapshotCache {
   // The seller's verified snapshot and its signed catalog, while both records stay current for at least
@@ -23,6 +24,7 @@ export interface SnapshotCache {
     known: KnownSeller,
     catalog: SignedPublicV2,
   ): void;
+  due(seller: StaticControlSeller, now: number): boolean;
   // A seller that failed or answered with a quote that no longer matches: verify it again next time.
   drop(nodeId: string): void;
   // A retiring native operation keeps its seller unavailable until actual settlement.
@@ -94,6 +96,13 @@ export function createSnapshotCache(): SnapshotCache {
           if (!current(entry.known, Date.now())) entries.delete(name);
       if (entries.size >= BUYER_SELECTION.maxCachedSellers) entries.clear();
       entries.set(key(seller), { known, catalog });
+    },
+    due(seller, now) {
+      if (seller.withdrawal) return false;
+      const entry = entries.get(key(seller));
+      return (
+        !entry || !current(entry.known, now + BUYER_SELECTION_REFRESH.leadMs)
+      );
     },
     drop(nodeId) {
       for (const name of entries.keys())
