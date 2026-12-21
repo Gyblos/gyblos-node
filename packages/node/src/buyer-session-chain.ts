@@ -40,29 +40,24 @@ export async function buyerSessionPoolChain(
   if (role.role !== P2P_ROLES.BUYER)
     return sessionFail(SESSION_CODES.UNAVAILABLE);
   const paths = batchPoolPathsIn(process.env);
+  const open = async (channel: typeof paths.legacy) =>
+    openBatchBuyerBackend({
+      paths: channel,
+      ...buyerBackendRpcs(role.rpcUrl, fetcher),
+      rpcUrl: role.rpcUrl,
+      payer: await payer(),
+    });
   return openBatchBuyerPool({
     paths,
     ...(depositLimitAtomic !== undefined && {
       totalDepositAtomic: depositLimitAtomic,
     }),
     now: Date.now,
-    fund: poolWalletFunding(async (terms, signal) => {
-      const backend = openBatchBuyerBackend({
-        paths: paths.legacy,
-        ...buyerBackendRpcs(role.rpcUrl, fetcher),
-        rpcUrl: role.rpcUrl,
-        payer: await payer(),
-      });
-      return backend.availableBalance?.(terms, signal) ?? null;
-    }),
-    backend: async (paths) => {
-      return openBatchBuyerBackend({
-        paths,
-        ...buyerBackendRpcs(role.rpcUrl, fetcher),
-        rpcUrl: role.rpcUrl,
-        payer: await payer(),
-      });
-    },
+    fund: poolWalletFunding(
+      async (terms, signal) =>
+        (await open(paths.legacy)).availableBalance?.(terms, signal) ?? null,
+    ),
+    backend: open,
   });
 }
 
