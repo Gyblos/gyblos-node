@@ -84,14 +84,14 @@ failures.
 The Worker writes one static `BUYER_AUTH_UNAVAILABLE` warning per `UNAVAILABLE`
 response, with its phase and cause. Phases are `config`, `d1`, `signing`,
 `github-start`, `github-poll`, `github-profile` and `unexpected`. Causes are the
-upstream status class (`4xx` or `5xx`), `network`, `timeout`, `body`, `invalid`,
-`error`, one of the GitHub device error codes the Worker names, or `other`. A
-throttled poll or a rate-limited START writes one `BUYER_AUTH_THROTTLED` warning
-with its phase and cause: `429`, `restricted`, `5xx`, `timeout` or `network`.
-The records never carry tokens, device or user codes, node or account IDs, or
-response bodies. Read them with `wrangler tail` on the auth Worker. They are
-Cloudflare logs, separate from the local records in
-[diagnostics.md](diagnostics.md).
+upstream status class (`4xx` or `5xx`), `status` for any other upstream status,
+`network`, `timeout`, `body`, `invalid`, `error`, one of the GitHub device error
+codes the Worker names, or `other`. A throttled poll or a rate-limited START
+writes one `BUYER_AUTH_THROTTLED` warning with its phase and cause: `429`,
+`restricted`, `5xx`, `timeout` or `network`. The records never carry tokens,
+device or user codes, node or account IDs, or response bodies. Read them with
+`wrangler tail` on the auth Worker. They are Cloudflare logs, separate from the
+local records in [diagnostics.md](diagnostics.md).
 
 ## Data and operations
 
