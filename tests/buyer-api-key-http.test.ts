@@ -20,6 +20,7 @@ import {
 } from '@gyblos/protocol/buyer-api-keys';
 import { ENGINE_DONE_REASONS, MODEL_IDS } from '@gyblos/protocol/constants';
 
+import { operatorFetch } from './support/buyer-http-auth';
 import { events, host, MODEL } from './support/buyer-responses';
 
 async function fixture() {
@@ -339,7 +340,7 @@ void test('the three APIs keep the HTTP stream status and expose the key review 
         CHAT_ROUTES.responses,
       ]) {
         const responses = path === CHAT_ROUTES.responses;
-        const response = await fetch(new URL(path, server.url), {
+        const response = await operatorFetch(new URL(path, server.url), {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({

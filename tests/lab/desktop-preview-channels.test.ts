@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
+import { CHANNEL_ROWS, CHANNEL_VIEW } from '@gyblos/desktop/channel-rows';
 import { DESKTOP } from '@gyblos/desktop/window-chrome';
+import { X402_ACTION } from '@gyblos/desktop/x402-model';
 
 import { buildPreview } from '../../lab/tools/desktop-preview/build';
 import {
@@ -220,3 +222,86 @@ void test('the status bar reports a bug on GitHub with the bug form and the app 
     /^Gyblos desktop \d+\.\d+\.\d+/,
   );
 });
+
+void test('only the opening row offers Check status and keeps an inconclusive result retryable', async () => {
+  const source = await readFile(
+    new URL(
+      '../../lab/tools/desktop-preview/check-opening.ts',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  for (const opening of ['returned', 'unknown', 'open']) {
+    assert.deepEqual(
+      await probePreview({
+        root,
+        dist,
+        source,
+        invoke: `checkOpening('${opening}')`,
+        params: {
+          screen: 'payments',
+          tab: 'channels',
+          pool: 'several',
+          opening,
+        },
+        width: opening === 'returned' ? 720 : DESKTOP.MIN_WIDTH,
+      }),
+      { passed: 'yes', error: undefined },
+    );
+  }
+});
+
+for (const scenario of [
+  'slow-list',
+  'poll-close',
+  'poll-retry',
+  'poll-success',
+  'poll-failure',
+  'poll-cycle',
+  'poll-policy',
+  'reverse',
+  'cycle',
+  'policy',
+  'disconnect',
+  'null',
+  'error',
+  'blocked',
+]) {
+  void test('desktop Billing opening review guards ' + scenario, async () => {
+    const desktop = join(dist, 'desktop');
+    const index = join(desktop, 'index.html');
+    const html = await readFile(index, 'utf8');
+    if (!html.includes('../preview.js'))
+      await writeFile(
+        index,
+        html.replace(
+          '<script type="module"',
+          '<script src="../preview.js"></script><script type="module"',
+        ),
+      );
+    const source = await readFile(
+      new URL(
+        '../../lab/tools/desktop-preview/check-billing-opening.ts',
+        import.meta.url,
+      ),
+      'utf8',
+    );
+    const args = [
+      scenario,
+      X402_ACTION.REVIEW,
+      CHANNEL_VIEW,
+      CHANNEL_ROWS.pollMs,
+    ].map((value) => JSON.stringify(value));
+    assert.deepEqual(
+      await probePreview({
+        root,
+        dist: desktop,
+        source,
+        invoke: 'checkBillingOpening(' + args.join(',') + ')',
+        params: {},
+        width: DESKTOP.MIN_WIDTH,
+      }),
+      { passed: 'yes', error: undefined },
+    );
+  });
+}

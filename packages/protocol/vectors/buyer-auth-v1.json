@@ -1,0 +1,21 @@
+{
+  "key": {
+    "kid": "synthetic-1",
+    "publicKey": "fe918da23f9fe17ce3354e659653aad762ce651d8780086388a1f9f9a4508673"
+  },
+  "buyerNodeId": "abababababababababababababababababababababababababababababababab",
+  "now": 1800000000000,
+  "header": {
+    "alg": "EdDSA",
+    "kid": "synthetic-1",
+    "typ": "gyblos-buyer+jwt"
+  },
+  "claims": {
+    "aud": "gyblos-inference",
+    "exp": 1800000300,
+    "iat": 1800000000,
+    "iss": "gyblos-buyer-auth",
+    "sub": "abababababababababababababababababababababababababababababababab"
+  },
+  "signature": "efa1xIbIqYHH9K4bfhiJtpTN20uXkFPtoHy4TZG0RwNg6iWW_eCUaDL7O7ctu0UTXvYeYunDPGgM8v8UDq-HAQ"
+}

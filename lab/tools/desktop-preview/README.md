@@ -33,6 +33,26 @@ reloads; other example changes last only until the page reloads. A copied API
 key is deliberately invalid. Connection examples can be copied from the setup
 guide on the API keys screen.
 
+## Buyer account proposal
+
+In Settings, use `?screen=settings&account=new` to review the first sign-in.
+Choose **Sign in with GitHub**, then **Simulate approval** to see the profile
+linking step. **Not now** leaves the profile unlinked. **Link this profile**
+shows the example account. **Manage session** offers local sign-out and a
+separate confirmation for sign-out everywhere.
+
+Use `account=out` for a linked profile that needs to sign in again, or
+`account=mismatch` to simulate a different GitHub account attempting to use that
+profile. The default is signed in. All account changes are in memory. The device
+code is a placeholder. Only **Copy** writes the example code to the clipboard.
+The preview does not contact GitHub, read an account, control access to other
+preview screens, manage real sessions or change any wallet or keys.
+
+Run `node --import tsx --test lab/tools/desktop-preview/buyer-session.test.ts`
+with `CHROME_BIN` set to the Chrome executable to exercise the proposal.
+
+## Wallet onboarding
+
 The desktop app opens on the first-run wallet onboarding until the wallet backup
 is verified or explicitly skipped. The preview skips it unless `onboarding` is
 set: `onboarding=new` starts without a wallet, `existing` with a wallet that has
@@ -75,6 +95,22 @@ figure, never 0. `limit=set` shows the percentage of a cap; with no cap the
 limit item is omitted. `limit=used` (2 USDC spent against a 1 USDC cap) shows
 100% of limit, the percentage capped at 100. `review=failed-turn` (an unfinished
 payment) shows Review payment.
+
+Open `?screen=chat&answer=thinking-streaming` for a turn that is still in
+progress: the thinking section counts seconds from 7, reveals its text over
+about a minute, and stays live because the answer has not started.
+`answer=thinking-done` shows the finished turn with **Thought for 12 s**
+collapsed above the answer, and its Response details split the output tokens
+into thinking and answer. `answer=thinking-long` shows a reasoning text that
+scrolls inside its section. The three thinking examples run on `glm-5.3-flash`,
+a paid declared offer, and the composer shows the level that request used (High)
+in every thinking state. Response details show a settled cost, with the thinking
+tokens billed as output. Thinking is off by default. The composer's Thinking
+menu lists only the levels the selected model declares, and the note that
+thinking costs more output tokens appears only where a level above Off exists. A
+recounted offer such as `qwen3-0.6b` (free) cannot think: its menu lists Off
+only, and the default chat keeps an answer with no thinking section. Reasoning
+text, prices and costs are synthetic.
 
 ## Approved brand assets
 
@@ -296,3 +332,11 @@ output directory (a new temporary directory by default). It drives the same
 headless Chrome DevTools session as the layout probes and adds
 `Page.captureScreenshot`; no server is needed. Set `CHROME_BIN` when Chrome or
 Chromium is not `google-chrome` on `PATH`.
+
+### Opening status proposal
+
+Open `?screen=payments&tab=channels&pool=several`. Use **Check status** on the
+**Opening** row. While it reads **Checking…** the button is disabled. The
+default synthetic result returns the deposit. Add `&opening=open` to confirm the
+channel or `&opening=unknown` to leave it opening and try again. This
+interaction is confined to the preview.

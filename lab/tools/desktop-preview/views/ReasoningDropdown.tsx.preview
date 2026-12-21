@@ -1,0 +1,59 @@
+import { Check } from '@phosphor-icons/react';
+
+import {
+  REASONING_LEVELS,
+  type ReasoningLevel,
+} from '@gyblos/protocol/constants';
+import type { ReasoningSupport } from '@gyblos/protocol/models';
+
+import { Dropdown } from './Dropdown';
+import { previewReasoningName } from './PreviewKit';
+import { MenuItem } from './UI';
+
+export function ReasoningDropdown({
+  support,
+  value,
+  onChange,
+}: {
+  support: Readonly<ReasoningSupport>;
+  value: ReasoningLevel;
+  onChange: (value: ReasoningLevel) => void;
+}) {
+  return (
+    <Dropdown
+      label="Choose thinking level"
+      menuTitle="Thinking"
+      className="ui-thinking-trigger"
+      panelClassName="ui-thinking-menu"
+      trigger={
+        <>
+          <span className="ui-menu-context">Thinking</span>
+          {previewReasoningName(value)}
+        </>
+      }
+    >
+      {(close) => (
+        <>
+          {support.levels.some((level) => level !== REASONING_LEVELS.OFF) && (
+            <p className="ui-help-text preview-thinking-hint">
+              Thinking costs more output tokens.
+            </p>
+          )}
+          {support.levels.map((level) => (
+            <MenuItem
+              key={level}
+              role="menuitemradio"
+              label={previewReasoningName(level)}
+              checked={value === level}
+              trailing={value === level && <Check size={16} />}
+              onClick={() => {
+                close();
+                onChange(level);
+              }}
+            />
+          ))}
+        </>
+      )}
+    </Dropdown>
+  );
+}

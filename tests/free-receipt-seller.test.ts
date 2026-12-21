@@ -9,6 +9,7 @@ import {
   type ReceiptRuntimeStore,
 } from '@gyblos/node/receipts';
 import {
+  ENGINE_DONE_REASONS,
   ENGINE_KINDS,
   FREE_EXECUTION_CODES,
   RECEIPT_OUTCOMES,
@@ -295,6 +296,52 @@ void test('receipt clocks cannot turn a successful stream into an engine failure
     assert.ok(response.result);
     assert.equal(memory.writes(), 0);
     assert.equal(f.calls(), 1);
+  } finally {
+    await runtime.close();
+  }
+});
+
+void test('a free receipt records the reasoning count the engine reported, not null', async () => {
+  const f = await freeSellerFixture();
+  f.setRun(async () => ({
+    text: 'answer',
+    usage: {
+      inputTokens: 4,
+      outputTokens: 2,
+      reasoningTokens: 1,
+      totalDurationNs: 0,
+      loadDurationNs: 0,
+      inputDurationNs: 0,
+      outputDurationNs: 0,
+    },
+    finishReason: ENGINE_DONE_REASONS.STOP,
+  }));
+  const memory = memoryStore();
+  const runtime = createSellerReceiptRuntime({
+    nodeId: f.options.nodeId,
+    store: memory.store,
+    signer: f.source.nodeSigner,
+  });
+  const service = createSellerFreeExecution({
+    ...f.options,
+    receipts: { publisher: runtime.publisher, engineKind: ENGINE_KINDS.OLLAMA },
+  });
+  const request = await f.request();
+  try {
+    const response = await service.respond(
+      request,
+      request.quote.offer.buyerNodeId,
+      new AbortController().signal,
+    );
+    assert.ok(response.result);
+    await runtime.settled();
+    const value = memory.value();
+    assert.ok(value);
+    assert.deepEqual((await verifyReceipt(value)).seller.record.usage, {
+      inputTokens: 4,
+      outputTokens: 2,
+      reasoningTokens: 1,
+    });
   } finally {
     await runtime.close();
   }

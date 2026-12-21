@@ -1,6 +1,7 @@
 // Exercises isolated acceptance contracts without real engines, RPC, payments or a public index.
 import assert from 'node:assert/strict';
-import { lstat } from 'node:fs/promises';
+import filesystem, { lstat, rmdir } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import test from 'node:test';
 
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
@@ -20,6 +21,41 @@ void test('acceptance defaults to synthetic and refuses configuration, index and
       code: 'ACCEPTANCE_INVALID_OPTIONS',
     });
   }
+});
+
+void test('acceptance workspace retries a transient nonempty root once and surfaces persistent cleanup errors', async (t) => {
+  const { createAcceptanceWorkspace } =
+    await import('@gyblos/lab-harness/acceptance/workspace');
+  const remove = filesystem.rm;
+  const transient = await createAcceptanceWorkspace();
+  const persistent = await createAcceptanceWorkspace();
+  let attempts = 0;
+  let failures = 0;
+  const mocked = t.mock.method(
+    filesystem,
+    'rm',
+    async (...args: Parameters<typeof remove>) => {
+      if (args[0] === transient.root && ++attempts === 1)
+        return rmdir(transient.root);
+      if (args[0] === persistent.root) {
+        failures++;
+        return rmdir(persistent.root);
+      }
+      return remove(...args);
+    },
+  );
+  t.after(async () => {
+    mocked.mock.restore();
+    syncBuiltinESMExports();
+    await transient.close();
+    await persistent.close();
+  });
+  syncBuiltinESMExports();
+  await transient.close();
+  assert.equal(attempts, 2);
+  await assert.rejects(lstat(transient.root), { code: 'ENOENT' });
+  await assert.rejects(persistent.close(), { code: 'ENOTEMPTY' });
+  assert.equal(failures, 2);
 });
 
 void test('acceptance workspace owns temporary private role homes and removes only its own root', async () => {

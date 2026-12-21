@@ -135,6 +135,9 @@ export const PREVIEW_POOL = {
   FEE_LAMPORTS: 10_000,
   REVIEW_RECOVER: 'recover',
   REVIEW_CLOSE: 'close',
+  OPENING_QUERY: 'opening',
+  OPENING_UNKNOWN: 'unknown',
+  CHECK_MS: 1200,
   CLOSE_QUERY: 'close',
   CLOSE_NO_ANSWER: 'no-answer',
   CLOSE_MS: 1500,
@@ -250,7 +253,22 @@ declare global {
   }
 }
 
+export const PREVIEW_ACCOUNT = {
+  QUERY: 'account',
+  NEW: 'new',
+  OUT: 'out',
+  MISMATCH: 'mismatch',
+  ACTIVE: 'active',
+  HANDLE: '@example-buyer',
+  CODE: 'DEMO-ONLY',
+} as const;
+
 export interface PreviewSettings {
+  account:
+    | typeof PREVIEW_ACCOUNT.NEW
+    | typeof PREVIEW_ACCOUNT.ACTIVE
+    | typeof PREVIEW_ACCOUNT.MISMATCH
+    | typeof PREVIEW_ACCOUNT.OUT;
   freeFallback: boolean;
   showTestnet: boolean;
   sellerMode: string;

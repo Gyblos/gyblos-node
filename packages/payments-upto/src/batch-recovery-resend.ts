@@ -64,14 +64,13 @@ export async function resumeBatchControl(
   if (statuses.value[0] !== null) return;
   const wire = getBase64EncodedWireTransaction(decodeControlWire(pending.wire));
   try {
-    await beforeAbort(signal, () =>
-      rpc
-        .sendTransaction(wire, {
-          encoding: 'base64',
-          preflightCommitment: UPTO_COMMITMENT,
-        })
-        .send({ abortSignal: signal }),
-    );
+    signal.throwIfAborted();
+    await rpc
+      .sendTransaction(wire, {
+        encoding: 'base64',
+        preflightCommitment: UPTO_COMMITMENT,
+      })
+      .send({ abortSignal: signal });
   } catch {
     // The retained signature remains pending. Only independent subsequent proof resolves it.
   }

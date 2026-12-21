@@ -41,6 +41,7 @@ export interface InferenceInput extends ToolInput {
 export interface InferenceUsage {
   inputTokens: number;
   outputTokens: number;
+  reasoningTokens?: number;
 }
 export interface InferenceResult {
   text: string;
@@ -68,6 +69,7 @@ export interface InferenceMeter {
     reported: EngineUsage,
     inputTokens: number,
     calls?: readonly ToolCall[],
+    reasoning?: string,
   ): InferenceUsage | undefined;
 }
 

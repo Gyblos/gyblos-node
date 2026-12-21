@@ -19,6 +19,7 @@ import { batchSessionPathsIn } from '@gyblos/config/home-payments';
 import { PAYMENT_TRANSACTION_PRICING } from '@gyblos/config/payment-fees';
 import {
   batchFacilitatorFor,
+  batchSessionObserver,
   createBatchBuyer,
   createBatchSeller,
   type BatchSellerOptions,
@@ -31,6 +32,7 @@ import type {
 
 import { batchChannelState } from '../support/batch-channel-state';
 import { nativeVm } from '../support/paid-native-vm';
+import { sessionNativeRpc } from '../support/session-native-rpc';
 import { wirePricing } from '../support/wire-pricing';
 
 for (const scenario of [
@@ -100,7 +102,13 @@ for (const scenario of [
         refundedAtomic: String(1000n - BigInt(channel.settledAtomic)),
         transaction: transaction.signature,
       };
-      return (await confirm(settled)) ? settled : undefined;
+      if (!(await confirm(settled))) return undefined;
+      return batchSessionObserver({
+        terms,
+        paths: options.paths,
+        rpc: sessionNativeRpc(vm).rpc,
+        rpcUrl: 'http://127.0.0.1:9',
+      }).settlement(channelId);
     };
     const buyer = await createBatchBuyer({
       terms,
@@ -164,6 +172,7 @@ for (const scenario of [
       },
       minSettlementAtomic: '100',
       idleMs: 1000,
+      unusedIdleMs: 1000,
       // A lost opening reaches restart recovery instead of the bounded confirmation wait.
       openingConfirmMs: 0,
     };

@@ -11,7 +11,16 @@ import {
   type BatchChannelRequest,
   type BatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
-import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
+import {
+  BATCH_STREAM,
+  type BatchStreamTextEvent,
+} from '@gyblos/protocol/batch-stream';
+import {
+  FREE_EXECUTION_CODES,
+  REASONING_LEVELS,
+} from '@gyblos/protocol/constants';
+import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import { wireExecutionResult } from '@gyblos/protocol/execution-wire';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
@@ -77,7 +86,7 @@ function batchObserver(
 // What the transport hands one execution: streaming, block exchange and its connection's path.
 interface ExecutionTransport {
   onFragment?: () => Promise<void>;
-  onDelta?: (text: string) => Promise<void>;
+  onDelta?: (text: string, event: BatchStreamTextEvent) => Promise<void>;
   blocks?: BatchBlockExchange;
   route?: RouteProbe;
 }
@@ -98,6 +107,16 @@ async function releaseFailed(
           value: true,
         });
     });
+}
+function refuseReasoning(
+  event: BatchStreamTextEvent,
+  plan: unknown,
+  quote: SignedOfferV2,
+) {
+  if (event !== BATCH_STREAM.events.REASONING) return;
+  if (quote.offer.reasoning === REASONING_LEVELS.OFF)
+    return batchFail(PAID_EXECUTION_CODES.ENGINE);
+  if (plan) return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
 }
 async function executeObserved(
   request: BatchExecutionRequest,
@@ -137,17 +156,19 @@ async function executeObserved(
       options.now,
       signal,
       plan || onDelta
-        ? async (text, check) => {
+        ? async (text, check, event) => {
             if (text) first ??= Math.floor(performance.now() - started);
+            refuseReasoning(event, plan, request.quote);
             if (plan) await plan.delta(text, check);
-            else await onDelta?.(text);
+            else await onDelta?.(text, event);
             if (text && !signal.aborted) observer?.firstToken();
           }
         : undefined,
       (duration) => observer?.generated(duration),
       transport.onFragment,
     );
-    const completed = plan ? await plan.complete(result.value) : result;
+    const wire = { ...result, value: wireExecutionResult(result.value) };
+    const completed = plan ? await plan.complete(wire.value) : wire;
     // Every paid session request is attested, with or without blocks: the bill is the same signed
     // recount either way, and its digest is the one both halves of the receipt bind.
     if (options.receipts) {
@@ -185,7 +206,7 @@ async function exchange(
   peer: string,
   signal: AbortSignal,
   options: SellerBatchSessionOptions,
-  onDelta?: (text: string) => Promise<void>,
+  onDelta?: (text: string, event: BatchStreamTextEvent) => Promise<void>,
   blocks?: BatchBlockExchange,
   blockMode?: boolean,
   route?: RouteProbe,

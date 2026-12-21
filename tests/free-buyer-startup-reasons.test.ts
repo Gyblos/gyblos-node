@@ -12,6 +12,7 @@ import test from 'node:test';
 import { generateKeyPairSigner } from '@solana/kit';
 
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
+import { signInAcceptanceBuyer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import type { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
 import { writeBuyerConfig } from './support/buyer-config';
@@ -95,6 +96,7 @@ void test('buyer:free names state, role, key, reasoning and port failures separa
     assert.equal(setup.status, 0, setup.stderr);
     const role = await readFile(join(buyer, 'role.json'), 'utf8');
     const { nodeId } = JSON.parse(role) as { nodeId: string };
+    await signInAcceptanceBuyer();
     const selection = join(buyer, 'config.toml');
     const write = (value: unknown) => writeBuyerConfig(selection, value);
 
@@ -139,6 +141,33 @@ void test('buyer:free names state, role, key, reasoning and port failures separa
       await reason({ bind: fakeBind(nodeId), port }),
       'BUYER_PORT_IN_USE',
     );
+
+    const host = await startFreeBuyer({ bind: fakeBind(nodeId), port: 0 });
+    try {
+      const models = new URL('/v1/models', host.url);
+      for (const headers of [
+        undefined,
+        { authorization: 'Bearer incorrect' },
+      ]) {
+        const denied = await fetch(models, { headers });
+        assert.equal(denied.status, 401);
+        await denied.body?.cancel();
+        const chat = await fetch(host.url, { method: 'POST', headers });
+        assert.equal(chat.status, 401);
+        await chat.body?.cancel();
+      }
+      const token = await readFile(join(buyer, 'api-token'), 'utf8');
+      const allowed = await fetch(models, {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      assert.equal(allowed.status, 200);
+      await allowed.body?.cancel();
+      const invalid = await host.chat.request(host.url, { method: 'POST' });
+      assert.equal(invalid.status, 400);
+      await invalid.body?.cancel();
+    } finally {
+      await host.close();
+    }
 
     const key = await readFile(join(buyer, 'node.key'));
     await unlink(join(buyer, 'node.key'));
@@ -228,6 +257,7 @@ void test('free startup reads the buyer config exactly once', async (context) =>
         typeof role.nodeId === 'string',
     );
     const selection = join(buyer, 'config.toml');
+    await signInAcceptanceBuyer();
     await writeBuyerConfig(selection, SELECTION);
     const original = fs.open;
     let opens = 0;

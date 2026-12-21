@@ -12,6 +12,15 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { PREVIEW_CONTINUED_TURN, PREVIEW_FAILURE } from './constants';
 import { PREVIEW_ANSWER, PREVIEW_MARKDOWN } from './markdown-sample';
+import {
+  pollPreviewUntil,
+  PREVIEW_THINKING_COST,
+  PREVIEW_THINKING_DURATION_MS,
+  PREVIEW_THINKING_MODEL,
+  PREVIEW_THINKING_TEXT,
+  setPreviewThinking,
+  startLivePreviewThinking,
+} from './thinking';
 
 const AGE_DAYS: Record<number, number> = {
   0: 4,
@@ -175,6 +184,108 @@ export function seedMarkdownAnswer(
         kind: RESPONSE_COST_KIND.SETTLED,
       },
     });
+  return true;
+}
+
+const LIVE_POLL_MS = 50;
+const LIVE_POLL_LIMIT = 200;
+const LIVE_ELAPSED_MS = 7000;
+declare global {
+  interface Window {
+    previewChatController?: ChatController;
+  }
+}
+const THINKING_SHAPE = {
+  SHORT: {
+    reasoningTokens: 1240,
+    outputTokens: 1550,
+    responseMs: 14100,
+    amount: PREVIEW_THINKING_COST.SHORT,
+  },
+  LONG: {
+    reasoningTokens: 3120,
+    outputTokens: 3730,
+    responseMs: 41200,
+    amount: PREVIEW_THINKING_COST.LONG,
+  },
+} as const;
+
+export function seedThinkingAnswer(
+  chat: ChatController,
+  sessionId: string,
+  example: string | null,
+) {
+  const streaming = example === PREVIEW_ANSWER.THINKING_STREAMING;
+  const long = example === PREVIEW_ANSWER.THINKING_LONG;
+  if (!streaming && !long && example !== PREVIEW_ANSWER.THINKING_DONE)
+    return false;
+  const id = 'thinking-answer';
+  const messageId = `${id}-assistant`;
+  if (streaming) {
+    const activeId = chat.getSnapshot().activeId;
+    pollPreviewUntil(
+      () => window.previewChatController?.getSnapshot().activeId === activeId,
+      () => {
+        const app = window.previewChatController;
+        if (
+          app?.startPayment(
+            PREVIEW_THINKING_TEXT.PROMPT,
+            PREVIEW_THINKING_MODEL,
+            id,
+            sessionId,
+          )
+        )
+          startLivePreviewThinking(
+            messageId,
+            PREVIEW_THINKING_TEXT.LONG,
+            LIVE_ELAPSED_MS,
+          );
+      },
+      LIVE_POLL_MS,
+      LIVE_POLL_LIMIT,
+    );
+    return true;
+  }
+  const conversation = chat.getSnapshot().activeId;
+  if (
+    !chat.startPayment(
+      PREVIEW_THINKING_TEXT.PROMPT,
+      PREVIEW_THINKING_MODEL,
+      id,
+      sessionId,
+    )
+  )
+    return false;
+  const shape = long ? THINKING_SHAPE.LONG : THINKING_SHAPE.SHORT;
+  setPreviewThinking(messageId, {
+    live: false,
+    startedAt: performance.now(),
+    durationMs: long
+      ? PREVIEW_THINKING_DURATION_MS.LONG
+      : PREVIEW_THINKING_DURATION_MS.SHORT,
+    text: long ? PREVIEW_THINKING_TEXT.LONG : PREVIEW_THINKING_TEXT.SHORT,
+    reasoningTokens: shape.reasoningTokens,
+  });
+  chat.completePayment(
+    conversation,
+    id,
+    long
+      ? PREVIEW_THINKING_TEXT.LONG_ANSWER
+      : PREVIEW_THINKING_TEXT.SHORT_ANSWER,
+    PREVIEW_THINKING_MODEL,
+    {
+      inputTokens: 812,
+      outputTokens: shape.outputTokens,
+      firstTokenMs: null,
+      generationMs: null,
+      responseMs: shape.responseMs,
+      cost: {
+        amount: shape.amount,
+        unit: RESPONSE_COST_UNIT.USDC,
+        kind: RESPONSE_COST_KIND.SETTLED,
+      },
+    },
+  );
   return true;
 }
 

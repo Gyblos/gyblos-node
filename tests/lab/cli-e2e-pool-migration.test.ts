@@ -74,7 +74,7 @@ void test(
   'an open single-slot channel is adopted in place and keeps serving its seller',
   OPTIONS,
   async () => {
-    const host = await cliE2eHost();
+    const host = await cliE2eHost({}, LEGACY);
     try {
       const { sellers, buyer, funded, journal } = await legacyOpen(host, 1);
       const sent = host.chain.sent().length;
@@ -103,7 +103,7 @@ void test(
   'a renewed single-slot channel is adopted with its earlier generation charged once',
   OPTIONS,
   async () => {
-    const host = await cliE2eHost();
+    const host = await cliE2eHost({}, LEGACY);
     try {
       const seller = await host.seller(
         CLI_E2E_OFFERS.PAID,
@@ -158,7 +158,7 @@ void test(
   'a single-slot channel closed by /settle is adopted with its refund and never reopened',
   OPTIONS,
   async () => {
-    const host = await cliE2eHost();
+    const host = await cliE2eHost({}, LEGACY);
     try {
       const seller = await host.seller();
       const buyer = await host.buyer([seller]);
@@ -198,7 +198,7 @@ void test(
   'a single-slot opening interrupted by a crash is adopted uncertain, blocks, and withdraw returns its one deposit',
   OPTIONS,
   async () => {
-    const host = await cliE2eHost();
+    const host = await cliE2eHost({}, LEGACY);
     try {
       const seller = await host.seller();
       const buyer = await host.buyer([seller]);
@@ -209,7 +209,10 @@ void test(
       const asking = buyer
         .ask('synthetic question during opening')
         .catch(() => undefined);
-      await gate.arrived;
+      await Promise.race([
+        gate.arrived,
+        asking.then(() => assert.fail('Legacy request ended before opening')),
+      ]);
       assert.equal((await buyer.current().stop('SIGKILL')).signal, 'SIGKILL');
       assert.equal(await asking, undefined);
       gate.release();
@@ -297,7 +300,10 @@ void test(
   'an expired adopted channel does not block another seller and its seller close is credited',
   OPTIONS,
   async () => {
-    const host = await cliE2eHost({ [CLI_E2E_ENV.expiredCheckMs]: '500' });
+    const host = await cliE2eHost(
+      { [CLI_E2E_ENV.expiredCheckMs]: '500' },
+      LEGACY,
+    );
     try {
       const { first, buyer, funded } = await legacyExpired(host);
       await first.start();
@@ -317,7 +323,10 @@ void test(
   'an expired adopted channel its seller leaves open is withdrawn by the running buyer',
   OPTIONS,
   async () => {
-    const host = await cliE2eHost({ [CLI_E2E_ENV.expiredCheckMs]: '500' });
+    const host = await cliE2eHost(
+      { [CLI_E2E_ENV.expiredCheckMs]: '500' },
+      LEGACY,
+    );
     try {
       const { first, buyer, funded } = await legacyExpired(host);
       const sent = host.chain.sent().length;

@@ -31,6 +31,7 @@ for (const expired of [false, true]) {
       rig.now,
       async (_paths, _terms, channelId) => {
         reads++;
+        if (expired) return SESSION_STATES.OPEN;
         assert.ok(await rig.sellerOptions.observe(channelId));
         return SESSION_STATES.CLOSED;
       },
@@ -40,7 +41,7 @@ for (const expired of [false, true]) {
       result.blocker,
       expired ? SESSION_CODES.EXPIRED : SESSION_CODES.CLOSED,
     );
-    assert.equal(reads, expired ? 0 : 1);
+    assert.equal(reads, 1);
     assert.deepEqual(rig.calls, calls);
     assert.equal(rig.buyer.snapshot().state, SESSION_STATES.OPEN);
   });

@@ -29,9 +29,12 @@ export interface BatchStoredSession {
   lastActivity: number;
   archivedProof?: true;
   settled?: true;
+  settlementRefundAtomic?: string;
   settledPartial?: true;
   interruptedQuestions?: string[];
   renewalLimitReached?: true;
+  pendingRequestId?: string;
+  approvedRequestId?: string;
   pending: boolean;
   recoverable: boolean;
   notCreated?: true;
@@ -160,6 +163,15 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
   const pending = Object.values(record.requests).filter(
     (request) => !request.accepted,
   );
+  const interrupted = pending.length === 1 ? pending[0] : undefined;
+  const approvedRequestId =
+    interrupted?.bill &&
+    !record.blocks?.[interrupted.requestId] &&
+    interrupted.bill.chargedAtomic !== '0' &&
+    interrupted.bill.cumulativeAtomic === record.cumulativeAtomic &&
+    record.voucher?.maxClaimableAmount === record.cumulativeAtomic
+      ? interrupted.requestId
+      : undefined;
   const notCreated = batchOpeningAbsent(record) !== undefined;
   const recoverable =
     !notCreated &&
@@ -180,6 +192,8 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     ...(renewalLimitReached(record) && {
       renewalLimitReached: true as const,
     }),
+    ...(interrupted && { pendingRequestId: interrupted.requestId }),
+    ...(approvedRequestId && { approvedRequestId }),
     ...(partial && { settledPartial: true as const }),
     ...(interruptedQuestions.length && { interruptedQuestions }),
     ...(retiredSellerNodeIds.length && { retiredSellerNodeIds }),
@@ -189,7 +203,10 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     }),
     ...(archivedProof ? { archivedProof: true as const } : {}),
     ...(record.state === SESSION_STATES.CLOSED &&
-      record.settlement !== null && { settled: true as const }),
+      record.settlement !== null && {
+        settled: true as const,
+        settlementRefundAtomic: record.settlement.refundedAtomic,
+      }),
     ...(notCreated ? { notCreated: true as const } : {}),
     ...(record.released ? { released: true as const } : {}),
     ...(emptyPreparation(record) ? { empty: true as const } : {}),

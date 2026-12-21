@@ -253,3 +253,30 @@ void test("the seller's genesis read rides out a 429", async (t) => {
   assert.equal(await readGenesis(server.url), DEVNET_GENESIS);
   assert.equal(server.calls(), 2);
 });
+
+void test('an already cancelled fetch never starts its first attempt', async () => {
+  let calls = 0;
+  const fetcher = rateLimitedFetch(async () => {
+    calls++;
+    return new Response();
+  });
+  await assert.rejects(
+    fetcher('https://synthetic.invalid', { signal: AbortSignal.abort() }),
+  );
+  assert.equal(calls, 0);
+});
+void test('a cancelled HTTP 429 wait cannot start a second fetch even when sleep ignores cancellation', async () => {
+  let calls = 0;
+  const stop = new AbortController();
+  const fetcher = rateLimitedFetch(
+    async () => {
+      calls++;
+      return new Response(null, { status: 429 });
+    },
+    { sleep: async () => stop.abort() },
+  );
+  await assert.rejects(
+    fetcher('https://synthetic.invalid', { signal: stop.signal }),
+  );
+  assert.equal(calls, 1);
+});

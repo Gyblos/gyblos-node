@@ -121,9 +121,9 @@ unreadable file falls back to the defaults and never stops a withdraw.
   phase `write`: when the buyer cannot write the models used on a pool channel,
   it records `CHANNEL_USAGE_WRITE_FAILED`. The record holds no model id, channel
   id or error text, and never changes the paid request.
-- **Expired buyer payment channels.** Component `buyer-channel`, operation
-  `return-expired`, phases `reconcile` and `withdraw`: when the seller reconcile
-  of an expired open channel throws while the expiry check is still running, the
+- **Idle and expired buyer payment channels.** Component `buyer-channel`,
+  operation `return-expired`, phases `reconcile` and `withdraw`: when the seller
+  reconcile of an idle or expired channel throws while the job is running, the
   buyer records `EXPIRED_CHANNEL_RECONCILE_FAILED` and then applies the usual
   withdrawal rule. A seller reconcile stopped by an abort, for example at
   shutdown, or a seller host that cannot be looked up, records the same code and
@@ -157,21 +157,23 @@ unreadable file falls back to the defaults and never stops a withdraw.
   buyer error code. The record holds no error text, seller address or amount.
 - **Unsent buyer payment channel openings.** Component `buyer-channel`,
   operation `reconcile-opening`, phase `reconcile`: when a seller is picked, the
-  probe runs, under the gates in `packages/buyer/src/channel-observer.ts`, for
-  the pool entries that `openingProbeable` accepts, and checks whether the
-  opening provably never landed. At level `debug`, a proven absence records one
-  `success` with `PAYMENT_SESSION_OPENING_ABSENT` when the reservation is
-  released through the pool the buyer already holds, once per released opening
-  however many checks waited on it. A probe that cannot prove absence and throws
-  records one `failure` per probed opening: the typed session code when the
-  error carries one. A private-file failure on the channel journal (its lock or
-  file) records `PRIVATE_FILE_UNAVAILABLE` with cause `unavailable`. Otherwise
-  the buyer error code applies (`EXECUTION_INTERRUPTED_OR_UNKNOWN` when no
-  mapping applies). A refused release records nothing and keeps spending
-  blocked. A probe stopped by an abort or by the pass budget records nothing.
-  The background start pass runs the same probe and writes the same records; a
-  start pass that cannot read the pool records one `failure` for the same phase.
-  The records hold no channel id, seller id, signature, address or error text.
+  probe runs, under the gates in
+  `packages/buyer/src/channel-reconcile-observer.ts`, for the pool entries that
+  `openingProbeable` accepts, and checks whether the opening provably never
+  landed. At level `debug`, a proven absence records one `success` with
+  `PAYMENT_SESSION_OPENING_ABSENT` when the reservation is released through the
+  pool the buyer already holds, once per released opening however many checks
+  waited on it. A probe that cannot prove absence and throws records one
+  `failure` per probed opening: the typed session code when the error carries
+  one. A private-file failure on the channel journal (its lock or file) records
+  `PRIVATE_FILE_UNAVAILABLE` with cause `unavailable`. Otherwise the buyer error
+  code applies (`EXECUTION_INTERRUPTED_OR_UNKNOWN` when no mapping applies). A
+  refused release records nothing and keeps spending blocked. A probe stopped by
+  an abort or by the pass budget records nothing. A failed refund-proof read
+  records `PAYMENT_SESSION_UNVERIFIED` and leaves the outcome unproven. Startup,
+  periodic and idle-release passes use the same probe. A startup pass that
+  cannot read the pool records one `failure` for the same phase. The records
+  hold no channel id, seller id, signature, address or error text.
 - **Buyer pool recovery.** Component `buyer-pool`, operation `recover`, phase
   `catalog`: a channel catalog that still refuses after journal-hint
   reconciliation records one `error` — the typed session code when the failure
@@ -216,11 +218,10 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `open`, records `LINK_OPEN_FAILED` (phase `open` or `report-bug`) when the
   system browser refuses a link the desktop built; the record holds no URL.
   Component `desktop-network`, operation `switch`, records `NETWORK_SAVE_FAILED`
-  (phase `save`), `NETWORK_OPEN_FAILED` (phase `open`) and
-  `NETWORK_RELOAD_FAILED` (phase `reload`: the window did not finish reloading
-  on the new network, and the app relaunches on it). Records hold no channel,
-  wallet, path or error message, and a diagnostics failure never changes the
-  withdraw or the switch.
+  (phase `save`) and `NETWORK_OPEN_FAILED` when reopening the previous network
+  after a failed save (phase `open`). Records hold no channel, wallet, path or
+  error message, and a diagnostics failure never changes the withdraw or the
+  switch.
 - **Seller payment channels.** Component `seller-channel`, phase `exchange`: one
   record per failed operation attempt from the authenticated, bound buyer
   (`prepare`, `open`, `execute`, `approve`, `snapshot`, `close`,

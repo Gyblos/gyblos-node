@@ -8,6 +8,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { generateSQLiteDrizzleJson } from 'drizzle-kit/api';
 import { getTableConfig } from 'drizzle-orm/sqlite-core';
 
+import * as auth from '@gyblos/buyer-auth/schema';
 import * as discovery from '@gyblos/discovery-index/schema';
 import * as credits from '@gyblos/free-credits/schema';
 import * as collector from '@gyblos/metrics-collector/schema';
@@ -35,6 +36,17 @@ const APPS = [
         'd516c6042b102d2e1a2401876fea113076f113e3a0a88d42223259236dbf44c1',
       '0007_github_claims.sql':
         'bbc78cb453a2520aa44a8f6e80b276ee440bb54637640d059b7734df2b126e05',
+    },
+  },
+  {
+    name: 'buyer-auth',
+    schema: auth,
+    firstIndex: 0,
+    withoutRowid: false,
+    checkConstraints: false,
+    baseline: {
+      '0000_buyer_sessions.sql':
+        'e5958be988a7402b96d89749d8c4fb35b6c00ef0aa5b39417e8581b68fca7e11',
     },
   },
   {

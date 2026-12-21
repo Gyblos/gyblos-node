@@ -15,7 +15,11 @@ import { ACCEPTANCE, ACCEPTANCE_CODES } from './constants';
 import { acceptanceAssert, AcceptanceError } from './errors';
 import { FREE_ACCEPTANCE } from './free-constants';
 
-export function acceptanceChat(url: string, signal: AbortSignal) {
+export function acceptanceChat(
+  url: string,
+  token: string,
+  signal: AbortSignal,
+) {
   const address = new URL(url);
   acceptanceAssert(
     address.origin.startsWith(`${ACCEPTANCE.origin}:`) &&
@@ -35,7 +39,10 @@ export function acceptanceChat(url: string, signal: AbortSignal) {
       {
         method: 'POST',
         signal: combined,
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+        },
       },
       (response) => {
         const chunks: Buffer[] = [];

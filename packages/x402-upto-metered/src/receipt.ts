@@ -1,7 +1,11 @@
 // The buyer's view of a channel transaction, from its token balances: a deposit that funded the escrow
 // to the ceiling, or a final claim that emptied it, with what payTo, the fee treasury and the payer
 // received and the charge as the escrow's outflow minus the refund. No Gyblos imports.
-import { signature as asSignature, type Signature } from '@solana/kit';
+import {
+  signature as asSignature,
+  isAddress,
+  type Signature,
+} from '@solana/kit';
 
 import {
   UPTO_COMMITMENT,
@@ -9,11 +13,50 @@ import {
   type UptoCommitment,
 } from './constants';
 import { UptoError } from './errors';
+import { hasUptoTransactionStatus } from './transaction-status';
+import { isUptoU64 } from './u64';
 
 interface TokenBalance {
   mint: string;
   owner?: string;
   uiTokenAmount: { amount: string };
+}
+
+export function hasUptoTokenAttribution(
+  value: unknown,
+): value is { owner: string; mint: string } {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    'owner' in value &&
+    typeof value.owner === 'string' &&
+    isAddress(value.owner) &&
+    'mint' in value &&
+    typeof value.mint === 'string' &&
+    isAddress(value.mint)
+  );
+}
+
+export function hasUptoTokenAmount(value: unknown) {
+  if (!value || typeof value !== 'object' || !('uiTokenAmount' in value))
+    return false;
+  const amount = value.uiTokenAmount;
+  return (
+    !!amount &&
+    typeof amount === 'object' &&
+    'amount' in amount &&
+    isUptoU64(amount.amount)
+  );
+}
+
+function attributedBalances(balances: unknown) {
+  return (
+    Array.isArray(balances) &&
+    balances.every(
+      (balance: unknown) =>
+        hasUptoTokenAttribution(balance) && hasUptoTokenAmount(balance),
+    )
+  );
 }
 
 type FoundTransaction = {
@@ -26,7 +69,10 @@ type FoundTransaction = {
       readonly: readonly string[];
     };
   } | null;
-  transaction: { message: { accountKeys: readonly string[] } };
+  transaction: {
+    signatures: readonly string[];
+    message: { accountKeys: readonly string[] };
+  };
 } | null;
 
 // The slice of a @solana/kit RPC the reader uses.
@@ -50,6 +96,7 @@ export interface UptoReceiptQuery {
   payTo: string;
   treasury: string;
   required?: boolean;
+  expectedSuccess?: boolean;
 }
 
 export interface UptoSettlementShown {
@@ -75,6 +122,51 @@ function held(
 export interface UptoChannelTransfer {
   settled: UptoSettlementShown | undefined;
   deposited: boolean;
+  increased: boolean;
+}
+
+function channelMetadata(found: FoundTransaction, query: UptoReceiptQuery) {
+  const required = query.required || query.expectedSuccess;
+  const meta = found?.meta;
+  if (!found || !meta) {
+    if (required) throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
+    return;
+  }
+  const signatures = found.transaction?.signatures;
+  if (!Array.isArray(signatures) || signatures[0] !== query.transaction) {
+    if (required) throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
+    return;
+  }
+  if (
+    required &&
+    !hasUptoTransactionStatus(
+      meta,
+      query.expectedSuccess ? { err: null } : undefined,
+    )
+  )
+    throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
+  if (meta.err !== null) return;
+  const keys = [
+    found.transaction?.message?.accountKeys,
+    meta.loadedAddresses?.writable,
+    meta.loadedAddresses?.readonly,
+  ];
+  if (
+    !keys.some(
+      (group) => Array.isArray(group) && group.includes(query.channelId),
+    )
+  ) {
+    if (query.expectedSuccess)
+      throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
+    return;
+  }
+  if (
+    required &&
+    (!attributedBalances(meta.preTokenBalances) ||
+      !attributedBalances(meta.postTokenBalances))
+  )
+    throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
+  return meta;
 }
 
 export function createUptoReceiptReader(
@@ -82,9 +174,20 @@ export function createUptoReceiptReader(
   commitment: UptoCommitment = UPTO_COMMITMENT,
 ) {
   const transfer = async (
-    query: UptoReceiptQuery,
+    input: UptoReceiptQuery,
   ): Promise<UptoChannelTransfer> => {
-    const none = { settled: undefined, deposited: false };
+    const query: UptoReceiptQuery = {
+      transaction: input.transaction,
+      channelId: input.channelId,
+      mint: input.mint,
+      maxAtomic: input.maxAtomic,
+      payer: input.payer,
+      payTo: input.payTo,
+      treasury: input.treasury,
+      required: input.required,
+      expectedSuccess: input.expectedSuccess,
+    };
+    const none = { settled: undefined, deposited: false, increased: false };
     let found: FoundTransaction;
     try {
       found = await rpc
@@ -97,18 +200,8 @@ export function createUptoReceiptReader(
     } catch {
       throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
     }
-    const meta = found?.meta;
-    if (!found || !meta) {
-      if (query.required) throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
-      return none;
-    }
-    if (meta.err !== null) return none;
-    const keys = [
-      ...found.transaction.message.accountKeys,
-      ...(meta.loadedAddresses?.writable ?? []),
-      ...(meta.loadedAddresses?.readonly ?? []),
-    ].map(String);
-    if (!keys.includes(query.channelId)) return none;
+    const meta = channelMetadata(found, query);
+    if (!meta) return none;
     const change = (owner: string) =>
       held(meta.postTokenBalances, owner, query.mint) -
       held(meta.preTokenBalances, owner, query.mint);
@@ -116,6 +209,7 @@ export function createUptoReceiptReader(
     const after = held(meta.postTokenBalances, query.channelId, query.mint);
     const ceiling = BigInt(query.maxAtomic);
     const deposited = before < after && after >= ceiling;
+    const increased = before < after;
     const seller = change(query.payTo);
     const fee = change(query.treasury);
     const refund = change(query.payer);
@@ -131,9 +225,10 @@ export function createUptoReceiptReader(
       refund < 0n ||
       refund > outflow
     )
-      return { settled: undefined, deposited };
+      return { settled: undefined, deposited, increased };
     return {
       deposited,
+      increased,
       settled: {
         channelId: query.channelId,
         chargedAtomic: String(outflow - refund),

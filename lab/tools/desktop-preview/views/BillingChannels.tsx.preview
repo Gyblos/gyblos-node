@@ -1,5 +1,5 @@
 import { Coins, GearSix } from '@phosphor-icons/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { modelFamily } from '@gyblos/protocol/model-family';
 
@@ -39,7 +39,7 @@ import { useDesktopWallet } from './WalletState';
 const HEADINGS = ['Seller', 'Model', 'Used / deposit', 'Ends', 'State'] as const;
 const closable = ({ state }: PreviewChannel) =>
   state === PREVIEW_CHANNEL_STATE.OPEN || state === PREVIEW_CHANNEL_STATE.EXPIRING;
-const needsAction = (item: PreviewChannel) => closable(item) || item.state === PREVIEW_CHANNEL_STATE.NEEDS_SOL;
+const needsAction = (item: PreviewChannel) => closable(item) || item.state === PREVIEW_CHANNEL_STATE.NEEDS_SOL || item.state === PREVIEW_CHANNEL_STATE.OPENING;
 const SOL_FEE = (PREVIEW_POOL.FEE_LAMPORTS / 1_000_000_000).toFixed(5) + ' SOL';
 
 function channelSummary(channels: readonly PreviewChannel[], max: number) {
@@ -127,6 +127,22 @@ function CloseDialog({ channel, close }: { channel: PreviewChannel; close(): voi
 }
 
 function ChannelRow({ channel, action, onRecover, onClose }: { channel: PreviewChannel; action: boolean; onRecover(): void; onClose(): void }) {
+  const [checking, setChecking] = useState(false);
+  useEffect(() => {
+    if (!checking || channel.state !== PREVIEW_CHANNEL_STATE.OPENING) return;
+    const timer = window.setTimeout(() => {
+      setChecking(false);
+      const result = new URLSearchParams(location.search).get(PREVIEW_POOL.OPENING_QUERY);
+      if (result === PREVIEW_POOL.OPENING_UNKNOWN) {
+        showPreviewToast(PREVIEW_COPY.openingPending);
+        return;
+      }
+      const open = result === PREVIEW_CHANNEL_STATE.OPEN;
+      setPreviewChannelState(channel.id, open ? PREVIEW_CHANNEL_STATE.OPEN : PREVIEW_CHANNEL_STATE.CLOSED);
+      showPreviewToast(open ? PREVIEW_COPY.openingReady : PREVIEW_COPY.openingReturned(previewUsdcDigits(channel.depositAtomic)));
+    }, PREVIEW_POOL.CHECK_MS);
+    return () => window.clearTimeout(timer);
+  }, [channel, checking]);
   return (
     <TableRow>
       <th scope="row">
@@ -145,6 +161,11 @@ function ChannelRow({ channel, action, onRecover, onClose }: { channel: PreviewC
       {action && !needsAction(channel) && <td role="cell" />}
       {needsAction(channel) && (
         <DataCell label="Action">
+          {channel.state === PREVIEW_CHANNEL_STATE.OPENING && (
+            <Button onClick={() => setChecking(true)} disabled={checking} aria-busy={checking} aria-label={'Check status for ' + channel.seller}>
+              {checking ? 'Checking…' : 'Check status'}
+            </Button>
+          )}
           {channel.state === PREVIEW_CHANNEL_STATE.NEEDS_SOL && (
             <Button variant={BUTTON_VARIANT.PRIMARY} onClick={onRecover} aria-label={'Recover deposit from ' + channel.seller}>Recover</Button>
           )}

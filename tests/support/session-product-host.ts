@@ -8,6 +8,7 @@ import {
   type BuyerSelectionConfig,
 } from '@gyblos/buyer/selection-config';
 import { FILE_MODES, ROLE_FILES, rolePathIn } from '@gyblos/config';
+import { signInAcceptanceBuyer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import { receiptNativeBinding } from '@gyblos/lab-harness/acceptance/receipt-native';
 import { createAcceptanceWorkspace } from '@gyblos/lab-harness/acceptance/workspace';
 import { createNode } from '@gyblos/node';
@@ -45,7 +46,10 @@ export async function sessionProductHost(
     ) => Promise<import('@gyblos/protocol/engine').EngineResult>;
     telemetry?: import('@gyblos/protocol/telemetry').TelemetrySink;
   },
-  capacity?: { maxSessions: number },
+  capacity?: {
+    maxSessions?: number;
+    routing?: BuyerSelectionConfig['routing'];
+  },
   budget?: {
     depositAtomic: string;
     renewalBudgetAtomic: string;
@@ -105,10 +109,11 @@ export async function sessionProductHost(
   };
   try {
     const roles = await paidAcceptanceRoles();
+    await signInAcceptanceBuyer();
     const finance = await sessionProductPayments(roles, budget?.beforeDeposit);
     await paidSellerConfiguration(pricing, outputPerMtok);
     const configuration = process.env.GYBLOS_CONFIG!;
-    if (capacity)
+    if (capacity?.maxSessions !== undefined)
       await writeFile(
         configuration,
         `${await readFile(configuration, 'utf8')}\n[limits]\nmax_sessions = ${capacity.maxSessions}\n`,
@@ -176,6 +181,7 @@ export async function sessionProductHost(
     const selection = parseBuyerSelectionConfig(
       parseBuyerConfigToml(await readFile(path, 'utf8')),
     );
+    if (capacity?.routing) selection.routing = capacity.routing;
     if (conversation?.maxTokens)
       selection.request.maxTokens = conversation.maxTokens;
     delete selection.discovery;

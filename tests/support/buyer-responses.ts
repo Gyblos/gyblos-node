@@ -8,6 +8,7 @@ import type {
 } from '@gyblos/protocol/free-execution';
 import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
+import { OPERATOR_TOKEN, operatorFetch } from './buyer-http-auth';
 import { SYNTHETIC_IDENTITY } from './personal-identity';
 
 export const MODEL = 'qwen3-0.6b';
@@ -90,6 +91,7 @@ export async function host(
     { selection: SELECTION, maxTokens: 100, tools },
     {
       port: 0,
+      token: OPERATOR_TOKEN,
       identity: SYNTHETIC_IDENTITY,
       stream: async (input, _signal, onDelta) => {
         seen.push(input);
@@ -103,7 +105,7 @@ export async function host(
 export const responsesUrl = (url: string) =>
   url.replace(/\/v1\/chat\/completions$/, '/v1/responses');
 export const post = (url: string, body: unknown) =>
-  fetch(responsesUrl(url), {
+  operatorFetch(responsesUrl(url), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),

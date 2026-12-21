@@ -25,6 +25,8 @@ An owner token reaches every route. A delegated API key reaches `GET /v1/models`
 | `GET /v1/gyblos/api-keys`             | The key snapshot                                                                                                  | `200` key snapshot                           |
 | `POST /v1/gyblos/api-keys`            | Create or revoke a key, `If-Match` and a JSON body required                                                       | `200` key snapshot, plus `created` on create |
 
+On `POST /v1/gyblos/channel-eligibility`, Desktop sends `gyblos-channel-picker: 1` to ask whether you can select the same seller after a verified settlement with uncapped Continue. Without the header, the used channel still appears closed. The header cannot authorize a deposit or a payment.
+
 The status document also advertises the routes this buyer serves in the `gyblos-queued-cancellation`, `gyblos-pool-reconciliation` and `gyblos-paid-preparation` headers.
 
 ## Policy document [#policy]

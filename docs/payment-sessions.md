@@ -132,9 +132,31 @@ too, and `start --seller <nodeId> --prepare` opens that seller's channel before
 the first question ([ADR 0017](adr/0017-prepare-paid-channel-on-selection.md)).
 `chat` and `start` also accept `--accept-price-change`, which accepts a seller's
 higher price for a model and replaces the confirmed price, but only after the
-paid question is sent. Every paid question is checked against that confirmed
-price: the first one records the index price, or with `--accept-price-change`
-the price its quote gives. On the automatic route a first question is refused as
+paid question is sent.
+
+The CLI applies one of the following policies for the current process. The
+existing behavior stays in effect when neither new option is given.
+
+- `--auto-price-ceilings` authorizes paid Auto to use the configured input and
+  output limits for each model request. Set those limits with
+  `gyblos buyer auto <input> <output>` before starting. This option does not
+  enable Auto or change the spending limit. While active, Auto can skip an
+  over-limit seller before sending. It does not read or replace a fixed seller's
+  confirmed price. A quote above either ceiling cannot be sent.
+- `--seller <nodeId> --price-tolerance 5` allows at most 5% above **each**
+  stored rate for that seller and model. The comparison uses exact integer
+  amounts. An accepted increase leaves the stored rates unchanged. No positive
+  rate fits a zero baseline. The first purchase still requires the usual checks
+  before any tolerance can apply.
+- The options are mutually exclusive and neither combines with
+  `--accept-price-change`. After a funded quote expires the replacement must
+  stay within both the authorized rates and any tighter fallback limits. It
+  cannot raise the question maximum. The existing rules for uncertain payments
+  and the desktop app still apply.
+
+By default, every paid question is checked against that confirmed price: the
+first one records the index price, or with `--accept-price-change` the price its
+quote gives. On the automatic route a first question is refused as
 `PAYMENT_SESSION_UNVERIFIED` unless accept is set when the index read stopped
 before its last page, even if the seller's row is in the part that was read, or
 when no discovery index is configured. A seller with no index entry records its
@@ -156,14 +178,20 @@ Limits of the confirmed-price store:
   the paid question as `PAYMENT_SESSION_UNVERIFIED` before anything is sent. A
   buyer keeps at most 256 confirmed prices; no command removes them, and
   `--accept-price-change` does not get past the limit.
-- The price is read before the question. A first price without
-  `--accept-price-change` is written before the question is sent, and an
-  accepted rise is written only after it is sent. Each write names the row it
-  replaces (none for a first price), and the store refuses it when that row has
-  changed since the question read it. Before a question is sent, that refusal is
-  `PAYMENT_SESSION_UNVERIFIED` and nothing is sent; after a question is sent, an
-  accepted rise that loses the race is not recorded and the stored price stays.
-  The router writes no first price for a candidate it skips as unaffordable.
+- The buyer rereads the stored price for the same seller and model after
+  checking the channel and before sending a paid question. If a concurrent
+  update changed either rate, the buyer returns `PAYMENT_SESSION_PRICE_CHANGED`
+  without sending. A missing previously stored price or failed read returns
+  `PAYMENT_SESSION_UNVERIFIED`. A change after that read remains possible
+  because the buyer releases the configuration lock before network calls.
+- A first price without `--accept-price-change` is written before the question
+  is sent, and an accepted rise is written only after it is sent. Each write
+  names the row it replaces (none for a first price), and the store refuses it
+  when that row has changed since the question read it. Before a question is
+  sent, that refusal is `PAYMENT_SESSION_UNVERIFIED` and nothing is sent; after
+  a question is sent, an accepted rise that loses the race is not recorded and
+  the stored price stays. The router writes no first price for a candidate it
+  skips as unaffordable.
 - With `--accept-price-change`, an accepted rise prints no line on stderr, and
   it replaces both stored prices with the current quote, so one price can go
   down with it. A price drop is reported once per question for as long as the
@@ -870,9 +898,10 @@ seller's authorizer signs the close and its fee payer pays for it.
 | A new seller's opening needs the balance                       | The buyer asks the seller to close idle channels, least recently used first, only as many as the opening needs (see Multiple sellers). The seller being opened is never closed. |
 | Buyer closes one channel (`gyblos buyer channels close`)       | The seller settles that channel only. If it does not answer, the buyer requests the close on chain for that channel, and a running buyer distributes it after the grace.        |
 | Terms expire                                                   | The online seller worker finalizes the latest accepted total. If both parties are offline, nothing is submitted until one returns.                                              |
-| A running buyer finds a channel expired                        | Every minute it records a seller close and credits the refund. Ten minutes after expiry, if the seller hasn't closed it, the buyer forces the close and pays the fees.          |
+| A running buyer finds a channel expired                        | It checks for a seller close and credits a verified refund. After ten minutes past expiry, if still open, the buyer starts withdrawal and pays the fees.                        |
 | Deposit is fully approved                                      | The seller worker finalizes; the refund is zero. There is no automatic top-up.                                                                                                  |
-| Ten minutes idle without any requests                          | The seller closes the unused channel and verifies the full refund.                                                                                                              |
+| One hour idle with no request ever reserved                    | The seller closes the unused channel and verifies the full refund.                                                                                                              |
+| Ten minutes idle after every request was released              | The seller closes the channel and verifies the full refund.                                                                                                                     |
 | Ten minutes idle with at least 10,000 atomic units accrued     | The seller worker finalizes. The threshold is a soft default, not an extra charge.                                                                                              |
 | Interrupted or unsigned work becomes idle                      | The seller finalizes the previous accepted total, even below the threshold. A runtime lease stops a live generation from counting as abandoned.                                 |
 | Retained request limit reached with no active or unsigned work | The seller finalizes before the record outgrows its bound.                                                                                                                      |
@@ -880,8 +909,9 @@ seller's authorizer signs the close and its fee payer pays for it.
 | Recovery after a crash                                         | The seller resumes its saved finalization. The buyer can resend original messages, or seal and distribute after the grace if the seller is gone, paying its own fees.           |
 | An opening expired and was proved never created                | No settlement and no refund: the unfunded reservation is released.                                                                                                              |
 
-The defaults (10-minute idle, 10,000-unit threshold, 15-second worker tick) live
-in `BATCH_SESSION_DEFAULTS` in `packages/config/src/batch-session.ts`. The
+The defaults (10-minute idle, one-hour idle for a channel with no request ever
+reserved, 10,000-unit threshold, 15-second worker tick) live in
+`BATCH_SESSION_DEFAULTS` in `packages/config/src/batch-session.ts`. The
 threshold is not a measured break-even point or a minimum charge. Explicit
 closure, an exhausted deposit, the request-record bound, expiry, a buyer-forced
 close and an abandoned unsigned response all bypass it. The seller pays normal
@@ -894,15 +924,19 @@ For a deposit D and a verified gross charge C, the buyer receives D − C. The
 payout address and the Gyblos treasury share C with the fee split frozen at
 opening ([Protocol fee](payments.md#protocol-fee)).
 
-A running buyer checks only expired channels, and channels whose close it
-already requested on chain (journal state `closing`, for example after
-`gyblos buyer channels close` fell back to withdrawal), with no request in
-flight and no uncertain payment, one seller at a time; requests to other sellers
-continue. A requested close continues as soon as it is seen, expired or not. A
-forced close moves one step per check (request close, wait out the grace,
-distribute); after a step that reports `retryAfterSeconds`, that channel is not
-tried again in this process until the delay passes. A buyer stopped in the
-middle resumes on its next run.
+The [buyer reconciliation job](channel-reconcile.md) checks pending openings,
+idle or expired channels and requested closes at startup and on a minute timer.
+It rotates through eligible sellers with a per-pass limit and backs off after
+inconclusive reads. A verified full return on a prepared channel lets the next
+authorized question open a new channel under the automatic policy. A live
+request prevents automatic closure. Ten minutes after expiry the buyer can start
+withdrawal for an interrupted payment if the catalog and the sole pending
+journal request agree. Spending stays blocked until verified settlement. Other
+sellers can continue while one channel is checked.
+
+A requested close continues even before expiry. Each check can advance one
+withdrawal step (request close, wait out the grace, distribute). The buyer
+resumes an interrupted close on its next run.
 
 Shutting down the buyer or seller, an HTTP disconnect or switching from seller A
 to B doesn't close a channel by itself. A seller that stays offline through the

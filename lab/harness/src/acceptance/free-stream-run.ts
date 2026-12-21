@@ -18,7 +18,7 @@ import { FREE_ACCEPTANCE, FREE_STREAM_ACCEPTANCE } from './free-constants';
 import { createFreeSeller } from './free-session';
 import { pump } from './phases';
 
-function openStream(url: string, signal: AbortSignal) {
+function openStream(url: string, token: string, signal: AbortSignal) {
   const address = new URL(url);
   acceptanceAssert(address.origin.startsWith(`${ACCEPTANCE.origin}:`));
   return new Promise<IncomingMessage>((resolve, reject) => {
@@ -27,7 +27,10 @@ function openStream(url: string, signal: AbortSignal) {
       {
         method: 'POST',
         signal,
-        headers: { 'content-type': FREE_BUYER.contentType },
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': FREE_BUYER.contentType,
+        },
       },
       resolve,
     );
@@ -47,7 +50,7 @@ function openStream(url: string, signal: AbortSignal) {
   });
 }
 async function firstDelta(buyer: FreeAcceptanceBuyer, signal: AbortSignal) {
-  const response = await openStream(buyer.url, signal);
+  const response = await openStream(buyer.url, buyer.token, signal);
   acceptanceAssert(response.statusCode === HTTP_STATUS.ok);
   acceptanceAssert(
     response.headers['content-type'] === FREE_BUYER.streamContentType,

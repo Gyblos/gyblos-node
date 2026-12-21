@@ -52,6 +52,12 @@ Al iniciar el comprador, la app comprueba el tokenizador local si el perfil tien
 
 ## Quién puede leer tus mensajes [#quién-lee-tus-mensajes]
 
+Cuando un vendedor exige iniciar sesión, el comprador le envía una prueba temporal vinculada a su
+nodo al pedir una cotización. La prueba contiene el identificador del nodo, el emisor, el
+destinatario y las fechas de emisión y vencimiento. El vendedor la verifica localmente. No recibe
+tu nombre de usuario de GitHub, tu token de acceso a GitHub ni la credencial de renovación de la
+sesión. La cotización firmada puede indicar que se verificó el acceso.
+
 - **El vendedor.** El vendedor que atiende tu solicitud ejecuta el modelo, así que puede leer tu prompt y
   la respuesta. Una respuesta gratis no es una respuesta privada. El cifrado protege los mensajes en el
   camino, no frente al vendedor.
@@ -248,6 +254,30 @@ agrega datos del vendedor.
 Los compradores y la app de escritorio leen el índice para encontrar vendedores. `gyblos seller status
 --online` además le pide el uptime del propio vendedor por su NodeId, que el vendedor ya publica ahí. El
 índice usa las direcciones IP para limitar la tasa de solicitudes y no guarda ninguna.
+
+## Inicio de sesión del comprador con GitHub [#buyer-github]
+
+Tanto la app de escritorio como la CLI exigen iniciar sesión para usar modelos gratuitos y de pago, incluso mediante API keys. Desde Ayuda puedes recuperar la billetera y cerrar canales sin GitHub. Estas operaciones pueden consultar el índice de descubrimiento y Solana en la red elegida. La app mantiene un perfil independiente del de la CLI.
+
+Al iniciar sesión, el perfil privado del comprador guarda en el equipo tu identificador numérico de GitHub y las credenciales de acceso y renovación de Gyblos. Al cerrar sesión se eliminan las credenciales activas y se conserva el identificador para impedir que otra cuenta tome el control del perfil. Otra cuenta de GitHub requiere un perfil independiente.
+
+El inicio de sesión para compradores usa un código que introduces en
+GitHub. Gyblos lee el identificador numérico de tu cuenta sin pedir permisos
+adicionales. El servicio lo asocia con tu nodo de comprador, un resumen del
+token de renovación y un vencimiento renovable de 30 días. Los códigos pendientes
+se cifran y caducan en un máximo de 15 minutos. El servicio descarta el token de
+acceso de GitHub después de comprobar la cuenta.
+
+El vendedor puede verificar una credencial de cinco minutos para tu nodo sin
+recibir tu identificador, nombre de usuario ni token de GitHub. Cerrar todas las
+sesiones impide renovarlas. Una credencial ya emitida puede seguir vigente
+hasta cinco minutos. Iniciar sesión no reclama créditos ni mueve fondos.
+
+El verificador de modelos inicia una sesión independiente cuando un vendedor
+solicita una prueba. Muestra el código de GitHub en la terminal y conserva la
+sesión en memoria. El vendedor recibe una prueba de corta duración vinculada al
+nodo temporal, sin el identificador de tu cuenta de GitHub ni el token de
+renovación. El verificador intenta revocar la sesión al cerrarse.
 
 ## Verificación de GitHub [#github]
 

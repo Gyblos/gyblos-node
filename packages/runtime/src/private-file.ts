@@ -60,12 +60,12 @@ const NEW_FILE =
   constants.O_NOFOLLOW |
   constants.O_NONBLOCK;
 
-// Every component is a real directory (never a user-made symlink); the last one is owner-only.
 async function privateDirectory(
   path: string,
   create: boolean,
-  payment = false,
+  restrictWindows = false,
   stagingParent?: string,
+  allowReadable = false,
 ): Promise<boolean> {
   return guarded(async () => {
     const absolute = resolve(path);
@@ -77,7 +77,7 @@ async function privateDirectory(
       current = join(current, part);
       try {
         if (create) {
-          if (payment && WINDOWS && current === absolute)
+          if (restrictWindows && WINDOWS && current === absolute)
             await createWindowsPaymentDirectory(
               current,
               undefined,
@@ -103,11 +103,24 @@ async function privateDirectory(
         continue;
       }
       if (!info.isDirectory()) fail();
-      if (current === absolute) owned(info, FILE_MODES.privateDirectory);
+      if (current !== absolute) continue;
+      if (allowReadable && !WINDOWS) {
+        if (
+          info.uid !== process.getuid?.() ||
+          info.mode & (constants.S_IWGRP | constants.S_IWOTH)
+        )
+          fail();
+      } else owned(info, FILE_MODES.privateDirectory);
     }
     return true;
   });
 }
+export async function ensureOwnerControlledDirectory(path: string) {
+  if (resolve(path) === parse(resolve(path)).root) fail();
+  await privateDirectory(path, true, true, undefined, true);
+  if (WINDOWS && !(await paymentPathsArePrivate([path]))) fail();
+}
+
 export async function ensurePrivateDirectory(path: string): Promise<void> {
   await privateDirectory(path, true);
 }

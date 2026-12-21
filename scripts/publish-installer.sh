@@ -105,6 +105,16 @@ Gyblos $version: the desktop app for buyers and the seller node.
 
 ## Changes
 
+- Upgrade buyers before sellers. Wait for the matching desktop files or npm package before updating a seller. Older buyers cannot get new quotes from an updated seller.
+- Sign in with GitHub in Desktop or run \`gyblos buyer login\` after initialization. Free and paid requests, including API key use, require sign-in. Channel recovery and withdrawals remain available without signing in.
+- Run the model verifier in an interactive terminal. When a seller requires sign-in, approve the GitHub code for that run.
+- A new CLI buyer can discover free models without configured sellers. A busy catalog or presence read gets one short retry. An engine that ignores cancellation can still require operator intervention.
+- Billing now offers Check status on an Opening row. This check never submits a withdrawal. Sellers keep an unused prepared channel for one hour by default.
+- The buyer can automatically request closure for a matching interrupted payment ten minutes after expiry. This uses the buyer's SOL for network fees. The seller keeps the full grace period. New spending remains blocked until the buyer verifies settlement.
+- Sellers must remove \`disable_thinking\` before upgrading. Set \`engine.thinking\` to \`"enable_thinking"\` for a compatible hosted engine or \`"chat_template"\` for a compatible local engine, and keep offer \`reasoning = ["off"]\` for this release. See the [seller configuration](https://docs.gyblos.com/en/reference/configuration).
+
+### Also relevant when upgrading from before beta.19
+
 - Buyers: a new paid channel lasts 23 h 50 min by default, up from 1 h. When the desktop app loads its buyer settings, a config still at exactly 1 h is moved to the new default. CLI configs keep their value.
 - Buyers: the desktop app keeps the last verified balance on screen when a later read fails. An unavailable balance is read again after 5 s and then 15 s.
 - Buyers: a warm paid request reuses an open channel's status read if that read is less than one second old, so it makes fewer chain reads.
@@ -156,11 +166,13 @@ Seller and installer flags and exit codes are in the [CLI reference](https://doc
 
 ## Going back
 
+Before returning to beta.19, remove the new engine thinking and offer reasoning settings. Older buyers cannot obtain new quotes from sellers that require GitHub sign-in. Keep your profile and payment journals intact.
+
 Going back to beta.18 or earlier is not supported once a payment journal holds more than 16 closed generations: those releases refuse such a journal. A seller on beta.18 or earlier also refuses a renewal past 16 generations before it takes a deposit, so update sellers before their buyers renew past 16 generations. Releases before beta.11 cannot read any renewed journal.
 
 Some beta.19 settings make older releases refuse their config, so remove them before you go back:
 
-- A seller on beta.18 or earlier refuses a node config that sets \`disable_thinking\` on an engine. Remove that line, or keep this release.
+- A seller on beta.18 or earlier refuses a node config that sets \`disable_thinking\` on an engine. Remove that line.
 - A buyer on beta.18 or earlier refuses a buyer config that has \`[[confirmed_listings]]\` entries, which this release's desktop app and \`gyblos buyer chat\` write. Delete those tables, and the older buyer loads the rest of the file.
 - A buyer on beta.18 or earlier refuses a buyer config that sets \`catalog_models = true\`, which you can set by hand. Remove that line.
 

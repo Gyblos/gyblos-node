@@ -19,6 +19,7 @@ export interface NodeConfigIssue {
   path: string;
   line?: number;
   column?: number;
+  replacement?: string;
 }
 
 // A warning never fails validation; like an issue it carries a static code and a key path only.
@@ -78,8 +79,12 @@ export class IssueList {
   readonly issues: NodeConfigIssue[] = [];
   readonly warnings: NodeConfigWarning[] = [];
 
-  add(code: NodeConfigIssueCode, path: ConfigPath) {
-    this.issues.push({ code, path: formatPath(path) });
+  add(code: NodeConfigIssueCode, path: ConfigPath, replacement?: string) {
+    this.issues.push({
+      code,
+      path: formatPath(path),
+      ...(replacement === undefined ? {} : { replacement }),
+    });
     return undefined;
   }
 

@@ -15,12 +15,20 @@ export function buyer(
   args: readonly string[],
   extra: Record<string, string> = {},
 ): SpawnSyncReturns<string> {
+  const directory = extra.HOME ?? environment.GYBLOS_HOME;
   return spawnSync(
     process.execPath,
     ['--import', 'tsx', BIN, 'buyer', ...args],
     {
       cwd: ROOT,
-      env: { ...process.env, ...environment, ...extra },
+      env: {
+        PATH: process.env.PATH,
+        SystemRoot: process.env.SystemRoot,
+        HOME: directory,
+        USERPROFILE: directory,
+        ...environment,
+        ...extra,
+      },
       encoding: 'utf8',
     },
   );

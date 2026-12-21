@@ -25,7 +25,8 @@ quote that was signed for the request.
 - A session/4 quote carries its reasoning level (`off`, `low`, `medium`,
   `high`). Only a quote whose level is not `off` may deliver reasoning. A buyer
   refuses a `reasoning` stream event, or a terminal `reasoning` value, on an
-  `off` quote.
+  `off` quote. Until the buyer surfaces reasoning, a buyer also refuses a
+  `reasoning` stream event on a non-`off` quote (interim: see Consequences).
 - The stream gains a `reasoning` event with the same shape, event bound and
   sequence as `delta`. The terminal's `reasoning` must equal the joined
   reasoning events, and its `text` must equal the joined `delta` events in the
@@ -57,8 +58,15 @@ change. New vectors are added as `batch-stream-reasoning-v4.json`.
   level only when the operator configures one, and the buyer selects a level
   only when the seller offers it.
 - Billing that counts delivered reasoning is a separate change, the third part
-  of the umbrella issue. Release order matters: no declared offer may be
-  configured with a non-`off` level before that billing change is released.
+  of the umbrella issue, recorded in
+  [ADR 0028](0028-bill-streamed-reasoning-as-declared-output.md). Release order
+  matters: no declared offer may be configured with a non-`off` level before
+  that billing change is released.
+- Until the buyer surfaces reasoning (the buyer part of the umbrella issue), the
+  product buyer refuses a non-`off` level before it pays
+  (`checkPaidSellerRequest`), and the stream client refuses a `reasoning` frame
+  with `PAID_EXECUTION_UNSUPPORTED` instead of dropping it. The seller refuses
+  reasoning on an `off` quote with `PAID_EXECUTION_ENGINE_UNAVAILABLE`.
 
 ## References
 

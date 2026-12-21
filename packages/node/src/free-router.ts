@@ -36,8 +36,11 @@ async function unsupported(
 // The offers are read on every request, so an offer that becomes ready later is routed from then on.
 export function createSellerFreeRouter(
   offers: () => Iterable<FreeOffer>,
+  requireBuyerAccess = false,
 ): FreeOfferService {
   const route = (request: FreeExecutionRequest) => {
+    if (requireBuyerAccess && !request.quote.offer.buyerAccess)
+      return undefined;
     const wanted = canonicalJson(request.quote.offer.selection);
     for (const offer of offers())
       if (canonicalJson(offer.selection) === wanted) return offer.service;

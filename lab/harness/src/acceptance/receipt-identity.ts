@@ -77,7 +77,7 @@ async function refusedIdentity(run: ReceiptScenario, signal: AbortSignal) {
     listed.sellers.length === 1 &&
       listed.sellers[0]!.catalog.owner === run.subject().owner,
   );
-  const response = await receiptHttp(run.buyer().url, false, signal);
+  const response = await receiptHttp(run, false, signal);
   const body = controlObject(JSON.parse(await receiptBody(response)), [
     'error',
   ]);

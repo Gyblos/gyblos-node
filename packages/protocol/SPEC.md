@@ -271,6 +271,19 @@ request ID and, for results, its method before the buyer authenticates signature
 `parseControlQuery` and `parseControlResponse` return detached validated values;
 parsing a response alone does not authenticate its signed result.
 
+When a seller requires a buyer session it replies to an ordinary `offer.request`
+with `CONTROL_BUYER_ACCESS_REQUIRED` and the same request ID. After matching
+the authenticated peer and request ID the buyer sends one version 2 envelope
+`{ version: 2, requestId, query, accessToken }` on the same ALPN. The inner
+query is exactly the version 1 offer request with the same ID. The envelope
+does not apply to catalog or presence. The buyer may remember this negotiation
+for the same seller node and session. It never sends the refresh credential.
+The seller checks the short-lived proof for the authenticated buyer node and
+limits the signed quote to that proof's expiry. The signed offer includes
+`buyerAccess: true` only for a verified request. The control request digest is
+computed over the inner query. Responses retain version 1. The frame limits
+below apply to the full envelope.
+
 Each stream contains one uint32 big-endian byte length, canonical UTF-8 JSON and
 EOF. `ControlFrameReader` publishes only at `finish()`; the caller must enforce
 its absolute deadline, admission lease and EOF. Limits are 8 KiB requests,
@@ -1466,6 +1479,15 @@ changes; the change is carried by the level already bound in the quote.
   an unknown key as an invalid response.
 - The free execution result (`gyblos/free/4`) and the session/6 checkpoint
   terminal never carry reasoning.
+- A quote whose level is not `off` is served only with declared metering. A
+  recounted quote with a level other than `off` is refused with
+  `PAID_EXECUTION_UNSUPPORTED` before any reservation, whether or not it uses
+  blocks.
+- Billing is not part of the wire contract. A declared bill counts the streamed
+  reasoning in the delivered bytes it is checked against, the same as the text,
+  and the seller keeps a provider's reported reasoning token count, only when it
+  is a safe integer no larger than the completion tokens, for its receipt. The
+  wire carries input and output tokens only (ADR 0028).
 
 New independent vectors are `batch-stream-reasoning-v4.json`: a `high` quote
 with a `progress` event, one `reasoning` event, two `delta` events and a

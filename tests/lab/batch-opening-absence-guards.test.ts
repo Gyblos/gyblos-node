@@ -6,6 +6,7 @@ import {
   address,
   assertIsSignatureBytes,
   getBase64EncodedWireTransaction,
+  getSignatureFromTransaction,
   getTransactionDecoder,
 } from '@solana/kit';
 
@@ -334,6 +335,10 @@ void test('an original SDK deposit rejected after native blockhash expiry is not
     rig.financial.vm.signer.sendTransaction(wire, rig.financial.vm.network),
     /BlockhashNotFound/,
   );
+  const rejected = getSignatureFromTransaction(
+    getTransactionDecoder().decode(Buffer.from(wire, 'base64')),
+  );
+  assert.equal(rig.financial.vm.history.status(rejected), null);
   const sends = rig.financial.vm.sends();
   const result = await rig.recover();
   assert.equal(result[0]?.notCreated, true);

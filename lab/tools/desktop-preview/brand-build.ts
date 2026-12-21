@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { InlineConfig, Plugin } from 'vite';
 
 import { replaceBetween, replaceEach, replaceOnce } from './brand-replace';
+import { thinkingPatch } from './brand-thinking';
 import brand from './brand.json' with { type: 'json' };
 import {
   PREVIEW_CONTINUED_TURN,
@@ -89,6 +90,11 @@ export function transformBrand(source: string, id: string, desktop: string) {
   source = source.replaceAll('\r\n', '\n');
   const target = moduleId(id);
   const base = moduleId(desktop).replace(/\/$/, '');
+  if (target === `${base}/src/renderer.tsx`)
+    return replaceEach(source, [
+      ['<BuyerWelcome>', '<>'],
+      ['</BuyerWelcome>', '</>'],
+    ]);
   for (const component of [
     'DataTable',
     'CopyButton',
@@ -100,6 +106,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
     'UsdcApiKeys',
     'UsdcApiKeyDetails',
     'ModelDropdown',
+    'ReasoningDropdown',
     'Settings',
     'SystemStatus',
   ]) {
@@ -153,6 +160,10 @@ export function transformBrand(source: string, id: string, desktop: string) {
       [
         '  const navigation = MAIN_NAV;\n',
         '  const navigation = MAIN_NAV;\n  useEffect(() => { Object.assign(window, { previewNavigate: navigate }); });\n',
+      ],
+      [
+        "  const [chatController] = useState(() => new ChatController('first-chat'));\n",
+        "  const [chatController] = useState(() => new ChatController('first-chat'));\n  useEffect(() => { Object.assign(window, { previewChatController: chatController }); });\n",
       ],
       [
         'const [light, setLight] = useState(prefersLightTheme)',
@@ -249,7 +260,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
     ]);
   if (target === `${base}/src/ui/ChatAnswer.tsx`)
     return (
-      "import { PreviewContinuedNote } from './PreviewKit';\n" +
+      "import { PreviewContinuedNote, PreviewThinking, previewThinkingLive } from './PreviewKit';\n" +
       replaceEach(source, [
         [
           '      {responseDetailsAvailable(message) && (',
@@ -261,8 +272,18 @@ export function transformBrand(source: string, id: string, desktop: string) {
             JSON.stringify(PREVIEW_CONTINUED_TURN.ANSWER_ID) +
             ' && <PreviewContinuedNote />}\n      {props.recovery}',
         ],
+        [
+          '      {message.text ? (\n',
+          '      <PreviewThinking messageId={message.id} />\n      {message.text ? (\n',
+        ],
+        [
+          '          hasText={!!message.text}\n',
+          '          hasText={!!message.text || previewThinkingLive(message.id)}\n',
+        ],
       ])
     );
+  const thinking = thinkingPatch(target, base, source);
+  if (thinking !== null) return thinking;
   if (target === `${base}/src/theme.ts`) {
     for (const [name, value] of Object.entries(brand.themeTokens)) {
       const pattern = new RegExp(`  ${name}: '[^']+',`);
@@ -273,7 +294,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
   }
 }
 // Browser-only modules that the preview kit imports beside the desktop sources.
-const PREVIEW_KIT_HELPERS = ['status-tone', 'market'] as const;
+const PREVIEW_KIT_HELPERS = ['status-tone', 'market', 'thinking'] as const;
 
 const PREVIEW_ONLY_VIEWS = ['PreviewKit', 'BillingChannels'] as const;
 

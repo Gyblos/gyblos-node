@@ -9,12 +9,15 @@ import {
   createPoolAdmissions,
   poolChannelBackend,
 } from './buyer-pool-admission';
-import type { ExpiryOptions, startExpiryCheck } from './buyer-pool-expiry';
 import type { summarizePool } from './buyer-pool-summary';
 import {
   createBuyerSessionManager,
   type BuyerSessionOptions,
 } from './buyer-session';
+import type {
+  ExpiryOptions,
+  startChannelReconciliation,
+} from './channel-reconcile-job-expiry';
 import { bounded } from './operation';
 import { markRequestDispatch } from './request-timing';
 
@@ -25,6 +28,8 @@ export type Options<Remote extends BatchDestination> = Omit<
   inspect(): Promise<BatchPoolEntry[]>;
   pool(): Promise<BatchBuyerPool>;
   withdrawExpired?: ExpiryOptions['withdrawExpired'];
+  probeOpening?: ExpiryOptions['probeOpening'];
+  keysBlocked?: ExpiryOptions['keysBlocked'];
   operationMs?: number;
 };
 export interface PoolState<Remote extends BatchDestination> {
@@ -35,7 +40,7 @@ export interface PoolState<Remote extends BatchDestination> {
   admission: ReturnType<typeof createPoolAdmissions>;
   closing?: Promise<void>;
   operationMs: number;
-  expiry?: ReturnType<typeof startExpiryCheck>;
+  reconciliation?: ReturnType<typeof startChannelReconciliation>;
 }
 export function catalog<Remote extends BatchDestination>(
   state: PoolState<Remote>,
@@ -69,10 +74,14 @@ export function manager<Remote extends BatchDestination>(
           state.options.transport?.beforeExecute?.(request, path);
         },
       },
-      inspect: async () =>
-        (await (await catalog(state)).list()).find(
+      inspect: async (signal = state.lifetime.signal) => {
+        signal.throwIfAborted();
+        const pool = await bounded(catalog(state), signal);
+        signal.throwIfAborted();
+        return (await bounded(pool.list(), signal)).find(
           (entry) => entry.terms.sellerNodeId === id,
-        )?.stored,
+        )?.stored;
+      },
       backend: async () => poolChannelBackend(await catalog(state), id),
     });
     state.managers.set(id, found);

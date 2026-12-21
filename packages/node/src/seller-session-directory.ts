@@ -9,6 +9,7 @@ import {
   batchFail,
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
+import type { BatchStreamTextEvent } from '@gyblos/protocol/batch-stream';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type {
   BatchBlockExchange,
@@ -25,6 +26,7 @@ import {
 export interface SellerSessionComposition {
   registry: BatchSellerRegistry;
   longRequests?: boolean;
+  requireBuyerAccess?: boolean;
 }
 type Common = Omit<SellerSessionOptions, 'buyerNodeId' | 'backend'>;
 type Options = Common & SellerSessionComposition;
@@ -90,15 +92,16 @@ async function close(state: State) {
   );
 }
 function observeOutput(
-  onDelta: ((text: string) => Promise<void>) | undefined,
+  onDelta:
+    ((text: string, event: BatchStreamTextEvent) => Promise<void>) | undefined,
   blocks: BatchBlockExchange | undefined,
 ) {
   let published = false;
   return {
     published: () => published,
     onDelta: onDelta
-      ? async (text: string) => {
-          await onDelta(text);
+      ? async (text: string, event: BatchStreamTextEvent) => {
+          await onDelta(text, event);
           if (text) published = true;
         }
       : undefined,
@@ -123,6 +126,12 @@ function exchange(
   const [onDelta, blocks, blockMode, route, onFragment] = tail;
   return run(state, signal, async () => {
     signal.throwIfAborted();
+    if (
+      state.options.requireBuyerAccess &&
+      'quote' in request.params &&
+      !request.params.quote.offer.buyerAccess
+    )
+      return batchFail(SESSION_CODES.BINDING);
     const cut = state.long.admit(request, peer);
     const current = await host(state, peer);
     const charged = current.chargedAtomic?.();

@@ -83,6 +83,7 @@ export interface BuyerRoutePorts<T> {
     signal: AbortSignal,
     sending?: () => void,
     progress?: () => void,
+    routeCeilings?: TokenPricesV2,
   ): Promise<T | undefined>;
   select(
     excluded: ReadonlySet<string>,
@@ -166,6 +167,8 @@ async function select<T>(
       }
       if (!(error instanceof UnsentSellerBusyError)) throw error;
       checking.throwIfAborted();
+      if (state.options.policy.onBusy === BUYER_BUSY_POLICIES.REJECT)
+        return busy();
       if (state.options.policy.onBusy === BUYER_BUSY_POLICIES.WAIT) {
         await waitForSeller(state, request, error.nodeId, signal, true);
         continue;
@@ -175,6 +178,7 @@ async function select<T>(
         signal,
         request.scope,
       );
+      checking.throwIfAborted();
       if (!error.waitable) fallback(state, request, error.nodeId, reference);
       else if (deferLocal(state, request, error.nodeId, reference, true))
         await idle(state, request, error.nodeId, signal, true);
@@ -264,7 +268,13 @@ async function attempt<T>(
       request.waitingFor = undefined;
       request.progress?.();
     };
-    const result = await run(winner, current, sending, request.progress);
+    const result = await run(
+      winner,
+      current,
+      sending,
+      request.progress,
+      request.priceCeilings,
+    );
     if (result === undefined && !request.ports.takeRefusal?.())
       request.priceCeilings = nextQuoteCeilings(
         state.options.policy,

@@ -23,12 +23,14 @@ import { DECLARED_METER } from './free-meter';
 const bytes = (text: string) => new TextEncoder().encode(text).length;
 const count = (value: number) => Number.isSafeInteger(value) && value >= 0;
 
-type Delivered = Pick<InferenceResult, 'text' | 'toolCalls'>;
+type Delivered = Pick<InferenceResult, 'text' | 'toolCalls' | 'reasoning'>;
 
 function deliveredBytes(result: Delivered) {
   const calls = result.toolCalls ?? [];
   return bytes(
-    result.text + calls.map((call) => call.name + call.arguments).join(''),
+    (result.reasoning ?? '') +
+      result.text +
+      calls.map((call) => call.name + call.arguments).join(''),
   );
 }
 
@@ -59,15 +61,25 @@ export function boundDeclaredUsage(
 ): InferenceUsage | undefined {
   const bounds = declaredBounds(input, result);
   if (bounds.outputFloor > bounds.output) return undefined;
+  // A count below the delivered text's floor is refused earlier (DECLARED_METER.usage); this only keeps
+  // the bill inside both bounds.
+  const outputTokens = Math.min(
+    Math.max(bounds.outputFloor, result.usage.outputTokens),
+    bounds.output,
+  );
   return {
     inputTokens: Math.max(1, Math.min(result.usage.inputTokens, bounds.input)),
-    // A count below the delivered text's floor is refused earlier (DECLARED_METER.usage); this only keeps
-    // the bill inside both bounds.
-    outputTokens: Math.min(
-      Math.max(bounds.outputFloor, result.usage.outputTokens),
-      bounds.output,
-    ),
+    outputTokens,
+    ...reasoningOf(result.usage, outputTokens),
   };
+}
+
+function reasoningOf(usage: InferenceUsage, outputTokens: number) {
+  return usage.reasoningTokens !== undefined &&
+    count(usage.reasoningTokens) &&
+    usage.reasoningTokens <= outputTokens
+    ? { reasoningTokens: usage.reasoningTokens }
+    : {};
 }
 
 // The buyer's check of a declared bill; refuses anything outside the bounds.
@@ -80,7 +92,7 @@ export function verifyDeclaredUsage(
   } catch {
     throw new InferenceError(INFERENCE_CODES.INVALID);
   }
-  const { inputTokens, outputTokens } = result.usage;
+  const { inputTokens, outputTokens, reasoningTokens } = result.usage;
   const bounds = declaredBounds(input, result);
   if (
     !count(inputTokens) ||
@@ -88,10 +100,16 @@ export function verifyDeclaredUsage(
     inputTokens < 1 ||
     inputTokens > bounds.input ||
     outputTokens > bounds.output ||
-    outputTokens < bounds.outputFloor
+    outputTokens < bounds.outputFloor ||
+    (reasoningTokens !== undefined &&
+      (!count(reasoningTokens) || reasoningTokens > outputTokens))
   )
     throw new InferenceError(INFERENCE_CODES.INVALID);
-  return { inputTokens, outputTokens };
+  return {
+    inputTokens,
+    outputTokens,
+    ...(reasoningTokens === undefined ? {} : { reasoningTokens }),
+  };
 }
 
 // What a declared request costs: its price, never past what the buyer agreed to pay for it.

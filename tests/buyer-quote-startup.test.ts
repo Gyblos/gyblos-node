@@ -19,6 +19,7 @@ import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { SELLER_BADGES } from '@gyblos/core/constants';
 import { FreeSellerLedger } from '@gyblos/core/free-admission';
+import { signInAcceptanceBuyer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import { ROLE_CONFIG_SCHEMA_VERSION } from '@gyblos/node/constants';
 import { createSellerControlService } from '@gyblos/node/control';
 import { prepareSellerFreeExecution } from '@gyblos/node/free-execution';
@@ -209,6 +210,7 @@ function quoteStartup(desktop: boolean) {
         buyer: source.request.params.buyer,
       });
       await writeBuyerConfig(join(buyer, ROLE_FILES.buyerConfig), config);
+      await signInAcceptanceBuyer();
       host = await startBuyer({
         preparePaidTokenizer: desktop,
         port: 0,

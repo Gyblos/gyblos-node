@@ -111,7 +111,10 @@ export function publishSessionReceipt(
       ...evidence.context,
       engineKind: options.engineKind,
       metering: evidence.metering,
-      usage: { ...result.usage, reasoningTokens: null },
+      usage: {
+        ...result.usage,
+        reasoningTokens: result.usage.reasoningTokens ?? null,
+      },
       sizes: receiptTextSizes(
         conversationText(request.input.messages),
         result.text,

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { HTTP_STATUS } from '@gyblos/config';
+import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
+import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
 import {
   BUYER_API_KEYS,
   parseBuyerApiKeysReply,
@@ -21,7 +24,11 @@ void test(
       undefined,
       undefined,
       depletingConversation(),
-      undefined,
+      {
+        routing: parseBuyerRoutingPolicy({
+          onBusy: BUYER_BUSY_POLICIES.REJECT,
+        }),
+      },
       { depositAtomic: '10000', renewalBudgetAtomic: '30000' },
       PAID_ACCEPTANCE.depletingOutputPerMtok,
     );
@@ -36,9 +43,9 @@ void test(
       async () => false,
     );
     const rejected = await ask(PAID_ACCEPTANCE.depletingMaxTokens);
-    assert.ok(!rejected.ok);
+    assert.equal(rejected.status, HTTP_STATUS.tooManyRequests);
     await rejected.text();
-    assert.ok(permit.mock.callCount() > 0);
+    assert.equal(permit.mock.callCount(), 1);
     const after = await keyState();
     assert.equal(after.blocked, false);
     assert.equal(after.keys[0]?.reservedAtomic, '0');

@@ -19,11 +19,13 @@ const PAYMENT_ADAPTER = 'payments-[^/]+';
 const PACKAGE_PATH = '^packages/';
 const CORE_PATH = '^packages/core/';
 const PROTOCOL_PATH = '^packages/protocol/';
+const NODE_BUYER_MODULE_PATH =
+  '^packages/node/src/(?:buyer(?:-|\\.)|channel-reconcile-(?:job-expiry|opening-state)\\.ts$)';
 export const PRODUCT_PATH = '^(?:packages/|apps/)';
 const CONFIG_CHAIN_PATH = '^packages/config/src/chain\\.ts$';
 const CHAIN_PATH = `(^|/)@x402/svm(?:/|$)|${CONFIG_CHAIN_PATH}`;
 const BUNDLED_APP_PATH =
-  '^apps/(?:desktop/src/(?:renderer\\.tsx$|ui/)|discovery-index/|free-credits/|metrics-collector/|explorer/)';
+  '^apps/(?:desktop/src/(?:renderer\\.tsx$|ui/)|discovery-index/|buyer-auth/|free-credits/|metrics-collector/|explorer/)';
 const SDK_PATH =
   '(^|/)(?:@solana(?:-program)?/|@x402/|@number0/iroh(?:/|$)|@huggingface/tokenizers(?:/|$))';
 
@@ -110,7 +112,7 @@ function workerRules(): IRegularForbiddenRuleType[] {
     rule(
       'only-apps-import-the-worker',
       {
-        path: '^(?:packages/(?!worker/)|apps/(?!(?:discovery-index|metrics-collector|free-credits)/)|lab/|tests/|tooling/)',
+        path: '^(?:packages/(?!worker/)|apps/(?!(?:discovery-index|metrics-collector|buyer-auth|free-credits)/)|lab/|tests/|tooling/)',
       },
       { path: '^packages/worker/' },
     ),
@@ -223,11 +225,11 @@ export function boundaryConfig(
       rule(
         'seller-modules-do-not-import-buyer-modules',
         { path: '^packages/node/src/seller(?:-|\\.)' },
-        { path: '^packages/node/src/buyer(?:-|\\.)' },
+        { path: NODE_BUYER_MODULE_PATH },
       ),
       rule(
         'buyer-modules-do-not-import-seller-modules',
-        { path: '^packages/node/src/buyer(?:-|\\.)' },
+        { path: NODE_BUYER_MODULE_PATH },
         { path: '^packages/node/src/seller(?:-|\\.)' },
       ),
       rule(

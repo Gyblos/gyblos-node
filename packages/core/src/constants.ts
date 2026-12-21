@@ -65,6 +65,8 @@ export const SELLER_SELECTION_CODES = {
 export type SellerSelectionCode =
   (typeof SELLER_SELECTION_CODES)[keyof typeof SELLER_SELECTION_CODES];
 
+export const PINNED_PRICE_MARGIN_PERCENT = 5 as const;
+
 export const PRICE_GUARD_VERDICTS = {
   SAME: 'same',
   DROP: 'drop',
@@ -258,3 +260,14 @@ export const BUYER_ROUTING_CODES = {
 } as const;
 export type BuyerRoutingCode =
   (typeof BUYER_ROUTING_CODES)[keyof typeof BUYER_ROUTING_CODES];
+
+export const CHANNEL_ACTIONS = {
+  HOLD: 'hold',
+  PROBE: 'probe-opening',
+  CREDIT: 'credit-settlement',
+  OBSERVE: 'observe-settlement',
+  RECOVER: 'recover-expired',
+} as const;
+
+export type ChannelAction =
+  (typeof CHANNEL_ACTIONS)[keyof typeof CHANNEL_ACTIONS];

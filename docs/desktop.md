@@ -13,6 +13,27 @@ mainnet (**Mainnet**), chosen in the title bar. Release packages are signed once
 the signing accounts are set up ([desktop-signing.md](desktop-signing.md));
 until then they are unsigned.
 
+## Desktop sign-in
+
+The main process waits for a verified [buyer session](buyer-auth.md) before
+registering chat, API key or inference services. Each network uses its own
+node-bound proof and both require the same GitHub account. Local sign-out
+suspends both network sessions. The CLI keeps its own profile. The renderer
+receives a device code and numeric account ID but never the device token, access
+token or refresh token.
+
+Choose **Continue with GitHub**, enter the code on GitHub and confirm the first
+profile link. Cancel to stay signed out. Settings supports signing out here or
+everywhere. Desktop restarts to shut down the local services after sign-out or
+loss of access. Signing in does not claim signup credits. This controls Desktop
+startup independently of seller enforcement.
+
+When signed out, choose **Help → Recover funds and close channels** and select
+Mainnet or Testnet. This mode keeps local wallet protection in place and allows
+encrypted backup, restore and channel closure. The recovery worker denies
+inference. Chat, private key export and API key handlers remain unregistered.
+**Back to sign-in** restarts Desktop.
+
 ## Screens
 
 | Screen   | What it does                                                                                     |
@@ -168,8 +189,8 @@ keys. Conversations are shared. The selected network is saved in the profile as
 `desktop-network-v1.json`; without it the app follows the first-start rules
 above. Changing it is refused while the buyer is busy: a buyer request, an API
 key request, a settings change or a channel withdraw. Otherwise the app stops
-the idle buyer, saves the choice and starts the buyer services of the other
-network, or restarts itself if that swap fails.
+the idle buyer, saves the choice and restarts to verify the selected network's
+session before opening services.
 
 The app can withdraw one reusable channel of the current network by itself
 (`window.desktopRecovery`). A channel is listed when it is still open, has
@@ -250,24 +271,34 @@ immediately.
 A legacy buyer profile without channel settings first accepts the spending
 maximum, then verifies the channel before the seller can be confirmed.
 
+In **Billing → Channels**, **Check status** on an **Opening** row runs the same
+bounded pool check as the chat budget when available. The app reads the list
+again and matches both seller and channel before reporting an open channel or a
+returned amount. If the channel is still opening, check again later.
+
 In **Models**, select a paid offer and choose **Check payment channel** to see
 its verified status, remaining escrow and wallet balance. **Check status**
-refreshes the observation. When an API key reservation needs review, it first
-checks for finalized evidence and reconciles the reservation when possible.
-**Refresh wallet** only updates the observation. When the key ledger needs
-review, **Connect agents → Review payments** runs the same check first and opens
-**Billing** only if the review remains. Before sending to a pinned paid seller,
-Chat checks the channel again and keeps the draft if spending is blocked. A
-known short wallet does not block the send: when idle channels cannot free
-enough balance either, the buyer refuses it with `INSUFFICIENT_WALLET_BALANCE`
-before anything is signed, and the failed turn shows the balance and the network
-with **Copy wallet address**, **Refresh balance** and, once the balance can open
-a channel (at least 0.01 USDC, or the deposit), **Send again** for the kept
-draft. A draft that needs a new channel the balance cannot fund is refused
-before anything is sent. A locked wallet offers **Unlock wallet** and never asks
-for the backup. Choosing paid Auto with a short wallet also stays in Chat. If
-the wallet observation fails, the last verified balance and its time appear when
-available.
+checks that seller through the [buyer reconciliation job](channel-reconcile.md)
+and refreshes the observation. **Check channel status** in the chat budget
+requests a bounded pool check. Both can record a verified return without opening
+a channel, sending a question or starting a withdrawal. A budget check reads the
+pool again under the original deadline and leaves unsigned bills and uncertain
+requests blocked. If another pass is running, try again after it finishes. When
+an API key reservation needs review, **Check status** first checks for finalized
+evidence and reconciles the reservation when possible. **Refresh wallet** only
+updates the observation. When the key ledger needs review, **Connect agents →
+Review payments** runs the same check first and opens **Billing** only if the
+review remains. Before sending to a pinned paid seller, Chat checks the channel
+again and keeps the draft if spending is blocked. A known short wallet does not
+block the send: when idle channels cannot free enough balance either, the buyer
+refuses it with `INSUFFICIENT_WALLET_BALANCE` before anything is signed, and the
+failed turn shows the balance and the network with **Copy wallet address**,
+**Refresh balance** and, once the balance can open a channel (at least 0.01
+USDC, or the deposit), **Send again** for the kept draft. A draft that needs a
+new channel the balance cannot fund is refused before anything is sent. A locked
+wallet offers **Unlock wallet** and never asks for the backup. Choosing paid
+Auto with a short wallet also stays in Chat. If the wallet observation fails,
+the last verified balance and its time appear when available.
 
 **Settings → Payment channels** holds the **Open payment channels
 automatically** switch and the **Deposit per channel** field (0.01 to 1 USDC,

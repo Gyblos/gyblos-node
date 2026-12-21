@@ -6,10 +6,7 @@ import {
   recordChannelModel,
   withChannelUsage,
 } from '@gyblos/node/buyer-channel-usage';
-import {
-  type BuyerSessionOptions,
-  type createBuyerSessionManager,
-} from '@gyblos/node/buyer-session';
+import type { BuyerSessionOptions } from '@gyblos/node/buyer-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import { poolDepositLimit } from '@gyblos/node/session-policy';
@@ -21,7 +18,6 @@ import {
 } from '@gyblos/payments-upto/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
 import { batchFail } from '@gyblos/protocol/batch-channel';
-import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_CODES, buyerKeyFail } from '@gyblos/protocol/buyer-api-keys';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
@@ -35,14 +31,16 @@ import {
   replacementConfirmedFor,
   sellerReplacementAuthorized,
 } from './channel-eligibility';
+import type { InspectBuyerChannel } from './channel-eligibility-http';
 import {
   credentialGateFor,
   openingReconcilerFor,
+  poolOpeningProbe,
   reconciledEligibility,
   type CheckHeld,
   type ReleaseHeld,
   type ReleaseOpening,
-} from './channel-observer';
+} from './channel-reconcile-observer';
 import { desktopPermissions, selectionConfirmed } from './desktop-permissions';
 import {
   permitsWinner,
@@ -195,15 +193,11 @@ function pickerChannel(
   context: Context,
   options: BuyerStartupOptions,
   state: SessionState,
-) {
+  manager: ReturnType<typeof createBuyerSessionPool>,
+): InspectBuyerChannel {
   const config = context.prepared.config;
   const observe = retiring.observe(state, options, context.role.rpcUrl);
-  const reconcile = openingReconcilerFor(state, {
-    rpcUrl: context.role.rpcUrl,
-    diagnostics: context.diagnostics,
-    retired: () => retiring.retiredSellers(state),
-  });
-  return async (choice: BuyerSellerChoice, signal: AbortSignal) => {
+  return async (choice, signal, picker) => {
     if (context.role.role !== P2P_ROLES.BUYER)
       return sessionFail(SESSION_CODES.BINDING);
     const known = config.sellers.find(
@@ -221,6 +215,7 @@ function pickerChannel(
       process.env,
       {
         ...choice,
+        picker,
         payer: context.role.buyer,
         network: config.request.network,
         mint: config.request.asset,
@@ -232,7 +227,7 @@ function pickerChannel(
       options.channelClock ?? Date.now,
       observe,
       signal,
-      reconcile,
+      manager,
       credentialGateFor(state),
     );
   };
@@ -241,14 +236,10 @@ function checkSelectedChannel(
   context: Context,
   options: BuyerStartupOptions,
   state: SessionState,
+  reconcile: ReturnType<typeof openingReconcilerFor>,
 ) {
   const { config } = context.prepared;
   const observe = retiring.observe(state, options, context.role.rpcUrl);
-  const reconcile = openingReconcilerFor(state, {
-    rpcUrl: context.role.rpcUrl,
-    diagnostics: context.diagnostics,
-    retired: () => retiring.retiredSellers(state),
-  });
   return async (
     quote: SignedOfferV2,
     signal: AbortSignal,
@@ -318,6 +309,13 @@ function sessionTransport(state: SessionState, relayOnly: boolean): Transport {
   };
 }
 export { desktopPermissions, selectionConfirmed, sessionTransport };
+function openingChecks(context: Context, state: SessionState) {
+  return openingReconcilerFor(state, {
+    rpcUrl: context.role.rpcUrl,
+    diagnostics: context.diagnostics,
+    retired: () => retiring.retiredSellers(state),
+  });
+}
 export function makeManager(
   context: Context,
   options: BuyerStartupOptions,
@@ -325,11 +323,10 @@ export function makeManager(
   state: SessionState,
 ) {
   const { prepared, role, endpoint, relayOnly } = context;
-  const checkChannel = checkSelectedChannel(context, options, state);
+  const reconcile = openingChecks(context, state);
+  const checkChannel = checkSelectedChannel(context, options, state, reconcile);
   const chains = sessionChains(options);
-  const common: Parameters<
-    typeof createBuyerSessionManager<ReturnType<typeof sellerAddress>>
-  >[0] = {
+  const common: BuyerSession = {
     policy,
     diagnostics: context.diagnostics,
     unsentRelease: (id) => state.selections.get(id)?.permission?.releaseUnsent,
@@ -356,6 +353,7 @@ export function makeManager(
     createBuyerSessionPool({
       ...common,
       inspect: inspectPool,
+      ...poolOpeningProbe(reconcile, credentialGateFor(state)),
       pool: () => chains.pool(role, poolDepositLimit(policy)),
       retiredTotals: () => retiredLegacyTotal(batchPoolPathsIn(process.env)),
       withdrawExpired: chains.withdraw(role),
@@ -375,7 +373,7 @@ export function makeManager(
   return {
     ...manager,
     checkChannel: retiring.check(state, checkChannel),
-    inspectChannel: pickerChannel(context, options, state),
+    inspectChannel: pickerChannel(context, options, state, manager),
     pinned: pinnedConfirmation(context, options, state),
     retired: retiredConfirmation(context, options, state),
     confirmKeyCharge: keyProof(

@@ -5,6 +5,8 @@ import test from 'node:test';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
+
 void test('HTTP failure records execution phase without prompt, credentials or exception text', async () => {
   const records: DiagnosticRecord[] = [];
   const host = await startFreeBuyerHttp(
@@ -15,10 +17,14 @@ void test('HTTP failure records execution phase without prompt, credentials or e
       selection: { modelId: 'synthetic', variant: null, quantization: null },
       maxTokens: 10,
     },
-    { port: 0, diagnostics: (record) => records.push(record) },
+    {
+      port: 0,
+      token: OPERATOR_TOKEN,
+      diagnostics: (record) => records.push(record),
+    },
   );
   try {
-    const response = await fetch(host.url, {
+    const response = await operatorFetch(host.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -57,10 +63,15 @@ void test('deadline records one timeout and leaves the no-retry HTTP response un
       selection: { modelId: 'synthetic', variant: null, quantization: null },
       maxTokens: 10,
     },
-    { port: 0, requestMs: 25, diagnostics: (record) => records.push(record) },
+    {
+      port: 0,
+      token: OPERATOR_TOKEN,
+      requestMs: 25,
+      diagnostics: (record) => records.push(record),
+    },
   );
   try {
-    const response = await fetch(host.url, {
+    const response = await operatorFetch(host.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -92,13 +103,14 @@ void test('a throwing diagnostic sink does not change successful HTTP execution'
     },
     {
       port: 0,
+      token: OPERATOR_TOKEN,
       diagnostics: () => {
         throw new Error('broken observer');
       },
     },
   );
   try {
-    const response = await fetch(host.url, {
+    const response = await operatorFetch(host.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({

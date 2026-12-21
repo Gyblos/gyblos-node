@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 
+import type { OpenAiThinkingSwitch } from '@gyblos/engine-openai/constants';
 import { createOpenAiEngine } from '@gyblos/engine-openai/engine';
 import {
   ENGINE_DONE_REASONS,
@@ -40,8 +41,7 @@ function engineAt(
   options: {
     apiKey?: string;
     generationTimeoutMs?: number;
-    disableThinking?: boolean;
-    providerThinkingOff?: boolean;
+    thinking?: OpenAiThinkingSwitch;
   } = {},
 ): Engine {
   return createOpenAiEngine(
@@ -50,8 +50,7 @@ function engineAt(
       model: FAKE_OPENAI_MODEL,
       contextTokens: CONTEXT,
       recountable: false,
-      ...(options.disableThinking ? { disableThinking: true } : {}),
-      ...(options.providerThinkingOff ? { providerThinkingOff: true } : {}),
+      ...(options.thinking ? { thinking: options.thinking } : {}),
       ...(options.apiKey ? { apiKey: options.apiKey } : {}),
     },
     fetch,
@@ -121,7 +120,7 @@ void test('engine-openai streams one user message with the upstream model, max_t
 
 void test('engine-openai asks a local Qwen3 server to keep thinking off, as the recount renders it', () =>
   withServer(stream(COMPLETE), async (server) => {
-    await engineAt(server.base, { disableThinking: true }).generate({
+    await engineAt(server.base, { thinking: 'chat_template' }).generate({
       prompt: 'synthetic',
       maxTokens: 8,
     });
@@ -148,7 +147,7 @@ void test('engine-openai leaves reasoning untouched when thinking is not disable
 
 void test('engine-openai sends the top-level enable_thinking switch only when the offer opts in', () =>
   withServer(stream(COMPLETE), async (server) => {
-    await engineAt(server.base, { providerThinkingOff: true }).generate({
+    await engineAt(server.base, { thinking: 'enable_thinking' }).generate({
       prompt: 'synthetic',
       maxTokens: 8,
     });

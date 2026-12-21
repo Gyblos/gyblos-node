@@ -212,7 +212,7 @@ export function chainDouble(feePayer: Address, rows: Row[] = []) {
             if (!refused)
               for (const channel of entry.channels) chain.rows.delete(channel);
             return {
-              err: refused ? { InstructionError: [0, 'Custom'] } : null,
+              err: refused ? { InstructionError: [0, { Custom: 1 }] } : null,
               confirmationStatus: 'confirmed' as const,
               slot: chain.slot,
             };

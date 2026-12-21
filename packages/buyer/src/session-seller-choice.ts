@@ -1,6 +1,10 @@
 // Restrict a single owner-authenticated chat to the verified seller and terms that were selected.
 import { PRICE_GUARD_VERDICTS } from '@gyblos/core/constants';
-import { priceGuard, type PriceGuardResult } from '@gyblos/core/price-guard';
+import {
+  priceGuard,
+  withinPinnedMargin,
+  type PriceGuardResult,
+} from '@gyblos/core/price-guard';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
@@ -76,7 +80,7 @@ export function choiceLimits(
     lowerCeilings(route.priceCeilings, request.priceCeilings)
   );
 }
-function lowerCeilings(
+export function lowerCeilings(
   routeCeilings: TokenPricesV2,
   requestCeilings: TokenPricesV2,
 ): TokenPricesV2 {
@@ -116,6 +120,7 @@ export function refusePriceRise(
   nodeId: string,
   listed: TokenPricesV2,
   live: TokenPricesV2,
+  allowMargin = false,
 ): PriceGuardResult {
   const guard = priceGuard(
     {
@@ -127,7 +132,10 @@ export function refusePriceRise(
       outputAtomicPerMtok: live.outputAtomicPerMtok,
     },
   );
-  if (guard.verdict === PRICE_GUARD_VERDICTS.RISE)
+  if (
+    guard.verdict === PRICE_GUARD_VERDICTS.RISE &&
+    !(allowMargin && withinPinnedMargin(guard))
+  )
     throw new UnsentSellerChoiceError(
       SESSION_CODES.PRICE_CHANGED,
       nodeId,
@@ -152,7 +160,12 @@ async function selectForChannel<Winner>(
   ) => Promise<Winner>,
 ) {
   if (!config.discovery?.paidAuto || candidate.maxAtomic === '0')
-    return pick(candidate, selectionRoute);
+    return pick(
+      candidate,
+      candidate.maxAtomic === '0'
+        ? { ...selectionRoute, open: true }
+        : selectionRoute,
+    );
   const previous = await previousSeller();
   if (previous?.partial)
     return selectForSettledPartial(

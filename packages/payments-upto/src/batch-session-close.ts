@@ -11,6 +11,7 @@ import {
 import { requireSettlementResponse } from './batch-sdk-diagnostics';
 import type { BatchSellerContext } from './batch-session-types';
 import { waitBatch } from './batch-session-wait';
+import { acceptClosedSettlement } from './channel-reconcile-settlement';
 
 async function prepareClose(context: BatchSellerContext) {
   const { options, store, requirements } = context;
@@ -71,7 +72,7 @@ export async function observeBatchSettlement(context: BatchSellerContext) {
     context.options.observe(record.channelId),
     context.options.operationMs,
   );
-  return proof ? acceptSettlement(context, proof) : undefined;
+  return proof ? acceptClosedSettlement(context.store, proof, true) : undefined;
 }
 export async function closeBatch(context: BatchSellerContext) {
   const { options, store, facilitator, requirements } = context;
@@ -84,7 +85,7 @@ export async function closeBatch(context: BatchSellerContext) {
     options.observe(previous.channelId),
     options.operationMs,
   );
-  if (known) return acceptSettlement(context, known);
+  if (known) return acceptClosedSettlement(store, known, true);
   await prepareClose(context);
   const frozen = store.read();
   if (!frozen.closing) return sessionFail(SESSION_CODES.UNAVAILABLE);
@@ -99,7 +100,7 @@ export async function closeBatch(context: BatchSellerContext) {
     options.observe(frozen.channelId),
     options.operationMs,
   );
-  if (observed) return acceptSettlement(context, observed);
+  if (observed) return acceptClosedSettlement(store, observed, true);
   requireSettlementResponse(response, requirements.network);
   return sessionFail(SESSION_CODES.UNVERIFIED);
 }
@@ -107,12 +108,19 @@ export async function tickBatch(context: BatchSellerContext) {
   const { options, store } = context;
   const state = store.read();
   if (!state.opening || state.state === SESSION_STATES.CLOSED) return undefined;
+  const sinceActivity = options.now() - state.lastActivity;
   const idle =
-    options.now() - state.lastActivity >=
-    (options.idleMs ?? BATCH_SESSION_DEFAULTS.idleMs);
+    sinceActivity >= (options.idleMs ?? BATCH_SESSION_DEFAULTS.idleMs);
   const requests = Object.values(state.requests);
   const retained =
     requests.length + Object.keys(state.releasedRequests ?? {}).length;
+  const unusedOpen =
+    state.state === SESSION_STATES.OPEN &&
+    retained === 0 &&
+    BigInt(state.cumulativeAtomic) === 0n;
+  const unusedIdle =
+    sinceActivity >=
+    (options.unusedIdleMs ?? BATCH_SESSION_DEFAULTS.unusedIdleMs);
   const unsigned = requests.some(
     (request) =>
       !request.accepted &&
@@ -136,32 +144,14 @@ export async function tickBatch(context: BatchSellerContext) {
       !generating &&
       !unsigned) ||
     (await waitBatch(options.closing(state.channelId), options.operationMs)) ||
-    (idle &&
-      !generating &&
-      ((state.state === SESSION_STATES.OPEN && requests.length === 0) ||
-        unsigned ||
-        BigInt(state.cumulativeAtomic) >= threshold))
+    (unusedOpen
+      ? unusedIdle
+      : idle &&
+        !generating &&
+        ((state.state === SESSION_STATES.OPEN && requests.length === 0) ||
+          unsigned ||
+          BigInt(state.cumulativeAtomic) >= threshold))
   )
     return closeBatch(context);
   return undefined;
-}
-
-async function acceptSettlement(
-  context: BatchSellerContext,
-  settlement: import('@gyblos/protocol/payment-session').SessionSettlement,
-) {
-  const frozen = context.store.read();
-  if (
-    settlement.channelId !== frozen.channelId ||
-    settlement.chargedAtomic !== frozen.cumulativeAtomic ||
-    BigInt(settlement.refundedAtomic) + BigInt(settlement.chargedAtomic) !==
-      BigInt(context.options.terms.depositAtomic) ||
-    !settlement.transaction
-  )
-    sessionFail(SESSION_CODES.UNVERIFIED);
-  await context.store.update((state) => {
-    state.settlement = settlement;
-    state.state = SESSION_STATES.CLOSED;
-  });
-  return settlement;
 }

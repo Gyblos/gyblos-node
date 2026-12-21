@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { DEVNET } from '@gyblos/config/network';
+import { readAutoFunding } from '@gyblos/desktop/buyer-funding-reads';
 import {
   autoFundingAvailable,
   FUNDING,
@@ -263,4 +264,32 @@ void test('a wallet below the default deposit opens a new channel with its balan
   );
   assert.equal(openingShortfall('999171', '1000000'), '0');
   assert.equal(openingShortfall('9999', '1000000'), '990001');
+});
+
+void test('Auto can use the second seller when checks share one review slot', async () => {
+  const policy = { payer, maxAtomic: '10000', depositAtomic: '1000000' };
+  let busy = false;
+  const observations = await readAutoFunding(
+    [{ offerId: 'first' }, { offerId: 'second' }],
+    async (id) => {
+      const wallet = {
+        payer,
+        network: DEVNET,
+        balanceAtomic: '0',
+        faucetAvailable: true,
+        channelRemainingAtomic: null,
+      };
+      if (busy)
+        return { ...wallet, channelBlocker: SESSION_CODES.STATUS_UNKNOWN };
+      busy = true;
+      await Promise.resolve();
+      busy = false;
+      return {
+        ...wallet,
+        channelRemainingAtomic: id === 'second' ? '15000' : null,
+      };
+    },
+    () => true,
+  );
+  assert.equal(autoFundingAvailable(policy, observations), true);
 });

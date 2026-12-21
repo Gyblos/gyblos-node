@@ -10,6 +10,7 @@
     "./constants": "./src/constants.ts",
     "./wallet": "./src/wallet.ts",
     "./acceptance": "./src/acceptance/run.ts",
+    "./acceptance/buyer-session": "./src/acceptance/buyer-session.ts",
     "./acceptance/buyer": "./src/acceptance/buyer.ts",
     "./acceptance/phases": "./src/acceptance/phases.ts",
     "./acceptance/session": "./src/acceptance/session.ts",

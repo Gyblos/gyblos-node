@@ -20,6 +20,8 @@ import type {
   SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
+import { observedSettlement } from './settlement-observation';
+
 export async function sessionRig(nodes?: {
   buyerNodeId?: string;
   sellerNodeId?: string;
@@ -30,6 +32,8 @@ export async function sessionRig(nodes?: {
   mint?: string;
   network?: string;
   openingFunds?: () => Promise<void>;
+  productionIdleWindows?: boolean;
+  lifetimeMs?: number;
 }) {
   const root = await mkdtemp(join(tmpdir(), 'gyb-batch-session-test-'));
   let now = 1_800_000_000_000;
@@ -53,7 +57,7 @@ export async function sessionRig(nodes?: {
     protocolFeeBps: PROTOCOL_FEE.bps,
     depositAtomic: nodes?.depositAtomic ?? '1000',
     withdrawDelaySeconds: 900,
-    expiresAt: now + 3_600_000,
+    expiresAt: now + (nodes?.lifetimeMs ?? 3_600_000),
   };
   const buyerOptions = {
     terms,
@@ -71,17 +75,26 @@ export async function sessionRig(nodes?: {
   let closing = false;
   let opened = false;
   let chainSettlement: SessionSettlement | undefined;
+  const observeAt = (paths: BatchSellerOptions['paths'], id: string) =>
+    observedSettlement(
+      paths,
+      confirmed && chainSettlement?.channelId === id
+        ? chainSettlement
+        : undefined,
+    );
   const sellerOptions: BatchSellerOptions = {
     terms,
     authorizer,
     now: () => now,
     paths: batchSessionPathsIn({ GYBLOS_HOME: root }, 'seller'),
     minSettlementAtomic: '100',
-    idleMs: 1000,
+    ...(nodes?.productionIdleWindows
+      ? {}
+      : { idleMs: 1000, unusedIdleMs: 1000 }),
     openingFunds: nodes?.openingFunds,
     closing: async () => closing,
     observeOpening: async () => opened,
-    observe: async () => (confirmed ? chainSettlement : undefined),
+    observe: (id) => observeAt(sellerOptions.paths, id),
     facilitator: async () => ({
       async verify(payment) {
         const raw = payment.payload;
@@ -154,6 +167,7 @@ export async function sessionRig(nodes?: {
     terms,
     buyer,
     buyerOptions,
+    observeAt,
     sellerOptions,
     calls,
     request,

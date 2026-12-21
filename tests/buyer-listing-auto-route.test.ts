@@ -12,7 +12,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { portsFor, routeSetup } from './support/requote-routed';
 
-function unlistedGuard(
+function storedPriceGuard(
   stored: ConfirmedListing[],
   recorded: ConfirmedListing[],
 ): ListingGuard {
@@ -64,7 +64,7 @@ void test('paid Auto skips a seller whose price rise it cannot afford and buys f
     state,
     [],
     {
-      listingGuard: unlistedGuard([stored], recorded),
+      listingGuard: storedPriceGuard([stored], recorded),
       sellers: [
         { nodeId: first.offer.nodeId, quote: first },
         { nodeId: second.offer.nodeId, quote: second },
@@ -112,7 +112,7 @@ void test('paid Auto still refuses a price rise it can afford and asks no other 
     state,
     routes,
     {
-      listingGuard: unlistedGuard([stored], recorded),
+      listingGuard: storedPriceGuard([stored], recorded),
       sellers: [
         { nodeId: first.offer.nodeId, quote: first },
         { nodeId: second.offer.nodeId, quote: second },
@@ -161,7 +161,7 @@ void test('paid Auto reports a context limit, not a price change, when the only 
     state,
     [],
     {
-      listingGuard: unlistedGuard([stored], recorded),
+      listingGuard: storedPriceGuard([stored], recorded),
       sellers: [{ nodeId: first.offer.nodeId, quote: first }],
     },
   );
@@ -210,7 +210,7 @@ void test('paid Auto reports a later seller context limit, not an earlier seller
     state,
     [],
     {
-      listingGuard: unlistedGuard([stored], recorded),
+      listingGuard: storedPriceGuard([stored], recorded),
       sellers: [
         { nodeId: first.offer.nodeId, quote: first },
         { nodeId: second.offer.nodeId, quote: second },
@@ -261,7 +261,7 @@ void test('paid Auto refuses a price rise it cannot afford as a price change whe
     state,
     [],
     {
-      listingGuard: unlistedGuard([stored], recorded),
+      listingGuard: storedPriceGuard([stored], recorded),
       sellers: [{ nodeId: first.offer.nodeId, quote: first }],
     },
   );

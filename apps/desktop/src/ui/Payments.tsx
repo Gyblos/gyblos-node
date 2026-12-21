@@ -38,7 +38,8 @@ export function Payments(props: Props) {
     tab === 'overview' || walletOpen,
     { followRefresh: true },
   );
-  const channels = useChannels(props.notify, CHANNEL_TABS.includes(tab));
+  const enabled = CHANNEL_TABS.includes(tab);
+  const channels = useChannels(props.notify, enabled, props.x402);
   return (
     <PagePanel>
       <TabBar tab={tab} onTab={setTab} />

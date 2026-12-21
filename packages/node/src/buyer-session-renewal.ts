@@ -25,7 +25,6 @@ import {
   verifyOpeningQuote,
   type StartChannelWork,
 } from './buyer-channel-prepare';
-import { checkPreviousOpening, disconnectChannel } from './buyer-opening-state';
 import { UnsentSellerBusyError } from './buyer-routing';
 import type { Current, State } from './buyer-session';
 import {
@@ -33,6 +32,10 @@ import {
   unauthorizedStage,
 } from './buyer-session-consent';
 import { checkWalletBalance } from './buyer-wallet-check';
+import {
+  checkPreviousOpening,
+  disconnectChannel,
+} from './channel-reconcile-opening-state';
 import { bounded } from './operation';
 import { getBackend } from './session-backend';
 import {

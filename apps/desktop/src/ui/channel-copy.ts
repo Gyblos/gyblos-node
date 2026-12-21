@@ -18,6 +18,10 @@ export const CHANNEL_COPY = {
   returnedKept: 'Returned channels stay here for 24 hours.',
   explorer: 'See all channels in the Explorer',
   learnMore: 'Learn more',
+  openingPending: 'The channel is still opening. Check again later.',
+  openingReady: 'Channel open. You can use this seller.',
+  openingReturned: (amount: string) =>
+    'Deposit returned · ' + usdcDigits(amount) + ' USDC back in your wallet',
   checking: 'Checking channels…',
   unavailable: 'Not available yet',
   noneOpen: 'No open channels.',

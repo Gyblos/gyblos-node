@@ -25,6 +25,13 @@ const bytes = (text: string) => new TextEncoder().encode(text).length;
 // The fewest tokens text can hold when no token is longer than declaredMaxTokenBytes.
 const tokenFloor = (text: string) =>
   text ? Math.ceil(bytes(text) / FREE_METERING.declaredMaxTokenBytes) : 0;
+const reasoningOf = (reported: EngineUsage, outputTokens: number) =>
+  reported.reasoningTokens !== undefined &&
+  Number.isSafeInteger(reported.reasoningTokens) &&
+  reported.reasoningTokens >= 0 &&
+  reported.reasoningTokens <= outputTokens
+    ? { reasoningTokens: reported.reasoningTokens }
+    : {};
 
 export function recountedMeter(tokenizer: ChatTokenizer): FreeMeter {
   return {
@@ -43,12 +50,16 @@ export function recountedMeter(tokenizer: ChatTokenizer): FreeMeter {
       Math.min(Math.max(1, tokenizer.count(text)), bytes(text)),
     // Calls count as the template writes them after the text; a tokenizer that cannot render them
     // cannot have offered tools.
-    usage: (text, _reported, inputTokens, toolCalls) => ({
-      inputTokens,
-      outputTokens: toolCalls?.length
+    usage: (text, reported, inputTokens, toolCalls) => {
+      const outputTokens = toolCalls?.length
         ? tokenizer.output!(text, toolCalls)
-        : tokenizer.count(text),
-    }),
+        : tokenizer.count(text);
+      return {
+        inputTokens,
+        outputTokens,
+        ...reasoningOf(reported, outputTokens),
+      };
+    },
   };
 }
 
@@ -77,18 +88,21 @@ export const DECLARED_METER: FreeMeter = Object.freeze({
     reported: EngineUsage,
     _inputTokens: number,
     toolCalls?: readonly ToolCall[],
+    reasoning?: string,
   ) =>
     Number.isSafeInteger(reported.inputTokens) &&
     Number.isSafeInteger(reported.outputTokens) &&
     reported.inputTokens >= 1 &&
     reported.outputTokens >=
       tokenFloor(
-        text +
+        (reasoning ?? '') +
+          text +
           (toolCalls ?? []).map((call) => call.name + call.arguments).join(''),
       )
       ? {
           inputTokens: reported.inputTokens,
           outputTokens: reported.outputTokens,
+          ...reasoningOf(reported, reported.outputTokens),
         }
       : undefined,
 });

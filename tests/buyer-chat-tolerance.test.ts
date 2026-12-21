@@ -4,6 +4,7 @@ import test from 'node:test';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { TOOL_LIMITS } from '@gyblos/protocol/tools';
 
+import { operatorFetch } from './support/buyer-http-auth';
 import {
   CODEX,
   host,
@@ -25,7 +26,7 @@ async function chat(body: Record<string, unknown>) {
   const seen: FreeExecutionBuildInput[] = [];
   const server = await host(TEXT, seen);
   try {
-    const response = await fetch(server.url, {
+    const response = await operatorFetch(server.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ model: CODEX.model, ...body }),
@@ -159,7 +160,7 @@ void test('a schema nested too deep for JSON is refused as that tool, not as an 
   const deep = '{"x":'.repeat(10_000) + '{}' + '}'.repeat(10_000);
   const server = await host(TEXT, []);
   try {
-    const response = await fetch(server.url, {
+    const response = await operatorFetch(server.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: `{"model":${JSON.stringify(CODEX.model)},"messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"deep","parameters":${deep}}}]}`,

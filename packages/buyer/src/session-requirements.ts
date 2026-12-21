@@ -17,7 +17,7 @@ import {
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
 import { bounded } from '@gyblos/node/operation';
-import { rolePath, type RoleConfig } from '@gyblos/node/roles';
+import type { RoleConfig } from '@gyblos/node/roles';
 import type { BuyerSessionBackend } from '@gyblos/node/session-backend';
 import {
   sessionTerms,
@@ -32,7 +32,6 @@ import {
 import {
   CONTROL_METERING_MODES,
   MODEL_IDS,
-  P2P_ROLES,
   REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
 import type {
@@ -51,12 +50,11 @@ import type { PriceDrop } from './confirmed-listing';
 import {
   FREE_BUYER_STARTUP,
   isFreeAtomic,
-  PAID_BUYER,
   PAID_BUYER_HTTP_MS,
 } from './constants';
+import type { BuyerSessionAccess } from './free-http';
 import { refuse } from './free-startup';
 import type { ListingPrior } from './listing-record';
-import { paidToken } from './paid-token';
 import type { ConfirmedListing } from './selection-config';
 import type { SellerFailureReporter } from './seller-failures';
 import { unsentSessionPreflight } from './session-errors';
@@ -107,19 +105,16 @@ export async function tokenizer(): Promise<RecountTokenizer> {
   }
 }
 
-export async function endpointToken() {
-  try {
-    return await paidToken(rolePath(P2P_ROLES.BUYER, PAID_BUYER.tokenFile));
-  } catch {
-    return refuse(FREE_BUYER_STARTUP.PAID_TOKEN);
-  }
-}
+export { endpointToken } from './startup-refusal';
 
 export interface BuyerStartupOptions {
+  recoveryOnly?: boolean;
+  buyerAccessToken?: () => string | undefined;
+  sessionAccess?: BuyerSessionAccess;
   onRequestTiming?: (timing: DiagnosticTiming) => void;
   observeSettlement?: BuyerSessionBackend['observe'];
   channelClock?: () => number;
-  observeChannel?: import('./channel-observer').ObserveChannel;
+  observeChannel?: import('./channel-reconcile-observer').ObserveChannel;
   desktopChosenPrices?: boolean;
   recordListing?: (
     listing: ConfirmedListing,
@@ -127,6 +122,8 @@ export interface BuyerStartupOptions {
   ) => Promise<unknown>;
   readListings?: () => Promise<readonly ConfirmedListing[]>;
   acceptPriceChange?: boolean;
+  autoPriceCeilings?: boolean;
+  allowPinnedMargin?: boolean;
   onPriceDrop?: (drop: PriceDrop) => void;
   onOpeningProgress?: (progress: OpeningProgress) => void;
   preparePaidTokenizer?: boolean;
@@ -248,14 +245,18 @@ export function createSessionPreflight(
 
 export async function checkDesktopPool(
   manager: {
-    reconcile(signal: AbortSignal): Promise<unknown>;
-    unresolved(): Promise<boolean>;
+    reconcileNow(
+      seller: string | undefined,
+      signal: AbortSignal,
+    ): Promise<void>;
   },
   busy: () => boolean,
 ) {
   if (busy()) return sessionFail(SESSION_CODES.BUSY);
-  await manager.reconcile(AbortSignal.timeout(PAID_BUYER_HTTP_MS));
-  if (await manager.unresolved()) return sessionFail(SESSION_CODES.UNVERIFIED);
+  await manager.reconcileNow(
+    undefined,
+    AbortSignal.timeout(PAID_BUYER_HTTP_MS),
+  );
 }
 
 export function questionBoundFor(load: ReturnType<typeof sessionMeter>) {

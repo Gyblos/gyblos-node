@@ -1,6 +1,11 @@
 // Exposes fixed probe, public wallet status/copy and bounded setup/backup interactions; no signing or raw IPC.
 import { contextBridge, ipcRenderer } from 'electron';
 
+import {
+  parseLoginState,
+  type LoginAction,
+  type LoginState,
+} from '@gyblos/config/desktop-login';
 import { parseNetworkCatalog } from '@gyblos/node/catalog-model';
 
 import { NETWORK_CATALOG_IPC } from './catalog/constants';
@@ -16,6 +21,7 @@ import {
 import {
   CHAT_STORAGE,
   DESKTOP,
+  DESKTOP_LOGIN,
   DESKTOP_UPDATE,
   DESKTOP_VERSION,
   INSTALL_LOCATION,
@@ -280,5 +286,19 @@ contextBridge.exposeInMainWorld('desktopInstall', {
     (await ipcRenderer.invoke(INSTALL_LOCATION.RUN_CHANNEL, action)) === true,
   dismiss: async () => {
     await ipcRenderer.invoke(INSTALL_LOCATION.DISMISS_CHANNEL);
+  },
+});
+
+contextBridge.exposeInMainWorld('desktopLogin', {
+  read: async () =>
+    parseLoginState(await ipcRenderer.invoke(DESKTOP_LOGIN.READ)),
+  send: (action: LoginAction) => ipcRenderer.send(DESKTOP_LOGIN.ACTION, action),
+  subscribe: (listener: (state: LoginState) => void) => {
+    const changed = (_: unknown, input: unknown) =>
+      listener(parseLoginState(input));
+    ipcRenderer.on(DESKTOP_LOGIN.STATE, changed);
+    return () => {
+      ipcRenderer.off(DESKTOP_LOGIN.STATE, changed);
+    };
   },
 });
