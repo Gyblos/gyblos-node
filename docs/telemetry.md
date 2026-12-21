@@ -265,7 +265,11 @@ and
   private modes, event counts and the absence of content.
 - The receipts acceptance run enables TOML file telemetry through real startup
   and native loopback Iroh (see
-  [lab acceptance scenarios](../lab/docs/node-discovery-acceptance.md)).
+  [lab acceptance scenarios](../lab/docs/node-discovery-acceptance.md)). It
+  checks every private event against a closed field list
+  (`lab/harness/src/acceptance/receipt-telemetry.ts`): a new event field is
+  added there in the same change, or `tests/lab/receipt-acceptance.test.ts`
+  fails.
 - The OpenTelemetry adapter tests use an in-memory exporter with real SDK
   aggregation, closed attribute allowlists, malformed input, high-cardinality
   floods, lifecycle races, failure isolation and export timeouts.
