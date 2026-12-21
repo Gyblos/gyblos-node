@@ -66,6 +66,12 @@ void test(
       await writeFile(signed, 'stale-signed-image');
       await fixture.build('darwin-arm64', env);
       await assert.rejects(readFile(signed), { code: 'ENOENT' });
+      const bundle = join(root, 'dist/packages/Gyblos-darwin-arm64');
+      for (const file of ['LICENSE', 'LICENSES.chromium.html'])
+        assert.deepEqual(
+          await readFile(join(bundle, 'Gyblos.app/Contents/Resources', file)),
+          await readFile(join(bundle, file)),
+        );
       const names = [
         'gyblos-desktop-0.1.0-darwin-arm64.dmg',
         'gyblos-desktop-0.1.0-darwin-arm64.zip',
@@ -87,6 +93,9 @@ void test(
         './Gyblos.app/Contents',
         './Gyblos.app/Contents/MacOS',
         './Gyblos.app/Contents/MacOS/gyblos-desktop',
+        './Gyblos.app/Contents/Resources',
+        './Gyblos.app/Contents/Resources/LICENSE',
+        './Gyblos.app/Contents/Resources/LICENSES.chromium.html',
         '/Applications',
         '',
       ]);
