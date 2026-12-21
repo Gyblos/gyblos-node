@@ -196,6 +196,16 @@ export async function permitsWinner(
     )
   );
 }
+export async function admitsWinner(
+  prepared: PreparedSelection,
+  winner: Pick<FreeWinner, 'nodeId' | 'quote'>,
+  now: number,
+) {
+  return (
+    !prepared.discovery ||
+    prepared.discovery.admits(winner.quote.offer.owner, winner.nodeId, now)
+  );
+}
 // Quotes ask for the tools and the input size the request needs; when every seller asked refused for
 // those reasons alone, the buyer says so plainly (refusedDetail).
 async function selectFreeWinner(

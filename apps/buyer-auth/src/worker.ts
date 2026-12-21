@@ -19,12 +19,14 @@ import {
 } from './constants';
 import type { GithubFetch } from './github';
 import { AuthRefusal, bodyOf, invalid, unavailable } from './http';
+import { readProof } from './proof';
 import {
   authDb,
   complete,
   logout,
   refresh,
   removeExpired,
+  rpc,
   start,
 } from './sessions';
 import { signingKey } from './tokens';
@@ -78,8 +80,19 @@ export function createAuthWorker(now: () => number, github: GithubFetch) {
     app.post(path, async (context) => {
       const bindings = context.env;
       const body = await bodyOf(context.req.raw);
+      const db = authDb(databaseOf(bindings));
+      if (path === ROUTE.LOGOUT) {
+        const { token, all } = readToken(body, 'refreshToken', true);
+        return context.json(await logout({ db, now }, token, all));
+      }
+      const nodeLimiter = binding(bindings, BIND.NODE_LIMITER);
+      const accountLimiter = binding(bindings, BIND.ACCOUNT_LIMITER);
+      if (!isLimiter(nodeLimiter) || !isLimiter(accountLimiter))
+        return unavailable();
       const deps = {
-        db: authDb(databaseOf(bindings)),
+        nodeLimiter,
+        accountLimiter,
+        db,
         now,
         github,
         kid: parseBuyerAuthKeyId(required(bindings, BIND.KID)),
@@ -93,16 +106,14 @@ export function createAuthWorker(now: () => number, github: GithubFetch) {
           );
         case ROUTE.COMPLETE:
           return context.json(
-            await complete(deps, readToken(body, 'deviceToken').token),
+            await complete(deps, readProof(body, 'deviceToken')),
           );
         case ROUTE.REFRESH:
           return context.json(
-            await refresh(deps, readToken(body, 'refreshToken').token),
+            await refresh(deps, readProof(body, 'refreshToken')),
           );
-        case ROUTE.LOGOUT: {
-          const { token, all } = readToken(body, 'refreshToken', true);
-          return context.json(await logout(deps, token, all));
-        }
+        case ROUTE.RPC:
+          return context.json(await rpc(deps, readProof(body, 'refreshToken')));
       }
     });
   }

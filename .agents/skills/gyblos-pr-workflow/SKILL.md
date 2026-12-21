@@ -38,7 +38,8 @@ Behavior changes and moves go in separate PRs.
 
 ## 3. Validation checks and exact-count report
 
-The merge gate is CI on the exact final head. For a code PR it runs the
+The merge gate is CI on the exact final head; for `develop` the merge queue then
+runs the same checks on the combined tree before it lands (section 6). For a code PR it runs the
 `pnpm check` suite (the `check` script in `package.json`; do not copy its
 composition here), split across the jobs in `docs/ci-tiers.md`, including the
 docs build and export tests. Do not run the full `pnpm check` locally before a
@@ -187,12 +188,14 @@ approval for that PR and the reviewed head:
 - Open PRs against `develop`. `main` takes only release PRs from `develop` or
   a `release/` branch cut from `develop`.
 - A PR into `develop` or `main` needs successful current CI, Security and Static analysis
-  checks on its combined head before merge. Check the actual PR base and head;
+  checks on its head before it is merged or added to the merge queue. Check the actual PR base and head;
   an ancestor's green result does not validate a later combined tree.
-- When another PR merged into `develop` after this PR's latest CI run started,
-  that run checked a tree without it. Merge `develop` into the branch (merge
-  commit) and wait for CI on the new head before merging, even when Git
-  reports no conflict: budgets such as `max-lines` and `pnpm warnings:check`
+- When another PR merged into the base after this PR's latest CI run started,
+  that run checked a tree without it. For `develop` the merge queue closes that
+  gap: it builds the PR onto the current tip and runs the checks there, so do not
+  merge `develop` into the PR for that reason. For `main`, merge `main` into the
+  branch (merge commit) and wait for CI on the new head before merging, even when
+  Git reports no conflict: budgets such as `max-lines` and `pnpm warnings:check`
   can fail only on the combination.
 - A stacked child PR into another branch intentionally runs none of those
   hosted workflows. Require exact-head local validation checks and the reviews
@@ -208,14 +211,20 @@ approval for that PR and the reviewed head:
 After the appropriate evidence and explicit approval, use:
 
 ```sh
-# For a PR into develop or main, verify the current combined checks first.
+# Confirm the required checks on the reviewed head first.
 gh pr checks <n> --repo Gyblos/gyblos-node
-# For every approved PR, match the reviewed head and preserve a merge commit.
+# For develop this adds the PR to the merge queue; for main it merges directly.
+# --match-head-commit refuses a head that moved after the review.
 gh pr merge <n> --repo Gyblos/gyblos-node --merge --match-head-commit <SHA>
 ```
 
 Merge commits only, never `--squash` or `--rebase`. Do not pass
-`--delete-branch`. After a merge into `develop`, confirm with
+`--delete-branch` or `--auto`: auto-merge is disabled for this repository. Add a
+PR to the merge queue only when its required checks have already passed on that
+head; otherwise `gh pr merge` enables auto-merge instead of queueing it. The
+queue runs the same checks on the combined tree before it lands. A failed entry
+leaves the queue and its PR stays open: fix the cause on a new commit and add the
+PR again. After a merge into `develop`, confirm with
 `gh issue view <N> --repo Gyblos/gyblos-node` that every issue named by
 `Closes #N` is closed; for `Part of #N`, close it only when its last part has
 merged. Tick the issue in any tracking issue that lists it. A stacked child

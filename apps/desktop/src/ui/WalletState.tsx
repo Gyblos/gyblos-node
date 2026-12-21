@@ -32,6 +32,10 @@ import {
 declare global {
   interface Window {
     desktopWallet?: {
+      presence(): Promise<boolean | null>;
+      unlock(): Promise<WalletCollection>;
+      chooseRecovery(): Promise<string | false | null>;
+      discardRecovery(): Promise<void>;
       activate(): Promise<WalletCollection>;
       summary(): Promise<WalletSummary>;
       collection(): Promise<WalletCollection>;
@@ -67,9 +71,13 @@ function useWalletActions(refresh: () => Promise<void>) {
   }
   return {
     busy,
-    activate: () =>
+    activate: (existingOnly = false) =>
       run(unavailableCollection(), unavailableCollection(), async () =>
-        parseWalletCollection(await window.desktopWallet?.activate()),
+        parseWalletCollection(
+          existingOnly
+            ? await window.desktopWallet?.unlock()
+            : await window.desktopWallet?.activate(),
+        ),
       ),
     manage: (request: WalletSettingsRequest) =>
       run(
@@ -93,7 +101,8 @@ const WalletContext = createContext({
   collection: unavailableCollection(WALLET_STATUS.LOCKED),
   refresh: async () => {},
   busy: false,
-  activate: async (): Promise<WalletCollection> => unavailableCollection(),
+  activate: async (_existingOnly = false): Promise<WalletCollection> =>
+    unavailableCollection(),
   manage: async (
     _request: WalletSettingsRequest,
   ): Promise<WalletSettingsResult> => WALLET_SETTINGS_RESULT.FAILED,

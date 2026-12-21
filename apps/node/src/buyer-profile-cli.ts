@@ -77,7 +77,7 @@ export async function profileCommand(
   if (role?.role !== P2P_ROLES.BUYER)
     return fail(ERRORS.CONFIG_MISSING, 'Run gyblos buyer init first.');
   const profile = buyerProfile(process.env, role.nodeId, BUYER_LOGIN_KEYS);
-  const request = sessionRequest(BUYER_AUTH_ORIGIN);
+  const request = sessionRequest(BUYER_AUTH_ORIGIN, role.nodeId);
   try {
     if (logout) {
       await buyerSignOut(profile, all, request);

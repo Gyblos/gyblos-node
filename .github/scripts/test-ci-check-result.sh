@@ -33,6 +33,9 @@ expect pass pull_request refs/pull/1/merge pull-request true success \
 expect pass push refs/heads/main full true success \
   "success success success success success success success" \
   "a push to main that ran the Windows path"
+expect pass merge_group refs/heads/gh-readonly-queue/develop/pr-1-sha full true success \
+  "success success success success success success success" \
+  "a merge queue run that ran the Windows path"
 expect pass pull_request refs/pull/1/merge pull-request false skipped \
   "success success success skipped success skipped skipped" \
   "a docs-site-only pull request"

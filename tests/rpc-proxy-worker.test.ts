@@ -18,6 +18,7 @@ import {
   single,
   upstreamUrl,
 } from './support/rpc-proxy-fixture';
+import { depositWire, send } from './support/rpc-proxy-transactions';
 
 void test('a request without a session token is refused before any provider call', async () => {
   const { app, calls, call } = fixture();
@@ -182,7 +183,7 @@ void test('a failed send is never retried by the Worker', async () => {
     },
   });
   const response = await app().fetch(
-    call(single('sendTransaction', 9, ['AAAA']), { auth: await token() }),
+    call(send(await depositWire()), { auth: await token() }),
   );
   assert.equal(response.status, 502);
   assert.equal(calls.length, 1);

@@ -29,5 +29,15 @@
       "namespace_id": "42621034",
       "simple": { "limit": 60, "period": 60 },
     },
+    {
+      "name": "AUTH_NODE_LIMITER",
+      "namespace_id": "42621037",
+      "simple": { "limit": 60, "period": 60 },
+    },
+    {
+      "name": "AUTH_ACCOUNT_LIMITER",
+      "namespace_id": "42621038",
+      "simple": { "limit": 60, "period": 60 },
+    },
   ],
 }

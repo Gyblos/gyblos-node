@@ -105,6 +105,9 @@ export async function ingestObservations(
   if (!(await context.admitNode(upload.uploaderNodeId)))
     return collectorReject(COLLECTOR_ERRORS.RATE_LIMITED);
   const id = await envelopeId(signature);
+  const probe =
+    upload.role === P2P_ROLES.BUYER &&
+    context.sellerProbes.has(upload.uploaderNodeId);
   const rows: ObservationRow[] = [];
   for (const [index, value] of upload.events.entries()) {
     const event = validated(value);
@@ -121,6 +124,7 @@ export async function ingestObservations(
       event.at < upload.sentAt - COLLECTOR_LIMITS.maxObservationAgeMs
     )
       return collectorReject(COLLECTOR_ERRORS.INVALID_UPLOAD);
+    if (!probe && context.sellerProbes.has(event.buyerNodeId)) continue;
     const json = canonicalJson(event.record);
     rows.push({
       key: await envelopeId(canonicalJson([upload.uploaderNodeId, json])),
@@ -151,10 +155,11 @@ export async function ingestObservations(
         receivedAt: context.now,
       },
       events: rows,
+      probe,
     },
     context.now,
   );
   if (result === COMMIT_RESULTS.REPLAYED)
     return collectorReject(COLLECTOR_ERRORS.REPLAYED_UPLOAD);
-  return { receivedAt: context.now, accepted: rows.length };
+  return { receivedAt: context.now, accepted: upload.events.length };
 }

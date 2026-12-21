@@ -392,7 +392,7 @@ export async function startFreeBuyer(
         return refuse(FREE_BUYER_STARTUP.LOGIN_REQUIRED);
       const profile = buyerProfile(process.env, role.nodeId, BUYER_AUTH_KEYS);
       return startWithBuyerAccess(
-        sessionAccess(profile, sessionRequest(BUYER_AUTH_ORIGIN)),
+        sessionAccess(profile, sessionRequest(BUYER_AUTH_ORIGIN, role.nodeId)),
         start,
       );
     }),

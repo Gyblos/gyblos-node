@@ -1,5 +1,6 @@
 // Owns the Cloudflare Worker entry: maps the D1 binding and rate limiters to the app and fails closed.
 // Development relaxations are never enabled here; nothing runs on import.
+import { controlHex } from '@gyblos/protocol/control-validation';
 import { binding, isDatabase, isLimiter } from '@gyblos/worker/bindings';
 
 import { runAggregation } from './aggregate';
@@ -25,6 +26,8 @@ import {
   COLLECTOR_ROUTES,
   COLLECTOR_SOLANA_RPC_BINDINGS,
   COLLECTOR_STATUS,
+  SELLER_PROBES_BINDING,
+  SELLER_PROBES_INVALID,
   type CollectorChain,
 } from './constants';
 import { collectorChain } from './network';
@@ -44,6 +47,25 @@ function databaseOf(bindings: unknown, chain: CollectorChain | undefined) {
   return chain && isDatabase(database) ? database : undefined;
 }
 
+function nodeId(entry: string) {
+  try {
+    return [controlHex(entry)];
+  } catch {
+    return [];
+  }
+}
+function sellerProbesOf(bindings: unknown) {
+  const value = binding(bindings, SELLER_PROBES_BINDING);
+  if (typeof value !== 'string') return [];
+  const entries = value
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  const nodeIds = entries.flatMap(nodeId);
+  if (nodeIds.length !== entries.length) console.warn(SELLER_PROBES_INVALID);
+  return nodeIds;
+}
+
 function appFor(bindings: unknown) {
   const chain = chainOf(bindings);
   const database = databaseOf(bindings, chain);
@@ -61,6 +83,7 @@ function appFor(bindings: unknown) {
     limiters,
     development: false,
     probe: (request) => rpcProbe(request, bindings),
+    sellerProbes: sellerProbesOf(bindings),
   });
 }
 
