@@ -48,9 +48,9 @@ void test('the price section shows gross listed prices, the reference, the diffe
     }),
   );
   assert.match(text, /llama-3\.3-70b/);
-  assert.match(text, /\$1\.04/);
+  assert.match(text, /\$1\.00/);
   assert.match(text, /\$0\.79/);
-  assert.match(text, /\+31\.6%/);
+  assert.match(text, /\+26\.5%/);
   assert.match(text, /no reference/);
   assert.match(text, /suppressed \(<5 buyers\)/);
   assert.match(text, /not measured yet/);
@@ -66,5 +66,5 @@ void test('a model with five paying wallets shows its paid median instead of the
     }),
   );
   assert.doesNotMatch(text, /suppressed \(<5 buyers\)/);
-  assert.match(text, /\$1\.04 \(5 buyers\)/);
+  assert.match(text, /\$1\.00 \(5 buyers\)/);
 });

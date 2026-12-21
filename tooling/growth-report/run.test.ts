@@ -266,11 +266,11 @@ void test('the command reads the four local D1 databases and reports the scenari
     assert.deepEqual(priceOf(SCENARIO_LLAMA), {
       modelId: SCENARIO_LLAMA,
       listings: 2,
-      listedLowest: 1_040_000n,
-      listedMedian: 1_560_000n,
+      listedLowest: 1_000_000n,
+      listedMedian: 1_500_000n,
       reference: SCENARIO_REFERENCES[0],
       paidBuyers: 5,
-      paidMedian: 1_040_000n,
+      paidMedian: 1_000_000n,
     });
     assert.deepEqual(priceOf(SCENARIO_GEMMA), {
       modelId: SCENARIO_GEMMA,

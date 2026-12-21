@@ -95,6 +95,14 @@ void test('a non-array entry list is refused', () => {
   refused(null);
 });
 
+void test('a matched entry with a zero output price is refused, so no report divides by zero', () => {
+  refused({ entries: [{ ...matchedEntry, outputUsdPerMtok: '0' }] });
+});
+
+void test('an unknown top-level key next to the entries is refused', () => {
+  refused({ entries: [matchedEntry], note: 'unchecked' });
+});
+
 void test('USD per 1M tokens converts to atomic units exactly', () => {
   assert.equal(outputAtomicOf('0.79'), 790_000n);
   assert.equal(outputAtomicOf('0.075'), 75_000n);

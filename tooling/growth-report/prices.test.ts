@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { PROTOCOL_FEE } from '@gyblos/config/network';
-import { grossAtomicPerMtok } from '@gyblos/protocol/payment-binding';
-
 import {
-  grossAtomicOf,
   medianOf,
   priceRows,
   weightedMedian,
@@ -16,6 +12,7 @@ import type { ReferencePrice } from './reference-prices';
 const NONE = new Set<string>();
 const EXCLUDED_NODES = new Set(['node-gyblos']);
 const EXCLUDED_WALLETS = new Set(['payer-gyblos']);
+const EXCLUDED_SELLERS = new Set(['node-gyblos', 'node-login-excluded']);
 
 const exclusions = {
   nodes: EXCLUDED_NODES,
@@ -53,13 +50,16 @@ function payers(count: number, modelId: string, outputAtomic: string) {
   }));
 }
 
-void test('the gross price is the protocol computation at the protocol fee', () => {
-  assert.equal(grossAtomicOf('1000000'), 1_040_000n);
-  assert.equal(
-    grossAtomicOf('1000000'),
-    BigInt(grossAtomicPerMtok('1000000', PROTOCOL_FEE.bps)),
-  );
-});
+function inputsWith(overrides: Partial<PriceInputs>): PriceInputs {
+  return {
+    listed: [],
+    paid: [],
+    references: [],
+    exclusions,
+    excludedSellers: EXCLUDED_SELLERS,
+    ...overrides,
+  };
+}
 
 void test('the median takes the middle value, or the rounded-down mean of the two middle values', () => {
   assert.equal(medianOf([]), null);
@@ -86,103 +86,133 @@ void test('the weighted median counts each receipt once', () => {
   assert.equal(weightedMedian([]), null);
 });
 
-void test('listed prices are gross, lowest and median, and exclude Gyblos-operated nodes', () => {
-  const inputs: PriceInputs = {
-    listed: [
-      { modelId: 'llama-3.3-70b', nodeId: 'node-a', outputAtomic: '1000000' },
-      { modelId: 'llama-3.3-70b', nodeId: 'node-b', outputAtomic: '2000000' },
-      { modelId: 'llama-3.3-70b', nodeId: 'node-gyblos', outputAtomic: '1' },
-    ],
-    paid: [],
-    references: [],
-    exclusions,
-  };
-  const [row] = priceRows(inputs);
+void test('listed prices are the catalog prices as stored, lowest and median, and exclude Gyblos-operated sellers', () => {
+  const [row] = priceRows(
+    inputsWith({
+      listed: [
+        { modelId: 'llama-3.3-70b', nodeId: 'node-a', outputAtomic: '1000000' },
+        { modelId: 'llama-3.3-70b', nodeId: 'node-b', outputAtomic: '2000000' },
+        { modelId: 'llama-3.3-70b', nodeId: 'node-gyblos', outputAtomic: '1' },
+      ],
+    }),
+  );
   assert.equal(row?.modelId, 'llama-3.3-70b');
   assert.equal(row?.listings, 2);
-  assert.equal(row?.listedLowest, 1_040_000n);
-  assert.equal(row?.listedMedian, 1_560_000n);
+  assert.equal(row?.listedLowest, 1_000_000n);
+  assert.equal(row?.listedMedian, 1_500_000n);
+});
+
+void test('a seller excluded by a verified claim login is dropped from listings and paid groups', () => {
+  const rows = priceRows(
+    inputsWith({
+      listed: [
+        { modelId: 'llama-3.3-70b', nodeId: 'node-login-excluded', outputAtomic: '1' },
+        { modelId: 'llama-3.3-70b', nodeId: 'node-a', outputAtomic: '1000000' },
+      ],
+      paid: [
+        ...payers(4, 'llama-3.3-70b', '1000000'),
+        {
+          modelId: 'llama-3.3-70b',
+          sellerNodeId: 'node-login-excluded',
+          buyerNodeId: 'node-buyer',
+          payer: 'payer-z',
+          outputAtomic: '1000000',
+          receipts: 1,
+        },
+      ],
+    }),
+  );
+  assert.equal(rows[0]?.listings, 1);
+  assert.equal(rows[0]?.listedLowest, 1_000_000n);
+  assert.equal(rows[0]?.paidBuyers, 4);
+});
+
+void test('only models of the protocol catalog get a row; an unknown model ID never reaches the output', () => {
+  const rows = priceRows(
+    inputsWith({
+      listed: [
+        { modelId: 'kimi-k3', nodeId: 'node-a', outputAtomic: '1000000' },
+        { modelId: 'not-a-model\u001b[31m', nodeId: 'node-a', outputAtomic: '1000000' },
+      ],
+    }),
+  );
+  assert.deepEqual(
+    rows.map((row) => row.modelId),
+    ['kimi-k3'],
+  );
 });
 
 void test('paid medians are shown only at five or more distinct paying wallets', () => {
-  const five = priceRows({
-    listed: [],
-    paid: payers(5, 'llama-3.3-70b', '1000000'),
-    references: [],
-    exclusions,
-  });
+  const five = priceRows(
+    inputsWith({ paid: payers(5, 'llama-3.3-70b', '1000000') }),
+  );
   assert.equal(five[0]?.paidBuyers, 5);
-  assert.equal(five[0]?.paidMedian, 1_040_000n);
+  assert.equal(five[0]?.paidMedian, 1_000_000n);
 
-  const four = priceRows({
-    listed: [],
-    paid: payers(4, 'gemma-4-26b', '1000000'),
-    references: [],
-    exclusions,
-  });
+  const four = priceRows(
+    inputsWith({ paid: payers(4, 'llama-3.3-70b', '1000000') }),
+  );
   assert.equal(four[0]?.paidBuyers, 4);
   assert.equal(four[0]?.paidMedian, null);
 });
 
 void test('paid groups from Gyblos-operated sellers or wallets do not count toward buyers', () => {
-  const rows = priceRows({
-    listed: [],
-    paid: [
-      ...payers(4, 'llama-3.3-70b', '1000000'),
-      {
-        modelId: 'llama-3.3-70b',
-        sellerNodeId: 'node-gyblos',
-        buyerNodeId: 'node-buyer',
-        payer: 'payer-x',
-        outputAtomic: '1000000',
-        receipts: 1,
-      },
-      {
-        modelId: 'llama-3.3-70b',
-        sellerNodeId: 'node-a',
-        buyerNodeId: 'node-buyer',
-        payer: 'payer-gyblos',
-        outputAtomic: '1000000',
-        receipts: 1,
-      },
-      {
-        modelId: 'llama-3.3-70b',
-        sellerNodeId: 'node-a',
-        buyerNodeId: 'node-gyblos',
-        payer: 'payer-y',
-        outputAtomic: '1000000',
-        receipts: 1,
-      },
-    ],
-    references: [],
-    exclusions,
-  });
+  const rows = priceRows(
+    inputsWith({
+      paid: [
+        ...payers(4, 'llama-3.3-70b', '1000000'),
+        {
+          modelId: 'llama-3.3-70b',
+          sellerNodeId: 'node-gyblos',
+          buyerNodeId: 'node-buyer',
+          payer: 'payer-x',
+          outputAtomic: '1000000',
+          receipts: 1,
+        },
+        {
+          modelId: 'llama-3.3-70b',
+          sellerNodeId: 'node-a',
+          buyerNodeId: 'node-buyer',
+          payer: 'payer-gyblos',
+          outputAtomic: '1000000',
+          receipts: 1,
+        },
+        {
+          modelId: 'llama-3.3-70b',
+          sellerNodeId: 'node-a',
+          buyerNodeId: 'node-gyblos',
+          payer: 'payer-y',
+          outputAtomic: '1000000',
+          receipts: 1,
+        },
+      ],
+    }),
+  );
   assert.equal(rows[0]?.paidBuyers, 4);
   assert.equal(rows[0]?.paidMedian, null);
 });
 
 void test('a model with a matched reference carries it; an unmatched one carries no price', () => {
-  const rows = priceRows({
-    listed: [
-      { modelId: 'llama-3.3-70b', nodeId: 'node-a', outputAtomic: '1000000' },
-      { modelId: 'gemma-4-26b', nodeId: 'node-a', outputAtomic: '1000000' },
-    ],
-    paid: [],
-    references: [matched, unmatched],
-    exclusions,
-  });
+  const rows = priceRows(
+    inputsWith({
+      listed: [
+        { modelId: 'llama-3.3-70b', nodeId: 'node-a', outputAtomic: '1000000' },
+        { modelId: 'gemma-4-26b', nodeId: 'node-a', outputAtomic: '1000000' },
+      ],
+      references: [matched, unmatched],
+    }),
+  );
   const byModel = new Map(rows.map((row) => [row.modelId, row]));
   assert.deepEqual(byModel.get('llama-3.3-70b')?.reference, matched);
   assert.deepEqual(byModel.get('gemma-4-26b')?.reference, unmatched);
 });
 
 void test('a model with no reference entry has no reference and still gets a row', () => {
-  const rows = priceRows({
-    listed: [{ modelId: 'kimi-k3', nodeId: 'node-a', outputAtomic: '1000000' }],
-    paid: [],
-    references: [],
-    exclusions,
-  });
+  const rows = priceRows(
+    inputsWith({
+      listed: [{ modelId: 'kimi-k3', nodeId: 'node-a', outputAtomic: '1000000' }],
+    }),
+  );
   assert.equal(rows[0]?.modelId, 'kimi-k3');
   assert.equal(rows[0]?.reference, null);
 });
