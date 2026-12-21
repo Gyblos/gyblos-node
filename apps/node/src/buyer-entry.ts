@@ -35,13 +35,13 @@ Spending:
   gyblos buyer ${BUYER_COMMANDS.MAX} <USDC per answer> [--json]   (the most one paid answer may cost; 0 allows free answers only)
   gyblos buyer ${BUYER_COMMANDS.AUTO} <max input USDC/Mtok> <max output USDC/Mtok> | off [--json]
   gyblos buyer ${BUYER_COMMANDS.WHEN_EXHAUSTED} continue <total USDC> | ask | stop [--json]
-  gyblos buyer ${BUYER_COMMANDS.MAX_CHANNELS} <1-${BATCH_SESSION_DEFAULTS.maxSessions}> [--json]   (most seller channels open at once)
   gyblos buyer ${BUYER_COMMANDS.CODE} <promo code> | off [--json]   (saves a signed promo code for discounted or free quotes)
   gyblos buyer ${BUYER_COMMANDS.BALANCE} [--json]   (the buyer wallet's USDC and SOL)
 
 Payment channels:
   gyblos buyer ${BUYER_COMMANDS.CHANNELS} [--json]   (lists payment channels with state, used/deposit, end and what returns to the wallet)
   gyblos buyer ${BUYER_COMMANDS.CHANNELS} ${BUYER_CHANNELS_COMMANDS.CLOSE} <seller id prefix> [--yes] [--json]   (closes one channel now: the seller settles, or the buyer withdraws)
+  gyblos buyer ${BUYER_COMMANDS.MAX_CHANNELS} <1-${BATCH_SESSION_DEFAULTS.maxSessions}> [--json]   (most seller channels open at once)
   gyblos buyer ${BUYER_COMMANDS.WITHDRAW} [--yes] [--json]   (withdraws from closed payment channels; asks first on mainnet)
 
 The chat, start and free commands accept [--seller <nodeId>] [--no-auto-channel]; chat also accepts [--json]. start with --seller <nodeId> --prepare opens that seller's paid channel before the first question. chat and start accept [--accept-price-change] for a price a seller raised above its confirmed one. Alternatively, use --price-tolerance 5 with --seller to allow up to 5% above confirmed rates, or --auto-price-ceilings without --seller to authorize Auto within the configured rates.
