@@ -6,17 +6,21 @@ import {
   BUYER_AUTH_ERRORS,
   BUYER_AUTH_LIMITS,
   BUYER_AUTH_ROUTES,
+  buyerProofBytes,
 } from '@gyblos/protocol/buyer-auth';
 
 Object.defineProperty(process.stdin, 'isTTY', { value: true });
 Object.defineProperty(process.stderr, 'isTTY', { value: true });
+let nodeId = '';
 const requests: string[] = [];
 const start = BUYER_AUTH_ORIGIN + BUYER_AUTH_ROUTES.START;
 const complete = BUYER_AUTH_ORIGIN + BUYER_AUTH_ROUTES.COMPLETE;
-globalThis.fetch = async (input) => {
+globalThis.fetch = async (input, init) => {
   const url = String(input);
   requests.push(url);
-  if (url === start)
+  const body: Record<string, unknown> = JSON.parse(String(init?.body));
+  if (url === start) {
+    nodeId = String(body.buyerNodeId);
     return Response.json({
       deviceToken: 'ab'.repeat(32),
       userCode: 'DEMO-TEST',
@@ -24,9 +28,26 @@ globalThis.fetch = async (input) => {
       expiresIn: 60,
       interval: 1,
     });
+  }
+  const key = await crypto.subtle.importKey(
+    'raw',
+    Buffer.from(nodeId, 'hex'),
+    'Ed25519',
+    false,
+    ['verify'],
+  );
+  assert.ok(
+    await crypto.subtle.verify(
+      'Ed25519',
+      key,
+      Buffer.from(String(body.nodeProof), 'hex'),
+      buyerProofBytes(BUYER_AUTH_ROUTES.COMPLETE, nodeId, 'ab'.repeat(32)),
+    ),
+  );
+  requests.push('verified');
   return Response.json({ error: BUYER_AUTH_ERRORS.DENIED }, { status: 403 });
 };
 await run(['buyer', 'login']);
-assert.deepEqual(requests, [start, complete]);
+assert.deepEqual(requests, [start, complete, 'verified']);
 assert.equal(process.exitCode, 1);
 process.exitCode = 0;
