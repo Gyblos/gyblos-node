@@ -59,6 +59,16 @@ void test('the printed report carries aggregates only, never an identifier', () 
   }
 });
 
-void test('the printed milestones say that paid counts follow live links', () => {
-  assert.match(formatReport(buildReport(scenarioInputs())), /live links/);
+void test('the printed milestones say which counts follow live links', () => {
+  const text = formatReport(buildReport(scenarioInputs()));
+  assert.ok(
+    text.includes(
+      'Account counts use paid answers only through live links.',
+    ),
+  );
+  assert.ok(
+    text.includes(
+      'Node and paying-wallet counts come from receipts and do not depend on links.',
+    ),
+  );
 });
