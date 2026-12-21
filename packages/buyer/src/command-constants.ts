@@ -21,3 +21,12 @@ export const BUYER_COMMANDS = {
 } as const;
 
 export const BUYER_LOGOUT_FLAGS = { ALL: '--all' } as const;
+export const BUYER_INIT_FLAGS = {
+  ADVANCED: '--advanced',
+  HELP: '--help',
+  NETWORK: '--network',
+} as const;
+export const BUYER_HELP_FLAGS: readonly string[] = [
+  BUYER_INIT_FLAGS.HELP,
+  '-h',
+];
