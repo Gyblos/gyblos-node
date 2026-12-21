@@ -46,7 +46,6 @@ export type AuthPhase = (typeof AUTH_PHASE)[keyof typeof AUTH_PHASE];
 export const GITHUB_DEVICE_ERRORS = [
   'unsupported_grant_type',
   'incorrect_client_credentials',
-  'incorrect_device_code',
   'device_flow_disabled',
 ] as const;
 export const AUTH_CAUSE = {
