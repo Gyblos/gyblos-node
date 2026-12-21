@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { buildReport } from './metrics';
-import { SCENARIO_NOW, scenarioInputs, weekAt } from './synthetic-scenario';
+import {
+  SCENARIO_NOW,
+  SELLER_ONE,
+  scenarioInputs,
+  weekAt,
+} from './synthetic-scenario';
 
 void test('the report covers the complete ISO weeks before now', () => {
   const report = buildReport(scenarioInputs());
@@ -111,4 +116,26 @@ void test('an input with no activity produces empty weeks and zero milestones', 
     weeklyUsers: { accounts: 0, nodes: 0 },
     independentSellers: 0,
   });
+});
+
+void test('a report with more unit-weeks than call arguments still counts every unit', () => {
+  const units = 130_000;
+  const receipts = Array.from({ length: units }, (_, index) => ({
+    buyerNodeId: index.toString(16).padStart(64, '0'),
+    sellerNodeId: SELLER_ONE,
+    payer: null,
+    paid: false,
+    week: weekAt(0),
+    receipts: 1,
+  }));
+  const report = buildReport({
+    now: SCENARIO_NOW,
+    receipts,
+    freeUses: [],
+    links: [],
+    claims: [],
+    exclusions: { nodes: new Set(), wallets: new Set(), accounts: new Set() },
+  });
+  assert.equal(report.weeks[0]!.newNodes, units);
+  assert.equal(report.milestones.developers.nodes, units);
 });
