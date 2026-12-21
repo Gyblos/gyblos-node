@@ -59,8 +59,10 @@ both. A second rule, `seller-probe-imports-no-paid-modules`, lets the probe
 import from the buyer and node packages only the free, session and setup modules
 it uses and nothing from a `payments-*` package, so a paid module needs a
 reviewed change to that list. It checks direct imports; the run-time refusal
-above still covers whatever those modules load. The probe reads no chain, so
-`init` skips the RPC genesis check a paying buyer runs.
+above still covers whatever those modules load. The probe sends nothing on chain
+and never uses the role's RPC (open discovery checks seller identities through
+the identity RPC, as for any buyer), so `init` skips the RPC genesis check a
+paying buyer runs.
 
 **The probe identity.** The probe key lives in the probe's home and is rotated
 weekly: the operator moves the probe's buyer directory aside and runs

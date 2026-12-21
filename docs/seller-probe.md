@@ -104,11 +104,12 @@ A run that completed at least one probe prints its counts on stdout and exits 0:
 `limited` is a daily, per-buyer or capacity refusal of the request,
 `unavailable` a seller that could not be found, selected or quoted (including a
 quote refused as busy), `failed` any other error, `paidRefused` a priced quote
-and `authRequired` a quote refused for a missing or expired buyer session. A run
-that completed nothing prints the same counts on stderr with `"ok":false` and
-exits 1: its code is `AUTH_REQUIRED` when every probe was refused for its
-session, otherwise `NO_PROBE_COMPLETED`. Any other failure prints
-`{"ok":false,"code":"<CODE>"}` with a static code from
+and `authRequired` a quote refused because the probe sent no buyer session or
+its own session had lapsed; an expired seller readiness or offer counts as
+`unavailable`. A run that completed nothing prints the same counts on stderr
+with `"ok":false` and exits 1: its code is `AUTH_REQUIRED` when every probe was
+refused for its session, otherwise `NO_PROBE_COMPLETED`. Any other failure
+prints `{"ok":false,"code":"<CODE>"}` with a static code from
 `apps/seller-probe/src/constants.ts` and exits 1; `RUN_TIMEOUT` means the run
 reached its one-hour limit. If closing the session, the receipt uploader, the
 endpoint or telemetry fails, the run first prints a content-free `seller-probe`

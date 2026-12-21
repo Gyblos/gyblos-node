@@ -83,6 +83,7 @@ function probePorts(
   options: FreeSelectionOptions,
   dependencies: ReturnType<typeof freeBuyerDependencies>,
   question: string,
+  sessionLapsed: () => boolean,
 ): ProbePorts<Awaited<ReturnType<typeof selectWinner>>> {
   return {
     measure: (run) => runWithRequestTimer(createRequestTimer(), run),
@@ -103,7 +104,7 @@ function probePorts(
           probeRoute(target),
         );
       } catch (error) {
-        if (authRefused(failures, target.nodeId))
+        if (authRefused(failures, target.nodeId, sessionLapsed()))
           throw new SellerProbeError(SELLER_PROBE_CODES.AUTH_REQUIRED);
         throw error;
       }
@@ -185,7 +186,13 @@ async function probeAll(question: string, signal: AbortSignal) {
       );
       const summary = await runProbes(
         targets,
-        probePorts(prepared, options, dependencies, question),
+        probePorts(
+          prepared,
+          options,
+          dependencies,
+          question,
+          () => access !== undefined && !access.valid(),
+        ),
         signal,
       );
       await receipts.settled();
