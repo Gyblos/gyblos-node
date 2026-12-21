@@ -69,10 +69,10 @@ channel, the channel checks and settlement observation. `routedRpc` in
   proxy answers 401 (which drops the token), the buyer waits ten seconds before
   asking again.
 - A call to any other URL, a call without a token, a transaction read
-  (`getTransaction`) and a cancelled call do not go to the proxy. A non-2xx
-  proxy answer, a network failure or a proxy that has not answered within five
-  seconds resends the same body to the public URL under the caller's signal; a
-  2xx answer is final.
+  (`getTransaction`), a batch and a cancelled call do not go to the proxy. A
+  non-2xx proxy answer, a network failure or a proxy that has not answered
+  within five seconds resends the same body to the public URL under the caller's
+  signal; a 2xx answer is final.
 - The fetch reaches the channel backend (`buyerSessionPoolChain`), the channel
   observer and the channel checks through the `rpcFetch` startup option. The
   opening absence proof and the hints that bound it (`absenceRpc`), the opening
