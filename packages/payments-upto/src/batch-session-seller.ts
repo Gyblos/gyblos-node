@@ -233,14 +233,17 @@ async function sendOpening(
       structuredClone(opening),
       structuredClone(options.terms),
     );
+  const funds =
+    options.openingFunds &&
+    waitBatch(options.openingFunds(), options.operationMs);
+  void funds?.catch(() => undefined);
   try {
     const observed = lease.depositProven(
       await waitBatch(observe(), options.operationMs),
     );
     if (observed) await verifyOpenedVoucher(context, opening);
     else {
-      if (options.openingFunds)
-        await waitBatch(options.openingFunds(), options.operationMs);
+      await funds;
       const settlement = lease.settle(
         facilitator.settle(
           { x402Version: 2, accepted: requirements, payload: opening },
