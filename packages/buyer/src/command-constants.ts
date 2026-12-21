@@ -12,6 +12,7 @@ export const BUYER_COMMANDS = {
   MAX_CHANNELS: 'max-channels',
   MAX: 'max',
   BALANCE: 'balance',
+  DOCTOR: 'doctor',
   AGENT: 'agent',
   WITHDRAW: 'withdraw',
   SELLERS: 'sellers',

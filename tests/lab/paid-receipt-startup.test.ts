@@ -101,7 +101,7 @@ void test(
     await host.restartBoth();
     assert.match(
       await ask('new synthetic'),
-      /cumulative: 92 of/,
+      /cumulative: 0\.000092 of/,
       'the restored block is not approved again: the next answer continues from its cumulative amount',
     );
     assert.equal(host.engine.attempts(), 2);

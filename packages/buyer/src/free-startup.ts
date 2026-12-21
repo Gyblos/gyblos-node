@@ -13,6 +13,7 @@ import type {
   BuyerApiKeyOperation,
   BuyerApiKeys,
   ConfirmKeyCharge,
+  KeyFollowUp,
 } from '@gyblos/node/buyer-api-keys';
 import type { BuyerChannelClose } from '@gyblos/node/buyer-channels';
 import { withBuyerRuntime } from '@gyblos/node/buyer-runtime';
@@ -36,13 +37,12 @@ import { configuredBuyerAccess } from './desktop-api';
 import { executeBuyerFree, type FreeBuyerDependencies } from './free-execution';
 import { startFreeBuyerHttp, type ChatErrorClassifier } from './free-http';
 import { buyerReceipts } from './free-receipt-runtime';
-import { freeBuyerDependencies } from './free-selection';
+import { closeBuyerEndpoint, freeBuyerDependencies } from './free-selection';
 import type { ChatResult } from './free-sse';
 import type { RoutedModel } from './model-routes';
 import { sessionRequest } from './profile-login';
 import { buyerProfile } from './profile-session';
 import type { SelectionOverrides } from './selection-overrides';
-import { closeSelectionRefresh } from './selection-refresh';
 import type { SellerFailureReporter } from './seller-failures';
 import { sessionAccess, startWithBuyerAccess } from './session-access';
 import type { BuyerStartupOptions } from './session-requirements';
@@ -87,6 +87,7 @@ export type BuyerExecutionFactory = (context: {
   apiKeys?: BuyerApiKeys;
   bindKeysBlocked?(blocked: () => Promise<boolean>): void;
   confirmKeyCharge?: ConfirmKeyCharge;
+  keyFollowUp?: KeyFollowUp;
   requestMs?: number;
   classify?: ChatErrorClassifier;
   chat(url: string): OwnedChat;
@@ -140,8 +141,7 @@ async function closeBuyerResources(
       await receipts?.close();
     } finally {
       try {
-        await closeSelectionRefresh(endpoint);
-        await endpoint.close();
+        await closeBuyerEndpoint(endpoint);
       } finally {
         try {
           await execution?.close();

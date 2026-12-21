@@ -1,4 +1,4 @@
-# ADR 0036: Refresh recently used sellers' snapshots and identity in the background
+# ADR 0037: Refresh recently used sellers' snapshots and identity in the background
 
 - Status: Proposed
 - Date: 2026-12-20
