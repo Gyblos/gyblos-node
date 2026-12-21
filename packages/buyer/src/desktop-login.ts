@@ -9,6 +9,7 @@ import {
   BUYER_AUTH_ROUTES,
   type BuyerSession,
 } from '@gyblos/protocol/buyer-auth';
+import { CLAIM_STATUS } from '@gyblos/protocol/free-credit';
 
 import {
   buyerSignIn,
@@ -123,7 +124,9 @@ export function desktopLogin(options: Options) {
       ...(welcome && { welcome }),
     });
   }
+  const { welcome, cancel } = creditReader(options, () => busy, active);
   async function restore(rotate = false) {
+    cancel();
     if (busy) return;
     busy = true;
     try {
@@ -140,6 +143,7 @@ export function desktopLogin(options: Options) {
     }
   }
   async function logout(all: boolean) {
+    cancel();
     if (busy) return;
     busy = true;
     publish({ phase: S.ENDING });
@@ -159,9 +163,24 @@ export function desktopLogin(options: Options) {
       busy = false;
     }
   }
+  return { start, answer: prompt.answer, restore, logout, welcome };
+}
+
+function creditReader(
+  options: Options,
+  busy: () => boolean,
+  active: (session: BuyerSession, status: Welcome) => void,
+) {
+  const { profile, request } = options;
+  let pending: AbortController | undefined;
+  function cancel() {
+    pending?.abort();
+    pending = undefined;
+  }
   async function welcome(claim: boolean) {
-    if (busy) return;
-    busy = true;
+    if (busy() || pending) return;
+    const check = new AbortController();
+    pending = check;
     try {
       const saved = (await profile.read())?.session;
       const session = saved && (await profile.checked(saved));
@@ -171,29 +190,37 @@ export function desktopLogin(options: Options) {
         (options.linkedAccount && options.linkedAccount !== session.accountId)
       )
         return;
-      const status = await readWelcome(request, claim, session.refreshToken);
-      if (session.expiresAt > options.now()) active(session, status);
+      if (check.signal.aborted) return;
+      const status = await readWelcome(
+        request,
+        claim,
+        session.refreshToken,
+        check.signal,
+      );
+      if (!check.signal.aborted && session.expiresAt > options.now())
+        active(session, status);
     } finally {
-      busy = false;
+      if (pending === check) pending = undefined;
     }
   }
-  return { start, answer: prompt.answer, restore, logout, welcome };
+  return { welcome, cancel };
 }
-
 const OFFER_MICROS = 10_000_000;
 const OFFER_DAYS = 30;
 async function readWelcome(
   request: SessionRequest,
   claim: boolean,
   refreshToken: string,
+  signal: AbortSignal,
 ): Promise<Welcome> {
   const data = await request(
     claim ? BUYER_AUTH_ROUTES.CREDIT_CLAIM : BUYER_AUTH_ROUTES.CREDIT_STATUS,
     { refreshToken },
+    signal,
   ).catch(() => undefined);
 
   const status = parseWelcome(data);
-  return status.status === W.ELIGIBLE &&
+  return status.status === CLAIM_STATUS.ELIGIBLE &&
     (!data ||
       typeof data !== 'object' ||
       !('valueUsdMicros' in data) ||

@@ -1,7 +1,7 @@
 # Buyer session issuer
 
 The buyer authentication Worker in `apps/buyer-auth` exposes a device flow
-independent of [signup credits](free-credits.md). Both Desktop and the CLI
+independent of [welcome credit](free-credits.md). Both Desktop and the CLI
 require GitHub sign-in before free or paid inference. Existing profiles must
 link once. Third-party clients use their local API key while the buyer maintains
 the session. The seller verifies the buyer node's proof locally. See
@@ -18,19 +18,22 @@ out of URLs, process arguments, logs, receipts and diagnostics.
 | `/v1/sessions/start`    | `buyerNodeId` (32 bytes of lowercase hex) | `deviceToken`, `userCode`, `verificationUri`, `expiresIn` and `interval`. Times are seconds.         |
 | `/v1/sessions/complete` | `deviceToken`, `nodeProof`                | `status: pending` with the next `interval`, or an authorized session.                                |
 | `/v1/sessions/refresh`  | `refreshToken`, `nodeProof`               | A newly authorized session for the same node and account. Replaces the previous refresh token.       |
+| `/v1/credits/status`    | `refreshToken`, `nodeProof`               | Checks eligibility or returns the existing grant and balance on the bound node.                      |
+| `/v1/credits/claim`     | `refreshToken`, `nodeProof`               | Claims one place on explicit request. Returns the grant, remaining value and expiry.                 |
 | `/v1/sessions/logout`   | `refreshToken`, `all` (boolean)           | `revoked: true` when the current session or, with `all`, every session for this account was deleted. |
 
-The requested node ID is provisional until verified. For completion and refresh,
-sign the [node proof](../packages/protocol/SPEC.md#buyer-session-node-proof)
-with the local node key. Supply the signature in `nodeProof`. Keep it private
-like the token. The issuer checks the node stored with that token before polling
-GitHub or rotating a session. Never retry unsigned.
+The requested node ID is provisional until verified. For completion, refresh and
+both credit routes, sign the
+[node proof](../packages/protocol/SPEC.md#buyer-session-node-proof) with the
+local node key. Supply the signature in `nodeProof`. Keep it private like the
+token. The issuer checks the node stored with that token before polling GitHub
+or rotating a session. Never retry unsigned.
 
 Display the GitHub device page and user code only to the person starting login.
 The service requests no scopes. Poll at the most recent advertised interval and
 stop when the device code expires. GitHub approval lets the Worker read the
-numeric account ID and account creation date from the authenticated profile.
-No grant is claimed. The optional `AUTH_CREDITS` service binding supports
+numeric account ID and account creation date from the authenticated profile. No
+grant is claimed. The optional `AUTH_CREDITS` service binding supports
 [status and explicit claims](free-credits.md#flow). The two requests use
 separate route proofs. Only Claim may allocate credit. Sessions issued before
 the account age migration require a new sign-in for the promotion.
@@ -70,17 +73,19 @@ acknowledges it.
 - D1 stores pending device codes encrypted with AES-GCM under the random device
   token held by the caller. Only its SHA-256 digest, the sealed code, node ID
   and polling metadata are persisted. Terminal polls consume the row.
-- A session stores the refresh token digest, GitHub numeric account ID, node ID
-  and rolling thirty-day deadline. The scheduled job removes expired rows every
-  fifteen minutes. Expiration checks also run on access.
+- A session stores the refresh token digest, GitHub numeric account ID, account
+  creation date, node ID and rolling thirty-day deadline. The scheduled job
+  removes expired rows every fifteen minutes. Expiration checks also run on
+  access.
 - GitHub access tokens stay in memory. GitHub authorization can separately be
   revoked in GitHub settings. Independent rate limiters receive an IP-derived
   key, a verified node ID and a numeric account ID respectively. Each allows 60
   requests per minute per key and location. IP applies on every route, node on
-  signed polls and refreshes, and account on issuance and renewal. An account
-  limit after GitHub approval consumes the completed challenge. Start a new
-  login after waiting. A refusal before rotation keeps the old refresh token
-  valid until its original deadline. Worker invocation logs and traces stay off.
+  signed polls and refreshes, and account on issuance and renewal. Both node and
+  account limits apply to credit requests. An account limit after GitHub
+  approval consumes the completed challenge. Start a new login after waiting. A
+  refusal before rotation keeps the old refresh token valid until its original
+  deadline. Worker invocation logs and traces stay off.
 - Configure an independent GitHub OAuth App with device flow enabled and
   `AUTH_GITHUB_CLIENT_ID`. Bind a dedicated D1 database as `AUTH_DB` and verify
   the `AUTH_IP_LIMITER`, `AUTH_NODE_LIMITER` and `AUTH_ACCOUNT_LIMITER`

@@ -2,6 +2,7 @@ import { and, eq, sql } from 'drizzle-orm';
 
 import { FREE_CREDIT } from '@gyblos/protocol/constants';
 import {
+  CLAIM_STATUS,
   FreeCreditError,
   signFreeCreditGrant,
   verifyFreeCreditClaim,
@@ -11,12 +12,7 @@ import {
 import { publicObject } from '@gyblos/protocol/public-validation';
 import { allowed, type RateLimiter } from '@gyblos/worker/rate-limit';
 
-import {
-  CLAIM_STATUS,
-  CREDIT_CODES,
-  CREDIT_LIMITS,
-  CREDIT_STATUS,
-} from './constants';
+import { CREDIT_CODES, CREDIT_LIMITS, CREDIT_STATUS } from './constants';
 import type { CreditsDatabase } from './d1-client';
 import type { CreditsReady } from './deps';
 import { invalidRequestOnFailure, refuse } from './http';
@@ -31,20 +27,20 @@ function accountIsOldEnough(
   now: number,
   months: number,
 ): boolean {
-  const current = new Date(now);
-  const year = current.getUTCFullYear();
-  const month = current.getUTCMonth() - months;
+  const created = new Date(createdAt);
+  const year = created.getUTCFullYear();
+  const month = created.getUTCMonth() + months;
   const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  const cutoff = Date.UTC(
+  const anniversary = Date.UTC(
     year,
     month,
-    Math.min(current.getUTCDate(), lastDay),
-    current.getUTCHours(),
-    current.getUTCMinutes(),
-    current.getUTCSeconds(),
-    current.getUTCMilliseconds(),
+    Math.min(created.getUTCDate(), lastDay),
+    created.getUTCHours(),
+    created.getUTCMinutes(),
+    created.getUTCSeconds(),
+    created.getUTCMilliseconds(),
   );
-  return createdAt <= cutoff;
+  return now >= anniversary;
 }
 
 function parseCompleteBody(body: unknown): string {

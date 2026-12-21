@@ -146,18 +146,18 @@ Invocation logs and traces are off in `wrangler.jsonc`.
 
 Every refusal is `{ "error": "<CODE>" }` with the status below.
 
-| Code                                                                                                                                                                                          | Status |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| `CREDITS_UNAVAILABLE`                                                                                                                                                                         | 503    |
-| `HTTPS_REQUIRED`, `INVALID_REQUEST`                                                                                                                                                           | 400    |
-| `BODY_TOO_LARGE`                                                                                                                                                                              | 413    |
-| `UNSUPPORTED_MEDIA_TYPE`                                                                                                                                                                      | 415    |
-| `RATE_LIMITED`, `CAMPAIGN_FULL`                                                                                                                                                               | 429    |
-| `ACCOUNT_TOO_NEW`, `INVALID_CLAIM`, `INVALID_GRANT`, `MODEL_NOT_ELIGIBLE`, `BUYER_SIGNATURE_INVALID`, `SELLER_NOT_DESIGNATED`, `SELLER_SIGNATURE_INVALID`, `UNKNOWN_GRANT`, `SELLER_MISMATCH` | 403    |
-| `ALREADY_CLAIMED`, `USE_ALREADY_RECORDED`, `USE_ALREADY_REPORTED`                                                                                                                             | 409    |
-| `NOT_FOUND`, `USE_NOT_FOUND`                                                                                                                                                                  | 404    |
-| `BUDGET_EXHAUSTED`                                                                                                                                                                            | 402    |
-| `USAGE_EXCEEDS_RESERVATION`                                                                                                                                                                   | 422    |
+| Code                                                                                                                                                                                                           | Status |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `CREDITS_UNAVAILABLE`                                                                                                                                                                                          | 503    |
+| `HTTPS_REQUIRED`, `INVALID_REQUEST`                                                                                                                                                                            | 400    |
+| `BODY_TOO_LARGE`                                                                                                                                                                                               | 413    |
+| `UNSUPPORTED_MEDIA_TYPE`                                                                                                                                                                                       | 415    |
+| `RATE_LIMITED`, `CAMPAIGN_FULL`                                                                                                                                                                                | 429    |
+| `ACCOUNT_TOO_NEW`, `GRANT_EXPIRED`, `INVALID_CLAIM`, `INVALID_GRANT`, `MODEL_NOT_ELIGIBLE`, `BUYER_SIGNATURE_INVALID`, `SELLER_NOT_DESIGNATED`, `SELLER_SIGNATURE_INVALID`, `UNKNOWN_GRANT`, `SELLER_MISMATCH` | 403    |
+| `ALREADY_CLAIMED`, `USE_ALREADY_RECORDED`, `USE_ALREADY_REPORTED`                                                                                                                                              | 409    |
+| `NOT_FOUND`, `USE_NOT_FOUND`                                                                                                                                                                                   | 404    |
+| `BUDGET_EXHAUSTED`                                                                                                                                                                                             | 402    |
+| `USAGE_EXCEEDS_RESERVATION`                                                                                                                                                                                    | 422    |
 
 ## Operator setup
 

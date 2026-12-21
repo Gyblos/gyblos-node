@@ -146,7 +146,7 @@ void test('the auth guide describes the explicit claim action', async () => {
     'utf8',
   );
   assert.match(page, /AUTH_CREDITS/u);
-  assert.match(page, /no grant is claimed/iu);
+  assert.match(page, /no\s+grant\s+is\s+claimed/iu);
 });
 
 void test('credit rate limit namespaces are isolated from other Workers in every environment', async () => {

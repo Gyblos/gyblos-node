@@ -16,13 +16,19 @@ import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { BUYER_AUTH_ROUTES as R } from '@gyblos/protocol/buyer-auth';
 import vector from '@gyblos/protocol/vectors/buyer-auth-v1.json' with { type: 'json' };
 
-import { session } from './support/buyer-session';
+import {
+  deviceCode,
+  eligibleCredit,
+  grantedCredit,
+  session,
+} from './support/buyer-session';
 
 async function fixture(
   t: TestContext,
   accountId = '42',
   linkedAccount?: string,
   sibling?: ReturnType<typeof buyerProfile>,
+  onStatus?: (signal?: AbortSignal) => Promise<unknown>,
 ) {
   const root = await mkdtemp(join(tmpdir(), 'desktop-sign-in-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -42,29 +48,12 @@ async function fixture(
     nodeId: vector.buyerNodeId,
     now: () => vector.now,
     wait: async () => {},
-    request: async (route, body) => {
+    request: async (route, body, signal) => {
+      if (route === R.CREDIT_STATUS && onStatus) return onStatus(signal);
       calls.push(route);
-      if (route === R.CREDIT_STATUS)
-        return {
-          status: 'eligible',
-          valueUsdMicros: 10000000,
-          grantTtlDays: 30,
-        };
-      if (route === R.CREDIT_CLAIM)
-        return {
-          status: 'granted',
-          valueUsdMicros: 9000000,
-          expiresAt: vector.now + 86400000,
-          grant: 'hidden-canary',
-        };
-      if (route === R.START)
-        return {
-          deviceToken: 'cd'.repeat(32),
-          verificationUri: 'https://github.com/login/device',
-          userCode: 'DEMO-1234',
-          interval: 5,
-          expiresIn: 900,
-        };
+      if (route === R.CREDIT_STATUS) return eligibleCredit;
+      if (route === R.CREDIT_CLAIM) return grantedCredit;
+      if (route === R.START) return deviceCode;
       if (route === R.LOGOUT)
         return { revoked: true, ...(!('all' in body) && { unexpected: true }) };
       return { ...session, accountId };
@@ -371,4 +360,39 @@ void test('Billing actions keep access active and duplicate Claim clicks never q
   assert.equal(events.filter((event) => event === A.CREDIT_CLAIM).length, 1);
   assert.equal(bridge.read().phase, S.ACTIVE);
   assert.ok(!events.includes('suspend'));
+});
+
+void test('a stalled balance check cannot delay sign-out or restore a signed-out profile', async (t) => {
+  let release = () => {};
+  let start = () => {};
+  const started = new Promise<void>((resolve) => {
+    start = resolve;
+  });
+  let requests = 0;
+  let blocked: AbortSignal | undefined;
+  const f = await fixture(
+    t,
+    '42',
+    undefined,
+    undefined,
+    (signal) =>
+      new Promise<void>((resolve) => {
+        requests++;
+        blocked = signal;
+        release = resolve;
+        start();
+      }),
+  );
+  await f.profile.login(session, true);
+  await f.login.restore();
+  const pending = f.login.welcome(false);
+  await started;
+  const next = f.login.welcome(false);
+  await f.login.logout(false);
+  release();
+  await Promise.all([pending, next]);
+  assert.equal(f.states.at(-1)?.phase, S.OUT);
+  assert.ok(blocked?.aborted);
+  assert.equal(requests, 1);
+  assert.equal((await f.profile.read())?.session, undefined);
 });

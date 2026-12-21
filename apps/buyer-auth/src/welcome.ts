@@ -3,7 +3,11 @@ import {
   BUYER_AUTH_ROUTES as ROUTE,
 } from '@gyblos/protocol/buyer-auth';
 import { FREE_CREDIT } from '@gyblos/protocol/constants';
-import { signFreeCreditClaim } from '@gyblos/protocol/free-credit';
+import {
+  CLAIM_ERRORS as ERROR,
+  signFreeCreditClaim,
+  CLAIM_STATUS as STATUS,
+} from '@gyblos/protocol/free-credit';
 import { publicAddressFromHex } from '@gyblos/protocol/public-validation';
 import { hasMethod } from '@gyblos/worker/bindings';
 
@@ -62,19 +66,23 @@ export async function welcome(
   );
   return creditResponse(response, route, deps.now());
 }
-async function creditResponse(response: Response, route: string, now: number) {
+async function creditResponse(
+  response: Response,
+  route: typeof ROUTE.CREDIT_STATUS | typeof ROUTE.CREDIT_CLAIM,
+  now: number,
+) {
   const result = await readJson(response, LIMIT.maxBodyBytes, unavailable);
   if (!result || typeof result !== 'object') return unavailable();
   if (!response.ok && 'error' in result) {
     switch (result.error) {
-      case 'ACCOUNT_TOO_NEW':
-        return { status: 'young' };
-      case 'CAMPAIGN_FULL':
-        return { status: 'full' };
-      case 'GRANT_EXPIRED':
-        return { status: 'expired' };
-      case 'ALREADY_CLAIMED':
-        return { status: 'other' };
+      case ERROR.ACCOUNT_TOO_NEW:
+        return { status: STATUS.YOUNG };
+      case ERROR.CAMPAIGN_FULL:
+        return { status: STATUS.FULL };
+      case ERROR.EXPIRED:
+        return { status: STATUS.EXPIRED };
+      case ERROR.ALREADY_CLAIMED:
+        return { status: STATUS.OTHER };
     }
   }
   if (!response.ok || !('status' in result) || !('valueUsdMicros' in result))
@@ -87,7 +95,7 @@ async function creditResponse(response: Response, route: string, now: number) {
   )
     return unavailable();
   if (
-    status === 'eligible' &&
+    status === STATUS.ELIGIBLE &&
     route === ROUTE.CREDIT_STATUS &&
     'grantTtlDays' in result &&
     typeof result.grantTtlDays === 'number' &&
@@ -96,7 +104,7 @@ async function creditResponse(response: Response, route: string, now: number) {
   )
     return { status, valueUsdMicros, grantTtlDays: result.grantTtlDays };
   if (
-    status === 'granted' &&
+    status === STATUS.GRANTED &&
     'grant' in result &&
     typeof result.grant === 'string' &&
     'expiresAt' in result &&

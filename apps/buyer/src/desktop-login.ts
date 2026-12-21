@@ -63,17 +63,17 @@ export async function runDesktopLogin(
       }
       await client.start();
     } else if (action === A.REFRESH) await client?.restore(true);
-    else if (
-      (action === A.CREDIT_CLAIM || action === A.CREDIT_STATUS) &&
-      desktopBuyerNetwork(process.env) === SOLANA_NETWORKS.MAINNET
-    )
-      await client?.welcome(action === A.CREDIT_CLAIM);
     else if (action === A.LOGOUT || action === A.ALL)
       await client?.logout(action === A.ALL);
   }
   port.on('message', ({ data }: { data: unknown }) => {
     if (data === A.LINK || data === A.CANCEL) client?.answer(data === A.LINK);
-    else
+    else if (data === A.CREDIT_CLAIM || data === A.CREDIT_STATUS) {
+      if (desktopBuyerNetwork(process.env) === SOLANA_NETWORKS.MAINNET)
+        void client
+          ?.welcome(data === A.CREDIT_CLAIM)
+          .catch(() => publish({ phase: S.FAILED }));
+    } else
       queue = queue
         .then(() => run(data))
         .catch(() => publish({ phase: S.FAILED }));

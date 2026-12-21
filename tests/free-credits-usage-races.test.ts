@@ -133,3 +133,22 @@ void test('the 30-day claim window closes exactly at expiry without losing an ou
   );
   assert.equal(remaining(credit), BUDGET - 100);
 });
+
+void test('a reservation crossing the expiry while waiting for the limiter leaves the balance untouched', async () => {
+  const { credit, grant } = await claimedFixture({
+    grantLimiter: {
+      limit: async () => {
+        credit.clock.now++;
+        return { success: true };
+      },
+    },
+  });
+  credit.clock.now += 30 * DAY_MS - 1;
+  const result = await credit.post(
+    '/v1/grants/reserve',
+    await reserveBody(grant),
+  );
+  assert.equal(result.status, 403);
+  assert.equal(result.body.error, CREDIT_CODES.EXPIRED);
+  assert.equal(remaining(credit), BUDGET);
+});

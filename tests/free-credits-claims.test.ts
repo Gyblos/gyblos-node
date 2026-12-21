@@ -348,3 +348,22 @@ void test('passive status takes no place and recovers the same balance after a l
   assert.equal(current.body.expiresAt, T0 + 30 * DAY_MS);
   assert.equal(credit.dump('credit_claims').length, 1);
 });
+
+void test('account age never moves backwards after a February anniversary', async () => {
+  const credit = fixture();
+  const check = async (claim: boolean) =>
+    credit.post('/v1/claims/complete', {
+      claimToken: await begin(
+        credit,
+        buyer,
+        101,
+        '2026-02-28T15:00:00Z',
+        claim,
+      ),
+    });
+  credit.clock.now = Date.parse('2026-08-28T15:00:00Z');
+  const claimed = await check(true);
+  assert.equal(claimed.status, 200);
+  credit.clock.now = Date.parse('2026-08-29T00:00:00Z');
+  assert.equal((await check(false)).body.grant, claimed.body.grant);
+});

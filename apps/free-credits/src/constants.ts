@@ -1,4 +1,5 @@
 import { MODEL_IDS } from '@gyblos/protocol/constants';
+import { CLAIM_ERRORS } from '@gyblos/protocol/free-credit';
 
 export const CREDIT_MODELS = {
   KIMI_K3: MODEL_IDS.KIMI_K3,
@@ -50,10 +51,7 @@ export const CREDIT_CODES = {
   UNSUPPORTED_MEDIA_TYPE: 'UNSUPPORTED_MEDIA_TYPE',
   RATE_LIMITED: 'RATE_LIMITED',
   INVALID_CLAIM: 'INVALID_CLAIM',
-  ACCOUNT_TOO_NEW: 'ACCOUNT_TOO_NEW',
-  ALREADY_CLAIMED: 'ALREADY_CLAIMED',
-  CAMPAIGN_FULL: 'CAMPAIGN_FULL',
-  EXPIRED: 'GRANT_EXPIRED',
+  ...CLAIM_ERRORS,
   INVALID_GRANT: 'INVALID_GRANT',
   BUYER_SIGNATURE_INVALID: 'BUYER_SIGNATURE_INVALID',
   MODEL_NOT_ELIGIBLE: 'MODEL_NOT_ELIGIBLE',
@@ -72,11 +70,6 @@ export type CreditCode = (typeof CREDIT_CODES)[keyof typeof CREDIT_CODES];
 export const CREDIT_RESERVATION_STATES = {
   RESERVED: 'reserved',
   REPORTED: 'reported',
-} as const;
-
-export const CLAIM_STATUS = {
-  ELIGIBLE: 'eligible',
-  GRANTED: 'granted',
 } as const;
 
 export const CREDIT_BINDINGS = {

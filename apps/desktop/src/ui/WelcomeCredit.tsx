@@ -107,7 +107,7 @@ export function WelcomeCredit({
         </li>
       </ul>
       <MotionPresence>
-        {open && (
+        {open && !unavailable && (
           <CreditDialog
             expiry={expiry}
             close={close}
@@ -141,15 +141,15 @@ function presentation(credit: Welcome) {
       ).toFixed(2)
     : '';
   const unavailable =
-    welcome === 'young'
+    welcome === W.YOUNG
       ? 'Your GitHub account must be at least 6 months old.'
-      : welcome === 'full'
+      : welcome === W.FULL
         ? 'All 100 welcome credits have been claimed.'
-        : welcome === 'expired'
+        : welcome === W.EXPIRED
           ? 'Your 30-day credit has expired.'
           : welcome === 'spent'
             ? 'You used all $10 of your welcome credit.'
-            : welcome === 'other'
+            : welcome === W.OTHER
               ? 'Already claimed on another buyer node.'
               : null;
 

@@ -193,7 +193,6 @@ export async function reserve(deps: CreditsReady, body: unknown) {
   const payload = await verifiedGrant(deps, grant);
   if (payload.grantId !== use.grantId)
     refuse(CREDIT_STATUS.BAD_REQUEST, CREDIT_CODES.INVALID_REQUEST);
-  const now = deps.now();
   if (!deps.config.models.includes(use.modelId))
     refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.MODEL_NOT_ELIGIBLE);
   if (
@@ -216,7 +215,7 @@ export async function reserve(deps: CreditsReady, body: unknown) {
     refuse(CREDIT_STATUS.TOO_MANY_REQUESTS, CREDIT_CODES.RATE_LIMITED);
   if (await isRecorded(deps.database, use.useId))
     refuse(CREDIT_STATUS.CONFLICT, CREDIT_CODES.USE_ALREADY_RECORDED);
-  await reserveAtomically(deps.database, use, now);
+  await reserveAtomically(deps.database, use, deps.now());
   return { useId: use.useId, reservedUsdMicros: use.maxUsdMicros };
 }
 

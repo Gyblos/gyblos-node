@@ -90,6 +90,13 @@ async function checkWelcome() {
         throw new Error('Missing node restriction');
     }
     checkPairs();
+    if (new URLSearchParams(location.search).has('closeOffer')) {
+      window.dispatchEvent(new Event('preview-full'));
+      await waitFor(() => row()?.textContent?.includes('All 100'), 'full');
+      await waitFor(() => !find('Claim'), 'offer to close');
+      document.documentElement.dataset.probePassed = 'true';
+      return;
+    }
     find('Cancel')?.click();
     await waitFor(() => !find('Claim'), 'dismissal');
     if (row()?.querySelector('time')) throw new Error('Cancel granted credit');

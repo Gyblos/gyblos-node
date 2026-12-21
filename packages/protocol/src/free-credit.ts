@@ -15,6 +15,8 @@ import {
 } from './public-validation';
 import { sign, verify, type Signer } from './signing';
 
+export { CLAIM_ERRORS, CLAIM_STATUS } from './free-credit-constants';
+
 const GRANT_KEYS = [
   'version',
   'grantId',

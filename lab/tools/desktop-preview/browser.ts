@@ -48,6 +48,10 @@ export function startPreview() {
   const validity = days * dayMs;
 
   if (access) query.set('onboarding', 'new');
+  if (query.has('closeOffer'))
+    window.addEventListener('preview-full', () =>
+      notify({ ...active(), welcome: { status: W.FULL } }),
+    );
   const code = 'DEMO-1234';
   Object.assign(window, createPreviewHost('?' + query.toString()), {
     desktopLogin: {
