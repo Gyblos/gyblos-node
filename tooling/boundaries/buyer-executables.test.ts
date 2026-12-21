@@ -27,3 +27,49 @@ void test('apps/seller-probe may import the buyer package and any other new app 
     },
   );
 });
+
+void test('apps/seller-probe imports only the free and session modules of buyer and node', async () => {
+  const allowed = [
+    'packages/buyer/src/free-selection.ts',
+    'packages/buyer/src/session-access.ts',
+    'packages/node/src/roles.ts',
+  ];
+  const paid = [
+    'packages/buyer/src/payment-session.ts',
+    'packages/node/src/chain-payments.ts',
+    'packages/payments-upto/src/index.ts',
+  ];
+  const targets = [...allowed, ...paid];
+  await fixture(
+    {
+      ...Object.fromEntries(
+        targets.map((target) => [target, 'export const value = 1;']),
+      ),
+      ...Object.fromEntries(
+        targets.map((target, index) => [
+          `apps/seller-probe/src/${index}.ts`,
+          `import '../../../${target.replace(/\.ts$/, '.js')}';`,
+        ]),
+      ),
+      'apps/node/src/a.ts':
+        "import '../../../packages/node/src/chain-payments.js';",
+    },
+    async (files, root) => {
+      const result = await analyze(files, root);
+      const flagged = (source: string) =>
+        result.entries.some(
+          (entry) =>
+            entry.source === source &&
+            entry.rule === 'seller-probe-imports-no-paid-modules',
+        );
+      targets.forEach((target, index) =>
+        assert.equal(
+          flagged(`apps/seller-probe/src/${index}.ts`),
+          paid.includes(target),
+          target,
+        ),
+      );
+      assert.equal(flagged('apps/node/src/a.ts'), false);
+    },
+  );
+});
