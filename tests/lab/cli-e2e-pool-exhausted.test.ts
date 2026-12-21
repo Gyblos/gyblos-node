@@ -5,13 +5,16 @@ import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { CLI_E2E } from '../support/cli-e2e-constants';
+import { cliE2eSendGate } from '../support/cli-e2e-clock';
+import { CLI_E2E, CLI_E2E_ENV } from '../support/cli-e2e-constants';
+import { discoveredCatalog } from '../support/cli-e2e-discovery';
 import {
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
   cliE2eHost,
   type CliE2eHost,
 } from '../support/cli-e2e-host';
+import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const SMALL_DEPOSIT = 10_000n;
@@ -21,6 +24,7 @@ const SMALL = { deposit: SMALL_DEPOSIT, maxAtomic: 9000n };
 const WIDE = { deposit: 2n * SMALL_DEPOSIT, maxAtomic: 5000n };
 const RENEWAL_BUDGET = '100000';
 const ASK = { whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK } as const;
+const CATALOG_MS = '25000';
 
 type Buyer = Awaited<ReturnType<CliE2eHost['buyer']>>;
 type Seller = Awaited<ReturnType<CliE2eHost['seller']>>;
@@ -69,7 +73,7 @@ void test(
   'continue mode replaces an exhausted channel in its own slot while another seller keeps its open channel',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CASE_MS },
   async () => {
-    const host = await cliE2eHost();
+    const host = await cliE2eHost({ [CLI_E2E_ENV.catalogMs]: CATALOG_MS });
     try {
       const first = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.HIGH);
       const second = await host.seller(
@@ -92,7 +96,20 @@ void test(
       const sent = host.chain.sent().length;
 
       await buyer.start(['--seller', first.role.nodeId]);
-      const renewed = await buyer.ask('synthetic question after exhaustion');
+      const gate = cliE2eSendGate();
+      host.chain.beforeSend(gate.hook);
+      const renewing = buyer.ask('synthetic question after exhaustion');
+      await gate.arrived;
+      const quoted = await discoveredCatalog(buyer, first.role.nodeId);
+      await cliE2eUntil(
+        async () =>
+          (await discoveredCatalog(buyer, first.role.nodeId)) !== quoted ||
+          undefined,
+        () => buyer.current().finished()?.stderr,
+        'the seller catalog renewed during the replacement',
+      );
+      gate.release();
+      const renewed = await renewing;
       assert.equal(renewed.execution, 'paid', JSON.stringify(renewed));
       assert.equal(renewed.payment?.cumulativeAtomic, String(CHARGE));
       assert.deepEqual(renewed.payment?.continuation, {
