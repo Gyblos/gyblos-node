@@ -14,6 +14,7 @@ export const BATCH_SESSION_DEFAULTS = {
   unusedIdleMs: 60 * 60 * 1000,
   minSettlementAtomic: '10000',
   pollMs: 15 * 1000,
+  chainStaleMs: 5 * 60 * 1000,
   expiredCheckMs: 60 * 1000,
   reconciliationRows: 4,
   openingProbeMs: 5_000,
