@@ -124,7 +124,6 @@ export async function ensureOwnerControlledDirectory(path: string) {
 export async function ensurePrivateDirectory(path: string): Promise<void> {
   await privateDirectory(path, true);
 }
-// Only newly created payment folders are restricted. Existing exposed evidence is refused.
 type PaymentPaths = {
   directory: string;
   paymentRoot?: string;
@@ -138,7 +137,7 @@ function paymentAncestors(paths: PaymentPaths): string[] {
   if (resolve(paths.paymentRoot) !== dirname(container)) fail();
   return [paths.paymentRoot, container];
 }
-async function checkExistingPaymentPaths(
+async function refuseExposedPaymentPaths(
   paths: PaymentPaths,
   ancestors: string[],
 ): Promise<void> {
@@ -160,6 +159,7 @@ async function checkExistingPaymentPaths(
   }
   if (!(await paymentPathsArePrivate(existing))) fail();
 }
+// Only newly created payment folders are restricted. Existing exposed evidence is refused.
 export async function ensurePrivatePaymentPaths(paths: PaymentPaths) {
   if (!WINDOWS) return ensurePrivateDirectory(paths.directory);
   const ancestors = paymentAncestors(paths);
@@ -173,14 +173,14 @@ export async function ensurePrivatePaymentPaths(paths: PaymentPaths) {
     await privateDirectory(paths.directory, true, true, paths.paymentRoot);
   }
   // Restored directories and their existing journal and lock share one ACL read.
-  await checkExistingPaymentPaths(paths, ancestors);
+  await refuseExposedPaymentPaths(paths, ancestors);
 }
 export async function checkPrivatePaymentPaths(
   paths: PaymentPaths,
 ): Promise<boolean> {
   const ancestors = WINDOWS ? paymentAncestors(paths) : [];
   if (!(await privateDirectory(paths.directory, false))) return false;
-  if (WINDOWS) await checkExistingPaymentPaths(paths, ancestors);
+  if (WINDOWS) await refuseExposedPaymentPaths(paths, ancestors);
   return true;
 }
 // Read-only validation; a missing directory is clear, unsafe existing components are refused.

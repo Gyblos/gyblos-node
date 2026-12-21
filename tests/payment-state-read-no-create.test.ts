@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,7 +15,11 @@ import {
   inspectBatchSession,
 } from '@gyblos/payments-upto/batch-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
-import { ensurePrivatePaymentPaths } from '@gyblos/runtime/private-file';
+import { PRIVATE_FILE_CODES } from '@gyblos/runtime/constants';
+import {
+  checkPrivatePaymentPaths,
+  ensurePrivatePaymentPaths,
+} from '@gyblos/runtime/private-file';
 
 function removeAfterLstat(t: TestContext, target: string, removed: string) {
   const original = fs.lstat;
@@ -76,3 +80,21 @@ void test('a pool state read never recreates a payment directory removed while i
   assert.equal(await absent(paths.directory), true);
   assert.deepEqual(read, []);
 });
+
+void test(
+  'a payment path check reads a missing directory as absent and refuses an exposed one',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'gyb-read-no-create-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const paths = batchSessionPathsIn({ GYBLOS_HOME: root }, 'buyer');
+    assert.equal(await checkPrivatePaymentPaths(paths), false);
+    assert.equal(await absent(paths.directory), true);
+    await ensurePrivatePaymentPaths(paths);
+    assert.equal(await checkPrivatePaymentPaths(paths), true);
+    await chmod(paths.directory, 0o755);
+    await assert.rejects(checkPrivatePaymentPaths(paths), {
+      code: PRIVATE_FILE_CODES.UNAVAILABLE,
+    });
+  },
+);
