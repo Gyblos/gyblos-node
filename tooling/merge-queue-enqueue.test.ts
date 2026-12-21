@@ -127,6 +127,48 @@ void test('merge queue enqueue: a failed gh call reports its command and exit co
   assert.doesNotMatch(text, /CANARY/);
 });
 
+void test('merge queue enqueue: refuses a pull request head that is not a sha, without printing it', () => {
+  const message = thrownMessage(() =>
+    pullRequestForHead(
+      { id: 'PR_1', headRefOid: 'CANARY-head-value' },
+      1542,
+      HEAD,
+    ),
+  );
+  assert.match(message, /not a full sha/);
+  assert.doesNotMatch(message, /CANARY/);
+});
+
+void test('merge queue enqueue: never prints the entry state the queue returns', () => {
+  const response = {
+    data: {
+      enqueuePullRequest: {
+        mergeQueueEntry: { state: 'CANARY-state', position: 1 },
+      },
+    },
+  };
+  const message = thrownMessage(() => queuedState(response, HEAD));
+  assert.match(message, /could not confirm/);
+  assert.doesNotMatch(message, /CANARY/);
+});
+
+void test('merge queue enqueue: never prints a queued head that is not a sha', () => {
+  const message = thrownMessage(() =>
+    queuedState(queuedResponse('CANARY-queued-head', HEAD), HEAD),
+  );
+  assert.match(message, /could not confirm/);
+  assert.doesNotMatch(message, /CANARY/);
+});
+
+function thrownMessage(run: () => unknown): string {
+  try {
+    run();
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return 'nothing was thrown';
+}
+
 function queuedResponse(pullRequestHead: string, mergeCommit: string): unknown {
   return {
     data: {

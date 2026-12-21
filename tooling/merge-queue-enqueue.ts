@@ -51,6 +51,9 @@ export function pullRequestForHead(
   if (typeof id !== 'string' || typeof current !== 'string') {
     throw new Error(`#${pr}: GitHub returned no pull request id and head`);
   }
+  if (!FULL_SHA.test(current.toLowerCase())) {
+    throw new Error(`#${pr}: GitHub returned a head that is not a full sha`);
+  }
   if (!headMatches(head, current)) {
     throw new Error(
       `#${pr} is at ${current}, not ${head}: the head moved; re-read its checks`,
@@ -101,9 +104,12 @@ export function queuedState(response: unknown, head: string): QueuedState {
     ? entry.pullRequest
     : undefined;
   const queuedHead = isRecord(pullRequest) ? pullRequest.headRefOid : undefined;
-  if (typeof queuedHead !== 'string') {
+  if (
+    typeof queuedHead !== 'string' ||
+    !FULL_SHA.test(queuedHead.toLowerCase())
+  ) {
     throw new Error(
-      `the queue could not confirm the head of the entry (${entry.state}): check the merge queue before retrying, and remove the entry unless it is at ${head}`,
+      `the queue could not confirm the head of the entry: check the merge queue before retrying, and remove the entry unless it is at ${head}`,
     );
   }
   if (!headMatches(head, queuedHead)) {
