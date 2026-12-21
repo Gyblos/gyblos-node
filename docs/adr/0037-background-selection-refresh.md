@@ -78,3 +78,12 @@ inline, as before this decision.
   periodic registry read moves off the request path, so a warm request does not
   wait for it. A request after a restart, or after a failed background read,
   still reads inline.
+- A refresh can store a seller's newer catalog while a paid request is running
+  on a quote selected under the older one. The catalog digest is therefore
+  checked only at selection. The checks repeated during the request still refuse
+  a seller that is no longer listed, has another owner, has expired, or is
+  withdrawn or conflicted with no newer catalog, but they accept the same owner
+  and node publishing a newer catalog. The quote that binds the money is still
+  verified on every check: its signature under the owner, its expiry (never
+  later than the catalog it was selected under) and the channel terms. So a
+  quote stays usable for at most its own lifetime after a renewal.

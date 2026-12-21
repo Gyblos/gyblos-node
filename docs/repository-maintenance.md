@@ -45,29 +45,56 @@ Both `develop` and `main` are protected: changes arrive only through PRs, with
 merge commits, and the required checks must pass on the current head. Direct
 pushes, force pushes and branch deletion are blocked.
 
+## Merge queue
+
+`develop` lands pull requests through GitHub's merge queue; the queue covers
+`develop` only. The queue builds each entry on the current `develop` tip and
+runs the four required checks on that combined tree (the `merge_group` event). A
+pull request therefore needs no branch update or new CI round just because
+`develop` moved. The queue merges with merge commits only.
+
+Add a pull request once its required checks have passed on its exact head:
+
+```sh
+gh pr merge <n> --repo Gyblos/gyblos-node --merge --match-head-commit <SHA>
+```
+
+`--match-head-commit` refuses the merge when the head moved after you read its
+checks. Without passing checks, `gh pr merge` enables auto-merge instead of
+queueing the pull request, and this repository keeps auto-merge disabled, so
+never add `--auto`. Each addition still needs the founder's explicit approval
+for that pull request.
+
+When an entry fails, the queue removes it and the pull request stays open. Read
+the failed `merge_group` run's log, push the fix as a new commit and add the
+pull request again. Rerun a failed job only for a known flake, as for any CI
+run.
+
 ## Workflows
 
-| Workflow (file)                                   | Runs on                                                | Required |
-| ------------------------------------------------- | ------------------------------------------------------ | -------- |
-| CI (`ci.yml`)                                     | PRs into `develop` and `main`, pushes to both, nightly | yes      |
-| Security (`security.yml`)                         | PRs into and pushes to `develop` and `main`            | yes      |
-| Static analysis (`semgrep.yml`)                   | PRs into and pushes to `develop` and `main`            | yes      |
-| AI security review (`ai-security-review.yml`)     | None: its request trigger was removed                  | no       |
-| AI security baseline (`ai-security-baseline.yml`) | Manual                                                 | no       |
-| Desktop packages (`desktop-packages.yml`)         | Manual and release tags                                | no       |
-| Desktop platforms (`desktop-platforms.yml`)       | Manual                                                 | no       |
-| Release seller image (`release-seller-image.yml`) | Release tags                                           | no       |
-| PR body (`pr-body.yml`)                           | PRs into `develop` and `main`, on open, edit and push  | no       |
+| Workflow (file)                                   | Runs on                                                                                   | Required |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------- | -------- |
+| CI (`ci.yml`)                                     | PRs into `develop` and `main`, pushes to both, merge queue entries for `develop`, nightly | yes      |
+| Security (`security.yml`)                         | PRs into and pushes to `develop` and `main`, merge queue entries for `develop`            | yes      |
+| Static analysis (`semgrep.yml`)                   | PRs into and pushes to `develop` and `main`, merge queue entries for `develop`            | yes      |
+| AI security review (`ai-security-review.yml`)     | None: its request trigger was removed                                                     | no       |
+| AI security baseline (`ai-security-baseline.yml`) | Manual                                                                                    | no       |
+| Desktop packages (`desktop-packages.yml`)         | Manual and release tags                                                                   | no       |
+| Desktop platforms (`desktop-platforms.yml`)       | Manual                                                                                    | no       |
+| Release seller image (`release-seller-image.yml`) | Release tags                                                                              | no       |
+| PR body (`pr-body.yml`)                           | PRs into `develop` and `main`, on open, edit and push                                     | no       |
 
 The required check contexts are `CI / check`, `Security / Secrets`,
 `Security / Dependencies` and `Static analysis / Semgrep CE`. `CI / check`
 passes only when every CI part (static checks and the docs site, tests, lab,
-build and the Windows jobs) succeeded or was skipped.
+build and the Windows jobs) succeeded or was skipped. A merge queue entry needs
+the same four contexts on its `merge_group` run.
 
-- **CI** is split into tiers: a pull request runs the merge gate, a push to
-  `develop` runs typecheck, lint and the CLI end-to-end suite, and a nightly
-  scheduled run repeats the full matrix. [CI tiers](ci-tiers.md) lists every
-  check and the tier that runs it.
+- **CI** is split into tiers: a pull request runs the merge gate, a merge queue
+  entry runs the full matrix on the combined tree, a push to `develop` runs
+  typecheck, lint and the CLI end-to-end suite, and a nightly scheduled run
+  repeats the full matrix. [CI tiers](ci-tiers.md) lists every check and the
+  tier that runs it.
 - **CI** runs Linux checks plus targeted Windows checks. On the full Windows
   path, Linux builds the package while Windows installs dependencies and runs
   its desktop tests. A Windows-only rerun uses the same run's latest package
@@ -110,8 +137,9 @@ build and the Windows jobs) succeeded or was skipped.
 A stacked child PR (based on another branch) intentionally runs none of the
 required workflows. It still needs exact-head local checks, the reviews its
 paths require and separate founder approval. Merge a stack top-down into each
-base, then merge the bottom PR into `develop` only after its checks pass on the
-current combined head. A missing or filtered check is not a passing check.
+base. Add the bottom PR into `develop` to the merge queue only after its own
+checks pass on its head; the queue run then checks the combined tree. A missing
+or filtered check is not a passing check.
 
 The branch filter reduces runs; it does not promise a single run. Opening,
 updating or reopening the PR into `develop` can run workflows, as can the push
@@ -131,7 +159,8 @@ workflows without authorization.
 - The Semgrep CE scanner runs with read permissions, without network access or
   credentials, and never builds or runs product source. Do not add secrets or
   environment credentials to the required checks.
-- Keep auto-merge disabled.
+- Keep auto-merge disabled. A pull request joins the merge queue only through
+  the explicit `gh pr merge --merge` command in [Merge queue](#merge-queue).
 
 ## Dependency updates
 
