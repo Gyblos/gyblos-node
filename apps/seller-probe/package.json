@@ -11,7 +11,8 @@
     "./cleanup": "./src/cleanup.ts",
     "./auth": "./src/auth.ts",
     "./question": "./src/question.ts",
-    "./main": "./src/main.ts"
+    "./main": "./src/main.ts",
+    "./targets": "./src/targets.ts"
   },
   "scripts": {
     "start": "node --import tsx src/main.ts"

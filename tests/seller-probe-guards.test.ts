@@ -24,6 +24,7 @@ import {
 } from '@gyblos/seller-probe/plan';
 import { readProbeQuestion } from '@gyblos/seller-probe/question';
 import { runProbes } from '@gyblos/seller-probe/run';
+import { discoverTargets } from '@gyblos/seller-probe/targets';
 
 const CANARY = 'probe-question-canary-91c2';
 const FREE = { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' };
@@ -189,6 +190,15 @@ void test('a run that runs out of time stops with its own code', async () => {
       },
       controller.signal,
     ),
+    { code: SELLER_PROBE_CODES.RUN_TIMEOUT },
+  );
+});
+
+void test('a run that times out during discovery reports RUN_TIMEOUT', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(
+    discoverTargets('http://127.0.0.1:9/v1', 0, controller.signal),
     { code: SELLER_PROBE_CODES.RUN_TIMEOUT },
   );
 });
