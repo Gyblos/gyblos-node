@@ -29,6 +29,8 @@ const SIGN_IN_RETRY = {
   maxDelaySeconds: 30,
   rateLimitStatus: 429,
   serverErrorStatus: 500,
+  startAttempts: 3,
+  startDelaySeconds: 5,
 } as const;
 
 async function transfer(url: URL, body: string) {
@@ -73,6 +75,30 @@ function retryDelay(interval: number, failures: number) {
   return Math.min(SIGN_IN_RETRY.maxDelaySeconds, interval * 2 ** failures);
 }
 
+async function startDevice(
+  request: SessionRequest,
+  buyerNodeId: string,
+  wait: (ms: number) => Promise<void>,
+) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return parseBuyerDeviceStart(
+        await request(ROUTES.START, { buyerNodeId }),
+      );
+    } catch (error) {
+      if (
+        !transientSignInFailure(error) ||
+        attempt >= SIGN_IN_RETRY.startAttempts
+      )
+        throw error;
+      await wait(
+        retryDelay(SIGN_IN_RETRY.startDelaySeconds, attempt - 1) *
+          BUYER_AUTH_LIMITS.msPerSecond,
+      );
+    }
+  }
+}
+
 export function sessionRequest(
   origin: string,
   buyerNodeId: string,
@@ -114,9 +140,7 @@ export async function buyerSignIn(
   ui: DeviceLogin,
 ) {
   const previous = await profile.read();
-  const start = parseBuyerDeviceStart(
-    await request(ROUTES.START, { buyerNodeId }),
-  );
+  const start = await startDevice(request, buyerNodeId, ui.wait);
   const deadline = ui.now() + start.expiresIn * BUYER_AUTH_LIMITS.msPerSecond;
   ui.display(start.verificationUri, start.userCode);
   let interval = start.interval;

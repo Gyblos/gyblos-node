@@ -147,3 +147,53 @@ void test('transient COMPLETE failures back off within bounds until the device c
   assert.ok(time.waits.every((ms) => ms <= 30000));
   assert.ok(time.now() <= vector.now + pending.expiresIn * 1000);
 });
+
+for (const code of [ERROR.UNAVAILABLE, ERROR.RATE_LIMITED]) {
+  void test(`a transient ${code} during START is retried before the code is shown`, async (t) => {
+    const { profile } = await fixture(t);
+    const { buyerSignIn } = await import('@gyblos/buyer/profile-login');
+    const script = scripted([new Error(code), pending, session]);
+    const time = clock(vector.now);
+    const accountId = await buyerSignIn(
+      profile,
+      vector.buyerNodeId,
+      script.request,
+      time.ui,
+    );
+    assert.equal(accountId, '42');
+    assert.deepEqual(script.routes, [ROUTE.START, ROUTE.START, ROUTE.COMPLETE]);
+    assert.deepEqual(time.waits, [5000, pending.interval * 1000]);
+  });
+
+  void test(`START gives up after a bounded number of transient ${code} refusals`, async (t) => {
+    const { profile } = await fixture(t);
+    const { buyerSignIn } = await import('@gyblos/buyer/profile-login');
+    const script = scripted([
+      new Error(code),
+      new Error(code),
+      new Error(code),
+      pending,
+    ]);
+    const time = clock(vector.now);
+    await assert.rejects(
+      buyerSignIn(profile, vector.buyerNodeId, script.request, time.ui),
+      { message: code },
+    );
+    assert.deepEqual(script.routes, [ROUTE.START, ROUTE.START, ROUTE.START]);
+    assert.deepEqual(time.waits, [5000, 10000]);
+    assert.equal(await profile.read(), undefined);
+  });
+}
+
+void test('a terminal START refusal is not retried', async (t) => {
+  const { profile } = await fixture(t);
+  const { buyerSignIn } = await import('@gyblos/buyer/profile-login');
+  const script = scripted([new Error(ERROR.INVALID), pending]);
+  const time = clock(vector.now);
+  await assert.rejects(
+    buyerSignIn(profile, vector.buyerNodeId, script.request, time.ui),
+    { message: ERROR.INVALID },
+  );
+  assert.deepEqual(script.routes, [ROUTE.START]);
+  assert.deepEqual(time.waits, []);
+});
