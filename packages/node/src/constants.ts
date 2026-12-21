@@ -344,6 +344,7 @@ export const NODE_CONFIG_FLAGS = {
 export const BUYER_IDENTITY = {
   freshLookupMs: 300_000,
   maxFreshLookupMs: 3_600_000,
+  refreshLeadMs: 60_000,
 } as const;
 
 // Durable identity floors are never evicted; full stores fail closed.
