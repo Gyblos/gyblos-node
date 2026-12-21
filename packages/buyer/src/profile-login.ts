@@ -72,7 +72,8 @@ function transientSignInFailure(error: unknown) {
 }
 
 function retryDelay(interval: number, failures: number) {
-  return Math.min(SIGN_IN_RETRY.maxDelaySeconds, interval * 2 ** failures);
+  const ceiling = Math.max(SIGN_IN_RETRY.maxDelaySeconds, interval);
+  return Math.min(ceiling, interval * 2 ** failures);
 }
 
 async function startDevice(
