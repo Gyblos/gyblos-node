@@ -807,8 +807,11 @@ pnpm desktop:package                       # this machine's target```
   default-export shape. Gyblos overrides `plist@<5.0.1` to 5.0.1 and applies
   `patches/plist@5.0.1.patch`, which only restores a default-export object over
   the named parse/build exports. It does not change parser or builder behavior.
-  Upstream status: not yet proposed. Remove the override and patch when the
-  Electron packaging chain supports a patched `plist` release natively.
+  Upstream status: dependency bumps to `plist` 5.0.1 are proposed in
+  electron/packager#1989 and electron/universal#248; no `electron/osx-sign`
+  version bump or upstream default-export compatibility proposal was found.
+  Remove the override and patch when the Electron packaging chain supports a
+  patched `plist` release natively.
 - The `.deb` installs to `/opt/Gyblos` and makes `chrome-sandbox` setuid root,
   which Electron's sandbox needs where unprivileged user namespaces are
   restricted (Ubuntu 24.04).
