@@ -126,3 +126,25 @@ void test('exclusions refuse unknown keys and malformed identities without echoi
     );
   }
 });
+
+void test('the exclusions file names GitHub logins in the claim format, apart from the account IDs', () => {
+  const exclusions = parseExclusions({
+    ...SCENARIO_EXCLUSIONS_FILE,
+    githubLogins: ['synthetic-excluded'],
+  });
+  assert.deepEqual([...exclusions.logins], ['synthetic-excluded']);
+  assert.equal(exclusions.accounts.size, 1);
+});
+
+void test('GitHub logins outside the claim format are refused without echoing them', () => {
+  for (const login of ['Synthetic', '-leading', 'double--hyphen', 'a'.repeat(40)]) {
+    assert.throws(
+      () =>
+        parseExclusions({ ...SCENARIO_EXCLUSIONS_FILE, githubLogins: [login] }),
+      (error: unknown) =>
+        error instanceof GrowthReportError &&
+        error.message === GROWTH_ERRORS.exclusionsShape &&
+        !error.message.includes(login),
+    );
+  }
+});

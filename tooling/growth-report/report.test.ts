@@ -58,3 +58,7 @@ void test('the printed report carries aggregates only, never an identifier', () 
     assert.ok(!text.includes(identifier), identifier.slice(0, 12));
   }
 });
+
+void test('the printed milestones say that paid counts follow live links', () => {
+  assert.match(formatReport(buildReport(scenarioInputs())), /live links/);
+});

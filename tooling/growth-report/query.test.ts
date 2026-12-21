@@ -7,6 +7,7 @@ import {
   assertReadOnlySql,
   d1Rows,
   parseD1Rows,
+  runWrangler,
   type WranglerRun,
 } from './query';
 
@@ -139,4 +140,14 @@ void test('Wrangler JSON rows are parsed and any other shape is refused', () => 
       text,
     );
   }
+});
+
+void test('the Wrangler runner passes output above the default one-megabyte buffer', () => {
+  const size = 2 * 1024 * 1024;
+  const output = runWrangler(
+    process.execPath,
+    ['-e', `process.stdout.write('x'.repeat(${size}))`],
+    { cwd: process.cwd(), env: process.env },
+  );
+  assert.equal(output.length, size);
 });

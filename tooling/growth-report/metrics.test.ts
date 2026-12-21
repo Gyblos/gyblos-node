@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { buildReport } from './metrics';
 import {
+  ALPHA,
   SCENARIO_NOW,
   scenarioInputs,
   SELLER_ONE,
@@ -138,4 +139,36 @@ void test('a report with more unit-weeks than call arguments still counts every 
   });
   assert.equal(report.weeks[0]!.newNodes, units);
   assert.equal(report.milestones.developers.nodes, units);
+});
+
+void test('a seller whose verified claim names an excluded GitHub login is not counted', () => {
+  const receipts = [weekAt(8), weekAt(9)].map((week) => ({
+    buyerNodeId: ALPHA,
+    sellerNodeId: SELLER_ONE,
+    payer: null,
+    paid: false,
+    week,
+    receipts: 1,
+  }));
+  const exclusions = {
+    nodes: new Set<string>(),
+    wallets: new Set<string>(),
+    accounts: new Set<string>(),
+    logins: new Set<string>(),
+  };
+  const inputs = {
+    now: SCENARIO_NOW,
+    receipts,
+    freeUses: [],
+    links: [],
+    claims: [],
+    exclusions,
+  };
+  assert.equal(buildReport(inputs).milestones.independentSellers, 1);
+  const excluded = buildReport({
+    ...inputs,
+    claims: [{ nodeId: SELLER_ONE, login: 'synthetic-excluded' }],
+    exclusions: { ...exclusions, logins: new Set(['synthetic-excluded']) },
+  });
+  assert.equal(excluded.milestones.independentSellers, 0);
 });

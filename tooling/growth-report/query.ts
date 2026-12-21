@@ -58,7 +58,7 @@ export function parseD1Rows(text: string): Record<string, unknown>[] {
   return rows;
 }
 
-const defaultRun: WranglerRun = (file, args, options) =>
+export const runWrangler: WranglerRun = (file, args, options) =>
   execFileSync(file, [...args], {
     cwd: options.cwd,
     env: options.env,
@@ -104,7 +104,7 @@ export function d1Rows(
   };
   let output: string;
   try {
-    output = (run ?? defaultRun)(launch.file, launch.args, {
+    output = (run ?? runWrangler)(launch.file, launch.args, {
       cwd: join(repoRoot, source.app),
       env,
     });
