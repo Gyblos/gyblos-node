@@ -44,6 +44,10 @@ export interface BuyerIdentityVerifier {
     signal?: AbortSignal,
   ): Promise<boolean>;
 }
+type BoundLookup = Extract<
+  IdentityLookup,
+  { kind: typeof IDENTITY_LOOKUP_KINDS.BOUND }
+>;
 const registryFor = (chain?: SolanaChain) =>
   chain ? identityRegistry(chain) : DEVNET_IDENTITY_REGISTRY;
 export async function openBuyerIdentityVerifier(
@@ -95,10 +99,7 @@ export async function openBuyerIdentityVerifier(
       reuse.drop(subject.nodeId);
       return verify(subject, signal, true);
     }
-    if (registry?.fresh && lookup) {
-      if (decision.ok && lookup.kind === IDENTITY_LOOKUP_KINDS.BOUND)
-        reuse.keep(subject.nodeId, lookup, registry.at);
-    } else if (registry && !decision.ok) reuse.drop(subject.nodeId);
+    rememberRead(reuse, subject.nodeId, registry, decision);
     return decision;
   }
   async function verify(
@@ -124,6 +125,24 @@ export async function openBuyerIdentityVerifier(
   }
   const refresh = keptRefresh(reuse, read, commit);
   return { verify, verifyBatch, refresh };
+}
+function rememberRead<Stamp>(
+  reuse: {
+    keep(nodeId: string, lookup: BoundLookup, at: Stamp): void;
+    drop(nodeId: string): void;
+  },
+  nodeId: string,
+  registry: { lookup: IdentityLookup; fresh: boolean; at: Stamp } | undefined,
+  decision: IdentityPolicyDecision,
+) {
+  const lookup = registry?.lookup;
+  if (
+    registry?.fresh &&
+    decision.ok &&
+    lookup?.kind === IDENTITY_LOOKUP_KINDS.BOUND
+  )
+    reuse.keep(nodeId, lookup, registry.at);
+  else if (registry?.fresh || (registry && !decision.ok)) reuse.drop(nodeId);
 }
 function keptRefresh<Registry extends { lookup: IdentityLookup } | undefined>(
   reuse: { due(nodeId: string, leadMs: number): boolean },
