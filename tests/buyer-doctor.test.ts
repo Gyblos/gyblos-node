@@ -252,6 +252,20 @@ void test('a balance below the per-answer maximum fails, since a seller may need
   assert.equal(statuses(report).usdc, 'FAIL');
 });
 
+void test('with free answers only, a role RPC that does not answer is a warning', async (t) => {
+  const fixture = await initializedHome(t, '0');
+  const report = await buyerDoctorReport(
+    fixture.environment,
+    { online: true },
+    probes({
+      genesis: async () => {
+        throw new Error('synthetic RPC failure');
+      },
+    }).value,
+  );
+  assert.equal(statuses(report).rpc, 'WARN');
+});
+
 void test('a balance between the floor and the deposit is a warning', async (t) => {
   const fixture = await initializedHome(t);
   const report = await buyerDoctorReport(
