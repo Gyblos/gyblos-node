@@ -21,7 +21,7 @@ import { count, settlementCount, usdc, usdcDecimal } from '../lib/format';
 import { tablePager, type ExplorerQuery } from '../lib/paging';
 import { requestNetwork } from '../lib/request-network';
 import { requestWindow } from '../lib/request-window';
-import { periodColumn, periodsText } from '../lib/usage';
+import { barsText, periodColumn } from '../lib/usage';
 import type { readComparison } from './activity-report';
 import { Flow } from './board/animated-number';
 import { BarChartCard } from './board/bar-chart-card';
@@ -135,6 +135,7 @@ export async function PaymentsSection({
         chain={chain}
         total={totals.settled}
         change={change?.settled[0]}
+        comparison={report.metrics.paidOut.comparison ?? undefined}
         unit={unit}
       />
       {!focus && (
@@ -230,12 +231,14 @@ function SettledChart({
   chain,
   total,
   change,
+  comparison,
   unit,
 }: {
   chain: ChainSnapshot;
   dates: string[];
   total: bigint;
   change?: Delta | null;
+  comparison?: string;
   unit: BucketUnit;
 }) {
   const points = dailySettled(chain, dates).map((day) => ({
@@ -255,8 +258,9 @@ function SettledChart({
           points.some((row) => row.amount !== null) ? usdcDecimal(total) : null
         }
         points={points}
-        summary={periodsText(points.length, unit)}
+        summary={barsText(points.length, unit)}
         change={change}
+        comparison={comparison}
         countAxis={false}
       />
     </div>

@@ -41,11 +41,14 @@ export async function generateMetadata({
   const [, signature] = id.split('-');
   if (!operationBefore(id) || !signature) return {};
   const { network } = await requestNetwork();
-  return pageMetadata(
-    `Operation ${short(signature)}`,
-    publishedPath(`${PAGES.transactions}/${id}`, network),
-    `Amount, fees, channel and recipients of the Gyblos payment operation ${signature} on Solana.`,
-  );
+  return {
+    ...pageMetadata(
+      `Operation ${short(signature)}`,
+      publishedPath(`${PAGES.transactions}/${id}`, network),
+      `Amount, fees, channel and recipients of the Gyblos payment operation ${signature} on Solana.`,
+    ),
+    robots: { index: false, follow: true },
+  };
 }
 
 function OperationFields({

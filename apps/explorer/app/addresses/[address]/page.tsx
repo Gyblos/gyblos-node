@@ -42,11 +42,14 @@ export async function generateMetadata({
   const { address } = await params;
   if (!addressLookup(address)) return {};
   const { network } = await requestNetwork();
-  return pageMetadata(
-    `Address ${short(address)}`,
-    publishedPath(addressHref(address), network),
-    `Gyblos payment channels, sellers and transactions of the Solana address ${address}.`,
-  );
+  return {
+    ...pageMetadata(
+      `Address ${short(address)}`,
+      publishedPath(addressHref(address), network),
+      `Gyblos payment channels, sellers and transactions of the Solana address ${address}.`,
+    ),
+    robots: { index: false, follow: true },
+  };
 }
 
 function RecipientTable({

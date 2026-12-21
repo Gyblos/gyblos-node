@@ -72,11 +72,8 @@ function pointDetail(
   metric: Metric,
   props: OverviewChartProps,
 ) {
-  if (!point) {
-    const note = metric === 'paidOut' ? props.paymentNote : props.receiptNote;
-    const { change, comparison } = props.chartMetrics[metric];
-    return change ? `${comparison} · ${note}` : note;
-  }
+  if (!point)
+    return metric === 'paidOut' ? props.paymentNote : props.receiptNote;
   const status = point[metric] === null ? 'No observation' : '';
   const note = barNote(point, metric);
   return [point.day, note, status].filter(Boolean).join(' · ');
@@ -118,6 +115,7 @@ export function OverviewChart(props: OverviewChartProps) {
             kind={kind}
             value={value}
             badge={!point && <ComparisonChip metric={metric} />}
+            comparison={!point && metric.change ? metric.comparison : null}
             detail={pointDetail(point, selected, props)}
           />
           <DayBars

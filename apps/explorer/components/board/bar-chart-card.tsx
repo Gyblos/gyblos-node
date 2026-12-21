@@ -66,10 +66,12 @@ export function BarChartCard({
             <Chip>No baseline</Chip>
           ) : null)
         }
+        comparison={!active && change ? comparison : null}
         detail={
           active
             ? activeDetail(active)
-            : (summary ?? `${points.length} periods`)
+            : (summary ??
+              `${points.length} bar${points.length === 1 ? '' : 's'}`)
         }
       />
       <div className="flex min-w-0 gap-2">

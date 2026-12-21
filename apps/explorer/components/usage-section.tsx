@@ -21,13 +21,13 @@ import type { RangeDays } from '../lib/range';
 import { requestNetwork } from '../lib/request-network';
 import { requestWindow } from '../lib/request-window';
 import {
+  barsText,
   completeDaysText,
   countText,
   dailyRequests,
   latencyText,
   observedSum,
   periodColumn,
-  periodsText,
   rateText,
   sideFigures,
   summarizeUsage,
@@ -282,6 +282,7 @@ export async function UsageSection({
         days={snapshot.days}
         dates={report.period.dates}
         change={change?.requests ?? null}
+        comparison={report.metrics.requests.comparison ?? undefined}
         unit={unit}
       />
       {!focus && (
@@ -304,11 +305,13 @@ function RequestCharts({
   days,
   dates,
   change,
+  comparison,
   unit,
 }: {
   days: WindowDay[];
   dates: string[];
   change: (Delta | null)[] | null;
+  comparison?: string;
   unit: BucketUnit;
 }) {
   const series = dailyRequests(days, dates);
@@ -323,22 +326,18 @@ function RequestCharts({
     observedSum(series.map((day) => day[side]));
   return (
     <div className="mt-6 grid gap-3 sm:mt-8 md:grid-cols-2">
-      <BarChartCard
-        title={`Free requests per ${unit}`}
-        kind="count"
-        change={change?.[0]}
-        total={total('free')}
-        points={chart('free')}
-        summary={periodsText(series.length, unit)}
-      />
-      <BarChartCard
-        title={`Paid requests per ${unit}`}
-        kind="count"
-        change={change?.[1]}
-        total={total('paid')}
-        points={chart('paid')}
-        summary={periodsText(series.length, unit)}
-      />
+      {(['free', 'paid'] as const).map((side, index) => (
+        <BarChartCard
+          key={side}
+          title={`${side === 'free' ? 'Free' : 'Paid'} requests per ${unit}`}
+          kind="count"
+          change={change?.[index]}
+          comparison={comparison}
+          total={total(side)}
+          points={chart(side)}
+          summary={barsText(series.length, unit)}
+        />
+      ))}
     </div>
   );
 }

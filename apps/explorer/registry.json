@@ -176,7 +176,7 @@
       "name": "bar-chart-card",
       "type": "registry:component",
       "title": "Bar chart card",
-      "description": "A daily bar chart with an animated total, its change and a hover readout of each day.",
+      "description": "A bar chart with one bar per period, an animated total, its change and a hover readout of each bar.",
       "registryDependencies": [
         "board-base",
         "animated-number",
