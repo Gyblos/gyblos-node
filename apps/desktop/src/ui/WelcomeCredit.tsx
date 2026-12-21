@@ -44,7 +44,8 @@ export function BillingCredit() {
   return (
     <WelcomeCredit
       credit={credit}
-      wallet={wallet===true} creditSelected={wallet===false}
+      wallet={wallet === true}
+      creditSelected={wallet === false}
       useWallet={() => {
         setPending(true);
         window.desktopLogin?.send(A.CREDIT_USDC);
@@ -97,14 +98,17 @@ interface CreditProps {
   pending?: boolean;
   initiallyOpen?: boolean;
   wallet: boolean;
-  creditSelected?:boolean;
+  creditSelected?: boolean;
   useWallet(): void;
 }
 export function WelcomeCredit(props: CreditProps) {
   const { credit, claim, wallet, useWallet, pending = false } = props;
   const [open, setOpen] = useState(props.initiallyOpen ?? false);
   const [confirm, setConfirm] = useState(false);
-  const switchable = props.creditSelected||credit.status === W.GRANTED || credit.status === W.EXPIRED;
+  const switchable =
+    props.creditSelected ||
+    credit.status === W.GRANTED ||
+    credit.status === W.EXPIRED;
   const close = () => setOpen(false);
   const { eligible, expiry, balance, unavailable } = presentation(credit);
   if (!eligible && !expiry && !unavailable) return null;

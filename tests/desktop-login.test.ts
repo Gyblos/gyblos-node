@@ -323,8 +323,9 @@ void test('Billing reads without claiming and never exposes a grant through desk
     assert.equal((await denied.profile.read())?.useUsdc, false);
     const view = parseLoginState(denied.states.at(-1));
     assert.ok(allowedLoginAction(view, A.CREDIT_USDC));
-    late = true;
     await denied.login.welcome(false, true);
+    late = true;
+    await denied.login.welcome(false);
     assert.equal((await denied.profile.read())?.useUsdc, true);
   }
   const f = await fixture(t);
