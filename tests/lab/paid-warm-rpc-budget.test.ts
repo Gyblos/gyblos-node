@@ -15,6 +15,8 @@ const WARM_ASKS = 3;
 const READS_BEFORE_ANSWER = 0;
 const READS_AFTER_ANSWER = 1;
 const HUMAN_PACE_MS = 1_100;
+const QUIET_MS = 500;
+const QUIET_CAP_MS = 5_000;
 
 const diff = (after: Map<string, number>, before: Map<string, number>) => {
   const out: Record<string, number> = {};
@@ -49,6 +51,23 @@ void test(
         config.request.maxAtomic = ONE_USDC;
         config.session = { ...config.session!, depositAtomic: ONE_USDC };
       });
+      const buyerReads = async () =>
+        (await buyer.chainLog()).split('\n').filter((line) => line !== '')
+          .length;
+      const settledBuyerReads = async () => {
+        const deadline = Date.now() + QUIET_CAP_MS;
+        let last = await buyerReads();
+        let quietSince = Date.now();
+        while (Date.now() - quietSince < QUIET_MS && Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          const now = await buyerReads();
+          if (now !== last) {
+            last = now;
+            quietSince = Date.now();
+          }
+        }
+        return last;
+      };
       await buyer.start();
       await buyer.ask('research first ask, new channel');
       for (let index = 1; index <= WARMUP_ASKS; index += 1)
@@ -57,19 +76,23 @@ void test(
         index: number;
         before: Record<string, number>;
         after: Record<string, number>;
+        buyerAfter: number;
       }[] = [];
       for (let index = 1; index <= WARM_ASKS; index += 1) {
         await new Promise((resolve) => setTimeout(resolve, HUMAN_PACE_MS));
         delete dispatch.calls;
         const start = host.chain.calls();
+        const buyerStart = await buyerReads();
         const reply = await buyer.ask(`research warm ask ${index}`);
         const end = host.chain.calls();
+        const buyerAfter = (await settledBuyerReads()) - buyerStart;
         assert.equal(reply.execution, 'paid');
         assert.ok(dispatch.calls, `warm ask ${index} never reached the engine`);
         rows.push({
           index,
           before: diff(dispatch.calls, start),
           after: diff(end, dispatch.calls),
+          buyerAfter,
         });
       }
       console.log(`WARM_RPC_BUDGET ${JSON.stringify(rows)}`);
@@ -81,6 +104,10 @@ void test(
         assert.ok(
           total(row.after) <= READS_AFTER_ANSWER,
           `warm ask ${row.index} made ${total(row.after)} chain reads after the answer started, budget ${READS_AFTER_ANSWER}: ${JSON.stringify(row.after)}`,
+        );
+        assert.ok(
+          row.buyerAfter <= READS_AFTER_ANSWER,
+          `warm ask ${row.index}: the buyer made ${row.buyerAfter} chain reads by the time its reads settled after the answer, budget ${READS_AFTER_ANSWER}`,
         );
       }
     } finally {
