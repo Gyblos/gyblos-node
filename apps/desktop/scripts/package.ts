@@ -128,10 +128,15 @@ const signedImage = packagedImage(packages, target);
 if (!archiveOnly) await rm(signedImage, { force: true });
 const app = join(packaged, `${DESKTOP_PACKAGE.name}.app`);
 if (target.platform === 'darwin') {
-  if (!archiveOnly)
+  if (!archiveOnly) {
+    const resources = join(app, 'Contents/Resources');
+    await mkdir(resources, { recursive: true });
+    for (const file of ['LICENSE', 'LICENSES.chromium.html'])
+      await copyFile(join(packaged, file), join(resources, file));
     execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], {
       stdio: 'inherit',
     });
+  }
   execFileSync('codesign', ['--verify', '--deep', '--strict', app], {
     stdio: 'inherit',
   });

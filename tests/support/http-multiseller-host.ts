@@ -234,7 +234,7 @@ export async function httpMultisellerHost(
             : paidAcceptanceMeter,
         pool: ledger.pool,
         observeChannel: ledger.observeChannel,
-        observeSettlement: ledger.observe,
+        observeSettlement: ledger.keyObserve,
       });
     };
     await start();
