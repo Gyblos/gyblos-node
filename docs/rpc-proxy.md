@@ -15,7 +15,7 @@ allow-list, limits, codes) is `packages/config/src/rpc-proxy.ts`.
   is refused, so the method the Worker checks is the one the provider receives.
 - `authorization: Bearer <RPC token>`. The RPC token is a five-minute credential
   of its own (`typ` `gyblos-rpc+jwt`, audience `gyblos-rpc`) that the issuer
-  will hand out at `/v1/sessions/rpc` for the session's refresh token and a node
+  will hand out from a new route for the session's refresh token and a node
   proof ([buyer auth](buyer-auth.md)); that route is not deployed yet. The
   access token sellers accept is refused. The Worker verifies the RPC token
   against the pinned `BUYER_AUTH_KEYS` in `@gyblos/config/buyer-auth`, never
