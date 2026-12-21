@@ -81,12 +81,12 @@ void test('a model side keeps its decode block, and an absent one reads as no da
 void test('time per output token reads as above the last bucket when its percentile is past it', () => {
   assert.equal(perTokenText(100, 5_000), '< 100 ms');
   assert.equal(perTokenText(1_000, 5_000), '< 1 s');
-  assert.equal(perTokenText(null, 5_000), '> 5 s');
+  assert.equal(perTokenText(null, 5_000), '≥ 5 s');
 });
 
 void test('the side pairs read as median / 95th percentile, and no data as a dash', () => {
   const model = parseModel(modelJson(decodeJson()));
-  assert.equal(tokenTimePair(model.free), '< 100 ms / > 5 s');
+  assert.equal(tokenTimePair(model.free), '< 100 ms / ≥ 5 s');
   assert.equal(
     tokensPerSecondPair(model.free),
     `${tokensPerSecond(5)} / ${tokensPerSecond(20)}`,
