@@ -61,6 +61,22 @@ requires starting over. `RATE_LIMITED` and `UNAVAILABLE` indicate a limit or
 dependency failure. Do not report successful global logout until the service
 acknowledges it.
 
+A device code that GitHub reports as incorrect or consumed (`incorrect_device_code`
+or `bad_verification_code`) ends the attempt as `EXPIRED`. A failed GitHub
+profile lookup after authorization also spends the device code: the Worker
+closes the challenge, so the next poll returns `UNAUTHORIZED` and the user
+starts over.
+
+The Worker writes one static `BUYER_AUTH_UNAVAILABLE` warning per `UNAVAILABLE`
+response, with its phase and cause. Phases are `config`, `d1`, `signing`,
+`github-start`, `github-poll`, `github-profile` and `unexpected`. Causes are the
+upstream status class (`4xx` or `5xx`), `network`, `timeout`, `body`, `invalid`,
+`error`, one of the GitHub device error codes the Worker names, or `other`. The
+records never carry tokens, device or user codes, node or account IDs, or
+response bodies. Read them with `wrangler tail` on the auth Worker. They are
+Cloudflare logs, separate from the local records in
+[diagnostics.md](diagnostics.md).
+
 ## Data and operations
 
 - D1 stores pending device codes encrypted with AES-GCM under the random device

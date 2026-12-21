@@ -13,7 +13,10 @@ import { allowed } from '@gyblos/worker/rate-limit';
 import { isSecureRequest } from '@gyblos/worker/secure-request';
 
 import {
+  AUTH_CAUSE,
+  AUTH_DIAGNOSTIC,
   AUTH_FLOW,
+  AUTH_PHASE,
   AUTH_BINDINGS as BIND,
   AUTH_HTTP as HTTP,
 } from './constants';
@@ -32,13 +35,22 @@ import { signingKey } from './tokens';
 
 function databaseOf(bindings: unknown) {
   const db = binding(bindings, BIND.DB);
-  if (!isDatabase(db)) return unavailable();
+  if (!isDatabase(db))
+    return unavailable(AUTH_PHASE.CONFIG, AUTH_CAUSE.INVALID);
   return db;
 }
 function required(bindings: unknown, name: string) {
   const value = binding(bindings, name);
-  if (typeof value !== 'string' || !value) return unavailable();
+  if (typeof value !== 'string' || !value)
+    return unavailable(AUTH_PHASE.CONFIG, AUTH_CAUSE.INVALID);
   return value;
+}
+function keyId(value: string) {
+  try {
+    return parseBuyerAuthKeyId(value);
+  } catch {
+    return unavailable(AUTH_PHASE.CONFIG, AUTH_CAUSE.INVALID);
+  }
 }
 function readToken(value: unknown, field: string, logoutRequest = false) {
   try {
@@ -55,11 +67,19 @@ function readToken(value: unknown, field: string, logoutRequest = false) {
 
 export function createAuthWorker(now: () => number, github: GithubFetch) {
   const app = new Hono();
-  app.onError((error, context) =>
-    error instanceof AuthRefusal
-      ? errorResponse(context, error.code, error.status)
-      : errorResponse(context, ERROR.UNAVAILABLE, HTTP.UNAVAILABLE),
-  );
+  app.onError((error, context) => {
+    if (!(error instanceof AuthRefusal)) {
+      console.warn(
+        AUTH_DIAGNOSTIC.UNAVAILABLE,
+        AUTH_PHASE.UNEXPECTED,
+        AUTH_CAUSE.ERROR,
+      );
+      return errorResponse(context, ERROR.UNAVAILABLE, HTTP.UNAVAILABLE);
+    }
+    if (error.code === ERROR.UNAVAILABLE)
+      console.warn(AUTH_DIAGNOSTIC.UNAVAILABLE, error.phase, error.cause);
+    return errorResponse(context, error.code, error.status);
+  });
   app.notFound((context) =>
     errorResponse(context, ERROR.INVALID, HTTP.INVALID),
   );
@@ -68,7 +88,8 @@ export function createAuthWorker(now: () => number, github: GithubFetch) {
     if (!isSecureRequest(context.req.url, false, new Set<string>()))
       return invalid();
     const limiter = binding(context.env, BIND.LIMITER);
-    if (!isLimiter(limiter)) return unavailable();
+    if (!isLimiter(limiter))
+      return unavailable(AUTH_PHASE.CONFIG, AUTH_CAUSE.INVALID);
     if (
       !(await allowed(limiter, ipKey(context.req.header('cf-connecting-ip'))))
     )
@@ -87,14 +108,14 @@ export function createAuthWorker(now: () => number, github: GithubFetch) {
       const nodeLimiter = binding(bindings, BIND.NODE_LIMITER);
       const accountLimiter = binding(bindings, BIND.ACCOUNT_LIMITER);
       if (!isLimiter(nodeLimiter) || !isLimiter(accountLimiter))
-        return unavailable();
+        return unavailable(AUTH_PHASE.CONFIG, AUTH_CAUSE.INVALID);
       const deps = {
         nodeLimiter,
         accountLimiter,
         db,
         now,
         github,
-        kid: parseBuyerAuthKeyId(required(bindings, BIND.KID)),
+        kid: keyId(required(bindings, BIND.KID)),
         clientId: required(bindings, BIND.CLIENT),
         signer: await signingKey(required(bindings, BIND.SIGNING_KEY)),
       };
