@@ -36,28 +36,28 @@ buyer through it changes who answers the trust root.
   sellers accept ([ADR 0025](0025-buyer-session-issuer.md)): header `typ`
   `gyblos-rpc+jwt`, claims `aud` `gyblos-rpc`, `iss` `gyblos-buyer-auth`, `iat`,
   `exp`, `sub` (the buyer node) and `acct` (the session's GitHub account ID),
-  signed by the same issuer keys. The issuer will hand it out at
-  `POST /v1/sessions/rpc` only in exchange for the session's refresh token and a
-  node proof over that route, the same proof sign-in and renewal will require
-  (#1498); that route lands after the node proof, before the first deploy. The
-  refresh token never leaves the buyer and the issuer, so a seller that holds a
-  buyer's access token cannot obtain an RPC token. The Worker verifies the RPC
-  token locally against the pinned `BUYER_AUTH_KEYS` in `@gyblos/config`, never
-  against a key the request supplies, and refuses an access token; a seller's
-  verifier refuses an RPC token, because the two differ in `typ` and `aud`. The
-  session response and the access token do not change, so deployed clients and
-  sellers keep working.
+  signed by the same issuer keys. The issuer hands it out at
+  `POST /v1/sessions/rpc` only in exchange for the session's live refresh token
+  and a node proof over that route, the same proof sign-in and renewal require
+  (#1498), and takes the node and account from the stored session, never from
+  the request. The refresh token never leaves the buyer and the issuer, so a
+  seller that holds a buyer's access token cannot obtain an RPC token. The
+  Worker verifies the RPC token locally against the pinned `BUYER_AUTH_KEYS` in
+  `@gyblos/config`, never against a key the request supplies, and refuses an
+  access token; a seller's verifier refuses an RPC token, because the two differ
+  in `typ` and `aud`. The session response and the access token do not change,
+  so deployed clients and sellers keep working.
 - **Limits.** Every forwarded call counts, a batch member as one call, against
   four limits: per client IP (the rate-limit key from `@gyblos/runtime`) and per
   buyer node, both per minute, and per account and one global budget, both per
   UTC day. The daily counters live in one Durable Object, which takes a batch
   against both at once or refuses it. Rotating node IDs inside one account
-  therefore gains nothing, and the issuer will limit sign-ins per account
-  (#1498). A single `getGenesisHash` answered from the memo takes rate-limit
-  slots but no budget, because it never reaches the provider. A call object with
-  a key beyond `jsonrpc`, `id`, `method` and `params` is refused, because the
-  proxy forwards the body it checked and a provider might read a key the proxy
-  ignored (`Method`, `PARAMS`).
+  therefore gains nothing, and the issuer limits sign-ins, renewals and RPC
+  tokens per account (#1498). A single `getGenesisHash` answered from the memo
+  takes rate-limit slots but no budget, because it never reaches the provider. A
+  call object with a key beyond `jsonrpc`, `id`, `method` and `params` is
+  refused, because the proxy forwards the body it checked and a provider might
+  read a key the proxy ignored (`Method`, `PARAMS`).
 - **Methods.** Only the read and send methods the buyer and desktop use:
   `BUYER_RECOVERY_RPC_METHODS` in `packages/payments-upto` plus `getBalance`,
   `getMultipleAccounts`, `getMinimumBalanceForRentExemption`, `getFeeForMessage`

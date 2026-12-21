@@ -13,18 +13,20 @@ Use HTTPS POST with UTF-8 JSON and no additional fields. The request limit is
 4096 bytes. Responses use `Cache-Control: no-store`. Keep all codes and tokens
 out of URLs, process arguments, logs, receipts and diagnostics.
 
-| Route                   | JSON fields                               | Result                                                                                               |
-| ----------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `/v1/sessions/start`    | `buyerNodeId` (32 bytes of lowercase hex) | `deviceToken`, `userCode`, `verificationUri`, `expiresIn` and `interval`. Times are seconds.         |
-| `/v1/sessions/complete` | `deviceToken`, `nodeProof`                | `status: pending` with the next `interval`, or an authorized session.                                |
-| `/v1/sessions/refresh`  | `refreshToken`, `nodeProof`               | A newly authorized session for the same node and account. Replaces the previous refresh token.       |
-| `/v1/sessions/logout`   | `refreshToken`, `all` (boolean)           | `revoked: true` when the current session or, with `all`, every session for this account was deleted. |
+| Route                   | JSON fields                               | Result                                                                                                |
+| ----------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `/v1/sessions/start`    | `buyerNodeId` (32 bytes of lowercase hex) | `deviceToken`, `userCode`, `verificationUri`, `expiresIn` and `interval`. Times are seconds.          |
+| `/v1/sessions/complete` | `deviceToken`, `nodeProof`                | `status: pending` with the next `interval`, or an authorized session.                                 |
+| `/v1/sessions/refresh`  | `refreshToken`, `nodeProof`               | A newly authorized session for the same node and account. Replaces the previous refresh token.        |
+| `/v1/sessions/rpc`      | `refreshToken`, `nodeProof`               | `rpcToken` and `expiresAt` (milliseconds) for the [RPC proxy](rpc-proxy.md). Keeps the refresh token. |
+| `/v1/sessions/logout`   | `refreshToken`, `all` (boolean)           | `revoked: true` when the current session or, with `all`, every session for this account was deleted.  |
 
-The requested node ID is provisional until verified. For completion and refresh,
-sign the [node proof](../packages/protocol/SPEC.md#buyer-session-node-proof)
-with the local node key. Supply the signature in `nodeProof`. Keep it private
-like the token. The issuer checks the node stored with that token before polling
-GitHub or rotating a session. Never retry unsigned.
+The requested node ID is provisional until verified. For completion, refresh and
+RPC tokens, sign the
+[node proof](../packages/protocol/SPEC.md#buyer-session-node-proof) with the
+local node key. Supply the signature in `nodeProof`. Keep it private like the
+token. The issuer checks the node stored with that token before polling GitHub
+or rotating a session. Never retry unsigned.
 
 Display the GitHub device page and user code only to the person starting login.
 The service requests no scopes. Poll at the most recent advertised interval and
@@ -52,8 +54,10 @@ only. Its header fixes `typ` to `gyblos-rpc+jwt`, and its claims bind issuer
 to the decimal GitHub account ID, with the same keys and five-minute window.
 Verify it with `verifyBuyerRpcAccess` from `@gyblos/protocol/buyer-auth`. An
 access token is never an RPC token and the reverse, so a seller that receives a
-buyer's access token cannot use the proxy. The issuer route that hands out RPC
-tokens is not deployed yet ([ADR 0032](adr/0032-gyblos-rpc-proxy.md)).
+buyer's access token cannot use the proxy. The issuer hands one out at
+`/v1/sessions/rpc` for a live refresh token and a node proof over that route,
+for the session's stored node and account; it neither rotates the refresh token
+nor contacts GitHub ([ADR 0032](adr/0032-gyblos-rpc-proxy.md)).
 
 Failures return one static `error` field. `INVALID` covers malformed or
 oversized requests, `DENIED` and `EXPIRED` end device login, and `UNAUTHORIZED`
@@ -73,10 +77,11 @@ acknowledges it.
   revoked in GitHub settings. Independent rate limiters receive an IP-derived
   key, a verified node ID and a numeric account ID respectively. Each allows 60
   requests per minute per key and location. IP applies on every route, node on
-  signed polls and refreshes, and account on issuance and renewal. An account
-  limit after GitHub approval consumes the completed challenge. Start a new
-  login after waiting. A refusal before rotation keeps the old refresh token
-  valid until its original deadline. Worker invocation logs and traces stay off.
+  signed polls, refreshes and RPC token requests, and account on issuance,
+  renewal and RPC tokens. An account limit after GitHub approval consumes the
+  completed challenge. Start a new login after waiting. A refusal before
+  rotation keeps the old refresh token valid until its original deadline. Worker
+  invocation logs and traces stay off.
 - Configure an independent GitHub OAuth App with device flow enabled and
   `AUTH_GITHUB_CLIENT_ID`. Bind a dedicated D1 database as `AUTH_DB` and verify
   the `AUTH_IP_LIMITER`, `AUTH_NODE_LIMITER` and `AUTH_ACCOUNT_LIMITER`

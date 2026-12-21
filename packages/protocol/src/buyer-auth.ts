@@ -342,7 +342,9 @@ export async function verifyBuyerRpcAccess(
 }
 
 export type BuyerProofRoute =
-  typeof BUYER_AUTH_ROUTES.COMPLETE | typeof BUYER_AUTH_ROUTES.REFRESH;
+  | typeof BUYER_AUTH_ROUTES.COMPLETE
+  | typeof BUYER_AUTH_ROUTES.REFRESH
+  | typeof BUYER_AUTH_ROUTES.RPC;
 
 export function buyerProofBytes(
   route: BuyerProofRoute,
@@ -351,7 +353,8 @@ export function buyerProofBytes(
 ) {
   if (
     route !== BUYER_AUTH_ROUTES.COMPLETE &&
-    route !== BUYER_AUTH_ROUTES.REFRESH
+    route !== BUYER_AUTH_ROUTES.REFRESH &&
+    route !== BUYER_AUTH_ROUTES.RPC
   )
     return invalid();
   return signingBytes(BUYER_NODE_PROOF_DOMAIN, {
