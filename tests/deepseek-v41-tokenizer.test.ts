@@ -79,7 +79,7 @@ void test('DeepSeek V4.1 pins its revision, artifacts and text-only metering pro
   assert.equal(vectors.configSha256, pin.configSha256);
   assert.equal(
     vectors.encodingSha256,
-    sha256(await readFile('tests/fixtures/deepseek-v41-encoding.py')),
+    sha256(await readFile('tests/fixtures/deepseek-v41-encoding.py.txt')),
   );
   assert.equal(
     vectors.licenseSha256,

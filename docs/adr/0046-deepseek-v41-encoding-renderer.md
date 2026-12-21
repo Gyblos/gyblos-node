@@ -32,8 +32,9 @@ would make the buyer's count unauditable.
   and `tokenizer_config.json`. It does not pin or download the reference-only
   Jinja template for this profile.
 - The authoritative `encoding.py` is vendored only as test evidence beside its
-  MIT license. Its pinned SHA-256, the artifact hashes, the reference renderings
-  and the reference token counts live in
+  MIT license, as a plaintext `.py.txt` fixture rather than executable owned
+  source. Its pinned SHA-256, the artifact hashes, the reference renderings and
+  the reference token counts live in
   `tests/fixtures/deepseek-v41-encoding-vectors.json`.
 - The profile has no assistant output template, certified output prefix or
   stream counter. DeepSeek V4.1 paid responses use whole-response verification.
