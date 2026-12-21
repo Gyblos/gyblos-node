@@ -135,6 +135,8 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
     'buyer login': ['tests/lab/cli-e2e-buyer-profile.test.ts'],
     'buyer logout': ['tests/lab/cli-e2e-buyer-profile.test.ts'],
     'buyer whoami': ['tests/lab/cli-e2e-buyer-profile.test.ts'],
+    'buyer max': ['tests/lab/cli-e2e-buyer-max-balance.test.ts'],
+    'buyer balance': ['tests/lab/cli-e2e-buyer-max-balance.test.ts'],
     'buyer withdraw': ['tests/lab/cli-e2e-pool-restart.test.ts'],
     'buyer channels': ['tests/lab/cli-e2e-channel-close.test.ts'],
     'buyer channels close': ['tests/lab/cli-e2e-channel-close.test.ts'],

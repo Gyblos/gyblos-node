@@ -252,6 +252,10 @@ export const BUYER_SETTINGS_MESSAGES = {
   INIT_REQUIRED: 'Run `gyblos buyer init` first.',
   MISSING: 'Missing buyer settings.',
 } as const;
+export const BUYER_BALANCE_CODES = {
+  MISSING: 'BUYER_BALANCE_MISSING',
+  UNAVAILABLE: 'BUYER_BALANCE_UNAVAILABLE',
+} as const;
 export const isFreeAtomic = (maxAtomic: string) => maxAtomic === '0';
 export const PAID_BUYER = {
   // The whole request, from selection to the seller's terminal.

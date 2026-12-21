@@ -43,7 +43,7 @@ seller's owner wallet. `pnpm buyer:init --advanced` asks for every field:
 | Variant                                                   | uses the default             | none                            |
 | Quantization                                              | uses the default             | `Q4_K_M`                        |
 | Maximum output tokens (1 to 32768)                        | uses the default             | `4096`                          |
-| Maximum spend per request in USDC                         | uses the default             | `0`                             |
+| Maximum spend per request in USDC (up to the deposit)     | uses the default             | `0`                             |
 | Maximum input and output price in USDC per million tokens | uses the default             | `0` and `0`                     |
 | Discovery index URL                                       | uses the default             | the network's Gyblos index      |
 | Seller relay URL                                          | uses the default             | `https://na1.relay.gyblos.com/` |
@@ -52,8 +52,10 @@ seller's owner wallet. `pnpm buyer:init --advanced` asks for every field:
 Guided setup and desktop setup both save a payment session with a lifetime of 23
 hours 50 minutes. Each payment channel opens with 1 USDC. For safety, 1 USDC is
 also the maximum for now; the buyer can lower it to 0.01 USDC. Choosing a higher
-amount is planned. The initial request ceiling is zero. Existing paid profiles
-must add the session settings before starting. See
+amount is planned. The initial request ceiling is zero, and setup refuses a
+ceiling above the 1 USDC channel deposit, since one answer cannot cost more than
+its channel holds. Existing paid profiles must add the session settings before
+starting. See
 [updating an existing payment profile](payment-sessions.md#explicit-startup-policy).
 
 With no seller, setup saves an open-network buyer: no configured sellers and

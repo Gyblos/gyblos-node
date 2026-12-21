@@ -4,6 +4,7 @@ import { createInterface } from 'node:readline/promises';
 
 import { BUYER_INIT_FLAGS, BUYER_INIT_INPUT } from '@gyblos/buyer/constants';
 import { FREE_OUTPUT_TOKENS } from '@gyblos/config';
+import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { solanaChain } from '@gyblos/config/chain';
 import { MILLISECONDS_PER_MINUTE } from '@gyblos/config/constants';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
@@ -83,7 +84,7 @@ const FIELDS: readonly {
   {
     key: BUYER_INIT_FIELDS.MAX_USDC,
     label: 'Maximum spend per request in USDC (ceiling, not a payment mode)',
-    hint: 'Use a bounded nonnegative USDC amount with micro-USDC precision; no leading zeros or exponents. Trailing fractional zeros are allowed.',
+    hint: `Use a nonnegative USDC amount up to the ${atomicToUsdc(BigInt(BUYER_SESSION_DEFAULT_POLICY.depositAtomic))} USDC channel deposit, with micro-USDC precision; no leading zeros or exponents. Trailing fractional zeros are allowed.`,
   },
   {
     key: BUYER_INIT_FIELDS.INPUT_PRICE,

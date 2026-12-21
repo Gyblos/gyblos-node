@@ -83,7 +83,15 @@ export function validateBuyerInitField(
         controlInteger(Number(text), 1, FREE_OUTPUT_TOKENS.max);
         return text;
       }
-      case BUYER_INIT_FIELDS.MAX_USDC:
+      case BUYER_INIT_FIELDS.MAX_USDC: {
+        const text = controlText(value, BUYER_INIT_LIMITS.inputCharacters);
+        if (
+          BigInt(atomic(text)) >
+          BigInt(BUYER_SESSION_DEFAULT_POLICY.depositAtomic)
+        )
+          throw new BuyerInitError(BUYER_INIT_CODES.INVALID);
+        return text;
+      }
       case BUYER_INIT_FIELDS.INPUT_PRICE:
       case BUYER_INIT_FIELDS.OUTPUT_PRICE: {
         const text = controlText(value, BUYER_INIT_LIMITS.inputCharacters);
