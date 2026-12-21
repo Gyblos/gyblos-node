@@ -728,9 +728,12 @@ replacement for missing, partial or inaccessible custody.
 
 A private directory lock serializes instances; a remaining lock reports busy and
 is never stolen. Failed writes and incomplete destinations stay for inspection.
-Missing or corrupt selection metadata, while the library directory exists, fails
-closed instead of selecting another wallet. Deleting or rolling back the whole
-library is not detected.
+The first import stages the protected selection in a private sibling directory
+and publishes both together by rename. If interrupted before publication, the
+original wallet remains accessible and an incomplete staging directory may
+remain. Missing or corrupt selection metadata, while the library directory
+exists, fails closed instead of selecting another wallet. Deleting or rolling
+back the whole library is not detected.
 
 ## Check and package
 
