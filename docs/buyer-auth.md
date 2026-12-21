@@ -46,6 +46,15 @@ the verifier from `@gyblos/protocol/buyer-auth` with trusted keys and the
 authenticated peer ID. A credential alone does not prove control of a node or
 authorize payment. Never extend a deadline to allow clock skew.
 
+The RPC token is a second compact EdDSA JWT for the [RPC proxy](rpc-proxy.md)
+only. Its header fixes `typ` to `gyblos-rpc+jwt`, and its claims bind issuer
+`gyblos-buyer-auth`, audience `gyblos-rpc`, subject to the buyer node and `acct`
+to the decimal GitHub account ID, with the same keys and five-minute window.
+Verify it with `verifyBuyerRpcAccess` from `@gyblos/protocol/buyer-auth`. An
+access token is never an RPC token and the reverse, so a seller that receives a
+buyer's access token cannot use the proxy. The issuer route that hands out RPC
+tokens is not deployed yet ([ADR 0032](adr/0032-gyblos-rpc-proxy.md)).
+
 Failures return one static `error` field. `INVALID` covers malformed or
 oversized requests, `DENIED` and `EXPIRED` end device login, and `UNAUTHORIZED`
 requires starting over. `RATE_LIMITED` and `UNAVAILABLE` indicate a limit or

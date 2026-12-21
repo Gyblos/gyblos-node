@@ -3,11 +3,13 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import { RPC_PROXY_LIMITS as LIMIT } from '@gyblos/config/rpc-proxy';
 import {
   issueBuyerAccess,
+  issueBuyerRpcAccess,
   type BuyerAuthKey,
 } from '@gyblos/protocol/buyer-auth';
 import { createRpcProxyApp, type RpcProxyDeps } from '@gyblos/rpc-proxy/app';
 
 export const nodeId = 'de'.repeat(32);
+export const accountId = '4242';
 export const clock = 1_800_000_000_000;
 export const url = 'https://rpc.gyblos.com/v1/mainnet';
 export const upstreamUrl = 'https://provider.example/v2/secret-key-value';
@@ -30,7 +32,7 @@ export function fixture(overrides: Partial<RpcProxyDeps> = {}) {
   const calls: Call[] = [];
   const allow = { limit: async () => ({ success: true }) };
   const deps: RpcProxyDeps = {
-    config: { upstreamUrl, dailyCap: 1000 },
+    config: { upstreamUrl, dailyCap: 1000, accountDailyCap: 100 },
     keys: [key],
     limiters: { ip: allow, node: allow },
     budget: { take: async () => true },
@@ -44,7 +46,11 @@ export function fixture(overrides: Partial<RpcProxyDeps> = {}) {
     now: () => clock,
     ...overrides,
   };
-  async function token(at = clock, node = nodeId) {
+  async function token(at = clock, node = nodeId, account = accountId) {
+    return (await issueBuyerRpcAccess(key.kid, node, account, at, signer))
+      .rpcToken;
+  }
+  async function accessToken(at = clock, node = nodeId) {
     return (await issueBuyerAccess(key.kid, node, at, signer)).accessToken;
   }
   function call(
@@ -69,6 +75,7 @@ export function fixture(overrides: Partial<RpcProxyDeps> = {}) {
     deps,
     calls,
     token,
+    accessToken,
     call,
   };
 }
