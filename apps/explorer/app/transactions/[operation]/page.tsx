@@ -20,6 +20,7 @@ import { explorerTxUrl } from '../../../lib/config';
 import { CHAIN_TXS, PAGES } from '../../../lib/constants';
 import { getDiscovery } from '../../../lib/discovery-render';
 import { count, short, type ZoneFormat } from '../../../lib/format';
+import { publishedPath } from '../../../lib/network';
 import { pageMetadata } from '../../../lib/page-meta';
 import { requestNetwork } from '../../../lib/request-network';
 import { requestTimeZone } from '../../../lib/request-time-zone';
@@ -39,9 +40,10 @@ export async function generateMetadata({
   const id = (await params).operation;
   const [, signature] = id.split('-');
   if (!operationBefore(id) || !signature) return {};
+  const { network } = await requestNetwork();
   return pageMetadata(
     `Operation ${short(signature)}`,
-    `${PAGES.transactions}/${id}`,
+    publishedPath(`${PAGES.transactions}/${id}`, network),
     `Amount, fees, channel and recipients of the Gyblos payment operation ${signature} on Solana.`,
   );
 }

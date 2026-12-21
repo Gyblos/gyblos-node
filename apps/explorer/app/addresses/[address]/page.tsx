@@ -25,6 +25,7 @@ import {
 import { DISPLAY, PAGING } from '../../../lib/constants';
 import { getDiscovery } from '../../../lib/discovery-render';
 import { short, type ZoneFormat } from '../../../lib/format';
+import { publishedPath } from '../../../lib/network';
 import { pageMetadata } from '../../../lib/page-meta';
 import { readQuery, tablePager, type ExplorerQuery } from '../../../lib/paging';
 import { requestNetwork } from '../../../lib/request-network';
@@ -40,9 +41,10 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { address } = await params;
   if (!addressLookup(address)) return {};
+  const { network } = await requestNetwork();
   return pageMetadata(
     `Address ${short(address)}`,
-    addressHref(address),
+    publishedPath(addressHref(address), network),
     `Gyblos payment channels, sellers and transactions of the Solana address ${address}.`,
   );
 }
