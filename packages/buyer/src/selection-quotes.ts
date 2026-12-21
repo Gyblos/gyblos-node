@@ -143,8 +143,8 @@ export async function raceCandidates(
   signal?: AbortSignal,
 ) {
   const queries: Promise<unknown>[] = [];
+  const unused = startDials(candidates, race, config, dependencies, signal);
   try {
-    startDials(candidates, race, config, dependencies, signal);
     const selection = await settledConfig(config, candidates, signal);
     return await raceAll(
       candidates,
@@ -157,6 +157,7 @@ export async function raceCandidates(
     );
   } finally {
     await Promise.allSettled(queries);
+    if (signal?.aborted) unused();
   }
 }
 function raceAll(
@@ -250,6 +251,7 @@ async function candidateClient(
     throw error;
   }
   race.clients.set(candidate.nodeId, client);
+  race.dials.delete(candidate.nodeId);
   await client.useCatalog?.(catalog);
   return { client, remembered: true };
 }

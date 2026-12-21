@@ -22,15 +22,20 @@ export interface ControlTransport {
   exchange(value: unknown, signal?: AbortSignal): Promise<unknown>;
   close(): Promise<void>;
   settled?(): Promise<void>;
+  idleSince?(): number | null;
 }
+type PoolableControlTransport = ControlTransport & {
+  settled(): Promise<void>;
+  idleSince(): number | null;
+};
 export function createControlTransport(
   endpoint: Endpoint,
   remote: EndpointAddr,
   expectedNodeId: string,
   options: { queryMs: number; relayOnly?: boolean },
-): ControlTransport & { settled(): Promise<void> } {
+): PoolableControlTransport {
   const lifetime = new AbortController();
-  const operations = new Set<Promise<unknown>>();
+  const operations = controlOperations();
   let current: Connection | undefined;
   let querying = false;
   let pendingConnect = false;
@@ -53,7 +58,7 @@ export function createControlTransport(
       try {
         return await controlDeadline(
           (deadline) =>
-            trackControlOperation(operations, async () => {
+            operations.track(async () => {
               if (!current || current.closeReason() !== null) {
                 pendingConnect = true;
                 let connection: Connection;
@@ -88,9 +93,9 @@ export function createControlTransport(
         querying = false;
       }
     },
-    async settled() {
-      await Promise.allSettled(operations);
-    },
+    settled: () => operations.settled(),
+    idleSince: () =>
+      lifetime.signal.aborted || querying ? null : operations.idleSince(),
     async close() {
       lifetime.abort();
       retire(); // Caller owns the endpoint, which may also carry HTTP v1.
@@ -103,17 +108,25 @@ function assertControlRoute(connection: Connection, relayOnly?: boolean) {
     return controlFail(CONTROL_CODES.POLICY);
 }
 
-function trackControlOperation<T>(
-  operations: Set<Promise<unknown>>,
-  run: () => Promise<T>,
-) {
-  const operation = run();
-  operations.add(operation);
-  void operation.then(
-    () => operations.delete(operation),
-    () => operations.delete(operation),
-  );
-  return operation;
+function controlOperations() {
+  const operations = new Set<Promise<unknown>>();
+  let last = performance.now();
+  return {
+    track<T>(run: () => Promise<T>) {
+      const operation = run();
+      operations.add(operation);
+      const settle = () => {
+        operations.delete(operation);
+        last = performance.now();
+      };
+      void operation.then(settle, settle);
+      return operation;
+    },
+    async settled() {
+      await Promise.allSettled(operations);
+    },
+    idleSince: () => (operations.size ? null : last),
+  };
 }
 
 async function exchangeControlStream(

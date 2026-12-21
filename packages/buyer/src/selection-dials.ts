@@ -51,6 +51,18 @@ export function startDials(
     race.dials.set(candidate.nodeId, dial);
     void dial.catch(() => undefined);
   }
+  return () => closeUnusedDials(race);
+}
+
+function closeUnusedDials(race: RaceState) {
+  for (const dial of race.dials.values())
+    race.settling.push(
+      dial.then(
+        (client) => client.close().catch(() => undefined),
+        () => undefined,
+      ),
+    );
+  race.dials.clear();
 }
 
 export async function openCandidate(

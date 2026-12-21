@@ -6,11 +6,14 @@ import type { Connection, Endpoint, EndpointAddr } from '@number0/iroh';
 import { createControlTransport } from '@gyblos/transport-iroh/control-client';
 
 function pendingDial() {
-  const dial = Promise.withResolvers<Connection>();
+  let resolve = (_connection: Connection) => {};
+  const dialed = new Promise<Connection>((done) => {
+    resolve = done;
+  });
   let closes = 0;
   const endpoint = {
     id: () => ({ toString: () => 'local' }),
-    connect: () => dial.promise,
+    connect: () => dialed,
   } as unknown as Endpoint;
   const connection = {
     close: () => {
@@ -20,7 +23,7 @@ function pendingDial() {
   } as unknown as Connection;
   return {
     endpoint,
-    finish: () => dial.resolve(connection),
+    finish: () => resolve(connection),
     closes: () => closes,
   };
 }

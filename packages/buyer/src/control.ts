@@ -293,7 +293,7 @@ export async function connectBuyerControl(
   remote: EndpointAddr,
   trust: ControlSellerTrust,
   relayOnly = false,
-  route?: { pool: ControlPool; key: string },
+  pooled?: () => ControlTransport | undefined,
 ) {
   const { EndpointAddr } = await import('@number0/iroh');
   const relay = remote.relayUrl();
@@ -320,15 +320,13 @@ export async function connectBuyerControl(
     relayOnly ? [] : remote.directAddresses(),
   );
   const transport =
-    route?.pool.take(route.key) ??
+    pooled?.() ??
     createControlTransport(endpoint, address, trust.nodeId, {
       queryMs: CONTROL_CAPACITY.queryMs,
       relayOnly,
     });
-  const client = createBuyerControlClient(transport, trust);
-  return Object.assign(client, {
-    release: () =>
-      route ? route.pool.give(route.key, transport) : client.close(),
+  return Object.assign(createBuyerControlClient(transport, trust), {
+    controlTransport: transport,
   });
 }
 export async function connectFreeControl(
@@ -343,6 +341,8 @@ export async function connectFreeControl(
   now: () => number,
 ) {
   const { relayAllowed, sellerAddress } = await import('./seller-address');
+  const pool = poolFor(options.endpoint);
+  const key = controlRouteKey(seller, options.relayOnly);
   const client = await connectBuyerControl(
     options.endpoint,
     sellerAddress(seller, options.relayOnly),
@@ -357,10 +357,7 @@ export async function connectFreeControl(
         : { promoCode: options.promoCode }),
     },
     options.relayOnly,
-    {
-      pool: poolFor(options.endpoint),
-      key: controlRouteKey(seller, options.relayOnly),
-    },
+    () => pool.take(key),
   );
   return {
     getCatalog: (...args: Parameters<typeof client.getCatalog>) =>
@@ -371,7 +368,7 @@ export async function connectFreeControl(
       client.requestOffer(...args),
     useCatalog: (...args: Parameters<typeof client.useCatalog>) =>
       client.useCatalog(...args),
-    release: () => client.release(),
+    release: () => pool.give(key, client.controlTransport),
     async close() {
       try {
         await client.close();

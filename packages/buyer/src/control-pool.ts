@@ -6,7 +6,14 @@ import type { StaticControlSeller } from './selection-config';
 export interface ControlPool {
   take(key: string): ControlTransport | undefined;
   give(key: string, transport: ControlTransport): Promise<void>;
-  close(): Promise<void>;
+}
+
+async function retire(transport: ControlTransport) {
+  try {
+    await transport.close();
+  } finally {
+    await transport.settled?.();
+  }
 }
 
 export function createControlPool(
@@ -26,21 +33,19 @@ export function createControlPool(
       return entry.transport;
     },
     async give(key, transport) {
-      if (idle.has(key) || idle.size >= capacity) return transport.close();
+      const since = transport.idleSince?.() ?? null;
+      const left = since === null ? 0 : idleMs - (performance.now() - since);
+      const older = idle.get(key);
+      if (left <= 0 || (!older && idle.size >= capacity))
+        return retire(transport);
+      if (older) clearTimeout(older.timer);
       const timer = setTimeout(() => {
         idle.delete(key);
-        void transport.close().catch(() => undefined);
-      }, idleMs);
+        void retire(transport).catch(() => undefined);
+      }, left);
       timer.unref();
       idle.set(key, { transport, timer });
-    },
-    async close() {
-      const closing = [...idle.values()].map((entry) => {
-        clearTimeout(entry.timer);
-        return entry.transport.close();
-      });
-      idle.clear();
-      await Promise.allSettled(closing);
+      if (older) await retire(older.transport);
     },
   };
 }
