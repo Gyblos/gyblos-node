@@ -37,7 +37,10 @@ merge_group run both tests are false, so they fall through to the fallback.
 - The queue tests the tree that lands. The post-merge push to `develop` repeats
   the static checks and only the CLI end-to-end lab files, in three shards.
 - Auto-merge stays disabled. A pull request joins the queue through an explicit
-  `gh pr merge --merge --match-head-commit`, after its checks have passed.
+  `pnpm merge-queue:enqueue <n> <SHA>`, which calls GraphQL `enqueuePullRequest`
+  with `expectedHeadOid`, after its checks have passed. The earlier command, a
+  GitHub CLI merge with a head-match flag, was refused on this repository with
+  "Auto merge is not allowed", so it was replaced.
 
 ## Alternatives considered
 
