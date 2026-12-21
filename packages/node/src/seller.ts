@@ -363,6 +363,7 @@ export async function startSeller(
             settings.chain.caip2,
             config.nodeId,
             nodeSigner,
+            diagnostics.write,
           ),
           requireBuyerAccess: options.buyerAuthKeys !== undefined,
           telemetry: telemetry.sink

@@ -4,12 +4,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { MAINNET, MAINNET_USDC } from '@gyblos/config';
 import { createControlQuote } from '@gyblos/core/control-quotes';
 import { FreeSellerLedger } from '@gyblos/core/free-admission';
-import { CREDIT_MODELS } from '@gyblos/free-credits/constants';
 import { createSellerFreeOffers } from '@gyblos/node/free-offers';
-import { listedPrices } from '@gyblos/node/seller-offer';
 import type { LiveSellerOffer } from '@gyblos/node/seller-offer-set';
 import {
   FREE_CHAT_ROLES,
@@ -24,31 +21,22 @@ import {
   signFreeCreditMessage,
 } from '@gyblos/protocol/free-credit';
 import {
-  authorizeWelcome,
   buildFreeExecutionRequest,
+  FreeExecutionError,
   verifyFreeExecutionRequest,
   welcomeUse,
 } from '@gyblos/protocol/free-execution';
 import { signOfferV2 } from '@gyblos/protocol/offer-v2';
-import {
-  bytesHex,
-  publicAddressBytes,
-  publicAddressFromHex,
-} from '@gyblos/protocol/public-validation';
+import { publicAddressFromHex } from '@gyblos/protocol/public-validation';
 
 import { controlFixture } from './support/control-fixture';
-import { buyer, ORIGIN, seller } from './support/free-credits-fixture';
-import {
-  BUDGET,
-  claimedFixture,
-  remaining,
-} from './support/free-credits-usage-helpers';
+import { BUDGET, remaining } from './support/free-credits-usage-helpers';
 import { publicFixture } from './support/public-records';
 import {
   BUYER_NODE,
   offerControlFixture,
 } from './support/seller-offer-control';
-import { fakeLiveOffer } from './support/seller-offers';
+import { authorizeWelcome, welcomeFixture } from './support/welcome-spending';
 
 async function fixture() {
   const run = await offerControlFixture();
@@ -131,99 +119,6 @@ void test('an offer’s caps survive while it leaves and rejoins the served offe
     FREE_EXECUTION_CODES.DAILY_CAP,
   );
 });
-
-async function welcomeFixture(refuse = false, loseReport = false) {
-  const { credit, grant } = await claimedFixture();
-  const id = CREDIT_MODELS.KIMI_K3;
-  const node = bytesHex(publicAddressBytes(seller.address));
-  const peer = bytesHex(publicAddressBytes(buyer.address));
-  const source = await controlFixture();
-  const signed = await createControlQuote(
-    source.request,
-    source.context,
-    source.ownerSigner,
-  );
-  let now = signed.offer.issuedAt;
-  const { live } = fakeLiveOffer(0, now, {}, id);
-  live.offer = {
-    kind: OFFER_PRICING_KINDS.PAID,
-    modelId: id,
-    reasoning: live.offer.reasoning,
-    prices: { inputAtomicPerMtok: '1000000', outputAtomicPerMtok: '2000000' },
-  };
-  const prices = listedPrices(live.offer);
-  const quote = await signOfferV2(
-    {
-      ...signed.offer,
-      network: MAINNET,
-      mint: MAINNET_USDC,
-      model: live.model,
-      selection: live.selection,
-      prices,
-      nodeId: node,
-      buyerNodeId: peer,
-    },
-    source.ownerSigner,
-  );
-  const auth = await authorizeWelcome(quote, grant, buyer.signer);
-  const request = buildFreeExecutionRequest(
-    quote,
-    {
-      messages: [{ role: FREE_CHAT_ROLES.USER, content: 'hello' }],
-      maxTokens: 10,
-    },
-    auth,
-  );
-  const calls: string[] = [];
-  const generate = live.engine.generate.bind(live.engine);
-  live.engine.generate = async (...args) => {
-    calls.push('generate');
-    assert.equal(remaining(credit), BUDGET - 1000);
-    return generate(...args);
-  };
-  let afterPost: (() => void) | undefined;
-  const send: typeof fetch = async (url, init) => {
-    const path = new URL(String(url)).pathname;
-    calls.push(path);
-    const data: unknown = JSON.parse(String(init?.body));
-    assert.doesNotMatch(JSON.stringify(data), /hello|answer/u);
-    if (refuse) return new Response(null, { status: 403 });
-    const response = await credit.post(path, data);
-    afterPost?.();
-    if (loseReport && path === FREE_CREDIT.reportPath) {
-      loseReport = false;
-      throw new Error('synthetic lost response');
-    }
-    return Response.json(response.body, { status: response.status });
-  };
-  const serve = (allowed = node) =>
-    createSellerFreeOffers(() => [live], {
-      owner: quote.offer.owner,
-      nodeId: node,
-      now: () => now,
-      ledger: new FreeSellerLedger(now - 1),
-      welcome: {
-        origin: ORIGIN,
-        sign: seller.signer,
-        nodes: [{ node: allowed, id }],
-        send,
-      },
-    });
-  return {
-    calls,
-    credit,
-    request,
-    serve,
-    peer,
-    prices,
-    live,
-    expire() {
-      afterPost = () => {
-        now = quote.offer.expiresAt;
-      };
-    },
-  };
-}
 
 void test('welcome spending reserves before inference, reports measured tokens and rejects replay', async () => {
   const { calls, credit, request, serve, peer, prices } =
@@ -357,5 +252,70 @@ void test('expiry during a welcome reservation cancels before generation and ref
   );
   assert.equal(response.error?.code, FREE_EXECUTION_CODES.EXPIRED);
   assert.deepEqual(calls, [FREE_CREDIT.reservePath, FREE_CREDIT.reportPath]);
+  assert.equal(remaining(credit), BUDGET);
+});
+
+void test('denied reserve preserves replay protection and leaves the one daily peer slot available', async () => {
+  const { ledger, request, serve, peer } = await welcomeFixture(true);
+  const signal = new AbortController().signal;
+  const service = serve();
+  assert.ok((await service.respond(request, peer, signal)).error);
+  assert.equal(
+    (await service.respond(request, peer, signal)).error?.code,
+    FREE_EXECUTION_CODES.REPLAY,
+  );
+  const offer = { ...request.quote.offer, buyerNodeId: BUYER_NODE };
+  const ticket = ledger.admit(
+    { ...request, quote: { ...request.quote, offer } },
+    offer.issuedAt,
+  );
+  ticket.spend();
+  ticket.start()();
+});
+void test('a welcome refund failure preserves the primary error and emits only bounded diagnostics', async () => {
+  const { diagnostics, failReports, request, serve, peer, live } =
+    await welcomeFixture();
+  failReports();
+  live.engine.generate = async () => {
+    throw new FreeExecutionError(FREE_EXECUTION_CODES.LIMIT);
+  };
+  const response = await serve().respond(
+    request,
+    peer,
+    new AbortController().signal,
+  );
+  assert.equal(response.error?.code, FREE_EXECUTION_CODES.LIMIT);
+  assert.match(JSON.stringify(diagnostics), /report/u);
+  assert.doesNotMatch(
+    JSON.stringify(diagnostics),
+    /secret|hello|grant|signature/iu,
+  );
+});
+void test('a definitive report conflict cannot publish text', async () => {
+  const { reject, serve, request, peer, calls } = await welcomeFixture();
+  reject();
+  const response = await serve().respond(
+    request,
+    peer,
+    new AbortController().signal,
+  );
+  assert.ok(response.error);
+  assert.equal(
+    calls.filter((path) => path === FREE_CREDIT.reportPath).length,
+    1,
+  );
+});
+void test('metered cost beyond the signed bound cannot strand a reservation', async () => {
+  const { live, serve, request, peer, credit } = await welcomeFixture();
+  live.meter = {
+    ...live.meter,
+    usage: () => ({ outputTokens: 6, inputTokens: 1500 }),
+  };
+  const response = await serve().respond(
+    request,
+    peer,
+    new AbortController().signal,
+  );
+  assert.equal(response.error?.code, FREE_EXECUTION_CODES.LIMIT);
   assert.equal(remaining(credit), BUDGET);
 });

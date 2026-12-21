@@ -18,7 +18,29 @@ import {
   type FreeExecutionResponse,
 } from '@gyblos/protocol/free-execution';
 import type { Signer } from '@gyblos/protocol/signing';
+import {
+  createDiagnostics,
+  diagnosticCause,
+  type DiagnosticSink,
+} from '@gyblos/runtime/diagnostics';
 
+const WELCOME_DIAGNOSTICS = {
+  component: 'seller-credit',
+  operation: 'spend',
+  phases: ['reserve', 'report'],
+  codes: ['CREDIT_RESERVE_FAILED', 'CREDIT_REPORT_FAILED'],
+} as const;
+function refused(seller: WelcomeSeller, path: string, error: unknown) {
+  const index = path === FREE_CREDIT.reportPath ? 1 : 0;
+  const spec = WELCOME_DIAGNOSTICS;
+  createDiagnostics({ ...spec, sink: seller.diagnostics })
+    .start()
+    .report({
+      phase: spec.phases[index],
+      code: spec.codes[index],
+      cause: diagnosticCause(error),
+    });
+}
 const CONFLICT = 409;
 const POST_MS = 10000;
 const MAX_REPLY_BYTES = 4096;
@@ -27,12 +49,14 @@ export interface WelcomeSeller {
   nodes: readonly { id: string; node: string }[];
   sign: Signer;
   send: typeof fetch;
+  diagnostics?: DiagnosticSink;
 }
 
 export function configuredWelcome(
   network: string,
   node: string,
   sign: Signer,
+  diagnostics: DiagnosticSink,
 ): WelcomeSeller | undefined {
   if (
     network !== MAINNET ||
@@ -45,6 +69,7 @@ export function configuredWelcome(
     nodes: WELCOME_NODES,
     sign,
     send: fetch,
+    diagnostics,
   };
 }
 
@@ -56,18 +81,29 @@ async function post(
   useId: string,
   expected: number,
   retry = false,
-) {
-  const response = await seller.send(new URL(path, seller.origin), {
-    method: 'POST',
-    redirect: 'error',
-    cache: 'no-store',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(POST_MS),
-  });
-  const value: unknown = JSON.parse(
-    await boundedText(response, MAX_REPLY_BYTES),
-  );
+): Promise<void> {
+  const response = await seller
+    .send(new URL(path, seller.origin), {
+      method: 'POST',
+      redirect: 'error',
+      cache: 'no-store',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(POST_MS),
+    })
+    .catch((error: unknown) => {
+      refused(seller, path, error);
+      if (!retry && path === FREE_CREDIT.reportPath) return undefined;
+      return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
+    });
+  if (!response) return post(seller, path, body, field, useId, expected, true);
+  let value: unknown;
+  try {
+    value = JSON.parse(await boundedText(response, MAX_REPLY_BYTES));
+  } catch (error) {
+    refused(seller, path, error);
+    return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
+  }
   if (
     retry &&
     path === FREE_CREDIT.reportPath &&
@@ -85,8 +121,10 @@ async function post(
     !('useId' in value) ||
     value.useId !== useId ||
     Reflect.get(value, field) !== expected
-  )
+  ) {
+    refused(seller, path, undefined);
     return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
+  }
 }
 
 function cost(use: FreeCreditUsePayload, input: number, output: number) {
@@ -120,17 +158,15 @@ async function report(
     data,
     seller.sign,
   );
-  const submit = (retry: boolean) =>
-    post(
-      seller,
-      FREE_CREDIT.reportPath,
-      { ...data, sellerSignature },
-      'refundedUsdMicros',
-      use.useId,
-      Number(refund),
-      retry,
-    );
-  await submit(false).catch(() => submit(true));
+  await post(
+    seller,
+    FREE_CREDIT.reportPath,
+    { ...data, sellerSignature },
+    'refundedUsdMicros',
+    use.useId,
+    Number(refund),
+    false,
+  );
 }
 
 export async function serveWelcome(
@@ -177,8 +213,17 @@ export async function serveWelcome(
   try {
     signal.throwIfAborted();
     response = await run();
+    const usage = response.result?.usage;
+    if (
+      !usage ||
+      cost(use, usage.inputTokens, usage.outputTokens) >
+        BigInt(use.maxUsdMicros)
+    )
+      return fail(FREE_EXECUTION_CODES.LIMIT);
   } catch (error) {
-    await report(seller, use, 0, 0);
+    await report(seller, use, 0, 0).catch((failure: unknown) =>
+      refused(seller, FREE_CREDIT.reportPath, failure),
+    );
     throw error;
   }
   const usage = response.result?.usage;

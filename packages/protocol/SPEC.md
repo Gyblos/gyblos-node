@@ -560,6 +560,7 @@ Request fields (required unless marked optional; unknown fields at every level a
 - `version: 4`, and `requestId` equal to the quote's validated 128-bit lowercase
   hexadecimal requestId. A fresh execution identifier cannot make a quote reusable.
 - `quote`: the unmodified seller-signed `SignedOfferV2` envelope.
+- Optional `credit` for complete welcome requests only, as defined above.
 - `input`: `messages`, `selection`, `reasoning`, `maxTokens`. `selection` is the
   quote's exact public `{modelId, variant, quantization}`; the quote already
   binds its internal engine `model` description. Neither identifier is an

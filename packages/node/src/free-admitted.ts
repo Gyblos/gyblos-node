@@ -23,7 +23,10 @@ export async function runFreeAdmitted(
   now: () => number,
   signal: AbortSignal,
   // Resolves only with a result: it reports its own success telemetry before the policy finishes.
-  generate: (signal: AbortSignal) => Promise<FreeExecutionResponse>,
+  generate: (
+    signal: AbortSignal,
+    confirm: () => void,
+  ) => Promise<FreeExecutionResponse>,
 ): Promise<FreeExecutionResponse> {
   const permit = await policy.admit(request, { inputTokens, now: now() });
   const nothing = { inputTokens, outputTokens: 0, completed: false };
@@ -38,7 +41,7 @@ export async function runFreeAdmitted(
     signal,
     errors: FREE_WINDOW_ERRORS,
     open: (window) => ({
-      generate: () => generate(window.signal),
+      generate: () => generate(window.signal, permit.state.confirm),
       measure: (generated) =>
         'value' in generated && generated.value.result
           ? { ...generated.value.result.usage, completed: true }

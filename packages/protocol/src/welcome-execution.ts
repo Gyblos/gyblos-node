@@ -3,12 +3,10 @@ import type { SignedOfferV2 } from './control-types';
 import {
   parseFreeCreditToken,
   parseFreeCreditUsePayload,
-  signFreeCreditMessage,
   verifyFreeCreditMessage,
 } from './free-credit';
 import { freeExecutionFail as fail } from './free-execution-validation';
 import { publicAddressFromHex, publicObject } from './public-validation';
-import type { Signer } from './signing';
 
 const BASE64_SIGNATURE_LENGTH = 88;
 export interface WelcomeAuthorization {
@@ -29,20 +27,6 @@ export function welcomeUse({ offer }: SignedOfferV2, grant: string) {
     outputUsdMicrosPerMillion: Number(offer.prices.outputAtomicPerMtok),
     maxUsdMicros: Number(offer.maxAtomic),
   });
-}
-export async function authorizeWelcome(
-  quote: SignedOfferV2,
-  grant: string,
-  sign: Signer,
-) {
-  return {
-    grant,
-    useSignature: await signFreeCreditMessage(
-      'use',
-      welcomeUse(quote, grant),
-      sign,
-    ),
-  };
 }
 export function parseWelcomeAuthorization(
   value: unknown,

@@ -223,4 +223,4 @@ export function buildFreeExecutionRequest(
     });
   });
 }
-export { authorizeWelcome, welcomeUse } from './welcome-execution';
+export { welcomeUse } from './welcome-execution';

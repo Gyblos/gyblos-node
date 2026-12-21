@@ -185,11 +185,13 @@ async function verifyRequest(
 function checkWelcomeStart(
   options: SellerFreeExecutionOptions,
   request: FreeExecutionRequest,
+  confirm: () => void,
 ) {
   if (!request.credit) return;
   if (options.now() >= request.quote.offer.expiresAt)
     return fail(FREE_EXECUTION_CODES.EXPIRED);
   ready(options);
+  confirm();
 }
 async function respond(
   value: unknown,
@@ -225,9 +227,9 @@ async function respond(
       inputTokens,
       options.now,
       signal,
-      async (window) => {
+      async (window, confirm) => {
         const run = () => {
-          checkWelcomeStart(options, request);
+          checkWelcomeStart(options, request, confirm);
           started = true;
           receipt?.started(inputTokens);
           return generateResponse(
