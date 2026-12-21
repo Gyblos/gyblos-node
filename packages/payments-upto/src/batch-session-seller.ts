@@ -116,6 +116,7 @@ export async function createBatchSeller(
     requirements,
     facilitator,
     chainReadAt: options.now(),
+    verifiedOpening: options.verifiedOpening,
   };
   const polls = sellerPolls(context, exclusive, () => {
     /* Durable state remains retryable; tick exposes the static failure to hosts. */
@@ -193,6 +194,8 @@ async function verifyOpenedVoucher(
 }
 async function openSeller(context: BatchSellerContext, payload: string) {
   const { options, store } = context;
+  const verified = context.verifiedOpening;
+  context.verifiedOpening = undefined;
   if (options.now() >= options.terms.expiresAt)
     sessionFail(SESSION_CODES.CLOSED);
   if (Buffer.byteLength(payload) > BATCH_SESSION_DEFAULTS.stateBytes)
@@ -207,7 +210,11 @@ async function openSeller(context: BatchSellerContext, payload: string) {
   )
     sessionFail(SESSION_CODES.CLOSED);
   if (state.state === SESSION_STATES.OPEN) return snapshot(store);
-  if (!state.opening) await verifyFirstOpening(context, opening);
+  if (
+    !state.opening &&
+    (!verified || canonicalJson(verified) !== canonicalJson(opening))
+  )
+    await verifyFirstOpening(context, opening);
   return withOpeningLease(store, opening, (lease) =>
     sendOpening(context, opening, lease),
   );
@@ -226,14 +233,17 @@ async function sendOpening(
       structuredClone(opening),
       structuredClone(options.terms),
     );
+  const funds =
+    options.openingFunds &&
+    waitBatch(options.openingFunds(), options.operationMs);
+  void funds?.catch(() => undefined);
   try {
     const observed = lease.depositProven(
       await waitBatch(observe(), options.operationMs),
     );
     if (observed) await verifyOpenedVoucher(context, opening);
     else {
-      if (options.openingFunds)
-        await waitBatch(options.openingFunds(), options.operationMs);
+      await funds;
       const settlement = lease.settle(
         facilitator.settle(
           { x402Version: 2, accepted: requirements, payload: opening },
