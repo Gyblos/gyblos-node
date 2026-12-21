@@ -7,12 +7,13 @@ import {
   CLI_E2E_PRICES,
   cliE2eHost,
 } from '../support/cli-e2e-host';
+import { contractCompletion } from '../support/fake-openai';
 
 const ONE_USDC = '1000000';
 const WARMUP_ASKS = 1;
 const WARM_ASKS = 3;
-const WARM_CHAIN_READ_BUDGET = 12;
-const OBSERVATIONS_PER_ASK = 3;
+const READS_BEFORE_ANSWER = 0;
+const READS_AFTER_ANSWER = 1;
 const HUMAN_PACE_MS = 1_100;
 
 const diff = (after: Map<string, number>, before: Map<string, number>) => {
@@ -33,7 +34,17 @@ void test(
   async () => {
     const host = await cliE2eHost();
     try {
-      const seller = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.LOW);
+      const answer = contractCompletion('ok');
+      const dispatch: { calls?: Map<string, number> } = {};
+      const seller = await host.seller(
+        CLI_E2E_OFFERS.PAID,
+        CLI_E2E_PRICES.LOW,
+        CLI_E2E.sellerLamports,
+        (response) => {
+          dispatch.calls ??= host.chain.calls();
+          answer(response);
+        },
+      );
       const buyer = await host.buyer([seller], (config) => {
         config.request.maxAtomic = ONE_USDC;
         config.session = { ...config.session!, depositAtomic: ONE_USDC };
@@ -42,31 +53,36 @@ void test(
       await buyer.ask('research first ask, new channel');
       for (let index = 1; index <= WARMUP_ASKS; index += 1)
         await buyer.ask(`research warmup ask ${index}`);
-      const rows: Record<string, unknown>[] = [];
+      const rows: {
+        index: number;
+        before: Record<string, number>;
+        after: Record<string, number>;
+      }[] = [];
       for (let index = 1; index <= WARM_ASKS; index += 1) {
         await new Promise((resolve) => setTimeout(resolve, HUMAN_PACE_MS));
-        const before = host.chain.calls();
+        delete dispatch.calls;
+        const start = host.chain.calls();
         const reply = await buyer.ask(`research warm ask ${index}`);
-        const rpc = diff(host.chain.calls(), before);
+        const end = host.chain.calls();
+        assert.equal(reply.execution, 'paid');
+        assert.ok(dispatch.calls, `warm ask ${index} never reached the engine`);
         rows.push({
           index,
-          execution: reply.execution,
-          rpc,
-          total: total(rpc),
+          before: diff(dispatch.calls, start),
+          after: diff(end, dispatch.calls),
         });
-        assert.equal(reply.execution, 'paid');
       }
       console.log(`WARM_RPC_BUDGET ${JSON.stringify(rows)}`);
-      for (const row of rows)
-        assert.equal(
-          (row.rpc as Record<string, number>).getGenesisHash ?? 0,
-          OBSERVATIONS_PER_ASK,
-        );
-      for (const row of rows)
+      for (const row of rows) {
         assert.ok(
-          (row.total as number) <= WARM_CHAIN_READ_BUDGET,
-          `warm ask ${row.index} made ${row.total} chain reads, budget ${WARM_CHAIN_READ_BUDGET}: ${JSON.stringify(row.rpc)}`,
+          total(row.before) <= READS_BEFORE_ANSWER,
+          `warm ask ${row.index} made ${total(row.before)} chain reads before the answer, budget ${READS_BEFORE_ANSWER}: ${JSON.stringify(row.before)}`,
         );
+        assert.ok(
+          total(row.after) <= READS_AFTER_ANSWER,
+          `warm ask ${row.index} made ${total(row.after)} chain reads after the answer started, budget ${READS_AFTER_ANSWER}: ${JSON.stringify(row.after)}`,
+        );
+      }
     } finally {
       await host.close();
     }
