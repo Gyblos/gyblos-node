@@ -102,12 +102,16 @@ void test('a proxy that has not answered within its attempt budget falls back to
   assert.equal(caller.signal.aborted, false);
 });
 
-void test('a transaction read, another RPC URL, no token, a non-string body or a cancelled call never reach the proxy or fall back', async () => {
+void test('a transaction read, a batch, another RPC URL, no token, a non-string body or a cancelled call never reach the proxy or fall back', async () => {
   const { sent, fetcher } = upstream(() => assert.fail('no proxy'));
   const routed = proxiedRpcFetch(holding(), fetcher);
   await routed(MAINNET_RPC_URL, {
     ...post,
     body: '{"jsonrpc":"2.0","id":1,"method":"getTransaction","params":[]}',
+  });
+  await routed(MAINNET_RPC_URL, {
+    ...post,
+    body: '[{"jsonrpc":"2.0","id":1,"method":"getTransaction","params":[]}]',
   });
   await routed('https://user.example/rpc', post);
   await proxiedRpcFetch({ token: () => undefined, drop: () => {} }, fetcher)(
@@ -118,6 +122,7 @@ void test('a transaction read, another RPC URL, no token, a non-string body or a
   assert.deepEqual(
     sent.map((item) => item.url),
     [
+      MAINNET_RPC_URL,
       MAINNET_RPC_URL,
       'https://user.example/rpc',
       MAINNET_RPC_URL,
