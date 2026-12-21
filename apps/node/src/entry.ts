@@ -51,10 +51,10 @@ async function usage(args: readonly string[]) {
   return (await import('./cli')).main([...args]);
 }
 
-async function answersOwnHelp(path: readonly string[]) {
+async function answersOwnHelp(args: readonly string[]) {
   return (
-    path[0] === ENTRY_COMMANDS.BUYER &&
-    (await import('./buyer-entry')).isBuyerOwnHelp(path[1])
+    args[0] === ENTRY_COMMANDS.BUYER &&
+    (await import('./buyer-entry')).isBuyerOwnHelp(args[1])
   );
 }
 
@@ -73,8 +73,7 @@ export async function run(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ) {
   const request = helpRequest(args);
-  if (request && !(await answersOwnHelp(request.path)))
-    return printHelp(request);
+  if (request && !(await answersOwnHelp(args))) return printHelp(request);
   const [command, ...rest] = args;
   if (!request) void remind(args, environment).catch(() => undefined);
   switch (command) {
