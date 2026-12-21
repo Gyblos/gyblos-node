@@ -84,9 +84,13 @@ async function openingStatusOf(
 }
 
 export function openBatchBuyerBackend(
-  options: Options & { payer: KeyPairSigner },
+  options: Options & {
+    payer: KeyPairSigner;
+    absenceRpc?: BatchObserverOptions['rpc'];
+  },
 ): BatchBuyerBackend {
   const rpc = options.rpc ?? createBuyerObservationRpc(options.rpcUrl);
+  const absenceRpc = options.absenceRpc ?? rpc;
   let observer: ReturnType<typeof batchSessionObserver> | undefined;
   const renewal = renewalSettlementReader(options);
   return {
@@ -123,7 +127,7 @@ export function openBatchBuyerBackend(
         payer: options.payer,
         now: options.now ?? Date.now,
         openingStatus: (store, signal) =>
-          openingStatusOf(store, current, rpc, signal),
+          openingStatusOf(store, current, absenceRpc, signal),
         hints: async () => {
           const abortSignal = AbortSignal.timeout(TIMEOUTS.rpc);
           const block = await rpc
