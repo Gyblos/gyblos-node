@@ -61,7 +61,8 @@ async function readRecord(paths: BatchPaths, generationChannelId?: string) {
     return sessionFail(SESSION_CODES.UNAVAILABLE);
   }
   try {
-    if (!(await checkPrivatePaymentPaths(paths))) return undefined;
+    if (!(await checkPrivatePaymentPaths(paths)))
+      return sessionFail(SESSION_CODES.UNAVAILABLE);
     const text = await readPrivateFile(
       paths.state,
       BATCH_SESSION_DEFAULTS.stateBytes,
