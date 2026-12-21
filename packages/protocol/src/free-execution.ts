@@ -32,6 +32,11 @@ import { parseOfferSignatureV2, parseOfferV2, verifyOfferV2 } from './offer-v2';
 import { bytesHex } from './public-validation';
 import { signingBytes } from './signing';
 import { checkToolCalls } from './tools';
+import {
+  parseWelcomeAuthorization,
+  verifyWelcome,
+  type WelcomeAuthorization,
+} from './welcome-execution';
 
 export type {
   ExecutionInput,
@@ -57,6 +62,7 @@ function parseRequest(value: unknown): FreeExecutionRequest {
     'requestId',
     'quote',
     'input',
+    ...(hasField(value, 'credit') ? ['credit'] : []),
   ]);
   if (input.version !== FREE_EXECUTION.version)
     return freeExecutionFail(FREE_EXECUTION_CODES.VERSION);
@@ -68,15 +74,19 @@ function parseRequest(value: unknown): FreeExecutionRequest {
   };
   const offered = quote.offer;
   if (
-    offered.prices.inputAtomicPerMtok !== '0' ||
-    offered.prices.outputAtomicPerMtok !== '0' ||
-    offered.maxAtomic !== '0'
+    !hasField(value, 'credit') &&
+    (offered.prices.inputAtomicPerMtok !== '0' ||
+      offered.prices.outputAtomicPerMtok !== '0' ||
+      offered.maxAtomic !== '0')
   )
     return freeExecutionFail(FREE_EXECUTION_CODES.NOT_FREE);
   const request: FreeExecutionRequest = {
     version: FREE_EXECUTION.version,
     requestId,
     quote,
+    ...(hasField(value, 'credit')
+      ? { credit: parseWelcomeAuthorization(input.credit, quote) }
+      : {}),
     input: parseFreeExecutionInput(input.input, requestId, offered),
   };
   boundedWire(request, FREE_EXECUTION.requestBytes);
@@ -97,6 +107,7 @@ export async function verifyFreeExecutionRequest(
     await verifyOfferV2(request.quote, trust);
     if (request.quote.offer.buyerNodeId !== controlHex(trust.remoteNodeId))
       return freeExecutionFail(FREE_EXECUTION_CODES.PEER);
+    if (request.credit) await verifyWelcome(request.quote, request.credit);
     return request;
   } catch (error) {
     return rethrowFreeExecution(error);
@@ -183,6 +194,7 @@ export async function matchFreeExecutionResponse(
 export function buildFreeExecutionRequest(
   quote: SignedOfferV2,
   input: FreeExecutionBuildInput,
+  credit?: WelcomeAuthorization,
 ): FreeExecutionRequest {
   return freeExecutionBoundary(() => {
     const envelope = controlObject(quote, ['offer', 'signature']);
@@ -196,6 +208,7 @@ export function buildFreeExecutionRequest(
     return parseFreeExecutionRequest({
       version: FREE_EXECUTION.version,
       requestId: offer.requestId,
+      ...(credit ? { credit } : {}),
       quote,
       input: {
         messages: params.messages,
@@ -210,3 +223,4 @@ export function buildFreeExecutionRequest(
     });
   });
 }
+export { welcomeUse } from './welcome-execution';
