@@ -7,7 +7,8 @@
       "inputUsdPerMtok": "0.13",
       "outputUsdPerMtok": "0.59",
       "date": "2026-12-21",
-      "sourceUrl": "https://openrouter.ai/deepseek/deepseek-v4.1-flash"
+      "sourceUrl": "https://openrouter.ai/deepseek/deepseek-v4.1-flash",
+      "basis": "hugging-face-card"
     },
     {
       "modelId": "gemma-4-26b",
@@ -16,7 +17,8 @@
       "inputUsdPerMtok": "0.075",
       "outputUsdPerMtok": "0.225",
       "date": "2026-12-21",
-      "sourceUrl": "https://openrouter.ai/google/gemma-4-26b-a4b-it"
+      "sourceUrl": "https://openrouter.ai/google/gemma-4-26b-a4b-it",
+      "basis": "hugging-face-card"
     },
     {
       "modelId": "glm-5.3",
@@ -25,7 +27,8 @@
       "inputUsdPerMtok": "0.0774",
       "outputUsdPerMtok": "1.554",
       "date": "2026-12-21",
-      "sourceUrl": "https://openrouter.ai/z-ai/glm-5.3"
+      "sourceUrl": "https://openrouter.ai/z-ai/glm-5.3",
+      "basis": "name-and-hugging-face-id"
     },
     {
       "modelId": "kimi-k3",
@@ -34,7 +37,8 @@
       "inputUsdPerMtok": "0.192",
       "outputUsdPerMtok": "15.9",
       "date": "2026-12-21",
-      "sourceUrl": "https://openrouter.ai/moonshotai/kimi-k3"
+      "sourceUrl": "https://openrouter.ai/moonshotai/kimi-k3",
+      "basis": "hugging-face-card"
     },
     {
       "modelId": "llama-3.3-70b",
@@ -43,7 +47,8 @@
       "inputUsdPerMtok": "0.59",
       "outputUsdPerMtok": "0.79",
       "date": "2026-12-21",
-      "sourceUrl": "https://openrouter.ai/meta-llama/llama-3.3-70b-instruct"
+      "sourceUrl": "https://openrouter.ai/meta-llama/llama-3.3-70b-instruct",
+      "basis": "hugging-face-card"
     },
     {
       "modelId": "qwen4-35b-a3b",
@@ -52,7 +57,8 @@
       "inputUsdPerMtok": "0.02",
       "outputUsdPerMtok": "0.15",
       "date": "2026-12-21",
-      "sourceUrl": "https://openrouter.ai/qwen/qwen4-35b-a3b"
+      "sourceUrl": "https://openrouter.ai/qwen/qwen4-35b-a3b",
+      "basis": "name-and-hugging-face-id"
     }
   ]
 }

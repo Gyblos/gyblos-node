@@ -1,7 +1,14 @@
 import { readFileSync } from 'node:fs';
 
-import { GROWTH_ERRORS, GROWTH_REPORT } from './constants';
+import {
+  GROWTH_ERRORS,
+  GROWTH_REFERENCE_BASES,
+  GROWTH_REPORT,
+} from './constants';
 import { GrowthReportError } from './errors';
+
+export type GrowthReferenceBasis =
+  (typeof GROWTH_REFERENCE_BASES)[keyof typeof GROWTH_REFERENCE_BASES];
 
 export interface MatchedReference {
   modelId: string;
@@ -11,6 +18,7 @@ export interface MatchedReference {
   outputUsdPerMtok: string;
   date: string;
   sourceUrl: string;
+  basis: GrowthReferenceBasis;
 }
 
 export interface UnmatchedReference {
@@ -36,6 +44,7 @@ const MATCHED_KEYS = [
   'outputUsdPerMtok',
   'date',
   'sourceUrl',
+  'basis',
 ];
 const UNMATCHED_KEYS = ['modelId', 'status', 'date', 'sourceUrl', 'reason'];
 
@@ -88,6 +97,16 @@ function onlyKeys(row: Record<string, unknown>, keys: readonly string[]) {
   if (!Object.keys(row).every((key) => keys.includes(key))) throw refused();
 }
 
+function isBasis(value: unknown): value is GrowthReferenceBasis {
+  return Object.values(GROWTH_REFERENCE_BASES).some((basis) => basis === value);
+}
+
+function basisOf(row: Record<string, unknown>): GrowthReferenceBasis {
+  const basis: unknown = row.basis;
+  if (!isBasis(basis)) throw refused();
+  return basis;
+}
+
 function parseEntry(value: unknown): ReferencePrice {
   if (!isRecord(value)) throw refused();
   const modelId = textOf(value, 'modelId');
@@ -105,6 +124,7 @@ function parseEntry(value: unknown): ReferencePrice {
       outputUsdPerMtok,
       date: checkedDate(value),
       sourceUrl: checkedSourceUrl(value),
+      basis: basisOf(value),
     };
   }
   if (status === 'no_exact_listing') {

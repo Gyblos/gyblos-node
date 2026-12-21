@@ -21,6 +21,11 @@ export const GROWTH_REPORT = {
   maxWranglerOutputBytes: 268_435_456,
 } as const;
 
+export const GROWTH_REFERENCE_BASES = {
+  huggingFaceCard: 'hugging-face-card',
+  nameAndHuggingFaceId: 'name-and-hugging-face-id',
+} as const;
+
 export const GROWTH_SOURCES = {
   collector: {
     app: 'apps/metrics-collector',

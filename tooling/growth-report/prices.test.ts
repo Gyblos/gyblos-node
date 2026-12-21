@@ -29,6 +29,7 @@ const matched: ReferencePrice = {
   outputUsdPerMtok: '0.79',
   date: '2026-12-21',
   sourceUrl: 'https://openrouter.ai/meta-llama/llama-3.3-70b-instruct',
+  basis: 'hugging-face-card',
 };
 
 const unmatched: ReferencePrice = {
