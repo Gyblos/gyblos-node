@@ -14,6 +14,7 @@ import {
   inspectBatchPool,
   inspectBatchSession,
 } from '@gyblos/payments-upto/batch-session';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { ensurePrivatePaymentPaths } from '@gyblos/runtime/private-file';
 
 function removeAfterLstat(t: TestContext, target: string, removed: string) {
@@ -40,7 +41,7 @@ const absent = (path: string) =>
     (error: NodeJS.ErrnoException) => error.code === 'ENOENT',
   );
 
-void test('a channel state read never recreates a channel directory removed while it reads', async (t) => {
+void test('a channel state read never recreates a channel directory removed while it reads and stays unavailable', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'gyb-read-no-create-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const paths = batchSessionPathsIn({ GYBLOS_HOME: root }, 'buyer');
@@ -54,7 +55,10 @@ void test('a channel state read never recreates a channel directory removed whil
     restore();
   }
   assert.equal(await absent(paths.directory), true);
-  assert.equal(read, undefined);
+  assert.equal(
+    read instanceof Error && 'code' in read ? read.code : read,
+    SESSION_CODES.UNAVAILABLE,
+  );
 });
 
 void test('a pool state read never recreates a payment directory removed while it reads', async (t) => {
