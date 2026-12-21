@@ -8,11 +8,10 @@
 
 A buyer's default mainnet RPC is the public Solana endpoint, which limits each
 IP and answers HTTP 429 when a buyer goes over. The seller side already rides
-out 429s (`rpc-rate-limit.ts`, PR #499), but a buyer waits up to 8 s per request
-and its paid path reads the chain many times (#1379, #1467). A provider key
-cannot ship in the app or the CLI, because anything shipped is public. The
-founder approved a Gyblos-run proxy on 2026-12-20 as part of the latency plan
-(#1471).
+out 429s (`rpc-rate-limit.ts`), but a buyer waits up to 8 s per request and its
+paid path reads the chain many times (#1379, #1461). A provider key cannot ship
+in the app or the CLI, because anything shipped is public. The founder approved
+a Gyblos-run proxy on 2026-12-20 as part of the latency plan (#1471).
 
 The buyer's configured RPC is the trust root for the failed-deposit proof and
 the blockhash-expiry absence path
