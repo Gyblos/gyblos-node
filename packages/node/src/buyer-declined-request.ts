@@ -14,10 +14,11 @@ import {
 } from '@gyblos/transport-iroh/batch-client';
 
 import type { BuyerBatchContext } from './batch-buyer-types';
-import { UnsentSellerBusyError } from './buyer-paid-error';
 
 type DeclinedCode =
-  typeof SESSION_CODES.REQUEST_DECLINED | typeof PAID_EXECUTION_CODES.ENGINE;
+  | typeof SESSION_CODES.REQUEST_DECLINED
+  | typeof SESSION_CODES.UNAVAILABLE
+  | typeof PAID_EXECUTION_CODES.ENGINE;
 export class DeclinedChannelRequest extends BatchChannelError {
   constructor(
     readonly nodeId: string,
@@ -27,7 +28,11 @@ export class DeclinedChannelRequest extends BatchChannelError {
   }
 }
 function declinedCode(code: string): DeclinedCode | undefined {
-  if (code === PAID_EXECUTION_CODES.ENGINE) return code;
+  if (
+    code === PAID_EXECUTION_CODES.ENGINE ||
+    code === SESSION_CODES.UNAVAILABLE
+  )
+    return code;
   if (
     code === SESSION_CODES.UNVERIFIED ||
     code === SESSION_CODES.REQUEST_DECLINED
@@ -43,15 +48,12 @@ export async function verifyDecline<Remote extends BatchDestination>(
   failure: unknown,
 ): Promise<never> {
   const { buyer } = context.options;
-  const unavailable =
-    failure instanceof BatchClientError &&
-    failure.code === SESSION_CODES.UNAVAILABLE;
   if (
     !(
       failure instanceof BatchClientError &&
       failure.remote &&
       failure.sent &&
-      (unavailable || declinedCode(failure.code))
+      declinedCode(failure.code)
     ) ||
     !buyer.releaseDeclined
   )
@@ -74,7 +76,6 @@ export async function verifyDecline<Remote extends BatchDestination>(
   } catch {
     throw failure;
   }
-  if (unavailable) throw new UnsentSellerBusyError(context.terms.sellerNodeId);
   await context.options.onDeclined?.();
   throw new DeclinedChannelRequest(
     context.terms.sellerNodeId,

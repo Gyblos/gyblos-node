@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { UnsentSellerBusyError } from '@gyblos/node/buyer-paid-error';
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { DeclinedChannelRequest } from '@gyblos/node/batch-buyer';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { batchPrepareFixture } from './support/batch-prepare';
 import { sessionRig } from './support/batch-session';
 
-const SELLER_STALE_MS = 300_000;
+const SELLER_STALE_MS = BATCH_SESSION_DEFAULTS.chainStaleMs;
 
 void test('a buyer forced exit between seller polls still settles every accepted voucher', async (t) => {
   const rig = await sessionRig();
@@ -39,7 +40,7 @@ void test('a seller refuses paid work after five minutes without a successful ch
   await rig.seller().reserve(rig.request(4), rig.terms.buyerNodeId);
 });
 
-void test('a seller past its chain-read bound refuses before generating, and the buyer holds nothing reserved or uncertain', async (t) => {
+void test('a seller past its chain-read bound refuses before generating; the buyer holds nothing reserved or uncertain and never reports the sent prompt as unsent', async (t) => {
   const f = await batchPrepareFixture();
   t.after(f.close);
   await f.buyer.execute(await f.offers.quote(1), f.offers.input);
@@ -53,9 +54,10 @@ void test('a seller past its chain-read bound refuses before generating, and the
       () => undefined,
       (error: unknown) => error,
     );
-  assert.ok(refused instanceof UnsentSellerBusyError);
+  assert.ok(refused instanceof DeclinedChannelRequest);
+  assert.equal(refused.code, SESSION_CODES.UNAVAILABLE);
   assert.equal(refused.nodeId, f.rig.terms.sellerNodeId);
-  assert.equal(refused.waitable, false);
+  assert.equal('neverSent' in refused, false);
   assert.equal(f.offers.generations(), 1);
   assert.equal(f.rig.buyer.snapshot().reservedAtomic, '0');
   assert.equal(f.rig.buyer.snapshot().cumulativeAtomic, '40');
