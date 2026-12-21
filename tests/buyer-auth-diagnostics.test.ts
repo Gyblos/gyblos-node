@@ -166,11 +166,11 @@ void test('a GitHub poll network failure and timeout log distinct causes', async
 void test('a GitHub device error logs only an allowlisted code', async (t) => {
   const { state, post, begin, warnings } = fixture(t);
   const device = await begin();
-  state.poll = async () => Response.json({ error: 'incorrect_device_code' });
+  state.poll = async () => Response.json({ error: 'device_flow_disabled' });
   await assertUnavailable(
     await post(PATH.COMPLETE, device.body),
     warnings,
-    ['github-poll', 'incorrect_device_code'],
+    ['github-poll', 'device_flow_disabled'],
     [device.deviceToken],
   );
   warnings.mock.resetCalls();
@@ -183,6 +183,25 @@ void test('a GitHub device error logs only an allowlisted code', async (t) => {
     [upstreamDetail],
   );
 });
+
+async function consumedDeviceCode(t: TestContext, error: string) {
+  const { state, post, begin, warnings } = fixture(t);
+  const device = await begin();
+  state.poll = async () => Response.json({ error });
+  const response = await post(PATH.COMPLETE, device.body);
+  assert.equal(response.status, 410);
+  assert.equal(parseBuyerAuthError(await response.json()), ERROR.EXPIRED);
+  assert.equal(warnings.mock.callCount(), 0);
+  const next = await post(PATH.COMPLETE, device.body);
+  assert.equal(next.status, 401);
+  assert.equal(parseBuyerAuthError(await next.json()), ERROR.UNAUTHORIZED);
+}
+
+void test('a consumed device code ends the sign-in as expired and spends the challenge', (t) =>
+  consumedDeviceCode(t, 'incorrect_device_code'));
+
+void test('a bad verification code ends the sign-in as expired and spends the challenge', (t) =>
+  consumedDeviceCode(t, 'bad_verification_code'));
 
 void test('a GitHub profile failure logs the profile phase and spends the device code', async (t) => {
   const { state, post, begin, warnings } = fixture(t);
