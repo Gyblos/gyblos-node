@@ -381,6 +381,7 @@ export async function cliE2eHost(
     seller,
     buyer,
     close,
+    now: clock.now,
     advance: async (ms: number) => {
       await clock.advance(
         ms,

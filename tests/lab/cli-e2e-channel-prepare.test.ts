@@ -9,6 +9,7 @@ import {
   CLI_E2E_PRICES,
   cliE2eHost,
 } from '../support/cli-e2e-host';
+import { cliE2eListed } from '../support/cli-e2e-listed';
 import { paidReply } from '../support/cli-e2e-seller-failures';
 import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
@@ -101,6 +102,7 @@ void test(
         'the idle close and full refund before expiry',
       );
       assert.equal(await buyer.balance(), funded);
+      await cliE2eListed(host, seller);
       const sent = host.chain.sent().length;
       const reply = await buyer.ask('short question after the idle close');
       assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
