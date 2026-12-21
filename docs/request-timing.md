@@ -104,9 +104,8 @@ fixed delay. For each answer it checks the time to first text and the chain
 reads against a recorded budget, and that `rpc-read` counts every chain read the
 buyer made inside the request. The delays and budgets are constants in the test;
 a change that makes an answer slower or adds reads must raise its budget in the
-same change, with the reason. The free budget leaves room for the CI runner,
-which is about twice as slow as a developer machine; the free answer makes no
-chain read, so its read budget stays at zero.
+same change, with the reason. The free budget allows for the slower shared CI
+runner; the free answer makes no chain read, so its read budget stays at zero.
 
 The chain reads counted there are every read of every process (buyer and
 seller). The buyer's timing counts only its own reads. Seller reads are not on
