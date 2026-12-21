@@ -186,7 +186,7 @@ export async function startSessionQuoteRuntime(
   );
   return {
     confirmKeyCharge: manager.confirmKeyCharge,
-    keyReviewUntil: manager.keyReviewUntil,
+    keyFollowUp: manager.keyFollowUp,
     bindKeysBlocked: keyGate.bind,
     inspectChannel: manager.inspectChannel,
     sellerChoice: true,

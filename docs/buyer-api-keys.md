@@ -297,7 +297,12 @@ check at a time, until the settlement is visible or the channel expires. For the
 first five minutes a check starts 15 seconds after the previous one ends; after
 that the wait doubles at each check up to five minutes, so a settlement that
 only shows later clears within about five minutes. Each such check contacts the
-seller and reads the network like the first one. A reservation whose channel has
+seller and reads the network like the first one. When a check proves the charge
+but the channel itself still shows the request as uncertain, for example because
+a close is still in progress, the buyer keeps reconciling that channel on the
+same schedule, with the same evidence and locks, until the channel clears or
+expires; a reconciliation refused during a close simply waits for the next
+check, and the channel stays blocked meanwhile. A reservation whose channel has
 no readable expiry gets no follow-up check of its own, after three consecutive
 failed reads of the channel pool the buyer stops these checks until it restarts,
 and shutdown stops them; the next request, a manual check or the expiry

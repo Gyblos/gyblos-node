@@ -1,19 +1,36 @@
 import type { FollowedKeys, KeyFollowUp } from '@gyblos/node/buyer-api-keys';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
+import { bounded } from '@gyblos/node/operation';
 
-type Reservation = ReturnType<FollowedKeys['reviewable']>[number];
-export type KeyExpiryLookup = () => Promise<
-  (reservation: Omit<Reservation, 'id' | 'keyId'>) => number | undefined
+interface PoolRow {
+  expiresAt: number;
+  requestId: string | null;
+  uncertain: boolean;
+}
+export type KeyPoolLookup = () => Promise<
+  (sellerNodeId: string) => PoolRow | undefined
 >;
+interface Followed {
+  id: string;
+  sellerNodeId: string;
+}
 export class KeyReviewFollowUp implements KeyFollowUp {
   private readonly paces = new Map<
     string,
     { since: number; ms: number; ended: boolean }
   >();
+  private readonly proven = new Map<string, Followed & { requestId: string }>();
   private failedReads = 0;
   private timer?: NodeJS.Timeout;
   private stopped = false;
-  constructor(private readonly until: KeyExpiryLookup) {}
+  constructor(
+    private readonly lookup: KeyPoolLookup,
+    private readonly reconcile?: (signal: AbortSignal) => Promise<unknown>,
+  ) {}
+  provenUncertain(sellerNodeId: string, requestId: string) {
+    const id = JSON.stringify([sellerNodeId, requestId]);
+    if (!this.stopped) this.proven.set(id, { id, sellerNodeId, requestId });
+  }
   schedule(keys: FollowedKeys) {
     const rows = this.followed(keys);
     if (this.stopped || this.timer || !rows.length) return;
@@ -30,7 +47,7 @@ export class KeyReviewFollowUp implements KeyFollowUp {
     this.stopped = true;
     clearTimeout(this.timer);
   }
-  private pace(row: Reservation) {
+  private pace(row: Followed) {
     let pace = this.paces.get(row.id);
     if (!pace)
       this.paces.set(
@@ -43,27 +60,39 @@ export class KeyReviewFollowUp implements KeyFollowUp {
       );
     return pace;
   }
-  private followed(keys: FollowedKeys) {
-    const rows = keys.reviewable();
+  private followed(keys: FollowedKeys): Followed[] {
+    const rows = [...keys.reviewable(), ...this.proven.values()];
     for (const id of this.paces.keys())
       if (!rows.some((row) => row.id === id)) this.paces.delete(id);
     return rows.filter((row) => !this.pace(row).ended);
   }
   private async run(keys: FollowedKeys) {
-    const expiry = await this.until().catch(() => undefined);
-    if (!expiry) {
+    const pool = await this.lookup().catch(() => undefined);
+    if (!pool) {
       if (++this.failedReads >= BUYER_PAYMENT_REVIEW.followUpReadFailures)
         this.stopped = true;
       return;
     }
     this.failedReads = 0;
-    for (const row of this.followed(keys)) {
-      const expiresAt = expiry(row);
-      if (expiresAt === undefined || expiresAt <= Date.now())
-        this.pace(row).ended = true;
+    for (const [id, row] of this.proven) {
+      const current = pool(row.sellerNodeId);
+      if (current?.requestId !== row.requestId || !current.uncertain)
+        this.proven.delete(id);
     }
-    if (!this.stopped && this.followed(keys).length)
+    for (const row of this.followed(keys)) {
+      const expiresAt = pool(row.sellerNodeId)?.expiresAt;
+      if (expiresAt !== undefined && expiresAt > Date.now()) continue;
+      this.pace(row).ended = true;
+      this.proven.delete(row.id);
+    }
+    const followed = this.followed(keys);
+    if (this.stopped || !followed.length) return;
+    if (followed.some((row) => !this.proven.has(row.id)))
       await keys.reconcileAbandoned(true).catch(() => {});
+    else if (this.reconcile) {
+      const deadline = AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs);
+      await bounded(this.reconcile(deadline), deadline).catch(() => {});
+    }
     for (const row of this.followed(keys)) {
       const pace = this.pace(row);
       if (Date.now() - pace.since >= BUYER_PAYMENT_REVIEW.followUpFastForMs)

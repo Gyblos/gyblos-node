@@ -11,15 +11,16 @@ import {
   inspectBatchPool,
 } from '@gyblos/payments-upto/batch-session';
 
-import type { KeyExpiryLookup } from './api-key-follow-up';
+import { KeyReviewFollowUp, type KeyPoolLookup } from './api-key-follow-up';
 import type { BuyerExecutionFactory } from './free-startup';
 import type { BuyerStartupOptions } from './session-requirements';
 
-export function keyProof(
+function keyProof(
   context: Parameters<BuyerExecutionFactory>[0],
   options: BuyerStartupOptions,
   reconcile?: (signal: AbortSignal) => Promise<unknown>,
   release?: (signal: AbortSignal) => Promise<unknown>,
+  followUp?: Pick<KeyReviewFollowUp, 'provenUncertain'>,
 ): ConfirmKeyCharge {
   const historicalSettlement = historicalSettlementReader();
   return async (ref, scope, deadline) => {
@@ -55,19 +56,55 @@ export function keyProof(
                 signal,
               ),
       );
-      if (charge !== undefined) await reconcile?.(signal);
+      if (charge === undefined) return charge;
+      await reconcile?.(signal);
+      const rows = await inspectBatchPool(pool).catch(() => []);
+      if (
+        rows.some(
+          (entry) =>
+            entry.terms.sellerNodeId === ref.sellerNodeId &&
+            entry.requestId === ref.requestId &&
+            entry.uncertain,
+        )
+      )
+        followUp?.provenUncertain(ref.sellerNodeId, ref.requestId);
       return charge;
     }, deadline);
   };
 }
-export function keyReviewUntil(): KeyExpiryLookup {
+export function keyCharges(
+  context: Parameters<BuyerExecutionFactory>[0],
+  options: BuyerStartupOptions,
+  renewal: boolean,
+  reconcile: (signal: AbortSignal) => Promise<unknown>,
+) {
+  const keyFollowUp = new KeyReviewFollowUp(keyPoolRows(), reconcile);
+  return {
+    confirmKeyCharge: keyProof(
+      context,
+      options,
+      renewal ? reconcile : undefined,
+      reconcile,
+      keyFollowUp,
+    ),
+    keyFollowUp,
+  };
+}
+function keyPoolRows(): KeyPoolLookup {
   return async () => {
     const entries = await inspectBatchPool(batchPoolPathsIn(process.env));
-    return (ref) => {
+    return (sellerNodeId) => {
       const rows = entries.filter(
-        (entry) => entry.terms.sellerNodeId === ref.sellerNodeId,
+        (entry) => entry.terms.sellerNodeId === sellerNodeId,
       );
-      return (rows.find((entry) => !entry.legacy) ?? rows[0])?.terms.expiresAt;
+      const row = rows.find((entry) => !entry.legacy) ?? rows[0];
+      return (
+        row && {
+          expiresAt: row.terms.expiresAt,
+          requestId: row.requestId,
+          uncertain: row.uncertain,
+        }
+      );
     };
   };
 }

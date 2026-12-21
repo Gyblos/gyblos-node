@@ -205,7 +205,7 @@ lateCase(
     ledger.delaySettlements(BUYER_PAYMENT_REVIEW.offsetsMs.at(-1)! + 1000),
 );
 lateCase(
-  'an interrupted paid request stays under review until its pool row clears, even after its charge is proven',
+  'an interrupted paid request whose charge is proven before its pool row clears gets the row reconciled on a follow-up',
   (ledger) =>
     ledger.delayPoolSettlements(BUYER_PAYMENT_REVIEW.deadlineMs + 2000),
 );

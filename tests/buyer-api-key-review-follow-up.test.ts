@@ -41,7 +41,10 @@ async function abandoned(
     confirmCharge,
     followUp: new KeyReviewFollowUp(async () => {
       const expiresAt = await until();
-      return () => expiresAt;
+      return () =>
+        expiresAt === undefined
+          ? undefined
+          : { expiresAt, requestId: null, uncertain: false };
     }),
   });
   t.after(() => keys.close());
@@ -238,4 +241,75 @@ void test('follow-up reviews back off after five minutes, doubling to a five-min
   const slow = [];
   for (let index = 0; index < 6; index++) slow.push(await stepsToNextReview());
   assert.deepEqual(slow, [2, 4, 8, 16, 20, 20]);
+});
+
+function provenRow(
+  t: TestContext,
+  row: () => {
+    expiresAt: number;
+    requestId: string | null;
+    uncertain: boolean;
+  },
+  reconcile: () => Promise<unknown>,
+) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  const followUp = new KeyReviewFollowUp(async () => () => row(), reconcile);
+  const keys = { reviewable: () => [], reconcileAbandoned: async () => {} };
+  t.after(() => followUp.stop());
+  followUp.provenUncertain(quote.sellerNodeId, quote.requestId);
+  followUp.schedule(keys);
+  return followUp;
+}
+
+void test('a proven charge whose pool row stays uncertain is reconciled again until the row clears', async (t) => {
+  let calls = 0;
+  let uncertain = true;
+  const expiresAt = Date.now() + 3_600_000;
+  provenRow(
+    t,
+    () => ({
+      expiresAt,
+      requestId: uncertain ? quote.requestId : null,
+      uncertain,
+    }),
+    async () => {
+      calls++;
+    },
+  );
+  t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMs);
+  await flush();
+  assert.equal(calls, 1);
+  t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMs);
+  await flush();
+  assert.equal(calls, 2);
+  uncertain = false;
+  for (let index = 0; index < 3; index++) {
+    t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMaxMs);
+    await flush();
+  }
+  assert.equal(calls, 2);
+});
+
+void test('a refused pool reconcile waits for the next follow-up, and follow-ups stop at channel expiry', async (t) => {
+  let calls = 0;
+  let expiresAt = Date.now() + 3_600_000;
+  provenRow(
+    t,
+    () => ({ expiresAt, requestId: quote.requestId, uncertain: true }),
+    async () => {
+      calls++;
+      throw new Error('synthetic busy pool');
+    },
+  );
+  t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMs);
+  await flush();
+  t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMs);
+  await flush();
+  assert.equal(calls, 2);
+  expiresAt = Date.now() - 1;
+  for (let index = 0; index < 3; index++) {
+    t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMaxMs);
+    await flush();
+  }
+  assert.equal(calls, 2);
 });
