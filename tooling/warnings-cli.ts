@@ -16,7 +16,13 @@ const BUDGET_PATH = resolve(ROOT, 'tooling/lint-warning-budget.json');
 
 async function liveWarnings(): Promise<WarningTotal> {
   const eslint = new ESLint({ cwd: ROOT });
-  return totalWarnings(await eslint.lintFiles(['.']));
+  const results = await eslint.lintFiles(['.']);
+  const totals = totalWarnings(results);
+  if (totals.errors > 0) {
+    const formatter = await eslint.loadFormatter('stylish');
+    console.error(await formatter.format(ESLint.getErrorResults(results)));
+  }
+  return totals;
 }
 
 async function run(): Promise<void> {
@@ -35,9 +41,7 @@ async function run(): Promise<void> {
     return;
   }
   if (totals.errors > 0) {
-    console.error(
-      `${totals.errors} lint errors; run pnpm exec eslint . for details.`,
-    );
+    console.error(`${totals.errors} lint errors.`);
     process.exitCode = 1;
     return;
   }

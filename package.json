@@ -9,7 +9,7 @@
     "node": ">=24.22.1"
   },
   "scripts": {
-    "lint": "eslint . && pnpm comments:check && pnpm warnings:check && pnpm typescript:check && prettier . --check && pnpm tooling:test && pnpm skills:check && pnpm statechart:check && pnpm adr:check && pnpm boundaries && pnpm reachability:check && pnpm node-kit:check && pnpm cli-e2e:check && pnpm db:check",
+    "lint": "pnpm comments:check && pnpm warnings:check && pnpm typescript:check && prettier . --check && pnpm tooling:test && pnpm skills:check && pnpm statechart:check && pnpm adr:check && pnpm boundaries && pnpm reachability:check && pnpm node-kit:check && pnpm cli-e2e:check && pnpm db:check",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.tests.json && tsc -p apps/desktop/tsconfig.renderer.json && tsc -p apps/docs/tsconfig.json && tsc -p apps/explorer/tsconfig.json",
