@@ -6,6 +6,7 @@ import { dayOfTime } from './days';
 import {
   aggDays,
   aggDirtyDays,
+  aggProbeHourly,
   aggSellerFirstTextHourly,
   aggSellerHourly,
   aggSellerSpeedHourly,
@@ -20,7 +21,7 @@ import {
   topModels,
   totals,
 } from './stats-read';
-import { decodeRows, firstTextRows } from './stats-speed-read';
+import { decodeRows, firstTextRows, probeRows } from './stats-speed-read';
 import type { StatsWindowReader } from './stats-store';
 import { chainWindow } from './stats-window-chain-read';
 import { bucketOf, inHours, type StatsWindow } from './windows';
@@ -116,26 +117,34 @@ export function windowReader(
       const speed = aggSellerSpeedHourly;
       const hours = inHours(window);
       const first = aggSellerFirstTextHourly;
-      const [rows, models, decode, firstText, ...coverage] = await orm.batch([
-        bucketTotals(orm, window, mine),
-        sellerModels(orm, and(mine, inRange(hourly.hour, hours))),
-        decodeRows(
-          orm,
-          speed,
-          and(eq(speed.sellerNodeId, nodeId), inRange(speed.hour, hours)),
-        ),
-        firstTextRows(
-          orm,
-          first,
-          and(eq(first.sellerNodeId, nodeId), inRange(first.hour, hours)),
-        ),
-        ...bucketCoverageQueries(orm, window),
-      ]);
+      const probe = aggProbeHourly;
+      const [rows, models, decode, firstText, probed, ...coverage] =
+        await orm.batch([
+          bucketTotals(orm, window, mine),
+          sellerModels(orm, and(mine, inRange(hourly.hour, hours))),
+          decodeRows(
+            orm,
+            speed,
+            and(eq(speed.sellerNodeId, nodeId), inRange(speed.hour, hours)),
+          ),
+          firstTextRows(
+            orm,
+            first,
+            and(eq(first.sellerNodeId, nodeId), inRange(first.hour, hours)),
+          ),
+          probeRows(
+            orm,
+            probe,
+            and(eq(probe.sellerNodeId, nodeId), inRange(probe.hour, hours)),
+          ),
+          ...bucketCoverageQueries(orm, window),
+        ]);
       return {
         totals: rows,
         models,
         decode,
         firstText,
+        probe: probed,
         coverage: coverageOf(...coverage),
       };
     },

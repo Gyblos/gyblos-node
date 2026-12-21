@@ -25,6 +25,7 @@ import { calendarMarks, coverageUpsert } from './aggregate-coverage';
 import { firstSeenUpserts } from './aggregate-first-seen';
 import { firstTextRollup } from './aggregate-first-text';
 import { modelObservedRollup } from './aggregate-model-observed';
+import { probeMarks, probeRollup } from './aggregate-probe';
 import { speedRollup } from './aggregate-speed';
 import {
   blank,
@@ -57,6 +58,7 @@ import {
   aggNetworkDaily,
   aggObservedDaily,
   aggOriginDaily,
+  aggProbeDaily,
   aggSellerBuyersDaily,
   aggSellerDaily,
   aggSellerHourly,
@@ -93,6 +95,7 @@ function staleVersionMarks(
     aggObservedDaily,
     aggOriginDaily,
     aggModelObservedDaily,
+    aggProbeDaily,
   ].map((table) =>
     database
       .insert(aggDirtyDays)
@@ -183,6 +186,7 @@ async function scan(database: CollectorDatabase, now: number) {
       )
       .onConflictDoNothing(),
     ...channelMarks(database, day, since),
+    probeMarks(database, day, since),
     ...(changed ? staleVersionMarks(database, day) : []),
     ...(await calendarMarks(database, now)),
   ];
@@ -338,6 +342,7 @@ export function dayBatch(
     ...networkRollup(database, bounds, now),
     ...observationRollups(database, bounds, now),
     ...modelObservedRollup(database, bounds, now),
+    ...probeRollup(database, bounds, now),
     ...firstSeenUpserts(database, bounds),
     ...breakdownRollups(database, bounds, now),
     coverageUpsert(database, bounds, now),
