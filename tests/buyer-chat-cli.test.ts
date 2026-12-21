@@ -311,7 +311,7 @@ void test('owned buyer uses its actual startup budget and closes after the sessi
   );
   assert.equal(requestedPort, 0);
   assert.match(output.join(''), /actual-model/);
-  assert.match(output.join(''), /500/);
+  assert.match(output.join(''), /^Maximum per question: 0\.0005 USDC$/m);
   assert.equal(closed, true);
 });
 
