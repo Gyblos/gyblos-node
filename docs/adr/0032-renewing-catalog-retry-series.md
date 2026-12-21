@@ -20,27 +20,34 @@ The buyer retries a seller whose catalog was renewing after the waits in
 Each wait is followed by a fresh selection, and the first valid offer ends the
 series. The waits add up to one readiness tick, so the waiting time of a seller
 that stays stale is unchanged. Each extra selection also spends its own network
-time on connect, catalog and presence reads, so the wall-clock bound is the
-waits plus those reads, and no longer the single tick alone. A renewing seller
-is not cooled down, as before. The caller's cancellation is checked before and
-after each wait, so a cancelled request starts no further selection.
+time on connect, catalog, presence and quote round trips, so the wall-clock
+bound is the waits plus those round trips, and no longer the single tick alone.
+A renewing seller is not cooled down, as before. The caller's cancellation is
+checked before and after each wait, so a cancelled request starts no further
+selection.
 
 ## Consequences
 
 - A catalog swap during an answer costs 250 milliseconds instead of 10 seconds.
-- A request runs at most seven selections: the first one, the immediate retry
-  that already existed on develop (only when no seller is renewing), and up to
-  five more after the renewal waits. A seller that stays stale for the whole
-  series gets a fresh connection and catalog read in each of them. Each attempt
-  verifies identity, the signed catalog, presence and the offer again.
-- A successful quote is recorded as a success when it arrives. If that winner is
-  then dropped (expired or identity mismatch) while another seller is still
+- A selection call runs at most seven attempts: the first, the immediate retry
+  that already existed on develop (only when a seller was marked stale and none
+  was renewing), and up to five after the renewal waits. A seller whose catalog
+  is renewing from the first attempt gets six: the first and five waits, since
+  the immediate retry is skipped. Each attempt verifies identity, the signed
+  catalog, presence and the offer again, on a fresh connection with a fresh
+  catalog read.
+- Callers can run selection more than once for one request: open discovery runs
+  another selection after the configured sellers fail, and the auto-quote loop
+  runs one more after each preflight skip, up to `BUYER_SELECTION.maxSellers`
+  times. The bounds above apply to each selection call, not to the request.
+- A successful quote is recorded as a success when it arrives. If that winner
+  is then dropped (expired or identity mismatch) while another seller is still
   renewing, the series runs again and can quote the same seller in each later
-  attempt. One request can then record up to seven successes for a seller that
-  is dropped after each quote, and those counts feed seller reputation
-  (`packages/core/src/seller-selection-weight.ts`). Selection still verifies
-  every quote; removing this inflation is a known follow-up for a separate
-  change.
+  attempt. Within one call a seller is quoted at most once per attempt, so it
+  can record up to seven successes, and more across calls. Those counts feed
+  seller reputation (`packages/core/src/seller-selection-weight.ts`). Selection
+  still verifies every quote; removing this inflation is a known follow-up for a
+  separate change.
 - Because renewing sellers are never cooled down, a seller that stays stale
   keeps getting the full series on each request until it renews.
 - The buyer's selection tests now pin this series, not one retry. Waits are
