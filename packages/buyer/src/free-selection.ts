@@ -46,6 +46,10 @@ import {
   type BuyerSelectionConfig,
   type StaticControlSeller,
 } from './selection-config';
+import {
+  closeSelectionRefresh,
+  selectionRefreshFor,
+} from './selection-refresh';
 import type { prepareBuyerSelection } from './selection-runtime';
 import { mergeSelectionStats } from './selection-stats';
 import { relayAllowed, sellerAddress } from './seller-address';
@@ -273,8 +277,7 @@ export async function selectWinner(
       fetch: options.fetch ?? globalThis.fetch,
       now,
       signal,
-      verifyIdentity: verification.verifyIdentity,
-      verifyIdentities: verification.verifyIdentities,
+      ...verification,
       verified: indexed.verified,
       indexRead: indexed.indexRead,
     },
@@ -292,7 +295,8 @@ export async function selectWinner(
     config,
     {
       buyer: options.buyer,
-      verifyIdentity: verification.verifyIdentity,
+      ...verification,
+      refresh: selectionRefreshFor(options.endpoint),
       now,
       stats,
       observeVerified: prepared.discovery
@@ -364,4 +368,12 @@ function coolingUntil(
     .map((seller) => stats.get(seller.nodeId)?.cooldownUntil ?? null)
     .filter((end): end is number => end !== null && end > now);
   return ends.length > 0 ? Math.min(...ends) : undefined;
+}
+
+export async function closeBuyerEndpoint(endpoint: { close(): Promise<void> }) {
+  try {
+    await closeSelectionRefresh(endpoint);
+  } finally {
+    await endpoint.close();
+  }
 }

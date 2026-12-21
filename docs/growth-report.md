@@ -6,7 +6,7 @@ network with the January 2027 traction milestone and with reference prices. The
 command is private: it reads the production D1 databases, so only the founder
 runs it against remote data. The decision behind the GitHub account join is in
 [ADR 0036](adr/0036-growth-report-account-join.md), and the decision behind the
-price comparison is in [ADR 0037](adr/0037-growth-report-price-comparison.md).
+price comparison is in [ADR 0038](adr/0038-growth-report-price-comparison.md).
 
 ## What it reads
 
@@ -132,7 +132,7 @@ input and output price per 1M tokens in USD, the date and the source URL. An
 entry is `matched` when OpenRouter lists the same model and version. It is
 `no_exact_listing` when it does not, and then it carries no price and the report
 prints `no reference`. A nearest match is never used. The decision is in
-[ADR 0037](adr/0037-growth-report-price-comparison.md).
+[ADR 0038](adr/0038-growth-report-price-comparison.md).
 
 - The file changes only through a reviewed pull request, with each price copied
   from OpenRouter's public listing on the date given. The command reads it at
