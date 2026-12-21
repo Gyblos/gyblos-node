@@ -56,14 +56,16 @@ pull request therefore needs no branch update or new CI round just because
 Add a pull request once its required checks have passed on its exact head:
 
 ```sh
-gh pr merge <n> --repo Gyblos/gyblos-node --merge --match-head-commit <SHA>
+pnpm merge-queue:enqueue <n> <SHA>
 ```
 
-`--match-head-commit` refuses the merge when the head moved after you read its
-checks. Without passing checks, `gh pr merge` enables auto-merge instead of
-queueing the pull request, and this repository keeps auto-merge disabled, so
-never add `--auto`. Each addition still needs the founder's explicit approval
-for that pull request.
+The script enqueues the pull request through GitHub's `enqueuePullRequest`
+mutation with `expectedHeadOid` set to `<SHA>`. GitHub refuses the enqueue when
+the head moved after you read its checks, the same guarantee the old merge flag
+gave. The script never enables auto-merge. This repository keeps auto-merge
+disabled, and the GitHub CLI's merge command enables auto-merge when checks are
+still pending, so do not use it to join the queue. Each addition still needs the
+founder's explicit approval for that pull request.
 
 When an entry fails, the queue removes it and the pull request stays open. Read
 the failed `merge_group` run's log, push the fix as a new commit and add the
@@ -160,7 +162,8 @@ workflows without authorization.
   credentials, and never builds or runs product source. Do not add secrets or
   environment credentials to the required checks.
 - Keep auto-merge disabled. A pull request joins the merge queue only through
-  the explicit `gh pr merge --merge` command in [Merge queue](#merge-queue).
+  the explicit `pnpm merge-queue:enqueue` command in
+  [Merge queue](#merge-queue).
 
 ## Dependency updates
 
