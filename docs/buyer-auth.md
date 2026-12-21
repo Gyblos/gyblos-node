@@ -75,13 +75,14 @@ advertised interval when that is longer. These end the attempt at once:
 authorization, such as an account mismatch or a declined account. An unknown or
 malformed answer that reaches the status check also ends the attempt, except a
 `429` or a `5xx`; an oversized, non-UTF-8 or redirected reply counts as
-`UNAVAILABLE` and is retried. A user cancel takes effect at the next wait or
-when the request in flight returns. The device-code deadline stops polling
-before the next request, but a request already in flight can still return an
-authorized reply after the deadline, and that reply is accepted. Before a code
-is shown, the start request is retried through `RATE_LIMITED` and `UNAVAILABLE`
-up to three attempts in total, waiting 5 and then 10 seconds; a refusal that
-persists ends the sign-in.
+`UNAVAILABLE` and is retried. In the desktop app, a user cancel takes effect at
+the next wait or when the request in flight returns; in the CLI, Ctrl-C ends
+the command at once. The device-code deadline stops polling before the next
+request, but a request already in flight can still return an authorized reply
+after the deadline, and that reply is accepted. Before a code is shown, the
+start request is retried through `RATE_LIMITED` and `UNAVAILABLE` up to three
+attempts in total, waiting 5 and then 10 seconds; a refusal that persists ends
+the sign-in.
 
 ## Data and operations
 
