@@ -294,7 +294,7 @@ void test('an unreadable sibling blocks login but leaves native recovery and ret
     throw new SyntaxError('truncated sibling profile');
   });
   await f.login.restore();
-  assert.deepEqual(f.states, [{ phase: S.FAILED }]);
+  assert.deepEqual([...f.states], [{ phase: S.FAILED }]);
   const bridge = loginSession({
     closed: () => false,
     observe: () => {},
