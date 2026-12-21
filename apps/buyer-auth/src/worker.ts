@@ -26,6 +26,7 @@ import {
   logout,
   refresh,
   removeExpired,
+  rpc,
   start,
 } from './sessions';
 import { signingKey } from './tokens';
@@ -122,6 +123,8 @@ export function createAuthWorker(now: () => number, github: GithubFetch) {
           return context.json(
             await refresh(deps, readProof(body, 'refreshToken')),
           );
+        case ROUTE.RPC:
+          return context.json(await rpc(deps, readProof(body, 'refreshToken')));
       }
     });
   }

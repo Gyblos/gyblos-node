@@ -441,20 +441,22 @@ above. Both computed signatures must match the vector.
 
 ## Buyer session node proof
 
-For each device poll, refresh and credit request send `nodeProof`, a 64-byte Ed25519 signature
-in lowercase hex. Sign the UTF-8 bytes of `gyblos/buyer-session-proof/v1\n`
-(ending with one LF) followed by canonical JSON of
-`{ buyerNodeId, route, token }`. The node ID is the 32-byte Ed25519 public key
-in lowercase hex. Use the exact route `/v1/sessions/complete` with its device
-token. Use the refresh token for `/v1/sessions/refresh`, `/v1/credits/status`
-and `/v1/credits/claim`. A status proof cannot authorize a claim.
+For each device poll, refresh, RPC token request and credit request send `nodeProof`, a 64-byte
+Ed25519 signature in lowercase hex. Sign the UTF-8 bytes of
+`gyblos/buyer-session-proof/v1\n` (ending with one LF) followed by canonical
+JSON of `{ buyerNodeId, route, token }`. The node ID is the 32-byte Ed25519
+public key in lowercase hex. Use the exact route `/v1/sessions/complete` with
+its device token. Use the refresh token for `/v1/sessions/refresh`, `/v1/sessions/rpc`,
+`/v1/credits/status` and `/v1/credits/claim`. A status proof cannot authorize a claim.
 Both credit routes include `offerDigest` in the signed object. This is lowercase
 hex SHA-256 of canonical JSON over `claimCap`, `grantTtlDays`, `grantValueUsdMicros`,
-`minAccountAgeMonths`, `models` and `designatedSellers` in release order. Both tokens are 32 bytes
-in lowercase hex. The issuer looks up the expected public key from the stored
-challenge or session and verifies before use. The same challenge proof may be
-used for pending polls until consumption or expiry. A rotated token needs a
-new signature. Access credential encoding is unchanged.
+`minAccountAgeMonths`, `models` and `designatedSellers` in release order. Both tokens are 32 bytes in lowercase hex. The issuer looks up
+the expected public key from the stored challenge or session and verifies
+before use. The same challenge proof may be used for pending polls until
+consumption or expiry. A rotated token needs a new signature. The proof carries
+no time or nonce, and RPC and credit routes do not rotate the refresh token. Each signed
+request body stays valid until that refresh token rotates or expires. Keep it
+as private as the refresh token. Access credential encoding is unchanged.
 
 ## Free credit tokens, version 2
 
