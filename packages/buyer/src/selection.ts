@@ -108,6 +108,7 @@ export async function selectVerifiedBuyerQuote(
     for (const waitMs of BUYER_SELECTION.renewalWaitsMs) {
       if (result.ok || !renewing.size || signal?.aborted) break;
       await pause(waitMs, signal);
+      if (signal?.aborted) break;
       renewing.clear();
       result = await once();
     }

@@ -18,15 +18,25 @@ after a fraction of it.
 The buyer retries a seller whose catalog was renewing after the waits in
 `BUYER_SELECTION.renewalWaitsMs`: 250, 750, 2000, 3000 and 4000 milliseconds.
 Each wait is followed by a fresh selection, and the first valid offer ends the
-series. The waits add up to one readiness tick, so a seller that stays stale
-takes as long as before. A renewing seller is not cooled down, as before.
+series. The waits add up to one readiness tick, so the waiting time of a seller
+that stays stale is unchanged. Each extra selection also spends its own network
+time on connect, catalog and presence reads, so the wall-clock bound is the
+waits plus those reads, and no longer the single tick alone. A renewing seller
+is not cooled down, as before. The caller's cancellation is checked before and
+after each wait, so a cancelled request starts no further selection.
 
 ## Consequences
 
 - A catalog swap during an answer costs 250 milliseconds instead of 10 seconds.
 - A seller that stays stale for the whole series gets up to five more
-  selections, each with a fresh connection and catalog read. The total time
-  bound is unchanged.
+  selections, each with a fresh connection and catalog read. Each attempt
+  verifies identity, the signed catalog, presence and the offer again.
+- A seller that renews during the series can be quoted again in a later attempt,
+  so its success count can grow by more than one for one request. Selection
+  still verifies every quote, and the count is a known limit to remove in a
+  follow-up.
+- Because renewing sellers are never cooled down, a seller that stays stale
+  keeps getting the full series on each request until it renews.
 - The buyer's selection tests now pin this series, not one retry. Waits are
   injected, so the tests assert the schedule without sleeping.
 - A single immediate retry was rejected: a seller still warming up would fail
