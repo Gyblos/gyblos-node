@@ -25,6 +25,7 @@ const USAGE = `Usage: gyblos buyer <command> [options]
        gyblos buyer ${BUYER_COMMANDS.WHEN_EXHAUSTED} continue <total USDC> | ask | stop [--json]
        gyblos buyer ${BUYER_COMMANDS.MAX} <USDC per answer> [--json]   (the most one paid answer may cost; 0 allows free answers only)
        gyblos buyer ${BUYER_COMMANDS.BALANCE} [--json]   (the buyer wallet's USDC and SOL)
+       gyblos buyer ${BUYER_COMMANDS.DOCTOR} [--online] [--json]   (checks the buyer setup; --online also reads the RPC, the balance and the index; never pays)
        gyblos buyer ${BUYER_COMMANDS.MAX_CHANNELS} <1-${BATCH_SESSION_DEFAULTS.maxSessions}> [--json]   (most seller channels open at once)
        gyblos buyer ${BUYER_COMMANDS.AGENT} <opencode|pi|codex|claude> [--write] [--context <tokens>] [--token-env <NAME>] [--json]
        gyblos buyer ${BUYER_COMMANDS.WITHDRAW} [--yes] [--json]   (withdraws from closed payment channels; asks first on mainnet)
@@ -78,6 +79,8 @@ export const BUYER_ROUTES: BuyerRoutes = {
     (await import('./buyer-auto-cli')).main([...args], BUYER_COMMANDS.MAX),
   [BUYER_COMMANDS.BALANCE]: async (args) =>
     (await import('./buyer-balance-cli')).main([...args]),
+  [BUYER_COMMANDS.DOCTOR]: async (args) =>
+    (await import('./buyer-doctor-cli')).main([...args]),
   [BUYER_COMMANDS.MAX_CHANNELS]: async (args) =>
     (await import('./buyer-auto-cli')).main(
       [...args],

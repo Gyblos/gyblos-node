@@ -196,6 +196,11 @@ it never resets payment uncertainty or discovery replay history.
   network than `--network`. Nothing is saved; point `rpcUrl` in `role.json` at
   an RPC of that network, or use a separate `GYBLOS_HOME`.
 
+After setup, `gyblos buyer doctor` checks the home, its settings and the GitHub
+sign-in without a network call; `gyblos buyer doctor --online` also checks the
+RPC network, the wallet's USDC and SOL and the discovery index. It never pays or
+writes, never prints the RPC address, and exits 1 when a check fails.
+
 A separate `GYBLOS_HOME` creates a separate buyer identity. It does not move
 balances, payment history or replay state, so keep the old home for any pending
 recovery, reconciliation or withdrawal ([recovery.md](recovery.md)). Never
