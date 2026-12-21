@@ -135,11 +135,15 @@ void test('a paid answer that delivered no text reports no time to first text', 
   runWithRequestTimer(timer, () => {
     clock.now = 10;
     timer.mark('winner');
+    clock.now = 15;
+    timer.mark('dispatch');
     clock.now = 20;
     markRequestLastByte(false);
   });
   const sealed = sealedTiming(timer, 'STEP_OK');
   assert.equal(sealed.firstTextMs, undefined);
+  assert.ok(sealed.steps.some((step) => step.phase === 'first-byte'));
+  assert.ok(sealed.steps.some((step) => step.phase === 'generation'));
 });
 
 void test('marks, steps and routes after seal change nothing, and seal is idempotent', () => {

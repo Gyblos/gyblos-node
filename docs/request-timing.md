@@ -35,7 +35,7 @@ Step codes are `STEP_OK`, `STEP_FAILED`, `STEP_ABORTED` and `STEP_TIMEOUT`.
 | `rpc-read`      | every Solana RPC read the buyer makes inside the request (`count`, summed `durationMs`)                    |
 | `channel-open`  | the open step of every paid request; long only when a channel is really opened                             |
 | `dispatch`      | from the winner to the hand-off to the transport; includes `channel-open` when the request opens a channel |
-| `first-byte`    | from dispatch to the first answer text                                                                     |
+| `first-byte`    | from dispatch to the first byte of the answer, or to its last when the answer has no text                  |
 | `generation`    | from the first byte to the last                                                                            |
 | `close`         | from the latest boundary to the seal; on a failure it locates where it failed                              |
 
@@ -65,9 +65,10 @@ in [diagnostics.md](diagnostics.md).
   candidates set the pace.
 - A long `dispatch` includes `channel-open` when the request opened a channel.
   Subtract it to see the transport's share.
-- `first-byte` is the wait for the first answer text after dispatch, including
-  the seller's work before it streams. `generation` is the streaming time from
-  the first byte to the last.
+- `first-byte` is the wait for the first byte of the answer after dispatch,
+  including the seller's work before it streams. An answer with no text ends it
+  at its last byte. `generation` is the streaming time from the first byte to
+  the last.
 - `rpc-read` with a high `count` means the buyer read the chain many times for
   one request, in the channel checks, the channel open, the settlement reconcile
   or the opening wait.
