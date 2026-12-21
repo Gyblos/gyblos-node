@@ -1,4 +1,4 @@
-# ADR 0041: Verify a channel opening once on the seller
+# ADR 0043: Verify a channel opening once on the seller
 
 - Status: Accepted
 - Date: 2026-12-21
