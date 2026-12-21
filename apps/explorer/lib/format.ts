@@ -180,7 +180,7 @@ export function latencyMs(value: LatencyBound): string {
 }
 
 export function perTokenText(value: number | null, lastMs: number): string {
-  if (value === null) return `> ${lastMs / UNITS.msPerSecond} s`;
+  if (value === null) return `≥ ${lastMs / UNITS.msPerSecond} s`;
   return latencyMs(value);
 }
 // Engine speed as the lower bound of the median's bucket: "≥ 20 tok/s"; "< 1 tok/s" in the first
