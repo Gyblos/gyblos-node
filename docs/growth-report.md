@@ -62,8 +62,9 @@ migrations applied. It is the path the tests use, with synthetic rows only.
   shows the share still active in each of the following eight weeks. Weeks after
   the report week show `–`.
 - Coverage lines: how many active nodes and accounts have a current link.
-- A note under the milestones: account counts use paid answers only through live
-  links, while node and paying-wallet counts come from receipts (see Limits).
+- A note under the milestones: account counts take completed answers only
+  through live links, free uses count without a link, and node and paying-wallet
+  counts come from receipts (see Limits).
 
 The output contains labels, counts and percentages only. It never includes a
 node ID, wallet, GitHub account ID, channel ID or endpoint.
@@ -98,10 +99,11 @@ node ID, wallet, GitHub account ID, channel ID or endpoint.
 ## Limits
 
 - Retention: a link lapses 30 days after its last sign-in or refresh. Account
-  activity uses only live links, so an account cohort under-counts once its link
-  lapses, and the developer and weekly-user counts by account can fall between
-  runs. Node and paying-wallet counts come from receipts and do not depend on
-  links, and node cohorts stay complete because collector rows are kept.
+  activity from completed answers uses only live links, so an account cohort
+  under-counts once its link lapses, and the developer and weekly-user counts by
+  account can fall between runs. Free uses do not depend on links. Node and
+  paying-wallet counts come from receipts and do not depend on links, and node
+  cohorts stay complete because collector rows are kept.
 - Attribution: a link has no creation time, so a live link credits the node's
   whole history, including answers given before the sign-in. A buyer who signs
   in on day 30 has the node's earlier answers counted for that account.
@@ -116,8 +118,8 @@ node ID, wallet, GitHub account ID, channel ID or endpoint.
   current tables, so counts can change between runs as links lapse or exclusions
   change.
 - A node with several current links counts toward each of its accounts.
-- Free uses are counted per account and paid answers per node. The two developer
-  counts are reported side by side and are not added.
+- Free uses are counted per account and completed answers per node. The two
+  developer counts are reported side by side and are not added.
 
 ## Tests
 
