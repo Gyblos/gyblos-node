@@ -67,6 +67,23 @@ export function enqueueFailureMessage(
   return `#${pr}: the enqueue request failed (${cause}) and may have queued the pull request: check the merge queue before retrying, and remove the entry unless it is at ${head}`;
 }
 
+const GH_COMMAND_WORDS = 2;
+
+export function ghCommand(args: readonly string[]): string {
+  return `gh ${args.slice(0, GH_COMMAND_WORDS).join(' ')}`;
+}
+
+export function ghFailureText(
+  args: readonly string[],
+  failure: unknown,
+): string {
+  const code =
+    isRecord(failure) && typeof failure.code === 'number'
+      ? failure.code
+      : 'unknown';
+  return `${ghCommand(args)} failed with exit code ${code}`;
+}
+
 export function queuedState(response: unknown, head: string): QueuedState {
   const data = isRecord(response) ? response.data : undefined;
   const payload = isRecord(data) ? data.enqueuePullRequest : undefined;

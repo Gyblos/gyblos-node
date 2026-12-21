@@ -4,6 +4,8 @@ import { promisify } from 'node:util';
 import {
   ENQUEUE_MUTATION,
   enqueueFailureMessage,
+  ghCommand,
+  ghFailureText,
   parseEnqueueArgs,
   pullRequestForHead,
   queuedState,
@@ -14,18 +16,16 @@ const MAX_OUTPUT_BYTES = 1_048_576;
 const run = promisify(execFile);
 
 async function gh(args: string[]): Promise<unknown> {
-  const { stdout } = await run('gh', args, { maxBuffer: MAX_OUTPUT_BYTES });
-  return JSON.parse(stdout);
-}
-
-function failureCause(error: unknown): string {
-  if (error instanceof Error && 'stderr' in error) {
-    const stderr = String(error.stderr).trim();
-    if (stderr !== '') {
-      return stderr;
-    }
+  const { stdout } = await run('gh', args, {
+    maxBuffer: MAX_OUTPUT_BYTES,
+  }).catch((error: unknown) => {
+    throw new Error(ghFailureText(args, error));
+  });
+  try {
+    return JSON.parse(stdout);
+  } catch {
+    throw new Error(`${ghCommand(args)} printed output that is not JSON`);
   }
-  return error instanceof Error ? error.message : String(error);
 }
 
 async function enqueue(pr: number, id: string, head: string): Promise<unknown> {
@@ -41,7 +41,8 @@ async function enqueue(pr: number, id: string, head: string): Promise<unknown> {
       `head=${head}`,
     ]);
   } catch (error) {
-    throw new Error(enqueueFailureMessage(pr, head, failureCause(error)));
+    const cause = error instanceof Error ? error.message : 'unknown error';
+    throw new Error(enqueueFailureMessage(pr, head, cause));
   }
 }
 

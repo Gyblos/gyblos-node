@@ -65,11 +65,12 @@ and then reads back the pull request head that the queue returns for the entry.
 If that head is not `<SHA>`, or the queue does not return one, the script exits
 with an error: check the merge queue, and remove the entry unless it is at
 `<SHA>`. If the enqueue request itself fails, the error says the entry may
-already be queued and gives the same instruction. The script never enables
-auto-merge. This repository keeps auto-merge disabled, and the GitHub CLI's
-merge command tried to enable auto-merge here, which the repository refuses, so
-do not use it to join the queue. Each addition still needs the founder's
-explicit approval for that pull request.
+already be queued and gives the same instruction. Failed `gh` calls report their
+command and exit code only, not `gh`'s output, so run `gh` yourself to see its
+message. The script never enables auto-merge. This repository keeps auto-merge
+disabled, and the GitHub CLI's merge command tried to enable auto-merge here,
+which the repository refuses, so do not use it to join the queue. Each addition
+still needs the founder's explicit approval for that pull request.
 
 When an entry fails, the queue removes it and the pull request stays open. Read
 the failed `merge_group` run's log, push the fix as a new commit and add the

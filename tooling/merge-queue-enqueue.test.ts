@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   ENQUEUE_MUTATION,
   enqueueFailureMessage,
+  ghFailureText,
   headMatches,
   parseEnqueueArgs,
   pullRequestForHead,
@@ -115,6 +116,15 @@ void test('merge queue enqueue: says the entry may be queued when the enqueue re
   assert.match(message, /may have queued the pull request/);
   assert.match(message, /check the merge queue before retrying/);
   assert.match(message, new RegExp(`remove the entry unless it is at ${HEAD}`));
+});
+
+void test('merge queue enqueue: a failed gh call reports its command and exit code, never gh output', () => {
+  const text = ghFailureText(['api', 'graphql', 'query=CANARY-query'], {
+    code: 1,
+    stderr: 'CANARY-stderr',
+  });
+  assert.equal(text, 'gh api graphql failed with exit code 1');
+  assert.doesNotMatch(text, /CANARY/);
 });
 
 function queuedResponse(pullRequestHead: string, mergeCommit: string): unknown {
