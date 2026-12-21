@@ -44,6 +44,7 @@
     "security-review": "node --import tsx tooling/security-review/cli.ts",
     "d1:analytics": "node --import tsx tooling/d1-load/analytics-cli.ts",
     "d1:bench": "node --import tsx tooling/d1-load/bench-cli.ts",
+    "growth:report": "node --import tsx tooling/growth-report/cli.ts",
     "index:revoke": "node --import tsx apps/discovery-index/scripts/admin.ts revoke",
     "index:restore": "node --import tsx apps/discovery-index/scripts/admin.ts restore",
     "index:github-claims": "node --import tsx apps/discovery-index/scripts/github-claims.ts",
