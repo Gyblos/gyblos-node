@@ -532,10 +532,22 @@ same endpoint limits. `gyblos/http/2` remains reserved and unregistered.
 
 An existing `SignedOfferV2` still signs `protocol: "gyblos/http/2"`: this is the
 unchanged quote-family marker, **not an instruction to dial or register that
-reserved ALPN**. Only an authenticated offer with both atomic-per-million
+reserved ALPN**. For an ordinary free request, only an authenticated offer with both atomic-per-million
 prices `"0"` and `maxAtomic: "0"` is eligible for the explicitly free channel.
 Never rewrite/re-sign the quote, strip its terms or convert it to v1. Paid
 quotes are refused even when the buyer declares a zero budget elsewhere.
+
+The optional `credit` extension on complete requests carries exactly `grant`
+and `useSignature`. The request digest covers both. A legacy peer rejects
+the extra field. The extension requires a priced, nonzero-budget quote and
+cannot be used on the streaming ALPN. Both peers reconstruct the v2 credit use
+from the grant ID, quote request ID, seller node key in base58, selection model
+ID, both quoted rates and maximum in USD micros. The buyer node signs the use.
+Its public key must match the grant and the authenticated peer. The designated
+seller signs the same use for the credit Worker, which verifies the grant,
+both signatures, expiry, model, seller and remaining budget. The seller must
+receive a matching reservation before generating. No wallet authorization,
+channel or paid receipt participates in this extension.
 
 ### Request and response
 
@@ -694,7 +706,7 @@ this protocol-only PR enforces socket deadlines or resource admission.
 
 ### Quote authentication, replay and free caps
 
-Before any engine generation, the seller verifies its own configured owner and
+For an ordinary free request, the seller verifies its own configured owner and
 NodeId against the quote and verifies the owner's signature; enforces zero
 clock skew (`issuedAt <= now < expiresAt`); matches authenticated Iroh peer to
 `buyerNodeId`; checks free prices/budget, exact selection/reasoning and token

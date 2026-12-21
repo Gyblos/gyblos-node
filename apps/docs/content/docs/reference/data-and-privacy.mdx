@@ -270,7 +270,10 @@ Billing during the campaign sends the credit service a signed eligibility
 check with your numeric account ID, account creation date and public buyer
 node key. Only **Claim** reserves a place. The service keeps the claim against
 your account to prevent duplicate grants and records your balance and expiry.
-Usage records include the seller node, model, rates and token counts. The
+The designated seller receives your signed credit grant and a one-use
+authorization tied to its quote. The grant includes your buyer node address,
+grant ID, initial amount and issue time. Usage records include the seller node,
+model, rates, reservation and final cost. The
 credit service does not receive prompts or GitHub access tokens.
 
 The buyer signs each authorization poll and renewal with the local node key. The service verifies the signature without storing the proof. Your private key stays on your device. The service limits requests by IP, verified node ID and numeric GitHub account ID.

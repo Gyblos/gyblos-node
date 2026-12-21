@@ -21,6 +21,7 @@ import {
 import type {
   ModelSelection,
   SignedPublicV2,
+  TokenPricesV2,
 } from '@gyblos/protocol/control-types';
 import {
   EngineError,
@@ -60,8 +61,10 @@ import {
   type SellerReceiptOptions,
 } from './receipt-seller';
 import type { FreeSellerOffer, SellerCatalogOffer } from './seller-offer';
+import { serveWelcome, type WelcomeSeller } from './welcome-seller';
 
 export interface SellerFreeExecutionOptions {
+  welcome?: { seller: WelcomeSeller; prices: TokenPricesV2 };
   receipts?: SellerReceiptOptions;
   telemetry?: {
     sink: TelemetrySink;
@@ -140,6 +143,54 @@ function executionFailure(error: unknown, signal: AbortSignal) {
     };
   return { code: FREE_EXECUTION_CODES.ENGINE };
 }
+function observeReceipt(
+  options: SellerFreeExecutionOptions,
+  request: FreeExecutionRequest,
+  header: ResponseHeader,
+  streaming: boolean,
+  verifiedAt: number,
+) {
+  return request.credit
+    ? undefined
+    : sellerReceiptObservation(
+        request,
+        header.requestDigest,
+        options.meter,
+        options.receipts,
+        streaming,
+        verifiedAt,
+      );
+}
+async function verifyRequest(
+  request: FreeExecutionRequest,
+  options: SellerFreeExecutionOptions,
+  peer: string,
+  streaming: boolean,
+  signal: AbortSignal,
+  verifiedAt: number,
+) {
+  await verifyFreeExecutionRequest(request, {
+    owner: options.owner,
+    nodeId: options.nodeId,
+    remoteNodeId: peer,
+    now: verifiedAt,
+  });
+  checkSignal(signal);
+  if (
+    Boolean(request.credit) !== Boolean(options.welcome) ||
+    (request.credit && streaming)
+  )
+    return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
+}
+function checkWelcomeStart(
+  options: SellerFreeExecutionOptions,
+  request: FreeExecutionRequest,
+) {
+  if (!request.credit) return;
+  if (options.now() >= request.quote.offer.expiresAt)
+    return fail(FREE_EXECUTION_CODES.EXPIRED);
+  ready(options);
+}
 async function respond(
   value: unknown,
   peer: string,
@@ -162,23 +213,10 @@ async function respond(
   try {
     checkSignal(signal);
     const verifiedAt = options.now();
-    await verifyFreeExecutionRequest(request, {
-      owner: options.owner,
-      nodeId: options.nodeId,
-      remoteNodeId: peer,
-      now: verifiedAt,
-    });
-    checkSignal(signal);
+    await verifyRequest(request, options, peer, streaming, signal, verifiedAt);
     observer = sellerExecutionTelemetry(request, options, streaming, probe);
     const messages = supportedInput(request, options);
-    receipt = sellerReceiptObservation(
-      request,
-      header.requestDigest,
-      options.meter,
-      options.receipts,
-      streaming,
-      verifiedAt,
-    );
+    receipt = observeReceipt(options, request, header, streaming, verifiedAt);
     ready(options);
     const inputTokens = freeInputTokens(request, messages, options);
     const response = await runFreeAdmitted(
@@ -188,19 +226,32 @@ async function respond(
       options.now,
       signal,
       async (window) => {
-        started = true;
-        receipt?.started(inputTokens);
-        const response = await generateResponse(
-          request,
-          messages,
-          inputTokens,
-          header,
-          options,
-          window,
-          observedOutput(onDelta, receipt, observer, window),
-          observer,
-          receipt,
-        );
+        const run = () => {
+          checkWelcomeStart(options, request);
+          started = true;
+          receipt?.started(inputTokens);
+          return generateResponse(
+            request,
+            messages,
+            inputTokens,
+            header,
+            options,
+            window,
+            observedOutput(onDelta, receipt, observer, window),
+            observer,
+            receipt,
+          );
+        };
+        const response = options.welcome
+          ? await serveWelcome(
+              options.welcome.seller,
+              options.welcome.prices,
+              request,
+              inputTokens,
+              window,
+              run,
+            )
+          : await run();
         if (!response.result) return fail(FREE_EXECUTION_CODES.INTERNAL);
         // Before the policy finishes, so a sale is reported before its tokens return to the caps.
         finishSellerTelemetry(observer, request, response, started);
