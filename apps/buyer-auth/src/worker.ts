@@ -102,15 +102,11 @@ export function createAuthWorker(now: () => number, github: GithubFetch) {
       };
       switch (path) {
         case ROUTE.CREDIT_STATUS:
-        case ROUTE.CREDIT_CLAIM:
-          return context.json(
-            await welcome(
-              deps,
-              path,
-              readProof(body, 'refreshToken'),
-              binding(bindings, BIND.CREDITS),
-            ),
-          );
+        case ROUTE.CREDIT_CLAIM: {
+          const proof = readProof(body, 'refreshToken');
+          const service = binding(bindings, BIND.CREDITS);
+          return context.json(await welcome(deps, path, proof, service));
+        }
         case ROUTE.START:
           return context.json(
             await start(deps, readToken(body, 'buyerNodeId').token),
