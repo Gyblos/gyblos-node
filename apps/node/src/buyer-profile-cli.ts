@@ -14,6 +14,7 @@ import {
 import { buyerProfile } from '@gyblos/buyer/profile-session';
 import { BUYER_AUTH_ORIGIN, BUYER_LOGIN_KEYS } from '@gyblos/config/buyer-auth';
 import { loadRole } from '@gyblos/node/roles';
+import { BUYER_AUTH_ERRORS } from '@gyblos/protocol/buyer-auth';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import {
@@ -108,15 +109,20 @@ export async function profileCommand(
       accountId: saved.accountId,
       expiresAt: saved.expiresAt,
     });
-  } catch {
+  } catch (error) {
     if (logout)
       return fail(
         ERRORS.REMOTE_FAILED,
         'Sign-out could not be confirmed. Check local status before retrying.',
       );
-    return fail(
-      ERRORS.CREDENTIALS_REJECTED,
-      'Could not verify the session. Run gyblos buyer login with the account linked to this profile.',
-    );
+    return fail(ERRORS.CREDENTIALS_REJECTED, signInFailureMessage(error));
   }
+}
+
+function signInFailureMessage(error: unknown) {
+  if (error instanceof Error && error.message === BUYER_AUTH_ERRORS.EXPIRED)
+    return 'The code expired before it was approved. Run gyblos buyer login again.';
+  if (error instanceof Error && error.message === BUYER_AUTH_ERRORS.DENIED)
+    return 'Sign-in was denied on GitHub.';
+  return 'Could not verify the session. Run gyblos buyer login with the account linked to this profile.';
 }

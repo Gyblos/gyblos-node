@@ -6,6 +6,7 @@ import { Connection } from '@number0/iroh';
 
 import { PORTS, SELLER_READINESS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { BUYER_AUTH_ORIGIN } from '@gyblos/config/buyer-auth';
 import { trustAcceptanceIssuer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import { SELLER_PUBLIC_RECORDS } from '@gyblos/node/constants';
 import { isMain } from '@gyblos/runtime';
@@ -52,6 +53,9 @@ export function installCliE2eHooks() {
   const readLog = process.env[CLI_E2E_ENV.readLog];
   const chainReadMs = Number(process.env[CLI_E2E_ENV.chainReadMs] ?? 0);
   globalThis.fetch = async (input, init) => {
+    const buyerAuth = process.env[CLI_E2E_ENV.buyerAuth];
+    if (buyerAuth && requestUrl(input).origin === BUYER_AUTH_ORIGIN)
+      return original(new URL(requestUrl(input).pathname, buyerAuth), init);
     if (!LOOPBACK_HOSTS.includes(requestUrl(input).hostname)) {
       process.stderr.write(CLI_E2E.externalBlocked + '\n');
       throw new Error('External fetch forbidden in the CLI E2E.');
@@ -106,6 +110,8 @@ export function installCliE2eHooks() {
     });
   if (process.env[CLI_E2E_ENV.terminal] === '1')
     Object.defineProperty(process.stdin, 'isTTY', { value: true });
+  if (process.env[CLI_E2E_ENV.stderrTerminal] === '1')
+    Object.defineProperty(process.stderr, 'isTTY', { value: true });
 }
 
 async function main() {
