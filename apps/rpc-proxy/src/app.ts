@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 
+import { MAINNET_GENESIS } from '@gyblos/config/network';
 import {
   RPC_PROXY_CODES as CODE,
   RPC_PROXY_LIMITS as LIMIT,
@@ -13,6 +14,8 @@ import { errorResponse } from '@gyblos/worker/envelope';
 import { allowed, type RateLimiter } from '@gyblos/worker/rate-limit';
 
 import { authorize, bearerToken } from './access';
+import { readBounded } from './bounded-read';
+import { hasDuplicateKey } from './json-keys';
 
 export interface RpcProxyConfig {
   upstreamUrl: string;
@@ -39,10 +42,9 @@ interface Calls {
 
 const METHODS = new Set<string>(RPC_PROXY_METHODS);
 const GENESIS_HASH = 'getGenesisHash';
-const encoder = new TextEncoder();
 const DAY_CHARS = 10;
+const UTF8 = new TextDecoder('utf-8', { fatal: true });
 
-const bytes = (text: string) => encoder.encode(text).byteLength;
 const dayOf = (nowMs: number) =>
   new Date(nowMs).toISOString().slice(0, DAY_CHARS);
 
@@ -53,6 +55,7 @@ function parseCalls(text: string): Calls | null {
   } catch {
     return null;
   }
+  if (hasDuplicateKey(text)) return null;
   const batch = Array.isArray(value);
   const list: unknown[] = Array.isArray(value) ? value : [value];
   if (list.length === 0 || list.length > LIMIT.maxBatch) return null;
@@ -72,18 +75,18 @@ function parseCalls(text: string): Calls | null {
   return { batch, items };
 }
 
-function genesisOf(answer: string, id: unknown): string | undefined {
+function genesisOf(answer: Uint8Array, id: unknown): string | undefined {
   try {
-    const value: unknown = JSON.parse(answer);
+    const value: unknown = JSON.parse(UTF8.decode(answer));
     if (
       typeof value === 'object' &&
       value !== null &&
       'id' in value &&
       value.id === id &&
       'result' in value &&
-      typeof value.result === 'string'
+      value.result === MAINNET_GENESIS
     )
-      return value.result;
+      return MAINNET_GENESIS;
   } catch {
     return undefined;
   }
@@ -94,7 +97,7 @@ async function forward(
   deps: RpcProxyDeps,
   config: RpcProxyConfig,
   text: string,
-): Promise<string | undefined> {
+): Promise<{ status: number; body: Uint8Array<ArrayBuffer> } | undefined> {
   try {
     const response = await deps.upstream(config.upstreamUrl, {
       method: 'POST',
@@ -110,8 +113,8 @@ async function forward(
       response.body?.cancel().catch(() => {});
       return undefined;
     }
-    const answer = await response.text();
-    return bytes(answer) > LIMIT.maxResponseBytes ? undefined : answer;
+    const body = await readBounded(response.body, LIMIT.maxResponseBytes);
+    return body === undefined ? undefined : { status: response.status, body };
   } catch {
     return undefined;
   }
@@ -148,14 +151,15 @@ export function createRpcProxyApp(deps: RpcProxyDeps) {
       return errorResponse(context, CODE.RATE_LIMITED, STATUS.tooManyRequests);
     if (Number(context.req.header('content-length') ?? 0) > LIMIT.maxBodyBytes)
       return errorResponse(context, CODE.INVALID, STATUS.payloadTooLarge);
+    const raw = await readBounded(context.req.raw.body, LIMIT.maxBodyBytes);
+    if (raw === undefined)
+      return errorResponse(context, CODE.INVALID, STATUS.payloadTooLarge);
     let text: string;
     try {
-      text = await context.req.text();
+      text = UTF8.decode(raw);
     } catch {
       return errorResponse(context, CODE.INVALID, STATUS.badRequest);
     }
-    if (bytes(text) > LIMIT.maxBodyBytes)
-      return errorResponse(context, CODE.INVALID, STATUS.payloadTooLarge);
     const calls = parseCalls(text);
     if (calls === null)
       return errorResponse(context, CODE.INVALID, STATUS.badRequest);
@@ -184,9 +188,9 @@ export function createRpcProxyApp(deps: RpcProxyDeps) {
         STATUS.badGateway,
       );
     if (single?.method === GENESIS_HASH && genesis === undefined)
-      genesis = genesisOf(answer, single.id);
-    return new Response(answer, {
-      status: 200,
+      genesis = genesisOf(answer.body, single.id);
+    return new Response(answer.body, {
+      status: answer.status,
       headers: { 'content-type': 'application/json' },
     });
   });

@@ -25,3 +25,12 @@ void test('the daily budget counts each call and refuses a take that would pass 
   assert.equal(await budget.take('2026-12-20', 1, 5), false);
   assert.equal(await budget.take('2026-12-21', 5, 5), true);
 });
+
+void test('concurrent takes never pass the cap', async () => {
+  const budget = new RpcBudget(memoryState());
+  const takes = Array.from({ length: 10 }, () =>
+    budget.take('2026-12-20', 1, 5),
+  );
+  const results = await Promise.all(takes);
+  assert.equal(results.filter((allowed) => allowed).length, 5);
+});

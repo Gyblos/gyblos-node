@@ -9,9 +9,10 @@ allow-list, limits, codes) is `packages/config/src/rpc-proxy.ts`.
 
 ## Request contract
 
-- `POST` with `content-type: application/json` and JSON-RPC 2.0 bodies. A body
-  is at most 131072 bytes and a batch at most 20 calls. Every call must name an
-  allowed method.
+- `POST` with a JSON-RPC 2.0 body, read as UTF-8 JSON. The Worker does not check
+  the content type. A body is at most 131072 bytes and a batch at most 20 calls.
+  Every call must name an allowed method, and a body that repeats an object key
+  is refused, so the method the Worker checks is the one the provider receives.
 - `authorization: Bearer <buyer access token>`. The token is the five-minute
   credential from [buyer auth](buyer-auth.md). The Worker verifies it against
   the pinned `BUYER_AUTH_KEYS` in `@gyblos/config/buyer-auth`, never against a
