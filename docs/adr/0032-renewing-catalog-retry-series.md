@@ -20,11 +20,12 @@ The buyer retries a seller whose catalog was renewing after the waits in
 Each wait is followed by a fresh selection, and the first valid offer ends the
 series. The waits add up to one readiness tick, so the waiting time of a seller
 that stays stale is unchanged. Each extra selection also spends its own network
-time: at least a quote round trip, plus a fresh connection and catalog and
-presence reads for a seller that was renewing. The wall-clock bound is therefore
-the waits plus those round trips, no longer the single tick alone. A renewing
-seller is not cooled down, as before. The caller's cancellation is checked
-before and after each wait, so a cancelled request starts no further selection.
+time: the renewing seller is read again on a fresh connection (a catalog read,
+and a presence read when the catalog read succeeds), and a quote round trip
+follows when a candidate remains. The wall-clock bound is therefore the waits
+plus those round trips, no longer the single tick alone. A renewing seller is
+not cooled down, as before. The caller's cancellation is checked before and
+after each wait, so a cancelled request starts no further selection.
 
 ## Consequences
 
