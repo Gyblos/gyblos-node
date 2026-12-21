@@ -46,7 +46,9 @@ export type BuyerControlClient = Pick<
   ReturnType<typeof createBuyerControlClient>,
   'getCatalog' | 'getPresence' | 'requestOffer' | 'close'
 > &
-  Partial<Pick<ReturnType<typeof createBuyerControlClient>, 'useCatalog'>>;
+  Partial<Pick<ReturnType<typeof createBuyerControlClient>, 'useCatalog'>> & {
+    release?: () => Promise<void>;
+  };
 export type SelectionDecision =
   | { ok: true; winner: WinningQuote }
   | { ok: false; code: typeof BUYER_SELECTION_CODES.NO_OFFER }
@@ -187,13 +189,21 @@ async function selectOnce(
       return drop(SELLER_FAILURE_PHASES.QUOTE, CONTROL_CODES.EXPIRED);
     return { ok: true, winner };
   } finally {
-    await Promise.allSettled(
-      [...clients.values()].map((client) => client.close()),
-    );
+    await settleClients(clients, signal);
     // Cancellation retains ownership of every native operation this selection started, including
     // connections retired before the caller cancelled. Admission stays held until they settle.
     if (signal?.aborted) await Promise.allSettled(settling);
   }
+}
+function settleClients(
+  clients: Map<string, BuyerControlClient>,
+  signal?: AbortSignal,
+) {
+  return Promise.allSettled(
+    [...clients.values()].map((client) =>
+      signal?.aborted || !client.release ? client.close() : client.release(),
+    ),
+  );
 }
 function chooseSellers(
   config: BuyerSelectionConfig,
@@ -283,9 +293,7 @@ export async function verifiedSnapshots(
     );
     return snapshots.filter((item) => item !== undefined);
   } finally {
-    await Promise.allSettled(
-      [...clients.values()].map((client) => client.close()),
-    );
+    await settleClients(clients, signal);
     if (signal.aborted) await Promise.allSettled(settling);
   }
 }

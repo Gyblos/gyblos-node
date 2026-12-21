@@ -47,6 +47,7 @@ export async function selectBusyAwareBuyerQuote(
           getPresence: (...args) =>
             observe(() => client.getPresence(...args), SellerRefusal),
           close: () => client.close(),
+          ...(client.release ? { release: client.release.bind(client) } : {}),
           ...(client.useCatalog
             ? { useCatalog: client.useCatalog.bind(client) }
             : {}),

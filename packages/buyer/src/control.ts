@@ -39,6 +39,11 @@ import {
 } from '@gyblos/transport-iroh/control-client';
 
 import { BUYER_SELECTION } from './constants';
+import {
+  controlRouteKey,
+  createControlPool,
+  type ControlPool,
+} from './control-pool';
 import type { StaticControlSeller } from './selection-config';
 
 type AccessSource = () => string | undefined;
@@ -277,11 +282,18 @@ export function createBuyerControlClient(
 ) {
   return new BuyerControlClient(transport, { ...trust });
 }
+const pools = new WeakMap<Endpoint, ControlPool>();
+function poolFor(endpoint: Endpoint) {
+  let pool = pools.get(endpoint);
+  if (!pool) pools.set(endpoint, (pool = createControlPool()));
+  return pool;
+}
 export async function connectBuyerControl(
   endpoint: Endpoint,
   remote: EndpointAddr,
   trust: ControlSellerTrust,
   relayOnly = false,
+  route?: { pool: ControlPool; key: string },
 ) {
   const { EndpointAddr } = await import('@number0/iroh');
   const relay = remote.relayUrl();
@@ -307,13 +319,17 @@ export async function connectBuyerControl(
     relay,
     relayOnly ? [] : remote.directAddresses(),
   );
-  return createBuyerControlClient(
+  const transport =
+    route?.pool.take(route.key) ??
     createControlTransport(endpoint, address, trust.nodeId, {
       queryMs: CONTROL_CAPACITY.queryMs,
       relayOnly,
-    }),
-    trust,
-  );
+    });
+  const client = createBuyerControlClient(transport, trust);
+  return Object.assign(client, {
+    release: () =>
+      route ? route.pool.give(route.key, transport) : client.close(),
+  });
 }
 export async function connectFreeControl(
   seller: StaticControlSeller,
@@ -341,6 +357,10 @@ export async function connectFreeControl(
         : { promoCode: options.promoCode }),
     },
     options.relayOnly,
+    {
+      pool: poolFor(options.endpoint),
+      key: controlRouteKey(seller, options.relayOnly),
+    },
   );
   return {
     getCatalog: (...args: Parameters<typeof client.getCatalog>) =>
@@ -351,6 +371,7 @@ export async function connectFreeControl(
       client.requestOffer(...args),
     useCatalog: (...args: Parameters<typeof client.useCatalog>) =>
       client.useCatalog(...args),
+    release: () => client.release(),
     async close() {
       try {
         await client.close();
