@@ -118,7 +118,6 @@ that reply is accepted. Before a code is shown, the start request is retried
 through `RATE_LIMITED` and `UNAVAILABLE` up to three attempts in total, waiting
 5 and then 10 seconds; a refusal that persists ends the sign-in.
 
-
 ## Data and operations
 
 - D1 stores pending device codes encrypted with AES-GCM under the random device

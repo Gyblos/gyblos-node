@@ -9,7 +9,8 @@ import {
   buyerProofBytes,
 } from '@gyblos/protocol/buyer-auth';
 
-const refusal = process.env.BUYER_LOGIN_REFUSAL ?? BUYER_AUTH_ERRORS.UNAUTHORIZED;
+const refusal =
+  process.env.BUYER_LOGIN_REFUSAL ?? BUYER_AUTH_ERRORS.UNAUTHORIZED;
 function refusalStatus(code: string) {
   if (code === BUYER_AUTH_ERRORS.EXPIRED) return 410;
   if (code === BUYER_AUTH_ERRORS.DENIED) return 403;
