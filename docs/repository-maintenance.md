@@ -59,10 +59,11 @@ Add a pull request once its required checks have passed on its exact head:
 pnpm merge-queue:enqueue <n> <SHA>
 ```
 
-The script enqueues the pull request through GitHub's `enqueuePullRequest`
-mutation with `expectedHeadOid` set to `<SHA>`. GitHub refuses the enqueue when
-the head moved after you read its checks, the same guarantee the old merge flag
-gave. The script never enables auto-merge. This repository keeps auto-merge
+The script checks that the pull request is still at `<SHA>`, enqueues it through
+GitHub's `enqueuePullRequest` mutation with `expectedHeadOid` set to `<SHA>`,
+and then reads back the head of the queued entry. If the queue holds another
+head, the script exits with an error, and that entry must be removed from the
+queue. The script never enables auto-merge. This repository keeps auto-merge
 disabled, and the GitHub CLI's merge command enables auto-merge when checks are
 still pending, so do not use it to join the queue. Each addition still needs the
 founder's explicit approval for that pull request.

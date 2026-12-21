@@ -222,8 +222,8 @@ gh pr merge <n> --repo Gyblos/gyblos-node --merge --match-head-commit <SHA>  # m
 Merge commits only, never `--squash` or `--rebase`. Do not pass
 `--delete-branch` or `--auto`: auto-merge is disabled for this repository. Add a
 PR to the develop queue only when its required checks have already passed on
-that head; the script refuses a head that moved after the review, because it
-enqueues with `expectedHeadOid`. The queue runs the same checks on the combined
+that head. The script checks the head before it enqueues, sends it as
+`expectedHeadOid`, and checks the head of the queued entry afterwards. The queue runs the same checks on the combined
 tree before it lands. A failed entry
 leaves the queue and its PR stays open: fix the cause on a new commit and add the
 PR again. After a merge into `develop`, confirm with

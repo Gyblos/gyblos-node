@@ -27,22 +27,30 @@ void test('merge queue docs: each place that joins the queue names the enqueue s
   }
 });
 
+function ghMergeViolations(text: string): string[] {
+  return text
+    .split('\n')
+    .filter(
+      (line) =>
+        line.includes('gh pr merge') &&
+        (!/#\s*main$/.test(line.trimEnd()) || /--auto\b/.test(line)),
+    );
+}
+
 void test('merge queue docs: gh pr merge appears only for main, never with --auto', () => {
   for (const path of DOCS) {
-    for (const line of read(path).split('\n')) {
-      if (!line.includes('gh pr merge')) continue;
-      assert.match(
-        line,
-        /\bmain\b/,
-        `${path} uses gh pr merge outside main: ${line.trim()}`,
-      );
-      assert.doesNotMatch(
-        line,
-        /--auto\b/,
-        `${path} enables auto-merge: ${line.trim()}`,
-      );
-    }
+    assert.deepEqual(ghMergeViolations(read(path)), [], path);
   }
+});
+
+void test('merge queue docs: a gh pr merge line that is not labeled main is a violation', () => {
+  const develop =
+    'gh pr merge <n> --merge --match-head-commit <SHA>  # develop, not main';
+  assert.equal(ghMergeViolations(develop).length, 1);
+  assert.equal(
+    ghMergeViolations('gh pr merge <n> --merge <SHA>  # main').length,
+    0,
+  );
 });
 
 void test('merge queue docs: the script name is defined as the enqueue CLI', () => {
