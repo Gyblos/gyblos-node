@@ -37,7 +37,7 @@ import { configuredBuyerAccess } from './desktop-api';
 import { executeBuyerFree, type FreeBuyerDependencies } from './free-execution';
 import { startFreeBuyerHttp, type ChatErrorClassifier } from './free-http';
 import { buyerReceipts } from './free-receipt-runtime';
-import { freeBuyerDependencies } from './free-selection';
+import { closeBuyerEndpoint, freeBuyerDependencies } from './free-selection';
 import type { ChatResult } from './free-sse';
 import type { RoutedModel } from './model-routes';
 import { sessionRequest } from './profile-login';
@@ -141,7 +141,7 @@ async function closeBuyerResources(
       await receipts?.close();
     } finally {
       try {
-        await endpoint.close();
+        await closeBuyerEndpoint(endpoint);
       } finally {
         try {
           await execution?.close();
