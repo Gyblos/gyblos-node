@@ -238,7 +238,7 @@
       "description": "A single-value select with a button trigger and a floating list; disabled options keep a hint.",
       "dependencies": [
         "react-aria-components@1.23.0",
-        "lucide-react@1.89.0",
+        "lucide-react@1.94.0",
         "@remixicon/react@4.9.0"
       ],
       "registryDependencies": ["board-base"],
