@@ -118,6 +118,7 @@ export const BUYER_SELECTION = {
   snapshotMarginMs: 15_000,
   // Sellers remembered at once; the memory starts over when full.
   maxCachedSellers: 1024,
+  renewalWaitsMs: [250, 750, 2000, 3000, 4000],
 } as const;
 
 // Discovery replay metadata is separate from payment authorization journals and selection telemetry.
