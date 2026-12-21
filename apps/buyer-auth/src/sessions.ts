@@ -3,9 +3,11 @@ import { and, eq, gt, inArray, lte, sql } from 'drizzle-orm';
 import {
   BUYER_AUTH_ERRORS as ERROR,
   issueBuyerAccess,
+  issueBuyerRpcAccess,
   BUYER_AUTH_LIMITS as LIMIT,
   BUYER_AUTH_ROUTES as ROUTE,
   BUYER_AUTH_STATUS as STATUS,
+  type BuyerRpcAccess,
   type BuyerSession,
   type BuyerSessionPending,
 } from '@gyblos/protocol/buyer-auth';
@@ -216,6 +218,26 @@ export async function refresh(
     refreshToken,
     refreshExpiresAt,
   };
+}
+
+export async function rpc(
+  deps: Dependencies,
+  proof: NodeProof,
+): Promise<BuyerRpcAccess> {
+  const [stored] = await deps.db
+    .select({ node: sessions.node, account: sessions.account })
+    .from(sessions)
+    .where(await active(proof.token, deps.now()));
+  if (!stored) return unauthorized();
+  await proveNode(deps.nodeLimiter, ROUTE.RPC, stored.node, proof);
+  await admit(deps.accountLimiter, stored.account);
+  return issueBuyerRpcAccess(
+    deps.kid,
+    stored.node,
+    stored.account,
+    deps.now(),
+    deps.signer,
+  );
 }
 
 export async function logout(
