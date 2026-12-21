@@ -105,7 +105,7 @@ function cohortRows(cohorts: CohortRow[]): string[][] {
 
 function priceLines(rows: PriceRow[]): string[] {
   return [
-    'Prices by model (per 1M output tokens; gross, what a buyer pays; listed = active offers, paid = receipts in the last 4 ISO weeks)',
+    'Prices by model (per 1M output tokens; buyer price, what a buyer pays; listed = active offers, paid = receipts in the last 4 ISO weeks)',
     table(
       [
         'Model',

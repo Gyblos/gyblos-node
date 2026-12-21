@@ -11,16 +11,18 @@ adds a per-model price comparison to the private growth report (ADR 0036). Three
 choices are not obvious from the code: which price the report compares, which
 reference it uses, and when a paid median counts as evidence.
 
-The protocol charges a buyer the seller's net price plus the protocol fee
-(`PROTOCOL_FEE.bps`, 4%). The price a buyer sees is therefore the gross price,
-and a reference from another market is a buyer price too. The discovery index
-lists net prices in atomic USDC per 1M tokens, and a paid receipt stores the
-seller's net price in its pricing JSON.
+The node charges a buyer the seller's price plus the protocol fee
+(`PROTOCOL_FEE.bps`, 4%). It applies `grossAtomicPerMtok` once, when it builds
+the offer that the catalog publishes and the quote, ceiling and charge use. A
+paid receipt stores the same buyer prices in its pricing JSON. The discovery
+index therefore lists buyer prices in atomic USDC per 1M tokens, and a reference
+from another market is a buyer price too.
 
 ## Decision
 
-- The report compares gross prices. Each gross price is computed with the
-  protocol's `grossAtomicPerMtok` at `PROTOCOL_FEE.bps`, never a hardcoded rate.
+- The report compares the buyer prices as stored, in the offers and receipts. It
+  applies no protocol fee again, and it hardcodes no fee rate. Applying the fee
+  in the report would count it twice.
 - The primary comparison is the listed price per model: the lowest and the
   median of the active offers in the open catalog period. The paid median from
   receipts is secondary. It is shown only with at least five distinct paying
@@ -43,9 +45,10 @@ seller's net price in its pricing JSON.
 
 ## Consequences
 
-- A gross listed price is comparable with an OpenRouter listed price, because
-  both are what a buyer pays for a token. A net price would understate the
-  Gyblos side by the fee.
+- A listed price from the discovery index is comparable with an OpenRouter
+  listed price, because both are what a buyer pays for a token. The report does
+  not reconstruct a price from the seller's net price, so it cannot count the
+  fee twice or drop it.
 - Two reference matches are judgement calls, flagged in the pull request.
   `llama-3.3-70b` matches the Instruct listing, because the Gyblos ID names the
   instruction-tuned model. `gemma-4-26b` matches `google/gemma-4-26b-a4b-it`,

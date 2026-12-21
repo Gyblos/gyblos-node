@@ -36,7 +36,7 @@ function payers(count: number) {
   }));
 }
 
-void test('the price section shows gross listed prices, the reference, the difference and the buyer rule', () => {
+void test('the price section shows buyer listed prices, the reference, the difference and the buyer rule', () => {
   const text = formatReport(
     buildReport({
       ...scenarioInputs(),

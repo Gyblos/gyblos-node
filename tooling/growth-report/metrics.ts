@@ -155,11 +155,19 @@ function cohortsOf(units: WeeksByUnit, reportWeek: number): CohortRow[] {
     });
 }
 
+export function sellerExclusionsOf(
+  inputs: Pick<GrowthInputs, 'claims' | 'exclusions'>,
+): Set<string> {
+  const { exclusions } = inputs;
+  const sellers = new Set<string>(exclusions.nodes);
+  for (const claim of inputs.claims)
+    if (exclusions.logins.has(claim.login)) sellers.add(claim.nodeId);
+  return sellers;
+}
+
 function activityOf(inputs: GrowthInputs, reportWeek: number): Activity {
   const { exclusions } = inputs;
-  const sellerExcluded = new Set<string>(exclusions.nodes);
-  for (const claim of inputs.claims)
-    if (exclusions.logins.has(claim.login)) sellerExcluded.add(claim.nodeId);
+  const sellerExcluded = sellerExclusionsOf(inputs);
 
   const links = inputs.links.filter(
     (row) =>
@@ -284,6 +292,7 @@ export function buildReport(inputs: GrowthInputs): Report {
       paid: inputs.paid,
       references: inputs.references,
       exclusions: inputs.exclusions,
+      excludedSellers: sellerExclusionsOf(inputs),
     }),
   };
 }

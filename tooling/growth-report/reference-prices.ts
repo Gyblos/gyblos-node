@@ -25,7 +25,9 @@ export interface UnmatchedReference {
 
 export type ReferencePrice = MatchedReference | UnmatchedReference;
 
-const MODEL_ID_SET: ReadonlySet<string> = new Set(Object.values(MODEL_IDS));
+export const CATALOG_MODEL_IDS: ReadonlySet<string> = new Set(
+  Object.values(MODEL_IDS),
+);
 const USD_PATTERN = /^\d+(\.\d{1,6})?$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_DATE_LENGTH = 10;
@@ -94,16 +96,18 @@ function onlyKeys(row: Record<string, unknown>, keys: readonly string[]) {
 function parseEntry(value: unknown): ReferencePrice {
   if (!isRecord(value)) throw refused();
   const modelId = textOf(value, 'modelId');
-  if (!MODEL_ID_SET.has(modelId)) throw refused();
+  if (!CATALOG_MODEL_IDS.has(modelId)) throw refused();
   const status = textOf(value, 'status');
   if (status === 'matched') {
     onlyKeys(value, MATCHED_KEYS);
+    const outputUsdPerMtok = checkedUsd(value, 'outputUsdPerMtok');
+    if (outputAtomicOf(outputUsdPerMtok) === 0n) throw refused();
     return {
       modelId,
       status,
       openRouterId: textOf(value, 'openRouterId'),
       inputUsdPerMtok: checkedUsd(value, 'inputUsdPerMtok'),
-      outputUsdPerMtok: checkedUsd(value, 'outputUsdPerMtok'),
+      outputUsdPerMtok,
       date: checkedDate(value),
       sourceUrl: checkedSourceUrl(value),
     };
@@ -123,6 +127,7 @@ function parseEntry(value: unknown): ReferencePrice {
 
 export function parseReferencePrices(value: unknown): ReferencePrice[] {
   if (!isRecord(value)) throw refused();
+  onlyKeys(value, ['entries']);
   const entries: unknown = value.entries;
   if (!Array.isArray(entries)) throw refused();
   const parsed = entries.map(parseEntry);

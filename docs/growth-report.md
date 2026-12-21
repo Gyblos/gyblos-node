@@ -20,9 +20,9 @@ price comparison is in [ADR 0037](adr/0037-growth-report-price-comparison.md).
 Each query is one read-only `SELECT` through `wrangler d1 execute`, with
 `--remote` by default. Nothing is written, and no table is created or altered.
 The price comparison adds two reads: the paid completed answers of the last four
-complete weeks, with the seller's net price from the receipt, from the
-collector, and the active offers of the open catalog period, from the discovery
-index. Both use the same exclusions as the rest of the report.
+complete weeks, with the buyer price stored in each receipt, from the collector,
+and the active offers of the open catalog period, from the discovery index. Both
+use the same exclusions as the rest of the report.
 
 ## Run it
 
@@ -105,16 +105,17 @@ node ID, wallet, GitHub account ID, channel ID or endpoint.
 The price section shows what each model costs a buyer and how that compares with
 OpenRouter's listed price. It is private, like the rest of the report.
 
-- Gross price: what a buyer pays, the seller's net price plus the protocol fee
-  (`PROTOCOL_FEE.bps`, 4%), computed with `grossAtomicPerMtok` from
-  `@gyblos/protocol/payment-binding`. Prices are atomic USDC per 1M output
-  tokens, and the report prints them in USD.
+- Buyer price: what a buyer pays. The node publishes it in each offer and writes
+  it into each receipt, as the seller's price plus the protocol fee with
+  `grossAtomicPerMtok`, so the stored values already include the fee. The report
+  uses them as stored and applies no fee again. Prices are atomic USDC per 1M
+  output tokens, and the report prints them in USD.
 - Listed lowest and median: over the active offers of the open catalog period.
   An offer is active when its catalog and presence are live, its catalog is not
   withdrawn, and its price is above zero. Free offers are not listed prices.
   Offers from excluded nodes are dropped. The median of an even count is the
   rounded-down mean of the two middle values.
-- Paid median: the weighted median of the gross price over paid completed
+- Paid median: the weighted median of the buyer price over paid completed
   answers in the last four complete ISO weeks, weighted by answers. Answers from
   excluded buyers, sellers and wallets are dropped. It is printed only with at
   least five distinct paying wallets. Below that the cell reads
@@ -182,10 +183,10 @@ so the milestone row says so. Adding one needs a separate change.
 - Free uses are counted per account and completed answers per node. The two
   developer counts are reported side by side and are not added.
 - Prices: listed prices are current offers, not sales, and each offer counts
-  once whatever its traffic. Paid medians use the seller's net price from each
-  answer in the window, grossed up with the same fee, and are not weighted by
-  tokens. A reference is a dated snapshot, and the same-version test is a
-  judgement made per entry, not one the command checks.
+  once whatever its traffic. Paid medians use the buyer price stored in each
+  answer in the window, and are not weighted by tokens. A reference is a dated
+  snapshot, and the same-version test is a judgement made per entry, not one the
+  command checks.
 
 ## Tests
 
@@ -196,6 +197,6 @@ node --import tsx --test tooling/growth-report/*.test.ts
 The integration test seeds a local D1 database with the real migrations and
 synthetic rows in a temporary directory, including discovery offers and priced
 receipts, then checks that the command matches the expected scenario report and
-its price rows. The price tests cover the gross computation, the medians, the
+its price rows. The price tests cover the stored buyer prices, the medians, the
 five-buyer rule, the reference parser and the printed price section. It never
 touches a remote database.
