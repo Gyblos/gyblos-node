@@ -19,6 +19,7 @@ const QUIET_MS = 500;
 const QUIET_CAP_MS = 5_000;
 const AFTER_EXPIRY_MS = 60_000;
 const TIMED = 'timed ';
+const AFTER_ANSWER_READ = 'untimed getAccountInfo';
 
 void test(
   'a seller that settles early is detected after the answer it was paid for, and the buyer sends nothing more on that channel and loses nothing',
@@ -84,6 +85,13 @@ void test(
       assert.equal(served.channelId, channelId);
       assert.equal(served.cumulativeAtomic, String(4n * CHARGE));
 
+      await cliE2eUntil(
+        async () =>
+          (await lines()).slice(beforeInFlight).includes(AFTER_ANSWER_READ) ||
+          undefined,
+        () => buyer.current().finished()?.stderr,
+        'the read after the answer',
+      );
       const afterAnswer = await quiet();
       const refused = await buyer.ask('synthetic question five');
       assert.equal(refused.status, 429, JSON.stringify(refused));
