@@ -202,13 +202,13 @@ async function discoveryCheck(
     add(
       BUYER_DOCTOR_CHECKS.DISCOVERY,
       DOCTOR_STATUS.WARN,
-      `The discovery index answers, but no seller lists ${model} on its first page. Run \`gyblos buyer sellers\` to see the models sellers offer.`,
+      `The discovery index answers, but no seller lists ${model} on its first page. \`gyblos buyer sellers --model <id>\` checks another model.`,
     );
   else if (listed === null)
     add(
       BUYER_DOCTOR_CHECKS.DISCOVERY,
       DOCTOR_STATUS.FAIL,
-      'The configured model ID is not one the discovery index can look up, so no request was sent. Run `gyblos buyer sellers` to see the models sellers offer.',
+      'The configured model ID is not one the discovery index can look up, so no request was sent. Choose a model ID a seller offers; `gyblos buyer sellers --model <id>` checks one.',
     );
   else
     add(
