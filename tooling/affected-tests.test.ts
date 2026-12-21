@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
 
 import {
@@ -6,6 +8,9 @@ import {
   selectAffected,
   shardIndexes,
 } from './affected-tests';
+import { isRecord } from './boundaries/graph';
+
+const ROOT = join(import.meta.dirname, '..');
 
 const TREE: Record<string, string> = {
   'packages/core/package.json': JSON.stringify({
@@ -27,6 +32,12 @@ const TREE: Record<string, string> = {
   'tests/install.test.ts': "run('scripts/install.sh');",
   'tests/named.test.ts': 'read(`../${app}/worker.jsonc`);',
   'apps/node/worker.jsonc': '{}',
+  'tests/prose.test.ts': "globSync('docs/**/*.md');",
+  'tests/tree.test.ts': "readdirSync(join(ROOT, 'site'));",
+  'docs/page.md': '',
+  'docs/deep/new.md': '',
+  'site/page.md': '',
+  'tooling/npm-packages-cli.ts': '',
   'tests/other.test.ts': '',
 };
 const files = Object.keys(TREE);
@@ -46,7 +57,7 @@ void test('a source change selects its importers and the tests that spawn them',
 });
 
 void test('a file nothing uses, or prose, selects no tests', () => {
-  for (const path of ['packages/core/src/lonely.ts', 'docs/page.md'])
+  for (const path of ['packages/core/src/lonely.ts', 'notes/page.md'])
     assert.deepEqual(select(path), { tests: [], build: false, windows: false });
 });
 
@@ -71,6 +82,38 @@ void test('a path built from a template selects by its file name', () => {
   ]);
 });
 
+void test('a test that scans a directory is selected for every file in it', () => {
+  for (const path of ['docs/page.md', 'docs/deep/new.md'])
+    assert.deepEqual(select(path).tests, ['tests/prose.test.ts']);
+  assert.deepEqual(select('site/new.md').tests, ['tests/tree.test.ts']);
+});
+
+void test('every script the build and windows jobs run selects its job', () => {
+  const workflow = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+  const manifest: unknown = JSON.parse(
+    readFileSync(join(ROOT, 'package.json'), 'utf8'),
+  );
+  assert.ok(isRecord(manifest) && isRecord(manifest.scripts));
+  for (const job of ['build', 'windows'] as const) {
+    const block =
+      workflow.split(`\n  ${job}:\n`)[1]?.split(/\n {2}[a-z]/)[0] ?? '';
+    const files = [...block.matchAll(/pnpm ([\w:-]+)/g)].flatMap((match) => {
+      const script = isRecord(manifest.scripts)
+        ? manifest.scripts[match[1] ?? '']
+        : undefined;
+      return typeof script === 'string'
+        ? [...script.matchAll(/tooling\/[\w-]+\.ts/g)].map(([path]) => path)
+        : [];
+    });
+    assert.ok(files.length > 0, `${job} runs no tooling script`);
+    for (const path of files)
+      assert.ok(
+        selectAffected([path], [path], () => '')[job],
+        `${job} ${path}`,
+      );
+  }
+});
+
 void test('dependencies, configuration, CI and unknown data run everything', () => {
   for (const path of [
     'pnpm-lock.yaml',
@@ -81,6 +124,8 @@ void test('dependencies, configuration, CI and unknown data run everything', () 
     '.github/scripts/ci-changes.sh',
     'tooling/affected-tests.ts',
     'apps/node/unknown.bin',
+    'tests/a b.test.ts',
+    'packages/z\ntests=x/test/a.test.ts',
   ])
     assert.deepEqual(
       select('tests/other.test.ts', path),
@@ -89,11 +134,11 @@ void test('dependencies, configuration, CI and unknown data run everything', () 
     );
 });
 
-void test('only scripts and added exports leave a manifest harmless', () => {
+void test('only added exports leave a manifest harmless', () => {
   const base = { name: 'a', exports: { '.': './a.ts' }, dependencies: {} };
   const harmless = (next: object) =>
     harmlessManifestChange(JSON.stringify(base), JSON.stringify(next));
-  assert.ok(harmless({ ...base, scripts: { x: 'y' } }));
+  assert.ok(!harmless({ ...base, scripts: { x: 'y' } }));
   assert.ok(
     harmless({ ...base, exports: { ...base.exports, './b': './b.ts' } }),
   );

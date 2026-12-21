@@ -289,7 +289,10 @@ jobs:
           TIER: ${{ needs.changes.outputs.tier }}
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
-          WINDOWS_SELECTED: ${{ needs.changes.outputs.windows }}
-          WINDOWS: ${{ needs.windows.result }}
+          SELECTED: >-
+            test:${{ needs.changes.outputs.test_shards }}:${{ needs.test.result }}
+            lab:${{ needs.changes.outputs.lab_shards }}:${{ needs.lab.result }}
+            build:${{ needs.changes.outputs.build }}:${{ needs.build.result }}
+            windows:${{ needs.changes.outputs.windows }}:${{ needs.windows.result }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: bash .github/scripts/ci-check-result.sh

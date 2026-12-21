@@ -14,10 +14,12 @@ type Manifest = { dir: string; exports: unknown };
 export const SHARD_COUNT = 3;
 const SHARD_SECONDS = 600;
 const NANOSECONDS = 1e9;
+const ROOT_MARK = '<root>';
 const EXTENSIONS = ['', '.ts', '.tsx', '/index.ts', '/index.tsx'];
 const TEST_FILE = /^(?:tests|packages\/[^/]+\/test)\/.*\.test\.ts$/;
 const PARSED = /\.(?:tsx?|sh)$/;
 const SOURCE = /\.tsx?$/;
+const UNUSUAL_NAME = /[^\x21-\x7e]/;
 const PROSE = /\.mdx?$/;
 const EVERYTHING = [
   /(?:^|\/)package\.json$/,
@@ -38,7 +40,7 @@ const BUILD_ROOTS = [
   /^apps\/node\/src\/cli\.ts$/,
 ];
 const WINDOWS_ROOTS = [
-  /^tooling\/(?:native|npm)-build/,
+  /^tooling\/(?:native-build|npm-packages)/,
   /^apps\/node\/src\/cli\.ts$/,
   /^tests\/(?:windows-acl|buyer-discovery-windows|windows-seller|free-execution-iroh|iroh-transport|node-startup-failure)\.test\.ts$/,
   /^tests\/lab\/seller-daemon-files\.test\.ts$/,
@@ -75,7 +77,36 @@ function literalsOf(path: string, text: string): string[] {
     (match) =>
       [...match[0].matchAll(/'([^'\n]+)'/g)].map((part) => part[1]).join('/'),
   );
-  return [...found, ...joined];
+  const scans = TEST_FILE.test(path) && /\b(?:readdir|glob)/.test(text);
+  const segments = [
+    ...(scans ? text : '').matchAll(
+      /\b(?:join|resolve)\([^()']*'([\w.-]+)',?\s*\)/g,
+    ),
+  ].map((match) => `./${ROOT_MARK}/${match[1]}`);
+  return [...found, ...joined, ...segments];
+}
+
+function patternOf(
+  from: string,
+  literal: string,
+): { root: string; expression: RegExp } | undefined {
+  const relative = literal.replace(/^\$\{[^}]*\}\//, '');
+  const path = relative.startsWith('.')
+    ? join(dirname(from), relative)
+    : relative;
+  if (!/^[\w.@-]+\//.test(path)) return undefined;
+  const source = path
+    .split(/(\*\*\/|\*+|\$\{[^}]*\})/)
+    .map((part, index) => {
+      if (index % 2 === 0) return part.replace(/[^\w/-]/g, '\\$&');
+      if (part === '**/') return '(?:.*/)?';
+      return part === '**' ? '.*' : '[^/]*';
+    })
+    .join('');
+  return {
+    root: path.split('/')[0] ?? '',
+    expression: new RegExp(`^${source}$`),
+  };
 }
 
 export function reverseGraph(
@@ -85,11 +116,16 @@ export function reverseGraph(
   const known = new Set(files);
   const directories = new Set<string>();
   const byName = new Map<string, string[]>();
+  const byRoot = new Map<string, string[]>();
   const packages = new Map<string, Manifest>();
   for (const file of files) {
     const parts = file.split('/');
     for (let depth = 2; depth < parts.length; depth += 1)
       directories.add(parts.slice(0, depth).join('/'));
+    const root = parts[0] ?? '';
+    const siblings = byRoot.get(root) ?? [];
+    siblings.push(file);
+    byRoot.set(root, siblings);
     const name = parts.at(-1) ?? '';
     byName.set(name, [...(byName.get(name) ?? []), file]);
     if (!/^(?:packages|apps|lab)\/[^/]+\/package\.json$/.test(file)) continue;
@@ -109,7 +145,15 @@ export function reverseGraph(
     if (file) return [file];
     return directories.has(clean) ? [clean] : [];
   };
+  const matching = (from: string, literal: string): string[] => {
+    const pattern = patternOf(from, literal);
+    const candidates = byRoot.get(pattern?.root ?? '') ?? [];
+    return candidates.filter((file) => pattern?.expression.test(file));
+  };
   const direct = (from: string, literal: string): string[] => {
+    const rooted = literal.split(`./${ROOT_MARK}/`)[1];
+    if (rooted) return byRoot.has(rooted) ? [rooted] : locate(rooted);
+    if (/\*|\$\{/.test(literal)) return matching(from, literal);
     if (literal.startsWith('.')) return locate(join(dirname(from), literal));
     const [first = '', second = ''] = literal.split('/');
     const name = first.startsWith('@') ? `${first}/${second}` : first;
@@ -148,7 +192,12 @@ export function selectAffected(
     (path) => !STATIC_ONLY.some((rule) => rule.test(path)),
   );
   const all: Selection = { tests: 'all', build: true, windows: true };
-  if (changed.some((path) => EVERYTHING.some((rule) => rule.test(path))))
+  if (
+    changed.some(
+      (path) =>
+        UNUSUAL_NAME.test(path) || EVERYTHING.some((rule) => rule.test(path)),
+    )
+  )
     return all;
   const users = reverseGraph(files, read);
   const usersOf = (path: string): string[] => {
@@ -157,10 +206,17 @@ export function selectAffected(
       ...(users.get(parts.slice(0, index + 1).join('/')) ?? []),
     ]);
   };
+  const named = (path: string): boolean => {
+    const parts = path.split('/');
+    return parts.some(
+      (_, index) =>
+        (index > 0 || parts.length === 1) &&
+        users.has(parts.slice(0, index + 1).join('/')),
+    );
+  };
   if (
     changed.some(
-      (path) =>
-        !SOURCE.test(path) && !PROSE.test(path) && usersOf(path).length === 0,
+      (path) => !SOURCE.test(path) && !PROSE.test(path) && !named(path),
     )
   )
     return all;
@@ -202,7 +258,7 @@ export function harmlessManifestChange(before: string, after: string): boolean {
   const next: unknown = JSON.parse(after);
   if (!isRecord(old) || !isRecord(next)) return false;
   const rest = (manifest: Record<string, unknown>) =>
-    JSON.stringify({ ...manifest, scripts: null, exports: null });
+    JSON.stringify({ ...manifest, exports: null });
   if (rest(old) !== rest(next)) return false;
   const exports = isRecord(next.exports) ? next.exports : {};
   return isRecord(old.exports)

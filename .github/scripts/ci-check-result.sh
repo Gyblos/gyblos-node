@@ -5,12 +5,22 @@ if [[ "${TIER}" == post-merge && ( "${EVENT}" != push || "${REF}" != refs/heads/
   echo "The post-merge tier runs only from a push to develop."
   exit 1
 fi
-case "${WINDOWS_SELECTED}/${WINDOWS}/${TIER}" in
-  true/success/pull-request | true/success/full | \
-  false/skipped/pull-request | false/skipped/full | \
-  true/skipped/post-merge) ;;
-  *) echo "Unexpected Windows check results"; exit 1 ;;
-esac
+seen=0
+for entry in ${SELECTED}; do
+  IFS=: read -r job selection result <<<"${entry}"
+  case "${selection}" in
+    true | '['[1-9]*']') wanted=success ;;
+    false | '[]') wanted=skipped ;;
+    *) echo "No selection for ${job}"; exit 1 ;;
+  esac
+  if [[ "${TIER}" == post-merge && "${job}" != lab ]]; then wanted=skipped; fi
+  if [[ "${result}" != "${wanted}" ]]; then
+    echo "${job} ended with ${result}, expected ${wanted}"
+    exit 1
+  fi
+  seen=$((seen + 1))
+done
+[[ "${seen}" == 4 ]] || { echo "Expected four selected jobs, got ${seen}"; exit 1; }
 for result in ${RESULTS}; do
   case "${result}" in
     success | skipped) ;;

@@ -63,14 +63,15 @@ A pull request into `develop` and its merge queue entry run only what the change
 can affect. [affected-tests.ts](../tooling/affected-tests.ts) runs in the
 `changes` job: it reads every import, repository path and file name written in
 the TypeScript and shell sources, follows them back from the changed files, and
-selects the test files it reaches. The same walk decides whether `build` and
-`windows` run and how many `test` and `lab` shards start; a suite with no
-selected file starts none. `static` and `static-tools` always run.
+selects the test files it reaches. Naming a directory or a glob counts as using
+every file under it. The same walk decides whether `build` and `windows` run and
+how many `test` and `lab` shards start; a suite with no selected file starts
+none. `static` and `static-tools` always run.
 
 Everything runs when the change touches a lockfile, a patch, a `tsconfig`, a
-`package.json` beyond its scripts or added exports, the CI workflow, its scripts
-or the selector, or a data file nothing names. Release pull requests into
-`main`, pushes to `main` and the nightly run never select: they run everything.
+`package.json` beyond added exports, the CI workflow, its scripts or the
+selector, or a data file nothing names. Release pull requests into `main`,
+pushes to `main` and the nightly run never select: they run everything.
 
 The walk is static. A test that reaches a file whose name is computed at run
 time is not selected for that file; write the file name as a literal so it is.
