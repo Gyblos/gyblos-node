@@ -49,12 +49,15 @@ field is a telemetry event field.
 
 ## Consequences
 
-- The figure is the buyer's own measurement, not signed by the seller. A buyer
-  can report any value for its own requests, but only for requests with a
-  receipt from that seller that names that buyer, and with at most one sample
-  per receipt. A buyer with many real requests can skew a seller's histogram.
-  This is the same trust level as the existing buyer first token, and it is
-  stated in the data and privacy reference.
+- The figure is the buyer's own measurement, not signed by the seller, so it is
+  not verified. A buyer can report any value for its own requests, but only for
+  requests with a headline receipt from that seller that names that buyer, and
+  at most one sample per receipt. A receipt the seller reports alone is the
+  seller's own claim, so a seller can add samples for itself through buyer keys
+  it controls. Anyone making many requests to a seller, including from many
+  NodeIds, can outnumber the honest samples of a seller with little traffic and
+  move its p50 and p95. The data and privacy reference and the explorer
+  reference say the figure is reported by buyers and not verified.
 - It includes time a seller does not control (selection, quotes, channel
   opening, chain reads). It describes what buyers wait for at that seller, not
   only the seller's speed; the seller's own first token and decode speed stay

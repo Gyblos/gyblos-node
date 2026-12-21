@@ -9,8 +9,24 @@ import {
 } from '@gyblos/metrics-collector/constants';
 import { statsReader } from '@gyblos/metrics-collector/stats-reader';
 import { createD1Storage } from '@gyblos/metrics-collector/storage-d1';
+import { createMemoryStorage } from '@gyblos/metrics-collector/storage-memory';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
+import {
+  OBSERVATION_UPLOAD,
+  signObservationUpload,
+} from '@gyblos/protocol/observation-upload';
+import {
+  RECEIPT_UPLOAD_ARCHES,
+  RECEIPT_UPLOAD_CLIENTS,
+  RECEIPT_UPLOAD_PLATFORMS,
+} from '@gyblos/protocol/receipt-upload';
 
-import { DEVNET_CHAIN, fakeLimiter } from './support/metrics-collector';
+import {
+  DEVNET_CHAIN,
+  fakeLimiter,
+  responseJson,
+  testCollector,
+} from './support/metrics-collector';
 import {
   DAY,
   DAY_START,
@@ -23,6 +39,8 @@ import {
 } from './support/metrics-collector-aggregates';
 import { createCollectorD1 } from './support/metrics-collector-d1';
 import { windowQuery } from './support/metrics-collector-windows';
+import { receiptSigner } from './support/receipt-fixture';
+import { T0 } from './support/receipt-upload';
 
 const ORIGIN = 'https://collector.test';
 const BUYER = 'c3'.repeat(32);
@@ -99,6 +117,11 @@ void test('buyer times to first text join their receipt per seller, model, paid 
   observe(request('b1'), { type: 'completed', firstTextMs: 7000 });
   observe(request('d1'), { type: 'completed', firstTextMs: 10 });
   observe(request('ff'), { type: 'completed', firstTextMs: 10 });
+  observe(request('a4'), {
+    type: 'completed',
+    buyerNodeId: '99'.repeat(32),
+    firstTextMs: 10,
+  });
   observe(
     request('a5'),
     { type: 'completed', firstTextMs: 10 },
@@ -183,4 +206,67 @@ void test('a seller model side without a buyer time to first text answers null',
     models: { free: { firstText: unknown } | null }[];
   };
   assert.equal(body.models[0]!.free?.firstText, null);
+});
+
+void test('ingest accepts the time to first text on buyer completions and refuses it elsewhere', async () => {
+  const buyer = receiptSigner();
+  const completed = {
+    type: 'completed',
+    at: T0 - 10,
+    role: P2P_ROLES.BUYER,
+    requestId: '33'.repeat(16),
+    buyerNodeId: buyer.nodeId,
+    sellerNodeId: SELLER_A,
+    engineKind: null,
+    selection: {
+      modelId: 'synthetic/model',
+      variant: null,
+      quantization: null,
+    },
+    streaming: true,
+    usage: { inputTokens: 3, outputTokens: 4, reasoningTokens: null },
+    sizes: { inputBytes: 5, outputBytes: 6, inputChars: 5, outputChars: 6 },
+    totalMs: 2400,
+    finishReason: 'stop',
+    firstTextMs: 1250,
+  };
+  const firstToken = {
+    ...completed,
+    type: 'first_token',
+    firstTokenMs: 900,
+    usage: undefined,
+    sizes: undefined,
+    totalMs: undefined,
+    finishReason: undefined,
+  };
+  const upload = async (event: object) => {
+    const { app } = testCollector(createMemoryStorage().storage);
+    const signed = await signObservationUpload(
+      {
+        version: OBSERVATION_UPLOAD.version,
+        uploaderNodeId: buyer.nodeId,
+        role: P2P_ROLES.BUYER,
+        client: {
+          kind: RECEIPT_UPLOAD_CLIENTS.BUYER_DESKTOP,
+          appVersion: '0.1.0-beta.12',
+          platform: RECEIPT_UPLOAD_PLATFORMS.MACOS,
+          arch: RECEIPT_UPLOAD_ARCHES.ARM64,
+        },
+        sentAt: T0,
+        nonce: 'ab'.repeat(OBSERVATION_UPLOAD.nonceBytes),
+        events: [JSON.parse(JSON.stringify(event)) as Record<string, unknown>],
+      },
+      buyer.sign,
+    );
+    const response = await app.request(`${ORIGIN}/v1/observations`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(signed),
+    });
+    return (await responseJson(response)).status;
+  };
+  assert.equal(await upload(completed), 200);
+  assert.equal(await upload({ ...completed, firstTextMs: -1 }), 400);
+  assert.equal(await upload({ ...firstToken, firstTextMs: undefined }), 200);
+  assert.equal(await upload(firstToken), 400);
 });
