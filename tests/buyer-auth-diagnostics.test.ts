@@ -77,6 +77,27 @@ void test('a GitHub profile failure logs the profile phase and spends the device
   );
 });
 
+void test('a failed cleanup after a denied poll keeps the denial', async (t) => {
+  const { state, post, begin, bindings, database } = fixture(t);
+  const device = await begin();
+  const failing = {
+    ...bindings,
+    AUTH_DB: {
+      prepare(query: string) {
+        if (/^\s*delete\s+from\s+"buyer_challenges"/i.test(query))
+          throw new Error(upstreamDetail);
+        return database.prepare(query);
+      },
+      batch: (statements: Parameters<typeof database.batch>[0]) =>
+        database.batch(statements),
+    },
+  };
+  state.poll = async () => Response.json({ error: 'access_denied' });
+  const response = await post(PATH.COMPLETE, device.body, failing);
+  assert.equal(response.status, 403);
+  assert.equal(parseBuyerAuthError(await response.json()), ERROR.DENIED);
+});
+
 void test('a failed profile lookup spends the device code so the next poll is unauthorized', async (t) => {
   const { state, post, begin } = fixture(t);
   const device = await begin();

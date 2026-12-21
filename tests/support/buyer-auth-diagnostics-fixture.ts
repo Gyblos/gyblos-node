@@ -94,7 +94,7 @@ export function fixture(t: TestContext) {
       },
     };
   }
-  return { state, post, begin, bindings, warnings };
+  return { state, post, begin, bindings, warnings, database };
 }
 
 export type Warnings = ReturnType<typeof fixture>['warnings'];
