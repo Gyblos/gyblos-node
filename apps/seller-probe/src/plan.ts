@@ -27,7 +27,7 @@ export interface ProbeListing {
 export function probeTargets(
   listed: readonly ProbeListing[],
   cap: number,
-  start = 0,
+  draw: () => number = () => 0,
 ): ProbeTarget[] {
   const targets = new Map<string, ProbeTarget>();
   for (const { catalog } of listed)
@@ -50,7 +50,7 @@ export function probeTargets(
   const ordered = [...targets.entries()]
     .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
     .map(([, target]) => target);
-  const offset = ordered.length ? start % ordered.length : 0;
+  const offset = Math.floor(draw() * ordered.length);
   return [...ordered.slice(offset), ...ordered.slice(0, offset)].slice(
     0,
     Math.min(cap, SELLER_PROBE.maxProbesPerRun),

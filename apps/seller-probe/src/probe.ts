@@ -181,12 +181,7 @@ async function probeAll(question: string, signal: AbortSignal) {
         relayOnly,
       };
       const dependencies = freeBuyerDependencies(prepared, options);
-      const targets = await discoverTargets(
-        baseUrl,
-        Math.floor(Date.now() / SELLER_PROBE.rotationMs) *
-          SELLER_PROBE.maxProbesPerRun,
-        signal,
-      );
+      const targets = await discoverTargets(baseUrl, signal);
       const summary = await runProbes(
         targets,
         probePorts(

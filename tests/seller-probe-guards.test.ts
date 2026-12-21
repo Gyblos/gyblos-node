@@ -212,7 +212,7 @@ void test('a run that times out during discovery reports RUN_TIMEOUT', async () 
   const controller = new AbortController();
   controller.abort();
   await assert.rejects(
-    discoverTargets('http://127.0.0.1:9/v1', 0, controller.signal),
+    discoverTargets('http://127.0.0.1:9/v1', controller.signal),
     { code: SELLER_PROBE_CODES.RUN_TIMEOUT },
   );
 });

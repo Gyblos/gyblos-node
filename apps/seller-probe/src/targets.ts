@@ -1,3 +1,5 @@
+import { randomInt } from 'node:crypto';
+
 import { fetchModels, fetchSellers } from '@gyblos/discovery-http';
 
 import {
@@ -8,11 +10,9 @@ import {
 import { probeTargets, type ProbeListing } from './plan';
 import { stopped } from './run';
 
-export async function discoverTargets(
-  baseUrl: string,
-  start: number,
-  signal: AbortSignal,
-) {
+const draw = () => randomInt(SELLER_PROBE.drawRange) / SELLER_PROBE.drawRange;
+
+export async function discoverTargets(baseUrl: string, signal: AbortSignal) {
   const read = { baseUrl, fetch, signal, timeoutMs: SELLER_PROBE.discoveryMs };
   try {
     const listed: ProbeListing[] = [];
@@ -27,7 +27,7 @@ export async function discoverTargets(
           })
         ).sellers,
       );
-    return probeTargets(listed, SELLER_PROBE.maxProbesPerRun, start);
+    return probeTargets(listed, SELLER_PROBE.maxProbesPerRun, draw);
   } catch {
     stopped(signal);
     throw new SellerProbeError(SELLER_PROBE_CODES.DISCOVERY);
