@@ -1,7 +1,9 @@
 import { boundedText } from '@gyblos/core/engine-http';
+import { nodeKeySigner } from '@gyblos/node/roles';
 import {
   BUYER_AUTH_LIMITS,
   BUYER_AUTH_STATUS,
+  buyerProofBytes,
   parseBuyerAuthError,
   parseBuyerDeviceStart,
   parseBuyerLogout,
@@ -9,6 +11,8 @@ import {
   parseBuyerSessionResult,
   BUYER_AUTH_ROUTES as ROUTES,
 } from '@gyblos/protocol/buyer-auth';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { bytesHex } from '@gyblos/protocol/public-validation';
 
 import { PROFILE_DIAGNOSTICS } from './constants';
 import type { BuyerProfile } from './profile-session';
@@ -20,17 +24,29 @@ export type SessionRequest = (
 
 const REQUEST_MS = 30000;
 
-export function sessionRequest(origin: string): SessionRequest {
+export function sessionRequest(
+  origin: string,
+  buyerNodeId: string,
+): SessionRequest {
   const url = new URL(origin);
   if (url.protocol !== 'https:' || origin !== url.origin)
     throw new Error('Invalid authentication origin.');
   return async (route, body) => {
+    let data = body;
+    if (route === ROUTES.COMPLETE || route === ROUTES.REFRESH) {
+      const token =
+        body[route === ROUTES.COMPLETE ? 'deviceToken' : 'refreshToken'];
+      if (typeof token !== 'string') throw new Error('Invalid session token.');
+      const sign = await nodeKeySigner(P2P_ROLES.BUYER);
+      const proof = await sign(buyerProofBytes(route, buyerNodeId, token));
+      data = { ...body, nodeProof: bytesHex(proof) };
+    }
     const response = await fetch(new URL(route, url), {
       method: 'POST',
       redirect: 'error',
       cache: 'no-store',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify(data),
       signal: AbortSignal.timeout(REQUEST_MS),
     });
     const text = await boundedText(response, BUYER_AUTH_LIMITS.maxBodyBytes);

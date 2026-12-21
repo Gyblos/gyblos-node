@@ -277,6 +277,8 @@ Los compradores y la app de escritorio leen el índice para encontrar vendedores
 
 ## Inicio de sesión del comprador con GitHub [#buyer-github]
 
+El comprador firma cada consulta de autorización y renovación con la clave local del nodo. El servicio verifica la firma sin guardar la prueba. La clave privada permanece en tu dispositivo. El servicio limita las solicitudes por IP, identificador de nodo verificado e identificador numérico de GitHub.
+
 Tanto la app de escritorio como la CLI exigen iniciar sesión para usar modelos gratuitos y de pago, incluso mediante API keys. Desde Ayuda puedes recuperar la billetera y cerrar canales sin GitHub. Estas operaciones pueden consultar el índice de descubrimiento y Solana en la red elegida. La app mantiene un perfil independiente del de la CLI.
 
 Al iniciar sesión, el perfil privado del comprador guarda en el equipo tu identificador numérico de GitHub y las credenciales de acceso y renovación de Gyblos. Al cerrar sesión se eliminan las credenciales activas y se conserva el identificador para impedir que otra cuenta tome el control del perfil. Otra cuenta de GitHub requiere un perfil independiente.
