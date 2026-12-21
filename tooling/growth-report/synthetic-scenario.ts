@@ -238,6 +238,8 @@ export const SCENARIO_OFFERS: ScenarioOffer[] = [
   offer(SELLER_EXCLUDED, SCENARIO_LLAMA, '1'),
   offer(SELLER_WITHDRAWN, SCENARIO_LLAMA, '500000', 'withdrawn'),
   offer(SELLER_EXPIRED, SCENARIO_LLAMA, '500000', 'expired'),
+  offer(SELLER_CLAIMED, SCENARIO_LLAMA, '1'),
+  offer(SELLER_ONE, SCENARIO_GEMMA, '1500000'),
 ];
 
 export const SCENARIO_PRICED_RECEIPTS: ScenarioPricedReceipt[] = [

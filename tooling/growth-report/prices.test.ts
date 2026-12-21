@@ -127,19 +127,37 @@ void test('a seller excluded by a verified claim login is dropped from listings 
   assert.equal(rows[0]?.paidBuyers, 4);
 });
 
-void test('only models of the protocol catalog get a row; an unknown model ID never reaches the output', () => {
+void test('every well-formed model with an active paid offer gets a row, so the index decides the set', () => {
   const rows = priceRows(
     inputsWith({
       listed: [
         { modelId: 'kimi-k3', nodeId: 'node-a', outputAtomic: '1000000' },
-        { modelId: 'not-a-model\u001b[31m', nodeId: 'node-a', outputAtomic: '1000000' },
+        { modelId: 'future-model-x', nodeId: 'node-a', outputAtomic: '1000000' },
       ],
     }),
   );
   assert.deepEqual(
     rows.map((row) => row.modelId),
-    ['kimi-k3'],
+    ['future-model-x', 'kimi-k3'],
   );
+});
+
+void test('a model ID with control characters never reaches the output', () => {
+  const rows = priceRows(
+    inputsWith({
+      listed: [
+        { modelId: 'not-a-model\u001b[31m', nodeId: 'node-a', outputAtomic: '1000000' },
+      ],
+    }),
+  );
+  assert.deepEqual(rows, []);
+});
+
+void test('a model with paid answers but no active paid offer gets no row', () => {
+  const rows = priceRows(
+    inputsWith({ paid: payers(5, 'llama-3.3-70b', '1000000') }),
+  );
+  assert.deepEqual(rows, []);
 });
 
 void test('paid medians are shown only at five or more distinct paying wallets', () => {

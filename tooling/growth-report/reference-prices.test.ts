@@ -110,15 +110,11 @@ void test('USD per 1M tokens converts to atomic units exactly', () => {
   assert.equal(outputAtomicOf('0.000001'), 1n);
 });
 
-void test('the committed reference file parses and names the paid models', () => {
+void test('the committed reference file parses, and every entry is dated and sourced', () => {
   const entries = readReferencePrices(REFERENCE_FILE);
-  const ids = entries.map((entry) => entry.modelId).sort();
-  assert.deepEqual(ids, [
-    'deepseek-v4.1-flash',
-    'gemma-4-26b',
-    'llama-3.3-70b',
-  ]);
+  assert.notEqual(entries.length, 0);
   for (const entry of entries) {
     assert.match(entry.date, /^2026-12-21$/);
+    assert.match(entry.sourceUrl, /^https:\/\/openrouter\.ai\//);
   }
 });
