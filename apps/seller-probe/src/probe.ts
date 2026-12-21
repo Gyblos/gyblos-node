@@ -148,22 +148,25 @@ async function probeAll(question: string, signal: AbortSignal) {
   const observations = uploadObservationBuffer(process.env, network);
   if (!observations)
     throw new SellerProbeError(SELLER_PROBE_CODES.COLLECTOR_MISSING);
-  const access = await probeAccess(role.nodeId);
-  prepared.buyerAccessToken = access?.buyerAccessToken;
   const relayOnly = process.env[BUYER_RELAY_ONLY_ENV] === '1';
-  const endpoint = await bindEndpoint(await buyerNodeSecret(), {
-    relayOnly,
-    http: false,
-  });
-  const telemetry = createLocalTelemetry({
-    enabled: false,
-    environment: process.env,
-    role: P2P_ROLES.BUYER,
-    observers: [observations.sink],
-  });
+  let access: Awaited<ReturnType<typeof probeAccess>>;
+  let endpoint: Awaited<ReturnType<typeof bindEndpoint>> | undefined;
+  let telemetry: ReturnType<typeof createLocalTelemetry> | undefined;
   let receipts: ReturnType<typeof buyerReceipts> | undefined;
   return withProbeCleanup(
     async () => {
+      access = await probeAccess(role.nodeId);
+      prepared.buyerAccessToken = access?.buyerAccessToken;
+      endpoint = await bindEndpoint(await buyerNodeSecret(), {
+        relayOnly,
+        http: false,
+      });
+      telemetry = createLocalTelemetry({
+        enabled: false,
+        environment: process.env,
+        role: P2P_ROLES.BUYER,
+        observers: [observations.sink],
+      });
       if (endpoint.id().toString() !== role.nodeId)
         throw new SellerProbeError(SELLER_PROBE_CODES.NODE_KEY);
       receipts = buyerReceipts(endpoint, role.nodeId, relayOnly, {
@@ -191,7 +194,7 @@ async function probeAll(question: string, signal: AbortSignal) {
           options,
           dependencies,
           question,
-          () => access !== undefined && !access.valid(),
+          () => access?.valid() === false,
         ),
         signal,
       );
@@ -201,8 +204,8 @@ async function probeAll(question: string, signal: AbortSignal) {
     [
       async () => access?.close(),
       async () => receipts?.close(),
-      () => closeBuyerEndpoint(endpoint),
-      () => telemetry.close(),
+      async () => endpoint && closeBuyerEndpoint(endpoint),
+      async () => telemetry?.close(),
     ],
     (record) => console.error(JSON.stringify(record)),
   );
