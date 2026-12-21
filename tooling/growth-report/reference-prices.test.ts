@@ -79,6 +79,10 @@ void test('a matched entry without a basis is refused', () => {
   refused({ entries: [nameMatchedEntry] });
 });
 
+void test('a matched entry with an unknown basis is refused', () => {
+  refused({ entries: [{ ...nameMatchedEntry, basis: 'guessed' }] });
+});
+
 void test('a node-ID-shaped or digit-only model id is refused', () => {
   refused({
     entries: [{ ...matchedEntry, modelId: '0123456789abcdef'.repeat(4) }],
