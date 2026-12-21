@@ -21,7 +21,7 @@ const weekOf = (column: string) =>
 
 const COUNTED_RECEIPTS = `status IN (${quoted([PUBLIC_RECEIPT_STATUSES.BILATERAL, PUBLIC_RECEIPT_STATUSES.SELLER_ONLY])}) AND outcome = '${RECEIPT_OUTCOMES.COMPLETED}'`;
 
-const SELLER_OUTPUT_PRICE = `json_extract(receipt_json, '$.pricing.prices.outputAtomicPerMtok')`;
+const SELLER_OUTPUT_PRICE = `json_extract(receipt_json, '$.seller.record.pricing.prices.outputAtomicPerMtok')`;
 
 export const RECEIPT_SQL = `SELECT buyer_node_id AS buyerNodeId, seller_node_id AS sellerNodeId, payer, paid, ${weekOf('seller_received_at')} AS week, COUNT(*) AS receipts FROM collector_receipts WHERE ${COUNTED_RECEIPTS} GROUP BY buyerNodeId, sellerNodeId, payer, paid, week`;
 
