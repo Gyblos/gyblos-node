@@ -1,6 +1,6 @@
 # ADR 0031: Recover expired channels with an interrupted request
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-20
 - Owners: Gyblos maintainers
 
