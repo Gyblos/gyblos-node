@@ -34,7 +34,10 @@ from another market is a buyer price too.
   `tooling/growth-report/reference-prices.json`. Each entry names the Gyblos
   model ID, the OpenRouter slug, the input and output price per 1M tokens in
   USD, the date and the source URL. Changes go through a reviewed pull request.
-  The command reads the file and never fetches a price.
+  The command reads the file and never fetches a price. The model ID is the ID
+  the mainnet index serves. The file is not checked against the protocol
+  catalog, because the index names its own models, such as `qwen4-35b-a3b`; the
+  ID must match the label pattern `GROWTH_REPORT.modelIdPattern`.
 - "The same model" means the same model and version. An entry is `matched` only
   when OpenRouter lists that exact model and version. Otherwise the entry is
   `no_exact_listing`, carries no price, and the report shows `no reference`. A
@@ -51,17 +54,24 @@ from another market is a buyer price too.
   listed price, because both are what a buyer pays for a token. The report does
   not reconstruct a price from the seller's net price, so it cannot count the
   fee twice or drop it.
-- Both reference matches are exact. OpenRouter's model records name the Hugging
-  Face model that `docs/configuration.md` cites for each Gyblos ID:
-  `meta-llama/Llama-3.3-70B-Instruct` for `llama-3.3-70b`, listed as
-  `meta-llama/llama-3.3-70b-instruct`, and `google/gemma-4-26B-A4B-it` for
-  `gemma-4-26b`. The gemma entry names its dated snapshot,
-  `google/gemma-4-26b-a4b-it-20260403`, so the version is explicit. A maintainer
-  can still reject a match, and the entry then becomes `no_exact_listing`.
-- `deepseek-v4.1-flash` has no reference. OpenRouter lists only the moving alias
-  and dated snapshots, and the repository does not record the served version.
-  The entry stays `no_exact_listing` until a maintainer names the served
-  snapshot.
+- The matched entries were checked against OpenRouter's model records on
+  2026-12-21. For `llama-3.3-70b`, `gemma-4-26b`, `deepseek-v4.1-flash` and
+  `kimi-k3`, the record's Hugging Face ID is the card that
+  `docs/configuration.md` cites for the same Gyblos ID
+  (`meta-llama/Llama-3.3-70B-Instruct`, `google/gemma-4-26B-A4B-it`,
+  `deepseek-ai/DeepSeek-V4.1-Flash`, `moonshotai/Kimi-K3`). Each of those
+  entries names its dated snapshot, so the version is explicit. The DeepSeek
+  entry was `no_exact_listing` before, because the served version was not
+  recorded; the card is now cited, so it matches the dated snapshot.
+- `glm-5.3` and `qwen4-35b-a3b` are not cited in `docs/configuration.md`, so
+  their match rests on the model name the index serves (GLM 5.3, Qwen4 35B A3B)
+  and the record's Hugging Face ID (`zai-org/GLM-5.3`, `Qwen/Qwen4-35B-A3B`).
+  The protocol catalog has `glm-5.3-flash`, a different model
+  (`zai-org/GLM-5.3-Flash`), and `glm-5.3` is not mapped to it. A maintainer
+  must confirm both matches. An entry that is not confirmed becomes
+  `no_exact_listing`.
+- A maintainer can reject any match, and the entry then becomes
+  `no_exact_listing`.
 - The reference file is a snapshot. Each entry carries its date in the file, and
   the printed report does not show it, so the prices go stale as OpenRouter
   changes them.

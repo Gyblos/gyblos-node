@@ -2,10 +2,12 @@
   "entries": [
     {
       "modelId": "deepseek-v4.1-flash",
-      "status": "no_exact_listing",
+      "status": "matched",
+      "openRouterId": "deepseek/deepseek-v4.1-flash-20260910",
+      "inputUsdPerMtok": "0.13",
+      "outputUsdPerMtok": "0.59",
       "date": "2026-12-21",
-      "sourceUrl": "https://openrouter.ai/api/v1/models",
-      "reason": "OpenRouter lists only the moving alias deepseek/deepseek-v4.1-flash and dated snapshots; the served version is not recorded in the repository."
+      "sourceUrl": "https://openrouter.ai/deepseek/deepseek-v4.1-flash"
     },
     {
       "modelId": "gemma-4-26b",
@@ -17,6 +19,24 @@
       "sourceUrl": "https://openrouter.ai/google/gemma-4-26b-a4b-it"
     },
     {
+      "modelId": "glm-5.3",
+      "status": "matched",
+      "openRouterId": "z-ai/glm-5.3-20260816",
+      "inputUsdPerMtok": "0.0774",
+      "outputUsdPerMtok": "1.554",
+      "date": "2026-12-21",
+      "sourceUrl": "https://openrouter.ai/z-ai/glm-5.3"
+    },
+    {
+      "modelId": "kimi-k3",
+      "status": "matched",
+      "openRouterId": "moonshotai/kimi-k3-20260715",
+      "inputUsdPerMtok": "0.192",
+      "outputUsdPerMtok": "15.9",
+      "date": "2026-12-21",
+      "sourceUrl": "https://openrouter.ai/moonshotai/kimi-k3"
+    },
+    {
       "modelId": "llama-3.3-70b",
       "status": "matched",
       "openRouterId": "meta-llama/llama-3.3-70b-instruct",
@@ -24,6 +44,15 @@
       "outputUsdPerMtok": "0.79",
       "date": "2026-12-21",
       "sourceUrl": "https://openrouter.ai/meta-llama/llama-3.3-70b-instruct"
+    },
+    {
+      "modelId": "qwen4-35b-a3b",
+      "status": "matched",
+      "openRouterId": "qwen/qwen4-35b-a3b-20261203",
+      "inputUsdPerMtok": "0.02",
+      "outputUsdPerMtok": "0.15",
+      "date": "2026-12-21",
+      "sourceUrl": "https://openrouter.ai/qwen/qwen4-35b-a3b"
     }
   ]
 }

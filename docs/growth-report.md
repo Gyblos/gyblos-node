@@ -139,19 +139,19 @@ entry is `matched` when OpenRouter lists the same model and version. It is
 prints `no reference`. A nearest match is never used. The decision is in
 [ADR 0038](adr/0038-growth-report-price-comparison.md).
 
-The two matched entries cite OpenRouter's model records for the same version.
-`llama-3.3-70b` is `meta-llama/llama-3.3-70b-instruct`, and its record names the
-Hugging Face model `meta-llama/Llama-3.3-70B-Instruct`. `gemma-4-26b` is
-`google/gemma-4-26b-a4b-it-20260403`, a dated snapshot whose record names
-`google/gemma-4-26B-A4B-it`. Both Hugging Face models are the ones
-[`docs/configuration.md`](configuration.md) cites for the Gyblos IDs.
+A matched entry is checked against OpenRouter's model record for the version.
+Its `openRouterId` is the record's dated `canonical_slug`, and the record's
+`hugging_face_id` names the model that the entry's ID serves. `sourceUrl` is the
+OpenRouter page for the record's `id`, the alias. The identity basis for each
+entry is in [ADR 0038](adr/0038-growth-report-price-comparison.md).
 
 - The file changes only through a reviewed pull request, with each price copied
   from OpenRouter's public listing on the date given. The command reads it at
   each run and refuses an entry that does not match the schema: the model ID
-  must be in the protocol's `MODEL_IDS`, the source must be https, the date must
-  be a calendar date, prices have at most six decimals, and a model appears
-  once.
+  must match the label pattern `GROWTH_REPORT.modelIdPattern`, so an ID the
+  mainnet index names, such as `qwen4-35b-a3b`, is accepted. The source must be
+  https, the date must be a calendar date, prices have at most six decimals, and
+  a model appears once.
 - It is a dated snapshot. Update it when the comparison is reviewed and record
   the new date.
 
@@ -201,6 +201,10 @@ so the milestone row says so. Adding one needs a separate change.
   include a promo discount on the quote, while listed prices are undiscounted
   offer prices. A reference is a dated snapshot. The same-version test is made
   per entry against the cited record, and the command does not check it.
+- Rows: a listing whose model ID does not match the label pattern is dropped
+  without a count. A row exists when any seller has an active paid offer, and
+  paid answers attach to it by model. Paid answers from a seller whose offer was
+  later withdrawn still count toward that row's paid median.
 
 ## Tests
 
