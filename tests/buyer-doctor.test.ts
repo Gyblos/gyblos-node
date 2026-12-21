@@ -27,11 +27,15 @@ import vector from '@gyblos/protocol/vectors/buyer-auth-v1.json' with { type: 'j
 import { answers, home, owner, role } from './support/buyer-init';
 import { session } from './support/buyer-session';
 
-async function initializedHome(t: TestContext, maxUsdc = '0.01') {
+async function initializedHome(
+  t: TestContext,
+  maxUsdc = '0.01',
+  modelId = answers().modelId,
+) {
   const fixture = await home();
   t.after(() => rm(fixture.directory, { recursive: true, force: true }));
   await initializeBuyer(
-    { ...answers(), maxUsdc },
+    { ...answers(), maxUsdc, modelId },
     { environment: fixture.environment, prepareRole: async () => role() },
   );
   const file = rolePathIn(
@@ -172,6 +176,8 @@ void test('a home that cannot be checked is a failed home check, not a crash', a
     probes().value,
   );
   assert.deepEqual(statuses(report), { home: 'FAIL' });
+  assert.doesNotMatch(report.checks[0]!.message, /gyblos buyer init/);
+  assert.match(report.checks[0]!.message, /only you can open/);
   const json = cli(fixture.environment, ['--json']);
   assert.equal(json.status, 1);
   assert.doesNotMatch(json.stderr, /BuyerInitError|\n\s+at /);
@@ -210,6 +216,7 @@ void test('buyer doctor does not move settings out of an old selection.json', as
   const check = report.checks.find((item) => item.check === 'config');
   assert.equal(check?.status, 'FAIL');
   assert.match(check?.message ?? '', /selection\.json/);
+  assert.match(check?.message ?? '', /gyblos buyer login/);
 });
 
 void test('a saved GitHub session counts as signed in only while it can still be renewed', async (t) => {
@@ -240,6 +247,21 @@ void test('an index that lists no seller for the model is a warning', async (t) 
     probes().value,
   );
   assert.equal(statuses(report).discovery, 'WARN');
+});
+
+void test('a model ID the index cannot look up is named as the cause, and no request is sent', async (t) => {
+  const fixture = await initializedHome(t, '0.01', ' custom model ');
+  const probe = probes();
+  const report = await buyerDoctorReport(
+    fixture.environment,
+    { online: true },
+    probe.value,
+  );
+  const check = report.checks.find((item) => item.check === 'discovery');
+  assert.equal(check?.status, 'FAIL');
+  assert.match(check?.message ?? '', /model ID/);
+  assert.doesNotMatch(check?.message ?? '', /could not be read/);
+  assert.ok(!probe.calls.includes('fetch sellers'));
 });
 
 void test('a balance below the per-answer maximum fails, since a seller may need that much to open', async (t) => {
