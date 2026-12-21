@@ -169,7 +169,7 @@ export const GLOBAL_LIMIT_KEY = 'global';
 export const AGGREGATES = {
   // 2: origin and failure breakdowns (recomputes every day once).
   // 3: per-model observations (recomputes every day once).
-  formulaVersion: 6,
+  formulaVersion: 7,
   // Upper bounds of the latency histogram buckets, in ms; one more bucket holds everything above.
   // Fixed so histograms can be summed across hours, days, sellers and models.
   latencyBucketsMs: [
@@ -178,8 +178,6 @@ export const AGGREGATES = {
   // Upper bounds of the engine speed histogram buckets, in output tokens per second of generation;
   // one more bucket holds everything above.
   tokensPerSecondBuckets: [1, 2, 5, 10, 20, 50, 100, 200, 500, 1_000],
-  // Upper bounds of the time-per-output-token histogram buckets, in ms per token; one more bucket holds
-  // everything above.
   tpotBucketsMs: [5, 10, 20, 50, 100, 200, 500, 1_000, 2_000, 5_000],
   // Raw rows changed up to this long before the previous scan are scanned again, so an upload
   // committed while a scan ran is never missed. Recomputing a day twice is harmless.

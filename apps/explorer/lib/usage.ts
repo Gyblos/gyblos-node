@@ -1,6 +1,7 @@
 import type { CompleteDays } from './collector';
 import type {
   BuyerCount,
+  Decode,
   NetworkBuyers,
   NetworkDay,
   Totals,
@@ -14,8 +15,15 @@ import {
   type BucketUnit,
   type CoverageState,
 } from './constants';
-import { count, latencyMs, percent, type ZoneFormat } from './format';
-import { mergedLatency } from './latency';
+import {
+  count,
+  latencyMs,
+  percent,
+  perTokenText,
+  tokensPerSecond,
+  type ZoneFormat,
+} from './format';
+import { mergedLatency, type Latency } from './latency';
 import { measured } from './overview-activity';
 import { previousRange, type RangeDays } from './range';
 
@@ -251,3 +259,25 @@ export const completeDaysText = (days: RangeDays) =>
 
 export const periodColumn = (unit: BucketUnit, zone?: string) =>
   `${unit.charAt(0).toUpperCase()}${unit.slice(1)}${zone ? ` (${zone})` : ''}`;
+
+export function firstTokenPair(
+  side: { sellerLatency: { firstToken: Latency } } | null,
+): string {
+  if (!side) return '—';
+  const { firstToken } = side.sellerLatency;
+  return `${latencyMs(mergedLatency([firstToken], DISPLAY.median))} / ${latencyMs(mergedLatency([firstToken], DISPLAY.p95))}`;
+}
+export function tokenTimePair(side: { decode: Decode | null } | null): string {
+  const decode = side?.decode;
+  if (!decode) return '—';
+  const { tpot } = decode;
+  return `${perTokenText(tpot.p50Ms, tpot.lastMs)} / ${perTokenText(tpot.p95Ms, tpot.lastMs)}`;
+}
+export function tokensPerSecondPair(
+  side: { decode: Decode | null } | null,
+): string {
+  const decode = side?.decode;
+  if (!decode) return '—';
+  const { tokensPerSecond: speed } = decode;
+  return `${tokensPerSecond(speed.p50Min)} / ${tokensPerSecond(speed.p95Min)}`;
+}

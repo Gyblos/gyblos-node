@@ -1,4 +1,9 @@
-import type { ModelStat, SellerDay, Totals } from './collector-shape';
+import type {
+  ModelSide,
+  ModelStat,
+  SellerDay,
+  Totals,
+} from './collector-shape';
 import { DISPLAY, NODE_STATE, SELLER_STATUS } from './constants';
 import type { DiscoverySnapshot, OfferedModel } from './discovery';
 import { count } from './format';
@@ -73,8 +78,8 @@ export interface SellerModelRow {
   variant: string | null;
   quantization: string | null;
   offer: OfferedModel | null;
-  free: Totals | null;
-  paid: Totals | null;
+  free: ModelSide | null;
+  paid: ModelSide | null;
 }
 
 export function sellerModelRows(
