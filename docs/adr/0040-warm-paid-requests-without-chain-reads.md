@@ -4,6 +4,8 @@
 - Date: 2026-12-20
 - Owners: Gyblos maintainers
 - Supersedes: [ADR 0022](0022-paid-warm-chain-read-budget.md)
+- Amended by: [ADR 0041](0041-seller-opening-verified-once.md), for the seller's
+  opening verification and deposit settle.
 - Scope: the payment layer only. Control connection reuse, quote reuse and
   background catalog refresh are selection-layer work in #1415 and are not
   decided here.
