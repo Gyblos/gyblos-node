@@ -96,6 +96,7 @@
     "@gyblos/discovery-index": "workspace:*",
     "@gyblos/buyer-auth": "workspace:*",
     "@gyblos/free-credits": "workspace:*",
+    "@gyblos/rpc-proxy": "workspace:*",
     "@gyblos/engine-anthropic": "workspace:*",
     "@gyblos/engine-ollama": "workspace:*",
     "@gyblos/engine-openai": "workspace:*",
