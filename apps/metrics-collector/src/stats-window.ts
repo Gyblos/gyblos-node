@@ -6,9 +6,11 @@ import {
   fromTotals,
   groupBy,
   modelEntries,
+  probeEntries,
   sellerSideOf,
   type DecodeSide,
   type ModelEntry,
+  type ProbeEntry,
   type SellerSide,
 } from './stats';
 import { captureStartDay } from './stats-coverage';
@@ -44,6 +46,7 @@ export interface SellerWindowStats extends WindowEnvelope {
   nodeId: string;
   buckets: TotalsBucket[];
   models: ModelEntry<SellerSide, SellerSide>[];
+  probe: ProbeEntry[];
 }
 
 export const windowBounds = (window: StatsWindow) => ({
@@ -131,7 +134,7 @@ export async function sellerWindowStats(
   window: StatsWindow,
   now: number,
 ): Promise<SellerWindowStats> {
-  const { totals, models, decode, firstText, coverage } =
+  const { totals, models, decode, firstText, probe, coverage } =
     await reader.sellerWindow(nodeId, window);
   return {
     nodeId,
@@ -139,5 +142,6 @@ export async function sellerWindowStats(
     historyStart: historyStart(coverage),
     buckets: totalsBuckets(window, totals, coverage, now),
     models: modelEntries(models, sellerSideOf(decode, firstText)),
+    probe: probeEntries(probe),
   };
 }

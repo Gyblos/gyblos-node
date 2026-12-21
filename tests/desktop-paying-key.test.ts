@@ -30,6 +30,7 @@ import {
 
 import { setupBuyer } from './support/buyer-home';
 import {
+  disposableIdentity,
   disposableProtection,
   TEST_BACKUP_PASSWORD,
 } from './support/portable-backup-fixture';
@@ -339,4 +340,39 @@ void test('a wallet action finishes only after the paying key reaches the buyer'
   release();
   await activation;
   assert.equal(finished, true);
+});
+
+void test('first restore protects the legacy payer and keeps the restored wallet selected after reopening', async (context) => {
+  const { home, root, buyerHome, payer, keyFile } = await profile(context);
+  const protection = disposableProtection();
+  const imported = disposableIdentity();
+  const path = join(home, 'restore.json');
+  await writeFile(
+    path,
+    await createBackupCodec().seal(imported.secret, TEST_BACKUP_PASSWORD),
+  );
+  const session = open(root, buyerHome, protection, {
+    approve: async () => true,
+    save: async () => null,
+    select: async () => path,
+  });
+  assert.equal(await session.chooseRecovery(), 'restore.json');
+  assert.equal(
+    await session.run({
+      action: WALLET_SETTINGS_ACTION.RESTORE,
+      password: TEST_BACKUP_PASSWORD,
+    }),
+    WALLET_SETTINGS_RESULT.RESTORED,
+  );
+  await missing(keyFile);
+  for (const view of [
+    await session.collection(),
+    await open(root, buyerHome, protection).activate(),
+  ]) {
+    assert.equal(view.wallet.address, imported.address);
+    assert.deepEqual(
+      view.wallets.map((item) => item.address).sort(),
+      [payer, imported.address].sort(),
+    );
+  }
 });

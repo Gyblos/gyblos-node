@@ -38,6 +38,7 @@ import {
   conflicts,
   envelopes,
   observations,
+  probeObservations,
   receipts,
   reports,
   statusHistory,
@@ -341,7 +342,10 @@ export function createD1Storage(database: D1Database): CollectorStorage {
       return commitBatch(orm, write.envelope, [
         envelopeInsert(orm, write.envelope, now),
         ...chunks(rows, columnCount(rows[0] ?? {})).map((chunk) =>
-          orm.insert(observations).values(chunk).onConflictDoNothing(),
+          orm
+            .insert(write.probe ? probeObservations : observations)
+            .values(chunk)
+            .onConflictDoNothing(),
         ),
       ]);
     },

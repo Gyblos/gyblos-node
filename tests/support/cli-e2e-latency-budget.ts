@@ -1,7 +1,7 @@
 export const LATENCY_BUDGET = {
   free: { firstTextMs: 8_000, timedReads: 0, chainReads: 0 },
-  cold: { overFreeMs: 10_000, timedReads: 14, chainReads: 52 },
-  warm: { overFreeMs: 4_000, timedReads: 7, chainReads: 14 },
+  cold: { overFreeMs: 10_000, timedReads: 14, chainReads: 42 },
+  warm: { overFreeMs: 4_000, timedReads: 7, chainReads: 8 },
 } as const;
 
 export type LatencyScenario = keyof typeof LATENCY_BUDGET;
@@ -11,6 +11,7 @@ export interface LatencySample {
   derivedFirstTextMs: number;
   chainReads: number;
   buyerReads: number;
+  sellerReads: number;
   timedReads: number;
   rpcReads: number;
 }
@@ -43,6 +44,10 @@ export function latencyFailures(
   for (const scenario of Object.keys(LATENCY_BUDGET) as LatencyScenario[]) {
     const sample = samples[scenario];
     const budget = LATENCY_BUDGET[scenario];
+    if (sample.chainReads !== sample.buyerReads + sample.sellerReads)
+      failures.push(
+        `${scenario}: ${sample.chainReads} chain reads are not the buyer's ${sample.buyerReads} plus the sellers' ${sample.sellerReads}`,
+      );
     if (sample.rpcReads !== sample.timedReads)
       failures.push(
         `${scenario}: rpc-read counts ${sample.rpcReads} of ${sample.timedReads} chain reads made inside the request`,

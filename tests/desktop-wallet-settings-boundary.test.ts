@@ -89,6 +89,17 @@ void test('every wallet handler refuses foreign frames, destroyed windows, wrong
   let calls = 0;
   let closed = false;
   const session = {
+    hasStoredWallet: async () => {
+      calls++;
+      return true;
+    },
+    chooseRecovery: async () => {
+      calls++;
+      return null;
+    },
+    discardRecovery: () => {
+      calls++;
+    },
     activate: async () => {
       calls++;
       return { wallet, wallets: [wallet] };
@@ -129,7 +140,11 @@ void test('every wallet handler refuses foreign frames, destroyed windows, wrong
   await handlers.manage(event, []);
   await handlers.backup(event, [{}, {}]);
   await handlers.copy(event, []);
+  await handlers.presence({ ...event, sender: {} }, []);
+  await handlers.choose({ ...event, senderFrame: {} }, []);
+  handlers.discard(event, [{}]);
   closed = true;
+  await handlers.choose(event, []);
   await handlers.manage(event, [{}]);
   assert.equal(calls, 0);
   const smoke = createWalletHandlers(

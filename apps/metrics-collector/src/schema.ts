@@ -211,6 +211,11 @@ export { aggFailuresDaily, aggOriginDaily } from './schema-breakdowns';
 
 // Per-model observations: buyer first token and engine speed, per paid flag.
 export { aggModelObservedDaily } from './schema-model-observed';
+export {
+  aggProbeDaily,
+  aggProbeHourly,
+  probeObservations,
+} from './schema-probe';
 
 // Chain index tables (#349).
 export {

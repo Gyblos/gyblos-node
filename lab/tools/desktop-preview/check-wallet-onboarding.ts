@@ -17,10 +17,12 @@ async function collectOnboarding(stopAt: number, changeFolder = false) {
     Array.from(document.querySelectorAll<HTMLButtonElement>('button')).filter(
       (el) => el.getBoundingClientRect().width > 0,
     );
-  const click = (label: string) => {
-    const target = visibleButtons().find(
+  const button = (label: string) =>
+    visibleButtons().find(
       (el) => el.textContent?.trim() === label && !el.disabled,
     );
+  const click = (label: string) => {
+    const target = button(label);
     if (!target) throw new Error('Missing button ' + label);
     target.click();
   };
@@ -88,7 +90,10 @@ async function collectOnboarding(stopAt: number, changeFolder = false) {
     return snapshots.length >= stopAt;
   };
   const password = 'preview recovery phrase';
-  await wait(() => title() !== '', 'Missing onboarding sheet');
+  await wait(
+    () => Boolean(button('Set up wallet')),
+    'Missing button Set up wallet',
+  );
   if (snap()) return snapshots;
   click('Set up wallet');
   await wait(
@@ -137,4 +142,66 @@ export async function openSkipDialog() {
     text,
     words: text.split(/\s+/).filter(Boolean).length,
   });
+}
+
+export async function checkWalletAccess() {
+  const button = (text: string) =>
+    Array.from(document.querySelectorAll('button')).find(
+      (item) => item.textContent?.trim() === text && !item.disabled,
+    );
+  async function press(text: string) {
+    await wait(() => !!button(text), 'Missing ' + text);
+    button(text)?.click();
+  }
+  const hasPassword = () => !!document.querySelector('input[type=password]');
+  await press('Copy');
+  await wait(
+    () => document.body.innerText.includes('Select the code'),
+    'Missing copy fallback',
+  );
+  await press('Open GitHub');
+  await wait(() => !!button('Unlock wallet'), 'Missing unlock action');
+  if (button('Set up wallet'))
+    throw new Error('Existing wallet offered creation');
+  await press('Restore from file…');
+  await wait(() => !!button('Choose recovery file…'), 'Missing file selection');
+  if (hasPassword()) throw new Error('Password requested before file');
+  await press('Choose recovery file…');
+  await wait(hasPassword, 'Missing password after selection');
+  await press('Back');
+  await wait(() => !hasPassword(), 'Password remained after going back');
+  await press('Back');
+  await press('Unlock wallet');
+  await wait(
+    () => document.body.innerText.includes('Wallet still locked'),
+    'Missing cancellation message',
+  );
+  document.documentElement.dataset.probePassed = JSON.stringify(true);
+}
+
+export async function checkBillingReturn() {
+  async function press(text: string) {
+    const find = () =>
+      Array.from(document.querySelectorAll('button')).find(
+        (item) =>
+          !item.disabled &&
+          (item.textContent?.trim() === text ||
+            item.getAttribute('aria-label') === text),
+      );
+    await wait(() => !!find(), 'Missing ' + text);
+    find()?.click();
+  }
+  await press('Billing');
+  await press('Save recovery file');
+  await press('Unlock wallet');
+  await wait(
+    () => document.body.innerText.includes('Wallet still locked'),
+    'Missing cancellation message',
+  );
+  await press('Back to Gyblos');
+  await wait(
+    () => !!document.querySelector('.wallet-onboarding-reminder'),
+    'Missing reminder',
+  );
+  document.documentElement.dataset.probePassed = JSON.stringify(true);
 }

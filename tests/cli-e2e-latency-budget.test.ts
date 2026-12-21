@@ -16,6 +16,7 @@ const sample = (
   derivedFirstTextMs: firstTextMs,
   chainReads,
   buyerReads,
+  sellerReads: chainReads - buyerReads,
   timedReads: buyerReads,
   rpcReads: buyerReads,
 });
@@ -30,15 +31,15 @@ void test('the timings of a CI run whose shard load slowed every answer pass, si
   assert.deepEqual(
     latencyFailures({
       free: sample(2_084, 0, 0),
-      cold: sample(6_943, 49, 14),
-      warm: sample(2_753, 12, 7),
+      cold: sample(6_943, 42, 14),
+      warm: sample(2_753, 8, 7),
     }),
     [],
   );
   assert.deepEqual(
     latencyFailures({
       free: sample(1_331, 0, 0),
-      cold: sample(6_355, 49, 14),
+      cold: sample(6_355, 42, 14),
       warm: sample(2_978, 8, 7),
     }),
     [],
@@ -76,15 +77,13 @@ void test('one more buyer chain read inside the request fails even when the tota
   ]);
 });
 
-void test('the total chain reads of every process keep their budget, with room for one seller poll inside the warm ask', () => {
+void test('with seller polls kept out of the measured chats, one more chain read of any process fails', () => {
   const samples = local();
-  samples.warm = sample(2_500, 14, 7);
-  assert.deepEqual(latencyFailures(samples), []);
-  samples.warm = sample(2_500, 15, 7);
-  samples.cold = sample(5_000, 53, 14);
+  samples.warm = sample(2_500, 9, 7);
+  samples.cold = sample(5_000, 43, 14);
   assert.deepEqual(latencyFailures(samples), [
-    'cold: 53 chain reads are over 52',
-    'warm: 15 chain reads are over 14',
+    'cold: 43 chain reads are over 42',
+    'warm: 9 chain reads are over 8',
   ]);
 });
 
@@ -108,8 +107,18 @@ void test('a fixed wait added to every answer still fails at the loose ceiling o
   ]);
 });
 
-void test('the buyer read budget counts only the reads made inside the request', () => {
+void test('a chain read that neither the buyer nor a seller logged fails', () => {
   const samples = local();
-  samples.warm = { ...sample(2_500, 8, 7), buyerReads: 20 };
-  assert.deepEqual(latencyFailures(samples), []);
+  samples.warm = { ...sample(2_500, 8, 7), sellerReads: 0 };
+  assert.deepEqual(latencyFailures(samples), [
+    "warm: 8 chain reads are not the buyer's 7 plus the sellers' 0",
+  ]);
+});
+
+void test('a logged chain read the chain never counted fails', () => {
+  const samples = local();
+  samples.warm = { ...sample(2_500, 8, 7), sellerReads: 2 };
+  assert.deepEqual(latencyFailures(samples), [
+    "warm: 8 chain reads are not the buyer's 7 plus the sellers' 2",
+  ]);
 });

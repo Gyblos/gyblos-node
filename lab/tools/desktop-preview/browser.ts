@@ -23,19 +23,43 @@ declare global {
   }
 }
 export function startPreview() {
-  Object.assign(window, createPreviewHost(location.search), {
+  const query = new URLSearchParams(location.search);
+  const access = query.get('access');
+  const active = (): LoginState => ({
+    phase: LOGIN_STATE.ACTIVE,
+    accountId: '42',
+    expiresAt: Date.now() + BUYER_AUTH_LIMITS.accessMs,
+  });
+  let notify = (state: LoginState) => {
+    void state;
+  };
+  if (access) query.set('onboarding', 'new');
+  const code = 'DEMO-1234';
+  Object.assign(window, createPreviewHost('?' + query.toString()), {
     desktopLogin: {
-      read: async (): Promise<LoginState> => ({
-        phase: LOGIN_STATE.ACTIVE,
-        accountId: '42',
-        expiresAt: Date.now() + BUYER_AUTH_LIMITS.accessMs,
-      }),
-      subscribe: () => () => {},
-      send: () => {},
+      read: async (): Promise<LoginState> =>
+        access === 'github' ? { phase: LOGIN_STATE.CODE, code } : active(),
+      subscribe: (listener: (state: LoginState) => void) => {
+        notify = listener;
+        return () => {
+          notify = () => {};
+        };
+      },
+      send: () => {
+        notify({ phase: LOGIN_STATE.OUT });
+      },
+      openGitHub: async () => {
+        notify(active());
+        return true;
+      },
+      copyCode: async () => {
+        if (query.has('copy-failed')) return false;
+        await navigator.clipboard.writeText(code);
+        return true;
+      },
     },
   });
   document.title = PREVIEW.title;
-  const query = new URLSearchParams(location.search);
   const compact = query.get('density') !== PREVIEW_DENSITY.COMFORTABLE;
   delete document.documentElement.dataset.font;
   delete document.documentElement.dataset.density;
