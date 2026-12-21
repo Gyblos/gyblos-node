@@ -273,6 +273,12 @@ recibir tu identificador, nombre de usuario ni token de GitHub. Cerrar todas las
 sesiones impide renovarlas. Una credencial ya emitida puede seguir vigente
 hasta cinco minutos. Iniciar sesión no reclama créditos ni mueve fondos.
 
+El verificador de modelos inicia una sesión independiente cuando un vendedor
+solicita una prueba. Muestra el código de GitHub en la terminal y conserva la
+sesión en memoria. El vendedor recibe una prueba de corta duración vinculada al
+nodo temporal, sin el identificador de tu cuenta de GitHub ni el token de
+renovación. El verificador intenta revocar la sesión al cerrarse.
+
 ## Verificación de GitHub [#github]
 
 Vincular una cuenta de GitHub a tu vendedor es opcional. No se envía nada salvo que ejecutes

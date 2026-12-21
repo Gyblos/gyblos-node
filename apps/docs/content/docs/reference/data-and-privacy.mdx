@@ -260,6 +260,12 @@ your GitHub ID, username or OAuth token. Ending all sessions blocks renewal.
 A previously issued credential can remain valid for up to five minutes.
 Signing in does not claim a credit or move funds.
 
+The model verifier uses a separate sign-in when a seller requests proof. It
+displays the GitHub device code in your terminal and keeps the session in memory.
+The seller receives a short-lived proof bound to the temporary node, without
+your GitHub account ID or refresh token. The verifier attempts to revoke its
+session when it closes.
+
 ## GitHub verification [#github]
 
 Linking a GitHub account to your seller is optional. Nothing is sent unless you run

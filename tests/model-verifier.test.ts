@@ -497,3 +497,15 @@ void test('check accepts the published rule and refuses a signed result with a l
     assert.equal(await main(['check', bad]), 1);
   });
 });
+
+void test('a missing verifier login aborts without scoring the seller', async () => {
+  await withHome(async (home) => {
+    const error = new ModelVerifierError(MODEL_VERIFIER_CODES.AUTH_REQUIRED);
+    await assert.rejects(
+      verifyWith(home, async () => {
+        throw error;
+      }),
+      (caught) => caught === error,
+    );
+  });
+});
