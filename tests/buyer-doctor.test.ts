@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { dirname } from 'node:path';
 import test, { type TestContext } from 'node:test';
 
@@ -8,13 +15,17 @@ import {
   buyerDoctorReport,
   type BuyerDoctorProbes,
 } from '@gyblos/buyer/buyer-doctor';
+import { buyerProfile } from '@gyblos/buyer/profile-session';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { solanaChain } from '@gyblos/config/chain';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { initializeBuyer } from '@gyblos/node/buyer-init';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
+import vector from '@gyblos/protocol/vectors/buyer-auth-v1.json' with { type: 'json' };
 
 import { answers, home, owner, role } from './support/buyer-init';
+import { session } from './support/buyer-session';
 
 async function initializedHome(t: TestContext, maxUsdc = '0.01') {
   const fixture = await home();
@@ -115,7 +126,7 @@ void test('online buyer doctor checks the RPC network, the balances and the inde
     rpc: 'OK',
     usdc: 'OK',
     sol: 'OK',
-    discovery: 'OK',
+    discovery: 'WARN',
   });
   assert.equal(report.usdcAtomic, '1000000');
   assert.equal(report.solLamports, '5000000');
@@ -144,6 +155,101 @@ void test('online buyer doctor fails a wrong network, a short balance and an unr
   assert.equal(status.discovery, 'FAIL');
   const usdc = report.checks.find((item) => item.check === 'usdc');
   assert.ok(usdc?.message.includes(owner));
+});
+
+void test('a home that cannot be checked is a failed home check, not a crash', async (t) => {
+  if (process.platform === 'win32') return t.skip('POSIX file modes');
+  const fixture = await initializedHome(t);
+  await chmod(
+    dirname(
+      rolePathIn(fixture.environment, P2P_ROLES.BUYER, ROLE_FILES.roleConfig),
+    ),
+    0o755,
+  );
+  const report = await buyerDoctorReport(
+    fixture.environment,
+    { online: false },
+    probes().value,
+  );
+  assert.deepEqual(statuses(report), { home: 'FAIL' });
+  const json = cli(fixture.environment, ['--json']);
+  assert.equal(json.status, 1);
+  assert.doesNotMatch(json.stderr, /BuyerInitError|\n\s+at /);
+  const document = JSON.parse(json.stdout) as {
+    ok: boolean;
+    data: { checks: { check: string; status: string }[] };
+  };
+  assert.deepEqual(statuses(document.data), { home: 'FAIL' });
+});
+
+void test('buyer doctor does not move settings out of an old selection.json', async (t) => {
+  const fixture = await initializedHome(t);
+  const config = rolePathIn(
+    fixture.environment,
+    P2P_ROLES.BUYER,
+    ROLE_FILES.buyerConfig,
+  );
+  const legacy = rolePathIn(
+    fixture.environment,
+    P2P_ROLES.BUYER,
+    ROLE_FILES.buyerSelectionLegacy,
+  );
+  await writeFile(
+    legacy,
+    JSON.stringify(parseBuyerConfigToml(await readFile(config, 'utf8'))),
+    { mode: 0o600 },
+  );
+  await rm(config);
+  const before = (await readdir(dirname(config))).sort();
+  const report = await buyerDoctorReport(
+    fixture.environment,
+    { online: false },
+    probes().value,
+  );
+  assert.deepEqual((await readdir(dirname(config))).sort(), before);
+  const check = report.checks.find((item) => item.check === 'config');
+  assert.equal(check?.status, 'FAIL');
+  assert.match(check?.message ?? '', /selection\.json/);
+});
+
+void test('a saved GitHub session counts as signed in only while it can still be renewed', async (t) => {
+  const fixture = await initializedHome(t);
+  await buyerProfile(
+    fixture.environment,
+    vector.buyerNodeId,
+    [vector.key],
+    () => vector.now,
+  ).login(session, true);
+  const at = async (time: number) =>
+    statuses(
+      await buyerDoctorReport(
+        fixture.environment,
+        { online: false },
+        probes({ now: () => time }).value,
+      ),
+    )['sign-in'];
+  assert.equal(await at(vector.now), 'OK');
+  assert.equal(await at(session.refreshExpiresAt), 'WARN');
+});
+
+void test('an index that lists no seller for the model is a warning', async (t) => {
+  const fixture = await initializedHome(t);
+  const report = await buyerDoctorReport(
+    fixture.environment,
+    { online: true },
+    probes().value,
+  );
+  assert.equal(statuses(report).discovery, 'WARN');
+});
+
+void test('a balance below the per-answer maximum fails, since a seller may need that much to open', async (t) => {
+  const fixture = await initializedHome(t, '0.5');
+  const report = await buyerDoctorReport(
+    fixture.environment,
+    { online: true },
+    probes({ usdc: async () => '400000' }).value,
+  );
+  assert.equal(statuses(report).usdc, 'FAIL');
 });
 
 void test('a balance between the floor and the deposit is a warning', async (t) => {
