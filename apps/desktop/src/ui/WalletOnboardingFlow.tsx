@@ -109,7 +109,10 @@ export function useOnboarding() {
     );
     if (result === WALLET_SETTINGS_RESULT.SELECTED)
       setProgress(ONBOARDING_PROGRESS.RESTORED);
-    else setError(restoreCopy[result]);
+    else if (result === WALLET_SETTINGS_RESULT.RECOVERY_REQUIRED) {
+      setStored(true);
+      go(ONBOARDING_PROGRESS.NONE);
+    } else setError(restoreCopy[result]);
   }
   return {
     wallet,

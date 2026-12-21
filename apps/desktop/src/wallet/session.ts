@@ -18,7 +18,11 @@ import {
 } from './prepare';
 import { exportWalletPrivateKey } from './private-key';
 import type { WalletProtection } from './protection';
-import { createWalletRestorer } from './restore';
+import {
+  createWalletRestorer,
+  WALLET_RESTORE_ERROR,
+  WalletRestoreError,
+} from './restore';
 import {
   parseActiveBackupRequest,
   parseWalletSettingsRequest,
@@ -34,7 +38,18 @@ function operationFailure(
   signal: AbortSignal,
 ): WalletSettingsResult {
   if (signal.aborted) return WALLET_SETTINGS_RESULT.CANCELLED;
+  if (error instanceof WalletRestoreError) {
+    if (error.code === WALLET_RESTORE_ERROR.UNAVAILABLE)
+      return WALLET_SETTINGS_RESULT.UNAVAILABLE;
+    if (
+      error.code === WALLET_RESTORE_ERROR.RECOVERY_REQUIRED ||
+      error.code === WALLET_RESTORE_ERROR.DESTINATION_EXISTS
+    )
+      return WALLET_SETTINGS_RESULT.RECOVERY_REQUIRED;
+  }
   if (error instanceof WalletLibraryError) {
+    if (error.code === WALLET_LIBRARY_ERROR.UNAVAILABLE)
+      return WALLET_SETTINGS_RESULT.UNAVAILABLE;
     if (error.code === WALLET_LIBRARY_ERROR.EXISTS)
       return WALLET_SETTINGS_RESULT.EXISTS;
     if (error.code === WALLET_LIBRARY_ERROR.BUSY)
@@ -49,21 +64,26 @@ interface PayingOptions {
 class DesktopWalletSession {
   private readonly library;
   private selectedFile?: Buffer;
+  private choice = 0;
   hasStoredWallet() {
     return walletPresence(this.root);
   }
   discardRecovery() {
+    this.choice++;
     this.selectedFile?.fill(0);
     this.selectedFile = undefined;
   }
   chooseRecovery() {
+    const start = this.choice;
     return this.exclusive<string | null | false>(false, null, async () => {
+      if (start !== this.choice) return null;
       this.discardRecovery();
+      const choice = this.choice;
       try {
         const path = await this.dialogs.select();
-        if (!path || this.signal.aborted) return null;
+        if (!path || this.signal.aborted || choice !== this.choice) return null;
         const bytes = await readBackupFile(path);
-        if (this.signal.aborted) {
+        if (this.signal.aborted || choice !== this.choice) {
           bytes.fill(0);
           return null;
         }
@@ -171,11 +191,22 @@ class DesktopWalletSession {
       if (
         result === WALLET_SETTINGS_RESULT.RESTORED ||
         result === WALLET_SETTINGS_RESULT.SELECTED
-      )
-        await this.reload();
+      ) {
+        const view = await this.reload();
+        if (view.wallet.status !== WALLET_STATUS.READY) {
+          if (this.signal.aborted) return WALLET_SETTINGS_RESULT.CANCELLED;
+          this.current = unavailableCollection(WALLET_STATUS.RECOVERY_REQUIRED);
+          return WALLET_SETTINGS_RESULT.RECOVERY_REQUIRED;
+        }
+      }
       return result;
     } catch (error) {
       const result = operationFailure(error, this.signal);
+      if (result === WALLET_SETTINGS_RESULT.RECOVERY_REQUIRED) {
+        this.discardRecovery();
+        this.current = unavailableCollection(WALLET_STATUS.RECOVERY_REQUIRED);
+        return result;
+      }
       if (this.current.wallet.status === WALLET_STATUS.READY)
         await this.reload();
       return result;

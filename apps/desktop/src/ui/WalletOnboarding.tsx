@@ -115,7 +115,9 @@ function Body({ flow, onDone }: { flow: Onboarding; onDone(): void }) {
         <Notice tone={TONE.DANGER}>
           {flow.wallet.status === WALLET_STATUS.RECOVERY_REQUIRED
             ? 'Wallet needs recovery. Nothing was deleted.'
-            : 'On Linux, turn on GNOME Keyring or KWallet, then try again.'}
+            : navigator.platform.startsWith('Mac')
+              ? 'Check access to your Mac keychain, then try again.'
+              : 'On Linux, turn on GNOME Keyring or KWallet, then try again.'}
         </Notice>
         <div className="wallet-onboarding-actions">
           <Button

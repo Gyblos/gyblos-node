@@ -1,8 +1,7 @@
 // Product startup and Settings use this coordinator, with synthetic dialogs/stores.
 // All homes and identities are disposable; no real keystore, key or provider access.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -14,59 +13,15 @@ import {
   WALLET,
   WALLET_PROVIDER,
   WALLET_STATUS,
-  type BackupDialogs,
 } from '@gyblos/desktop/wallet';
-import { createBackupCodec } from '@gyblos/desktop/wallet-backup';
-import { createDesktopWalletSession } from '@gyblos/desktop/wallet-session';
 import {
   WALLET_SETTINGS_ACTION,
   WALLET_SETTINGS_RESULT,
 } from '@gyblos/desktop/wallet-settings-model';
 
-import {
-  disposableIdentity,
-  disposableProtection,
-  TEST_BACKUP_PASSWORD,
-} from './support/portable-backup-fixture';
+import { fixture } from './support/desktop-wallet-session';
+import { TEST_BACKUP_PASSWORD } from './support/portable-backup-fixture';
 
-async function fixture(context: { after(fn: () => Promise<void>): void }) {
-  const home = await mkdtemp(join(tmpdir(), 'gyblos-wallet-session-'));
-  context.after(() => rm(home, { recursive: true, force: true }));
-  const root = join(home, 'wallet');
-  const protection = disposableProtection();
-  const controller = new AbortController();
-  const imported = disposableIdentity();
-  const path = join(home, 'restore.json');
-  await writeFile(
-    path,
-    await createBackupCodec().seal(imported.secret, TEST_BACKUP_PASSWORD),
-  );
-  const saved = join(home, 'saved.json');
-  const dialogs: BackupDialogs = {
-    approve: async () => true,
-    save: async () => saved,
-    select: async () => path,
-  };
-  const open = () =>
-    createDesktopWalletSession(
-      root,
-      protection,
-      dialogs,
-      controller.signal,
-      async () => true,
-    );
-  return {
-    home,
-    root,
-    protection,
-    controller,
-    imported,
-    path,
-    saved,
-    dialogs,
-    open,
-  };
-}
 for (const provider of Object.values(WALLET_PROVIDER)) {
   void test(`explicit wallet access prepares once; Settings restore/select/backup survives reopen with injected ${provider}`, async (context) => {
     const f = await fixture(context);
@@ -360,3 +315,80 @@ void test('file-first restore on a clean home installs only the selected identit
   assert.equal(view.wallet.address, f.imported.address);
   assert.equal(view.wallets.length, 1);
 });
+
+void test('a discarded picker cannot rearm recovery after its form closes', async (t) => {
+  const f = await fixture(t);
+  const session = f.open();
+  const original = await session.activate();
+  let release: (path: string) => void = () => {};
+  const file = new Promise<string>((resolve) => {
+    release = resolve;
+  });
+  let entered: () => void = () => {};
+  const visible = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  f.dialogs.select = () => {
+    entered();
+    return file;
+  };
+  const pick = session.chooseRecovery();
+  await visible;
+  session.discardRecovery();
+  release(f.path);
+  const picked = await pick;
+  const result = await session.run({
+    action: WALLET_SETTINGS_ACTION.RESTORE,
+    password: TEST_BACKUP_PASSWORD,
+  });
+  assert.equal(result, WALLET_SETTINGS_RESULT.FAILED);
+  assert.equal(picked, null);
+  assert.deepEqual((await session.collection()).wallets, original.wallets);
+});
+void test('secure storage refusal during initial restore is distinct from a bad password', async (t) => {
+  const f = await fixture(t);
+  f.protection.available = async () => false;
+  const session = f.open();
+  await session.chooseRecovery();
+  assert.equal(
+    await session.run({
+      action: WALLET_SETTINGS_ACTION.RESTORE,
+      password: TEST_BACKUP_PASSWORD,
+    }),
+    WALLET_SETTINGS_RESULT.UNAVAILABLE,
+  );
+});
+for (const [label, at] of [
+  ['post-write', 2],
+  ['post-import', 3],
+] as const) {
+  void test(
+    label + ' verification failure preserves the record and leaves empty setup',
+    async (t) => {
+      const f = await fixture(t);
+      const decrypt = f.protection.decrypt;
+      let calls = 0;
+      f.protection.decrypt = async (bytes) => {
+        if (++calls >= at) throw new Error('synthetic failure');
+        return decrypt(bytes);
+      };
+      const session = f.open();
+      await session.chooseRecovery();
+      const result = await session.run({
+        action: WALLET_SETTINGS_ACTION.RESTORE,
+        password: TEST_BACKUP_PASSWORD,
+      });
+      assert.equal(await session.hasStoredWallet(), true);
+      assert.equal(result, WALLET_SETTINGS_RESULT.RECOVERY_REQUIRED);
+      assert.equal(
+        (await session.summary()).status,
+        WALLET_STATUS.RECOVERY_REQUIRED,
+      );
+      f.protection.decrypt = decrypt;
+      assert.equal(
+        (await f.open().activate(true)).wallet.address,
+        f.imported.address,
+      );
+    },
+  );
+}
