@@ -1,0 +1,180 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { createD1Storage } from '@gyblos/metrics-collector/storage-d1';
+import {
+  ENGINE_KINDS,
+  P2P_ROLES,
+  type P2PRole,
+} from '@gyblos/protocol/constants';
+import {
+  OBSERVATION_UPLOAD,
+  signObservationUpload,
+} from '@gyblos/protocol/observation-upload';
+import {
+  RECEIPT_UPLOAD_ARCHES,
+  RECEIPT_UPLOAD_CLIENTS,
+  RECEIPT_UPLOAD_PLATFORMS,
+} from '@gyblos/protocol/receipt-upload';
+
+import {
+  responseJson,
+  signUpload,
+  testCollector,
+} from './support/metrics-collector';
+import { createCollectorD1 } from './support/metrics-collector-d1';
+import { receiptSigner } from './support/receipt-fixture';
+import {
+  buyerUpload,
+  freePair,
+  sellerUpload,
+  T0,
+} from './support/receipt-upload';
+
+const ORIGIN = 'https://collector.test';
+
+type Signer = ReturnType<typeof receiptSigner>;
+
+function completed(buyerNodeId: string, sellerNodeId: string, role: P2PRole) {
+  return {
+    type: 'completed',
+    at: T0 - 10,
+    role,
+    requestId: '33'.repeat(16),
+    buyerNodeId,
+    sellerNodeId,
+    engineKind: role === P2P_ROLES.SELLER ? ENGINE_KINDS.OLLAMA : null,
+    selection: {
+      modelId: 'synthetic/model',
+      variant: null,
+      quantization: null,
+    },
+    streaming: true,
+    usage: { inputTokens: 3, outputTokens: 4, reasoningTokens: null },
+    sizes: { inputBytes: 5, outputBytes: 6, inputChars: 5, outputChars: 6 },
+    totalMs: 2400,
+    finishReason: 'stop',
+  };
+}
+
+async function observationBody(signer: Signer, role: P2PRole, event: object) {
+  return JSON.stringify(
+    await signObservationUpload(
+      {
+        version: OBSERVATION_UPLOAD.version,
+        uploaderNodeId: signer.nodeId,
+        role,
+        client: {
+          kind:
+            role === P2P_ROLES.BUYER
+              ? RECEIPT_UPLOAD_CLIENTS.BUYER_DESKTOP
+              : RECEIPT_UPLOAD_CLIENTS.SELLER_NODE,
+          appVersion: '0.1.0-beta.12',
+          platform: RECEIPT_UPLOAD_PLATFORMS.LINUX,
+          arch: RECEIPT_UPLOAD_ARCHES.X64,
+        },
+        sentAt: T0,
+        nonce: 'ab'.repeat(OBSERVATION_UPLOAD.nonceBytes),
+        events: [JSON.parse(JSON.stringify(event)) as Record<string, unknown>],
+      },
+      signer.sign,
+    ),
+  );
+}
+
+async function scenario(probes: (pair: { probe: Signer }) => string[]) {
+  const database = createCollectorD1();
+  const seller = receiptSigner();
+  const probe = receiptSigner();
+  const { app } = testCollector(createD1Storage(database), {
+    sellerProbes: probes({ probe }),
+  });
+  const post = async (route: string, body: string) => {
+    const response = await app.request(`${ORIGIN}${route}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body,
+    });
+    return responseJson(response);
+  };
+  const { receipt } = await freePair(seller, probe);
+  const answers = [
+    await post(
+      '/v1/observations',
+      await observationBody(
+        probe,
+        P2P_ROLES.BUYER,
+        completed(probe.nodeId, seller.nodeId, P2P_ROLES.BUYER),
+      ),
+    ),
+    await post(
+      '/v1/observations',
+      await observationBody(
+        seller,
+        P2P_ROLES.SELLER,
+        completed(probe.nodeId, seller.nodeId, P2P_ROLES.SELLER),
+      ),
+    ),
+    await post(
+      '/v1/receipts',
+      JSON.stringify(
+        await signUpload(
+          { ...sellerUpload(seller.nodeId, receipt), nonce: 'ef'.repeat(16) },
+          seller.sign,
+        ),
+      ),
+    ),
+    await post(
+      '/v1/receipts',
+      JSON.stringify(
+        await signUpload(
+          { ...buyerUpload(probe.nodeId, receipt), nonce: 'cd'.repeat(16) },
+          probe.sign,
+        ),
+      ),
+    ),
+  ];
+  const rows = (table: string) =>
+    Number(database.rows(`SELECT count(*) AS n FROM ${table}`)[0]!.n);
+  return {
+    answers: answers.map(({ status, body }) => ({
+      status,
+      accepted: Reflect.get(body as object, 'accepted'),
+    })),
+    stored: {
+      probe: rows('collector_probe_observations'),
+      observations: rows('collector_observations'),
+      receipts: rows('collector_receipts'),
+      reports: rows('collector_reports'),
+      envelopes: rows('collector_envelopes'),
+    },
+  };
+}
+
+const ACCEPTED = Array(4).fill({ status: 200, accepted: 1 });
+
+void test('a configured probe stores its observations apart and nothing about its requests reaches real use, with the same answers', async () => {
+  const { answers, stored } = await scenario(({ probe }) => [probe.nodeId]);
+  assert.deepEqual(answers, ACCEPTED);
+  assert.deepEqual(stored, {
+    probe: 1,
+    observations: 0,
+    receipts: 0,
+    reports: 0,
+    envelopes: 4,
+  });
+});
+
+void test('a buyer not configured as a probe is stored as real use, whatever else is configured', async () => {
+  for (const probes of [() => [], () => ['99'.repeat(32)]]) {
+    const { answers, stored } = await scenario(probes);
+    assert.deepEqual(answers, ACCEPTED);
+    assert.deepEqual(stored, {
+      probe: 0,
+      observations: 2,
+      receipts: 1,
+      reports: 2,
+      envelopes: 4,
+    });
+  }
+});
