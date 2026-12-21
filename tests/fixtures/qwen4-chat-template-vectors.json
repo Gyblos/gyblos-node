@@ -9,7 +9,7 @@
   "referenceBpeModelSha256": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315",
   "referenceEncoderSha256": "65b904c1196040fce39387469b9c94a80d005a031eef441fdcdc282f2ee50ad7",
   "referenceImplementationSha256": "ce4252e2cbc736892abbb28b20270c3aa72246c42699367d926de1128e6eaa18",
-  "generator": "Qwen4 reference encoding_qwen4.py at the pinned revision with tiktoken 0.14.0; enable_thinking=false; add_generation_prompt=true; no tools; segment-aware tokenize_segment output counted with the pinned tokenizer-compat BPE after control-token segmentation",
+  "generator": "Qwen4 reference encoding_qwen4.py at the pinned revision with tiktoken 0.14.0; enable_thinking=false; add_generation_prompt=true; no tools; control segments count as one token and data segments are counted with the reference tiktoken BPE",
   "licenseSource": "https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/c93e56b88723044caa5fb44d752795e41f7a0cc8/LICENSE",
   "licenseSha256": "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a",
   "cases": [
