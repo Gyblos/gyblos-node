@@ -9,6 +9,7 @@ on:
     branches: [develop, main]
   push:
     branches: [develop, main]
+  merge_group:
 
 permissions:
   contents: read
@@ -42,7 +43,7 @@ jobs:
       # every commit introduced by this change, without suppressions or baselines.
       - name: Scan introduced commits with default rules and full redaction
         env:
-          SCAN_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          SCAN_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: |
           [[ "$SCAN_BASE" =~ ^[0-9a-f]{40}$ ]]
           git rev-parse --verify "${SCAN_BASE}^{commit}"

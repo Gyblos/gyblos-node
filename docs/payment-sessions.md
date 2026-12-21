@@ -774,6 +774,14 @@ retryable for that seller: retrying against it keeps failing until its
 replacement channel settles. When another configured seller is available, the
 same failure stays the retryable `503 NO_SELLER_CANDIDATES` instead.
 
+A request on a channel the buyer still reuses as open (ADR 0040) can reach a
+seller that has just closed it. The seller refuses the opening exchange before
+generating; the buyer reports `PAYMENT_SESSION_CLOSED` with
+`gyblos_never_sent: true` at once, charges nothing, and does not wait for an
+opening proof: the buyer already held the channel as open before this request,
+and the refusal came before any generation. The next request reads the channel,
+finds it closed and opens a new one.
+
 Free execution loads no payment signer, paid tokenizer or payment RPC and
 creates no journal, deposit or settlement. It still reads payment state: an
 unresolved payment, unsafe state or another process's payment lock blocks free
