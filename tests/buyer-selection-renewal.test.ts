@@ -10,20 +10,27 @@ import { CONTROL_CODES } from '@gyblos/protocol/constants';
 
 import { selectionFixture } from './support/buyer-selection';
 
-async function rig(t: test.TestContext) {
+async function rig(t: test.TestContext, options: { realPause?: boolean } = {}) {
   const run = await selectionFixture();
   t.after(() => run.wire.close());
   let staleCatalogs = 0;
   let connects = 0;
+  let identityChecks = 0;
   const pauses: number[] = [];
   let cancelOnPause: (() => void) | undefined;
+  let resolveAfterCancel = false;
+  const fakePause = async (ms: number, signal?: AbortSignal) => {
+    pauses.push(ms);
+    cancelOnPause?.();
+    if (signal?.aborted && !resolveAfterCancel) throw signal.reason;
+  };
   const dependencies = {
     ...run.dependencies,
     snapshots: createSnapshotCache(),
-    pause: async (ms: number, signal?: AbortSignal) => {
-      pauses.push(ms);
-      cancelOnPause?.();
-      if (signal?.aborted) throw signal.reason;
+    ...(options.realPause ? {} : { pause: fakePause }),
+    verifyIdentity: async () => {
+      identityChecks++;
+      return true;
     },
     connect: async () => {
       connects++;
@@ -53,7 +60,11 @@ async function rig(t: test.TestContext) {
       staleCatalogs = count;
     },
     connects: () => connects,
+    identityChecks: () => identityChecks,
     pauses: () => pauses,
+    resolvePausesAfterCancel: () => {
+      resolveAfterCancel = true;
+    },
     cancelOnPause: (cancel: () => void) => {
       cancelOnPause = cancel;
     },
@@ -105,6 +116,51 @@ void test('cancelling during a renewal wait starts no further attempt', async (t
   await assert.rejects(host.select(cancel.signal), { name: 'AbortError' });
   assert.equal(host.connects(), 1);
   assert.equal(host.pauses().length, 1);
+});
+
+void test('a pause that resolves after the caller cancelled starts no further attempt', async (t) => {
+  const host = await rig(t);
+  host.staleCatalogs(1000);
+  const cancel = new AbortController();
+  let checksAtCancel = -1;
+  host.cancelOnPause(() => {
+    checksAtCancel = host.identityChecks();
+    cancel.abort();
+  });
+  host.resolvePausesAfterCancel();
+  assert.equal((await host.select(cancel.signal)).ok, false);
+  assert.equal(host.connects(), 1);
+  assert.equal(host.identityChecks(), checksAtCancel);
+});
+
+void test('the default renewal wait takes the first short step', async (t) => {
+  const host = await rig(t, { realPause: true });
+  host.staleCatalogs(1);
+  const started = Date.now();
+  assert.equal((await host.select()).ok, true);
+  assert.ok(Date.now() - started >= BUYER_SELECTION.renewalWaitsMs[0]! - 10);
+  assert.equal(host.connects(), 2);
+});
+
+void test('cancelling the default renewal wait rejects without another attempt', async (t) => {
+  const host = await rig(t, { realPause: true });
+  host.staleCatalogs(1000);
+  const cancel = new AbortController();
+  const timer = setTimeout(() => cancel.abort(), 50);
+  try {
+    await assert.rejects(host.select(cancel.signal), { name: 'AbortError' });
+  } finally {
+    clearTimeout(timer);
+  }
+  assert.equal(host.connects(), 1);
+});
+
+void test('every attempt verifies the seller identity again', async (t) => {
+  const host = await rig(t);
+  host.staleCatalogs(2);
+  assert.equal((await host.select()).ok, true);
+  assert.equal(host.connects(), 3);
+  assert.ok(host.identityChecks() >= host.connects());
 });
 
 void test('the renewal waits add up to the readiness tick that one fixed wait used to take', () => {
