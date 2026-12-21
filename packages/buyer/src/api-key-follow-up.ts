@@ -27,7 +27,7 @@ export class KeyReviewFollowUp implements KeyFollowUp {
     private readonly lookup: KeyPoolLookup,
     private readonly reconcile?: (signal: AbortSignal) => Promise<unknown>,
   ) {}
-  provenUncertain(sellerNodeId: string, requestId: string) {
+  followProven(sellerNodeId: string, requestId: string) {
     const id = JSON.stringify([sellerNodeId, requestId]);
     if (!this.stopped) this.proven.set(id, { id, sellerNodeId, requestId });
   }

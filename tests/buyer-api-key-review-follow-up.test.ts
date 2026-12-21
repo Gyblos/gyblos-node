@@ -256,7 +256,7 @@ function provenRow(
   const followUp = new KeyReviewFollowUp(async () => () => row(), reconcile);
   const keys = { reviewable: () => [], reconcileAbandoned: async () => {} };
   t.after(() => followUp.stop());
-  followUp.provenUncertain(quote.sellerNodeId, quote.requestId);
+  followUp.followProven(quote.sellerNodeId, quote.requestId);
   followUp.schedule(keys);
   return followUp;
 }

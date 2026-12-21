@@ -20,7 +20,7 @@ function keyProof(
   options: BuyerStartupOptions,
   reconcile?: (signal: AbortSignal) => Promise<unknown>,
   release?: (signal: AbortSignal) => Promise<unknown>,
-  followUp?: Pick<KeyReviewFollowUp, 'provenUncertain'>,
+  followUp?: Pick<KeyReviewFollowUp, 'followProven'>,
 ): ConfirmKeyCharge {
   const historicalSettlement = historicalSettlementReader();
   return async (ref, scope, deadline) => {
@@ -58,16 +58,7 @@ function keyProof(
       );
       if (charge === undefined) return charge;
       await reconcile?.(signal);
-      const rows = await inspectBatchPool(pool).catch(() => []);
-      if (
-        rows.some(
-          (entry) =>
-            entry.terms.sellerNodeId === ref.sellerNodeId &&
-            entry.requestId === ref.requestId &&
-            entry.uncertain,
-        )
-      )
-        followUp?.provenUncertain(ref.sellerNodeId, ref.requestId);
+      followUp?.followProven(ref.sellerNodeId, ref.requestId);
       return charge;
     }, deadline);
   };
