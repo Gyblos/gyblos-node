@@ -267,6 +267,13 @@ export function firstTokenPair(
   const { firstToken } = side.sellerLatency;
   return `${latencyMs(mergedLatency([firstToken], DISPLAY.median))} / ${latencyMs(mergedLatency([firstToken], DISPLAY.p95))}`;
 }
+export function firstTextPair(
+  side: { firstText: Latency | null } | null,
+): string {
+  const first = side?.firstText;
+  if (!first) return '—';
+  return `${latencyMs(mergedLatency([first], DISPLAY.median))} / ${latencyMs(mergedLatency([first], DISPLAY.p95))}`;
+}
 export function tokenTimePair(side: { decode: Decode | null } | null): string {
   const decode = side?.decode;
   if (!decode) return '—';

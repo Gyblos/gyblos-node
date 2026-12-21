@@ -1,6 +1,6 @@
 # ADR 0022: Bound the chain reads of a warm paid request
 
-- Status: Superseded by [ADR 0038][adr-0038]
+- Status: Superseded by [ADR 0040][adr-0040]
 - Date: 2026-12-18
 - Owners: Gyblos maintainers
 
@@ -89,4 +89,4 @@ pre-service check.
   settlement the observer has proven.
 - Not changed: the seller's 4 voucher reads per request.
 
-[adr-0038]: 0038-warm-paid-requests-without-chain-reads.md
+[adr-0040]: 0040-warm-paid-requests-without-chain-reads.md

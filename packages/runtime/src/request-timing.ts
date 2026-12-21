@@ -23,6 +23,7 @@ import {
 export interface RequestTimer {
   now(): number;
   mark(name: RequestTimingMark): void;
+  elapsedTo(name: RequestTimingMark): number | undefined;
   step(
     phase: RequestTimingPhase,
     code: DiagnosticStepCode,
@@ -47,6 +48,8 @@ const PRODUCER_STEP_LIMIT =
 
 const elapsed = (from: number, to: number) =>
   Math.max(0, Math.floor(to - from));
+const elapsedSince = (from: number, to: number | undefined) =>
+  to === undefined ? undefined : elapsed(from, to);
 
 function derivedSteps(
   marks: ReadonlyMap<RequestTimingMark, number>,
@@ -107,6 +110,8 @@ export function createRequestTimer(
       marks.set(name, read());
       latest = name;
     },
+    elapsedTo: (name) =>
+      elapsedSince(started, state.failed ? undefined : marks.get(name)),
     step(phase, code, durationMs, options) {
       if (!live() || steps.length >= PRODUCER_STEP_LIMIT) return;
       steps.push({
