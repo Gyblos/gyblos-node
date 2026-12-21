@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { buildReport } from './metrics';
+import { SCENARIO_NOW, scenarioInputs, weekAt } from './synthetic-scenario';
+
+void test('the report covers the complete ISO weeks before now', () => {
+  const report = buildReport(scenarioInputs());
+  assert.equal(report.reportWeek, weekAt(9));
+  assert.equal(report.weeks.length, 10);
+  assert.equal(report.weeks[0]!.week, weekAt(0));
+  assert.equal(report.weeks[9]!.week, weekAt(9));
+  assert.ok(weekAt(10) <= SCENARIO_NOW);
+});
+
+void test('weekly new accounts, nodes and paying wallets count first activity only', () => {
+  const weeks = buildReport(scenarioInputs()).weeks;
+  assert.deepEqual(
+    weeks.map((row) => row.newAccounts),
+    [1, 1, 0, 0, 0, 0, 1, 0, 0, 0],
+  );
+  assert.deepEqual(
+    weeks.map((row) => row.newNodes),
+    [1, 1, 1, 0, 0, 0, 0, 0, 0, 0],
+  );
+  assert.deepEqual(
+    weeks.map((row) => row.newPayingWallets),
+    [0, 1, 0, 1, 0, 0, 0, 0, 0, 0],
+  );
+});
+
+void test('weekly active accounts, nodes and independent sellers', () => {
+  const weeks = buildReport(scenarioInputs()).weeks;
+  assert.deepEqual(
+    weeks.map((row) => row.activeAccounts),
+    [1, 2, 2, 0, 1, 0, 1, 1, 1, 0],
+  );
+  assert.deepEqual(
+    weeks.map((row) => row.activeNodes),
+    [1, 2, 2, 1, 2, 1, 1, 1, 1, 1],
+  );
+  assert.deepEqual(
+    weeks.map((row) => row.activeSellers),
+    [1, 1, 2, 1, 2, 1, 1, 1, 1, 1],
+  );
+});
+
+void test('the milestone counts apply the windows and exclude test activity', () => {
+  const { milestones } = buildReport(scenarioInputs());
+  assert.deepEqual(milestones.developers, { accounts: 3, nodes: 3 });
+  assert.equal(milestones.payingWallets, 2);
+  assert.deepEqual(milestones.weeklyUsers, { accounts: 1, nodes: 1 });
+  assert.equal(milestones.independentSellers, 1);
+});
+
+void test('cohorts follow each first-use week and stop at the report week', () => {
+  const report = buildReport(scenarioInputs());
+  assert.deepEqual(
+    report.accountCohorts.map((row) => [row.cohort, row.size]),
+    [
+      [weekAt(0), 1],
+      [weekAt(1), 1],
+      [weekAt(6), 1],
+    ],
+  );
+  assert.deepEqual(
+    report.accountCohorts[0]!.retained.slice(0, 4),
+    [1, 1, 1, 0],
+  );
+  assert.deepEqual(
+    report.accountCohorts[1]!.retained.slice(0, 4),
+    [1, 1, 0, 1],
+  );
+  assert.deepEqual(
+    report.accountCohorts[2]!.retained.slice(0, 4),
+    [1, 1, 1, 0],
+  );
+
+  assert.deepEqual(report.nodeCohorts[0]!.retained.slice(0, 4), [1, 1, 1, 0]);
+  assert.deepEqual(report.nodeCohorts[1]!.retained.slice(0, 4), [1, 0, 0, 1]);
+  const gamma = report.nodeCohorts[2]!;
+  assert.equal(gamma.cohort, weekAt(2));
+  assert.deepEqual(gamma.retained.slice(0, 8), [1, 1, 1, 1, 1, 1, 1, 1]);
+  assert.equal(gamma.retained[8], null);
+});
+
+void test('coverage counts show how many active accounts and nodes have a current link', () => {
+  const { coverage } = buildReport(scenarioInputs());
+  assert.deepEqual(coverage, {
+    activeNodes: 3,
+    nodesWithLink: 2,
+    accounts: 3,
+    accountsWithLink: 2,
+  });
+});
+
+void test('an input with no activity produces empty weeks and zero milestones', () => {
+  const report = buildReport({
+    now: SCENARIO_NOW,
+    receipts: [],
+    freeUses: [],
+    links: [],
+    claims: [],
+    exclusions: { nodes: new Set(), wallets: new Set(), accounts: new Set() },
+  });
+  assert.deepEqual(report.weeks, []);
+  assert.deepEqual(report.accountCohorts, []);
+  assert.deepEqual(report.milestones, {
+    developers: { accounts: 0, nodes: 0 },
+    payingWallets: 0,
+    weeklyUsers: { accounts: 0, nodes: 0 },
+    independentSellers: 0,
+  });
+});
