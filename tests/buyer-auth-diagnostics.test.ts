@@ -228,6 +228,30 @@ void test('a failed profile lookup spends the device code so the next poll is un
   assert.equal(parseBuyerAuthError(await next.json()), ERROR.UNAUTHORIZED);
 });
 
+void test('a profile body that fails mid-stream logs the profile phase and spends the device code', async (t) => {
+  const { state, post, begin, warnings } = fixture(t);
+  const device = await begin();
+  state.profile = async () =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"id":'));
+          controller.error(new TypeError(upstreamDetail));
+        },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
+  await assertUnavailable(
+    await post(PATH.COMPLETE, device.body),
+    warnings,
+    ['github-profile', 'network'],
+    [device.deviceToken, upstreamDetail, 'synthetic-oauth-token'],
+  );
+  const next = await post(PATH.COMPLETE, device.body);
+  assert.equal(next.status, 401);
+  assert.equal(parseBuyerAuthError(await next.json()), ERROR.UNAUTHORIZED);
+});
+
 void test('a D1 failure logs the D1 phase without the database error text', async (t) => {
   const { post, warnings, bindings } = fixture(t);
   const failing = {
