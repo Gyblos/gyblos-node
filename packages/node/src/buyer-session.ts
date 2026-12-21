@@ -2,7 +2,6 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import type { BatchStoredSession } from '@gyblos/payments-upto/batch-session';
 import { BuyerApiKeyError } from '@gyblos/protocol/buyer-api-keys';
-import { CONTROL_METERING_MODES } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
@@ -97,7 +96,8 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   backend(): Promise<BuyerSessionBackend>;
   endpoint: BatchEndpoint<Remote>;
   destination(terms: PaymentSessionTerms): Remote;
-  meter: ChatTokenizer;
+  meter?: ChatTokenizer;
+  meterFor?(modelId: string): ChatTokenizer;
   now: () => number;
   unresolved(): Promise<boolean>;
   verify(quote: SignedOfferV2, signal: AbortSignal): Promise<void>;
@@ -156,9 +156,9 @@ async function openCurrent<Remote extends BatchDestination>(
       financial,
       host: createBuyerBatchSession({
         ...options,
+        openingQuote: quote,
         preparation,
         settleInterrupted: replacementConfigured(options.policy),
-        declared: quote?.offer.meteringMode === CONTROL_METERING_MODES.DECLARED,
         terms,
         buyer: financial,
         destination,

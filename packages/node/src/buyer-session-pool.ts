@@ -20,6 +20,7 @@ import {
 
 import {
   channelTurnAuthority,
+  meterForModel,
   prepareOpening,
   verifyUnsentPoolQuote,
 } from './buyer-channel-prepare';
@@ -142,7 +143,11 @@ async function execute<Remote extends BatchDestination>(
   onDelta?: (text: string) => Promise<void>,
 ) {
   const extended = requiresAgentLimits(
-    recountSessionInput(quote, input, state.options.meter).input,
+    recountSessionInput(
+      quote,
+      input,
+      meterForModel(state.options, quote.offer.selection.modelId),
+    ).input,
   );
   await state.options.verify(quote, signal);
   await checkPoolInterrupted(

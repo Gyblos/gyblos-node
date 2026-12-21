@@ -6,6 +6,7 @@ import test from 'node:test';
 
 import { runCli, type CliContext } from '@gyblos/node-app/cli';
 import { main as tokenizerMain } from '@gyblos/node-app/tokenizer';
+import { MODEL_IDS } from '@gyblos/protocol/constants';
 
 import {
   doctor,
@@ -137,6 +138,21 @@ void test('tokenizer --json writes one success document and keeps the human line
     undefined,
   );
   assert.deepEqual(human, ['Pinned tokenizer verified.\n']);
+});
+
+void test('tokenizer --model prepares the selected model profile', async () => {
+  const models: Array<string | undefined> = [];
+  const documents: string[] = [];
+  const code = await tokenizerMain(
+    ['--model', MODEL_IDS.QWEN3_6_35B_A3B, '--json'],
+    async (modelId) => {
+      models.push(modelId);
+    },
+    (value) => void documents.push(value),
+  );
+  assert.equal(code, 0);
+  assert.deepEqual(models, [MODEL_IDS.QWEN3_6_35B_A3B]);
+  assert.deepEqual(payload(documents[0]!), { tokenizer: 'verified' });
 });
 
 void test('tokenizer --json hides the failure behind one document', async () => {

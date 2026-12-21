@@ -1,14 +1,16 @@
-// The Qwen3 hybrid family shares one public tokenizer and chat template: every member's tokenizer.json and
-// tokenizer_config.json hash to the pinned pair the recount uses, so each is recountable. A model without
-// that pin is not. Pure.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { MODEL } from '@gyblos/engine-ollama/constants';
-import { MODEL_CLASSIFICATIONS, MODEL_IDS } from '@gyblos/protocol/constants';
+import {
+  MODEL_CLASSIFICATIONS,
+  MODEL_IDS,
+  TOKENIZER_PROFILES,
+} from '@gyblos/protocol/constants';
 import {
   MODEL_CATALOG,
   resolveModel,
+  usesCertifiedOutputPrefixes,
   usesPinnedTokenizer,
 } from '@gyblos/protocol/models';
 
@@ -29,9 +31,12 @@ void test('every Qwen3 hybrid model pins the recount tokenizer and is recountabl
     assert.ok(entry?.tokenizer, id);
     assert.equal(entry.tokenizer.sha256, MODEL.tokenizerSha256, id);
     assert.equal(entry.tokenizer.configSha256, MODEL.configSha256, id);
+    assert.equal(entry.tokenizer.chatTemplateSha256, null, id);
+    assert.equal(entry.tokenizer.meteringProfile, TOKENIZER_PROFILES.QWEN3, id);
     assert.match(entry.tokenizer.repository, /^Qwen\/Qwen3-/, id);
     assert.match(entry.tokenizer.revision, /^[0-9a-f]{40}$/, id);
     assert.equal(usesPinnedTokenizer(id), true, id);
+    assert.equal(usesCertifiedOutputPrefixes(id), true, id);
   }
 });
 
@@ -51,7 +56,37 @@ void test('Ollama tags resolve to the catalog models', () => {
   }
 });
 
+void test('Qwen3.6 pins its own tokenizer profile and is recountable', () => {
+  const entry = MODEL_CATALOG.find(
+    (model) => model.id === MODEL_IDS.QWEN3_6_35B_A3B,
+  );
+  assert.ok(entry?.tokenizer);
+  assert.equal(
+    entry.tokenizer.meteringProfile,
+    TOKENIZER_PROFILES.QWEN3_6_TEXT,
+  );
+  assert.match(entry.tokenizer.chatTemplateSha256 ?? '', /^[0-9a-f]{64}$/);
+  assert.equal(usesPinnedTokenizer(MODEL_IDS.QWEN3_6_35B_A3B), true);
+  assert.equal(usesCertifiedOutputPrefixes(MODEL_IDS.QWEN3_6_35B_A3B), false);
+});
+
+void test('models sharing a metering profile pin exactly the same artifacts', () => {
+  const profiles = new Map<string, string>();
+  for (const model of MODEL_CATALOG) {
+    if (!model.tokenizer) continue;
+    const artifacts = [
+      model.tokenizer.sha256,
+      model.tokenizer.configSha256,
+      model.tokenizer.chatTemplateSha256,
+    ].join(':');
+    const key = model.tokenizer.meteringProfile;
+    assert.equal(profiles.get(key) ?? artifacts, artifacts, model.id);
+    profiles.set(key, artifacts);
+  }
+});
+
 void test('a model without the pinned tokenizer is not recountable', () => {
   assert.equal(usesPinnedTokenizer(MODEL_IDS.GPT_OSS_20B), false);
   assert.equal(usesPinnedTokenizer('acme/chat-small'), false);
+  assert.equal(usesCertifiedOutputPrefixes(MODEL_IDS.GPT_OSS_20B), false);
 });

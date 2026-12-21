@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createSessionPreflight } from '@gyblos/buyer/session-requirements';
-import { CONTROL_METERING_MODES } from '@gyblos/protocol/constants';
+import { CONTROL_METERING_MODES, MODEL_IDS } from '@gyblos/protocol/constants';
 
 import { batchOfferFixture } from './support/batch-iroh-offer';
 import { sessionRig } from './support/batch-session';
@@ -25,9 +25,11 @@ void test('declared preflight never loads the tokenizer; recounted preflight sti
   t.mock.method(Date, 'now', () => declared.offer.issuedAt);
   const recounted = await fixture.quote(2);
   let loads = 0;
+  let loadedModel: string | undefined;
   const preflight = createSessionPreflight(
-    async () => {
+    async (modelId?: string) => {
       loads += 1;
+      loadedModel = modelId;
       throw new Error('the pinned tokenizer is not installed');
     },
     POLICY,
@@ -38,4 +40,13 @@ void test('declared preflight never loads the tokenizer; recounted preflight sti
   assert.equal(loads, 0);
   await assert.rejects(preflight(recounted, fixture.input, signal));
   assert.equal(loads, 1);
+  const qwen36 = await fixture.quote(3, {
+    selection: {
+      ...recounted.offer.selection,
+      modelId: MODEL_IDS.QWEN3_6_35B_A3B,
+    },
+  });
+  await assert.rejects(preflight(qwen36, fixture.input, signal));
+  assert.equal(loads, 2);
+  assert.equal(loadedModel, MODEL_IDS.QWEN3_6_35B_A3B);
 });

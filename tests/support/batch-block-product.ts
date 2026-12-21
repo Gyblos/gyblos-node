@@ -6,7 +6,10 @@ import {
 } from '@gyblos/node/batch-seller';
 import { recountedMeter } from '@gyblos/node/free-meter';
 import type { BuyerReceiptEvidence } from '@gyblos/node/receipts';
-import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+import {
+  CONTROL_METERING_MODES,
+  ENGINE_DONE_REASONS,
+} from '@gyblos/protocol/constants';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import type { RouteProbe } from '@gyblos/transport-iroh';
@@ -63,12 +66,12 @@ export async function blockProduct(
     route?: RouteProbe;
     // Adjusts the seller's live offer after the block engine is set, e.g. to declare usage.
     offer?: (offers: Awaited<ReturnType<typeof batchOfferFixture>>) => void;
-    // The buyer learned from the quote that the seller declares usage, as buyer-session tells it.
     declared?: boolean;
     // The seller serves each connection in the protocol it asks for, as Iroh does, so one channel can
     // carry block and whole-response requests.
     perConnection?: boolean;
     meter?: ChatTokenizer;
+    meterFor?: (modelId: string) => ChatTokenizer;
     blockTargetTokens?: number;
     depositAtomic?: string;
     onUndelivered?: (nodeId: string) => void;
@@ -101,6 +104,10 @@ export async function blockProduct(
     options.perConnection ? 'alpn' : blocks && !options.declared,
     options.route,
   );
+  const openingQuote = await offers.quote(
+    0,
+    options.declared ? { meteringMode: CONTROL_METERING_MODES.DECLARED } : {},
+  );
   const buyer = createBuyerBatchSession({
     ...wire,
     transport: { onProgress: options.progress },
@@ -109,12 +116,13 @@ export async function blockProduct(
     meter: blocks
       ? (options.meter ?? blockTestMeter)
       : { ...blockTestMeter, stablePrefix: undefined },
+    meterFor: options.meterFor,
     now: f.now,
     unresolved: async () => false,
     verify: async () => {},
     observe: f.sellerOptions.observe,
     receipt: options.receipt,
-    declared: options.declared,
+    openingQuote,
     settleInterrupted: options.settleInterrupted,
     diagnostics: options.diagnostics,
     onUndelivered: options.onUndelivered,

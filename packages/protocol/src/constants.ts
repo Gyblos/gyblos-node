@@ -142,6 +142,13 @@ export const MODEL_IDS = {
 
 export type CatalogModelId = (typeof MODEL_IDS)[keyof typeof MODEL_IDS];
 
+export const TOKENIZER_PROFILES = {
+  QWEN3: 'qwen3-v1',
+  QWEN3_6_TEXT: 'qwen36-text-v1',
+} as const;
+export type TokenizerProfile =
+  (typeof TOKENIZER_PROFILES)[keyof typeof TOKENIZER_PROFILES];
+
 // Control contracts are additive; HTTP v2 is reserved, never registered by this package.
 export const CONTROL_ALPN = 'gyblos/control/1';
 export const CONTROL_PAID_ALPN = 'gyblos/http/2';

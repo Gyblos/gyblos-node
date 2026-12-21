@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { questionBoundFor } from '@gyblos/buyer/session-requirements';
+import {
+  prepareChosenMeter,
+  questionBoundFor,
+} from '@gyblos/buyer/session-requirements';
 import { withBatchOutputLimit } from '@gyblos/protocol/batch-channel';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
@@ -42,4 +45,29 @@ void test('the bound prices no more output than the paid path serves', () => {
     withBatchOutputLimit({ maxTokens: 32768 }).maxTokens,
   );
   assert.ok(bound.maxTokens < 32768);
+});
+
+void test('a recountable model loads its own metering profile', async () => {
+  const loaded: Array<string | undefined> = [];
+  const bound = questionBoundFor(async (modelId?: string) => {
+    loaded.push(modelId);
+    return METER;
+  })(INPUT, MODEL_IDS.QWEN3_6_35B_A3B);
+  assert.equal(await bound.inputTokens(), 42);
+  assert.deepEqual(loaded, [MODEL_IDS.QWEN3_6_35B_A3B]);
+});
+
+void test('a seller choice for an unpinned model does not load a tokenizer', async () => {
+  let loads = 0;
+  const meter = await prepareChosenMeter(
+    Date.now() + 1000,
+    async () => {
+      loads += 1;
+      return METER;
+    },
+    new AbortController().signal,
+    MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+  );
+  assert.equal(meter, undefined);
+  assert.equal(loads, 0);
 });

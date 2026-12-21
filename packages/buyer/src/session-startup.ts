@@ -40,7 +40,11 @@ function sessionExecutor(
     const config = context.prepared.config;
     const request = routedRequest(config.request, model);
     if (model?.sellerChoice && !permission && request.maxAtomic !== '0') {
-      await manager.prepareChoice(model.sellerChoice.expiresAt, signal);
+      await manager.prepareChoice(
+        model.sellerChoice.expiresAt,
+        signal,
+        model.sellerChoice.modelId,
+      );
       recordChosenListing(options.recordListing, model.sellerChoice);
     }
     const retries = delegatedFreeResends(

@@ -9,7 +9,7 @@ import {
   type ReasoningLevel,
 } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
-import { usesPinnedTokenizer } from '@gyblos/protocol/models';
+import { pinnedTokenizer, usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { grossAtomicPerMtok } from '@gyblos/protocol/payment-binding';
 
 import type { OfferModel } from './node-config';
@@ -42,13 +42,21 @@ export const SERVED_OFFER = {
   reasoning: [REASONING_LEVELS.OFF] satisfies readonly ReasoningLevel[],
 } as const;
 
-// A catalog model whose pinned public tokenizer is the recount's (the Qwen3 family) is recounted whatever
-// engine serves it.
 export function recountsWithPinnedTokenizer(model: OfferModel) {
   return (
     model.kind === MODEL_CLASSIFICATIONS.CATALOG &&
     usesPinnedTokenizer(model.id)
   );
+}
+
+export function meteringModelIds(offers: readonly SellerCatalogOffer[]) {
+  const profiles = new Map<string, string>();
+  for (const offer of offers) {
+    const modelId = offer.modelId;
+    const profile = pinnedTokenizer(modelId)?.meteringProfile ?? modelId;
+    if (!profiles.has(profile)) profiles.set(profile, modelId);
+  }
+  return [...profiles.values()];
 }
 
 export type FreeSellerOffer = Extract<

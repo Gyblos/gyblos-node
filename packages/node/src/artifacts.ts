@@ -1,5 +1,4 @@
-// Downloads, verifies and loads the pinned public recount tokenizer in <home>/artifacts/tokenizer/.
-// No engines, wallets or RPC.
+import { createHash } from 'node:crypto';
 import {
   mkdir,
   mkdtemp,
@@ -10,9 +9,15 @@ import {
 } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
-import { FILE_MODES, homeLayout, type HomeEnvironment } from '@gyblos/config';
+import {
+  FILE_MODES,
+  homeLayout,
+  tokenizerProfileLayout,
+  type HomeEnvironment,
+} from '@gyblos/config';
 import { createModelTokenizer } from '@gyblos/engine-ollama';
-import { MODEL } from '@gyblos/engine-ollama/model';
+import { MODEL_IDS, TOKENIZER_PROFILES } from '@gyblos/protocol/constants';
+import { pinnedTokenizer, type PublicTokenizer } from '@gyblos/protocol/models';
 
 import {
   NODE_ERROR_CODES,
@@ -23,15 +28,62 @@ import {
 import { NodeError } from './errors';
 import { assertTokenizerHome } from './home';
 
+const DEFAULT_TOKENIZER_MODEL = MODEL_IDS.QWEN3_0_6B;
+
+type ArtifactName = 'tokenizer' | 'config' | 'chatTemplate';
+type ArtifactFiles = {
+  tokenizer: string;
+  config: string;
+  chatTemplate?: string;
+};
+
+function artifactPin(modelId: string): Readonly<PublicTokenizer> {
+  const pin = pinnedTokenizer(modelId);
+  if (!pin) throw new Error('Model has no pinned public tokenizer.');
+  return pin;
+}
+
+function artifactNames(pin: Readonly<PublicTokenizer>): ArtifactName[] {
+  const names: ArtifactName[] = ['tokenizer', 'config'];
+  if (pin.chatTemplateSha256 !== null) names.push('chatTemplate');
+  return names;
+}
+
+function artifactLayout(
+  environment: HomeEnvironment,
+  pin: Readonly<PublicTokenizer>,
+): { directory: string; files: ArtifactFiles } {
+  if (pin.meteringProfile === TOKENIZER_PROFILES.QWEN3) {
+    const artifacts = homeLayout(environment).artifacts;
+    return {
+      directory: artifacts.tokenizer,
+      files: artifacts.tokenizerFiles,
+    };
+  }
+  return tokenizerProfileLayout(environment, pin.meteringProfile);
+}
+
 export async function modelTokenizer(
   environment: HomeEnvironment = process.env,
+  modelId: string = DEFAULT_TOKENIZER_MODEL,
 ) {
+  const pin = artifactPin(modelId);
   await assertTokenizerHome(environment);
-  const files = homeLayout(environment).artifacts.tokenizerFiles;
-  return createModelTokenizer({
-    tokenizer: await readFile(files.tokenizer, 'utf8'),
-    config: await readFile(files.config, 'utf8'),
-  });
+  const { files } = artifactLayout(environment, pin);
+  let chatTemplate: string | undefined;
+  if (pin.chatTemplateSha256 !== null) {
+    if (!files.chatTemplate)
+      throw new Error('Pinned tokenizer layout has no chat template.');
+    chatTemplate = await readFile(files.chatTemplate, 'utf8');
+  }
+  return createModelTokenizer(
+    {
+      tokenizer: await readFile(files.tokenizer, 'utf8'),
+      config: await readFile(files.config, 'utf8'),
+      ...(chatTemplate === undefined ? {} : { chatTemplate }),
+    },
+    pin,
+  );
 }
 
 // Count actual decoded bytes so absent or misleading response headers cannot bypass the cap.
@@ -58,49 +110,117 @@ async function boundedArtifactBody(response: Response) {
   }
 }
 
-// Verify both downloads before publishing either file so a bad response cannot replace a good tokenizer.
-export async function prepareModelTokenizer() {
-  await assertTokenizerHome();
-  const { tokenizer: directory, tokenizerFiles: files } = homeLayout(
-    process.env,
-  ).artifacts;
-  const paths = [files.tokenizer, files.config];
-  const bodies: string[] = [];
-  for (const path of paths) {
+export async function prepareModelTokenizer(
+  environment: HomeEnvironment = process.env,
+  modelId: string = DEFAULT_TOKENIZER_MODEL,
+) {
+  const pin = artifactPin(modelId);
+  await assertTokenizerHome(environment);
+  const { directory, files } = artifactLayout(environment, pin);
+  const names = artifactNames(pin);
+  const bodies = new Map<ArtifactName, string>();
+  for (const name of names) {
+    const path = files[name];
+    if (!path) throw new Error('Pinned tokenizer artifact has no path.');
     const response = await fetch(
-      `${TOKENIZER_ORIGIN}/${MODEL.publicModel}/resolve/${MODEL.revision}/${basename(path)}`,
+      `${TOKENIZER_ORIGIN}/${pin.repository}/resolve/${pin.revision}/${basename(path)}`,
       {
         signal: AbortSignal.timeout(TOKENIZER_DOWNLOAD_TIMEOUT_MS),
       },
     );
-    bodies.push(await boundedArtifactBody(response));
+    bodies.set(name, await boundedArtifactBody(response));
   }
-  const tokenizer = bodies[0]!;
-  const config = bodies[1]!;
-  const verified = createModelTokenizer({ tokenizer, config });
+  const tokenizer = bodies.get('tokenizer');
+  const config = bodies.get('config');
+  if (tokenizer === undefined || config === undefined)
+    throw new Error('Pinned tokenizer artifacts were not downloaded.');
+  let chatTemplate: string | undefined;
+  if (pin.chatTemplateSha256 !== null) {
+    chatTemplate = bodies.get('chatTemplate');
+    if (chatTemplate === undefined)
+      throw new Error('Pinned chat template was not downloaded.');
+  }
+  const verified = createModelTokenizer(
+    {
+      tokenizer,
+      config,
+      ...(chatTemplate === undefined ? {} : { chatTemplate }),
+    },
+    pin,
+  );
   await mkdir(directory, {
     recursive: true,
     mode: FILE_MODES.privateDirectory,
   });
   const staging = await mkdtemp(join(directory, '.tokenizer-'));
   try {
-    for (const [index, path] of paths.entries())
-      await writeFile(join(staging, basename(path)), bodies[index]!, {
+    for (const name of names) {
+      const path = files[name];
+      const body = bodies.get(name);
+      if (!path || body === undefined)
+        throw new Error('Pinned tokenizer artifact has no path.');
+      await writeFile(join(staging, basename(path)), body, {
         flag: 'wx',
         mode: FILE_MODES.privateFile,
       });
-    // Each rename is atomic, not the pair. Readers still hash-check both pinned artifacts.
-    for (const path of paths) await rename(join(staging, basename(path)), path);
+    }
+    for (const name of names) {
+      const path = files[name];
+      if (!path) throw new Error('Pinned tokenizer artifact has no path.');
+      await rename(join(staging, basename(path)), path);
+    }
   } finally {
     await rm(staging, { recursive: true, force: true });
   }
   return verified;
 }
 
-// Reuse a verified local copy without contacting the artifact host. Only the public pair is prepared.
-export async function ensureModelTokenizer() {
+function expectedArtifactHash(
+  pin: Readonly<PublicTokenizer>,
+  name: ArtifactName,
+) {
+  if (name === 'tokenizer') return pin.sha256;
+  if (name === 'config') return pin.configSha256;
+  if (pin.chatTemplateSha256 === null)
+    throw new Error('Pinned tokenizer artifact has no hash.');
+  return pin.chatTemplateSha256;
+}
+
+async function verifyPresentArtifacts(
+  pin: Readonly<PublicTokenizer>,
+  files: ArtifactFiles,
+  names: readonly ArtifactName[],
+) {
+  for (const name of names) {
+    const path = files[name];
+    if (!path) throw new Error('Pinned tokenizer artifact has no path.');
+    let body: string;
+    try {
+      body = await readFile(path, 'utf8');
+    } catch (error) {
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        error.code === 'ENOENT'
+      )
+        continue;
+      throw error;
+    }
+    if (
+      createHash('sha256').update(body).digest('hex') !==
+      expectedArtifactHash(pin, name)
+    )
+      throw new Error('Public tokenizer artifact hash mismatch.');
+  }
+}
+
+export async function ensureModelTokenizer(
+  environment: HomeEnvironment = process.env,
+  modelId: string = DEFAULT_TOKENIZER_MODEL,
+) {
   try {
-    return await modelTokenizer();
+    return await modelTokenizer(environment, modelId);
   } catch (error) {
     // A filesystem or legacy-layout refusal is not permission to replace existing files.
     if (
@@ -110,6 +230,9 @@ export async function ensureModelTokenizer() {
       error.code !== 'ENOENT'
     )
       throw error;
-    return prepareModelTokenizer();
+    const pin = artifactPin(modelId);
+    const { files } = artifactLayout(environment, pin);
+    await verifyPresentArtifacts(pin, files, artifactNames(pin));
+    return prepareModelTokenizer(environment, modelId);
   }
 }

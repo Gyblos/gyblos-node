@@ -23,9 +23,7 @@ export interface OpeningProgress {
 }
 
 export interface BuyerBatchSessionOptions<Remote extends BatchDestination> {
-  // The first quote declares usage: blocks need the model's tokenizer, so a channel it opens runs without
-  // them. A channel that already checkpoints keeps doing so.
-  declared?: boolean;
+  openingQuote?: SignedOfferV2;
   settleInterrupted?: boolean;
   diagnostics?: DiagnosticSink;
   credentialId?(requestId: string): string | undefined;
@@ -49,7 +47,8 @@ export interface BuyerBatchSessionOptions<Remote extends BatchDestination> {
   terms: Readonly<PaymentSessionTerms>;
   endpoint: BatchEndpoint<Remote>;
   destination: Remote;
-  meter: ChatTokenizer;
+  meter?: ChatTokenizer;
+  meterFor?(modelId: string): ChatTokenizer;
   now: () => number;
   transport?: BatchClientOptions;
   // Fail closed on prior unresolved payments; the active authorized session is tracked by its own journal.

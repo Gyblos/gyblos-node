@@ -15,6 +15,7 @@ import {
   type BatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+import type { ChatTokenizer } from '@gyblos/protocol/engine';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import {
   SESSION_CODES,
@@ -66,11 +67,13 @@ function openChannel<Remote extends BatchDestination>(
   { options, terms }: BuyerBatchContext<Remote>,
   signal: AbortSignal,
 ) {
-  return () => {
+  const check = () => {
     signal.throwIfAborted();
     if (options.now() >= terms.expiresAt)
       return batchFail(SESSION_CODES.CLOSED);
   };
+  check();
+  return check;
 }
 function failedBlocks<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
@@ -112,6 +115,7 @@ function blockCallbacks<Remote extends BatchDestination>(
   buyer: SessionBlockBuyer,
   baseAtomic: string,
   check: () => void,
+  meter: ChatTokenizer,
 ): BatchBlockClient & {
   hasAcknowledgedPrefix(): boolean;
   paidFinal(): boolean;
@@ -141,8 +145,8 @@ function blockCallbacks<Remote extends BatchDestination>(
         let usage;
         try {
           usage = terminal
-            ? verifyInferenceUsage(request.input, terminal, options.meter)
-            : verifyInferencePrefix(request.input, text, options.meter);
+            ? verifyInferenceUsage(request.input, terminal, meter)
+            : verifyInferencePrefix(request.input, text, meter);
         } catch {
           return batchFail(SESSION_CODES.UNVERIFIED);
         }
@@ -152,7 +156,7 @@ function blockCallbacks<Remote extends BatchDestination>(
         check();
         let usage;
         try {
-          usage = verifyInferenceClaim(request.input, claimed, options.meter);
+          usage = verifyInferenceClaim(request.input, claimed, meter);
         } catch {
           return batchFail(SESSION_CODES.UNVERIFIED);
         }
@@ -201,6 +205,7 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   request: BatchExecutionRequest,
   signal: AbortSignal,
+  meter: ChatTokenizer,
   onDelta?: (text: string) => Promise<void>,
 ) {
   const { options, terms } = context;
@@ -215,7 +220,6 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
   };
   const baseAtomic = buyer.snapshot().cumulativeAtomic;
   const check = openChannel(context, signal);
-  check();
   await bounded(
     buyer.beginBlocks(
       pending,
@@ -234,6 +238,7 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
     buyer,
     baseAtomic,
     check,
+    meter,
   );
   const result = await context
     .rpc(

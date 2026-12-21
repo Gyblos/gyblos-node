@@ -40,7 +40,7 @@ import type {
 } from '@gyblos/protocol/control-types';
 import type { ChatTokenizer, RecountTokenizer } from '@gyblos/protocol/engine';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
-import { usesPinnedTokenizer } from '@gyblos/protocol/models';
+import { pinnedTokenizer, usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 import type { DiagnosticTiming } from '@gyblos/runtime/diagnostics';
@@ -97,9 +97,11 @@ export function checkPaidSellerRequest(
     );
 }
 
-export async function tokenizer(): Promise<RecountTokenizer> {
+export async function tokenizer(
+  modelId: string = MODEL_IDS.QWEN3_0_6B,
+): Promise<RecountTokenizer> {
   try {
-    return await modelTokenizer();
+    return await modelTokenizer(process.env, modelId);
   } catch {
     return refuse(FREE_BUYER_STARTUP.TOKENIZER);
   }
@@ -140,8 +142,7 @@ export interface BuyerStartupOptions {
   automaticChannels?: boolean;
   prepareChannel?: boolean;
   onPreparationFailure?: (code: string) => void;
-  // Tests inject a tokenizer; the default loads the pinned one from the home.
-  meter?: () => Promise<RecountTokenizer>;
+  meter?: (modelId: string) => Promise<ChatTokenizer>;
 }
 
 export function sessionChains(options: BuyerStartupOptions) {
@@ -159,16 +160,36 @@ function supportsChat(meter: RecountTokenizer): meter is ChatTokenizer {
   return 'chat' in meter && typeof meter.chat === 'function';
 }
 
-// One verified meter per buyer process. A paid desktop policy starts preparation without delaying
-// the listener or unrelated free requests. The first paid preflight shares any download in progress.
-export function sessionMeter(maxAtomic: string, options: BuyerStartupOptions) {
+function missingMeter(): ChatTokenizer {
+  const missing = () => sessionFail();
+  return { input: missing, chat: missing, count: missing };
+}
+
+type MeterLoader = (modelId: string) => Promise<ChatTokenizer>;
+
+function meterKey(modelId: string) {
+  return pinnedTokenizer(modelId)?.meteringProfile ?? modelId;
+}
+
+export function sessionMeter(
+  maxAtomic: string,
+  options: BuyerStartupOptions,
+  defaultModelId: string = MODEL_IDS.QWEN3_0_6B,
+) {
   const load =
     options.meter ??
-    (options.preparePaidTokenizer ? ensureModelTokenizer : tokenizer);
-  let ready: Promise<ChatTokenizer> | undefined;
-  const get = () => {
-    ready ??= Promise.resolve()
-      .then(load)
+    ((modelId: string) =>
+      options.preparePaidTokenizer
+        ? ensureModelTokenizer(process.env, modelId)
+        : tokenizer(modelId));
+  const ready = new Map<string, Promise<ChatTokenizer>>();
+  const resolved = new Map<string, ChatTokenizer>();
+  const get = (modelId: string = defaultModelId) => {
+    const key = meterKey(modelId);
+    const cached = ready.get(key);
+    if (cached) return cached;
+    const loading = Promise.resolve()
+      .then(() => load(modelId))
       .catch(() => {
         // This boundary only loads a local metering prerequisite and precedes channel preparation.
         throw new PaidBuyerError(PAID_BUYER_CODES.TOKENIZER);
@@ -176,31 +197,43 @@ export function sessionMeter(maxAtomic: string, options: BuyerStartupOptions) {
       .then((meter) => {
         if (!supportsChat(meter))
           return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
+        resolved.set(key, meter);
         return meter;
       })
       .catch((error: unknown) => {
-        ready = undefined;
+        if (ready.get(key) === loading) ready.delete(key);
         throw error;
       });
-    return ready;
+    ready.set(key, loading);
+    return loading;
   };
-  if (options.preparePaidTokenizer && maxAtomic !== '0')
+  if (
+    options.preparePaidTokenizer &&
+    maxAtomic !== '0' &&
+    usesPinnedTokenizer(defaultModelId)
+  )
     void get().catch(() => {});
-  return get;
+  return Object.assign(get, {
+    meterFor: (modelId: string) =>
+      resolved.get(meterKey(modelId)) ?? missingMeter(),
+  });
 }
 
 // A seller chosen in the desktop is known to be paid. Load before asking it for a short-lived quote.
 export async function prepareChosenMeter(
   expiresAt: number,
-  load: ReturnType<typeof sessionMeter>,
+  load: MeterLoader,
   signal: AbortSignal,
+  modelId: string = MODEL_IDS.QWEN3_0_6B,
 ) {
   signal.throwIfAborted();
   if (expiresAt <= Date.now())
     throw new UnsentSellerChoiceError(SESSION_CODES.BINDING);
-  await unsentSessionPreflight(load(), signal);
+  if (!usesPinnedTokenizer(modelId)) return undefined;
+  const meter = await unsentSessionPreflight(load(modelId), signal);
   if (expiresAt <= Date.now())
     throw new UnsentSellerChoiceError(SESSION_CODES.BINDING);
+  return meter;
 }
 
 // A declared quote is checked by bytes, so its preflight never needs the meter; one that reaches it anyway
@@ -211,7 +244,7 @@ const NO_METER = {
 };
 
 export function createSessionPreflight(
-  load: ReturnType<typeof sessionMeter>,
+  load: MeterLoader,
   policy: BuyerSessionPolicy,
   peer: () => string,
   payer?: BuyerPayer,
@@ -225,7 +258,7 @@ export function createSessionPreflight(
     const meter =
       quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED
         ? undefined
-        : await load();
+        : await load(quote.offer.selection.modelId);
     recountSessionInput(quote, input, meter ?? NO_METER);
     const now = Date.now();
     await verifyBatchQuote(
@@ -234,7 +267,6 @@ export function createSessionPreflight(
       peer(),
       now,
     );
-    return meter;
   };
   return (
     quote: SignedOfferV2,
@@ -259,14 +291,14 @@ export async function checkDesktopPool(
   );
 }
 
-export function questionBoundFor(load: ReturnType<typeof sessionMeter>) {
+export function questionBoundFor(load: MeterLoader) {
   return (input: FreeExecutionBuildInput, modelId: string): QuestionBound => ({
     maxTokens: withBatchOutputLimit(input).maxTokens,
     inputTokens: async () => {
       if (!usesPinnedTokenizer(modelId))
         return DECLARED_METER.chat(input.messages, input.tools);
       const meter = await bounded(
-        load(),
+        load(modelId),
         AbortSignal.timeout(PAID_BUYER_HTTP_MS),
       ).catch(() => undefined);
       if (!meter) return sessionFail();

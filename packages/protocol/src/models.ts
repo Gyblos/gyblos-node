@@ -2,17 +2,20 @@ import {
   MODEL_CLASSIFICATIONS,
   MODEL_IDS,
   REASONING_LEVELS,
+  TOKENIZER_PROFILES,
   type CatalogModelId,
   type ReasoningLevel,
+  type TokenizerProfile,
 } from './constants';
 import { publicIdentifier } from './public-validation';
 
 export interface PublicTokenizer {
   repository: string;
   revision: string;
-  // tokenizer.json and tokenizer_config.json, whose chat template the recount renders.
   sha256: string;
   configSha256: string;
+  chatTemplateSha256: string | null;
+  meteringProfile: TokenizerProfile;
 }
 
 export interface ReasoningSupport {
@@ -88,8 +91,19 @@ const QWEN3_TOKENIZER = {
 const qwen3 = (size: string, revision: string): PublicTokenizer => ({
   repository: `Qwen/Qwen3-${size}`,
   revision,
+  chatTemplateSha256: null,
+  meteringProfile: TOKENIZER_PROFILES.QWEN3,
   ...QWEN3_TOKENIZER,
 });
+
+const QWEN3_6_TOKENIZER = {
+  sha256: '5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42',
+  configSha256:
+    'a39230de929388c748904265340616449f3bdeeb324d99385c6243d0577f98ed',
+  chatTemplateSha256:
+    '1b8361565cc35d47551d342214cff341c0f1a9685ce529c7ce31de0ed3616248',
+  meteringProfile: TOKENIZER_PROFILES.QWEN3_6_TEXT,
+} as const;
 
 export const MODEL_CATALOG: readonly Readonly<CatalogModel>[] = Object.freeze([
   entry(MODEL_IDS.QWEN3_30B_A3B, {
@@ -140,18 +154,32 @@ export const MODEL_CATALOG: readonly Readonly<CatalogModel>[] = Object.freeze([
   }),
   entry(MODEL_IDS.QWEN3_8_27B),
   entry(MODEL_IDS.INKLING_2_MINI),
-  entry(MODEL_IDS.QWEN3_6_35B_A3B),
+  entry(MODEL_IDS.QWEN3_6_35B_A3B, {
+    tokenizer: {
+      repository: 'Qwen/Qwen3.6-35B-A3B',
+      revision: '345d467b117d1fd5eda9b879a5988de9ae5f47a7',
+      ...QWEN3_6_TOKENIZER,
+    },
+  }),
 ]);
+
+export function pinnedTokenizer(
+  value: string,
+): Readonly<PublicTokenizer> | null {
+  const resolved = resolveModel(value);
+  return resolved.kind === MODEL_CLASSIFICATIONS.CATALOG
+    ? resolved.model.tokenizer
+    : null;
+}
 
 // A model whose catalog pin is the public tokenizer and template the recount uses: its usage is recounted
 // exactly, whatever engine serves it. Any other model can only be sold on declared usage.
 export function usesPinnedTokenizer(value: string): boolean {
-  const resolved = resolveModel(value);
-  return (
-    resolved.kind === MODEL_CLASSIFICATIONS.CATALOG &&
-    resolved.model.tokenizer?.sha256 === QWEN3_TOKENIZER.sha256 &&
-    resolved.model.tokenizer.configSha256 === QWEN3_TOKENIZER.configSha256
-  );
+  return pinnedTokenizer(value) !== null;
+}
+
+export function usesCertifiedOutputPrefixes(value: string): boolean {
+  return pinnedTokenizer(value)?.meteringProfile === TOKENIZER_PROFILES.QWEN3;
 }
 
 export function resolveModel(value: string): ModelResolution {

@@ -20,11 +20,16 @@ async function preparing(
   t.after(f.close);
   const quote = await f.quote(1);
   const calls: string[] = [];
+  const models: Array<string | undefined> = [];
   const state: SessionState = { selections: new Map(), sending: new Map() };
   const manager: Parameters<typeof prepareWinner>[0] = {
     checkChannel: async () => {
       calls.push('check');
       return check();
+    },
+    prepareChoice: async (_expiresAt, _signal, model) => {
+      calls.push('meter');
+      models.push(model);
     },
     prepare: async () => {
       calls.push('prepare');
@@ -40,13 +45,14 @@ async function preparing(
       new AbortController().signal,
       checkSession,
     );
-  return { quote, calls, state, run };
+  return { quote, calls, models, state, run };
 }
 
 void test('a preparation passes the same channel check as a question before it deposits', async (t) => {
-  const { calls, run } = await preparing(t);
+  const { quote, calls, models, run } = await preparing(t);
   assert.equal(await run(), true);
-  assert.deepEqual(calls, ['check', 'prepare']);
+  assert.deepEqual(calls, ['check', 'meter', 'prepare']);
+  assert.deepEqual(models, [quote.offer.selection.modelId]);
 });
 
 void test('a channel check refusal stops the preparation before any deposit', async (t) => {

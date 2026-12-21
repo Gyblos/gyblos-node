@@ -147,6 +147,11 @@ job supplies the pinned single-slot revision
 - `tests/fixtures/identity-devnet-accounts.json`: two public registry accounts,
   captured by `lab/tools/identity-fixtures.ts`. `pnpm identity:fixtures`
   recaptures them from devnet with read-only RPC calls and overwrites the file.
+- `tests/fixtures/qwen36-*`: pinned public Qwen3.6 tokenizer, chat-template and
+  reference-count fixtures. The large tokenizer is zstd-compressed and its
+  decompressed bytes must match the catalog hash. Vector metadata records the
+  Hugging Face revision, artifact hashes and generator settings needed to audit
+  or regenerate it; public model artifacts only.
 - `packages/protocol/vectors/public-discovery-v1.json`: synthetic keys and
   signatures only.
 - Raw evidence, measurements and private notes stay out of Git. Keep manual or

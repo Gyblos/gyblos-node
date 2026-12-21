@@ -98,7 +98,10 @@ export async function prepareSellerChannel(
 }
 
 export async function prepareWinner(
-  manager: Pick<ReturnType<typeof makeManager>, 'checkChannel' | 'prepare'>,
+  manager: Pick<
+    ReturnType<typeof makeManager>,
+    'checkChannel' | 'prepare' | 'prepareChoice'
+  >,
   state: SessionState,
   winner: Parameters<SessionState['selections']['set']>[1],
   maxAtomic: string,
@@ -116,6 +119,11 @@ export async function prepareWinner(
     throw new FreeBuyerError(FREE_BUYER_CODES.CANCELLED);
   signal.throwIfAborted();
   stopped();
+  await manager.prepareChoice(
+    winner.quote.offer.expiresAt,
+    signal,
+    winner.quote.offer.selection.modelId,
+  );
   const id = winner.quote.offer.requestId;
   if (state.selections.has(id)) return sessionFail(SESSION_CODES.BINDING);
   state.selections.set(id, winner);

@@ -48,7 +48,7 @@ definas `GYBLOS_COLLECTOR_URL`.
 
 ## Descarga del tokenizador en escritorio [#tokenizador-de-escritorio]
 
-Al iniciar el comprador, la app comprueba el tokenizador local si el perfil tiene el chat pagado activado. Si falta uno de los dos archivos públicos o falla la verificación, descarga ambos desde Hugging Face. El proveedor recibe la revisión del modelo y los nombres de archivo en la URL, además de datos de conexión como tu dirección IP. La petición no incluye el texto del chat, credenciales ni datos de la billetera. El comprador verifica los dos hashes SHA-256 antes de instalar los archivos. La copia verificada se puede reutilizar sin conexión. Un perfil configurado solo para uso gratis no inicia la descarga.
+Al iniciar el comprador, la app comprueba los artefactos locales del modelo recontable predeterminado si el perfil tiene el chat pagado activado, y otra vez cuando otro modelo pagado necesita artefactos que todavía no están locales. Si falta un archivo público requerido, la app descarga los archivos fijados desde Hugging Face: dos para el tokenizador Qwen3 compartido, o tres para un modelo como Qwen3.6 que publica una plantilla de chat separada. Si un archivo local existe pero falla la verificación de integridad, el uso pagado se detiene en lugar de reemplazarlo. El proveedor recibe el repositorio del modelo, la revisión y los nombres de archivo en la URL, además de datos de conexión como tu dirección IP. La petición no incluye el texto del chat, credenciales ni datos de la billetera. El comprador verifica cada hash SHA-256 antes de instalar los archivos. La copia verificada se puede reutilizar sin conexión. Un perfil configurado solo para uso gratis no inicia la descarga.
 
 ## Quién puede leer tus mensajes [#quién-lee-tus-mensajes]
 
