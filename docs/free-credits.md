@@ -7,7 +7,9 @@ cannot be transferred, withdrawn or exchanged for USDC. It opens no payment
 channel and does not qualify as paid buyer activity. Exhaustion must never
 trigger a wallet charge.
 
-The Worker in `apps/free-credits` is not deployed. The seller switch defaults to
+The Worker in `apps/free-credits` serves `https://credits.gyblos.com` from the
+`mainnet` environment. Access stays closed until its `CREDIT_CLAIM_ACCESS`
+secret allows it ([pilot access](#pilot-access)). The seller switch defaults to
 off. Existing free offers are separate.
 
 ## Flow
@@ -143,7 +145,7 @@ The defaults live in `apps/free-credits/src/constants.ts` (`CREDIT_DEFAULTS` and
 
 | Name                       | Kind         | Notes                                                                                                          |
 | -------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------- |
-| `CREDITS_DB`               | D1 database  | Not in `wrangler.jsonc` yet; the founder creates the database and binding.                                     |
+| `CREDITS_DB`               | D1 database  | `gyblos-credits-mainnet`, bound in the `mainnet` environment.                                                  |
 | `CREDITS_IP_LIMITER`       | rate limiter | Namespace `42621039` (production) and `42621041` (`mainnet`).                                                  |
 | `CREDITS_GRANT_LIMITER`    | rate limiter | Namespace `42621040` (production) and `42621042` (`mainnet`).                                                  |
 | `CREDIT_CLAIM_ACCESS`      | secret       | Absent by default. Set a private list of GitHub account IDs for a pilot or the exact word `public` for launch. |
@@ -206,10 +208,10 @@ These steps need the founder. None runs from a validation check.
 
 1. Apply the account age migration to the existing `AUTH_DB` after approval.
    Configure `CREDIT_AUTH_PUBLIC_KEY` with the buyer auth public key in base58.
-   Use separate keys per environment. Leave the optional `AUTH_CREDITS` service
-   binding on buyer auth unset until client delivery and seller support are
-   ready. Connecting that binding routes status and explicit claims to the
-   credit Worker.
+   Use separate keys per environment. Buyer auth binds `AUTH_CREDITS` to
+   `gyblos-credits-mainnet`, which routes status and explicit claims to the
+   credit Worker. Deploy the credit Worker with `CREDIT_CLAIM_ACCESS` absent or
+   set to the pilot list before deploying that binding.
 2. Generate an Ed25519 key pair. Store the PKCS#8 base64 private key as the
    secret `CREDIT_GRANT_PRIVATE_KEY` and the base58 public key as
    `CREDIT_GRANT_PUBLIC_KEY`.
