@@ -107,6 +107,8 @@ succeed, or `{"ok": false, "version": 1, "code": ..., "message": ..., "remediati
 `detail` when they fail. `code` is one of the `CLI_FAILURE_CODES` values, and `detail.code` names the
 command's own reason, so a script can branch without reading the message. The exit code is the same as
 without `--json`: `buyer withdraw` and `channels close` still exit 2 when another run is needed.
+An unknown or missing buyer command with `--json` writes one failure document too, with `code` `CLI_USAGE` and
+the usage in `detail.usage`, as an unknown seller command does; without `--json` the usage prints as text.
 `buyer chat --json` writes one document for each turn instead, with `data.text`, `data.usage` and
 `data.payment` when the turn completed; the conversation itself still prints as text. With `--timing`, the document also has `data.timing`, and a failure's `detail` has `timing`. A turn that did
 not complete is a failure document whose `detail` names its `code` (`null` when the seller gave none)
