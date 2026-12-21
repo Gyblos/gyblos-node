@@ -226,8 +226,9 @@ answer stays the retryable `BUYER_ROUTING_BUSY`.
 A seller can close a channel just before your next question reaches it, for
 example when it was idle. The seller refuses it without generating, and the
 request fails at once with `PAYMENT_SESSION_CLOSED` and
-`gyblos_never_sent: true`, with nothing charged. Send it again: the buyer reads
-the channel first and opens a new one.
+`gyblos_never_sent: true`, with nothing charged. Unlike the early settlement
+above, one retry is enough: the buyer reads the channel first and opens a new
+one.
 
 ## Ask for help safely [#ask-for-help-safely]
 

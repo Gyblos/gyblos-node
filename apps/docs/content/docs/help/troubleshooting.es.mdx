@@ -231,8 +231,9 @@ reintentable.
 Un vendedor puede cerrar un canal justo antes de que tu siguiente pregunta le
 llegue, por ejemplo porque estaba inactivo. El vendedor la rechaza sin generar,
 y la solicitud falla de inmediato con `PAYMENT_SESSION_CLOSED` y
-`gyblos_never_sent: true`, sin cobro. Vuelve a enviarla: el comprador lee primero
-el canal y abre uno nuevo.
+`gyblos_never_sent: true`, sin cobro. A diferencia de la liquidación anticipada
+de arriba, basta con un reintento: el comprador lee primero el canal y abre uno
+nuevo.
 
 ## Pide ayuda de forma segura [#pide-ayuda-de-forma-segura]
 
