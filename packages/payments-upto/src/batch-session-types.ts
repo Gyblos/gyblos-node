@@ -181,4 +181,5 @@ export interface BatchSellerContext {
   store: import('./batch-session-store').BatchStore;
   requirements: PaymentRequirements;
   facilitator: BatchFacilitator;
+  chainReadAt: number;
 }

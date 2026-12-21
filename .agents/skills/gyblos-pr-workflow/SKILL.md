@@ -47,7 +47,24 @@ merge, except for a stacked child PR with no hosted run. Before pushing, run
 counts for the report from the CI job logs of the final head.
 
 Compare lint warnings with `develop` from the CI logs of the final head and of
-develop's latest run. Report in the PR body and to the caller using this template:
+develop's latest run.
+
+Before every handoff or "ready" report, list the PR's unresolved review threads
+and make sure every thread is answered and resolved. That includes Devin's
+inline threads, not only its summary. A confirmed finding is fixed with a red
+test first; a dismissed one gets the evidence in the reply. Do not report the
+PR as ready while this prints anything:
+
+```sh
+gh api graphql -F owner=Gyblos -F name=gyblos-node -F number=<PR> -f query='
+  query($owner: String!, $name: String!, $number: Int!) {
+    repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+      reviewThreads(first: 100) { nodes { id isResolved
+        comments(first: 1) { nodes { author { login } path line } } } } } } }' \
+  --jq '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)'
+```
+
+Report in the PR body and to the caller using this template:
 
 ```text
 Validation checks on <head SHA>:
@@ -58,7 +75,7 @@ Validation checks on <head SHA>:
 - lab (pnpm test:lab): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped (<reason for skips>)
 - tooling (pnpm tooling:test): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
 - docs export tests (CI static-tools job): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
-- automated reviews on <head SHA>: Devin <n findings, each fixed or dismissed in the PR body | none | not posted>; AI security review <clean | needs-validation, REPORT.md read | not run: state>
+- automated reviews on <head SHA>: Devin <n findings and n threads, each fixed or dismissed in the PR body and every thread answered and resolved | none | not posted>; AI security review <clean | needs-validation, REPORT.md read | not run: state>
 - red -> green: <test name> failed on <SHA>, passes on <SHA>   (behavior changes only)
 Not verified: <anything not run, and why>
 ```
@@ -172,6 +189,11 @@ approval for that PR and the reviewed head:
 - A PR into `develop` or `main` needs successful current CI, Security and Static analysis
   checks on its combined head before merge. Check the actual PR base and head;
   an ancestor's green result does not validate a later combined tree.
+- When another PR merged into `develop` after this PR's latest CI run started,
+  that run checked a tree without it. Merge `develop` into the branch (merge
+  commit) and wait for CI on the new head before merging, even when Git
+  reports no conflict: budgets such as `max-lines` and `pnpm warnings:check`
+  can fail only on the combination.
 - A stacked child PR into another branch intentionally runs none of those
   hosted workflows. Require exact-head local validation checks and the reviews
   its paths require, then separate founder approval for that child. Do not claim that

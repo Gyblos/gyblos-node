@@ -1,0 +1,192 @@
+# ADR 0040: Keep chain reads off the warm paid request path
+
+- Status: Accepted
+- Date: 2026-12-20
+- Owners: Gyblos maintainers
+- Supersedes: [ADR 0022](0022-paid-warm-chain-read-budget.md)
+- Scope: the payment layer only. Control connection reuse, quote reuse and
+  background catalog refresh are selection-layer work in #1415 and are not
+  decided here.
+
+## Context
+
+A paid request on an open channel makes chain reads before its answer. ADR 0022
+bounded them to 12 per request (buyer 8, seller 4, inferred from the code path).
+The lab latency baseline of [request timing](../request-timing.md) counted 18
+chain reads per warm request before this decision, 14 of them on the buyer. The
+buyer's reuse window (1 s) expires between two asks a human makes, so the reuse
+does not cover real use.
+
+Every read is an RPC request to a public endpoint with a per-IP limit (HTTP 429,
+retried within a bounded wait). Each read at finalized commitment also adds the
+finality delay to the request path.
+
+A chain read before the answer protects neither side against what matters:
+
+- Funds move in and out of a channel only through these instructions, as the
+  `@x402/svm` 2.34.0 client encodes them: `open` and `topUp` move funds in;
+  `settle` and `settleAndSeal` only record the settled amount and seal;
+  `distribute` is the only out-flow, paying the settled amount by the splits and
+  refunding the rest to the payer (a share whose token account is missing or
+  frozen goes to the program treasury); `reclaim` returns the channel's rent.
+  The seller's close is `settleAndSeal` plus `distribute` in one transaction,
+  after the facilitator checks the seller's close authorization off chain
+  (`packages/payments-upto/src/batch-session-close.ts`). A buyer's forced exit
+  is `request_close` (payer only), then anyone may `seal` once
+  `closureStartedAt + gracePeriod` has passed by chain time, then `distribute`
+  (`packages/x402-upto-metered/src/withdraw-instructions.ts`; the 5 s
+  `graceMarginSeconds` is the Gyblos client's own margin, not a program rule).
+  Expiry is known from the signed terms.
+- The seller's protection against a forced exit is the grace period, not a read
+  per request: the seller refuses terms with a withdraw delay under 900 s
+  (`packages/node/src/seller-sessions.ts`, `withdrawDelaySeconds` in
+  `packages/config/src/batch-session.ts`), and it already observes closing state
+  in its 15 s poll (`BATCH_SESSION_DEFAULTS.pollMs`, which runs `tickBatch`).
+- Vouchers are cumulative, never above the deposit, and checked locally. In
+  client mode a settle needs the payer authorizer's voucher signature, and the
+  buyer signs only after it verifies a bill.
+
+These paths are verified against the SDK client only. The program binary and its
+source are not in this repository, so the program-side handlers, including
+whether any other instruction moves funds, are not verified.
+
+## Decision
+
+### Buyer
+
+- A warm paid request makes no chain read before dispatch while its reuse window
+  is fresh. The decision uses the local journal, written by a single writer
+  under the runtime lock, and the latest accepted voucher. The reused status
+  reads no genesis hash: the window is keyed by RPC URL, journal path, terms and
+  channel, and only a full status read, which checks the genesis hash, opens it.
+- A full status read that finds the channel open opens the window for
+  `BUYER_CHANNEL_OBSERVATION.staleMs` (60 s). A reuse that finds the window
+  older than `BUYER_CHANNEL_OBSERVATION.backgroundMs` (15 s, the seller's poll
+  interval) starts one background status read and does not wait for it. A
+  background read that fails or finds the channel not open closes the window;
+  one that finds it open restarts the window from the time the read started.
+- While the window is fresh the pre-request settlement reconcile is skipped
+  (`channelCurrent` in `packages/node/src/buyer-session.ts`).
+- After the answer the buyer makes one account read of the channel. A channel
+  that is no longer open, has a settled amount, or cannot be read closes the
+  window, so the next request runs the full pre-request check, which proves any
+  settle or close before it is journaled.
+- A paid request that fails closes the window, so a channel the seller closed or
+  refused is read in full before the next request.
+- The background and post-answer reads run outside the request timer, so they
+  are never counted as reads of the request.
+- The buyer runs today's full pre-request check when:
+  - the process has restarted (no window in memory);
+  - the window was closed by a background or post-answer read, or by a failed
+    request; or
+  - the window is older than 60 s.
+
+### Seller
+
+- A paid request makes no chain read before its answer. Voucher checks read the
+  mint from a cache kept for the process and every other account they read from
+  a cache kept per session, refreshed in the background after each successful
+  closing read (the 15 s poll and the read before a close). An account that is
+  missing on its first read is not cached; a refresh that finds a cached account
+  missing keeps the cached value, since a channel leaves only through closing,
+  which the closing read sees first. The settle and close use the live RPC.
+- Expiry is checked on every request against the signed terms and the local
+  clock.
+- The seller stops accepting paid work when it has had no successful closing
+  read for `BATCH_SESSION_DEFAULTS.chainStaleMs` (300 s). The bound starts when
+  the session is created and resets only on a successful closing read of this
+  channel. It is checked when each paid request is reserved, plain or block
+  mode; a request admitted before the bound finishes its blocks. The refusal is
+  `UNAVAILABLE`, reported with the diagnostic code `SELLER_CHAIN_STALE`.
+- The buyer releases a refused request against the seller's snapshot proof
+  (open, nothing reserved, cumulative unchanged), so it is never journaled as
+  uncertain. The seller received the prompt, so the buyer reports a declined
+  request that was sent: nothing is charged, and it is neither marked never sent
+  nor retried automatically. The wire carries only `UNAVAILABLE`, so any
+  `UNAVAILABLE` refusal with a matching snapshot proof is handled this way and
+  reported as `REQUEST_DECLINED`, the code the buyer uses for a request the
+  seller refused before charging.
+- The closing read moves out of the reserve lock. Freezing the highest voucher
+  and submitting the close stay serialized with reserve, and the seller's seal
+  must land before `closureStartedAt + gracePeriod` by its local clock.
+
+### Unchanged
+
+- Uncertain payments block further calls until reconciled.
+- ADR 0011 absence proofs.
+- The finalized proof before renewal or close.
+- The RPC trust root (ADR 0021).
+- The opening verification.
+
+## Safety argument
+
+- Buyer forced exit: with a healthy RPC the seller sees closing within one poll
+  (15 s). A close attempt takes four or five operations of at most 20 s each,
+  and failed attempts retry every 15 s, so the 900 s grace period leaves room
+  for several attempts. Its answers are paid by the vouchers it settles, so it
+  collects everything owed.
+- The 300 s bound does not guarantee that settlement: if the seller's RPC stays
+  down past the deadline nothing is settled, as today. What the bound limits is
+  the work served without a read: at most 300 s plus in-flight work. In the
+  worst case the last read lands just before `request_close`, and the seller
+  still has about 600 s after it stops serving to recover and settle.
+- Seller early settle (a modified seller): the buyer detects it in the account
+  read after the answer, or at the next background read. The in-flight request
+  is delivered and billed at its price, and no later request goes to that
+  channel without a full status read. The buyer loses nothing beyond the
+  delivered work it signed for: the rest is refunded by `distribute`, and
+  vouchers signed after a seal cannot be settled. A missed post-answer read
+  leaves the window open for at most 60 s, which costs availability and can
+  leave the journal's spend figure too high, but it costs no funds. The
+  retirement rules for such a seller are unchanged.
+- Seller RPC outage: after 300 s without a successful read, the seller refuses
+  new paid requests. Its cached state can be at most that old when it refuses. A
+  seller whose RPC is down cannot submit its own settle either, so the outage
+  adds no new way to lose channel funds. The seller can still lose up to 300 s
+  of work it served but could not settle.
+- Buyer RPC outage: a failed background or post-answer read closes the window,
+  and the buyer runs the full pre-request check, as today.
+- A changed genesis hash: the RPC URL is fixed for the process and must be https
+  or loopback (ADR 0021), and the window is keyed by it. Only reads that can
+  close the window skip the genesis hash; every read that journals a channel as
+  closed or settled is a full read that checks it. A lying https endpoint
+  remains ADR 0011's residual risk.
+
+## Consequences
+
+- A warm paid request on an open channel makes 0 chain reads before its answer
+  and at most 1 after it, on both sides. Under ADR 0022 the lab test
+  `tests/lab/paid-warm-rpc-budget.test.ts` asserted at most 12 reads per warm
+  ask. It now asserts that each warm ask waits on 0 chain reads (the reads made
+  inside the buyer's request timer), so any new read on the request path fails
+  it. The buyer's other reads, counted until they settle after each answer, stay
+  within 1 per answer plus one background refresh per 15 s; the run pauses 15 s
+  before its last ask so that refresh always happens and is checked. Seller
+  background polls are not counted there. The seller side is
+  `tests/lab/seller-warm-reads-native.test.ts`: over the native program, a warm
+  seller reserves, bills and accepts paid requests with 0 account reads and 0
+  RPC calls, so removing its account cache fails it.
+- A buyer process that serves one request, such as each `gyblos buyer chat`
+  call, has no window and runs the full pre-request check. The CLI latency lab
+  test records its warm budget at 7 chain reads inside the request and 14 for
+  every process, which leaves room for one seller poll and two spare reads.
+- A seller's settle or close is seen after the answer, or up to one background
+  interval (15 s) later than a fresh read would show it.
+- The background read adds RPC reads only while paid requests use the channel.
+  Idle buyers make none.
+- A seller that loses its RPC for more than 5 minutes stops serving paid work.
+  This is a new refusal, reported with the diagnostic code `SELLER_CHAIN_STALE`.
+  The buyer shows the refused request as declined, charges nothing and does not
+  resend the prompt to another seller on its own.
+- The chain-read budget numbers (0 before, at most 1 after) replace ADR 0022's
+  12, its one-second reuse window and its genesis-per-request rule.
+
+## Open points for review
+
+- The founder approved the buyer background interval (15 s), the buyer stale
+  bound (60 s) and the seller stale bound (300 s) on 2026-12-20. The security
+  review checked the seller bound against the grace period and the seller's
+  settle latency.
+- The exit paths are verified against the `@x402/svm` client only. Verifying the
+  program-side handlers needs the program source or binary, which this
+  repository does not have.

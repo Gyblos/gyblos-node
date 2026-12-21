@@ -43,3 +43,41 @@ void test(
     }
   },
 );
+
+void test(
+  'an unknown buyer or seller command with --json writes the same usage failure document',
+  { timeout: CLI_E2E.caseMs },
+  async () => {
+    const workspace = await createAcceptanceWorkspace();
+    try {
+      const env = cliE2eEnvironment({ ...workspace.environment });
+      const results = [];
+      for (const role of ['buyer', 'seller']) {
+        const result = await cliE2eRun([role, 'bogus', '--json'], {
+          cwd: workspace.root,
+          env,
+        });
+        assert.equal(result.code, 1, role);
+        assert.equal(result.stderr, '', role);
+        const document = JSON.parse(result.stdout) as {
+          ok: boolean;
+          code: string;
+          message: string;
+          remediation: string;
+          detail: { usage: string };
+        };
+        assert.match(document.detail.usage, /^Usage: gyblos /);
+        results.push({
+          ok: document.ok,
+          code: document.code,
+          message: document.message,
+          remediation: document.remediation,
+        });
+      }
+      assert.deepEqual(results[0], results[1]);
+      assert.equal(results[0]?.code, 'CLI_USAGE');
+    } finally {
+      await workspace.close();
+    }
+  },
+);

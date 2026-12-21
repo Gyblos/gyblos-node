@@ -344,6 +344,7 @@ export const NODE_CONFIG_FLAGS = {
 export const BUYER_IDENTITY = {
   freshLookupMs: 300_000,
   maxFreshLookupMs: 3_600_000,
+  refreshLeadMs: 60_000,
 } as const;
 
 // Durable identity floors are never evicted; full stores fail closed.
@@ -420,6 +421,10 @@ export const GENESIS_READ_MS = 10000;
 export const BUYER_PAYMENT_REVIEW = {
   offsetsMs: [0, 2000, 6000],
   deadlineMs: 10000,
+  followUpMs: 15000,
+  followUpReadFailures: 3,
+  followUpFastForMs: 300000,
+  followUpMaxMs: 300000,
   concurrency: 4,
 } as const;
 export const BUYER_PAID_TIMEOUTS = {
@@ -636,6 +641,7 @@ export const SELLER_CHANNEL_DIAGNOSTICS = {
   // A failed opening could not release its never-funded channel, so the buyer stays blocked.
   releaseFailedCode: 'SELLER_OPENING_RELEASE_FAILED',
   unbilledReleaseFailedCode: 'SELLER_UNBILLED_RELEASE_FAILED',
+  chainStaleCode: 'SELLER_CHAIN_STALE',
 } as const;
 export const SELLER_UNBILLED_RELEASE_FAILED = Symbol.for(
   'gyblos.seller.unbilledReleaseFailed',

@@ -1024,14 +1024,15 @@ with a subcommand. Its subcommands are `start`, `free`, `chat`, `init`, `setup`,
 `auto`, `budget`, `agent`, `withdraw` and `sellers`; `budget` has no script of
 its own. `sellers` lists the configured and discovered sellers (`--model`,
 `--json`), and `chat`, `start` and `free` accept `--seller <nodeId>` and
-`--no-auto-channel` (`chat` also `--json`, one result document per turn;
-`start --seller <nodeId> --prepare` opens that seller's channel before the first
-question; with `chat` and `start` also take `--accept-price-change` to accept a
-seller's price rise, see [payment sessions](payment-sessions.md)). The packaged
-release runs the same commands as `gyblos buyer <command>`, with its home in
-`~/.gyblos`. `pnpm gyblos buyer --help` lists them; `pnpm buyer --help` does
-not, because that script already passes `start`. Client setup, formats, tools,
-coding agents and errors are in
+`--no-auto-channel` (`chat` also `--json`, one result document per turn on
+stdout and the conversation on stderr; `start --seller <nodeId> --prepare` opens
+that seller's channel before the first question; with `chat` and `start` also
+take `--accept-price-change` to accept a seller's price rise, see
+[payment sessions](payment-sessions.md)). The packaged release runs the same
+commands as `gyblos buyer <command>`, with its home in `~/.gyblos`.
+`pnpm gyblos buyer --help` lists them; `pnpm buyer --help` does not, because
+that script already passes `start`. Client setup, formats, tools, coding agents
+and errors are in
 [Connect your coding tools](https://docs.gyblos.com/en/buyers/use-from-code).
 `pnpm buyer:agent <opencode|pi|codex|claude>` prints (or with `--write` updates)
 a coding agent's configuration for every model the buyer serves;
@@ -1370,6 +1371,18 @@ details matter when you change or debug the endpoint:
   256 conversations, in memory only). That seller stays a candidate while
   competitive, and another seller's quote waits up to 500 ms for it. A seller
   that fails while executing weighs less in later selections.
+- **Background refresh.** While the buyer runs, it keeps the last 8 sellers that
+  won a selection in the last 10 minutes warm, one at a time, starts none while
+  a selection is quoting, and cancels a catalog and presence read in flight when
+  a selection starts, so the seller's single control connection is free for the
+  quote. It reads a seller's registry binding again in the last minute of the
+  identity reuse window, then, while the seller is still admitted, its catalog
+  and presence about 60 seconds into a 90-second presence (before the 15-second
+  margin). These are the same reads and checks a request makes; no reuse window
+  gets longer. A failed background read costs the seller nothing: no cooldown,
+  no failure count, and a kept identity binding stays usable for the rest of its
+  window. The seller is dropped from the refresh, and the next request reads
+  inline once a reuse ends.
 - **Identity.** The buyer checks each seller's 8004 registration again after
   quoting, before admitting the winner; no earlier identity decision is reused.
 - **Privacy.** No prompt or response is written to logs, journals or selection

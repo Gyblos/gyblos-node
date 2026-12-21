@@ -1,7 +1,11 @@
 // Exposes a buyer's own loopback endpoint and startup policy without exposing its bearer token.
 import { LOCALHOST, ROUTES } from '@gyblos/config';
 import { chainForMint } from '@gyblos/config/chain';
-import type { SolanaNetwork } from '@gyblos/config/network';
+import {
+  DEVNET_USDC,
+  MAINNET_USDC,
+  type SolanaNetwork,
+} from '@gyblos/config/network';
 import type { BuyerSessionPolicy } from '@gyblos/node/session-policy';
 import type { SessionSettlement } from '@gyblos/protocol/payment-session';
 
@@ -48,7 +52,12 @@ export function ownedChat(
 export type OwnedChat = ReturnType<typeof ownedChat> & {
   automatic?: boolean;
   network?: SolanaNetwork;
+  usdc?: boolean;
 };
 export function paidChatMode(mint: string) {
-  return { automatic: true, network: chainForMint(mint).network };
+  return {
+    automatic: true,
+    network: chainForMint(mint).network,
+    usdc: mint === DEVNET_USDC || mint === MAINNET_USDC,
+  };
 }

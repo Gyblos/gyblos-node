@@ -8,7 +8,7 @@ import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerReceiptEvidence } from '@gyblos/node/receipts';
 import {
   markRequestDispatch,
-  markRequestFirstByte,
+  markRequestFirstText,
   markRequestLastByte,
   markRequestWinner,
 } from '@gyblos/node/request-timing';
@@ -307,7 +307,7 @@ async function attemptSelectedFree(
         if (text) visible = true;
         if (text && !answered) {
           answered = true;
-          markRequestFirstByte();
+          markRequestFirstText();
         }
         receipt?.text(text);
         await onDelta(text);

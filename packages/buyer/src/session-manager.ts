@@ -26,6 +26,7 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { reserveApiKey } from './api-key-execution';
+import { channelChecksAt } from './channel-checks';
 import {
   poolChannelSeller,
   replacementConfirmedFor,
@@ -55,7 +56,7 @@ import { pinnedFallback } from './pinned-policy';
 import { pinnedConfirmation, retiredConfirmation } from './pinned-selection';
 import { channelRefusal, requotedChannel } from './requoted-channel';
 import { restoredSellerAddress } from './seller-address';
-import { keyProof } from './session-key-proof';
+import { keyCharges } from './session-key-proof';
 import {
   createSessionPreflight,
   pickMaximumAtomic,
@@ -325,6 +326,7 @@ export function makeManager(
   const { prepared, role, endpoint, relayOnly } = context;
   const reconcile = openingChecks(context, state);
   const checkChannel = checkSelectedChannel(context, options, state, reconcile);
+  const checks = channelChecksAt(context.role.rpcUrl);
   const chains = sessionChains(options);
   const common: BuyerSession = {
     policy,
@@ -342,6 +344,7 @@ export function makeManager(
     transport: sessionTransport(state, relayOnly),
     unresolved: async () => false,
     ...retiring.channels(state, checkChannel),
+    channelCurrent: checks.channelCurrent,
     ...retiring.undeliveredPort(state),
     ...retiring.overbilledPort(state),
     authorizeRequest: sessionAuthorization(state),
@@ -373,15 +376,14 @@ export function makeManager(
   return {
     ...manager,
     checkChannel: retiring.check(state, checkChannel),
+    execute: checks.answered(manager.execute),
     inspectChannel: pickerChannel(context, options, state, manager),
     pinned: pinnedConfirmation(context, options, state),
     retired: retiredConfirmation(context, options, state),
-    confirmKeyCharge: keyProof(
+    ...keyCharges(
       context,
       options,
-      policy.renewalBudgetAtomic && 'reconcile' in manager
-        ? manager.reconcile
-        : undefined,
+      !!policy.renewalBudgetAtomic && 'reconcile' in manager,
       manager.reconcile,
     ),
     previousSeller: () => previousSeller(policy, Date.now),

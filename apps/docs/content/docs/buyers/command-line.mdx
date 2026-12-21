@@ -71,7 +71,7 @@ gyblos buyer chat [--seller <nodeId>] [--no-auto-channel] [--accept-price-change
 `gyblos buyer chat` runs an interactive chat in the terminal over its own local buyer. `--seller <nodeId>` pins
 this run to one seller, and an unknown NodeId is refused before anything is sent. `--no-auto-channel` stops the
 buyer from opening a paid channel automatically. `--json` adds one [result document](#json-output) for each
-turn. `--timing` adds the request's phase timing: `data.timing` in the JSON document (`null` if it does not arrive within two seconds) and one `Timing:` summary line after each answer. It lists the milliseconds of each phase, such as the quote race, the dispatch, the first byte and the generation, and never contains prompt or answer text. The `start` and `free` commands accept `--seller` and `--no-auto-channel` too; `chat` and `start` accept `--accept-price-change`; `free` parses it and has no effect.
+turn. `--timing` adds the request's phase timing: `data.timing` in the JSON document (`null` if it does not arrive within two seconds) and one `Timing:` summary line after each answer. The summary starts with the total and the time to first text (from the start of the request to the first answer text), then lists the milliseconds of each phase, such as the quote race, the dispatch, the first byte and the generation, and never contains prompt or answer text. The `start` and `free` commands accept `--seller` and `--no-auto-channel` too; `chat` and `start` accept `--accept-price-change`; `free` parses it and has no effect.
 
 You can authorize one pricing option for a `chat` or `start` process.
 
@@ -100,18 +100,20 @@ whose `detail` carries `gyblos_never_sent`, `required_atomic`, `balance_atomic`,
 
 ## Machine-readable output [#json-output]
 
-`gyblos buyer init`, `max`, `balance`, `auto`, `when-exhausted`, `max-channels`, `code`, `agent`, `withdraw`,
-`channels close`, `channels` (the list) and `sellers` accept `--json`. Instead of their usual text they
+`gyblos buyer init`, `max`, `balance`, `doctor`, `auto`, `when-exhausted`, `max-channels`, `code`, `agent`,
+`withdraw`, `channels close`, `channels` (the list) and `sellers` accept `--json`. Instead of their usual text they
 write exactly one JSON document to standard output: `{"ok": true, "version": 1, "data": ...}` when they
 succeed, or `{"ok": false, "version": 1, "code": ..., "message": ..., "remediation": ...}` with an optional
 `detail` when they fail. `code` is one of the `CLI_FAILURE_CODES` values, and `detail.code` names the
 command's own reason, so a script can branch without reading the message. The exit code is the same as
 without `--json`: `buyer withdraw` and `channels close` still exit 2 when another run is needed.
 `buyer chat --json` writes one document for each turn instead, with `data.text`, `data.usage` and
-`data.payment` when the turn completed; the conversation itself still prints as text. With `--timing`, the document also has `data.timing`, and a failure's `detail` has `timing`. A turn that did
+`data.payment` when the turn completed. Standard output carries only these documents: the chat header, the streamed answer, the `You:` prompt and the status lines go to standard error, so a script reads the answer from `data.text`. A question rejected before it is sent writes a failure document with code `CLI_USAGE`, `detail.code` `BUYER_CHAT_REJECTED` and `gyblos_never_sent` set to `true`. With `--timing`, the document also has `data.timing`, and a failure's `detail` has `timing`. A turn that did
 not complete is a failure document whose `detail` names its `code` (`null` when the seller gave none)
 and carries `gyblos_never_sent`, the wallet shortfall fields when there are any, and `payment` when the
-seller reported one.
+seller reported one. An unknown or missing buyer command with `--json` writes one failure document, with
+`code` `CLI_USAGE` and the usage in `detail.usage`, as an unknown seller command does; without `--json` the
+usage prints as text.
 
 `--json` also makes the command non-interactive: `gyblos buyer init --json` saves the default answers
 without asking anything, and on mainnet `buyer withdraw --json` and `channels close --json` refuse instead
@@ -261,6 +263,22 @@ It prints the network, the wallet address, and the wallet's USDC and SOL balance
 home. If either balance can't be read, it exits with 1 and says why instead of printing zero. Paid answers don't use
 SOL from your wallet: the seller pays the Solana fees for each payment channel. See
 [SOL and network fees](/en/getting-started/sol-and-fees).
+
+## Check the buyer setup [#doctor]
+
+```sh
+gyblos buyer doctor
+gyblos buyer doctor --online
+gyblos buyer doctor --online --json
+```
+
+It never pays and changes no file in your buyer home. Without `--online` it checks your buyer home, its settings (the
+most one paid answer may cost, and the channel deposit) and whether your GitHub sign-in can still be renewed; these
+checks make no network call. `--online` also checks that the RPC in your buyer home serves the buyer's network, reads
+the wallet's USDC and SOL, and reads the discovery index for your model. Each line is `OK`, `WARN` or `FAIL` with the
+reason and, where there is one, what to do next; it exits with 1 when any check fails. With only free answers on, an
+RPC or balance problem is a warning. With `--json` the report is the result document's `data`, with one entry per
+check in `data.checks`, also when a check fails. It never prints the RPC address.
 
 ## List payment channels [#channels]
 

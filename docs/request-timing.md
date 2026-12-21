@@ -14,6 +14,10 @@ block holds integers and closed values as the buyer writes them. The parser
 checks only the token syntax of `transport`:
 
 - `totalMs`: from the start of the buyer's request handler to the seal.
+- `firstTextMs`: from the same start to the first answer text, when the answer
+  delivered one. It is the time to first text. The total minus the `generation`
+  and `close` steps gives it again, to within two milliseconds: each step is
+  floored to whole milliseconds, and the derived value subtracts two of them.
 - `transport`: `iroh-direct`, `iroh-relay` or `unknown`; `relay` (`na1`, `na2`
   or `other`) only with `iroh-relay`.
 - `steps`: each entry has `phase`, `code`, `durationMs`, and optionally `index`
@@ -28,14 +32,15 @@ Step codes are `STEP_OK`, `STEP_FAILED`, `STEP_ABORTED` and `STEP_TIMEOUT`.
 | `quote`         | one quote per candidate seller (`index`)                                                                   |
 | `quote-winner`  | the whole quote race, until a winner is chosen or none is                                                  |
 | `channel-check` | the channel status reads of the buyer's observer                                                           |
-| `rpc-read`      | Solana RPC reads inside the channel checks (`count`, summed `durationMs`)                                  |
+| `rpc-read`      | every Solana RPC read the buyer makes inside the request (`count`, summed `durationMs`)                    |
 | `channel-open`  | the open step of every paid request; long only when a channel is really opened                             |
 | `dispatch`      | from the winner to the hand-off to the transport; includes `channel-open` when the request opens a channel |
-| `first-byte`    | from dispatch to the first answer text                                                                     |
+| `first-byte`    | from dispatch to the first byte of the answer, or to its last when the answer has no text                  |
 | `generation`    | from the first byte to the last                                                                            |
 | `close`         | from the latest boundary to the seal; on a failure it locates where it failed                              |
 
-A non-streamed answer arrives whole, so its first byte is its last.
+A non-streamed answer arrives whole, so its first byte is its last. Block mode
+marks its first and last text the same way as a whole-response answer.
 
 ## How to measure a run
 
@@ -52,7 +57,10 @@ A non-streamed answer arrives whole, so its first byte is its last.
    ```
 
 Records stay in `<GYBLOS_HOME>/buyer/diagnostics/` and follow the usual bounds
-in [diagnostics.md](diagnostics.md).
+in [diagnostics.md](diagnostics.md). One reading leaves the machine: a streamed
+answer's time to first text, read with `RequestTimer.elapsedTo`, is the
+`firstTextMs` of the buyer's uploaded observation
+([telemetry.md](telemetry.md)).
 
 ## Reading the phases
 
@@ -60,11 +68,13 @@ in [diagnostics.md](diagnostics.md).
   candidates set the pace.
 - A long `dispatch` includes `channel-open` when the request opened a channel.
   Subtract it to see the transport's share.
-- `first-byte` is the wait for the first answer text after dispatch, including
-  the seller's work before it streams. `generation` is the streaming time from
-  the first byte to the last.
-- `rpc-read` with a high `count` means the channel checks read the chain many
-  times for one request.
+- `first-byte` is the wait for the first byte of the answer after dispatch,
+  including the seller's work before it streams. An answer with no text ends it
+  at its last byte. `generation` is the streaming time from the first byte to
+  the last.
+- `rpc-read` with a high `count` means the buyer read the chain many times for
+  one request, in the channel checks, the channel open, the settlement reconcile
+  or the opening wait.
 
 ## Limits
 
@@ -88,17 +98,42 @@ in [diagnostics.md](diagnostics.md).
 - The signed buyer receipt's `observed` block is unchanged. It starts after
   selection, so its numbers differ from this timing.
 
+## Latency baseline
+
+`tests/lab/cli-e2e-request-latency.test.ts` runs a free, a cold paid (opens its
+channel) and a warm paid answer through the real CLI. Every chain read costs a
+fixed simulated delay, and every stream a process opens to a seller waits a
+fixed delay. For each answer it checks that `rpc-read` counts every chain read
+the buyer made inside the request, and holds the buyer's reads and the reads of
+every process to a recorded budget. Shard load on a shared CI runner slows every
+answer, so time is checked within the run: the free answer, which makes no chain
+read, is the reference, each paid answer's time to first text stays within its
+budget past it, and the warm answer is faster than the cold one. The free answer
+keeps only a loose ceiling, several times the slowest CI run, that catches a
+wait added to every answer. The delays are constants in the test and the budgets
+in `tests/support/cli-e2e-latency-budget.ts`; a change that makes an answer
+slower or adds reads must raise its budget in the same change, with the reason.
+The warm total of every process leaves room for one seller poll landing inside
+the answer.
+
+The chain reads counted there are every read of every process (buyer and
+seller). The buyer's timing counts only its own reads. Seller reads are not on
+the seller's timing yet, so the seller cannot report them as a request timing.
+
 ## Privacy and tests
 
 The timing block never carries a prompt, an answer, a key, an endpoint, an
 address or an error message; parsing drops any other field. Tests:
 
-- `tests/request-timing.test.ts`: marks, derived steps, tallies, closed codes
-  and the parser.
+- `tests/request-timing.test.ts`: marks, derived steps, tallies, closed codes,
+  the time to first text and the parser.
+- `tests/batch-block-timing.test.ts`: block mode marks its first and last text.
 - `tests/buyer-request-phases.test.ts`: quote race, relay labels and RPC
   tallies, with an injected clock.
 - `tests/buyer-request-timing.test.ts`: one timing per request, shared by the
   record and the observer; canary-free on success and failure.
 - `tests/buyer-chat-timing.test.ts`: the `--timing` output and the turn mailbox.
+- `tests/buyer-first-text.test.ts`: `elapsedTo` and the time to first text on
+  buyer observations.
 - `tests/lab/cli-e2e-request-timing.test.ts`: a free and a paid answer through
   the real CLI.

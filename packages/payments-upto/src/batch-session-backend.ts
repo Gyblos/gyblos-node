@@ -15,6 +15,7 @@ import {
 import { selfFundedOpeningFunds } from './batch-opening-funds';
 import { batchOpeningAbsent, isOpeningFailure } from './batch-opening-proof';
 import { requireVerifiedPayer } from './batch-sdk-diagnostics';
+import { cachedAccountReads } from './batch-session-account-cache';
 import { createBatchBuyer } from './batch-session-buyer';
 import { openingFor, requirementsFor, termsFor } from './batch-session-checks';
 import { batchFacilitatorFor } from './batch-session-facilitator';
@@ -227,7 +228,8 @@ export function openBatchSellerBackend(
       const existing = await compatible(options, terms);
       const rpc = options.rpc ?? createBuyerObservationRpc(options.rpcUrl);
       await verifyPaymentNetwork(rpc, terms.network);
-      const facilitator = batchFacilitatorFor(signer, terms);
+      const accounts = cachedAccountReads(signer, terms.mint);
+      const facilitator = batchFacilitatorFor(signer, terms, accounts.signer);
       // A new session, or an empty preparation taking its slot back, proves its opening first.
       if (!existing || (existing.empty && payload !== undefined)) {
         if (!payload) return sessionFail(SESSION_CODES.UNVERIFIED);
@@ -243,7 +245,11 @@ export function openBatchSellerBackend(
         observe: observer.settlement,
         observeOpening: (opening) => observer.opening(opening),
         openingFunds: openingFunds(terms),
-        closing: observer.closing,
+        closing: async (channelId) => {
+          const closing = await observer.closing(channelId);
+          void accounts.refresh().catch(() => {});
+          return closing;
+        },
         operationMs: options.operationMs,
         openingConfirmMs: options.openingConfirmMs,
         reclaimReleasedSlot: payload !== undefined,

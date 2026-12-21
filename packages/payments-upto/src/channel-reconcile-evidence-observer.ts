@@ -37,6 +37,7 @@ import {
   openingCache,
   openingProofKey,
   reusedStatus,
+  unchangedStatus,
   verifiedOpeningRecord,
 } from './channel-reconcile-evidence-reuse';
 import {
@@ -144,12 +145,14 @@ export async function originalLanded(
 }
 export async function channel(
   observer: ObserverState,
-  current: Awaited<ReturnType<typeof context>>,
+  current: Pick<Awaited<ReturnType<typeof context>>, 'reader' | 'record'> & {
+    tip?: Awaited<ReturnType<typeof context>>['tip'];
+  },
 ) {
   const { terms } = observer;
   const { value } = await current.reader.account(
     current.record.channelId,
-    current.tip.slot,
+    current.tip?.slot,
   );
   if (!value) return undefined;
   const data: [string, 'base64'] = [value.data[0], 'base64'];
@@ -298,6 +301,8 @@ export function batchSessionObserver(options: BatchObserverOptions) {
   const state = observerState(options);
   return {
     reused: (id: string) => reusedStatus(state, id),
+    unchanged: (id: string, signal: AbortSignal) =>
+      unchangedStatus(state, id, signal, channel),
     async status(channelId: string, signal: AbortSignal) {
       const current = await context(state, signal);
       if (channelId !== current.record.channelId)

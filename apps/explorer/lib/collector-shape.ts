@@ -79,6 +79,7 @@ export type ModelSide = Totals & {
   // null without any observation joined to a receipt on that side: no data, never zero.
   observed: ModelObserved | null;
   decode: Decode | null;
+  firstText: Latency | null;
 };
 export interface ModelStat {
   modelId: string;
@@ -341,6 +342,7 @@ function modelSide(value: unknown, where: string): ModelSide {
     decode: nullable(source.decode, (present) =>
       decode(present, `${where}.decode`),
     ),
+    firstText: nullable(source.firstText, (at) => latency(at, 'firstText')),
   };
 }
 export function parseModel(value: unknown): ModelStat {
