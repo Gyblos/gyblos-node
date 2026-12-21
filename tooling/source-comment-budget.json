@@ -630,7 +630,7 @@
   "packages/core/src/buyer-conversation.ts": 1,
   "packages/core/src/buyer-key-budget.ts": 1,
   "packages/core/src/buyer-routing.ts": 1,
-  "packages/core/src/constants.ts": 37,
+  "packages/core/src/constants.ts": 35,
   "packages/core/src/control-admission.ts": 3,
   "packages/core/src/control-quotes.ts": 11,
   "packages/core/src/engine-failures.ts": 12,
