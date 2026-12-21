@@ -28,14 +28,16 @@ after each wait, so a cancelled request starts no further selection.
 ## Consequences
 
 - A catalog swap during an answer costs 250 milliseconds instead of 10 seconds.
-- A seller that stays stale for the whole series gets up to five more
-  selections, each with a fresh connection and catalog read. Each attempt
+- A request runs at most seven selections: the first one, the immediate retry
+  that already existed on develop (only when no seller is renewing), and up to
+  five more after the renewal waits. A seller that stays stale for the whole
+  series gets a fresh connection and catalog read in each of them. Each attempt
   verifies identity, the signed catalog, presence and the offer again.
 - A successful quote is recorded as a success when it arrives. If that winner is
   then dropped (expired or identity mismatch) while another seller is still
   renewing, the series runs again and can quote the same seller in each later
-  attempt. One request can then add up to five successes to a seller that is
-  dropped after each quote, and those counts feed seller reputation
+  attempt. One request can then record up to seven successes for a seller that
+  is dropped after each quote, and those counts feed seller reputation
   (`packages/core/src/seller-selection-weight.ts`). Selection still verifies
   every quote; removing this inflation is a known follow-up for a separate
   change.
