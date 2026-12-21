@@ -42,6 +42,7 @@ import type { RoutedModel } from './model-routes';
 import { sessionRequest } from './profile-login';
 import { buyerProfile } from './profile-session';
 import type { SelectionOverrides } from './selection-overrides';
+import { closeSelectionRefresh } from './selection-refresh';
 import type { SellerFailureReporter } from './seller-failures';
 import { sessionAccess, startWithBuyerAccess } from './session-access';
 import type { BuyerStartupOptions } from './session-requirements';
@@ -139,6 +140,7 @@ async function closeBuyerResources(
       await receipts?.close();
     } finally {
       try {
+        await closeSelectionRefresh(endpoint);
         await endpoint.close();
       } finally {
         try {

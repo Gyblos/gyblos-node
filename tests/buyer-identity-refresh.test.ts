@@ -1,6 +1,3 @@
-// Background refresh of a registry binding in the last minute of its reuse: the next request needs no
-// registry read, a revocation found in the background blocks it, and nothing is read when the reuse
-// is shorter than that minute. Deterministic clocks, synthetic signed accounts and loopback RPC.
 import assert from 'node:assert/strict';
 import { realpath } from 'node:fs/promises';
 import test from 'node:test';
@@ -69,7 +66,6 @@ void test('a binding refreshed in its last minute keeps the next request off the
   assert.equal(await f.verifier.refresh!(f.subject), true);
   const refreshed = f.reads();
   assert.ok(refreshed > first);
-  // Past the five minutes of the first read, within those of the background read.
   f.at(330_000);
   assert.equal((await f.verifier.verify(f.subject)).ok, true);
   assert.equal(f.reads(), refreshed);

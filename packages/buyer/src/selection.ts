@@ -33,7 +33,7 @@ import {
   type StaticControlSeller,
 } from './selection-config';
 import { raceCandidates } from './selection-quotes';
-import type { SelectionRefresh } from './selection-refresh';
+import { refreshWork, type SelectionRefresh } from './selection-refresh';
 import { refreshSnapshots, verifiedSeller } from './selection-snapshots';
 import type { LocalSellerStats } from './selection-stats';
 import {
@@ -100,6 +100,7 @@ export async function selectVerifiedBuyerQuote(
   let alternativeNodeId: string | undefined;
   // One caller owns both catalog attempts and work retired before deferred failure reports.
   const settling: Promise<unknown>[] = [];
+  const finish = dependencies.refresh?.begin();
   try {
     const stale = new Set<string>();
     const renewing = new Set<string>();
@@ -127,13 +128,26 @@ export async function selectVerifiedBuyerQuote(
       renewing.clear();
       result = await once();
     }
-    if (result.ok) alternativeNodeId = result.winner.candidate.nodeId;
+    if (result.ok) {
+      alternativeNodeId = result.winner.candidate.nodeId;
+      keepWarm(config, dependencies, alternativeNodeId);
+    }
     return result;
   } finally {
+    finish?.();
     pending.finish(alternativeNodeId);
     // A failure reporter can synchronously cancel after the last attempt already closed its clients.
     if (signal?.aborted) await Promise.allSettled(settling);
   }
+}
+function keepWarm(
+  config: BuyerSelectionConfig,
+  dependencies: VerifiedSelectionDependencies,
+  nodeId: string,
+) {
+  const seller = config.sellers.find((known) => known.nodeId === nodeId);
+  if (seller)
+    dependencies.refresh?.used(seller, refreshWork(seller, dependencies));
 }
 type RenewalDependencies = VerifiedSelectionDependencies & {
   renewing?: Set<string>;

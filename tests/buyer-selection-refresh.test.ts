@@ -1,6 +1,3 @@
-// Background refresh of a recently used seller's catalog and presence: a request after the refresh
-// only asks for a quote, a failed refresh costs the seller nothing, and only a few recently used
-// sellers are refreshed, one at a time. Loopback control seller, deterministic clock; no network.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -48,7 +45,6 @@ async function rig(t: test.TestContext) {
     run,
     refresh,
     dependencies,
-    // Moves both clocks; the seller stays ready at every step.
     at(offsetMs: number) {
       const now = start + offsetMs;
       run.setNow(now);
@@ -74,11 +70,9 @@ const seller = (index: number): StaticControlSeller => ({
 void test('a seller refreshed in the background is only asked for a quote 80 s later', async (t) => {
   const host = await rig(t);
   assert.equal((await host.select()).ok, true);
-  // Catalog, presence and quote.
   assert.equal(host.queries(), 3);
   host.at(62_000);
   await host.refresh.tick();
-  // Catalog and presence, read before the presence leaves the reuse window.
   assert.equal(host.queries(), 5);
   host.at(80_000);
   const before = host.queries();
@@ -101,11 +95,9 @@ void test('a failed background refresh costs the seller nothing and the next req
   host.at(62_000);
   host.failCatalogs(1);
   await host.refresh.tick();
-  // The background read met the failure.
   assert.equal(host.catalogFailuresLeft(), 0);
   assert.deepEqual([...host.dependencies.stats], stats);
   assert.equal(host.failures(), 0);
-  // Forgotten after the failure: no more background reads for it.
   const afterFailure = host.queries();
   host.at(66_000);
   await host.refresh.tick();

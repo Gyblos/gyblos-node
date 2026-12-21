@@ -46,6 +46,7 @@ import {
   type BuyerSelectionConfig,
   type StaticControlSeller,
 } from './selection-config';
+import { selectionRefreshFor } from './selection-refresh';
 import type { prepareBuyerSelection } from './selection-runtime';
 import { mergeSelectionStats } from './selection-stats';
 import { relayAllowed, sellerAddress } from './seller-address';
@@ -273,8 +274,7 @@ export async function selectWinner(
       fetch: options.fetch ?? globalThis.fetch,
       now,
       signal,
-      verifyIdentity: verification.verifyIdentity,
-      verifyIdentities: verification.verifyIdentities,
+      ...verification,
       verified: indexed.verified,
       indexRead: indexed.indexRead,
     },
@@ -292,7 +292,8 @@ export async function selectWinner(
     config,
     {
       buyer: options.buyer,
-      verifyIdentity: verification.verifyIdentity,
+      ...verification,
+      refresh: selectionRefreshFor(options.endpoint),
       now,
       stats,
       observeVerified: prepared.discovery

@@ -16,6 +16,7 @@ import {
 } from '@gyblos/identity/resolution';
 import { createIdentityResolutionRpc } from '@gyblos/identity/resolution-rpc';
 
+import { BUYER_IDENTITY } from './constants';
 import { identityReuse, type IdentityReuseOptions } from './identity-reuse';
 import { openBuyerIdentityState } from './identity-state';
 import type { BuyerIdentityAdmission } from './identity-state-admission';
@@ -118,8 +119,25 @@ export async function openBuyerIdentityVerifier(
       onDecision,
     );
   }
-  const refresh = async (_subject: BuyerIdentitySubject) => true;
+  const refresh = keptRefresh(reuse, verify);
   return { verify, verifyBatch, refresh };
+}
+function keptRefresh(
+  reuse: { due(nodeId: string, leadMs: number): boolean },
+  verify: (
+    subject: BuyerIdentitySubject,
+    signal?: AbortSignal,
+    force?: boolean,
+  ) => Promise<IdentityPolicyDecision>,
+) {
+  return async (subject: BuyerIdentitySubject, signal?: AbortSignal) => {
+    if (
+      subject.manualTrust === true ||
+      !reuse.due(subject.nodeId, BUYER_IDENTITY.refreshLeadMs)
+    )
+      return true;
+    return (await verify(subject, signal, true)).ok;
+  };
 }
 async function commitKept<
   Subject extends { nodeId: string },
