@@ -532,7 +532,7 @@
   "tests/lab/cli-e2e-channel-reuse.test.ts": 19787009000,
   "tests/lab/cli-e2e-chat-funding.test.ts": 14284187250,
   "tests/lab/cli-e2e-chat-journey.test.ts": 23172877088,
-  "tests/lab/cli-e2e-chat-json.test.ts": 6000000000,
+  "tests/lab/cli-e2e-chat-json.test.ts": 6836986729,
   "tests/lab/cli-e2e-chat-price-rise.test.ts": 8685000000,
   "tests/lab/cli-e2e-chat-prices.test.ts": 15938598452,
   "tests/lab/cli-e2e-chat-shortfall.test.ts": 8064797608,
