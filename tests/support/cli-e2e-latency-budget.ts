@@ -1,7 +1,7 @@
 export const LATENCY_BUDGET = {
-  free: { firstTextMs: 2_000, chainReads: 0 },
-  cold: { firstTextMs: 10_000, chainReads: 52 },
-  warm: { firstTextMs: 4_000, chainReads: 20 },
+  free: { overFreeMs: 0, buyerReads: 0, chainReads: 0 },
+  cold: { overFreeMs: 10_000, buyerReads: 14, chainReads: 56 },
+  warm: { overFreeMs: 4_000, buyerReads: 14, chainReads: 24 },
 } as const;
 
 export type LatencyScenario = keyof typeof LATENCY_BUDGET;
@@ -13,6 +13,21 @@ export interface LatencySample {
   buyerReads: number;
   timedReads: number;
   rpcReads: number;
+}
+
+function timeFailure(
+  scenario: LatencyScenario,
+  samples: Record<LatencyScenario, LatencySample>,
+) {
+  const reference = samples.free.firstTextMs;
+  const firstText = samples[scenario].firstTextMs;
+  if (scenario === 'free' || !Number.isFinite(reference)) return undefined;
+  const over = LATENCY_BUDGET[scenario].overFreeMs;
+  if (!(firstText <= reference + over))
+    return `${scenario}: time to first text ${firstText} ms is over the free answer of the same run (${reference} ms) plus ${over} ms`;
+  if (scenario === 'warm' && !(firstText < samples.cold.firstTextMs))
+    return `warm: time to first text ${firstText} ms is not below the cold answer (${samples.cold.firstTextMs} ms)`;
+  return undefined;
 }
 
 export function latencyFailures(
@@ -30,9 +45,11 @@ export function latencyFailures(
       failures.push(
         `${scenario}: firstTextMs ${sample.firstTextMs} ms is not the total minus generation and close (${sample.derivedFirstTextMs} ms)`,
       );
-    if (!(sample.firstTextMs <= budget.firstTextMs))
+    const slow = timeFailure(scenario, samples);
+    if (slow !== undefined) failures.push(slow);
+    if (!(sample.timedReads <= budget.buyerReads))
       failures.push(
-        `${scenario}: time to first text ${sample.firstTextMs} ms is over ${budget.firstTextMs} ms`,
+        `${scenario}: the buyer made ${sample.timedReads} chain reads inside the request, over ${budget.buyerReads}`,
       );
     if (!(sample.chainReads <= budget.chainReads))
       failures.push(

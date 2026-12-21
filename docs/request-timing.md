@@ -100,12 +100,16 @@ in [diagnostics.md](diagnostics.md).
 `tests/lab/cli-e2e-request-latency.test.ts` runs a free, a cold paid (opens its
 channel) and a warm paid answer through the real CLI. Every chain read costs a
 fixed simulated delay, and every stream a process opens to a seller waits a
-fixed delay. For each answer it checks the time to first text and the chain
-reads against a recorded budget, and that `rpc-read` counts every chain read the
-buyer made inside the request. The delays and budgets are constants in the test;
-a change that makes an answer slower or adds reads must raise its budget in the
-same change, with the reason. The free budget allows for the slower shared CI
-runner; the free answer makes no chain read, so its read budget stays at zero.
+fixed delay. For each answer it checks that `rpc-read` counts every chain read
+the buyer made inside the request, and holds the buyer's reads and the reads of
+every process to a recorded budget. Shard load on a shared CI runner slows every
+answer, so time is checked within the run: the free answer, which makes no chain
+read, is the reference, each paid answer's time to first text stays within its
+budget past it, and the warm answer is faster than the cold one. The delays are
+constants in the test and the budgets in
+`tests/support/cli-e2e-latency-budget.ts`; a change that makes an answer slower
+or adds reads must raise its budget in the same change, with the reason. The
+total of every process leaves room for one seller poll landing inside an answer.
 
 The chain reads counted there are every read of every process (buyer and
 seller). The buyer's timing counts only its own reads. Seller reads are not on

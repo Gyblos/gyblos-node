@@ -61,6 +61,7 @@ void test('a paid answer that waits longer past the free answer of its run than 
 
 void test('a warm answer that is not faster than the cold answer that opened its channel fails', () => {
   const samples = local();
+  samples.free = sample(1_500, 0, 0);
   samples.warm = sample(5_000, 18, 14);
   assert.deepEqual(latencyFailures(samples), [
     'warm: time to first text 5000 ms is not below the cold answer (5000 ms)',
