@@ -82,7 +82,6 @@ void test(
         const chainBefore = readCalls();
         const logBefore = (await buyerLog()).length;
         const sellerBefore = await sellerReads();
-        const started = performance.now();
         const chat = await buyer.run(
           [
             'buyer',
@@ -95,7 +94,6 @@ void test(
           chatQuestions(question),
         );
         assert.equal(chat.code, 0, chat.stderr);
-        const wallMs = Math.round(performance.now() - started);
         const added = (await buyerLog()).slice(logBefore);
         const timing = timingOf(chat.stdout);
         return {
@@ -104,7 +102,6 @@ void test(
           chainReads: readCalls() - chainBefore,
           buyerReads: added.length,
           sellerReads: (await sellerReads()) - sellerBefore,
-          wallMs,
           timedReads: added.filter((line) => line.startsWith('timed ')).length,
           rpcReads: rpcReadsOf(timing),
         };

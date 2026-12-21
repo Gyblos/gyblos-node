@@ -115,13 +115,16 @@ in `tests/support/cli-e2e-latency-budget.ts`; a change that makes an answer
 slower or adds reads must raise its budget in the same change, with the reason.
 The chain reads counted there are every read of every process (buyer and
 seller). Each process logs its own reads, and every counted read must be one the
-buyer or a seller logged. A seller's background poll makes 8 reads (its closing
-read and the account cache refresh after it) every 15 s, so whether one lands
-inside a measured chat depended on how long the chat ran. The test sets the poll
-interval past its whole run, so the counts are exact: 42 for the cold answer (14
-buyer, 28 seller) and 8 for the warm one (all buyer, none from the seller). The
-buyer's timing counts only its own reads. Seller reads are not on the seller's
-timing yet, so the seller cannot report them as a request timing.
+buyer or a seller logged. While a channel is open, the seller polls it with 8
+reads every 15 s (its closing read and the account cache refresh after it); an
+idle seller makes none. Whether a poll landed inside a measured chat depended on
+when the chat ran relative to the poll timer, which starts when the channel
+opens. The test sets the poll interval past its whole run, which also stretches
+the buyer's background refresh that a one-request chat never uses, so the counts
+are exact: 42 for the cold answer (14 buyer, 28 seller) and 8 for the warm one
+(all buyer, none from the seller). The buyer's timing counts only its own reads.
+Seller reads are not on the seller's timing yet, so the seller cannot report
+them as a request timing.
 
 ## Privacy and tests
 

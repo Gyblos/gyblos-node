@@ -17,7 +17,6 @@ const sample = (
   chainReads,
   buyerReads,
   sellerReads: chainReads - buyerReads,
-  wallMs: 10_000,
   timedReads: buyerReads,
   rpcReads: buyerReads,
 });
@@ -110,8 +109,16 @@ void test('a fixed wait added to every answer still fails at the loose ceiling o
 
 void test('a chain read that neither the buyer nor a seller logged fails', () => {
   const samples = local();
-  samples.warm = { ...sample(2_500, 8, 7), sellerReads: 0, buyerReads: 7 };
+  samples.warm = { ...sample(2_500, 8, 7), sellerReads: 0 };
   assert.deepEqual(latencyFailures(samples), [
     "warm: 8 chain reads are not the buyer's 7 plus the sellers' 0",
+  ]);
+});
+
+void test('a logged chain read the chain never counted fails', () => {
+  const samples = local();
+  samples.warm = { ...sample(2_500, 8, 7), sellerReads: 2 };
+  assert.deepEqual(latencyFailures(samples), [
+    "warm: 8 chain reads are not the buyer's 7 plus the sellers' 2",
   ]);
 });
