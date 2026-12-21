@@ -21,7 +21,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 import {
   acquireProcessLock,
-  checkPrivateDirectory,
+  checkPrivatePaymentPaths,
   ensurePrivatePaymentPaths,
   readPrivateFile,
   writePrivateFile,
@@ -129,12 +129,11 @@ async function readPoolState(
   paths: BatchPoolPaths,
   includeLegacy: boolean,
 ): Promise<{ record: PoolRecord; published: boolean }> {
-  if (!(await checkPrivateDirectory(paths.directory)))
+  if (!(await checkPrivatePaymentPaths(paths)))
     return {
       record: { version: BATCH_POOL_VERSION, entries: [] },
       published: false,
     };
-  await ensurePrivatePaymentPaths(paths);
   const raw = await withBatchState(paths, () =>
     readPrivateFile(paths.state, BATCH_SESSION_DEFAULTS.poolBytes),
   );
