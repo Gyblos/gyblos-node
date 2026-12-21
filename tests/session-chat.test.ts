@@ -81,9 +81,13 @@ void test('chat displays approved totals and permits the next question within th
     }),
   });
   assert.equal(questions, 3);
-  assert.match(output, /Session deposit limit: 1000/);
-  assert.match(output, /Approved this question: 40/);
-  assert.match(output, /cumulative: 80/);
+  assert.match(output, /^Session deposit limit: 0\.001 USDC$/m);
+  assert.match(output, /^Maximum per question: 0\.0002 USDC$/m);
+  assert.match(
+    output,
+    /^Approved this question: 0\.00004 USDC; cumulative: 0\.00008 of 0\.001 USDC; settlement pending\.$/m,
+  );
+  assert.doesNotMatch(output, /atomic units/);
   assert.doesNotMatch(
     output,
     /Maximum deposit: 200.*per request|Payment: settled/,
@@ -125,8 +129,41 @@ for (const confirmed of [false, true]) {
     assert.match(
       output,
       confirmed
-        ? /finalized charge 80; refunded 920/
+        ? /^Configured RPC reports finalized charge 0\.00008 USDC; refunded 0\.00092 USDC\.$/m
         : /pending; the original channel is retained/,
     );
   });
 }
+
+void test('chat shows an unconfirmed reported charge in USDC, or unknown when the seller gave none', async () => {
+  const charges = ['8', null];
+  let output = '';
+  await chatSession({
+    model: 'synthetic',
+    maxTokens: 10,
+    maxAtomic: '200',
+    automatic: true,
+    request: async () => assert.fail('synthetic turn supplied'),
+    read: async () => (charges.length ? 'synthetic' : '/exit'),
+    write: (text) => {
+      output += text;
+    },
+    turn: async () => ({
+      status: CHAT_TURN_STATUSES.COMPLETE,
+      text: 'synthetic answer',
+      payment: {
+        verdict: SESSION_VERDICTS.APPROVED,
+        charged: charges.shift() ?? null,
+        refunded: null,
+      },
+    }),
+  });
+  assert.match(
+    output,
+    /^Payment: approved; reported charge: 0\.000008 USDC \(not confirmed\)$/m,
+  );
+  assert.match(
+    output,
+    /^Payment: approved; reported charge: unknown \(not confirmed\)$/m,
+  );
+});

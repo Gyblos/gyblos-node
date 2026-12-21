@@ -333,5 +333,5 @@ void test('the chat settle command reports a settled legacy channel after its ro
   });
   const text = output.join('');
   assert.equal(text.includes('Settlement is pending'), false);
-  assert.ok(text.includes('finalized charge 40;'));
+  assert.ok(text.includes('finalized charge 0.00004 USDC;'));
 });

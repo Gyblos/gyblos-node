@@ -112,8 +112,11 @@ void test('new conversation clears only history, retaining approved totals until
     [{ role: FREE_CHAT_ROLES.USER, content: 'fresh question' }],
   ]);
   assert.equal(settled, 1);
-  assert.match(output, /cumulative: 80/);
-  assert.match(output, /finalized charge 80; refunded 920/);
+  assert.match(output, /cumulative: 0\.00008 of /);
+  assert.match(
+    output,
+    /finalized charge 0\.00008 USDC; refunded 0\.00092 USDC\./,
+  );
   assert.match(output, /\/new/);
   assert.doesNotMatch(output, /Each question is independent/);
 });
