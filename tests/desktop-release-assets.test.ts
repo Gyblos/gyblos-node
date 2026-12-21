@@ -22,6 +22,17 @@ void test('packaging writes each release archive under its versioned and version
   try {
     const fixture = await syntheticDesktopPackaging(root);
     await fixture.build('linux-x64');
+    const installed = join(
+      root,
+      'dist/deb/gyblos-desktop-0.1.0-linux-x64/opt/Gyblos',
+    );
+    for (const file of ['LICENSE', 'LICENSES.chromium.html'])
+      assert.deepEqual(
+        await readFile(join(installed, file)),
+        await readFile(
+          join(root, 'dist/packages/gyblos-desktop-linux-x64', file),
+        ),
+      );
     const release = join(root, 'dist/release');
     assert.deepEqual((await readdir(release)).sort(), [
       'gyblos-desktop-0.1.0-linux-x64.deb',
