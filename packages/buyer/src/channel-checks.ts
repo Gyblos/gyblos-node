@@ -53,7 +53,16 @@ export function channelChecksAt(rpcUrl: string) {
       execute: (quote: SignedOfferV2, ...rest: Args) => Promise<Result>,
     ) {
       return async (quote: SignedOfferV2, ...rest: Args) => {
-        const result = await execute(quote, ...rest);
+        const result = await execute(quote, ...rest).catch(
+          async (error: unknown) => {
+            const found = await stored(
+              quote.offer.nodeId,
+              AbortSignal.timeout(TIMEOUTS.rpc),
+            ).catch(() => undefined);
+            if (found) openReads.invalidate(found.key);
+            throw error;
+          },
+        );
         void afterAnswer(quote.offer.nodeId);
         return result;
       };
