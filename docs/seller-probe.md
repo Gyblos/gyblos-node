@@ -36,7 +36,7 @@ pnpm seller-probe init --network mainnet
 ```
 
 `init` creates the probe identity and the free-only selection settings for that
-network, checking that the role's RPC serves it, and prints
+network, with no chain read since the probe never pays, and prints
 `{"ok":true,"nodeId":"<NodeId>"}`. Add that NodeId to the collector secret
 `COLLECTOR_SELLER_PROBE_NODE_IDS` before the first run; until the secret lists
 it, probe traffic counts as real use.

@@ -55,7 +55,12 @@ executables import `@gyblos/buyer`. The probe is one: it must run the buyer's
 free selection and execution unchanged so its requests look like any buyer's,
 and a copy would drift from them. The rule's path now allows exactly
 `apps/seller-probe/`; any other new app still fails, and a tooling test checks
-both.
+both. A second rule, `seller-probe-imports-no-paid-modules`, lets the probe
+import from the buyer and node packages only the free, session and setup modules
+it uses and nothing from a `payments-*` package, so a paid module needs a
+reviewed change to that list. It checks direct imports; the run-time refusal
+above still covers whatever those modules load. The probe reads no chain, so
+`init` skips the RPC genesis check a paying buyer runs.
 
 **The probe identity.** The probe key lives in the probe's home and is rotated
 weekly: the operator moves the probe's buyer directory aside and runs
