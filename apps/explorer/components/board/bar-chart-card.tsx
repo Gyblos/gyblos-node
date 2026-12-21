@@ -67,7 +67,9 @@ export function BarChartCard({
           ) : null)
         }
         detail={
-          active ? activeDetail(active) : (summary ?? `${points.length} days`)
+          active
+            ? activeDetail(active)
+            : (summary ?? `${points.length} periods`)
         }
       />
       <div className="flex min-w-0 gap-2">

@@ -32,6 +32,7 @@ import {
   latencyText,
   observedSum,
   periodColumn,
+  periodsText,
   rateText,
   sideFigures,
   tokensPerSecondPair,
@@ -109,12 +110,14 @@ function RequestCharts({
         kind="count"
         total={total('free')}
         points={chart('free')}
+        summary={periodsText(series.length, unit)}
       />
       <BarChartCard
         title={`Paid requests per ${unit}`}
         kind="count"
         total={total('paid')}
         points={chart('paid')}
+        summary={periodsText(series.length, unit)}
       />
     </div>
   );

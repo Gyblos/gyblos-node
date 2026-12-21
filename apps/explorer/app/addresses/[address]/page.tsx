@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { BuyerChannels } from '../../../components/buyer-channels';
@@ -24,12 +25,27 @@ import {
 import { DISPLAY, PAGING } from '../../../lib/constants';
 import { getDiscovery } from '../../../lib/discovery-render';
 import { short, type ZoneFormat } from '../../../lib/format';
+import { pageMetadata } from '../../../lib/page-meta';
 import { readQuery, tablePager, type ExplorerQuery } from '../../../lib/paging';
 import { requestNetwork } from '../../../lib/request-network';
 import { requestTimeZone } from '../../../lib/request-time-zone';
 import { githubByNode, namesByNode } from '../../../lib/seller-identity';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ address: string }>;
+}): Promise<Metadata> {
+  const { address } = await params;
+  if (!addressLookup(address)) return {};
+  return pageMetadata(
+    `Address ${short(address)}`,
+    addressHref(address),
+    `Gyblos payment channels, sellers and transactions of the Solana address ${address}.`,
+  );
+}
 
 function RecipientTable({
   page,

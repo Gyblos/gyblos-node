@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
@@ -18,7 +19,8 @@ import {
 import { explorerTxUrl } from '../../../lib/config';
 import { CHAIN_TXS, PAGES } from '../../../lib/constants';
 import { getDiscovery } from '../../../lib/discovery-render';
-import { count, type ZoneFormat } from '../../../lib/format';
+import { count, short, type ZoneFormat } from '../../../lib/format';
+import { pageMetadata } from '../../../lib/page-meta';
 import { requestNetwork } from '../../../lib/request-network';
 import { requestTimeZone } from '../../../lib/request-time-zone';
 import {
@@ -28,6 +30,21 @@ import {
 } from '../../../lib/seller-identity';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ operation: string }>;
+}): Promise<Metadata> {
+  const id = (await params).operation;
+  const [, signature] = id.split('-');
+  if (!operationBefore(id) || !signature) return {};
+  return pageMetadata(
+    `Operation ${short(signature)}`,
+    `${PAGES.transactions}/${id}`,
+    `Amount, fees, channel and recipients of the Gyblos payment operation ${signature} on Solana.`,
+  );
+}
 
 function OperationFields({
   tx,

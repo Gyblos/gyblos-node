@@ -27,6 +27,7 @@ import {
   latencyText,
   observedSum,
   periodColumn,
+  periodsText,
   rateText,
   sideFigures,
   summarizeUsage,
@@ -101,17 +102,22 @@ function changes(
 
 const counted = (value: number | null) => <Flow value={value} kind="count" />;
 
+const cardDeltas =
+  (change: ReturnType<typeof changes>, compared: boolean) =>
+  (key: keyof NonNullable<typeof change>) =>
+    compared ? (change?.[key] ?? [null]) : undefined;
+
 function UsageCards({
   usage,
-  change,
+  deltas,
   buyers,
   unserved,
   days,
 }: {
   usage: ReturnType<typeof summarizeUsage>;
-  change: ReturnType<typeof changes>;
+  deltas: ReturnType<typeof cardDeltas>;
   buyers: NetworkBuyers | null;
-  unserved: { total: number | null; change: Delta | null };
+  unserved: { total: number | null; deltas?: (Delta | null)[] };
   days: RangeDays;
 }) {
   const { free, paid } = usage;
@@ -126,12 +132,12 @@ function UsageCards({
           free: counted(free.requests),
           paid: counted(paid.requests),
         }}
-        deltas={change?.requests ?? [null]}
+        deltas={deltas('requests')}
       />
       <StatCard
         icon={CircleCheck}
         label="Success"
-        deltas={change?.successRate ?? [null]}
+        deltas={deltas('successRate')}
         sides={{
           free: <Flow value={free.successRate} kind="percent" />,
           paid: <Flow value={paid.successRate} kind="percent" />,
@@ -150,12 +156,12 @@ function UsageCards({
           free: counted(free.outputTokens),
           paid: counted(paid.outputTokens),
         }}
-        deltas={change?.outputTokens ?? [null]}
+        deltas={deltas('outputTokens')}
       />
       <StatCard
         icon={Timer}
         label="Seller first token p50"
-        deltas={change?.firstToken ?? [null]}
+        deltas={deltas('firstToken')}
         sides={{
           free: latencyText(free.firstToken),
           paid: latencyText(paid.firstToken),
@@ -166,7 +172,7 @@ function UsageCards({
         label="Authorized (paid)"
         hint="Paid usage that buyer and seller both signed for in receipts. It is not settled USDC: that is under Payments."
         value={<Flow value={authorized} kind="usdc" />}
-        deltas={change?.authorized ?? [null]}
+        deltas={deltas('authorized')}
         money
       />
       <StatCard
@@ -174,7 +180,7 @@ function UsageCards({
         label="Unserved demand"
         hint="Requests buyers could not get served: no seller offered the model, or the seller refused."
         value={counted(unserved.total)}
-        deltas={[unserved.change]}
+        deltas={unserved.deltas}
         caption={completeDaysText(days)}
       />
     </div>
@@ -205,9 +211,11 @@ const unservedDelta = (
 ) => (baseline ? delta(baseline.current, baseline.previous, 'down') : null);
 
 function reportChanges(report: Awaited<ReturnType<typeof readComparison>>) {
-  const previous = report.comparable ? report.previous.source : null;
+  const { baseline } = report;
+  if (!baseline) return null;
+  const previous = baseline.comparable ? baseline.previous.source : null;
   return changes(
-    summarizeUsage({ days: report.compared.source?.days ?? [] }),
+    summarizeUsage({ days: baseline.compared.source?.days ?? [] }),
     previous ? summarizeUsage(previous) : null,
   );
 }
@@ -243,9 +251,10 @@ export async function UsageSection({
   const demand = complete.error ? null : summarizeUsage(complete);
   const models = demand?.demand.length ? (await discovery).models : {};
   const change = reportChanges(report);
+  const compared = report.baseline !== null;
   const unserved = {
     total: complete.error ? null : unservedTotal(complete.days),
-    change: read.unservedChange,
+    deltas: compared ? [read.unservedChange] : undefined,
   };
   return (
     <section aria-labelledby="usage">
@@ -264,7 +273,7 @@ export async function UsageSection({
       )}
       <UsageCards
         usage={usage}
-        change={change}
+        deltas={cardDeltas(change, compared)}
         buyers={complete.buyerTotals}
         unserved={unserved}
         days={days}
@@ -320,6 +329,7 @@ function RequestCharts({
         change={change?.[0]}
         total={total('free')}
         points={chart('free')}
+        summary={periodsText(series.length, unit)}
       />
       <BarChartCard
         title={`Paid requests per ${unit}`}
@@ -327,6 +337,7 @@ function RequestCharts({
         change={change?.[1]}
         total={total('paid')}
         points={chart('paid')}
+        summary={periodsText(series.length, unit)}
       />
     </div>
   );

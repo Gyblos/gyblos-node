@@ -47,7 +47,7 @@ function Identity({ profile }: { profile: SellerProfile }) {
 function statusCaption(profile: SellerProfile, format: ZoneFormat) {
   if (profile.status === NODE_STATE.online)
     return profile.firstSeenAt
-      ? `Online since ${format.zoned(profile.firstSeenAt)}`
+      ? `First seen ${format.zoned(profile.firstSeenAt)}`
       : '';
   return profile.lastSeenAt
     ? `Last seen ${format.zoned(profile.lastSeenAt)}`
