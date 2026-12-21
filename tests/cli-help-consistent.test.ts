@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -54,6 +54,7 @@ const SHORT_FLAG_PATHS: readonly (readonly string[])[] = [
   ['buyer', 'setup'],
   ['buyer', 'init'],
   ['doctor'],
+  ['buyer'],
 ];
 
 interface Sandbox {
@@ -142,6 +143,50 @@ void test('help with --json returns one success document that carries the usage'
   assert.equal(existsSync(box.log), false);
 });
 
+void test('help with --json on the other command shapes carries its usage', async (t) => {
+  for (const { args, usage } of [
+    { args: ['seller', 'rpc', '--help', '--json'], usage: 'gyblos seller rpc' },
+    {
+      args: ['buyer', 'login', '--help', '--json'],
+      usage: 'gyblos buyer login',
+    },
+  ]) {
+    const box = await sandbox();
+    t.after(() => rm(box.directory, { recursive: true, force: true }));
+    const result = run(box, args);
+    assert.equal(result.status, 0, `${args.join(' ')}: ${result.stderr}`);
+    const document = JSON.parse(result.stdout) as {
+      ok: boolean;
+      data: { usage: string };
+    };
+    assert.equal(document.ok, true);
+    assert.ok(document.data.usage.includes(usage), document.data.usage);
+  }
+});
+
+void test('buyer --help lists the exhausted-channel command', async (t) => {
+  const box = await sandbox();
+  t.after(() => rm(box.directory, { recursive: true, force: true }));
+  const result = run(box, ['buyer', '--help']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(
+    result.stdout,
+    /when-exhausted continue <total USDC> \| ask \| stop/,
+  );
+});
+
+void test('the root help lists seller name and the -- separator for names that start with a dash', async (t) => {
+  const box = await sandbox();
+  t.after(() => rm(box.directory, { recursive: true, force: true }));
+  const result = run(box, ['--help']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(
+    result.stdout,
+    /gyblos seller name "<name>" \| --clear \| --status/,
+  );
+  assert.match(result.stdout, /-- before a name that starts with -/);
+});
+
 void test('buyer setup help does not download the tokenizer, and bad setup options are refused before any work', async (t) => {
   const box = await sandbox();
   t.after(() => rm(box.directory, { recursive: true, force: true }));
@@ -166,12 +211,40 @@ void test('setup refuses an unknown option with its usage, before any work', asy
   assert.equal((await filesUnder(box.directory)).length, 0);
 });
 
-void test('help skips the release update reminder, which calls the network in release builds', async (t) => {
+void test('buyer init help skips the release update reminder, which calls the network in release builds', async (t) => {
   const box = await sandbox();
   t.after(() => rm(box.directory, { recursive: true, force: true }));
-  const result = run(box, ['seller', 'status', '--help'], {
+  await mkdir(box.home, { recursive: true });
+  const result = run(box, ['buyer', 'init', '--help'], {
     [UPDATE.versionEnv]: '0.0.1',
   });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(existsSync(box.log), false, 'help called the release check');
+});
+
+void test("--json before the command path still answers that command's own usage", async (t) => {
+  for (const args of [
+    ['--json', 'seller', 'status', '--help'],
+    ['seller', '--json', 'status', '--help'],
+  ]) {
+    const box = await sandbox();
+    t.after(() => rm(box.directory, { recursive: true, force: true }));
+    const result = run(box, args);
+    assert.equal(result.status, 0, `${args.join(' ')}: ${result.stderr}`);
+    const document = JSON.parse(result.stdout) as {
+      ok: boolean;
+      data: { usage: string };
+    };
+    assert.equal(document.ok, true);
+    assert.match(document.data.usage, /^Usage: gyblos seller status /m);
+    assert.doesNotMatch(document.data.usage, /gyblos logs/);
+  }
+});
+
+void test('a separator before --help leaves --help as an argument, not a request for usage', async (t) => {
+  const box = await sandbox();
+  t.after(() => rm(box.directory, { recursive: true, force: true }));
+  const result = run(box, ['buyer', 'withdraw', '--', '--help']);
+  assert.equal(result.status, 1, result.stdout);
+  assert.equal(existsSync(box.log), false, 'refusal reached the network');
 });
