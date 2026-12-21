@@ -41,6 +41,77 @@ function cohortRows(cohorts: CohortRow[]): string[][] {
   ]);
 }
 
-export function formatReport(_report: Report): string {
-  throw new Error('not implemented');
+export function formatReport(report: Report): string {
+  const { milestones, coverage } = report;
+  const weekHeaders = [
+    'Week',
+    'New accounts',
+    'New nodes',
+    'New paying wallets',
+    'Active accounts',
+    'Active nodes',
+    'Active sellers',
+  ];
+  const cohortHeaders = [
+    'Cohort',
+    'Size',
+    ...Array.from(
+      { length: GROWTH_REPORT.cohortWeeks + 1 },
+      (_, week) => `W${week}`,
+    ),
+  ];
+  const weeks =
+    report.weeks.length === 0
+      ? 'No activity in the data.'
+      : table(weekHeaders, weekRows(report.weeks));
+  return [
+    `Growth report. Last complete ISO week (UTC): ${isoWeekLabel(report.reportWeek)}.`,
+    '',
+    'Milestones (founder targets for 2027-01-31, not results)',
+    table(
+      ['Milestone', 'Now', 'Target'],
+      [
+        [
+          'Developers who tried Gyblos',
+          `${milestones.developers.accounts} accounts`,
+          target(GROWTH_TARGETS.developers),
+        ],
+        [
+          'Buyer nodes (labelled as nodes)',
+          `${milestones.developers.nodes} nodes`,
+          'reported separately',
+        ],
+        [
+          'Paying buyers',
+          `${milestones.payingWallets} wallets`,
+          target(GROWTH_TARGETS.payingBuyers),
+        ],
+        [
+          'Weekly users',
+          `${milestones.weeklyUsers.accounts} accounts (${milestones.weeklyUsers.nodes} nodes)`,
+          target(GROWTH_TARGETS.weeklyUsers),
+        ],
+        [
+          'Independent sellers',
+          String(milestones.independentSellers),
+          target(GROWTH_TARGETS.independentSellers),
+        ],
+        ['Measurable differentiation', 'part 2', 'one claim'],
+      ],
+    ),
+    '',
+    'Weekly',
+    weeks,
+    '',
+    'Account cohorts by first-use week (share still active)',
+    table(cohortHeaders, cohortRows(report.accountCohorts)),
+    '',
+    'Node cohorts by first-use week (share still active)',
+    table(cohortHeaders, cohortRows(report.nodeCohorts)),
+    '',
+    'Coverage of the buyer-session link',
+    `Active nodes: ${coverage.activeNodes}; with a current link: ${coverage.nodesWithLink}.`,
+    `Accounts: ${coverage.accounts}; with a current link: ${coverage.accountsWithLink}.`,
+    '',
+  ].join('\n');
 }

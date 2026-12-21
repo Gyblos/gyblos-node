@@ -250,6 +250,15 @@ function coverageOf(activity: Activity): Coverage {
   };
 }
 
-export function buildReport(_inputs: GrowthInputs): Report {
-  throw new Error('not implemented');
+export function buildReport(inputs: GrowthInputs): Report {
+  const reportWeek = weekStartOf(inputs.now) - GROWTH_REPORT.weekMs;
+  const activity = activityOf(inputs, reportWeek);
+  return {
+    reportWeek,
+    weeks: weekRowsOf(activity, reportWeek),
+    accountCohorts: cohortsOf(activity.accounts, reportWeek),
+    nodeCohorts: cohortsOf(activity.nodes, reportWeek),
+    milestones: milestonesOf(activity, reportWeek),
+    coverage: coverageOf(activity),
+  };
 }

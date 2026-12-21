@@ -26,18 +26,59 @@ export const linkSql = (now: number) =>
 export const FREE_USE_SQL = `SELECT claims.github_user_id AS account, ${weekOf('reservations.updated_at')} AS week, COUNT(*) AS uses FROM credit_reservations AS reservations JOIN credit_claims AS claims ON claims.grant_id = reservations.grant_id WHERE reservations.state = '${CREDIT_RESERVATION_STATES.REPORTED}' GROUP BY account, week`;
 
 export const CLAIM_SQL = `SELECT node_id AS nodeId, account FROM discovery_github_claims WHERE state = '${GITHUB_CLAIM_STATES.VERIFIED}' AND account IS NOT NULL`;
-export function receiptGroups(_rows: Record<string, unknown>[]): ReceiptGroup[] {
-  throw new Error('not implemented');
+
+type Row = Record<string, unknown>;
+
+const refusal = () => new GrowthReportError(GROWTH_ERRORS.wranglerOutput);
+
+function text(row: Row, key: string): string {
+  const value = row[key];
+  if (typeof value !== 'string') throw refusal();
+  return value;
 }
 
-export function freeUseGroups(_rows: Record<string, unknown>[]): FreeUseGroup[] {
-  throw new Error('not implemented');
+function nullableText(row: Row, key: string): string | null {
+  const value = row[key];
+  if (value === null) return null;
+  return text(row, key);
 }
 
-export function buyerLinks(_rows: Record<string, unknown>[]): BuyerLink[] {
-  throw new Error('not implemented');
+function integer(row: Row, key: string): number {
+  const value = row[key];
+  if (typeof value !== 'number' || !Number.isSafeInteger(value))
+    throw refusal();
+  return value;
 }
 
-export function sellerClaims(_rows: Record<string, unknown>[]): SellerClaim[] {
-  throw new Error('not implemented');
+export function receiptGroups(rows: Row[]): ReceiptGroup[] {
+  return rows.map((row) => ({
+    buyerNodeId: text(row, 'buyerNodeId'),
+    sellerNodeId: text(row, 'sellerNodeId'),
+    payer: nullableText(row, 'payer'),
+    paid: integer(row, 'paid') === 1,
+    week: integer(row, 'week'),
+    receipts: integer(row, 'receipts'),
+  }));
+}
+
+export function freeUseGroups(rows: Row[]): FreeUseGroup[] {
+  return rows.map((row) => ({
+    account: String(integer(row, 'account')),
+    week: integer(row, 'week'),
+    uses: integer(row, 'uses'),
+  }));
+}
+
+export function buyerLinks(rows: Row[]): BuyerLink[] {
+  return rows.map((row) => ({
+    node: text(row, 'node'),
+    account: text(row, 'account'),
+  }));
+}
+
+export function sellerClaims(rows: Row[]): SellerClaim[] {
+  return rows.map((row) => ({
+    nodeId: text(row, 'nodeId'),
+    account: text(row, 'account'),
+  }));
 }
