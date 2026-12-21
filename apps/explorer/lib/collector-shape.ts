@@ -69,10 +69,16 @@ export interface ModelObserved {
   buyerFirstToken: Latency;
   engineSpeed: Speed;
 }
+export interface Decode {
+  samples: number;
+  tpot: { p50Ms: number | null; p95Ms: number | null; lastMs: number };
+  tokensPerSecond: { p50Min: number | null; p5Min: number | null };
+}
 export type ModelSide = Totals & {
   sellers: number | null;
   // null without any observation joined to a receipt on that side: no data, never zero.
   observed: ModelObserved | null;
+  decode: Decode | null;
 };
 export interface ModelStat {
   modelId: string;
@@ -112,6 +118,35 @@ function speed(value: unknown, where: string): Speed {
     p50MinTokensPerSecond: nullable(source.p50MinTokensPerSecond, (present) =>
       num(present, `${where}.p50MinTokensPerSecond`),
     ),
+  };
+}
+function decode(value: unknown, where: string): Decode {
+  const source = record(value, where);
+  const tpot = record(source.tpot, `${where}.tpot`);
+  const tps = record(source.tokensPerSecond, `${where}.tokensPerSecond`);
+  const lastMs = num(
+    list(tpot.bucketsMs, `${where}.tpot.bucketsMs`).at(-1),
+    `${where}.tpot.bucketsMs`,
+  );
+  return {
+    samples: num(source.samples, `${where}.samples`),
+    tpot: {
+      p50Ms: nullable(tpot.p50Ms, (present) =>
+        num(present, `${where}.tpot.p50Ms`),
+      ),
+      p95Ms: nullable(tpot.p95Ms, (present) =>
+        num(present, `${where}.tpot.p95Ms`),
+      ),
+      lastMs,
+    },
+    tokensPerSecond: {
+      p50Min: nullable(tps.p50Min, (present) =>
+        num(present, `${where}.tokensPerSecond.p50Min`),
+      ),
+      p5Min: nullable(tps.p5Min, (present) =>
+        num(present, `${where}.tokensPerSecond.p5Min`),
+      ),
+    },
   };
 }
 const counts = <K extends string>(
@@ -303,6 +338,9 @@ function modelSide(value: unknown, where: string): ModelSide {
         engineSpeed: speed(observed.engineSpeed, `${at}.engineSpeed`),
       };
     }),
+    decode: nullable(source.decode, (present) =>
+      decode(present, `${where}.decode`),
+    ),
   };
 }
 export function parseModel(value: unknown): ModelStat {

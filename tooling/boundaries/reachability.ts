@@ -24,6 +24,7 @@ export const PRODUCT_ENTRYPOINTS = [
   'apps/explorer/scheduled.ts',
   'apps/buyer-auth/src/worker.ts',
   'apps/free-credits/src/worker.ts',
+  'apps/rpc-proxy/src/worker.ts',
   'apps/metrics-collector/src/worker.ts',
   'apps/model-verifier/src/main.ts',
   'apps/receipt-collector/src/main.ts',

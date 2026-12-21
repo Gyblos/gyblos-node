@@ -89,6 +89,9 @@ importers:
       '@gyblos/receipt-collector':
         specifier: workspace:*
         version: link:apps/receipt-collector
+      '@gyblos/rpc-proxy':
+        specifier: workspace:*
+        version: link:apps/rpc-proxy
       '@gyblos/runtime':
         specifier: workspace:*
         version: link:packages/runtime
@@ -573,6 +576,28 @@ importers:
       '@gyblos/telemetry-file':
         specifier: workspace:*
         version: link:../../packages/telemetry-file
+
+  apps/rpc-proxy:
+    dependencies:
+      '@gyblos/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@gyblos/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@gyblos/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      '@gyblos/worker':
+        specifier: workspace:*
+        version: link:../../packages/worker
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
+    devDependencies:
+      wrangler:
+        specifier: 4.172.1
+        version: 4.172.1(@types/node@26.6.11)
 
   design/boardui:
     dependencies:

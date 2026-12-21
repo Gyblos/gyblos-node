@@ -18,12 +18,13 @@ function observability(app: string): unknown {
   return Reflect.get(config, 'observability');
 }
 
-void test('the discovery index, the free credits Worker and the collector keep problem logs without request logs or traces', () => {
+void test('the discovery index, the free credits Worker, the RPC proxy and the collector keep problem logs without request logs or traces', () => {
   for (const app of [
     'discovery-index',
     'buyer-auth',
     'free-credits',
     'metrics-collector',
+    'rpc-proxy',
   ])
     assert.deepEqual(
       observability(app),
