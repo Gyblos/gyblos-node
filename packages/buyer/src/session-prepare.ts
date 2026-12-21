@@ -1,6 +1,9 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { batchFail } from '@gyblos/protocol/batch-channel';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { matchesPinnedTokenizerMetering } from '@gyblos/protocol/models';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 import {
   DIAGNOSTIC_LEVELS,
@@ -109,6 +112,13 @@ export async function prepareWinner(
   checkSession?: () => Promise<boolean>,
 ) {
   if (maxAtomic === '0') return sessionFail(SESSION_CODES.LIMIT);
+  if (
+    !matchesPinnedTokenizerMetering(
+      winner.quote.offer.meteringMode,
+      winner.quote.offer.selection.modelId,
+    )
+  )
+    return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
   const stopped = () => {
     if (retiring.stoppedSellers(state).includes(winner.nodeId))
       throw new retiring.RetiredSellerChannel(winner.nodeId);

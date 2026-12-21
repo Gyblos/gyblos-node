@@ -1,9 +1,11 @@
 import {
+  CONTROL_METERING_MODES,
   MODEL_CLASSIFICATIONS,
   MODEL_IDS,
   REASONING_LEVELS,
   TOKENIZER_PROFILES,
   type CatalogModelId,
+  type ControlMeteringMode,
   type ReasoningLevel,
   type TokenizerProfile,
 } from './constants';
@@ -176,6 +178,16 @@ export function pinnedTokenizer(
 // exactly, whatever engine serves it. Any other model can only be sold on declared usage.
 export function usesPinnedTokenizer(value: string): boolean {
   return pinnedTokenizer(value) !== null;
+}
+
+export function matchesPinnedTokenizerMetering(
+  meteringMode: ControlMeteringMode,
+  modelId: string,
+): boolean {
+  return (
+    (meteringMode === CONTROL_METERING_MODES.RECOUNTED) ===
+    usesPinnedTokenizer(modelId)
+  );
 }
 
 export function usesCertifiedOutputPrefixes(value: string): boolean {

@@ -40,7 +40,11 @@ import type {
 } from '@gyblos/protocol/control-types';
 import type { ChatTokenizer, RecountTokenizer } from '@gyblos/protocol/engine';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
-import { pinnedTokenizer, usesPinnedTokenizer } from '@gyblos/protocol/models';
+import {
+  matchesPinnedTokenizerMetering,
+  pinnedTokenizer,
+  usesPinnedTokenizer,
+} from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 import type { DiagnosticTiming } from '@gyblos/runtime/diagnostics';
@@ -78,12 +82,14 @@ export function checkPaidSellerRequest(
     refuse(FREE_BUYER_STARTUP.PAID_NETWORK);
   // Any model can be bought on declared usage, except one this buyer can recount: a recounted quote needs
   // the pinned tokenizer, and a recountable model is never bought on the seller's word.
-  if (quote) {
-    const recounted =
-      quote.offer.meteringMode === CONTROL_METERING_MODES.RECOUNTED;
-    const recountable = usesPinnedTokenizer(quote.offer.selection.modelId);
-    if (recounted !== recountable) refuse(FREE_BUYER_STARTUP.PAID_MODEL);
-  }
+  if (
+    quote &&
+    !matchesPinnedTokenizerMetering(
+      quote.offer.meteringMode,
+      quote.offer.selection.modelId,
+    )
+  )
+    refuse(FREE_BUYER_STARTUP.PAID_MODEL);
   if (quote)
     checkPaidSellerRequest(
       {
@@ -253,6 +259,13 @@ export function createSessionPreflight(
     quote: SignedOfferV2,
     input: Parameters<typeof recountSessionInput>[1],
   ) => {
+    if (
+      !matchesPinnedTokenizerMetering(
+        quote.offer.meteringMode,
+        quote.offer.selection.modelId,
+      )
+    )
+      batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
     await payer?.();
     // Only a recounted quote needs the pinned tokenizer; a declared one is bounded by bytes.
     const meter =
