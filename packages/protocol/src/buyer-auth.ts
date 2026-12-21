@@ -291,6 +291,29 @@ export async function verifyBuyerAccess(
   );
 }
 
+export type BuyerProofRoute =
+  | typeof BUYER_AUTH_ROUTES.COMPLETE
+  | typeof BUYER_AUTH_ROUTES.REFRESH
+  | typeof BUYER_AUTH_ROUTES.RPC;
+
+export function buyerProofBytes(
+  route: BuyerProofRoute,
+  buyerNodeId: string,
+  token: string,
+) {
+  if (
+    route !== BUYER_AUTH_ROUTES.COMPLETE &&
+    route !== BUYER_AUTH_ROUTES.REFRESH &&
+    route !== BUYER_AUTH_ROUTES.RPC
+  )
+    return invalid();
+  return signingBytes(BUYER_NODE_PROOF_DOMAIN, {
+    buyerNodeId: hex(buyerNodeId),
+    route,
+    token: hex(token),
+  });
+}
+
 export interface BuyerRpcAccess {
   rpcToken: string;
   expiresAt: number;
@@ -339,27 +362,4 @@ export async function verifyBuyerRpcAccess(
     accountId: verified.subject.acct,
     expiresAt: verified.expiresAt,
   };
-}
-
-export type BuyerProofRoute =
-  | typeof BUYER_AUTH_ROUTES.COMPLETE
-  | typeof BUYER_AUTH_ROUTES.REFRESH
-  | typeof BUYER_AUTH_ROUTES.RPC;
-
-export function buyerProofBytes(
-  route: BuyerProofRoute,
-  buyerNodeId: string,
-  token: string,
-) {
-  if (
-    route !== BUYER_AUTH_ROUTES.COMPLETE &&
-    route !== BUYER_AUTH_ROUTES.REFRESH &&
-    route !== BUYER_AUTH_ROUTES.RPC
-  )
-    return invalid();
-  return signingBytes(BUYER_NODE_PROOF_DOMAIN, {
-    buyerNodeId: hex(buyerNodeId),
-    route,
-    token: hex(token),
-  });
 }
