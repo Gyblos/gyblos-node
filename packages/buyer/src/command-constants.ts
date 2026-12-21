@@ -10,6 +10,8 @@ export const BUYER_COMMANDS = {
   AUTO: 'auto',
   WHEN_EXHAUSTED: 'when-exhausted',
   MAX_CHANNELS: 'max-channels',
+  MAX: 'max',
+  BALANCE: 'balance',
   AGENT: 'agent',
   WITHDRAW: 'withdraw',
   SELLERS: 'sellers',

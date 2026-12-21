@@ -103,7 +103,7 @@ posiblemente enviado.
 
 ## Salida legible por máquina [#json-output]
 
-`gyblos buyer init`, `auto`, `when-exhausted`, `max-channels`, `code`, `agent`, `withdraw`,
+`gyblos buyer init`, `max`, `balance`, `auto`, `when-exhausted`, `max-channels`, `code`, `agent`, `withdraw`,
 `channels close`, `channels` (el listado) y `sellers` aceptan `--json`. En lugar de su texto habitual
 escriben exactamente un documento JSON en la salida estándar: `{"ok": true, "version": 1, "data": ...}` si
 salen bien, o `{"ok": false, "version": 1, "code": ..., "message": ..., "remediation": ...}` con un
@@ -243,6 +243,31 @@ gyblos buyer max-channels 3
 Ejecuta el comando con el comprador detenido. Guarda `max_channels`, de 1 a 16 (5 de forma predeterminada): cuando
 hay esa cantidad de canales abiertos, una petición de pago a un vendedor con el que no tienes canal se detiene antes
 de cualquier depósito. Consulta [Configuración de canales de pago](/es/buyers/payment-channel-settings#max-channels).
+
+## Fija lo máximo que puede costar una respuesta pagada [#max]
+
+```sh
+gyblos buyer max 0.5
+gyblos buyer max 0
+```
+
+Ejecuta el comando con el comprador detenido. Guarda `max_usdc`, lo máximo que puede costar una respuesta pagada en
+USDC con la comisión del protocolo incluida, con hasta seis decimales. `0` solo permite respuestas gratuitas, que es el
+valor predeterminado. Mientras Auto de pago esté activado, ejecuta `gyblos buyer auto off` antes de fijar `0`. Consulta
+[Configuración de canales de pago](/es/buyers/payment-channel-settings).
+
+## Consulta el saldo de la billetera [#balance]
+
+```sh
+gyblos buyer balance
+gyblos buyer balance --json
+```
+
+Muestra la red, la dirección de la billetera y sus saldos de USDC y SOL, leídos del RPC de tu carpeta de comprador. Si
+no se puede leer alguno de los dos saldos, sale con código 1 y dice por qué, en lugar de mostrar cero. Las respuestas
+pagadas no usan SOL de tu billetera: el vendedor paga las comisiones de Solana para abrir y liquidar cada canal. La
+billetera necesita SOL solo para las transacciones que firma ella misma: retirar un depósito, cerrar un canal o
+recuperar uno. Consulta [SOL y comisiones de red](/es/getting-started/sol-and-fees).
 
 ## Lista los canales de pago [#channels]
 
