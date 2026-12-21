@@ -8,7 +8,6 @@ import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import { createFreeExecutionClient } from '@gyblos/transport-iroh/free-client';
 
-import { indexCapture } from './confirmed-listing';
 import { BUYER_SELECTION, FREE_BUYER_CODES } from './constants';
 import { connectBuyerControl, connectFreeControl } from './control';
 import { FreeBuyerError } from './free-chat';
@@ -28,8 +27,8 @@ import {
 } from './free-memory';
 import { freeAdmission } from './free-parallel';
 import {
+  indexedSellers,
   routedPolicy,
-  withDiscovered,
   type SelectionRoute,
 } from './free-route';
 import {
@@ -279,8 +278,7 @@ export async function selectWinner(
   const control = { ...options, buyerAccessToken: prepared.buyerAccessToken };
   const verification = buyerIdentityVerification(prepared.identity);
   const base = routedPolicy(policy, excluded, request, route);
-  const indexed = indexCapture();
-  const config = await withDiscovered(
+  const { config, indexedWinner } = await indexedSellers(
     prepared,
     base,
     {
@@ -288,10 +286,9 @@ export async function selectWinner(
       now,
       signal,
       ...verification,
-      verified: indexed.verified,
-      indexRead: indexed.indexRead,
     },
-    route?.open ? excluded : undefined,
+    excluded,
+    route,
   );
   const unsaved = unsavedStats(prepared);
   const before = new Map([...prepared.stats.rows, ...unsaved]);
@@ -343,7 +340,7 @@ export async function selectWinner(
     : config.sellers.find(
         (seller) => seller.nodeId === result.winner.candidate.nodeId,
       );
-  const winner = indexed.winner(result.winner, found);
+  const winner = indexedWinner(result.winner, found);
   if (!(await permitsWinner(prepared, winner, now())))
     throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
   return winner;

@@ -35,8 +35,32 @@ series: its snapshot is dropped and the next wait applies. A seller that never
 answered `STALE` in the call is not waited for when its catalog omits the model,
 as before.
 
+The buyer's own two reads can also straddle a renewal: it reads the old catalog
+and then the presence of the new one. No side answers `STALE`; the buyer finds
+that the presence does not match the catalog it holds. That mismatch is treated
+as a renewal too, with the same waits and no cooldown. It gives a seller nothing
+new, since it can already answer `STALE` as often as it likes.
+
+The index has the same gap. It clears a seller's presence when it accepts a new
+catalog, and lists the seller again when the matching presence arrives in a
+second request. A buyer about to refuse a request because its pinned or
+configured seller is missing from a complete index read, or because a pinned
+seller has no listed price yet, waits `BUYER_DISCOVERY.renewalWaitMs` (1 second)
+and reads the index once more. The gap measured 13 to 46 milliseconds on
+loopback. In production it adds one round trip between seller and index and one
+index write, which have not been measured; one second leaves room for both. The
+second read uses another page size, because the index caches each distinct
+answer for 10 seconds.
+
 ## Consequences
 
+- A request that finds a usable seller, with its price when one is needed, reads
+  the index once and never waits for the index gap.
+- A request for a seller that is really offline is refused about one second
+  later than before, plus the second read. The missing seller does not have to
+  be new to the buyer: one it last saw too long ago is in the same position.
+- When another configured seller can be used, a seller missing from the index is
+  not waited for, even if the usable one then refuses the quote.
 - When a seller's catalog or presence read answers `STALE` and the seller is
   ready by the first retry, the request waits 250 milliseconds plus that retry's
   round trips instead of 10 seconds.

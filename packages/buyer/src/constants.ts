@@ -130,6 +130,8 @@ export const BUYER_DISCOVERY = {
   maxPages: 8,
   wrapStart: { radix: 16, digits: 8, nodeIdDigits: 64 },
   pageSize: 200,
+  rereadPageSize: 199,
+  renewalWaitMs: 1000,
   timeoutMs: 10000,
   maxStateBytes: 1048576,
   maxStateRows: 1024,

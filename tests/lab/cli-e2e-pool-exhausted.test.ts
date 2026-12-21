@@ -105,7 +105,10 @@ void test(
       const gate = cliE2eSendGate();
       host.chain.beforeSend(gate.hook);
       const renewing = buyer.ask('synthetic question after exhaustion');
-      await gate.arrived;
+      await Promise.race([
+        gate.arrived,
+        renewing.then((reply) => assert.fail(JSON.stringify(reply))),
+      ]);
       const quoted = await discoveredCatalog(buyer, first.role.nodeId);
       await cliE2eUntil(
         async () =>

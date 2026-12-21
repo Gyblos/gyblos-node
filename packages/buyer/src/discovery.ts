@@ -27,6 +27,7 @@ import {
 import type { BuyerDiscoveryConfig } from './discovery-config';
 import { verifyOpen, type OpenOptions, type OpenRun } from './discovery-open';
 import { readIndexPages } from './discovery-pages';
+import { unlistedSellers } from './discovery-renewal';
 import type { BuyerDiscoveryState } from './discovery-storage';
 import {
   BuyerSelectionError,
@@ -106,6 +107,8 @@ export interface DiscoverOptions extends OpenOptions {
   random?: () => number;
   verified?: (seller: KnownSeller) => void;
   indexRead?: (complete: boolean) => void;
+  renewalPause?: (ms: number, signal: AbortSignal) => Promise<void>;
+  pageSize?: number;
 }
 
 // Every page of the index's sellers of this request's model, up to the configured page bound.
@@ -114,6 +117,7 @@ async function readAllPages(
   options: DiscoverOptions,
   now: () => number,
   signal: AbortSignal,
+  limit: number,
   visit: (entries: DiscoveredSeller[]) => Promise<void>,
 ) {
   const read = async (cursor: string | undefined) => {
@@ -129,7 +133,7 @@ async function readAllPages(
       now,
       signal,
       timeoutMs: options.timeoutMs ?? BUYER_DISCOVERY.timeoutMs,
-      limit: BUYER_DISCOVERY.pageSize,
+      limit,
       cursor,
     });
   };
@@ -140,6 +144,7 @@ async function readAllPages(
     visit,
   );
   options.indexRead?.(coverage.complete);
+  return coverage.complete;
 }
 
 // A NodeId the index lists: its newest entry, and every entry in index order. Once its identity is
@@ -229,6 +234,85 @@ async function verifiedConfiguredSellers(
     if (trusted[index] === true) accepted.push(seller);
   return accepted;
 }
+function indexCollector(
+  config: BuyerSelectionConfig & { discovery: BuyerDiscoveryConfig },
+  state: BuyerDiscoveryState,
+  options: DiscoverOptions,
+  accepted: readonly StaticControlSeller[],
+  run: OpenRun,
+  now: () => number,
+  signal: AbortSignal,
+) {
+  const identities = new Map(accepted.map((seller) => [seller.nodeId, seller]));
+  const remembered: KnownSeller[] = [];
+  const flush = async () => {
+    if (!remembered.length) return;
+    await state.observeMany(remembered.splice(0), {
+      allowOwnerChange: Boolean(config.identity),
+    });
+  };
+  // Index entries of configured sellers first, then the open ones, drawn. A configured seller whose
+  // identity check failed is never looked up again as an open one under the index's owner.
+  const configured = new Set(config.sellers.map((seller) => seller.nodeId));
+  const listed = new Set<string>();
+  const collect = async (limit: number, wanted?: ReadonlySet<string>) => {
+    const open: DiscoveredSeller[] = [];
+    const visit = async (entries: DiscoveredSeller[]) => {
+      for (const entry of entries) {
+        const { nodeId, owner } = entry.catalog;
+        listed.add(nodeId);
+        if (
+          (wanted && !wanted.has(nodeId)) ||
+          (config.discovery?.paidAuto &&
+            config.pinnedNodeId &&
+            nodeId !== config.pinnedNodeId)
+        )
+          continue;
+        const trusted = identities.get(nodeId);
+        if (!trusted) {
+          if (!configured.has(nodeId)) open.push(entry);
+        } else if (trusted.owner === owner)
+          await rememberVerified(remembered, entry, trusted, options);
+      }
+      signal.throwIfAborted();
+    };
+    try {
+      const complete = await readAllPages(
+        config,
+        options,
+        now,
+        signal,
+        limit,
+        visit,
+      );
+      const drawn =
+        config.discovery.open && options.openRelay
+          ? drawOpen(
+              open,
+              config.request,
+              now(),
+              options.random ?? cryptoRandom,
+              conversationSellers(config),
+            )
+          : [];
+      // A seller the index lists but this buyer never configured, admitted only under open discovery,
+      // only when its NodeId is registered to the catalog's owner, only
+      // while the candidate list has room (the configured sellers come first), never one this request
+      // excluded, and within the lookup and process bounds. It is dialed through the configured relay, never an
+      // index address.
+      await verifyOpen(drawn, config, options, run, signal, (seller, entries) =>
+        rememberListed(remembered, seller, entries, options),
+      );
+      await flush();
+      signal.throwIfAborted();
+      return complete;
+    } catch (error) {
+      await flush().catch(() => {});
+      throw error;
+    }
+  };
+  return { collect, listed };
+}
 export async function discoverBuyerSellers(
   config: BuyerSelectionConfig & { discovery: BuyerDiscoveryConfig },
   state: BuyerDiscoveryState,
@@ -240,7 +324,6 @@ export async function discoverBuyerSellers(
     ...(options.signal ? [options.signal] : []),
   ]);
   const accepted = await verifiedConfiguredSellers(config, options, signal);
-  const identities = new Map(accepted.map((seller) => [seller.nodeId, seller]));
   // Sellers known only from the index (open discovery), each with a verified registered identity.
   const run: OpenRun = {
     discovered: new Map(),
@@ -248,65 +331,42 @@ export async function discoverBuyerSellers(
     lookups: 0,
     now: now(),
   };
-  const remembered: KnownSeller[] = [];
-  const flush = async () => {
-    if (!remembered.length) return;
-    await state.observeMany(remembered.splice(0), {
-      allowOwnerChange: Boolean(config.identity),
-    });
-  };
-  // Index entries of configured sellers first, then the open ones, drawn. A configured seller whose
-  // identity check failed is never looked up again as an open one under the index's owner.
-  const configured = new Set(config.sellers.map((seller) => seller.nodeId));
-  const open: DiscoveredSeller[] = [];
-  const visit = async (entries: DiscoveredSeller[]) => {
-    for (const entry of entries) {
-      if (
-        config.discovery?.paidAuto &&
-        config.pinnedNodeId &&
-        entry.catalog.nodeId !== config.pinnedNodeId
-      )
-        continue;
-      const trusted = identities.get(entry.catalog.nodeId);
-      if (!trusted) {
-        if (!configured.has(entry.catalog.nodeId)) open.push(entry);
-      } else if (trusted.owner === entry.catalog.owner)
-        await rememberVerified(remembered, entry, trusted, options);
-    }
-    signal.throwIfAborted();
-  };
-  try {
-    await readAllPages(config, options, now, signal, visit);
-    const drawn =
-      config.discovery.open && options.openRelay
-        ? drawOpen(
-            open,
-            config.request,
-            now(),
-            options.random ?? cryptoRandom,
-            conversationSellers(config),
-          )
-        : [];
-    // A seller the index lists but this buyer never configured, admitted only under open discovery,
-    // only when its NodeId is registered to the catalog's owner, only
-    // while the candidate list has room (the configured sellers come first), never one this request
-    // excluded, and within the lookup and process bounds. It is dialed through the configured relay, never an
-    // index address.
-    await verifyOpen(drawn, config, options, run, signal, (seller, listed) =>
-      rememberListed(remembered, seller, listed, options),
-    );
-  } catch (error) {
-    await flush().catch(() => {});
-    throw error;
-  }
-  await flush();
-  signal.throwIfAborted();
-  return eligibleConfig(
+  const { collect, listed } = indexCollector(
     config,
     state,
-    [...accepted, ...run.discovered.values()],
-    now(),
+    options,
+    accepted,
+    run,
+    now,
+    signal,
   );
+  const eligible = () =>
+    eligibleConfig(
+      config,
+      state,
+      [...accepted, ...run.discovered.values()],
+      now(),
+    );
+  const complete = await collect(options.pageSize ?? BUYER_DISCOVERY.pageSize);
+  const found = eligible();
+  if (!complete || !options.renewalPause) return found;
+  const missing = unlistedSellers(
+    config,
+    options,
+    accepted,
+    listed,
+    found.sellers,
+  );
+  if (!missing.size) return found;
+  try {
+    await options.renewalPause(BUYER_DISCOVERY.renewalWaitMs, signal);
+    signal.throwIfAborted();
+    await collect(BUYER_DISCOVERY.rereadPageSize, missing);
+  } catch (error) {
+    options.signal?.throwIfAborted();
+    if (error instanceof BuyerSelectionError) throw error;
+  }
+  return eligible();
 }
 
 // The configured and discovered sellers whose remembered catalog and presence are still eligible.

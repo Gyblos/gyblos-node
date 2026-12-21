@@ -130,6 +130,22 @@ selection; it never switches the buyer to a different payment path. The rest of
 `config.toml` is described in
 [running-a-node.md](running-a-node.md#optional-buyer-config-toml-and-discovery).
 
+While a seller renews its catalog, the index lists it again only when the
+matching presence arrives. A request that meets this gap reads the index once
+more, one second later, before it is refused. It does so only when the whole
+index was read and either:
+
+- the pinned seller, or every configured seller when none is pinned, cannot be
+  used, and one of them was missing from that read; or
+- the pinned seller can be used, but the index did not list its price and the
+  buyer never confirmed one, so a first paid question would be refused.
+
+A request that finds a seller it can use never waits, and a buyer that will try
+another selection next, such as open discovery after its configured sellers,
+leaves the wait to the last one. The second read asks for 199 entries per page,
+because the index keeps each distinct answer for 10 seconds and could otherwise
+return the same gap. If it fails, the first refusal stands.
+
 The index only supplies candidate NodeIds. The `[[sellers]]` list in
 `config.toml` stays an independent NodeId/endpoint list with expected owners.
 With `identity` configured, the buyer checks each owner in the 8004 agent

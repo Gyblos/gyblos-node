@@ -1,6 +1,5 @@
 import { PRICE_GUARD_VERDICTS } from '@gyblos/core/constants';
 import { priceGuard, withinPinnedMargin } from '@gyblos/core/price-guard';
-import type { KnownSeller } from '@gyblos/core/seller-selection';
 import {
   isFreePrices,
   type BuyerQuoteWinner,
@@ -10,7 +9,6 @@ import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import type { FreeWinner } from './free-execution';
 import {
   listingAccess,
   listingFits,
@@ -38,6 +36,7 @@ export interface GuardedWinner {
   nodeId: string;
   listed?: readonly IndexListing[];
   indexPartial?: boolean;
+  relist?: () => Promise<Pick<GuardedWinner, 'listed' | 'indexPartial'>>;
   quote: {
     offer: {
       owner: string;
@@ -82,29 +81,20 @@ function listingKey(
   return JSON.stringify([listing.owner, listing.nodeId, listing.modelId]);
 }
 
-function indexListings(
-  sellers: readonly Pick<KnownSeller, 'catalog'>[],
-  nodeId: string,
-  modelId: string,
-): IndexListing[] {
-  const ofNode = sellers.filter(({ catalog }) => catalog.nodeId === nodeId);
-  const newest = Math.max(-1, ...ofNode.map(({ catalog }) => catalog.sequence));
-  return ofNode.flatMap(({ catalog }) =>
-    catalog.sequence !== newest
-      ? []
-      : catalog.models
-          .filter((model) => model.modelId === modelId)
-          .map((model) => ({
-            owner: catalog.owner,
-            nodeId: catalog.nodeId,
-            modelId: model.modelId,
-            variant: model.variant,
-            quantization: model.quantization,
-            contextTokens: model.contextTokens,
-            inputAtomicPerMtok: model.pricing.inputAtomicPerMtok,
-            outputAtomicPerMtok: model.pricing.outputAtomicPerMtok,
-          })),
-  );
+async function relisted<Winner extends GuardedWinner>(
+  guard: ListingGuard,
+  winner: Winner,
+  live: ConfirmedListing,
+): Promise<Winner> {
+  if (
+    guard.accept ||
+    !guard.pinned ||
+    winner.indexPartial ||
+    !winner.relist ||
+    winner.listed?.some((row) => sameSeller(row, live))
+  )
+    return winner;
+  return { ...winner, ...(await winner.relist()) };
 }
 
 function referenceFor<Winner extends GuardedWinner>(
@@ -169,7 +159,8 @@ export async function guardConfirmedListing<Winner extends GuardedWinner>(
   const live = liveListing(winner);
   const listings = await guard.read();
   const stored = listings.find((listing) => sameSeller(listing, live));
-  const reference = stored ?? referenceFor(guard, winner, live);
+  const reference =
+    stored ?? referenceFor(guard, await relisted(guard, winner, live), live);
   const verdict = guard.accept
     ? priceGuard(reference, offer.prices)
     : refusePriceRise(
@@ -262,33 +253,6 @@ function notifyDrop(onDrop: ListingGuard['onDrop'], drop: PriceDrop): void {
   } catch {
     return;
   }
-}
-
-export function indexCapture() {
-  const sellers: KnownSeller[] = [];
-  let partial = true;
-  return {
-    verified: (seller: KnownSeller) => {
-      sellers.push(seller);
-    },
-    indexRead: (complete: boolean) => {
-      partial = !complete;
-    },
-    winner: (
-      won: { candidate: { nodeId: string }; quote: FreeWinner['quote'] },
-      seller: FreeWinner['seller'],
-    ): FreeWinner => ({
-      nodeId: won.candidate.nodeId,
-      quote: won.quote,
-      ...(seller ? { seller } : {}),
-      listed: indexListings(
-        sellers,
-        won.candidate.nodeId,
-        won.quote.offer.selection.modelId,
-      ),
-      indexPartial: partial,
-    }),
-  };
 }
 
 export function guardedSelect<

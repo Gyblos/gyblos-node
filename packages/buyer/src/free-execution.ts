@@ -28,7 +28,7 @@ import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 import type { DispatchPath } from '@gyblos/transport-iroh/types';
 
-import type { IndexListing } from './confirmed-listing';
+import type { GuardedWinner, IndexListing } from './confirmed-listing';
 import { FREE_BUYER, FREE_BUYER_CODES, PAID_BUYER_CODES } from './constants';
 import { FreeBuyerError } from './free-chat';
 import type { RouteContext } from './free-context';
@@ -73,6 +73,7 @@ export interface FreeWinner {
   seller?: StaticControlSeller;
   listed?: readonly IndexListing[];
   indexPartial?: boolean;
+  relist?: GuardedWinner['relist'];
 }
 
 export interface FreeBuyerDependencies {

@@ -36,10 +36,11 @@ const unavailable = () =>
 type Request = BuyerSelectionConfig['request'];
 
 function recorder(results: (() => Promise<string>)[]) {
-  const calls: { request: Request; route?: { open: true } }[] = [];
+  type Route = { open: true } | { fallbackNext: true };
+  const calls: { request: Request; route?: Route }[] = [];
   return {
     calls,
-    select: (request: Request, route?: { open: true }) => {
+    select: (request: Request, route?: Route) => {
       calls.push({
         request,
         ...(route ? { route } : {}),
@@ -123,7 +124,7 @@ void test('configured sellers come first at the request ceilings; the open netwo
     'configured',
   );
   assert.equal(served.calls.length, 1);
-  assert.equal(served.calls[0]!.route, undefined);
+  assert.deepEqual(served.calls[0]!.route, { fallbackNext: true });
   assert.equal(served.calls[0]!.request.maxAtomic, PAID.maxAtomic);
 
   const fallback = recorder([

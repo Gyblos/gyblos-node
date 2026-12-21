@@ -59,7 +59,11 @@ export async function selectForSettledPartial<Winner>(
     !excluded.has(seller)
   ) {
     try {
-      return await select(request, { ...route, pinnedNodeId: seller });
+      return await select(request, {
+        ...route,
+        pinnedNodeId: seller,
+        fallbackNext: true,
+      });
     } catch (error) {
       signal.throwIfAborted();
       if (!(error instanceof FreeSelectionFailure)) throw error;
@@ -71,13 +75,18 @@ export async function selectConfiguredThenOpen<Winner>(
   config: Pick<BuyerSelectionConfig, 'sellers' | 'discovery'>,
   request: Request,
   signal: AbortSignal,
-  select: (request: Request, route?: { open: true }) => Promise<Winner>,
+  select: (
+    request: Request,
+    route?: { open: true } | { fallbackNext: true },
+  ) => Promise<Winner>,
 ): Promise<Winner> {
   signal.throwIfAborted();
   const open = config.discovery?.open === true;
   if (config.sellers.length)
     try {
-      const winner = await select(request);
+      const winner = await (open
+        ? select(request, { fallbackNext: true })
+        : select(request));
       signal.throwIfAborted();
       return winner;
     } catch (error) {
