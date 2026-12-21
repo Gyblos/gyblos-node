@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  checkAfterAnswer,
   observeReusing,
   openReuseWindow,
 } from '@gyblos/buyer/channel-observer';
@@ -10,20 +11,20 @@ import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 const clockAt = (read: () => number) => ({ monotonic: read, wall: read });
 const signal = new AbortController().signal;
 
-void test('a reused open read lasts one second from the start of the read and never longer', () => {
+void test('a reused open read lasts sixty seconds from the start of the read and never longer', () => {
   let now = 10_000;
   const reuse = openReuseWindow(clockAt(() => now));
   assert.equal(reuse.fresh('channel'), false);
   const token = reuse.begin('channel');
   reuse.settle('channel', token, true);
-  now = 10_999;
+  now = 69_999;
   assert.equal(reuse.fresh('channel'), true);
-  now = 11_000;
+  now = 70_000;
   assert.equal(reuse.fresh('channel'), false);
   assert.equal(reuse.fresh('other'), false);
 });
 
-void test('a sleep that stops the monotonic clock cannot extend an open read past one second of wall time', () => {
+void test('a sleep that stops the monotonic clock cannot extend an open read past sixty seconds of wall time', () => {
   let monotonic = 0;
   let wall = 0;
   const reuse = openReuseWindow({
@@ -100,7 +101,7 @@ void test('a clock whose monotonic part is past the window does not reuse an ope
     wall: () => wall,
   });
   reuse.settle('channel', reuse.begin('channel'), true);
-  monotonic = 5_000;
+  monotonic = 60_000;
   wall = 300;
   assert.equal(reuse.fresh('channel'), false);
 });
@@ -149,7 +150,7 @@ void test('a reuse that resolves after the window has passed is not returned, an
   let statusCalls = 0;
   const observer = {
     reused: async () => {
-      now = 2_000;
+      now = 60_000;
       return SESSION_STATES.OPEN;
     },
     status: async () => {
@@ -180,4 +181,108 @@ void test('a status read that throws leaves no open read to reuse, while the old
   );
   now = 200;
   assert.equal(reads.fresh('channel'), false);
+});
+
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+void test('a reuse fifteen seconds after the last status starts one background status read and does not wait for it', async () => {
+  let now = 0;
+  const reads = openReuseWindow(clockAt(() => now));
+  reads.settle('channel', reads.begin('channel'), true);
+  let statusCalls = 0;
+  let finish: (state: string) => void = () => {};
+  const observer = {
+    reused: async () => SESSION_STATES.OPEN,
+    status: () => {
+      statusCalls += 1;
+      return new Promise<typeof SESSION_STATES.OPEN>((resolve) => {
+        finish = () => resolve(SESSION_STATES.OPEN);
+      });
+    },
+  };
+  now = 14_999;
+  await observeReusing(reads, 'channel', observer, 'id', signal);
+  assert.equal(statusCalls, 0);
+  now = 15_000;
+  assert.equal(
+    await observeReusing(reads, 'channel', observer, 'id', signal),
+    SESSION_STATES.OPEN,
+  );
+  await observeReusing(reads, 'channel', observer, 'id', signal);
+  assert.equal(statusCalls, 1);
+  finish(SESSION_STATES.OPEN);
+  await settled();
+  now = 74_999;
+  assert.equal(reads.fresh('channel'), true);
+});
+
+void test('a background status read that fails or finds the channel not open makes the next request read the status first', async () => {
+  for (const outcome of ['throws', SESSION_STATES.CLOSED] as const) {
+    let now = 0;
+    const reads = openReuseWindow(clockAt(() => now));
+    reads.settle('channel', reads.begin('channel'), true);
+    const observer = {
+      reused: async () => SESSION_STATES.OPEN,
+      status: async () => {
+        if (outcome === 'throws') throw new Error('rpc unavailable');
+        return outcome;
+      },
+    };
+    now = 20_000;
+    await observeReusing(reads, 'channel', observer, 'id', signal);
+    await settled();
+    assert.equal(reads.fresh('channel'), false, outcome);
+  }
+});
+
+void test('a settle seen after the answer makes the next request read the status, so no further request uses that channel', async () => {
+  let now = 0;
+  const reads = openReuseWindow(clockAt(() => now));
+  reads.settle('channel', reads.begin('channel'), true);
+  let statusCalls = 0;
+  const observer = {
+    reused: async () => SESSION_STATES.OPEN,
+    status: async () => {
+      statusCalls += 1;
+      return SESSION_STATES.CLOSED;
+    },
+    unchanged: async () => false,
+  };
+  now = 1_000;
+  await checkAfterAnswer(reads, 'channel', observer, 'id', signal);
+  assert.equal(
+    await observeReusing(reads, 'channel', observer, 'id', signal),
+    SESSION_STATES.CLOSED,
+  );
+  assert.equal(statusCalls, 1);
+});
+
+void test('a check after the answer that cannot read the chain also makes the next request read the status', async () => {
+  const reads = openReuseWindow(clockAt(() => 0));
+  reads.settle('channel', reads.begin('channel'), true);
+  await checkAfterAnswer(
+    reads,
+    'channel',
+    {
+      unchanged: async () => {
+        throw new Error('rpc unavailable');
+      },
+    },
+    'id',
+    signal,
+  );
+  assert.equal(reads.fresh('channel'), false);
+});
+
+void test('an unchanged channel after the answer keeps the reuse window', async () => {
+  const reads = openReuseWindow(clockAt(() => 0));
+  reads.settle('channel', reads.begin('channel'), true);
+  await checkAfterAnswer(
+    reads,
+    'channel',
+    { unchanged: async () => true },
+    'id',
+    signal,
+  );
+  assert.equal(reads.fresh('channel'), true);
 });

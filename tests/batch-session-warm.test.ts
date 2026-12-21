@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { UnsentSellerBusyError } from '@gyblos/node/buyer-paid-error';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import { batchPrepareFixture } from './support/batch-prepare';
 import { sessionRig } from './support/batch-session';
 
 const SELLER_STALE_MS = 300_000;
@@ -34,5 +36,46 @@ void test('a seller refuses paid work after five minutes without a successful ch
   });
   rig.outage(false);
   assert.equal(await rig.seller().tick(), undefined);
-  await rig.serve(4, '4');
+  await rig.seller().reserve(rig.request(4), rig.terms.buyerNodeId);
+});
+
+void test('a seller past its chain-read bound refuses before generating, and the buyer holds nothing reserved or uncertain', async (t) => {
+  const f = await batchPrepareFixture();
+  t.after(f.close);
+  await f.buyer.execute(await f.offers.quote(1), f.offers.input);
+  assert.equal(await f.rig.seller().tick(), undefined);
+  const lastRead = f.rig.now();
+  f.rig.outage(true);
+  f.rig.time(lastRead + SELLER_STALE_MS + 1_000);
+  const refused = await f.buyer
+    .execute(await f.offers.quote(2), f.offers.input)
+    .then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+  assert.ok(refused instanceof UnsentSellerBusyError);
+  assert.equal(refused.nodeId, f.rig.terms.sellerNodeId);
+  assert.equal(refused.waitable, false);
+  assert.equal(f.offers.generations(), 1);
+  assert.equal(f.rig.buyer.snapshot().reservedAtomic, '0');
+  assert.equal(f.rig.buyer.snapshot().cumulativeAtomic, '40');
+  await f.rig.buyer.begin(f.rig.request(9));
+});
+
+void test('a channel the seller already closed is refused before generating and the buyer loses no money', async (t) => {
+  const f = await batchPrepareFixture();
+  t.after(f.close);
+  await f.buyer.execute(await f.offers.quote(1), f.offers.input);
+  assert.equal((await f.session.close()).chargedAtomic, '40');
+  await assert.rejects(
+    f.buyer.execute(await f.offers.quote(2), f.offers.input),
+  );
+  assert.equal(f.offers.generations(), 1);
+  assert.equal(f.rig.buyer.snapshot().reservedAtomic, '0');
+  const settled = await f.buyer.reconcile();
+  assert.equal(settled?.chargedAtomic, '40');
+  assert.equal(
+    settled?.refundedAtomic,
+    String(BigInt(f.rig.terms.depositAtomic) - 40n),
+  );
 });
