@@ -34,11 +34,51 @@ void test('merge queue: every workflow that produces a required check runs on me
   }
 });
 
-void test('merge queue: the push and pull_request triggers of the required workflows are unchanged', () => {
+void test('merge queue: the push and pull_request triggers of the required workflows keep their branches', () => {
   for (const name of REQUIRED_WORKFLOWS) {
     const on = triggers(workflow(name));
-    assert.match(on, /^ {2}pull_request:/m, `${name} keeps pull_request`);
-    assert.match(on, /^ {2}push:/m, `${name} keeps push`);
+    assert.match(
+      on,
+      /^ {2}pull_request:\n {4}branches: \[develop, main\]$/m,
+      `${name} keeps its pull_request branches`,
+    );
+    assert.match(
+      on,
+      /^ {2}push:\n {4}branches: \[develop, main\]$/m,
+      `${name} keeps its push branches`,
+    );
+  }
+});
+
+void test('merge queue: the required workflows read no secret, run no pull_request_target and grant no write permission', () => {
+  for (const name of REQUIRED_WORKFLOWS) {
+    const code = workflow(name)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('#'))
+      .join('\n');
+    assert.doesNotMatch(code, /secrets\./, `${name} reads a secret`);
+    assert.doesNotMatch(
+      code,
+      /pull_request_target/,
+      `${name} runs pull_request_target`,
+    );
+    assert.doesNotMatch(
+      code,
+      /:\s*write\b/,
+      `${name} grants a write permission`,
+    );
+  }
+});
+
+void test('merge queue: every checkout in the required workflows drops its credentials', () => {
+  for (const name of REQUIRED_WORKFLOWS) {
+    const text = workflow(name);
+    const checkouts = text.match(/uses: actions\/checkout@/g)?.length ?? 0;
+    const disabled = text.match(/persist-credentials: false/g)?.length ?? 0;
+    assert.ok(
+      checkouts > 0 && checkouts === disabled,
+      `${name}: ${checkouts} checkouts, ${disabled} with persist-credentials: false`,
+    );
   }
 });
 
