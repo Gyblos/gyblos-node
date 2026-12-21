@@ -28,6 +28,7 @@ export const BATCH_SESSION_DEFAULTS = {
   // shown yet, and how often, before answering unavailable.
   openingConfirmMs: OPENING_CONFIRM_MS,
   openingConfirmPollMs: 2 * 1000,
+  openingConfirmFirstPollMs: 300,
   openingProgressMs: 5 * 1000,
   // How long a buyer waits for OPEN: the seller's whole opening window and a margin for the transport.
   // Dropping the connection earlier loses the reply to an opening the seller still completes.

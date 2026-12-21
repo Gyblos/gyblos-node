@@ -153,15 +153,15 @@ async function observeOpening(
     signal,
     AbortSignal.timeout(BATCH_SESSION_DEFAULTS.maxOpeningConfirmMs),
   ]);
+  let waitMs: number = BATCH_SESSION_DEFAULTS.openingConfirmFirstPollMs;
   while (!window.aborted) {
     const status = await bounded(evidence.status(window), window).catch(
       () => OPENING_STATUS.UNKNOWN,
     );
     if (status !== OPENING_STATUS.UNKNOWN) return status;
     progress.tick();
-    await delay(BATCH_SESSION_DEFAULTS.openingConfirmPollMs, undefined, {
-      signal: window,
-    }).catch(() => undefined);
+    await delay(waitMs, undefined, { signal: window }).catch(() => undefined);
+    waitMs = Math.min(waitMs * 2, BATCH_SESSION_DEFAULTS.openingConfirmPollMs);
   }
   return OPENING_STATUS.UNKNOWN;
 }
