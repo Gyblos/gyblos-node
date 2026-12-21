@@ -133,25 +133,30 @@ OpenRouter's listed price. It is private, like the rest of the report.
 
 `tooling/growth-report/reference-prices.json` holds one entry per model that the
 report compares. Each entry has the Gyblos model ID, the OpenRouter slug, the
-input and output price per 1M tokens in USD, the date and the source URL. An
-entry is `matched` when OpenRouter lists the same model and version. It is
-`no_exact_listing` when it does not, and then it carries no price and the report
-prints `no reference`. A nearest match is never used. The decision is in
-[ADR 0038](adr/0038-growth-report-price-comparison.md).
+input and output price per 1M tokens in USD, the date, the source URL and, for a
+match, the basis of the match. An entry is `matched` when OpenRouter lists the
+same model and version. It is `no_exact_listing` when it does not, and then it
+carries no price and the report prints `no reference`. A nearest match is never
+used. The decision is in [ADR 0038](adr/0038-growth-report-price-comparison.md).
 
 A matched entry is checked against OpenRouter's model record for the version.
-Its `openRouterId` is the record's dated `canonical_slug`, and the record's
-`hugging_face_id` names the model that the entry's ID serves. `sourceUrl` is the
-OpenRouter page for the record's `id`, the alias. The identity basis for each
-entry is in [ADR 0038](adr/0038-growth-report-price-comparison.md).
+Its `openRouterId` is the record's `canonical_slug`, which includes the date for
+a dated snapshot; `meta-llama/llama-3.3-70b-instruct` has no date in its record.
+`sourceUrl` is the OpenRouter page for the record's `id`, the alias. `basis` is
+`hugging-face-card` when the repo cites a Hugging Face card for the Gyblos ID
+and the record's `hugging_face_id` is that card. It is
+`name-and-hugging-face-id` when the repo cites no card, and the match rests on
+the model name and the record's `hugging_face_id`. `glm-5.3` and `qwen4-35b-a3b`
+are matched that second way. The identity basis for each entry is in
+[ADR 0038](adr/0038-growth-report-price-comparison.md).
 
 - The file changes only through a reviewed pull request, with each price copied
   from OpenRouter's public listing on the date given. The command reads it at
   each run and refuses an entry that does not match the schema: the model ID
   must match the label pattern `GROWTH_REPORT.modelIdPattern`, so an ID the
   mainnet index names, such as `qwen4-35b-a3b`, is accepted. The source must be
-  https, the date must be a calendar date, prices have at most six decimals, and
-  a model appears once.
+  https, the date must be a calendar date, prices have at most six decimals, a
+  matched entry carries one of the two bases above, and a model appears once.
 - It is a dated snapshot. Update it when the comparison is reviewed and record
   the new date.
 
