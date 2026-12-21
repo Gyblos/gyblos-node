@@ -232,3 +232,86 @@ void test('the worker reads the probe NodeIds from its secret, ignoring entries 
     [1, 0],
   );
 });
+
+void test('an upload mixing probe and real requests keeps exactly the real ones and answers for every item', async () => {
+  const database = createCollectorD1();
+  const seller = receiptSigner();
+  const probe = receiptSigner();
+  const buyer = receiptSigner();
+  const { app } = testCollector(createD1Storage(database), {
+    sellerProbes: [probe.nodeId],
+  });
+  const post = async (route: string, body: string) =>
+    responseJson(
+      await app.request(`${ORIGIN}${route}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body,
+      }),
+    );
+  const probed = (await freePair(seller, probe)).receipt;
+  const real = (await freePair(seller, buyer)).receipt;
+  const upload = sellerUpload(seller.nodeId, real);
+  const item = upload.items[0]!;
+  const receipts = await post(
+    '/v1/receipts',
+    JSON.stringify(
+      await signUpload(
+        {
+          ...upload,
+          nonce: 'ef'.repeat(16),
+          items: [{ ...item, receipt: probed }, item],
+        },
+        seller.sign,
+      ),
+    ),
+  );
+  const observations = await post(
+    '/v1/observations',
+    await observationBody(
+      seller,
+      P2P_ROLES.SELLER,
+      completed(probe.nodeId, seller.nodeId, P2P_ROLES.SELLER),
+      T0 + 1,
+    ),
+  );
+  const asSeller = await post(
+    '/v1/observations',
+    await observationBody(
+      probe,
+      P2P_ROLES.SELLER,
+      completed(buyer.nodeId, probe.nodeId, P2P_ROLES.SELLER),
+    ),
+  );
+  assert.deepEqual(
+    [receipts, observations, asSeller].map(({ status, body }) => [
+      status,
+      Reflect.get(body as object, 'accepted'),
+    ]),
+    [
+      [200, 2],
+      [200, 1],
+      [200, 1],
+    ],
+  );
+  assert.deepEqual(
+    database
+      .rows('SELECT buyer_node_id FROM collector_receipts')
+      .map((row) => row.buyer_node_id),
+    [buyer.nodeId],
+  );
+  assert.deepEqual(
+    database
+      .rows('SELECT seller_node_id FROM collector_observations')
+      .map((row) => row.seller_node_id),
+    [probe.nodeId],
+  );
+  assert.equal(
+    Number(
+      database.rows(
+        'SELECT count(*) AS n FROM collector_probe_observations',
+      )[0]!.n,
+    ),
+    0,
+  );
+});
