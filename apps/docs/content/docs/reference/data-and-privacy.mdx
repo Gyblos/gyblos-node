@@ -206,8 +206,8 @@ files under the role's `telemetry/` folder and sends nothing. It is off by defau
 
 ## Gyblos probe of free offers [#probe]
 
-Gyblos probes free offers with its own buyer: it asks each seller and model at most one short, fixed
-question an hour, limited to about 64 output tokens, and uploads its receipts and observations like any
+Gyblos probes free offers with its own buyer: it asks each seller and model at most one short
+question an hour, which is not published, limited to about 64 output tokens, and uploads its receipts and observations like any
 buyer. The probe's figures are kept apart from real use and labeled as probe figures: its requests never
 count in a seller's requests, buyers, tokens, success, latency or speed. The collector counts neither the
 receipts of probe requests nor the seller's observations about them; they stay only in the private signed

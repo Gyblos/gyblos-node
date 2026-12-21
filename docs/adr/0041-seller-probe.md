@@ -25,19 +25,41 @@ its NodeIds, keeps its figures apart from real use.
 
 **The prober.** A separate app, `apps/seller-probe`, runs by hand with `--once`.
 It reads the discovery index for listed free offers and asks each seller and
-model one fixed, versioned short question, streaming, with reasoning off and an
-output limit of 64 tokens. One run sends at most one probe per seller and model,
-and never more than a hard cap per run. A seller that refuses with its daily,
-per-buyer or capacity limit is skipped without a retry. It uses free offers
-only: it holds no wallet and has no payment path. It composes the buyer's free
+model one short question, streaming, with reasoning off and an output limit of
+64 tokens. One run sends at most one probe per seller and model, and never more
+than a hard cap per run. A seller that refuses with its daily, per-buyer or
+capacity limit is skipped without a retry. It composes the buyer's free
 execution with its own key in its own home and uploads its observations and
 receipts through the standard uploader, so its requests look like any buyer's:
 nothing in a request, quote, receipt or upload marks it as a probe. Running it
 on a schedule (once an hour) on an operator machine is a later operational step
 that needs founder approval.
 
+**No wallet and no payment path.** The probe's home (`seller-probe/` in the
+product home) holds only the node key and the role file: no `buyer.json`. The
+buyer address that quotes carry belongs to a key generated in memory, never
+exported or written, and dropped when setup ends (`setupRole` with
+`walletFree`). Its selection settings are free-only (zero budget and price
+ceilings, no automatic paid offers), it lists only offers priced zero, and it
+refuses any quote with a price or budget above zero before execution, so nothing
+is sent and nothing could sign. A run refuses a home that holds a wallet file.
+
+**The question.** The operator writes the question to `question.txt` in the
+probe's home; the repository holds none. The app sends it only to the probed
+sellers and never prints, uploads or puts it in diagnostics: its output is
+counts and static codes.
+
+**The buyer package boundary.**
+`only-buyer-executables-import-the-buyer-package` lets only the buyer
+executables import `@gyblos/buyer`. The probe is one: it must run the buyer's
+free selection and execution unchanged so its requests look like any buyer's,
+and a copy would drift from them. The rule's path now allows exactly
+`apps/seller-probe/`; any other new app still fails, and a tooling test checks
+both.
+
 **The probe identity.** The probe key lives in the probe's home and is rotated
-weekly by a documented command that creates a new key and prints its NodeId. The
+weekly: the operator moves the probe's buyer directory aside and runs
+`pnpm seller-probe init`, which creates a new key and prints its NodeId. The
 operator adds the new NodeId to the collector configuration before the next run
 and keeps every retired NodeId configured for at least 31 days, the longest a
 receipt can arrive late (30 days plus an hour of clock skew).
@@ -85,12 +107,11 @@ network and models answers do not change. The explorer labels the figures
   observed figures or unserved demand.
 - Probe figures come from one Gyblos-run machine and network. They describe that
   vantage point, not every buyer's, and the docs say so.
-- The question is fixed and public in the probe app, so a seller can recognize a
-  probe request by its text from the first one, whatever the NodeId, and could
-  serve it faster or refuse it; rotation does not hide that. A refusal adds
+- The question is private but repeats every hour, so a seller that sees the same
+  text from a new buyer each hour can still guess it is the probe and serve it
+  faster or refuse it; the operator can change the question. A refusal adds
   nothing to probe figures, so a seller that refuses the probe shows no probe
-  data rather than poor figures. Varying the question is left to a later
-  decision.
+  data rather than poor figures.
 - A seller learns a probe NodeId from the probe's requests and could serve it
   faster until the next rotation. A seller with little traffic could also notice
   that a served request is missing from its public counts. Weekly rotation
