@@ -199,6 +199,66 @@
       "profileAccepted": true
     },
     {
+      "name": "consecutive-users",
+      "messages": [
+        {
+          "role": "user",
+          "content": "First question."
+        },
+        {
+          "role": "user",
+          "content": "Second question."
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>First question.\n\nSecond question.<｜Assistant｜></think>",
+      "inputTokens": 10,
+      "profileAccepted": true
+    },
+    {
+      "name": "consecutive-users-after-reply",
+      "messages": [
+        {
+          "role": "user",
+          "content": "First"
+        },
+        {
+          "role": "assistant",
+          "content": "Answer."
+        },
+        {
+          "role": "user",
+          "content": "Next part"
+        },
+        {
+          "role": "user",
+          "content": "Final part"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>First<｜Assistant｜></think>Answer.<｜end▁of▁sentence｜><｜User｜>Next part\n\nFinal part<｜Assistant｜></think>",
+      "inputTokens": 16,
+      "profileAccepted": true
+    },
+    {
+      "name": "three-consecutive-users-with-empty",
+      "messages": [
+        {
+          "role": "user",
+          "content": "First"
+        },
+        {
+          "role": "user",
+          "content": ""
+        },
+        {
+          "role": "user",
+          "content": "Third"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>First\n\n\n\nThird<｜Assistant｜></think>",
+      "inputTokens": 7,
+      "profileAccepted": true
+    },
+    {
       "name": "bos-control",
       "messages": [
         {
