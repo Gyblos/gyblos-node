@@ -32,14 +32,17 @@ selection.
 - A selection call runs at most seven attempts: the first, the immediate retry
   that already existed on develop (only when a seller was marked stale and none
   was renewing), and up to five after the renewal waits. A seller whose catalog
-  is renewing from the first attempt gets six: the first and five waits, since
-  the immediate retry is skipped. Each attempt verifies identity, the signed
-  catalog, presence and the offer again, on a fresh connection with a fresh
-  catalog read.
+  is renewing from the first attempt gets at most six: the first and five waits,
+  since the immediate retry is skipped. Each attempt checks the seller's
+  identity again. A renewing seller is read again on a fresh connection, with a
+  fresh catalog and presence read. A seller read earlier in the call reuses its
+  current record, and the connection that quotes it still verifies the signed
+  catalog.
 - Callers can run selection more than once for one request: open discovery runs
   another selection after the configured sellers fail, and the auto-quote loop
-  runs one more after each preflight skip, up to `BUYER_SELECTION.maxSellers`
-  times. The bounds above apply to each selection call, not to the request.
+  runs another after each preflight skip, and runs at most
+  `BUYER_SELECTION.maxSellers` selections. The bounds above apply to each
+  selection call, not to the request.
 - A successful quote is recorded as a success when it arrives. If that winner is
   then dropped (expired or identity mismatch) while another seller is still
   renewing, the series runs again and can quote the same seller in each later
