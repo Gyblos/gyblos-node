@@ -1,4 +1,4 @@
-import { lstat, readFile } from 'node:fs/promises';
+import { readPrivateFile } from '@gyblos/runtime/private-file';
 
 import {
   SELLER_PROBE,
@@ -7,20 +7,14 @@ import {
 } from './constants';
 
 export async function readProbeQuestion(path: string): Promise<string> {
-  let text: string;
+  let text: string | undefined;
   try {
-    const stat = await lstat(path);
-    if (!stat.isFile() || stat.size > SELLER_PROBE.questionMaxBytes)
-      throw new SellerProbeError(SELLER_PROBE_CODES.QUESTION_INVALID);
-    text = await readFile(path, 'utf8');
-  } catch (error) {
-    if (error instanceof SellerProbeError) throw error;
-    throw new SellerProbeError(
-      (error as NodeJS.ErrnoException).code === 'ENOENT'
-        ? SELLER_PROBE_CODES.QUESTION_MISSING
-        : SELLER_PROBE_CODES.QUESTION_INVALID,
-    );
+    text = await readPrivateFile(path, SELLER_PROBE.questionMaxBytes);
+  } catch {
+    throw new SellerProbeError(SELLER_PROBE_CODES.QUESTION_INVALID);
   }
+  if (text === undefined)
+    throw new SellerProbeError(SELLER_PROBE_CODES.QUESTION_MISSING);
   const question = text.trim();
   if (!question)
     throw new SellerProbeError(SELLER_PROBE_CODES.QUESTION_INVALID);

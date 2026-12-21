@@ -15,6 +15,7 @@ import {
   ROLE_KEY_FILES,
   rolePathIn,
 } from '@gyblos/config';
+import { RECEIPT_UPLOADER } from '@gyblos/config/collector';
 import { withStoppedBuyer } from '@gyblos/node/buyer-runtime';
 import { uploadObservationBuffer } from '@gyblos/node/receipt-uploader-startup';
 import { loadRole } from '@gyblos/node/roles';
@@ -26,14 +27,17 @@ import {
 } from '@gyblos/runtime/request-timing';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
+import { withProbeCleanup } from './cleanup';
 import {
   FREE_ATOMIC,
   SELLER_PROBE,
   SELLER_PROBE_CODES,
   SellerProbeError,
 } from './constants';
+import { freeOnlyDiscovery } from './free-only';
+import { probeRoute } from './plan';
 import { readProbeQuestion } from './question';
-import { runProbes, type ProbeSummary } from './run';
+import { runProbes, type ProbePorts, type ProbeSummary } from './run';
 import { discoverTargets } from './targets';
 
 const ZERO_PRICES = {
@@ -56,16 +60,7 @@ async function probeSetup() {
   const prepared = await buyerSelection().catch(() => undefined);
   if (role?.role !== P2P_ROLES.BUYER || !prepared)
     throw new SellerProbeError(SELLER_PROBE_CODES.NOT_INITIALIZED);
-  const { request, discovery } = prepared.config;
-  if (
-    request.maxAtomic !== FREE_ATOMIC ||
-    request.priceCeilings.inputAtomicPerMtok !== FREE_ATOMIC ||
-    request.priceCeilings.outputAtomicPerMtok !== FREE_ATOMIC ||
-    discovery?.paidAuto ||
-    !discovery
-  )
-    throw new SellerProbeError(SELLER_PROBE_CODES.NOT_FREE);
-  return { role, prepared, baseUrl: discovery.baseUrl };
+  return { role, prepared, baseUrl: freeOnlyDiscovery(prepared.config) };
 }
 
 function probeRequest(prepared: PreparedSelection) {
@@ -75,6 +70,44 @@ function probeRequest(prepared: PreparedSelection) {
     maxAtomic: FREE_ATOMIC,
     priceCeilings: ZERO_PRICES,
   };
+}
+
+function probePorts(
+  prepared: PreparedSelection,
+  options: FreeSelectionOptions,
+  dependencies: ReturnType<typeof freeBuyerDependencies>,
+  question: string,
+): ProbePorts<Awaited<ReturnType<typeof selectWinner>>> {
+  return {
+    measure: (run) => runWithRequestTimer(createRequestTimer(), run),
+    select: (target, signal) =>
+      selectWinner(
+        prepared,
+        options,
+        new Set(),
+        signal,
+        { ...probeRequest(prepared), selection: target.selection },
+        probeRoute(target),
+      ),
+    execute: async (winner, _target, signal) =>
+      (await executeSelectedBuyerFree(
+        {
+          messages: [{ role: 'user', content: question }],
+          maxTokens: SELLER_PROBE.maxTokens,
+        },
+        dependencies,
+        winner,
+        AbortSignal.any([signal, AbortSignal.timeout(SELLER_PROBE.requestMs)]),
+        async () => {},
+      )) !== undefined,
+  };
+}
+
+function observationsOff() {
+  return (
+    process.env[RECEIPT_UPLOADER.observationsEnvironment] ===
+    RECEIPT_UPLOADER.observationsOff
+  );
 }
 
 async function probeAll(question: string, signal: AbortSignal) {
@@ -95,66 +128,43 @@ async function probeAll(question: string, signal: AbortSignal) {
     observers: [observations.sink],
   });
   let receipts: ReturnType<typeof buyerReceipts> | undefined;
-  try {
-    if (endpoint.id().toString() !== role.nodeId)
-      throw new SellerProbeError(SELLER_PROBE_CODES.NODE_KEY);
-    receipts = buyerReceipts(endpoint, role.nodeId, relayOnly, {
-      caip2: network,
-      observations,
-    });
-    const options: FreeSelectionOptions = {
-      receipts,
-      telemetry: telemetry.sink,
-      endpoint,
-      buyer: role.buyer,
-      relayOnly,
-    };
-    const dependencies = freeBuyerDependencies(prepared, options);
-    const targets = await discoverTargets(baseUrl, signal);
-    const summary = await runProbes(
-      targets,
-      {
-        select: (target, signal) =>
-          selectWinner(
-            prepared,
-            options,
-            new Set(),
-            signal,
-            { ...probeRequest(prepared), selection: target.selection },
-            { pinnedNodeId: target.nodeId, open: true },
-          ),
-        execute: async (winner, _target, signal) =>
-          (await runWithRequestTimer(createRequestTimer(), () =>
-            executeSelectedBuyerFree(
-              {
-                messages: [{ role: 'user', content: question }],
-                maxTokens: SELLER_PROBE.maxTokens,
-              },
-              dependencies,
-              winner,
-              AbortSignal.any([
-                signal,
-                AbortSignal.timeout(SELLER_PROBE.requestMs),
-              ]),
-              async () => {},
-            ),
-          )) !== undefined,
-      },
-      signal,
-    );
-    await receipts.settled();
-    return { targets: targets.length, ...summary };
-  } finally {
-    try {
-      await receipts?.close();
-    } finally {
-      try {
-        await closeBuyerEndpoint(endpoint);
-      } finally {
-        await telemetry.close();
-      }
-    }
-  }
+  return withProbeCleanup(
+    async () => {
+      if (endpoint.id().toString() !== role.nodeId)
+        throw new SellerProbeError(SELLER_PROBE_CODES.NODE_KEY);
+      receipts = buyerReceipts(endpoint, role.nodeId, relayOnly, {
+        caip2: network,
+        observations,
+      });
+      const options: FreeSelectionOptions = {
+        receipts,
+        telemetry: telemetry.sink,
+        endpoint,
+        buyer: role.buyer,
+        relayOnly,
+      };
+      const dependencies = freeBuyerDependencies(prepared, options);
+      const targets = await discoverTargets(
+        baseUrl,
+        Math.floor(Date.now() / SELLER_PROBE.rotationMs) *
+          SELLER_PROBE.maxProbesPerRun,
+        signal,
+      );
+      const summary = await runProbes(
+        targets,
+        probePorts(prepared, options, dependencies, question),
+        signal,
+      );
+      await receipts.settled();
+      return { targets: targets.length, ...summary };
+    },
+    [
+      async () => receipts?.close(),
+      () => closeBuyerEndpoint(endpoint),
+      () => telemetry.close(),
+    ],
+    (record) => console.error(JSON.stringify(record)),
+  );
 }
 
 export async function probeOnce(
@@ -162,6 +172,8 @@ export async function probeOnce(
   signal: AbortSignal,
 ): Promise<{ targets: number } & ProbeSummary> {
   await refuseWallet();
+  if (observationsOff())
+    throw new SellerProbeError(SELLER_PROBE_CODES.OBSERVATIONS_OFF);
   const question = await readProbeQuestion(questionPath);
   return withStoppedBuyer(process.env, () => probeAll(question, signal));
 }

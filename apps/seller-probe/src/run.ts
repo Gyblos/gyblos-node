@@ -1,10 +1,15 @@
-import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
+import {
+  FREE_EXECUTION_CODES,
+  type FreeExecutionCode,
+} from '@gyblos/protocol/constants';
 import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import {
   FREE_ATOMIC,
+  SELLER_PROBE_CODES,
   SELLER_PROBE_OUTCOMES,
+  SellerProbeError,
   type SellerProbeOutcome,
 } from './constants';
 import type { ProbeTarget } from './plan';
@@ -25,7 +30,7 @@ export interface ProbePorts<Winner extends { quote: ProbeQuote }> {
 
 export type ProbeSummary = Record<SellerProbeOutcome, number>;
 
-const LIMIT_CODES: readonly string[] = [
+const LIMIT_CODES: readonly FreeExecutionCode[] = [
   FREE_EXECUTION_CODES.DAILY_CAP,
   FREE_EXECUTION_CODES.BUYER_CAP,
   FREE_EXECUTION_CODES.BUSY,
@@ -39,6 +44,11 @@ export function freeQuote(quote: ProbeQuote) {
   );
 }
 
+function stopped(signal: AbortSignal) {
+  if (signal.aborted)
+    throw new SellerProbeError(SELLER_PROBE_CODES.RUN_TIMEOUT);
+}
+
 async function probe<Winner extends { quote: ProbeQuote }>(
   target: ProbeTarget,
   ports: ProbePorts<Winner>,
@@ -48,7 +58,7 @@ async function probe<Winner extends { quote: ProbeQuote }>(
   try {
     winner = await ports.select(target, signal);
   } catch {
-    signal.throwIfAborted();
+    stopped(signal);
     return SELLER_PROBE_OUTCOMES.UNAVAILABLE;
   }
   if (!freeQuote(winner.quote)) return SELLER_PROBE_OUTCOMES.PAID_REFUSED;
@@ -57,7 +67,7 @@ async function probe<Winner extends { quote: ProbeQuote }>(
       ? SELLER_PROBE_OUTCOMES.COMPLETED
       : SELLER_PROBE_OUTCOMES.UNAVAILABLE;
   } catch (error) {
-    signal.throwIfAborted();
+    stopped(signal);
     return error instanceof FreeClientError &&
       error.remote &&
       LIMIT_CODES.includes(error.code)
@@ -72,13 +82,16 @@ export async function runProbes<Winner extends { quote: ProbeQuote }>(
   signal: AbortSignal,
 ): Promise<ProbeSummary> {
   const summary: ProbeSummary = {
-    completed: 0,
-    limited: 0,
-    unavailable: 0,
-    failed: 0,
-    paidRefused: 0,
+    [SELLER_PROBE_OUTCOMES.COMPLETED]: 0,
+    [SELLER_PROBE_OUTCOMES.LIMITED]: 0,
+    [SELLER_PROBE_OUTCOMES.UNAVAILABLE]: 0,
+    [SELLER_PROBE_OUTCOMES.FAILED]: 0,
+    [SELLER_PROBE_OUTCOMES.PAID_REFUSED]: 0,
   };
-  for (const target of targets)
-    summary[await probe(target, ports, signal)] += 1;
+  const measure = ports.measure ?? ((run) => run());
+  for (const target of targets) {
+    stopped(signal);
+    summary[await measure(() => probe(target, ports, signal))] += 1;
+  }
   return summary;
 }

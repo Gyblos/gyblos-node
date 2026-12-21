@@ -339,6 +339,13 @@ unreadable file falls back to the defaults and never stops a withdraw.
   on stderr before its separate `ok:false` result; it is not stored in buyer,
   seller or lab diagnostic logs.
 
+- **Seller probe cleanup.** Component `seller-probe`, operation `run`, phase
+  `cleanup`: failure to close the receipt uploader, the endpoint or telemetry
+  after a `pnpm seller-probe --once` run. The only code is `CLEANUP_FAILED`,
+  with outcome `cleanup_failure` and a fixed cause category. The one-shot
+  command emits the content-free record as JSON on stderr before its result; a
+  run that already failed keeps its own code.
+
 - **Agent setup.** Component `agent-setup`, operation `write`, from
   `gyblos buyer agent <tool> --write` (buyer records in
   `<GYBLOS_HOME>/buyer/diagnostics`) and from the desktop app's agent

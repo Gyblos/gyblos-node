@@ -47,12 +47,20 @@ export function probeTargets(
       if (!targets.has(key))
         targets.set(key, { nodeId: catalog.nodeId, selection });
     }
-  return [...targets.entries()]
+  const ordered = [...targets.entries()]
     .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-    .slice(0, Math.min(cap, SELLER_PROBE.maxProbesPerRun))
     .map(([, target]) => target);
+  const offset = ordered.length ? start % ordered.length : 0;
+  return [...ordered.slice(offset), ...ordered.slice(0, offset)].slice(
+    0,
+    Math.min(cap, SELLER_PROBE.maxProbesPerRun),
+  );
 }
 
 export function probeRoute(target: ProbeTarget) {
-  return { pinnedNodeId: target.nodeId, open: true } as const;
+  return {
+    pinnedNodeId: target.nodeId,
+    previousSeller: target.nodeId,
+    open: true,
+  } as const;
 }

@@ -4,6 +4,7 @@ export const SELLER_PROBE = {
   questionMaxBytes: 2_048,
   requestMs: 60_000,
   runMs: 3_600_000,
+  rotationMs: 3_600_000,
   discoveryMs: 15_000,
   sellersPerModel: 100,
 } as const;

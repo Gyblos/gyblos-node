@@ -41,9 +41,11 @@ network, checking that the role's RPC serves it, and prints
 it, probe traffic counts as real use.
 
 Write the question to `$GYBLOS_HOME/seller-probe/question.txt` (at most 2,048
-bytes; surrounding whitespace is trimmed) with mode `0600`. Keep it out of the
-repository, issues and chat. The probe sends it only to the probed sellers and
-never prints, uploads or logs it.
+bytes; surrounding whitespace is trimmed). It must be a regular file owned by
+the operator's account, with mode `0600` and a single link; the probe opens it
+without following links and otherwise refuses it (`QUESTION_INVALID`). Keep it
+out of the repository, issues and chat. The probe sends it only to the probed
+sellers and never prints, uploads or logs it.
 
 ## Run
 
@@ -53,11 +55,15 @@ pnpm seller-probe --once
 
 One run reads the discovery index, lists every offer priced zero with reasoning
 `off`, and asks each seller and model the question once: streaming, reasoning
-off, at most 64 output tokens, at most 40 probes per run. A seller that refuses
-with its daily, per-buyer or capacity limit is skipped without a retry. A quote
-with any price or budget above zero is refused before anything is sent. The run
-uploads its receipts and observations through the standard uploader, so
-`GYBLOS_OBSERVATIONS=off` refuses the run (`OBSERVATIONS_OFF`).
+off, at most 64 output tokens, at most 40 probes per run. With more than 40
+offers, each hour's run starts 40 offers further along the sorted list, so
+successive runs reach them all. Each selection looks up the probed seller first.
+Run it at most once an hour: the code does not enforce this, and the seller
+guide promises it. A seller that refuses with its daily, per-buyer or capacity
+limit is skipped without a retry. A quote with any price or budget above zero is
+refused before anything is sent. The run uploads its receipts and observations
+through the standard uploader, so `GYBLOS_OBSERVATIONS=off` refuses the run
+(`OBSERVATIONS_OFF`).
 
 It prints counts only:
 
@@ -73,15 +79,23 @@ It prints counts only:
 }
 ```
 
-`limited` is a limit refusal, `unavailable` a seller that could not be selected
-or quoted, `failed` any other error and `paidRefused` a priced quote. A failure
-prints `{"ok":false,"code":"<CODE>"}` with a static code from
-`apps/seller-probe/src/constants.ts` and exits 1.
+`limited` is a daily, per-buyer or capacity refusal of the request,
+`unavailable` a seller that could not be found, selected or quoted (including a
+quote refused as busy), `failed` any other error and `paidRefused` a priced
+quote. A failure prints `{"ok":false,"code":"<CODE>"}` with a static code from
+`apps/seller-probe/src/constants.ts` and exits 1; `RUN_TIMEOUT` means the run
+reached its one-hour limit. If closing the receipt uploader, the endpoint or
+telemetry fails, the run first prints a content-free `seller-probe` diagnostic
+record with `CLEANUP_FAILED`; a run that had already failed keeps its own code,
+and one that had succeeded ends with `INTERNAL`, since its uploads may not have
+finished ([diagnostics](diagnostics.md)).
 
 ## Rotate the identity
 
 Rotate weekly. Move `$GYBLOS_HOME/seller-probe/buyer/` aside after its last run
-has finished, run `pnpm seller-probe init --network <network>` again and add the
-new NodeId to `COLLECTOR_SELLER_PROBE_NODE_IDS`. Keep every retired NodeId in
-the secret for at least 31 days, the longest a receipt can arrive late, then
-delete the old directory.
+has finished; receipts that run could not upload stay in its `receipts/` store
+and are not sent after the move, run
+`pnpm seller-probe init --network <network>` again and add the new NodeId to
+`COLLECTOR_SELLER_PROBE_NODE_IDS`. Keep every retired NodeId in the secret for
+at least 31 days, the longest a receipt can arrive late, then delete the old
+directory.

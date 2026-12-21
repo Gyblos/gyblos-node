@@ -7,7 +7,11 @@ import {
 } from './constants';
 import { probeTargets, type ProbeListing } from './plan';
 
-export async function discoverTargets(baseUrl: string, signal: AbortSignal) {
+export async function discoverTargets(
+  baseUrl: string,
+  start: number,
+  signal: AbortSignal,
+) {
   const read = { baseUrl, fetch, signal, timeoutMs: SELLER_PROBE.discoveryMs };
   try {
     const listed: ProbeListing[] = [];
@@ -22,7 +26,7 @@ export async function discoverTargets(baseUrl: string, signal: AbortSignal) {
           })
         ).sellers,
       );
-    return probeTargets(listed, SELLER_PROBE.maxProbesPerRun);
+    return probeTargets(listed, SELLER_PROBE.maxProbesPerRun, start);
   } catch {
     signal.throwIfAborted();
     throw new SellerProbeError(SELLER_PROBE_CODES.DISCOVERY);
