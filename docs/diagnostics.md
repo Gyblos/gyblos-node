@@ -89,6 +89,12 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `catalog_models`) emits one `BUYER_CATALOG_REFRESH_FAILED` warning with
   component `buyer-catalog`, operation `routes` and phase `refresh`. The record
   omits model names, seller identifiers, URLs and error text.
+- **Buyer auth Worker.** Component `buyer-auth` in the Worker's own logs, not
+  the local home. Each `UNAVAILABLE` response emits `BUYER_AUTH_UNAVAILABLE`
+  with its phase and a status class, network, timeout or allowlisted GitHub
+  code. A failed delete of a closed challenge emits `BUYER_AUTH_CLEANUP` with
+  phase `d1`. See [buyer-auth.md](buyer-auth.md#session-api). The record holds
+  no token, code, ID or upstream body.
 - **Lab tool acceptance workers.** Validated phase frames while starting,
   requesting, verifying, cancelling and closing resources. On failure the parent
   adds the child's exit code, signal and stdout/stderr byte counts, never raw

@@ -6,6 +6,7 @@ import { BatchChannelError, batchError } from '@gyblos/protocol/batch-channel';
 import {
   OPENING_STATUS,
   SESSION_CODES,
+  SESSION_STATES,
   type OpeningStatus,
   type SessionBuyer,
 } from '@gyblos/protocol/payment-session';
@@ -98,6 +99,7 @@ export async function recoverBuyerOpening<T>(
   const progress = openingProgress(onProgress);
   const first = await permit(async () => {
     const awaitingFirstCharge = buyer.snapshot().cumulativeAtomic === '0';
+    const knownOpen = buyer.snapshot().state === SESSION_STATES.OPEN;
     const open = refusedForFunds(await prepare());
     const send = awaitingFirstCharge ? () => progress.during(open) : open;
     if (!evidence) return { value: await send() };
@@ -110,6 +112,8 @@ export async function recoverBuyerOpening<T>(
           error.code === SESSION_CODES.FEE_PAYER_RENT
         )
           throw error;
+        if (knownOpen && batchError(error).code === SESSION_CODES.CLOSED)
+          throw new UnsentSessionPreflightError(SESSION_CODES.CLOSED);
         signal.throwIfAborted();
       }
     }
