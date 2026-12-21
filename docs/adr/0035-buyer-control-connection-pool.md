@@ -1,4 +1,4 @@
-# ADR 0033: Keep one buyer control connection per seller route
+# ADR 0035: Keep one buyer control connection per seller route
 
 - Status: Proposed
 - Date: 2026-12-20
