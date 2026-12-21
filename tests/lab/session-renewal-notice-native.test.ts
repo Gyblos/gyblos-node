@@ -7,14 +7,18 @@ import { test, type TestContext } from 'node:test';
 import { SOLANA_MAINNET_CAIP2 } from '@x402/svm';
 
 import { PROTOCOL_FEE } from '@gyblos/config';
-import { batchSessionPathsIn } from '@gyblos/config/home-payments';
+import {
+  batchPoolPathsIn,
+  batchSessionPathsIn,
+} from '@gyblos/config/home-payments';
 import { MAINNET_GYBLOS_TREASURY } from '@gyblos/config/network';
 import { ExpiredFundedQuoteError } from '@gyblos/node/batch-buyer';
-import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
+import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { startSellerSessions } from '@gyblos/node/seller-sessions';
 import {
-  inspectBatchSession,
+  inspectBatchPool,
   openBatchBuyerBackend,
+  openBatchBuyerPool,
   openBatchSellerBackend,
 } from '@gyblos/payments-upto/batch-session';
 import { BATCH_METHODS } from '@gyblos/protocol/batch-channel';
@@ -25,6 +29,8 @@ import { nativeVm } from '../support/paid-native-vm';
 import { sessionNativeRpc } from '../support/session-native-rpc';
 
 const DEPOSIT = '10000';
+const BUDGET = '1000000';
+const EXHAUSTING = { maxAtomic: '9980' };
 
 async function renewalFixture(t: TestContext) {
   let now = 1_800_000_000_000;
@@ -55,16 +61,20 @@ async function renewalFixture(t: TestContext) {
     expiresAt: now + 3_600_000,
     withdrawDelaySeconds: 900,
   };
-  const buyerPaths = batchSessionPathsIn({ GYBLOS_HOME: root }, 'buyer');
+  const buyerPaths = batchPoolPathsIn({ GYBLOS_HOME: root });
   const common = {
     rpcUrl: 'http://127.0.0.1:9',
     rpc: sessionNativeRpc(vm).rpc,
     now: clock,
   };
-  const backend = openBatchBuyerBackend({
-    ...common,
+  const pool = openBatchBuyerPool({
     paths: buyerPaths,
-    payer: vm.payer,
+    now: clock,
+    totalDepositAtomic: BUDGET,
+    backend: async (paths) => ({
+      ...openBatchBuyerBackend({ ...common, paths, payer: vm.payer }),
+      availableBalance: async () => BUDGET,
+    }),
   });
   const offers = await batchOfferFixture(terms, vm.seller, clock);
   const seller = await startSellerSessions({
@@ -94,16 +104,17 @@ async function renewalFixture(t: TestContext) {
     },
     terms,
   );
-  const buyer = createBuyerSessionManager({
+  const buyer = createBuyerSessionPool({
     endpoint: wire.endpoint,
     destination: () => wire.destination,
     policy: {
       depositAtomic: DEPOSIT,
+      renewalBudgetAtomic: BUDGET,
       lifetimeMs: 3_600_000,
       withdrawDelaySeconds: 900,
     },
-    inspect: () => inspectBatchSession(buyerPaths),
-    backend: async () => backend,
+    inspect: () => inspectBatchPool(buyerPaths),
+    pool: async () => pool,
     meter: offers.meter,
     now: clock,
     unresolved: async () => false,
@@ -115,13 +126,10 @@ async function renewalFixture(t: TestContext) {
     await seller.close();
     await rm(root, { recursive: true, force: true });
   });
-  const quote = (index: number) => offers.quote(index);
   return {
-    buyer,
     offers,
-    quote,
     vm,
-    ask: async (signed: Awaited<ReturnType<typeof quote>>) =>
+    ask: async (signed: Awaited<ReturnType<typeof offers.quote>>) =>
       buyer.execute(signed, offers.input, new AbortController().signal),
     advance: (ms: number) => {
       now += ms;
@@ -138,23 +146,22 @@ async function renewalFixture(t: TestContext) {
 
 void test('a renewal whose quote expires while the replacement opens reports its new deposit on the re-quoted reply, once', async (t) => {
   const f = await renewalFixture(t);
-  const first = await f.ask(await f.quote(1));
+  const first = await f.ask(await f.offers.quote(1));
   assert.equal(first.approval.continuation, undefined);
-  await f.buyer.settle(new AbortController().signal);
-  const settled = f.vm.sends();
+  const opened = f.vm.sends();
   f.advance(1_000);
 
-  const slow = await f.quote(2);
+  const slow = await f.offers.quote(2, EXHAUSTING);
   f.finishOpeningAt(slow.offer.expiresAt + 1);
   await assert.rejects(f.ask(slow), ExpiredFundedQuoteError);
   f.finishOpeningAt(undefined);
-  assert.equal(f.vm.sends(), settled + 1);
+  assert.equal(f.vm.sends(), opened + 2);
   assert.equal(f.offers.generations(), 1);
 
-  const renewed = await f.ask(await f.quote(3));
-  assert.equal(f.vm.sends(), settled + 1);
+  const renewed = await f.ask(await f.offers.quote(3, EXHAUSTING));
+  assert.equal(f.vm.sends(), opened + 2);
   assert.deepEqual(renewed.approval.continuation, f.continuation);
 
-  const next = await f.ask(await f.quote(4));
+  const next = await f.ask(await f.offers.quote(4));
   assert.equal(next.approval.continuation, undefined);
 });

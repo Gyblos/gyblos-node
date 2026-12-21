@@ -281,12 +281,13 @@ pool.
   replacement deposit and seller; the terminal chat prints it after the answer.
   If the request that renewed the channel gets no answer, for example because
   its quote expired while the replacement opened, the next paid answer on that
-  channel carries the metadata instead. Restarting the buyer drops it. A
-  replacement that doesn't fit is refused with `PAYMENT_SESSION_LIMIT` before
-  any close, deposit or journal change; the deposit is never reduced to fit.
-  With `automatic = false`, a continuation needs the same explicit authorization
-  as `"ask"`. An owner-approved switch to another seller is not a continuation:
-  it skips the same-seller checks and needs no replacement confirmation, but its
+  channel carries the metadata instead, even if another client that shares the
+  channel asked for it. Restarting the buyer drops it. A replacement that
+  doesn't fit is refused with `PAYMENT_SESSION_LIMIT` before any close, deposit
+  or journal change; the deposit is never reduced to fit. With
+  `automatic = false`, a continuation needs the same explicit authorization as
+  `"ask"`. An owner-approved switch to another seller is not a continuation: it
+  skips the same-seller checks and needs no replacement confirmation, but its
   deposit counts against this limit.
 - `"ask"` stores no budget or channel identifier. A replacement stops before a
   deposit with `PAYMENT_SESSION_REPLACEMENT_REQUIRED`, a typed content-free
