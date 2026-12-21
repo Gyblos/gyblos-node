@@ -96,6 +96,8 @@ is [apps/docs](../apps/docs/README.md).
   grant tokens, reservations and reports, its variables and operator setup.
 - [Public service alerts](public-service-alerts.md): uptime monitors, Worker
   problem-code alerts and their first checks.
+- [Growth report](growth-report.md): the private weekly growth and retention
+  command, its private inputs and its definitions.
 - [Repository maintenance](repository-maintenance.md): maintainer
   responsibilities for the public repository.
 - [AI security review](../tooling/security-review/README.md): the automated

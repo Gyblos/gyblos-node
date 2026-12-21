@@ -103,8 +103,8 @@ posiblemente enviado.
 
 ## Salida legible por máquina [#json-output]
 
-`gyblos buyer init`, `auto`, `when-exhausted`, `max-channels`, `code`, `agent`, `withdraw`,
-`channels close`, `channels` (el listado) y `sellers` aceptan `--json`. En lugar de su texto habitual
+`gyblos buyer init`, `max`, `balance`, `doctor`, `auto`, `when-exhausted`, `max-channels`, `code`, `agent`,
+`withdraw`, `channels close`, `channels` (el listado) y `sellers` aceptan `--json`. En lugar de su texto habitual
 escriben exactamente un documento JSON en la salida estándar: `{"ok": true, "version": 1, "data": ...}` si
 salen bien, o `{"ok": false, "version": 1, "code": ..., "message": ..., "remediation": ...}` con un
 `detail` opcional si fallan. `code` es uno de los valores de `CLI_FAILURE_CODES`, y `detail.code` nombra el
@@ -128,9 +128,10 @@ se queda en la red con la que lo configuraste. La configuración comprueba que e
 esa red; para usar tu propio RPC, define `GYBLOS_RPC_URL` la primera vez que ejecutes la configuración en esa
 carpeta.
 
-En mainnet, las respuestas de pago gastan USDC real de la billetera del comprador, y la billetera también necesita
-un poco de SOL para las comisiones de la red.
-Nada financia la billetera por ti y no hay faucet.
+En mainnet, las respuestas de pago gastan USDC real de la billetera del comprador. El vendedor paga las comisiones de
+Solana para abrir y liquidar cada canal de pago. La billetera necesita SOL solo para las transacciones que firma ella
+misma: retirar un depósito, cerrar un canal en la cadena cuando el vendedor no responde o recuperar uno. Nada financia
+la billetera por ti y no hay faucet. Consulta [SOL y comisiones de red](/es/getting-started/sol-and-fees).
 
 Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede vender. Cada canal de pago se abre con 1 USDC. Por seguridad, 1 USDC también es el máximo por ahora; puedes bajarlo hasta 0.01 USDC. Está previsto poder elegir un monto mayor. Guarda en una billetera de mainnet solo lo que necesitas.
 
@@ -244,6 +245,48 @@ Ejecuta el comando con el comprador detenido. Guarda `max_channels`, de 1 a 16 (
 hay esa cantidad de canales abiertos, una petición de pago a un vendedor con el que no tienes canal se detiene antes
 de cualquier depósito. Consulta [Configuración de canales de pago](/es/buyers/payment-channel-settings#max-channels).
 
+## Fija lo máximo que puede costar una respuesta pagada [#max]
+
+```sh
+gyblos buyer max 0.5
+gyblos buyer max 0
+```
+
+Ejecuta el comando con el comprador detenido. Guarda `max_usdc`, lo máximo que puede costar una respuesta pagada en
+USDC con la comisión del protocolo incluida, con hasta seis decimales. No puede superar el depósito del canal (1 USDC de
+forma predeterminada); un monto mayor se rechaza y no se guarda nada. `0` solo permite respuestas gratuitas, que es el
+valor predeterminado. Mientras Auto de pago esté activado, ejecuta `gyblos buyer auto off` antes de fijar `0`. Consulta
+[Configuración de canales de pago](/es/buyers/payment-channel-settings).
+
+## Consulta el saldo de la billetera [#balance]
+
+```sh
+gyblos buyer balance
+gyblos buyer balance --json
+```
+
+Muestra la red, la dirección de la billetera y sus saldos de USDC y SOL, leídos del RPC de tu carpeta de comprador. Si
+no se puede leer alguno de los dos saldos, sale con código 1 y dice por qué, en lugar de mostrar cero. Las respuestas
+pagadas no usan SOL de tu billetera: el vendedor paga las comisiones de Solana para cada canal de pago. Consulta
+[SOL y comisiones de red](/es/getting-started/sol-and-fees).
+
+## Revisa la configuración del comprador [#doctor]
+
+```sh
+gyblos buyer doctor
+gyblos buyer doctor --online
+gyblos buyer doctor --online --json
+```
+
+Nunca paga ni cambia ningún archivo de tu carpeta de comprador. Sin `--online` revisa tu carpeta de comprador, su
+configuración (lo máximo que puede costar una respuesta pagada y el depósito del canal) y si tu inicio de sesión con
+GitHub todavía se puede renovar; estas revisiones no hacen llamadas de red. `--online` además revisa que el RPC de tu
+carpeta de comprador sirva la red del comprador, lee el USDC y el SOL de la billetera y lee el índice de descubrimiento
+para tu modelo. Cada línea es `OK`, `WARN` o `FAIL` con el motivo y, cuando lo hay, lo que debes hacer; sale con código
+1 cuando alguna revisión falla. Con solo respuestas gratuitas activadas, un problema del RPC o del saldo es una
+advertencia. Con `--json` el informe es el `data` del documento de resultado, con una entrada por revisión en
+`data.checks`, también cuando una revisión falla. Nunca muestra la dirección del RPC.
+
 ## Lista los canales de pago [#channels]
 
 ```sh
@@ -299,7 +342,7 @@ Si el vendedor no responde, el comando lo dice y cierra ese canal en la cadena p
 gastado y termina con el código 2. Tras esa espera, el comprador termina el cierre por su cuenta mientras está en
 marcha (la app de escritorio o `gyblos buyer start`) y el resto del depósito vuelve a tu billetera. En mainnet pregunta antes de firmar; `--yes` se salta la pregunta.
 
-Nunca se cierra un canal con un pago incierto: ejecuta antes `gyblos buyer withdraw` para conciliarlo. Un canal que
+Este comando omite los canales con pagos inciertos. Ejecuta antes `gyblos buyer withdraw` para conciliarlo. Un canal que
 aún se está abriendo también se rechaza, y uno cerrado solo muestra lo que volvió a tu billetera.
 
 ## Recupera un depósito [#withdraw]

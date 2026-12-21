@@ -219,3 +219,47 @@ void test('a cursor cycle still persists evidence verified on earlier pages', as
   assert.equal(result.page, 2);
   assert.equal(result.conflicted, true);
 });
+
+void test('cancellation during an open identity batch keeps the decisions already made', async (t) => {
+  const home = await discoveryHome();
+  t.after(home.close);
+  const first = await discoveryRun();
+  t.after(() => first.wire.close());
+  const next = await discoveryRun();
+  t.after(() => next.wire.close());
+  assert.equal(await home.state.observe(first.known), true);
+  const fork = await forkOf(first);
+  const controller = new AbortController();
+  let batched = 0;
+  await assert.rejects(
+    discoverBuyerSellers(
+      {
+        ...first.config,
+        sellers: [],
+        identity: { rpcUrl: 'https://rpc.test' },
+        discovery: { ...first.config.discovery, open: true },
+      },
+      home.state,
+      {
+        now: first.context.now,
+        signal: controller.signal,
+        openRelay: 'iroh://relay.test',
+        fetch: async () => discoveryResponse([fork, next.entry]),
+        random: () => 0.999_999,
+        verifyIdentity: async () => true,
+        verifyIdentities: async (sellers, signal, decided) => {
+          if (!sellers.length) return [];
+          batched = sellers.length;
+          await decided?.(true);
+          controller.abort();
+          signal?.throwIfAborted();
+          return [];
+        },
+      },
+    ),
+    cancelled,
+  );
+  assert.equal(batched, 2);
+  const restarted = await buyerDiscoveryState(home.environment);
+  assert.equal(await restarted.observe(first.known), false);
+});

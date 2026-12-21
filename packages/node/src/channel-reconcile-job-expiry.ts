@@ -159,6 +159,7 @@ async function reconcileRow(
     if (action === CHANNEL_ACTIONS.CREDIT)
       return await ports.resolve(current, signal);
     if (
+      (!current.uncertain || action === CHANNEL_ACTIONS.OBSERVE) &&
       current.stored.snapshot.state === SESSION_STATES.OPEN &&
       (await reconcileSeller(ports, current, signal))
     )

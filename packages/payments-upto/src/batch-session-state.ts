@@ -10,7 +10,7 @@ import {
   type SessionSnapshot,
 } from '@gyblos/protocol/payment-session';
 import {
-  ensurePrivatePaymentPaths,
+  checkPrivatePaymentPaths,
   readPrivateFile,
 } from '@gyblos/runtime/private-file';
 
@@ -33,6 +33,7 @@ export interface BatchStoredSession {
   settledPartial?: true;
   interruptedQuestions?: string[];
   renewalLimitReached?: true;
+  pendingRequestId?: string;
   approvedRequestId?: string;
   pending: boolean;
   recoverable: boolean;
@@ -60,7 +61,8 @@ async function readRecord(paths: BatchPaths, generationChannelId?: string) {
     return sessionFail(SESSION_CODES.UNAVAILABLE);
   }
   try {
-    await ensurePrivatePaymentPaths(paths);
+    if (!(await checkPrivatePaymentPaths(paths)))
+      return sessionFail(SESSION_CODES.UNAVAILABLE);
     const text = await readPrivateFile(
       paths.state,
       BATCH_SESSION_DEFAULTS.stateBytes,
@@ -191,6 +193,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     ...(renewalLimitReached(record) && {
       renewalLimitReached: true as const,
     }),
+    ...(interrupted && { pendingRequestId: interrupted.requestId }),
     ...(approvedRequestId && { approvedRequestId }),
     ...(partial && { settledPartial: true as const }),
     ...(interruptedQuestions.length && { interruptedQuestions }),

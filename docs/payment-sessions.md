@@ -219,14 +219,19 @@ Limits of the confirmed-price store:
 The header shows the session limits, similar to the following:
 
 ```text
-Session deposit limit: 1000000 atomic units
-Maximum per question: 10000 atomic units
+Session deposit limit: 1 USDC
+Maximum per question: 0.01 USDC
 Type /settle to close all seller channels, or /exit to leave settlement to the seller.
 ```
 
 After each answer the chat prints the **approved** usage, for example
-`Approved this question: 42; cumulative: 42 of 1000000 atomic units; settlement pending.`
-An approval is a signed voucher, not a finalized on-chain charge.
+`Approved this question: 0.000042 USDC; cumulative: 0.000042 of 1 USDC; settlement pending.`
+An approval is a signed voucher, not a finalized on-chain charge. For the known
+devnet and mainnet USDC mints the chat shows exact USDC amounts (up to six
+decimals, trailing zeros dropped); for any other mint it shows atomic units (the
+wallet shortfall message still names USDC). The per-answer `--json` documents
+keep the integer atomic values. The header, the `/settle` line and the line
+printed when the chat closes are text in both modes.
 
 - `/settle` asks the seller to close and prints the charge and refund only from
   finalized chain evidence. If the channel is already closed, it reads that
@@ -737,10 +742,11 @@ Selection errors:
 
 - `SELLER_PRICE_ABOVE_BUDGET`: a seller offers the model at an acceptable
   reasoning level, but every listing costs more than `request.max_usdc` or
-  `price_ceilings`. Raise those limits in `config.toml`. A `max_usdc` of `"0"`
-  admits only free listings. The free buyer (`pnpm buyer:free`) always uses a
-  zero budget, so it reports this case as `NO_SELLER_CANDIDATES` (no free seller
-  is available now), with `Retry-After` when a free seller is cooling down.
+  `price_ceilings`. Raise `max_usdc` with `gyblos buyer max <USDC>` and the
+  price ceilings with `gyblos buyer auto`. A `max_usdc` of `"0"` admits only
+  free listings. The free buyer (`pnpm buyer:free`) always uses a zero budget,
+  so it reports this case as `NO_SELLER_CANDIDATES` (no free seller is available
+  now), with `Retry-After` when a free seller is cooling down.
 - `PAYMENT_SESSION_PRICE_CHANGED`: a request that names a listing
   (`gyblos_seller_choice`, the desktop's confirmed listing) finds the seller
   quoting a higher input or output price than that listing. Nothing is sent or
@@ -928,9 +934,11 @@ The [buyer reconciliation job](channel-reconcile.md) checks pending openings,
 idle or expired channels and requested closes at startup and on a minute timer.
 It rotates through eligible sellers with a per-pass limit and backs off after
 inconclusive reads. A verified full return on a prepared channel lets the next
-authorized question open a new channel under the automatic policy. A request in
-flight or an uncertain payment keeps the channel protected. Other sellers can
-continue while one channel is checked.
+authorized question open a new channel under the automatic policy. A live
+request prevents automatic closure. Ten minutes after expiry the buyer can start
+withdrawal for an interrupted payment if the catalog and the sole pending
+journal request agree. Spending stays blocked until verified settlement. Other
+sellers can continue while one channel is checked.
 
 A requested close continues even before expiry. Each check can advance one
 withdrawal step (request close, wait out the grace, distribute). The buyer

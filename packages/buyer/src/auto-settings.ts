@@ -11,7 +11,7 @@ import {
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { withStoppedBuyer } from '@gyblos/node/buyer-runtime';
-import { atomicToUsdc } from '@gyblos/node/node-config-price';
+import { atomicToUsdc, usdcToAtomic } from '@gyblos/node/node-config-price';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { buyerAtomic } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
@@ -116,9 +116,7 @@ async function withChannelTerms(
     );
   if (terms.depositAtomic !== config.session.depositAtomic) {
     if (BigInt(config.request.maxAtomic) > BigInt(terms.depositAtomic))
-      throw new AutoSettingsError(
-        'The maximum per response exceeds the channel deposit.',
-      );
+      throw new AutoSettingsError(MAX_SPEND_ABOVE_DEPOSIT);
     await assertOpenChannelDeposit(environment, terms.depositAtomic);
   }
   const raw = record(value);
@@ -230,6 +228,42 @@ export function setBuyerMaxChannels(
   count: number,
 ) {
   return updateStoppedBuyer(environment, (raw) => withMaxChannels(raw, count));
+}
+
+export const MAX_SPEND_USAGE =
+  'Usage: gyblos buyer max <USDC per answer> [--json]';
+const MAX_SPEND_ABOVE_DEPOSIT =
+  'The maximum per response exceeds the channel deposit.';
+const MAX_SPEND_PATTERN = /^(0|[1-9][0-9]*)(\.[0-9]{1,6})?$/;
+export function maxSpendAtomic(text: string | undefined): string {
+  if (text === undefined || !MAX_SPEND_PATTERN.test(text))
+    throw new AutoSettingsError(MAX_SPEND_USAGE);
+  try {
+    return usdcToAtomic(text).toString();
+  } catch {
+    throw new AutoSettingsError(MAX_SPEND_ABOVE_DEPOSIT);
+  }
+}
+async function withMaxSpend(value: unknown, atomic: string) {
+  const current = parseBuyerSelectionConfig(value);
+  if (atomic === '0' && current.discovery?.paidAuto)
+    throw new AutoSettingsError(
+      'Turn off paid Auto before setting the spending maximum to 0: gyblos buyer auto off.',
+    );
+  const deposit =
+    current.session?.depositAtomic ?? BATCH_SESSION_DEFAULTS.maxDepositAtomic;
+  if (BigInt(atomic) > BigInt(deposit))
+    throw new AutoSettingsError(MAX_SPEND_ABOVE_DEPOSIT);
+  const raw = record(value);
+  const next = {
+    ...raw,
+    request: { ...record(raw.request), maxAtomic: atomic },
+  };
+  parseBuyerSelectionConfig(next);
+  return next;
+}
+export function setBuyerMaxSpend(environment: HomeEnvironment, atomic: string) {
+  return updateStoppedBuyer(environment, (raw) => withMaxSpend(raw, atomic));
 }
 
 export function setBuyerChannelTerms(

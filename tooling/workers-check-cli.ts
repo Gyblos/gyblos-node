@@ -14,6 +14,7 @@ const WORKERS = [
   { dir: 'apps/buyer-auth', env: '' },
   { dir: 'apps/free-credits', env: '' },
   { dir: 'apps/free-credits', env: 'mainnet' },
+  { dir: 'apps/rpc-proxy', env: '' },
 ] as const;
 
 const CLOUDFLARE_CREDENTIALS = [

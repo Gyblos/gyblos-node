@@ -238,12 +238,12 @@ void test('Billing polls the channel list only on Overview and Channels, and a f
   );
   assert.match(
     payments,
-    /useChannels\(props\.notify, CHANNEL_TABS\.includes\(tab\)\)/,
+    /const enabled = CHANNEL_TABS\.includes\(tab\);\s+const channels = useChannels\(props\.notify, enabled, props\.x402\)/,
   );
   const hook = await readFile('apps/desktop/src/ui/useChannels.ts', 'utf8');
   assert.match(hook, /if \(!enabled\) return;/);
   assert.match(hook, /setFailed\(!next\);/);
-  assert.match(hook, /return \{ list, failed, now,/);
+  assert.match(hook, /return \{\s*list,\s*failed,\s*now,/);
 });
 
 void test('the Limits tab replaces the API key table with one row that opens API keys', async () => {
