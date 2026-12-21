@@ -550,6 +550,7 @@
   "tests/lab/cli-e2e-pool-restart.test.ts": 95000000000,
   "tests/lab/cli-e2e-pool.test.ts": 93457234459,
   "tests/lab/cli-e2e-renewal.test.ts": 11180086375,
+  "tests/lab/cli-e2e-request-latency.test.ts": 45831240470,
   "tests/lab/cli-e2e-request-timing.test.ts": 12739224209,
   "tests/lab/cli-e2e-sellers.test.ts": 23912216583,
   "tests/lab/collector-acceptance.test.ts": 1264382500,
