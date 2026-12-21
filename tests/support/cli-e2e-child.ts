@@ -7,6 +7,7 @@ import { Connection } from '@number0/iroh';
 import { PORTS, SELLER_READINESS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { trustAcceptanceIssuer } from '@gyblos/lab-harness/acceptance/buyer-session';
+import { SELLER_PUBLIC_RECORDS } from '@gyblos/node/constants';
 import { isMain } from '@gyblos/runtime';
 import { currentRequestTimer } from '@gyblos/runtime/request-timing';
 
@@ -83,6 +84,12 @@ export function installCliE2eHooks() {
   if (pollMs)
     Object.defineProperty(BATCH_SESSION_DEFAULTS, 'pollMs', {
       value: Number(pollMs),
+      enumerable: true,
+    });
+  const catalogMs = process.env[CLI_E2E_ENV.catalogMs];
+  if (catalogMs)
+    Object.defineProperty(SELLER_PUBLIC_RECORDS, 'catalogMs', {
+      value: Number(catalogMs),
       enumerable: true,
     });
   const expiredCheckMs = process.env[CLI_E2E_ENV.expiredCheckMs];

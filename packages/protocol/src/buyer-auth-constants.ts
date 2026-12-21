@@ -2,6 +2,7 @@ export const BUYER_AUTH_ROUTES = {
   START: '/v1/sessions/start',
   COMPLETE: '/v1/sessions/complete',
   REFRESH: '/v1/sessions/refresh',
+  RPC: '/v1/sessions/rpc',
   LOGOUT: '/v1/sessions/logout',
 } as const;
 export const BUYER_NODE_PROOF_DOMAIN = 'gyblos/buyer-session-proof/v1\n';

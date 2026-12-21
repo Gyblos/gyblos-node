@@ -7,6 +7,7 @@ export const CLI_E2E_ENV = {
   expiredCheckMs: 'CLI_E2E_EXPIRED_CHECK_MS',
   pollMs: 'CLI_E2E_POLL_MS',
   readinessTickMs: 'CLI_E2E_READINESS_TICK_MS',
+  catalogMs: 'CLI_E2E_CATALOG_MS',
   legacyRoot: 'CLI_E2E_LEGACY_ROOT',
   desktopChosenPrices: 'CLI_E2E_DESKTOP_CHOSEN_PRICES',
   chainReadMs: 'CLI_E2E_CHAIN_READ_MS',
