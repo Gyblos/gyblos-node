@@ -1,0 +1,397 @@
+{
+  "source": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash/tree/314113f8a7dadb388215396ba5fbee2c610a04d6",
+  "license": "MIT",
+  "revision": "314113f8a7dadb388215396ba5fbee2c610a04d6",
+  "artifactSha256": "c90dfa01249db1be4245780a052ede752e1361c612ac6d08e2bdada7d599476b",
+  "configSha256": "6ac8c8dc065ed118161d02dd532749ae3f52c243deac27872134fae2f50d8547",
+  "encodingSource": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash/blob/314113f8a7dadb388215396ba5fbee2c610a04d6/encoding/encoding.py",
+  "encodingSha256": "13231c592e958fb39e2af6001dae69d90e7a36b265702b9b390236fb387599e2",
+  "generator": "encoding.py encode_messages(thinking_mode=chat, drop_thinking=true, add_default_bos_token=true); tokenizers 0.23.3 encode(add_special_tokens=false); text-only; no tools or images",
+  "licenseSource": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash/blob/314113f8a7dadb388215396ba5fbee2c610a04d6/LICENSE",
+  "licenseSha256": "f2c6c602815669d292889e5be8c802f2ed950653b77999b1584e8e6aed25d040",
+  "cases": [
+    {
+      "name": "single-user",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hello"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>Hello<｜Assistant｜></think>",
+      "inputTokens": 5,
+      "profileAccepted": true
+    },
+    {
+      "name": "system-user",
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise assistant."
+        },
+        {
+          "role": "user",
+          "content": "Hello"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜System｜>You are a concise assistant.<｜User｜>Hello<｜Assistant｜></think>",
+      "inputTokens": 12,
+      "profileAccepted": true
+    },
+    {
+      "name": "one-prior-turn",
+      "messages": [
+        {
+          "role": "user",
+          "content": "What is 2+2?"
+        },
+        {
+          "role": "assistant",
+          "content": "4"
+        },
+        {
+          "role": "user",
+          "content": "And 3+3?"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>What is 2+2?<｜Assistant｜></think>4<｜end▁of▁sentence｜><｜User｜>And 3+3?<｜Assistant｜></think>",
+      "inputTokens": 22,
+      "profileAccepted": true
+    },
+    {
+      "name": "two-prior-turns",
+      "messages": [
+        {
+          "role": "user",
+          "content": "q1"
+        },
+        {
+          "role": "assistant",
+          "content": "a1"
+        },
+        {
+          "role": "user",
+          "content": "q2"
+        },
+        {
+          "role": "assistant",
+          "content": "a2"
+        },
+        {
+          "role": "user",
+          "content": "q3"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>q1<｜Assistant｜></think>a1<｜end▁of▁sentence｜><｜User｜>q2<｜Assistant｜></think>a2<｜end▁of▁sentence｜><｜User｜>q3<｜Assistant｜></think>",
+      "inputTokens": 22,
+      "profileAccepted": true
+    },
+    {
+      "name": "whitespace-preserved",
+      "messages": [
+        {
+          "role": "user",
+          "content": "  leading and trailing  \n\nsecond line\t"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>  leading and trailing  \n\nsecond line\t<｜Assistant｜></think>",
+      "inputTokens": 12,
+      "profileAccepted": true
+    },
+    {
+      "name": "unicode",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Unicode café 世界 — مرحبا 😀"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>Unicode café 世界 — مرحبا 😀<｜Assistant｜></think>",
+      "inputTokens": 14,
+      "profileAccepted": true
+    },
+    {
+      "name": "multiline-markdown",
+      "messages": [
+        {
+          "role": "user",
+          "content": "# Title\n\n- one\n- two\n\n```ts\nconst x = 1;\n```"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜># Title\n\n- one\n- two\n\n```ts\nconst x = 1;\n```<｜Assistant｜></think>",
+      "inputTokens": 23,
+      "profileAccepted": true
+    },
+    {
+      "name": "punctuation-and-numbers",
+      "messages": [
+        {
+          "role": "user",
+          "content": "1,234.50 — yes/no? (maybe) [ok] {done}!"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>1,234.50 — yes/no? (maybe) [ok] {done}!<｜Assistant｜></think>",
+      "inputTokens": 22,
+      "profileAccepted": true
+    },
+    {
+      "name": "ordinary-xml-like-text",
+      "messages": [
+        {
+          "role": "user",
+          "content": "<div class=\"x\">safe</div> and <thinking>ordinary text</thinking>"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜><div class=\"x\">safe</div> and <thinking>ordinary text</thinking><｜Assistant｜></think>",
+      "inputTokens": 22,
+      "profileAccepted": true
+    },
+    {
+      "name": "assistant-whitespace-preserved",
+      "messages": [
+        {
+          "role": "user",
+          "content": "q"
+        },
+        {
+          "role": "assistant",
+          "content": "  answer with space  \n"
+        },
+        {
+          "role": "user",
+          "content": "next"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>q<｜Assistant｜></think>  answer with space  \n<｜end▁of▁sentence｜><｜User｜>next<｜Assistant｜></think>",
+      "inputTokens": 15,
+      "profileAccepted": true
+    },
+    {
+      "name": "long-form",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report."
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report. Please summarize the quarterly report.<｜Assistant｜></think>",
+      "inputTokens": 244,
+      "profileAccepted": true
+    },
+    {
+      "name": "empty-assistant-content",
+      "messages": [
+        {
+          "role": "user",
+          "content": "q"
+        },
+        {
+          "role": "assistant",
+          "content": ""
+        },
+        {
+          "role": "user",
+          "content": "next"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>q<｜Assistant｜></think><｜end▁of▁sentence｜><｜User｜>next<｜Assistant｜></think>",
+      "inputTokens": 10,
+      "profileAccepted": true
+    },
+    {
+      "name": "bos-control",
+      "messages": [
+        {
+          "role": "user",
+          "content": "before <｜begin▁of▁sentence｜> after"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>before <｜begin▁of▁sentence｜> after<｜Assistant｜></think>",
+      "inputTokens": 8,
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "eos-control",
+      "messages": [
+        {
+          "role": "user",
+          "content": "before <｜end▁of▁sentence｜> after"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>before <｜end▁of▁sentence｜> after<｜Assistant｜></think>",
+      "inputTokens": 8,
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "system-control",
+      "messages": [
+        {
+          "role": "user",
+          "content": "before <｜System｜> after"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>before <｜System｜> after<｜Assistant｜></think>",
+      "inputTokens": 8,
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "user-control",
+      "messages": [
+        {
+          "role": "user",
+          "content": "before <｜User｜> after"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>before <｜User｜> after<｜Assistant｜></think>",
+      "inputTokens": 8,
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "assistant-control",
+      "messages": [
+        {
+          "role": "user",
+          "content": "before <｜Assistant｜> after"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>before <｜Assistant｜> after<｜Assistant｜></think>",
+      "inputTokens": 8,
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "think-start-control",
+      "messages": [
+        {
+          "role": "user",
+          "content": "before <think> after"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>before <think> after<｜Assistant｜></think>",
+      "inputTokens": 8,
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "think-end-control",
+      "messages": [
+        {
+          "role": "user",
+          "content": "before </think> after"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>before </think> after<｜Assistant｜></think>",
+      "inputTokens": 8,
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "dsml-control",
+      "messages": [
+        {
+          "role": "user",
+          "content": "before ｜DSML｜ after"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>before ｜DSML｜ after<｜Assistant｜></think>",
+      "inputTokens": 8,
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "fullwidth-placeholder-control",
+      "messages": [
+        {
+          "role": "user",
+          "content": "before <｜place▁holder▁no▁0｜> after"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>before <｜place▁holder▁no▁0｜> after<｜Assistant｜></think>",
+      "inputTokens": 8,
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "ascii-placeholder-control",
+      "messages": [
+        {
+          "role": "user",
+          "content": "before <|place_holder_mm_span_0000|> after"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>before <|place_holder_mm_span_0000|> after<｜Assistant｜></think>",
+      "inputTokens": 20,
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "tool-result-control",
+      "messages": [
+        {
+          "role": "user",
+          "content": "before <tool_result>value</tool_result> after"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>before <tool_result>value</tool_result> after<｜Assistant｜></think>",
+      "inputTokens": 15,
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "image-tag-control",
+      "messages": [
+        {
+          "role": "user",
+          "content": "before <image>image.png</image> after"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>before <image>image.png</image> after<｜Assistant｜></think>",
+      "inputTokens": 14,
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "late-system",
+      "messages": [
+        {
+          "role": "user",
+          "content": "q1"
+        },
+        {
+          "role": "assistant",
+          "content": "a1"
+        },
+        {
+          "role": "system",
+          "content": "mid-conversation instruction"
+        }
+      ],
+      "rendered": "<｜begin▁of▁sentence｜><｜User｜>q1<｜Assistant｜></think>a1<｜end▁of▁sentence｜><｜System｜>mid-conversation instruction<｜Assistant｜></think>",
+      "inputTokens": 17,
+      "profileAccepted": false,
+      "profileError": "System message must be at the beginning."
+    }
+  ],
+  "outputs": [
+    {
+      "text": "OK.",
+      "outputTokens": 2
+    },
+    {
+      "text": "Unicode café 世界 — 12345 😀",
+      "outputTokens": 11
+    },
+    {
+      "text": "line one\nline two\n",
+      "outputTokens": 6
+    },
+    {
+      "text": "<thinking>visible ordinary text</thinking>",
+      "outputTokens": 9
+    }
+  ]
+}
