@@ -19,6 +19,7 @@ import {
   expired,
   readJson,
   statusCause,
+  transportCause,
   unavailable,
 } from './http';
 
@@ -26,11 +27,6 @@ export type GithubFetch = (url: string, init: RequestInit) => Promise<Response>;
 export interface GithubDevice {
   github: GithubFetch;
   clientId: string;
-}
-function transportCause(error: unknown): AuthCause {
-  return error instanceof DOMException && error.name === 'TimeoutError'
-    ? AUTH_CAUSE.TIMEOUT
-    : AUTH_CAUSE.NETWORK;
 }
 function githubCause(code: unknown): AuthCause {
   return (

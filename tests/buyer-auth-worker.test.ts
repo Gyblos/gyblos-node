@@ -358,15 +358,30 @@ void test('credit failure phases never log buyer credentials or service response
     ['config', 'invalid'],
     canaries,
   );
-  warnings.mock.resetCalls();
-  const env = {
-    ...bindings,
-    AUTH_CREDITS: { fetch: async () => Response.json({ detail }) },
-  };
-  await assertUnavailable(
-    await post(PATH.CREDIT_STATUS, body, env),
-    warnings,
-    ['credits', 'body'],
-    canaries,
-  );
+  for (const [cause, fetch] of [
+    ['body', async () => Response.json({ detail })],
+    [
+      'network',
+      async () => {
+        throw new Error(detail);
+      },
+    ],
+    [
+      'timeout',
+      async () => {
+        throw new DOMException(detail, 'TimeoutError');
+      },
+    ],
+    ['429', async () => Response.json({ detail }, { status: 429 })],
+    ['5xx', async () => new Response(detail, { status: 503 })],
+  ] as const) {
+    warnings.mock.resetCalls();
+    const env = { ...bindings, AUTH_CREDITS: { fetch } };
+    await assertUnavailable(
+      await post(PATH.CREDIT_STATUS, body, env),
+      warnings,
+      ['credits', cause],
+      canaries,
+    );
+  }
 });

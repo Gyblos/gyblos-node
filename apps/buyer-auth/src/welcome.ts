@@ -13,7 +13,14 @@ import { publicAddressFromHex } from '@gyblos/protocol/public-validation';
 import { hasMethod } from '@gyblos/worker/bindings';
 
 import { AUTH_CAUSE, AUTH_PHASE } from './constants';
-import { readJson, unauthorized, unavailable } from './http';
+import {
+  AuthRefusal,
+  readJson,
+  statusCause,
+  transportCause,
+  unauthorized,
+  unavailable,
+} from './http';
 import { admit, proveNode, type NodeProof } from './proof';
 import { sessions } from './schema';
 import { active, d1, type Dependencies } from './sessions';
@@ -61,23 +68,32 @@ export async function welcome(
     },
     deps.signer,
   );
-  const response = await service.fetch(
-    new Request(new URL(FREE_CREDIT.claimPath, 'https://credits.internal'), {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ claimToken }),
-      redirect: 'error',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    }),
-  );
-  return creditResponse(response, route, deps.now());
+  try {
+    const response = await service.fetch(
+      new Request(new URL(FREE_CREDIT.claimPath, 'https://credits.internal'), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ claimToken }),
+        redirect: 'error',
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      }),
+    );
+    return await creditResponse(response, route, deps.now());
+  } catch (error) {
+    if (error instanceof AuthRefusal) throw error;
+    return unavailable(AUTH_PHASE.CREDITS, transportCause(error));
+  }
 }
 async function creditResponse(
   response: Response,
   route: typeof ROUTE.CREDIT_STATUS | typeof ROUTE.CREDIT_CLAIM,
   now: number,
 ) {
-  const invalidBody = () => unavailable(AUTH_PHASE.CREDITS, AUTH_CAUSE.BODY);
+  const invalidBody = () =>
+    unavailable(
+      AUTH_PHASE.CREDITS,
+      response.ok ? AUTH_CAUSE.BODY : statusCause(response.status),
+    );
   const result = await readJson(response, LIMIT.maxBodyBytes, invalidBody);
   if (!result || typeof result !== 'object') return invalidBody();
   if (!response.ok && 'error' in result) {

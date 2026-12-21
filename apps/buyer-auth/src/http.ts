@@ -41,6 +41,11 @@ export function unavailable(
     retryAfter,
   );
 }
+export function transportCause(error: unknown): AuthCause {
+  return error instanceof DOMException && error.name === 'TimeoutError'
+    ? AUTH_CAUSE.TIMEOUT
+    : AUTH_CAUSE.NETWORK;
+}
 export function statusCause(status: number): AuthCause {
   if (status === AUTH_HTTP.RATE_LIMITED) return AUTH_CAUSE.RATE_LIMITED;
   if (
