@@ -3,6 +3,8 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import test from 'node:test';
 
 import {
+  BUYER_AUTH_ROUTES,
+  buyerProofBytes,
   issueBuyerRpcAccess,
   verifyBuyerAccess,
   verifyBuyerRpcAccess,
@@ -134,5 +136,25 @@ void test('the issuer signs an RPC token with exactly the vector claims', async 
       now,
       async () => new Uint8Array(64),
     ),
+  );
+});
+
+void test('an RPC token request is signed under its own route, apart from refresh', () => {
+  const refreshToken = '12'.repeat(32);
+  assert.equal(BUYER_AUTH_ROUTES.RPC, '/v1/sessions/rpc');
+  assert.deepEqual(
+    buyerProofBytes(BUYER_AUTH_ROUTES.RPC, buyerNodeId, refreshToken),
+    new TextEncoder().encode(
+      'gyblos/buyer-session-proof/v1\n' +
+        JSON.stringify({
+          buyerNodeId,
+          route: '/v1/sessions/rpc',
+          token: refreshToken,
+        }),
+    ),
+  );
+  assert.notDeepEqual(
+    buyerProofBytes(BUYER_AUTH_ROUTES.RPC, buyerNodeId, refreshToken),
+    buyerProofBytes(BUYER_AUTH_ROUTES.REFRESH, buyerNodeId, refreshToken),
   );
 });
