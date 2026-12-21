@@ -149,6 +149,13 @@ export const TOKENIZER_PROFILES = {
 export type TokenizerProfile =
   (typeof TOKENIZER_PROFILES)[keyof typeof TOKENIZER_PROFILES];
 
+export const TOKENIZER_ARTIFACT_LAYOUTS = {
+  LEGACY_SHARED: 'legacy-shared',
+  PROFILE: 'profile',
+} as const;
+export type TokenizerArtifactLayout =
+  (typeof TOKENIZER_ARTIFACT_LAYOUTS)[keyof typeof TOKENIZER_ARTIFACT_LAYOUTS];
+
 // Control contracts are additive; HTTP v2 is reserved, never registered by this package.
 export const CONTROL_ALPN = 'gyblos/control/1';
 export const CONTROL_PAID_ALPN = 'gyblos/http/2';

@@ -83,12 +83,18 @@ void test('models sharing a metering profile pin exactly the same artifacts', ()
     ].join(':');
     const key = model.tokenizer.meteringProfile;
     assert.equal(profiles.get(key) ?? artifacts, artifacts, model.id);
+    assert.equal(
+      model.tokenizer.chatTemplateSha256 !== null,
+      tokenizerProfileSpec(key).artifacts.chatTemplate,
+      model.id,
+    );
     profiles.set(key, artifacts);
   }
 });
 
 void test('metering profiles specify artifact layout, input and output capabilities', () => {
   const qwen3Spec = tokenizerProfileSpec(TOKENIZER_PROFILES.QWEN3);
+  assert.equal(qwen3Spec.renderer, TOKENIZER_PROFILES.QWEN3);
   assert.equal(
     qwen3Spec.artifacts.layout,
     TOKENIZER_ARTIFACT_LAYOUTS.LEGACY_SHARED,
@@ -102,10 +108,8 @@ void test('metering profiles specify artifact layout, input and output capabilit
   });
 
   const qwen36Spec = tokenizerProfileSpec(TOKENIZER_PROFILES.QWEN3_6_TEXT);
-  assert.equal(
-    qwen36Spec.artifacts.layout,
-    TOKENIZER_ARTIFACT_LAYOUTS.PROFILE,
-  );
+  assert.equal(qwen36Spec.renderer, TOKENIZER_PROFILES.QWEN3_6_TEXT);
+  assert.equal(qwen36Spec.artifacts.layout, TOKENIZER_ARTIFACT_LAYOUTS.PROFILE);
   assert.equal(qwen36Spec.artifacts.chatTemplate, true);
   assert.equal(qwen36Spec.input.tools, false);
   assert.deepEqual(qwen36Spec.output, {

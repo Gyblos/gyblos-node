@@ -3,10 +3,12 @@ import {
   MODEL_CLASSIFICATIONS,
   MODEL_IDS,
   REASONING_LEVELS,
+  TOKENIZER_ARTIFACT_LAYOUTS,
   TOKENIZER_PROFILES,
   type CatalogModelId,
   type ControlMeteringMode,
   type ReasoningLevel,
+  type TokenizerArtifactLayout,
   type TokenizerProfile,
 } from './constants';
 import { publicIdentifier } from './public-validation';
@@ -18,6 +20,80 @@ export interface PublicTokenizer {
   configSha256: string;
   chatTemplateSha256: string | null;
   meteringProfile: TokenizerProfile;
+}
+
+export interface TokenizerProfileSpec {
+  renderer: TokenizerProfile;
+  artifacts: {
+    layout: TokenizerArtifactLayout;
+    chatTemplate: boolean;
+  };
+  input: {
+    tools: boolean;
+  };
+  output: {
+    assistantTemplate: boolean;
+    certifiedPrefix: boolean;
+    streamCounter: boolean;
+  };
+}
+
+function profileSpec(
+  spec: TokenizerProfileSpec,
+): Readonly<TokenizerProfileSpec> {
+  return Object.freeze({
+    ...spec,
+    artifacts: Object.freeze(spec.artifacts),
+    input: Object.freeze(spec.input),
+    output: Object.freeze(spec.output),
+  });
+}
+
+const TOKENIZER_PROFILE_SPECS: Readonly<
+  Record<TokenizerProfile, Readonly<TokenizerProfileSpec>>
+> = Object.freeze({
+  [TOKENIZER_PROFILES.QWEN3]: profileSpec({
+    renderer: TOKENIZER_PROFILES.QWEN3,
+    artifacts: {
+      layout: TOKENIZER_ARTIFACT_LAYOUTS.LEGACY_SHARED,
+      chatTemplate: false,
+    },
+    input: { tools: true },
+    output: {
+      assistantTemplate: true,
+      certifiedPrefix: true,
+      streamCounter: true,
+    },
+  }),
+  [TOKENIZER_PROFILES.QWEN3_6_TEXT]: profileSpec({
+    renderer: TOKENIZER_PROFILES.QWEN3_6_TEXT,
+    artifacts: {
+      layout: TOKENIZER_ARTIFACT_LAYOUTS.PROFILE,
+      chatTemplate: true,
+    },
+    input: { tools: false },
+    output: {
+      assistantTemplate: false,
+      certifiedPrefix: false,
+      streamCounter: false,
+    },
+  }),
+});
+
+export function tokenizerProfileSpec(
+  profile: TokenizerProfile,
+): Readonly<TokenizerProfileSpec> {
+  return TOKENIZER_PROFILE_SPECS[profile];
+}
+
+export function pinnedTokenizerUsesChatTemplate(
+  pin: Readonly<PublicTokenizer>,
+): boolean {
+  const expected = tokenizerProfileSpec(pin.meteringProfile).artifacts
+    .chatTemplate;
+  if ((pin.chatTemplateSha256 !== null) !== expected)
+    throw new Error('Tokenizer metering profile artifact mismatch.');
+  return expected;
 }
 
 export interface ReasoningSupport {
@@ -191,7 +267,10 @@ export function matchesPinnedTokenizerMetering(
 }
 
 export function usesCertifiedOutputPrefixes(value: string): boolean {
-  return pinnedTokenizer(value)?.meteringProfile === TOKENIZER_PROFILES.QWEN3;
+  const pin = pinnedTokenizer(value);
+  return pin
+    ? tokenizerProfileSpec(pin.meteringProfile).output.certifiedPrefix
+    : false;
 }
 
 export function resolveModel(value: string): ModelResolution {

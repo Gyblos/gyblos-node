@@ -50,7 +50,7 @@ seller side by side without sharing keys or journals:
 | --------------------------------- | ------------------------------------------------------------------------------------------- |
 | `<home>/buyer/`                   | Buyer keys, role, `config.toml`, `api-token`, payment journals, locks, receipts, logs.      |
 | `<home>/seller/`                  | Seller keys, role, status, engine readiness, public sequence, registration, receipts, logs. |
-| `<home>/artifacts/tokenizer/`     | The pinned public tokenizer (safe to download again).                                       |
+| `<home>/artifacts/tokenizer/`     | Pinned public tokenizers by metering profile (safe to download again).                      |
 | `<home>/artifacts/ollama-models/` | Lab-only cache of the pinned model for the lab's own Ollama.                                |
 
 Lab state lives in a separate `GYBLOS_LAB_HOME` (default `.local/lab`); see

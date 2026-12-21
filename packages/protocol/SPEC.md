@@ -222,14 +222,11 @@ IP privacy or Sybil resistance is established by a signature.
 ### Shared model catalog
 
 `MODEL_CATALOG` / `resolveModel` live at `./models`. The canonical IDs are the
-names in `MODEL_IDS` (`packages/protocol/src/constants.ts`): nine model names
-plus `qwen3-0.6b` for small tests. Explicit aliases currently cover
-`qwen3:30b-a3b-q4_K_M` (the hybrid build; Ollama's bare `qwen3:30b-a3b` tag now
-points at a thinking-only build) and `qwen3:0.6b` from documented setup
-examples. Matching is exact and
-case-sensitive; suffixes/quantizations are not stripped. Unknown valid IDs are
-returned as `custom`; membership is naming metadata, not proof of availability,
-model weights, a license or an audit. Entries and aliases are frozen.
+names in `MODEL_IDS` (`packages/protocol/src/constants.ts`). Aliases are exact
+catalog entries. Matching is exact and case-sensitive; suffixes/quantizations
+are not stripped. Unknown valid IDs are returned as `custom`; membership is
+naming metadata, not proof of availability, model weights, a license or an
+audit. Entries and aliases are frozen.
 
 `reasoning` lists the levels a model supports (`levels`, in `REASONING_LEVELS`
 order, plus `defaultReasoning`, one of them) from the closed set `off`, `low`,
@@ -241,12 +238,15 @@ golden vector.
 
 `openWeights: null` means not verified from primary model/license sources in
 this catalog. A nullable tokenizer similarly makes missing metadata explicit.
-Only Qwen3 0.6B carries the already pinned repository/revision/tokenizer SHA-256
-from the existing Ollama adapter; that reference is not a new fetch or license
-audit. All other tokenizer references are unknown. In particular, marketing
-names copied from the website must not be treated as verified releases.
-Website, init and discovery consumers and the Ollama adapter do not read this
-catalog yet; primary-source model metadata curation is later work.
+The pinned Qwen3 hybrid entries share the `qwen3-v1` metering profile and one
+exact artifact set. `qwen3.6-35b-a3b` pins the `qwen36-text-v1` profile,
+including its separate chat-template hash. Metering-profile specifications own
+renderer identity, artifact layout, accepted input and certified output
+capabilities ([ADR 0044](../../docs/adr/0044-metering-profile-tokenizer-pins.md)).
+Node artifact preparation reads these pins and the inference adapter verifies
+them; a pinned model is bought recounted, while an unpinned model uses
+provider-declared usage. In particular, marketing names copied from the
+website must not be treated as verified releases.
 
 ### Public golden vectors
 

@@ -679,7 +679,7 @@
   "packages/engine-ollama/src/index.ts": 17,
   "packages/engine-ollama/src/model.ts": 7,
   "packages/engine-ollama/src/stable-prefix.ts": 3,
-  "packages/engine-ollama/src/tokenizer.ts": 1,
+  "packages/engine-ollama/src/tokenizer.ts": 0,
   "packages/engine-ollama/src/tool-template.ts": 17,
   "packages/engine-openai/src/constants.ts": 9,
   "packages/engine-openai/src/engine.ts": 27,

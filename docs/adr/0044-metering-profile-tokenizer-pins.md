@@ -30,6 +30,10 @@ tokenizer is not a safe or auditable composition point.
   share a profile only when every pinned artifact hash is identical. A renderer
   or artifact-set change uses a new profile version rather than redefining the
   old one.
+- Metering-profile specifications own renderer identity, artifact layout,
+  accepted input and certified output capabilities. Product composition reads
+  those capabilities from the profile specification rather than repeating
+  per-profile branches in the tokenizer adapter, artifact cache or model policy.
 - Local artifacts are isolated by metering profile. The original shared Qwen3
   layout remains the legacy root for compatibility; later profiles use
   subdirectories. Readers verify every pinned artifact hash again after
@@ -51,14 +55,17 @@ tokenizer is not a safe or auditable composition point.
 - Hugging Face golden vectors are conformance evidence for each renderer. They
   record the pinned revision, artifact hashes, generator versions and settings.
   Reference cases that upstream accepts but the fail-closed input rules reject
-  are negative conformance cases.
+  are negative conformance cases, classified with `profileAccepted` and
+  `profileError` in the vector data rather than in test code.
 
 ## Consequences
 
-Adding a recountable model is a deliberate catalog change: pin its artifacts,
-choose or add a metering profile, implement or reuse that profile's renderer,
-and extend its conformance vectors. A model cannot accidentally be recounted
-with another model's template.
+Adding a recountable model that uses an existing renderer is data plus
+conformance evidence: pin its artifacts, choose the matching metering profile
+and extend that profile's vectors. A model whose template semantics differ is a
+deliberate renderer implementation and profile-version change, reviewed as
+product code rather than scattered through metering conditionals. A model cannot
+accidentally be recounted with another model's template.
 
 Qwen3.6 pays for verified visible input and output but does not use block
 checkpoints. A long Qwen3.6 response therefore uses the whole-response path,

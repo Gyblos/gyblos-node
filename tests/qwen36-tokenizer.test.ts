@@ -27,13 +27,10 @@ import {
 } from '@gyblos/protocol/constants';
 import { MODEL_CATALOG } from '@gyblos/protocol/models';
 
+import { assertTokenizerConformance } from './support/tokenizer-conformance';
+
 const sha256 = (body: string | Buffer) =>
   createHash('sha256').update(body).digest('hex');
-
-const REFUSED_REFERENCE_CASES = new Set([
-  'tool-response-shaped-user',
-  'tool-response-then-new-query',
-]);
 
 async function qwen36() {
   const entry = MODEL_CATALOG.find(
@@ -93,7 +90,7 @@ void test('Qwen3.6 pins its revision, artifacts and text-only metering profile',
 void test('negative Qwen3.6 conformance cases are explicit vector data', async () => {
   const { vectors } = await qwen36();
   const negatives = vectors.cases.filter(
-    (item: { accepted?: boolean }) => item.accepted === false,
+    (item: { profileAccepted?: boolean }) => item.profileAccepted === false,
   );
   assert.deepEqual(
     negatives.map((item: { name: string }) => item.name),
@@ -101,14 +98,16 @@ void test('negative Qwen3.6 conformance cases are explicit vector data', async (
   );
   assert.equal(
     negatives.every(
-      (item: { error?: string }) => item.error === 'Unsupported content',
+      (item: { profileError?: string }) =>
+        item.profileError === 'Unsupported content',
     ),
     true,
   );
   assert.equal(
     vectors.cases.every(
-      (item: { accepted?: boolean; error?: string }) =>
-        item.accepted !== false || typeof item.error === 'string',
+      (item: { profileAccepted?: boolean; profileError?: string }) =>
+        typeof item.profileAccepted === 'boolean' &&
+        (item.profileAccepted || typeof item.profileError === 'string'),
     ),
     true,
   );
@@ -117,33 +116,17 @@ void test('negative Qwen3.6 conformance cases are explicit vector data', async (
 void test('Qwen3.6 text renderer matches the Hugging Face golden vectors exactly', async () => {
   const { vectors } = await qwen36();
   assert.equal(vectors.cases.length, 15);
-  for (const item of vectors.cases) {
-    if (REFUSED_REFERENCE_CASES.has(item.name)) {
-      assert.throws(
-        () => renderQwen36Conversation(item.messages),
-        /Unsupported content/,
-        item.name,
-      );
-      continue;
-    }
-    assert.equal(
-      renderQwen36Conversation(item.messages),
-      item.rendered,
-      item.name,
-    );
-  }
+  assertTokenizerConformance(vectors.cases, {
+    render: renderQwen36Conversation,
+  });
 });
 
 void test('Qwen3.6 recount uses exact reference input and output token counts', async () => {
   const { pin, vectors, artifacts } = await qwen36();
   const meter = createModelTokenizer(artifacts, pin);
-  for (const item of vectors.cases) {
-    if (REFUSED_REFERENCE_CASES.has(item.name)) {
-      assert.throws(() => meter.chat(item.messages), /Unsupported content/);
-      continue;
-    }
-    assert.equal(meter.chat(item.messages), item.inputTokens, item.name);
-  }
+  assertTokenizerConformance(vectors.cases, {
+    count: (messages) => meter.chat(messages),
+  });
   for (const item of vectors.outputs)
     assert.equal(meter.count(item.text), item.outputTokens);
   assert.equal(meter.output, undefined);

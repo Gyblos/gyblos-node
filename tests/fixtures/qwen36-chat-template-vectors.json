@@ -16,7 +16,8 @@
         }
       ],
       "rendered": "<|im_start|>user\nHello<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
-      "inputTokens": 13
+      "inputTokens": 13,
+      "profileAccepted": true
     },
     {
       "name": "unicode-and-punctuation",
@@ -27,7 +28,8 @@
         }
       ],
       "rendered": "<|im_start|>user\nUnicode café 世界 — 12345 😀<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
-      "inputTokens": 24
+      "inputTokens": 24,
+      "profileAccepted": true
     },
     {
       "name": "whitespace-trimmed",
@@ -38,7 +40,8 @@
         }
       ],
       "rendered": "<|im_start|>user\nspaced lines\n\nsecond line<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
-      "inputTokens": 18
+      "inputTokens": 18,
+      "profileAccepted": true
     },
     {
       "name": "system-multi-turn",
@@ -61,7 +64,8 @@
         }
       ],
       "rendered": "<|im_start|>system\nBe brief.<|im_end|>\n<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\nhello<|im_end|>\n<|im_start|>user\nbye<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
-      "inputTokens": 33
+      "inputTokens": 33,
+      "profileAccepted": true
     },
     {
       "name": "no-system-multi-turn",
@@ -80,7 +84,8 @@
         }
       ],
       "rendered": "<|im_start|>user\none<|im_end|>\n<|im_start|>assistant\ntwo<|im_end|>\n<|im_start|>user\nthree<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
-      "inputTokens": 25
+      "inputTokens": 25,
+      "profileAccepted": true
     },
     {
       "name": "trailing-assistant",
@@ -95,7 +100,8 @@
         }
       ],
       "rendered": "<|im_start|>user\none<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\ntwo<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
-      "inputTokens": 23
+      "inputTokens": 23,
+      "profileAccepted": true
     },
     {
       "name": "empty-system",
@@ -110,7 +116,8 @@
         }
       ],
       "rendered": "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
-      "inputTokens": 18
+      "inputTokens": 18,
+      "profileAccepted": true
     },
     {
       "name": "tool-response-shaped-user",
@@ -125,7 +132,9 @@
         }
       ],
       "rendered": "<|im_start|>user\nfirst question<|im_end|>\n<|im_start|>user\n<tool_response>\nresult\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
-      "inputTokens": 24
+      "inputTokens": 24,
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
     },
     {
       "name": "tool-response-then-new-query",
@@ -144,7 +153,9 @@
         }
       ],
       "rendered": "<|im_start|>user\nfirst question<|im_end|>\n<|im_start|>user\n<tool_response>\nresult\n</tool_response><|im_end|>\n<|im_start|>user\nnew query<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
-      "inputTokens": 31
+      "inputTokens": 31,
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
     },
     {
       "name": "empty-user",
@@ -155,7 +166,8 @@
         }
       ],
       "rendered": "<|im_start|>user\n<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
-      "inputTokens": 12
+      "inputTokens": 12,
+      "profileAccepted": true
     },
     {
       "name": "empty-trailing-assistant",
@@ -170,7 +182,8 @@
         }
       ],
       "rendered": "<|im_start|>user\nquestion<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
-      "inputTokens": 22
+      "inputTokens": 22,
+      "profileAccepted": true
     },
     {
       "name": "consecutive-assistants",
@@ -193,7 +206,8 @@
         }
       ],
       "rendered": "<|im_start|>user\nquestion<|im_end|>\n<|im_start|>assistant\nfirst<|im_end|>\n<|im_start|>assistant\nsecond<|im_end|>\n<|im_start|>user\nfollow up<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
-      "inputTokens": 32
+      "inputTokens": 32,
+      "profileAccepted": true
     },
     {
       "name": "python-whitespace-trimmed",
@@ -204,7 +218,8 @@
         }
       ],
       "rendered": "<|im_start|>user\nhello<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
-      "inputTokens": 13
+      "inputTokens": 13,
+      "profileAccepted": true
     },
     {
       "name": "byte-order-mark-preserved",
@@ -215,7 +230,8 @@
         }
       ],
       "rendered": "<|im_start|>user\n﻿hello﻿<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
-      "inputTokens": 15
+      "inputTokens": 15,
+      "profileAccepted": true
     },
     {
       "name": "all-python-whitespace-trimmed",
@@ -226,7 +242,8 @@
         }
       ],
       "rendered": "<|im_start|>user\nhello<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
-      "inputTokens": 13
+      "inputTokens": 13,
+      "profileAccepted": true
     }
   ],
   "outputs": [

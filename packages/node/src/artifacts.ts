@@ -16,8 +16,16 @@ import {
   type HomeEnvironment,
 } from '@gyblos/config';
 import { createModelTokenizer } from '@gyblos/engine-ollama';
-import { MODEL_IDS, TOKENIZER_PROFILES } from '@gyblos/protocol/constants';
-import { pinnedTokenizer, type PublicTokenizer } from '@gyblos/protocol/models';
+import {
+  MODEL_IDS,
+  TOKENIZER_ARTIFACT_LAYOUTS,
+} from '@gyblos/protocol/constants';
+import {
+  pinnedTokenizer,
+  pinnedTokenizerUsesChatTemplate,
+  tokenizerProfileSpec,
+  type PublicTokenizer,
+} from '@gyblos/protocol/models';
 
 import {
   NODE_ERROR_CODES,
@@ -45,7 +53,7 @@ function artifactPin(modelId: string): Readonly<PublicTokenizer> {
 
 function artifactNames(pin: Readonly<PublicTokenizer>): ArtifactName[] {
   const names: ArtifactName[] = ['tokenizer', 'config'];
-  if (pin.chatTemplateSha256 !== null) names.push('chatTemplate');
+  if (pinnedTokenizerUsesChatTemplate(pin)) names.push('chatTemplate');
   return names;
 }
 
@@ -53,14 +61,17 @@ function artifactLayout(
   environment: HomeEnvironment,
   pin: Readonly<PublicTokenizer>,
 ): { directory: string; files: ArtifactFiles } {
-  if (pin.meteringProfile === TOKENIZER_PROFILES.QWEN3) {
+  const layout = tokenizerProfileSpec(pin.meteringProfile).artifacts.layout;
+  if (layout === TOKENIZER_ARTIFACT_LAYOUTS.LEGACY_SHARED) {
     const artifacts = homeLayout(environment).artifacts;
     return {
       directory: artifacts.tokenizer,
       files: artifacts.tokenizerFiles,
     };
   }
-  return tokenizerProfileLayout(environment, pin.meteringProfile);
+  if (layout === TOKENIZER_ARTIFACT_LAYOUTS.PROFILE)
+    return tokenizerProfileLayout(environment, pin.meteringProfile);
+  throw new Error('Unsupported tokenizer artifact layout.');
 }
 
 export async function modelTokenizer(
@@ -71,7 +82,7 @@ export async function modelTokenizer(
   await assertTokenizerHome(environment);
   const { files } = artifactLayout(environment, pin);
   let chatTemplate: string | undefined;
-  if (pin.chatTemplateSha256 !== null) {
+  if (pinnedTokenizerUsesChatTemplate(pin)) {
     if (!files.chatTemplate)
       throw new Error('Pinned tokenizer layout has no chat template.');
     chatTemplate = await readFile(files.chatTemplate, 'utf8');
@@ -135,7 +146,7 @@ export async function prepareModelTokenizer(
   if (tokenizer === undefined || config === undefined)
     throw new Error('Pinned tokenizer artifacts were not downloaded.');
   let chatTemplate: string | undefined;
-  if (pin.chatTemplateSha256 !== null) {
+  if (pinnedTokenizerUsesChatTemplate(pin)) {
     chatTemplate = bodies.get('chatTemplate');
     if (chatTemplate === undefined)
       throw new Error('Pinned chat template was not downloaded.');

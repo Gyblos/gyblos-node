@@ -70,7 +70,7 @@ const HINTS: Readonly<Record<FreeBuyerStartupReason, string>> = {
   [FREE_BUYER_STARTUP.SELLER_UNKNOWN]:
     'the --seller nodeId is not one of the configured sellers; run `gyblos buyer sellers` to list them',
   [FREE_BUYER_STARTUP.TOKENIZER]:
-    'the public tokenizer is missing or altered; run `gyblos buyer setup`',
+    'the public tokenizer is missing or altered; run `gyblos buyer setup` for the shared Qwen3 profile or `gyblos tokenizer --model <model>` for another pinned one',
   [FREE_BUYER_STARTUP.JOURNAL]:
     'the payment journal is unreadable or another buyer is running; stop the other buyer first',
   [FREE_BUYER_STARTUP.LOGIN_REQUIRED]:

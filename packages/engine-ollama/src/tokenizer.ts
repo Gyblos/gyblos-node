@@ -3,10 +3,23 @@ import { createHash } from 'node:crypto';
 import { Tokenizer } from '@huggingface/tokenizers';
 
 import type { ChatMessage } from '@gyblos/protocol/chat';
-import { TOKENIZER_PROFILES } from '@gyblos/protocol/constants';
+import {
+  TOKENIZER_PROFILES,
+  type TokenizerProfile,
+} from '@gyblos/protocol/constants';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
-import type { PublicTokenizer } from '@gyblos/protocol/models';
-import { TOOL_ROLE, type ToolChatMessage } from '@gyblos/protocol/tools';
+import {
+  pinnedTokenizerUsesChatTemplate,
+  tokenizerProfileSpec,
+  type PublicTokenizer,
+} from '@gyblos/protocol/models';
+import {
+  TOOL_ROLE,
+  type ToolCall,
+  type ToolChatMessage,
+  type ToolChoice,
+  type ToolDefinition,
+} from '@gyblos/protocol/tools';
 
 import { renderChat } from './model';
 import { renderQwen36Conversation } from './qwen36-template';
@@ -19,12 +32,82 @@ import {
 
 export type ModelTokenizer = ChatTokenizer;
 
+interface TokenizerRenderer {
+  input(prompt: string): string;
+  chat(
+    messages: readonly ToolChatMessage[],
+    tools?: readonly ToolDefinition[],
+    toolChoice?: ToolChoice,
+  ): string;
+  output?(text: string, toolCalls?: readonly ToolCall[]): string;
+  stablePrefix?: NonNullable<ChatTokenizer['stablePrefix']>;
+  streamCounter?: NonNullable<ChatTokenizer['streamCounter']>;
+}
+
+type RendererFactory = (count: (text: string) => number) => TokenizerRenderer;
+
+const RENDERERS: Readonly<Partial<Record<TokenizerProfile, RendererFactory>>> =
+  Object.freeze({
+    [TOKENIZER_PROFILES.QWEN3]: (count) => ({
+      input: renderChat,
+      chat: (messages, tools, choice) =>
+        renderInferenceConversation(messages, tools, choice).prompt,
+      output: renderAssistantOutput,
+      stablePrefix: (text, targetTokens) =>
+        qwenStablePrefix(count, text, targetTokens),
+      streamCounter: () => qwenStreamCounter(count),
+    }),
+    [TOKENIZER_PROFILES.QWEN3_6_TEXT]: () => ({
+      input: (prompt) =>
+        renderQwen36Conversation([{ role: 'user', content: prompt }]),
+      chat: (messages) => {
+        if (!textOnly(messages))
+          throw new Error('Unsupported conversation for the chat template.');
+        return renderQwen36Conversation(messages);
+      },
+    }),
+  });
+
 function textOnly(
   messages: readonly ToolChatMessage[],
 ): messages is readonly ChatMessage[] {
   return messages.every(
     (message) => message.role !== TOOL_ROLE && !('toolCalls' in message),
   );
+}
+
+function verifiedTokenizer(
+  artifacts: {
+    tokenizer: string;
+    config: string;
+    chatTemplate?: string;
+  },
+  pin: Readonly<PublicTokenizer>,
+) {
+  const required: Array<[string | undefined, string]> = [
+    [artifacts.tokenizer, pin.sha256],
+    [artifacts.config, pin.configSha256],
+  ];
+  if (pinnedTokenizerUsesChatTemplate(pin))
+    required.push([artifacts.chatTemplate, pin.chatTemplateSha256!]);
+  for (const [body, expected] of required) {
+    if (
+      body === undefined ||
+      createHash('sha256').update(body).digest('hex') !== expected
+    ) {
+      throw new Error('Public tokenizer artifact hash mismatch.');
+    }
+  }
+  return new Tokenizer(
+    JSON.parse(artifacts.tokenizer),
+    JSON.parse(artifacts.config),
+  );
+}
+
+function requiredCapability<T>(value: T | undefined): T {
+  if (value === undefined)
+    throw new Error('Tokenizer metering profile capability mismatch.');
+  return value;
 }
 
 export function createModelTokenizer(
@@ -35,52 +118,37 @@ export function createModelTokenizer(
   },
   pin: Readonly<PublicTokenizer>,
 ): ChatTokenizer {
-  const required: Array<[string | undefined, string]> = [
-    [artifacts.tokenizer, pin.sha256],
-    [artifacts.config, pin.configSha256],
-  ];
-  if (pin.chatTemplateSha256 !== null)
-    required.push([artifacts.chatTemplate, pin.chatTemplateSha256]);
-  for (const [body, expected] of required) {
-    if (
-      body === undefined ||
-      createHash('sha256').update(body).digest('hex') !== expected
-    ) {
-      throw new Error('Public tokenizer artifact hash mismatch.');
-    }
-  }
-  const tokenizer = new Tokenizer(
-    JSON.parse(artifacts.tokenizer),
-    JSON.parse(artifacts.config),
-  );
+  const tokenizer = verifiedTokenizer(artifacts, pin);
   const count = (text: string) =>
     tokenizer.encode(text, { add_special_tokens: false }).ids.length;
-
-  if (pin.meteringProfile === TOKENIZER_PROFILES.QWEN3)
-    return {
-      count,
-      stablePrefix: (text: string, targetTokens?: number) =>
-        qwenStablePrefix(count, text, targetTokens),
-      streamCounter: () => qwenStreamCounter(count),
-      input: (prompt: string) => count(renderChat(prompt)),
-      // Tools count as the template renders them; without tools or tool turns, as the text template.
-      chat: (messages, tools, choice) =>
-        count(renderInferenceConversation(messages, tools, choice).prompt),
-      output: (text, toolCalls) =>
-        count(renderAssistantOutput(text, toolCalls)),
-    };
-
-  if (pin.meteringProfile === TOKENIZER_PROFILES.QWEN3_6_TEXT)
-    return {
-      count,
-      input: (prompt: string) =>
-        count(renderQwen36Conversation([{ role: 'user', content: prompt }])),
-      chat: (messages, tools, choice) => {
-        if (tools?.length || choice !== undefined || !textOnly(messages))
-          throw new Error('Unsupported conversation for the chat template.');
-        return count(renderQwen36Conversation(messages));
-      },
-    };
-
-  throw new Error('Unsupported tokenizer metering profile.');
+  const spec = tokenizerProfileSpec(pin.meteringProfile);
+  const factory = RENDERERS[spec.renderer];
+  if (!factory) throw new Error('Unsupported tokenizer metering profile.');
+  const renderer = factory(count);
+  const output = spec.output.assistantTemplate
+    ? requiredCapability(renderer.output)
+    : undefined;
+  const stablePrefix = spec.output.certifiedPrefix
+    ? requiredCapability(renderer.stablePrefix)
+    : undefined;
+  const streamCounter = spec.output.streamCounter
+    ? requiredCapability(renderer.streamCounter)
+    : undefined;
+  return {
+    count,
+    input: (prompt) => count(renderer.input(prompt)),
+    chat: (messages, tools, choice) => {
+      if (
+        !spec.input.tools &&
+        (tools?.length || choice !== undefined || !textOnly(messages))
+      )
+        throw new Error('Unsupported conversation for the chat template.');
+      return count(renderer.chat(messages, tools, choice));
+    },
+    ...(output
+      ? { output: (text, toolCalls) => count(output(text, toolCalls)) }
+      : {}),
+    ...(stablePrefix ? { stablePrefix } : {}),
+    ...(streamCounter ? { streamCounter } : {}),
+  };
 }
