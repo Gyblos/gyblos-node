@@ -21,12 +21,12 @@ only. Each queue entry runs the required checks (`CI / check`,
 docs-only subset never applies to a queue entry, because that tree can contain
 code the pull request alone did not change. Every
 `github.event.pull_request.base.sha` read in the required workflows sits beside
-a `github.event.merge_group.base_sha` fallback. `github.base_ref` and
-`github.head_ref` are read in three places only: the selector's `TARGET` at
-`ci.yml:43`, which its pull_request branch alone uses, and the two
-`COMMENT_BASE_SHA` lines at `ci.yml:100` and `:122`. Those expressions test
-`github.ref` and `github.base_ref` against `main` first; on a merge_group run
-both tests are false, so they fall through to the fallback.
+a `github.event.merge_group.base_sha` fallback. In the required workflows,
+`github.base_ref` and `github.head_ref` are read in three places only: the
+selector's `TARGET` at `ci.yml:43`, which its pull_request branch alone uses,
+and the two `COMMENT_BASE_SHA` lines at `ci.yml:100` and `:122`. Those
+expressions test `github.ref` and `github.base_ref` against `main` first; on a
+merge_group run both tests are false, so they fall through to the fallback.
 
 ## Consequences
 
