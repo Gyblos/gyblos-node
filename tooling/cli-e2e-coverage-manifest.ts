@@ -115,7 +115,8 @@ const SERVICE_MANAGER =
 
 export const CLI_E2E_COVERAGE: CliE2eCoverage = {
   tests: {
-    setup: ['tests/support/cli-e2e-host.ts'],
+    setup: ['tests/support/cli-e2e-host.ts', 'tests/lab/cli-e2e-help.test.ts'],
+    'buyer setup': ['tests/lab/cli-e2e-help.test.ts'],
     'seller start': ['tests/lab/cli-e2e-lifecycle.test.ts'],
     'buyer init': [
       'tests/support/cli-e2e-host.ts',
@@ -171,11 +172,6 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
       kind: OUT_OF_HARNESS,
       reason:
         'Downloads the pinned tokenizer over the network, which the E2E child forbids; tests/node-tokenizer.test.ts covers it.',
-    },
-    'buyer setup': {
-      kind: OUT_OF_HARNESS,
-      reason:
-        'Prepares the pinned tokenizer for the buyer over the network, which the E2E child forbids; tests/buyer-setup.test.ts covers it.',
     },
     'seller status': {
       kind: PENDING,
