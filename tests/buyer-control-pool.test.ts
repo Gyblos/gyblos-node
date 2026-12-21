@@ -1,17 +1,28 @@
 import assert from 'node:assert/strict';
+import { performance } from 'node:perf_hooks';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { controlRouteKey, createControlPool } from '@gyblos/buyer/control-pool';
 import type { ControlTransport } from '@gyblos/transport-iroh/control-client';
 
-function transport(name: string, closed: string[]) {
-  return {
+function transport(
+  name: string,
+  closed: string[],
+  idleSince: () => number | null = () => performance.now(),
+) {
+  const settled: string[] = [];
+  const value = {
     name,
+    idleSince,
     close: async () => {
       closed.push(name);
     },
+    settled: async () => {
+      settled.push(name);
+    },
   } as unknown as ControlTransport;
+  return Object.assign(value, { settledCalls: settled });
 }
 
 const seller = {
@@ -21,10 +32,9 @@ const seller = {
   directAddresses: ['127.0.0.1:4433'],
 };
 
-void test('an empty pool hands out nothing', async () => {
+void test('an empty pool hands out nothing', () => {
   const pool = createControlPool(1000, 4);
   assert.equal(pool.take('route'), undefined);
-  await pool.close();
 });
 
 void test('a given transport is taken once and then no longer pooled', async () => {
@@ -34,7 +44,6 @@ void test('a given transport is taken once and then no longer pooled', async () 
   await pool.give('route', first);
   assert.equal(pool.take('route'), first);
   assert.equal(pool.take('route'), undefined);
-  await pool.close();
   assert.deepEqual(closed, []);
 });
 
@@ -47,15 +56,42 @@ void test('a transport nobody takes within the idle bound is closed', async () =
   assert.equal(pool.take('route'), undefined);
 });
 
-void test('a second transport for a route already pooled is closed and the first is kept', async () => {
+void test('a transport with a dial or exchange in flight is closed and settled, never pooled', async () => {
   const closed: string[] = [];
   const pool = createControlPool(1000, 4);
-  const kept = transport('kept', closed);
-  await pool.give('route', kept);
-  await pool.give('route', transport('extra', closed));
-  assert.deepEqual(closed, ['extra']);
-  assert.equal(pool.take('route'), kept);
-  await pool.close();
+  const busy = transport('busy', closed, () => null);
+  await pool.give('route', busy);
+  assert.deepEqual(closed, ['busy']);
+  assert.deepEqual(busy.settledCalls, ['busy']);
+  assert.equal(pool.take('route'), undefined);
+});
+
+void test('idle time counts from the last exchange, not from the release', async () => {
+  const closed: string[] = [];
+  const pool = createControlPool(60, 4);
+  await pool.give(
+    'stale',
+    transport('stale', closed, () => performance.now() - 60),
+  );
+  assert.deepEqual(closed, ['stale']);
+  assert.equal(pool.take('stale'), undefined);
+  await pool.give(
+    'late',
+    transport('late', closed, () => performance.now() - 50),
+  );
+  await delay(30);
+  assert.deepEqual(closed, ['stale', 'late']);
+  assert.equal(pool.take('late'), undefined);
+});
+
+void test('a newer transport for a route replaces the older idle one', async () => {
+  const closed: string[] = [];
+  const pool = createControlPool(1000, 4);
+  await pool.give('route', transport('older', closed));
+  const newer = transport('newer', closed);
+  await pool.give('route', newer);
+  assert.deepEqual(closed, ['older']);
+  assert.equal(pool.take('route'), newer);
 });
 
 void test('the pool holds at most its capacity of idle transports', async () => {
@@ -65,16 +101,6 @@ void test('the pool holds at most its capacity of idle transports', async () => 
   await pool.give('two', transport('two', closed));
   assert.deepEqual(closed, ['two']);
   assert.notEqual(pool.take('one'), undefined);
-});
-
-void test('closing the pool closes every idle transport', async () => {
-  const closed: string[] = [];
-  const pool = createControlPool(1000, 4);
-  await pool.give('one', transport('one', closed));
-  await pool.give('two', transport('two', closed));
-  await pool.close();
-  assert.deepEqual(closed.sort(), ['one', 'two']);
-  assert.equal(pool.take('one'), undefined);
 });
 
 void test('a route is identified by the seller address and the relay mode', () => {
