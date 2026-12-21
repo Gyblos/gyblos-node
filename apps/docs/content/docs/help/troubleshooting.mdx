@@ -223,6 +223,12 @@ settled a turn yet, the request is refused with `PAYMENT_SESSION_CLOSED` and
 failing until its replacement settles. If another seller is available, the
 answer stays the retryable `BUYER_ROUTING_BUSY`.
 
+A seller can close a channel just before your next question reaches it, for
+example when it was idle. The seller refuses it without generating, and the
+request fails at once with `PAYMENT_SESSION_CLOSED` and
+`gyblos_never_sent: true`, with nothing charged. Send it again: the buyer reads
+the channel first and opens a new one.
+
 ## Ask for help safely [#ask-for-help-safely]
 
 Write in the [Gyblos Telegram](https://t.me/gyblos) with the error code and these outputs. The group is
