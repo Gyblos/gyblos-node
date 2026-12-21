@@ -73,24 +73,6 @@ void test('a missing, unknown or inherited command prints the usage and runs not
   }
 });
 
-void test('--help and -h print the usage on standard output and succeed', async () => {
-  for (const flag of ['--help', '-h']) {
-    const { calls, routes } = recorder();
-    const out = capture();
-    const err = capture();
-    const code = await run([flag], routes, {
-      out: out.stream,
-      err: err.stream,
-    });
-    assert.equal(code, undefined);
-    assert.deepEqual(calls, []);
-    assert.deepEqual(err.lines, []);
-    assert.equal(out.lines.length, 1);
-    for (const command of COMMANDS)
-      assert.match(out.lines[0]!, new RegExp(`\\b${command}\\b`));
-  }
-});
-
 void test('the buyer routes cover exactly the declared commands', () => {
   assert.deepEqual(Object.keys(BUYER_ROUTES).sort(), [...COMMANDS].sort());
 });
@@ -194,16 +176,6 @@ void test('every root buyer script runs the one buyer executable with its own su
     'buyer:agent': script(BUYER_COMMANDS.AGENT),
     'buyer:withdraw:paid': script(BUYER_COMMANDS.WITHDRAW),
   });
-});
-
-void test('buyer help documents the exhausted-channel command', async () => {
-  const out = capture();
-  const err = capture();
-  await run(['--help'], BUYER_ROUTES, { out: out.stream, err: err.stream });
-  assert.match(
-    out.lines.join(''),
-    /when-exhausted continue <total USDC> \| ask \| stop/,
-  );
 });
 
 void test('a route exit code propagates through run', async () => {

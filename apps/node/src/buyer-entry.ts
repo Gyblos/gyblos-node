@@ -1,5 +1,4 @@
 import { BUYER_COMMANDS } from '@gyblos/buyer/command-constants';
-import { BUYER_HELP_FLAGS } from '@gyblos/buyer/constants';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 
 import { BUYER_CHANNELS_COMMANDS } from './constants';
@@ -12,7 +11,7 @@ interface Output {
   write(text: string): unknown;
 }
 
-const USAGE = `Usage: gyblos buyer <command> [options]
+export const USAGE = `Usage: gyblos buyer <command> [options]
        gyblos buyer ${BUYER_COMMANDS.LOGIN}    (sign in with GitHub)
        gyblos buyer ${BUYER_COMMANDS.WHOAMI} [--json]
        gyblos buyer ${BUYER_COMMANDS.LOGOUT} [--all] [--json]
@@ -40,6 +39,9 @@ The chat, start and free commands accept [--seller <nodeId>] [--no-auto-channel]
 export const isBuyerUpdate = (command: string | undefined) =>
   command === BUYER_COMMANDS.UPDATE;
 
+export const isBuyerOwnHelp = (command: string | undefined) =>
+  command === BUYER_COMMANDS.INIT;
+
 export const BUYER_ROUTES: BuyerRoutes = {
   [BUYER_COMMANDS.LOGIN]: async (args) =>
     (await import('./buyer-profile-cli')).profileCommand(
@@ -66,7 +68,8 @@ export const BUYER_ROUTES: BuyerRoutes = {
     (await import('./buyer-chat-cli')).main(undefined, [...args]),
   [BUYER_COMMANDS.INIT]: async (args) =>
     (await import('./buyer-init')).main([...args]),
-  [BUYER_COMMANDS.SETUP]: async () => (await import('./buyer-setup')).main(),
+  [BUYER_COMMANDS.SETUP]: async (args) =>
+    (await import('./buyer-setup')).main([...args]),
   [BUYER_COMMANDS.AUTO]: async (args) =>
     (await import('./buyer-auto-cli')).main([...args]),
   [BUYER_COMMANDS.WHEN_EXHAUSTED]: async (args) =>
@@ -111,10 +114,6 @@ export async function run(
   },
 ): Promise<number | undefined> {
   const [command, ...rest] = args;
-  if (command !== undefined && BUYER_HELP_FLAGS.includes(command)) {
-    output.out.write(USAGE);
-    return undefined;
-  }
   const known = Object.values(BUYER_COMMANDS).find((name) => name === command);
   if (!known) {
     output.err.write(USAGE);
