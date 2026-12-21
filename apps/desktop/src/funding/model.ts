@@ -26,7 +26,9 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { ChannelSettings } from '../channel-settings';
 import { networkLabel } from '../network-view';
 import { OPTIONAL_FUNDING_FIELDS } from './constants';
-import { refusedInChat } from './exhausted';
+import { refusedInChat, welcomeCovered } from './exhausted';
+
+export { welcomeCovered } from './exhausted';
 
 export const FUNDING = {
   balance: 'desktop:buyer-funding',
@@ -223,8 +225,8 @@ export function autoFundingAvailable(
   if (!deposit || !observations.length) return null;
   const capacity = observations.map((item) => {
     if (!item || item.payer !== policy.payer) return null;
+    if (welcomeCovered(item)) return true;
     if (item.channelBlocker) return item.channelBlocker;
-    if (item.welcome && item.network === MAINNET) return true;
     const escrow = item.channelRemainingAtomic;
     if (channelCovered(item)) return true;
     if (item.poolLimited) return FUNDING.channelLimit;
@@ -249,8 +251,9 @@ export function pinnedFundingNotice(
   channels?: ChannelSettings,
 ) {
   if (
-    funding &&
-    refusedInChat(funding, channels, policy?.automaticChannels !== false)
+    (funding?.payer === policy?.payer && welcomeCovered(funding)) ||
+    (funding &&
+      refusedInChat(funding, channels, policy?.automaticChannels !== false))
   )
     return undefined;
   const blocker = funding

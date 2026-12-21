@@ -10,6 +10,7 @@ import {
   depositShortfall,
   fundingAmount,
   pinnedFundingNotice,
+  welcomeCovered,
   type BuyerFunding,
 } from '../funding/model';
 import { X402_ACTION } from '../x402-model';
@@ -59,6 +60,8 @@ export function PaidSellerDialog(
       />
     );
   if (!policy) return null;
+  if (!loading && funding?.payer === policy.payer && welcomeCovered(funding))
+    return <PaidPickReady policyId={policy.policyId} confirm={props.confirm} />;
   if (
     funding?.channelBlocker &&
     funding.channelBlocker !== SESSION_CODES.REPLACEMENT_REQUIRED
@@ -79,7 +82,7 @@ export function PaidSellerDialog(
     maxAtomic: policy.maxAtomic,
     poolLimited: funding?.poolLimited,
     opening: pool.opening,
-    covered: funding ? funding.welcome || channelCovered(funding) : false,
+    covered: funding ? channelCovered(funding) : false,
   });
   if (step === PAID_PICK_STEP.OPENING || step === PAID_PICK_STEP.LIMIT)
     return (
