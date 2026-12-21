@@ -294,6 +294,9 @@ void test('operation and address pages identify themselves instead of the home p
     const title = /<title>(.*?)<\/title>/.exec(html)?.[1] ?? '';
     const canonical = /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1];
     assert.ok(title.startsWith(name), title);
-    assert.equal(canonical, `https://explorer.gyblos.com${path}`);
+    assert.equal(
+      canonical,
+      `https://explorer.gyblos.com${path}?network=devnet`,
+    );
   }
 });
