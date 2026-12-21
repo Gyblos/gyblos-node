@@ -55,6 +55,29 @@ void test('an index model id outside the protocol catalog is accepted, since the
   );
 });
 
+const nameMatchedEntry = {
+  modelId: 'glm-5.3',
+  status: 'matched',
+  openRouterId: 'z-ai/glm-5.3-20260816',
+  inputUsdPerMtok: '0.0774',
+  outputUsdPerMtok: '1.554',
+  date: '2026-12-21',
+  sourceUrl: 'https://openrouter.ai/z-ai/glm-5.3',
+};
+
+void test('a matched entry records its basis, a name with the Hugging Face id where the repo cites no card', () => {
+  assert.deepEqual(
+    parseReferencePrices({
+      entries: [{ ...nameMatchedEntry, basis: 'name-and-hugging-face-id' }],
+    }),
+    [{ ...nameMatchedEntry, basis: 'name-and-hugging-face-id' }],
+  );
+});
+
+void test('a matched entry without a basis is refused', () => {
+  refused({ entries: [nameMatchedEntry] });
+});
+
 void test('a node-ID-shaped or digit-only model id is refused', () => {
   refused({
     entries: [{ ...matchedEntry, modelId: '0123456789abcdef'.repeat(4) }],
