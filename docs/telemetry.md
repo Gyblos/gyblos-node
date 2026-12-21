@@ -126,6 +126,13 @@ Field rules:
 - Seller `completed` carries `generationMs`, the engine's own generation time,
   when the engine reports it (Ollama does). Output tokens per second is
   `outputTokens / generationMs × 1000`. Neither field is in the signed receipt.
+- Buyer `completed` and `failed` carry `firstTextMs` when the request came
+  through the buyer endpoint and answer text was delivered: whole milliseconds
+  from the endpoint receiving the HTTP request to the first answer text, so it
+  includes seller selection, quotes, payment-session setup, channel opening,
+  chain reads and dispatch. It comes from the request timer
+  (`RequestTimer.elapsedTo`), is absent without text and is refused on seller
+  events. It is not in the signed receipt.
 - `meteringMode` says whether usage is provider-declared or a tokenizer recount.
   Admission estimates are never recorded as actual usage. Buyer usage is the
   verified response's usage, not a new recount. Reasoning usage is `null` when

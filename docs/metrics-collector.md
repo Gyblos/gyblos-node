@@ -306,7 +306,7 @@ time: every raw row stored before it is counted) and `revision`, which grows by
 one each time the day is recomputed, so the day's totals and its coverage always
 change together. The receipt part of a run is four or five reads, one scan batch
 of 5 statements (one more while some day is open, four more once after a formula
-change) and 28 statements per day, whatever the day's row count (the chain part
+change) and 32 statements per day, whatever the day's row count (the chain part
 follows with its own reads and batches); no statement binds more than a few
 values, except the calendar's, one per open day (at most 92). Sums use SQLite
 `total()`, which cannot overflow: they are exact while a day's total stays below
@@ -318,18 +318,20 @@ stores `formula_version` (`AGGREGATES.formulaVersion`) and `aggregated_at`;
 `collector_agg_days` (migration `0008_day_coverage.sql`) stores its `cutoff` and
 `revision` instead.
 
-| Table                                | One row per                                                    | Notes                                                                                                |
-| ------------------------------------ | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `collector_agg_seller_daily`         | Seller × model × day × free/paid                               | Variant and quantization are `''` when none.                                                         |
-| `collector_agg_seller_hourly`        | Seller × model × UTC hour × free/paid                          | Same columns; hour is epoch ms / 3600000.                                                            |
-| `collector_agg_seller_speed_daily`   | Seller × model × day × variant × quantization × free/paid      | Decode speed histograms of streamed completed receipts; day ranges read it.                          |
-| `collector_agg_seller_speed_hourly`  | Seller × model × UTC hour × variant × quantization × free/paid | Decode speed histograms of streamed completed receipts; windows read it; hour is epoch ms / 3600000. |
-| `collector_agg_seller_buyers_daily`  | Seller × day × free/paid                                       | Unique buyers; public only at 5 or more.                                                             |
-| `collector_agg_network_daily`        | Day × free/paid                                                | Adds conflicts, active sellers, buyers and models served.                                            |
-| `collector_agg_observed_daily`       | Day                                                            | Buyer-experienced latency and the seller's network route.                                            |
-| `collector_agg_demand_daily`         | Day × requested model                                          | Unserved demand from buyer observations.                                                             |
-| `collector_agg_model_observed_daily` | Model × day × free/paid                                        | Buyer first token and engine speed, joined to receipts.                                              |
-| `collector_first_seen`               | Seller, free buyer, paid buyer or model                        | Earliest headline receipt; basis for new users and retention.                                        |
+| Table                                    | One row per                                                    | Notes                                                                                                |
+| ---------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `collector_agg_seller_daily`             | Seller × model × day × free/paid                               | Variant and quantization are `''` when none.                                                         |
+| `collector_agg_seller_hourly`            | Seller × model × UTC hour × free/paid                          | Same columns; hour is epoch ms / 3600000.                                                            |
+| `collector_agg_seller_speed_daily`       | Seller × model × day × variant × quantization × free/paid      | Decode speed histograms of streamed completed receipts; day ranges read it.                          |
+| `collector_agg_seller_speed_hourly`      | Seller × model × UTC hour × variant × quantization × free/paid | Decode speed histograms of streamed completed receipts; windows read it; hour is epoch ms / 3600000. |
+| `collector_agg_seller_first_text_daily`  | Seller × model × day × variant × quantization × free/paid      | Buyer end-to-end time to first text; summed from the day's hourly rows; day ranges read it.          |
+| `collector_agg_seller_first_text_hourly` | Seller × model × UTC hour × variant × quantization × free/paid | Buyer end-to-end time to first text joined to its receipt; windows read it.                          |
+| `collector_agg_seller_buyers_daily`      | Seller × day × free/paid                                       | Unique buyers; public only at 5 or more.                                                             |
+| `collector_agg_network_daily`            | Day × free/paid                                                | Adds conflicts, active sellers, buyers and models served.                                            |
+| `collector_agg_observed_daily`           | Day                                                            | Buyer-experienced latency and the seller's network route.                                            |
+| `collector_agg_demand_daily`             | Day × requested model                                          | Unserved demand from buyer observations.                                                             |
+| `collector_agg_model_observed_daily`     | Model × day × free/paid                                        | Buyer first token and engine speed, joined to receipts.                                              |
+| `collector_first_seen`                   | Seller, free buyer, paid buyer or model                        | Earliest headline receipt; basis for new users and retention.                                        |
 
 **Formulas (version 1).**
 
@@ -458,6 +460,22 @@ fast, which is the slow tail in the same direction as the time per token.
 Failed, non-streamed and single-token answers add nothing. Formula 7 added them,
 so every day is recomputed once.
 
+**End-to-end time to first text** (`AGGREGATES.formulaVersion` 8) comes from
+buyer observations: buyer-role `completed` or `failed` events of streaming
+requests that carry `firstTextMs`, joined to their headline receipt like the
+per-model observations above (same request, seller and buyer, so only the
+receipt's own buyer can add one, and a repeated event adds one sample, the
+lowest). `firstTextMs` is measured by the buyer endpoint from receiving the HTTP
+request to the first answer text, so it includes seller selection, quotes,
+payment-session setup and channel opening, chain reads, dispatch and the
+seller's own first token ([telemetry](telemetry.md)). It is grouped per seller,
+model, variant, quantization and paid flag on the receipt's hour into
+`collector_agg_seller_first_text_hourly`, then the day's hourly rows are summed
+into `collector_agg_seller_first_text_daily`, with the latency buckets above. It
+is the buyer's own measurement: the seller does not sign it, and a buyer can
+report any value for its own requests. Formula 8 added it, so every day is
+recomputed once.
+
 The aggregates do not include a signed daily snapshot (Merkle root and inclusion
 proofs) or online sellers from presence, which the
 [discovery index](discovery-index.md#uptime) reports. Chain figures are in
@@ -580,10 +598,10 @@ answer whose days have no data can still carry `buyerTotals`.
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /v1/stats/network`         | `days`: every day of the range with `free` and `paid` (plus `conflicts`, `activeSellers`, `modelsServed`, `buyers`, `withheld`); `observed` (`buyerLatency.firstToken`, `buyerLatency.total`, `routes.direct`, `routes.relay`, `routes.unknown`), `null` without observations that day; and `demand`: up to 20 models per day, largest first, each `modelId`, `unserved`, `refusedBeforeSelection`, `connectFailed`; `origins`: each `client`, `paid`, `requests`, `outcomes` (`completed`, `failed`, `cancelled`), `buyers`, `withheld`; and `failures`: each `side`, `client`, `event`, `reason`, `events`, `buyers`, `withheld`, most events first. Also `buyerTotals` with `free` and `paid`, each `allTime` and `newInRange` (`buyers`, `withheld`).                                                                                 |
 | `GET /v1/stats/models`          | `models`: up to 100 models (model, variant and quantization) with the most completed requests, free and paid together, each with `free` and `paid` (plus `sellers`, and `observed`: `buyerFirstToken` as a latency, and `engineSpeed` with `samples`, `p50MinTokensPerSecond` (the lower bound of the median's bucket; `null` only without samples), `bucketsTokensPerSecond` and `counts`; `observed` is `null` without any observation joined to a receipt of that side, and either metric is empty, with `samples` 0, when only the other has data). Each side also has `decode`: `null` without a streamed completion of that side, else `samples`, `tpot` (`p50Ms` and `p95Ms`, upper bounds, with `bucketsMs` and `counts`) and `tokensPerSecond` (`p50Min` and `p5Min`, lower bounds, with `bucketsTokensPerSecond` and `counts`). |
-| `GET /v1/stats/sellers/:nodeId` | `days`: every day of the range with `free` and `paid` plus `buyers` and `withheld`; `models`: up to 100 of the seller's models over the range, ordered as above, each side with `decode` as on the models route.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `GET /v1/stats/sellers/:nodeId` | `days`: every day of the range with `free` and `paid` plus `buyers` and `withheld`; `models`: up to 100 of the seller's models over the range, ordered as above, each side with `decode` as on the models route and `firstText`: the end-to-end time to first text as a latency (`samples`, `p50Ms`, `p95Ms`, `bucketsMs`, `counts`), `null` without one on that side.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 Each daily stats request is one batch of reads over aggregate tables: eleven
-statements for the network answer, four for the seller answer, three in one
+statements for the network answer, five for the seller answer, three in one
 batch for models, two for chain, whatever the range; the chain transaction list
 is one statement per page. Histograms are summed and lists are capped in SQL.
 The one read whose cost grows with history is the network answer's buyer totals:
@@ -669,7 +687,7 @@ request, and the seller route shows it for one seller, as a quiet day already
 does at day resolution.
 
 Each window answer is one round trip: a batch of six statements for the network
-(the bucketed totals and five coverage reads), eight for the seller and five for
+(the bucketed totals and five coverage reads), nine for the seller and five for
 chain, and two statements for models, totals and decode speed. Bucket bounds are
 written into the SQL as validated integers, so a window binds at most a few
 parameters. Network and model reads follow the hourly table's primary key, which
@@ -1230,19 +1248,20 @@ in production and stay byte-for-byte unchanged. drizzle-kit's baseline
 files start at `0008_<change>.sql`, and Wrangler applies only those not yet
 applied. Apply migrations to the remote database only with founder approval.
 
-| Schema file                    | Migration                                    | Tables                                                                                                                                                                                                                        |
-| ------------------------------ | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/schema.ts`                | `0001_metrics_collector.sql`                 | Raw envelopes, reports, receipts, conflicts, observations                                                                                                                                                                     |
-| `src/schema-aggregates.ts`     | `0002_metrics_aggregates.sql`                | `collector_agg_*`, `collector_first_seen`                                                                                                                                                                                     |
-| `src/schema-chain.ts`          | `0003_chain_index.sql`                       | `collector_chain_*`                                                                                                                                                                                                           |
-| `src/schema-model-observed.ts` | `0007_model_observed.sql`                    | `collector_agg_model_observed_daily`                                                                                                                                                                                          |
-| `src/schema-aggregates.ts`     | `0008_day_coverage.sql`                      | `collector_agg_days`, an index on `first_day`                                                                                                                                                                                 |
-| `src/schema-chain.ts`          | `0009_chain_channel_dealloc_slot.sql`        | Adds `dealloc_slot` to `collector_chain_channels`, the slot that deallocated a closed channel's account; additive, applied before deploying                                                                                   |
-| `src/schema-chain.ts`          | `0010_chain_refollow_closed.sql`             | Data only: sets `following` again on closed Gyblos channels with a stored follow position, applied once, only after a worker that reads `dealloc_slot` is deployed                                                            |
-| `src/schema-aggregates.ts`     | `0011_seller_hourly_by_seller.sql`           | An index on `collector_agg_seller_hourly` (`seller_node_id`, `hour`) for seller windows                                                                                                                                       |
-| `src/schema-aggregates.ts`     | `0012_agg_seller_daily_by_model.sql`         | An index on `collector_agg_seller_daily` (`model_id`, `variant`, `quantization`, `day`, `paid`) for exact model lookups, applied before deploying                                                                             |
-| `src/schema-model-observed.ts` | `0013_agg_model_observed_daily_by_model.sql` | An index on `collector_agg_model_observed_daily` (`model_id`, `variant`, `quantization`, `day`, `paid`) for exact model lookups, applied before deploying                                                                     |
-| `src/schema-aggregates.ts`     | `0017_seller_speed.sql`                      | `collector_agg_seller_speed_daily` and `collector_agg_seller_speed_hourly`, the decode speed histograms per seller, model and paid flag; additive, apply before deploying the Worker, and formula 7 recomputes every day once |
+| Schema file                    | Migration                                    | Tables                                                                                                                                                                                                                                              |
+| ------------------------------ | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/schema.ts`                | `0001_metrics_collector.sql`                 | Raw envelopes, reports, receipts, conflicts, observations                                                                                                                                                                                           |
+| `src/schema-aggregates.ts`     | `0002_metrics_aggregates.sql`                | `collector_agg_*`, `collector_first_seen`                                                                                                                                                                                                           |
+| `src/schema-chain.ts`          | `0003_chain_index.sql`                       | `collector_chain_*`                                                                                                                                                                                                                                 |
+| `src/schema-model-observed.ts` | `0007_model_observed.sql`                    | `collector_agg_model_observed_daily`                                                                                                                                                                                                                |
+| `src/schema-aggregates.ts`     | `0008_day_coverage.sql`                      | `collector_agg_days`, an index on `first_day`                                                                                                                                                                                                       |
+| `src/schema-chain.ts`          | `0009_chain_channel_dealloc_slot.sql`        | Adds `dealloc_slot` to `collector_chain_channels`, the slot that deallocated a closed channel's account; additive, applied before deploying                                                                                                         |
+| `src/schema-chain.ts`          | `0010_chain_refollow_closed.sql`             | Data only: sets `following` again on closed Gyblos channels with a stored follow position, applied once, only after a worker that reads `dealloc_slot` is deployed                                                                                  |
+| `src/schema-aggregates.ts`     | `0011_seller_hourly_by_seller.sql`           | An index on `collector_agg_seller_hourly` (`seller_node_id`, `hour`) for seller windows                                                                                                                                                             |
+| `src/schema-aggregates.ts`     | `0012_agg_seller_daily_by_model.sql`         | An index on `collector_agg_seller_daily` (`model_id`, `variant`, `quantization`, `day`, `paid`) for exact model lookups, applied before deploying                                                                                                   |
+| `src/schema-model-observed.ts` | `0013_agg_model_observed_daily_by_model.sql` | An index on `collector_agg_model_observed_daily` (`model_id`, `variant`, `quantization`, `day`, `paid`) for exact model lookups, applied before deploying                                                                                           |
+| `src/schema-aggregates.ts`     | `0017_seller_speed.sql`                      | `collector_agg_seller_speed_daily` and `collector_agg_seller_speed_hourly`, the decode speed histograms per seller, model and paid flag; additive, apply before deploying the Worker, and formula 7 recomputes every day once                       |
+| `src/schema-aggregates.ts`     | `0018_seller_first_text.sql`                 | `collector_agg_seller_first_text_daily` and `collector_agg_seller_first_text_hourly`, the buyer end-to-end time to first text per seller, model and paid flag; additive, apply before deploying the Worker, and formula 8 recomputes every day once |
 
 Drizzle cannot declare `WITHOUT ROWID`, so tables created by generated
 migrations are ordinary rowid tables, and a change that makes drizzle-kit
@@ -1330,14 +1349,14 @@ a balanced distribute payout), against the SQLite-backed D1 test harness:
 ```text
 operation            statements  round trips  batches  max params  full scans
 -------------------  ----------  -----------  -------  ----------  ----------
-agg.day1             46          9            3        6           6
-agg.days31           886         39           33       6           66
+agg.day1             50          9            3        6           7
+agg.days31           1010        39           33       6           97
 window.network30     6           1            1        2           0
 window.networkAll    6           1            1        2           0
 window.chain30       5           1            1        8           5
 ```
 
-Each pending day is one batch of 28 statements; the run adds its scan batch, the
+Each pending day is one batch of 32 statements; the run adds its scan batch, the
 chain scan batch and six reads. Full scans grow with the pending days because
 each day's batch has statements whose plan scans an intermediate result. The
 chain window's full scans are its grouped intermediate results and the
@@ -1349,6 +1368,11 @@ Deploying, applying remote migrations, setting secrets and rebuilding aggregates
 for this service is a maintainer procedure kept outside the repository. Uptime
 and problem-code alerting for the public service is in
 [Public service alerts](public-service-alerts.md).
+
+Buyer observations with `firstTextMs` need a collector that knows the field: an
+older one refuses the whole upload, because ingest rejects any undeclared field,
+and the buyer drops observations it cannot send. Apply migration 0018 and deploy
+the collector before releasing buyers that send it.
 
 Migration 0009 is additive and safe to apply before deploying: every follow poll
 selects `dealloc_slot` and normal follow updates write it, so the column must

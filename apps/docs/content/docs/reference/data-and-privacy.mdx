@@ -131,9 +131,12 @@ The same network, model and per-seller totals (requests, outcomes, tokens, selle
 authorized amounts and fees of paid requests) are also published per UTC hour, including the hour in
 progress, updated about every 10 minutes. In an hour with a single request, that request's token count
 and latency can be inferred, and on a seller's totals they belong to that seller. Buyer counts, new
-buyers, observations, unserved demand, buyer applications and failures stay daily, as described below.
+buyers, observations, unserved demand, buyer applications and failures stay daily, as described below,
+except the end-to-end time to first token.
 
 Decode speed is published per seller and model, per UTC day and per UTC hour: the time per output token and the tokens per second of each streamed answer, as histograms of counts per bucket, never an average. It comes from the seller's own timings of completed answers that streamed more than one output token, measured from the first token to the end of the answer on the seller's clock; buyer-side timings are not used. In an hour with a single such answer, its speed can be inferred the same way.
+
+The end-to-end time to first token is also published per seller and model, per UTC day and per UTC hour, as a histogram of counts per bucket, never an average. It comes from buyers: release builds of the desktop app and `gyblos buyer` add to their completion and failure observations the time from their local endpoint receiving a request to the first answer text, which includes choosing the seller, opening the payment channel and the seller's own first token. Only streamed answers with a receipt from that seller that names that buyer count. The seller does not sign this time, and a buyer can report any value for its own requests. In an hour with a single such answer, its time can be inferred.
 
 The network totals also count distinct buyers: free buyers by NodeId and paid buyers by wallet (or by
 NodeId when a paid receipt names no wallet), never added together. Each count is published for all
@@ -157,7 +160,8 @@ Each event names the buyer's NodeId and, once one is chosen, the seller's NodeId
 model, the timing and, when known, token counts, sizes and any amount charged. Observations therefore
 show which sellers a buyer tried and when, including attempts that produced no receipt.
 
-The collector publishes only daily totals of these events. For unserved demand it lists up to 20 models a
+The collector publishes only daily totals of these events, except the end-to-end time to first token described
+above, which is also published per UTC hour. For unserved demand it lists up to 20 models a
 day, the most requested first, and also the number of models and requests behind that list. A day with
 20 models or fewer lists every one of them, even a model asked for once; beyond 20, the rest count only
 in the day's totals, without their names. Each day also says whether its totals are final,
