@@ -57,9 +57,15 @@ async function exchange(
     !(url === FLOW.poll && response.status === AUTH_HTTP.INVALID)
   )
     return unavailable(phase, statusCause(response.status));
-  const data = await readJson(response, FLOW.githubMaxBytes, () =>
-    unavailable(phase, AUTH_CAUSE.BODY),
-  );
+  let data: unknown;
+  try {
+    data = await readJson(response, FLOW.githubMaxBytes, () =>
+      unavailable(phase, AUTH_CAUSE.BODY),
+    );
+  } catch (error) {
+    if (error instanceof AuthRefusal) throw error;
+    return unavailable(phase, transportCause(error));
+  }
   if (!isRecord(data) || (!response.ok && typeof data.error !== 'string'))
     return unavailable(phase, AUTH_CAUSE.BODY);
   return data;
