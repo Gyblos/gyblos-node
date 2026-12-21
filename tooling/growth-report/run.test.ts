@@ -12,7 +12,16 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { PUBLIC_RECEIPT_STATUSES } from '@gyblos/core/constants';
+import type { PublicReceiptEntry } from '@gyblos/core/public-receipts';
 import { wranglerLaunch } from '@gyblos/discovery-index/wrangler-d1';
+import { receiptRow as collectorReceiptRow } from '@gyblos/metrics-collector/storage-d1-rows';
+import {
+  OFFER_PRICING_KINDS,
+  RECEIPT_OUTCOMES,
+} from '@gyblos/protocol/constants';
+import { verifyReceiptV2 } from '@gyblos/protocol/receipt-v2';
+import golden from '@gyblos/protocol/vectors/receipt-v2.json' with { type: 'json' };
 
 import { GROWTH_SOURCES } from './constants';
 import { buildReport } from './metrics';
@@ -130,23 +139,64 @@ function receiptRow(row: ScenarioReceipt, index: number) {
   return `INSERT INTO collector_receipts (receipt_key, seller_node_id, buyer_node_id, request_id, seller_digest, fingerprint, status, version, paid, owner, model_id, reasoning, engine_kind, streaming, outcome, input_tokens, output_tokens, amount_atomic, fee_atomic, payer, seller_received_at, total_ms, receipt_json, inserted_at, updated_at) VALUES ('receipt-${index}', '${row.seller}', '${row.buyer}', 'request-${index}', '${digest}', '${digest}', ${sqlText(row.status ?? 'bilateral')}, 1, ${row.paid ? 1 : 0}, 'owner', 'model', 'none', 'ollama', 0, ${sqlText(row.outcome ?? 'completed')}, 1, 1, '0', '0', ${sqlText(row.payer)}, ${at}, 100, '{}', ${at}, ${at});`;
 }
 
-function pricedReceiptRow(row: ScenarioPricedReceipt, index: number) {
+type CollectorReceiptRow = ReturnType<typeof collectorReceiptRow>;
+
+function insertSql(row: CollectorReceiptRow): string {
+  const entries = Object.entries(row);
+  const columns = entries.map(([name]) =>
+    name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`),
+  );
+  const values = entries.map(([, value]) =>
+    value === null
+      ? 'NULL'
+      : typeof value === 'number'
+        ? String(value)
+        : sqlText(value),
+  );
+  return `INSERT INTO collector_receipts (${columns.join(', ')}) VALUES (${values.join(', ')});`;
+}
+
+async function pricedReceiptRow(row: ScenarioPricedReceipt, index: number) {
   const at = weekAt(row.week) + HOUR_MS;
   const digest = (index + 128).toString(16).padStart(2, '0').repeat(32);
-  const receiptJson = JSON.stringify({
-    seller: {
-      record: {
-        pricing: {
-          kind: 'paid',
-          prices: {
-            inputAtomicPerMtok: '0',
-            outputAtomicPerMtok: row.outputAtomic,
+  const goldenCase =
+    golden.cases.find((item) => item.name === 'paid-first-interval') ??
+    assert.fail('paid golden receipt missing');
+  const verified = await verifyReceiptV2(goldenCase.receipt);
+  const seller = verified.seller.record;
+  if (seller.pricing.kind !== OFFER_PRICING_KINDS.PAID)
+    assert.fail('golden receipt is not paid');
+  const entry: PublicReceiptEntry = {
+    key: `priced-${index}`,
+    sellerDigest: digest,
+    buyerDigest: null,
+    fingerprint: digest,
+    status: PUBLIC_RECEIPT_STATUSES.SELLER_ONLY,
+    version: seller.version,
+    paid: row.paid !== false,
+    receipt: {
+      seller: {
+        ...verified.seller,
+        record: {
+          ...seller,
+          sellerNodeId: row.seller,
+          buyerNodeId: row.buyer,
+          selection: { ...seller.selection, modelId: row.model },
+          outcome: RECEIPT_OUTCOMES.COMPLETED,
+          timing: { ...seller.timing, receivedAt: at },
+          channel: { ...seller.channel, payer: row.payer },
+          pricing: {
+            ...seller.pricing,
+            prices: {
+              ...seller.pricing.prices,
+              outputAtomicPerMtok: row.outputAtomic,
+            },
           },
         },
       },
     },
-  });
-  return `INSERT INTO collector_receipts (receipt_key, seller_node_id, buyer_node_id, request_id, seller_digest, fingerprint, status, version, paid, owner, model_id, reasoning, engine_kind, streaming, outcome, input_tokens, output_tokens, amount_atomic, fee_atomic, payer, seller_received_at, total_ms, receipt_json, inserted_at, updated_at) VALUES ('priced-${index}', '${row.seller}', '${row.buyer}', 'priced-request-${index}', '${digest}', '${digest}', 'bilateral', 1, ${row.paid === false ? 0 : 1}, 'owner', '${row.model}', 'none', 'ollama', 0, 'completed', 1, 1, '0', '0', ${sqlText(row.payer)}, ${at}, 100, ${sqlText(receiptJson)}, ${at}, ${at});`;
+  };
+  return insertSql(collectorReceiptRow(entry, at));
 }
 
 function offerRows() {
@@ -177,21 +227,22 @@ function offerRows() {
   });
 }
 
-function seed(home: string, persistTo: string, creditsPath: string) {
+async function seed(home: string, persistTo: string, creditsPath: string) {
   migrate('collector', home, persistTo, undefined);
   migrate('buyerAuth', home, persistTo, undefined);
   migrate('credits', home, persistTo, creditsPath);
   migrate('discovery', home, persistTo, undefined);
 
   const receipts = [...SCENARIO_RECEIPTS, ...SCENARIO_SQL_ONLY_RECEIPTS];
+  const pricedRows = await Promise.all(
+    SCENARIO_PRICED_RECEIPTS.map((row, index) => pricedReceiptRow(row, index)),
+  );
   execute(
     'collector',
     persistTo,
     [
       ...receipts.map((row, index) => receiptRow(row, index)),
-      ...SCENARIO_PRICED_RECEIPTS.map((row, index) =>
-        pricedReceiptRow(row, index),
-      ),
+      ...pricedRows,
     ].join('\n'),
     undefined,
   );
@@ -241,12 +292,12 @@ function seed(home: string, persistTo: string, creditsPath: string) {
   );
 }
 
-void test('the command reads the four local D1 databases and reports the scenario', () => {
+void test('the command reads the four local D1 databases and reports the scenario', async () => {
   const home = mkdtempSync(join(tmpdir(), 'cc-growth-report-'));
   try {
     const persistTo = join(home, 'persist');
     const credits = creditsConfig(home);
-    seed(home, persistTo, credits);
+    await seed(home, persistTo, credits);
     const exclusions = join(home, 'exclusions.json');
     writeFileSync(exclusions, JSON.stringify(SCENARIO_EXCLUSIONS_FILE));
 
