@@ -201,60 +201,81 @@ export interface ScenarioPricedReceipt {
   model: string;
   week: number;
   outputAtomic: string;
-  paid?: boolean;
+  paid: boolean;
 }
 
+const WEEK = { zero: 0, seven: 7, eight: 8, nine: 9 } as const;
+
+const offer = (
+  node: string,
+  model: string,
+  outputAtomic: string,
+  state: OfferState = 'live',
+): ScenarioOffer => ({ node, model, outputAtomic, state });
+
+const priced = (
+  buyer: string,
+  seller: string,
+  payer: string,
+  model: string,
+  week: number,
+  outputAtomic: string,
+  paid = true,
+): ScenarioPricedReceipt => ({
+  buyer,
+  seller,
+  payer,
+  model,
+  week,
+  outputAtomic,
+  paid,
+});
+
 export const SCENARIO_OFFERS: ScenarioOffer[] = [
-  {
-    node: SELLER_ONE,
-    model: SCENARIO_LLAMA,
-    outputAtomic: '1000000',
-    state: 'live',
-  },
-  {
-    node: SELLER_TWO,
-    model: SCENARIO_LLAMA,
-    outputAtomic: '2000000',
-    state: 'live',
-  },
-  { node: SELLER_ONE, model: SCENARIO_FREE_MODEL, outputAtomic: '0', state: 'live' },
-  {
-    node: SELLER_EXCLUDED,
-    model: SCENARIO_LLAMA,
-    outputAtomic: '1',
-    state: 'live',
-  },
-  {
-    node: SELLER_WITHDRAWN,
-    model: SCENARIO_LLAMA,
-    outputAtomic: '500000',
-    state: 'withdrawn',
-  },
-  {
-    node: SELLER_EXPIRED,
-    model: SCENARIO_LLAMA,
-    outputAtomic: '500000',
-    state: 'expired',
-  },
+  offer(SELLER_ONE, SCENARIO_LLAMA, '1000000'),
+  offer(SELLER_TWO, SCENARIO_LLAMA, '2000000'),
+  offer(SELLER_ONE, SCENARIO_FREE_MODEL, '0'),
+  offer(SELLER_EXCLUDED, SCENARIO_LLAMA, '1'),
+  offer(SELLER_WITHDRAWN, SCENARIO_LLAMA, '500000', 'withdrawn'),
+  offer(SELLER_EXPIRED, SCENARIO_LLAMA, '500000', 'expired'),
 ];
 
-// In-window rows are bought by GAMMA, which is already active in weeks 6 to 9.
-// The out-of-window row is bought by ALPHA, which already has a week-0 receipt.
-// So the extra paid receipts add paying wallets without adding developers.
 export const SCENARIO_PRICED_RECEIPTS: ScenarioPricedReceipt[] = [
-  { buyer: GAMMA, seller: SELLER_ONE, payer: PAYER_ONE, model: SCENARIO_LLAMA, week: 8, outputAtomic: '1000000' },
-  { buyer: GAMMA, seller: SELLER_ONE, payer: PAYER_TWO, model: SCENARIO_LLAMA, week: 8, outputAtomic: '1000000' },
-  { buyer: GAMMA, seller: SELLER_ONE, payer: PAYER_THREE, model: SCENARIO_LLAMA, week: 7, outputAtomic: '1000000' },
-  { buyer: GAMMA, seller: SELLER_ONE, payer: PAYER_FOUR, model: SCENARIO_LLAMA, week: 9, outputAtomic: '1000000' },
-  { buyer: GAMMA, seller: SELLER_ONE, payer: PAYER_FIVE, model: SCENARIO_LLAMA, week: 9, outputAtomic: '1000000' },
-  { buyer: GAMMA, seller: SELLER_EXCLUDED, payer: PAYER_ONE, model: SCENARIO_LLAMA, week: 8, outputAtomic: '1000000' },
-  { buyer: GAMMA, seller: SELLER_ONE, payer: PAYER_EXCLUDED, model: SCENARIO_LLAMA, week: 8, outputAtomic: '1000000' },
-  { buyer: ALPHA, seller: SELLER_ONE, payer: PAYER_THREE, model: SCENARIO_LLAMA, week: 0, outputAtomic: '9000000' },
-  { buyer: GAMMA, seller: SELLER_TWO, payer: PAYER_ONE, model: SCENARIO_GEMMA, week: 8, outputAtomic: '2000000' },
-  { buyer: GAMMA, seller: SELLER_TWO, payer: PAYER_TWO, model: SCENARIO_GEMMA, week: 8, outputAtomic: '2000000' },
-  { buyer: GAMMA, seller: SELLER_TWO, payer: PAYER_THREE, model: SCENARIO_GEMMA, week: 8, outputAtomic: '2000000' },
-  { buyer: GAMMA, seller: SELLER_TWO, payer: PAYER_FOUR, model: SCENARIO_GEMMA, week: 8, outputAtomic: '2000000' },
-  { buyer: GAMMA, seller: SELLER_TWO, payer: PAYER_FIVE, model: SCENARIO_GEMMA, week: 8, outputAtomic: '2000000', paid: false },
+  priced(GAMMA, SELLER_ONE, PAYER_ONE, SCENARIO_LLAMA, WEEK.eight, '1000000'),
+  priced(GAMMA, SELLER_ONE, PAYER_TWO, SCENARIO_LLAMA, WEEK.eight, '1000000'),
+  priced(GAMMA, SELLER_ONE, PAYER_THREE, SCENARIO_LLAMA, WEEK.seven, '1000000'),
+  priced(GAMMA, SELLER_ONE, PAYER_FOUR, SCENARIO_LLAMA, WEEK.nine, '1000000'),
+  priced(GAMMA, SELLER_ONE, PAYER_FIVE, SCENARIO_LLAMA, WEEK.nine, '1000000'),
+  priced(
+    GAMMA,
+    SELLER_EXCLUDED,
+    PAYER_ONE,
+    SCENARIO_LLAMA,
+    WEEK.eight,
+    '1000000',
+  ),
+  priced(
+    GAMMA,
+    SELLER_ONE,
+    PAYER_EXCLUDED,
+    SCENARIO_LLAMA,
+    WEEK.eight,
+    '1000000',
+  ),
+  priced(ALPHA, SELLER_ONE, PAYER_THREE, SCENARIO_LLAMA, WEEK.zero, '9000000'),
+  priced(GAMMA, SELLER_TWO, PAYER_ONE, SCENARIO_GEMMA, WEEK.eight, '2000000'),
+  priced(GAMMA, SELLER_TWO, PAYER_TWO, SCENARIO_GEMMA, WEEK.eight, '2000000'),
+  priced(GAMMA, SELLER_TWO, PAYER_THREE, SCENARIO_GEMMA, WEEK.eight, '2000000'),
+  priced(GAMMA, SELLER_TWO, PAYER_FOUR, SCENARIO_GEMMA, WEEK.eight, '2000000'),
+  priced(
+    GAMMA,
+    SELLER_TWO,
+    PAYER_FIVE,
+    SCENARIO_GEMMA,
+    WEEK.eight,
+    '2000000',
+    false,
+  ),
 ];
 
 export const SCENARIO_REFERENCES: ReferencePrice[] = [
@@ -278,21 +299,26 @@ export const SCENARIO_REFERENCES: ReferencePrice[] = [
 
 const listedOffers = (): ListedOffer[] =>
   SCENARIO_OFFERS.filter(
-    (offer) => offer.state === 'live' && offer.outputAtomic !== '0',
-  ).map((offer) => ({
-    modelId: offer.model,
-    nodeId: offer.node,
-    outputAtomic: offer.outputAtomic,
+    (entry) => entry.state === 'live' && entry.outputAtomic !== '0',
+  ).map((entry) => ({
+    modelId: entry.model,
+    nodeId: entry.node,
+    outputAtomic: entry.outputAtomic,
   }));
 
-// Raw query output: exclusions and the price window are applied by the report, not here.
 const pricedGroups = (): PaidPriceGroup[] => {
   const groups = new Map<string, PaidPriceGroup>();
   for (const row of SCENARIO_PRICED_RECEIPTS) {
-    if (row.paid === false) continue;
+    if (!row.paid) continue;
     if (row.week < PRICE_WINDOW_FIRST_WEEK) continue;
     if (row.week > SCENARIO_LAST_WEEK - 1) continue;
-    const key = [row.model, row.seller, row.buyer, row.payer, row.outputAtomic].join('|');
+    const key = [
+      row.model,
+      row.seller,
+      row.buyer,
+      row.payer,
+      row.outputAtomic,
+    ].join('|');
     const group = groups.get(key) ?? {
       modelId: row.model,
       sellerNodeId: row.seller,
@@ -306,20 +332,13 @@ const pricedGroups = (): PaidPriceGroup[] => {
   return [...groups.values()];
 };
 
-const receiptGroup = (row: ScenarioReceipt): ReceiptGroup => ({
+const receiptGroup = (
+  row: ScenarioReceipt | ScenarioPricedReceipt,
+): ReceiptGroup => ({
   buyerNodeId: row.buyer,
   sellerNodeId: row.seller,
   payer: row.payer,
   paid: row.paid,
-  week: weekAt(row.week),
-  receipts: 1,
-});
-
-const pricedReceiptGroup = (row: ScenarioPricedReceipt): ReceiptGroup => ({
-  buyerNodeId: row.buyer,
-  sellerNodeId: row.seller,
-  payer: row.payer,
-  paid: row.paid !== false,
   week: weekAt(row.week),
   receipts: 1,
 });
@@ -337,7 +356,7 @@ export function scenarioInputs(): GrowthInputs {
     now: SCENARIO_NOW,
     receipts: [
       ...SCENARIO_RECEIPTS.map(receiptGroup),
-      ...SCENARIO_PRICED_RECEIPTS.map(pricedReceiptGroup),
+      ...SCENARIO_PRICED_RECEIPTS.map(receiptGroup),
     ],
     freeUses,
     links: SCENARIO_LINKS,

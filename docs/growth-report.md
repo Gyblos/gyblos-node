@@ -1,11 +1,12 @@
 # Growth report
 
 This page covers `pnpm growth:report`, the operator command for the weekly
-growth and retention report (issue #1487, part 1). It compares the network with
-the January 2027 traction milestone. The command is private: it reads the
-production D1 databases, so only the founder runs it against remote data. The
-decision behind the GitHub account join is in
-[ADR 0036](adr/0036-growth-report-account-join.md).
+growth, retention and price report (issue #1487, parts 1 and 2). It compares the
+network with the January 2027 traction milestone and with reference prices. The
+command is private: it reads the production D1 databases, so only the founder
+runs it against remote data. The decision behind the GitHub account join is in
+[ADR 0036](adr/0036-growth-report-account-join.md), and the decision behind the
+price comparison is in [ADR 0037](adr/0037-growth-report-price-comparison.md).
 
 ## What it reads
 
@@ -16,8 +17,12 @@ decision behind the GitHub account join is in
 | Free credits (`apps/free-credits`)                      | `gyblos-credits-mainnet`   | reported free uses by GitHub account and week                                |
 | Discovery index (`apps/discovery-index`, env `mainnet`) | `gyblos-discovery-mainnet` | verified seller to GitHub claims, for seller exclusions                      |
 
-Each source runs one read-only `SELECT` through `wrangler d1 execute`, with
+Each query is one read-only `SELECT` through `wrangler d1 execute`, with
 `--remote` by default. Nothing is written, and no table is created or altered.
+The price comparison adds two reads: the paid completed answers of the last four
+complete weeks, with the seller's net price from the receipt, from the
+collector, and the active offers of the open catalog period, from the discovery
+index. Both use the same exclusions as the rest of the report.
 
 ## Run it
 
@@ -61,8 +66,11 @@ synthetic rows only.
 - A header with the last complete ISO week (Monday start, UTC).
 - The milestone table: developers (accounts and nodes), paying wallets, weekly
   users (accounts and nodes) and independent sellers, each against its target.
-  The "Measurable differentiation" row reads `part 2` until the second part of
-  #1487 measures it.
+  The "Measurable differentiation" row points to the price section and reads
+  `verification share not measured yet`.
+- A price section with one row per model: listings, listed lowest and median,
+  the reference or `no reference`, the difference, and the paid median with its
+  buyer count or `suppressed (<5 buyers)`. See Prices.
 - A weekly table: new and active accounts, nodes, paying wallets and sellers.
 - Account and node cohort tables: each cohort starts in its first-use week and
   shows the share still active in each of the following eight weeks. Weeks after
@@ -91,6 +99,53 @@ node ID, wallet, GitHub account ID, channel ID or endpoint.
   complete weeks.
 - Targets (`GROWTH_TARGETS`): developers 30 to 50, paying buyers 10 to 15,
   weekly users at least 5, independent sellers 2 to 3.
+
+## Prices
+
+The price section shows what each model costs a buyer and how that compares with
+OpenRouter's listed price. It is private, like the rest of the report.
+
+- Gross price: what a buyer pays, the seller's net price plus the protocol fee
+  (`PROTOCOL_FEE.bps`, 4%), computed with `grossAtomicPerMtok` from
+  `@gyblos/protocol/payment-binding`. Prices are atomic USDC per 1M output
+  tokens, and the report prints them in USD.
+- Listed lowest and median: over the active offers of the open catalog period.
+  An offer is active when its catalog and presence are live, its catalog is not
+  withdrawn, and its price is above zero. Free offers are not listed prices.
+  Offers from excluded nodes are dropped. The median of an even count is the
+  rounded-down mean of the two middle values.
+- Paid median: the weighted median of the gross price over paid completed
+  answers in the last four complete ISO weeks, weighted by answers. Answers from
+  excluded buyers, sellers and wallets are dropped. It is printed only with at
+  least five distinct paying wallets. Below that the cell reads
+  `suppressed (<5 buyers)`.
+- Difference: the listed median against the reference's output price, in tenths
+  of a percent, for example `+31.6%`. It is printed only for a matched
+  reference.
+
+## Reference prices
+
+`tooling/growth-report/reference-prices.json` holds one entry per model that the
+report compares. Each entry has the Gyblos model ID, the OpenRouter slug, the
+input and output price per 1M tokens in USD, the date and the source URL. An
+entry is `matched` when OpenRouter lists the same model and version. It is
+`no_exact_listing` when it does not, and then it carries no price and the report
+prints `no reference`. A nearest match is never used. The decision is in
+[ADR 0037](adr/0037-growth-report-price-comparison.md).
+
+- The file changes only through a reviewed pull request, with each price copied
+  from OpenRouter's public listing on the date given. The command reads it at
+  each run and refuses an entry that does not match the schema: the model ID
+  must be in the protocol's `MODEL_IDS`, the source must be https, the date must
+  be a calendar date, prices have at most six decimals, and a model appears
+  once.
+- It is a dated snapshot. Update it when the comparison is reviewed and record
+  the new date.
+
+## Verification share
+
+Not measured yet. The command has no verification table and no publication path,
+so the milestone row says so. Adding one needs a separate change.
 
 ## Exclusions
 
@@ -126,6 +181,11 @@ node ID, wallet, GitHub account ID, channel ID or endpoint.
 - A node with several current links counts toward each of its accounts.
 - Free uses are counted per account and completed answers per node. The two
   developer counts are reported side by side and are not added.
+- Prices: listed prices are current offers, not sales, and each offer counts
+  once whatever its traffic. Paid medians use the seller's net price from each
+  answer in the window, grossed up with the same fee, and are not weighted by
+  tokens. A reference is a dated snapshot, and the same-version test is a
+  judgement made per entry, not one the command checks.
 
 ## Tests
 
@@ -134,5 +194,8 @@ node --import tsx --test tooling/growth-report/*.test.ts
 ```
 
 The integration test seeds a local D1 database with the real migrations and
-synthetic rows in a temporary directory, then checks that the command matches
-the expected scenario report. It never touches a remote database.
+synthetic rows in a temporary directory, including discovery offers and priced
+receipts, then checks that the command matches the expected scenario report and
+its price rows. The price tests cover the gross computation, the medians, the
+five-buyer rule, the reference parser and the printed price section. It never
+touches a remote database.

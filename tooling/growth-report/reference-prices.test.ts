@@ -35,18 +35,18 @@ function refused(value: unknown): void {
   assert.throws(() => parseReferencePrices(value), GrowthReportError);
 }
 
-test('a matched and an unmatched entry parse', () => {
+void test('a matched and an unmatched entry parse', () => {
   assert.deepEqual(
     parseReferencePrices({ entries: [matchedEntry, unmatchedEntry] }),
     [matchedEntry, unmatchedEntry],
   );
 });
 
-test('an unknown model id is refused', () => {
+void test('an unknown model id is refused', () => {
   refused({ entries: [{ ...matchedEntry, modelId: 'llama3.3:70b' }] });
 });
 
-test('a source that is not https is refused', () => {
+void test('a source that is not https is refused', () => {
   refused({
     entries: [
       { ...matchedEntry, sourceUrl: 'http://openrouter.ai/meta-llama/x' },
@@ -54,22 +54,22 @@ test('a source that is not https is refused', () => {
   });
 });
 
-test('a date that is not a calendar date is refused', () => {
+void test('a date that is not a calendar date is refused', () => {
   refused({ entries: [{ ...matchedEntry, date: '2026-2-1' }] });
   refused({ entries: [{ ...matchedEntry, date: '2026-02-30' }] });
 });
 
-test('a price with more than six decimals is refused', () => {
+void test('a price with more than six decimals is refused', () => {
   refused({
     entries: [{ ...matchedEntry, outputUsdPerMtok: '0.1234567' }],
   });
 });
 
-test('two entries for one model are refused', () => {
+void test('two entries for one model are refused', () => {
   refused({ entries: [matchedEntry, { ...matchedEntry }] });
 });
 
-test('a matched entry without a price is refused', () => {
+void test('a matched entry without a price is refused', () => {
   refused({
     entries: [
       {
@@ -84,25 +84,25 @@ test('a matched entry without a price is refused', () => {
   });
 });
 
-test('an unmatched entry that carries a price is refused, so no nearest match can slip in', () => {
+void test('an unmatched entry that carries a price is refused, so no nearest match can slip in', () => {
   refused({
     entries: [{ ...unmatchedEntry, outputUsdPerMtok: '0.79' }],
   });
 });
 
-test('a non-array entry list is refused', () => {
+void test('a non-array entry list is refused', () => {
   refused({ entries: matchedEntry });
   refused(null);
 });
 
-test('USD per 1M tokens converts to atomic units exactly', () => {
+void test('USD per 1M tokens converts to atomic units exactly', () => {
   assert.equal(outputAtomicOf('0.79'), 790_000n);
   assert.equal(outputAtomicOf('0.075'), 75_000n);
   assert.equal(outputAtomicOf('12'), 12_000_000n);
   assert.equal(outputAtomicOf('0.000001'), 1n);
 });
 
-test('the committed reference file parses and names the paid models', () => {
+void test('the committed reference file parses and names the paid models', () => {
   const entries = readReferencePrices(REFERENCE_FILE);
   const ids = entries.map((entry) => entry.modelId).sort();
   assert.deepEqual(ids, [

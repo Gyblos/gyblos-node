@@ -1,9 +1,71 @@
 import { GROWTH_REPORT, GROWTH_TARGETS } from './constants';
 import type { CohortRow, Report, WeekRow } from './metrics';
+import type { PriceRow } from './prices';
+import {
+  ATOMIC_PER_USD,
+  outputAtomicOf,
+  USD_DECIMALS,
+  type ReferencePrice,
+} from './reference-prices';
 import { isoWeekLabel } from './weeks';
 
 const target = (range: { min: number; max: number | null }) =>
   range.max === null ? `≥${range.min}` : `${range.min}–${range.max}`;
+
+const MISSING = '–';
+const TENTHS_OF_PERCENT = 1_000n;
+const TENTHS_PER_UNIT = 10n;
+
+function usd(atomic: bigint): string {
+  const whole = atomic / ATOMIC_PER_USD;
+  const fraction = (atomic % ATOMIC_PER_USD)
+    .toString()
+    .padStart(USD_DECIMALS, '0')
+    .replace(/0+$/, '');
+  return `$${whole}.${fraction.padEnd(2, '0')}`;
+}
+
+function differenceOf(listed: bigint, reference: bigint): string {
+  const tenths = ((listed - reference) * TENTHS_OF_PERCENT) / reference;
+  const magnitude = tenths < 0n ? -tenths : tenths;
+  const sign = tenths < 0n ? '-' : '+';
+  return `${sign}${magnitude / TENTHS_PER_UNIT}.${magnitude % TENTHS_PER_UNIT}%`;
+}
+
+function referenceCell(reference: ReferencePrice | null): {
+  text: string;
+  atomic: bigint | null;
+} {
+  if (reference?.status !== 'matched')
+    return { text: 'no reference', atomic: null };
+  const atomic = outputAtomicOf(reference.outputUsdPerMtok);
+  return { text: usd(atomic), atomic };
+}
+
+function paidCell(row: PriceRow): string {
+  if (row.paidMedian !== null)
+    return `${usd(row.paidMedian)} (${row.paidBuyers} buyers)`;
+  if (row.paidBuyers === 0) return MISSING;
+  return `suppressed (<${GROWTH_REPORT.paidPriceMinBuyers} buyers)`;
+}
+
+function priceTableRows(rows: PriceRow[]): string[][] {
+  return rows.map((row) => {
+    const reference = referenceCell(row.reference);
+    const listed = row.listedMedian;
+    return [
+      row.modelId,
+      String(row.listings),
+      row.listedLowest === null ? MISSING : usd(row.listedLowest),
+      listed === null ? MISSING : usd(listed),
+      reference.text,
+      listed === null || reference.atomic === null
+        ? MISSING
+        : differenceOf(listed, reference.atomic),
+      paidCell(row),
+    ];
+  });
+}
 
 function table(headers: string[], rows: string[][]): string {
   const widths = headers.map((header, column) =>
@@ -39,6 +101,26 @@ function cohortRows(cohorts: CohortRow[]): string[][] {
         : `${Math.round((count / row.size) * GROWTH_REPORT.percentScale)}%`,
     ),
   ]);
+}
+
+function priceLines(rows: PriceRow[]): string[] {
+  return [
+    'Prices by model (per 1M output tokens; gross, what a buyer pays; listed = active offers, paid = receipts in the last 4 ISO weeks)',
+    table(
+      [
+        'Model',
+        'Listings',
+        'Listed lowest',
+        'Listed median',
+        'Reference (OpenRouter)',
+        'Difference',
+        'Paid median',
+      ],
+      priceTableRows(rows),
+    ),
+    `Paid medians need at least ${GROWTH_REPORT.paidPriceMinBuyers} distinct paying wallets; below that they are suppressed. A reference exists only for the same model and version. Verification share: ${GROWTH_REPORT.verificationShareStatus}.`,
+    '',
+  ];
 }
 
 export function formatReport(report: Report): string {
@@ -96,11 +178,16 @@ export function formatReport(report: Report): string {
           String(milestones.independentSellers),
           target(GROWTH_TARGETS.independentSellers),
         ],
-        ['Measurable differentiation', 'part 2', 'one claim'],
+        [
+          'Measurable differentiation',
+          `prices per model below; verification share ${GROWTH_REPORT.verificationShareStatus}`,
+          'one claim',
+        ],
       ],
     ),
     'Account counts take completed answers only through live links; free uses count without a link. A link lapses 30 days after its last sign-in or refresh, so account counts from completed answers can fall between runs. Node and paying-wallet counts come from receipts and do not depend on links.',
     '',
+    ...priceLines(report.prices),
     'Weekly',
     weeks,
     '',

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import type { ReferencePrice } from './reference-prices';
 import { buildReport } from './metrics';
+import type { ReferencePrice } from './reference-prices';
 import { formatReport } from './report';
 import { scenarioInputs } from './synthetic-scenario';
 
@@ -29,13 +29,14 @@ function payers(count: number) {
   return Array.from({ length: count }, (_, index) => ({
     modelId: 'gemma-4-26b',
     sellerNodeId: 'node-a',
+    buyerNodeId: 'node-buyer',
     payer: `payer-${index}`,
     outputAtomic: '1000000',
     receipts: 1,
   }));
 }
 
-test('the price section shows gross listed prices, the reference, the difference and the buyer rule', () => {
+void test('the price section shows gross listed prices, the reference, the difference and the buyer rule', () => {
   const text = formatReport(
     buildReport({
       ...scenarioInputs(),
@@ -55,7 +56,7 @@ test('the price section shows gross listed prices, the reference, the difference
   assert.match(text, /not measured yet/);
 });
 
-test('a model with five paying wallets shows its paid median instead of the suppression', () => {
+void test('a model with five paying wallets shows its paid median instead of the suppression', () => {
   const text = formatReport(
     buildReport({
       ...scenarioInputs(),

@@ -136,7 +136,10 @@ function pricedReceiptRow(row: ScenarioPricedReceipt, index: number) {
   const receiptJson = JSON.stringify({
     pricing: {
       kind: 'paid',
-      prices: { inputAtomicPerMtok: '0', outputAtomicPerMtok: row.outputAtomic },
+      prices: {
+        inputAtomicPerMtok: '0',
+        outputAtomicPerMtok: row.outputAtomic,
+      },
     },
   });
   return `INSERT INTO collector_receipts (receipt_key, seller_node_id, buyer_node_id, request_id, seller_digest, fingerprint, status, version, paid, owner, model_id, reasoning, engine_kind, streaming, outcome, input_tokens, output_tokens, amount_atomic, fee_atomic, payer, seller_received_at, total_ms, receipt_json, inserted_at, updated_at) VALUES ('priced-${index}', '${row.seller}', '${row.buyer}', 'priced-request-${index}', '${digest}', '${digest}', 'bilateral', 1, ${row.paid === false ? 0 : 1}, 'owner', '${row.model}', 'none', 'ollama', 0, 'completed', 1, 1, '0', '0', ${sqlText(row.payer)}, ${at}, 100, ${sqlText(receiptJson)}, ${at}, ${at});`;
@@ -148,7 +151,8 @@ function offerRows() {
   return nodes.flatMap((node) => {
     const offers = SCENARIO_OFFERS.filter((offer) => offer.node === node);
     const state = offers[0]?.state ?? 'live';
-    const expiry = state === 'expired' ? SCENARIO_NOW - HOUR_MS : SCENARIO_NOW + DAY_MS;
+    const expiry =
+      state === 'expired' ? SCENARIO_NOW - HOUR_MS : SCENARIO_NOW + DAY_MS;
     const digest = `digest-${node.slice(0, 8)}`;
     const hash = `content-${node.slice(0, 8)}`;
     const rows = [
