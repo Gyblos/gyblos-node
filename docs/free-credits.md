@@ -7,9 +7,8 @@ cannot be transferred, withdrawn or exchanged for USDC. It opens no payment
 channel and does not qualify as paid buyer activity. Exhaustion must never
 trigger a wallet charge.
 
-The Worker in `apps/free-credits` is not deployed. Seller and buyer integration
-and founder-approved setup are still required. Existing free offers are
-separate.
+The Worker in `apps/free-credits` is not deployed. The seller switch defaults to
+off. Existing free offers are separate.
 
 ## Flow
 
@@ -43,6 +42,24 @@ separate.
 Every route serves HTTPS only, accepts JSON bodies up to 4096 bytes and fails
 closed with a static error code when a binding, secret or variable is missing.
 The bodies and codes are listed in [Errors](#errors).
+
+## Seller execution
+
+Only an operator of a designated Mainnet seller can enable the handler with
+`GYBLOS_WELCOME_CREDIT=1`. It uses the existing seller node signer. The model
+and node must match one row of `WELCOME_NODES` and the Worker configuration. The
+release targets `https://credits.gyblos.com`. Verify its ownership and routing
+before enabling any seller. Keep claims disabled until acceptance.
+
+The seller verifies the signed quote, buyer node proof, USDC mint and current
+listed rates. It reserves the signed maximum before generation, then checks the
+quote deadline and engine readiness again. It reports metered input and output
+before releasing a complete answer. No text is streamed in advance. Generation
+failure reports zero usage. An interrupted report may be sent once more with the
+same signature. No reserve or generation is retried. An unknown reserve result
+or two unsuccessful reports can leave an outstanding reservation. Reconcile the
+use ID with the designated seller before any operator adjustment. Never assume a
+missing response means zero use.
 
 ## Claim rules
 
@@ -185,8 +202,9 @@ These steps need the founder. None runs from a validation check.
    Never run `push`, `pull` or `introspect` against D1.
 5. Confirm the rate-limit namespace ids are free, then deploy the Worker
    (`gyblos-credits`, or `gyblos-credits-mainnet` for the `mainnet` environment)
-   and decide its route. Turn on "Always Use HTTPS" for the custom domain: the
-   Worker refuses plain HTTP itself, but the redirect belongs to the zone.
+   and verify its custom domain. Turn on "Always Use HTTPS" for the custom
+   domain: the Worker refuses plain HTTP itself, but the redirect belongs to the
+   zone.
 
 For a contributor check, `pnpm workers:check` runs a dry-run bundle of the
 Worker, and `pnpm credits:db:generate` regenerates the migration from
@@ -211,8 +229,7 @@ Worker, and `pnpm credits:db:generate` regenerates the migration from
   reservation deadline. A deadline needs a product decision on late reports.
 - Use ids are global: a reservation id is the seller's use id, unique across all
   grants, so a second grant that reuses a use id is refused as already recorded.
-  Scoping ids to the grant needs the grant id in the seller's report and is part
-  of the seller pull request.
+  The buyer uses a fresh 128-bit quote request ID for each use.
 - The signing domains do not name a network. A grant signed for one deployment
   verifies wherever the same grant key is trusted. A key per network would close
   this; the decision is open.

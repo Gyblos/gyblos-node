@@ -14,6 +14,7 @@ import {
   cliE2eHost,
   type CliE2eHost,
 } from '../support/cli-e2e-host';
+import { cliE2eListed } from '../support/cli-e2e-listed';
 import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
@@ -73,7 +74,7 @@ void test(
   'continue mode replaces an exhausted channel in its own slot while another seller keeps its open channel',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CASE_MS },
   async () => {
-    const host = await cliE2eHost({ [CLI_E2E_ENV.catalogMs]: CATALOG_MS });
+    const host = await cliE2eHost();
     try {
       const first = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.HIGH);
       const second = await host.seller(
@@ -93,6 +94,11 @@ void test(
       assert.equal((await buyer.current().stop()).code, 0);
       const old = await channelOf(buyer, first);
       const kept = await channelOf(buyer, second);
+
+      assert.equal((await first.current().stop()).code, 0);
+      first.env[CLI_E2E_ENV.catalogMs] = CATALOG_MS;
+      await first.start();
+      await cliE2eListed(host, first);
       const sent = host.chain.sent().length;
 
       await buyer.start(['--seller', first.role.nodeId]);

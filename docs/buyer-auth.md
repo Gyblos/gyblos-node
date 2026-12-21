@@ -102,6 +102,28 @@ never carry tokens, device or user codes, node or account IDs, or response
 bodies. Read them with `wrangler tail` on the auth Worker. They are Cloudflare
 logs, separate from the local records in [diagnostics.md](diagnostics.md).
 
+Desktop and the CLI keep polling a pending device login through `RATE_LIMITED`,
+`UNAVAILABLE`, network failures, timeouts and edge 5xx responses. The delay
+doubles from the advertised interval and stops growing at 30 seconds, or at the
+advertised interval when that is longer. These end the attempt at once:
+`DENIED`, `EXPIRED`, `UNAUTHORIZED` and `INVALID`. An unknown or malformed
+answer that reaches the status check also ends the attempt, except a `429` or a
+`5xx`; an oversized, non-UTF-8 or redirected reply counts as `UNAVAILABLE` and
+is retried. In the CLI, Ctrl-C ends the process at once, except at the
+account-confirmation prompt, where the attempt ends after the revoke. In the
+desktop app, a user cancel takes effect at once during a wait, or when the
+request in flight returns. A cancel that arrives after authorization and before
+the local profile write starts makes the client attempt to revoke the new
+session first; a later cancel has no effect, and the sign-in then completes
+unless the local write fails or is refused. A refusal after authorization, such
+as an account mismatch or a declined account, makes the same attempt, a request
+that can take up to 30 seconds. If that revoke fails, the attempt still ends.
+The device-code deadline stops polling before the next request, but a request
+already in flight can still return an authorized reply after the deadline, and
+that reply is accepted. Before a code is shown, the start request is retried
+through `RATE_LIMITED` and `UNAVAILABLE` up to three attempts in total, waiting
+5 and then 10 seconds; a refusal that persists ends the sign-in.
+
 ## Data and operations
 
 - D1 stores pending device codes encrypted with AES-GCM under the random device

@@ -13,11 +13,15 @@ overrides:
   '@electron/asar>glob': 14.0.9
   '@electron/asar>minimatch': 11.0.12
   '@esbuild-kit/core-utils>esbuild': 0.25.12
+  plist@<5.2.2: 5.2.2
 
 patchedDependencies:
   '@x402/svm@2.34.0':
     hash: d2f7d76779f5a9865a8baae63c2afd0669497dc2587895412f231a82d5f33aec
     path: patches/@x402__svm@2.34.0.patch
+  plist@5.2.2:
+    hash: cee2249bb677586cf093c197a183f195627ee9ee760b8b9d521fdd68b64af03a
+    path: patches/plist@5.2.2.patch
 
 importers:
 
@@ -4017,9 +4021,6 @@ packages:
     resolution: {integrity: sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==}
     engines: {node: 18 || 20 || >=22}
 
-  base64-js@1.5.1:
-    resolution: {integrity: sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==}
-
   baseline-browser-mapping@2.11.38:
     resolution: {integrity: sha512-rMgy5YW7x28SMfXHLlVZDBqlWzYZ0x2rVR/6FWrNBF0chjigARK1H6nM0hKA1Um3kPOlkQFVtjJs00d2N1ezuw==}
     engines: {node: '>=6.0.0'}
@@ -5771,9 +5772,9 @@ packages:
     resolution: {integrity: sha512-vCc54+qyIfKC5e2UN28AZKElwqjLINgiIV3RKI8pDu93TjaAJoB3QrgMzEBouy8yOKsXVXdAinO1QArJf9x5WA==}
     engines: {node: '>=16.20.0'}
 
-  plist@3.1.1:
-    resolution: {integrity: sha512-ZIfcLJC+7E7FBFnDxm9MPmt7D+DidyQ26lewieO75AdhA2ayMtsJSES0iWzqJQbcVRSrTufQoy0DR94xHue0oA==}
-    engines: {node: '>=10.4.0'}
+  plist@5.2.2:
+    resolution: {integrity: sha512-RbXXDtOw7DlOUi2yDP0b9TBF67AV1LHDp6uR6hCLxJ08WI4TKCt7PqcFNKtOWNG9t3la1CEZ6cn0GMcnYXFBaA==}
+    engines: {node: '>=18'}
 
   postcss@8.5.23:
     resolution: {integrity: sha512-g50586zr4bZmwFiTlflMu8E0bDTb5I5gertgwAKmsdUlTQIhZtunzUlD1WSzwcVWPoAVpsrA6vlfCD7oXvRwgg==}
@@ -7484,7 +7485,7 @@ snapshots:
     dependencies:
       debug: 4.4.3
       isbinaryfile: 4.0.10
-      plist: 3.1.1
+      plist: 5.2.2(patch_hash=cee2249bb677586cf093c197a183f195627ee9ee760b8b9d521fdd68b64af03a)
       semver: 7.8.6
     transitivePeerDependencies:
       - supports-color
@@ -7504,7 +7505,7 @@ snapshots:
       galactus: 2.0.2
       graceful-fs: 4.2.12
       junk: 4.0.1
-      plist: 3.1.1
+      plist: 5.2.2(patch_hash=cee2249bb677586cf093c197a183f195627ee9ee760b8b9d521fdd68b64af03a)
       resedit: 2.0.3
       semver: 7.8.6
       yargs-parser: 22.0.0
@@ -7515,7 +7516,7 @@ snapshots:
     dependencies:
       '@electron/asar': 4.3.1
       debug: 4.4.3
-      plist: 3.1.1
+      plist: 5.2.2(patch_hash=cee2249bb677586cf093c197a183f195627ee9ee760b8b9d521fdd68b64af03a)
     transitivePeerDependencies:
       - supports-color
 
@@ -9794,8 +9795,6 @@ snapshots:
 
   balanced-match@4.0.4: {}
 
-  base64-js@1.5.1: {}
-
   baseline-browser-mapping@2.11.38: {}
 
   boardui@0.5.12(@opentelemetry/api@1.10.0):
@@ -11781,10 +11780,9 @@ snapshots:
 
   pkce-challenge@5.0.2: {}
 
-  plist@3.1.1:
+  plist@5.2.2(patch_hash=cee2249bb677586cf093c197a183f195627ee9ee760b8b9d521fdd68b64af03a):
     dependencies:
       '@xmldom/xmldom': 0.9.12
-      base64-js: 1.5.1
       xmlbuilder: 15.1.1
 
   postcss@8.5.23:

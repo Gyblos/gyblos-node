@@ -360,7 +360,7 @@ anything. In a script, add `--yes` to skip the question.
 
 ## GitHub sign-in from the command line
 
-After buyer initialization, run `gyblos buyer login` in a terminal. Enter the displayed code at GitHub and confirm the numeric account ID before linking an existing profile and its API keys. The profile stays linked after logout. A different account needs a separate profile. No signup credits are issued by login.
+After buyer initialization, run `gyblos buyer login` in a terminal. Enter the displayed code at GitHub and confirm the numeric account ID before linking an existing profile and its API keys. The profile stays linked after logout. A different account needs a separate profile. No signup credits are issued by login. After the code is shown, if the sign-in service is briefly unavailable, the command keeps waiting for your approval until the code expires.
 
 Update Gyblos before signing in or renewing access. Your local node key signs the request automatically. Keep your existing profile and key. If your session expired, sign in again.
 

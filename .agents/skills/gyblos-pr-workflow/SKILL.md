@@ -213,16 +213,19 @@ After the appropriate evidence and explicit approval, use:
 ```sh
 # Confirm the required checks on the reviewed head first.
 gh pr checks <n> --repo Gyblos/gyblos-node
-# For develop this adds the PR to the merge queue; for main it merges directly.
-# --match-head-commit refuses a head that moved after the review.
-gh pr merge <n> --repo Gyblos/gyblos-node --merge --match-head-commit <SHA>
+# develop: add the PR to the merge queue at the reviewed head.
+pnpm merge-queue:enqueue <n> <SHA>
+# main only: merge directly; --match-head-commit refuses a head that moved after the review.
+gh pr merge <n> --repo Gyblos/gyblos-node --merge --match-head-commit <SHA>  # main
 ```
 
 Merge commits only, never `--squash` or `--rebase`. Do not pass
 `--delete-branch` or `--auto`: auto-merge is disabled for this repository. Add a
-PR to the merge queue only when its required checks have already passed on that
-head; otherwise `gh pr merge` enables auto-merge instead of queueing it. The
-queue runs the same checks on the combined tree before it lands. A failed entry
+PR to the develop queue only when its required checks have already passed on
+that head. The script checks the head before it enqueues, sends it as
+`expectedHeadOid`, and checks the pull request head of the queued entry
+afterwards. The queue runs the same checks on the combined
+tree before it lands. A failed entry
 leaves the queue and its PR stays open: fix the cause on a new commit and add the
 PR again. After a merge into `develop`, confirm with
 `gh issue view <N> --repo Gyblos/gyblos-node` that every issue named by
