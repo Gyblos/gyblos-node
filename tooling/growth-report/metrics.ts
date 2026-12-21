@@ -23,13 +23,14 @@ export interface BuyerLink {
 
 export interface SellerClaim {
   nodeId: string;
-  account: string;
+  login: string;
 }
 
 export interface Exclusions {
   nodes: ReadonlySet<string>;
   wallets: ReadonlySet<string>;
   accounts: ReadonlySet<string>;
+  logins: ReadonlySet<string>;
 }
 
 export interface GrowthInputs {
@@ -147,8 +148,7 @@ function activityOf(inputs: GrowthInputs, reportWeek: number): Activity {
   const { exclusions } = inputs;
   const sellerExcluded = new Set<string>(exclusions.nodes);
   for (const claim of inputs.claims)
-    if (exclusions.accounts.has(claim.account))
-      sellerExcluded.add(claim.nodeId);
+    if (exclusions.logins.has(claim.login)) sellerExcluded.add(claim.nodeId);
 
   const links = inputs.links.filter(
     (row) =>

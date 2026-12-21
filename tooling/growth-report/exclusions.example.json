@@ -4,5 +4,6 @@
     "9999999999999999999999999999999999999999999999999999999999999999"
   ],
   "wallets": ["SyntheticPayer9ccccccccccccccccccccccccc"],
-  "githubAccounts": ["99999999999"]
+  "githubAccounts": ["99999999999"],
+  "githubLogins": ["synthetic-excluded"]
 }

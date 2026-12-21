@@ -99,6 +99,7 @@ export function formatReport(report: Report): string {
         ['Measurable differentiation', 'part 2', 'one claim'],
       ],
     ),
+    'Paid answers count only through live links. A link lapses 30 days after its last sign-in or refresh, so a count can fall between runs.',
     '',
     'Weekly',
     weeks,

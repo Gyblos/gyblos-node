@@ -137,7 +137,12 @@ void test('the exclusions file names GitHub logins in the claim format, apart fr
 });
 
 void test('GitHub logins outside the claim format are refused without echoing them', () => {
-  for (const login of ['Synthetic', '-leading', 'double--hyphen', 'a'.repeat(40)]) {
+  for (const login of [
+    'Synthetic',
+    '-leading',
+    'double--hyphen',
+    'a'.repeat(40),
+  ]) {
     assert.throws(
       () =>
         parseExclusions({ ...SCENARIO_EXCLUSIONS_FILE, githubLogins: [login] }),

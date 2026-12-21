@@ -173,7 +173,7 @@ function seed(home: string, persistTo: string, creditsPath: string) {
     persistTo,
     SCENARIO_CLAIMS.map(
       (claim) =>
-        `INSERT INTO discovery_github_claims (node_id, account, issued_at, state) VALUES ('${claim.node}', '${claim.account}', ${weekAt(0)}, '${claim.state ?? 'verified'}');`,
+        `INSERT INTO discovery_github_claims (node_id, account, issued_at, state) VALUES ('${claim.node}', '${claim.login}', ${weekAt(0)}, '${claim.state ?? 'verified'}');`,
     ).join('\n'),
     undefined,
   );

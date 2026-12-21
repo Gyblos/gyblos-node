@@ -107,7 +107,12 @@ void test('an input with no activity produces empty weeks and zero milestones', 
     freeUses: [],
     links: [],
     claims: [],
-    exclusions: { nodes: new Set(), wallets: new Set(), accounts: new Set() },
+    exclusions: {
+      nodes: new Set(),
+      wallets: new Set(),
+      accounts: new Set(),
+      logins: new Set(),
+    },
   });
   assert.deepEqual(report.weeks, []);
   assert.deepEqual(report.accountCohorts, []);
@@ -135,7 +140,12 @@ void test('a report with more unit-weeks than call arguments still counts every 
     freeUses: [],
     links: [],
     claims: [],
-    exclusions: { nodes: new Set(), wallets: new Set(), accounts: new Set() },
+    exclusions: {
+      nodes: new Set(),
+      wallets: new Set(),
+      accounts: new Set(),
+      logins: new Set(),
+    },
   });
   assert.equal(report.weeks[0]!.newNodes, units);
   assert.equal(report.milestones.developers.nodes, units);

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { wranglerLaunch } from '@gyblos/discovery-index/wrangler-d1';
 
-import { GROWTH_ERRORS } from './constants';
+import { GROWTH_ERRORS, GROWTH_REPORT } from './constants';
 import { GrowthReportError } from './errors';
 
 export interface D1Source {
@@ -62,6 +62,7 @@ export const runWrangler: WranglerRun = (file, args, options) =>
   execFileSync(file, [...args], {
     cwd: options.cwd,
     env: options.env,
+    maxBuffer: GROWTH_REPORT.maxWranglerOutputBytes,
     stdio: ['ignore', 'pipe', 'inherit'],
     encoding: 'utf8',
   });

@@ -13,6 +13,7 @@ export const GROWTH_REPORT = {
   sellerWindowWeeks: 2,
   cohortWeeks: 8,
   maxExclusionsBytes: 65_536,
+  maxWranglerOutputBytes: 268_435_456,
 } as const;
 
 export const GROWTH_SOURCES = {

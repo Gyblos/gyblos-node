@@ -1,6 +1,8 @@
 import { readFileSync, statSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 
+import { IDENTITY_CLAIM } from '@gyblos/protocol/identity-claim';
+
 import { GROWTH_ERRORS, GROWTH_REPORT } from './constants';
 import { GrowthReportError } from './errors';
 import type { Exclusions } from './metrics';
@@ -8,16 +10,23 @@ import type { Exclusions } from './metrics';
 const NODE_ID = /^[0-9a-f]{64}$/;
 const WALLET = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const ACCOUNT = /^[1-9][0-9]{0,18}$/;
-const KEYS = ['githubAccounts', 'nodes', 'wallets'] as const;
+const KEYS = ['githubAccounts', 'githubLogins', 'nodes', 'wallets'] as const;
 
 const shapeError = () => new GrowthReportError(GROWTH_ERRORS.exclusionsShape);
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+const matching = (pattern: RegExp) => (item: string) => pattern.test(item);
+const isLogin = (item: string) =>
+  item.length <= IDENTITY_CLAIM.maxAccountCharacters &&
+  IDENTITY_CLAIM.githubAccount.test(item);
 
-function identities(value: unknown, pattern: RegExp): string[] {
+function identities(
+  value: unknown,
+  valid: (item: string) => boolean,
+): string[] {
   if (!Array.isArray(value)) throw shapeError();
   return value.map((item) => {
-    if (typeof item !== 'string' || !pattern.test(item)) throw shapeError();
+    if (typeof item !== 'string' || !valid(item)) throw shapeError();
     return item;
   });
 }
@@ -28,9 +37,10 @@ export function parseExclusions(value: unknown): Exclusions {
   if (keys.length !== KEYS.length || keys.some((key, i) => key !== KEYS[i]))
     throw shapeError();
   return {
-    nodes: new Set(identities(value.nodes, NODE_ID)),
-    wallets: new Set(identities(value.wallets, WALLET)),
-    accounts: new Set(identities(value.githubAccounts, ACCOUNT)),
+    nodes: new Set(identities(value.nodes, matching(NODE_ID))),
+    wallets: new Set(identities(value.wallets, matching(WALLET))),
+    accounts: new Set(identities(value.githubAccounts, matching(ACCOUNT))),
+    logins: new Set(identities(value.githubLogins, isLogin)),
   };
 }
 

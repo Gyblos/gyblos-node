@@ -25,7 +25,7 @@ export const linkSql = (now: number) =>
 
 export const FREE_USE_SQL = `SELECT claims.github_user_id AS account, ${weekOf('reservations.updated_at')} AS week, COUNT(*) AS uses FROM credit_reservations AS reservations JOIN credit_claims AS claims ON claims.grant_id = reservations.grant_id WHERE reservations.state = '${CREDIT_RESERVATION_STATES.REPORTED}' GROUP BY account, week`;
 
-export const CLAIM_SQL = `SELECT node_id AS nodeId, account FROM discovery_github_claims WHERE state = '${GITHUB_CLAIM_STATES.VERIFIED}' AND account IS NOT NULL`;
+export const CLAIM_SQL = `SELECT node_id AS nodeId, account AS login FROM discovery_github_claims WHERE state = '${GITHUB_CLAIM_STATES.VERIFIED}' AND account IS NOT NULL`;
 
 type Row = Record<string, unknown>;
 
@@ -79,6 +79,6 @@ export function buyerLinks(rows: Row[]): BuyerLink[] {
 export function sellerClaims(rows: Row[]): SellerClaim[] {
   return rows.map((row) => ({
     nodeId: text(row, 'nodeId'),
-    account: text(row, 'account'),
+    login: text(row, 'login'),
   }));
 }

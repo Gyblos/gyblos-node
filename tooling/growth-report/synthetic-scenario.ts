@@ -35,6 +35,7 @@ export const ACCOUNT_ONE = '90000000001';
 export const ACCOUNT_TWO = '90000000002';
 export const ACCOUNT_THREE = '90000000003';
 export const EXCLUDED_ACCOUNT = '99999999999';
+export const EXCLUDED_LOGIN = 'synthetic-excluded';
 
 export const PAYER_ONE = `SyntheticPayer1${walletFill('a')}`;
 export const PAYER_TWO = `SyntheticPayer2${walletFill('b')}`;
@@ -58,7 +59,7 @@ export interface ScenarioFreeUse {
 
 export interface ScenarioClaim {
   node: string;
-  account: string;
+  login: string;
   state?: string;
 }
 
@@ -151,20 +152,22 @@ export const SCENARIO_LINKS: BuyerLink[] = [
 ];
 
 export const SCENARIO_CLAIMS: ScenarioClaim[] = [
-  { node: SELLER_CLAIMED, account: EXCLUDED_ACCOUNT, state: 'verified' },
-  { node: SELLER_TWO, account: EXCLUDED_ACCOUNT, state: 'lost' },
+  { node: SELLER_CLAIMED, login: EXCLUDED_LOGIN, state: 'verified' },
+  { node: SELLER_TWO, login: EXCLUDED_LOGIN, state: 'lost' },
 ];
 
 export const SCENARIO_EXCLUSIONS: Exclusions = {
   nodes: new Set([EXCLUDED_BUYER, SELLER_EXCLUDED]),
   wallets: new Set([PAYER_EXCLUDED]),
   accounts: new Set([EXCLUDED_ACCOUNT]),
+  logins: new Set([EXCLUDED_LOGIN]),
 };
 
 export const SCENARIO_EXCLUSIONS_FILE = {
   nodes: [EXCLUDED_BUYER, SELLER_EXCLUDED],
   wallets: [PAYER_EXCLUDED],
   githubAccounts: [EXCLUDED_ACCOUNT],
+  githubLogins: [EXCLUDED_LOGIN],
 };
 
 const receiptGroup = (row: ScenarioReceipt): ReceiptGroup => ({
@@ -184,7 +187,7 @@ export function scenarioInputs(): GrowthInputs {
   }));
   const claims: SellerClaim[] = SCENARIO_CLAIMS.filter(
     (claim) => claim.state === 'verified',
-  ).map((claim) => ({ nodeId: claim.node, account: claim.account }));
+  ).map((claim) => ({ nodeId: claim.node, login: claim.login }));
   return {
     now: SCENARIO_NOW,
     receipts: SCENARIO_RECEIPTS.map(receiptGroup),
