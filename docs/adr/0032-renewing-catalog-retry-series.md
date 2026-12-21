@@ -20,41 +20,42 @@ The buyer retries a seller whose catalog was renewing after the waits in
 Each wait is followed by a fresh selection, and the first valid offer ends the
 series. The waits add up to one readiness tick, so the waiting time of a seller
 that stays stale is unchanged. Each extra selection also spends its own network
-time on connect, catalog, presence and quote round trips, so the wall-clock
-bound is the waits plus those round trips, and no longer the single tick alone.
-A renewing seller is not cooled down, as before. The caller's cancellation is
-checked before and after each wait, so a cancelled request starts no further
-selection.
+time: at least a quote round trip, plus a fresh connection and catalog and
+presence reads for a seller that was renewing. The wall-clock bound is therefore
+the waits plus those round trips, no longer the single tick alone. A renewing
+seller is not cooled down, as before. The caller's cancellation is checked
+before and after each wait, so a cancelled request starts no further selection.
 
 ## Consequences
 
-- A catalog swap during an answer costs 250 milliseconds instead of 10 seconds.
+- When a seller's catalog or presence read answers `STALE` and the seller is
+  ready by the first retry, the request waits 250 milliseconds plus that retry's
+  round trips instead of 10 seconds.
 - A selection call runs at most seven attempts: the first, the immediate retry
   that already existed on develop (only when a seller was marked stale and none
   was renewing), and up to five after the renewal waits. A seller whose catalog
-  is renewing from the first attempt gets at most six: the first and five waits,
-  since the immediate retry is skipped. Each attempt checks the seller's
-  identity again. A renewing seller is read again on a fresh connection, with a
-  fresh catalog and presence read. A seller read earlier in the call reuses its
-  current record, and the connection that quotes it still verifies the signed
-  catalog.
-- Callers can run selection more than once for one request: open discovery runs
-  another selection after the configured sellers fail, and the auto-quote loop
-  runs another after each preflight skip, and runs at most
-  `BUYER_SELECTION.maxSellers` selections. The bounds above apply to each
+  is renewing from the first attempt gets at most six, since the immediate retry
+  is skipped. Callers can run more than one selection call for a request: open
+  discovery runs another after the configured sellers fail, and the auto-quote
+  loop runs at most `BUYER_SELECTION.maxSellers`. These bounds apply to each
   selection call, not to the request.
+- Every seller an attempt reads has its identity checked again. A renewing
+  seller is read again on a fresh connection. A seller read earlier in the call
+  reuses its current record, and the connection that quotes it still verifies
+  the signed catalog.
 - A successful quote is recorded as a success when it arrives. If that winner is
-  then dropped (expired or identity mismatch) while another seller is still
-  renewing, the series runs again and can quote the same seller in each later
-  attempt. Within one call a seller is quoted at most once per attempt, so it
-  can record up to seven successes, and more across calls. Those counts feed
-  seller reputation (`packages/core/src/seller-selection-weight.ts`). Selection
-  still verifies every quote; removing this inflation is a known follow-up for a
-  separate change.
+  then dropped (expired or identity mismatch) and the call runs another attempt,
+  either the immediate retry or a renewal wait, the same seller can be quoted
+  again. One call can then record up to seven successes for that seller, and
+  more across calls; those counts feed seller reputation
+  (`packages/core/src/seller-selection-weight.ts`). Selection still verifies
+  every quote. Removing this inflation is a known follow-up for a separate
+  change.
 - Because renewing sellers are never cooled down, a seller that stays stale
   keeps getting the full series on each request until it renews.
-- The buyer's selection tests now pin this series, not one retry. Waits are
-  injected, so the tests assert the schedule without sleeping.
+- The buyer's selection tests now pin this series, not one retry. All but one
+  inject the waits and assert the schedule without sleeping; one runs the
+  default timer for its first 250 millisecond wait.
 - A single immediate retry was rejected: a seller still warming up would fail
   requests that succeed today once its tick arrives. One fixed short wait was
   rejected for the same reason.
