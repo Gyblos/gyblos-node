@@ -63,6 +63,36 @@ void test('a restricted GitHub 429 answers pending and logs the restricted cause
   assert.equal(JSON.stringify(calls).includes('Please wait'), false);
 });
 
+void test('a Retry-After that is not a count of seconds falls back to the default delay', async (t) => {
+  const { state, post, begin } = fixture(t);
+  const device = await begin();
+  state.poll = async () =>
+    new Response(upstreamDetail, {
+      status: 429,
+      headers: { 'retry-after': 'Wed, 21 Oct 2026 07:28:00 GMT' },
+    });
+  await assertPending(await post(PATH.COMPLETE, device.body), 30);
+});
+
+void test('a GitHub 429 on the profile lookup is not throttled and spends the device code', async (t) => {
+  const { state, post, begin, warnings } = fixture(t);
+  const device = await begin();
+  state.profile = async () =>
+    new Response(upstreamDetail, {
+      status: 429,
+      headers: { 'retry-after': '300' },
+    });
+  await assertUnavailable(
+    await post(PATH.COMPLETE, device.body),
+    warnings,
+    ['github-profile', '429'],
+    [device.deviceToken, upstreamDetail, 'synthetic-oauth-token'],
+  );
+  const next = await post(PATH.COMPLETE, device.body);
+  assert.equal(next.status, 401);
+  assert.equal(parseBuyerAuthError(await next.json()), ERROR.UNAUTHORIZED);
+});
+
 void test('a GitHub 5xx or timeout during COMPLETE answers pending at the default delay', async (t) => {
   const { state, post, begin, warnings } = fixture(t);
   const device = await begin();
