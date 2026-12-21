@@ -130,10 +130,10 @@ export function openBatchBuyerBackend(
           openingStatusOf(store, current, absenceRpc, signal),
         hints: async () => {
           const abortSignal = AbortSignal.timeout(TIMEOUTS.rpc);
-          const block = await rpc
+          const block = await absenceRpc
             .getLatestBlockhash({ commitment: 'finalized' })
             .send({ abortSignal });
-          const slot = await rpc
+          const slot = await absenceRpc
             .getSlot({ commitment: 'finalized' })
             .send({ abortSignal });
           return {

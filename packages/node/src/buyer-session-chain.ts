@@ -22,6 +22,11 @@ import { roleSigner, type RoleConfig } from './roles';
 const buyerRpc = (rpcUrl: string, fetcher: RpcFetch = globalThis.fetch) =>
   createBuyerObservationRpc(rpcUrl, timedRpcFetch(fetcher));
 
+export const buyerBackendRpcs = (rpcUrl: string, fetcher?: RpcFetch) => ({
+  rpc: buyerRpc(rpcUrl, fetcher),
+  absenceRpc: buyerRpc(rpcUrl),
+});
+
 const filePayer: BuyerPayer = () =>
   roleSigner(P2P_ROLES.BUYER, P2P_ROLES.BUYER);
 
@@ -44,7 +49,7 @@ export async function buyerSessionPoolChain(
     fund: poolWalletFunding(async (terms, signal) => {
       const backend = openBatchBuyerBackend({
         paths: paths.legacy,
-        rpc: buyerRpc(role.rpcUrl, fetcher),
+        ...buyerBackendRpcs(role.rpcUrl, fetcher),
         rpcUrl: role.rpcUrl,
         payer: await payer(),
       });
@@ -53,8 +58,7 @@ export async function buyerSessionPoolChain(
     backend: async (paths) => {
       return openBatchBuyerBackend({
         paths,
-        rpc: buyerRpc(role.rpcUrl, fetcher),
-        absenceRpc: buyerRpc(role.rpcUrl),
+        ...buyerBackendRpcs(role.rpcUrl, fetcher),
         rpcUrl: role.rpcUrl,
         payer: await payer(),
       });

@@ -6,7 +6,10 @@ import { test, type TestContext } from 'node:test';
 
 import { sessionChains } from '@gyblos/buyer/session-requirements';
 import { DEVNET_USDC } from '@gyblos/config';
-import { buyerSessionPoolChain } from '@gyblos/node/buyer-session-chain';
+import {
+  buyerBackendRpcs,
+  buyerSessionPoolChain,
+} from '@gyblos/node/buyer-session-chain';
 import { setupRole } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
@@ -55,3 +58,27 @@ void test('the buyer startup option for the RPC fetch reaches the channel backen
   readsThroughComposedFetch(t, (role, limit, payer, rpcFetch) =>
     sessionChains({ payer, rpcFetch }).pool(role, limit),
   ));
+
+void test('the channel backend keeps the opening absence proof and its hints on the configured RPC, never on the composed fetch', async (t) => {
+  const url = 'http://127.0.0.1:9';
+  const direct: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (target: string) => {
+    direct.push(String(target));
+    return new Response(null, { status: 503 });
+  });
+  const composed: string[] = [];
+  const rpcs = buyerBackendRpcs(url, async (target) => {
+    composed.push(target);
+    return new Response(null, { status: 503 });
+  });
+  await rpcs.absenceRpc
+    .getSlot()
+    .send()
+    .catch(() => undefined);
+  assert.deepEqual([direct, composed], [[url], []]);
+  await rpcs.rpc
+    .getSlot()
+    .send()
+    .catch(() => undefined);
+  assert.deepEqual([direct, composed], [[url], [url]]);
+});

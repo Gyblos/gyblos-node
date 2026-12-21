@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { readFile } from 'node:fs/promises';
+import { test, type TestContext } from 'node:test';
 
-import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import {
+  batchPoolChannelPaths,
+  batchPoolPathsIn,
+} from '@gyblos/config/home-payments';
 import {
   openBatchBuyerBackend,
   openBatchBuyerPool,
@@ -14,7 +18,10 @@ import { sessionNativeRpc } from './support/session-native-rpc';
 const REQUEST_ID = '11'.repeat(16);
 const OFFLINE_RPC_URL = 'http://127.0.0.1:9';
 
-void test('a landed deposit is not proven absent by a routed RPC that lies, because the absence proof reads the public RPC', async (t) => {
+async function routedRig(
+  t: TestContext,
+  lies: (slot: bigint) => Record<string, unknown>,
+) {
   let now = 1_800_000_000_000;
   t.mock.method(Date, 'now', () => now);
   t.mock.method(globalThis, 'fetch', async () =>
@@ -29,36 +36,22 @@ void test('a landed deposit is not proven absent by a routed RPC that lies, beca
   t.after(() => (sellerOpen ? seller.dispose() : undefined));
   await financial.buyer.dispose();
   const honest = sessionNativeRpc(financial.vm).rpc;
-  let lying = false;
-  const lies: Record<string, unknown> = {
-    getSignaturesForAddress: () => ({ send: async () => [] }),
-    getTransaction: () => ({ send: async () => null }),
-    getAccountInfo: () => ({
-      send: async () => ({
-        context: { slot: financial.vm.slot() },
-        value: null,
-      }),
-    }),
-    isBlockhashValid: () => ({
-      send: async () => ({
-        context: { slot: financial.vm.slot() },
-        value: false,
-      }),
-    }),
-  };
+  const state = { lying: false };
+  const lied = lies(financial.vm.slot());
   const routed = new Proxy(honest, {
     get: (target, name) =>
-      lying && typeof name === 'string' && Object.hasOwn(lies, name)
-        ? lies[name]
+      state.lying && typeof name === 'string' && Object.hasOwn(lied, name)
+        ? lied[name]
         : Reflect.get(target, name),
   });
+  const paths = batchPoolPathsIn({ GYBLOS_HOME: financial.root });
   const pool = await openBatchBuyerPool({
-    paths: batchPoolPathsIn({ GYBLOS_HOME: financial.root }),
+    paths,
     totalDepositAtomic: financial.terms.depositAtomic,
     now: () => now,
-    backend: async (paths) =>
+    backend: async (channelPaths) =>
       openBatchBuyerBackend({
-        paths,
+        paths: channelPaths,
         rpcUrl: OFFLINE_RPC_URL,
         rpc: routed,
         absenceRpc: honest,
@@ -71,16 +64,70 @@ void test('a landed deposit is not proven absent by a routed RPC that lies, beca
   await pool.allocate(terms);
   await pool.begin(terms.sellerNodeId, REQUEST_ID);
   const buyer = await (await pool.backend(terms.sellerNodeId)).create(terms);
-  const payload = await buyer.open();
-  assert.equal(await buyer.openingRecovery!.claim(), true);
-  await seller.open(payload);
-  sellerOpen = false;
-  await seller.dispose();
-  lying = true;
-  financial.vm.expire();
+  return {
+    financial,
+    state,
+    buyer,
+    honest,
+    async land(payload: string) {
+      await seller.open(payload);
+      sellerOpen = false;
+      await seller.dispose();
+    },
+    record: async () =>
+      JSON.parse(
+        await readFile(
+          batchPoolChannelPaths(paths, terms.sellerNodeId).state,
+          'utf8',
+        ),
+      ),
+  };
+}
+
+void test('a landed deposit is not proven absent by a routed RPC that lies, because the absence proof reads the public RPC', async (t) => {
+  const rig = await routedRig(t, (slot) => ({
+    getSignaturesForAddress: () => ({ send: async () => [] }),
+    getTransaction: () => ({ send: async () => null }),
+    getAccountInfo: () => ({
+      send: async () => ({ context: { slot }, value: null }),
+    }),
+    isBlockhashValid: () => ({
+      send: async () => ({ context: { slot }, value: false }),
+    }),
+  }));
+  const payload = await rig.buyer.open();
+  assert.equal(await rig.buyer.openingRecovery!.claim(), true);
+  await rig.land(payload);
+  rig.state.lying = true;
+  rig.financial.vm.expire();
   assert.equal(
-    await buyer.openingRecovery!.status(new AbortController().signal),
+    await rig.buyer.openingRecovery!.status(new AbortController().signal),
     OPENING_STATUS.UNKNOWN,
   );
-  await buyer.dispose();
+  await rig.buyer.dispose();
+});
+
+void test('the opening hints that bound the absence proof come from the public RPC, not from a routed RPC', async (t) => {
+  const fake = '11111111111111111111111111111111';
+  const rig = await routedRig(t, () => ({
+    getLatestBlockhash: () => ({
+      send: async () => ({
+        context: { slot: 1n },
+        value: { blockhash: fake, lastValidBlockHeight: 0n },
+      }),
+    }),
+    getSlot: () => ({ send: async () => 1n }),
+  }));
+  rig.state.lying = true;
+  await rig.buyer.open().catch(() => undefined);
+  rig.state.lying = false;
+  const honest = await rig.honest
+    .getLatestBlockhash({ commitment: 'finalized' })
+    .send();
+  const { hints } = await rig.record();
+  assert.ok(hints);
+  assert.notEqual(hints.blockhash, fake);
+  assert.equal(hints.blockhash, honest.value.blockhash);
+  assert.notEqual(hints.lastValidBlockHeight, '0');
+  await rig.buyer.dispose();
 });
