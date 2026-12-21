@@ -165,7 +165,7 @@ void test('the seller route answers p50 and p95 of time per token and tokens per
     },
     tokensPerSecond: {
       p50Min: 5,
-      p95Min: 20,
+      p5Min: 5,
       bucketsTokensPerSecond: TPS,
       counts: counts(TPS, [20, 5]),
     },
@@ -237,4 +237,120 @@ void test('decode follows the day range and the window, and each hour counts onc
     `/v1/stats/models?${windowQuery(DAY_START, next + 24 * HOUR)}`,
   );
   assert.equal(bothDays.models[0]!.free?.decode.samples, 2);
+});
+
+void test('the day aggregate keeps one daily decode row per model that sums its hourly rows', async () => {
+  const database = createCollectorD1();
+  insertReceipt(database, {
+    receivedAt: DAY_START + 3 * HOUR,
+    firstTokenMs: 200,
+    totalMs: 1200,
+    outputTokens: 21,
+  });
+  insertReceipt(database, {
+    receivedAt: DAY_START + 5 * HOUR,
+    firstTokenMs: 100,
+    totalMs: 2100,
+    outputTokens: 11,
+  });
+  await runAggregation(database, NOW, DEVNET_CHAIN);
+
+  const rows = database
+    .rows(
+      'SELECT day, seller_node_id, model_id, paid, tpot_hist, tokens_per_second_hist FROM collector_agg_seller_speed_daily',
+    )
+    .map((row) => ({ ...row }));
+  assert.deepEqual(rows, [
+    {
+      day: DAY,
+      seller_node_id: SELLER_A,
+      model_id: 'synthetic/model',
+      paid: 0,
+      tpot_hist: JSON.stringify(counts(TPOT, [50, 200])),
+      tokens_per_second_hist: JSON.stringify(counts(TPS, [20, 5])),
+    },
+  ]);
+});
+
+void test('a day range reads its decode from the daily table, not the hourly one', async () => {
+  const database = createCollectorD1();
+  insertReceipt(database, {
+    receivedAt: DAY_START + 3 * HOUR,
+    firstTokenMs: 200,
+    totalMs: 1200,
+    outputTokens: 21,
+  });
+  await runAggregation(database, NOW, DEVNET_CHAIN);
+  await database.prepare('DELETE FROM collector_agg_seller_speed_hourly').run();
+  const app = createMetricsCollector({
+    chain: DEVNET_CHAIN,
+    storage: createD1Storage(database),
+    stats: statsReader(database, DEVNET_CHAIN),
+    limiters: {
+      [COLLECTOR_LIMITERS.IP]: fakeLimiter(),
+      [COLLECTOR_LIMITERS.NODE]: fakeLimiter(),
+      [COLLECTOR_LIMITERS.GLOBAL]: fakeLimiter(),
+      [COLLECTOR_LIMITERS.READ]: fakeLimiter(),
+    },
+    now: () => NOW,
+  });
+
+  const response = await app.request(
+    `${ORIGIN}/v1/stats/sellers/${SELLER_A}?from=${DAY}&to=${DAY}`,
+  );
+  const body = (await response.json()) as {
+    models: { free: { decode: { samples: number } | null } | null }[];
+  };
+  assert.equal(body.models[0]!.free?.decode?.samples, 1);
+});
+
+void test('a time per token past the last bucket has no percentile, and a zero-length decode is not counted', async () => {
+  const database = createCollectorD1();
+  const at = DAY_START + 3 * HOUR;
+  insertReceipt(database, {
+    receivedAt: at,
+    firstTokenMs: 100,
+    totalMs: 6100,
+    outputTokens: 2,
+  });
+  insertReceipt(database, {
+    receivedAt: at,
+    firstTokenMs: 500,
+    totalMs: 500,
+    outputTokens: 5,
+  });
+  await runAggregation(database, NOW, DEVNET_CHAIN);
+  const app = createMetricsCollector({
+    chain: DEVNET_CHAIN,
+    storage: createD1Storage(database),
+    stats: statsReader(database, DEVNET_CHAIN),
+    limiters: {
+      [COLLECTOR_LIMITERS.IP]: fakeLimiter(),
+      [COLLECTOR_LIMITERS.NODE]: fakeLimiter(),
+      [COLLECTOR_LIMITERS.GLOBAL]: fakeLimiter(),
+      [COLLECTOR_LIMITERS.READ]: fakeLimiter(),
+    },
+    now: () => NOW,
+  });
+
+  const response = await app.request(
+    `${ORIGIN}/v1/stats/sellers/${SELLER_A}?from=${DAY}&to=${DAY}`,
+  );
+  const body = (await response.json()) as {
+    models: {
+      free: {
+        decode: {
+          samples: number;
+          tpot: { p50Ms: number | null; p95Ms: number | null };
+        };
+      };
+    }[];
+  };
+  assert.deepEqual(body.models[0]!.free.decode.samples, 1);
+  assert.deepEqual(body.models[0]!.free.decode.tpot, {
+    p50Ms: null,
+    p95Ms: null,
+    bucketsMs: TPOT,
+    counts: counts(TPOT, [6000]),
+  });
 });
