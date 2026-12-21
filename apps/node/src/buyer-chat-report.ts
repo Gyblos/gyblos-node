@@ -1,4 +1,5 @@
 import type { ChatTurnResult } from '@gyblos/buyer/chat-cli-turn';
+import type { ownedChat } from '@gyblos/buyer/chat-owned';
 import { CHAT_TURN_STATUSES } from '@gyblos/buyer/constants';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
@@ -40,13 +41,31 @@ export function amountText(atomic: string, usdc?: boolean): string {
     : `${atomic} atomic units`;
 }
 
-export function settlementText(
+function settlementText(
   settled: { chargedAtomic: string; refundedAtomic: string } | undefined,
   usdc?: boolean,
 ): string {
   return settled
     ? `Configured RPC reports finalized charge ${amountText(settled.chargedAtomic, usdc)}; refunded ${amountText(settled.refundedAtomic, usdc)}.\n`
     : 'Settlement is pending; the original channel is retained.\n';
+}
+
+export async function settleChat(
+  session: NonNullable<ReturnType<typeof ownedChat>['session']>,
+  write: (text: string) => void,
+  usdc?: boolean,
+) {
+  const settled = await Promise.resolve()
+    .then(() => session.settle?.())
+    .then(
+      (value) => ({ value }),
+      () => undefined,
+    );
+  write(
+    settled
+      ? settlementText(settled.value, usdc)
+      : 'Settlement could not be verified; the original channel is retained.\n',
+  );
 }
 
 export function reportTurn(
