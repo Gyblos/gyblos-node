@@ -2,7 +2,6 @@
 import { randomInt } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { SELLER_READINESS } from '@gyblos/config';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import {
   selectSellers,
@@ -59,6 +58,7 @@ export interface VerifiedSelectionDependencies {
   random?: () => number;
   windowMs?: number;
   snapshotMs?: number;
+  pause?: (ms: number, signal?: AbortSignal) => Promise<void>;
   verifyIdentity?: (
     seller: StaticControlSeller,
     signal?: AbortSignal,
@@ -98,11 +98,17 @@ export async function selectVerifiedBuyerQuote(
     const renewing = new Set<string>();
     const once = () =>
       selectOnce(config, active, stale, settling, signal, renewing);
+    const pause =
+      dependencies.pause ??
+      ((ms: number, cancel?: AbortSignal) =>
+        delay(ms, undefined, { signal: cancel }));
     let result = await once();
     if (!result.ok && stale.size && !renewing.size && !signal?.aborted)
       result = await once();
-    if (!result.ok && renewing.size && !signal?.aborted) {
-      await delay(SELLER_READINESS.tickMs, undefined, { signal });
+    for (const waitMs of BUYER_SELECTION.renewalWaitsMs) {
+      if (result.ok || !renewing.size || signal?.aborted) break;
+      await pause(waitMs, signal);
+      renewing.clear();
       result = await once();
     }
     if (result.ok) alternativeNodeId = result.winner.candidate.nodeId;
