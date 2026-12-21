@@ -16,9 +16,7 @@ import {
 import type { BuyerBatchContext } from './batch-buyer-types';
 
 type DeclinedCode =
-  | typeof SESSION_CODES.REQUEST_DECLINED
-  | typeof SESSION_CODES.UNAVAILABLE
-  | typeof PAID_EXECUTION_CODES.ENGINE;
+  typeof SESSION_CODES.REQUEST_DECLINED | typeof PAID_EXECUTION_CODES.ENGINE;
 export class DeclinedChannelRequest extends BatchChannelError {
   constructor(
     readonly nodeId: string,
@@ -28,13 +26,10 @@ export class DeclinedChannelRequest extends BatchChannelError {
   }
 }
 function declinedCode(code: string): DeclinedCode | undefined {
-  if (
-    code === PAID_EXECUTION_CODES.ENGINE ||
-    code === SESSION_CODES.UNAVAILABLE
-  )
-    return code;
+  if (code === PAID_EXECUTION_CODES.ENGINE) return code;
   if (
     code === SESSION_CODES.UNVERIFIED ||
+    code === SESSION_CODES.UNAVAILABLE ||
     code === SESSION_CODES.REQUEST_DECLINED
   )
     return SESSION_CODES.REQUEST_DECLINED;

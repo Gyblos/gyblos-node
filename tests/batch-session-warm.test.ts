@@ -40,7 +40,7 @@ void test('a seller refuses paid work after five minutes without a successful ch
   await rig.seller().reserve(rig.request(4), rig.terms.buyerNodeId);
 });
 
-void test('a seller past its chain-read bound refuses before generating; the buyer holds nothing reserved or uncertain and never reports the sent prompt as unsent', async (t) => {
+void test('a seller past its chain-read bound refuses before generating; the buyer holds nothing reserved or uncertain and reports a declined request, never the sent prompt as unsent', async (t) => {
   const f = await batchPrepareFixture();
   t.after(f.close);
   await f.buyer.execute(await f.offers.quote(1), f.offers.input);
@@ -55,7 +55,7 @@ void test('a seller past its chain-read bound refuses before generating; the buy
       (error: unknown) => error,
     );
   assert.ok(refused instanceof DeclinedChannelRequest);
-  assert.equal(refused.code, SESSION_CODES.UNAVAILABLE);
+  assert.equal(refused.code, SESSION_CODES.REQUEST_DECLINED);
   assert.equal(refused.nodeId, f.rig.terms.sellerNodeId);
   assert.equal('neverSent' in refused, false);
   assert.equal(f.offers.generations(), 1);

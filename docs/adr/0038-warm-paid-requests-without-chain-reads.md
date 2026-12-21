@@ -103,7 +103,9 @@ whether any other instruction moves funds, are not verified.
   uncertain. The seller received the prompt, so the buyer reports a declined
   request that was sent: nothing is charged, and it is neither marked never sent
   nor retried automatically. The wire carries only `UNAVAILABLE`, so any
-  `UNAVAILABLE` refusal with a matching snapshot proof is handled this way.
+  `UNAVAILABLE` refusal with a matching snapshot proof is handled this way and
+  reported as `REQUEST_DECLINED`, the code the buyer uses for a request the
+  seller refused before charging.
 - The closing read moves out of the reserve lock. Freezing the highest voucher
   and submitting the close stay serialized with reserve, and the seller's seal
   must land before `closureStartedAt + gracePeriod` by its local clock.
