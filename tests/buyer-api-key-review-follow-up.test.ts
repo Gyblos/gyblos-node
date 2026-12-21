@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict';
+import { test, type TestContext } from 'node:test';
+
+import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
+
+const FOLLOW_UP_MS = 15_000;
+const scope = {
+  network: 'synthetic-network',
+  mint: '1'.repeat(32),
+  payer: '2'.repeat(32),
+};
+const quote = {
+  maxAtomic: '80',
+  requestId: 'synthetic-request',
+  requestDigest: 'a'.repeat(64),
+  sellerNodeId: 'b'.repeat(64),
+};
+function storage() {
+  let saved: string | undefined;
+  return {
+    read: async () => saved,
+    write: async (text: string) => {
+      saved = text;
+    },
+  };
+}
+async function flush() {
+  for (let index = 0; index < 20; index++)
+    await new Promise((resolve) => setImmediate(resolve));
+}
+async function abandoned(
+  t: TestContext,
+  confirmCharge: () => Promise<string | undefined>,
+  reviewUntil: () => Promise<number | undefined>,
+) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const keys = await createBuyerApiKeys({
+    files: storage(),
+    scope,
+    confirmCharge,
+    reviewUntil,
+  });
+  t.after(() => keys.close());
+  const key = await keys.create('Client', '100');
+  const operation = keys.operation(key.id);
+  await operation.reserve(quote);
+  operation.abandon();
+  await keys.reconcileAbandoned();
+  await flush();
+  return keys;
+}
+
+void test('an abandoned paid reservation is reviewed again every follow-up interval until its proof appears', async (t) => {
+  let calls = 0;
+  let charge: string | undefined;
+  const keys = await abandoned(
+    t,
+    async () => {
+      calls++;
+      return charge;
+    },
+    async () => Date.now() + 3_600_000,
+  );
+  assert.equal(calls, 1);
+  assert.equal((await keys.snapshot()).blocked, true);
+  t.mock.timers.tick(FOLLOW_UP_MS);
+  await flush();
+  assert.equal(calls, 2);
+  assert.equal((await keys.snapshot()).blocked, true);
+  charge = '5';
+  t.mock.timers.tick(FOLLOW_UP_MS);
+  await flush();
+  assert.equal(calls, 3);
+  assert.equal((await keys.snapshot()).blocked, false);
+  t.mock.timers.tick(FOLLOW_UP_MS);
+  await flush();
+  assert.equal(calls, 3);
+});
+
+void test('follow-up reviews stop once the channel has expired and stay blocked', async (t) => {
+  let calls = 0;
+  let until = Date.now() + 3_600_000;
+  const keys = await abandoned(
+    t,
+    async () => {
+      calls++;
+      return undefined;
+    },
+    async () => until,
+  );
+  t.mock.timers.tick(FOLLOW_UP_MS);
+  await flush();
+  assert.equal(calls, 2);
+  until = Date.now() - 1;
+  for (let index = 0; index < 3; index++) {
+    t.mock.timers.tick(FOLLOW_UP_MS);
+    await flush();
+  }
+  assert.equal(calls, 2);
+  assert.equal((await keys.snapshot()).blocked, true);
+});
+
+void test('no follow-up review runs without a known channel expiry', async (t) => {
+  let calls = 0;
+  const keys = await abandoned(
+    t,
+    async () => {
+      calls++;
+      return undefined;
+    },
+    async () => undefined,
+  );
+  t.mock.timers.tick(FOLLOW_UP_MS);
+  await flush();
+  assert.equal(calls, 1);
+  assert.equal((await keys.snapshot()).blocked, true);
+});
+
+void test('closing the key ledger stops pending follow-up reviews', async (t) => {
+  let calls = 0;
+  const keys = await abandoned(
+    t,
+    async () => {
+      calls++;
+      return undefined;
+    },
+    async () => Date.now() + 3_600_000,
+  );
+  await keys.close();
+  t.mock.timers.tick(FOLLOW_UP_MS);
+  await flush();
+  assert.equal(calls, 1);
+});
+
+void test('a follow-up review waits for the one in flight instead of starting another', async (t) => {
+  let calls = 0;
+  let release: (value: string | undefined) => void = () => {};
+  const keys = await abandoned(
+    t,
+    () => {
+      calls++;
+      if (calls !== 2) return Promise.resolve(undefined);
+      return new Promise<string | undefined>((resolve) => {
+        release = resolve;
+      });
+    },
+    async () => Date.now() + 3_600_000,
+  );
+  t.mock.timers.tick(FOLLOW_UP_MS);
+  await flush();
+  assert.equal(calls, 2);
+  t.mock.timers.tick(FOLLOW_UP_MS);
+  t.mock.timers.tick(FOLLOW_UP_MS);
+  await flush();
+  assert.equal(calls, 2);
+  release(undefined);
+  await flush();
+  t.mock.timers.tick(FOLLOW_UP_MS);
+  await flush();
+  assert.equal(calls, 3);
+  assert.equal((await keys.snapshot()).blocked, true);
+});
