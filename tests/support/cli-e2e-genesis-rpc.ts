@@ -8,7 +8,10 @@ export interface GenesisRpc {
   close(): Promise<void>;
 }
 
-export async function genesisRpc(genesis: string): Promise<GenesisRpc> {
+export async function genesisRpc(
+  genesis: string,
+  answer: (method: string) => unknown = () => genesis,
+): Promise<GenesisRpc> {
   const server: Server = createServer((request, response) => {
     const chunks: Buffer[] = [];
     request.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -18,8 +21,17 @@ export async function genesisRpc(genesis: string): Promise<GenesisRpc> {
         typeof body === 'object' && body !== null && 'id' in body
           ? body.id
           : null;
+      const method =
+        typeof body === 'object' &&
+        body !== null &&
+        'method' in body &&
+        typeof body.method === 'string'
+          ? body.method
+          : '';
       response.setHeader('content-type', 'application/json');
-      response.end(JSON.stringify({ jsonrpc: '2.0', id, result: genesis }));
+      response.end(
+        JSON.stringify({ jsonrpc: '2.0', id, result: answer(method) }),
+      );
     });
   });
   await new Promise<void>((resolve) => server.listen(0, LOCALHOST, resolve));
