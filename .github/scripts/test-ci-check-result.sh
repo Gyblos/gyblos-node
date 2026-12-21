@@ -6,10 +6,10 @@ root=$(cd "$here/../.." && pwd)
 failed=0
 
 expect() {
-  local wanted="$1" event="$2" ref="$3" tier="$4" code="$5"
+  local wanted="$1" event="$2" ref="$3" tier="$4" selected="$5"
   local windows="$6" results="$7" what="$8"
   local status=0
-  TIER="$tier" EVENT="$event" REF="$ref" CODE="$code" \
+  TIER="$tier" EVENT="$event" REF="$ref" WINDOWS_SELECTED="$selected" \
     WINDOWS="$windows" RESULTS="$results" bash "$check" >/dev/null 2>&1 || status=$?
   local want=0
   [[ "$wanted" == pass ]] || want=1
@@ -39,9 +39,9 @@ expect pass merge_group refs/heads/gh-readonly-queue/develop/pr-1-sha full true 
 expect pass pull_request refs/pull/1/merge pull-request false skipped \
   "success success success skipped success skipped skipped" \
   "a docs-site-only pull request"
-expect fail pull_request refs/pull/1/merge full false skipped \
+expect pass merge_group refs/heads/gh-readonly-queue/develop/pr-1-sha full false skipped \
   "success success success skipped success skipped skipped" \
-  "a full-tier run with no code change, which the selector never produces"
+  "a merge queue run whose change does not reach Windows"
 expect pass push refs/heads/develop post-merge true skipped \
   "success success success skipped success skipped skipped" \
   "a push to develop"

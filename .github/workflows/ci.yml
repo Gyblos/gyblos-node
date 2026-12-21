@@ -28,6 +28,11 @@ jobs:
       tier: ${{ steps.diff.outputs.tier }}
       cli_e2e_only: ${{ steps.diff.outputs.cli_e2e_only }}
       code: ${{ steps.diff.outputs.code }}
+      tests: ${{ steps.affected.outputs.tests }}
+      test_shards: ${{ steps.affected.outputs.test_shards }}
+      lab_shards: ${{ steps.affected.outputs.lab_shards }}
+      build: ${{ steps.affected.outputs.build }}
+      windows: ${{ steps.affected.outputs.windows }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,6 +47,15 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           TARGET: ${{ github.base_ref }}
         run: bash .github/scripts/ci-changes.sh >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.22.1
+      - id: affected
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          TARGET: ${{ github.base_ref }}
+        run: node tooling/affected-tests.ts
 
   static:
     needs: changes
@@ -125,13 +139,13 @@ jobs:
   # `pnpm test` split by file; the patterns match its script in package.json.
   test:
     needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.tier != 'post-merge'
+    if: needs.changes.outputs.test_shards != '[]' && needs.changes.outputs.tier != 'post-merge'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: ${{ fromJSON(needs.changes.outputs.test_shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -144,19 +158,23 @@ jobs:
           node-version: 24.22.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: node --import tsx tooling/ci-shards-cli.ts ${{ matrix.shard }}/3 "tests/*.test.ts" "packages/*/test/**/*.test.ts"
+      - run: node --import tsx tooling/ci-shards-cli.ts ${{ matrix.shard }}/${{ strategy.job-total }} "tests/*.test.ts" "packages/*/test/**/*.test.ts"
+        env:
+          TEST_FILES: ${{ needs.changes.outputs.tests }}
 
   # `pnpm test:lab` split by file; the pattern matches its script in package.json.
   lab:
     needs: changes
+    if: needs.changes.outputs.lab_shards != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
+      TEST_FILES: ${{ needs.changes.outputs.tests }}
       LAB_PATTERN: ${{ needs.changes.outputs.cli_e2e_only == 'true' && 'tests/lab/cli-e2e-*.test.ts' || 'tests/lab/**/*.test.ts' }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: ${{ fromJSON(needs.changes.outputs.lab_shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -172,7 +190,7 @@ jobs:
       - name: Select this shard's files
         id: selection
         run: |
-          selected=$(node --import tsx tooling/ci-shards-cli.ts --files ${{ matrix.shard }}/3 "$LAB_PATTERN")
+          selected=$(node --import tsx tooling/ci-shards-cli.ts --files ${{ matrix.shard }}/${{ strategy.job-total }} "$LAB_PATTERN")
           case "$selected" in
             *tests/lab/cli-e2e-*) echo 'cli_e2e=true' >> "$GITHUB_OUTPUT" ;;
             *) echo 'cli_e2e=false' >> "$GITHUB_OUTPUT" ;;
@@ -187,13 +205,13 @@ jobs:
         run: |
           mv legacy-buyer "$RUNNER_TEMP/legacy-buyer"
           pnpm --dir "$RUNNER_TEMP/legacy-buyer" install --frozen-lockfile
-      - run: node --import tsx tooling/ci-shards-cli.ts ${{ matrix.shard }}/3 "$LAB_PATTERN"
+      - run: node --import tsx tooling/ci-shards-cli.ts ${{ matrix.shard }}/${{ strategy.job-total }} "$LAB_PATTERN"
         env:
           CLI_E2E_LEGACY_ROOT: ${{ runner.temp }}/legacy-buyer
 
   build:
     needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.tier != 'post-merge'
+    if: needs.changes.outputs.build == 'true' && needs.changes.outputs.tier != 'post-merge'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -219,7 +237,7 @@ jobs:
 
   windows:
     needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.tier != 'post-merge'
+    if: needs.changes.outputs.windows == 'true' && needs.changes.outputs.tier != 'post-merge'
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
@@ -271,7 +289,7 @@ jobs:
           TIER: ${{ needs.changes.outputs.tier }}
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
-          CODE: ${{ needs.changes.outputs.code }}
+          WINDOWS_SELECTED: ${{ needs.changes.outputs.windows }}
           WINDOWS: ${{ needs.windows.result }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: bash .github/scripts/ci-check-result.sh
