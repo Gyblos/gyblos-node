@@ -1,4 +1,4 @@
-# ADR 0038: Compare listed prices with reference prices in the private growth report
+# ADR 0039: Compare listed prices with reference prices in the private growth report
 
 - Status: Proposed
 - Date: 2026-12-21

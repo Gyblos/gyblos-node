@@ -6,7 +6,7 @@ network with the January 2027 traction milestone and with reference prices. The
 command is private: it reads the production D1 databases, so only the founder
 runs it against remote data. The decision behind the GitHub account join is in
 [ADR 0036](adr/0036-growth-report-account-join.md), and the decision behind the
-price comparison is in [ADR 0038](adr/0038-growth-report-price-comparison.md).
+price comparison is in [ADR 0039](adr/0039-growth-report-price-comparison.md).
 
 ## What it reads
 
@@ -141,7 +141,7 @@ match, the basis of the match. An entry is `matched` when OpenRouter's record
 names the same model and version, with the basis given below. It is
 `no_exact_listing` when it does not, and then it carries no price and the report
 prints `no reference`. A nearest match is never used. The decision is in
-[ADR 0038](adr/0038-growth-report-price-comparison.md).
+[ADR 0039](adr/0039-growth-report-price-comparison.md).
 
 A matched entry is checked against OpenRouter's model record for the version.
 Its `openRouterId` is the record's `canonical_slug`, which includes the date for
@@ -152,7 +152,7 @@ and the record's `hugging_face_id` is that card. It is
 `name-and-hugging-face-id` when the repo cites no card, and the match rests on
 the model name and the record's `hugging_face_id`. `glm-5.3` and `qwen4-35b-a3b`
 are matched that second way. The identity basis for each entry is in
-[ADR 0038](adr/0038-growth-report-price-comparison.md).
+[ADR 0039](adr/0039-growth-report-price-comparison.md).
 
 - The file changes only through a reviewed pull request, with each price copied
   from OpenRouter's public listing on the date given. The command reads it at
