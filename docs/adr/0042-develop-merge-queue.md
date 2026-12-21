@@ -24,8 +24,9 @@ code the pull request alone did not change. Every
 a `github.event.merge_group.base_sha` fallback. `github.base_ref` and
 `github.head_ref` are read in two places only. The selector's `TARGET` in
 `ci.yml` is used by its pull_request branch alone. The two `COMMENT_BASE_SHA`
-expressions in `ci.yml` compare `github.base_ref` first, which is false on a
-merge_group run, so they fall through to the fallback.
+expressions in `ci.yml` test `github.ref` and `github.base_ref` against `main`
+first; on a merge_group run both tests are false, so they fall through to the
+fallback.
 
 ## Consequences
 
@@ -34,7 +35,7 @@ merge_group run, so they fall through to the fallback.
 - Queue throughput is one full run per entry. A later change may use the
   docs-only subset for a combined diff that is docs-only.
 - The queue tests the tree that lands. The post-merge push to `develop` repeats
-  only the CLI end-to-end lab files, in three shards.
+  the static checks and only the CLI end-to-end lab files, in three shards.
 - Auto-merge stays disabled. A pull request joins the queue through an explicit
   `gh pr merge --merge --match-head-commit`, after its checks have passed.
 
