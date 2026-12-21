@@ -47,11 +47,14 @@ pnpm growth:report
 A remote run needs the founder's approval each time. The report prints only its
 output. Wrangler's own messages are captured and never shown, so a failed run
 prints one static line. To see Wrangler's error, rerun the same
-`wrangler d1 execute` command by hand for that database.
+`wrangler d1 execute` command by hand for that database. The exact SQL is in
+`tooling/growth-report/sources.ts` and the Wrangler flags are built in `d1Rows`
+in `tooling/growth-report/query.ts`.
 
 `pnpm growth:report --local <persist-dir>` reads a local D1 directory with the
-migrations applied. A relative directory is resolved from the directory the
-command runs in. It is the path the tests use, with synthetic rows only.
+migrations applied. pnpm runs the command from the repository root, so a
+relative directory is resolved from there. It is the path the tests use, with
+synthetic rows only.
 
 ## Output
 
