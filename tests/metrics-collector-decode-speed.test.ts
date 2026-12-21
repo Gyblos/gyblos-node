@@ -119,7 +119,7 @@ void test('streamed completions give time per output token and tokens per second
   ]);
 });
 
-void test('the seller route answers p50 and p95 of time per token and tokens per second per model and paid flag', async () => {
+void test('the seller route answers p50 and p95 of time per token and p5 of tokens per second per model and paid flag', async () => {
   const database = createCollectorD1();
   const at = DAY_START + 3 * HOUR;
   insertReceipt(database, {
