@@ -8,6 +8,7 @@ import type { StaticControlSeller } from '@gyblos/buyer/selection-config';
 import {
   closeSelectionRefresh,
   createSelectionRefresh,
+  refreshWork,
   selectionRefreshFor,
 } from '@gyblos/buyer/selection-refresh';
 
@@ -138,6 +139,95 @@ void test('no background read runs while a selection is running', async () => {
   await refresh.tick();
   assert.equal(reads, 1);
   await refresh.close();
+});
+
+void test('a selection that starts during a background read stops it and waits for its connection', async (t) => {
+  const refresh = createSelectionRefresh(() => 0);
+  t.after(() => refresh.close());
+  let open = 0;
+  let reads = 0;
+  let started: () => void = () => {};
+  const running = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  refresh.used(seller(1), {
+    snapshot: async (signal) => {
+      reads++;
+      if (reads > 1) return true;
+      open++;
+      started();
+      return new Promise<boolean>((resolve) => {
+        signal.addEventListener('abort', () => {
+          open--;
+          resolve(false);
+        });
+      });
+    },
+  });
+  const tick = refresh.tick();
+  await running;
+  const finish = await refresh.begin();
+  assert.equal(open, 0);
+  finish();
+  await tick;
+  await refresh.tick();
+  assert.equal(reads, 2);
+});
+
+void test('a selection that starts during the identity read leaves the seller connection alone', async (t) => {
+  const refresh = createSelectionRefresh(() => 0);
+  t.after(() => refresh.close());
+  let reads = 0;
+  let checked: () => void = () => {};
+  const identity = new Promise<boolean>((resolve) => {
+    checked = () => resolve(true);
+  });
+  refresh.used(seller(1), {
+    identity: () => identity,
+    snapshot: async () => {
+      reads++;
+      return true;
+    },
+  });
+  const tick = refresh.tick();
+  const finish = await refresh.begin();
+  checked();
+  await tick;
+  assert.equal(reads, 0);
+  finish();
+  await refresh.tick();
+  assert.equal(reads, 1);
+});
+
+void test('a background read does not wait for a slow native dial to settle', async (t) => {
+  const host = await rig(t);
+  const target = host.run.config.sellers[0]!;
+  let closes = 0;
+  const work = refreshWork(target, {
+    ...host.dependencies,
+    snapshots: createSnapshotCache(),
+    connect: async () => {
+      const client = await host.dependencies.connect();
+      return Object.assign(client, {
+        getCatalog: () => Promise.reject(new Error('Synthetic dial failure')),
+        close: () => {
+          closes++;
+          return new Promise<void>(() => {});
+        },
+      });
+    },
+  });
+  const outcome = await Promise.race([
+    work.snapshot(AbortSignal.timeout(5_000)).then(
+      () => 'settled',
+      () => 'settled',
+    ),
+    new Promise<string>((resolve) => {
+      setTimeout(() => resolve('held'), 200).unref();
+    }),
+  ]);
+  assert.equal(outcome, 'settled');
+  assert.equal(closes, 1);
 });
 
 void test('only the eight most recently used sellers are refreshed, one read at a time', async () => {
