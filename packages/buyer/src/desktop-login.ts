@@ -197,8 +197,9 @@ function creditReader(
       )
         return;
       if (check.signal.aborted) return;
-      if (claim)
-        await profile.setWelcomeMode(session.refreshToken, false, check.signal);
+      const starting = claim && current?.useUsdc === undefined;
+      if (starting)
+        await profile.setWelcomeMode(session.refreshToken, null, check.signal);
       const status = await readWelcome(
         request,
         claim,
@@ -213,7 +214,7 @@ function creditReader(
             true,
             check.signal,
           );
-        else if (!claim && current?.useUsdc === undefined)
+        else if (current?.useUsdc === null || current?.useUsdc === undefined)
           await profile.setWelcomeMode(
             session.refreshToken,
             false,
@@ -221,8 +222,7 @@ function creditReader(
           );
       }
       if (
-        claim &&
-        current?.useUsdc === undefined &&
+        (starting || current?.useUsdc === null) &&
         (status.status === W.FULL ||
           status.status === W.YOUNG ||
           status.status === W.OTHER)

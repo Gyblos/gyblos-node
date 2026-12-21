@@ -53,7 +53,7 @@ export function welcomeAccess(
     async required() {
       const saved = await profile.read();
       if (!saved?.session) return stop();
-      return saved.useUsdc === false;
+      return saved.useUsdc === false || saved.useUsdc === null;
     },
     async balance(signal: AbortSignal) {
       const saved = await profile.read();
@@ -140,6 +140,23 @@ export async function executeWelcome(options: Spend) {
     },
   );
   return response ?? stop();
+}
+
+export async function welcomeBudget<
+  T extends { maxAtomic: string; selection: { modelId: string } },
+>(request: T, access?: { required(): Promise<boolean> }) {
+  if (request.maxAtomic === '0' || !(await access?.required()))
+    return { credit: false, request };
+  if (WELCOME_NODES.some((row) => row.id === request.selection.modelId))
+    return { credit: true, request };
+  return {
+    credit: false,
+    request: {
+      ...request,
+      maxAtomic: '0',
+      priceCeilings: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
+    },
+  };
 }
 
 export function welcomeRoute(

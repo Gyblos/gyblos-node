@@ -341,7 +341,7 @@ void test('welcome spends only on the selected node and never falls through to w
     }),
   );
   assert.deepEqual(calls, []);
-  const { createBuyerApiKeys } = await import('@gyblos/node/buyer-api-keys');
+
   const keys = await createBuyerApiKeys({
     scope: { network: offer.network, mint: offer.mint, payer: '2'.repeat(32) },
     files: { read: async () => undefined, write: async () => {} },
@@ -352,4 +352,27 @@ void test('welcome spends only on the selected node and never falls through to w
   assert.equal(permission.maximum(), '0');
   assert.equal(answer.text, 'answer');
   assert.equal(calls.filter((path) => path === 'generate').length, 1);
+});
+
+void test('an Auto budget after Claim keeps ordinary models free-only and pins promotional spending', async () => {
+  const { welcomeBudget } = await import('@gyblos/buyer/welcome-execution');
+  const { WELCOME_NODES } = await import('@gyblos/config/desktop-login');
+  const access = { required: async () => true };
+  const request = { ...settings, maxAtomic: '123' };
+  const ordinary = await welcomeBudget(request, access);
+  assert.equal(ordinary.request.maxAtomic, '0');
+  assert.equal(ordinary.credit, false);
+  const promo = await welcomeBudget(
+    {
+      ...request,
+      selection: { ...settings.selection, modelId: WELCOME_NODES[0].id },
+    },
+    access,
+  );
+  assert.equal(promo.credit, true);
+  assert.equal(
+    (await welcomeBudget(request, { required: async () => false })).request
+      .maxAtomic,
+    '123',
+  );
 });

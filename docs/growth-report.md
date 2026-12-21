@@ -14,7 +14,7 @@ price comparison is in [ADR 0039](adr/0039-growth-report-price-comparison.md).
 | ------------------------------------------------------- | -------------------------- | ---------------------------------------------------------------------------- |
 | Collector (`apps/metrics-collector`, env `mainnet`)     | `gyblos-collector-mainnet` | completed answers by buyer node, seller node, payer wallet and week          |
 | Buyer session issuer (`apps/buyer-auth`)                | `gyblos-buyer-auth`        | live buyer node to GitHub account links (`buyer_sessions`, expiry in future) |
-| Free credits (`apps/free-credits`)                      | `gyblos-credits-mainnet`   | reported free uses by GitHub account and week                                |
+| Free credits (`apps/free-credits`)                      | `gyblos-credits-mainnet`   | grant accounts and buyer nodes, positive uses by account and week            |
 | Discovery index (`apps/discovery-index`, env `mainnet`) | `gyblos-discovery-mainnet` | verified seller to GitHub claims, for seller exclusions                      |
 
 Each query is one read-only `SELECT` through `wrangler d1 execute`, with
@@ -92,7 +92,8 @@ take, so the operator checks the output before sharing it.
   weeks before the run; its report week is the last complete one.
 - Completed answer: a collector receipt with status `bilateral` or `seller-only`
   and outcome `completed`. This is the collector's headline rule.
-- Free use: a free-credit reservation in state `reported`.
+- Free use: a free-credit reservation in state `reported` with positive actual
+  cost. A full refund does not count as activity.
 - Account activity: its reported free uses, plus the completed answers of nodes
   with a live link to it.
 - Developer: an account or node with any activity in a complete week.

@@ -54,6 +54,7 @@ export interface ScenarioReceipt {
 }
 
 export interface ScenarioFreeUse {
+  refunded?: boolean;
   account: string;
   week: number;
   state?: string;
@@ -145,6 +146,7 @@ export const SCENARIO_FREE_USES: ScenarioFreeUse[] = [
 
 export const SCENARIO_SQL_ONLY_FREE_USES: ScenarioFreeUse[] = [
   { account: ACCOUNT_ONE, week: 5, state: 'reserved' },
+  { account: ACCOUNT_ONE, week: 5, refunded: true },
 ];
 
 export const SCENARIO_GRANTEES: BuyerLink[] = [

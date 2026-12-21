@@ -25,7 +25,7 @@ import * as retiring from './session-retirement';
 import { routeScope, sessionRouter } from './session-routing';
 import { choiceCeilings } from './session-seller-choice';
 import { sessionPorts, sessionSelection } from './session-startup-ports';
-import { welcomeRoute } from './welcome-execution';
+import { welcomeBudget, welcomeRoute } from './welcome-execution';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
 
@@ -37,14 +37,14 @@ function sessionExecutor(
   buyer: string,
   router: ReturnType<typeof sessionRouter>,
 ): Awaited<ReturnType<BuyerExecutionFactory>>['execute'] {
+  const access = context.sessionAccess?.welcome;
   const prices = options.desktopChosenPrices;
   const welcome = welcomeRoute(context, manager, buyer, prices);
   return async (input, signal, onDelta, model, permission) => {
     const config = context.prepared.config;
-    const request = routedRequest(config.request, model);
-    const credit = context.sessionAccess?.welcome;
-    if (request.maxAtomic !== '0' && (await credit?.required()))
-      return welcome(input, signal, onDelta, model, permission);
+    const base = routedRequest(config.request, model);
+    const { credit, request } = await welcomeBudget(base, access);
+    if (credit) return welcome(input, signal, onDelta, model, permission);
     if (model?.sellerChoice && !permission && request.maxAtomic !== '0') {
       await manager.prepareChoice(model.sellerChoice.expiresAt, signal);
       recordChosenListing(options.recordListing, model.sellerChoice);

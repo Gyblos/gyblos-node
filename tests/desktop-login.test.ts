@@ -315,11 +315,12 @@ void test('device code copy only writes the current host code during authorizati
 });
 
 void test('Billing reads without claiming and never exposes a grant through desktop IPC', async (t) => {
-  const denied = await fixture(t, '42', undefined, undefined, undefined, {
-    status: 'full',
-  });
+  const full = async () => ({ status: 'full' });
+  const denied = await fixture(t, '42', undefined, undefined, full, null);
   await denied.profile.login(session, true);
   await denied.login.welcome(true);
+  assert.equal((await denied.profile.read())?.useUsdc, null);
+  await denied.login.welcome(false);
   assert.equal((await denied.profile.read())?.useUsdc, undefined);
   const f = await fixture(t);
   await f.profile.login(session, true);

@@ -42,7 +42,7 @@ export function granteeLinks(rows: Row[]): BuyerLink[] {
   }));
 }
 
-export const FREE_USE_SQL = `SELECT claims.github_user_id AS account, ${weekOf('reservations.updated_at')} AS week, COUNT(*) AS uses FROM credit_reservations AS reservations JOIN credit_claims AS claims ON claims.grant_id = reservations.grant_id WHERE reservations.state = '${CREDIT_RESERVATION_STATES.REPORTED}' GROUP BY account, week`;
+export const FREE_USE_SQL = `SELECT claims.github_user_id AS account, ${weekOf('reservations.updated_at')} AS week, COUNT(*) AS uses FROM credit_reservations AS reservations JOIN credit_claims AS claims ON claims.grant_id = reservations.grant_id WHERE reservations.state = '${CREDIT_RESERVATION_STATES.REPORTED}' AND reservations.actual_usd_micros > 0 GROUP BY account, week`;
 
 export const CLAIM_SQL = `SELECT node_id AS nodeId, account AS login FROM discovery_github_claims WHERE state = '${GITHUB_CLAIM_STATES.VERIFIED}' AND account IS NOT NULL`;
 

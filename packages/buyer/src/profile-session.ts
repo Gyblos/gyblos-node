@@ -54,7 +54,7 @@ async function cleanup(environment: HomeEnvironment, phase: CleanupPhase) {
 }
 
 interface Profile {
-  useUsdc?: boolean;
+  useUsdc?: boolean | null;
   revision: string;
   accountId: string;
   session?: BuyerSession;
@@ -77,11 +77,10 @@ function parseProfile(input: unknown): Profile {
   )
     return refuse();
   const { accountId, revision } = input;
-  if ('useUsdc' in input && typeof input.useUsdc !== 'boolean') return refuse();
-  const mode =
-    'useUsdc' in input && typeof input.useUsdc === 'boolean'
-      ? { useUsdc: input.useUsdc }
-      : {};
+  const useUsdc = 'useUsdc' in input ? input.useUsdc : undefined;
+  if (useUsdc !== undefined && useUsdc !== null && typeof useUsdc !== 'boolean')
+    return refuse();
+  const mode = useUsdc === undefined ? {} : { useUsdc };
   if ('session' in input) {
     const session = parseBuyerSession(input.session);
     if (session.accountId !== accountId || 'revokedAll' in input)
@@ -174,7 +173,7 @@ function profileStorage(environment: HomeEnvironment, now: () => number) {
   }
   async function setWelcomeMode(
     expected: string,
-    useUsdc: boolean | undefined,
+    useUsdc: Profile['useUsdc'],
     signal: AbortSignal,
   ) {
     await update((previous) => {
@@ -182,7 +181,10 @@ function profileStorage(environment: HomeEnvironment, now: () => number) {
       if (
         previous?.session?.refreshToken !== expected ||
         previous.session.expiresAt <= now() ||
-        (useUsdc && previous.useUsdc !== false)
+        (useUsdc === true && previous.useUsdc !== false) ||
+        (useUsdc === undefined && previous.useUsdc !== null) ||
+        (useUsdc === null && previous.useUsdc !== undefined) ||
+        (useUsdc === false && previous.useUsdc === true)
       )
         return refuse();
       const next = { ...previous, useUsdc };

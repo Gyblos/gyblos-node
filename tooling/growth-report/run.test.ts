@@ -274,7 +274,7 @@ async function seed(home: string, persistTo: string, creditsPath: string) {
     ...uses.map((row, index) => {
       const at = weekAt(row.week) + HOUR_MS;
       const state = row.state ?? 'reported';
-      const actual = state === 'reported' ? 10 : 'NULL';
+      const actual = state === 'reported' ? (row.refunded ? 0 : 10) : 'NULL';
       return `INSERT INTO credit_reservations (id, grant_id, seller, model_id, input_usd_micros_per_million, output_usd_micros_per_million, reserved_usd_micros, actual_usd_micros, state, created_at, updated_at) VALUES ('use-${index}', '${grant(row.account)}', '${SELLER_ONE}', 'kimi-k3', 1000000, 2000000, 10, ${actual}, '${state}', ${at}, ${at});`;
     }),
   ];
