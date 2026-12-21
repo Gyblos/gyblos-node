@@ -159,7 +159,9 @@ Payments are in USDC; Solana fees and rent are paid in SOL of the network:
   recovered. A channel the chain refuses is tried again on the next sweep.
 - The buyer pays no SOL for free models or for opening and settling a channel.
   Its wallet pays fees only for transactions it signs alone: withdrawing an
-  unspent deposit (`gyblos buyer withdraw`) and desktop recovery.
+  unspent deposit (`gyblos buyer withdraw`), closing a channel on chain
+  (`gyblos buyer channels close` when the seller does not answer, or the buyer's
+  own close of an expired channel) and desktop recovery.
 
 The public explanation is the docs-site page
 `apps/docs/content/docs/getting-started/sol-and-fees.mdx`. Sponsoring these fees

@@ -224,7 +224,7 @@ export type FreeBuyerCode =
 export { PAID_BUYER_CODES, type PaidBuyerCode } from '@gyblos/node/constants';
 // Paid reconciliation's exit codes: 0 when nothing blocks payments.
 export const PAID_WITHDRAW_EXIT = { FAILED: 1, AGAIN: 2 } as const;
-export const PAID_WITHDRAW_FLAGS = { YES: '--yes', HELP: '--help' } as const;
+export const PAID_WITHDRAW_FLAGS = { YES: '--yes' } as const;
 // Why paid withdrawal stopped, with what to fix; printed alone, never with paths or URLs.
 export const PAID_WITHDRAW_CODES = {
   NETWORK:
@@ -252,6 +252,10 @@ export const PAID_WITHDRAW_CODES = {
 export const BUYER_SETTINGS_MESSAGES = {
   INIT_REQUIRED: 'Run `gyblos buyer init` first.',
   MISSING: 'Missing buyer settings.',
+} as const;
+export const BUYER_BALANCE_CODES = {
+  MISSING: 'BUYER_BALANCE_MISSING',
+  UNAVAILABLE: 'BUYER_BALANCE_UNAVAILABLE',
 } as const;
 export const isFreeAtomic = (maxAtomic: string) => maxAtomic === '0';
 export const PAID_BUYER = {

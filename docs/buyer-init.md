@@ -43,7 +43,7 @@ seller's owner wallet. `pnpm buyer:init --advanced` asks for every field:
 | Variant                                                   | uses the default             | none                            |
 | Quantization                                              | uses the default             | `Q4_K_M`                        |
 | Maximum output tokens (1 to 32768)                        | uses the default             | `4096`                          |
-| Maximum spend per request in USDC                         | uses the default             | `0`                             |
+| Maximum spend per request in USDC (up to the deposit)     | uses the default             | `0`                             |
 | Maximum input and output price in USDC per million tokens | uses the default             | `0` and `0`                     |
 | Discovery index URL                                       | uses the default             | the network's Gyblos index      |
 | Seller relay URL                                          | uses the default             | `https://na1.relay.gyblos.com/` |
@@ -52,8 +52,10 @@ seller's owner wallet. `pnpm buyer:init --advanced` asks for every field:
 Guided setup and desktop setup both save a payment session with a lifetime of 23
 hours 50 minutes. Each payment channel opens with 1 USDC. For safety, 1 USDC is
 also the maximum for now; the buyer can lower it to 0.01 USDC. Choosing a higher
-amount is planned. The initial request ceiling is zero. Existing paid profiles
-must add the session settings before starting. See
+amount is planned. The initial request ceiling is zero, and setup refuses a
+ceiling above the 1 USDC channel deposit, since one answer cannot cost more than
+its channel holds. Existing paid profiles must add the session settings before
+starting. See
 [updating an existing payment profile](payment-sessions.md#explicit-startup-policy).
 
 With no seller, setup saves an open-network buyer: no configured sellers and
@@ -88,11 +90,13 @@ the role's RPC (`rpcUrl` in `role.json`, taken from `GYBLOS_RPC_URL` when the
 role is created) and refuses an RPC that does not answer or serves another
 network (`BUYER_INIT_NETWORK_MISMATCH`).
 
-On mainnet, paid answers spend real USDC from the buyer wallet, and the wallet
-also needs SOL for fees. Each payment channel opens with 1 USDC. For safety, 1
-USDC is also the maximum for now; the buyer can lower it to 0.01 USDC. Choosing
-a higher amount is planned. Setup prints the 1 USDC channel maximum before the
-first question.
+On mainnet, paid answers spend real USDC from the buyer wallet. The seller pays
+the Solana fees to open and settle each payment channel; the wallet needs SOL
+only to withdraw a deposit, recover a channel, or close one the seller does not
+settle (see [SOL and network fees](payments.md#sol-and-network-fees)). Each
+payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for
+now; the buyer can lower it to 0.01 USDC. Choosing a higher amount is planned.
+Setup prints the 1 USDC channel maximum before the first question.
 
 ## Answering the questions
 
@@ -114,14 +118,14 @@ accepts free quotes only, and `buyer:chat` shows the mode
 
 The ceiling applies per request and includes the protocol fee. A positive
 ceiling does not force payment: the buyer still chooses free or paid execution
-from each verified signed quote. Paid execution needs SOL and USDC of the
-buyer's network in the buyer wallet. In the CLI, only recounted quotes need the
-pinned tokenizer. `pnpm buyer:init` neither funds the wallet nor downloads the
-tokenizer; run `pnpm buyer:setup` to prepare the tokenizer for the CLI. Before
-sending any paid chat through the buyer it manages, the desktop app waits for
-that buyer to verify its local tokenizer, downloading both pinned files
-automatically if the copy is missing or fails verification. See
-[Paid endpoint](running-a-node.md#paid-v2-buyer-endpoint).
+from each verified signed quote. Paid execution needs USDC of the buyer's
+network in the buyer wallet; the seller pays the channel fees. In the CLI, only
+recounted quotes need the pinned tokenizer. `pnpm buyer:init` neither funds the
+wallet nor downloads the tokenizer; run `pnpm buyer:setup` to prepare the
+tokenizer for the CLI. Before sending any paid chat through the buyer it
+manages, the desktop app waits for that buyer to verify its local tokenizer,
+downloading both pinned files automatically if the copy is missing or fails
+verification. See [Paid endpoint](running-a-node.md#paid-v2-buyer-endpoint).
 
 Stopping a paid desktop chat during tokenizer preparation leaves its budget
 available. The app checks readiness with an authenticated, empty request to the

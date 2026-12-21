@@ -19,12 +19,14 @@ sus códigos de salida.
 
 Reemplaza `COMMAND` por un comando de la tabla siguiente. Los ejemplos de esta página usan la forma Docker.
 
+Todo comando acepta `--help` o `-h`: imprime el uso de ese comando y sale con 0. La ayuda no lee la configuración, no contacta una red, no escribe archivos y no busca actualizaciones.
+
 ## Comandos [#índice-de-comandos]
 
 | Comando                                     | Opciones                                                                                           | Códigos de salida                                                                                                                                        |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `gyblos seller start`                       | Ninguna                                                                                            | Corre hasta que lo detienes                                                                                                                              |
-| `gyblos setup`                              | `--role seller --mint MINT`                                                                        | 0 llaves listas; distinto de 0 si falla                                                                                                                  |
+| `gyblos setup`                              | `--role buyer\|seller --mint MINT`                                                                 | 0 llaves listas; distinto de 0 si falla                                                                                                                  |
 | `gyblos tokenizer`                          | `--json`                                                                                           | 0 verificado; distinto de 0 si falla                                                                                                                     |
 | `gyblos --version`                          | Ninguna                                                                                            | 0                                                                                                                                                        |
 | `gyblos --help` / `gyblos -h`               | Ninguna                                                                                            | 0 imprime el uso en la salida estándar                                                                                                                   |
