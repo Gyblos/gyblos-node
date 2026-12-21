@@ -110,6 +110,7 @@ void test('the sealed record reports the time to the first answer text from requ
   timer.mark('dispatch');
   clock.now = 40;
   timer.mark('first-byte');
+  timer.mark('first-text');
   clock.now = 100;
   timer.mark('last-byte');
   clock.now = 120;

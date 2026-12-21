@@ -16,7 +16,8 @@ checks only the token syntax of `transport`:
 - `totalMs`: from the start of the buyer's request handler to the seal.
 - `firstTextMs`: from the same start to the first answer text, when the answer
   delivered one. It is the time to first text. The total minus the `generation`
-  and `close` steps gives it again, to within a millisecond of rounding.
+  and `close` steps gives it again, to within two milliseconds: each step is
+  floored to whole milliseconds, and the derived value subtracts two of them.
 - `transport`: `iroh-direct`, `iroh-relay` or `unknown`; `relay` (`na1`, `na2`
   or `other`) only with `iroh-relay`.
 - `steps`: each entry has `phase`, `code`, `durationMs`, and optionally `index`

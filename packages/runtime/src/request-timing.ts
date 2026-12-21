@@ -34,8 +34,9 @@ export interface RequestTimer {
   seal(code: DiagnosticStepCode): DiagnosticTiming | undefined;
 }
 
-const { START, WINNER, DISPATCH, FIRST_BYTE, LAST_BYTE } = REQUEST_TIMING_MARKS;
-const ATTEMPT_MARKS = [DISPATCH, FIRST_BYTE, LAST_BYTE] as const;
+const { START, WINNER, DISPATCH, FIRST_BYTE, FIRST_TEXT, LAST_BYTE } =
+  REQUEST_TIMING_MARKS;
+const ATTEMPT_MARKS = [DISPATCH, FIRST_BYTE, FIRST_TEXT, LAST_BYTE] as const;
 const DERIVED = [
   [REQUEST_TIMING_PHASES.DISPATCH, WINNER, DISPATCH],
   [REQUEST_TIMING_PHASES.FIRST_BYTE, DISPATCH, FIRST_BYTE],
@@ -146,7 +147,7 @@ export function createRequestTimer(
       if (sealed !== undefined) return sealed;
       const end = read();
       if (state.failed) return undefined;
-      const first = marks.get(FIRST_BYTE);
+      const first = marks.get(FIRST_TEXT);
       sealed = {
         totalMs: elapsed(started, end),
         ...(first === undefined

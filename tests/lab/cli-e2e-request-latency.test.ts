@@ -123,7 +123,7 @@ void test(
           `${scenario}: rpc-read counts ${sample.rpcReads} of ${sample.timedReads} chain reads made inside the request`,
         );
         assert.ok(
-          Math.abs(sample.firstTextMs - sample.derivedFirstTextMs) <= 1,
+          Math.abs(sample.firstTextMs - sample.derivedFirstTextMs) <= 2,
           `${scenario}: firstTextMs ${sample.firstTextMs} ms is not the total minus generation and close (${sample.derivedFirstTextMs} ms)`,
         );
         assert.ok(
