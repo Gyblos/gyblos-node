@@ -28,10 +28,10 @@ A chain read before the answer protects neither side against what matters:
   `@x402/svm` 2.34.0 client encodes them: `open` and `topUp` move funds in;
   `settle` and `settleAndSeal` only record the settled amount and seal;
   `distribute` is the only out-flow, paying the settled amount by the splits and
-  refunding the rest to the payer (a share whose token account is missing goes
-  to the program treasury); `reclaim` returns the channel's rent. The seller's
-  close is `settleAndSeal` plus `distribute` in one transaction, after the
-  facilitator checks the seller's close authorization off chain
+  refunding the rest to the payer (a share whose token account is missing or
+  frozen goes to the program treasury); `reclaim` returns the channel's rent.
+  The seller's close is `settleAndSeal` plus `distribute` in one transaction,
+  after the facilitator checks the seller's close authorization off chain
   (`packages/payments-upto/src/batch-session-close.ts`). A buyer's forced exit
   is `request_close` (payer only), then anyone may `seal` once
   `closureStartedAt + gracePeriod` has passed by chain time, then `distribute`
@@ -80,7 +80,8 @@ whether any other instruction moves funds, are not verified.
 - The seller stops accepting paid work when it has no successful chain read for
   `SELLER_CHAIN_STALE_MS` (300 s). The bound resets only on a successful read of
   this channel's status, and it is checked at admission and again at each block
-  reserve and accept.
+  reserve. A block accept past the bound still records the voucher the buyer
+  signed for delivered work, and only the next block is refused.
 - The closing read moves out of the reserve lock. Freezing the highest voucher
   and submitting the close stay serialized with reserve, and the seller's seal
   must land before `closureStartedAt + gracePeriod` by its local clock.
@@ -117,7 +118,8 @@ whether any other instruction moves funds, are not verified.
 - Seller RPC outage: after `SELLER_CHAIN_STALE_MS` without a successful read,
   the seller refuses paid work. Its cached state can be at most that old when it
   refuses. A seller whose RPC is down cannot submit its own settle either, so
-  the outage does not add a new way to lose funds.
+  the outage adds no new way to lose channel funds. The seller can still lose up
+  to 300 s of work it served but could not settle.
 - Buyer RPC outage or stale background check: the buyer runs the pre-request
   check, as today.
 - A changed genesis hash: the RPC URL is fixed for the process and must be https
@@ -130,10 +132,10 @@ whether any other instruction moves funds, are not verified.
 ## Consequences
 
 - A warm paid request on an open channel makes 0 chain reads before its answer
-  and at most 1 after it. The lab test `tests/lab/paid-warm-rpc-budget.test.ts`
-  asserts 12 reads per warm ask today (ADR 0022). This ADR changes it to 0
-  before the answer and at most 1 after, so any new read before the answer fails
-  it.
+  and at most 1 after it. Under ADR 0022 the lab test
+  `tests/lab/paid-warm-rpc-budget.test.ts` asserted at most 12 reads per warm
+  ask. It now asserts 0 before the seller's engine dispatch and at most 1 after,
+  so any new read before the answer fails it.
 - A seller's settle or close is seen up to one background interval (15 s) later
   than a fresh read would show it, and the buyer sees it after the answer.
 - The background check adds RPC reads while a paid session is in use. Idle
