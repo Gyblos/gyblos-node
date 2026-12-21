@@ -8,7 +8,7 @@ import { createSnapshotCache } from '@gyblos/buyer/selection-cache';
 import { SELLER_READINESS } from '@gyblos/config';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
-import { signPublicV2 } from '@gyblos/protocol/public-v2';
+import { catalogDigestV2, signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import { selectionFixture } from './support/buyer-selection';
 
@@ -17,14 +17,17 @@ async function rig(t: test.TestContext, options: { realPause?: boolean } = {}) {
   t.after(() => run.wire.close());
   let staleCatalogs = 0;
   let omittingCatalogs = 0;
-  const omitting = await signPublicV2(
-    {
-      ...run.catalog,
-      models: run.catalog.models.map((model) => ({
-        ...model,
-        modelId: `${model.modelId}-other`,
-      })),
-    },
+  const otherModels = {
+    ...run.catalog,
+    models: run.catalog.models.map((model) => ({
+      ...model,
+      modelId: `${model.modelId}-other`,
+    })),
+  };
+  const omitting = await signPublicV2(otherModels, run.nodeSigner);
+  const presence = (await run.client.getPresence()).record;
+  const omittingPresence = await signPublicV2(
+    { ...presence, catalogDigest: await catalogDigestV2(otherModels) },
     run.nodeSigner,
   );
   let connects = 0;
@@ -52,7 +55,11 @@ async function rig(t: test.TestContext, options: { realPause?: boolean } = {}) {
         { ...run.trust(), now: run.context.now },
       );
       const catalog = client.getCatalog.bind(client);
+      const current = client.getPresence.bind(client);
+      let omitted = false;
       return Object.assign(client, {
+        getPresence: (...args: Parameters<typeof current>) =>
+          omitted ? Promise.resolve(omittingPresence) : current(...args),
         getCatalog: (...args: Parameters<typeof catalog>) => {
           if (staleCatalogs > 0) {
             staleCatalogs--;
@@ -60,6 +67,7 @@ async function rig(t: test.TestContext, options: { realPause?: boolean } = {}) {
           }
           if (omittingCatalogs > 0) {
             omittingCatalogs--;
+            omitted = true;
             return Promise.resolve(omitting);
           }
           return catalog(...args);
@@ -179,6 +187,7 @@ void test('a renewed catalog that keeps omitting the requested model ends with t
   assert.equal((await host.select()).ok, false);
   assert.deepEqual(host.pauses(), [...BUYER_SELECTION.renewalWaitsMs]);
   assert.equal(host.connects(), BUYER_SELECTION.renewalWaitsMs.length + 1);
+  assert.equal(host.failures(), 0);
 });
 
 void test('a catalog that omits the requested model without renewing is not waited for', async (t) => {
@@ -190,6 +199,7 @@ void test('a catalog that omits the requested model without renewing is not wait
     SELLER_SELECTION_CODES.NO_CANDIDATES,
   );
   assert.deepEqual(host.pauses(), []);
+  assert.equal(host.failures(), 0);
 });
 
 void test('every attempt verifies the seller identity again', async (t) => {

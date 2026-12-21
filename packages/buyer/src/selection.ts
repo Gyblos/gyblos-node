@@ -11,6 +11,7 @@ import {
 import { CONTROL_CODES, PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
 import type {
   ModelSelection,
+  PublicCatalogV2,
   SignedPublicV2,
 } from '@gyblos/protocol/control-types';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
@@ -96,8 +97,15 @@ export async function selectVerifiedBuyerQuote(
   try {
     const stale = new Set<string>();
     const renewing = new Set<string>();
+    const renewed = new Set<string>();
     const once = () =>
-      selectOnce(config, active, stale, settling, signal, renewing);
+      selectOnce(
+        config,
+        { ...active, renewing, renewed },
+        stale,
+        settling,
+        signal,
+      );
     const pause =
       dependencies.pause ??
       ((ms: number, cancel?: AbortSignal) =>
@@ -109,6 +117,7 @@ export async function selectVerifiedBuyerQuote(
       if (result.ok || !renewing.size || signal?.aborted) break;
       await pause(waitMs, signal);
       if (signal?.aborted) break;
+      for (const nodeId of renewing) renewed.add(nodeId);
       renewing.clear();
       result = await once();
     }
@@ -120,13 +129,16 @@ export async function selectVerifiedBuyerQuote(
     if (signal?.aborted) await Promise.allSettled(settling);
   }
 }
+type RenewalDependencies = VerifiedSelectionDependencies & {
+  renewing?: Set<string>;
+  renewed?: ReadonlySet<string>;
+};
 async function selectOnce(
   config: BuyerSelectionConfig,
-  dependencies: VerifiedSelectionDependencies,
+  dependencies: RenewalDependencies,
   stale: Set<string>,
   settling: Promise<unknown>[],
   signal?: AbortSignal,
-  renewing?: Set<string>,
 ): Promise<SelectionDecision> {
   if (config.identity && !dependencies.verifyIdentity)
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.IDENTITY);
@@ -146,7 +158,7 @@ async function selectOnce(
           );
     const snapshots = await refreshSnapshots(
       { ...config, sellers },
-      { ...dependencies, renewing },
+      dependencies,
       clients,
       recalled,
       now,
@@ -156,6 +168,7 @@ async function selectOnce(
     );
     if (signal?.aborted)
       return { ok: false, code: BUYER_SELECTION_CODES.NO_OFFER };
+    holdRenewing(snapshots, config, dependencies);
     const selected = chooseSellers(
       config,
       snapshots,
@@ -250,9 +263,29 @@ function unselected(
     }
   return selected;
 }
+function holdRenewing(
+  snapshots: readonly (KnownSeller | undefined)[],
+  config: BuyerSelectionConfig,
+  { renewed, renewing, snapshots: cache }: RenewalDependencies,
+) {
+  for (const known of snapshots) {
+    if (!known) continue;
+    const nodeId = known.catalog.nodeId;
+    if (
+      !renewed?.has(nodeId) ||
+      catalogLists(known.catalog, config.request.selection)
+    )
+      continue;
+    renewing?.add(nodeId);
+    cache?.drop(nodeId);
+  }
+}
 function listsModel(signed: SignedPublicV2, selection: ModelSelection) {
   const record = signed.record;
   if (record.kind !== PUBLIC_RECORD_KINDS.CATALOG) return true;
+  return catalogLists(record, selection);
+}
+function catalogLists(record: PublicCatalogV2, selection: ModelSelection) {
   return record.models.some(
     (item) =>
       item.modelId === selection.modelId &&

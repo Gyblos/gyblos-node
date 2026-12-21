@@ -27,11 +27,23 @@ plus those round trips, no longer the single tick alone. A renewing seller is
 not cooled down, as before. The caller's cancellation is checked before and
 after each wait, so a cancelled request starts no further selection.
 
+A seller that renews one offer can re-sign at once a valid catalog without that
+offer while the others keep serving, and list it again when its readiness check
+ends. A seller that answered `STALE` earlier in the same selection call and now
+serves a valid catalog without the requested model therefore stays in the
+series: its snapshot is dropped and the next wait applies. A seller that never
+answered `STALE` in the call is not waited for when its catalog omits the model,
+as before.
+
 ## Consequences
 
 - When a seller's catalog or presence read answers `STALE` and the seller is
   ready by the first retry, the request waits 250 milliseconds plus that retry's
   round trips instead of 10 seconds.
+- A seller that keeps omitting the requested model after its renewal gets the
+  whole series, 10 seconds of waits in total, where the old single retry gave it
+  one 10-second wait. A model it dropped for good fails after those waits, as it
+  did after the old wait.
 - A selection call runs at most seven attempts: the first, the immediate retry
   that already existed on develop (only when a seller was marked stale and none
   was renewing), and up to five after the renewal waits. A seller whose catalog
