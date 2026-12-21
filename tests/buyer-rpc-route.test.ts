@@ -18,6 +18,7 @@ import {
 } from '@gyblos/protocol/buyer-auth';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { bytesHex } from '@gyblos/protocol/public-validation';
+import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import {
@@ -198,12 +199,18 @@ void test('a failed RPC token request leaves a content-free diagnostic', async (
   await fetcher(MAINNET_RPC_URL, post);
   await until(() => records.length);
   assert.deepEqual(
-    records.map((record) => [record.component, record.phase, record.code]),
+    records.map((record) => [
+      record.component,
+      record.phase,
+      record.code,
+      record.level,
+    ]),
     [
       [
         BUYER_RPC_ROUTE_DIAGNOSTICS.component,
         BUYER_RPC_ROUTE_DIAGNOSTICS.phases.TOKEN,
         BUYER_RPC_ROUTE_DIAGNOSTICS.codes.TOKEN_UNAVAILABLE,
+        DIAGNOSTIC_LEVELS.DEBUG,
       ],
     ],
   );

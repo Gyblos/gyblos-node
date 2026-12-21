@@ -108,10 +108,10 @@ export function rpcTokenSource(options: {
   };
 }
 
-function method(body: string) {
+function method(body: string): unknown {
   try {
     const value: unknown = JSON.parse(body);
-    return typeof value === 'object' && value !== null
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
       ? Reflect.get(value, 'method')
       : undefined;
   } catch {
@@ -121,11 +121,9 @@ function method(body: string) {
 
 function routable(url: string, init?: RequestInit) {
   const body = init?.body;
-  return (
-    url === MAINNET_RPC_URL &&
-    typeof body === 'string' &&
-    method(body) !== BUYER_TRANSACTION_READ
-  );
+  if (url !== MAINNET_RPC_URL || typeof body !== 'string') return false;
+  const called = method(body);
+  return typeof called === 'string' && called !== BUYER_TRANSACTION_READ;
 }
 
 export function proxiedRpcFetch(
@@ -187,9 +185,11 @@ export function routedRpc(
     sink,
   });
   const report: RouteReport = (failure) =>
-    diagnostics
-      .start()
-      .report({ ...failure, outcome: DIAGNOSTIC_OUTCOMES.FAILURE });
+    diagnostics.start().report({
+      ...failure,
+      outcome: DIAGNOSTIC_OUTCOMES.FAILURE,
+      level: DIAGNOSTIC_LEVELS.DEBUG,
+    });
   const tokens = rpcTokenSource({
     session: async () => (await profile.read())?.session,
     request: sessionRequest(BUYER_AUTH_ORIGIN, role.nodeId),
