@@ -4,6 +4,7 @@ import { Tokenizer } from '@huggingface/tokenizers';
 
 import type { ChatMessage } from '@gyblos/protocol/chat';
 import {
+  FREE_CHAT_ROLES,
   TOKENIZER_PROFILES,
   type TokenizerProfile,
 } from '@gyblos/protocol/constants';
@@ -76,7 +77,9 @@ const RENDERERS: Readonly<Partial<Record<TokenizerProfile, RendererFactory>>> =
     }),
     [TOKENIZER_PROFILES.QWEN4_TEXT_OFF]: () => ({
       input: (prompt) =>
-        renderQwen4Conversation([{ role: 'user', content: prompt }]),
+        renderQwen4Conversation([
+          { role: FREE_CHAT_ROLES.USER, content: prompt },
+        ]),
       chat: (messages) => {
         if (!textOnly(messages))
           throw new Error('Unsupported conversation for the chat template.');

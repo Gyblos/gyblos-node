@@ -15,6 +15,7 @@ import { liveSellerOffer } from '@gyblos/node/seller-offers';
 import {
   CONTROL_METERING_MODES,
   ENGINE_KINDS,
+  FREE_CHAT_ROLES,
   MODEL_CLASSIFICATIONS,
   MODEL_IDS,
   OFFER_PRICING_KINDS,
@@ -150,7 +151,7 @@ void test('Qwen4 recount accepts control-shaped text and refuses unsupported inp
     (item: { name: string }) => item.name === 'control-shaped-user',
   );
   assert.equal(meter.chat(controlCase.messages), controlCase.inputTokens);
-  const messages = [{ role: 'user' as const, content: 'hello' }];
+  const messages = [{ role: FREE_CHAT_ROLES.USER, content: 'hello' }];
   assert.throws(
     () =>
       meter.chat(messages, [
@@ -162,7 +163,7 @@ void test('Qwen4 recount accepts control-shaped text and refuses unsupported inp
     () =>
       meter.chat([
         {
-          role: 'assistant',
+          role: FREE_CHAT_ROLES.ASSISTANT,
           content: '',
           toolCalls: [{ id: 'call', name: 'lookup', arguments: '{}' }],
         },

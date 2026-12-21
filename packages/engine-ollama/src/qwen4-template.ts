@@ -1,5 +1,5 @@
 import type { ChatMessage } from '@gyblos/protocol/chat';
-import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+import { FREE_CHAT_ROLES, type FreeChatRole } from '@gyblos/protocol/constants';
 
 import { MODEL_LIMITS } from './constants';
 import { pythonTrim } from './python-trim';
@@ -20,10 +20,7 @@ function push(
   if (text) segments.push({ text, controlToken });
 }
 
-function roleStart(
-  segments: Qwen4TemplateSegment[],
-  role: 'system' | 'user' | 'assistant',
-) {
+function roleStart(segments: Qwen4TemplateSegment[], role: FreeChatRole) {
   push(segments, '<|im_start|>', true);
   push(segments, `${role}\n`, false);
 }
@@ -72,8 +69,7 @@ export function renderQwen4Conversation(
     roleEnd(segments);
   }
 
-  push(segments, '<|im_start|>', true);
-  push(segments, 'assistant\n', false);
+  roleStart(segments, FREE_CHAT_ROLES.ASSISTANT);
   push(segments, '<think>', true);
   push(segments, '</think>', true);
 
