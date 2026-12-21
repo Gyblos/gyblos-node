@@ -40,8 +40,8 @@ selection.
   another selection after the configured sellers fail, and the auto-quote loop
   runs one more after each preflight skip, up to `BUYER_SELECTION.maxSellers`
   times. The bounds above apply to each selection call, not to the request.
-- A successful quote is recorded as a success when it arrives. If that winner
-  is then dropped (expired or identity mismatch) while another seller is still
+- A successful quote is recorded as a success when it arrives. If that winner is
+  then dropped (expired or identity mismatch) while another seller is still
   renewing, the series runs again and can quote the same seller in each later
   attempt. Within one call a seller is quoted at most once per attempt, so it
   can record up to seven successes, and more across calls. Those counts feed
