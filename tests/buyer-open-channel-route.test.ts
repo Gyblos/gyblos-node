@@ -22,7 +22,6 @@ async function freeRoute({ session = true, gap = false } = {}) {
       sellerNodeId: '',
       sellerOwner: '',
     });
-    if (!session) delete config.session;
     const target = import.meta.resolve('@gyblos/buyer/quote-startup');
     const role = {
       role: P2P_ROLES.BUYER,
@@ -54,7 +53,7 @@ async function freeRoute({ session = true, gap = false } = {}) {
       }});
       const {quoteBuyerExecution}=await import('@gyblos/buyer/quote-startup');
       const runtime=await quoteBuyerExecution({})({
-        prepared:{config:${JSON.stringify(config)},identity:{}},role:${JSON.stringify(role)},
+        prepared:{config:${JSON.stringify(session ? config : { ...config, session: undefined })},identity:{}},role:${JSON.stringify(role)},
         dependencies:{telemetry:{
           sink:{emit(event){globalThis.probe.events.push(event.type)}},
           buyerNodeId:${JSON.stringify(request.quote.offer.buyerNodeId)},

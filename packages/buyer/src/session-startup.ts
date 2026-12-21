@@ -104,10 +104,7 @@ function sessionExecutor(
       .execute(
         ports,
         signal,
-        routeScope(
-          request,
-          choiceCeilings(options.desktopChosenPrices, model?.sellerChoice),
-        ),
+        routeScope(request, choiceCeilings(prices, model?.sellerChoice)),
       )
       .catch(long.fail((error) => retries.selectionError(error, unfit)));
     return { ...routed.result, execution: routed.kind };

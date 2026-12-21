@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 
 import { FREE_BUYER_CODES } from '@gyblos/buyer/constants';
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
@@ -9,7 +9,11 @@ import {
   prepareWinner,
 } from '@gyblos/buyer/session-prepare';
 import { RetiredSellerChannel } from '@gyblos/buyer/session-retirement';
-import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { welcomeRoute } from '@gyblos/buyer/welcome-execution';
+import { MAINNET, MAINNET_USDC } from '@gyblos/config';
+import { WELCOME_NODES } from '@gyblos/config/desktop-login';
+import { setupRole } from '@gyblos/node/roles';
+import { FREE_CHAT_ROLES, P2P_ROLES } from '@gyblos/protocol/constants';
 import {
   PaymentSessionError,
   SESSION_CODES,
@@ -95,9 +99,12 @@ void test('sign-out during the channel check stops preparation before any deposi
   assert.deepEqual(calls, ['check']);
 });
 
-void test('a preparation refused while its seller is unlisted reads the index once more', async (t) => {
-  const { home, run, config } = await renewalRig(t, () => [empty]);
-  const { nodeId } = run.catalog;
+type RenewalRig = Awaited<ReturnType<typeof renewalRig>>;
+function unlistedContext(
+  t: TestContext,
+  { home, run }: RenewalRig,
+  config: RenewalRig['config'],
+) {
   const limits: (string | null)[] = [];
   t.mock.method(globalThis, 'fetch', async (url: string | URL | Request) => {
     limits.push(new URL(String(url)).searchParams.get('limit'));
@@ -113,14 +120,65 @@ void test('a preparation refused while its seller is unlisted reads the index on
     endpoint: {},
     relayOnly: false,
     role: { role: P2P_ROLES.BUYER, buyer },
+    sessionAccess: {
+      check: async () => true,
+      valid: () => true,
+      welcome: {
+        required: async () => config.request.network === MAINNET,
+        balance: async () => ({ grant: 'synthetic', valueUsdMicros: 1000 }),
+      },
+    },
+    dependencies: { execute: async () => assert.fail('nothing was selected') },
   } as unknown as Parameters<typeof prepareSellerChannel>[0];
+  return { buyer, context, limits };
+}
+
+void test('a preparation refused while its seller is unlisted reads the index once more', async (t) => {
+  const rig = await renewalRig(t, () => [empty]);
+  const { context, limits } = unlistedContext(t, rig, rig.config);
   await assert.rejects(
     prepareSellerChannel(
       context,
       {},
       {} as Parameters<typeof prepareSellerChannel>[2],
       { selections: new Map(), sending: new Map() },
-      { nodeId },
+      { nodeId: rig.run.catalog.nodeId },
+      AbortSignal.timeout(10_000),
+    ),
+    FreeSelectionFailure,
+  );
+  assert.deepEqual(limits, [FIRST, SECOND]);
+});
+
+void test('a welcome credit question refused while its seller is unlisted reads the index once more', async (t) => {
+  const rig = await renewalRig(t, () => [empty]);
+  const { request } = rig.config;
+  const { context, buyer, limits } = unlistedContext(t, rig, {
+    ...rig.config,
+    discovery: { ...rig.config.discovery, open: true },
+    request: {
+      ...request,
+      network: MAINNET,
+      asset: MAINNET_USDC,
+      maxAtomic: '1000',
+      selection: { ...request.selection, modelId: WELCOME_NODES[0].id },
+    },
+  });
+  await setupRole({ role: P2P_ROLES.BUYER, mint: MAINNET_USDC });
+  const ask = welcomeRoute(
+    context,
+    {
+      checkInterruptedQuestion: async () => {},
+      checkBeforeExternalExecution: () => {},
+    } as unknown as Parameters<typeof welcomeRoute>[1],
+    buyer,
+  );
+  await assert.rejects(
+    ask(
+      {
+        messages: [{ role: FREE_CHAT_ROLES.USER, content: 'hi' }],
+        maxTokens: 5,
+      },
       AbortSignal.timeout(10_000),
     ),
     FreeSelectionFailure,
