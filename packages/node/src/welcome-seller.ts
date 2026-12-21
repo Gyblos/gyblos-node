@@ -73,6 +73,29 @@ export function configuredWelcome(
   };
 }
 
+async function sendPost(
+  seller: WelcomeSeller,
+  path: string,
+  body: unknown,
+  retry: boolean,
+) {
+  try {
+    const response = await seller.send(new URL(path, seller.origin), {
+      method: 'POST',
+      redirect: 'error',
+      cache: 'no-store',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(POST_MS),
+    });
+    return { response, text: await boundedText(response, MAX_REPLY_BYTES) };
+  } catch (error) {
+    refused(seller, path, error);
+    if (!retry && path === FREE_CREDIT.reportPath) return undefined;
+    return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
+  }
+}
+
 async function post(
   seller: WelcomeSeller,
   path: string,
@@ -82,24 +105,12 @@ async function post(
   expected: number,
   retry = false,
 ): Promise<void> {
-  const response = await seller
-    .send(new URL(path, seller.origin), {
-      method: 'POST',
-      redirect: 'error',
-      cache: 'no-store',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(POST_MS),
-    })
-    .catch((error: unknown) => {
-      refused(seller, path, error);
-      if (!retry && path === FREE_CREDIT.reportPath) return undefined;
-      return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
-    });
-  if (!response) return post(seller, path, body, field, useId, expected, true);
+  const reply = await sendPost(seller, path, body, retry);
+  if (!reply) return post(seller, path, body, field, useId, expected, true);
+  const { response, text } = reply;
   let value: unknown;
   try {
-    value = JSON.parse(await boundedText(response, MAX_REPLY_BYTES));
+    value = JSON.parse(text);
   } catch (error) {
     refused(seller, path, error);
     return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
@@ -175,7 +186,8 @@ export async function serveWelcome(
   request: FreeExecutionRequest,
   inputTokens: number,
   signal: AbortSignal,
-  run: () => Promise<FreeExecutionResponse>,
+  run: (generation: AbortSignal) => Promise<FreeExecutionResponse>,
+  remainingMs?: () => number,
 ) {
   const { credit, quote } = request;
   const offer = quote.offer;
@@ -212,7 +224,20 @@ export async function serveWelcome(
   let response: FreeExecutionResponse;
   try {
     signal.throwIfAborted();
-    response = await run();
+    const reserveMs = POST_MS * 2;
+    const budget = remainingMs
+      ? Math.floor(remainingMs() - reserveMs)
+      : undefined;
+    if (budget !== undefined && budget <= 0)
+      return fail(FREE_EXECUTION_CODES.TIMEOUT);
+    const generation =
+      budget === undefined
+        ? signal
+        : AbortSignal.any([signal, AbortSignal.timeout(budget)]);
+    response = await run(generation);
+    signal.throwIfAborted();
+    if (generation.aborted || (remainingMs && remainingMs() <= reserveMs))
+      return fail(FREE_EXECUTION_CODES.TIMEOUT);
     const usage = response.result?.usage;
     if (
       !usage ||

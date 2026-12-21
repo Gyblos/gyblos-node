@@ -45,6 +45,7 @@ import { INFERENCE_CODES, InferenceError } from '@gyblos/protocol/inference';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import type { ToolChatMessage } from '@gyblos/protocol/tools';
 import type { RouteProbe } from '@gyblos/transport-iroh';
+import type { FreeExecutionService } from '@gyblos/transport-iroh/free-server';
 
 import { runFreeAdmitted } from './free-admitted';
 import { freeInputTokens, supportedInput } from './free-execution-input';
@@ -95,25 +96,27 @@ function ready(options: SellerFreeExecutionOptions) {
   if (state.observedAt > now || state.validUntil <= now)
     return fail(FREE_EXECUTION_CODES.ENGINE);
 }
-export function createSellerFreeExecution(options: SellerFreeExecutionOptions) {
+export function createSellerFreeExecution(
+  options: SellerFreeExecutionOptions,
+): Required<FreeExecutionService> {
   const policy = createFreePolicy(
     new FreeExecutionAdmission(options.offer.caps, options.ledger),
     options.meter,
   );
   return {
-    respond: (
-      value: unknown,
-      peer: string,
-      signal: AbortSignal,
-      probe?: RouteProbe,
-    ) => respond(value, peer, signal, options, policy, undefined, probe),
-    stream: (
-      value: unknown,
-      peer: string,
-      signal: AbortSignal,
-      onDelta: (text: string) => Promise<void>,
-      probe?: RouteProbe,
-    ) => respond(value, peer, signal, options, policy, onDelta, probe),
+    respond: (value, peer, signal, probe, remainingMs) =>
+      respond(
+        value,
+        peer,
+        signal,
+        options,
+        policy,
+        undefined,
+        probe,
+        remainingMs,
+      ),
+    stream: (value, peer, signal, onDelta, probe) =>
+      respond(value, peer, signal, options, policy, onDelta, probe),
   };
 }
 function observedOutput(
@@ -201,6 +204,7 @@ async function respond(
   policy: FreePolicy,
   onDelta?: (text: string) => Promise<void>,
   probe?: RouteProbe,
+  remainingMs?: () => number,
 ): Promise<FreeExecutionResponse> {
   const request = parseFreeExecutionRequest(value);
   const header = {
@@ -228,7 +232,7 @@ async function respond(
       options.now,
       signal,
       async (window, confirm) => {
-        const run = () => {
+        const run = (generation = window) => {
           checkWelcomeStart(options, request, confirm);
           started = true;
           receipt?.started(inputTokens);
@@ -238,8 +242,8 @@ async function respond(
             inputTokens,
             header,
             options,
-            window,
-            observedOutput(onDelta, receipt, observer, window),
+            generation,
+            observedOutput(onDelta, receipt, observer, generation),
             observer,
             receipt,
           );
@@ -252,6 +256,7 @@ async function respond(
               inputTokens,
               window,
               run,
+              remainingMs,
             )
           : await run();
         if (!response.result) return fail(FREE_EXECUTION_CODES.INTERNAL);
@@ -358,6 +363,7 @@ async function generateResponse(
   try {
     const result = await generateInference({
       engine: options.engine,
+      ...(request.credit ? { reasoning: request.quote.offer.reasoning } : {}),
       input: { ...request.input, messages },
       inputTokens,
       meter: options.meter,

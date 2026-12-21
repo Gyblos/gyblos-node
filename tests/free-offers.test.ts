@@ -14,6 +14,7 @@ import {
   FREE_EXECUTION,
   FREE_EXECUTION_CODES,
   OFFER_PRICING_KINDS,
+  REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import {
@@ -317,5 +318,64 @@ void test('metered cost beyond the signed bound cannot strand a reservation', as
     new AbortController().signal,
   );
   assert.equal(response.error?.code, FREE_EXECUTION_CODES.LIMIT);
+  assert.equal(remaining(credit), BUDGET);
+});
+
+void test('welcome passes the signed reasoning level to the engine', async () => {
+  const { live, serve, request, peer } = await welcomeFixture(
+    false,
+    false,
+    true,
+  );
+  const generate = live.engine.generate.bind(live.engine);
+  let observed: unknown;
+  live.engine.generate = async (input) => {
+    observed = input.reasoning;
+    return generate(input);
+  };
+  const response = await serve().respond(
+    request,
+    peer,
+    new AbortController().signal,
+  );
+  assert.equal(response.result?.text, 'answer');
+  assert.equal(observed, REASONING_LEVELS.LOW);
+});
+void test('welcome recovers a disconnected report body with one debit', async () => {
+  const { serve, peer, credit, request, calls } = await welcomeFixture(
+    false,
+    'body',
+  );
+  const result = await serve().respond(
+    request,
+    peer,
+    new AbortController().signal,
+  );
+  assert.equal(result.result?.text, 'answer');
+  assert.deepEqual(calls, [
+    FREE_CREDIT.reservePath,
+    'generate',
+    FREE_CREDIT.reportPath,
+    FREE_CREDIT.reportPath,
+  ]);
+  assert.equal(remaining(credit), BUDGET - 18);
+});
+void test('welcome refunds when generation crosses the settlement cutoff', async () => {
+  const { live, serve, peer, credit, request } = await welcomeFixture();
+  let left = 40000;
+  const generate = live.engine.generate.bind(live.engine);
+  live.engine.generate = async (input) => {
+    const result = await generate(input);
+    left = 7000;
+    return result;
+  };
+  const response = await serve().respond(
+    request,
+    peer,
+    new AbortController().signal,
+    undefined,
+    () => left,
+  );
+  assert.equal(response.error?.code, FREE_EXECUTION_CODES.TIMEOUT);
   assert.equal(remaining(credit), BUDGET);
 });

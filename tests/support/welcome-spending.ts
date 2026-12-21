@@ -10,6 +10,7 @@ import {
   FREE_CHAT_ROLES,
   FREE_CREDIT,
   OFFER_PRICING_KINDS,
+  REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { signFreeCreditMessage } from '@gyblos/protocol/free-credit';
@@ -47,7 +48,11 @@ export async function authorizeWelcome(
     ),
   };
 }
-export async function welcomeFixture(refuse = false, loseReport = false) {
+export async function welcomeFixture(
+  refuse = false,
+  loseReport: boolean | 'body' = false,
+  reasoning = false,
+) {
   const { credit, grant } = await claimedFixture();
   const id = CREDIT_MODELS.KIMI_K3;
   const node = bytesHex(publicAddressBytes(seller.address));
@@ -63,7 +68,7 @@ export async function welcomeFixture(refuse = false, loseReport = false) {
   live.offer = {
     kind: OFFER_PRICING_KINDS.PAID,
     modelId: id,
-    reasoning: live.offer.reasoning,
+    reasoning: reasoning ? [REASONING_LEVELS.LOW] : live.offer.reasoning,
     prices: { inputAtomicPerMtok: '1000000', outputAtomicPerMtok: '2000000' },
   };
   const prices = listedPrices(live.offer);
@@ -74,6 +79,7 @@ export async function welcomeFixture(refuse = false, loseReport = false) {
       mint: MAINNET_USDC,
       model: live.model,
       selection: live.selection,
+      reasoning: reasoning ? REASONING_LEVELS.LOW : signed.offer.reasoning,
       prices,
       nodeId: node,
       buyerNodeId: peer,
@@ -112,7 +118,16 @@ export async function welcomeFixture(refuse = false, loseReport = false) {
     const response = await credit.post(path, data);
     afterPost?.(path);
     if (loseReport && path === FREE_CREDIT.reportPath) {
+      const interrupted = loseReport === 'body';
       loseReport = false;
+      if (interrupted)
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new Error('disconnected'));
+            },
+          }),
+        );
       throw new Error('synthetic lost response');
     }
     return Response.json(response.body, { status: response.status });

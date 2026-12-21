@@ -18,7 +18,10 @@ grant to the authenticated buyer node and reconstruct the spending terms from
 the signed quote. Check the exact model and seller node pair at the seller and
 at the credit service. Keep ordinary free requests zero-priced. The seller
 reserves before generation and reports before publishing text. Credit
-consumption produces no paid receipt.
+consumption produces no paid receipt. The generation deadline leaves time for
+two bounded report attempts and the transport write. Missing that deadline
+triggers a zero-usage report. A disconnect after settlement can still prevent
+delivery of a completed answer.
 
 ## Consequences
 
