@@ -106,7 +106,11 @@ void test('a seller excluded by a verified claim login is dropped from listings 
   const rows = priceRows(
     inputsWith({
       listed: [
-        { modelId: 'llama-3.3-70b', nodeId: 'node-login-excluded', outputAtomic: '1' },
+        {
+          modelId: 'llama-3.3-70b',
+          nodeId: 'node-login-excluded',
+          outputAtomic: '1',
+        },
         { modelId: 'llama-3.3-70b', nodeId: 'node-a', outputAtomic: '1000000' },
       ],
       paid: [
@@ -132,7 +136,11 @@ void test('every well-formed model with an active paid offer gets a row, so the 
     inputsWith({
       listed: [
         { modelId: 'kimi-k3', nodeId: 'node-a', outputAtomic: '1000000' },
-        { modelId: 'future-model-x', nodeId: 'node-a', outputAtomic: '1000000' },
+        {
+          modelId: 'future-model-x',
+          nodeId: 'node-a',
+          outputAtomic: '1000000',
+        },
       ],
     }),
   );
@@ -146,7 +154,11 @@ void test('a model ID with control characters never reaches the output', () => {
   const rows = priceRows(
     inputsWith({
       listed: [
-        { modelId: 'not-a-model\u001b[31m', nodeId: 'node-a', outputAtomic: '1000000' },
+        {
+          modelId: 'not-a-model\u001b[31m',
+          nodeId: 'node-a',
+          outputAtomic: '1000000',
+        },
       ],
     }),
   );
@@ -161,14 +173,17 @@ void test('a model with paid answers but no active paid offer gets no row', () =
 });
 
 void test('paid medians are shown only at five or more distinct paying wallets', () => {
+  const listed = [
+    { modelId: 'llama-3.3-70b', nodeId: 'node-a', outputAtomic: '1000000' },
+  ];
   const five = priceRows(
-    inputsWith({ paid: payers(5, 'llama-3.3-70b', '1000000') }),
+    inputsWith({ listed, paid: payers(5, 'llama-3.3-70b', '1000000') }),
   );
   assert.equal(five[0]?.paidBuyers, 5);
   assert.equal(five[0]?.paidMedian, 1_000_000n);
 
   const four = priceRows(
-    inputsWith({ paid: payers(4, 'llama-3.3-70b', '1000000') }),
+    inputsWith({ listed, paid: payers(4, 'llama-3.3-70b', '1000000') }),
   );
   assert.equal(four[0]?.paidBuyers, 4);
   assert.equal(four[0]?.paidMedian, null);
@@ -177,6 +192,9 @@ void test('paid medians are shown only at five or more distinct paying wallets',
 void test('paid groups from Gyblos-operated sellers or wallets do not count toward buyers', () => {
   const rows = priceRows(
     inputsWith({
+      listed: [
+        { modelId: 'llama-3.3-70b', nodeId: 'node-a', outputAtomic: '1000000' },
+      ],
       paid: [
         ...payers(4, 'llama-3.3-70b', '1000000'),
         {
@@ -228,7 +246,9 @@ void test('a model with a matched reference carries it; an unmatched one carries
 void test('a model with no reference entry has no reference and still gets a row', () => {
   const rows = priceRows(
     inputsWith({
-      listed: [{ modelId: 'kimi-k3', nodeId: 'node-a', outputAtomic: '1000000' }],
+      listed: [
+        { modelId: 'kimi-k3', nodeId: 'node-a', outputAtomic: '1000000' },
+      ],
     }),
   );
   assert.equal(rows[0]?.modelId, 'kimi-k3');

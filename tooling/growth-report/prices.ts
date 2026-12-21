@@ -1,6 +1,6 @@
 import { GROWTH_REPORT } from './constants';
 import type { Exclusions } from './metrics';
-import { CATALOG_MODEL_IDS, type ReferencePrice } from './reference-prices';
+import type { ReferencePrice } from './reference-prices';
 
 export interface ListedOffer {
   modelId: string;
@@ -69,14 +69,14 @@ const lowestOf = (values: readonly bigint[]): bigint | null =>
     ? null
     : values.reduce((low, value) => (value < low ? value : low));
 
+const isModelId = (modelId: string): boolean =>
+  GROWTH_REPORT.modelIdPattern.test(modelId);
+
 export function priceRows(inputs: PriceInputs): PriceRow[] {
   const { exclusions, excludedSellers } = inputs;
   const listedByModel = new Map<string, bigint[]>();
   for (const offer of inputs.listed) {
-    if (
-      !CATALOG_MODEL_IDS.has(offer.modelId) ||
-      excludedSellers.has(offer.nodeId)
-    )
+    if (!isModelId(offer.modelId) || excludedSellers.has(offer.nodeId))
       continue;
     const values = listedByModel.get(offer.modelId) ?? [];
     values.push(BigInt(offer.outputAtomic));
@@ -85,7 +85,7 @@ export function priceRows(inputs: PriceInputs): PriceRow[] {
   const paidByModel = new Map<string, PaidPriceGroup[]>();
   for (const group of inputs.paid) {
     if (
-      !CATALOG_MODEL_IDS.has(group.modelId) ||
+      !isModelId(group.modelId) ||
       excludedSellers.has(group.sellerNodeId) ||
       exclusions.nodes.has(group.buyerNodeId) ||
       exclusions.wallets.has(group.payer)
@@ -95,9 +95,7 @@ export function priceRows(inputs: PriceInputs): PriceRow[] {
     groups.push(group);
     paidByModel.set(group.modelId, groups);
   }
-  const modelIds = [
-    ...new Set([...listedByModel.keys(), ...paidByModel.keys()]),
-  ].sort();
+  const modelIds = [...listedByModel.keys()].sort();
   return modelIds.map((modelId) => {
     const offers = listedByModel.get(modelId) ?? [];
     const groups = paidByModel.get(modelId) ?? [];

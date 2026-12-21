@@ -42,6 +42,7 @@ void test('the price section shows buyer listed prices, the reference, the diffe
       ...scenarioInputs(),
       listed: [
         { modelId: 'llama-3.3-70b', nodeId: 'node-a', outputAtomic: '1000000' },
+        { modelId: 'gemma-4-26b', nodeId: 'node-a', outputAtomic: '1000000' },
       ],
       paid: payers(4),
       references,
@@ -60,7 +61,9 @@ void test('a model with five paying wallets shows its paid median instead of the
   const text = formatReport(
     buildReport({
       ...scenarioInputs(),
-      listed: [],
+      listed: [
+        { modelId: 'gemma-4-26b', nodeId: 'node-a', outputAtomic: '1000000' },
+      ],
       paid: payers(5),
       references,
     }),
