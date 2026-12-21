@@ -375,6 +375,8 @@ async function generateResponse(
     checkSignal(signal);
     streaming?.complete(result.text);
     receipt?.reasoning(result.usage.reasoningTokens);
+    if (request.credit && !result.text.trim() && !result.toolCalls?.length)
+      return fail(FREE_EXECUTION_CODES.ENGINE);
     const { reasoning: _private, ...answer } = result;
     return parseFreeExecutionResponse({
       ...header,

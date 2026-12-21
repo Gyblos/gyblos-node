@@ -352,11 +352,7 @@ void test('a broken conflict body cannot authorize welcome delivery', async () =
     false,
     'conflict',
   );
-  const response = await serve().respond(
-    request,
-    peer,
-    new AbortController().signal,
-  );
+  const response = await serve().respond(request, peer, signal());
   assert.equal(response.result, undefined);
   assert.deepEqual(calls, [
     FREE_CREDIT.reservePath,
@@ -373,10 +369,26 @@ void test('a generation cancelled at the report cutoff returns timeout and refun
   const response = await serve().respond(
     request,
     peer,
-    new AbortController().signal,
+    signal(),
     undefined,
     () => 20005,
   );
   assert.equal(response.error?.code, FREE_EXECUTION_CODES.TIMEOUT);
+  assert.equal(remaining(credit), BUDGET);
+});
+void test('private reasoning alone cannot consume welcome credit', async () => {
+  const { serve, peer, request, live, credit } = await welcomeFixture(
+    false,
+    false,
+    true,
+  );
+  const generate = live.engine.generate.bind(live.engine);
+  live.engine.generate = async (input) => ({
+    ...(await generate(input)),
+    text: '',
+    reasoning: 'x',
+  });
+  const response = await serve().respond(request, peer, signal());
+  assert.equal(response.result, undefined);
   assert.equal(remaining(credit), BUDGET);
 });
