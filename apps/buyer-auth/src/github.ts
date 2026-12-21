@@ -125,7 +125,6 @@ export async function poll(deps: GithubDevice, code: string, interval: number) {
       throw new AuthRefusal(ERROR.DENIED, AUTH_HTTP.DENIED);
     case 'expired_token':
     case 'incorrect_device_code':
-    case 'bad_verification_code':
       return expired();
     case undefined:
       break;

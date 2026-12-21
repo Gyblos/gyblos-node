@@ -200,9 +200,6 @@ async function consumedDeviceCode(t: TestContext, error: string) {
 void test('a consumed device code ends the sign-in as expired and spends the challenge', (t) =>
   consumedDeviceCode(t, 'incorrect_device_code'));
 
-void test('a bad verification code ends the sign-in as expired and spends the challenge', (t) =>
-  consumedDeviceCode(t, 'bad_verification_code'));
-
 void test('a GitHub profile failure logs the profile phase and spends the device code', async (t) => {
   const { state, post, begin, warnings } = fixture(t);
   const device = await begin();

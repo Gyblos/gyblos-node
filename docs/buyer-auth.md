@@ -68,10 +68,9 @@ dependency failure. Do not report successful global logout until the service
 acknowledges it.
 
 A device code that GitHub reports as incorrect or consumed
-(`incorrect_device_code` or `bad_verification_code`) ends the attempt as
-`EXPIRED`. A failed GitHub profile lookup after authorization also spends the
-device code: the Worker closes the challenge, so the next poll returns
-`UNAUTHORIZED` and the user starts over.
+(`incorrect_device_code`) ends the attempt as `EXPIRED`. A failed GitHub profile
+lookup after authorization also spends the device code: the Worker closes the
+challenge, so the next poll returns `UNAUTHORIZED` and the user starts over.
 
 The Worker writes one static `BUYER_AUTH_UNAVAILABLE` warning per `UNAVAILABLE`
 response, with its phase and cause. Phases are `config`, `d1`, `signing`,
