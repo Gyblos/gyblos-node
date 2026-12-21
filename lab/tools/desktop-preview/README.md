@@ -358,11 +358,10 @@ Open `?screen=payments&funding=ready&welcome=eligible` and choose **View
 offer**. Only **Claim** starts the 30 days. Cancel and sign-in grant nothing.
 The first 100 eligible GitHub accounts (at least six months old) can each claim
 one USD 10 balance shared across Kimi K3, GLM 5.3, DeepSeek V4.1 Flash and Qwen4
-35B A3B. Only the listed model and node pairs qualify. Expand **Full node ID**
-to inspect each public Gyblos node ID before or after claiming. Other nodes
-serving the same model are excluded. The credit never refills or automatically
-charges the wallet. A grant does not count as a paying buyer in growth
-reporting.
+35B A3B. Only the listed model and node pairs qualify. Select a node ID to open
+its seller page in Gyblos Explorer before or after claiming. Other nodes serving
+the same model are excluded. The credit never refills or automatically charges
+the wallet. A grant does not count as a paying buyer in growth reporting.
 
 Use `welcome=offer`, `active`, `full`, `young`, `spent` or `expired` to inspect
 each state. This synthetic preview resets on reload and contacts no service.
@@ -374,11 +373,11 @@ Solo **Claim** inicia los 30 días. Cancelar o iniciar sesión no asigna crédit
 Las primeras 100 cuentas de GitHub con al menos seis meses de antigüedad que lo
 soliciten recibirán un saldo único de 10 USD compartido entre Kimi K3, GLM 5.3,
 DeepSeek V4.1 Flash y Qwen4 35B A3B. Solo se admiten las combinaciones de modelo
-y nodo indicadas. Abre **Full node ID** antes o después de reclamar para ver el
-identificador público del nodo de Gyblos. Otros nodos quedan excluidos aunque
-ofrezcan el mismo modelo. El saldo no se renueva ni genera cargos automáticos en
-la billetera. Recibirlo no cuenta como comprador de pago en el informe de
-crecimiento.
+y nodo indicadas. Selecciona el ID del nodo para abrir la ficha del vendedor en
+Gyblos Explorer antes o después de reclamar el crédito. Otros nodos quedan
+excluidos aunque ofrezcan el mismo modelo. El saldo no se renueva ni genera
+cargos automáticos en la billetera. Recibirlo no cuenta como comprador de pago
+en el informe de crecimiento.
 
 Usa `welcome=offer`, `active`, `full`, `young`, `spent` o `expired` para ver
 cada estado. Es una simulación local que se reinicia al recargar la página.

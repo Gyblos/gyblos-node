@@ -16,6 +16,7 @@ separate.
 1. Sign-in records the numeric GitHub account ID and creation time. It never
    allocates a place. A signed request to `POST /v1/credits/status` checks
    eligibility or retrieves the remaining balance on the original buyer node.
+   Each node ID in Billing links to that seller in Gyblos Explorer.
 2. **Billing → View offer → Claim** sends `POST /v1/credits/claim`. Each route
    requires a refresh token and its own buyer node proof. The optional
    `AUTH_CREDITS` binding passes a short-lived signed assertion to

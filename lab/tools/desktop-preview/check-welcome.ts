@@ -55,34 +55,44 @@ async function checkWelcome() {
       if (rows.length !== expected.size) throw new Error('Missing models');
       for (const item of rows) {
         const details = item.querySelector('details');
-        const summary = details?.querySelector('summary');
         const visible = (element: Element | null | undefined) =>
           element?.checkVisibility({
             visibilityProperty: true,
             opacityProperty: true,
           });
-        if (!visible(item.querySelector('small')) || !visible(summary))
-          throw new Error('Hidden node preview');
-        summary?.click();
-        if (!visible(item.querySelector('code')))
-          throw new Error('Hidden node ID');
-        const id = item.querySelector('code')?.textContent;
-        if (!details?.open || !id?.match(/^[a-f0-9]{64}$/))
-          throw new Error('Missing seller node ID');
         const model = item.querySelector('strong')?.textContent ?? '';
-        if (expected.get(model) !== id)
-          throw new Error('Wrong seller node for ' + model);
+        const id = expected.get(model);
+        if (!id) throw new Error('Wrong seller node for ' + model);
         expected.delete(model);
+        const link = item.querySelector('a');
+        if (
+          details ||
+          !link ||
+          !visible(link) ||
+          link.href !==
+            'https://explorer.gyblos.com/sellers/' + id + '?network=mainnet'
+        )
+          throw new Error('Missing direct Explorer link for ' + model);
+        const opened: string[] = [];
+        const original = window.open;
+        window.open = (url) => {
+          opened.push(String(url));
+          return null;
+        };
+        try {
+          link.click();
+          if (opened.length !== 1 || opened[0] !== link.href)
+            throw new Error('Wrong Explorer destination for ' + model);
+        } finally {
+          window.open = original;
+        }
         const prefixLength = 8;
         if (
-          !item
-            .querySelector('small')
-            ?.textContent?.includes(
-              id.slice(0, prefixLength) + '…' + id.slice(-prefixLength),
-            )
+          !link.textContent?.includes(
+            id.slice(0, prefixLength) + '…' + id.slice(-prefixLength),
+          )
         )
           throw new Error('Wrong node preview');
-        summary?.click();
       }
       if (
         !document.querySelector('dialog')?.textContent?.includes('Other nodes')

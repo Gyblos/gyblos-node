@@ -9,7 +9,9 @@ import {
   type Welcome,
 } from '@gyblos/config/desktop-login';
 
+import { DESKTOP_LINK } from '../links/model';
 import { BUTTON_VARIANT } from './constants';
+import { DesktopLinkAnchor } from './DesktopLink';
 import { FormActions } from './Form';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
@@ -193,20 +195,14 @@ function CreditDialog({
               <span>
                 <strong>{model}</strong>
                 <small>
-                  Gyblos node · {node.slice(0, NODE_FRAGMENT)}…
-                  {node.slice(-NODE_FRAGMENT)}
-                </small>
-                <details>
-                  <summary>Full node ID</summary>
-                  <code
-                    style={{
-                      overflowWrap: 'anywhere',
-                      whiteSpace: 'normal',
-                    }}
+                  <DesktopLinkAnchor
+                    kind={DESKTOP_LINK.SELLER}
+                    value={node}
+                    label={model + ' seller in Gyblos Explorer'}
                   >
-                    {node}
-                  </code>
-                </details>
+                    {node.slice(0, NODE_FRAGMENT)}…{node.slice(-NODE_FRAGMENT)}
+                  </DesktopLinkAnchor>
+                </small>
               </span>
             </div>
           ))}

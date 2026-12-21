@@ -32,7 +32,7 @@ for (const welcome of ['eligible', 'expired', 'full', 'young', 'spent']) {
         dist,
         source,
         invoke: 'checkWelcome()',
-        params: { screen: 'payments', welcome },
+        params: { screen: 'payments', network: 'mainnet', welcome },
         width: DESKTOP.MIN_WIDTH,
       });
       assert.equal(result.passed, 'true', result.error);
