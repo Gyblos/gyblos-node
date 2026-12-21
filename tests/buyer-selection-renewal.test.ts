@@ -6,7 +6,9 @@ import { createBuyerControlClient, SellerRefusal } from '@gyblos/buyer/control';
 import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
 import { createSnapshotCache } from '@gyblos/buyer/selection-cache';
 import { SELLER_READINESS } from '@gyblos/config';
+import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
+import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import { selectionFixture } from './support/buyer-selection';
 
@@ -14,6 +16,17 @@ async function rig(t: test.TestContext, options: { realPause?: boolean } = {}) {
   const run = await selectionFixture();
   t.after(() => run.wire.close());
   let staleCatalogs = 0;
+  let omittingCatalogs = 0;
+  const omitting = await signPublicV2(
+    {
+      ...run.catalog,
+      models: run.catalog.models.map((model) => ({
+        ...model,
+        modelId: `${model.modelId}-other`,
+      })),
+    },
+    run.nodeSigner,
+  );
   let connects = 0;
   let identityChecks = 0;
   const pauses: number[] = [];
@@ -45,6 +58,10 @@ async function rig(t: test.TestContext, options: { realPause?: boolean } = {}) {
             staleCatalogs--;
             throw new SellerRefusal(CONTROL_CODES.STALE);
           }
+          if (omittingCatalogs > 0) {
+            omittingCatalogs--;
+            return Promise.resolve(omitting);
+          }
           return catalog(...args);
         },
       });
@@ -58,6 +75,9 @@ async function rig(t: test.TestContext, options: { realPause?: boolean } = {}) {
     },
     staleCatalogs: (count: number) => {
       staleCatalogs = count;
+    },
+    omittingCatalogs: (count: number) => {
+      omittingCatalogs = count;
     },
     connects: () => connects,
     identityChecks: () => identityChecks,
@@ -140,6 +160,36 @@ void test('the default renewal wait takes the first short step', async (t) => {
   assert.equal((await host.select()).ok, true);
   assert.ok(Date.now() - started >= BUYER_SELECTION.renewalWaitsMs[0]! - 10);
   assert.equal(host.connects(), 2);
+});
+
+void test('a renewed catalog that still omits the requested model keeps the seller in the series', async (t) => {
+  const host = await rig(t);
+  host.staleCatalogs(1);
+  host.omittingCatalogs(1);
+  assert.equal((await host.select()).ok, true);
+  assert.deepEqual(host.pauses(), BUYER_SELECTION.renewalWaitsMs.slice(0, 2));
+  assert.equal(host.connects(), 3);
+  assert.equal(host.failures(), 0);
+});
+
+void test('a renewed catalog that keeps omitting the requested model ends with the series', async (t) => {
+  const host = await rig(t);
+  host.staleCatalogs(1);
+  host.omittingCatalogs(1000);
+  assert.equal((await host.select()).ok, false);
+  assert.deepEqual(host.pauses(), [...BUYER_SELECTION.renewalWaitsMs]);
+  assert.equal(host.connects(), BUYER_SELECTION.renewalWaitsMs.length + 1);
+});
+
+void test('a catalog that omits the requested model without renewing is not waited for', async (t) => {
+  const host = await rig(t);
+  host.omittingCatalogs(1000);
+  const result = await host.select();
+  assert.equal(
+    result.ok ? null : result.code,
+    SELLER_SELECTION_CODES.NO_CANDIDATES,
+  );
+  assert.deepEqual(host.pauses(), []);
 });
 
 void test('every attempt verifies the seller identity again', async (t) => {
