@@ -17,6 +17,7 @@ import {
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
 import { bounded } from '@gyblos/node/operation';
+import type { RpcFetch } from '@gyblos/node/request-timing';
 import type { RoleConfig } from '@gyblos/node/roles';
 import type { BuyerSessionBackend } from '@gyblos/node/session-backend';
 import {
@@ -115,6 +116,7 @@ export interface BuyerStartupOptions {
   observeSettlement?: BuyerSessionBackend['observe'];
   channelClock?: () => number;
   observeChannel?: import('./channel-reconcile-observer').ObserveChannel;
+  rpcFetch?: RpcFetch;
   desktopChosenPrices?: boolean;
   recordListing?: (
     listing: ConfirmedListing,
@@ -149,7 +151,12 @@ export function sessionChains(options: BuyerStartupOptions) {
     pool:
       options.pool ??
       ((role: RoleConfig, depositLimitAtomic: string | undefined) =>
-        buyerSessionPoolChain(role, depositLimitAtomic, options.payer)),
+        buyerSessionPoolChain(
+          role,
+          depositLimitAtomic,
+          options.payer,
+          options.rpcFetch,
+        )),
     withdraw: (role: RoleConfig) =>
       options.pool ? undefined : buyerExpiredWithdraw(role, options.payer),
   };

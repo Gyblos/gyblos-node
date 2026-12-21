@@ -42,6 +42,7 @@ import type { ChatResult } from './free-sse';
 import type { RoutedModel } from './model-routes';
 import { sessionRequest } from './profile-login';
 import { buyerProfile } from './profile-session';
+import { routedRpc } from './rpc-route';
 import type { SelectionOverrides } from './selection-overrides';
 import type { SellerFailureReporter } from './seller-failures';
 import { sessionAccess, startWithBuyerAccess } from './session-access';
@@ -375,9 +376,8 @@ export async function startFreeBuyer(
     return refuse(FREE_BUYER_STARTUP.NOT_BUYER);
   return withBuyerRuntime(process.env, () =>
     withBuyerDiagnostics((diagnostics) => {
-      const start = (
-        ports: Pick<BuyerStartupOptions, 'sessionAccess' | 'buyerAccessToken'>,
-      ) => startOwnedFreeBuyer({ ...options, ...ports }, role, diagnostics);
+      const start = (ports: BuyerStartupOptions) =>
+        startOwnedFreeBuyer({ ...options, ...ports }, role, diagnostics);
       if (options.recoveryOnly)
         return start({
           sessionAccess: {
@@ -393,7 +393,7 @@ export async function startFreeBuyer(
       const profile = buyerProfile(process.env, role.nodeId, BUYER_AUTH_KEYS);
       return startWithBuyerAccess(
         sessionAccess(profile, sessionRequest(BUYER_AUTH_ORIGIN, role.nodeId)),
-        start,
+        (ports) => start({ ...ports, rpcFetch: routedRpc(profile, role) }),
       );
     }),
   );

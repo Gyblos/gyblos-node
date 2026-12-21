@@ -16,11 +16,11 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import type { BuyerPayer } from './buyer-payer';
 import { poolWalletFunding } from './buyer-wallet-check';
-import { timedRpcFetch } from './request-timing';
+import { timedRpcFetch, type RpcFetch } from './request-timing';
 import { roleSigner, type RoleConfig } from './roles';
 
-const buyerRpc = (rpcUrl: string) =>
-  createBuyerObservationRpc(rpcUrl, timedRpcFetch(globalThis.fetch));
+const buyerRpc = (rpcUrl: string, fetcher: RpcFetch = globalThis.fetch) =>
+  createBuyerObservationRpc(rpcUrl, timedRpcFetch(fetcher));
 
 const filePayer: BuyerPayer = () =>
   roleSigner(P2P_ROLES.BUYER, P2P_ROLES.BUYER);
@@ -30,6 +30,7 @@ export async function buyerSessionPoolChain(
   role: RoleConfig,
   depositLimitAtomic: string | undefined,
   payer: BuyerPayer = filePayer,
+  fetcher?: RpcFetch,
 ) {
   if (role.role !== P2P_ROLES.BUYER)
     return sessionFail(SESSION_CODES.UNAVAILABLE);
@@ -43,7 +44,7 @@ export async function buyerSessionPoolChain(
     fund: poolWalletFunding(async (terms, signal) => {
       const backend = openBatchBuyerBackend({
         paths: paths.legacy,
-        rpc: buyerRpc(role.rpcUrl),
+        rpc: buyerRpc(role.rpcUrl, fetcher),
         rpcUrl: role.rpcUrl,
         payer: await payer(),
       });
@@ -52,7 +53,8 @@ export async function buyerSessionPoolChain(
     backend: async (paths) => {
       return openBatchBuyerBackend({
         paths,
-        rpc: buyerRpc(role.rpcUrl),
+        rpc: buyerRpc(role.rpcUrl, fetcher),
+        absenceRpc: buyerRpc(role.rpcUrl),
         rpcUrl: role.rpcUrl,
         payer: await payer(),
       });

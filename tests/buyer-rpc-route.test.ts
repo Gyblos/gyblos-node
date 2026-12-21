@@ -7,14 +7,15 @@ import test from 'node:test';
 
 import { sessionRequest } from '@gyblos/buyer/profile-login';
 import {
-  crossCheckedRpcFetch,
   proxiedRpcFetch,
+  routedRpc,
   rpcTokenSource,
 } from '@gyblos/buyer/rpc-route';
 import { DEVNET_USDC, MAINNET_RPC_URL } from '@gyblos/config';
 import { BUYER_AUTH_ORIGIN } from '@gyblos/config/buyer-auth';
 import { RPC_PROXY_URL } from '@gyblos/config/rpc-proxy';
 import { nodeKeySigner, setupRole } from '@gyblos/node/roles';
+import { createBuyerObservationRpc } from '@gyblos/payments-upto';
 import {
   buyerProofBytes,
   issueBuyerRpcAccess,
@@ -97,11 +98,11 @@ interface Sent {
 }
 function upstream(proxy: () => Response | Promise<Response>) {
   const sent: Sent[] = [];
-  const fetcher = async (url: string, init: RequestInit) => {
+  const fetcher = async (url: string, init?: RequestInit) => {
     sent.push({
       url,
-      auth: new Headers(init.headers).get('authorization'),
-      body: init.body,
+      auth: new Headers(init?.headers).get('authorization'),
+      body: init?.body,
     });
     if (url === RPC_PROXY_URL) return proxy();
     return new Response('{"jsonrpc":"2.0","id":1,"result":"public"}');
@@ -185,39 +186,31 @@ void test('another RPC URL, no token, a non-string body or a cancelled call neve
   assert.equal(cancelled.sent.length, 1);
 });
 
-void test('a finalization-critical read is accepted only when the routed and the public answers agree', async () => {
-  const answer = (result: unknown) =>
-    new Response(JSON.stringify({ id: 1, jsonrpc: '2.0', result }));
-  const same = await crossCheckedRpcFetch(
-    async () => answer({ b: 2.5, a: [1, 'x'] }),
-    async () =>
-      new Response('{"jsonrpc":"2.0","result":{"a":[1,"x"],"b":2.5},"id":1}'),
-  )(MAINNET_RPC_URL, post);
-  assert.deepEqual(await same.json(), {
-    jsonrpc: '2.0',
-    result: { a: [1, 'x'], b: 2.5 },
-    id: 1,
-  });
-  for (const [routed, direct] of [
-    [answer({ err: null }), answer({ err: 'InsufficientFunds' })],
-    [answer(null), answer({ slot: 1 })],
-    [
-      new Response('{"jsonrpc":"2.0","id":1,"error":{"code":-1}}'),
-      answer(null),
-    ],
-    [answer(null), new Response('{}', { status: 429 })],
-  ] as const)
-    await assert.rejects(
-      crossCheckedRpcFetch(
-        async () => routed.clone(),
-        async () => direct.clone(),
-      )(MAINNET_RPC_URL, post),
+void test('a signed-in mainnet buyer reads the chain through the proxy with a token from the issuer, and through the public RPC when the proxy refuses', async () => {
+  for (const [status, expected] of [
+    [200, RPC_PROXY_URL],
+    [503, MAINNET_RPC_URL],
+  ] as const) {
+    const { source } = tokens();
+    const answered: string[] = [];
+    const rpc = createBuyerObservationRpc(
+      MAINNET_RPC_URL,
+      proxiedRpcFetch(source, async (url, init) => {
+        const id: unknown = JSON.parse(String(init?.body)).id;
+        if (url === RPC_PROXY_URL) {
+          assert.match(
+            new Headers(init?.headers).get('authorization') ?? '',
+            /^Bearer ey/u,
+          );
+          if (status !== 200) return new Response('{}', { status });
+        }
+        answered.push(url);
+        return Response.json({ jsonrpc: '2.0', id, result: 7 });
+      }),
     );
-  const other = await crossCheckedRpcFetch(
-    async () => assert.fail('only the public mainnet URL is cross-checked'),
-    async () => answer('mine'),
-  )('https://user.example/rpc', post);
-  assert.deepEqual((await other.json()).result, 'mine');
+    assert.equal(await rpc.getSlot().send(), 7n);
+    assert.deepEqual(answered, [expected]);
+  }
 });
 
 void test('the issuer request for an RPC token carries a node proof signed for the RPC route', async (t) => {
@@ -250,4 +243,52 @@ void test('the issuer request for an RPC token carries a node proof signed for t
       },
     ],
   ]);
+});
+
+void test('a signed-in buyer startup routes mainnet reads through the proxy with a token the issuer gives its node for the stored session', async (t) => {
+  const directory = await realpath(
+    await mkdtemp(join(tmpdir(), 'gyblos-rpc-route-')),
+  );
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.mock.property(process, 'env', {
+    ...process.env,
+    GYBLOS_HOME: join(directory, 'home'),
+  });
+  const role = await setupRole({ role: P2P_ROLES.BUYER, mint: DEVNET_USDC });
+  const sent: [string, string | null][] = [];
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async (url: URL | string, init?: RequestInit) => {
+      const href = String(url);
+      sent.push([href, new Headers(init?.headers).get('authorization')]);
+      if (href === new URL(ROUTES.RPC, BUYER_AUTH_ORIGIN).href)
+        return Response.json(
+          await issueBuyerRpcAccess(
+            key.kid,
+            role.nodeId,
+            '42',
+            Date.now(),
+            signer,
+          ),
+        );
+      return new Response('{"jsonrpc":"2.0","id":1,"result":7}');
+    },
+  );
+  const fetcher = routedRpc(
+    {
+      read: async () => ({
+        session: { refreshToken, refreshExpiresAt: Date.now() + 60_000 },
+      }),
+    },
+    role,
+    [key],
+  );
+  const response = await fetcher(MAINNET_RPC_URL, post);
+  assert.equal((await response.json()).result, 7);
+  assert.deepEqual(
+    sent.map(([url]) => url),
+    [new URL(ROUTES.RPC, BUYER_AUTH_ORIGIN).href, RPC_PROXY_URL],
+  );
+  assert.match(sent[1]![1] ?? '', /^Bearer ey/u);
 });

@@ -326,7 +326,7 @@ export function makeManager(
   const { prepared, role, endpoint, relayOnly } = context;
   const reconcile = openingChecks(context, state);
   const checkChannel = checkSelectedChannel(context, options, state, reconcile);
-  const checks = channelChecksAt(context.role.rpcUrl);
+  const checks = channelChecksAt(context.role.rpcUrl, options.rpcFetch);
   const chains = sessionChains(options);
   const common: BuyerSession = {
     policy,
