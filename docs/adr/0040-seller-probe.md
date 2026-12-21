@@ -66,10 +66,11 @@ variant and quantization, per UTC hour and per UTC day: completed and failed
 probes, the end-to-end time to first text (as ADR 0038), and the buyer-measured
 decode speed, time per output token and tokens per second, from the probe's own
 `first_token` and `completed` events. The seller answer, for a day range and for
-a window, gives each model a `probe` side next to `free` and `paid`, `null`
-without probe data; a model only the probe reached is listed with empty real-use
-sides. The network and models answers do not change. The explorer labels the
-figures "probe".
+a window, adds a `probe` list with one entry per model the probe reached, apart
+from `models`: real-use models keep their cap, order and envelope, and a model
+only the probe reached never appears there with empty real-use sides. The
+network and models answers do not change. The explorer labels the figures
+"probe".
 
 ## Consequences
 
