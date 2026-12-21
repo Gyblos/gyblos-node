@@ -75,6 +75,7 @@ export const REQUEST_TIMING_MARKS = {
   WINNER: 'winner',
   DISPATCH: REQUEST_TIMING_PHASES.DISPATCH,
   FIRST_BYTE: REQUEST_TIMING_PHASES.FIRST_BYTE,
+  FIRST_TEXT: 'first-text',
   LAST_BYTE: 'last-byte',
 } as const;
 export const REQUEST_TIMING_RELAYS = {
