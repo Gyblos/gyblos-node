@@ -103,6 +103,28 @@ void test('the buyer completion carries the end-to-end time to the first answer 
   assert.equal(Reflect.get(completed, 'firstTextMs'), 1250);
 });
 
+void test('a buyer completion without streaming carries no time to first text even when the attempt marked it', async () => {
+  const { input, telemetry, dependencies } = await fixture();
+  const timer = createRequestTimer(manualClock().read);
+  await runWithRequestTimer(timer, () =>
+    executeBuyerFree(
+      input,
+      {
+        ...dependencies,
+        execute: async () => {
+          timer.mark(REQUEST_TIMING_MARKS.FIRST_TEXT);
+          return streamResult();
+        },
+      },
+      undefined,
+    ),
+  );
+  const completed = terminal(telemetry.events);
+  assert.equal(completed.type, TELEMETRY_EVENTS.COMPLETED);
+  assert.equal(completed.streaming, false);
+  assert.equal(Object.hasOwn(completed, 'firstTextMs'), false);
+});
+
 void test('a buyer completion outside the buyer endpoint carries no time to first text', async () => {
   const { input, telemetry, dependencies } = await fixture();
   await executeBuyerFree(
