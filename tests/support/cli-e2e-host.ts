@@ -114,10 +114,12 @@ export async function cliE2eHost(
     engines.push(engine);
     const home = await workspace();
     const addresses = join(home.root, 'addresses.jsonl');
+    const readLog = join(home.root, 'chain-reads.log');
     const env = cliE2eEnvironment({
       ...home.environment,
       HOME: home.root,
       GYBLOS_RPC_URL: chain.url,
+      [CLI_E2E_ENV.readLog]: readLog,
       GYBLOS_CONFIG: join(home.root, 'config.toml'),
       GYBLOS_RELAY_ONLY: '0',
       GYBLOS_IROH_BIND: `${LOCALHOST}:${await ports.reserve()}`,
@@ -212,6 +214,7 @@ export async function cliE2eHost(
       generations: () =>
         engine.seen.filter((seen) => seen.url === '/v1/chat/completions')
           .length,
+      chainLog: () => readChainLog(readLog),
     };
   }
   type Seller = Awaited<ReturnType<typeof seller>>;

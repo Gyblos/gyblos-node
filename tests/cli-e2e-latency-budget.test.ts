@@ -16,6 +16,8 @@ const sample = (
   derivedFirstTextMs: firstTextMs,
   chainReads,
   buyerReads,
+  sellerReads: chainReads - buyerReads,
+  wallMs: 10_000,
   timedReads: buyerReads,
   rpcReads: buyerReads,
 });

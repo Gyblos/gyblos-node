@@ -17,7 +17,11 @@ import {
 } from '../support/cli-e2e-latency-budget';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
-const LATENCY = { chainReadMs: 100, sellerMessageMs: 50 } as const;
+const LATENCY = {
+  chainReadMs: 100,
+  sellerMessageMs: 50,
+  pollMs: 1_000,
+} as const;
 
 function derivedFirstTextMs(timing: DiagnosticTiming) {
   const spent = (phase: string) =>
@@ -52,6 +56,7 @@ void test(
     const host = await cliE2eHost({
       [CLI_E2E_ENV.chainReadMs]: String(LATENCY.chainReadMs),
       [CLI_E2E_ENV.sellerMessageMs]: String(LATENCY.sellerMessageMs),
+      [CLI_E2E_ENV.pollMs]: String(LATENCY.pollMs),
     });
     try {
       const free = await host.seller(CLI_E2E_OFFERS.FREE);
@@ -63,8 +68,12 @@ void test(
             CLI_E2E_WRITE_METHODS.includes(method) ? sum : sum + count,
           0,
         );
-      const buyerLog = async () =>
-        (await buyer.chainLog()).split('\n').filter((line) => line !== '');
+      const linesOf = async (log: () => Promise<string>) =>
+        (await log()).split('\n').filter((line) => line !== '');
+      const buyerLog = () => linesOf(buyer.chainLog);
+      const sellerReads = async () =>
+        (await linesOf(free.chainLog)).length +
+        (await linesOf(paid.chainLog)).length;
 
       const measure = async (
         seller: { role: { nodeId: string } },
@@ -72,6 +81,8 @@ void test(
       ): Promise<LatencySample> => {
         const chainBefore = readCalls();
         const logBefore = (await buyerLog()).length;
+        const sellerBefore = await sellerReads();
+        const started = performance.now();
         const chat = await buyer.run(
           [
             'buyer',
@@ -84,6 +95,7 @@ void test(
           chatQuestions(question),
         );
         assert.equal(chat.code, 0, chat.stderr);
+        const wallMs = Math.round(performance.now() - started);
         const added = (await buyerLog()).slice(logBefore);
         const timing = timingOf(chat.stdout);
         return {
@@ -91,6 +103,8 @@ void test(
           derivedFirstTextMs: derivedFirstTextMs(timing),
           chainReads: readCalls() - chainBefore,
           buyerReads: added.length,
+          sellerReads: (await sellerReads()) - sellerBefore,
+          wallMs,
           timedReads: added.filter((line) => line.startsWith('timed ')).length,
           rpcReads: rpcReadsOf(timing),
         };

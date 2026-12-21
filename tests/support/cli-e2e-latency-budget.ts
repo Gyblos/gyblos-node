@@ -11,6 +11,8 @@ export interface LatencySample {
   derivedFirstTextMs: number;
   chainReads: number;
   buyerReads: number;
+  sellerReads: number;
+  wallMs: number;
   timedReads: number;
   rpcReads: number;
 }
