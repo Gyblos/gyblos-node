@@ -70,8 +70,8 @@ export function cliE2eStart(
     append(part.toString('utf8'));
   };
   const pending = [...(options.answers ?? [])];
-  const answer = () => {
-    if (!stdout.endsWith(': ')) return;
+  const answer = (text: string) => {
+    if (!text.endsWith(': ')) return;
     const next = pending.shift();
     if (next === undefined) return;
     child.stdin.write(next + '\n');
@@ -81,12 +81,15 @@ export function cliE2eStart(
     'data',
     collect((text) => {
       stdout += text;
-      answer();
+      answer(stdout);
     }),
   );
   child.stderr.on(
     'data',
-    collect((text) => (stderr += text)),
+    collect((text) => {
+      stderr += text;
+      answer(stderr);
+    }),
   );
   if (options.answers?.length === 0) child.stdin.end();
   const exited = once(child, 'exit').then(
