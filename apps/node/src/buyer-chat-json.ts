@@ -1,3 +1,5 @@
+import { Writable } from 'node:stream';
+
 import {
   BUYER_SELECTION_CODES,
   FREE_BUYER_CODES,
@@ -35,3 +37,11 @@ export function chatFailureEntry(code: string | undefined): CliFailureEntry {
     ? CLI_FAILURE_CODES.REMOTE_FAILED
     : entry;
 }
+
+export const textStream = (write: (text: string) => void) =>
+  new Writable({
+    write(chunk: Buffer | string, _encoding, done) {
+      write(chunk.toString());
+      done();
+    },
+  });

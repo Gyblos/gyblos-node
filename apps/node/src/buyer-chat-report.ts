@@ -8,6 +8,8 @@ import type { DiagnosticTiming } from '@gyblos/runtime/diagnostics';
 import { chatFailureEntry } from './buyer-chat-json';
 import { uncertainMessage, walletShortfallText } from './buyer-chat-shortfall';
 import { timingSummary } from './buyer-chat-timing';
+import { CLI_FAILURE_CODES } from './cli-constants';
+import { CHAT_ERRORS } from './cli-failure';
 import {
   failureDocument,
   successDocument,
@@ -68,15 +70,33 @@ export async function settleChat(
   );
 }
 
+interface ChatSink {
+  write: (text: string) => void;
+  document?: (text: string) => void;
+  json?: boolean;
+  usdc?: boolean;
+}
+
+export function reportRejected(sink: ChatSink, message: string) {
+  sink.write(message);
+  if (sink.json)
+    writeResultLine(
+      { stdout: sink.document ?? sink.write },
+      failureDocument(CLI_FAILURE_CODES.USAGE, message.trim(), {
+        code: CHAT_ERRORS.REJECTED,
+        gyblos_never_sent: true,
+      }),
+    );
+}
+
 export function reportTurn(
   result: ChatTurnResult,
-  write: (text: string) => void,
-  json?: boolean,
+  sink: ChatSink,
   timing?: DiagnosticTiming | null,
-  usdc?: boolean,
 ) {
+  const { write, json, usdc } = sink;
   write('\n');
-  const output = { stdout: write };
+  const output = { stdout: sink.document ?? write };
   if (json) {
     if (result.status === CHAT_TURN_STATUSES.COMPLETE)
       writeResultLine(

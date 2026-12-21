@@ -23,9 +23,14 @@ import { prepareBuyerConversation } from '@gyblos/core/buyer-conversation';
 import type { ChatMessage } from '@gyblos/protocol/chat';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 
-import { CHAT_USAGE } from './buyer-chat-json';
+import { CHAT_USAGE, textStream } from './buyer-chat-json';
 import { openingProgressLine } from './buyer-chat-progress';
-import { amountText, reportTurn, settleChat } from './buyer-chat-report';
+import {
+  amountText,
+  reportRejected,
+  reportTurn,
+  settleChat,
+} from './buyer-chat-report';
 import { uncertainMessage, walletExitCode } from './buyer-chat-shortfall';
 import { turnTimingFor, type TurnTiming } from './buyer-chat-timing';
 import { startupMessage } from './buyer-free-main';
@@ -50,6 +55,7 @@ export interface ChatSessionOptions {
   request: typeof fetch;
   read: () => Promise<string | undefined>;
   write: (text: string) => void;
+  document?: (text: string) => void;
   signal?: AbortSignal;
   json?: boolean;
   turn?: (options: ChatTurnOptions) => Promise<ChatTurnResult>;
@@ -80,17 +86,25 @@ type PaymentInspector = (
     }
   | undefined
 >;
+const isTerminal = (stream: object) =>
+  'isTTY' in stream && stream.isTTY === true;
 export async function runTerminal(
   start: ChatStarter,
   inputStream: Readable,
   output: Writable,
   signal?: AbortSignal,
   inspect?: PaymentInspector,
-  json?: boolean,
+  document?: (text: string) => void,
 ): Promise<number | undefined> {
   if (signal?.aborted) return;
   const controller = new AbortController();
-  const input = createInterface({ input: inputStream, output });
+  const input = createInterface({
+    input: inputStream,
+    output,
+    ...(document
+      ? { terminal: isTerminal(inputStream) && isTerminal(output) }
+      : {}),
+  });
   const abort = () => {
     controller.abort();
     input.close();
@@ -114,7 +128,7 @@ export async function runTerminal(
       },
       controller.signal,
       inspect,
-      json,
+      document,
     );
   } finally {
     signal?.removeEventListener('abort', abort);
@@ -128,7 +142,7 @@ export async function runOwnedChat(
   write: (text: string) => void,
   signal?: AbortSignal,
   inspect?: PaymentInspector,
-  json?: boolean,
+  document?: (text: string) => void,
 ): Promise<number | undefined> {
   const host = await start({ port: 0 });
   let digest: string | undefined;
@@ -140,8 +154,9 @@ export async function runOwnedChat(
       ...host.chat,
       read,
       write,
+      document,
       signal,
-      json,
+      json: document !== undefined,
     });
     digest = outcome?.requestDigest;
     exitCode = outcome?.exitCode;
@@ -178,6 +193,8 @@ export interface ChatSessionOutcome {
   requestDigest?: string;
   exitCode?: number;
 }
+const CONVERSATION_REJECTED =
+  '\nQuestion rejected before sending. Conversation is unchanged; use /new if it no longer fits the supported limits.\n';
 export async function chatSession(
   options: ChatSessionOptions,
 ): Promise<ChatSessionOutcome | undefined> {
@@ -215,9 +232,7 @@ export async function chatSession(
       CHAT_INPUT_BYTES,
     );
     if (!messages) {
-      options.write(
-        '\nQuestion rejected before sending. Conversation is unchanged; use /new if it no longer fits the supported limits.\n',
-      );
+      reportRejected(options, CONVERSATION_REJECTED);
       continue;
     }
     const input = {
@@ -235,7 +250,7 @@ export async function chatSession(
       ? options.turn(input)
       : chatTurn(input, options.request));
     if (result.status === CHAT_TURN_STATUSES.REJECTED) {
-      options.write('\nQuestion rejected before sending.\n');
+      reportRejected(options, '\nQuestion rejected before sending.\n');
       continue;
     }
     if (result.status === CHAT_TURN_STATUSES.COMPLETE)
@@ -247,7 +262,7 @@ export async function chatSession(
       options.timing === undefined
         ? undefined
         : ((await options.timing.next()) ?? null);
-    reportTurn(result, options.write, options.json, timing, options.usdc);
+    reportTurn(result, options, timing);
     if (result.status === CHAT_TURN_STATUSES.UNCERTAIN) {
       if (!options.json) options.write(uncertainMessage(result.neverSent));
       return {
@@ -324,8 +339,8 @@ export async function main(
     usageFailure(output, json);
     return;
   }
-  const progressOutput =
-    options?.progress ?? ((text: string) => stderr.write(text));
+  const errors = options?.progress ? textStream(options.progress) : stderr;
+  const progressOutput = (text: string) => errors.write(text);
   const timing = turnTimingFor(parsed.values.timing);
   const buyerOptions: Parameters<typeof startBuyer>[0] = {
     ...options?.buyerOptions,
@@ -360,10 +375,10 @@ export async function main(
     const exitCode = await runTerminal(
       start,
       options?.input ?? stdin,
-      options?.output ?? stdout,
+      json ? errors : (options?.output ?? stdout),
       signal,
       undefined,
-      parsed.values.json,
+      json ? output.stdout : undefined,
     );
     if (exitCode !== undefined) process.exitCode = exitCode;
   } catch (error) {
