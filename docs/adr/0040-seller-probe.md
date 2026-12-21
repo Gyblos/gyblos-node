@@ -20,8 +20,8 @@ buyers, success, latency and speed describe what real buyers got.
 
 ## Decision
 
-A Gyblos-run buyer probes free offers, and the collector, which alone knows its
-NodeIds, keeps its figures apart from real use.
+A Gyblos-run buyer probes free offers, and the collector, which alone is told
+its NodeIds, keeps its figures apart from real use.
 
 **The prober.** A separate app, `apps/seller-probe`, runs by hand with `--once`.
 It reads the discovery index for listed free offers and asks each seller and
