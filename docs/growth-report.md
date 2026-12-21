@@ -81,7 +81,10 @@ synthetic rows only.
   counts come from receipts (see Limits).
 
 The output contains labels, counts and percentages only. It never includes a
-node ID, wallet, GitHub account ID, channel ID or endpoint.
+node ID, wallet, GitHub account ID or channel ID. A model label is checked
+against the label pattern, which refuses node-ID-shaped and digit-only labels
+but not every shape a hostname or UUID can take, so the operator checks the
+output before sharing it.
 
 ## Definitions
 
@@ -134,10 +137,11 @@ OpenRouter's listed price. It is private, like the rest of the report.
 `tooling/growth-report/reference-prices.json` holds one entry per model that the
 report compares. Each entry has the Gyblos model ID, the OpenRouter slug, the
 input and output price per 1M tokens in USD, the date, the source URL and, for a
-match, the basis of the match. An entry is `matched` when OpenRouter lists the
-same model and version. It is `no_exact_listing` when it does not, and then it
-carries no price and the report prints `no reference`. A nearest match is never
-used. The decision is in [ADR 0038](adr/0038-growth-report-price-comparison.md).
+match, the basis of the match. An entry is `matched` when OpenRouter's record
+names the same model and version, with the basis given below. It is
+`no_exact_listing` when it does not, and then it carries no price and the report
+prints `no reference`. A nearest match is never used. The decision is in
+[ADR 0038](adr/0038-growth-report-price-comparison.md).
 
 A matched entry is checked against OpenRouter's model record for the version.
 Its `openRouterId` is the record's `canonical_slug`, which includes the date for

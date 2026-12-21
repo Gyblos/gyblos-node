@@ -41,7 +41,12 @@ from another market is a buyer price too.
   models, such as `qwen4-35b-a3b`; the ID must match the label pattern
   `GROWTH_REPORT.modelIdPattern`.
 - "The same model" means the same model and version. An entry is `matched` only
-  when OpenRouter lists that exact model and version. Otherwise the entry is
+  when OpenRouter's record names that version, and the record names the model
+  through a Hugging Face card the repo cites (`hugging-face-card`), or, where
+  the repo cites no card, through the model name and the record's Hugging Face
+  ID (`name-and-hugging-face-id`). The repo records no served snapshot date for
+  the card-basis models, so their version is accepted on that identity in the
+  reviewed pull request that adds the entry. Otherwise the entry is
   `no_exact_listing`, carries no price, and the report shows `no reference`. A
   nearest match is never used.
 - The verification share is reported as not measured yet. No table or
