@@ -51,10 +51,24 @@ function stringValues(text: string): string[] {
     .filter((item): item is string => typeof item === 'string');
 }
 
+function expressionBodies(value: string): string[] {
+  const bodies: string[] = [];
+  let start = value.indexOf('${{');
+  while (start !== -1) {
+    let quoted = false;
+    let end = start + 3;
+    while (end < value.length && (quoted || !value.startsWith('}}', end))) {
+      if (value[end] === "'") quoted = !quoted;
+      end += 1;
+    }
+    bodies.push(value.slice(start + 3, end).toLowerCase());
+    start = value.indexOf('${{', end + 2);
+  }
+  return bodies;
+}
+
 function expressions(text: string): string[] {
-  return stringValues(text).flatMap((value) =>
-    [...value.matchAll(/\$\{\{(.*?)\}\}/g)].map((match) => match[1] ?? ''),
-  );
+  return stringValues(text).flatMap(expressionBodies);
 }
 
 function jobRecords(text: string): Record<string, unknown>[] {
@@ -77,22 +91,31 @@ function branches(text: string, event: string): unknown {
   return isRecord(config) ? config.branches : undefined;
 }
 
+function keyIs(key: string | undefined, name: string): boolean {
+  return key !== undefined && key.toLowerCase() === name;
+}
+
+function valueIs(item: unknown, word: string): boolean {
+  return typeof item === 'string' && item.toLowerCase() === word;
+}
+
 function readsSecret(text: string): boolean {
   return entriesDeep(parseWorkflow(text)).some(
     ([key, item]) =>
-      (key === 'secrets' && item === 'inherit') ||
-      (typeof item === 'string' && /\$\{\{[^}]*\bsecrets\b/.test(item)),
+      (keyIs(key, 'secrets') && valueIs(item, 'inherit')) ||
+      (typeof item === 'string' &&
+        expressionBodies(item).some((body) => /\bsecrets\b/.test(body))),
   );
 }
 
 function isWriteLevel(item: unknown): boolean {
-  return typeof item === 'string' && WRITE_LEVELS.includes(item);
+  return typeof item === 'string' && WRITE_LEVELS.includes(item.toLowerCase());
 }
 
 function grantsWrite(text: string): boolean {
   return entriesDeep(parseWorkflow(text)).some(
     ([key, item]) =>
-      key === 'permissions' &&
+      keyIs(key, 'permissions') &&
       (isWriteLevel(item) ||
         (isRecord(item) && Object.values(item).some(isWriteLevel))),
   );
@@ -101,7 +124,7 @@ function grantsWrite(text: string): boolean {
 function runsPullRequestTarget(text: string): boolean {
   return entriesDeep(parseWorkflow(text)).some(
     ([key, item]) =>
-      key === 'pull_request_target' || item === 'pull_request_target',
+      keyIs(key, 'pull_request_target') || valueIs(item, 'pull_request_target'),
   );
 }
 
@@ -114,7 +137,7 @@ function checkoutSteps(text: string): Record<string, unknown>[] {
     .filter(
       (step) =>
         typeof step.uses === 'string' &&
-        step.uses.startsWith('actions/checkout@'),
+        step.uses.toLowerCase().startsWith('actions/checkout@'),
     );
 }
 
@@ -126,6 +149,10 @@ function credentialsDisabledCount(text: string): number {
   return checkoutSteps(text).filter(
     (step) => isRecord(step.with) && step.with['persist-credentials'] === false,
   ).length;
+}
+
+function scanJob(...steps: string[]): string {
+  return ['jobs:', '  scan:', '    steps:', ...steps].join('\n');
 }
 
 void test('merge queue: every workflow that produces a required check runs on merge_group', () => {
@@ -214,7 +241,7 @@ void test('merge queue: no required check reads the pull request body or labels'
   for (const name of REQUIRED_WORKFLOWS) {
     assert.equal(
       stringValues(workflow(name)).some((value) =>
-        /github\.event\.pull_request\.(body|labels)/.test(value),
+        /github\.event\.pull_request\.(body|labels)/i.test(value),
       ),
       false,
       `${name} must not depend on the PR body: merge_group has none`,
@@ -230,15 +257,12 @@ void test('merge queue: pr-body stays pull_request-only and is not a required ch
 });
 
 void test('merge queue guard: flags a checkout whose persist-credentials line is hidden in a comment', () => {
-  const fixture = [
-    'jobs:',
-    '  scan:',
-    '    steps:',
+  const fixture = scanJob(
     '      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
     '        with:',
     '          # persist-credentials: false',
     '          fetch-depth: 0',
-  ].join('\n');
+  );
   assert.notEqual(
     checkoutCount(fixture),
     credentialsDisabledCount(fixture),
@@ -247,22 +271,12 @@ void test('merge queue guard: flags a checkout whose persist-credentials line is
 });
 
 void test("merge queue guard: flags a secret read by index, such as secrets['TOKEN']", () => {
-  const fixture = [
-    'jobs:',
-    '  scan:',
-    '    steps:',
-    '      - run: echo "${{ secrets[\'TOKEN\'] }}"',
-  ].join('\n');
+  const fixture = scanJob('      - run: echo "${{ secrets[\'TOKEN\'] }}"');
   assert.equal(readsSecret(fixture), true);
 });
 
 void test('merge queue guard: flags a secret read through toJSON(secrets)', () => {
-  const fixture = [
-    'jobs:',
-    '  scan:',
-    '    steps:',
-    '      - run: echo "${{ toJSON(secrets) }}"',
-  ].join('\n');
+  const fixture = scanJob('      - run: echo "${{ toJSON(secrets) }}"');
   assert.equal(readsSecret(fixture), true);
 });
 
@@ -309,24 +323,18 @@ void test('merge queue guard: passes a clean workflow that reads only the merge 
 });
 
 void test('merge queue guard: flags a secret inside a block scalar line that starts with #', () => {
-  const fixture = [
-    'jobs:',
-    '  scan:',
-    '    steps:',
+  const fixture = scanJob(
     '      - run: |',
     '          # ${{ secrets.TOKEN }}',
     '          echo done',
-  ].join('\n');
+  );
   assert.equal(readsSecret(fixture), true);
 });
 
 void test('merge queue guard: flags a quoted checkout whose credentials are not disabled', () => {
-  const fixture = [
-    'jobs:',
-    '  scan:',
-    '    steps:',
+  const fixture = scanJob(
     "      - uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'",
-  ].join('\n');
+  );
   assert.equal(checkoutCount(fixture) - credentialsDisabledCount(fixture), 1);
 });
 
@@ -338,4 +346,52 @@ void test('merge queue guard: flags secrets inherited under a quoted key', () =>
     '    "secrets": inherit',
   ].join('\n');
   assert.equal(readsSecret(fixture), true);
+});
+
+void test("merge queue guard: flags a secret read after a quoted '}' inside an expression", () => {
+  const fixture = scanJob(
+    "      - run: echo \"${{ '}' && '' || secrets.TOKEN }}\"",
+  );
+  assert.equal(readsSecret(fixture), true);
+});
+
+void test("merge queue guard: flags a pull request base read after a quoted '}}' inside an expression", () => {
+  const fixture = scanJob(
+    "      - run: echo \"${{ '}}' && '' || github.event.pull_request.base.sha }}\"",
+  );
+  const unguarded = expressions(fixture).filter(
+    (expression) =>
+      expression.includes(PULL_REQUEST_BASE) &&
+      !expression.includes(MERGE_GROUP_BASE),
+  );
+  assert.equal(unguarded.length, 1, 'the unguarded pull request base read');
+});
+
+void test('merge queue guard: passes a quoted brace that stays inside a clean expression', () => {
+  const fixture = scanJob(
+    '      - run: echo "${{ \'}\' && github.event.merge_group.base_sha }}"',
+  );
+  assert.equal(readsSecret(fixture), false);
+  assert.equal(
+    expressions(fixture).some((expression) =>
+      expression.includes(PULL_REQUEST_BASE),
+    ),
+    false,
+  );
+});
+
+void test('merge queue guard: flags an upper-case secrets context', () => {
+  const fixture = scanJob('      - run: echo "${{ SECRETS.TOKEN }}"');
+  assert.equal(readsSecret(fixture), true);
+});
+
+void test('merge queue guard: flags an upper-case checkout whose credentials are not disabled', () => {
+  const fixture = scanJob(
+    '      - uses: Actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
+  );
+  assert.equal(checkoutCount(fixture) - credentialsDisabledCount(fixture), 1);
+});
+
+void test('merge queue guard: flags an upper-case permissions key that grants write', () => {
+  assert.equal(grantsWrite('Permissions: write-all'), true);
 });
