@@ -36,3 +36,10 @@ export const BUYER_AUTH_TOKEN = {
   aud: 'gyblos-inference',
   iss: 'gyblos-buyer-auth',
 } as const;
+export const BUYER_RPC_TOKEN = {
+  alg: BUYER_AUTH_TOKEN.alg,
+  typ: 'gyblos-rpc+jwt',
+  aud: 'gyblos-rpc',
+  iss: BUYER_AUTH_TOKEN.iss,
+} as const;
+export const BUYER_ACCOUNT_ID = /^[1-9][0-9]{0,19}$/u;

@@ -594,6 +594,9 @@ importers:
       '@gyblos/worker':
         specifier: workspace:*
         version: link:../../packages/worker
+      '@solana/kit':
+        specifier: 8.6.0
+        version: 8.6.0(typescript@6.0.3)
       hono:
         specifier: 4.13.23
         version: 4.13.23
