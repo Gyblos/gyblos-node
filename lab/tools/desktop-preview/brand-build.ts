@@ -90,11 +90,16 @@ export function transformBrand(source: string, id: string, desktop: string) {
   source = source.replaceAll('\r\n', '\n');
   const target = moduleId(id);
   const base = moduleId(desktop).replace(/\/$/, '');
-  if (target === `${base}/src/renderer.tsx`)
-    return replaceEach(source, [
-      ['<BuyerWelcome>', '<>'],
-      ['</BuyerWelcome>', '</>'],
-    ]);
+  if (target === `${base}/src/ui/BuyerWelcome.tsx`)
+    return replaceBetween(
+      source,
+      'export function BuyerWelcome(',
+      'export function BuyerAccount(',
+      readFileSync(
+        new URL('./views/BuyerWelcome.tsx.preview', import.meta.url),
+        'utf8',
+      ),
+    );
   for (const component of [
     'DataTable',
     'CopyButton',

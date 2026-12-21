@@ -51,6 +51,18 @@ preview screens, manage real sessions or change any wallet or keys.
 Run `node --import tsx --test lab/tools/desktop-preview/buyer-session.test.ts`
 with `CHROME_BIN` set to the Chrome executable to exercise the proposal.
 
+## Sign-in and wallet access proposal
+
+Use `?access=github` to copy a demo device code. Add `&copy-failed=1` to
+exercise manual copying. **Open GitHub** simulates approval locally and shows
+`?access=unlock`. Add `&cancel=1` to simulate declining the system prompt.
+Use `?access=unknown` for a failed local wallet check.
+
+**Restore from file** opens `?access=restore`. Choosing the example file
+shows `?access=password` with a read-only example password. **Restore wallet**
+simulates an unreadable backup. **Change file** returns to file selection.
+These screens never open a file or access GitHub, a wallet or the keychain.
+
 ## Wallet onboarding
 
 The desktop app opens on the first-run wallet onboarding until the wallet backup

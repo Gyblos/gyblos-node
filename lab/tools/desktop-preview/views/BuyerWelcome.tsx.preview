@@ -1,0 +1,161 @@
+import { FormField, FormInput } from './Form';
+import { PreviewCopyButton } from './PreviewKit';
+import { SignalMark } from './Signal';
+
+export function BuyerWelcome({ children }: { children: ReactNode }) {
+  const query = new URLSearchParams(location.search);
+  const [step, setStep] = useState(query.get('access'));
+  const [failed, setFailed] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const light = query.get('theme') === 'light';
+  if (!step) return <>{children}</>;
+  const login = step === 'github';
+  const existing = step === 'unlock';
+  const blocked = step === 'unknown';
+  const chosen = step === 'password';
+  const code = 'DEMO-1234';
+  function go(next: string | null) {
+    setFailed(false);
+    setStep(next);
+  }
+  return (
+    <div
+      style={themeStyle(light)}
+      className={
+        'app desktop-frame wallet-onboarding' + (light ? ' light' : '')
+      }
+    >
+      <div className="wallet-onboarding-drag" />
+      <main className="wallet-onboarding-sheet">
+        <header>
+          <div className="wallet-onboarding-brand">
+            <SignalMark /> Gyblos
+          </div>
+          <h1>
+            {login
+              ? 'Sign in with GitHub'
+              : existing
+                ? 'Unlock your wallet'
+                : blocked
+                  ? 'Couldn’t check this Mac'
+                  : 'Restore your wallet'}
+          </h1>
+          <small>
+            {login
+              ? 'Copy the code, then enter it on GitHub to sign in.'
+              : existing
+                ? 'We found a wallet on this Mac. Unlock it to see your balance.'
+                : blocked
+                  ? 'We couldn’t tell whether a wallet is already here. Your files haven’t changed.'
+                  : chosen
+                    ? 'Enter the password you chose when you saved this file.'
+                    : 'Choose the recovery file you saved in Gyblos. It stays on this Mac.'}
+          </small>
+        </header>
+        {login ? (
+          <>
+            <ValueField label="Device code" value={code}>
+              <PreviewCopyButton
+                label="Copy device code"
+                onCopy={async () => {
+                  try {
+                    if (query.has('copy-failed')) throw new Error();
+                    await navigator.clipboard.writeText(code);
+                    setCopied(true);
+                    setFailed(false);
+                    return true;
+                  } catch {
+                    setFailed(true);
+                    return false;
+                  }
+                }}
+              />
+            </ValueField>
+            {failed && (
+              <Notice tone={TONE.WARNING}>
+                Select the code and press ⌘C to copy it.
+              </Notice>
+            )}
+            <FormActions align="start">
+              <Button variant={V.PRIMARY} onClick={() => go('unlock')}>
+                Open GitHub
+              </Button>
+              <Button onClick={() => go(null)}>Cancel</Button>
+            </FormActions>
+            <footer aria-live="polite">
+              {copied ? 'Code copied. ' : ''}github.com/login/device
+            </footer>
+          </>
+        ) : existing || blocked ? (
+          <>
+            {failed && (
+              <Notice tone={TONE.WARNING}>
+                Wallet still locked. Allow access in the Mac prompt to continue.
+              </Notice>
+            )}
+            <FormActions align="start">
+              <Button
+                variant={V.PRIMARY}
+                onClick={() =>
+                  blocked
+                    ? go('unlock')
+                    : query.has('cancel')
+                      ? setFailed(true)
+                      : go(null)
+                }
+              >
+                {blocked ? 'Try again' : 'Unlock wallet'}
+              </Button>
+              {!blocked && (
+                <Button onClick={() => go('restore')}>
+                  Restore from file…
+                </Button>
+              )}
+            </FormActions>
+            {existing && (
+              <footer>
+                If macOS asks, use your Mac password only in the system dialog.
+              </footer>
+            )}
+          </>
+        ) : (
+          <>
+            {chosen && (
+              <>
+                <ValueField label="Recovery file" value="gyblos-recovery.json">
+                  <Button onClick={() => go('restore')}>Change file</Button>
+                </ValueField>
+                <FormField label="Recovery password">
+                  <FormInput
+                    type="password"
+                    autoComplete="off"
+                    readOnly
+                    value="demo-only"
+                  />
+                </FormField>
+                {failed && (
+                  <Notice tone={TONE.WARNING}>
+                    Couldn’t open this file. Check the file and its recovery
+                    password.
+                  </Notice>
+                )}
+              </>
+            )}
+            <FormActions align="start">
+              <Button
+                variant={V.PRIMARY}
+                onClick={() => (chosen ? setFailed(true) : go('password'))}
+              >
+                {chosen ? 'Restore wallet' : 'Choose recovery file…'}
+              </Button>
+              <Button onClick={() => go(chosen ? 'restore' : 'unlock')}>
+                Back
+              </Button>
+            </FormActions>
+            <footer>Your existing wallet will stay on this Mac.</footer>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
