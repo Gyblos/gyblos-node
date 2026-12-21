@@ -18,10 +18,10 @@ opens a channel or authorizes spending above existing limits.
 The managed desktop checks the resolved seller node and model before allowing
 selection without wallet funds. Its channel chat request carries
 `gyblos_welcome_only: true` and no opening intent. The buyer rejects this
-request if the buyer reads a different payment choice at admission. The desktop records a
-successful answer at zero wallet cost. After an interrupted claim, even an eligible status can precede a late grant.
-Billing keeps the explicit wallet switch available without silently restoring
-wallet payments.
+request if the buyer reads a different payment choice at admission. The desktop
+records a successful answer at zero wallet cost. After an interrupted claim,
+even an eligible status can precede a late grant. Billing keeps the explicit
+wallet switch available without silently restoring wallet payments.
 
 ## Flow
 
