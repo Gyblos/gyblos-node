@@ -44,11 +44,14 @@ GYBLOS_GROWTH_CREDITS_CONFIG=/secure/growth/credits.wrangler.jsonc \
 pnpm growth:report
 ```
 
-A remote run needs the founder's approval each time. Wrangler writes its own
-messages to the terminal, and the report prints only its output.
+A remote run needs the founder's approval each time. The report prints only its
+output. Wrangler's own messages are captured and never shown, so a failed run
+prints one static line. To see Wrangler's error, rerun the same
+`wrangler d1 execute` command by hand for that database.
 
 `pnpm growth:report --local <persist-dir>` reads a local D1 directory with the
-migrations applied. It is the path the tests use, with synthetic rows only.
+migrations applied. A relative directory is resolved from the directory the
+command runs in. It is the path the tests use, with synthetic rows only.
 
 ## Output
 
