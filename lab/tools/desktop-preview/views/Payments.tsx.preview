@@ -130,6 +130,7 @@ const validity = 30 * 86400000;
 let previewExpiry = welcome === 'active' ? Date.now() + validity : 0;
 
 function WelcomeCredit() {
+  const [wallet,setWallet]=useState(false);
   const [expiry, setExpiry] = useState(previewExpiry);
   const claim = () => {
     previewExpiry ||= Date.now() + validity;
@@ -139,7 +140,7 @@ function WelcomeCredit() {
     ? { status: W.GRANTED, expiresAt: expiry || Date.now()+validity, valueUsdMicros: expiry ? 10000000 : 0 }
     : welcome === 'eligible' || welcome === 'offer' ? {status:W.ELIGIBLE}
     : welcome === 'young' || welcome === 'expired' || welcome === 'full' ? {status:welcome} : undefined;
-  return credit ? <CreditView credit={credit} claim={claim} initiallyOpen={welcome==='offer'&&!expiry}/> : null;
+  return credit ? <CreditView wallet={wallet} useWallet={()=>setWallet(true)} credit={credit} claim={claim} initiallyOpen={welcome==='offer'&&!expiry}/> : null;
 }
 
 function accountAmount(atomic: string) {

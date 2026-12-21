@@ -1,6 +1,7 @@
 import { SOLANA_NETWORKS, type SolanaNetwork } from './network';
 
 export const LOGIN_ACTION = {
+  CREDIT_USDC: 'credit-usdc',
   CREDIT_STATUS: 'credit-status',
   CREDIT_CLAIM: 'credit-claim',
   START: 'start',
@@ -35,6 +36,7 @@ export type LoginState =
       accountId: string;
       expiresAt: number;
       welcome?: Welcome;
+      useUsdc?: true;
     }
   | {
       phase: Exclude<
@@ -81,6 +83,8 @@ export function parseLoginState(value: unknown): LoginState {
               phase,
               accountId,
               expiresAt: value.expiresAt,
+              ...('useUsdc' in value &&
+                value.useUsdc === true && { useUsdc: true as const }),
               ...('welcome' in value && {
                 welcome: parseWelcome(value.welcome),
               }),

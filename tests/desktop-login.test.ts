@@ -29,6 +29,7 @@ async function fixture(
   linkedAccount?: string,
   sibling?: ReturnType<typeof buyerProfile>,
   onStatus?: (signal?: AbortSignal) => Promise<unknown>,
+  claim: unknown = grantedCredit,
 ) {
   const root = await mkdtemp(join(tmpdir(), 'desktop-sign-in-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -51,8 +52,9 @@ async function fixture(
     request: async (route, body, signal) => {
       if (route === R.CREDIT_STATUS && onStatus) return onStatus(signal);
       calls.push(route);
-      if (route === R.CREDIT_STATUS) return eligibleCredit;
-      if (route === R.CREDIT_CLAIM) return grantedCredit;
+      if (route === R.CREDIT_STATUS)
+        return calls.includes(R.CREDIT_CLAIM) ? grantedCredit : eligibleCredit;
+      if (route === R.CREDIT_CLAIM) return claim;
       if (route === R.START) return deviceCode;
       if (route === R.LOGOUT)
         return { revoked: true, ...(!('all' in body) && { unexpected: true }) };
@@ -67,7 +69,6 @@ async function fixture(
   };
   return { profile, states, calls, login, expect };
 }
-
 void test('Desktop stays locked until confirmation and exposes only public session fields', async (t) => {
   const f = await fixture(t);
   await f.login.restore();
@@ -93,7 +94,6 @@ void test('Desktop stays locked until confirmation and exposes only public sessi
   assert.equal((await f.profile.read())?.session, undefined);
   assert.equal(f.calls.at(-1), R.LOGOUT);
 });
-
 void test('declining the first link revokes the issued session without claiming the profile', async (t) => {
   const f = await fixture(t);
   const pending = f.login.start();
@@ -104,7 +104,6 @@ void test('declining the first link revokes the issued session without claiming 
   assert.equal(await f.profile.read(), undefined);
   assert.equal(f.calls.at(-1), R.LOGOUT);
 });
-
 void test('a different GitHub account cannot unlock the saved profile', async (t) => {
   const f = await fixture(t, '43');
   await f.profile.login(session, true);
@@ -114,7 +113,6 @@ void test('a different GitHub account cannot unlock the saved profile', async (t
   assert.equal((await f.profile.read())?.accountId, '42');
   assert.equal(f.calls.at(-1), R.LOGOUT);
 });
-
 void test('Desktop rejects malformed utility messages and strips extra fields', () => {
   assert.throws(() => parseLoginState({ phase: S.ACTIVE, accountId: '42' }));
   assert.throws(() => parseLoginState({ phase: S.CODE, code: A.START }));
@@ -122,7 +120,6 @@ void test('Desktop rejects malformed utility messages and strips extra fields', 
     phase: S.OUT,
   });
 });
-
 void test('renderer actions cannot activate, rotate or replace a session', async () => {
   const { allowedLoginAction } = await import('@gyblos/desktop/login-model');
   const locked = { phase: S.OUT };
@@ -145,7 +142,6 @@ void test('renderer actions cannot activate, rotate or replace a session', async
     true,
   );
 });
-
 void test('a later invalid profile read cannot replace the verified desktop credential', async (t) => {
   const f = await fixture(t);
   const read = f.profile.read;
@@ -204,7 +200,6 @@ void test('an early refresh outage never restarts a still valid session', async 
   t.mock.timers.tick(45000);
   assert.equal(events.at(-1), 'restart');
 });
-
 void test('invalid login worker output stops buyer access before reporting the failure', async (t) => {
   const { bridge, events } = await host(t);
   assert.throws(() => bridge.receive({ phase: 'invalid' }));
@@ -212,7 +207,6 @@ void test('invalid login worker output stops buyer access before reporting the f
   t.mock.timers.tick(50000);
   assert.ok(!events.includes('restart'));
 });
-
 void test('only native Help can enter recovery and it cannot unlock the buyer', async (t) => {
   const { loginSession, allowedLoginAction } =
     await import('@gyblos/desktop/login-model');
@@ -254,7 +248,6 @@ void test('Help cannot open another buyer over a verified session', async (t) =>
     false,
   );
 });
-
 void test('Desktop rejects an account linked to a different user on the other network', async (t) => {
   const f = await fixture(t, '42', '99');
   const pending = f.login.start();
@@ -322,6 +315,12 @@ void test('device code copy only writes the current host code during authorizati
 });
 
 void test('Billing reads without claiming and never exposes a grant through desktop IPC', async (t) => {
+  const denied = await fixture(t, '42', undefined, undefined, undefined, {
+    status: 'full',
+  });
+  await denied.profile.login(session, true);
+  await denied.login.welcome(true);
+  assert.equal((await denied.profile.read())?.useUsdc, undefined);
   const f = await fixture(t);
   await f.profile.login(session, true);
   await f.login.restore();
@@ -329,6 +328,7 @@ void test('Billing reads without claiming and never exposes a grant through desk
   assert.equal(f.calls.at(-1), R.CREDIT_STATUS);
   assert.ok(!f.calls.includes(R.CREDIT_CLAIM));
   await f.login.welcome(true);
+  assert.equal((await f.profile.read())?.useUsdc, false);
   assert.equal(f.calls.at(-1), R.CREDIT_CLAIM);
   assert.deepEqual(parseLoginState(f.states.at(-1)), {
     phase: S.ACTIVE,
@@ -341,6 +341,11 @@ void test('Billing reads without claiming and never exposes a grant through desk
     },
   });
   assert.ok(!JSON.stringify(f.states).includes('hidden-canary'));
+  await f.login.welcome(false, true);
+  assert.equal((await f.profile.read())?.useUsdc, true);
+  await f.profile.suspend();
+  await f.profile.login(session, true);
+  assert.equal((await f.profile.read())?.useUsdc, true);
 });
 void test('Billing actions keep access active and duplicate Claim clicks never queue a second claim', async (t) => {
   const { bridge, events } = await host(t);
@@ -370,19 +375,14 @@ void test('a stalled balance check cannot delay sign-out or restore a signed-out
   });
   let requests = 0;
   let blocked: AbortSignal | undefined;
-  const f = await fixture(
-    t,
-    '42',
-    undefined,
-    undefined,
-    (signal) =>
-      new Promise<void>((resolve) => {
-        requests++;
-        blocked = signal;
-        release = resolve;
-        start();
-      }),
-  );
+  const stall = (signal?: AbortSignal) =>
+    new Promise<void>((resolve) => {
+      requests++;
+      blocked = signal;
+      release = resolve;
+      start();
+    });
+  const f = await fixture(t, '42', undefined, undefined, stall);
   await f.profile.login(session, true);
   await f.login.restore();
   const pending = f.login.welcome(false);

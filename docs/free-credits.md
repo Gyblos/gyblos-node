@@ -10,6 +10,11 @@ trigger a wallet charge.
 The Worker in `apps/free-credits` is not deployed. The seller switch defaults to
 off. Existing free offers are separate.
 
+Billing records the choice in the local buyer profile. Claim selects welcome
+credit first. Only an explicit **Switch to USDC… → Use USDC** confirmation
+selects wallet payments for future requests. A change never resubmits a request,
+opens a channel or authorizes spending above existing limits.
+
 ## Flow
 
 1. Sign-in records the numeric GitHub account ID and creation time. It never

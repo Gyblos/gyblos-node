@@ -29,6 +29,10 @@ export function allowedLoginAction(
     case S.ACTIVE:
       return (
         action === A.CREDIT_STATUS ||
+        (action === A.CREDIT_USDC &&
+          !state.useUsdc &&
+          (state.welcome?.status === WELCOME_STATUS.GRANTED ||
+            state.welcome?.status === WELCOME_STATUS.EXPIRED)) ||
         (action === A.CREDIT_CLAIM &&
           state.welcome?.status === WELCOME_STATUS.ELIGIBLE) ||
         action === A.LOGOUT ||
@@ -183,7 +187,7 @@ function loginSender(
 ) {
   let claimed: LoginState | undefined;
   return (action: LoginAction) => {
-    if (action === A.CREDIT_CLAIM) {
+    if (action === A.CREDIT_CLAIM || action === A.CREDIT_USDC) {
       const current = read();
       if (current === claimed || !allowedLoginAction(current, action)) return;
       claimed = current;
@@ -193,7 +197,11 @@ function loginSender(
       clear();
       ports.suspend();
       display({ phase: S.ENDING });
-    } else if (action !== A.CREDIT_CLAIM && action !== A.CREDIT_STATUS)
+    } else if (
+      action !== A.CREDIT_USDC &&
+      action !== A.CREDIT_CLAIM &&
+      action !== A.CREDIT_STATUS
+    )
       display({ phase: S.WAIT });
     ports.post(action);
   };

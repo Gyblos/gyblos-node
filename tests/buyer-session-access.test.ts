@@ -299,3 +299,57 @@ void test('logout during chat upload blocks an immediate slot before inference',
   assert.equal(runs, 0);
   assert.equal(response.ok, false);
 });
+
+void test('welcome spends only on the selected node and never falls through to wallet execution', async () => {
+  const { executeWelcome } = await import('@gyblos/buyer/welcome-execution');
+  const { welcomeFixture } = await import('./support/welcome-spending');
+  const { buyer } = await import('./support/free-credits-fixture');
+  const { request, serve, peer, calls } = await welcomeFixture();
+  const { offer } = request.quote;
+  const grant = request.credit!.grant;
+  const signal = new AbortController().signal;
+  const service = serve();
+  const route = {
+    signal,
+    modelId: offer.selection.modelId,
+    nodeId: offer.nodeId,
+    input: {
+      messages: request.input.messages,
+      maxTokens: request.input.maxTokens,
+    },
+    sign: buyer.signer,
+    balance: async () => ({ grant, valueUsdMicros: 1000 }),
+    select: async () => ({ nodeId: offer.nodeId, quote: request.quote }),
+    execute: async (_winner: unknown, body: typeof request) => {
+      const response = await service.respond(body, peer, signal);
+      assert.ok(response.result);
+      return response.result;
+    },
+    beforeExecute: () => {},
+  };
+  await assert.rejects(() => executeWelcome({ ...route, nodeId: peer }));
+  await assert.rejects(() =>
+    executeWelcome({
+      ...route,
+      balance: async () => ({ grant, valueUsdMicros: 0 }),
+    }),
+  );
+  await assert.rejects(() =>
+    executeWelcome({
+      ...route,
+      balance: async () => ({ grant, valueUsdMicros: 999 }),
+    }),
+  );
+  assert.deepEqual(calls, []);
+  const { createBuyerApiKeys } = await import('@gyblos/node/buyer-api-keys');
+  const keys = await createBuyerApiKeys({
+    scope: { network: offer.network, mint: offer.mint, payer: '2'.repeat(32) },
+    files: { read: async () => undefined, write: async () => {} },
+  });
+  const key = await keys.create('synthetic', '5000');
+  const permission = keys.operation(key.id);
+  const answer = await executeWelcome({ ...route, permission });
+  assert.equal(permission.maximum(), '0');
+  assert.equal(answer.text, 'answer');
+  assert.equal(calls.filter((path) => path === 'generate').length, 1);
+});

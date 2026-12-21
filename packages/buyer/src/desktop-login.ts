@@ -113,7 +113,11 @@ export function desktopLogin(options: Options) {
       busy = false;
     }
   }
-  function active(session: BuyerSession | undefined, welcome?: Welcome) {
+  function active(
+    session: BuyerSession | undefined,
+    welcome?: Welcome,
+    useUsdc = false,
+  ) {
     if (!session) return publish({ phase: S.OUT });
     if (options.linkedAccount && options.linkedAccount !== session.accountId)
       return publish({ phase: S.MISMATCH });
@@ -122,6 +126,7 @@ export function desktopLogin(options: Options) {
       accountId: session.accountId,
       expiresAt: session.expiresAt,
       ...(welcome && { welcome }),
+      ...(useUsdc && { useUsdc: true as const }),
     });
   }
   const { welcome, cancel } = creditReader(options, () => busy, active);
@@ -169,7 +174,7 @@ export function desktopLogin(options: Options) {
 function creditReader(
   options: Options,
   busy: () => boolean,
-  active: (session: BuyerSession, status: Welcome) => void,
+  active: (session: BuyerSession, status: Welcome, useUsdc: boolean) => void,
 ) {
   const { profile, request } = options;
   let pending: AbortController | undefined;
@@ -177,12 +182,13 @@ function creditReader(
     pending?.abort();
     pending = undefined;
   }
-  async function welcome(claim: boolean) {
+  async function welcome(claim: boolean, confirmWallet = false) {
     if (busy() || pending) return;
     const check = new AbortController();
     pending = check;
     try {
-      const saved = (await profile.read())?.session;
+      const current = await profile.read();
+      const saved = current?.session;
       const session = saved && (await profile.checked(saved));
       if (
         !session ||
@@ -191,14 +197,47 @@ function creditReader(
       )
         return;
       if (check.signal.aborted) return;
+      if (claim)
+        await profile.setWelcomeMode(session.refreshToken, false, check.signal);
       const status = await readWelcome(
         request,
         claim,
         session.refreshToken,
         check.signal,
       );
-      if (!check.signal.aborted && session.expiresAt > options.now())
-        active(session, status);
+      if (check.signal.aborted || session.expiresAt <= options.now()) return;
+      if (status.status === W.GRANTED || status.status === W.EXPIRED) {
+        if (confirmWallet && !claim && current?.useUsdc === false)
+          await profile.setWelcomeMode(
+            session.refreshToken,
+            true,
+            check.signal,
+          );
+        else if (!claim && current?.useUsdc === undefined)
+          await profile.setWelcomeMode(
+            session.refreshToken,
+            false,
+            check.signal,
+          );
+      }
+      if (
+        claim &&
+        current?.useUsdc === undefined &&
+        (status.status === W.FULL ||
+          status.status === W.YOUNG ||
+          status.status === W.OTHER)
+      )
+        await profile.setWelcomeMode(
+          session.refreshToken,
+          undefined,
+          check.signal,
+        );
+      const latest = await profile.read();
+      if (
+        !check.signal.aborted &&
+        latest?.session?.refreshToken === session.refreshToken
+      )
+        active(session, status, latest.useUsdc === true);
     } finally {
       if (pending === check) pending = undefined;
     }
