@@ -118,8 +118,8 @@ signature first but must verify it again and rule out later funding before
 rotating the channel. Settlement writes and checkpoint updates require opening
 evidence from the current observation. A cached opening never replaces the
 distribution or subsequent funding checks. The
-[short open-status window](adr/0022-paid-warm-chain-read-budget.md) applies only
-to eligibility reads.
+[open-status reuse window](adr/0038-warm-paid-requests-without-chain-reads.md)
+applies only to eligibility reads.
 
 Absence follows the [opening recovery rules](recovery.md). For a returned
 opening the journal must contain no requests, the charge must be zero and the

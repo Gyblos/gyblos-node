@@ -1,10 +1,9 @@
 # ADR 0038: Keep chain reads off the warm paid request path
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-20
 - Owners: Gyblos maintainers
-- Supersedes: the per-request settlement reconcile and the per-request genesis
-  check of [ADR 0022](0022-paid-warm-chain-read-budget.md)
+- Supersedes: [ADR 0022](0022-paid-warm-chain-read-budget.md)
 - Scope: the payment layer only. Control connection reuse, quote reuse and
   background catalog refresh are selection-layer work in #1415 and are not
   decided here.
@@ -55,33 +54,49 @@ whether any other instruction moves funds, are not verified.
 
 ### Buyer
 
-- A warm paid request makes no chain read before dispatch. The decision uses the
-  local journal, written by a single writer under the runtime lock, and the
-  latest accepted voucher. The channel status comes from the last successful
-  background check.
-- The background check reads the channel status and the genesis hash every
-  `BUYER_CHANNEL_OBSERVATION.backgroundMs` (15 s, the seller's poll interval)
-  while a paid session is in use. It runs with the same RPC timeout as today.
-- The settlement reconcile moves to after the answer. A channel the reconcile
-  proves closed or settled is not used for the next request.
-- The buyer falls back to today's pre-request check, unchanged, when:
-  - the process has restarted (no background result in memory);
-  - the last background check failed; or
-  - the last successful background check is older than
-    `BUYER_CHANNEL_OBSERVATION.staleMs` (60 s).
+- A warm paid request makes no chain read before dispatch while its reuse window
+  is fresh. The decision uses the local journal, written by a single writer
+  under the runtime lock, and the latest accepted voucher. The reused status
+  reads no genesis hash: the window is keyed by RPC URL, journal path, terms and
+  channel, and only a full status read, which checks the genesis hash, opens it.
+- A full status read that finds the channel open opens the window for
+  `BUYER_CHANNEL_OBSERVATION.staleMs` (60 s). A reuse that finds the window
+  older than `BUYER_CHANNEL_OBSERVATION.backgroundMs` (15 s, the seller's poll
+  interval) starts one background status read and does not wait for it. A
+  background read that fails or finds the channel not open closes the window;
+  one that finds it open restarts the window from the time the read started.
+- While the window is fresh the pre-request settlement reconcile is skipped
+  (`channelCurrent` in `packages/node/src/buyer-session.ts`).
+- After the answer the buyer makes one account read of the channel. A channel
+  that is no longer open, has a settled amount, or cannot be read closes the
+  window, so the next request runs the full pre-request check, which proves any
+  settle or close before it is journaled.
+- The background and post-answer reads run outside the request timer, so they
+  are never counted as reads of the request.
+- The buyer runs today's full pre-request check when:
+  - the process has restarted (no window in memory);
+  - the window was closed by a background or post-answer read; or
+  - the window is older than 60 s.
 
 ### Seller
 
-- A paid request makes no chain read before its answer. The seller uses the
-  channel state cached by its 15 s poll and the mint, cached for the process.
-  The four voucher reads of ADR 0022 move to that cache.
+- A paid request makes no chain read before its answer. Voucher checks read the
+  mint from a cache kept for the process and the channel from a cache kept per
+  session and refreshed in the background after each successful closing read of
+  the 15 s poll. A missing account is never cached. The settle and close use the
+  live RPC.
 - Expiry is checked on every request against the signed terms and the local
   clock.
-- The seller stops accepting paid work when it has no successful chain read for
-  `SELLER_CHAIN_STALE_MS` (300 s). The bound resets only on a successful read of
-  this channel's status, and it is checked at admission and again at each block
-  reserve. A block accept past the bound still records the voucher the buyer
-  signed for delivered work, and only the next block is refused.
+- The seller stops accepting paid work when it has had no successful closing
+  read for `BATCH_SESSION_DEFAULTS.chainStaleMs` (300 s). The bound resets only
+  on a successful read of this channel's status, and it is checked at admission
+  and again at each block reserve. A block accept past the bound still records
+  the voucher the buyer signed for delivered work, and only the next block is
+  refused. The refusal is `UNAVAILABLE`, reported with the diagnostic code
+  `SELLER_CHAIN_STALE`.
+- The buyer releases a stale refusal against the seller's snapshot proof
+  (nothing reserved, cumulative unchanged), so it is never journaled as
+  uncertain, and routes the request to another seller as it does for a busy one.
 - The closing read moves out of the reserve lock. Freezing the highest voucher
   and submitting the close stay serialized with reserve, and the seller's seal
   must land before `closureStartedAt + gracePeriod` by its local clock.
@@ -106,46 +121,46 @@ whether any other instruction moves funds, are not verified.
   the work served without a read: at most 300 s plus in-flight work. In the
   worst case the last read lands just before `request_close`, and the seller
   still has about 600 s after it stops serving to recover and settle.
-- Seller early settle (a modified seller): the buyer detects it at the next
-  background check or after the answer that follows. The in-flight request is
-  delivered and billed at its price, and no later request goes to that channel.
-  The buyer loses nothing beyond the delivered work it signed for: the rest is
-  refunded by `distribute`, and vouchers signed after a seal cannot be settled.
-  A stale status (up to 60 s) costs availability and can leave the journal's
-  spend figure too high, but it costs no funds. A failed post-answer reconcile
-  forces the pre-request check on the next request. The retirement rules for
-  such a seller are unchanged.
-- Seller RPC outage: after `SELLER_CHAIN_STALE_MS` without a successful read,
-  the seller refuses paid work. Its cached state can be at most that old when it
-  refuses. A seller whose RPC is down cannot submit its own settle either, so
-  the outage adds no new way to lose channel funds. The seller can still lose up
-  to 300 s of work it served but could not settle.
-- Buyer RPC outage or stale background check: the buyer runs the pre-request
-  check, as today.
+- Seller early settle (a modified seller): the buyer detects it in the account
+  read after the answer, or at the next background read. The in-flight request
+  is delivered and billed at its price, and no later request goes to that
+  channel without a full status read. The buyer loses nothing beyond the
+  delivered work it signed for: the rest is refunded by `distribute`, and
+  vouchers signed after a seal cannot be settled. A missed post-answer read
+  leaves the window open for at most 60 s, which costs availability and can
+  leave the journal's spend figure too high, but it costs no funds. The
+  retirement rules for such a seller are unchanged.
+- Seller RPC outage: after 300 s without a successful read, the seller refuses
+  paid work. Its cached state can be at most that old when it refuses. A seller
+  whose RPC is down cannot submit its own settle either, so the outage adds no
+  new way to lose channel funds. The seller can still lose up to 300 s of work
+  it served but could not settle.
+- Buyer RPC outage: a failed background or post-answer read closes the window,
+  and the buyer runs the full pre-request check, as today.
 - A changed genesis hash: the RPC URL is fixed for the process and must be https
-  or loopback (ADR 0021). The warm path reads nothing, and the background check
-  reads the genesis and the status together. The post-answer reconcile is the
-  one read that uses the cached genesis, so the genesis cache is keyed by RPC
-  URL and a fresh genesis check is required before the reconcile journals a
-  channel as closed. A lying https endpoint remains ADR 0011's residual risk.
+  or loopback (ADR 0021), and the window is keyed by it. Only reads that can
+  close the window skip the genesis hash; every read that journals a channel as
+  closed or settled is a full read that checks it. A lying https endpoint
+  remains ADR 0011's residual risk.
 
 ## Consequences
 
 - A warm paid request on an open channel makes 0 chain reads before its answer
-  and at most 1 after it. Under ADR 0022 the lab test
+  and at most 1 after it, on both sides. Under ADR 0022 the lab test
   `tests/lab/paid-warm-rpc-budget.test.ts` asserted at most 12 reads per warm
   ask. It now asserts 0 before the seller's engine dispatch and at most 1 after,
   so any new read before the answer fails it.
-- A seller's settle or close is seen up to one background interval (15 s) later
-  than a fresh read would show it, and the buyer sees it after the answer.
-- The background check adds RPC reads while a paid session is in use. Idle
-  buyers make none.
+- A buyer process that serves one request, such as each `gyblos buyer chat`
+  call, has no window and runs the full pre-request check. The CLI latency lab
+  test records its warm budget at 12 chain reads.
+- A seller's settle or close is seen after the answer, or up to one background
+  interval (15 s) later than a fresh read would show it.
+- The background read adds RPC reads only while paid requests use the channel.
+  Idle buyers make none.
 - A seller that loses its RPC for more than 5 minutes stops serving paid work.
-  This is a new refusal; it is reported as a diagnostic with a catalogued code.
+  This is a new refusal, reported with the diagnostic code `SELLER_CHAIN_STALE`.
 - The chain-read budget numbers (0 before, at most 1 after) replace ADR 0022's
-  12 and its genesis-per-request rule. The rejected alternative of caching the
-  genesis check per observer, from ADR 0022, is now the decision for the warm
-  path only, bounded by the background interval and the stale bound.
+  12, its one-second reuse window and its genesis-per-request rule.
 
 ## Open points for review
 

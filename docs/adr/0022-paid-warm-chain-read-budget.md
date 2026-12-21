@@ -1,6 +1,6 @@
 # ADR 0022: Bound the chain reads of a warm paid request
 
-- Status: Accepted
+- Status: Superseded by [0038](0038-warm-paid-requests-without-chain-reads.md)
 - Date: 2026-12-18
 - Owners: Gyblos maintainers
 

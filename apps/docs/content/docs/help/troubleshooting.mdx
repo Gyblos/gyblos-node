@@ -176,6 +176,10 @@ even when some daily or per-buyer allowance remains. Capacity and distinct-buyer
 requests. Review [Change models and limits](/en/sellers/models-offers); don't restart to get around a
 limit. A listing alone doesn't bring buyers.
 
+A seller whose RPC has not answered for 5 minutes refuses paid requests, and its logs show
+`SELLER_CHAIN_STALE`; buyers go to another seller. It serves them again after its next successful RPC read.
+Check the RPC, or [change it](/en/sellers/beta-guide#change-rpc).
+
 ## Missing keys, corrupt state or locks [#missing-keys-corrupt-state-or-locks]
 
 Keep the volume or home folder as it is and ask for help. Don't delete a lock, journal, role file or key to
