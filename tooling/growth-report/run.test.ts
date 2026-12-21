@@ -134,11 +134,15 @@ function pricedReceiptRow(row: ScenarioPricedReceipt, index: number) {
   const at = weekAt(row.week) + HOUR_MS;
   const digest = (index + 128).toString(16).padStart(2, '0').repeat(32);
   const receiptJson = JSON.stringify({
-    pricing: {
-      kind: 'paid',
-      prices: {
-        inputAtomicPerMtok: '0',
-        outputAtomicPerMtok: row.outputAtomic,
+    seller: {
+      record: {
+        pricing: {
+          kind: 'paid',
+          prices: {
+            inputAtomicPerMtok: '0',
+            outputAtomicPerMtok: row.outputAtomic,
+          },
+        },
       },
     },
   });
