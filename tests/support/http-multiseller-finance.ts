@@ -47,7 +47,8 @@ export function httpMultiLedger(payer: KeyPairSigner) {
   const opened = new Map<string, { seller: string; deposit: bigint }>();
   const settled = new Map<string, SessionSettlement>();
   const advanced = new Set<string>();
-  const calls: { seller: string; type: string; channel: string }[] = [];
+  const calls: { seller: string; type: string; channel: string; at: number }[] =
+    [];
   const visibleAt = new Map<string, number>();
   let settlementDelayMs = 0;
   const shown = (id: string) => (visibleAt.get(id) ?? 0) <= Date.now();
@@ -152,6 +153,7 @@ export function httpMultiLedger(payer: KeyPairSigner) {
         seller: terms.sellerNodeId,
         type: payload.type,
         channel: id,
+        at: Date.now(),
       });
       return {
         success: true,

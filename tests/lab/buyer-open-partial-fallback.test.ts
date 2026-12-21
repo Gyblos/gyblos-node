@@ -16,6 +16,22 @@ import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import { interruptedFragment } from '../support/opencode-interruption';
 import { buyerClient } from '../support/session-product-client';
 
+function stuck(
+  error: unknown,
+  started: number,
+  rows: Awaited<ReturnType<typeof inspectBatchPool>>,
+  host: Awaited<ReturnType<typeof httpMultisellerHost>>,
+) {
+  return `${String(error)} after ${Date.now() - started} ms: ${JSON.stringify({
+    rows: rows.map(({ ready, requestId, uncertain }) => ({
+      ready,
+      requestId,
+      uncertain,
+    })),
+    calls: host.ledger.calls.map((call) => [call.type, call.at - started]),
+  })}`;
+}
+
 void test(
   'open paid Auto uses an independently published free seller after a settled interruption and rejects replay',
   { skip: NATIVE_CAPABILITY.transportSkip },
@@ -66,19 +82,21 @@ void test(
       assert.ok(!chunk.done);
       text += Buffer.from(chunk.value).toString();
     }
+    const started = Date.now();
     cut.abort();
     await acceptanceWait(
       async () => (await a.health()).cancellations === 1,
       host.signal,
     );
+    let rows: Awaited<ReturnType<typeof inspectBatchPool>> = [];
     await acceptanceWait(
-      async () =>
-        (await inspectBatchPool(batchPoolPathsIn(process.env))).every(
-          (row) => row.requestId === null && !row.uncertain,
-        ),
+      async () => {
+        rows = await inspectBatchPool(batchPoolPathsIn(process.env));
+        return rows.every((row) => row.requestId === null && !row.uncertain);
+      },
       host.signal,
       2 * BUYER_PAYMENT_REVIEW.deadlineMs + BUYER_PAYMENT_REVIEW.followUpMs,
-    );
+    ).catch((error: unknown) => assert.fail(stuck(error, started, rows, host)));
     const record = await buyerChannel();
     assert.ok(record?.snapshot.channelId);
     const { channelId, cumulativeAtomic } = record.snapshot;
@@ -166,17 +184,7 @@ void test(
       },
       host.signal,
       2 * BUYER_PAYMENT_REVIEW.deadlineMs + BUYER_PAYMENT_REVIEW.followUpMs,
-    ).catch((error: unknown) =>
-      assert.fail(
-        `${String(error)} after ${Date.now() - started} ms: ${JSON.stringify(
-          rows.map(({ ready, requestId, uncertain }) => ({
-            ready,
-            requestId,
-            uncertain,
-          })),
-        )}`,
-      ),
-    );
+    ).catch((error: unknown) => assert.fail(stuck(error, started, rows, host)));
     assert.ok(Date.now() - started > BUYER_PAYMENT_REVIEW.deadlineMs);
     assert.deepEqual(
       host.ledger.calls.map((call) => [call.seller, call.type]),
