@@ -62,7 +62,9 @@ void test('the printed report carries aggregates only, never an identifier', () 
 void test('the printed milestones say which counts follow live links', () => {
   const text = formatReport(buildReport(scenarioInputs()));
   assert.ok(
-    text.includes('Account counts use paid answers only through live links.'),
+    text.includes(
+      'Account counts take completed answers only through live links; free uses count without a link.',
+    ),
   );
   assert.ok(
     text.includes(
