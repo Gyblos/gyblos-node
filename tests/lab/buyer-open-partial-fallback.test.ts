@@ -70,12 +70,21 @@ void test(
       async () => (await a.health()).cancellations === 1,
       host.signal,
     );
-    await acceptanceWait(
-      async () =>
-        (await inspectBatchPool(batchPoolPathsIn(process.env))).every(
-          (row) => row.requestId === null && !row.uncertain,
-        ),
-      host.signal,
+    const cancelled = Date.now();
+    let rows: Awaited<ReturnType<typeof inspectBatchPool>> = [];
+    await acceptanceWait(async () => {
+      rows = await inspectBatchPool(batchPoolPathsIn(process.env));
+      return rows.every((row) => row.requestId === null && !row.uncertain);
+    }, host.signal).catch((error: unknown) =>
+      assert.fail(
+        `${String(error)} after ${Date.now() - cancelled} ms: ${JSON.stringify(
+          rows.map(({ ready, requestId, uncertain }) => ({
+            ready,
+            requestId,
+            uncertain,
+          })),
+        )}`,
+      ),
     );
     const record = await buyerChannel();
     assert.ok(record?.snapshot.channelId);

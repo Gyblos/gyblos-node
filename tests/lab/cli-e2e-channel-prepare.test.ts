@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { SELLER_FAILURES } from '@gyblos/buyer/constants';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 
 import { CLI_E2E, CLI_E2E_ENV } from '../support/cli-e2e-constants';
@@ -98,7 +99,13 @@ void test(
       assert.equal(await buyer.balance(), funded);
       const sent = host.chain.sent().length;
       const reply = await buyer.ask('short question after the idle close');
-      assert.equal(reply.execution, 'paid', reply.error);
+      const failures = buyer
+        .current()
+        .stderr()
+        .split('\n')
+        .filter((line) => line.startsWith(SELLER_FAILURES.LINE))
+        .join(' | ');
+      assert.equal(reply.execution, 'paid', `${reply.error} ${failures}`);
       const [next] = await buyer.pool();
       assert.ok(next?.stored);
       assert.notEqual(next.stored.snapshot.channelId, prepared);
