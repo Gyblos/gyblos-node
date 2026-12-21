@@ -33,6 +33,7 @@ export interface BuyerIdentityVerifier {
   verifyBatch?(
     subjects: readonly BuyerIdentitySubject[],
     signal?: AbortSignal,
+    onDecision?: (accepted: boolean) => Promise<void>,
   ): Promise<IdentityPolicyDecision[]>;
 }
 const registryFor = (chain?: SolanaChain) =>
@@ -103,17 +104,28 @@ export async function openBuyerIdentityVerifier(
   async function verifyBatch(
     subjects: readonly BuyerIdentitySubject[],
     signal?: AbortSignal,
+    onDecision?: (accepted: boolean) => Promise<void>,
   ): Promise<IdentityPolicyDecision[]> {
     signal?.throwIfAborted();
-    const reads = subjects.map((subject) => {
-      const pending = read(subject, signal);
-      pending.catch(() => {});
-      return pending;
-    });
-    const decisions: IdentityPolicyDecision[] = [];
-    for (const [index, subject] of subjects.entries())
-      decisions.push(await commit(subject, await reads[index]!, signal));
-    return decisions;
+    return commitInOrder(
+      subjects.map((subject) => read(subject, signal)),
+      (index, registry) => commit(subjects[index]!, registry, signal),
+      onDecision,
+    );
   }
   return { verify, verifyBatch };
+}
+async function commitInOrder<Read>(
+  reads: Promise<Read>[],
+  commit: (index: number, read: Read) => Promise<IdentityPolicyDecision>,
+  onDecision?: (accepted: boolean) => Promise<void>,
+) {
+  for (const pending of reads) pending.catch(() => {});
+  const decisions: IdentityPolicyDecision[] = [];
+  for (const [index, pending] of reads.entries()) {
+    const decision = await commit(index, await pending);
+    decisions.push(decision);
+    await onDecision?.(decision.ok);
+  }
+  return decisions;
 }

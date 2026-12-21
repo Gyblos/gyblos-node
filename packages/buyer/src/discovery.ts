@@ -25,6 +25,7 @@ import {
   BUYER_SELECTION_CODES,
 } from './constants';
 import type { BuyerDiscoveryConfig } from './discovery-config';
+import { verifyOpen, type OpenOptions, type OpenRun } from './discovery-open';
 import { readIndexPages } from './discovery-pages';
 import type { BuyerDiscoveryState } from './discovery-storage';
 import {
@@ -73,75 +74,29 @@ async function rememberVerified(
     if (!(error instanceof ControlError)) throw error;
   }
 }
+async function rememberListed(
+  remembered: KnownSeller[],
+  seller: StaticControlSeller,
+  listed: DiscoveredSeller[],
+  options: DiscoverOptions,
+) {
+  for (const entry of listed)
+    if (seller.owner === entry.catalog.owner)
+      await rememberVerified(remembered, entry, seller, options);
+}
 interface OpenMemory {
   refused: Map<string, number>;
 }
-const OPEN_MEMORY = new WeakMap<object, OpenMemory>();
-function openMemory(state: object) {
-  let memory = OPEN_MEMORY.get(state);
-  if (!memory) OPEN_MEMORY.set(state, (memory = { refused: new Map() }));
-  return memory;
-}
-
-interface OpenOptions {
-  verifyIdentity?: (
-    seller: StaticControlSeller,
-    signal?: AbortSignal,
-  ) => Promise<boolean>;
-  verifyIdentities?: (
-    sellers: readonly StaticControlSeller[],
-    signal?: AbortSignal,
-  ) => Promise<boolean[]>;
-  openRelay?: string;
-  excluded?: ReadonlySet<string>;
-}
-interface OpenRun {
-  discovered: Map<string, StaticControlSeller>;
-  memory: OpenMemory;
-  lookups: number;
-  now: number;
-}
-
 // A seller the index lists but this buyer never configured, admitted only under open discovery,
 // only when its NodeId is registered to the catalog's owner, only
 // while the candidate list has room (the configured sellers come first), never one this request
 // excluded, and within the lookup and process bounds. It is dialed through the configured relay, never an
 // index address.
-async function openSeller(
-  entry: DiscoveredSeller,
-  config: BuyerSelectionConfig & { discovery: BuyerDiscoveryConfig },
-  options: OpenOptions,
-  run: OpenRun,
-  signal: AbortSignal,
-): Promise<StaticControlSeller | undefined> {
-  const { nodeId, owner } = entry.catalog;
-  const key = `${nodeId} ${owner}`;
-  if (
-    !config.discovery.open ||
-    !config.identity ||
-    !options.verifyIdentity ||
-    !options.openRelay ||
-    options.excluded?.has(nodeId) ||
-    config.sellers.length + run.discovered.size >= BUYER_SELECTION.maxSellers ||
-    (run.memory.refused.get(key) ?? 0) > run.now ||
-    run.lookups >= BUYER_DISCOVERY.openLookups
-  )
-    return undefined;
-  const seller: StaticControlSeller = {
-    owner,
-    nodeId,
-    relayUrl: options.openRelay,
-    directAddresses: [],
-  };
-  run.lookups++;
-  if (!(await options.verifyIdentity(seller, signal))) {
-    if (run.memory.refused.size >= BUYER_DISCOVERY.openRefusals)
-      run.memory.refused.delete(run.memory.refused.keys().next().value!);
-    run.memory.refused.set(key, run.now + BUYER_DISCOVERY.openRefusalMs);
-    return undefined;
-  }
-  run.discovered.set(nodeId, seller);
-  return seller;
+const OPEN_MEMORY = new WeakMap<object, OpenMemory>();
+function openMemory(state: object) {
+  let memory = OPEN_MEMORY.get(state);
+  if (!memory) OPEN_MEMORY.set(state, (memory = { refused: new Map() }));
+  return memory;
 }
 
 // `openRelay`: the relay a seller found only in the index is dialed through (open discovery), passed by
@@ -337,18 +292,9 @@ export async function discoverBuyerSellers(
             conversationSellers(config),
           )
         : [];
-    for (const { newest, entries: listed } of drawn) {
-      const trusted = await openSeller(newest, config, options, run, signal);
-      if (!trusted) {
-        signal.throwIfAborted();
-        continue;
-      }
-      for (const entry of listed) {
-        if (trusted.owner !== entry.catalog.owner) continue;
-        await rememberVerified(remembered, entry, trusted, options);
-      }
-      signal.throwIfAborted();
-    }
+    await verifyOpen(drawn, config, options, run, signal, (seller, listed) =>
+      rememberListed(remembered, seller, listed, options),
+    );
   } catch (error) {
     await flush().catch(() => {});
     throw error;
