@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./artifacts": "./src/artifacts.ts",
     "./constants": "./src/constants.ts",
+    "./deepseek-v41-encoding": "./src/deepseek-v41-encoding.ts",
     "./engine": "./src/engine.ts",
     "./model": "./src/model.ts",
     "./qwen36-template": "./src/qwen36-template.ts",

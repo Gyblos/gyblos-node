@@ -75,7 +75,9 @@ void test('model alias matching is explicit, preserves variants and accepts cust
 void test('unknown tokenizer metadata stays explicit; pinned models carry their artifact pins', () => {
   for (const model of MODEL_CATALOG.filter(
     (model) =>
-      !model.id.startsWith('qwen3-') && model.id !== MODEL_IDS.QWEN3_6_35B_A3B,
+      !model.id.startsWith('qwen3-') &&
+      model.id !== MODEL_IDS.QWEN3_6_35B_A3B &&
+      model.id !== MODEL_IDS.DEEPSEEK_V4_1_FLASH,
   ))
     assert.equal(model.tokenizer, null);
   const tiny = resolveModel(MODEL_IDS.QWEN3_0_6B);
