@@ -78,6 +78,11 @@ export async function openBuyerIdentityState(
           return false;
         }
       },
+      evaluateKept(
+        input: BuyerIdentityInput,
+      ): Promise<IdentityPolicyDecision | undefined> {
+        return this.evaluate(input);
+      },
       async evaluate(
         input: BuyerIdentityInput,
       ): Promise<IdentityPolicyDecision> {
