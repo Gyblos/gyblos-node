@@ -1,4 +1,5 @@
 import { jsonRequested, SEPARATOR } from './cli-json';
+import { CLI_JSON_FLAG } from './constants';
 
 export interface HelpRequest {
   readonly path: readonly string[];
@@ -17,6 +18,7 @@ export function helpRequest(args: readonly string[]): HelpRequest | undefined {
   if (flag === -1) return undefined;
   const path: string[] = [];
   for (const word of scope.slice(0, flag)) {
+    if (word === CLI_JSON_FLAG) continue;
     if (word.startsWith('-')) break;
     path.push(word);
   }

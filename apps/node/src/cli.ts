@@ -185,17 +185,13 @@ function runRegister(context: CliContext, json: boolean) {
   );
 }
 
-function printUsage(
-  context: CliContext,
-  code: typeof EXIT.ok | typeof EXIT.failure,
-) {
-  if (code === EXIT.ok) context.stdout(USAGE);
-  else context.stderr(USAGE);
-  return code;
+function printUsage(context: CliContext) {
+  context.stderr(USAGE);
+  return EXIT.failure;
 }
 
 function usageFailure(context: CliContext, json: boolean) {
-  if (!json) return printUsage(context, EXIT.failure);
+  if (!json) return printUsage(context);
   return jsonFailure(
     context,
     CLI_FAILURE_CODES.USAGE,
@@ -258,8 +254,6 @@ export async function runCli(
   args: readonly string[],
   context: CliContext,
 ): Promise<number> {
-  if (args.length === 1 && (args[0] === '--help' || args[0] === '-h'))
-    return printUsage(context, EXIT.ok);
   if (args[0] === CLI_COMMANDS.LOGS) return logsCommand(args.slice(1), context);
   const json = jsonRequested(args);
   const active: CliContext = json

@@ -1,5 +1,4 @@
 import { BUYER_COMMANDS } from '@gyblos/buyer/command-constants';
-import { BUYER_HELP_FLAGS } from '@gyblos/buyer/constants';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 
 import { BUYER_CHANNELS_COMMANDS } from './constants';
@@ -109,10 +108,6 @@ export async function run(
   },
 ): Promise<number | undefined> {
   const [command, ...rest] = args;
-  if (command !== undefined && BUYER_HELP_FLAGS.includes(command)) {
-    output.out.write(USAGE);
-    return undefined;
-  }
   const known = Object.values(BUYER_COMMANDS).find((name) => name === command);
   if (!known) {
     output.err.write(USAGE);
