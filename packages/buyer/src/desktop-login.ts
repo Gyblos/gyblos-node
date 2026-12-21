@@ -36,7 +36,7 @@ function devicePrompt(
   active: (
     session: BuyerSession | undefined,
     welcome?: Welcome,
-    mode?: boolean | null,
+    mode?: boolean,
   ) => void,
 ) {
   let pending: AbortController | undefined;
@@ -124,7 +124,7 @@ export function desktopLogin(options: Options) {
   function active(
     session: BuyerSession | undefined,
     welcome?: Welcome,
-    useUsdc?: boolean | null,
+    useUsdc?: boolean,
   ) {
     if (!session) return publish({ phase: S.OUT });
     if (options.linkedAccount && options.linkedAccount !== session.accountId)
@@ -184,11 +184,7 @@ export function desktopLogin(options: Options) {
 function creditReader(
   options: Options,
   busy: () => boolean,
-  active: (
-    session: BuyerSession,
-    status: Welcome,
-    useUsdc?: boolean | null,
-  ) => void,
+  active: (session: BuyerSession, status: Welcome, useUsdc?: boolean) => void,
 ) {
   const { profile, request } = options;
   let pending: AbortController | undefined;
@@ -211,9 +207,13 @@ function creditReader(
       )
         return;
       if (check.signal.aborted) return;
-      const starting = claim && current?.useUsdc === undefined;
-      if (starting)
-        await profile.setWelcomeMode(session.refreshToken, null, check.signal);
+      if (claim)
+        await profile.setWelcomeMode(
+          session.refreshToken,
+          false,
+          check.signal,
+          current?.useUsdc,
+        );
       const status = await readWelcome(
         request,
         claim,
@@ -221,31 +221,23 @@ function creditReader(
         check.signal,
       );
       if (check.signal.aborted || session.expiresAt <= options.now()) return;
-      if (status.status === W.GRANTED || status.status === W.EXPIRED) {
-        if (confirmWallet && !claim && current?.useUsdc === false)
-          await profile.setWelcomeMode(
-            session.refreshToken,
-            true,
-            check.signal,
-          );
-        else if (current?.useUsdc === null || current?.useUsdc === undefined)
-          await profile.setWelcomeMode(
-            session.refreshToken,
-            false,
-            check.signal,
-          );
-      }
-      if (
-        (starting || current?.useUsdc === null) &&
-        ((!claim && status.status === W.ELIGIBLE) ||
-          status.status === W.FULL ||
-          status.status === W.YOUNG ||
-          status.status === W.OTHER)
+      if (!claim && confirmWallet && current?.useUsdc === false)
+        await profile.setWelcomeMode(
+          session.refreshToken,
+          true,
+          check.signal,
+          false,
+        );
+      else if (
+        !claim &&
+        current?.useUsdc === undefined &&
+        (status.status === W.GRANTED || status.status === W.EXPIRED)
       )
         await profile.setWelcomeMode(
           session.refreshToken,
-          undefined,
+          false,
           check.signal,
+          undefined,
         );
       const latest = await profile.read();
       if (

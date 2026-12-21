@@ -17,6 +17,7 @@ import { allowedLoginAction, loginSession } from '@gyblos/desktop/login-model';
 import { BUYER_AUTH_ROUTES as R } from '@gyblos/protocol/buyer-auth';
 import vector from '@gyblos/protocol/vectors/buyer-auth-v1.json' with { type: 'json' };
 
+import { batchDeferred } from './support/batch-deferred';
 import {
   deviceCode,
   eligibleCredit,
@@ -311,14 +312,20 @@ void test('device code copy only writes the current host code during authorizati
 });
 
 void test('Billing reads without claiming and never exposes a grant through desktop IPC', async (t) => {
-  for (const status of [eligibleCredit, { status: 'full' }]) {
-    const read = async () => status;
+  const states = [eligibleCredit, { status: 'full' }, { status: 'other' }];
+  for (const status of states) {
+    let late = false;
+    const read = async () => (late ? grantedCredit : status);
     const denied = await fixture(t, '42', undefined, undefined, read, null);
     await denied.profile.login(session, true);
     await denied.login.welcome(true);
-    assert.equal((await denied.profile.read())?.useUsdc, null);
     await denied.login.welcome(false);
-    assert.equal((await denied.profile.read())?.useUsdc, undefined);
+    assert.equal((await denied.profile.read())?.useUsdc, false);
+    const view = parseLoginState(denied.states.at(-1));
+    assert.ok(allowedLoginAction(view, A.CREDIT_USDC));
+    late = true;
+    await denied.login.welcome(false, true);
+    assert.equal((await denied.profile.read())?.useUsdc, true);
   }
   const f = await fixture(t);
   await f.profile.login(session, true);
@@ -370,31 +377,23 @@ void test('Billing actions keep access active and duplicate Claim clicks never q
 });
 
 void test('a stalled balance check cannot delay sign-out or restore a signed-out profile', async (t) => {
-  let release = () => {};
-  let start = () => {};
-  const started = new Promise<void>((resolve) => {
-    start = resolve;
+  const started = batchDeferred<AbortSignal | undefined>();
+  const stalled = batchDeferred<void>();
+  const stall = t.mock.fn((signal?: AbortSignal) => {
+    started.resolve(signal);
+    return stalled.promise;
   });
-  let requests = 0;
-  let blocked: AbortSignal | undefined;
-  const stall = (signal?: AbortSignal) =>
-    new Promise<void>((resolve) => {
-      requests++;
-      blocked = signal;
-      release = resolve;
-      start();
-    });
   const f = await fixture(t, '42', undefined, undefined, stall);
   await f.profile.login(session, true);
   await f.login.restore();
   const pending = f.login.welcome(false);
-  await started;
+  const blocked = await started.promise;
   const next = f.login.welcome(false);
   await f.login.logout(false);
-  release();
+  stalled.resolve();
   await Promise.all([pending, next]);
   assert.equal(f.states.at(-1)?.phase, S.OUT);
   assert.ok(blocked?.aborted);
-  assert.equal(requests, 1);
+  assert.equal(stall.mock.callCount(), 1);
   assert.equal((await f.profile.read())?.session, undefined);
 });

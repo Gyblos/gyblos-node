@@ -31,7 +31,8 @@ export function allowedLoginAction(
         action === A.CREDIT_STATUS ||
         (action === A.CREDIT_USDC &&
           !state.useUsdc &&
-          (state.welcome?.status === WELCOME_STATUS.GRANTED ||
+          (state.useUsdc === false ||
+            state.welcome?.status === WELCOME_STATUS.GRANTED ||
             state.welcome?.status === WELCOME_STATUS.EXPIRED)) ||
         (action === A.CREDIT_CLAIM &&
           state.welcome?.status === WELCOME_STATUS.ELIGIBLE) ||

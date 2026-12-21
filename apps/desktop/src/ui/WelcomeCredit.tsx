@@ -21,7 +21,7 @@ import { Button } from './UI';
 
 export function BillingCredit() {
   const [credit, setCredit] = useState<Welcome>();
-  const [wallet, setWallet] = useState(false);
+  const [wallet, setWallet] = useState<boolean>();
   const [pending, setPending] = useState(false);
   useEffect(() => {
     const login = window.desktopLogin;
@@ -33,7 +33,7 @@ export function BillingCredit() {
         return;
       }
       if (state.welcome) {
-        setWallet(state.useUsdc === true);
+        setWallet(state.useUsdc);
         setCredit(state.welcome);
       } else login.send(A.CREDIT_STATUS);
     });
@@ -44,7 +44,7 @@ export function BillingCredit() {
   return (
     <WelcomeCredit
       credit={credit}
-      wallet={wallet}
+      wallet={wallet===true} creditSelected={wallet===false}
       useWallet={() => {
         setPending(true);
         window.desktopLogin?.send(A.CREDIT_USDC);
@@ -97,13 +97,14 @@ interface CreditProps {
   pending?: boolean;
   initiallyOpen?: boolean;
   wallet: boolean;
+  creditSelected?:boolean;
   useWallet(): void;
 }
 export function WelcomeCredit(props: CreditProps) {
   const { credit, claim, wallet, useWallet, pending = false } = props;
   const [open, setOpen] = useState(props.initiallyOpen ?? false);
   const [confirm, setConfirm] = useState(false);
-  const switchable = credit.status === W.GRANTED || credit.status === W.EXPIRED;
+  const switchable = props.creditSelected||credit.status === W.GRANTED || credit.status === W.EXPIRED;
   const close = () => setOpen(false);
   const { eligible, expiry, balance, unavailable } = presentation(credit);
   if (!eligible && !expiry && !unavailable) return null;

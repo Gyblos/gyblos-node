@@ -54,7 +54,7 @@ async function cleanup(environment: HomeEnvironment, phase: CleanupPhase) {
 }
 
 interface Profile {
-  useUsdc?: boolean | null;
+  useUsdc?: boolean;
   revision: string;
   accountId: string;
   session?: BuyerSession;
@@ -78,8 +78,7 @@ function parseProfile(input: unknown): Profile {
     return refuse();
   const { accountId, revision } = input;
   const useUsdc = 'useUsdc' in input ? input.useUsdc : undefined;
-  if (useUsdc !== undefined && useUsdc !== null && typeof useUsdc !== 'boolean')
-    return refuse();
+  if (useUsdc !== undefined && typeof useUsdc !== 'boolean') return refuse();
   const mode = useUsdc === undefined ? {} : { useUsdc };
   if ('session' in input) {
     const session = parseBuyerSession(input.session);
@@ -173,23 +172,20 @@ function profileStorage(environment: HomeEnvironment, now: () => number) {
   }
   async function setWelcomeMode(
     expected: string,
-    useUsdc: Profile['useUsdc'],
+    useUsdc: boolean,
     signal: AbortSignal,
+    prior: Profile['useUsdc'],
   ) {
     await update((previous) => {
       signal.throwIfAborted();
       if (
         previous?.session?.refreshToken !== expected ||
         previous.session.expiresAt <= now() ||
-        (useUsdc === true && previous.useUsdc !== false) ||
-        (useUsdc === undefined && previous.useUsdc !== null) ||
-        (useUsdc === null && previous.useUsdc !== undefined) ||
-        (useUsdc === false && previous.useUsdc === true)
+        previous.useUsdc !== prior ||
+        (useUsdc && prior !== false)
       )
         return refuse();
-      const next = { ...previous, useUsdc };
-      if (useUsdc === undefined) delete next.useUsdc;
-      return next;
+      return { ...previous, useUsdc };
     });
   }
   return { read, update, withRefresh, reportCleanup, setWelcomeMode };

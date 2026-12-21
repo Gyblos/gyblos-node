@@ -53,7 +53,7 @@ export function welcomeAccess(
     async required() {
       const saved = await profile.read();
       if (!saved?.session) return stop();
-      return saved.useUsdc === false || saved.useUsdc === null;
+      return saved.useUsdc === false;
     },
     async balance(signal: AbortSignal) {
       const saved = await profile.read();
