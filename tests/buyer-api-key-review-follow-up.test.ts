@@ -160,3 +160,27 @@ void test('a follow-up review waits for the one in flight instead of starting an
   assert.equal(calls, 3);
   assert.equal((await keys.snapshot()).blocked, true);
 });
+
+void test('a failed channel expiry read is retried on the next follow-up', async (t) => {
+  let calls = 0;
+  let reads = 0;
+  const keys = await abandoned(
+    t,
+    async () => {
+      calls++;
+      return undefined;
+    },
+    async () => {
+      reads++;
+      if (reads === 1) throw new Error('synthetic busy pool');
+      return Date.now() + 3_600_000;
+    },
+  );
+  t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMs);
+  await flush();
+  assert.equal(calls, 1);
+  t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMs);
+  await flush();
+  assert.equal(calls, 2);
+  assert.equal((await keys.snapshot()).blocked, true);
+});
