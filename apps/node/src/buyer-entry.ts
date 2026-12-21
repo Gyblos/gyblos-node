@@ -1,7 +1,9 @@
 import { BUYER_COMMANDS } from '@gyblos/buyer/command-constants';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 
-import { BUYER_CHANNELS_COMMANDS } from './constants';
+import { CLI_FAILURE_CODES } from './cli-constants';
+import { jsonFailure, jsonRequested } from './cli-json';
+import { BUYER_CHANNELS_COMMANDS, EXIT } from './constants';
 
 type BuyerCommand = (typeof BUYER_COMMANDS)[keyof typeof BUYER_COMMANDS];
 type BuyerRoute = (args: readonly string[]) => Promise<unknown>;
@@ -118,6 +120,14 @@ export async function run(
 ): Promise<number | undefined> {
   const [command, ...rest] = args;
   const known = Object.values(BUYER_COMMANDS).find((name) => name === command);
+  if (!known && jsonRequested(args))
+    return jsonFailure(
+      { stdout: (text) => output.out.write(text) },
+      CLI_FAILURE_CODES.USAGE,
+      'the command line was not understood',
+      EXIT.failure,
+      { usage: USAGE },
+    );
   if (!known) {
     output.err.write(USAGE);
     return 1;
