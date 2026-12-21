@@ -247,6 +247,8 @@ void test('an index that lists no seller for the model is a warning', async (t) 
     probes().value,
   );
   assert.equal(statuses(report).discovery, 'WARN');
+  const check = report.checks.find((item) => item.check === 'discovery');
+  assert.match(check?.message ?? '', /gyblos buyer sellers --model <id>/);
 });
 
 void test('a model ID the index cannot look up is named as the cause, and no request is sent', async (t) => {
@@ -261,6 +263,7 @@ void test('a model ID the index cannot look up is named as the cause, and no req
   assert.equal(check?.status, 'FAIL');
   assert.match(check?.message ?? '', /model ID/);
   assert.doesNotMatch(check?.message ?? '', /could not be read/);
+  assert.match(check?.message ?? '', /gyblos buyer sellers --model <id>/);
   assert.ok(!probe.calls.includes('fetch sellers'));
 });
 
