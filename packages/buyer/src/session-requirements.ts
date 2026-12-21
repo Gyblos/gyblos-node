@@ -146,6 +146,15 @@ export interface BuyerStartupOptions {
   meter?: () => Promise<RecountTokenizer>;
 }
 
+export type BuyerRuntimePorts = Pick<
+  BuyerStartupOptions,
+  | 'onRequestTiming'
+  | 'buyerAccessToken'
+  | 'sessionAccess'
+  | 'recoveryOnly'
+  | 'rpcFetch'
+>;
+
 export function sessionChains(options: BuyerStartupOptions) {
   return {
     pool:
