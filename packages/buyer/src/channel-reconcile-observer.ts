@@ -320,26 +320,43 @@ export type ObserveChannel = (
   | typeof SESSION_STATES.CLOSED
   | typeof BATCH_CHANNEL_STATUS.ADVANCED
 >;
-const openReads = openReuseWindow();
-export { observeReusing, openReuseWindow } from './channel-reuse';
+export const openReads = openReuseWindow();
+export {
+  checkAfterAnswer,
+  observeReusing,
+  openReuseWindow,
+} from './channel-reuse';
+export function observationKey(
+  rpcUrl: string,
+  paths: BatchPoolPaths['legacy'],
+  terms: PaymentSessionTerms,
+  channelId: string,
+) {
+  return [rpcUrl, paths.state, channelId, canonicalJson(terms)].join('\0');
+}
+export function channelObserver(
+  rpcUrl: string,
+  paths: BatchPoolPaths['legacy'],
+  terms: PaymentSessionTerms,
+) {
+  return batchSessionObserver({
+    paths,
+    terms,
+    rpcUrl,
+    rpc: createBuyerObservationRpc(rpcUrl, timedRpcFetch(globalThis.fetch)),
+  });
+}
 export function observeChannelAt(rpcUrl: string): ObserveChannel {
   const observers = new Map<string, ReturnType<typeof batchSessionObserver>>();
   return async (paths, terms, channelId, signal) => {
-    const key = [rpcUrl, paths.state, channelId, canonicalJson(terms)].join(
-      '\0',
-    );
+    const key = observationKey(rpcUrl, paths, terms, channelId);
     let observer = observers.get(key);
     if (!observer) {
       if (observers.size >= BATCH_SESSION_DEFAULTS.maxSessions) {
         const oldest = observers.keys().next();
         if (!oldest.done) observers.delete(oldest.value);
       }
-      observer = batchSessionObserver({
-        paths,
-        terms,
-        rpcUrl,
-        rpc: createBuyerObservationRpc(rpcUrl, timedRpcFetch(globalThis.fetch)),
-      });
+      observer = channelObserver(rpcUrl, paths, terms);
       observers.set(key, observer);
     }
     return timedStep({ phase: REQUEST_TIMING.phases.CHANNEL_CHECK }, () =>

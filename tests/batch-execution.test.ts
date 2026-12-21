@@ -92,10 +92,11 @@ void test('verification refusal happens before opening a channel or sending a pr
 });
 
 void test('shared seller reserves completion time before the host session expires', async (t) => {
-  const rig = await sessionRig();
+  const rig = await sessionRig({ productionIdleWindows: true });
   t.after(rig.dispose);
   await rig.open();
   rig.time(rig.terms.expiresAt - 1000);
+  assert.equal(await rig.seller().tick(), undefined);
   let generations = 0;
   const run = await runBatchSellerExecution({
     seller: rig.seller(),

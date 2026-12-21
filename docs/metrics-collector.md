@@ -184,7 +184,7 @@ These events carry what receipts cannot:
 ### Seller probe
 
 Gyblos runs its own buyer that asks free offers one short question per seller
-and model ([ADR 0040](adr/0040-seller-probe.md)). The collector keeps its
+and model ([ADR 0041](adr/0041-seller-probe.md)). The collector keeps its
 figures apart from real use. Which NodeIds probe is read from the Worker secret
 `COLLECTOR_SELLER_PROBE_NODE_IDS`: comma-separated lowercase hex NodeIds, set by
 the operator and never committed with real values. Entries that are not NodeIds

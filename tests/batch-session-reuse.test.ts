@@ -125,10 +125,12 @@ void test('a reused read reports open while the journal records this channel ope
   assert.equal(await observer.reused(channelId), SESSION_STATES.OPEN);
 });
 
-void test('a reused read refuses a genesis hash from another network, even while the journal shows the channel open', async (t) => {
+void test('a reused read checks no genesis hash, while the status read that opens the reuse window refuses another network', async (t) => {
   const { rig, channelId } = await journaled(SESSION_STATES.OPEN);
   const observer = await observerFor(t, rig, 'wrong-network');
-  await assert.rejects(observer.reused(channelId), {
-    code: PAYMENT_ERROR_CODES.UNTRUSTED_TERMS,
-  });
+  assert.equal(await observer.reused(channelId), SESSION_STATES.OPEN);
+  await assert.rejects(
+    observer.status(channelId, new AbortController().signal),
+    { code: PAYMENT_ERROR_CODES.UNTRUSTED_TERMS },
+  );
 });

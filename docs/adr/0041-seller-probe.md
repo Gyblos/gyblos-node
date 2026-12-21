@@ -1,4 +1,4 @@
-# ADR 0040: Probe free offers from a Gyblos-run buyer and publish its figures apart from real use
+# ADR 0041: Probe free offers from a Gyblos-run buyer and publish its figures apart from real use
 
 - Status: Proposed
 - Date: 2026-12-21

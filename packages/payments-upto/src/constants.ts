@@ -166,6 +166,7 @@ export const BATCH_POOL_DIAGNOSTICS = {
 export const OPENING_RELEASE_FAILED = Symbol.for(
   'gyblos.batch.openingReleaseFailed',
 );
+export const SELLER_CHAIN_STALE = Symbol.for('gyblos.batch.sellerChainStale');
 export const COMPUTE_BUDGET_INSTRUCTIONS = {
   setComputeUnitLimit: 2,
   setComputeUnitPrice: 3,

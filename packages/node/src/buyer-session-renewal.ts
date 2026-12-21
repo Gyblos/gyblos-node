@@ -136,7 +136,11 @@ export async function prepareRenewal<Remote extends BatchDestination>(
     if (switching) throw new UnsentSellerBusyError(quote.offer.nodeId);
     return undefined;
   }
-  if (!known && opened.financial.snapshot().channelId)
+  if (
+    !known &&
+    opened.financial.snapshot().channelId &&
+    !(await options.channelCurrent?.(quote, signal))
+  )
     await opened.host.reconcile(signal);
   const snapshot = opened.financial.snapshot();
   if (
