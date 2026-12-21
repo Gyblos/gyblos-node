@@ -652,18 +652,20 @@ key, one address and one backup.
   startup until an approved unlock moves it. A plaintext key never becomes the
   original wallet. When the buyer's `role.json` names that key, as it does in
   every home an earlier version created, the moved key becomes the active
-  wallet, so the paying address and its funds do not change. `buyer.json` is
-  deleted only after the protected copy reads back with the same address and,
-  when `role.json` names it, after it becomes the active wallet. A key file or
-  `role.json` that cannot be read, a failed import, a failed selection or a
-  failed deletion leaves the file in place and writes no diagnostic record.
-  While the file remains readable, the wallet stays locked at startup, and each
-  approved unlock of a locked wallet tries the move again. A key file that
-  cannot be read does not hold startup: the wallet unlocks and the key is not
-  moved. While the file exists, the buyer cannot be rebound to the active
-  wallet, so paid requests from the address in `role.json` fail unless that
-  address is the active wallet. Free chat keeps working. An address already in
-  the library is not imported twice.
+  wallet, so the paying address and its funds do not change. The exception is an
+  approved first restore into an empty wallet home. The restored wallet stays
+  selected while the host protects the previous payer. The normal restrictions
+  on rebinding still apply. The host deletes `buyer.json` only after the
+  protected copy reads back with the same address and any required selection
+  succeeds. A key file or `role.json` that cannot be read, a failed import, a
+  failed selection or a failed deletion leaves the file in place and writes no
+  diagnostic record. While the file remains readable, the wallet stays locked at
+  startup, and each approved unlock of a locked wallet tries the move again. A
+  key file that cannot be read does not hold startup: the wallet unlocks and the
+  key is not moved. While the file exists, the buyer cannot be rebound to the
+  active wallet, so paid requests from the address in `role.json` fail unless
+  that address is the active wallet. Free chat keeps working. An address already
+  in the library is not imported twice.
 - **Binding.** The buyer pays from the address in its `role.json`. When that is
   not the active address, the host runs the buyer utility with
   `set-payer <address>` while the managed buyer is stopped, then restarts it.
