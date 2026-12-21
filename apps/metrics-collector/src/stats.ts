@@ -26,6 +26,7 @@ import {
 } from './stats-shape';
 import type {
   DecodeRow,
+  FirstTextRow,
   ModelIdentity,
   ModelObservedRow,
   ModelRow,
@@ -101,13 +102,14 @@ type ModelSide = {
   decode: DecodeSpeed | null;
 };
 export type DecodeSide = { decode: DecodeSpeed | null };
+export type SellerSide = DecodeSide & { firstText: Latency | null };
 export interface ModelStats extends StatsEnvelope {
   models: ModelEntry<ModelSide, ModelSide>[];
 }
 export interface SellerStats extends StatsEnvelope {
   nodeId: string;
   days: ({ day: string } & Sides<PublicBuyers, PublicBuyers>)[];
-  models: ModelEntry<DecodeSide, DecodeSide>[];
+  models: ModelEntry<SellerSide, SellerSide>[];
 }
 
 export function decodeOf(rows: readonly DecodeRow[]) {
@@ -117,6 +119,18 @@ export function decodeOf(rows: readonly DecodeRow[]) {
     return found
       ? decodeSpeed(found.tpotHist, found.tokensPerSecondHist)
       : null;
+  };
+}
+export function sellerSideOf(
+  decode: readonly DecodeRow[],
+  firstText: readonly FirstTextRow[],
+) {
+  const decodeFor = decodeOf(decode);
+  const byKey = new Map(firstText.map((row) => [modelKey(row), row]));
+  return (row: SellerModelRow): SellerSide => {
+    const found = byKey.get(modelKey(row));
+    const value = found && latency(found.firstTextHist);
+    return { decode: decodeFor(row), firstText: value?.samples ? value : null };
   };
 }
 const modelKey = (row: {
@@ -307,8 +321,10 @@ export async function sellerStats(
   nodeId: string,
   range: DayRange,
 ): Promise<SellerStats> {
-  const { days, models, buyers, decode } = await reader.seller(nodeId, range);
-  const decodeFor = decodeOf(decode);
+  const { days, models, buyers, decode, firstText } = await reader.seller(
+    nodeId,
+    range,
+  );
   const daysByDay = groupBy(days, (row) => row.day);
   const buyersOf = new Map(
     buyers.map((row) => [`${row.day}/${row.paid}`, row.buyers]),
@@ -322,6 +338,6 @@ export async function sellerStats(
         publicBuyers(buyersOf.get(`${day}/${row.paid}`)),
       ),
     })),
-    models: modelEntries(models, (row) => ({ decode: decodeFor(row) })),
+    models: modelEntries(models, sellerSideOf(decode, firstText)),
   };
 }

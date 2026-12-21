@@ -77,6 +77,10 @@ to publish, sign, tag or move artifacts.
 2. Read the diff and current maintenance documentation before judging release
    readiness. Do not invent missing private release procedure or publish it in
    the repository.
+   Check the Operations section of `docs/metrics-collector.md` for collector
+   migrations and deploys that must land before the released buyers or sellers
+   send new observation fields (an older collector refuses the whole upload),
+   and report any still pending to the founder before approval.
 3. When drafting the release PR, keep operational after-merge steps limited to
    maintainer-confirmed instructions. The release workflow commits nothing and
    deploys nothing else; do not add migrations, deployments or other

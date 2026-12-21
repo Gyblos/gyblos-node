@@ -6,8 +6,10 @@ import {
   fromTotals,
   groupBy,
   modelEntries,
+  sellerSideOf,
   type DecodeSide,
   type ModelEntry,
+  type SellerSide,
 } from './stats';
 import { captureStartDay } from './stats-coverage';
 import { bySide, type FreeSection, type PaidSection } from './stats-shape';
@@ -41,7 +43,7 @@ export interface SellerWindowStats extends WindowEnvelope {
   historyStart: number | null;
   nodeId: string;
   buckets: TotalsBucket[];
-  models: ModelEntry<DecodeSide, DecodeSide>[];
+  models: ModelEntry<SellerSide, SellerSide>[];
 }
 
 export const windowBounds = (window: StatsWindow) => ({
@@ -129,16 +131,13 @@ export async function sellerWindowStats(
   window: StatsWindow,
   now: number,
 ): Promise<SellerWindowStats> {
-  const { totals, models, decode, coverage } = await reader.sellerWindow(
-    nodeId,
-    window,
-  );
-  const decodeFor = decodeOf(decode);
+  const { totals, models, decode, firstText, coverage } =
+    await reader.sellerWindow(nodeId, window);
   return {
     nodeId,
     ...envelope(windowBounds(window), [...totals, ...models].map(fromTotals)),
     historyStart: historyStart(coverage),
     buckets: totalsBuckets(window, totals, coverage, now),
-    models: modelEntries(models, (row) => ({ decode: decodeFor(row) })),
+    models: modelEntries(models, sellerSideOf(decode, firstText)),
   };
 }

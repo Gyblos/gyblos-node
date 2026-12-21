@@ -305,6 +305,7 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
       sellers: null,
       observed: null,
       decode: null,
+      firstText: null,
     };
   };
   const speed = { samples: 3, p50MinTokensPerSecond: 20 };
