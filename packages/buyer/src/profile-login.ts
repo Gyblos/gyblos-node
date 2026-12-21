@@ -182,7 +182,7 @@ export async function buyerSignIn(
       throw error;
     }
   }
-  throw new Error('Device code expired.');
+  throw new Error(ERROR.EXPIRED);
 }
 
 export async function buyerSignOut(
