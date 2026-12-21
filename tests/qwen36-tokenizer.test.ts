@@ -90,6 +90,30 @@ void test('Qwen3.6 pins its revision, artifacts and text-only metering profile',
   );
 });
 
+void test('negative Qwen3.6 conformance cases are explicit vector data', async () => {
+  const { vectors } = await qwen36();
+  const negatives = vectors.cases.filter(
+    (item: { accepted?: boolean }) => item.accepted === false,
+  );
+  assert.deepEqual(
+    negatives.map((item: { name: string }) => item.name),
+    ['tool-response-shaped-user', 'tool-response-then-new-query'],
+  );
+  assert.equal(
+    negatives.every(
+      (item: { error?: string }) => item.error === 'Unsupported content',
+    ),
+    true,
+  );
+  assert.equal(
+    vectors.cases.every(
+      (item: { accepted?: boolean; error?: string }) =>
+        item.accepted !== false || typeof item.error === 'string',
+    ),
+    true,
+  );
+});
+
 void test('Qwen3.6 text renderer matches the Hugging Face golden vectors exactly', async () => {
   const { vectors } = await qwen36();
   assert.equal(vectors.cases.length, 15);

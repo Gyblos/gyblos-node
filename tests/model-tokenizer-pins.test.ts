@@ -5,11 +5,13 @@ import { MODEL } from '@gyblos/engine-ollama/constants';
 import {
   MODEL_CLASSIFICATIONS,
   MODEL_IDS,
+  TOKENIZER_ARTIFACT_LAYOUTS,
   TOKENIZER_PROFILES,
 } from '@gyblos/protocol/constants';
 import {
   MODEL_CATALOG,
   resolveModel,
+  tokenizerProfileSpec,
   usesCertifiedOutputPrefixes,
   usesPinnedTokenizer,
 } from '@gyblos/protocol/models';
@@ -83,6 +85,34 @@ void test('models sharing a metering profile pin exactly the same artifacts', ()
     assert.equal(profiles.get(key) ?? artifacts, artifacts, model.id);
     profiles.set(key, artifacts);
   }
+});
+
+void test('metering profiles specify artifact layout, input and output capabilities', () => {
+  const qwen3Spec = tokenizerProfileSpec(TOKENIZER_PROFILES.QWEN3);
+  assert.equal(
+    qwen3Spec.artifacts.layout,
+    TOKENIZER_ARTIFACT_LAYOUTS.LEGACY_SHARED,
+  );
+  assert.equal(qwen3Spec.artifacts.chatTemplate, false);
+  assert.equal(qwen3Spec.input.tools, true);
+  assert.deepEqual(qwen3Spec.output, {
+    assistantTemplate: true,
+    certifiedPrefix: true,
+    streamCounter: true,
+  });
+
+  const qwen36Spec = tokenizerProfileSpec(TOKENIZER_PROFILES.QWEN3_6_TEXT);
+  assert.equal(
+    qwen36Spec.artifacts.layout,
+    TOKENIZER_ARTIFACT_LAYOUTS.PROFILE,
+  );
+  assert.equal(qwen36Spec.artifacts.chatTemplate, true);
+  assert.equal(qwen36Spec.input.tools, false);
+  assert.deepEqual(qwen36Spec.output, {
+    assistantTemplate: false,
+    certifiedPrefix: false,
+    streamCounter: false,
+  });
 });
 
 void test('a model without the pinned tokenizer is not recountable', () => {
