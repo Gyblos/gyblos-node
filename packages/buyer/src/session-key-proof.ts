@@ -63,8 +63,13 @@ export function keyProof(
   };
 }
 export function keyReviewUntil(): KeyReviewUntil {
-  return async (ref) =>
-    (await inspectBatchPool(batchPoolPathsIn(process.env))).find(
-      (entry) => entry.terms.sellerNodeId === ref.sellerNodeId,
-    )?.terms.expiresAt;
+  return async () => {
+    const entries = await inspectBatchPool(batchPoolPathsIn(process.env));
+    return (ref) => {
+      const rows = entries.filter(
+        (entry) => entry.terms.sellerNodeId === ref.sellerNodeId,
+      );
+      return (rows.find((entry) => !entry.legacy) ?? rows[0])?.terms.expiresAt;
+    };
+  };
 }

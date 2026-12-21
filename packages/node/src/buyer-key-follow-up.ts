@@ -1,15 +1,17 @@
 import type { BuyerKeyReservation } from './buyer-api-key-state';
 import { BUYER_PAYMENT_REVIEW } from './constants';
 
-export type KeyReviewUntil = (
-  reservation: Omit<BuyerKeyReservation, 'id' | 'keyId'>,
-) => Promise<number | undefined>;
+type Reservation = Readonly<BuyerKeyReservation>;
+export type KeyReviewUntil = () => Promise<
+  (reservation: Omit<Reservation, 'id' | 'keyId'>) => number | undefined
+>;
 export interface FollowedKeys {
-  reviewable(): BuyerKeyReservation[];
+  reviewable(): readonly Reservation[];
   reconcileAbandoned(manual: boolean): Promise<void>;
 }
 export class KeyReviewFollowUp {
-  private readonly expired = new Set<string>();
+  private readonly ended = new Set<string>();
+  private failedReads = 0;
   private timer?: NodeJS.Timeout;
   private stopped = false;
   constructor(private readonly until: KeyReviewUntil) {}
@@ -29,15 +31,22 @@ export class KeyReviewFollowUp {
   }
   private followed(keys: FollowedKeys) {
     const rows = keys.reviewable();
-    for (const id of this.expired)
-      if (!rows.some((row) => row.id === id)) this.expired.delete(id);
-    return rows.filter((row) => !this.expired.has(row.id));
+    for (const id of this.ended)
+      if (!rows.some((row) => row.id === id)) this.ended.delete(id);
+    return rows.filter((row) => !this.ended.has(row.id));
   }
   private async run(keys: FollowedKeys) {
+    const expiry = await this.until().catch(() => undefined);
+    if (!expiry) {
+      if (++this.failedReads >= BUYER_PAYMENT_REVIEW.followUpReadFailures)
+        this.stopped = true;
+      return;
+    }
+    this.failedReads = 0;
     for (const row of this.followed(keys)) {
-      const expiresAt = await this.until(row).catch(() => undefined);
+      const expiresAt = expiry(row);
       if (expiresAt === undefined || expiresAt <= Date.now())
-        this.expired.add(row.id);
+        this.ended.add(row.id);
     }
     if (!this.stopped && this.followed(keys).length)
       await keys.reconcileAbandoned(true).catch(() => {});

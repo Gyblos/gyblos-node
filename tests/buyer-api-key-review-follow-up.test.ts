@@ -31,14 +31,17 @@ async function flush() {
 async function abandoned(
   t: TestContext,
   confirmCharge: () => Promise<string | undefined>,
-  reviewUntil: () => Promise<number | undefined>,
+  until: () => Promise<number | undefined>,
 ) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const keys = await createBuyerApiKeys({
     files: storage(),
     scope,
     confirmCharge,
-    reviewUntil,
+    reviewUntil: async () => {
+      const expiresAt = await until();
+      return () => expiresAt;
+    },
   });
   t.after(() => keys.close());
   const key = await keys.create('Client', '100');
@@ -182,5 +185,28 @@ void test('a failed channel expiry read is retried on the next follow-up', async
   t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMs);
   await flush();
   assert.equal(calls, 2);
+  assert.equal((await keys.snapshot()).blocked, true);
+});
+
+void test('follow-up reviews stop after repeated failed channel expiry reads', async (t) => {
+  let calls = 0;
+  let reads = 0;
+  const keys = await abandoned(
+    t,
+    async () => {
+      calls++;
+      return undefined;
+    },
+    async () => {
+      reads++;
+      throw new Error('synthetic unreadable pool');
+    },
+  );
+  for (let index = 0; index < 6; index++) {
+    t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMs);
+    await flush();
+  }
+  assert.equal(reads, BUYER_PAYMENT_REVIEW.followUpReadFailures);
+  assert.equal(calls, 1);
   assert.equal((await keys.snapshot()).blocked, true);
 });
