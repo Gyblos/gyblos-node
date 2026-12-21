@@ -54,7 +54,7 @@
     "@gyblos/protocol": "workspace:*",
     "@gyblos/core": "workspace:*",
     "@gyblos/engine-ollama": "workspace:*",
-    "@solana-program/token": "0.18.0",
+    "@solana-program/token": "0.19.0",
     "@x402/core": "2.34.0",
     "@solana/kit": "8.6.0",
     "@gyblos/node": "workspace:*",
