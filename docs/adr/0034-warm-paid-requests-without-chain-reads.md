@@ -1,4 +1,4 @@
-# ADR 0033: Keep chain reads off the warm paid request path
+# ADR 0034: Keep chain reads off the warm paid request path
 
 - Status: Proposed
 - Date: 2026-12-20
