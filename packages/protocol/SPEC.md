@@ -242,7 +242,7 @@ The pinned Qwen3 hybrid entries share the `qwen3-v1` metering profile and one
 exact artifact set. `qwen3.6-35b-a3b` pins the `qwen36-text-v1` profile,
 including its separate chat-template hash. Metering-profile specifications own
 renderer identity, artifact layout, accepted input and certified output
-capabilities ([ADR 0044](../../docs/adr/0044-metering-profile-tokenizer-pins.md)).
+capabilities ([ADR 0045](../../docs/adr/0045-metering-profile-tokenizer-pins.md)).
 Node artifact preparation reads these pins and the inference adapter verifies
 them; a pinned model is bought recounted, while an unpinned model uses
 provider-declared usage. In particular, marketing names copied from the
@@ -532,10 +532,22 @@ same endpoint limits. `gyblos/http/2` remains reserved and unregistered.
 
 An existing `SignedOfferV2` still signs `protocol: "gyblos/http/2"`: this is the
 unchanged quote-family marker, **not an instruction to dial or register that
-reserved ALPN**. Only an authenticated offer with both atomic-per-million
+reserved ALPN**. For an ordinary free request, only an authenticated offer with both atomic-per-million
 prices `"0"` and `maxAtomic: "0"` is eligible for the explicitly free channel.
 Never rewrite/re-sign the quote, strip its terms or convert it to v1. Paid
 quotes are refused even when the buyer declares a zero budget elsewhere.
+
+The optional `credit` extension on complete requests carries exactly `grant`
+and `useSignature`. The request digest covers both. A legacy peer rejects
+the extra field. The extension requires a priced, nonzero-budget quote and
+cannot be used on the streaming ALPN. Both peers reconstruct the v2 credit use
+from the grant ID, quote request ID, seller node key in base58, selection model
+ID, both quoted rates and maximum in USD micros. The buyer node signs the use.
+Its public key must match the grant and the authenticated peer. The designated
+seller signs the same use for the credit Worker, which verifies the grant,
+both signatures, expiry, model, seller and remaining budget. The seller must
+receive a matching reservation before generating. No wallet authorization,
+channel or paid receipt participates in this extension.
 
 ### Request and response
 
@@ -548,6 +560,7 @@ Request fields (required unless marked optional; unknown fields at every level a
 - `version: 4`, and `requestId` equal to the quote's validated 128-bit lowercase
   hexadecimal requestId. A fresh execution identifier cannot make a quote reusable.
 - `quote`: the unmodified seller-signed `SignedOfferV2` envelope.
+- Optional `credit` for complete welcome requests only, as defined above.
 - `input`: `messages`, `selection`, `reasoning`, `maxTokens`. `selection` is the
   quote's exact public `{modelId, variant, quantization}`; the quote already
   binds its internal engine `model` description. Neither identifier is an
@@ -694,7 +707,7 @@ this protocol-only PR enforces socket deadlines or resource admission.
 
 ### Quote authentication, replay and free caps
 
-Before any engine generation, the seller verifies its own configured owner and
+For an ordinary free request, the seller verifies its own configured owner and
 NodeId against the quote and verifies the owner's signature; enforces zero
 clock skew (`issuedAt <= now < expiresAt`); matches authenticated Iroh peer to
 `buyerNodeId`; checks free prices/budget, exact selection/reasoning and token

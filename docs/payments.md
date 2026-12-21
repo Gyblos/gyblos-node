@@ -140,10 +140,7 @@ Remove each part when an `@x402/svm` release Gyblos can adopt supports it, and
 remove the patch when no part remains.
 
 A separate local `plist` patch belongs to desktop packaging and has no payment
-behavior. Upstream status: dependency bumps to `plist` 5.0.1 are proposed in
-electron/packager#1989 and electron/universal#248; no `electron/osx-sign`
-version bump or upstream default-export compatibility proposal was found. See
-[desktop.md](desktop.md#check-and-package).
+behavior. Its upstream status is in [desktop.md](desktop.md#check-and-package).
 
 ## SOL and network fees
 

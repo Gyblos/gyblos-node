@@ -251,6 +251,9 @@ export const FREE_CREDIT = {
   idBytes: 16,
   signatureBytes: 64,
   claimLifetimeMs: 60_000,
+  alreadyReported: 'USE_ALREADY_REPORTED',
+  reservePath: '/v1/grants/reserve',
+  reportPath: '/v1/grants/report',
   claimPath: '/v1/claims/complete',
   messages: {
     grant: 'gyblos/free-credit-grant/v2\n',

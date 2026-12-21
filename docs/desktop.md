@@ -342,14 +342,13 @@ check.
 
 The signed quote decides whether an answer is free or paid. Paid execution keeps
 the buyer's devnet, model, reasoning, identity and journal checks. The buyer
-recounts usage for the catalog's Qwen3 models and `qwen3.6-35b-a3b` with their
-pinned tokenizers. For other models, it refuses a declared input count above its
-byte-based bound and, for output, checks the count against twice its own
-estimate of the delivered text; an output count above that is paid within the
-request's limits, and the buyer stops choosing that seller for later paid
-requests until it restarts or the bounded list releases it. Its free offers stay
-available. Finishing does not submit a deferred aggregate payment or prove a
-refund.
+recounts usage for the catalog's Qwen3 models with the pinned tokenizer. For
+other models, it refuses a declared input count above its byte-based bound and,
+for output, checks the count against twice its own estimate of the delivered
+text; an output count above that is paid within the request's limits, and the
+buyer stops choosing that seller for later paid requests until it restarts or
+the bounded list releases it. Its free offers stay available. Finishing does not
+submit a deferred aggregate payment or prove a refund.
 
 The title bar's **Payment network** switch reads and changes the network through
 the `window.desktopNetwork` bridge (`network-model.ts`), held by one
@@ -801,17 +800,19 @@ pnpm desktop:package                       # this machine's target```
   `stapler`.
 - `scripts/sign.ts` fails without a platform's signing settings, and a partial
   configuration fails instead of producing an unsigned package.
-- The dependency audit requires `plist` 5.0.1 or newer, while the current
-  packaging chain (`@electron/packager` 20.3.1, `@electron/osx-sign` 2.7.2 and
+- The dependency audit rejects `plist` before 5.0.1, and 5.0.1 itself leaves a
+  denial of service in the binary parser that 5.1.2 fixes. The current packaging
+  chain (`@electron/packager` 20.3.1, `@electron/osx-sign` 2.7.2 and
   `@electron/universal` 3.0.6) still asks for `plist` 3 and imports its old
-  default-export shape. Gyblos overrides `plist@<5.0.1` to 5.0.1 and applies
-  `patches/plist@5.0.1.patch`, which only restores a default-export object over
-  the named parse/build exports. It does not change parser or builder behavior.
-  Upstream status: dependency bumps to `plist` 5.0.1 are proposed in
-  electron/packager#1989 and electron/universal#248; no `electron/osx-sign`
-  version bump or upstream default-export compatibility proposal was found.
-  Remove the override and patch when the Electron packaging chain supports a
-  patched `plist` release natively.
+  default-export shape. Gyblos overrides `plist@<5.2.2` to 5.2.2 and applies
+  `patches/plist@5.2.2.patch`, which only restores a default-export object over
+  the named parse and build exports. `plist` 5 itself differs from 3: `<data>`
+  returns a `Uint8Array`, invalid base64 throws, null and undefined values are
+  omitted, and binary and OpenStep text is detected. The packaging tools use none
+  of these. Upstream status: Electron has open pull requests that update `plist`
+  in `packager` and `universal` but keep the default imports; none is known for
+  `osx-sign`. Remove the override and patch when the Electron packaging chain
+  supports a fixed `plist` release natively.
 - The `.deb` installs to `/opt/Gyblos` and makes `chrome-sandbox` setuid root,
   which Electron's sandbox needs where unprivileged user namespaces are
   restricted (Ubuntu 24.04).

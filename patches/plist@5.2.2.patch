@@ -39,4 +39,3 @@ index bdcfcacb71b0eacc9c902f37f3c0010af448ca35..e49897daf3fab84aa0fbbfdcd1c97728
 +const plist = { parse, parseOpenStep, parseBinary, build, buildBinary };
 +export default plist;
  //# sourceMappingURL=index.js.map
-\ No newline at end of file

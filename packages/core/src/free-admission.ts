@@ -31,6 +31,7 @@ export interface FreeLedgerTicket {
   spend(): void;
   // Once only: counts the buyer for the day and holds the seller's generation slot until released.
   start(): () => void;
+  confirm(): void;
 }
 
 export class FreeSellerLedger {
@@ -82,12 +83,15 @@ export class FreeSellerLedger {
       spend: () => {
         this.seen.set(key, quote.expiresAt);
       },
+      confirm: () => {
+        buyers.add(peer);
+      },
       start: () => {
         // Admission is checked and spent synchronously; this guards a ticket used twice or held over.
         if (started || this.active >= FREE_EXECUTION_ADMISSION.maxConcurrent)
           return fail(FREE_EXECUTION_CODES.BUSY);
         started = true;
-        buyers.add(peer);
+        if (!request.credit) buyers.add(peer);
         this.active++;
         let released = false;
         return () => {
@@ -134,6 +138,10 @@ export class FreeExecutionAdmission {
       this.budget = { total: 0, buyers: new Map() };
     }
     ticket.spend();
+    if (request.credit) {
+      const release = ticket.start();
+      return { confirm: ticket.confirm, complete: release };
+    }
     const reserved = count(count(inputTokens) + count(request.input.maxTokens));
     const budget = this.budget;
     const peer = request.quote.offer.buyerNodeId;
@@ -147,6 +155,7 @@ export class FreeExecutionAdmission {
     const release = ticket.start();
     let finished = false;
     return {
+      confirm: ticket.confirm,
       // Releases the slot once; refunds unused tokens only for a plausible recounted total.
       complete: (actual?: number) => {
         if (finished) return;

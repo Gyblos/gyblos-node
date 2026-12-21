@@ -41,7 +41,7 @@ void test('desktop packaging resolves patched plist with the compatibility defau
       manifest !== null &&
       'version' in manifest &&
       manifest.version,
-    '5.0.1',
+    '5.2.2',
   );
 
   const plist = (await import(pathToFileURL(plistEntry).href)) as PlistModule;
@@ -60,6 +60,6 @@ void test('desktop packaging resolves patched plist with the compatibility defau
   );
 
   const workspace = readFileSync(join(ROOT, 'pnpm-workspace.yaml'), 'utf8');
-  assert.match(workspace, /'plist@<5\.0\.1': 5\.0\.1/);
-  assert.match(workspace, /'plist@5\.0\.1': patches\/plist@5\.0\.1\.patch/);
+  assert.match(workspace, /'plist@<5\.2\.2': 5\.2\.2/);
+  assert.match(workspace, /'plist@5\.2\.2': patches\/plist@5\.2\.2\.patch/);
 });
