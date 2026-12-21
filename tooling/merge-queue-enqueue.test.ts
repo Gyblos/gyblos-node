@@ -33,12 +33,38 @@ void test('merge queue enqueue: compares the reviewed head with the PR head igno
   assert.equal(headMatches(HEAD, 'f'.repeat(40)), false);
 });
 
-void test('merge queue enqueue: reads the queued state from the mutation response', () => {
-  assert.deepEqual(queuedState(queuedResponse(HEAD), HEAD), {
+void test('merge queue enqueue: reads the queued state when the entry is for the reviewed pull request head', () => {
+  assert.deepEqual(queuedState(queuedResponse(HEAD, 'a'.repeat(40)), HEAD), {
     state: 'QUEUED',
     position: 1,
   });
-  assert.throws(() => queuedState({ data: {} }, HEAD));
+});
+
+void test('merge queue enqueue: ignores the merge-group commit of the queued entry', () => {
+  assert.equal(
+    queuedState(queuedResponse(HEAD, 'a'.repeat(40)), HEAD).state,
+    'QUEUED',
+  );
+  assert.equal(queuedState(queuedResponse(HEAD, HEAD), HEAD).state, 'QUEUED');
+});
+
+void test('merge queue enqueue: says the queue must be checked when the response has no entry', () => {
+  assert.throws(() => queuedState({ data: {} }, HEAD), /check the merge queue/);
+});
+
+void test('merge queue enqueue: says the head is unconfirmed when the entry returns no pull request head', () => {
+  const response = {
+    data: {
+      enqueuePullRequest: {
+        mergeQueueEntry: { state: 'QUEUED', position: 1 },
+      },
+    },
+  };
+  assert.throws(() => queuedState(response, HEAD), /could not confirm/);
+});
+
+void test('merge queue enqueue: the mutation selects the pull request head of the entry', () => {
+  assert.match(ENQUEUE_MUTATION, /pullRequest \{ headRefOid \}/);
 });
 
 void test('merge queue enqueue: returns the node id only when the pull request is at the reviewed head', () => {
@@ -72,21 +98,22 @@ void test('merge queue enqueue: refuses a pull request view without an id or a h
   assert.throws(() => pullRequestForHead({ headRefOid: HEAD }, 1542, HEAD));
 });
 
-void test('merge queue enqueue: refuses an entry that was queued at another head', () => {
+void test('merge queue enqueue: refuses an entry whose pull request head is not the reviewed head', () => {
   assert.throws(
-    () => queuedState(queuedResponse('f'.repeat(40)), HEAD),
-    /queued at/,
+    () => queuedState(queuedResponse('f'.repeat(40), HEAD), HEAD),
+    /queued for/,
   );
 });
 
-function queuedResponse(oid: string): unknown {
+function queuedResponse(pullRequestHead: string, mergeCommit: string): unknown {
   return {
     data: {
       enqueuePullRequest: {
         mergeQueueEntry: {
           state: 'QUEUED',
           position: 1,
-          headCommit: { oid },
+          headCommit: { oid: mergeCommit },
+          pullRequest: { headRefOid: pullRequestHead },
         },
       },
     },

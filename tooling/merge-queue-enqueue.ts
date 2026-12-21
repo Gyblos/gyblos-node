@@ -2,7 +2,7 @@ import { isRecord } from './boundaries/graph';
 
 export const ENQUEUE_MUTATION = `mutation($id: ID!, $head: GitObjectID!) {
   enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) {
-    mergeQueueEntry { state position headCommit { oid } }
+    mergeQueueEntry { state position pullRequest { headRefOid } }
   }
 }`;
 
@@ -63,19 +63,27 @@ export function queuedState(response: unknown, head: string): QueuedState {
   const data = isRecord(response) ? response.data : undefined;
   const payload = isRecord(data) ? data.enqueuePullRequest : undefined;
   const entry = isRecord(payload) ? payload.mergeQueueEntry : undefined;
-  const commit = isRecord(entry) ? entry.headCommit : undefined;
   if (
     !isRecord(entry) ||
     typeof entry.state !== 'string' ||
-    typeof entry.position !== 'number' ||
-    !isRecord(commit) ||
-    typeof commit.oid !== 'string'
+    typeof entry.position !== 'number'
   ) {
-    throw new Error('the response has no queued merge entry');
-  }
-  if (!headMatches(head, commit.oid)) {
     throw new Error(
-      `the entry was queued at ${commit.oid}, not ${head}: remove that entry from the queue`,
+      'the response has no queued merge entry: check the merge queue before retrying',
+    );
+  }
+  const pullRequest = isRecord(entry.pullRequest)
+    ? entry.pullRequest
+    : undefined;
+  const queuedHead = isRecord(pullRequest) ? pullRequest.headRefOid : undefined;
+  if (typeof queuedHead !== 'string') {
+    throw new Error(
+      `the queue could not confirm the head of the entry (${entry.state}): check the merge queue before retrying, and remove the entry unless it is at ${head}`,
+    );
+  }
+  if (!headMatches(head, queuedHead)) {
+    throw new Error(
+      `the entry is queued for ${queuedHead}, not ${head}: remove that entry from the queue`,
     );
   }
   return { state: entry.state, position: entry.position };
