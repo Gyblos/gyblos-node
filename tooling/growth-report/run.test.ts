@@ -263,7 +263,7 @@ async function seed(home: string, persistTo: string, creditsPath: string) {
   const credits = [
     ...accounts.map(
       (account) =>
-        `INSERT INTO credit_grants (id, buyer, budget_tokens, remaining_tokens, expires_at, created_at) VALUES ('${grant(account)}', 'SyntheticBuyer${account}', 1000, 1000, ${SCENARIO_NOW + DAY_MS}, ${weekAt(0)});`,
+        `INSERT INTO credit_grants (id, buyer, budget_usd_micros, remaining_usd_micros, expires_at, created_at) VALUES ('${grant(account)}', 'SyntheticBuyer${account}', 1000, 1000, ${SCENARIO_NOW + DAY_MS}, ${weekAt(0)});`,
     ),
     ...accounts.map(
       (account) =>
@@ -273,7 +273,7 @@ async function seed(home: string, persistTo: string, creditsPath: string) {
       const at = weekAt(row.week) + HOUR_MS;
       const state = row.state ?? 'reported';
       const actual = state === 'reported' ? 10 : 'NULL';
-      return `INSERT INTO credit_reservations (id, grant_id, seller, reserved_tokens, actual_tokens, state, created_at, updated_at) VALUES ('use-${index}', '${grant(row.account)}', '${SELLER_ONE}', 10, ${actual}, '${state}', ${at}, ${at});`;
+      return `INSERT INTO credit_reservations (id, grant_id, seller, model_id, input_usd_micros_per_million, output_usd_micros_per_million, reserved_usd_micros, actual_usd_micros, state, created_at, updated_at) VALUES ('use-${index}', '${grant(row.account)}', '${SELLER_ONE}', 'kimi-k3', 1000000, 2000000, 10, ${actual}, '${state}', ${at}, ${at});`;
     }),
   ];
   execute('credits', persistTo, credits.join('\n'), creditsPath);
