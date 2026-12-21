@@ -26,6 +26,7 @@ export {
   type BatchSellerRegistryEntry,
 } from './batch-seller-registry';
 export { renewBatchSession } from './batch-session-renewal';
+export { untouchedChannel } from './channel-reconcile-evidence-reuse';
 export {
   proveUnsentBatchOpening,
   type UnsentOpeningFlights,

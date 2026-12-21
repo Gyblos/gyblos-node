@@ -70,13 +70,16 @@ export async function unchangedStatus(
     state.advanced === key
   )
     return false;
-  const found = await read(state, {
-    reader: evidenceReader(state.rpc, signal),
-    record,
-  });
+  return untouchedChannel(
+    await read(state, { reader: evidenceReader(state.rpc, signal), record }),
+  );
+}
+export function untouchedChannel(
+  found: { status: number; settlement: { settled: bigint } } | undefined,
+) {
   return (
     found?.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN &&
-    String(found.settlement.settled) === '0'
+    found.settlement.settled === 0n
   );
 }
 
