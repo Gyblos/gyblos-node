@@ -133,6 +133,8 @@ progress, updated about every 10 minutes. In an hour with a single request, that
 and latency can be inferred, and on a seller's totals they belong to that seller. Buyer counts, new
 buyers, observations, unserved demand, buyer applications and failures stay daily, as described below.
 
+Decode speed is published per seller and model, per UTC day and per UTC hour: the time per output token and the tokens per second of each streamed answer, as histograms of counts per bucket, never an average. It comes from the seller's own timings of completed answers that streamed more than one output token, measured from the first token to the end of the answer on the seller's clock; buyer-side timings are not used. In an hour with a single such answer, its speed can be inferred the same way.
+
 The network totals also count distinct buyers: free buyers by NodeId and paid buyers by wallet (or by
 NodeId when a paid receipt names no wallet), never added together. Each count is published for all
 time and for the buyers whose first receipt reported by the seller and not disputed by the buyer falls in the chosen days. A buyer stays counted even if that receipt is disputed later.

@@ -29,6 +29,7 @@ export interface ReceiptFixture {
   updatedAt?: number;
   firstTokenMs?: number | null;
   totalMs?: number;
+  streaming?: boolean;
   inputTokens?: number;
   outputTokens?: number;
   reasoningTokens?: number | null;
@@ -73,7 +74,7 @@ export function insertReceipt(
         reasoning_tokens, amount_atomic, fee_atomic, network, asset, channel_id, payer,
         seller_received_at, first_token_ms, total_ms, receipt_json, seller_reported_at,
         buyer_reported_at, inserted_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'owner', ?, ?, ?, 'off', 'ollama', 1, ?, ?, ?, ?, ?, ?,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'owner', ?, ?, ?, 'off', 'ollama', ?, ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?, ?, ?, '{}', ?, NULL, ?, ?)`,
     )
     .run(
@@ -89,6 +90,7 @@ export function insertReceipt(
       fixture.model ?? 'synthetic/model',
       fixture.variant ?? null,
       fixture.quantization ?? null,
+      fixture.streaming === false ? 0 : 1,
       fixture.outcome ?? 'completed',
       fixture.inputTokens ?? 10,
       fixture.outputTokens ?? 20,
