@@ -25,6 +25,14 @@ export interface BuyerKeyReservation {
   sellerNodeId: string;
   executionDigest?: string;
 }
+export interface FollowedKeys {
+  reviewable(): readonly Readonly<BuyerKeyReservation>[];
+  reconcileAbandoned(manual: boolean): Promise<void>;
+}
+export interface KeyFollowUp {
+  schedule(keys: FollowedKeys): void;
+  stop(): void;
+}
 export interface BuyerKeyState {
   version: typeof BUYER_API_KEYS.VERSION;
   scope: BuyerKeyScope;

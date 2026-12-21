@@ -35,7 +35,7 @@ import {
 } from './seller-failures';
 
 // The seller's verified snapshot and the signed catalog it came from.
-async function verifiedSnapshot(
+export async function verifiedSnapshot(
   client: BuyerControlClient,
   seller: StaticControlSeller,
   now: () => number,

@@ -172,6 +172,11 @@ approval for that PR and the reviewed head:
 - A PR into `develop` or `main` needs successful current CI, Security and Static analysis
   checks on its combined head before merge. Check the actual PR base and head;
   an ancestor's green result does not validate a later combined tree.
+- When another PR merged into `develop` after this PR's latest CI run started,
+  that run checked a tree without it. Merge `develop` into the branch (merge
+  commit) and wait for CI on the new head before merging, even when Git
+  reports no conflict: budgets such as `max-lines` and `pnpm warnings:check`
+  can fail only on the combination.
 - A stacked child PR into another branch intentionally runs none of those
   hosted workflows. Require exact-head local validation checks and the reviews
   its paths require, then separate founder approval for that child. Do not claim that
