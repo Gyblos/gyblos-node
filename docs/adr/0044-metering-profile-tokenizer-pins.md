@@ -1,4 +1,4 @@
-# ADR 0043: Key recount tokenizers by metering profile
+# ADR 0044: Key recount tokenizers by metering profile
 
 - Status: Accepted
 - Date: 2026-12-21
