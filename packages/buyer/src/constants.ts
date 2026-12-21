@@ -134,6 +134,7 @@ export const BUYER_DISCOVERY = {
   maxStateRows: 1024,
   evictAfterMs: 3_600_000,
   openLookups: 16,
+  openLookupConcurrency: 4,
   openRefusals: 1024,
   openRefusalMs: 300_000,
 } as const;
