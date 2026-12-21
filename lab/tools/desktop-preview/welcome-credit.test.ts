@@ -88,6 +88,23 @@ void test('the desktop Billing renderer uses explicit Claim through the login br
     },
     width: DESKTOP.MIN_WIDTH,
   });
+  const wallet = await probePreview({
+    root,
+    dist: desktop,
+    source,
+    invoke: 'checkWelcome()',
+    params: {
+      desktop: 'true',
+      screen: 'chat',
+      'connection-state': 'ready',
+      'seller-budget': 'ready',
+      network: 'mainnet',
+      funding: 'ready',
+      welcome: 'spent',
+    },
+    width: DESKTOP.MIN_WIDTH,
+  });
+  assert.equal(wallet.passed, 'true', wallet.error);
   assert.equal(closed.passed, 'true', closed.error);
   assert.equal(result.passed, 'true', result.error);
 });

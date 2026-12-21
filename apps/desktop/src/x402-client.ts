@@ -2,7 +2,7 @@
 // It never retries a transmitted request or treats a seller's unverified claim as a payment.
 import { randomUUID } from 'node:crypto';
 
-import type { SolanaNetwork } from '@gyblos/config/network';
+import { MAINNET, type SolanaNetwork } from '@gyblos/config/network';
 import { AGENT_SETUP_CODES, AgentSetupError } from '@gyblos/node/agent-setup';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import {
@@ -34,12 +34,7 @@ import {
   type DesktopSellerChoice,
 } from './x402-http';
 import { DESKTOP_X402, PaidSellerLimitError } from './x402-model';
-import { channelContinued } from './x402-replacement';
-import {
-  buyerReplyMetrics,
-  buyerResponseObject as object,
-  parseBuyerReply,
-} from './x402-reply';
+import { finishChat, buyerResponseObject as object } from './x402-reply';
 import { readBuyerStream } from './x402-stream';
 
 export { buyerEndpoint } from './x402-http';
@@ -58,7 +53,15 @@ export class X402Client {
     private readonly request: typeof fetch = fetch,
     private readonly network: SolanaNetwork,
     private readonly sink?: import('@gyblos/runtime/diagnostics').DiagnosticSink,
+    private readonly credit?: () => Promise<boolean>,
   ) {}
+  async welcome(policy: BuyerApiPolicy) {
+    return (
+      this.managed() &&
+      policy.network === MAINNET &&
+      (await this.credit?.()) === true
+    );
+  }
   managed() {
     return this.connection?.managed === true;
   }
@@ -241,27 +244,26 @@ export class X402Client {
   ) {
     const current = await this.budget.summary();
     external.signal.throwIfAborted();
-    if (choice === OFFER_PRICING_KINDS.FREE) {
+    const seller = typeof choice === 'object' ? choice : undefined;
+    const free = choice === OFFER_PRICING_KINDS.FREE;
+    external.welcomeOnly =
+      !!choice && !free && (await this.welcome(connection.policy));
+    if (free || external.welcomeOnly) {
       assertFreeBudget(current, id);
+      const base = policyForSeller(connection.policy, seller);
+      const policy = { ...policyForRoute(base, route, !free), maxAtomic: '0' };
+      const flags = { explicitFree: free && !route };
       return this.executeReserved(
         connection,
         id,
         prompt,
-        { ...policyForRoute(connection.policy, route), maxAtomic: '0' },
+        policy,
         external,
         onDelta,
         choice,
-        { explicitFree: route === undefined },
+        flags,
       );
     }
-    if (
-      (current.active || !choice) &&
-      current.policy?.policyId !== connection.policy.policyId
-    )
-      throw new Error(
-        'Buyer policy changed. Finish the previous budget before authorizing another.',
-      );
-    const seller = typeof choice === 'object' ? choice : undefined;
     validateChoice(choice, connection.policy, current);
     await waitForPaidBuyer(
       connection,
@@ -348,6 +350,7 @@ export class X402Client {
       const error = object(object(body).error);
       if (
         !intent &&
+        !external.welcomeOnly &&
         choice !== OFFER_PRICING_KINDS.FREE &&
         error[BUYER_API.NEVER_SENT_FIELD] === true &&
         error.code !== PAID_BUYER_CODES.UNRESOLVED
@@ -355,33 +358,8 @@ export class X402Client {
         await this.budget.cancelUnsent(id);
       throw desktopBuyerFailure(error, policy);
     }
-    const reply = parseBuyerReply(body, policy);
-    if (choice === OFFER_PRICING_KINDS.FREE && !reply.free)
-      throw new Error('The seller did not return a free response.');
-    if (
-      choice &&
-      choice !== OFFER_PRICING_KINDS.FREE &&
-      !reply.free &&
-      !reply.sessionApproval
-    )
-      throw new Error('Missing channel approval');
-    const summary =
-      choice === OFFER_PRICING_KINDS.FREE
-        ? await this.budget.recordFree(id, policy)
-        : await this.budget.complete(
-            id,
-            reply,
-            typeof choice === 'object' ? choice.modelId : undefined,
-          );
-    signal.throwIfAborted();
-    const metrics = buyerReplyMetrics(reply, policy, responseMs);
-    return {
-      text: reply.text,
-      model: policy.model,
-      summary,
-      metrics,
-      ...channelContinued(reply.sessionApproval),
-    };
+    const kind = external.welcomeOnly ? OFFER_PRICING_KINDS.FREE : choice;
+    return finishChat(this.budget, id, policy, body, kind, signal, responseMs);
   }
   async close() {
     this.closed = true;

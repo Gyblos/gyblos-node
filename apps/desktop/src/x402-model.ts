@@ -98,6 +98,7 @@ export function chatBudgetReady(
 export function paidSellerLimitNotice(
   policy: BuyerApiPolicy | null,
   budget: X402Summary,
+  credit = false,
 ) {
   if (budget.blocked)
     return 'Review the unfinished payment in Billing before sending another message.';
@@ -111,8 +112,9 @@ export function paidSellerLimitNotice(
   if (budget.policy?.policyId !== policy.policyId)
     return 'Finish the previous chat budget in Billing before using this buyer.';
   if (
+    !credit &&
     BigInt(budget.limitAtomic) - BigInt(budget.spentAtomic) <
-    BigInt(policy.maxAtomic)
+      BigInt(policy.maxAtomic)
   )
     return 'Increase the budget in Billing. The remaining balance must cover the per-request maximum.';
   return undefined;

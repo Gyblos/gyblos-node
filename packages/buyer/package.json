@@ -24,6 +24,7 @@
     "./requoted-channel": "./src/requoted-channel.ts",
     "./pinned-selection": "./src/pinned-selection.ts",
     "./session-errors": "./src/session-errors.ts",
+    "./welcome-execution": "./src/welcome-execution.ts",
     "./session-free": "./src/session-free.ts",
     "./session-manager": "./src/session-manager.ts",
     "./opening-activity": "./src/opening-activity.ts",

@@ -31,7 +31,7 @@ void test('weekly new accounts, nodes and paying wallets count first activity on
   );
   assert.deepEqual(
     weeks.map((row) => row.newPayingWallets),
-    [1, 1, 0, 1, 0, 0, 0, 0, 1, 1],
+    [0, 0, 0, 1, 0, 0, 0, 1, 2, 1],
   );
 });
 
@@ -105,6 +105,7 @@ void test('an input with no activity produces empty weeks and zero milestones', 
     now: SCENARIO_NOW,
     receipts: [],
     freeUses: [],
+    grantees: [],
     links: [],
     claims: [],
     exclusions: {
@@ -141,6 +142,7 @@ void test('a report with more unit-weeks than call arguments still counts every 
     now: SCENARIO_NOW,
     receipts,
     freeUses: [],
+    grantees: [],
     links: [],
     claims: [],
     exclusions: {
@@ -176,6 +178,7 @@ void test('a seller whose verified claim names an excluded GitHub login is not c
     now: SCENARIO_NOW,
     receipts,
     freeUses: [],
+    grantees: [],
     links: [],
     claims: [],
     exclusions,
@@ -190,4 +193,25 @@ void test('a seller whose verified claim names an excluded GitHub login is not c
     exclusions: { ...exclusions, logins: new Set(['synthetic-excluded']) },
   });
   assert.equal(excluded.milestones.independentSellers, 0);
+});
+
+void test('claimed nodes and other nodes linked to the grantee never count as paying buyers, even before first use', () => {
+  const scenario = scenarioInputs();
+  const node = scenario.paid[0]!.buyerNodeId;
+  for (const direct of [true, false]) {
+    const report = buildReport({
+      ...scenario,
+      freeUses: [],
+      links: direct ? [] : [{ node, account: '123' }],
+      grantees: [{ node: direct ? node : ALPHA, account: '123' }],
+      receipts: scenario.receipts.filter((row) => row.buyerNodeId === node),
+    });
+    assert.equal(report.milestones.payingWallets, 0);
+    assert.ok(
+      report.prices.every(
+        (row) => row.paidBuyers === 0 && row.paidMedian === null,
+      ),
+    );
+    assert.equal(report.coverage.activeNodes, 1);
+  }
 });

@@ -118,7 +118,7 @@ type DesktopServices = {
   chats: ReturnType<typeof registerChatArchive> | null;
   x402: ReturnType<typeof registerDesktopX402> | null;
   shuttingDown?: Promise<void>;
-  finishLogin?: () => Promise<void>;
+  finishLogin?: ReturnType<typeof registerLogin>;
   recovery: (() => void) | null;
   promo: (() => void) | null;
   diagnostics: Awaited<ReturnType<typeof openLocalDiagnostics>> | null;
@@ -185,6 +185,7 @@ function installDesktopServices(
         wallet,
         selected,
         sink,
+        async () => services.finishLogin?.welcome() === true,
       );
       services.x402 = x402;
       services.recovery = registerDesktopRecovery({

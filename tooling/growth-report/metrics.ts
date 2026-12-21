@@ -44,6 +44,7 @@ export interface GrowthInputs {
   now: number;
   receipts: ReceiptGroup[];
   freeUses: FreeUseGroup[];
+  grantees: BuyerLink[];
   links: BuyerLink[];
   claims: SellerClaim[];
   exclusions: Exclusions;
@@ -165,7 +166,11 @@ export function sellerExclusionsOf(
   return sellers;
 }
 
-function activityOf(inputs: GrowthInputs, reportWeek: number): Activity {
+function activityOf(
+  inputs: GrowthInputs,
+  reportWeek: number,
+  promotional: ReadonlySet<string>,
+): Activity {
   const { exclusions } = inputs;
   const sellerExcluded = sellerExclusionsOf(inputs);
 
@@ -198,7 +203,7 @@ function activityOf(inputs: GrowthInputs, reportWeek: number): Activity {
     addWeek(activity.nodes, row.buyerNodeId, row.week);
     if (!sellerExcluded.has(row.sellerNodeId))
       addWeek(activity.sellers, row.sellerNodeId, row.week);
-    if (row.paid && row.payer !== null)
+    if (row.paid && row.payer !== null && !promotional.has(row.buyerNodeId))
       addWeek(activity.wallets, row.payer, row.week);
     for (const account of accountsByNode.get(row.buyerNodeId) ?? [])
       addWeek(activity.accounts, account, row.week);
@@ -279,7 +284,11 @@ export function reportWeekOf(now: number): number {
 
 export function buildReport(inputs: GrowthInputs): Report {
   const reportWeek = reportWeekOf(inputs.now);
-  const activity = activityOf(inputs, reportWeek);
+  const accounts = new Set(inputs.grantees.map((row) => row.account));
+  const promotional = new Set(inputs.grantees.map((row) => row.node));
+  for (const link of inputs.links)
+    if (accounts.has(link.account)) promotional.add(link.node);
+  const activity = activityOf(inputs, reportWeek, promotional);
   return {
     reportWeek,
     weeks: weekRowsOf(activity, reportWeek),
@@ -289,7 +298,7 @@ export function buildReport(inputs: GrowthInputs): Report {
     coverage: coverageOf(activity),
     prices: priceRows({
       listed: inputs.listed,
-      paid: inputs.paid,
+      paid: inputs.paid.filter((row) => !promotional.has(row.buyerNodeId)),
       references: inputs.references,
       exclusions: inputs.exclusions,
       excludedSellers: sellerExclusionsOf(inputs),

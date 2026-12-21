@@ -54,6 +54,7 @@ export interface ScenarioReceipt {
 }
 
 export interface ScenarioFreeUse {
+  refunded?: boolean;
   account: string;
   week: number;
   state?: string;
@@ -145,8 +146,15 @@ export const SCENARIO_FREE_USES: ScenarioFreeUse[] = [
 
 export const SCENARIO_SQL_ONLY_FREE_USES: ScenarioFreeUse[] = [
   { account: ACCOUNT_ONE, week: 5, state: 'reserved' },
+  { account: ACCOUNT_ONE, week: 5, refunded: true },
 ];
 
+export const SCENARIO_GRANTEES: BuyerLink[] = [
+  { node: ALPHA, account: ACCOUNT_ONE },
+  { node: BETA, account: ACCOUNT_TWO },
+  { node: nodeId('d'), account: ACCOUNT_THREE },
+  { node: EXCLUDED_BUYER, account: EXCLUDED_ACCOUNT },
+];
 export const SCENARIO_LINKS: BuyerLink[] = [
   { node: ALPHA, account: ACCOUNT_ONE },
   { node: BETA, account: ACCOUNT_TWO },
@@ -362,6 +370,7 @@ export function scenarioInputs(): GrowthInputs {
       ...SCENARIO_PRICED_RECEIPTS.map(receiptGroup),
     ],
     freeUses,
+    grantees: SCENARIO_GRANTEES,
     links: SCENARIO_LINKS,
     claims,
     exclusions: SCENARIO_EXCLUSIONS,
