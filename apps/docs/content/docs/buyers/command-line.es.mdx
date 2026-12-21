@@ -253,7 +253,8 @@ gyblos buyer max 0
 ```
 
 Ejecuta el comando con el comprador detenido. Guarda `max_usdc`, lo máximo que puede costar una respuesta pagada en
-USDC con la comisión del protocolo incluida, con hasta seis decimales. `0` solo permite respuestas gratuitas, que es el
+USDC con la comisión del protocolo incluida, con hasta seis decimales. No puede superar el depósito del canal (1 USDC de
+forma predeterminada); un monto mayor se rechaza y no se guarda nada. `0` solo permite respuestas gratuitas, que es el
 valor predeterminado. Mientras Auto de pago esté activado, ejecuta `gyblos buyer auto off` antes de fijar `0`. Consulta
 [Configuración de canales de pago](/es/buyers/payment-channel-settings).
 
