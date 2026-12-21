@@ -139,6 +139,9 @@ program stay unchanged; each part applies only when Gyblos opts in:
 Remove each part when an `@x402/svm` release Gyblos can adopt supports it, and
 remove the patch when no part remains.
 
+A separate local `plist` patch belongs to desktop packaging and has no payment
+behavior. Its upstream status is in [desktop.md](desktop.md#check-and-package).
+
 ## SOL and network fees
 
 Payments are in USDC; Solana fees and rent are paid in SOL of the network:

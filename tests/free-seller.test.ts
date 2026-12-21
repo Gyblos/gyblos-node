@@ -7,6 +7,7 @@ import {
   ENGINE_ERROR_CODES,
   ENGINE_ERROR_STOP_REASON,
   FREE_CHAT_ROLES,
+  FREE_CREDIT,
   FREE_EXECUTION,
   FREE_EXECUTION_CODES,
   FREE_EXECUTION_STOP_REASONS,
@@ -15,10 +16,12 @@ import { EngineError } from '@gyblos/protocol/engine';
 import { freeExecutionDigest } from '@gyblos/protocol/free-execution';
 import { signOfferV2 } from '@gyblos/protocol/offer-v2';
 
+import { BUDGET, remaining } from './support/free-credits-usage-helpers';
 import {
   freeSellerFixture as fixture,
   freeSellerSignal as signal,
 } from './support/free-seller';
+import { welcomeFixture } from './support/welcome-spending';
 
 void test('free seller executes one authenticated request and returns bounded recounted usage', async () => {
   const state = await fixture();
@@ -343,4 +346,49 @@ void test('free seller reports an engine failure as seller-cannot-continue with 
       reason.includes('auth'),
     ),
   );
+});
+void test('a broken conflict body cannot authorize welcome delivery', async () => {
+  const { serve, peer, request, calls } = await welcomeFixture(
+    false,
+    'conflict',
+  );
+  const response = await serve().respond(request, peer, signal());
+  assert.equal(response.result, undefined);
+  assert.deepEqual(calls, [
+    FREE_CREDIT.reservePath,
+    'generate',
+    FREE_CREDIT.reportPath,
+  ]);
+});
+void test('a generation cancelled at the report cutoff returns timeout and refunds', async () => {
+  const { serve, peer, request, live, credit } = await welcomeFixture();
+  live.engine.generate = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    throw new Error('stopped');
+  };
+  const response = await serve().respond(
+    request,
+    peer,
+    signal(),
+    undefined,
+    () => 20005,
+  );
+  assert.equal(response.error?.code, FREE_EXECUTION_CODES.TIMEOUT);
+  assert.equal(remaining(credit), BUDGET);
+});
+void test('private reasoning alone cannot consume welcome credit', async () => {
+  const { serve, peer, request, live, credit } = await welcomeFixture(
+    false,
+    false,
+    true,
+  );
+  const generate = live.engine.generate.bind(live.engine);
+  live.engine.generate = async (input) => ({
+    ...(await generate(input)),
+    text: '',
+    reasoning: 'x',
+  });
+  const response = await serve().respond(request, peer, signal());
+  assert.equal(response.result, undefined);
+  assert.equal(remaining(credit), BUDGET);
 });

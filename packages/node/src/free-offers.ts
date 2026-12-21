@@ -15,10 +15,12 @@ import {
   type FreeOfferService,
 } from './free-router';
 import type { SellerReceiptPublisher } from './receipt-seller';
-import type { FreeSellerOffer } from './seller-offer';
+import { listedPrices, type FreeSellerOffer } from './seller-offer';
 import type { LiveSellerOffer } from './seller-offer-set';
+import type { WelcomeSeller } from './welcome-seller';
 
 export interface SellerFreeOffersOptions {
+  welcome?: WelcomeSeller;
   requireBuyerAccess?: boolean;
   receipts?: {
     publisher: SellerReceiptPublisher;
@@ -47,7 +49,20 @@ export function createSellerFreeOffers(
   options: SellerFreeOffersOptions,
 ): FreeOfferService {
   const services = new Map<number, FreeOffer>();
-  const serve = (live: FreeLiveOffer) => {
+  const serve = (live: LiveSellerOffer) => {
+    const prices = isFree(live) ? undefined : listedPrices(live.offer);
+    const offer: FreeSellerOffer = isFree(live)
+      ? live.offer
+      : {
+          kind: OFFER_PRICING_KINDS.FREE,
+          modelId: live.offer.modelId,
+          reasoning: live.offer.reasoning,
+          caps: {
+            maxOutputTokens: live.model.contextTokens,
+            dailyTokenCap: Number.MAX_SAFE_INTEGER,
+            perBuyerCap: Number.MAX_SAFE_INTEGER,
+          },
+        };
     const held = services.get(live.index);
     if (held) return held;
     const created: FreeOffer = {
@@ -60,13 +75,18 @@ export function createSellerFreeOffers(
               engineKind: options.telemetry.engineKind(live.index),
             }
           : undefined,
-        receipts: options.receipts
-          ? {
-              publisher: options.receipts.publisher,
-              engineKind: options.receipts.engineKind(live.index),
-            }
-          : undefined,
-        offer: live.offer,
+        receipts:
+          !prices && options.receipts
+            ? {
+                publisher: options.receipts.publisher,
+                engineKind: options.receipts.engineKind(live.index),
+              }
+            : undefined,
+        offer,
+        welcome:
+          prices && options.welcome
+            ? { seller: options.welcome, prices }
+            : undefined,
         selection: live.selection,
         model: live.model,
         capabilities: live.capabilities,
@@ -79,7 +99,18 @@ export function createSellerFreeOffers(
     return created;
   };
   return createSellerFreeRouter(
-    () => offers().filter(isFree).map(serve),
+    () =>
+      offers()
+        .filter(
+          (live) =>
+            isFree(live) ||
+            options.welcome?.nodes.some(
+              (row) =>
+                row.node === options.nodeId &&
+                row.id === live.selection.modelId,
+            ),
+        )
+        .map(serve),
     options.requireBuyerAccess,
   );
 }
