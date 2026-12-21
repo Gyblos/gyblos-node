@@ -34,8 +34,19 @@ function turnDetail(
   };
 }
 
-export function usdcText(atomic: string): string {
-  return `${atomicToUsdc(BigInt(atomic))} USDC`;
+export function amountText(atomic: string, usdc?: boolean): string {
+  return usdc
+    ? `${atomicToUsdc(BigInt(atomic))} USDC`
+    : `${atomic} atomic units`;
+}
+
+export function settlementText(
+  settled: { chargedAtomic: string; refundedAtomic: string } | undefined,
+  usdc?: boolean,
+): string {
+  return settled
+    ? `Configured RPC reports finalized charge ${amountText(settled.chargedAtomic, usdc)}; refunded ${amountText(settled.refundedAtomic, usdc)}.\n`
+    : 'Settlement is pending; the original channel is retained.\n';
 }
 
 export function reportTurn(
@@ -43,6 +54,7 @@ export function reportTurn(
   write: (text: string) => void,
   json?: boolean,
   timing?: DiagnosticTiming | null,
+  usdc?: boolean,
 ) {
   write('\n');
   const output = { stdout: write };
@@ -77,14 +89,14 @@ export function reportTurn(
   const continuation = result.payment?.session?.continuation;
   if (continuation)
     write(
-      `Continued with a new ${atomicToUsdc(BigInt(continuation.depositAtomic))} USDC channel with ${continuation.sellerNodeId}.\n`,
+      `Continued with a new ${amountText(continuation.depositAtomic, usdc)} channel with ${continuation.sellerNodeId}.\n`,
     );
   if (result.payment) {
     const { verdict, charged } = result.payment;
     write(
       verdict === SESSION_VERDICTS.APPROVED && result.payment.session
-        ? `Approved this question: ${usdcText(result.payment.session.approvedAtomic)}; cumulative: ${atomicToUsdc(BigInt(result.payment.session.cumulativeAtomic))} of ${usdcText(result.payment.session.depositAtomic)}; settlement pending.\n`
-        : `Payment: ${verdict}; reported charge: ${charged === null ? 'unknown' : usdcText(charged)} (not confirmed)\n`,
+        ? `Approved this question: ${amountText(result.payment.session.approvedAtomic, usdc)}; cumulative: ${usdc ? atomicToUsdc(BigInt(result.payment.session.cumulativeAtomic)) : result.payment.session.cumulativeAtomic} of ${amountText(result.payment.session.depositAtomic, usdc)}; settlement pending.\n`
+        : `Payment: ${verdict}; reported charge: ${charged === null ? 'unknown' : amountText(charged, usdc)} (not confirmed)\n`,
     );
   }
   if (timing !== undefined)
