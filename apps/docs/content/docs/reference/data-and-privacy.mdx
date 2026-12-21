@@ -378,15 +378,19 @@ provider sees those requests and your IP address.
 ### Gyblos RPC proxy [#rpc-proxy]
 
 A mainnet buyer that is signed in with GitHub and uses the default RPC (`https://api.mainnet-beta.solana.com`)
-sends the Solana reads of its paid requests (opening, checking and settling channels) through the Gyblos RPC proxy at
-`rpc.gyblos.com`, which passes them unchanged to a commercial Solana RPC provider. The proxy sees each request
-(account addresses and transaction signatures), your IP address, your buyer node ID and your GitHub account ID. It keeps no
-request bodies, addresses or keys in its logs; it counts calls per IP address, node and account to apply its
-limits. The provider sees the requests and the proxy's address, not yours.
+sends the Solana reads of its paid requests (opening channels and checking their state and settlement) through the
+Gyblos RPC proxy at `rpc.gyblos.com`, which passes them unchanged to a commercial Solana RPC provider. The proxy sees
+each request (account addresses, including your wallet address, and transaction signatures), your IP address, your
+buyer node ID and your GitHub account ID, so it can link your wallet to your GitHub account. It keeps no request
+bodies, addresses or keys in its logs; it counts calls per IP address, node and account to apply its limits. The
+provider sees the requests and the proxy's address, not yours. To use the proxy, the buyer asks the sign-in service
+for a short-lived RPC token about every four minutes while it makes paid requests.
 
 When the proxy refuses a request or cannot be reached, the buyer sends the same request to the public RPC.
-Reads that decide whether a deposit was lost, withdrawals and channel recovery always use the public RPC. Buyers that are not
-signed in, devnet buyers and buyers with their own RPC (`GYBLOS_RPC_URL` at setup) never use the proxy.
+Transaction reads, the reads that prove a deposit was lost, withdrawals and channel recovery always use the public
+RPC, so the proxy never supplies the proof of a payment. Buyers that are not signed in, devnet buyers and buyers
+whose own RPC (`GYBLOS_RPC_URL` at setup) is a different URL never use the proxy; setting `GYBLOS_RPC_URL` to the
+public default above still uses it.
 
 Each network has its own metrics collector, which reads only that network's chain:
 `collector-mainnet.gyblos.com` for mainnet and `collector.gyblos.com` for devnet. The mainnet collector indexes and lists the

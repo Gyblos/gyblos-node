@@ -63,19 +63,26 @@ channel, the channel checks and settlement observation. `routedRpc` in
 
 - The RPC token comes from `POST /v1/sessions/rpc` with the stored refresh token
   and a node proof. The buyer verifies it against `BUYER_AUTH_KEYS`, requires
-  its own node ID and the answered expiry, and reuses it until a minute before
-  it expires. After a failed request it waits ten seconds before asking again,
-  and it drops a token the proxy answers with 401.
-- A call to any other URL, a call without a token and a cancelled call never
-  reach the proxy. A non-2xx proxy answer or a network failure resends the same
-  body to the public URL under the caller's signal; a 2xx answer is final.
+  its own node ID and the answered expiry, and renews it in the background a
+  minute before it expires. Asking for a token never delays a call: until one is
+  ready, the call uses the public URL. After a failed request, and after the
+  proxy answers 401 (which drops the token), the buyer waits ten seconds before
+  asking again.
+- A call to any other URL, a call without a token, a transaction read
+  (`getTransaction`) and a cancelled call do not go to the proxy. A non-2xx
+  proxy answer, a network failure or a proxy that has not answered within five
+  seconds resends the same body to the public URL under the caller's signal; a
+  2xx answer is final.
 - The fetch reaches the channel backend (`buyerSessionPoolChain`), the channel
   observer and the channel checks through the `rpcFetch` startup option. The
-  opening absence proof (`absenceRpc`), the opening reconciler, withdrawal,
-  recovery and API key charge reads keep a direct client on the configured URL.
+  opening absence proof and the hints that bound it (`absenceRpc`), the opening
+  reconciler, withdrawal, recovery and API key charge reads keep a direct client
+  on the configured URL, so no proxy answer becomes opening or settlement
+  evidence (ADR 0032, Consequences).
+- A failed token request and each fallback leave a content-free `debug`
+  diagnostic (component `buyer-rpc-route`; see [diagnostics](diagnostics.md)).
 
-The proxy stays optional: until it is deployed every routed call falls back to
-the public URL.
+When the proxy is unreachable, every routed call falls back to the public URL.
 
 ## Bindings and secrets
 

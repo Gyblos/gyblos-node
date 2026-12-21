@@ -80,12 +80,15 @@ buyer through it changes who answers the trust root.
   The default is matched by value, so an explicit public URL also routes through
   the proxy when signed in. Only the reads of the paid path go through it: the
   wallet check before a deposit, opening a channel, the channel checks and
-  settlement observation. The opening absence proof, the opening reconciler,
-  withdrawal and recovery read the configured URL directly, so they never use
-  the proxy. The buyer composes this once at startup (`routedRpc` in
-  `packages/buyer/src/rpc-route.ts`) and passes the fetch down; the channel
-  backend takes it beside a separate direct client for the absence proof
-  (`absenceRpc` in `openBatchBuyerBackend`).
+  settlement observation. Even there, a transaction read (`getTransaction`)
+  always goes to the configured URL. The opening absence proof and the hints
+  that bound it, the opening reconciler, withdrawal and recovery read the
+  configured URL directly, so they never use the proxy. The buyer composes this
+  once at startup (`routedRpc` in `packages/buyer/src/rpc-route.ts`) and passes
+  the fetch down; the channel backend takes it beside a separate direct client
+  for the absence proof and its hints (`absenceRpc` in `openBatchBuyerBackend`).
+  Asking for an RPC token never delays a call: until one is ready, and while a
+  refused token backs off, calls use the configured URL.
 - **Fallback.** When the proxy answers with a non-2xx status, refuses the
   method, or cannot be reached, the buyer sends the same request to the public
   mainnet URL, inside the remaining deadline of the original call. A
@@ -100,24 +103,30 @@ buyer through it changes who answers the trust root.
 
 ## Consequences
 
-- For a signed-in mainnet buyer, the proxy operator becomes the endpoint that
-  answers the trust-root reads.
-  [ADR 0011](0011-finalized-failed-opening-proof.md)'s residual risk, an
-  endpoint that answers falsely and releases a deposit that landed, now applies
-  to the Gyblos proxy for those buyers. The fallback does not remove it: a proxy
-  that lies with a 2xx answer is final. The buyer closes it by reading the
-  finalization-critical reads, the ones that decide a deposit was lost or an
-  opening failed, only from the public RPC, never through the proxy. This is how
-  the founder's cross-check decision (2026-12-21) is built: comparing the two
+- For a signed-in mainnet buyer, the proxy operator answers the paid path's
+  status reads. [ADR 0011](0011-finalized-failed-opening-proof.md)'s residual
+  risk, an endpoint that answers falsely and releases a deposit that landed,
+  would apply to the proxy if it answered evidence, and the fallback would not
+  remove it: a proxy that lies with a 2xx answer is final. The buyer therefore
+  never lets a proxy answer become evidence. The opening absence proof and the
+  hints that bound it (blockhash, slot, last valid block height) come from a
+  direct client on the configured URL, and every transaction read, which carries
+  the content of every opening and settlement proof, bypasses the proxy. What
+  the proxy still answers (account state, signature lists, slots, the genesis
+  hash) can hide or delay evidence but cannot supply it: a made-up signature
+  finds no transaction on the configured URL, and an account state is accepted
+  only with an opening transaction read there. A lying proxy can delay a paid
+  request, leave a channel's status unverified, or make the buyer retire a
+  channel early (the buyer opens another and recovers the first by withdrawal
+  after expiry); it cannot make the buyer record a landed deposit as absent or a
+  settlement that did not happen.
+- This is how the finalization-critical cross-check the founder required is
+  built, pending the founder's confirmation of this reading: comparing the two
   endpoints' answers call by call fails whenever they stand at different slots,
   which is nearly always for `getSlot`, `isBlockhashValid` and
-  `getSignaturesForAddress`, so a call-by-call comparison would leave every lost
-  deposit unproven. A public-only read keeps exactly the trust root these reads
-  had before this ADR, and a lying proxy can only delay a paid request, which
-  then falls back or fails. The channel hints the buyer records before a deposit
-  (blockhash, slot, last valid block height) still come from the proxy; the
-  public absence proof checks the blockhash itself, so a false hint can postpone
-  the proof but not fake it.
+  `getSignaturesForAddress`, so such a comparison would leave every lost deposit
+  unproven. Reading the evidence from the configured URL alone keeps exactly the
+  trust root it had before this ADR.
 - Existing mainnet roles store the public URL. Under the value rule above they
   route through the proxy once signed in, without a role change. Buyers who do
   not sign in keep the public RPC unchanged.
@@ -156,14 +165,15 @@ buyer through it changes who answers the trust root.
 
 ## Amendment 2026-12-21
 
-The founder accepted the open items: the finalization-critical cross-check
-above, automatic routing of signed-in buyers with fallback, the domain
-`rpc.gyblos.com`, and a provider budget of about US$0.30 a day. At US$0.45 per
-million compute units and 40 units for the most expensive allowed call
-(`getTransaction`, `getSignaturesForAddress`), one call costs at most
-US$0.000018, so `RPC_DAILY_CAP` is 16666 calls. The founder also required the
-abuse controls above before the first deploy: the separate RPC token, every
-batch call counted against every limit, a daily limit per account and the
-payment-transaction rule for `sendTransaction`. The starting values are 300
-calls a minute per IP, 120 a minute per node and 2000 a day per account; the
+The founder accepted the open items: protecting the finalization-critical reads
+from the proxy (built as reads from the configured URL rather than a
+call-by-call comparison, see Consequences), automatic routing of signed-in
+buyers with fallback, the domain `rpc.gyblos.com`, and a provider budget of
+about US$0.30 a day. At US$0.45 per million compute units and 40 units for the
+most expensive allowed call (`getTransaction`, `getSignaturesForAddress`), one
+call costs at most US$0.000018, so `RPC_DAILY_CAP` is 16666 calls. The founder
+also required the abuse controls above before the first deploy: the separate RPC
+token, every batch call counted against every limit, a daily limit per account
+and the payment-transaction rule for `sendTransaction`. The starting values are
+300 calls a minute per IP, 120 a minute per node and 2000 a day per account; the
 founder tunes them from observed traffic.
