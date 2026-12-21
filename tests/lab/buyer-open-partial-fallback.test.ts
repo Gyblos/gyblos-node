@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { link, rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { batchPoolPathsIn } from '@gyblos/config';
@@ -135,7 +137,7 @@ function lateCase(
   name: string,
   delay: (
     ledger: Awaited<ReturnType<typeof httpMultisellerHost>>['ledger'],
-  ) => void,
+  ) => (() => void) | void,
 ) {
   void test(name, { skip: NATIVE_CAPABILITY.transportSkip }, async (t) => {
     const request = globalThis.fetch;
@@ -147,7 +149,7 @@ function lateCase(
       (await list(query)).filter((row) => row.nodeId === a.role.nodeId);
     const { delegated } = await buyerClient(host, request, '100000');
     await a.call(HTTP_MULTI_METHODS.HOLD);
-    delay(host.ledger);
+    const check = delay(host.ledger);
     const cut = new AbortController();
     t.after(() => cut.abort());
     const response = await request(host.buyer().url, {
@@ -182,13 +184,18 @@ function lateCase(
     let rows: Awaited<ReturnType<typeof inspectBatchPool>> = [];
     await acceptanceWait(
       async () => {
-        rows = await inspectBatchPool(batchPoolPathsIn(process.env));
+        const read = await inspectBatchPool(
+          batchPoolPathsIn(process.env),
+        ).catch(() => undefined);
+        if (!read) return false;
+        rows = read;
         return rows.every((row) => row.requestId === null && !row.uncertain);
       },
       host.signal,
       2 * BUYER_PAYMENT_REVIEW.deadlineMs + BUYER_PAYMENT_REVIEW.followUpMs,
     ).catch((error: unknown) => assert.fail(stuck(error, started, rows, host)));
     assert.ok(Date.now() - started > BUYER_PAYMENT_REVIEW.deadlineMs);
+    check?.();
     assert.deepEqual(
       host.ledger.calls.map((call) => [call.seller, call.type]),
       [
@@ -208,4 +215,18 @@ lateCase(
   'an interrupted paid request whose charge is proven before its pool row clears gets the row reconciled on a follow-up',
   (ledger) =>
     ledger.delayPoolSettlements(BUYER_PAYMENT_REVIEW.deadlineMs + 2000),
+);
+lateCase(
+  'an interrupted paid request whose pool state is held right after its charge is proven still gets the row reconciled on a follow-up',
+  (ledger) => {
+    ledger.delayPoolSettlements(BUYER_PAYMENT_REVIEW.deadlineMs + 2000);
+    let held = false;
+    ledger.holdPoolAfterKeyProof(async () => {
+      const second = join(process.env.GYBLOS_HOME!, 'held-pool-state');
+      await link(batchPoolPathsIn(process.env).state, second);
+      held = true;
+      setTimeout(() => void rm(second, { force: true }), 2000).unref();
+    });
+    return () => assert.ok(held, 'the pool state was held after the proof');
+  },
 );

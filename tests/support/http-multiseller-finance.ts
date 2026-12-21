@@ -58,12 +58,26 @@ export function httpMultiLedger(payer: KeyPairSigner) {
     shown(id) && (poolVisibleAt.get(id) ?? 0) <= Date.now();
   const observe = async (id: string) =>
     shown(id) ? settled.get(id) : undefined;
+  let poolHold: (() => Promise<void>) | undefined;
+  let proven = false;
+  const afterKeyProof = async () => {
+    if (!proven || !poolHold) return;
+    const hold = poolHold;
+    poolHold = undefined;
+    await hold();
+  };
   const backend = async (
     paths: ReturnType<typeof batchSessionPathsIn>,
   ): Promise<BuyerSessionBackend> => ({
     inspect: () => inspectBatchSession(paths),
-    observe: (id) =>
-      observedSettlement(paths, poolShown(id) ? settled.get(id) : undefined),
+    observe: async (id) => {
+      const settlement = await observedSettlement(
+        paths,
+        poolShown(id) ? settled.get(id) : undefined,
+      );
+      await afterKeyProof();
+      return settlement;
+    },
     create: (terms) =>
       createBatchBuyer({
         terms,
@@ -82,6 +96,14 @@ export function httpMultiLedger(payer: KeyPairSigner) {
     settled,
     advanced,
     observe,
+    async keyObserve(id: string) {
+      const settlement = await observe(id);
+      if (settlement) proven = true;
+      return settlement;
+    },
+    holdPoolAfterKeyProof(hold: () => Promise<void>) {
+      poolHold = hold;
+    },
     delaySettlements(ms: number) {
       settlementDelayMs = ms;
     },
@@ -96,6 +118,7 @@ export function httpMultiLedger(payer: KeyPairSigner) {
       const opening = opened.get(id);
       assert.equal(opening?.seller, terms.sellerNodeId);
       assert.equal(opening?.deposit, BigInt(terms.depositAtomic));
+      await afterKeyProof();
       if (settled.has(id) && poolShown(id)) return SESSION_STATES.CLOSED;
       return advanced.has(id)
         ? BATCH_CHANNEL_STATUS.ADVANCED
