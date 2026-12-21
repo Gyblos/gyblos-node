@@ -9,6 +9,12 @@ import {
   buyerProofBytes,
 } from '@gyblos/protocol/buyer-auth';
 
+const refusal = process.env.BUYER_LOGIN_REFUSAL ?? BUYER_AUTH_ERRORS.UNAUTHORIZED;
+function refusalStatus(code: string) {
+  if (code === BUYER_AUTH_ERRORS.EXPIRED) return 410;
+  if (code === BUYER_AUTH_ERRORS.DENIED) return 403;
+  return 401;
+}
 Object.defineProperty(process.stdin, 'isTTY', { value: true });
 Object.defineProperty(process.stderr, 'isTTY', { value: true });
 let nodeId = '';
@@ -45,7 +51,7 @@ globalThis.fetch = async (input, init) => {
     ),
   );
   requests.push('verified');
-  return Response.json({ error: BUYER_AUTH_ERRORS.DENIED }, { status: 403 });
+  return Response.json({ error: refusal }, { status: refusalStatus(refusal) });
 };
 await run(['buyer', 'login']);
 assert.deepEqual(requests, [start, complete, 'verified']);
