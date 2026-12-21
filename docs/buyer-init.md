@@ -90,11 +90,11 @@ network (`BUYER_INIT_NETWORK_MISMATCH`).
 
 On mainnet, paid answers spend real USDC from the buyer wallet. The seller pays
 the Solana fees to open and settle each payment channel; the wallet needs SOL
-only to withdraw, close or recover a channel (see
-[SOL and network fees](payments.md#sol-and-network-fees)). Each payment channel
-opens with 1 USDC. For safety, 1 USDC is also the maximum for now; the buyer can
-lower it to 0.01 USDC. Choosing a higher amount is planned. Setup prints the 1
-USDC channel maximum before the first question.
+only to withdraw a deposit, recover a channel, or close one the seller does not
+settle (see [SOL and network fees](payments.md#sol-and-network-fees)). Each
+payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for
+now; the buyer can lower it to 0.01 USDC. Choosing a higher amount is planned.
+Setup prints the 1 USDC channel maximum before the first question.
 
 ## Answering the questions
 
