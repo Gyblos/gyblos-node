@@ -16,11 +16,16 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import type { BuyerPayer } from './buyer-payer';
 import { poolWalletFunding } from './buyer-wallet-check';
-import { timedRpcFetch } from './request-timing';
+import { timedRpcFetch, type RpcFetch } from './request-timing';
 import { roleSigner, type RoleConfig } from './roles';
 
-const buyerRpc = (rpcUrl: string) =>
-  createBuyerObservationRpc(rpcUrl, timedRpcFetch(globalThis.fetch));
+const buyerRpc = (rpcUrl: string, fetcher: RpcFetch = globalThis.fetch) =>
+  createBuyerObservationRpc(rpcUrl, timedRpcFetch(fetcher));
+
+export const buyerBackendRpcs = (rpcUrl: string, fetcher?: RpcFetch) => ({
+  rpc: buyerRpc(rpcUrl, fetcher),
+  absenceRpc: buyerRpc(rpcUrl),
+});
 
 const filePayer: BuyerPayer = () =>
   roleSigner(P2P_ROLES.BUYER, P2P_ROLES.BUYER);
@@ -30,33 +35,29 @@ export async function buyerSessionPoolChain(
   role: RoleConfig,
   depositLimitAtomic: string | undefined,
   payer: BuyerPayer = filePayer,
+  fetcher?: RpcFetch,
 ) {
   if (role.role !== P2P_ROLES.BUYER)
     return sessionFail(SESSION_CODES.UNAVAILABLE);
   const paths = batchPoolPathsIn(process.env);
+  const open = async (channel: typeof paths.legacy) =>
+    openBatchBuyerBackend({
+      paths: channel,
+      ...buyerBackendRpcs(role.rpcUrl, fetcher),
+      rpcUrl: role.rpcUrl,
+      payer: await payer(),
+    });
   return openBatchBuyerPool({
     paths,
     ...(depositLimitAtomic !== undefined && {
       totalDepositAtomic: depositLimitAtomic,
     }),
     now: Date.now,
-    fund: poolWalletFunding(async (terms, signal) => {
-      const backend = openBatchBuyerBackend({
-        paths: paths.legacy,
-        rpc: buyerRpc(role.rpcUrl),
-        rpcUrl: role.rpcUrl,
-        payer: await payer(),
-      });
-      return backend.availableBalance?.(terms, signal) ?? null;
-    }),
-    backend: async (paths) => {
-      return openBatchBuyerBackend({
-        paths,
-        rpc: buyerRpc(role.rpcUrl),
-        rpcUrl: role.rpcUrl,
-        payer: await payer(),
-      });
-    },
+    fund: poolWalletFunding(
+      async (terms, signal) =>
+        (await open(paths.legacy)).availableBalance?.(terms, signal) ?? null,
+    ),
+    backend: open,
   });
 }
 

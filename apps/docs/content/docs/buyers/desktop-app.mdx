@@ -123,7 +123,8 @@ On Linux without GNOME Keyring or KWallet, setup shows that wallet storage is un
 The answer appears as the text arrives. The app finds a registered seller that offers the model for free,
 checks the seller's identity, and only then sends your message. The default model is `qwen3-0.6b`. The app
 needs to reach the discovery index, the Solana RPC of the selected network and the network; if no seller is available, you
-get an error, never a made-up reply.
+get an error, never a made-up reply. On Mainnet, while you are signed in, the app makes the Solana reads of paid questions through the
+[Gyblos RPC proxy](/en/reference/data-and-privacy#rpc-proxy) and falls back to the public RPC.
 
 When you stop a paid question while it is still waiting behind another request, for example one from a
 coding agent, Chat puts the question back in the composer unless you have already typed a new draft. If

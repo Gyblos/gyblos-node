@@ -20,6 +20,7 @@ import {
   BUYER_OBSERVATION_RPC_METHODS,
   BUYER_RECOVERY_RPC_METHODS,
   BUYER_SEND_TRANSACTION,
+  BUYER_TRANSACTION_READ,
 } from './constants';
 import { rateLimitedFetch } from './rpc-rate-limit';
 
@@ -126,7 +127,7 @@ function envelope(text: string, id: string, method: string): unknown {
     Object.hasOwn(value, 'error')
   )
     return invalid();
-  if (method === 'getTransaction' && !tokenBalances(value.result))
+  if (method === BUYER_TRANSACTION_READ && !tokenBalances(value.result))
     return invalid();
   return value;
 }

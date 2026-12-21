@@ -128,7 +128,9 @@ una llave en la ruta de un proveedor nunca llega al documento.
 `gyblos buyer init` prepara el comprador en mainnet de Solana (`--network mainnet` hace lo mismo). Un comprador
 se queda en la red con la que lo configuraste. La configuración comprueba que el RPC de Solana del comprador sirva
 esa red; para usar tu propio RPC, define `GYBLOS_RPC_URL` la primera vez que ejecutes la configuración en esa
-carpeta.
+carpeta. Con la sesión iniciada, un comprador de mainnet con el RPC por defecto hace las lecturas de Solana de las
+solicitudes pagadas a través del [proxy RPC de Gyblos](/es/reference/data-and-privacy#proxy-rpc) y vuelve al RPC
+público si falla; tu propio RPC se usa tal cual.
 
 En mainnet, las respuestas de pago gastan USDC real de la billetera del comprador. El vendedor paga las comisiones de
 Solana para abrir y liquidar cada canal de pago. La billetera necesita SOL solo para las transacciones que firma ella
