@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 
 import { getAddressEncoder } from '@solana/kit';
@@ -51,6 +58,45 @@ void test('a kept lookup is not admitted when its durable row is gone under the 
   assert.equal(await store.evaluateKept(bound(1)), undefined);
   assert.equal((await store.evaluate(bound(1))).ok, true);
   assert.equal((await store.evaluateKept(bound(1)))?.ok, true);
+});
+
+void test('a kept lookup queued behind an evicting evaluation is not admitted', async (t) => {
+  const environment = await temporaryHome(t);
+  const file = join(
+    homeLayout(environment).roles.buyer,
+    ROLE_FILES.identityState,
+  );
+  await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+  await writeFile(
+    file,
+    canonicalJson({
+      schemaVersion: IDENTITY_STATE.schemaVersion,
+      scope: SCOPE,
+      rows: [
+        {
+          binding: { nodeId: id(1), owner: OWNER, asset: OWNER, sequence: '1' },
+          revoked: false,
+        },
+        ...Array.from({ length: IDENTITY_STATE.maxRows - 2 }, (_, n) => ({
+          binding: {
+            nodeId: id(100_000 + n),
+            owner: OWNER,
+            asset: OWNER,
+            sequence: '1',
+          },
+          revoked: true,
+        })),
+      ],
+    }),
+    { mode: 0o600 },
+  );
+  const store = await openBuyerIdentityState(environment, SCOPE, {
+    configuredNodeIds: [id(5000)],
+  });
+  const evicting = store.evaluate(bound(200_000));
+  const kept = store.evaluateKept(bound(1));
+  assert.equal((await evicting).ok, true);
+  assert.equal(await kept, undefined);
 });
 
 void test('a kept binding whose row another process evicted is read again before it is admitted', async (t) => {
