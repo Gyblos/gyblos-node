@@ -7,6 +7,8 @@ import type {
   ReceiptGroup,
   SellerClaim,
 } from './metrics';
+import type { ListedOffer, PaidPriceGroup } from './prices';
+import type { ReferencePrice } from './reference-prices';
 
 const SCENARIO_YEAR = 2026;
 const SCENARIO_MONTH = 10;
@@ -170,7 +172,172 @@ export const SCENARIO_EXCLUSIONS_FILE = {
   githubLogins: [EXCLUDED_LOGIN],
 };
 
-const receiptGroup = (row: ScenarioReceipt): ReceiptGroup => ({
+export const PAYER_THREE = `SyntheticPayer3${walletFill('d')}`;
+export const PAYER_FOUR = `SyntheticPayer4${walletFill('e')}`;
+export const PAYER_FIVE = `SyntheticPayer5${walletFill('f')}`;
+export const SELLER_WITHDRAWN = nodeId('7');
+export const SELLER_EXPIRED = nodeId('a');
+
+export const SCENARIO_LLAMA = 'llama-3.3-70b';
+export const SCENARIO_GEMMA = 'gemma-4-26b';
+export const SCENARIO_FREE_MODEL = 'qwen3-30b-a3b';
+
+export const PRICE_WINDOW_FIRST_WEEK =
+  SCENARIO_LAST_WEEK - 1 - (GROWTH_REPORT.activeWindowWeeks - 1);
+
+export type OfferState = 'live' | 'withdrawn' | 'expired';
+
+export interface ScenarioOffer {
+  node: string;
+  model: string;
+  outputAtomic: string;
+  state: OfferState;
+}
+
+export interface ScenarioPricedReceipt {
+  buyer: string;
+  seller: string;
+  payer: string;
+  model: string;
+  week: number;
+  outputAtomic: string;
+  paid: boolean;
+}
+
+const WEEK = { zero: 0, seven: 7, eight: 8, nine: 9 } as const;
+
+const offer = (
+  node: string,
+  model: string,
+  outputAtomic: string,
+  state: OfferState = 'live',
+): ScenarioOffer => ({ node, model, outputAtomic, state });
+
+const priced = (
+  buyer: string,
+  seller: string,
+  payer: string,
+  model: string,
+  week: number,
+  outputAtomic: string,
+  paid = true,
+): ScenarioPricedReceipt => ({
+  buyer,
+  seller,
+  payer,
+  model,
+  week,
+  outputAtomic,
+  paid,
+});
+
+export const SCENARIO_OFFERS: ScenarioOffer[] = [
+  offer(SELLER_ONE, SCENARIO_LLAMA, '1000000'),
+  offer(SELLER_TWO, SCENARIO_LLAMA, '2000000'),
+  offer(SELLER_ONE, SCENARIO_FREE_MODEL, '0'),
+  offer(SELLER_EXCLUDED, SCENARIO_LLAMA, '1'),
+  offer(SELLER_WITHDRAWN, SCENARIO_LLAMA, '500000', 'withdrawn'),
+  offer(SELLER_EXPIRED, SCENARIO_LLAMA, '500000', 'expired'),
+  offer(SELLER_CLAIMED, SCENARIO_LLAMA, '1'),
+  offer(SELLER_ONE, SCENARIO_GEMMA, '1500000'),
+];
+
+export const SCENARIO_PRICED_RECEIPTS: ScenarioPricedReceipt[] = [
+  priced(GAMMA, SELLER_ONE, PAYER_ONE, SCENARIO_LLAMA, WEEK.eight, '1000000'),
+  priced(GAMMA, SELLER_ONE, PAYER_TWO, SCENARIO_LLAMA, WEEK.eight, '1000000'),
+  priced(GAMMA, SELLER_ONE, PAYER_THREE, SCENARIO_LLAMA, WEEK.seven, '1000000'),
+  priced(GAMMA, SELLER_ONE, PAYER_FOUR, SCENARIO_LLAMA, WEEK.nine, '1000000'),
+  priced(GAMMA, SELLER_ONE, PAYER_FIVE, SCENARIO_LLAMA, WEEK.nine, '1000000'),
+  priced(
+    GAMMA,
+    SELLER_EXCLUDED,
+    PAYER_ONE,
+    SCENARIO_LLAMA,
+    WEEK.eight,
+    '1000000',
+  ),
+  priced(
+    GAMMA,
+    SELLER_ONE,
+    PAYER_EXCLUDED,
+    SCENARIO_LLAMA,
+    WEEK.eight,
+    '1000000',
+  ),
+  priced(ALPHA, SELLER_ONE, PAYER_THREE, SCENARIO_LLAMA, WEEK.zero, '9000000'),
+  priced(GAMMA, SELLER_TWO, PAYER_ONE, SCENARIO_GEMMA, WEEK.eight, '2000000'),
+  priced(GAMMA, SELLER_TWO, PAYER_TWO, SCENARIO_GEMMA, WEEK.eight, '2000000'),
+  priced(GAMMA, SELLER_TWO, PAYER_THREE, SCENARIO_GEMMA, WEEK.eight, '2000000'),
+  priced(GAMMA, SELLER_TWO, PAYER_FOUR, SCENARIO_GEMMA, WEEK.eight, '2000000'),
+  priced(
+    GAMMA,
+    SELLER_TWO,
+    PAYER_FIVE,
+    SCENARIO_GEMMA,
+    WEEK.eight,
+    '2000000',
+    false,
+  ),
+];
+
+export const SCENARIO_REFERENCES: ReferencePrice[] = [
+  {
+    modelId: SCENARIO_LLAMA,
+    status: 'matched',
+    openRouterId: 'meta-llama/llama-3.3-70b-instruct',
+    inputUsdPerMtok: '0.59',
+    outputUsdPerMtok: '0.79',
+    date: '2026-12-21',
+    sourceUrl: 'https://openrouter.ai/meta-llama/llama-3.3-70b-instruct',
+    basis: 'hugging-face-card',
+  },
+  {
+    modelId: SCENARIO_GEMMA,
+    status: 'no_exact_listing',
+    date: '2026-12-21',
+    sourceUrl: 'https://openrouter.ai/api/v1/models',
+    reason: 'No listing with the same version.',
+  },
+];
+
+const listedOffers = (): ListedOffer[] =>
+  SCENARIO_OFFERS.filter(
+    (entry) => entry.state === 'live' && entry.outputAtomic !== '0',
+  ).map((entry) => ({
+    modelId: entry.model,
+    nodeId: entry.node,
+    outputAtomic: entry.outputAtomic,
+  }));
+
+const pricedGroups = (): PaidPriceGroup[] => {
+  const groups = new Map<string, PaidPriceGroup>();
+  for (const row of SCENARIO_PRICED_RECEIPTS) {
+    if (!row.paid) continue;
+    if (row.week < PRICE_WINDOW_FIRST_WEEK) continue;
+    if (row.week > SCENARIO_LAST_WEEK - 1) continue;
+    const key = [
+      row.model,
+      row.seller,
+      row.buyer,
+      row.payer,
+      row.outputAtomic,
+    ].join('|');
+    const group = groups.get(key) ?? {
+      modelId: row.model,
+      sellerNodeId: row.seller,
+      buyerNodeId: row.buyer,
+      payer: row.payer,
+      outputAtomic: row.outputAtomic,
+      receipts: 0,
+    };
+    groups.set(key, { ...group, receipts: group.receipts + 1 });
+  }
+  return [...groups.values()];
+};
+
+const receiptGroup = (
+  row: ScenarioReceipt | ScenarioPricedReceipt,
+): ReceiptGroup => ({
   buyerNodeId: row.buyer,
   sellerNodeId: row.seller,
   payer: row.payer,
@@ -190,10 +357,16 @@ export function scenarioInputs(): GrowthInputs {
   ).map((claim) => ({ nodeId: claim.node, login: claim.login }));
   return {
     now: SCENARIO_NOW,
-    receipts: SCENARIO_RECEIPTS.map(receiptGroup),
+    receipts: [
+      ...SCENARIO_RECEIPTS.map(receiptGroup),
+      ...SCENARIO_PRICED_RECEIPTS.map(receiptGroup),
+    ],
     freeUses,
     links: SCENARIO_LINKS,
     claims,
     exclusions: SCENARIO_EXCLUSIONS,
+    listed: listedOffers(),
+    paid: pricedGroups(),
+    references: SCENARIO_REFERENCES,
   };
 }

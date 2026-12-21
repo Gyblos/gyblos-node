@@ -31,7 +31,7 @@ void test('weekly new accounts, nodes and paying wallets count first activity on
   );
   assert.deepEqual(
     weeks.map((row) => row.newPayingWallets),
-    [0, 1, 0, 1, 0, 0, 0, 0, 0, 0],
+    [1, 1, 0, 1, 0, 0, 0, 0, 1, 1],
   );
 });
 
@@ -47,14 +47,14 @@ void test('weekly active accounts, nodes and independent sellers', () => {
   );
   assert.deepEqual(
     weeks.map((row) => row.activeSellers),
-    [1, 1, 2, 1, 2, 1, 1, 1, 1, 1],
+    [1, 1, 2, 1, 2, 1, 1, 1, 2, 1],
   );
 });
 
 void test('the milestone counts apply the windows and exclude test activity', () => {
   const { milestones } = buildReport(scenarioInputs());
   assert.deepEqual(milestones.developers, { accounts: 3, nodes: 3 });
-  assert.equal(milestones.payingWallets, 2);
+  assert.equal(milestones.payingWallets, 5);
   assert.deepEqual(milestones.weeklyUsers, { accounts: 1, nodes: 1 });
   assert.equal(milestones.independentSellers, 1);
 });
@@ -113,6 +113,9 @@ void test('an input with no activity produces empty weeks and zero milestones', 
       accounts: new Set(),
       logins: new Set(),
     },
+    listed: [],
+    paid: [],
+    references: [],
   });
   assert.deepEqual(report.weeks, []);
   assert.deepEqual(report.accountCohorts, []);
@@ -146,6 +149,9 @@ void test('a report with more unit-weeks than call arguments still counts every 
       accounts: new Set(),
       logins: new Set(),
     },
+    listed: [],
+    paid: [],
+    references: [],
   });
   assert.equal(report.weeks[0]!.newNodes, units);
   assert.equal(report.milestones.developers.nodes, units);
@@ -173,6 +179,9 @@ void test('a seller whose verified claim names an excluded GitHub login is not c
     links: [],
     claims: [],
     exclusions,
+    listed: [],
+    paid: [],
+    references: [],
   };
   assert.equal(buildReport(inputs).milestones.independentSellers, 1);
   const excluded = buildReport({
