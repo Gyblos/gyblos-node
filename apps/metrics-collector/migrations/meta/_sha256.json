@@ -15,5 +15,6 @@
   "0014_chain_txs_by_slot.sql": "1acc90be9a2a66cceb225ee35911c81834841af4b115018fa4d7cd7822361a89",
   "0015_receipts_by_channel.sql": "a8d9a3b8a71d57c20b3d3b1366b10c01f9ef4831b33a949fb696de87ad6537d5",
   "0016_chain_channels_by_updated.sql": "636a2f1d81ad833ab4720ab4fa968b3cf71ed58acc204fe9112c126d09f29630",
-  "0017_seller_speed.sql": "82e178677747d2d65cefdd91fb48e848a6823d178caa035683b8e9c735598543"
+  "0017_seller_speed.sql": "82e178677747d2d65cefdd91fb48e848a6823d178caa035683b8e9c735598543",
+  "0018_seller_first_text.sql": "a9d5c7ad4fcfbcca65817ae53c99f37959315f51a1d106a4ea9e2bb469082009"
 }

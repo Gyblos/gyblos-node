@@ -137,9 +137,12 @@ vendedor, y los montos autorizados y comisiones de las solicitudes de pago) se p
 UTC, incluida la hora en curso, y se actualizan cada unos 10 minutos. En una hora con una sola solicitud
 se puede deducir cuántos tokens procesó y su latencia, y en los totales de un vendedor corresponden a ese
 vendedor. Los conteos de compradores, los compradores nuevos, las observaciones, la demanda no atendida,
-las aplicaciones de los compradores y los fallos siguen siendo diarios, como se explica abajo.
+las aplicaciones de los compradores y los fallos siguen siendo diarios, como se explica abajo, salvo el
+tiempo de extremo a extremo hasta el primer token.
 
 La velocidad de decodificación también se publica por vendedor y modelo, por día UTC y por hora UTC: el tiempo por token de salida y los tokens por segundo de cada respuesta en streaming, como histogramas de conteos por tramo, nunca un promedio. Sale de los tiempos propios del vendedor de las respuestas completas que transmitieron más de un token de salida, medidos desde el primer token hasta el final de la respuesta en el reloj del vendedor; no se usan los tiempos del comprador. En una hora con una sola respuesta así, su velocidad se puede deducir de la misma manera.
+
+El tiempo de extremo a extremo hasta el primer token también se publica por vendedor y modelo, por día UTC y por hora UTC, como histograma de conteos por tramo, nunca un promedio. Sale de los compradores: las versiones publicadas de la app de escritorio y de `gyblos buyer` agregan a sus observaciones de respuesta completada y fallida el tiempo desde que su endpoint local recibe una solicitud hasta el primer texto de la respuesta, que incluye elegir al vendedor, abrir el canal de pago y el primer token del propio vendedor. Solo cuentan las respuestas en streaming con un recibo de ese vendedor que nombra a ese comprador. Nadie verifica este tiempo: el vendedor no lo firma, un comprador puede informar cualquier valor para sus propias solicitudes, un vendedor puede agregarse muestras con claves de comprador que controla (un recibo que solo informa el vendedor es su propia afirmación), y cualquiera que haga muchas solicitudes a un vendedor, incluso desde muchos NodeIds, puede mover la cifra de ese vendedor. En una hora con una sola respuesta así, su tiempo se puede deducir, y con él algo de la máquina y la red de ese comprador y de si abrió un canal de pago para esa solicitud.
 
 Los totales de la red también cuentan compradores distintos: los gratuitos por NodeId y los de pago por
 billetera (o por NodeId cuando un recibo de pago no nombra billetera), sin sumarlos nunca. Cada conteo
@@ -165,7 +168,8 @@ identificador de solicitud, el modelo, los tiempos y, cuando se conocen, el núm
 y el monto cobrado. Por eso las observaciones muestran a qué vendedores intentó llegar un comprador y
 cuándo, incluidos los intentos que no generaron recibo.
 
-El recolector publica solo totales diarios de estos eventos. Para la demanda no atendida lista hasta 20
+El recolector publica solo totales diarios de estos eventos, salvo el tiempo de extremo a extremo hasta el
+primer token descrito arriba, que también se publica por hora UTC. Para la demanda no atendida lista hasta 20
 modelos por día, primero los más pedidos, y además el número de modelos y de solicitudes detrás de esa lista.
 Un día con 20 modelos o menos los lista todos, incluso uno pedido una sola vez; pasados los 20, el resto
 cuenta solo en los totales del día, sin su nombre. Cada día indica también si sus totales
