@@ -48,6 +48,12 @@ treats every non-2xx answer as "not forwarded" and falls back to its own RPC
 | `RPC_NODE_LIMITER` | Rate-limit namespace `42621036` | 600 requests per 60 s per buyer node. Verify the namespace ID is unused before the first deploy.        |
 | `RPC_BUDGET`       | Durable Object `RpcBudget`      | The day counter. Migration `v1` creates it as SQLite-backed.                                            |
 
+Both rate limits count HTTP requests; a batch takes one slot and counts each
+call against the daily budget. The per-node key is the token's claimed `sub`,
+not a proven node. ADR 0032 lists these and the other known gaps (token replay
+within five minutes, shared NAT addresses, budget taken before the provider
+answers).
+
 Invocation logs and traces stay off. The Worker writes no request bodies,
 addresses, tokens, provider URLs or client IPs to any log.
 

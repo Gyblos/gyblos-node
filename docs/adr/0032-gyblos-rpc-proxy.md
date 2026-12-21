@@ -37,12 +37,17 @@ buyer through it changes who answers the trust root.
   Worker verifies it locally against the pinned `BUYER_AUTH_KEYS` in
   `@gyblos/config`, never against a key the request supplies. It reads the `sub`
   claim only to hand it to the protocol verifier, which rebuilds the signed
-  input from it. Any other token shape is refused.
+  input from it. Any other token shape is refused. A valid signature proves that
+  Gyblos issued the token for that `sub`, not that the caller controls that
+  node: the issuer accepts any node ID at sign-in, and the proxy has no
+  transport peer to bind it to, unlike a seller
+  ([buyer auth](../buyer-auth.md)).
 - **Limits.** Per client IP (the rate-limit key from `@gyblos/runtime`), per
-  buyer node (the verified `sub`), and one global daily request cap. The token
-  has no account ID, so the per-node limit is the verified identity; a
-  per-account limit needs an issuer claim and is a follow-up. Batches count each
-  call.
+  token `sub`, and one global daily call budget. The token has no account ID, so
+  the per-node limit keys on the claimed node; a per-account limit needs an
+  issuer claim and is a follow-up. Both rate limits count HTTP requests, so a
+  batch of up to 20 calls takes one slot; the daily budget counts each call in a
+  batch.
 - **Methods.** Only the read and send methods the buyer and desktop use:
   `BUYER_RECOVERY_RPC_METHODS` in `packages/payments-upto` plus `getBalance`,
   `getMultipleAccounts`, `getMinimumBalanceForRentExemption`, `getFeeForMessage`
@@ -86,7 +91,28 @@ buyer through it changes who answers the trust root.
 - A buyer built before this change keeps the public URL and never sends the
   token; the proxy refuses only the requests that carry no valid token.
 - Rate limits and the daily cap bound the provider bill. Provider plan and key
-  are a founder decision.
+  are a founder decision. The budget counts calls, not provider cost: methods
+  such as `getTransaction`, `getSignaturesForAddress` and `simulateTransaction`
+  cost more on most plans, so the cap is set from the worst case per call. The
+  budget is taken before the call is forwarded, so a call the provider fails
+  still counts.
+- Batches give each IP up to 20 times its request limit in calls, so one
+  signed-in user can use up the shared daily budget. After that every buyer gets
+  `CAP_REACHED` and falls back to the public RPC until the next UTC day.
+- Any signed-in user can claim any node ID at sign-in. With such a token they
+  can use up another node's per-node limit, whose calls then fall back to the
+  public RPC, or rotate node IDs to avoid the per-node limit. The effect is on
+  availability only, because of the fallback.
+- Access tokens carry the audience `gyblos-inference`, the same one sellers
+  accept, and buyers send them to every seller they ask for offers. A seller,
+  and anyone can register as one on mainnet, can replay a buyer's token here as
+  that buyer for up to five minutes from any IP. Logout does not revoke a live
+  access token. A separate audience for the proxy, or proof that the caller
+  controls the node, would close this and is a follow-up for the founder.
+- `sendTransaction` relays any mainnet transaction a signed-in user submits, not
+  only Gyblos ones, through the Gyblos provider key, within the limits above.
+- The per-IP limit is shared by every client behind one NAT or carrier-grade NAT
+  address.
 - The Worker and the buyer change ship as separate PRs. The buyer PR can merge
   before the Worker is deployed: until then the proxy is unreachable, so every
   routed call falls back to the public RPC.
