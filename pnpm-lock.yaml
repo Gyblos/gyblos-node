@@ -95,6 +95,9 @@ importers:
       '@gyblos/runtime':
         specifier: workspace:*
         version: link:packages/runtime
+      '@gyblos/seller-probe':
+        specifier: workspace:*
+        version: link:apps/seller-probe
       '@gyblos/telemetry-console':
         specifier: workspace:*
         version: link:packages/telemetry-console
@@ -601,6 +604,30 @@ importers:
       wrangler:
         specifier: 4.172.1
         version: 4.172.1(@types/node@26.6.11)
+
+  apps/seller-probe:
+    dependencies:
+      '@gyblos/buyer':
+        specifier: workspace:*
+        version: link:../../packages/buyer
+      '@gyblos/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@gyblos/discovery-http':
+        specifier: workspace:*
+        version: link:../../packages/discovery-http
+      '@gyblos/node':
+        specifier: workspace:*
+        version: link:../../packages/node
+      '@gyblos/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@gyblos/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      '@gyblos/transport-iroh':
+        specifier: workspace:*
+        version: link:../../packages/transport-iroh
 
   design/boardui:
     dependencies:

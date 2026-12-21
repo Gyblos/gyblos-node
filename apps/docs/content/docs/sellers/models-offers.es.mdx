@@ -45,6 +45,13 @@ free = { daily_token_cap = 100000, per_buyer_cap = 2000 }
 - Los contadores viven en memoria y se reinician cuando se reinicia el vendedor. Los límites por comprador son
   de mejor esfuerzo: alguien puede crear otra identidad de comprador.
 
+Gyblos sondea las ofertas gratuitas para publicar cifras de sondeo de los vendedores con poco tráfico
+([Datos y privacidad](/es/reference/data-and-privacy#sondeo)). Cada sondeo es una solicitud corta por modelo,
+como mucho una vez por hora, que pide como mucho 64 tokens de salida. Cuenta como la solicitud de cualquier
+comprador: sus tokens de entrada y salida salen de tu total diario, y el sondeo cuenta como uno de tus
+compradores gratuitos cada día. Cuando tu límite diario o por comprador lo rechaza, el sondeo salta tu oferta
+hasta su siguiente ejecución y no reintenta.
+
 ## Longitud de respuesta y contexto [#longitud-de-respuesta-y-contexto]
 
 Dos ajustes opcionales deciden lo larga que puede ser una solicitud:

@@ -60,6 +60,16 @@ export interface FirstTextRow {
   paid: number;
   firstTextHist: string;
 }
+export interface ProbeRow {
+  modelId: string;
+  variant: string;
+  quantization: string;
+  completed: number;
+  failed: number;
+  firstTextHist: string;
+  tpotHist: string;
+  tokensPerSecondHist: string;
+}
 export type SellerDayRow = TotalsRow & { day: string };
 export type SellerModelRow = TotalsRow & {
   modelId: string;
@@ -143,6 +153,7 @@ export interface StatsWindowReader {
     models: SellerModelRow[];
     decode: DecodeRow[];
     firstText: FirstTextRow[];
+    probe: ProbeRow[];
     coverage: WindowCoverageRows;
   }>;
   chainWindow(window: StatsWindow): Promise<{
@@ -199,6 +210,7 @@ export interface StatsDayReader {
     buyers: SellerBuyersRow[];
     decode: DecodeRow[];
     firstText: FirstTextRow[];
+    probe: ProbeRow[];
   }>;
   // Chain rows per day and scope, and the index state.
   chain(

@@ -30,6 +30,7 @@ import type {
   ModelIdentity,
   ModelObservedRow,
   ModelRow,
+  ProbeRow,
   SellerModelRow,
   StatsReader,
   TotalsRow,
@@ -106,10 +107,35 @@ export type SellerSide = DecodeSide & { firstText: Latency | null };
 export interface ModelStats extends StatsEnvelope {
   models: ModelEntry<ModelSide, ModelSide>[];
 }
+export interface ProbeEntry {
+  modelId: string;
+  variant: string | null;
+  quantization: string | null;
+  completed: number;
+  failed: number;
+  firstText: Latency | null;
+  decode: DecodeSpeed | null;
+}
 export interface SellerStats extends StatsEnvelope {
   nodeId: string;
   days: ({ day: string } & Sides<PublicBuyers, PublicBuyers>)[];
   models: ModelEntry<SellerSide, SellerSide>[];
+  probe: ProbeEntry[];
+}
+
+export function probeEntries(rows: readonly ProbeRow[]): ProbeEntry[] {
+  return rows.map((row) => {
+    const firstText = latency(row.firstTextHist);
+    return {
+      modelId: row.modelId,
+      variant: nullable(row.variant),
+      quantization: nullable(row.quantization),
+      completed: row.completed,
+      failed: row.failed,
+      firstText: firstText.samples ? firstText : null,
+      decode: decodeSpeed(row.tpotHist, row.tokensPerSecondHist),
+    };
+  });
 }
 
 export function decodeOf(rows: readonly DecodeRow[]) {
@@ -321,10 +347,8 @@ export async function sellerStats(
   nodeId: string,
   range: DayRange,
 ): Promise<SellerStats> {
-  const { days, models, buyers, decode, firstText } = await reader.seller(
-    nodeId,
-    range,
-  );
+  const { days, models, buyers, decode, firstText, probe } =
+    await reader.seller(nodeId, range);
   const daysByDay = groupBy(days, (row) => row.day);
   const buyersOf = new Map(
     buyers.map((row) => [`${row.day}/${row.paid}`, row.buyers]),
@@ -339,5 +363,6 @@ export async function sellerStats(
       ),
     })),
     models: modelEntries(models, sellerSideOf(decode, firstText)),
+    probe: probeEntries(probe),
   };
 }
