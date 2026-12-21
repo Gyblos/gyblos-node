@@ -138,7 +138,9 @@ export function sellerTimings(
       aggProbeDaily,
       and(
         eq(aggProbeDaily.sellerNodeId, nodeId),
-        gte(aggProbeDaily.day, range.from),
+        range.range === AGGREGATES.allTimeRange
+          ? undefined
+          : gte(aggProbeDaily.day, range.from),
         lte(aggProbeDaily.day, range.to),
       ),
     ),
