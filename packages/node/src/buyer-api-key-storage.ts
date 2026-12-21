@@ -8,7 +8,11 @@ import {
   writePrivateFile,
 } from '@gyblos/runtime/private-file';
 
-import { createBuyerApiKeys, type ConfirmKeyCharge } from './buyer-api-keys';
+import {
+  createBuyerApiKeys,
+  type ConfirmKeyCharge,
+  type KeyReviewUntil,
+} from './buyer-api-keys';
 import { BUYER_API_KEY_STORAGE } from './constants';
 
 export async function openBuyerApiKeys(
@@ -17,6 +21,7 @@ export async function openBuyerApiKeys(
   confirmCharge?: ConfirmKeyCharge,
   diagnostics?: DiagnosticSink,
   reviewOnRequest = false,
+  reviewUntil?: KeyReviewUntil,
 ) {
   const paths = buyerApiKeyPathsIn(environment);
   const lock = await acquireProcessLock(paths.lock);
@@ -26,6 +31,7 @@ export async function openBuyerApiKeys(
       confirmCharge,
       diagnostics,
       reviewOnRequest,
+      reviewUntil,
       files: {
         read: () =>
           readPrivateFile(paths.state, BUYER_API_KEY_STORAGE.MAX_BYTES),

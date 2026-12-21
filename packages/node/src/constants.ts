@@ -420,6 +420,7 @@ export const GENESIS_READ_MS = 10000;
 export const BUYER_PAYMENT_REVIEW = {
   offsetsMs: [0, 2000, 6000],
   deadlineMs: 10000,
+  followUpMs: 15000,
   concurrency: 4,
 } as const;
 export const BUYER_PAID_TIMEOUTS = {

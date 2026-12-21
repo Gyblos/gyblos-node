@@ -13,6 +13,7 @@ import type {
   BuyerApiKeyOperation,
   BuyerApiKeys,
   ConfirmKeyCharge,
+  KeyReviewUntil,
 } from '@gyblos/node/buyer-api-keys';
 import type { BuyerChannelClose } from '@gyblos/node/buyer-channels';
 import { withBuyerRuntime } from '@gyblos/node/buyer-runtime';
@@ -86,6 +87,7 @@ export type BuyerExecutionFactory = (context: {
   apiKeys?: BuyerApiKeys;
   bindKeysBlocked?(blocked: () => Promise<boolean>): void;
   confirmKeyCharge?: ConfirmKeyCharge;
+  keyReviewUntil?: KeyReviewUntil;
   requestMs?: number;
   classify?: ChatErrorClassifier;
   chat(url: string): OwnedChat;

@@ -55,7 +55,7 @@ import { pinnedFallback } from './pinned-policy';
 import { pinnedConfirmation, retiredConfirmation } from './pinned-selection';
 import { channelRefusal, requotedChannel } from './requoted-channel';
 import { restoredSellerAddress } from './seller-address';
-import { keyProof } from './session-key-proof';
+import { keyProof, keyReviewUntil } from './session-key-proof';
 import {
   createSessionPreflight,
   pickMaximumAtomic,
@@ -384,6 +384,7 @@ export function makeManager(
         : undefined,
       manager.reconcile,
     ),
+    keyReviewUntil: keyReviewUntil(),
     previousSeller: () => previousSeller(policy, Date.now),
     questionFor: questionBoundFor(loadMeter),
     preparePaidChat: () => loadMeter().then(() => undefined),

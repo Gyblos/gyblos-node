@@ -77,6 +77,7 @@ void test(
           (row) => row.requestId === null && !row.uncertain,
         ),
       host.signal,
+      2 * BUYER_PAYMENT_REVIEW.deadlineMs + BUYER_PAYMENT_REVIEW.followUpMs,
     );
     const record = await buyerChannel();
     assert.ok(record?.snapshot.channelId);
@@ -164,7 +165,7 @@ void test(
         return rows.every((row) => row.requestId === null && !row.uncertain);
       },
       host.signal,
-      2 * BUYER_PAYMENT_REVIEW.deadlineMs + 15_000,
+      2 * BUYER_PAYMENT_REVIEW.deadlineMs + BUYER_PAYMENT_REVIEW.followUpMs,
     ).catch((error: unknown) =>
       assert.fail(
         `${String(error)} after ${Date.now() - started} ms: ${JSON.stringify(

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
+import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 
-const FOLLOW_UP_MS = 15_000;
 const scope = {
   network: 'synthetic-network',
   mint: '1'.repeat(32),
@@ -63,16 +63,16 @@ void test('an abandoned paid reservation is reviewed again every follow-up inter
   );
   assert.equal(calls, 1);
   assert.equal((await keys.snapshot()).blocked, true);
-  t.mock.timers.tick(FOLLOW_UP_MS);
+  t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMs);
   await flush();
   assert.equal(calls, 2);
   assert.equal((await keys.snapshot()).blocked, true);
   charge = '5';
-  t.mock.timers.tick(FOLLOW_UP_MS);
+  t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMs);
   await flush();
   assert.equal(calls, 3);
   assert.equal((await keys.snapshot()).blocked, false);
-  t.mock.timers.tick(FOLLOW_UP_MS);
+  t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMs);
   await flush();
   assert.equal(calls, 3);
 });
@@ -88,12 +88,12 @@ void test('follow-up reviews stop once the channel has expired and stay blocked'
     },
     async () => until,
   );
-  t.mock.timers.tick(FOLLOW_UP_MS);
+  t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMs);
   await flush();
   assert.equal(calls, 2);
   until = Date.now() - 1;
   for (let index = 0; index < 3; index++) {
-    t.mock.timers.tick(FOLLOW_UP_MS);
+    t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMs);
     await flush();
   }
   assert.equal(calls, 2);
@@ -110,7 +110,7 @@ void test('no follow-up review runs without a known channel expiry', async (t) =
     },
     async () => undefined,
   );
-  t.mock.timers.tick(FOLLOW_UP_MS);
+  t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMs);
   await flush();
   assert.equal(calls, 1);
   assert.equal((await keys.snapshot()).blocked, true);
@@ -127,7 +127,7 @@ void test('closing the key ledger stops pending follow-up reviews', async (t) =>
     async () => Date.now() + 3_600_000,
   );
   await keys.close();
-  t.mock.timers.tick(FOLLOW_UP_MS);
+  t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMs);
   await flush();
   assert.equal(calls, 1);
 });
@@ -146,16 +146,16 @@ void test('a follow-up review waits for the one in flight instead of starting an
     },
     async () => Date.now() + 3_600_000,
   );
-  t.mock.timers.tick(FOLLOW_UP_MS);
+  t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMs);
   await flush();
   assert.equal(calls, 2);
-  t.mock.timers.tick(FOLLOW_UP_MS);
-  t.mock.timers.tick(FOLLOW_UP_MS);
+  t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMs);
+  t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMs);
   await flush();
   assert.equal(calls, 2);
   release(undefined);
   await flush();
-  t.mock.timers.tick(FOLLOW_UP_MS);
+  t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMs);
   await flush();
   assert.equal(calls, 3);
   assert.equal((await keys.snapshot()).blocked, true);

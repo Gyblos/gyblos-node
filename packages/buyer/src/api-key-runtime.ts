@@ -24,6 +24,7 @@ export async function withBuyerApiKeys(
       runtime.confirmKeyCharge,
       context.diagnostics,
       !!prepared.config.session?.renewalBudgetAtomic,
+      runtime.keyReviewUntil,
     );
     try {
       await apiKeys.reconcileAbandoned();
