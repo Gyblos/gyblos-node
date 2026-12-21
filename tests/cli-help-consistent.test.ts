@@ -31,24 +31,8 @@ const HELP_PATHS: readonly (readonly string[])[] = [
   ['logs'],
   ['config', 'validate'],
   ['buyer'],
-  ['buyer', 'start'],
-  ['buyer', 'free'],
-  ['buyer', 'chat'],
-  ['buyer', 'init'],
-  ['buyer', 'setup'],
-  ['buyer', 'auto'],
-  ['buyer', 'when-exhausted'],
-  ['buyer', 'max-channels'],
-  ['buyer', 'sellers'],
-  ['buyer', 'channels'],
+  ...Object.values(BUYER_COMMANDS).map((command) => ['buyer', command]),
   ['buyer', 'channels', 'close'],
-  ['buyer', 'code'],
-  ['buyer', 'agent'],
-  ['buyer', 'withdraw'],
-  ['buyer', 'update'],
-  ['buyer', 'login'],
-  ['buyer', 'whoami'],
-  ['buyer', 'logout'],
 ];
 const SHORT_FLAG_PATHS: readonly (readonly string[])[] = [
   ['seller', 'init'],
@@ -105,16 +89,6 @@ async function filesUnder(directory: string) {
     throw error;
   }
 }
-
-void test('the help table names every buyer command', () => {
-  const listed = new Set(
-    HELP_PATHS.filter((path) => path[0] === 'buyer').map((path) => path[1]),
-  );
-  assert.deepEqual(
-    Object.values(BUYER_COMMANDS).filter((command) => !listed.has(command)),
-    [],
-  );
-});
 
 void test('every command answers --help and -h with its usage, exit 0, and no network, prompt or write', async (t) => {
   const failures: string[] = [];
