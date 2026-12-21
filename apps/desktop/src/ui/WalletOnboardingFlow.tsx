@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { BACKUP_ACTION, BACKUP_RESULT } from '../wallet/backup-flow-model';
 import { WALLET_STATUS } from '../wallet/model';
@@ -16,7 +16,8 @@ import {
 import { restoreCopy } from './WalletRestore';
 import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
 
-const NOT_APPROVED = 'Your computer did not confirm. Nothing changed.';
+const NOT_APPROVED =
+  'Wallet still locked. Allow access in the system prompt to continue.';
 async function walletAddresses() {
   const collection = await window.desktopWallet?.collection().catch(() => null);
   return collection
@@ -42,6 +43,22 @@ async function restoreAndSelect(
     : WALLET_SETTINGS_RESULT.FAILED;
 }
 
+function usePresence() {
+  const [stored, setStored] = useState<boolean | null>();
+  const [attempt, retryPresence] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const found = await window.desktopWallet?.presence().catch(() => null);
+      if (live) setStored(found ?? null);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [attempt]);
+  return { stored, setStored, retryPresence };
+}
+
 export function useOnboarding() {
   const wallet = useDesktopWallet();
   const actions = useDesktopWalletActions();
@@ -49,6 +66,7 @@ export function useOnboarding() {
     ONBOARDING_PROGRESS.NONE,
   );
   const [error, setError] = useState('');
+  const { stored, setStored, retryPresence } = usePresence();
   const stage = onboardingStage(wallet, null, progress);
   function go(next: OnboardingProgress) {
     setError('');
@@ -56,7 +74,8 @@ export function useOnboarding() {
   }
   async function setup() {
     setError('');
-    const result = await actions.activate();
+    if (typeof stored !== 'boolean') return;
+    const result = await actions.activate(stored);
     if (result.wallet.status === WALLET_STATUS.LOCKED) setError(NOT_APPROVED);
   }
   async function backup(password: string) {
@@ -74,11 +93,15 @@ export function useOnboarding() {
   async function restore(password: string) {
     setError('');
     const current =
-      wallet.status === WALLET_STATUS.READY
+      wallet.status === WALLET_STATUS.READY || stored === false
         ? null
-        : (await actions.activate()).wallet;
+        : (await actions.activate(true)).wallet;
     if (current && current.status !== WALLET_STATUS.READY) {
-      setError(NOT_APPROVED);
+      setError(
+        current.status === WALLET_STATUS.LOCKED
+          ? NOT_APPROVED
+          : restoreCopy[WALLET_SETTINGS_RESULT.UNAVAILABLE],
+      );
       return;
     }
     const result = await restoreAndSelect(actions, password).catch(
@@ -97,7 +120,13 @@ export function useOnboarding() {
     setup,
     backup,
     restore,
-    retry: () => void actions.activate(),
+    stored,
+    retry: () => {
+      if (stored === null) {
+        setStored(undefined);
+        retryPresence((value) => value + 1);
+      } else void actions.activate(stored !== false);
+    },
   };
 }
 export type Onboarding = ReturnType<typeof useOnboarding>;

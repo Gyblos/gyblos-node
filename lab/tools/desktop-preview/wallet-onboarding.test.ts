@@ -151,3 +151,14 @@ void test('every setup step links to the wallet setup guide through the host act
       item.title,
     );
 });
+
+void test('sign-in copy fallback and existing-wallet access put the recovery file first', async () => {
+  assert.equal(
+    await probe('checkWalletAccess()', {
+      access: 'github',
+      cancel: '1',
+      'copy-failed': '1',
+    }),
+    true,
+  );
+});

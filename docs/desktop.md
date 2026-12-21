@@ -22,7 +22,9 @@ suspends both network sessions. The CLI keeps its own profile. The renderer
 receives a device code and numeric account ID but never the device token, access
 token or refresh token.
 
-Choose **Continue with GitHub**, enter the code on GitHub and confirm the first
+Choose **Continue with GitHub**, then **Copy** and **Open GitHub**. The host copies
+only its current device code and opens the fixed GitHub device page on request.
+Enter the code on GitHub and confirm the first
 profile link. Cancel to stay signed out. Settings supports signing out here or
 everywhere. Desktop restarts to shut down the local services after sign-out or
 loss of access. Signing in does not claim signup credits. This controls Desktop
@@ -563,8 +565,11 @@ full-window wallet setup instead of the app
 has two steps, **Set up wallet** (or **I have a recovery file**) and **Save
 recovery file…**, shown as **Step 1 of 2** and **Step 2 of 2**. Saving writes
 the recovery file and opens it again in the same host call, so there is no
-second file picker or password. The renderer cannot tell a new profile from a
-locked existing wallet, so the first step covers both. The gate ends when:
+second file picker or password. When the profile marker is missing, the host
+checks for an existing wallet without decrypting it. **Unlock wallet** opens
+existing storage only. If detection fails, **Try again** checks storage without
+creating a wallet. **Restore from file…** asks for the file before its password.
+The gate ends when:
 
 - the saved recovery file is checked (marker `verified`);
 - a restore adds and selects the restored wallet (marker `restored`); or

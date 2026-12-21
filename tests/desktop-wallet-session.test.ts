@@ -78,6 +78,7 @@ for (const provider of Object.values(WALLET_PROVIDER)) {
     const original = await readFile(
       join(f.root, WALLET.DIRECTORY, WALLET.RECORD),
     );
+    assert.equal(await session.chooseRecovery(), 'restore.json');
     assert.equal(
       await session.run({
         action: WALLET_SETTINGS_ACTION.RESTORE,
@@ -131,6 +132,7 @@ void test('duplicate and wrong-password restoration preserve both wallets and se
   const f = await fixture(context);
   const session = f.open();
   const initial = await session.activate();
+  assert.equal(await session.chooseRecovery(), 'restore.json');
   assert.equal(
     await session.run({
       action: WALLET_SETTINGS_ACTION.RESTORE,
@@ -142,6 +144,7 @@ void test('duplicate and wrong-password restoration preserve both wallets and se
     (await session.collection()).wallet.address,
     initial.wallet.address,
   );
+  assert.equal(await session.chooseRecovery(), 'restore.json');
   assert.equal(
     await session.run({
       action: WALLET_SETTINGS_ACTION.RESTORE,
@@ -149,6 +152,7 @@ void test('duplicate and wrong-password restoration preserve both wallets and se
     }),
     WALLET_SETTINGS_RESULT.RESTORED,
   );
+  assert.equal(await session.chooseRecovery(), 'restore.json');
   assert.equal(
     await session.run({
       action: WALLET_SETTINGS_ACTION.RESTORE,
@@ -261,10 +265,7 @@ void test('operations are mutually exclusive and closing a native dialog retains
     entered();
     return selected;
   };
-  const restoring = session.run({
-    action: WALLET_SETTINGS_ACTION.RESTORE,
-    password: TEST_BACKUP_PASSWORD,
-  });
+  const restoring = session.chooseRecovery();
   await reached;
   assert.equal(
     await session.run({
@@ -289,10 +290,73 @@ void test('operations are mutually exclusive and closing a native dialog retains
   await Promise.resolve();
   assert.equal(done, false);
   release(f.path);
-  assert.equal(await restoring, WALLET_SETTINGS_RESULT.CANCELLED);
+  assert.equal(await restoring, null);
   await settling;
   assert.equal(
     (await createWalletService(f.root, f.protection).summary()).address,
     before.wallet.address,
   );
+});
+
+void test('stored wallet detection distinguishes an existing locked wallet without a profile marker', async (context) => {
+  const f = await fixture(context);
+  const original = await f.open().activate();
+  const reopened = f.open();
+  assert.equal(await reopened.hasStoredWallet(), true);
+  assert.equal((await reopened.summary()).status, WALLET_STATUS.LOCKED);
+  assert.equal(
+    (await reopened.activate()).wallet.address,
+    original.wallet.address,
+  );
+});
+
+void test('restore requires prior file selection and never opens a dialog after receiving the password', async (context) => {
+  const f = await fixture(context);
+  const session = f.open();
+  const original = await session.activate();
+  const select = context.mock.method(f.dialogs, 'select');
+  const result = await session.run({
+    action: WALLET_SETTINGS_ACTION.RESTORE,
+    password: TEST_BACKUP_PASSWORD,
+  });
+  assert.equal(select.mock.callCount(), 0);
+  assert.equal(result, WALLET_SETTINGS_RESULT.FAILED);
+  assert.equal((await session.summary()).address, original.wallet.address);
+});
+
+void test('unlock never replaces a wallet removed after detection', async (context) => {
+  const f = await fixture(context);
+  await f.open().activate();
+  const session = f.open();
+  assert.equal(await session.hasStoredWallet(), true);
+  await rm(f.root, { recursive: true });
+  assert.notEqual(
+    (await session.activate(true)).wallet.status,
+    WALLET_STATUS.READY,
+  );
+  await assert.rejects(
+    readFile(join(f.root, WALLET.DIRECTORY, WALLET.RECORD)),
+    { code: 'ENOENT' },
+  );
+});
+void test('file-first restore on a clean home installs only the selected identity', async (context) => {
+  const f = await fixture(context);
+  const session = f.open();
+  assert.equal(await session.hasStoredWallet(), false);
+  assert.equal(await session.chooseRecovery(), 'restore.json');
+  await assert.rejects(
+    readFile(join(f.root, WALLET.DIRECTORY, WALLET.RECORD)),
+    { code: 'ENOENT' },
+  );
+  await writeFile(f.path, 'replaced');
+  assert.equal(
+    await session.run({
+      action: WALLET_SETTINGS_ACTION.RESTORE,
+      password: TEST_BACKUP_PASSWORD,
+    }),
+    WALLET_SETTINGS_RESULT.RESTORED,
+  );
+  const view = await session.collection();
+  assert.equal(view.wallet.address, f.imported.address);
+  assert.equal(view.wallets.length, 1);
 });

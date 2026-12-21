@@ -1,3 +1,5 @@
+import { basename } from 'node:path';
+
 import type { HomeEnvironment } from '@gyblos/config/home';
 
 import { readBackupFile } from './backup-files';
@@ -12,9 +14,11 @@ import {
   prepareDesktopWallet,
   readWalletCollection,
   unlockExistingWallet,
+  walletPresence,
 } from './prepare';
 import { exportWalletPrivateKey } from './private-key';
 import type { WalletProtection } from './protection';
+import { createWalletRestorer } from './restore';
 import {
   parseActiveBackupRequest,
   parseWalletSettingsRequest,
@@ -22,30 +26,9 @@ import {
   WALLET_SETTINGS_ACTION,
   WALLET_SETTINGS_RESULT,
   type WalletCollection,
-  type WalletSettingsRequest,
   type WalletSettingsResult,
 } from './settings-model';
 
-async function restoreFromDialog(
-  library: ReturnType<typeof createWalletLibrary>,
-  dialogs: BackupDialogs,
-  request: Extract<
-    WalletSettingsRequest,
-    { action: typeof WALLET_SETTINGS_ACTION.RESTORE }
-  >,
-  signal: AbortSignal,
-): Promise<WalletSettingsResult> {
-  const path = await dialogs.select();
-  if (!path || signal.aborted) return WALLET_SETTINGS_RESULT.CANCELLED;
-  const bytes = await readBackupFile(path);
-  try {
-    if (signal.aborted) return WALLET_SETTINGS_RESULT.CANCELLED;
-    await library.restore(bytes, request.password, signal);
-    return WALLET_SETTINGS_RESULT.RESTORED;
-  } finally {
-    bytes.fill(0);
-  }
-}
 function operationFailure(
   error: unknown,
   signal: AbortSignal,
@@ -65,6 +48,57 @@ interface PayingOptions {
 }
 class DesktopWalletSession {
   private readonly library;
+  private selectedFile?: Buffer;
+  hasStoredWallet() {
+    return walletPresence(this.root);
+  }
+  discardRecovery() {
+    this.selectedFile?.fill(0);
+    this.selectedFile = undefined;
+  }
+  chooseRecovery() {
+    return this.exclusive<string | null | false>(false, null, async () => {
+      this.discardRecovery();
+      try {
+        const path = await this.dialogs.select();
+        if (!path || this.signal.aborted) return null;
+        const bytes = await readBackupFile(path);
+        if (this.signal.aborted) {
+          bytes.fill(0);
+          return null;
+        }
+        this.selectedFile = bytes;
+        return basename(path);
+      } catch {
+        return false;
+      }
+    });
+  }
+  private async restore(password: string) {
+    const bytes = this.selectedFile;
+    if (!bytes) return WALLET_SETTINGS_RESULT.FAILED;
+    const signal = this.signal;
+    if (this.current.wallet.status === WALLET_STATUS.READY) {
+      await this.library.restore(bytes, password, signal);
+    } else {
+      if (
+        this.current.wallet.status !== WALLET_STATUS.LOCKED ||
+        (await this.hasStoredWallet()) !== false
+      )
+        return WALLET_SETTINGS_RESULT.UNAVAILABLE;
+      if (!(await this.approveAccess()) || signal.aborted)
+        return WALLET_SETTINGS_RESULT.CANCELLED;
+      if ((await this.hasStoredWallet()) !== false)
+        return WALLET_SETTINGS_RESULT.UNAVAILABLE;
+      await createWalletRestorer(this.root, this.protection).restore(
+        bytes,
+        password,
+        signal,
+      );
+    }
+    this.discardRecovery();
+    return WALLET_SETTINGS_RESULT.RESTORED;
+  }
   private pending: Promise<unknown> | undefined;
   private activation: Promise<WalletCollection> | undefined;
   private unlockAttempted = false;
@@ -79,6 +113,9 @@ class DesktopWalletSession {
     private readonly paying: PayingOptions = {},
     private readonly report?: WalletReport,
   ) {
+    signal.addEventListener('abort', () => this.discardRecovery(), {
+      once: true,
+    });
     this.library = createWalletLibrary(root, protection, report);
   }
   private async notify<T>(operation: Promise<T>) {
@@ -119,25 +156,28 @@ class DesktopWalletSession {
     const request = parseWalletSettingsRequest(value);
     if (!request) return WALLET_SETTINGS_RESULT.FAILED;
     if (this.signal.aborted) return WALLET_SETTINGS_RESULT.CANCELLED;
-    if (this.current.wallet.status !== WALLET_STATUS.READY)
+    if (
+      this.current.wallet.status !== WALLET_STATUS.READY &&
+      (request.action !== WALLET_SETTINGS_ACTION.RESTORE ||
+        this.current.wallet.status !== WALLET_STATUS.LOCKED)
+    )
       return WALLET_SETTINGS_RESULT.UNAVAILABLE;
     try {
       let result: WalletSettingsResult;
       if (request.action === WALLET_SETTINGS_ACTION.SELECT) {
         await this.library.select(request.address, this.signal);
         result = WALLET_SETTINGS_RESULT.SELECTED;
-      } else
-        result = await restoreFromDialog(
-          this.library,
-          this.dialogs,
-          request,
-          this.signal,
-        );
-      await this.reload();
+      } else result = await this.restore(request.password);
+      if (
+        result === WALLET_SETTINGS_RESULT.RESTORED ||
+        result === WALLET_SETTINGS_RESULT.SELECTED
+      )
+        await this.reload();
       return result;
     } catch (error) {
       const result = operationFailure(error, this.signal);
-      await this.reload();
+      if (this.current.wallet.status === WALLET_STATUS.READY)
+        await this.reload();
       return result;
     }
   }
@@ -187,7 +227,7 @@ class DesktopWalletSession {
     this.startup = this.shared(() => this.unlockStored());
     return this.startup;
   }
-  async activate(): Promise<WalletCollection> {
+  async activate(existingOnly = false): Promise<WalletCollection> {
     if (this.signal.aborted) return unavailableCollection();
     if (this.current.wallet.status === WALLET_STATUS.READY)
       return this.collection();
@@ -195,7 +235,7 @@ class DesktopWalletSession {
     if (this.signal.aborted) return unavailableCollection();
     const settled = await this.collection();
     if (settled.wallet.status === WALLET_STATUS.READY) return settled;
-    return this.shared(() => this.prepare());
+    return this.shared(() => this.prepare(existingOnly));
   }
   private shared(task: () => Promise<WalletCollection>) {
     this.activation ??= this.notify(
@@ -246,7 +286,7 @@ class DesktopWalletSession {
       }
     });
   }
-  private async prepare() {
+  private async prepare(existingOnly: boolean) {
     try {
       if (!(await this.approveAccess()) || this.signal.aborted)
         return this.signal.aborted ? unavailableCollection() : this.current;
@@ -257,6 +297,7 @@ class DesktopWalletSession {
         this.signal,
         this.paying.buyer,
         this.report,
+        existingOnly,
       );
       this.current = this.signal.aborted ? unavailableCollection() : value;
     } catch {

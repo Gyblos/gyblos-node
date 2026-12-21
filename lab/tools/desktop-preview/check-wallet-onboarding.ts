@@ -138,3 +138,38 @@ export async function openSkipDialog() {
     words: text.split(/\s+/).filter(Boolean).length,
   });
 }
+
+export async function checkWalletAccess() {
+  const button = (text: string) =>
+    Array.from(document.querySelectorAll('button')).find(
+      (item) => item.textContent?.trim() === text && !item.disabled,
+    );
+  async function press(text: string) {
+    await wait(() => !!button(text), 'Missing ' + text);
+    button(text)?.click();
+  }
+  const hasPassword = () => !!document.querySelector('input[type=password]');
+  await press('Copy');
+  await wait(
+    () => document.body.innerText.includes('Select the code'),
+    'Missing copy fallback',
+  );
+  await press('Open GitHub');
+  await wait(() => !!button('Unlock wallet'), 'Missing unlock action');
+  if (button('Set up wallet'))
+    throw new Error('Existing wallet offered creation');
+  await press('Restore from file…');
+  await wait(() => !!button('Choose recovery file…'), 'Missing file selection');
+  if (hasPassword()) throw new Error('Password requested before file');
+  await press('Choose recovery file…');
+  await wait(hasPassword, 'Missing password after selection');
+  await press('Back');
+  await wait(() => !hasPassword(), 'Password remained after going back');
+  await press('Back');
+  await press('Unlock wallet');
+  await wait(
+    () => document.body.innerText.includes('Wallet still locked'),
+    'Missing cancellation message',
+  );
+  document.documentElement.dataset.probePassed = JSON.stringify(true);
+}

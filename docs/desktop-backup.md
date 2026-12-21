@@ -86,9 +86,9 @@ details.
 ## Restore a wallet
 
 1. In **Wallet details**, choose **Restore backup**.
-2. Enter the **Recovery password**, choose **Open recovery file and restore…**
-   and select the recovery file. The app adds the recovered wallet as a separate
-   protected store; the original wallet and the active selection stay unchanged.
+2. Choose **Choose recovery file…**, select the file and check its name.
+   Enter its **Recovery password** and choose **Restore wallet**. In Settings,
+   the original wallet and active selection stay unchanged.
 3. Choose **Use wallet** on the restored wallet to make it the active address.
    The local buyer moves to it while it has made no payment; see
    [Paying wallet](desktop.md#paying-wallet).
@@ -128,8 +128,12 @@ The format has had no independent cryptographic audit.
 
 ## Host boundary
 
-The renderer sends an action, a password and an address, and receives a fixed
-status. It never receives a key, a path, file contents or decrypted material.
+The host reads a bounded encrypted snapshot after native selection. Only the
+file name reaches the renderer. Changing files, leaving the form, successful
+import or shutdown clears the snapshot. The renderer never receives a wallet
+key, directory path, backup contents or decrypted material through this flow.
+On an empty installation the host restores directly into the absent destination
+after local confirmation. It never creates an intermediate identity.
 
 - The bridge accepts only bounded requests from the main window's current main
   frame. The startup window renders only the loader and cannot perform wallet

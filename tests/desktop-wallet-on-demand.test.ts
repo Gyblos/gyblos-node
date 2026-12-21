@@ -328,6 +328,13 @@ void test('activation IPC accepts only the current main frame, no arguments, and
     backup: async () => BACKUP_RESULT.FAILED,
     copy: async () => false,
     privateKey: async () => null,
+    hasStoredWallet: async () => {
+      return true;
+    },
+    chooseRecovery: async () => {
+      return null;
+    },
+    discardRecovery: () => {},
     activate: async () => {
       calls++;
       await pending;

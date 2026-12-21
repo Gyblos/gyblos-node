@@ -67,6 +67,7 @@ void test('a Settings selection updates the cached address while concurrent publ
     async () => true,
   );
   await session.activate();
+  assert.equal(await session.chooseRecovery(), 'backup.json');
   await session.run({
     action: WALLET_SETTINGS_ACTION.RESTORE,
     password: TEST_BACKUP_PASSWORD,

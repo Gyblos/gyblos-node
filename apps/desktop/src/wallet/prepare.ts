@@ -91,6 +91,23 @@ async function createWallet(
     return unavailableCollection();
   return { wallet: created, wallets: [] };
 }
+export async function walletPresence(root: string) {
+  try {
+    await checkWalletRoot(root);
+    if ((await readdir(root)).length === 0) return false;
+    const directory = join(root, WALLET.DIRECTORY);
+    if (!(await lstat(directory)).isDirectory()) return null;
+    return (await lstat(join(directory, WALLET.RECORD))).isFile() ? true : null;
+  } catch (error) {
+    if (!isMissing(error)) return null;
+    try {
+      await lstat(root);
+      return null;
+    } catch (missing) {
+      return isMissing(missing) ? false : null;
+    }
+  }
+}
 async function storedWallet(root: string) {
   try {
     await lstat(join(root, WALLET.DIRECTORY, WALLET.RECORD));
@@ -133,12 +150,15 @@ export async function prepareDesktopWallet(
   signal: AbortSignal,
   buyer?: HomeEnvironment,
   report?: WalletReport,
+  existingOnly = false,
 ) {
   if (signal.aborted || !protection) return unavailableCollection();
   try {
     if (!(await protection.available()) || signal.aborted)
       return unavailableCollection();
-    const initialize = await emptyRoot(root);
+    if (existingOnly && !(await walletPresence(root)))
+      return unavailableCollection();
+    const initialize = !existingOnly && (await emptyRoot(root));
     if (signal.aborted) return unavailableCollection();
     if (initialize) {
       const created = await createWallet(root, protection, report);

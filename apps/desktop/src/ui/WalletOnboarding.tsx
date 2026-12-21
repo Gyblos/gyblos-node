@@ -9,6 +9,7 @@ import { MotionPresence } from './Motion';
 import { Notice } from './Notice';
 import {
   ONBOARDING_MARKER,
+  ONBOARDING_PROGRESS,
   ONBOARDING_STAGE,
   onboardingStep,
   type OnboardingMarker,
@@ -21,12 +22,8 @@ import { Tag } from './Tag';
 import { Button } from './UI';
 import { useRecoveryFile } from './WalletBackup';
 import { useOnboarding, type Onboarding } from './WalletOnboardingFlow';
-import {
-  AddressField,
-  BackupStep,
-  Restore,
-  SetupStep,
-} from './WalletOnboardingSteps';
+import { AddressField, BackupStep, SetupStep } from './WalletOnboardingSteps';
+import { RecoveryForm } from './WalletRestore';
 
 const COPY: Record<OnboardingStage, { title: string; detail: string }> = {
   [ONBOARDING_STAGE.SETUP]: {
@@ -50,7 +47,7 @@ const COPY: Record<OnboardingStage, { title: string; detail: string }> = {
   },
   [ONBOARDING_STAGE.RESTORE]: {
     title: 'Restore your wallet',
-    detail: 'Open your recovery file.',
+    detail: '',
   },
   [ONBOARDING_STAGE.RESTORED]: { title: 'Wallet restored', detail: '' },
   [ONBOARDING_STAGE.UNAVAILABLE]: {
@@ -60,6 +57,38 @@ const COPY: Record<OnboardingStage, { title: string; detail: string }> = {
   [ONBOARDING_STAGE.OPEN]: { title: '', detail: '' },
 };
 
+function WalletAccess({ flow }: { flow: Onboarding }) {
+  if (flow.stored === undefined) return null;
+  if (flow.stored === null)
+    return (
+      <FormActions align="start">
+        <Button variant={BUTTON_VARIANT.PRIMARY} onClick={flow.retry}>
+          Try again
+        </Button>
+      </FormActions>
+    );
+  return (
+    <>
+      {flow.error && <Notice tone={TONE.WARNING}>{flow.error}</Notice>}
+      <FormActions align="start">
+        <Button
+          variant={BUTTON_VARIANT.PRIMARY}
+          disabled={flow.busy}
+          onClick={() => void flow.setup()}
+        >
+          Unlock wallet
+        </Button>
+        <Button
+          disabled={flow.busy}
+          onClick={() => flow.go(ONBOARDING_PROGRESS.RESTORE)}
+        >
+          Restore from file…
+        </Button>
+      </FormActions>
+    </>
+  );
+}
+
 function Body({ flow, onDone }: { flow: Onboarding; onDone(): void }) {
   const recovery = useRecoveryFile();
   const { refresh } = recovery;
@@ -67,7 +96,19 @@ function Body({ flow, onDone }: { flow: Onboarding; onDone(): void }) {
   useEffect(() => {
     if (done) refresh();
   }, [done, refresh]);
-  if (flow.stage === ONBOARDING_STAGE.RESTORE) return <Restore flow={flow} />;
+  if (flow.stage === ONBOARDING_STAGE.RESTORE)
+    return (
+      <RecoveryForm
+        onboarding
+        busy={flow.busy}
+        message={flow.error}
+        restore={flow.restore}
+        close={() => flow.go(ONBOARDING_PROGRESS.NONE)}
+      />
+    );
+  if (flow.stage === ONBOARDING_STAGE.SETUP && flow.stored !== false) {
+    return <WalletAccess flow={flow} />;
+  }
   if (flow.stage === ONBOARDING_STAGE.UNAVAILABLE)
     return (
       <div className="wallet-onboarding-form">
@@ -223,6 +264,46 @@ function GateFooter({
   );
 }
 
+function accessCopy(flow: Onboarding) {
+  const access = flow.stage === ONBOARDING_STAGE.SETUP && flow.stored !== false;
+  const mac = navigator.platform.startsWith('Mac');
+  const device = mac ? 'Mac' : 'computer';
+  const copy = !access
+    ? COPY[flow.stage]
+    : flow.stored === undefined
+      ? { title: 'Checking for your wallet…', detail: '' }
+      : flow.stored === null
+        ? {
+            title: 'Couldn’t check this ' + device,
+            detail:
+              'We couldn’t tell whether a wallet is already here. Your files haven’t changed.',
+          }
+        : {
+            title: 'Unlock your wallet',
+            detail:
+              'We found a wallet on this ' +
+              device +
+              '. Unlock it to see your balance.',
+          };
+  return { access, mac, device, copy };
+}
+
+function AccessHeader({ flow }: { flow: Onboarding }) {
+  const { access, copy } = accessCopy(flow);
+  return (
+    <header>
+      <div className="wallet-onboarding-brand">
+        <SignalMark /> Gyblos
+        {!access && <StatusTag stage={flow.stage} />}
+      </div>
+      <h1 id="wallet-onboarding-title" tabIndex={-1}>
+        {copy.title}
+      </h1>
+      {copy.detail && <small>{copy.detail}</small>}
+    </header>
+  );
+}
+
 export function WalletOnboarding({
   light,
   style,
@@ -240,7 +321,7 @@ export function WalletOnboarding({
       onFinish(ONBOARDING_MARKER.VERIFIED);
   }, [flow.stage, onFinish]);
   const [skipping, setSkipping] = useState(false);
-  const copy = COPY[flow.stage];
+  const { access, mac, device } = accessCopy(flow);
   const skippable = flow.stage === ONBOARDING_STAGE.BACKUP;
   const finished =
     flow.stage === ONBOARDING_STAGE.DONE ||
@@ -257,16 +338,7 @@ export function WalletOnboarding({
         className="wallet-onboarding-sheet"
         aria-labelledby="wallet-onboarding-title"
       >
-        <header>
-          <div className="wallet-onboarding-brand">
-            <SignalMark /> Gyblos
-            <StatusTag stage={flow.stage} />
-          </div>
-          <h1 id="wallet-onboarding-title" tabIndex={-1}>
-            {copy.title}
-          </h1>
-          {copy.detail && <small>{copy.detail}</small>}
-        </header>
+        <AccessHeader flow={flow} />
         <Body
           flow={flow}
           onDone={() =>
@@ -277,7 +349,21 @@ export function WalletOnboarding({
             )
           }
         />
-        {!finished && (
+        {access && flow.stored && (
+          <footer>
+            {mac
+              ? 'If macOS asks, use your Mac password only in the system dialog.'
+              : 'Allow access in your system keyring prompt.'}
+          </footer>
+        )}
+        {flow.stage === ONBOARDING_STAGE.RESTORE && (
+          <footer>
+            {flow.stored
+              ? 'Your existing wallet will stay on this ' + device + '.'
+              : 'Your recovery file stays on this ' + device + '.'}
+          </footer>
+        )}
+        {!finished && !access && flow.stage !== ONBOARDING_STAGE.RESTORE && (
           <GateFooter
             busy={flow.busy}
             onCancel={onCancel}
