@@ -46,7 +46,6 @@ async function dependenciesFor(bindings: unknown): Promise<CreditsDeps> {
     signer: await grantSigner(
       binding(bindings, CREDIT_BINDINGS.GRANT_PRIVATE_KEY),
     ),
-    github: (url, init) => fetch(url, init),
     limiters: {
       ip: isLimiter(ip) ? ip : null,
       grant: isLimiter(grant) ? grant : null,

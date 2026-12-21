@@ -1,7 +1,7 @@
 # Buyer session issuer
 
 The buyer authentication Worker in `apps/buyer-auth` exposes a device flow
-independent of [signup credits](free-credits.md). Both Desktop and the CLI
+independent of [welcome credit](free-credits.md). Both Desktop and the CLI
 require GitHub sign-in before free or paid inference. Existing profiles must
 link once. Third-party clients use their local API key while the buyer maintains
 the session. The seller verifies the buyer node's proof locally. See
@@ -19,21 +19,27 @@ out of URLs, process arguments, logs, receipts and diagnostics.
 | `/v1/sessions/complete` | `deviceToken`, `nodeProof`                | `status: pending` with the next `interval`, or an authorized session.                                 |
 | `/v1/sessions/refresh`  | `refreshToken`, `nodeProof`               | A newly authorized session for the same node and account. Replaces the previous refresh token.        |
 | `/v1/sessions/rpc`      | `refreshToken`, `nodeProof`               | `rpcToken` and `expiresAt` (milliseconds) for the [RPC proxy](rpc-proxy.md). Keeps the refresh token. |
+| `/v1/credits/status`    | `refreshToken`, `nodeProof`               | Checks eligibility or returns the existing grant and balance on the bound node.                       |
+| `/v1/credits/claim`     | `refreshToken`, `nodeProof`               | Claims one place on explicit request. Returns the grant, remaining value and expiry.                  |
 | `/v1/sessions/logout`   | `refreshToken`, `all` (boolean)           | `revoked: true` when the current session or, with `all`, every session for this account was deleted.  |
 
-The requested node ID is provisional until verified. For completion, refresh and
-RPC tokens, sign the
+The requested node ID is provisional until verified. For completion, refresh,
+RPC tokens and both credit routes, sign the
 [node proof](../packages/protocol/SPEC.md#buyer-session-node-proof) with the
 local node key. Supply the signature in `nodeProof`. Keep it private like the
 token. The issuer checks the node stored with that token before polling GitHub,
-rotating a session or issuing an RPC token. Never retry unsigned. An RPC request
-body stays valid until its refresh token rotates or expires, so keep it as
-private as the refresh token.
+rotating a session, issuing an RPC token or forwarding a credit request. Never
+retry unsigned. An RPC or credit request body stays valid until its refresh
+token rotates or expires, so keep it as private as the refresh token.
 
 Display the GitHub device page and user code only to the person starting login.
 The service requests no scopes. Poll at the most recent advertised interval and
 stop when the device code expires. GitHub approval lets the Worker read the
-numeric account ID from the authenticated profile. No grant is claimed.
+numeric account ID and account creation date from the authenticated profile. No
+grant is claimed. The optional `AUTH_CREDITS` service binding supports
+[status and explicit claims](free-credits.md#flow). The two requests use
+separate route proofs. Only Claim may allocate credit. Sessions issued before
+the account age migration require a new sign-in for the promotion.
 
 Authorized sessions contain `status: authorized`, the decimal `accountId`
 string, `accessToken`, `expiresAt`, `refreshToken` and `refreshExpiresAt`. Both
@@ -84,35 +90,37 @@ other upstream failures.
 
 The Worker writes one static `BUYER_AUTH_UNAVAILABLE` warning per `UNAVAILABLE`
 response, with its phase and cause. Phases are `config`, `d1`, `signing`,
-`github-start`, `github-poll`, `github-profile` and `unexpected`. Causes are the
-upstream status class (`4xx` or `5xx`), `status` for any other upstream status,
-`network`, `timeout`, `body`, `invalid`, `error`, one of the GitHub device error
-codes the Worker names, or `other`. A throttled poll or a rate-limited START
-writes one `BUYER_AUTH_THROTTLED` warning with its phase and cause: `429`,
-`restricted`, `5xx`, `timeout` or `network`. A failed delete of a closed
-challenge writes one `BUYER_AUTH_CLEANUP` warning with phase `d1` and cause
-`error`; the refusal that closed it is still the response. The records never
-carry tokens, device or user codes, node or account IDs, or response bodies.
-Read them with `wrangler tail` on the auth Worker. They are Cloudflare logs,
-separate from the local records in [diagnostics.md](diagnostics.md).
+`github-start`, `github-poll`, `github-profile`, `credits` and `unexpected`.
+Causes are the upstream status class (`4xx` or `5xx`), `status` for any other
+upstream status, `network`, `timeout`, `body`, `invalid`, `error`, one of the
+GitHub device error codes the Worker names, or `other`. A throttled poll or a
+rate-limited START writes one `BUYER_AUTH_THROTTLED` warning with its phase and
+cause: `429`, `restricted`, `5xx`, `timeout` or `network`. A failed delete of a
+closed challenge writes one `BUYER_AUTH_CLEANUP` warning with phase `d1` and
+cause `error`; the refusal that closed it is still the response. The records
+never carry tokens, device or user codes, node or account IDs, or response
+bodies. Read them with `wrangler tail` on the auth Worker. They are Cloudflare
+logs, separate from the local records in [diagnostics.md](diagnostics.md).
 
 ## Data and operations
 
 - D1 stores pending device codes encrypted with AES-GCM under the random device
   token held by the caller. Only its SHA-256 digest, the sealed code, node ID
   and polling metadata are persisted. Terminal polls consume the row.
-- A session stores the refresh token digest, GitHub numeric account ID, node ID
-  and rolling thirty-day deadline. The scheduled job removes expired rows every
-  fifteen minutes. Expiration checks also run on access.
+- A session stores the refresh token digest, GitHub numeric account ID, account
+  creation date, node ID and rolling thirty-day deadline. The scheduled job
+  removes expired rows every fifteen minutes. Expiration checks also run on
+  access.
 - GitHub access tokens stay in memory. GitHub authorization can separately be
   revoked in GitHub settings. Independent rate limiters receive an IP-derived
   key, a verified node ID and a numeric account ID respectively. Each allows 60
   requests per minute per key and location. IP applies on every route, node on
   signed polls, refreshes and RPC token requests, and account on issuance,
-  renewal and RPC tokens. An account limit after GitHub approval consumes the
-  completed challenge. Start a new login after waiting. A refusal before
-  rotation keeps the old refresh token valid until its original deadline. Worker
-  invocation logs and traces stay off.
+  renewal and RPC tokens. Both node and account limits apply to credit requests.
+  An account limit after GitHub approval consumes the completed challenge. Start
+  a new login after waiting. A refusal before rotation keeps the old refresh
+  token valid until its original deadline. Worker invocation logs and traces
+  stay off.
 - Configure an independent GitHub OAuth App with device flow enabled and
   `AUTH_GITHUB_CLIENT_ID`. Bind a dedicated D1 database as `AUTH_DB` and verify
   the `AUTH_IP_LIMITER`, `AUTH_NODE_LIMITER` and `AUTH_ACCOUNT_LIMITER`

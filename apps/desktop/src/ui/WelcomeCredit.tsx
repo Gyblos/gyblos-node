@@ -1,0 +1,232 @@
+import { Gift } from '@phosphor-icons/react';
+import { useEffect, useState } from 'react';
+
+import {
+  LOGIN_ACTION as A,
+  LOGIN_STATE as S,
+  WELCOME_STATUS as W,
+  WELCOME_NODES,
+  type Welcome,
+} from '@gyblos/config/desktop-login';
+
+import { DESKTOP_LINK } from '../links/model';
+import { BUTTON_VARIANT } from './constants';
+import { DesktopLinkAnchor } from './DesktopLink';
+import { FormActions } from './Form';
+import { Modal } from './Modal';
+import { MotionPresence } from './Motion';
+import { TONE } from './status-tone';
+import { Tag } from './Tag';
+import { Button } from './UI';
+
+export function BillingCredit() {
+  const [credit, setCredit] = useState<Welcome>();
+  const [pending, setPending] = useState(false);
+  useEffect(() => {
+    const login = window.desktopLogin;
+    if (!login) return;
+    const unsubscribe = login.subscribe((state) => {
+      setPending(false);
+      if (state.phase !== S.ACTIVE) {
+        setCredit(undefined);
+        return;
+      }
+      if (state.welcome) setCredit(state.welcome);
+      else login.send(A.CREDIT_STATUS);
+    });
+    login.send(A.CREDIT_STATUS);
+    return unsubscribe;
+  }, []);
+  if (!credit || credit.status === W.UNAVAILABLE) return null;
+  return (
+    <WelcomeCredit
+      credit={credit}
+      pending={pending}
+      claim={() => {
+        setPending(true);
+        window.desktopLogin?.send(A.CREDIT_CLAIM);
+      }}
+    />
+  );
+}
+
+export function WelcomeCredit({
+  credit,
+  claim,
+  pending = false,
+  initiallyOpen = false,
+}: {
+  credit: Welcome;
+  claim(): void;
+  pending?: boolean;
+  initiallyOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(initiallyOpen);
+  const close = () => setOpen(false);
+  const { eligible, expiry, balance, unavailable } = presentation(credit);
+  if (!eligible && !expiry && !unavailable) return null;
+  const until = new Date(expiry);
+  return (
+    <section className="ui-section" aria-label="Welcome credit">
+      <ul className="preview-method-list">
+        <li className="preview-method-row">
+          <span className="ui-icon-tile" aria-hidden="true">
+            <Gift size={18} />
+          </span>
+          <div className="preview-method-copy">
+            <span className="preview-method-name">
+              <h3>{unavailable ? 'Welcome credit' : '$10 welcome credit'}</h3>
+              {!!expiry && (
+                <Tag tone={TONE.SUCCESS} dot>
+                  Active
+                </Tag>
+              )}
+            </span>
+            <span className="ui-help-text" aria-live="polite">
+              {unavailable ??
+                (expiry ? (
+                  <>
+                    {balance} left · Expires{' '}
+                    <time dateTime={until.toISOString()}>
+                      {until.toLocaleString('en-US', {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      })}
+                    </time>
+                  </>
+                ) : (
+                  'Valid for 30 days on selected Gyblos nodes only.'
+                ))}
+            </span>
+          </div>
+          {!unavailable && (
+            <div className="preview-method-actions">
+              <Button disabled={pending} onClick={() => setOpen(true)}>
+                {expiry ? 'View nodes' : 'View offer'}
+              </Button>
+            </div>
+          )}
+        </li>
+      </ul>
+      <MotionPresence>
+        {open && !unavailable && (
+          <CreditDialog
+            expiry={expiry}
+            close={close}
+            pending={pending}
+            claim={claim}
+          />
+        )}
+      </MotionPresence>
+    </section>
+  );
+}
+
+const MICROS_PER_CENT = 10000;
+const CENTS_PER_DOLLAR = 100;
+const NODE_FRAGMENT = 8;
+function presentation(credit: Welcome) {
+  const eligible = credit.status === W.ELIGIBLE;
+  const active = credit.status === W.GRANTED;
+  const welcome = active
+    ? credit.expiresAt <= Date.now()
+      ? W.EXPIRED
+      : credit.valueUsdMicros
+        ? 'active'
+        : 'spent'
+    : credit.status;
+  const expiry = active && welcome === 'active' ? credit.expiresAt : 0;
+  const balance = active
+    ? '$' +
+      (
+        Math.floor(credit.valueUsdMicros / MICROS_PER_CENT) / CENTS_PER_DOLLAR
+      ).toFixed(2)
+    : '';
+  const unavailable =
+    welcome === W.YOUNG
+      ? 'Your GitHub account must be at least 6 months old.'
+      : welcome === W.FULL
+        ? 'All 100 welcome credits have been claimed.'
+        : welcome === W.EXPIRED
+          ? 'Your 30-day credit has expired.'
+          : welcome === 'spent'
+            ? 'You used all $10 of your welcome credit.'
+            : welcome === W.OTHER
+              ? 'Already claimed on another buyer node.'
+              : null;
+
+  return { eligible, expiry, balance, unavailable };
+}
+function CreditDialog({
+  expiry,
+  close,
+  pending,
+  claim,
+}: {
+  expiry: number;
+  close(): void;
+  pending: boolean;
+  claim(): void;
+}) {
+  return (
+    <Modal
+      title={expiry ? 'Eligible nodes and models' : '$10 welcome credit'}
+      size="md"
+      close={close}
+    >
+      <div className="ui-form">
+        {!expiry && (
+          <p>
+            Available to the first 100 people who claim it. Your GitHub account
+            must be at least 6 months old.
+          </p>
+        )}
+        <p>
+          Share $10 across the model and node pairs below for 30 days from
+          claim. Other nodes are excluded, even if they offer the same model.
+        </p>
+        <div
+          className="preview-settings-rows"
+          role="list"
+          aria-label="Included models"
+        >
+          {WELCOME_NODES.map(({ model, node }) => (
+            <div role="listitem" key={model + node}>
+              <span>
+                <strong>{model}</strong>
+                <small>
+                  <DesktopLinkAnchor
+                    kind={DESKTOP_LINK.SELLER}
+                    value={node}
+                    label={model + ' seller in Gyblos Explorer'}
+                  >
+                    {node.slice(0, NODE_FRAGMENT)}…{node.slice(-NODE_FRAGMENT)}
+                  </DesktopLinkAnchor>
+                </small>
+              </span>
+            </div>
+          ))}
+        </div>
+        <p className="ui-help-text">
+          This one-time credit cannot be withdrawn. When it runs out or expires,
+          your wallet won’t be charged automatically.
+        </p>
+        <FormActions>
+          <Button onClick={close}>{expiry ? 'Done' : 'Cancel'}</Button>
+          {!expiry && (
+            <Button
+              variant={BUTTON_VARIANT.PRIMARY}
+              disabled={pending}
+              onClick={() => {
+                close();
+                claim();
+              }}
+            >
+              Claim
+            </Button>
+          )}
+        </FormActions>
+      </div>
+    </Modal>
+  );
+}

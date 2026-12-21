@@ -7,7 +7,11 @@ import {
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { FREE_CREDIT, FREE_CREDIT_CODES } from '@gyblos/protocol/constants';
+import {
+  FREE_CREDIT,
+  FREE_CREDIT_CODES,
+  MODEL_IDS,
+} from '@gyblos/protocol/constants';
 import {
   FreeCreditError,
   parseFreeCreditToken,
@@ -36,17 +40,17 @@ const grant: FreeCreditGrantPayload = {
   version: FREE_CREDIT.version,
   grantId: GRANT_ID,
   buyer: buyer.address,
-  budgetTokens: 2_000_000,
   valueUsdMicros: 10_000_000,
-  priceUsdMicrosPerMillionTokens: 5_000_000,
   issuedAt: 1_800_000_000_000,
-  expiresAt: 1_802_592_000_000,
 };
 const use: FreeCreditUsePayload = {
   grantId: GRANT_ID,
   useId: USE_ID,
   seller: seller.address,
-  tokens: 4096,
+  modelId: MODEL_IDS.KIMI_K3,
+  inputUsdMicrosPerMillion: 3744000,
+  outputUsdMicrosPerMillion: 18720000,
+  maxUsdMicros: 4096,
 };
 
 void test('a signed grant token verifies and parses back to the same payload', async () => {
@@ -84,7 +88,7 @@ void test('a grant token whose payload was changed is refused as a bad signature
     string,
   ];
   const changed = JSON.parse(Buffer.from(payload, 'base64').toString('utf8'));
-  changed.budgetTokens = 9_000_000;
+  changed.valueUsdMicros = 9_000_000;
   const forged = [
     prefix,
     Buffer.from(JSON.stringify(changed)).toString('base64'),
@@ -123,12 +127,12 @@ void test('malformed grant tokens are refused as invalid before any signature ch
 
 void test('grant payloads outside the documented bounds are refused as invalid', async () => {
   const cases: Array<Record<string, unknown>> = [
-    { budgetTokens: 0 },
-    { budgetTokens: 1.5 },
+    { valueUsdMicros: 0 },
+    { valueUsdMicros: 1.5 },
     { expiresAt: grant.issuedAt },
     { grantId: 'abc' },
     { buyer: 'not-an-address' },
-    { version: 2 },
+    { version: 1 },
     { unknown: true },
   ];
   for (const change of cases)
@@ -142,7 +146,7 @@ void test('grant payloads outside the documented bounds are refused as invalid',
     );
 });
 
-void test('a buyer use authorization verifies only with the buyer key and the exact tokens', async () => {
+void test('a buyer use authorization verifies only with the buyer key and the exact maximum cost', async () => {
   const signature = await signFreeCreditMessage('use', use, buyer.signer);
   assert.equal(
     await verifyFreeCreditMessage('use', use, buyer.address, signature),
@@ -155,7 +159,7 @@ void test('a buyer use authorization verifies only with the buyer key and the ex
   assert.equal(
     await verifyFreeCreditMessage(
       'use',
-      { ...use, tokens: 8192 },
+      { ...use, maxUsdMicros: 8192 },
       buyer.address,
       signature,
     ),
@@ -172,7 +176,12 @@ void test('a signature for one message kind does not verify as another', async (
 });
 
 void test('a seller report authorization binds the seller and the actual tokens', async () => {
-  const report = { useId: USE_ID, seller: seller.address, actualTokens: 1200 };
+  const report = {
+    useId: USE_ID,
+    seller: seller.address,
+    outputTokens: 1,
+    inputTokens: 1200,
+  };
   const signature = await signFreeCreditMessage(
     'report',
     report,
@@ -185,7 +194,7 @@ void test('a seller report authorization binds the seller and the actual tokens'
   assert.equal(
     await verifyFreeCreditMessage(
       'report',
-      { ...report, actualTokens: 1201 },
+      { ...report, inputTokens: 1201 },
       seller.address,
       signature,
     ),
@@ -194,7 +203,7 @@ void test('a seller report authorization binds the seller and the actual tokens'
   await expectCode(
     signFreeCreditMessage(
       'report',
-      { ...report, actualTokens: -1 },
+      { ...report, inputTokens: -1 },
       seller.signer,
     ),
     FREE_CREDIT_CODES.INVALID,
@@ -206,17 +215,22 @@ void test('the signing bytes for a grant match the golden vector', async () => {
     await readFile(
       new URL(
         import.meta
-          .resolve('@gyblos/protocol/vectors/free-credit-grant-v1.json'),
+          .resolve('@gyblos/protocol/vectors/free-credit-grant-v2.json'),
       ),
       'utf8',
     ),
   ) as {
     payload: FreeCreditGrantPayload;
     signingBytesHex: string;
+    token: string;
     grantAddress: string;
   };
   assert.equal(vector.grantAddress, grantKey.address);
   assert.deepEqual(vector.payload, grant);
+  assert.deepEqual(
+    await verifyFreeCreditGrant(vector.token, grantKey.address),
+    grant,
+  );
   assert.equal(
     Buffer.from(signingBytes(FREE_CREDIT.messages.grant, grant)).toString(
       'hex',
@@ -252,13 +266,16 @@ void test('a grant token whose payload is not canonical JSON is refused even whe
   );
 });
 
-void test('a claim token binds the device code and the buyer and verifies only with the Gyblos grant key', async () => {
-  const claim = { deviceCode: 'device-synthetic', buyer: buyer.address };
-  const token = await signFreeCreditClaim(
-    claim,
-    grantKey.signer,
-    grantKey.address,
-  );
+void test('a claim token binds account age, account id and buyer and verifies only with the authentication key', async () => {
+  const claim = {
+    accountId: 42,
+    claim: true,
+    offerDigest: 'ab'.repeat(32),
+    createdAt: 1,
+    issuedAt: 2,
+    buyer: buyer.address,
+  };
+  const token = await signFreeCreditClaim(claim, grantKey.signer);
   assert.deepEqual(await verifyFreeCreditClaim(token, grantKey.address), claim);
   await expectCode(
     verifyFreeCreditClaim(token, seller.address),
@@ -268,14 +285,24 @@ void test('a claim token binds the device code and the buyer and verifies only w
 
 void test('a claim token cannot be re-pointed at another buyer or read as a grant', async () => {
   const token = await signFreeCreditClaim(
-    { deviceCode: 'device-synthetic', buyer: buyer.address },
+    {
+      accountId: 42,
+      claim: true,
+      offerDigest: 'ab'.repeat(32),
+      createdAt: 1,
+      issuedAt: 2,
+      buyer: buyer.address,
+    },
     grantKey.signer,
-    grantKey.address,
   );
   const [prefix, , signature] = token.split('.') as [string, string, string];
   const moved = JSON.stringify({
+    accountId: 42,
     buyer: seller.address,
-    deviceCode: 'device-synthetic',
+    claim: true,
+    createdAt: 1,
+    issuedAt: 2,
+    offerDigest: 'ab'.repeat(32),
   });
   const forged = [
     prefix,
@@ -294,19 +321,47 @@ void test('a claim token cannot be re-pointed at another buyer or read as a gran
 
 void test('claim payloads with extra fields, a malformed buyer or a non-canonical encoding are refused', async () => {
   const cases: Array<Record<string, unknown>> = [
-    { deviceCode: 'device-synthetic', buyer: buyer.address, extra: true },
-    { deviceCode: 'device-synthetic', buyer: 'not-an-address' },
-    { deviceCode: '', buyer: buyer.address },
+    {
+      accountId: 42,
+      claim: true,
+      offerDigest: 'ab'.repeat(32),
+      createdAt: 1,
+      issuedAt: 2,
+      buyer: buyer.address,
+      extra: true,
+    },
+    {
+      accountId: 42,
+      claim: true,
+      offerDigest: 'ab'.repeat(32),
+      createdAt: 1,
+      issuedAt: 2,
+      buyer: 'not-an-address',
+    },
+    {
+      accountId: 0,
+      claim: true,
+      offerDigest: 'ab'.repeat(32),
+      createdAt: 1,
+      issuedAt: 2,
+      buyer: buyer.address,
+    },
   ];
   for (const claim of cases)
     await expectCode(
-      signFreeCreditClaim(claim, grantKey.signer, grantKey.address),
+      signFreeCreditClaim(claim, grantKey.signer),
       FREE_CREDIT_CODES.INVALID,
     );
   const token = await signFreeCreditClaim(
-    { deviceCode: 'device-synthetic', buyer: buyer.address },
+    {
+      accountId: 42,
+      claim: true,
+      offerDigest: 'ab'.repeat(32),
+      createdAt: 1,
+      issuedAt: 2,
+      buyer: buyer.address,
+    },
     grantKey.signer,
-    grantKey.address,
   );
   const [prefix, payloadPart, signature] = token.split('.') as [
     string,

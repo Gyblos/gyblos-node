@@ -34,7 +34,7 @@
     "./promo-code": "./src/promo-code.ts",
     "./free-credit": "./src/free-credit.ts",
     "./vectors/promo-code-v1.json": "./vectors/promo-code-v1.json",
-    "./vectors/free-credit-grant-v1.json": "./vectors/free-credit-grant-v1.json",
+    "./vectors/free-credit-grant-v2.json": "./vectors/free-credit-grant-v2.json",
     "./control-framing": "./src/control-framing.ts",
     "./control-response": "./src/control-response.ts",
     "./vectors/seller-version-v1.json": "./vectors/seller-version-v1.json",

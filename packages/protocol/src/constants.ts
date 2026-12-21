@@ -230,21 +230,20 @@ export type PromoCodeCode =
   (typeof PROMO_CODE_CODES)[keyof typeof PROMO_CODE_CODES];
 
 export const FREE_CREDIT = {
-  version: 1,
-  prefix: 'gyblos-credit-v1',
-  claimPrefix: 'gyblos-claim-v1',
+  version: 2,
+  prefix: 'gyblos-credit-v2',
+  claimPrefix: 'gyblos-claim-v2',
   maxTokenCharacters: 4096,
   idBytes: 16,
   signatureBytes: 64,
-  maxBudgetTokens: 1_000_000_000_000,
-  maxUseTokens: 1_000_000,
-  maxDeviceCodeCharacters: 256,
+  claimLifetimeMs: 60_000,
+  claimPath: '/v1/claims/complete',
   messages: {
-    grant: 'gyblos/free-credit-grant/v1\n',
-    claim: 'gyblos/free-credit-claim/v1\n',
-    use: 'gyblos/free-credit-use/v1\n',
-    reserve: 'gyblos/free-credit-reserve/v1\n',
-    report: 'gyblos/free-credit-report/v1\n',
+    grant: 'gyblos/free-credit-grant/v2\n',
+    claim: 'gyblos/free-credit-claim/v2\n',
+    use: 'gyblos/free-credit-use/v2\n',
+    reserve: 'gyblos/free-credit-reserve/v2\n',
+    report: 'gyblos/free-credit-report/v2\n',
   },
 } as const;
 export const FREE_CREDIT_CODES = {

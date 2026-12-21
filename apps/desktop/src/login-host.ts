@@ -13,6 +13,7 @@ import {
 } from 'electron';
 
 import {
+  LOGIN_ACTION as A,
   LOGIN_WORKER,
   LOGIN_STATE as S,
   type LoginState,
@@ -138,7 +139,7 @@ function connectLogin(
   );
   ipcMain.on(IPC.ACTION, (event, action: unknown) => {
     if (!accepts(event) || !allowedLoginAction(session.read(), action)) return;
-    if (session.read().phase === S.ACTIVE) logout.begin();
+    if (action === A.LOGOUT || action === A.ALL) logout.begin();
     session.send(action);
   });
   return logout.wait;
