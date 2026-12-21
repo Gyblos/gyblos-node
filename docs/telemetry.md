@@ -126,7 +126,7 @@ Field rules:
 - Seller `completed` carries `generationMs`, the engine's own generation time,
   when the engine reports it (Ollama does). Output tokens per second is
   `outputTokens / generationMs × 1000`. Neither field is in the signed receipt.
-- Buyer `completed` and `failed` carry `firstTextMs` when the request came
+- Buyer `completed` and `failed` carry `firstTextMs` when the request streamed
   through the buyer endpoint and answer text was delivered: whole milliseconds
   from the endpoint receiving the HTTP request to the first answer text, so it
   includes seller selection, quotes, payment-session setup, channel opening,

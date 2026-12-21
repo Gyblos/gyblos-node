@@ -32,7 +32,9 @@ export function buyerExecutionTelemetry(
   const observer = createInferenceTelemetry({
     sink: telemetry.sink,
     now: telemetry.now ?? Date.now,
-    firstText: () => timer?.elapsedTo(REQUEST_TIMING_MARKS.FIRST_TEXT),
+    firstText: streaming
+      ? () => timer?.elapsedTo(REQUEST_TIMING_MARKS.FIRST_TEXT)
+      : undefined,
     context: {
       role: P2P_ROLES.BUYER,
       buyerNodeId: telemetry.buyerNodeId,
