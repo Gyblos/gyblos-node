@@ -130,9 +130,10 @@ Field rules:
   through the buyer endpoint and answer text was delivered: whole milliseconds
   from the endpoint receiving the HTTP request to the first answer text, so it
   includes seller selection, quotes, payment-session setup, channel opening,
-  chain reads and dispatch. It comes from the request timer
-  (`RequestTimer.elapsedTo`), is absent without text and is refused on seller
-  events. It is not in the signed receipt.
+  chain reads and dispatch. It is the first text the buyer receives from the
+  seller, before the buyer's own stop sequences, which the seller does not
+  control. It comes from the request timer (`RequestTimer.elapsedTo`), is absent
+  without text and is refused on seller events. It is not in the signed receipt.
 - `meteringMode` says whether usage is provider-declared or a tokenizer recount.
   Admission estimates are never recorded as actual usage. Buyer usage is the
   verified response's usage, not a new recount. Reasoning usage is `null` when

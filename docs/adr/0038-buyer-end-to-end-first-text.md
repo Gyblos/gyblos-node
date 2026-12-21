@@ -23,8 +23,11 @@ token from the attempt's start, not from the request's arrival.
 
 Add an optional `firstTextMs` to buyer `completed` and `failed` telemetry
 events: whole milliseconds from the buyer endpoint receiving the HTTP request to
-the first answer text. It is absent when no text was delivered, and outside the
-buyer endpoint (no request timer).
+the first answer text the buyer receives from the seller. It is absent when no
+text was delivered, without streaming, and outside the buyer endpoint (no
+request timer). It is taken before the buyer applies the caller's stop
+sequences: the figure ranks sellers, and a buyer-side filter that holds back or
+drops text is not the seller's delay.
 
 - `RequestTimer` gains a read-only `elapsedTo(mark)`. The buyer's observer reads
   the ambient timer's `first-text` mark when it emits the terminal event, so
