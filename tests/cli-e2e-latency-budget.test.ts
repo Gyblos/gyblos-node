@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  latencyFailures,
+  type LatencySample,
+  type LatencyScenario,
+} from './support/cli-e2e-latency-budget';
+
+const sample = (
+  firstTextMs: number,
+  chainReads: number,
+  buyerReads: number,
+): LatencySample => ({
+  firstTextMs,
+  derivedFirstTextMs: firstTextMs,
+  chainReads,
+  buyerReads,
+  timedReads: buyerReads,
+  rpcReads: buyerReads,
+});
+
+const local = (): Record<LatencyScenario, LatencySample> => ({
+  free: sample(500, 0, 0),
+  cold: sample(5_000, 42, 14),
+  warm: sample(2_500, 18, 14),
+});
+
+void test('the samples of a CI run whose shard load slowed every answer pass, since paid answers are measured against the free answer of the same run', () => {
+  assert.deepEqual(
+    latencyFailures({
+      free: sample(2_084, 0, 0),
+      cold: sample(6_943, 49, 14),
+      warm: sample(2_753, 22, 14),
+    }),
+    [],
+  );
+  assert.deepEqual(
+    latencyFailures({
+      free: sample(1_331, 0, 0),
+      cold: sample(6_355, 49, 14),
+      warm: sample(2_978, 18, 14),
+    }),
+    [],
+  );
+  assert.deepEqual(latencyFailures(local()), []);
+});
+
+void test('a paid answer that waits longer past the free answer of its run than its budget fails', () => {
+  const warm = local();
+  warm.warm = sample(warm.free.firstTextMs + 4_001, 18, 14);
+  assert.deepEqual(latencyFailures(warm), [
+    'warm: time to first text 4501 ms is over the free answer of the same run (500 ms) plus 4000 ms',
+  ]);
+  const cold = local();
+  cold.cold = sample(cold.free.firstTextMs + 10_001, 42, 14);
+  assert.deepEqual(latencyFailures(cold), [
+    'cold: time to first text 10501 ms is over the free answer of the same run (500 ms) plus 10000 ms',
+  ]);
+});
+
+void test('a warm answer that is not faster than the cold answer that opened its channel fails', () => {
+  const samples = local();
+  samples.warm = sample(5_000, 18, 14);
+  assert.deepEqual(latencyFailures(samples), [
+    'warm: time to first text 5000 ms is not below the cold answer (5000 ms)',
+  ]);
+});
+
+void test('one more buyer chain read inside the request fails even when the total of every process stays within its budget', () => {
+  const samples = local();
+  samples.warm = sample(2_500, 18, 15);
+  assert.deepEqual(latencyFailures(samples), [
+    'warm: the buyer made 15 chain reads inside the request, over 14',
+  ]);
+});
+
+void test('the total chain reads of every process keep their budget, with room for one seller poll inside the ask', () => {
+  const samples = local();
+  samples.warm = sample(2_500, 24, 14);
+  assert.deepEqual(latencyFailures(samples), []);
+  samples.warm = sample(2_500, 25, 14);
+  assert.deepEqual(latencyFailures(samples), [
+    'warm: 25 chain reads are over 24',
+  ]);
+});
+
+void test('a chain read that rpc-read misses and a missing or inconsistent first text fail', () => {
+  const samples = local();
+  samples.cold = { ...samples.cold, rpcReads: 13 };
+  samples.free = { ...samples.free, firstTextMs: Number.NaN };
+  assert.deepEqual(latencyFailures(samples), [
+    'free: firstTextMs NaN ms is not the total minus generation and close (500 ms)',
+    'cold: rpc-read counts 13 of 14 chain reads made inside the request',
+  ]);
+});
