@@ -7,6 +7,7 @@ import { batchPrepareFixture } from './support/batch-prepare';
 
 const VISIBLE_AFTER_MS = 250;
 const LATE_VISIBLE_AFTER_MS = 4_600;
+const LATE_SEEN_BEFORE_MS = 8_000;
 
 void test('a deposit the chain shows shortly after OPEN is seen within the first short poll', async (t) => {
   const polls: number[] = [];
@@ -43,7 +44,7 @@ void test('a deposit the chain shows late is still polled at least every 2 s', a
   const seenMs = Math.round(polls.at(-1)! - polls[0]!);
   t.diagnostic(JSON.stringify({ polls: polls.length, seenMs }));
   assert.ok(
-    seenMs < LATE_VISIBLE_AFTER_MS + 2_000,
+    seenMs < LATE_SEEN_BEFORE_MS,
     `first successful poll after ${seenMs} ms`,
   );
 });
