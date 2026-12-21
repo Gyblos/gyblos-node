@@ -2,6 +2,7 @@ import { TIMEOUTS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import type { batchSessionObserver } from '@gyblos/payments-upto/batch-session';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
+import { outsideRequestTimer } from '@gyblos/runtime/request-timing';
 
 import { BUYER_CHANNEL_OBSERVATION } from './constants';
 
@@ -66,7 +67,7 @@ export function openReuseWindow(
         return;
       refreshing.add(key);
       const started = stamp();
-      void check()
+      void outsideRequestTimer(check)
         .catch(() => false)
         .then((open) => {
           refreshing.delete(key);
@@ -116,8 +117,8 @@ export async function checkAfterAnswer(
   signal: AbortSignal,
 ) {
   if (!reads.fresh(key)) return;
-  const unchanged = await observer
-    .unchanged(channelId, signal)
-    .catch(() => false);
+  const unchanged = await outsideRequestTimer(() =>
+    observer.unchanged(channelId, signal),
+  ).catch(() => false);
   if (!unchanged) reads.invalidate(key);
 }

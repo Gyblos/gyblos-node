@@ -177,6 +177,10 @@ export function currentRequestTimer(): RequestTimer | undefined {
   return ambient.getStore();
 }
 
+export function outsideRequestTimer<T>(run: () => T): T {
+  return ambient.exit(run);
+}
+
 export function stepCodeFor(
   outcome: DiagnosticOutcome,
   cause: DiagnosticCause,

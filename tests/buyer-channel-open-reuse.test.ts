@@ -7,6 +7,11 @@ import {
   openReuseWindow,
 } from '@gyblos/buyer/channel-observer';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
+import {
+  createRequestTimer,
+  currentRequestTimer,
+  runWithRequestTimer,
+} from '@gyblos/runtime/request-timing';
 
 const clockAt = (read: () => number) => ({ monotonic: read, wall: read });
 const signal = new AbortController().signal;
@@ -285,4 +290,29 @@ void test('an unchanged channel after the answer keeps the reuse window', async 
     signal,
   );
   assert.equal(reads.fresh('channel'), true);
+});
+
+void test('the background status read and the check after the answer run outside the request timer, so they never count as reads of the request', async () => {
+  let now = 0;
+  const reads = openReuseWindow(clockAt(() => now));
+  reads.settle('channel', reads.begin('channel'), true);
+  const timers: unknown[] = [];
+  const observer = {
+    reused: async () => SESSION_STATES.OPEN,
+    status: async () => {
+      timers.push(currentRequestTimer());
+      return SESSION_STATES.OPEN;
+    },
+    unchanged: async () => {
+      timers.push(currentRequestTimer());
+      return true;
+    },
+  };
+  now = 20_000;
+  await runWithRequestTimer(createRequestTimer(), async () => {
+    await observeReusing(reads, 'channel', observer, 'id', signal);
+    await settled();
+    await checkAfterAnswer(reads, 'channel', observer, 'id', signal);
+  });
+  assert.deepEqual(timers, [undefined, undefined]);
 });
