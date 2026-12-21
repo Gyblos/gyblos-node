@@ -26,7 +26,7 @@ const local = (): Record<LatencyScenario, LatencySample> => ({
   warm: sample(2_500, 8, 7),
 });
 
-void test('the samples of a CI run whose shard load slowed every answer pass, since paid answers are measured against the free answer of the same run', () => {
+void test('the timings of a CI run whose shard load slowed every answer pass, since paid answers are measured against the free answer of the same run', () => {
   assert.deepEqual(
     latencyFailures({
       free: sample(2_084, 0, 0),
@@ -78,13 +78,13 @@ void test('one more buyer chain read inside the request fails even when the tota
 
 void test('the total chain reads of every process keep their budget, with room for one seller poll inside the warm ask', () => {
   const samples = local();
-  samples.warm = sample(2_500, 16, 7);
+  samples.warm = sample(2_500, 14, 7);
   assert.deepEqual(latencyFailures(samples), []);
-  samples.warm = sample(2_500, 17, 7);
+  samples.warm = sample(2_500, 15, 7);
   samples.cold = sample(5_000, 53, 14);
   assert.deepEqual(latencyFailures(samples), [
     'cold: 53 chain reads are over 52',
-    'warm: 17 chain reads are over 16',
+    'warm: 15 chain reads are over 14',
   ]);
 });
 
