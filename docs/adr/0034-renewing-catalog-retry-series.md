@@ -1,4 +1,4 @@
-# ADR 0032: Retry a renewing seller catalog in a short series
+# ADR 0034: Retry a renewing seller catalog in a short series
 
 - Status: Proposed
 - Date: 2026-12-20

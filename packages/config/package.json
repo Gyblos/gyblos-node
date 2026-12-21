@@ -22,7 +22,8 @@
     "./limits": "./src/limits.ts",
     "./paths": "./src/paths.ts",
     "./batch-session": "./src/batch-session.ts",
-    "./buyer-routing": "./src/buyer-routing.ts"
+    "./buyer-routing": "./src/buyer-routing.ts",
+    "./rpc-proxy": "./src/rpc-proxy.ts"
   },
   "dependencies": {
     "@x402/core": "2.34.0",
