@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
 import test from 'node:test';
 
 import { parseGrowthArgs } from './args';
@@ -31,4 +32,11 @@ void test('any other argument is refused with the usage line', () => {
       argv.join(' '),
     );
   }
+});
+
+void test('a relative --local directory is resolved from the operator working directory', () => {
+  assert.deepEqual(parseGrowthArgs(['--local', 'fixtures/persist']), {
+    kind: 'local',
+    persistTo: resolve('fixtures/persist'),
+  });
 });

@@ -151,3 +151,18 @@ void test('the Wrangler runner passes output above the default one-megabyte buff
   );
   assert.equal(output.length, size);
 });
+
+void test('the Wrangler runner captures its stderr instead of writing it to the terminal', () => {
+  let stderr = '';
+  try {
+    runWrangler(
+      process.execPath,
+      ['-e', "process.stderr.write('canary-stderr'); process.exit(1)"],
+      { cwd: process.cwd(), env: process.env },
+    );
+  } catch (error) {
+    stderr =
+      error instanceof Error && 'stderr' in error ? String(error.stderr) : '';
+  }
+  assert.match(stderr, /canary-stderr/);
+});
