@@ -928,9 +928,11 @@ The [buyer reconciliation job](channel-reconcile.md) checks pending openings,
 idle or expired channels and requested closes at startup and on a minute timer.
 It rotates through eligible sellers with a per-pass limit and backs off after
 inconclusive reads. A verified full return on a prepared channel lets the next
-authorized question open a new channel under the automatic policy. A request in
-flight or an uncertain payment keeps the channel protected. Other sellers can
-continue while one channel is checked.
+authorized question open a new channel under the automatic policy. A live
+request prevents automatic closure. Ten minutes after expiry the buyer can start
+withdrawal for an interrupted payment if the catalog and the sole pending
+journal request agree. Spending stays blocked until verified settlement. Other
+sellers can continue while one channel is checked.
 
 A requested close continues even before expiry. Each check can advance one
 withdrawal step (request close, wait out the grace, distribute). The buyer
