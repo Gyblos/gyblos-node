@@ -359,6 +359,9 @@ void test('an Auto budget after Claim keeps ordinary models free-only and pins p
   const { WELCOME_NODES } = await import('@gyblos/config/desktop-login');
   const access = { required: async () => true };
   const request = { ...settings, maxAtomic: '123' };
+  await assert.rejects(() =>
+    welcomeBudget(request, { required: async () => false }, true),
+  );
   const ordinary = await welcomeBudget(request, access);
   assert.equal(ordinary.request.maxAtomic, '0');
   assert.equal(ordinary.credit, false);

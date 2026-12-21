@@ -144,9 +144,11 @@ export async function executeWelcome(options: Spend) {
 
 export async function welcomeBudget<
   T extends { maxAtomic: string; selection: { modelId: string } },
->(request: T, access?: { required(): Promise<boolean> }) {
-  if (request.maxAtomic === '0' || !(await access?.required()))
+>(request: T, access?: { required(): Promise<boolean> }, only = false) {
+  if (request.maxAtomic === '0' || !(await access?.required())) {
+    if (only) return stop();
     return { credit: false, request };
+  }
   if (WELCOME_NODES.some((row) => row.id === request.selection.modelId))
     return { credit: true, request };
   return {

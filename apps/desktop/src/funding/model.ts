@@ -25,6 +25,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import type { ChannelSettings } from '../channel-settings';
 import { networkLabel } from '../network-view';
+import { OPTIONAL_FUNDING_FIELDS } from './constants';
 import { refusedInChat } from './exhausted';
 
 export const FUNDING = {
@@ -36,6 +37,7 @@ export const FUNDING = {
   circle: 'https://faucet.circle.com/',
 } as const;
 export interface BuyerFunding {
+  welcome?: true;
   network: typeof DEVNET | typeof MAINNET;
   payer: string;
   balanceAtomic: string | null;
@@ -222,6 +224,7 @@ export function autoFundingAvailable(
   const capacity = observations.map((item) => {
     if (!item || item.payer !== policy.payer) return null;
     if (item.channelBlocker) return item.channelBlocker;
+    if (item.welcome && item.network === MAINNET) return true;
     const escrow = item.channelRemainingAtomic;
     if (channelCovered(item)) return true;
     if (item.poolLimited) return FUNDING.channelLimit;
@@ -307,15 +310,6 @@ function poolCommittedOf(value: unknown) {
 }
 export function parseBuyerFunding(value: unknown): BuyerFunding | null {
   try {
-    const optional = [
-      'channelId',
-      'channelBlocker',
-      'poolLimited',
-      'poolRefusal',
-      'poolCommittedAtomic',
-      'renewalDepositAtomic',
-      'solLamports',
-    ];
     const present = (key: string) =>
       value !== null && typeof value === 'object' && Object.hasOwn(value, key);
     const row = controlObject(value, [
@@ -324,7 +318,7 @@ export function parseBuyerFunding(value: unknown): BuyerFunding | null {
       'balanceAtomic',
       'faucetAvailable',
       'channelRemainingAtomic',
-      ...optional.filter(present),
+      ...OPTIONAL_FUNDING_FIELDS.filter(present),
       ...(present('lastBalanceAtomic')
         ? ['lastBalanceAtomic', 'lastBalanceAt']
         : []),
@@ -372,6 +366,8 @@ export function parseBuyerFunding(value: unknown): BuyerFunding | null {
         solLamports:
           row.solLamports === null ? null : controlAtomic(row.solLamports),
       }),
+      ...(row.welcome === true &&
+        row.network === MAINNET && { welcome: true as const }),
       faucetAvailable: row.faucetAvailable,
       payer: controlAddress(row.payer),
       balanceAtomic:

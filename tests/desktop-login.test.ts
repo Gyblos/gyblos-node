@@ -13,6 +13,7 @@ import {
   type LoginState,
 } from '@gyblos/config/desktop-login';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import { allowedLoginAction, loginSession } from '@gyblos/desktop/login-model';
 import { BUYER_AUTH_ROUTES as R } from '@gyblos/protocol/buyer-auth';
 import vector from '@gyblos/protocol/vectors/buyer-auth-v1.json' with { type: 'json' };
 
@@ -121,7 +122,6 @@ void test('Desktop rejects malformed utility messages and strips extra fields', 
   });
 });
 void test('renderer actions cannot activate, rotate or replace a session', async () => {
-  const { allowedLoginAction } = await import('@gyblos/desktop/login-model');
   const locked = { phase: S.OUT };
   assert.equal(allowedLoginAction(locked, A.START), true);
   for (const action of [
@@ -158,7 +158,6 @@ void test('a later invalid profile read cannot replace the verified desktop cred
 });
 
 async function host(t: TestContext) {
-  const { loginSession } = await import('@gyblos/desktop/login-model');
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: vector.now });
   const events: string[] = [];
   const bridge = loginSession({
@@ -208,8 +207,6 @@ void test('invalid login worker output stops buyer access before reporting the f
   assert.ok(!events.includes('restart'));
 });
 void test('only native Help can enter recovery and it cannot unlock the buyer', async (t) => {
-  const { loginSession, allowedLoginAction } =
-    await import('@gyblos/desktop/login-model');
   const recovery = t.mock.fn(() => SOLANA_NETWORKS.MAINNET);
   const unlock = t.mock.fn();
   const bridge = loginSession({
@@ -281,7 +278,6 @@ void test('global logout succeeds when the other network has a role but no login
 });
 
 void test('device code copy only writes the current host code during authorization', async (t) => {
-  const { loginSession } = await import('@gyblos/desktop/login-model');
   const bridge = loginSession({
     closed: () => false,
     observe: () => {},
@@ -315,13 +311,15 @@ void test('device code copy only writes the current host code during authorizati
 });
 
 void test('Billing reads without claiming and never exposes a grant through desktop IPC', async (t) => {
-  const full = async () => ({ status: 'full' });
-  const denied = await fixture(t, '42', undefined, undefined, full, null);
-  await denied.profile.login(session, true);
-  await denied.login.welcome(true);
-  assert.equal((await denied.profile.read())?.useUsdc, null);
-  await denied.login.welcome(false);
-  assert.equal((await denied.profile.read())?.useUsdc, undefined);
+  for (const status of [eligibleCredit, { status: 'full' }]) {
+    const read = async () => status;
+    const denied = await fixture(t, '42', undefined, undefined, read, null);
+    await denied.profile.login(session, true);
+    await denied.login.welcome(true);
+    assert.equal((await denied.profile.read())?.useUsdc, null);
+    await denied.login.welcome(false);
+    assert.equal((await denied.profile.read())?.useUsdc, undefined);
+  }
   const f = await fixture(t);
   await f.profile.login(session, true);
   await f.login.restore();
@@ -335,6 +333,7 @@ void test('Billing reads without claiming and never exposes a grant through desk
     phase: S.ACTIVE,
     accountId: '42',
     expiresAt: session.expiresAt,
+    useUsdc: false,
     welcome: {
       status: 'granted',
       valueUsdMicros: 9000000,
@@ -342,6 +341,9 @@ void test('Billing reads without claiming and never exposes a grant through desk
     },
   });
   assert.ok(!JSON.stringify(f.states).includes('hidden-canary'));
+  await f.login.restore();
+  const restored = parseLoginState(f.states.at(-1));
+  assert.ok(restored.phase === S.ACTIVE && restored.useUsdc === false);
   await f.login.welcome(false, true);
   assert.equal((await f.profile.read())?.useUsdc, true);
   await f.profile.suspend();
@@ -350,7 +352,6 @@ void test('Billing reads without claiming and never exposes a grant through desk
 });
 void test('Billing actions keep access active and duplicate Claim clicks never queue a second claim', async (t) => {
   const { bridge, events } = await host(t);
-  const { allowedLoginAction } = await import('@gyblos/desktop/login-model');
   assert.equal(allowedLoginAction(bridge.read(), A.CREDIT_CLAIM), false);
   bridge.send(A.CREDIT_STATUS);
   assert.equal(bridge.read().phase, S.ACTIVE);

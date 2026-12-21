@@ -36,7 +36,7 @@ export type LoginState =
       accountId: string;
       expiresAt: number;
       welcome?: Welcome;
-      useUsdc?: true;
+      useUsdc?: boolean;
     }
   | {
       phase: Exclude<
@@ -84,7 +84,9 @@ export function parseLoginState(value: unknown): LoginState {
               accountId,
               expiresAt: value.expiresAt,
               ...('useUsdc' in value &&
-                value.useUsdc === true && { useUsdc: true as const }),
+                typeof value.useUsdc === 'boolean' && {
+                  useUsdc: value.useUsdc,
+                }),
               ...('welcome' in value && {
                 welcome: parseWelcome(value.welcome),
               }),

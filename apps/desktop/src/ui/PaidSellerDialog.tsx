@@ -79,7 +79,7 @@ export function PaidSellerDialog(
     maxAtomic: policy.maxAtomic,
     poolLimited: funding?.poolLimited,
     opening: pool.opening,
-    covered: funding ? channelCovered(funding) : false,
+    covered: funding ? funding.welcome || channelCovered(funding) : false,
   });
   if (step === PAID_PICK_STEP.OPENING || step === PAID_PICK_STEP.LIMIT)
     return (

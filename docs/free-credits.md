@@ -15,6 +15,13 @@ credit first. Only an explicit **Switch to USDC… → Use USDC** confirmation
 selects wallet payments for future requests. A change never resubmits a request,
 opens a channel or authorizes spending above existing limits.
 
+The managed desktop checks the resolved seller node and model before allowing
+selection without wallet funds. Its channel chat request carries
+`gyblos_welcome_only: true` and no opening intent. The buyer rejects this
+request if the credit choice changed before dispatch. The desktop records a
+successful answer at zero wallet cost. An eligible status after an interrupted
+claim restores the unclaimed state. An unknown result keeps spending blocked.
+
 ## Flow
 
 1. Sign-in records the numeric GitHub account ID and creation time. It never

@@ -33,7 +33,11 @@ interface Options {
 
 function devicePrompt(
   { profile, nodeId, request, publish, now, wait, linkedAccount }: Options,
-  active: (session: BuyerSession | undefined) => void,
+  active: (
+    session: BuyerSession | undefined,
+    welcome?: Welcome,
+    mode?: boolean | null,
+  ) => void,
 ) {
   let pending: AbortController | undefined;
   let confirm: ((answer: boolean) => void) | undefined;
@@ -80,8 +84,12 @@ function devicePrompt(
           },
         },
       );
-      const stored = (await profile.read())?.session;
-      active(stored && (await profile.checked(stored)));
+      const stored = await profile.read();
+      active(
+        stored?.session && (await profile.checked(stored.session)),
+        undefined,
+        stored?.useUsdc,
+      );
     } catch {
       publish({
         phase: signal.aborted ? S.OUT : mismatch ? S.MISMATCH : S.FAILED,
@@ -116,7 +124,7 @@ export function desktopLogin(options: Options) {
   function active(
     session: BuyerSession | undefined,
     welcome?: Welcome,
-    useUsdc = false,
+    useUsdc?: boolean | null,
   ) {
     if (!session) return publish({ phase: S.OUT });
     if (options.linkedAccount && options.linkedAccount !== session.accountId)
@@ -126,7 +134,7 @@ export function desktopLogin(options: Options) {
       accountId: session.accountId,
       expiresAt: session.expiresAt,
       ...(welcome && { welcome }),
-      ...(useUsdc && { useUsdc: true as const }),
+      ...(typeof useUsdc === 'boolean' && { useUsdc }),
     });
   }
   const { welcome, cancel } = creditReader(options, () => busy, active);
@@ -140,6 +148,8 @@ export function desktopLogin(options: Options) {
         saved
           ? await renewBuyerSession(profile, request, saved.refreshToken)
           : await currentBuyerSession(profile, request),
+        undefined,
+        (await profile.read())?.useUsdc,
       );
     } catch {
       publish({ phase: S.FAILED });
@@ -174,7 +184,11 @@ export function desktopLogin(options: Options) {
 function creditReader(
   options: Options,
   busy: () => boolean,
-  active: (session: BuyerSession, status: Welcome, useUsdc: boolean) => void,
+  active: (
+    session: BuyerSession,
+    status: Welcome,
+    useUsdc?: boolean | null,
+  ) => void,
 ) {
   const { profile, request } = options;
   let pending: AbortController | undefined;
@@ -223,7 +237,8 @@ function creditReader(
       }
       if (
         (starting || current?.useUsdc === null) &&
-        (status.status === W.FULL ||
+        ((!claim && status.status === W.ELIGIBLE) ||
+          status.status === W.FULL ||
           status.status === W.YOUNG ||
           status.status === W.OTHER)
       )
@@ -237,7 +252,7 @@ function creditReader(
         !check.signal.aborted &&
         latest?.session?.refreshToken === session.refreshToken
       )
-        active(session, status, latest.useUsdc === true);
+        active(session, status, latest.useUsdc);
     } finally {
       if (pending === check) pending = undefined;
     }

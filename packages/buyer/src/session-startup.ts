@@ -43,7 +43,8 @@ function sessionExecutor(
   return async (input, signal, onDelta, model, permission) => {
     const config = context.prepared.config;
     const base = routedRequest(config.request, model);
-    const { credit, request } = await welcomeBudget(base, access);
+    const only = model?.welcomeOnly;
+    const { credit, request } = await welcomeBudget(base, access, only);
     if (credit) return welcome(input, signal, onDelta, model, permission);
     if (model?.sellerChoice && !permission && request.maxAtomic !== '0') {
       await manager.prepareChoice(model.sellerChoice.expiresAt, signal);
