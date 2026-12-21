@@ -24,10 +24,10 @@ import {
   COLLECTOR_NETWORK_BINDING,
   COLLECTOR_NETWORK_INVALID,
   COLLECTOR_ROUTES,
-  COLLECTOR_SELLER_PROBES_BINDING,
-  COLLECTOR_SELLER_PROBES_INVALID,
   COLLECTOR_SOLANA_RPC_BINDINGS,
   COLLECTOR_STATUS,
+  SELLER_PROBES_BINDING,
+  SELLER_PROBES_INVALID,
   type CollectorChain,
 } from './constants';
 import { collectorChain } from './network';
@@ -55,15 +55,14 @@ function nodeId(entry: string) {
   }
 }
 function sellerProbesOf(bindings: unknown) {
-  const value = binding(bindings, COLLECTOR_SELLER_PROBES_BINDING);
+  const value = binding(bindings, SELLER_PROBES_BINDING);
   if (typeof value !== 'string') return [];
   const entries = value
     .split(',')
     .map((entry) => entry.trim())
     .filter(Boolean);
   const nodeIds = entries.flatMap(nodeId);
-  if (nodeIds.length !== entries.length)
-    console.warn(COLLECTOR_SELLER_PROBES_INVALID);
+  if (nodeIds.length !== entries.length) console.warn(SELLER_PROBES_INVALID);
   return nodeIds;
 }
 

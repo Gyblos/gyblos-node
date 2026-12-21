@@ -4,7 +4,7 @@ import test from 'node:test';
 import {
   COLLECTOR_DB_BINDING,
   COLLECTOR_LIMITERS,
-  COLLECTOR_SELLER_PROBES_BINDING,
+  SELLER_PROBES_BINDING,
 } from '@gyblos/metrics-collector/constants';
 import { createD1Storage } from '@gyblos/metrics-collector/storage-d1';
 import { createWorker } from '@gyblos/metrics-collector/worker';
@@ -203,7 +203,7 @@ void test('the worker reads the probe NodeIds from its secret, ignoring entries 
   const now = Date.now();
   const bindings = {
     [COLLECTOR_DB_BINDING]: database,
-    [COLLECTOR_SELLER_PROBES_BINDING]: ` not-a-node-id , ${probe.nodeId} ,`,
+    [SELLER_PROBES_BINDING]: ` not-a-node-id , ${probe.nodeId} ,`,
     ...Object.fromEntries(
       Object.values(COLLECTOR_LIMITERS).map((name) => [name, fakeLimiter()]),
     ),

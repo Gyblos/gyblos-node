@@ -1,16 +1,23 @@
-import { and, eq, gte, lte, type SQL } from 'drizzle-orm';
+import { and, eq, gte, lte, sql, type SQL } from 'drizzle-orm';
 
 import { AGGREGATES } from './constants';
 import type { CollectorDatabase } from './d1-client';
 import type { DayRange } from './days';
 import {
+  aggProbeDaily,
+  aggProbeHourly,
   aggSellerFirstTextDaily,
   aggSellerFirstTextHourly,
   aggSellerSpeedDaily,
   aggSellerSpeedHourly,
 } from './schema';
 import { histogramSum } from './sql-primitives';
-import type { DecodeRow, FirstTextRow, ModelIdentity } from './stats-store';
+import type {
+  DecodeRow,
+  FirstTextRow,
+  ModelIdentity,
+  ProbeRow,
+} from './stats-store';
 
 type SpeedTable = typeof aggSellerSpeedDaily | typeof aggSellerSpeedHourly;
 type FirstTextTable =
@@ -86,6 +93,29 @@ export function firstTextRows<T extends FirstTextTable>(
     .groupBy(table.modelId, table.variant, table.quantization, table.paid);
 }
 
+export function probeRows<
+  T extends typeof aggProbeDaily | typeof aggProbeHourly,
+>(orm: CollectorDatabase, table: T, condition: SQL | undefined) {
+  return orm
+    .select({
+      modelId: table.modelId,
+      variant: table.variant,
+      quantization: table.quantization,
+      completed: sql<number>`sum(${table.completed})`,
+      failed: sql<number>`sum(${table.failed})`,
+      firstTextHist: histogramSum(table.firstTextHist),
+      tpotHist: histogramSum(table.tpotHist, AGGREGATES.tpotBucketsMs),
+      tokensPerSecondHist: histogramSum(
+        table.tokensPerSecondHist,
+        AGGREGATES.tokensPerSecondBuckets,
+      ),
+    })
+    .from(table)
+    .where(condition)
+    .groupBy(table.modelId, table.variant, table.quantization)
+    .orderBy(table.modelId, table.variant, table.quantization);
+}
+
 export function sellerTimings(
   orm: CollectorDatabase,
   nodeId: string,
@@ -103,10 +133,20 @@ export function sellerTimings(
         lte(first.day, range.to),
       ),
     ),
+    probeRows(
+      orm,
+      aggProbeDaily,
+      and(
+        eq(aggProbeDaily.sellerNodeId, nodeId),
+        gte(aggProbeDaily.day, range.from),
+        lte(aggProbeDaily.day, range.to),
+      ),
+    ),
   ] as const;
 }
 
-export const timingsOf = ([decode, firstText]: readonly [
+export const timingsOf = ([decode, firstText, probe]: readonly [
   DecodeRow[],
   FirstTextRow[],
-]) => ({ decode, firstText });
+  ProbeRow[],
+]) => ({ decode, firstText, probe });

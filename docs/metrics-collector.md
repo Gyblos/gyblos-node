@@ -305,8 +305,8 @@ Each day's batch also writes its `collector_agg_days` row: `cutoff` (the run's
 time: every raw row stored before it is counted) and `revision`, which grows by
 one each time the day is recomputed, so the day's totals and its coverage always
 change together. The receipt part of a run is four or five reads, one scan batch
-of 5 statements (one more while some day is open, four more once after a formula
-change) and 32 statements per day, whatever the day's row count (the chain part
+of 9 statements (one more while some day is open, five more once after a formula
+change) and 36 statements per day, whatever the day's row count (the chain part
 follows with its own reads and batches); no statement binds more than a few
 values, except the calendar's, one per open day (at most 92). Sums use SQLite
 `total()`, which cannot overflow: they are exact while a day's total stays below
@@ -1352,14 +1352,14 @@ a balanced distribute payout), against the SQLite-backed D1 test harness:
 ```text
 operation            statements  round trips  batches  max params  full scans
 -------------------  ----------  -----------  -------  ----------  ----------
-agg.day1             50          9            3        6           7
-agg.days31           1010        39           33       6           97
+agg.day1             55          9            3        6           8
+agg.days31           1135        39           33       6           128
 window.network30     6           1            1        2           0
 window.networkAll    6           1            1        2           0
 window.chain30       5           1            1        8           5
 ```
 
-Each pending day is one batch of 32 statements; the run adds its scan batch, the
+Each pending day is one batch of 36 statements; the run adds its scan batch, the
 chain scan batch and six reads. Full scans grow with the pending days because
 each day's batch has statements whose plan scans an intermediate result. The
 chain window's full scans are its grouped intermediate results and the

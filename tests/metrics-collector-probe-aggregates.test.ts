@@ -4,6 +4,7 @@ import test from 'node:test';
 import { runAggregation } from '@gyblos/metrics-collector/aggregate';
 import { AGGREGATES } from '@gyblos/metrics-collector/constants';
 import { decodeSpeed, latency } from '@gyblos/metrics-collector/stats-shape';
+import type { ModelSelection } from '@gyblos/protocol/control-types';
 
 import { DEVNET_CHAIN } from './support/metrics-collector';
 import {
@@ -48,7 +49,7 @@ function probeData(database: ReturnType<typeof createCollectorD1>) {
     at: number,
     fields: Record<string, unknown> & { type: string },
     seller = SELLER_A,
-    selection = {
+    selection: ModelSelection = {
       modelId: 'synthetic/model',
       variant: null,
       quantization: null,
@@ -192,14 +193,17 @@ void test('the seller answers its probe figures per model apart from real use, f
     const read = async (seller: string) =>
       (
         await get<{
-          models: { modelId: string; free: { completed: number } | null }[];
+          models: {
+            modelId: string;
+            free: { outcomes: { completed: number } } | null;
+          }[];
           probe: unknown;
         }>(`/v1/stats/sellers/${seller}?${query}`)
       ).body;
     const a = await read(SELLER_A);
     assert.deepEqual(a.probe, [probeA], query);
     assert.deepEqual(
-      a.models.map((model) => [model.modelId, model.free?.completed]),
+      a.models.map((model) => [model.modelId, model.free?.outcomes.completed]),
       [['synthetic/model', 1]],
       query,
     );
