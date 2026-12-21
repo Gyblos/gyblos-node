@@ -78,9 +78,9 @@ during COMPLETE and keeps the challenge, so the device code is not spent. The
 next poll waits for GitHub's `Retry-After` when it sends one, otherwise thirty
 seconds. The delay never exceeds the device-code lifetime left and the protocol
 maximum interval. It is at least the advertised interval, unless less than one
-interval of lifetime remains; then it is the remaining lifetime. START answers `RATE_LIMITED` for a
-GitHub `429` or restricted response, and `UNAVAILABLE` for other upstream
-failures.
+interval of lifetime remains; then it is the remaining lifetime. START answers
+`RATE_LIMITED` for a GitHub `429` or restricted response, and `UNAVAILABLE` for
+other upstream failures.
 
 The Worker writes one static `BUYER_AUTH_UNAVAILABLE` warning per `UNAVAILABLE`
 response, with its phase and cause. Phases are `config`, `d1`, `signing`,
