@@ -25,8 +25,8 @@ import { FundsRecovery } from './FundsRecovery';
 import { Section } from './Management';
 import { Modal } from './Modal';
 import { Notice } from './Notice';
+import { SignalMark } from './Signal';
 import { TONE } from './status-tone';
-import { Tag } from './Tag';
 import { Button } from './UI';
 import { DesktopWalletProvider } from './WalletState';
 
@@ -37,32 +37,72 @@ function send(action: LoginAction) {
 function cancel() {
   send(A.CANCEL);
 }
-function DeviceDialog({ state }: { state: LoginState }) {
-  if (state.phase === S.CODE)
-    return (
-      <Modal title="Sign in with GitHub" close={cancel} size="sm">
-        <div className="ui-section">
-          <Tag tone={TONE.INFO} dot>
-            Waiting for approval
-          </Tag>
-          <p>
-            Enter this code at{' '}
-            <strong>{BUYER_AUTH_LIMITS.verificationUri}</strong> in your
-            browser. Return here after approval.
-          </p>
-          <ValueField label="Device code" value={state.code}>
-            <CopyButton
-              label="Copy device code"
-              value={state.code}
-              variant={COPY_VARIANT.TEXT}
-            />
-          </ValueField>
-          <FormActions>
-            <Button onClick={cancel}>Cancel</Button>
-          </FormActions>
-        </div>
-      </Modal>
+function DeviceCode({ code, light }: { code: string; light: boolean }) {
+  const deviceUrl = new URL(BUYER_AUTH_LIMITS.verificationUri);
+  const [copied, setCopied] = useState<boolean | null>(null);
+  const [opened, setOpened] = useState<boolean | null>(null);
+  async function copy() {
+    const ok = await window.desktopLogin?.copyCode().catch(() => false);
+    setCopied(!!ok);
+    if (!ok) throw new Error('Copy failed');
+  }
+  async function open() {
+    setOpened(
+      (await window.desktopLogin?.openGitHub().catch(() => false)) ?? false,
     );
+  }
+  return (
+    <div
+      style={themeStyle(light)}
+      className={
+        'app desktop-frame wallet-onboarding' + (light ? ' light' : '')
+      }
+    >
+      <div className="wallet-onboarding-drag" />
+      <main className="wallet-onboarding-sheet">
+        <header>
+          <div className="wallet-onboarding-brand">
+            <SignalMark /> Gyblos
+          </div>
+          <h1>Sign in with GitHub</h1>
+          <small>Copy the code, then enter it on GitHub to sign in.</small>
+        </header>
+        <ValueField label="Device code" value={code}>
+          <CopyButton
+            label="Copy device code"
+            value={code}
+            variant={COPY_VARIANT.TEXT}
+            writeText={copy}
+          />
+        </ValueField>
+        {copied === false && (
+          <Notice tone={TONE.WARNING}>
+            Select the code and press{' '}
+            {navigator.platform.startsWith('Mac') ? '⌘C' : 'Ctrl+C'} to copy it.
+          </Notice>
+        )}
+        {opened === false && (
+          <Notice tone={TONE.WARNING}>
+            Open the address below in your browser.
+          </Notice>
+        )}
+        <FormActions align="start">
+          <Button variant={V.PRIMARY} onClick={() => void open()}>
+            Open GitHub
+          </Button>
+          <Button onClick={cancel}>Cancel</Button>
+        </FormActions>
+        <footer aria-live="polite">
+          {copied && 'Code copied. '}
+          {opened && 'Waiting for approval at '}
+          {deviceUrl.host}
+          {deviceUrl.pathname}
+        </footer>
+      </main>
+    </div>
+  );
+}
+function DeviceDialog({ state }: { state: LoginState }) {
   if (state.phase === S.LINK)
     return (
       <Modal title="Link this profile?" close={cancel} size="sm">
@@ -119,6 +159,8 @@ function useLoginState() {
 export function BuyerWelcome({ children }: { children: ReactNode }) {
   const [light] = useState(prefersLightTheme);
   const state = useLoginState();
+  if (state.phase === S.CODE)
+    return <DeviceCode key={state.code} code={state.code} light={light} />;
   if (state.phase === S.ACTIVE)
     return (
       <Account.Provider value={state.accountId}>{children}</Account.Provider>

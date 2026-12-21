@@ -284,3 +284,37 @@ void test('global logout succeeds when the other network has a role but no login
   assert.equal(await other.profile.read(), undefined);
   assert.deepEqual(f.calls, [R.LOGOUT]);
 });
+
+void test('device code copy only writes the current host code during authorization', async (t) => {
+  const { loginSession } = await import('@gyblos/desktop/login-model');
+  const bridge = loginSession({
+    closed: () => false,
+    observe: () => {},
+    display: () => {},
+    restart: () => {},
+    suspend: () => {},
+    post: () => {},
+    unlock: () => {},
+  });
+  t.after(() => bridge.clear());
+  const written: string[] = [];
+  const copy = () =>
+    bridge.copyCode((value) => {
+      written.push(value);
+    });
+  assert.equal(await copy(), false);
+  bridge.receive({ phase: S.CODE, code: 'DEMO-1234' });
+  assert.equal(await copy(), true);
+  const denied = Promise.reject(new Error('synthetic refusal'));
+  void denied.catch(() => {});
+  assert.equal(await bridge.copyCode(() => denied), false);
+  assert.equal(
+    await bridge.copyCode(() => {
+      throw new Error();
+    }),
+    false,
+  );
+  bridge.receive({ phase: S.OUT });
+  assert.equal(await copy(), false);
+  assert.deepEqual(written, ['DEMO-1234']);
+});
