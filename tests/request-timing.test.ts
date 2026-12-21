@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { PRIVATE_LOG_LIMITS } from '@gyblos/config';
+import { markRequestLastByte } from '@gyblos/node/request-timing';
 import {
   DIAGNOSTIC_CAUSES,
   DIAGNOSTIC_FORMAT,
@@ -124,6 +125,19 @@ void test('a timing without a first answer text reports no time to first text', 
   timer.mark('winner');
   clock.now = 20;
   const sealed = sealedTiming(timer, 'STEP_FAILED');
+  assert.equal(sealed.firstTextMs, undefined);
+});
+
+void test('a paid answer that delivered no text reports no time to first text', () => {
+  const { clock, read } = manualClock();
+  const timer = createRequestTimer(read);
+  runWithRequestTimer(timer, () => {
+    clock.now = 10;
+    timer.mark('winner');
+    clock.now = 20;
+    markRequestLastByte(false);
+  });
+  const sealed = sealedTiming(timer, 'STEP_OK');
   assert.equal(sealed.firstTextMs, undefined);
 });
 
