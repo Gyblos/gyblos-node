@@ -5,7 +5,12 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BUYER_LOGIN_KEYS } from '@gyblos/config/buyer-auth';
 import { solanaChain } from '@gyblos/config/chain';
 import type { SolanaNetwork } from '@gyblos/config/network';
-import { fetchSellers, type DiscoveryFetch } from '@gyblos/discovery-http';
+import {
+  DISCOVERY_ERROR_CODES,
+  DiscoveryError,
+  fetchSellers,
+  type DiscoveryFetch,
+} from '@gyblos/discovery-http';
 import {
   buyerConfigPaths,
   readBuyerConfigFile,
@@ -181,7 +186,12 @@ async function discoveryCheck(
     model,
     fetch: probes.fetch,
     now: probes.now,
-  }).catch(() => undefined);
+  }).catch((error: unknown) =>
+    error instanceof DiscoveryError &&
+    error.code === DISCOVERY_ERROR_CODES.INVALID_INPUT
+      ? null
+      : undefined,
+  );
   if (listed?.sellers.length)
     add(
       BUYER_DOCTOR_CHECKS.DISCOVERY,
@@ -194,6 +204,12 @@ async function discoveryCheck(
       DOCTOR_STATUS.WARN,
       `The discovery index answers, but no seller lists ${model} on its first page. Run \`gyblos buyer sellers\` to see the models sellers offer.`,
     );
+  else if (listed === null)
+    add(
+      BUYER_DOCTOR_CHECKS.DISCOVERY,
+      DOCTOR_STATUS.FAIL,
+      'The configured model ID is not one the discovery index can look up, so no request was sent. Run `gyblos buyer sellers` to see the models sellers offer.',
+    );
   else
     add(
       BUYER_DOCTOR_CHECKS.DISCOVERY,
@@ -202,19 +218,28 @@ async function discoveryCheck(
     );
 }
 
-async function buyerHome(environment: HomeEnvironment) {
-  const { exists } = await checkBuyerInit(environment).catch(() => ({
-    exists: false,
-  }));
-  if (!exists) return undefined;
+async function buyerHome(
+  environment: HomeEnvironment,
+): Promise<
+  | { role: BuyerRole; network: SolanaNetwork; message?: undefined }
+  | { message: string }
+> {
+  const missing = { message: BUYER_SETTINGS_MESSAGES.INIT_REQUIRED };
+  const checked = await checkBuyerInit(environment).catch(() => undefined);
+  if (!checked)
+    return {
+      message:
+        'The buyer folder could not be checked safely. Make sure it belongs to you and only you can open it (`chmod 700`); its settings and keys were left as they are.',
+    };
+  if (!checked.exists) return missing;
   const role = await loadRole(P2P_ROLES.BUYER, environment).catch(
     () => undefined,
   );
-  if (role?.role !== P2P_ROLES.BUYER) return undefined;
+  if (role?.role !== P2P_ROLES.BUYER) return missing;
   const network = await roleNetwork(P2P_ROLES.BUYER, environment).catch(
     () => undefined,
   );
-  return network === undefined ? undefined : { role, network };
+  return network === undefined ? missing : { role, network };
 }
 
 async function readConfig(
@@ -237,7 +262,7 @@ async function readConfig(
   return legacy
     ? {
         message:
-          'The buyer settings are still in the old selection.json. Start the buyer once (`gyblos buyer start`) to move them to config.toml.',
+          'The buyer settings are still in the old selection.json. Sign in with `gyblos buyer login` if needed, then start the buyer once (`gyblos buyer start`) to move them to config.toml.',
       }
     : invalid;
 }
@@ -305,12 +330,8 @@ export async function buyerDoctorReport(
     checks,
   });
   const home = await buyerHome(environment);
-  if (!home) {
-    add(
-      BUYER_DOCTOR_CHECKS.HOME,
-      DOCTOR_STATUS.FAIL,
-      BUYER_SETTINGS_MESSAGES.INIT_REQUIRED,
-    );
+  if (home.message !== undefined) {
+    add(BUYER_DOCTOR_CHECKS.HOME, DOCTOR_STATUS.FAIL, home.message);
     return report(null, null);
   }
   const { role, network } = home;
