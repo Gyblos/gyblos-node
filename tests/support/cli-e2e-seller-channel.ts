@@ -16,7 +16,10 @@ import {
   batchSellerPathsIn,
 } from '@gyblos/config/home-payments';
 import { roleSigner } from '@gyblos/node/roles';
-import { batchFacilitatorFor } from '@gyblos/payments-upto/batch-session';
+import {
+  batchFacilitatorFor,
+  openBatchSellerBackend,
+} from '@gyblos/payments-upto/batch-session';
 import { rateLimitedFacilitatorRpc } from '@gyblos/payments-upto/rpc-rate-limit';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { paymentSplits } from '@gyblos/protocol/payment-binding';
@@ -105,4 +108,22 @@ export async function cliE2eSellerClaim(
     channelId: journal.channelId,
     accepts: response.extra?.accepts,
   };
+}
+
+export async function cliE2eSellerClose(
+  environment: HomeEnvironment,
+  rpcUrl: string,
+) {
+  const journal = await cliE2eSellerJournal(environment);
+  const session = await openBatchSellerBackend({
+    paths: await journalPaths(environment),
+    rpcUrl,
+    feePayer: await roleSigner(P2P_ROLES.SELLER, 'facilitator', environment),
+    authorizer: await roleSigner(P2P_ROLES.SELLER, 'authorizer', environment),
+  }).create(journal.terms);
+  try {
+    return await session.close();
+  } finally {
+    await session.dispose();
+  }
 }
