@@ -33,6 +33,7 @@ export interface DiagnosticTimingStep {
 }
 export interface DiagnosticTiming {
   totalMs: number;
+  firstTextMs?: number;
   transport?: string;
   relay?: RequestTimingRelay;
   steps: readonly DiagnosticTimingStep[];
