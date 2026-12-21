@@ -48,12 +48,17 @@ export function httpMultiLedger(payer: KeyPairSigner) {
   const settled = new Map<string, SessionSettlement>();
   const advanced = new Set<string>();
   const calls: { seller: string; type: string; channel: string }[] = [];
-  const observe = async (id: string) => settled.get(id);
+  const visibleAt = new Map<string, number>();
+  let settlementDelayMs = 0;
+  const shown = (id: string) => (visibleAt.get(id) ?? 0) <= Date.now();
+  const observe = async (id: string) =>
+    shown(id) ? settled.get(id) : undefined;
   const backend = async (
     paths: ReturnType<typeof batchSessionPathsIn>,
   ): Promise<BuyerSessionBackend> => ({
     inspect: () => inspectBatchSession(paths),
-    observe: (id) => observedSettlement(paths, settled.get(id)),
+    observe: (id) =>
+      observedSettlement(paths, shown(id) ? settled.get(id) : undefined),
     create: (terms) =>
       createBatchBuyer({
         terms,
@@ -72,6 +77,9 @@ export function httpMultiLedger(payer: KeyPairSigner) {
     settled,
     advanced,
     observe,
+    delaySettlements(ms: number) {
+      settlementDelayMs = ms;
+    },
     observeChannel: async (
       _paths: ReturnType<typeof batchSessionPathsIn>,
       terms: PaymentSessionTerms,
@@ -80,7 +88,7 @@ export function httpMultiLedger(payer: KeyPairSigner) {
       const opening = opened.get(id);
       assert.equal(opening?.seller, terms.sellerNodeId);
       assert.equal(opening?.deposit, BigInt(terms.depositAtomic));
-      if (settled.has(id)) return SESSION_STATES.CLOSED;
+      if (settled.has(id) && shown(id)) return SESSION_STATES.CLOSED;
       return advanced.has(id)
         ? BATCH_CHANNEL_STATUS.ADVANCED
         : SESSION_STATES.OPEN;
@@ -138,6 +146,7 @@ export function httpMultiLedger(payer: KeyPairSigner) {
           ),
           transaction: `synthetic${id}`,
         });
+        visibleAt.set(id, Date.now() + settlementDelayMs);
       }
       calls.push({
         seller: terms.sellerNodeId,

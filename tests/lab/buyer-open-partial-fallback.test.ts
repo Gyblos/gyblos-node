@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { batchPoolPathsIn } from '@gyblos/config';
+import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { FREE_CHAT_ROLES, MODEL_IDS } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -101,6 +102,81 @@ void test(
     assert.match(await replay.text(), new RegExp(SESSION_CODES.STATUS_UNKNOWN));
     assert.equal((await a.health()).generations, 1);
     assert.equal((await b.health()).generations, 1);
+    assert.deepEqual(
+      host.ledger.calls.map((call) => [call.seller, call.type]),
+      [
+        [a.role.nodeId, 'deposit'],
+        [a.role.nodeId, 'refund'],
+      ],
+    );
+  },
+);
+
+void test(
+  'an interrupted paid request whose settlement shows after the review window clears on a follow-up review',
+  { skip: NATIVE_CAPABILITY.transportSkip },
+  async (t) => {
+    const request = globalThis.fetch;
+    const host = await httpMultisellerHost(undefined, null, true);
+    t.after(host.close);
+    const a = host.sellers[0]!;
+    const list = host.index.storage.list.bind(host.index.storage);
+    host.index.storage.list = async (query) =>
+      (await list(query)).filter((row) => row.nodeId === a.role.nodeId);
+    const { delegated } = await buyerClient(host, request, '100000');
+    await a.call(HTTP_MULTI_METHODS.HOLD);
+    host.ledger.delaySettlements(BUYER_PAYMENT_REVIEW.offsetsMs.at(-1)! + 1000);
+    const cut = new AbortController();
+    t.after(() => cut.abort());
+    const response = await request(host.buyer().url, {
+      method: 'POST',
+      signal: AbortSignal.any([host.signal, cut.signal]),
+      headers: {
+        authorization: 'Bearer ' + delegated,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: MODEL_IDS.QWEN3_0_6B,
+        messages: [{ role: FREE_CHAT_ROLES.USER, content: 'late settlement' }],
+        max_completion_tokens: 128,
+        stream: true,
+      }),
+    });
+    assert.equal(response.status, 200);
+    assert.ok(response.body);
+    const reader = response.body.getReader();
+    let text = '';
+    while (!text.includes(interruptedFragment.trim())) {
+      const chunk = await reader.read();
+      assert.ok(!chunk.done);
+      text += Buffer.from(chunk.value).toString();
+    }
+    const started = Date.now();
+    cut.abort();
+    await acceptanceWait(
+      async () => (await a.health()).cancellations === 1,
+      host.signal,
+    );
+    let rows: Awaited<ReturnType<typeof inspectBatchPool>> = [];
+    await acceptanceWait(
+      async () => {
+        rows = await inspectBatchPool(batchPoolPathsIn(process.env));
+        return rows.every((row) => row.requestId === null && !row.uncertain);
+      },
+      host.signal,
+      2 * BUYER_PAYMENT_REVIEW.deadlineMs + 15_000,
+    ).catch((error: unknown) =>
+      assert.fail(
+        `${String(error)} after ${Date.now() - started} ms: ${JSON.stringify(
+          rows.map(({ ready, requestId, uncertain }) => ({
+            ready,
+            requestId,
+            uncertain,
+          })),
+        )}`,
+      ),
+    );
+    assert.ok(Date.now() - started > BUYER_PAYMENT_REVIEW.deadlineMs);
     assert.deepEqual(
       host.ledger.calls.map((call) => [call.seller, call.type]),
       [
