@@ -46,17 +46,17 @@ export interface ControlSegment {
   controlToken: boolean;
 }
 
-export interface ControlSegmentConformanceCase
-  extends Omit<TokenizerConformanceCase, 'rendered'> {
+export interface ControlSegmentConformanceCase extends Omit<
+  TokenizerConformanceCase,
+  'rendered'
+> {
   segments: readonly (ControlSegment & { tokens: number })[];
 }
 
 export function assertControlSegmentConformance(
   cases: readonly ControlSegmentConformanceCase[],
   checks: {
-    render?: (
-      messages: readonly ChatMessage[],
-    ) => readonly ControlSegment[];
+    render?: (messages: readonly ChatMessage[]) => readonly ControlSegment[];
     count?: (messages: readonly ChatMessage[]) => number;
   },
 ) {

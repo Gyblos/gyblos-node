@@ -22,6 +22,7 @@ import {
 } from '@gyblos/protocol/tools';
 
 import { renderChat } from './model';
+import { renderQwen4Conversation } from './qwen4-template';
 import { renderQwen36Conversation } from './qwen36-template';
 import { qwenStablePrefix } from './stable-prefix';
 import { qwenStreamCounter } from './stream-counter';
@@ -32,13 +33,20 @@ import {
 
 export type ModelTokenizer = ChatTokenizer;
 
+interface ControlSegment {
+  text: string;
+  controlToken: boolean;
+}
+
+type RenderedTokens = string | readonly ControlSegment[];
+
 interface TokenizerRenderer {
-  input(prompt: string): string;
+  input(prompt: string): RenderedTokens;
   chat(
     messages: readonly ToolChatMessage[],
     tools?: readonly ToolDefinition[],
     toolChoice?: ToolChoice,
-  ): string;
+  ): RenderedTokens;
   output?(text: string, toolCalls?: readonly ToolCall[]): string;
   stablePrefix?: NonNullable<ChatTokenizer['stablePrefix']>;
   streamCounter?: NonNullable<ChatTokenizer['streamCounter']>;
@@ -66,13 +74,27 @@ const RENDERERS: Readonly<Partial<Record<TokenizerProfile, RendererFactory>>> =
         return renderQwen36Conversation(messages);
       },
     }),
+    [TOKENIZER_PROFILES.QWEN4_TEXT_OFF]: () => ({
+      input: (prompt) =>
+        renderQwen4Conversation([{ role: 'user', content: prompt }]),
+      chat: (messages) => {
+        if (!textOnly(messages))
+          throw new Error('Unsupported conversation for the chat template.');
+        return renderQwen4Conversation(messages);
+      },
+    }),
   });
 
 function textOnly(
   messages: readonly ToolChatMessage[],
 ): messages is readonly ChatMessage[] {
   return messages.every(
-    (message) => message.role !== TOOL_ROLE && !('toolCalls' in message),
+    (message) =>
+      message.role !== TOOL_ROLE &&
+      !('toolCalls' in message) &&
+      !('tool_calls' in message) &&
+      !('reasoning' in message) &&
+      !('reasoning_content' in message),
   );
 }
 
@@ -98,10 +120,23 @@ function verifiedTokenizer(
       throw new Error('Public tokenizer artifact hash mismatch.');
     }
   }
-  return new Tokenizer(
-    JSON.parse(artifacts.tokenizer),
-    JSON.parse(artifacts.config),
+  const tokenizerJson = JSON.parse(artifacts.tokenizer);
+  const controlTokens = new Set<string>(
+    Array.isArray(tokenizerJson.added_tokens)
+      ? tokenizerJson.added_tokens
+          .map((token: { content?: unknown }) => token.content)
+          .filter(
+            (content: unknown): content is string =>
+              typeof content === 'string',
+          )
+      : [],
   );
+  if (tokenizerProfileSpec(pin.meteringProfile).controlSegments)
+    tokenizerJson.added_tokens = [];
+  return {
+    tokenizer: new Tokenizer(tokenizerJson, JSON.parse(artifacts.config)),
+    controlTokens,
+  };
 }
 
 function requiredCapability<T>(value: T | undefined): T {
@@ -118,13 +153,23 @@ export function createModelTokenizer(
   },
   pin: Readonly<PublicTokenizer>,
 ): ChatTokenizer {
-  const tokenizer = verifiedTokenizer(artifacts, pin);
+  const verified = verifiedTokenizer(artifacts, pin);
+  const tokenizer = verified.tokenizer;
   const count = (text: string) =>
     tokenizer.encode(text, { add_special_tokens: false }).ids.length;
   const spec = tokenizerProfileSpec(pin.meteringProfile);
   const factory = RENDERERS[spec.renderer];
   if (!factory) throw new Error('Unsupported tokenizer metering profile.');
   const renderer = factory(count);
+  const countRendered = (rendered: RenderedTokens) => {
+    if (typeof rendered === 'string') return count(rendered);
+    return rendered.reduce((total, segment) => {
+      if (!segment.controlToken) return total + count(segment.text);
+      if (!verified.controlTokens.has(segment.text))
+        throw new Error('Tokenizer metering profile capability mismatch.');
+      return total + 1;
+    }, 0);
+  };
   const output = spec.output.assistantTemplate
     ? requiredCapability(renderer.output)
     : undefined;
@@ -136,14 +181,14 @@ export function createModelTokenizer(
     : undefined;
   return {
     count,
-    input: (prompt) => count(renderer.input(prompt)),
+    input: (prompt) => countRendered(renderer.input(prompt)),
     chat: (messages, tools, choice) => {
       if (
         !spec.input.tools &&
         (tools?.length || choice !== undefined || !textOnly(messages))
       )
         throw new Error('Unsupported conversation for the chat template.');
-      return count(renderer.chat(messages, tools, choice));
+      return countRendered(renderer.chat(messages, tools, choice));
     },
     ...(output
       ? { output: (text, toolCalls) => count(output(text, toolCalls)) }

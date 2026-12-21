@@ -116,7 +116,7 @@ void test('metering profiles specify artifact layout, input and output capabilit
   );
   assert.equal(qwen3Spec.artifacts.chatTemplate, false);
   assert.equal(qwen3Spec.input.tools, true);
-  assert.equal(qwen3Spec.input.controlSegments, false);
+  assert.equal(qwen3Spec.controlSegments, false);
   assert.deepEqual(qwen3Spec.output, {
     assistantTemplate: true,
     certifiedPrefix: true,
@@ -128,7 +128,7 @@ void test('metering profiles specify artifact layout, input and output capabilit
   assert.equal(qwen36Spec.artifacts.layout, TOKENIZER_ARTIFACT_LAYOUTS.PROFILE);
   assert.equal(qwen36Spec.artifacts.chatTemplate, true);
   assert.equal(qwen36Spec.input.tools, false);
-  assert.equal(qwen36Spec.input.controlSegments, false);
+  assert.equal(qwen36Spec.controlSegments, false);
   assert.deepEqual(qwen36Spec.output, {
     assistantTemplate: false,
     certifiedPrefix: false,
@@ -140,7 +140,7 @@ void test('metering profiles specify artifact layout, input and output capabilit
   assert.equal(qwen4Spec.artifacts.layout, TOKENIZER_ARTIFACT_LAYOUTS.PROFILE);
   assert.equal(qwen4Spec.artifacts.chatTemplate, true);
   assert.equal(qwen4Spec.input.tools, false);
-  assert.equal(qwen4Spec.input.controlSegments, true);
+  assert.equal(qwen4Spec.controlSegments, true);
   assert.deepEqual(qwen4Spec.output, {
     assistantTemplate: false,
     certifiedPrefix: false,

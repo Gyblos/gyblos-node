@@ -81,10 +81,7 @@ void test('Qwen4 pins its revision, artifact directory and fixed-effort text pro
   assert.equal(vectors.chatTemplateSha256, pin.chatTemplateSha256);
   assert.match(vectors.referenceBpeModelSha256, /^[0-9a-f]{64}$/);
   assert.match(vectors.referenceEncoderSha256, /^[0-9a-f]{64}$/);
-  assert.match(
-    vectors.referenceImplementationSha256,
-    /^[0-9a-f]{64}$/,
-  );
+  assert.match(vectors.referenceImplementationSha256, /^[0-9a-f]{64}$/);
   assert.equal(
     vectors.licenseSha256,
     sha256(await readFile('tests/fixtures/Qwen4-LICENSE')),

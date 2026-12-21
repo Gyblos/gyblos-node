@@ -23,7 +23,7 @@ pagadas, abre **Billing → Overview** en la app de escritorio, busca **Paid mod
 - lo máximo que puede costar una respuesta, en USDC (**Most per answer**);
 - el precio máximo de entrada y el precio máximo de salida, en USDC por millón de tokens (**Highest input price** y **Highest output price**).
 
-Luego elige **Save**. Guardar reinicia el comprador por unos segundos. Mientras haya una sesión de chat de pago abierta, la sección solo se lee: elige antes **Finish session**. El interruptor funciona solo cuando tu comprador busca vendedores por su cuenta (descubrimiento abierto); si no, queda apagado y lo explica. Solo puedes cambiarlo para el comprador que maneja la app: para un comprador que conectaste por separado, la sección es de solo lectura y muestra **Managed by your buyer**. En el chat, abre el modelo y elige **Auto**. Auto pagado en el chat cubre cualquier modelo del catálogo: cada respuesta se cobra según el uso que el comprador recuenta en la familia Qwen3 y en Qwen3.6, o el uso que declara el vendedor en los demás, dentro de tus límites. En el menú del modelo puedes elegir un vendedor pagado específico aunque el pago en Auto esté apagado.
+Luego elige **Save**. Guardar reinicia el comprador por unos segundos. Mientras haya una sesión de chat de pago abierta, la sección solo se lee: elige antes **Finish session**. El interruptor funciona solo cuando tu comprador busca vendedores por su cuenta (descubrimiento abierto); si no, queda apagado y lo explica. Solo puedes cambiarlo para el comprador que maneja la app: para un comprador que conectaste por separado, la sección es de solo lectura y muestra **Managed by your buyer**. En el chat, abre el modelo y elige **Auto**. Auto pagado en el chat cubre cualquier modelo del catálogo: cada respuesta se cobra según el uso que el comprador recuenta en la familia Qwen3, en Qwen3.6 y en Qwen4, o el uso que declara el vendedor en los demás, dentro de tus límites. En el menú del modelo puedes elegir un vendedor pagado específico aunque el pago en Auto esté apagado.
 Al elegir Auto en Chat, la aplicación compara los precios de entrada y salida anunciados con tus límites guardados antes de contar los fondos del canal de un vendedor. Si el catálogo está incompleto, Chat consulta más ofertas de ese modelo. Puedes volver a intentarlo con el mismo borrador si aún no puede verificar un vendedor dentro de tus límites.
 Si falla una página posterior, la aplicación puede emitir un código de diagnóstico local sin incluir el modelo, el vendedor ni los detalles de la búsqueda.
 
@@ -157,9 +157,9 @@ antes de recibir la siguiente. Paga la última parte antes de recibirla solo cua
 salida ya certificada está dentro del límite del protocolo; un final no certificado mayor falla antes del pago.
 Dentro de ese límite, paga según el conteo que declara el vendedor y después revisa ese conteo y el contenido. Si
 no calzan, la solicitud falla y esa parte queda pagada, dentro del límite de gasto de la solicitud. Para estos
-modelos, tu app y el vendedor necesitan la misma versión para pagar por partes. Qwen3.6 todavía no tiene
-límites de salida certificados, así que sus respuestas recontadas llegan completas. Su recuento fijado es nuevo
-en esta versión, así que una app y un vendedor con versiones distintas rechazan una solicitud pagada de Qwen3.6
+modelos, tu app y el vendedor necesitan la misma versión para pagar por partes. Qwen3.6 y Qwen4 todavía no tienen
+límites de salida certificados, así que sus respuestas recontadas llegan completas. Sus recuentos fijados son nuevos
+en esta versión, así que una app y un vendedor con versiones distintas rechazan una solicitud pagada de Qwen3.6 o Qwen4
 en lugar de cambiar el modo de medición; actualiza ambos lados a la vez.
 
 Una solicitud de pago que ofrece herramientas ejecutables se ejecuta en cambio como una respuesta completa: el
@@ -259,7 +259,7 @@ reintentos HTTP y de stream.
 
 Las solicitudes de herramientas de pago se responden completas: el comprador verifica el resultado completo antes
 de pagar. Esto incluye las solicitudes largas de pago en un modelo de la familia Qwen3 cuyo uso se recuenta.
-Una solicitud de Qwen3.6 que ofrece herramientas ejecutables o trae turnos de herramientas se rechaza en esta versión porque su recuento es
+Una solicitud de Qwen3.6 o Qwen4 que ofrece herramientas ejecutables o trae turnos de herramientas se rechaza en esta versión porque esos recuentos son
 solo de texto.
 
 Envía `tools` como define cada API. Cuando el modelo quiere usar una herramienta, la respuesta termina con
