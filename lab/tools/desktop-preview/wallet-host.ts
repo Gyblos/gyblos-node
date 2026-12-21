@@ -62,8 +62,10 @@ export function previewWallet(query: URLSearchParams, payer: string) {
     new Promise((resolve) => setTimeout(resolve, PREVIEW_ONBOARDING.DELAY_MS));
   const collection = () => ({ wallet: clone(wallet), wallets: clone(wallets) });
   return {
-    presence: async () =>
-      query.get('access') === 'unknown' ? null : query.has('access'),
+    presence: async () => {
+      if (query.has('slow-presence')) await delay();
+      return query.get('access') === 'unknown' ? null : query.has('access');
+    },
     unlock: async () => {
       if (!query.has('cancel')) {
         wallet = summary(WALLET_STATUS.READY, payer, true);
