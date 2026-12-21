@@ -48,7 +48,8 @@ A development build from a source checkout uploads no receipts or observations u
 
 ## Desktop tokenizer download [#desktop-tokenizer]
 
-A desktop profile with paid chat enabled checks local artifacts for its default recountable model when the buyer starts, and again when another paid model first needs artifacts that are not local yet. If a required public file is missing, the app downloads the pinned files from Hugging Face: two files for the shared Qwen3 tokenizer, or three for a model such as Qwen3.6 that publishes a separate chat template. If a local file is present but fails its integrity check, paid use stops instead of replacing it. The provider receives the model repository, revision and filenames in the request URL and ordinary connection information such as your IP address. The request includes no chat text, credentials or wallet details. The buyer verifies every SHA-256 hash before installing the files. It reuses a verified local copy offline. Free-only profiles do not start the download.
+A desktop profile with paid chat enabled checks local artifacts for its default recountable model when the buyer starts, and again when another paid model first needs artifacts that are not local yet. If a required public file is missing, the app downloads the pinned files from Hugging Face: two files for the shared Qwen3 tokenizer or DeepSeek V4.1, or three for a model such as Qwen3.6 that publishes a
+separate chat template. If a local file is present but fails its integrity check, paid use stops instead of replacing it. The provider receives the model repository, revision and filenames in the request URL and ordinary connection information such as your IP address. The request includes no chat text, credentials or wallet details. The buyer verifies every SHA-256 hash before installing the files. It reuses a verified local copy offline. Free-only profiles do not start the download.
 
 ## Who can read your messages [#who-reads-messages]
 

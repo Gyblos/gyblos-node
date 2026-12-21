@@ -20,9 +20,9 @@ Los canales reutilizables admiten conversaciones con herramientas.
 - Un vendedor registrado ([Registra y publica](/es/sellers/register-publish)).
 - Una oferta para cualquier modelo que sirva tu motor. Para los modelos Qwen3 del catálogo (`qwen3-0.6b`, `1.7b`,
   `4b`, `8b`, `14b`, `32b`, `30b-a3b`, `235b-a22b`), que comparten un tokenizador público, y para
-  `qwen3.6-35b-a3b`, que tiene su propio tokenizador fijado, el comprador recuenta los tokens. El recuento de
-  Qwen3.6 es solo de texto en esta versión, así que una solicitud que ofrece herramientas ejecutables o trae turnos de herramientas se
-  rechaza. Para cualquier otro modelo se te paga el uso que informa tu proveedor. Gyblos acota ese uso por el tamaño del texto: la entrada es como mucho los bytes UTF-8 de la
+  `qwen3.6-35b-a3b` y `deepseek-v4.1-flash`, que tienen sus propios tokenizadores fijados, el comprador
+  recuenta los tokens. Los recuentos de Qwen3.6 y DeepSeek V4.1 son solo de texto en esta versión, así que una
+  solicitud que ofrece herramientas ejecutables o trae turnos de herramientas se rechaza. Para cualquier otro modelo se te paga el uso que informa tu proveedor. Gyblos acota ese uso por el tamaño del texto: la entrada es como mucho los bytes UTF-8 de la
   conversación y las herramientas más 64 tokens por mensaje, y la salida es como mucho los bytes UTF-8 de la
   respuesta más 64 tokens por respuesta y por llamada a herramienta, y también como mucho el máximo de la
   solicitud. El código del vendedor de Gyblos mantiene sus conteos dentro de esos límites, así que un conteo mayor
@@ -127,10 +127,11 @@ cualquier aprobación, y el comprador firma solo después de verificar el result
 la siguiente solicitud de ese comprador en el canal mientras la respuesta espera aprobación. Si una solicitud
 de este tipo termina sin pago, ese tiempo cuenta en el límite por comprador descrito abajo. Tool choice
 `none` todavía puede usar pago por partes. Un modelo cuyo uso informa su proveedor, como una API alojada,
-responde de una sola vez y se cobra al final. Qwen3.6 todavía no tiene límites de salida certificados, así
-que sus respuestas recontadas también usan ese camino de respuesta completa. Su recuento fijado es nuevo en esta
-versión, así que un comprador y un vendedor con versiones distintas rechazan una solicitud pagada de Qwen3.6 en
-lugar de cambiar el modo de medición; actualiza ambos lados a la vez.
+responde de una sola vez y se cobra al final. Qwen3.6 y DeepSeek V4.1 todavía no tienen límites de salida
+certificados, así que sus respuestas recontadas también usan ese camino de respuesta completa. Sus recuentos
+fijados son nuevos en esta versión, así que un comprador y un vendedor con versiones distintas rechazan una
+solicitud pagada de cualquiera de esos modelos en lugar de cambiar el modo de medición; actualiza ambos lados
+a la vez.
 
 Pagar primero la última parte cambió el protocolo, y esta versión y las anteriores no pueden pagarse por partes
 entre sí. Actualiza tu vendedor antes de que los compradores actualicen sus apps.

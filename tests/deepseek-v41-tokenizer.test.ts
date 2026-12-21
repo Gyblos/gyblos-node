@@ -112,7 +112,8 @@ void test('negative DeepSeek V4.1 conformance cases are explicit vector data', a
   );
   assert.equal(
     negatives.every(
-      (item: { profileError?: string }) => typeof item.profileError === 'string',
+      (item: { profileError?: string }) =>
+        typeof item.profileError === 'string',
     ),
     true,
   );
@@ -225,10 +226,7 @@ void test('prepareModelTokenizer downloads and verifies every pinned DeepSeek V4
     vectors.cases[0]!.inputTokens,
   );
   const layout = tokenizerProfileLayout(environment, pin.meteringProfile);
-  assert.equal(
-    sha256(await readFile(layout.files.tokenizer)),
-    pin.sha256,
-  );
+  assert.equal(sha256(await readFile(layout.files.tokenizer)), pin.sha256);
 });
 
 void test('modelTokenizer loads the DeepSeek V4.1 artifacts from their profile directory', async (t) => {
@@ -237,7 +235,10 @@ void test('modelTokenizer loads the DeepSeek V4.1 artifacts from their profile d
   t.after(() => rm(home, { recursive: true, force: true }));
   const environment = { GYBLOS_HOME: home };
   await writeDeepSeekV41Artifacts(environment, pin, artifacts);
-  const meter = await modelTokenizer(environment, MODEL_IDS.DEEPSEEK_V4_1_FLASH);
+  const meter = await modelTokenizer(
+    environment,
+    MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+  );
   assert.equal(
     meter.chat(vectors.cases[0]!.messages),
     vectors.cases[0]!.inputTokens,

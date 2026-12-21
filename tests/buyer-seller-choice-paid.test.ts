@@ -89,10 +89,7 @@ void test('an owner seller choice pays any catalog model on its declared usage, 
   const { routes, send } = await ownerBuyer(t, true);
   assert.equal((await send(MODEL_IDS.LLAMA_3_3_70B)).status, 200);
   assert.equal(routes.length, 1);
-  assert.equal(
-    routes.at(-1)?.sellerChoice?.modelId,
-    MODEL_IDS.LLAMA_3_3_70B,
-  );
+  assert.equal(routes.at(-1)?.sellerChoice?.modelId, MODEL_IDS.LLAMA_3_3_70B);
   assert.equal((await send(policy.model)).status, 200);
   assert.equal(routes.length, 2);
 });

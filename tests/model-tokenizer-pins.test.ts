@@ -88,7 +88,10 @@ void test('DeepSeek V4.1 Flash pins its own tokenizer profile and is recountable
   );
   assert.equal(entry.tokenizer.chatTemplateSha256, null);
   assert.equal(usesPinnedTokenizer(MODEL_IDS.DEEPSEEK_V4_1_FLASH), true);
-  assert.equal(usesCertifiedOutputPrefixes(MODEL_IDS.DEEPSEEK_V4_1_FLASH), false);
+  assert.equal(
+    usesCertifiedOutputPrefixes(MODEL_IDS.DEEPSEEK_V4_1_FLASH),
+    false,
+  );
 });
 
 void test('models sharing a metering profile pin exactly the same artifacts', () => {
@@ -137,9 +140,14 @@ void test('metering profiles specify artifact layout, input and output capabilit
     streamCounter: false,
   });
 
-  const deepseekSpec = tokenizerProfileSpec(TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT);
+  const deepseekSpec = tokenizerProfileSpec(
+    TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT,
+  );
   assert.equal(deepseekSpec.renderer, TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT);
-  assert.equal(deepseekSpec.artifacts.layout, TOKENIZER_ARTIFACT_LAYOUTS.PROFILE);
+  assert.equal(
+    deepseekSpec.artifacts.layout,
+    TOKENIZER_ARTIFACT_LAYOUTS.PROFILE,
+  );
   assert.equal(deepseekSpec.artifacts.chatTemplate, false);
   assert.equal(deepseekSpec.input.tools, false);
   assert.deepEqual(deepseekSpec.output, {
