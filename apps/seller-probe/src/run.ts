@@ -45,7 +45,7 @@ export function freeQuote(quote: ProbeQuote) {
   );
 }
 
-function stopped(signal: AbortSignal) {
+export function stopped(signal: AbortSignal) {
   if (signal.aborted)
     throw new SellerProbeError(SELLER_PROBE_CODES.RUN_TIMEOUT);
 }
@@ -105,7 +105,7 @@ export function runResult(summary: ProbeSummary): {
   ok: boolean;
   code?: SellerProbeCode;
 } {
-  if (summary.completed > 0) return { ok: true };
+  if (summary[SELLER_PROBE_OUTCOMES.COMPLETED] > 0) return { ok: true };
   const attempted = Object.values(summary).reduce(
     (total, count) => total + count,
     0,
@@ -113,7 +113,8 @@ export function runResult(summary: ProbeSummary): {
   return {
     ok: false,
     code:
-      attempted > 0 && summary.authRequired === attempted
+      attempted > 0 &&
+      summary[SELLER_PROBE_OUTCOMES.AUTH_REQUIRED] === attempted
         ? SELLER_PROBE_CODES.AUTH_REQUIRED
         : SELLER_PROBE_CODES.NO_PROBE_COMPLETED,
   };

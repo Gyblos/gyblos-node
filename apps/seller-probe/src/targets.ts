@@ -6,6 +6,7 @@ import {
   SellerProbeError,
 } from './constants';
 import { probeTargets, type ProbeListing } from './plan';
+import { stopped } from './run';
 
 export async function discoverTargets(
   baseUrl: string,
@@ -28,7 +29,7 @@ export async function discoverTargets(
       );
     return probeTargets(listed, SELLER_PROBE.maxProbesPerRun, start);
   } catch {
-    signal.throwIfAborted();
+    stopped(signal);
     throw new SellerProbeError(SELLER_PROBE_CODES.DISCOVERY);
   }
 }
