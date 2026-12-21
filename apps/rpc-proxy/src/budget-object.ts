@@ -1,16 +1,22 @@
 import { RPC_PROXY_STATUS as STATUS } from '@gyblos/config/rpc-proxy';
 import { hasMethod } from '@gyblos/worker/bindings';
 
-import type { BudgetPort } from './app';
+import type { BudgetPort, BudgetTake } from './app';
 
 export interface BudgetState {
   storage: {
     kv: {
-      get(key: string): number | undefined;
-      put(key: string, value: number): void;
+      get(key: string): unknown;
+      put(key: string, value: unknown): void;
     };
   };
 }
+
+const TOTAL_KEY = 'total';
+const ACCOUNT_PREFIX = 'account:';
+const DAY = /^\d{4}-\d{2}-\d{2}$/u;
+const ACCOUNT = /^[1-9][0-9]{0,19}$/u;
+const TAKE_URL = 'https://rpc-budget/take';
 
 export class RpcBudget {
   readonly #kv: BudgetState['storage']['kv'];
@@ -19,43 +25,47 @@ export class RpcBudget {
     this.#kv = state.storage.kv;
   }
 
-  async take(day: string, amount: number, cap: number): Promise<boolean> {
-    const used = this.#kv.get(day) ?? 0;
-    if (used + amount > cap) return false;
-    this.#kv.put(day, used + amount);
+  #used(key: string, day: string): number {
+    const stored = this.#kv.get(key);
+    return Array.isArray(stored) &&
+      stored[0] === day &&
+      typeof stored[1] === 'number'
+      ? stored[1]
+      : 0;
+  }
+
+  async take(take: BudgetTake): Promise<boolean> {
+    const account = ACCOUNT_PREFIX + take.account;
+    const total = this.#used(TOTAL_KEY, take.day) + take.amount;
+    const mine = this.#used(account, take.day) + take.amount;
+    if (total > take.cap || mine > take.accountCap) return false;
+    this.#kv.put(TOTAL_KEY, [take.day, total]);
+    this.#kv.put(account, [take.day, mine]);
     return true;
   }
 
   async fetch(request: Request): Promise<Response> {
     const take = parseTake(await request.json().catch(() => null));
     if (take === null) return Response.json({}, { status: STATUS.badRequest });
-    return Response.json({
-      allowed: await this.take(take.day, take.amount, take.cap),
-    });
+    return Response.json({ allowed: await this.take(take) });
   }
-}
-
-const DAY = /^\d{4}-\d{2}-\d{2}$/u;
-const TAKE_URL = 'https://rpc-budget/take';
-
-interface Take {
-  day: string;
-  amount: number;
-  cap: number;
 }
 
 function positive(value: unknown): value is number {
   return Number.isSafeInteger(value) && Number(value) > 0;
 }
 
-function parseTake(value: unknown): Take | null {
+function parseTake(value: unknown): BudgetTake | null {
   if (typeof value !== 'object' || value === null) return null;
   const day: unknown = Reflect.get(value, 'day');
   const amount: unknown = Reflect.get(value, 'amount');
   const cap: unknown = Reflect.get(value, 'cap');
+  const account: unknown = Reflect.get(value, 'account');
+  const accountCap: unknown = Reflect.get(value, 'accountCap');
   if (typeof day !== 'string' || !DAY.test(day)) return null;
-  if (!positive(amount) || !positive(cap)) return null;
-  return { day, amount, cap };
+  if (typeof account !== 'string' || !ACCOUNT.test(account)) return null;
+  if (!positive(amount) || !positive(cap) || !positive(accountCap)) return null;
+  return { day, amount, cap, account, accountCap };
 }
 
 function isAllowed(value: unknown): value is { allowed: boolean } {
@@ -81,11 +91,11 @@ function isBudgetNamespace(value: unknown): value is BudgetNamespace {
 export function budgetPortFor(namespace: unknown): BudgetPort | null {
   if (!isBudgetNamespace(namespace)) return null;
   return {
-    take: async (day, amount, cap) => {
+    take: async (take) => {
       const stub = namespace.get(namespace.idFromName('global'));
       const response = await stub.fetch(TAKE_URL, {
         method: 'POST',
-        body: JSON.stringify({ day, amount, cap }),
+        body: JSON.stringify(take),
       });
       const answer: unknown = await response.json();
       if (!response.ok || !isAllowed(answer))
