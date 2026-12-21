@@ -4,6 +4,7 @@ import {
   BUYER_AUTH_LIMITS,
   BUYER_AUTH_STATUS,
   buyerProofBytes,
+  BUYER_AUTH_ERRORS as ERROR,
   parseBuyerAuthError,
   parseBuyerDeviceStart,
   parseBuyerLogout,
@@ -24,6 +25,54 @@ export type SessionRequest = (
 
 const REQUEST_MS = 30000;
 
+const SIGN_IN_RETRY = {
+  maxDelaySeconds: 30,
+  rateLimitStatus: 429,
+  serverErrorStatus: 500,
+} as const;
+
+async function transfer(url: URL, body: string) {
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      redirect: 'error',
+      cache: 'no-store',
+      headers: { 'content-type': 'application/json' },
+      body,
+      signal: AbortSignal.timeout(REQUEST_MS),
+    });
+    return {
+      response,
+      text: await boundedText(response, BUYER_AUTH_LIMITS.maxBodyBytes),
+    };
+  } catch {
+    throw new Error(ERROR.UNAVAILABLE);
+  }
+}
+
+function refusal(status: number, text: string) {
+  try {
+    const value: unknown = JSON.parse(text);
+    return parseBuyerAuthError(value);
+  } catch (error) {
+    if (status === SIGN_IN_RETRY.rateLimitStatus) return ERROR.RATE_LIMITED;
+    if (status >= SIGN_IN_RETRY.serverErrorStatus) return ERROR.UNAVAILABLE;
+    throw error;
+  }
+}
+
+function transientSignInFailure(error: unknown) {
+  return (
+    error instanceof Error &&
+    (error.message === ERROR.UNAVAILABLE ||
+      error.message === ERROR.RATE_LIMITED)
+  );
+}
+
+function retryDelay(interval: number, failures: number) {
+  return Math.min(SIGN_IN_RETRY.maxDelaySeconds, interval * 2 ** failures);
+}
+
 export function sessionRequest(
   origin: string,
   buyerNodeId: string,
@@ -41,17 +90,12 @@ export function sessionRequest(
       const proof = await sign(buyerProofBytes(route, buyerNodeId, token));
       data = { ...body, nodeProof: bytesHex(proof) };
     }
-    const response = await fetch(new URL(route, url), {
-      method: 'POST',
-      redirect: 'error',
-      cache: 'no-store',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(data),
-      signal: AbortSignal.timeout(REQUEST_MS),
-    });
-    const text = await boundedText(response, BUYER_AUTH_LIMITS.maxBodyBytes);
+    const { response, text } = await transfer(
+      new URL(route, url),
+      JSON.stringify(data),
+    );
+    if (!response.ok) throw new Error(refusal(response.status, text));
     const value: unknown = JSON.parse(text);
-    if (!response.ok) throw new Error(parseBuyerAuthError(value));
     return value;
   };
 }
@@ -76,12 +120,24 @@ export async function buyerSignIn(
   const deadline = ui.now() + start.expiresIn * BUYER_AUTH_LIMITS.msPerSecond;
   ui.display(start.verificationUri, start.userCode);
   let interval = start.interval;
-  while (ui.now() + interval * BUYER_AUTH_LIMITS.msPerSecond < deadline) {
-    await ui.wait(interval * BUYER_AUTH_LIMITS.msPerSecond);
+  let failures = 0;
+  for (;;) {
+    const delay = failures ? retryDelay(interval, failures) : interval;
+    if (ui.now() + delay * BUYER_AUTH_LIMITS.msPerSecond >= deadline) break;
+    await ui.wait(delay * BUYER_AUTH_LIMITS.msPerSecond);
     if (ui.now() >= deadline) break;
-    const result = parseBuyerSessionResult(
-      await request(ROUTES.COMPLETE, { deviceToken: start.deviceToken }),
-    );
+    let reply: unknown;
+    try {
+      reply = await request(ROUTES.COMPLETE, {
+        deviceToken: start.deviceToken,
+      });
+    } catch (error) {
+      if (!transientSignInFailure(error)) throw error;
+      failures += 1;
+      continue;
+    }
+    failures = 0;
+    const result = parseBuyerSessionResult(reply);
     if (result.status === BUYER_AUTH_STATUS.PENDING) {
       interval = result.interval;
       continue;

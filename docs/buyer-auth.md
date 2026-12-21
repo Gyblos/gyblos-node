@@ -61,6 +61,24 @@ requires starting over. `RATE_LIMITED` and `UNAVAILABLE` indicate a limit or
 dependency failure. Do not report successful global logout until the service
 acknowledges it.
 
+Desktop and the CLI keep polling a pending device login through `RATE_LIMITED`,
+`UNAVAILABLE`, network failures, timeouts and edge 5xx responses. The delay
+doubles from the advertised interval and stops growing at 30 seconds. Only
+`DENIED`, `EXPIRED`, `UNAUTHORIZED`, `INVALID` or the device-code deadline end
+the attempt. A failed GitHub profile lookup after authorization spends the
+device code: the Worker closes the challenge, so the next poll returns
+`UNAUTHORIZED` and the user starts over.
+
+The Worker writes one static `BUYER_AUTH_UNAVAILABLE` warning per `UNAVAILABLE`
+response, with its phase and cause. Phases are `config`, `d1`, `signing`,
+`github-start`, `github-poll`, `github-profile` and `unexpected`. Causes are the
+upstream status class (`4xx` or `5xx`), `network`, `timeout`, `body`, `invalid`,
+`error`, one of the GitHub device error codes the Worker names, or `other`. The
+records never carry tokens, device or user codes, node or account IDs, or
+response bodies. Read them with `wrangler tail` on the auth Worker. They are
+Cloudflare logs, separate from the local records in
+[diagnostics.md](diagnostics.md).
+
 ## Data and operations
 
 - D1 stores pending device codes encrypted with AES-GCM under the random device
