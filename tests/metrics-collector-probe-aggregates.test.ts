@@ -212,3 +212,17 @@ void test('the seller answers its probe figures per model apart from real use, f
     assert.deepEqual(b.models, [], query);
   }
 });
+
+void test('the all-time seller answer lists probe figures from before its first real use', async () => {
+  const database = createCollectorD1();
+  probeData(database);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
+  const get = windowCollector(database, NOW);
+  const { body } = await get<{ probe: { modelId: string }[] }>(
+    `/v1/stats/sellers/${SELLER_B}?range=all`,
+  );
+  assert.deepEqual(
+    body.probe.map((entry) => entry.modelId),
+    ['other/model'],
+  );
+});
