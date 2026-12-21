@@ -7,10 +7,10 @@
 ## Context
 
 `develop` required an up-to-date branch. Every merge sent the other ready pull
-requests back for another full CI round of about 40 minutes, so a queue of ready
-work moved one merge per round. GitHub's merge queue tests each entry on the
-combined tree instead, but it only accepts required checks that report on
-`merge_group` events.
+requests back for another full CI round, so a queue of ready work moved one
+merge per round. GitHub's merge queue tests each entry on the combined tree
+instead, but it only accepts required checks that report on `merge_group`
+events.
 
 ## Decision
 
@@ -19,8 +19,11 @@ only. Each queue entry runs the required checks (`CI / check`,
 `Security / Secrets`, `Security / Dependencies` and
 `Static analysis / Semgrep CE`) on the combined tree with the full suite. The
 docs-only subset never applies to a queue entry, because that tree can contain
-code the pull request alone did not change. The required workflows read no
-pull-request-only field without a `merge_group` equivalent.
+code the pull request alone did not change. Every
+`github.event.pull_request.base.sha` read in the required workflows sits beside
+a `github.event.merge_group.base_sha` fallback. `github.base_ref` and
+`github.head_ref` are read only where a merge_group run evaluates them false, or
+by the selector's pull_request branch.
 
 ## Consequences
 
