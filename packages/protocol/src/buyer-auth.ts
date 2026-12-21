@@ -292,7 +292,10 @@ export async function verifyBuyerAccess(
 }
 
 export type BuyerProofRoute =
-  typeof BUYER_AUTH_ROUTES.COMPLETE | typeof BUYER_AUTH_ROUTES.REFRESH;
+  | typeof BUYER_AUTH_ROUTES.CREDIT_STATUS
+  | typeof BUYER_AUTH_ROUTES.CREDIT_CLAIM
+  | typeof BUYER_AUTH_ROUTES.COMPLETE
+  | typeof BUYER_AUTH_ROUTES.REFRESH;
 
 export function buyerProofBytes(
   route: BuyerProofRoute,
@@ -300,6 +303,8 @@ export function buyerProofBytes(
   token: string,
 ) {
   if (
+    route !== BUYER_AUTH_ROUTES.CREDIT_STATUS &&
+    route !== BUYER_AUTH_ROUTES.CREDIT_CLAIM &&
     route !== BUYER_AUTH_ROUTES.COMPLETE &&
     route !== BUYER_AUTH_ROUTES.REFRESH
   )

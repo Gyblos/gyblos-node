@@ -11,6 +11,7 @@ import {
   LOGIN_STATE as S,
   type LoginState,
 } from '@gyblos/config/desktop-login';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { keylessBuyerRole } from '@gyblos/node/buyer-payer';
 import { loadRole, setupRole } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
@@ -62,6 +63,11 @@ export async function runDesktopLogin(
       }
       await client.start();
     } else if (action === A.REFRESH) await client?.restore(true);
+    else if (
+      (action === A.CREDIT_CLAIM || action === A.CREDIT_STATUS) &&
+      desktopBuyerNetwork(process.env) === SOLANA_NETWORKS.MAINNET
+    )
+      await client?.welcome(action === A.CREDIT_CLAIM);
     else if (action === A.LOGOUT || action === A.ALL)
       await client?.logout(action === A.ALL);
   }

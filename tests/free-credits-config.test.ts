@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import { glob, readFile } from 'node:fs/promises';
 import test from 'node:test';
 
+import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { parseCreditConfig } from '@gyblos/free-credits/config';
-import { CREDIT_DEFAULTS } from '@gyblos/free-credits/constants';
+import { CREDIT_DEFAULTS, CREDIT_VARS } from '@gyblos/free-credits/constants';
+import { publicAddressFromHex } from '@gyblos/protocol/public-validation';
 
-import { DAY_MS, gyblos, seller } from './support/free-credits-fixture';
+import { gyblos, seller } from './support/free-credits-fixture';
 
 function omit(vars: Record<string, string>, name: string) {
   const copy = { ...vars };
@@ -13,58 +16,58 @@ function omit(vars: Record<string, string>, name: string) {
 }
 
 const REQUIRED = {
-  CREDIT_GITHUB_CLIENT_ID: 'Iv1.synthetic',
+  CREDIT_AUTH_PUBLIC_KEY: seller.address,
   CREDIT_GRANT_PUBLIC_KEY: gyblos.address,
-  CREDIT_TOKEN_PRICE_USD_MICROS_PER_MILLION: '5000000',
 };
 
 void test('only the required vars are needed; every limit takes its documented default', () => {
   const config = parseCreditConfig(REQUIRED);
   assert.ok(config);
   assert.equal(config.grantValueUsdMicros, 10_000_000);
-  assert.equal(config.grantTtlMs, 30 * DAY_MS);
-  assert.equal(config.dailyClaimCap, 50);
+  assert.equal(config.claimCap, 100);
   assert.equal(config.minAccountAgeMonths, 6);
   assert.deepEqual(config.designatedSellers, []);
-  assert.equal(config.tokenPriceUsdMicrosPerMillion, 5_000_000);
   assert.equal(config.grantValueUsdMicros, CREDIT_DEFAULTS.grantValueUsdMicros);
 });
 
-void test('the token price has no default, so a missing price fails closed', () => {
-  assert.equal(
-    parseCreditConfig(
-      omit(REQUIRED, 'CREDIT_TOKEN_PRICE_USD_MICROS_PER_MILLION'),
-    ),
-    null,
+void test('model eligibility defaults to the four launch models and rejects malformed overrides', () => {
+  assert.deepEqual(parseCreditConfig(REQUIRED)?.models, [
+    'kimi-k3',
+    'glm-5.3',
+    'deepseek-v4.1-flash',
+    'qwen4-35b-a3b',
+  ]);
+  assert.deepEqual(
+    parseCreditConfig({ ...REQUIRED, CREDIT_MODELS: 'a, b' })?.models,
+    ['a', 'b'],
   );
+  for (const value of ['', 'a,a', 'a,', 'bad value'])
+    assert.equal(
+      parseCreditConfig({ ...REQUIRED, CREDIT_MODELS: value }),
+      null,
+    );
 });
-
 void test('each limit overrides its default from a plain integer var', () => {
   const config = parseCreditConfig({
     ...REQUIRED,
     CREDIT_GRANT_VALUE_USD_MICROS: '20000000',
-    CREDIT_GRANT_TTL_DAYS: '14',
-    CREDIT_DAILY_CLAIM_CAP: '500',
+    CREDIT_CLAIM_CAP: '500',
     CREDIT_MIN_ACCOUNT_AGE_MONTHS: '12',
   });
   assert.ok(config);
   assert.equal(config.grantValueUsdMicros, 20_000_000);
-  assert.equal(config.grantTtlMs, 14 * DAY_MS);
-  assert.equal(config.dailyClaimCap, 500);
+  assert.equal(config.claimCap, 500);
   assert.equal(config.minAccountAgeMonths, 12);
 });
 
 void test('limits that are not plain positive integers, or exceed their maximum, are refused', () => {
   for (const [name, value] of [
-    ['CREDIT_DAILY_CLAIM_CAP', '0'],
-    ['CREDIT_DAILY_CLAIM_CAP', '50.5'],
-    ['CREDIT_DAILY_CLAIM_CAP', 'fifty'],
-    ['CREDIT_GRANT_TTL_DAYS', '-1'],
-    ['CREDIT_GRANT_TTL_DAYS', '366'],
+    ['CREDIT_CLAIM_CAP', '0'],
+    ['CREDIT_CLAIM_CAP', '50.5'],
+    ['CREDIT_CLAIM_CAP', 'fifty'],
     ['CREDIT_GRANT_VALUE_USD_MICROS', '1e7'],
     ['CREDIT_MIN_ACCOUNT_AGE_MONTHS', '0'],
     ['CREDIT_MIN_ACCOUNT_AGE_MONTHS', '121'],
-    ['CREDIT_TOKEN_PRICE_USD_MICROS_PER_MILLION', '0'],
   ] as const)
     assert.equal(parseCreditConfig({ ...REQUIRED, [name]: value }), null, name);
 });
@@ -72,6 +75,7 @@ void test('limits that are not plain positive integers, or exceed their maximum,
 void test('designated sellers are a trimmed comma list of public addresses', () => {
   const config = parseCreditConfig({
     ...REQUIRED,
+    CREDIT_MODELS: 'a,b',
     CREDIT_DESIGNATED_SELLERS: ` ${seller.address} , ${gyblos.address} `,
   });
   assert.deepEqual(config?.designatedSellers, [seller.address, gyblos.address]);
@@ -94,9 +98,9 @@ void test('an invalid designated seller or grant public key fails closed', () =>
   );
 });
 
-void test('a missing GitHub client id or grant public key fails closed', () => {
+void test('a missing authentication public key or grant public key fails closed', () => {
   assert.equal(
-    parseCreditConfig(omit(REQUIRED, 'CREDIT_GITHUB_CLIENT_ID')),
+    parseCreditConfig(omit(REQUIRED, 'CREDIT_AUTH_PUBLIC_KEY')),
     null,
   );
   assert.equal(
@@ -105,20 +109,70 @@ void test('a missing GitHub client id or grant public key fails closed', () => {
   );
 });
 
-void test('a grant whose budget is zero tokens or above the protocol maximum fails closed', () => {
+void test('zero and unsafe grant values fail closed', () => {
+  for (const value of ['0', '9007199254740992'])
+    assert.equal(
+      parseCreditConfig({ ...REQUIRED, CREDIT_GRANT_VALUE_USD_MICROS: value }),
+      null,
+    );
+});
+
+void test('the operator table documents every welcome credit setting', async () => {
+  const page = await readFile(
+    new URL('../docs/free-credits.md', import.meta.url),
+    'utf8',
+  );
+  const section =
+    page.split('## Configuration')[1]?.split('## Bindings')[0] ?? '';
+  const names = Array.from(
+    section.matchAll(/^\|\s*`(CREDIT_[A-Z_]+)`/gmu),
+    (match) => match[1],
+  );
+  const modelRow = section
+    .split('\n')
+    .find(
+      (line) => line.split('|')[1]?.trim() === '`' + CREDIT_VARS.MODELS + '`',
+    );
   assert.equal(
-    parseCreditConfig({
-      ...REQUIRED,
-      CREDIT_GRANT_VALUE_USD_MICROS: '1',
-    }),
-    null,
+    modelRow?.split('|')[3]?.trim(),
+    '`' + CREDIT_DEFAULTS.models.join(',') + '`',
+  );
+  assert.deepEqual(names.sort(), Object.values(CREDIT_VARS).sort());
+});
+
+void test('the auth guide describes the explicit claim action', async () => {
+  const page = await readFile(
+    new URL('../docs/buyer-auth.md', import.meta.url),
+    'utf8',
+  );
+  assert.match(page, /AUTH_CREDITS/u);
+  assert.match(page, /no grant is claimed/iu);
+});
+
+void test('credit rate limit namespaces are isolated from other Workers in every environment', async () => {
+  const ids = new Set<string>();
+  for await (const file of glob('apps/*/wrangler.jsonc')) {
+    const source = await readFile(file, 'utf8');
+    for (const [, id] of source.matchAll(/"namespace_id"\s*:\s*"([0-9]+)"/gu)) {
+      assert.ok(id && !ids.has(id), file + ' repeats namespace ' + id);
+      ids.add(id);
+    }
+  }
+  assert.ok(ids.size);
+});
+
+void test('mainnet maps each Billing model to its exact seller node key', async () => {
+  const config = await readFile(
+    new URL('../apps/free-credits/wrangler.jsonc', import.meta.url),
+    'utf8',
+  );
+  const mainnet = config.split('"mainnet":')[1] ?? '';
+  assert.equal(
+    mainnet.match(/"CREDIT_MODELS":\s*"([^"]+)"/u)?.[1],
+    WELCOME_NODES.map((entry) => entry.id).join(','),
   );
   assert.equal(
-    parseCreditConfig({
-      ...REQUIRED,
-      CREDIT_GRANT_VALUE_USD_MICROS: '999999999999999',
-      CREDIT_TOKEN_PRICE_USD_MICROS_PER_MILLION: '1',
-    }),
-    null,
+    mainnet.match(/"CREDIT_DESIGNATED_SELLERS":\s*"([^"]+)"/u)?.[1],
+    WELCOME_NODES.map((entry) => publicAddressFromHex(entry.node)).join(','),
   );
 });

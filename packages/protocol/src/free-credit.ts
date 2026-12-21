@@ -9,6 +9,7 @@ import {
   publicAddress,
   publicAddressBytes,
   publicHex,
+  publicIdentifier,
   publicInteger,
   publicObject,
 } from './public-validation';
@@ -18,41 +19,56 @@ const GRANT_KEYS = [
   'version',
   'grantId',
   'buyer',
-  'budgetTokens',
   'valueUsdMicros',
-  'priceUsdMicrosPerMillionTokens',
   'issuedAt',
-  'expiresAt',
 ] as const;
-const USE_KEYS = ['grantId', 'useId', 'seller', 'tokens'] as const;
-const REPORT_KEYS = ['useId', 'seller', 'actualTokens'] as const;
-const CLAIM_KEYS = ['buyer', 'deviceCode'] as const;
+const USE_KEYS = [
+  'grantId',
+  'useId',
+  'seller',
+  'modelId',
+  'inputUsdMicrosPerMillion',
+  'outputUsdMicrosPerMillion',
+  'maxUsdMicros',
+] as const;
+const REPORT_KEYS = ['useId', 'seller', 'inputTokens', 'outputTokens'] as const;
+const CLAIM_KEYS = [
+  'claim',
+  'buyer',
+  'accountId',
+  'createdAt',
+  'issuedAt',
+] as const;
 
 export interface FreeCreditGrantPayload {
   version: typeof FREE_CREDIT.version;
   grantId: string;
   buyer: string;
-  budgetTokens: number;
   valueUsdMicros: number;
-  priceUsdMicrosPerMillionTokens: number;
   issuedAt: number;
-  expiresAt: number;
 }
 export interface FreeCreditUsePayload {
   grantId: string;
   useId: string;
   seller: string;
-  tokens: number;
+  modelId: string;
+  inputUsdMicrosPerMillion: number;
+  outputUsdMicrosPerMillion: number;
+  maxUsdMicros: number;
 }
 export interface FreeCreditClaimPayload {
-  deviceCode: string;
+  claim: boolean;
+  accountId: number;
+  createdAt: number;
+  issuedAt: number;
   buyer: string;
 }
 
 interface FreeCreditReportPayload {
   useId: string;
   seller: string;
-  actualTokens: number;
+  inputTokens: number;
+  outputTokens: number;
 }
 
 type FreeCreditMessagePayload =
@@ -86,24 +102,12 @@ function parseGrantPayload(value: unknown): FreeCreditGrantPayload {
     const row = publicObject(value, GRANT_KEYS);
     if (row.version !== FREE_CREDIT.version) return fail();
     const issuedAt = publicInteger(row.issuedAt);
-    const expiresAt = publicInteger(row.expiresAt);
-    if (expiresAt <= issuedAt) return fail();
     return {
       version: FREE_CREDIT.version,
       grantId: publicHex(row.grantId, FREE_CREDIT.idBytes),
       buyer: publicAddress(row.buyer),
-      budgetTokens: publicInteger(
-        row.budgetTokens,
-        1,
-        FREE_CREDIT.maxBudgetTokens,
-      ),
       valueUsdMicros: publicInteger(row.valueUsdMicros, 1),
-      priceUsdMicrosPerMillionTokens: publicInteger(
-        row.priceUsdMicrosPerMillionTokens,
-        1,
-      ),
       issuedAt,
-      expiresAt,
     };
   });
 }
@@ -113,11 +117,19 @@ export function parseFreeCreditUsePayload(
 ): FreeCreditUsePayload {
   return boundary(() => {
     const row = publicObject(value, USE_KEYS);
+    if (
+      row.inputUsdMicrosPerMillion === 0 &&
+      row.outputUsdMicrosPerMillion === 0
+    )
+      return fail();
     return {
       grantId: publicHex(row.grantId, FREE_CREDIT.idBytes),
       useId: publicHex(row.useId, FREE_CREDIT.idBytes),
       seller: publicAddress(row.seller),
-      tokens: publicInteger(row.tokens, 1, FREE_CREDIT.maxUseTokens),
+      modelId: publicIdentifier(row.modelId),
+      inputUsdMicrosPerMillion: publicInteger(row.inputUsdMicrosPerMillion),
+      outputUsdMicrosPerMillion: publicInteger(row.outputUsdMicrosPerMillion),
+      maxUsdMicros: publicInteger(row.maxUsdMicros, 1),
     };
   });
 }
@@ -130,11 +142,8 @@ export function parseFreeCreditReportPayload(
     return {
       useId: publicHex(row.useId, FREE_CREDIT.idBytes),
       seller: publicAddress(row.seller),
-      actualTokens: publicInteger(
-        row.actualTokens,
-        0,
-        FREE_CREDIT.maxUseTokens,
-      ),
+      inputTokens: publicInteger(row.inputTokens),
+      outputTokens: publicInteger(row.outputTokens),
     };
   });
 }
@@ -142,14 +151,14 @@ export function parseFreeCreditReportPayload(
 function parseClaimPayload(value: unknown): FreeCreditClaimPayload {
   return boundary(() => {
     const row = publicObject(value, CLAIM_KEYS);
-    const { deviceCode } = row;
-    if (
-      typeof deviceCode !== 'string' ||
-      deviceCode === '' ||
-      deviceCode.length > FREE_CREDIT.maxDeviceCodeCharacters
-    )
-      return fail();
-    return { deviceCode, buyer: publicAddress(row.buyer) };
+    if (typeof row.claim !== 'boolean') return fail();
+    return {
+      claim: row.claim,
+      buyer: publicAddress(row.buyer),
+      accountId: publicInteger(row.accountId, 1),
+      createdAt: publicInteger(row.createdAt),
+      issuedAt: publicInteger(row.issuedAt),
+    };
   });
 }
 
@@ -289,25 +298,22 @@ export async function verifyFreeCreditGrant(
 export async function signFreeCreditClaim(
   value: unknown,
   signer: Signer,
-  grantKey: string,
 ): Promise<string> {
   const payload = parseClaimPayload(value);
   const signature = await signFreeCreditMessage('claim', payload, signer);
-  if (!(await verifyFreeCreditMessage('claim', payload, grantKey, signature)))
-    return fail(FREE_CREDIT_CODES.SIGNATURE);
   return encodeToken(FREE_CREDIT.claimPrefix, payload, signature);
 }
 
 export async function verifyFreeCreditClaim(
   value: unknown,
-  grantKey: string,
+  issuerKey: string,
 ): Promise<FreeCreditClaimPayload> {
   const { payload, signature } = parseSignedToken(
     value,
     FREE_CREDIT.claimPrefix,
     parseClaimPayload,
   );
-  if (!(await verifyFreeCreditMessage('claim', payload, grantKey, signature)))
+  if (!(await verifyFreeCreditMessage('claim', payload, issuerKey, signature)))
     return fail(FREE_CREDIT_CODES.SIGNATURE);
   return payload;
 }

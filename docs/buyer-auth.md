@@ -29,7 +29,11 @@ GitHub or rotating a session. Never retry unsigned.
 Display the GitHub device page and user code only to the person starting login.
 The service requests no scopes. Poll at the most recent advertised interval and
 stop when the device code expires. GitHub approval lets the Worker read the
-numeric account ID from the authenticated profile. No grant is claimed.
+numeric account ID and account creation date from the authenticated profile.
+No grant is claimed. The optional `AUTH_CREDITS` service binding supports
+[status and explicit claims](free-credits.md#flow). The two requests use
+separate route proofs. Only Claim may allocate credit. Sessions issued before
+the account age migration require a new sign-in for the promotion.
 
 Authorized sessions contain `status: authorized`, the decimal `accountId`
 string, `accessToken`, `expiresAt`, `refreshToken` and `refreshExpiresAt`. Both

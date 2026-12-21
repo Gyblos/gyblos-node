@@ -5,8 +5,8 @@ import { CREDIT_RESERVATION_STATES } from './constants';
 export const creditGrants = sqliteTable('credit_grants', {
   id: text('id').primaryKey(),
   buyer: text('buyer').notNull(),
-  budgetTokens: integer('budget_tokens').notNull(),
-  remainingTokens: integer('remaining_tokens').notNull(),
+  budgetUsdMicros: integer('budget_usd_micros').notNull(),
+  remainingUsdMicros: integer('remaining_usd_micros').notNull(),
   expiresAt: integer('expires_at').notNull(),
   createdAt: integer('created_at').notNull(),
 });
@@ -20,11 +20,6 @@ export const creditClaims = sqliteTable('credit_claims', {
   createdAt: integer('created_at').notNull(),
 });
 
-export const creditDailyClaims = sqliteTable('credit_daily_claims', {
-  day: text('day').primaryKey(),
-  claims: integer('claims').notNull(),
-});
-
 export const creditReservations = sqliteTable(
   'credit_reservations',
   {
@@ -33,8 +28,13 @@ export const creditReservations = sqliteTable(
       .notNull()
       .references(() => creditGrants.id),
     seller: text('seller').notNull(),
-    reservedTokens: integer('reserved_tokens').notNull(),
-    actualTokens: integer('actual_tokens'),
+    modelId: text('model_id').notNull(),
+    inputUsdMicrosPerMillion: integer('input_usd_micros_per_million').notNull(),
+    outputUsdMicrosPerMillion: integer(
+      'output_usd_micros_per_million',
+    ).notNull(),
+    reservedUsdMicros: integer('reserved_usd_micros').notNull(),
+    actualUsdMicros: integer('actual_usd_micros'),
     state: text('state', {
       enum: [
         CREDIT_RESERVATION_STATES.RESERVED,

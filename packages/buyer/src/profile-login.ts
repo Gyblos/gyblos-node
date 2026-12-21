@@ -33,7 +33,12 @@ export function sessionRequest(
     throw new Error('Invalid authentication origin.');
   return async (route, body) => {
     let data = body;
-    if (route === ROUTES.COMPLETE || route === ROUTES.REFRESH) {
+    if (
+      route === ROUTES.CREDIT_STATUS ||
+      route === ROUTES.CREDIT_CLAIM ||
+      route === ROUTES.COMPLETE ||
+      route === ROUTES.REFRESH
+    ) {
       const token =
         body[route === ROUTES.COMPLETE ? 'deviceToken' : 'refreshToken'];
       if (typeof token !== 'string') throw new Error('Invalid session token.');

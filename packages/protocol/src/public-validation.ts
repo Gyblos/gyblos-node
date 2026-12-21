@@ -104,6 +104,22 @@ export function publicAddress(value: unknown): string {
   return value;
 }
 
+export function publicAddressFromHex(value: string): string {
+  const hex = publicHex(value, PUBLIC_RECORD_LIMITS.publicKeyBytes);
+  const radix = BigInt(BASE58_ALPHABET.length);
+  let number = BigInt('0x' + hex);
+  let encoded = '';
+  while (number > 0n) {
+    encoded = BASE58_ALPHABET.charAt(Number(number % radix)) + encoded;
+    number /= radix;
+  }
+  for (const byte of hexBytes(hex)) {
+    if (byte !== 0) break;
+    encoded = '1' + encoded;
+  }
+  return publicAddress(encoded);
+}
+
 export function hexBytes(value: string): Uint8Array<ArrayBuffer> {
   const width = PUBLIC_RECORD_LIMITS.hexCharactersPerByte;
   return Uint8Array.from({ length: value.length / width }, (_, index) =>

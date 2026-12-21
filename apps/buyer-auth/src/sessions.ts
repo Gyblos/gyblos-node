@@ -132,6 +132,9 @@ export async function complete(
     digest: await digest(refreshToken),
     node: challenge.node,
     account: result.account,
+    accountCreatedAt: Number.isSafeInteger(result.createdAt)
+      ? result.createdAt
+      : null,
     expiry,
   });
   return {
@@ -143,7 +146,7 @@ export async function complete(
   };
 }
 
-async function active(refreshToken: string, now: number) {
+export async function active(refreshToken: string, now: number) {
   return and(
     eq(sessions.digest, await digest(refreshToken)),
     gt(sessions.expiry, now),

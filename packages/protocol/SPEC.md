@@ -45,7 +45,7 @@ Signed records and envelopes outside the Iroh channels:
 | Profile claim               | v1                               | `profile-claim-v1.json`                            | [Profile claim v1](#profile-claim-v1)                                                                |
 | Model verification          | v1                               | `model-verification-v1.json`                       | [Model verification v1](#model-verification-v1)                                                      |
 | Promo code token            | v1                               | `promo-code-v1.json`                               | [Control contracts](#control-contracts-and-iroh-runtime)                                             |
-| Free credit tokens          | v1 (grant and claim)             | `free-credit-grant-v1.json`                        | [Free credit tokens, version 1](#free-credit-tokens-version-1)                                       |
+| Free credit tokens          | v2 grant and claim               | `free-credit-grant-v2.json`                        | [Free credit tokens, version 2](#free-credit-tokens-version-2)                                       |
 
 ## Contents
 
@@ -54,7 +54,7 @@ Signed records and envelopes outside the Iroh channels:
 - [Signatures, contracts and compatibility](#signatures-contracts-and-compatibility)
 - [Public discovery records, version 1](#public-discovery-records-version-1)
 - [Control contracts and Iroh runtime](#control-contracts-and-iroh-runtime)
-- [Free credit tokens, version 1](#free-credit-tokens-version-1)
+- [Free credit tokens, version 2](#free-credit-tokens-version-2)
 - [Free inference execution v4](#free-inference-execution-v4)
 - [Usage receipts v1](#usage-receipts-v1)
 - [Receipt exchange channel v1](#receipt-exchange-channel-v1)
@@ -452,21 +452,29 @@ challenge or session and verifies before use. The same challenge proof may be
 used for pending polls until consumption or expiry. A rotated token needs a
 new signature. Access credential encoding is unchanged.
 
-## Free credit tokens, version 1
+## Free credit tokens, version 2
 
 `@gyblos/protocol/free-credit` defines the signed tokens of the free signup
 credit service (`apps/free-credits`; see `docs/free-credits.md`). A grant token
-is `gyblos-credit-v1.<payload>.<signature>` and a claim token is
-`gyblos-claim-v1.<payload>.<signature>`. Each payload is the base64 of the
+is `gyblos-credit-v2.<payload>.<signature>` and a claim token is
+`gyblos-claim-v2.<payload>.<signature>`. Each payload is the base64 of the
 canonical JSON of its value, and each signature is the base64 of a 64-byte
 Ed25519 signature over the domain string followed by that canonical JSON. The
-domains are `gyblos/free-credit-grant/v1\n`, `gyblos/free-credit-claim/v1\n`,
-`gyblos/free-credit-use/v1\n`, `gyblos/free-credit-reserve/v1\n` and
-`gyblos/free-credit-report/v1\n`, so a signature for one never verifies as
+domains are `gyblos/free-credit-grant/v2\n`, `gyblos/free-credit-claim/v2\n`,
+`gyblos/free-credit-use/v2\n`, `gyblos/free-credit-reserve/v2\n` and
+`gyblos/free-credit-report/v2\n`, so a signature for one never verifies as
 another. A parser refuses a token with other than three segments, a payload that
 is not strict base64 or not exactly its canonical JSON, or a signature that is
-not 64 bytes. `vectors/free-credit-grant-v1.json` pins the grant signing bytes
+not 64 bytes. `vectors/free-credit-grant-v2.json` pins the grant signing bytes
 and a token, made with a synthetic RFC 8032 test key.
+
+A claim binds the numeric GitHub account id, account creation and issue times in Unix milliseconds and buyer node address. The buyer auth issuer signs the boolean `claim` together with those fields. A status query sets it to false and cannot allocate a grant. No GitHub credential is included.
+
+A grant binds a buyer to an initial value in USD micros. The Worker enforces the stored expiry at reservation time.
+Use and reserve sign the same grant id, use id, seller, model id, input and
+output rates per million tokens in USD micros and maximum debit in USD micros.
+The report signs the use id, seller and separate input and output token counts.
+See [the Worker contract](../../docs/free-credits.md#budget) for settlement.
 
 ## Free inference execution v4
 

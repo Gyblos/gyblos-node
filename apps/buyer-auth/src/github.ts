@@ -59,6 +59,16 @@ export async function begin(deps: GithubDevice, deviceToken: string) {
   });
   return { device, code: data.device_code };
 }
+function accountCreatedAt(value: unknown) {
+  if (typeof value !== 'string') return Number.NaN;
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) return Number.NaN;
+  const canonical = new Date(time).toISOString();
+  return canonical === value || canonical.replace(/\.000Z$/u, 'Z') === value
+    ? time
+    : Number.NaN;
+}
+
 export async function poll(deps: GithubDevice, code: string, interval: number) {
   const data = await form(deps, FLOW.poll, {
     device_code: code,
@@ -96,5 +106,8 @@ export async function poll(deps: GithubDevice, code: string, interval: number) {
     account.id <= 0
   )
     return unavailable();
-  return { account: String(account.id) };
+  return {
+    account: String(account.id),
+    createdAt: accountCreatedAt(account.created_at),
+  };
 }

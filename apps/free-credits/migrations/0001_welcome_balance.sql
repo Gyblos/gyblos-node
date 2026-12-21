@@ -1,0 +1,13 @@
+DROP TABLE `credit_daily_claims`;
+ALTER TABLE `credit_grants` ADD `budget_usd_micros` integer NOT NULL;
+ALTER TABLE `credit_grants` ADD `remaining_usd_micros` integer NOT NULL;
+ALTER TABLE `credit_grants` DROP COLUMN `budget_tokens`;
+ALTER TABLE `credit_grants` DROP COLUMN `remaining_tokens`;
+ALTER TABLE `credit_grants` DROP COLUMN `expires_at`;
+ALTER TABLE `credit_reservations` ADD `model_id` text NOT NULL;
+ALTER TABLE `credit_reservations` ADD `input_usd_micros_per_million` integer NOT NULL;
+ALTER TABLE `credit_reservations` ADD `output_usd_micros_per_million` integer NOT NULL;
+ALTER TABLE `credit_reservations` ADD `reserved_usd_micros` integer NOT NULL;
+ALTER TABLE `credit_reservations` ADD `actual_usd_micros` integer;
+ALTER TABLE `credit_reservations` DROP COLUMN `reserved_tokens`;
+ALTER TABLE `credit_reservations` DROP COLUMN `actual_tokens`;

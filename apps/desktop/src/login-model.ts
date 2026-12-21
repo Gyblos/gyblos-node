@@ -2,6 +2,7 @@ import {
   LOGIN_ACTION as A,
   parseLoginState,
   LOGIN_STATE as S,
+  WELCOME_STATUS,
   type LoginAction,
   type LoginState,
 } from '@gyblos/config/desktop-login';
@@ -26,7 +27,13 @@ export function allowedLoginAction(
     case S.RECOVERY:
       return action === A.RETURN;
     case S.ACTIVE:
-      return action === A.LOGOUT || action === A.ALL;
+      return (
+        action === A.CREDIT_STATUS ||
+        (action === A.CREDIT_CLAIM &&
+          state.welcome?.status === WELCOME_STATUS.ELIGIBLE) ||
+        action === A.LOGOUT ||
+        action === A.ALL
+      );
     default:
       return false;
   }
@@ -112,15 +119,7 @@ export function loginSession(ports: LoginPorts) {
     if (opened && next.phase !== S.ENDING) return restart();
     display(next);
   }
-  function send(action: LoginAction) {
-    if (action === A.RETURN) return restart();
-    if (action === A.ALL || action === A.LOGOUT) {
-      clear();
-      ports.suspend();
-      display({ phase: S.ENDING });
-    } else display({ phase: S.WAIT });
-    ports.post(action);
-  }
+  const send = loginSender(ports, () => state, clear, restart, display);
   function disconnect() {
     clear();
     if (opened) ports.suspend();
@@ -172,5 +171,30 @@ function checkedMessage(
       disconnect();
       throw error;
     }
+  };
+}
+
+function loginSender(
+  ports: LoginPorts,
+  read: () => LoginState,
+  clear: () => void,
+  restart: () => void,
+  display: (state: LoginState) => void,
+) {
+  let claimed: LoginState | undefined;
+  return (action: LoginAction) => {
+    if (action === A.CREDIT_CLAIM) {
+      const current = read();
+      if (current === claimed || !allowedLoginAction(current, action)) return;
+      claimed = current;
+    }
+    if (action === A.RETURN) return restart();
+    if (action === A.ALL || action === A.LOGOUT) {
+      clear();
+      ports.suspend();
+      display({ phase: S.ENDING });
+    } else if (action !== A.CREDIT_CLAIM && action !== A.CREDIT_STATUS)
+      display({ phase: S.WAIT });
+    ports.post(action);
   };
 }

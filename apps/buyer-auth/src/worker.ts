@@ -29,6 +29,7 @@ import {
   start,
 } from './sessions';
 import { signingKey } from './tokens';
+import { welcome } from './welcome';
 
 function databaseOf(bindings: unknown) {
   const db = binding(bindings, BIND.DB);
@@ -99,6 +100,16 @@ export function createAuthWorker(now: () => number, github: GithubFetch) {
         signer: await signingKey(required(bindings, BIND.SIGNING_KEY)),
       };
       switch (path) {
+        case ROUTE.CREDIT_STATUS:
+        case ROUTE.CREDIT_CLAIM:
+          return context.json(
+            await welcome(
+              deps,
+              path,
+              readProof(body, 'refreshToken'),
+              binding(bindings, BIND.CREDITS),
+            ),
+          );
         case ROUTE.START:
           return context.json(
             await start(deps, readToken(body, 'buyerNodeId').token),

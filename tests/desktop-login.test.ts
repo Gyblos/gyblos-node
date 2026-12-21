@@ -44,6 +44,19 @@ async function fixture(
     wait: async () => {},
     request: async (route, body) => {
       calls.push(route);
+      if (route === R.CREDIT_STATUS)
+        return {
+          status: 'eligible',
+          valueUsdMicros: 10000000,
+          grantTtlDays: 30,
+        };
+      if (route === R.CREDIT_CLAIM)
+        return {
+          status: 'granted',
+          valueUsdMicros: 9000000,
+          expiresAt: vector.now + 86400000,
+          grant: 'hidden-canary',
+        };
       if (route === R.START)
         return {
           deviceToken: 'cd'.repeat(32),
@@ -317,4 +330,45 @@ void test('device code copy only writes the current host code during authorizati
   bridge.receive({ phase: S.OUT });
   assert.equal(await copy(), false);
   assert.deepEqual(written, ['DEMO-1234']);
+});
+
+void test('Billing reads without claiming and never exposes a grant through desktop IPC', async (t) => {
+  const f = await fixture(t);
+  await f.profile.login(session, true);
+  await f.login.restore();
+  await f.login.welcome(false);
+  assert.equal(f.calls.at(-1), R.CREDIT_STATUS);
+  assert.ok(!f.calls.includes(R.CREDIT_CLAIM));
+  await f.login.welcome(true);
+  assert.equal(f.calls.at(-1), R.CREDIT_CLAIM);
+  assert.deepEqual(parseLoginState(f.states.at(-1)), {
+    phase: S.ACTIVE,
+    accountId: '42',
+    expiresAt: session.expiresAt,
+    welcome: {
+      status: 'granted',
+      valueUsdMicros: 9000000,
+      expiresAt: vector.now + 86400000,
+    },
+  });
+  assert.ok(!JSON.stringify(f.states).includes('hidden-canary'));
+});
+void test('Billing actions keep access active and duplicate Claim clicks never queue a second claim', async (t) => {
+  const { bridge, events } = await host(t);
+  const { allowedLoginAction } = await import('@gyblos/desktop/login-model');
+  assert.equal(allowedLoginAction(bridge.read(), A.CREDIT_CLAIM), false);
+  bridge.send(A.CREDIT_STATUS);
+  assert.equal(bridge.read().phase, S.ACTIVE);
+  bridge.receive({
+    phase: S.ACTIVE,
+    accountId: '42',
+    expiresAt: vector.now + 50000,
+    welcome: { status: 'eligible' },
+  });
+  assert.ok(allowedLoginAction(bridge.read(), A.CREDIT_CLAIM));
+  bridge.send(A.CREDIT_CLAIM);
+  bridge.send(A.CREDIT_CLAIM);
+  assert.equal(events.filter((event) => event === A.CREDIT_CLAIM).length, 1);
+  assert.equal(bridge.read().phase, S.ACTIVE);
+  assert.ok(!events.includes('suspend'));
 });

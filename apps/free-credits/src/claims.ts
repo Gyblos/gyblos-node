@@ -3,37 +3,24 @@ import { and, eq, sql } from 'drizzle-orm';
 import { FREE_CREDIT } from '@gyblos/protocol/constants';
 import {
   FreeCreditError,
-  signFreeCreditClaim,
   signFreeCreditGrant,
   verifyFreeCreditClaim,
   type FreeCreditClaimPayload,
   type FreeCreditGrantPayload,
 } from '@gyblos/protocol/free-credit';
-import {
-  publicAddress,
-  publicObject,
-} from '@gyblos/protocol/public-validation';
+import { publicObject } from '@gyblos/protocol/public-validation';
+import { allowed, type RateLimiter } from '@gyblos/worker/rate-limit';
 
-import { tokenBudget } from './config';
 import {
   CLAIM_STATUS,
   CREDIT_CODES,
   CREDIT_LIMITS,
   CREDIT_STATUS,
-  DEVICE_POLL_STATUS,
 } from './constants';
 import type { CreditsDatabase } from './d1-client';
 import type { CreditsReady } from './deps';
-import {
-  pollDeviceFlow,
-  readAccount,
-  startDeviceFlow,
-  type GithubAccount,
-} from './github';
 import { invalidRequestOnFailure, refuse } from './http';
-import { creditClaims, creditDailyClaims, creditGrants } from './schema';
-
-class ClaimConflict extends Error {}
+import { creditClaims, creditGrants } from './schema';
 
 function utcDay(now: number): string {
   return new Date(now).toISOString().slice(0, CREDIT_LIMITS.utcDayCharacters);
@@ -60,11 +47,6 @@ function accountIsOldEnough(
   return createdAt <= cutoff;
 }
 
-function parseStartBody(body: unknown): string {
-  const row = invalidRequestOnFailure(() => publicObject(body, ['buyer']));
-  return invalidRequestOnFailure(() => publicAddress(row.buyer));
-}
-
 function parseCompleteBody(body: unknown): string {
   const row = invalidRequestOnFailure(() => publicObject(body, ['claimToken']));
   if (typeof row.claimToken !== 'string')
@@ -77,7 +59,7 @@ async function verifiedClaim(
   claimToken: string,
 ): Promise<FreeCreditClaimPayload> {
   try {
-    return await verifyFreeCreditClaim(claimToken, deps.config.grantPublicKey);
+    return await verifyFreeCreditClaim(claimToken, deps.config.authPublicKey);
   } catch (error) {
     if (error instanceof FreeCreditError)
       refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.INVALID_CLAIM);
@@ -85,39 +67,78 @@ async function verifiedClaim(
   }
 }
 
-export async function startClaim(deps: CreditsReady, body: unknown) {
-  const buyer = parseStartBody(body);
-  const device = await startDeviceFlow(deps.github, deps.config.githubClientId);
-  const claimToken = await signFreeCreditClaim(
-    { deviceCode: device.deviceCode, buyer },
+export async function completeClaim(
+  deps: CreditsReady,
+  body: unknown,
+  serviceLimiter: RateLimiter | undefined,
+) {
+  const claim = await verifiedClaim(deps, parseCompleteBody(body));
+  const age = deps.now() - claim.issuedAt;
+  if (
+    age < 0 ||
+    age >= FREE_CREDIT.claimLifetimeMs ||
+    claim.createdAt > claim.issuedAt
+  )
+    refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.INVALID_CLAIM);
+  if (serviceLimiter && !(await allowed(serviceLimiter, 'node:' + claim.buyer)))
+    refuse(CREDIT_STATUS.TOO_MANY_REQUESTS, CREDIT_CODES.RATE_LIMITED);
+  if (
+    !accountIsOldEnough(
+      claim.createdAt,
+      claim.issuedAt,
+      deps.config.minAccountAgeMonths,
+    )
+  )
+    refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.ACCOUNT_TOO_NEW);
+  if (!claim.claim) return inspectCredit(deps, claim);
+  return grantFor(deps, claim.accountId, claim.buyer);
+}
+
+async function inspectCredit(
+  deps: CreditsReady,
+  claim: FreeCreditClaimPayload,
+) {
+  const db = deps.database;
+  const [stored] = await db
+    .select({ grant: creditGrants })
+    .from(creditClaims)
+    .innerJoin(creditGrants, eq(creditClaims.grantId, creditGrants.id))
+    .where(eq(creditClaims.githubUserId, claim.accountId))
+    .limit(1);
+  if (!stored) {
+    const [total] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(creditClaims);
+    if (!total || total.count >= deps.config.claimCap)
+      refuse(CREDIT_STATUS.TOO_MANY_REQUESTS, CREDIT_CODES.CAMPAIGN_FULL);
+    return {
+      status: CLAIM_STATUS.ELIGIBLE,
+      valueUsdMicros: deps.config.grantValueUsdMicros,
+      grantTtlDays: deps.config.grantTtlDays,
+    };
+  }
+  const data = stored.grant;
+  if (data.buyer !== claim.buyer)
+    refuse(CREDIT_STATUS.CONFLICT, CREDIT_CODES.ALREADY_CLAIMED);
+  if (data.expiresAt <= deps.now())
+    refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.EXPIRED);
+  const grant = await signFreeCreditGrant(
+    {
+      version: FREE_CREDIT.version,
+      grantId: data.id,
+      buyer: data.buyer,
+      issuedAt: data.createdAt,
+      valueUsdMicros: data.budgetUsdMicros,
+    },
     deps.signer,
     deps.config.grantPublicKey,
   );
   return {
-    claimToken,
-    userCode: device.userCode,
-    verificationUri: device.verificationUri,
-    expiresIn: device.expiresIn,
-    interval: device.interval,
+    status: CLAIM_STATUS.GRANTED,
+    expiresAt: data.expiresAt,
+    grant,
+    valueUsdMicros: data.remainingUsdMicros,
   };
-}
-
-export async function completeClaim(deps: CreditsReady, body: unknown) {
-  const claim = await verifiedClaim(deps, parseCompleteBody(body));
-  const poll = await pollDeviceFlow(
-    deps.github,
-    deps.config.githubClientId,
-    claim.deviceCode,
-    CREDIT_LIMITS.githubPollIntervalSeconds,
-  );
-  if (poll.status === DEVICE_POLL_STATUS.PENDING)
-    return { status: CLAIM_STATUS.PENDING, interval: poll.interval };
-  if (poll.status === DEVICE_POLL_STATUS.DENIED)
-    refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.ACCESS_DENIED);
-  if (poll.status === DEVICE_POLL_STATUS.EXPIRED)
-    refuse(CREDIT_STATUS.GONE, CREDIT_CODES.DEVICE_CODE_EXPIRED);
-  const account = await readAccount(deps.github, poll.accessToken);
-  return grantFor(deps, account, claim.buyer);
 }
 
 async function hasClaim(db: CreditsDatabase, githubUserId: number) {
@@ -129,32 +150,6 @@ async function hasClaim(db: CreditsDatabase, githubUserId: number) {
   return rows.length > 0;
 }
 
-async function takeDailySlot(
-  db: CreditsDatabase,
-  day: string,
-  cap: number,
-): Promise<boolean> {
-  const rows = await db
-    .insert(creditDailyClaims)
-    .values({ day, claims: 1 })
-    .onConflictDoUpdate({
-      target: creditDailyClaims.day,
-      set: { claims: sql`${creditDailyClaims.claims} + 1` },
-      setWhere: sql`${creditDailyClaims.claims} < ${cap}`,
-    })
-    .returning({ claims: creditDailyClaims.claims });
-  return rows.length === 1;
-}
-
-async function releaseDailySlot(db: CreditsDatabase, day: string) {
-  await db
-    .update(creditDailyClaims)
-    .set({ claims: sql`${creditDailyClaims.claims} - 1` })
-    .where(
-      and(eq(creditDailyClaims.day, day), sql`${creditDailyClaims.claims} > 0`),
-    );
-}
-
 function grantPayload(
   deps: CreditsReady,
   buyer: string,
@@ -164,45 +159,58 @@ function grantPayload(
     version: FREE_CREDIT.version,
     grantId: deps.randomHex(FREE_CREDIT.idBytes),
     buyer,
-    budgetTokens: tokenBudget(
-      deps.config.grantValueUsdMicros,
-      deps.config.tokenPriceUsdMicrosPerMillion,
-    ),
     valueUsdMicros: deps.config.grantValueUsdMicros,
-    priceUsdMicrosPerMillionTokens: deps.config.tokenPriceUsdMicrosPerMillion,
     issuedAt,
-    expiresAt: issuedAt + deps.config.grantTtlMs,
   };
 }
 
-async function insertGrant(
-  db: CreditsDatabase,
-  payload: FreeCreditGrantPayload,
-  createdAt: number,
-) {
-  await db.insert(creditGrants).values({
-    id: payload.grantId,
-    buyer: payload.buyer,
-    budgetTokens: payload.budgetTokens,
-    remainingTokens: payload.budgetTokens,
-    expiresAt: payload.expiresAt,
-    createdAt,
-  });
-}
-
-async function insertClaim(
+async function storeGrant(
   db: CreditsDatabase,
   githubUserId: number,
-  grantId: string,
-  day: string,
-  createdAt: number,
+  payload: FreeCreditGrantPayload,
+  cap: number,
+  expiresAt: number,
 ) {
-  const rows = await db
-    .insert(creditClaims)
-    .values({ githubUserId, grantId, claimedDay: day, createdAt })
-    .onConflictDoNothing()
-    .returning({ id: creditClaims.githubUserId });
-  if (rows.length !== 1) throw new ClaimConflict();
+  const { grantId, buyer, valueUsdMicros, issuedAt } = payload;
+  const [, claimed] = await db.batch([
+    db.insert(creditGrants).values({
+      id: grantId,
+      expiresAt,
+      buyer,
+      budgetUsdMicros: valueUsdMicros,
+      remainingUsdMicros: valueUsdMicros,
+      createdAt: issuedAt,
+    }),
+    db
+      .insert(creditClaims)
+      .select(
+        db
+          .select({
+            githubUserId: sql<number>`${githubUserId}`.as('github_user_id'),
+            grantId: creditGrants.id,
+            claimedDay: sql<string>`${utcDay(issuedAt)}`.as('claimed_day'),
+            createdAt: creditGrants.createdAt,
+          })
+          .from(creditGrants)
+          .where(
+            and(
+              eq(creditGrants.id, grantId),
+              sql`(SELECT count(*) FROM ${creditClaims}) < ${cap}`,
+            ),
+          ),
+      )
+      .onConflictDoNothing()
+      .returning({ id: creditClaims.githubUserId }),
+    db
+      .delete(creditGrants)
+      .where(
+        and(
+          eq(creditGrants.id, grantId),
+          sql`NOT EXISTS (SELECT 1 FROM ${creditClaims} WHERE ${creditClaims.grantId} = ${grantId})`,
+        ),
+      ),
+  ]);
+  return claimed.length === 1;
 }
 
 async function claimHolds(
@@ -218,61 +226,37 @@ async function claimHolds(
   return rows.some((row) => row.grantId === grantId);
 }
 
-async function deleteGrant(db: CreditsDatabase, grantId: string) {
-  await db.delete(creditGrants).where(eq(creditGrants.id, grantId));
-}
-
-async function discardGrant(db: CreditsDatabase, grantId: string, day: string) {
-  await deleteGrant(db, grantId).catch(() => undefined);
-  await releaseDailySlot(db, day).catch(() => undefined);
-}
-
-function granted(token: string, payload: FreeCreditGrantPayload) {
+async function grantFor(deps: CreditsReady, accountId: number, buyer: string) {
+  const db = deps.database;
+  if (await hasClaim(db, accountId))
+    refuse(CREDIT_STATUS.CONFLICT, CREDIT_CODES.ALREADY_CLAIMED);
+  const payload = grantPayload(deps, buyer);
+  const grant = await signFreeCreditGrant(
+    payload,
+    deps.signer,
+    deps.config.grantPublicKey,
+  );
+  const expiresAt =
+    payload.issuedAt + deps.config.grantTtlDays * CREDIT_LIMITS.dayMs;
+  const stored = await storeGrant(
+    db,
+    accountId,
+    payload,
+    deps.config.claimCap,
+    expiresAt,
+  ).catch(async (error: unknown) => {
+    if (await claimHolds(db, accountId, payload.grantId)) return true;
+    throw error;
+  });
+  if (!stored) {
+    if (await hasClaim(db, accountId))
+      refuse(CREDIT_STATUS.CONFLICT, CREDIT_CODES.ALREADY_CLAIMED);
+    refuse(CREDIT_STATUS.TOO_MANY_REQUESTS, CREDIT_CODES.CAMPAIGN_FULL);
+  }
   return {
     status: CLAIM_STATUS.GRANTED,
-    grant: token,
-    expiresAt: payload.expiresAt,
+    expiresAt,
+    grant,
+    valueUsdMicros: payload.valueUsdMicros,
   };
-}
-
-async function grantFor(
-  deps: CreditsReady,
-  account: GithubAccount,
-  buyer: string,
-) {
-  const now = deps.now();
-  if (
-    !accountIsOldEnough(account.createdAt, now, deps.config.minAccountAgeMonths)
-  )
-    refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.ACCOUNT_TOO_NEW);
-  const db = deps.database;
-  if (await hasClaim(db, account.id))
-    refuse(CREDIT_STATUS.CONFLICT, CREDIT_CODES.ALREADY_CLAIMED);
-  const day = utcDay(now);
-  if (!(await takeDailySlot(db, day, deps.config.dailyClaimCap)))
-    refuse(CREDIT_STATUS.TOO_MANY_REQUESTS, CREDIT_CODES.DAILY_LIMIT_REACHED);
-  const payload = grantPayload(deps, buyer);
-  let token: string | null = null;
-  try {
-    token = await signFreeCreditGrant(
-      payload,
-      deps.signer,
-      deps.config.grantPublicKey,
-    );
-    await insertGrant(db, payload, now);
-    await insertClaim(db, account.id, payload.grantId, day, now);
-    return granted(token, payload);
-  } catch (error) {
-    if (error instanceof ClaimConflict) {
-      await discardGrant(db, payload.grantId, day);
-      refuse(CREDIT_STATUS.CONFLICT, CREDIT_CODES.ALREADY_CLAIMED);
-    }
-    const held = await claimHolds(db, account.id, payload.grantId).catch(
-      () => null,
-    );
-    if (held === true && token !== null) return granted(token, payload);
-    if (held === null) throw error;
-    await discardGrant(db, payload.grantId, day);
-    throw error;
-  }
 }
