@@ -153,3 +153,30 @@ void test('Usage and model changes are dropped while a baseline bucket is pendin
   assert.match(stats, /No baseline/);
   assert.doesNotMatch(model, /\+100%/);
 });
+
+void test('all-time totals carry no comparison and count their bars in weeks', async () => {
+  const { pages } = await explorer.render(sources('final'), [
+    '/',
+    '/stats',
+    '/stats?metric=tokens',
+  ]);
+  assert.equal(pages.length, 3);
+  for (const html of pages) {
+    assert.doesNotMatch(html, /\+100%/);
+    assert.doesNotMatch(html, /No baseline/);
+    assert.doesNotMatch(html, />\d+ days</);
+  }
+  for (const html of pages.slice(1)) assert.match(html, />\d+ weeks</);
+});
+
+void test('a finite total names the period its change compares with', async () => {
+  const { pages } = await explorer.render(sources('final'), [
+    '/?range=7',
+    '/stats?range=7&metric=tokens',
+  ]);
+  assert.equal(pages.length, 2);
+  for (const html of pages) {
+    assert.match(html, /\+100%/);
+    assert.match(html, />vs previous 7 days · /);
+  }
+});

@@ -201,7 +201,7 @@ void test('Explorer pages expose one focusable main target after the first skip 
 void test('Explorer gives offerless Sellers and inactive Daily one spanning row each', async () => {
   const { html: empty } = await pageHtml('empty');
   assert.match(
-    emptyBody(empty, 'Online since'),
+    emptyBody(empty, 'Input / 1M'),
     /^<tr><td[^>]*\bexplorer-table-empty\b[^>]*\bcolSpan="\d+"[^>]*><span>No offers from online sellers\.<\/span><\/td><\/tr>$/i,
   );
   assert.match(
@@ -217,7 +217,9 @@ void test('Explorer shows offer and active-day rows without empty rows', async (
   assert.match(offers, /Alibaba · Qwen/);
   assert.match(offers, /href="\/sellers\/fixture-node/);
   assert.doesNotMatch(overview, />Details<|>Weeks</);
-  const sellers = tableFor(populated, 'Online since').body;
+  const { head, body: sellers } = tableFor(populated, 'Input / 1M');
+  assert.match(head, />First seen</);
+  assert.doesNotMatch(populated, /Online since/);
   const daily = tableFor(populated, 'Seller first token p50').body;
   assert.match(sellers, /fixture-model/);
   assert.match(populated, /Last 7 complete UTC days/);
@@ -273,4 +275,25 @@ void test('Explorer keeps the unavailable panels when the sources fail', async (
     />Usage<\/h2><\/div><\/div><div[^>]*>Source unavailable\.<\/div>/,
   );
   assert.doesNotMatch(unavailable, /<table\b/);
+});
+
+void test('operation and address pages identify themselves instead of the home page', async () => {
+  const signature = '5'.repeat(88);
+  const operation = `/transactions/7-${signature}-0`;
+  const address = '/addresses/' + '1'.repeat(32);
+  const { pages } = await explorer.render(sources('empty'), [
+    operation,
+    address,
+  ]);
+  const expected = [
+    [operation, 'Operation 5555'],
+    [address, 'Address 1111'],
+  ] as const;
+  for (const [index, [path, name]] of expected.entries()) {
+    const html = pages[index] ?? '';
+    const title = /<title>(.*?)<\/title>/.exec(html)?.[1] ?? '';
+    const canonical = /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1];
+    assert.ok(title.startsWith(name), title);
+    assert.equal(canonical, `https://explorer.gyblos.com${path}`);
+  }
 });
