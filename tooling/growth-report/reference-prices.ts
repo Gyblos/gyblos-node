@@ -1,8 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { MODEL_IDS } from '@gyblos/protocol/constants';
-
-import { GROWTH_ERRORS } from './constants';
+import { GROWTH_ERRORS, GROWTH_REPORT } from './constants';
 import { GrowthReportError } from './errors';
 
 export interface MatchedReference {
@@ -25,9 +23,6 @@ export interface UnmatchedReference {
 
 export type ReferencePrice = MatchedReference | UnmatchedReference;
 
-export const CATALOG_MODEL_IDS: ReadonlySet<string> = new Set(
-  Object.values(MODEL_IDS),
-);
 const USD_PATTERN = /^\d+(\.\d{1,6})?$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_DATE_LENGTH = 10;
@@ -96,7 +91,7 @@ function onlyKeys(row: Record<string, unknown>, keys: readonly string[]) {
 function parseEntry(value: unknown): ReferencePrice {
   if (!isRecord(value)) throw refused();
   const modelId = textOf(value, 'modelId');
-  if (!CATALOG_MODEL_IDS.has(modelId)) throw refused();
+  if (!GROWTH_REPORT.modelIdPattern.test(modelId)) throw refused();
   const status = textOf(value, 'status');
   if (status === 'matched') {
     onlyKeys(value, MATCHED_KEYS);

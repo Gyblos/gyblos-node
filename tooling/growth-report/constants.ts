@@ -13,7 +13,7 @@ export const GROWTH_REPORT = {
   sellerWindowWeeks: 2,
   priceWindowWeeks: 4,
   paidPriceMinBuyers: 5,
-  modelIdPattern: /^[a-z0-9][a-z0-9._-]{0,63}$/,
+  modelIdPattern: /^(?=.*[a-z])[a-z0-9][a-z0-9._-]{0,62}$/,
   cohortWeeks: 8,
   referencePricesPath: 'tooling/growth-report/reference-prices.json',
   verificationShareStatus: 'not measured yet',
