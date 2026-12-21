@@ -194,6 +194,8 @@ async function verifyOpenedVoucher(
 }
 async function openSeller(context: BatchSellerContext, payload: string) {
   const { options, store } = context;
+  const verified = context.verifiedOpening;
+  context.verifiedOpening = undefined;
   if (options.now() >= options.terms.expiresAt)
     sessionFail(SESSION_CODES.CLOSED);
   if (Buffer.byteLength(payload) > BATCH_SESSION_DEFAULTS.stateBytes)
@@ -208,8 +210,6 @@ async function openSeller(context: BatchSellerContext, payload: string) {
   )
     sessionFail(SESSION_CODES.CLOSED);
   if (state.state === SESSION_STATES.OPEN) return snapshot(store);
-  const verified = context.verifiedOpening;
-  context.verifiedOpening = undefined;
   if (
     !state.opening &&
     (!verified || canonicalJson(verified) !== canonicalJson(opening))
