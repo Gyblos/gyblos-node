@@ -13,26 +13,42 @@ allow-list, limits, codes) is `packages/config/src/rpc-proxy.ts`.
   the content type. A body is at most 131072 bytes and a batch at most 20 calls.
   Every call must name an allowed method, and a body that repeats an object key
   is refused, so the method the Worker checks is the one the provider receives.
-- `authorization: Bearer <buyer access token>`. The token is the five-minute
-  credential from [buyer auth](buyer-auth.md). The Worker verifies it against
-  the pinned `BUYER_AUTH_KEYS` in `@gyblos/config/buyer-auth`, never against a
-  key the request supplies, and reads the buyer node ID from the verified token.
+- `authorization: Bearer <RPC token>`. The RPC token is a five-minute credential
+  of its own (`typ` `gyblos-rpc+jwt`, audience `gyblos-rpc`) that the issuer
+  will hand out from a new route for the session's refresh token and a node
+  proof ([buyer auth](buyer-auth.md)); that route is not deployed yet. The
+  access token sellers accept is refused. The Worker verifies the RPC token
+  against the pinned `BUYER_AUTH_KEYS` in `@gyblos/config/buyer-auth`, never
+  against a key the request supplies, and reads the buyer node ID and the GitHub
+  account ID from the verified token.
+- `sendTransaction` takes exactly one base64 transaction and an options object
+  with `encoding: "base64"`. Every top-level instruction must call the payment
+  channels, compute budget, memo or associated token account program, and at
+  least one must call the payment channels program (a Gyblos deposit or
+  withdrawal). The check covers top-level instructions only, not the programs
+  those programs invoke. The transaction is at most 1232 bytes in canonical
+  base64, its message is version 0 or legacy, and both must re-encode byte for
+  byte. Anything else is `METHOD_DENIED`. The four program addresses live in
+  `@gyblos/config/rpc-proxy`; the compute budget, memo and associated token
+  account addresses are copied there rather than imported, so the Worker bundle
+  does not pull in the payment SDK, and a test pins them to the SDK's own
+  constants.
 - A provider answer with HTTP 200 is returned byte for byte, including an
   upstream JSON-RPC error. Any other status is refused as
   `UPSTREAM_UNAVAILABLE`. Nothing is rewritten. The only memo is the
   `getGenesisHash` result, and only when it is the mainnet genesis hash.
 
-| Status | `error`                | Meaning                                                      |
-| ------ | ---------------------- | ------------------------------------------------------------ |
-| 400    | `INVALID`              | Not JSON-RPC, an empty batch or a batch over 20 calls.       |
-| 401    | `UNAUTHORIZED`         | Missing, malformed, expired or untrusted token.              |
-| 403    | `METHOD_DENIED`        | A call outside the allow-list, such as `getProgramAccounts`. |
-| 404    | `NOT_FOUND`            | Any other path or method.                                    |
-| 413    | `INVALID`              | Body over the size limit.                                    |
-| 429    | `RATE_LIMITED`         | The client IP or the buyer node is over its limit.           |
-| 502    | `UPSTREAM_UNAVAILABLE` | The provider failed, answered non-2xx or was too large.      |
-| 503    | `CAP_REACHED`          | The global daily call budget is used up for the UTC day.     |
-| 503    | `UNAVAILABLE`          | The Worker is not configured or a dependency failed.         |
+| Status | `error`                | Meaning                                                                                                     |
+| ------ | ---------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 400    | `INVALID`              | Not JSON-RPC, an empty batch or a batch over 20 calls.                                                      |
+| 401    | `UNAUTHORIZED`         | Missing, malformed, expired or untrusted token.                                                             |
+| 403    | `METHOD_DENIED`        | A call outside the allow-list, such as `getProgramAccounts`, or a transaction that is not a Gyblos payment. |
+| 404    | `NOT_FOUND`            | Any other path or method.                                                                                   |
+| 413    | `INVALID`              | Body over the size limit.                                                                                   |
+| 429    | `RATE_LIMITED`         | The client IP or the buyer node is over its limit.                                                          |
+| 502    | `UPSTREAM_UNAVAILABLE` | The provider failed, answered non-2xx or was too large.                                                     |
+| 503    | `CAP_REACHED`          | The account's daily share or the global daily budget is used up for the UTC day.                            |
+| 503    | `UNAVAILABLE`          | The Worker is not configured or a dependency failed.                                                        |
 
 Refusals never echo the provider URL, the token or a request body. The buyer
 treats every non-2xx answer as "not forwarded" and falls back to its own RPC
@@ -40,19 +56,27 @@ treats every non-2xx answer as "not forwarded" and falls back to its own RPC
 
 ## Bindings and secrets
 
-| Name               | Kind                            | Value                                                                                                   |
-| ------------------ | ------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `RPC_PROVIDER_URL` | Secret                          | The provider's HTTPS mainnet URL, including its key. Must start with `https://`. Never logged.          |
-| `RPC_DAILY_CAP`    | Variable in `wrangler.jsonc`    | Calls allowed per UTC day, counting each batch member. Placeholder `1000000` until the founder sets it. |
-| `RPC_IP_LIMITER`   | Rate-limit namespace `42621035` | 1200 requests per 60 s per client IP. Verify the namespace ID is unused before the first deploy.        |
-| `RPC_NODE_LIMITER` | Rate-limit namespace `42621036` | 600 requests per 60 s per buyer node. Verify the namespace ID is unused before the first deploy.        |
-| `RPC_BUDGET`       | Durable Object `RpcBudget`      | The day counter. Migration `v1` creates it as SQLite-backed.                                            |
+| Name                    | Kind                            | Value                                                                                          |
+| ----------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `RPC_PROVIDER_URL`      | Secret                          | The provider's HTTPS mainnet URL, including its key. Must start with `https://`. Never logged. |
+| `RPC_DAILY_CAP`         | Variable in `wrangler.jsonc`    | Calls allowed per UTC day across all buyers: `16666`, US$0.30 at the most expensive call.      |
+| `RPC_ACCOUNT_DAILY_CAP` | Variable in `wrangler.jsonc`    | Calls allowed per UTC day for one GitHub account: `2000`.                                      |
+| `RPC_IP_LIMITER`        | Rate-limit namespace `42621035` | 300 calls per 60 s per client IP. Verify the namespace ID is unused before the first deploy.   |
+| `RPC_NODE_LIMITER`      | Rate-limit namespace `42621036` | 120 calls per 60 s per buyer node. Verify the namespace ID is unused before the first deploy.  |
+| `RPC_BUDGET`            | Durable Object `RpcBudget`      | The global and per-account day counters. Migration `v1` creates it as SQLite-backed.           |
 
-Both rate limits count HTTP requests; a batch takes one slot and counts each
-call against the daily budget. The per-node key is the token's claimed `sub`,
-not a proven node. ADR 0032 lists these and the other known gaps (token replay
-within five minutes, shared NAT addresses, budget taken before the provider
-answers).
+A call object may carry only `jsonrpc`, `id`, `method` and `params`; any other
+key is `INVALID`, so the provider never sees a field the proxy did not check.
+Each request takes one slot from the IP limit before sign-in and one from the
+node limit right after it, before the body is read. Every call counts, a batch
+member as one call, against all four limits; a single `getGenesisHash` answered
+from the memo takes rate-limit slots but no budget. The daily counters are taken
+together in one Durable Object, so a batch either fits both the account's share
+and the global budget or is refused. The budget is taken before the provider
+answers, so a call the provider fails still counts. A late request stamped with
+the previous UTC day is refused rather than resetting the new day's counters.
+ADR 0032 lists the remaining known gaps (an RPC token is a bearer credential for
+five minutes, and NAT addresses share the per-IP limit).
 
 Invocation logs and traces stay off. The Worker writes no request bodies,
 addresses, tokens, provider URLs or client IPs to any log.
@@ -70,8 +94,9 @@ pnpm typecheck
 pnpm workers:check
 ```
 
-Tune `RPC_DAILY_CAP` and the rate limits from the provider's bill and the
-observed traffic. Raising the cap or the limits changes the bill, so it is a
-founder decision. The placeholder `1000000` does not fit the current monthly
-provider budget: set the real cap from the provider plan before the first
-deploy.
+`RPC_DAILY_CAP` comes from a provider budget of about US$0.30 a day: at US$0.45
+per million compute units and 40 units for `getTransaction` or
+`getSignaturesForAddress`, one call costs at most US$0.000018. Tune the caps and
+the rate limits from the provider's bill and the observed traffic. Raising them
+changes the bill, so it is a founder decision. The founder sets the provider key
+secret.

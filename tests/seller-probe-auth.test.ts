@@ -1,24 +1,37 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
 import { SELLER_FAILURE_PHASES } from '@gyblos/buyer/constants';
+import { buyerProfile } from '@gyblos/buyer/profile-session';
+import { BUYER_AUTH_ORIGIN } from '@gyblos/config/buyer-auth';
 import { solanaChain } from '@gyblos/config/chain';
 import { sellerProbeLayout } from '@gyblos/config/home-seller-probe';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import {
+  BUYER_AUTH_LIMITS,
+  BUYER_AUTH_ROUTES,
+  BUYER_AUTH_STATUS,
+  buyerProofBytes,
+  issueBuyerAccess,
+} from '@gyblos/protocol/buyer-auth';
 import {
   CONTROL_CODES,
   P2P_ROLES,
   type ControlCode,
 } from '@gyblos/protocol/constants';
+import { bytesHex } from '@gyblos/protocol/public-validation';
 import { authRefused } from '@gyblos/seller-probe/auth';
 import {
   SELLER_PROBE_CODES,
+  SELLER_PROBE_COMMANDS,
   SellerProbeError,
 } from '@gyblos/seller-probe/constants';
+import { main } from '@gyblos/seller-probe/main';
 import {
   runProbes,
   runResult,
@@ -168,5 +181,80 @@ void test(
       else process.env.GYBLOS_HOME = previous;
       await rm(directory, { recursive: true, force: true });
     }
+  },
+);
+
+void test(
+  'an expired probe session signs the renewal for its wallet-free node',
+  { skip: NATIVE_CAPABILITY.bindingSkip },
+  async (t) => {
+    const directory = await realpath(
+      await mkdtemp(join(tmpdir(), 'gyblos-probe-renew-')),
+    );
+    const home = join(directory, 'home');
+    const layout = sellerProbeLayout({ GYBLOS_HOME: home });
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    t.mock.property(process, 'env', {
+      ...process.env,
+      GYBLOS_HOME: home,
+      GYBLOS_COLLECTOR_URL: 'http://127.0.0.1:9/v1',
+    });
+    t.mock.method(console, 'log', () => {});
+    t.mock.method(console, 'error', () => {});
+    const requests: unknown[] = [];
+    t.mock.method(globalThis, 'fetch', async (url: URL, init: RequestInit) => {
+      requests.push([url.href, JSON.parse(String(init.body))]);
+      return Response.json({}, { status: 401 });
+    });
+    assert.equal(
+      await main([
+        SELLER_PROBE_COMMANDS.INIT,
+        '--network',
+        SOLANA_NETWORKS.DEVNET,
+      ]),
+      0,
+    );
+    const { loadRole, nodeKeySigner } = await import('@gyblos/node/roles');
+    const { nodeId } = await loadRole(P2P_ROLES.BUYER);
+    const signer = await nodeKeySigner(P2P_ROLES.BUYER);
+    await writeFile(layout.question, 'question', { mode: 0o600 });
+    const pair = generateKeyPairSync('ed25519');
+    const key = {
+      kid: 'test-probe',
+      publicKey: Buffer.from(
+        pair.publicKey.export({ format: 'jwk' }).x!,
+        'base64url',
+      ).toString('hex'),
+    };
+    const at = Date.now() - 2 * BUYER_AUTH_LIMITS.accessMs;
+    const refreshToken = 'ab'.repeat(32);
+    const issued = await issueBuyerAccess(key.kid, nodeId, at, async (bytes) =>
+      sign(null, bytes, pair.privateKey),
+    );
+    await buyerProfile(process.env, nodeId, [key], () => at).login(
+      {
+        ...issued,
+        status: BUYER_AUTH_STATUS.AUTHORIZED,
+        accountId: '42',
+        refreshToken,
+        refreshExpiresAt: at + BUYER_AUTH_LIMITS.refreshMs,
+      },
+      true,
+    );
+    process.env.GYBLOS_HOME = home;
+    assert.equal(await main(['--once']), 1);
+    const route = BUYER_AUTH_ROUTES.REFRESH;
+    assert.equal(requests.length, 1);
+    assert.deepEqual(requests, [
+      [
+        new URL(route, BUYER_AUTH_ORIGIN).href,
+        {
+          refreshToken,
+          nodeProof: bytesHex(
+            await signer(buyerProofBytes(route, nodeId, refreshToken)),
+          ),
+        },
+      ],
+    ]);
   },
 );

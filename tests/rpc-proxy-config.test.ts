@@ -3,9 +3,19 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import {
+  ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
+  COMPUTE_BUDGET_PROGRAM_ADDRESS,
+  MEMO_PROGRAM_ADDRESS,
+} from '@x402/svm';
 import ts from 'typescript';
+import { UPTO_PROGRAM } from 'x402-upto-metered';
 
-import { RPC_PROXY_METHODS, RPC_PROXY_URL } from '@gyblos/config/rpc-proxy';
+import {
+  RPC_PROXY_METHODS,
+  RPC_PROXY_PAYMENT_PROGRAMS,
+  RPC_PROXY_URL,
+} from '@gyblos/config/rpc-proxy';
 
 function wrangler(): Record<string, unknown> {
   const path = fileURLToPath(
@@ -69,5 +79,28 @@ void test('the Worker keeps logs and traces off and binds its limiters and budge
   ]);
   assert.deepEqual(config.migrations, [
     { tag: 'v1', new_sqlite_classes: ['RpcBudget'] },
+  ]);
+});
+
+void test('the payment programs the proxy relays are the ones the payment SDKs call', () => {
+  assert.deepEqual(RPC_PROXY_PAYMENT_PROGRAMS, {
+    paymentChannels: UPTO_PROGRAM.id,
+    computeBudget: COMPUTE_BUDGET_PROGRAM_ADDRESS,
+    memo: MEMO_PROGRAM_ADDRESS,
+    associatedToken: ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
+  });
+});
+
+void test('the daily caps follow ADR 0032: US$0.30 a day at the most expensive call', () => {
+  const usdPerCall = (40 * 0.45) / 1_000_000;
+  const vars = wrangler().vars as Record<string, string>;
+  assert.equal(Number(vars.RPC_DAILY_CAP), Math.floor(0.3 / usdPerCall));
+  assert.equal(vars.RPC_ACCOUNT_DAILY_CAP, '2000');
+  const limits = (
+    wrangler().ratelimits as { name: string; simple: unknown }[]
+  ).map(({ name, simple }) => [name, simple]);
+  assert.deepEqual(limits, [
+    ['RPC_IP_LIMITER', { limit: 300, period: 60 }],
+    ['RPC_NODE_LIMITER', { limit: 120, period: 60 }],
   ]);
 });
