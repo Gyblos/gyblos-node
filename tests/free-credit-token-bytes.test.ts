@@ -17,6 +17,7 @@ void test('a token whose payload bytes are not UTF-8 is refused as invalid befor
     {
       accountId: 42,
       claim: true,
+      offerDigest: 'ab'.repeat(32),
       createdAt: 1,
       issuedAt: 2,
       buyer: buyer.address,
@@ -38,6 +39,7 @@ void test('a token whose payload starts with a byte order mark is refused as inv
     {
       accountId: 42,
       claim: true,
+      offerDigest: 'ab'.repeat(32),
       createdAt: 1,
       issuedAt: 2,
       buyer: buyer.address,

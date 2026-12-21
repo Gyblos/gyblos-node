@@ -270,6 +270,7 @@ void test('a claim token binds account age, account id and buyer and verifies on
   const claim = {
     accountId: 42,
     claim: true,
+    offerDigest: 'ab'.repeat(32),
     createdAt: 1,
     issuedAt: 2,
     buyer: buyer.address,
@@ -287,6 +288,7 @@ void test('a claim token cannot be re-pointed at another buyer or read as a gran
     {
       accountId: 42,
       claim: true,
+      offerDigest: 'ab'.repeat(32),
       createdAt: 1,
       issuedAt: 2,
       buyer: buyer.address,
@@ -300,6 +302,7 @@ void test('a claim token cannot be re-pointed at another buyer or read as a gran
     claim: true,
     createdAt: 1,
     issuedAt: 2,
+    offerDigest: 'ab'.repeat(32),
   });
   const forged = [
     prefix,
@@ -321,6 +324,7 @@ void test('claim payloads with extra fields, a malformed buyer or a non-canonica
     {
       accountId: 42,
       claim: true,
+      offerDigest: 'ab'.repeat(32),
       createdAt: 1,
       issuedAt: 2,
       buyer: buyer.address,
@@ -329,6 +333,7 @@ void test('claim payloads with extra fields, a malformed buyer or a non-canonica
     {
       accountId: 42,
       claim: true,
+      offerDigest: 'ab'.repeat(32),
       createdAt: 1,
       issuedAt: 2,
       buyer: 'not-an-address',
@@ -336,6 +341,7 @@ void test('claim payloads with extra fields, a malformed buyer or a non-canonica
     {
       accountId: 0,
       claim: true,
+      offerDigest: 'ab'.repeat(32),
       createdAt: 1,
       issuedAt: 2,
       buyer: buyer.address,
@@ -350,6 +356,7 @@ void test('claim payloads with extra fields, a malformed buyer or a non-canonica
     {
       accountId: 42,
       claim: true,
+      offerDigest: 'ab'.repeat(32),
       createdAt: 1,
       issuedAt: 2,
       buyer: buyer.address,

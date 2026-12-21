@@ -7,6 +7,7 @@ import {
   CLAIM_ERRORS as ERROR,
   signFreeCreditClaim,
   CLAIM_STATUS as STATUS,
+  WELCOME_OFFER_DIGEST,
 } from '@gyblos/protocol/free-credit';
 import { publicAddressFromHex } from '@gyblos/protocol/public-validation';
 import { hasMethod } from '@gyblos/worker/bindings';
@@ -48,6 +49,7 @@ export async function welcome(
   const claimToken = await signFreeCreditClaim(
     {
       claim: route === ROUTE.CREDIT_CLAIM,
+      offerDigest: WELCOME_OFFER_DIGEST,
       buyer: publicAddressFromHex(session.node),
       accountId: Number(session.account),
       createdAt,

@@ -1,11 +1,13 @@
 import { canonicalJson } from './canonical';
 import {
+  CONTROL_LIMITS,
   FREE_CREDIT,
   FREE_CREDIT_CODES,
   type FreeCreditCode,
   type FreeCreditMessage,
 } from './constants';
 import {
+  bytesHex,
   publicAddress,
   publicAddressBytes,
   publicHex,
@@ -15,7 +17,11 @@ import {
 } from './public-validation';
 import { sign, verify, type Signer } from './signing';
 
-export { CLAIM_ERRORS, CLAIM_STATUS } from './free-credit-constants';
+export {
+  WELCOME_OFFER_DIGEST,
+  CLAIM_ERRORS,
+  CLAIM_STATUS,
+} from './free-credit-constants';
 
 const GRANT_KEYS = [
   'version',
@@ -36,6 +42,7 @@ const USE_KEYS = [
 const REPORT_KEYS = ['useId', 'seller', 'inputTokens', 'outputTokens'] as const;
 const CLAIM_KEYS = [
   'claim',
+  'offerDigest',
   'buyer',
   'accountId',
   'createdAt',
@@ -60,6 +67,7 @@ export interface FreeCreditUsePayload {
 }
 export interface FreeCreditClaimPayload {
   claim: boolean;
+  offerDigest: string;
   accountId: number;
   createdAt: number;
   issuedAt: number;
@@ -156,6 +164,7 @@ function parseClaimPayload(value: unknown): FreeCreditClaimPayload {
     if (typeof row.claim !== 'boolean') return fail();
     return {
       claim: row.claim,
+      offerDigest: publicHex(row.offerDigest, CONTROL_LIMITS.digestBytes),
       buyer: publicAddress(row.buyer),
       accountId: publicInteger(row.accountId, 1),
       createdAt: publicInteger(row.createdAt),
@@ -318,4 +327,33 @@ export async function verifyFreeCreditClaim(
   if (!(await verifyFreeCreditMessage('claim', payload, issuerKey, signature)))
     return fail(FREE_CREDIT_CODES.SIGNATURE);
   return payload;
+}
+
+export async function creditOfferDigest(terms: {
+  claimCap: number;
+  grantTtlDays: number;
+  grantValueUsdMicros: number;
+  minAccountAgeMonths: number;
+  models: readonly string[];
+  designatedSellers: readonly string[];
+}) {
+  const {
+    claimCap,
+    grantTtlDays,
+    grantValueUsdMicros,
+    minAccountAgeMonths,
+    models,
+    designatedSellers,
+  } = terms;
+  const bytes = new TextEncoder().encode(
+    canonicalJson({
+      claimCap,
+      grantTtlDays,
+      grantValueUsdMicros,
+      minAccountAgeMonths,
+      models,
+      designatedSellers,
+    }),
+  );
+  return bytesHex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
 }

@@ -216,6 +216,7 @@ void test('a claim token signed by another key is refused as invalid', async () 
     {
       accountId: 101,
       claim: true,
+      offerDigest: 'ab'.repeat(32),
       createdAt: 1,
       issuedAt: T0,
       buyer: buyer.address,
@@ -366,4 +367,19 @@ void test('account age never moves backwards after a February anniversary', asyn
   assert.equal(claimed.status, 200);
   credit.clock.now = Date.parse('2026-08-29T00:00:00Z');
   assert.equal((await check(false)).body.grant, claimed.body.grant);
+});
+
+void test('changing the advertised terms between status and Claim never consumes a place', async () => {
+  const terms = config();
+  const credit = fixture({ config: terms });
+  const status = await credit.post('/v1/claims/complete', {
+    claimToken: await begin(credit, buyer, 101, undefined, false),
+  });
+  assert.equal(status.body.grantTtlDays, 30);
+  const claimToken = await begin(credit);
+  terms.grantTtlDays = 14;
+  const changed = await credit.post('/v1/claims/complete', { claimToken });
+  assert.equal(changed.status, 403);
+  assert.equal(credit.dump('credit_claims').length, 0);
+  assert.equal(credit.dump('credit_grants').length, 0);
 });

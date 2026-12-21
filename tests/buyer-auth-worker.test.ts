@@ -12,7 +12,10 @@ import {
   BUYER_AUTH_ROUTES as PATH,
   verifyBuyerAccess,
 } from '@gyblos/protocol/buyer-auth';
-import { verifyFreeCreditClaim } from '@gyblos/protocol/free-credit';
+import {
+  verifyFreeCreditClaim,
+  WELCOME_OFFER_DIGEST,
+} from '@gyblos/protocol/free-credit';
 import { publicAddressFromHex } from '@gyblos/protocol/public-validation';
 
 import {
@@ -303,6 +306,7 @@ void test('sign-in never claims credit and a status proof cannot authorize Claim
           value.claimToken,
           publicAddressFromHex(key.publicKey),
         );
+        assert.equal(payload.offerDigest, WELCOME_OFFER_DIGEST);
         assert.equal(payload.buyer, publicAddressFromHex(nodeId));
         calls.push(payload.claim ? 'claim' : 'status');
         return payload.claim

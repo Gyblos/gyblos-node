@@ -447,7 +447,10 @@ in lowercase hex. Sign the UTF-8 bytes of `gyblos/buyer-session-proof/v1\n`
 `{ buyerNodeId, route, token }`. The node ID is the 32-byte Ed25519 public key
 in lowercase hex. Use the exact route `/v1/sessions/complete` with its device
 token. Use the refresh token for `/v1/sessions/refresh`, `/v1/credits/status`
-and `/v1/credits/claim`. A status proof cannot authorize a claim. Both tokens are 32 bytes
+and `/v1/credits/claim`. A status proof cannot authorize a claim.
+Both credit routes include `offerDigest` in the signed object. This is lowercase
+hex SHA-256 of canonical JSON over `claimCap`, `grantTtlDays`, `grantValueUsdMicros`,
+`minAccountAgeMonths`, `models` and `designatedSellers` in release order. Both tokens are 32 bytes
 in lowercase hex. The issuer looks up the expected public key from the stored
 challenge or session and verifies before use. The same challenge proof may be
 used for pending polls until consumption or expiry. A rotated token needs a

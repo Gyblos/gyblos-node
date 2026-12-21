@@ -10,6 +10,7 @@ import {
   type BuyerAuthError,
 } from './buyer-auth-constants';
 import { canonicalJson } from './canonical';
+import { WELCOME_OFFER_DIGEST } from './free-credit-constants';
 import { publicObject } from './public-validation';
 import { signingBytes, type Signer } from './signing';
 
@@ -313,6 +314,10 @@ export function buyerProofBytes(
     buyerNodeId: hex(buyerNodeId),
     route,
     token: hex(token),
+    ...((route === BUYER_AUTH_ROUTES.CREDIT_CLAIM ||
+      route === BUYER_AUTH_ROUTES.CREDIT_STATUS) && {
+      offerDigest: WELCOME_OFFER_DIGEST,
+    }),
   });
 }
 

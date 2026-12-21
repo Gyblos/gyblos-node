@@ -94,8 +94,9 @@ is [apps/docs](../apps/docs/README.md).
   private question, runs and identity rotation.
 - [Buyer authentication](buyer-auth.md) covers the GitHub session issuer,
   credentials and operator setup.
-- [Welcome credit](free-credits.md) covers explicit claims through buyer sign-in,
-  grant tokens, reservations and reports, its variables and operator setup.
+- [Welcome credit](free-credits.md) covers explicit claims through buyer
+  sign-in, grant tokens, reservations and reports, its variables and operator
+  setup.
 - [Public service alerts](public-service-alerts.md): uptime monitors, Worker
   problem-code alerts and their first checks.
 - [Growth report](growth-report.md): the private weekly growth and retention

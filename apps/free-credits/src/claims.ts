@@ -3,6 +3,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { FREE_CREDIT } from '@gyblos/protocol/constants';
 import {
   CLAIM_STATUS,
+  creditOfferDigest,
   FreeCreditError,
   signFreeCreditGrant,
   verifyFreeCreditClaim,
@@ -73,7 +74,8 @@ export async function completeClaim(
   if (
     age < 0 ||
     age >= FREE_CREDIT.claimLifetimeMs ||
-    claim.createdAt > claim.issuedAt
+    claim.createdAt > claim.issuedAt ||
+    claim.offerDigest !== (await creditOfferDigest(deps.config))
   )
     refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.INVALID_CLAIM);
   if (serviceLimiter && !(await allowed(serviceLimiter, 'node:' + claim.buyer)))

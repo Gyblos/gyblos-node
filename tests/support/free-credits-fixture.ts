@@ -2,7 +2,10 @@ import { createCreditsApp, type CreditsDeps } from '@gyblos/free-credits/app';
 import type { CreditConfig } from '@gyblos/free-credits/config';
 import { CREDIT_DEFAULTS } from '@gyblos/free-credits/constants';
 import { createD1Orm } from '@gyblos/free-credits/d1-client';
-import { signFreeCreditClaim } from '@gyblos/protocol/free-credit';
+import {
+  creditOfferDigest,
+  signFreeCreditClaim,
+} from '@gyblos/protocol/free-credit';
 import type { Signer } from '@gyblos/protocol/signing';
 
 import { buyer, grantKey, keyPair, seller } from './free-credit-protocol-keys';
@@ -103,6 +106,7 @@ export function fixture(options: FixtureOptions = {}) {
   }
   return {
     app,
+    terms: deps.config ?? config(),
     sqlite,
     clock,
     call,
@@ -131,7 +135,7 @@ export async function claimGrant(
   return String(claimed.body.grant);
 }
 
-export function loginClaim(
+export async function loginClaim(
   credit: CreditsFixture,
   who = buyer,
   accountId = 101,
@@ -141,6 +145,7 @@ export function loginClaim(
   return signFreeCreditClaim(
     {
       claim,
+      offerDigest: await creditOfferDigest(credit.terms),
       buyer: who.address,
       accountId,
       createdAt: Date.parse(createdAt),

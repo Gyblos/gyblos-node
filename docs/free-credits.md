@@ -20,7 +20,11 @@ separate.
    requires a refresh token and its own buyer node proof. The optional
    `AUTH_CREDITS` binding passes a short-lived signed assertion to
    `/v1/claims/complete`. The credit Worker receives no OAuth code, access
-   token, refresh token or prompt.
+   token, refresh token or prompt. The node proof and issuer assertion both bind
+   the published campaign digest. Changing the amount, duration, cap, minimum
+   account age or ordered model and seller pairs requires updating the digest in
+   the client and issuer release. A mismatch blocks both status and Claim before
+   any place is allocated.
 3. Only a signed assertion with `claim: true` allocates a place. The first
    committed claims win. Read the status after an interrupted claim to recover
    the original grant on the same buyer node. The renderer sees only status,

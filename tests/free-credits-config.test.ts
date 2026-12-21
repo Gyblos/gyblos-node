@@ -5,6 +5,10 @@ import test from 'node:test';
 import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { parseCreditConfig } from '@gyblos/free-credits/config';
 import { CREDIT_DEFAULTS, CREDIT_VARS } from '@gyblos/free-credits/constants';
+import {
+  creditOfferDigest,
+  WELCOME_OFFER_DIGEST,
+} from '@gyblos/protocol/free-credit';
 import { publicAddressFromHex } from '@gyblos/protocol/public-validation';
 
 import { gyblos, seller } from './support/free-credits-fixture';
@@ -165,6 +169,15 @@ void test('mainnet maps each Billing model to its exact seller node key', async 
   const config = await readFile(
     new URL('../apps/free-credits/wrangler.jsonc', import.meta.url),
     'utf8',
+  );
+  assert.equal(
+    await creditOfferDigest({
+      ...CREDIT_DEFAULTS,
+      designatedSellers: WELCOME_NODES.map((entry) =>
+        publicAddressFromHex(entry.node),
+      ),
+    }),
+    WELCOME_OFFER_DIGEST,
   );
   const mainnet = config.split('"mainnet":')[1] ?? '';
   assert.equal(
