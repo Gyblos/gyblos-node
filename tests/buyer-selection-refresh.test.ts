@@ -199,6 +199,46 @@ void test('a selection that starts during the identity read leaves the seller co
   assert.equal(reads, 1);
 });
 
+void test('a selection waits for the background connection, not for its discovery write', async (t) => {
+  const host = await rig(t);
+  assert.equal((await host.select()).ok, true);
+  let observing: () => void = () => {};
+  const observed = new Promise<void>((resolve) => {
+    observing = resolve;
+  });
+  let write: (accepted: boolean) => void = () => {};
+  const written = new Promise<boolean>((resolve) => {
+    write = resolve;
+  });
+  t.after(() => write(true));
+  const target = host.run.config.sellers[0]!;
+  host.refresh.used(
+    target,
+    refreshWork(target, {
+      ...host.dependencies,
+      observeVerified: () => {
+        observing();
+        return written;
+      },
+    }),
+  );
+  host.at(62_000);
+  const tick = host.refresh.tick();
+  await observed;
+  const outcome = await Promise.race([
+    host.refresh.begin().then((finish) => {
+      finish();
+      return 'started';
+    }),
+    new Promise<string>((resolve) => {
+      setTimeout(() => resolve('held'), 200).unref();
+    }),
+  ]);
+  write(true);
+  await tick;
+  assert.equal(outcome, 'started');
+});
+
 void test('a background read does not wait for a slow native dial to settle', async (t) => {
   const host = await rig(t);
   const target = host.run.config.sellers[0]!;
