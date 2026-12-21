@@ -182,9 +182,20 @@ void test('DeepSeek V4.1 recount refuses tools, vision and template-control inpu
     '<think>',
     '</think>',
     '｜DSML｜',
+    '<dsml:',
+    '</dsml:',
   ])
     assert.throws(
       () => meter.chat([{ role: 'user', content }]),
+      /Unsupported content/,
+    );
+  const tokenizerJson = JSON.parse(artifacts.tokenizer);
+  for (const token of tokenizerJson.added_tokens)
+    assert.throws(
+      () =>
+        meter.chat([
+          { role: 'user', content: `before ${token.content} after` },
+        ]),
       /Unsupported content/,
     );
   assert.throws(() => renderDeepSeekV41Conversation([]), /No messages/);

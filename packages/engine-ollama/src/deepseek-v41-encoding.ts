@@ -9,7 +9,7 @@ const USER = '<｜User｜>';
 const ASSISTANT = '<｜Assistant｜>';
 const THINKING_END = '</think>';
 const CONTROL =
-  /<｜[^｜\n]*｜>|<\|[^|\n]*\|>|<\/?think>|｜DSML｜|<\/?tool_result>|<\/?image>/u;
+  /<｜[^｜\n]*｜>|<\|[^|\n]*\|>|<\/?think>|｜DSML｜|<\/?dsml:|<\/?tool_result>|<\/?image>/u;
 
 function text(content: string) {
   if (CONTROL.test(content))
