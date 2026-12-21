@@ -1,0 +1,62 @@
+import { TIMEOUTS } from '@gyblos/config';
+import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+
+import { readChannelRow } from './channel-reconcile-journal';
+import {
+  channelObserver,
+  observationKey,
+  openReads,
+} from './channel-reconcile-observer';
+import { checkAfterAnswer } from './channel-reuse';
+
+export function channelChecksAt(rpcUrl: string) {
+  const stored = async (nodeId: string, signal: AbortSignal) => {
+    const { paths, stored } = await readChannelRow(
+      batchPoolPathsIn(process.env),
+      nodeId,
+      signal,
+    );
+    const channelId = stored?.snapshot.channelId;
+    if (!stored || !channelId) return undefined;
+    return {
+      paths,
+      terms: stored.terms,
+      channelId,
+      key: observationKey(rpcUrl, paths, stored.terms, channelId),
+    };
+  };
+  const afterAnswer = async (nodeId: string) => {
+    const signal = AbortSignal.timeout(TIMEOUTS.rpc);
+    const found = await stored(nodeId, signal).catch(() => undefined);
+    if (!found) return;
+    try {
+      await checkAfterAnswer(
+        openReads,
+        found.key,
+        channelObserver(rpcUrl, found.paths, found.terms),
+        found.channelId,
+        signal,
+      );
+    } catch {
+      openReads.invalidate(found.key);
+    }
+  };
+  return {
+    async channelCurrent(quote: SignedOfferV2, signal: AbortSignal) {
+      const found = await stored(quote.offer.nodeId, signal).catch(
+        () => undefined,
+      );
+      return found !== undefined && openReads.fresh(found.key);
+    },
+    answered<Args extends unknown[], Result>(
+      execute: (quote: SignedOfferV2, ...rest: Args) => Promise<Result>,
+    ) {
+      return async (quote: SignedOfferV2, ...rest: Args) => {
+        const result = await execute(quote, ...rest);
+        void afterAnswer(quote.offer.nodeId);
+        return result;
+      };
+    },
+  };
+}

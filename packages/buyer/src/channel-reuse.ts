@@ -1,3 +1,4 @@
+import { TIMEOUTS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import type { batchSessionObserver } from '@gyblos/payments-upto/batch-session';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
@@ -8,31 +9,29 @@ const SYSTEM_CLOCK = {
   monotonic: () => performance.now(),
   wall: () => Date.now(),
 };
-function withinReuseWindow(started: number, now: number) {
+type Stamp = { monotonic: number; wall: number };
+function within(started: number, now: number, limit: number) {
   const elapsed = now - started;
-  return elapsed >= 0 && elapsed < BUYER_CHANNEL_OBSERVATION.openReuseMs;
+  return elapsed >= 0 && elapsed < limit;
 }
 export function openReuseWindow(
   clock: { monotonic: () => number; wall: () => number } = SYSTEM_CLOCK,
 ) {
   const reads = new Map<
     string,
-    {
-      token: number;
-      started: { monotonic: number; wall: number };
-      open: boolean;
-    }
+    { token: number; started: Stamp; open: boolean }
   >();
+  const refreshing = new Set<string>();
   let issued = 0;
   const stamp = () => ({ monotonic: clock.monotonic(), wall: clock.wall() });
+  const inside = (started: Stamp, limit: number) =>
+    within(started.monotonic, clock.monotonic(), limit) &&
+    within(started.wall, clock.wall(), limit);
   return {
     fresh(key: string) {
       const read = reads.get(key);
       if (read === undefined || !read.open) return false;
-      return (
-        withinReuseWindow(read.started.monotonic, clock.monotonic()) &&
-        withinReuseWindow(read.started.wall, clock.wall())
-      );
+      return inside(read.started, BUYER_CHANNEL_OBSERVATION.staleMs);
     },
     begin(key: string) {
       issued += 1;
@@ -53,21 +52,72 @@ export function openReuseWindow(
       if (read === undefined || read.token !== token) return;
       read.open = true;
     },
+    invalidate(key: string) {
+      reads.delete(key);
+    },
+    background(key: string, check: () => Promise<boolean>) {
+      const read = reads.get(key);
+      if (
+        read === undefined ||
+        !read.open ||
+        refreshing.has(key) ||
+        inside(read.started, BUYER_CHANNEL_OBSERVATION.backgroundMs)
+      )
+        return;
+      refreshing.add(key);
+      const started = stamp();
+      void check()
+        .catch(() => false)
+        .then((open) => {
+          refreshing.delete(key);
+          if (reads.get(key) !== read) return;
+          if (open) read.started = started;
+          else reads.delete(key);
+        });
+    },
   };
 }
+type ReuseObserver = Pick<
+  ReturnType<typeof batchSessionObserver>,
+  'reused' | 'status'
+>;
 export async function observeReusing(
   reads: ReturnType<typeof openReuseWindow>,
   key: string,
-  observer: Pick<ReturnType<typeof batchSessionObserver>, 'reused' | 'status'>,
+  observer: ReuseObserver,
   channelId: string,
   signal: AbortSignal,
 ) {
   if (reads.fresh(key)) {
     const reused = await observer.reused(channelId).catch(() => undefined);
-    if (reused !== undefined && reads.fresh(key)) return reused;
+    if (reused !== undefined && reads.fresh(key)) {
+      if (reused === SESSION_STATES.OPEN)
+        reads.background(
+          key,
+          async () =>
+            (await observer.status(
+              channelId,
+              AbortSignal.timeout(TIMEOUTS.rpc),
+            )) === SESSION_STATES.OPEN,
+        );
+      return reused;
+    }
   }
   const token = reads.begin(key);
   const status = await observer.status(channelId, signal);
   reads.settle(key, token, status === SESSION_STATES.OPEN);
   return status;
+}
+export async function checkAfterAnswer(
+  reads: ReturnType<typeof openReuseWindow>,
+  key: string,
+  observer: Pick<ReturnType<typeof batchSessionObserver>, 'unchanged'>,
+  channelId: string,
+  signal: AbortSignal,
+) {
+  if (!reads.fresh(key)) return;
+  const unchanged = await observer
+    .unchanged(channelId, signal)
+    .catch(() => false);
+  if (!unchanged) reads.invalidate(key);
 }

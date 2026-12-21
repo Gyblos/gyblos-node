@@ -84,6 +84,7 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   onOpeningProgress?: BuyerBatchSessionOptions<Remote>['onOpeningProgress'];
   beforeInference?: BuyerBatchSessionOptions<Remote>['beforeInference'];
   checkReusableChannel?: BuyerSessionOptions<Remote>['verify'];
+  channelCurrent?(quote: SignedOfferV2, signal: AbortSignal): Promise<boolean>;
   retired?(channelId: string): boolean;
   freeIdle?(requestId: string): boolean;
   retiredTotals?(): Promise<SummaryResult | undefined>;
