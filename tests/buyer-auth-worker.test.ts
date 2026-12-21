@@ -19,7 +19,7 @@ import {
   proof,
   rotation,
   sessionCount,
-} from './support/buyer-auth-fixture';
+} from './support/buyer-auth-worker';
 
 void test('an account created today may sign in once with one device code and receive a node-only credential', async (t) => {
   const { begin, post, state, key, database } = fixture(t);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
-import type { TestContext } from 'node:test';
+import { type TestContext } from 'node:test';
 
 import { createAuthWorker } from '@gyblos/buyer-auth/worker';
 import {
@@ -14,7 +14,7 @@ import {
 
 import { createSqliteCreditsD1 } from './free-credits-d1';
 
-export const pair = generateKeyPairSync('ed25519');
+const pair = generateKeyPairSync('ed25519');
 export const nodeId = Buffer.from(
   pair.publicKey.export({ format: 'jwk' }).x!,
   'base64url',
@@ -29,7 +29,7 @@ export function proof(
 export function rotation(refreshToken: string) {
   return { refreshToken, nodeProof: proof(PATH.REFRESH, refreshToken) };
 }
-export const clock = 1_800_000_000_000;
+const clock = 1_800_000_000_000;
 export function sessionCount(
   database: ReturnType<typeof createSqliteCreditsD1>,
 ) {

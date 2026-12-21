@@ -17,7 +17,7 @@ import {
   proof,
   rotation,
   sessionCount,
-} from './support/buyer-auth-fixture';
+} from './support/buyer-auth-worker';
 
 function rpcRequest(refreshToken: string, route: BuyerProofRoute = PATH.RPC) {
   return { refreshToken, nodeProof: proof(route, refreshToken) };

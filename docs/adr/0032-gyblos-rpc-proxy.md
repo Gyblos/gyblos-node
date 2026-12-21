@@ -38,15 +38,15 @@ buyer through it changes who answers the trust root.
   `exp`, `sub` (the buyer node) and `acct` (the session's GitHub account ID),
   signed by the same issuer keys. The issuer hands it out at
   `POST /v1/sessions/rpc` only in exchange for the session's live refresh token
-  and a node proof over that route, the same proof sign-in and renewal require
-  (#1498), and takes the node and account from the stored session, never from
-  the request. The refresh token never leaves the buyer and the issuer, so a
-  seller that holds a buyer's access token cannot obtain an RPC token. The
-  Worker verifies the RPC token locally against the pinned `BUYER_AUTH_KEYS` in
-  `@gyblos/config`, never against a key the request supplies, and refuses an
-  access token; a seller's verifier refuses an RPC token, because the two differ
-  in `typ` and `aud`. The session response and the access token do not change,
-  so deployed clients and sellers keep working.
+  and a node proof over that route, the same kind of proof sign-in and renewal
+  require, signed for its own route (#1498), and takes the node and account from
+  the stored session, never from the request. The refresh token never leaves the
+  buyer and the issuer, so a seller that holds a buyer's access token cannot
+  obtain an RPC token. The Worker verifies the RPC token locally against the
+  pinned `BUYER_AUTH_KEYS` in `@gyblos/config`, never against a key the request
+  supplies, and refuses an access token; a seller's verifier refuses an RPC
+  token, because the two differ in `typ` and `aud`. The session response and the
+  access token do not change, so deployed clients and sellers keep working.
 - **Limits.** Every forwarded call counts, a batch member as one call, against
   four limits: per client IP (the rate-limit key from `@gyblos/runtime`) and per
   buyer node, both per minute, and per account and one global budget, both per
@@ -121,6 +121,10 @@ buyer through it changes who answers the trust root.
 - An RPC token is a bearer credential for its five-minute life. Only the buyer
   and the proxy see it. Logout stops new RPC tokens but does not revoke a live
   one.
+- The node proof has no time or nonce and the RPC route keeps the refresh token,
+  so a captured RPC request body can mint RPC tokens until that refresh token
+  rotates or expires (up to thirty days for an idle buyer). It is as sensitive
+  as the refresh token it carries; logout ends it.
 - `simulateTransaction` accepts any transaction: it relays nothing and costs no
   more than a send.
 - The per-IP limit is shared by every client behind one NAT or carrier-grade NAT

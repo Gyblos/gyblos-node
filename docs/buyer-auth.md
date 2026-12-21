@@ -25,8 +25,10 @@ The requested node ID is provisional until verified. For completion, refresh and
 RPC tokens, sign the
 [node proof](../packages/protocol/SPEC.md#buyer-session-node-proof) with the
 local node key. Supply the signature in `nodeProof`. Keep it private like the
-token. The issuer checks the node stored with that token before polling GitHub
-or rotating a session. Never retry unsigned.
+token. The issuer checks the node stored with that token before polling GitHub,
+rotating a session or issuing an RPC token. Never retry unsigned. An RPC request
+body stays valid until its refresh token rotates or expires, so keep it as
+private as the refresh token.
 
 Display the GitHub device page and user code only to the person starting login.
 The service requests no scopes. Poll at the most recent advertised interval and
