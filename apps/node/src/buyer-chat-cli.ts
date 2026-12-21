@@ -331,8 +331,8 @@ export async function main(
     usageFailure(output, json);
     return;
   }
-  const progressOutput =
-    options?.progress ?? ((text: string) => stderr.write(text));
+  const errors = options?.progress ? textStream(options.progress) : stderr;
+  const progressOutput = (text: string) => errors.write(text);
   const timing = turnTimingFor(parsed.values.timing);
   const buyerOptions: Parameters<typeof startBuyer>[0] = {
     ...options?.buyerOptions,
@@ -367,7 +367,7 @@ export async function main(
     const exitCode = await runTerminal(
       start,
       options?.input ?? stdin,
-      json ? textStream(progressOutput) : (options?.output ?? stdout),
+      json ? errors : (options?.output ?? stdout),
       signal,
       undefined,
       json ? output.stdout : undefined,
