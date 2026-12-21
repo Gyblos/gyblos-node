@@ -220,7 +220,8 @@ participating sellers while retaining the ability to report outstanding uses.
 These steps need the founder. None runs from a validation check.
 
 1. After approval, apply the account age migration to the existing `AUTH_DB`
-   before deploying buyer auth ([why](buyer-auth.md#client-rollout)). Configure
+   before deploying buyer auth
+   ([why](buyer-auth.md#rollout-and-existing-sessions)). Configure
    `CREDIT_AUTH_PUBLIC_KEY` with the buyer auth public key in base58. Use
    separate keys per environment. Buyer auth binds `AUTH_CREDITS` to
    `gyblos-credits-mainnet`, which routes status and explicit claims to the

@@ -238,6 +238,8 @@ void test('the deployed credit Worker trusts the pinned sign-in key and serves t
   assert.ok(mainnet && typeof mainnet === 'object');
   for (const inherited of ['workers_dev', 'preview_urls', 'observability'])
     assert.ok(!(inherited in mainnet), inherited + ' stays inherited');
+  assert.equal(await wrangler('free-credits', 'workers_dev'), false);
+  assert.equal(await wrangler('free-credits', 'preview_urls'), false);
 });
 
 void test('sign-in reaches only the mainnet credit Worker, and no secret is committed', async () => {
