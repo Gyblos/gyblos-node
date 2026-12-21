@@ -109,11 +109,35 @@ export async function openBuyerIdentityVerifier(
     signal?.throwIfAborted();
     return commitInOrder(
       subjects.map((subject) => read(subject, signal)),
-      (index, registry) => commit(subjects[index]!, registry, signal),
+      (index, registry) =>
+        commitKept(state, subjects[index]!, registry, commit, verify, signal),
       onDecision,
     );
   }
   return { verify, verifyBatch };
+}
+async function commitKept<
+  Subject extends { nodeId: string },
+  Registry extends { fresh: boolean } | undefined,
+>(
+  state: { known(nodeId: string): Promise<boolean> },
+  subject: Subject,
+  registry: Registry,
+  commit: (
+    subject: Subject,
+    registry: Registry,
+    signal?: AbortSignal,
+  ) => Promise<IdentityPolicyDecision>,
+  verify: (
+    subject: Subject,
+    signal?: AbortSignal,
+    force?: boolean,
+  ) => Promise<IdentityPolicyDecision>,
+  signal?: AbortSignal,
+) {
+  return !registry || registry.fresh || (await state.known(subject.nodeId))
+    ? commit(subject, registry, signal)
+    : verify(subject, signal, true);
 }
 async function commitInOrder<Read>(
   reads: Promise<Read>[],
