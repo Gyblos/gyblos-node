@@ -24,28 +24,32 @@ finality delay to the request path.
 
 A chain read before the answer protects neither side against what matters:
 
-- Money leaves a channel only through four paths. Opening is verified on chain
-  by both sides. The seller settles or closes and the buyer verifies that at
-  finalized commitment. The buyer forces an exit: `request_close` (payer only)
-  starts a grace period, then anyone may `seal` once it has elapsed by chain
-  time (the grace period plus `graceMarginSeconds` of 5 s), then `distribute`
-  pays what was settled and `reclaim` refunds the rest
-  (`packages/x402-upto-metered`, `withdraw-instructions.ts`). Expiry is known
-  from the signed terms.
+- Funds move in and out of a channel only through these instructions, as the
+  `@x402/svm` 2.34.0 client encodes them: `open` and `topUp` move funds in;
+  `settle` and `settleAndSeal` only record the settled amount and seal;
+  `distribute` is the only out-flow, paying the settled amount by the splits and
+  refunding the rest to the payer (a share whose token account is missing goes
+  to the program treasury); `reclaim` returns the channel's rent. The seller's
+  close is `settleAndSeal` plus `distribute` in one transaction, after the
+  facilitator checks the seller's close authorization off chain
+  (`packages/payments-upto/src/batch-session-close.ts`). A buyer's forced exit
+  is `request_close` (payer only), then anyone may `seal` once
+  `closureStartedAt + gracePeriod` has passed by chain time, then `distribute`
+  (`packages/x402-upto-metered/src/withdraw-instructions.ts`; the 5 s
+  `graceMarginSeconds` is the Gyblos client's own margin, not a program rule).
+  Expiry is known from the signed terms.
 - The seller's protection against a forced exit is the grace period, not a read
-  per request: the withdraw delay is 900 s (`withdrawDelaySeconds`, in
-  `packages/config/src/batch-session.ts`), and the seller already observes
-  closing state in its 15 s poll (`BATCH_SESSION_DEFAULTS.pollMs`, which runs
-  `tickBatch`).
-- Vouchers are cumulative, never above the deposit, and checked locally.
+  per request: the seller refuses terms with a withdraw delay under 900 s
+  (`packages/node/src/seller-sessions.ts`, `withdrawDelaySeconds` in
+  `packages/config/src/batch-session.ts`), and it already observes closing state
+  in its 15 s poll (`BATCH_SESSION_DEFAULTS.pollMs`, which runs `tickBatch`).
+- Vouchers are cumulative, never above the deposit, and checked locally. In
+  client mode a settle needs the payer authorizer's voucher signature, and the
+  buyer signs only after it verifies a bill.
 
-The seller's settle and close are not encoded in `packages/x402-upto-metered`.
-In this repository the seller signs a close authorization with
-`signCloseAuthorization` from `@x402/svm` and submits it through the
-facilitator's `settle` (`packages/payments-upto/src/batch-session-close.ts`).
-The program-side handler for that settle is not in this repository. The security
-review confirms that the four paths above, with the seller's settle included,
-are the only ways funds leave a channel.
+These paths are verified against the SDK client only. The program binary and its
+source are not in this repository, so the program-side handlers, including
+whether any other instruction moves funds, are not verified.
 
 ## Decision
 
@@ -74,10 +78,12 @@ are the only ways funds leave a channel.
 - Expiry is checked on every request against the signed terms and the local
   clock.
 - The seller stops accepting paid work when it has no successful chain read for
-  `SELLER_CHAIN_STALE_MS` (300 s). That bound is well below the 900 s withdraw
-  delay, so a buyer's `request_close` is seen and settled inside the grace
-  period.
-- Chain reads run outside the reserve lock.
+  `SELLER_CHAIN_STALE_MS` (300 s). The bound resets only on a successful read of
+  this channel's status, and it is checked at admission and again at each block
+  reserve and accept.
+- The closing read moves out of the reserve lock. Freezing the highest voucher
+  and submitting the close stay serialized with reserve, and the seller's seal
+  must land before `closureStartedAt + gracePeriod` by its local clock.
 
 ### Unchanged
 
@@ -89,24 +95,37 @@ are the only ways funds leave a channel.
 
 ## Safety argument
 
-- Buyer forced exit: the seller settles every voucher it accepted before the
-  grace period ends, because it observes closing within one poll (15 s) and the
-  grace period is 900 s. Its answers are paid by those vouchers, so it collects
-  everything owed.
+- Buyer forced exit: with a healthy RPC the seller sees closing within one poll
+  (15 s). A close attempt takes four or five operations of at most 20 s each,
+  and failed attempts retry every 15 s, so the 900 s grace period leaves room
+  for several attempts. Its answers are paid by the vouchers it settles, so it
+  collects everything owed.
+- The 300 s bound does not guarantee that settlement: if the seller's RPC stays
+  down past the deadline nothing is settled, as today. What the bound limits is
+  the work served without a read: at most 300 s plus in-flight work. In the
+  worst case the last read lands just before `request_close`, and the seller
+  still has about 600 s after it stops serving to recover and settle.
 - Seller early settle (a modified seller): the buyer detects it at the next
   background check or after the answer that follows. The in-flight request is
   delivered and billed at its price, and no later request goes to that channel.
-  The retirement rules for such a seller are unchanged.
+  The buyer loses nothing beyond the delivered work it signed for: the rest is
+  refunded by `distribute`, and vouchers signed after a seal cannot be settled.
+  A stale status (up to 60 s) costs availability and can leave the journal's
+  spend figure too high, but it costs no funds. A failed post-answer reconcile
+  forces the pre-request check on the next request. The retirement rules for
+  such a seller are unchanged.
 - Seller RPC outage: after `SELLER_CHAIN_STALE_MS` without a successful read,
   the seller refuses paid work. Its cached state can be at most that old when it
   refuses. A seller whose RPC is down cannot submit its own settle either, so
   the outage does not add a new way to lose funds.
 - Buyer RPC outage or stale background check: the buyer runs the pre-request
   check, as today.
-- A changed genesis hash: the RPC URL is pinned (ADR 0021). A changed genesis is
-  refused at the next background check, or at the next pre-request check after a
-  fallback. Between those, the warm path uses the genesis read by the last
-  background check. The security review confirms this window is acceptable.
+- A changed genesis hash: the RPC URL is fixed for the process and must be https
+  or loopback (ADR 0021). The warm path reads nothing, and the background check
+  reads the genesis and the status together. The post-answer reconcile is the
+  one read that uses the cached genesis, so the genesis cache is keyed by RPC
+  URL and a fresh genesis check is required before the reconcile journals a
+  channel as closed. A lying https endpoint remains ADR 0011's residual risk.
 
 ## Consequences
 
@@ -130,7 +149,8 @@ are the only ways funds leave a channel.
 
 - The founder approved the buyer background interval (15 s), the buyer stale
   bound (60 s) and the seller stale bound (300 s) on 2026-12-20. The security
-  review checks the seller bound against the grace period and the seller's
+  review checked the seller bound against the grace period and the seller's
   settle latency.
-- The security review locates the program-side handler for the seller's settle
-  (see Context) and confirms the four exit paths against it.
+- The exit paths are verified against the `@x402/svm` client only. Verifying the
+  program-side handlers needs the program source or binary, which this
+  repository does not have.
