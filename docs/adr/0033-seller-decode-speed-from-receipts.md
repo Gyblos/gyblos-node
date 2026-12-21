@@ -1,4 +1,4 @@
-# ADR 0032: Publish seller decode speed from signed receipts
+# ADR 0033: Publish seller decode speed from signed receipts
 
 - Status: Proposed
 - Date: 2026-12-20
