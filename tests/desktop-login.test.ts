@@ -21,7 +21,6 @@ import { session } from './support/buyer-session';
 async function fixture(
   t: TestContext,
   accountId = '42',
-  linkedAccount?: string,
   sibling?: ReturnType<typeof buyerProfile>,
 ) {
   const root = await mkdtemp(join(tmpdir(), 'desktop-sign-in-'));
@@ -36,8 +35,7 @@ async function fixture(
   const states: LoginState[] = [];
   const calls: string[] = [];
   const login = desktopLogin({
-    linkedAccount,
-    sibling,
+    otherProfile: async () => sibling,
     profile,
     nodeId: vector.buyerNodeId,
     now: () => vector.now,
@@ -254,7 +252,9 @@ void test('Help cannot open another buyer over a verified session', async (t) =>
 });
 
 void test('Desktop rejects an account linked to a different user on the other network', async (t) => {
-  const f = await fixture(t, '42', '99');
+  const other = await fixture(t);
+  await other.profile.login({ ...session, accountId: '99' }, true);
+  const f = await fixture(t, '42', other.profile);
   const pending = f.login.start();
   await f.expect(S.LINK);
   f.login.answer(true);
@@ -266,7 +266,7 @@ void test('Desktop rejects an account linked to a different user on the other ne
 
 void test('signing out here suspends both local networks', async (t) => {
   const other = await fixture(t);
-  const f = await fixture(t, '42', '42', other.profile);
+  const f = await fixture(t, '42', other.profile);
   await f.profile.login(session, true);
   await other.profile.login(session, true);
   await f.login.logout(false);
@@ -277,10 +277,45 @@ void test('signing out here suspends both local networks', async (t) => {
 
 void test('global logout succeeds when the other network has a role but no login', async (t) => {
   const other = await fixture(t);
-  const f = await fixture(t, '42', undefined, other.profile);
+  const f = await fixture(t, '42', other.profile);
   await f.profile.login(session, true);
   await f.login.logout(true);
   assert.equal(f.states.at(-1)?.phase, S.OUT);
   assert.equal(await other.profile.read(), undefined);
   assert.deepEqual(f.calls, [R.LOGOUT]);
+});
+
+void test('an unreadable sibling blocks login but leaves native recovery and retry available', async (t) => {
+  const { loginSession } = await import('@gyblos/desktop/login-model');
+  const other = await fixture(t);
+  const f = await fixture(t, '42', other.profile);
+  await f.profile.login(session, true);
+  const read = t.mock.method(other.profile, 'read', async () => {
+    throw new SyntaxError('truncated sibling profile');
+  });
+  await f.login.restore();
+  assert.deepEqual(f.states, [{ phase: S.FAILED }]);
+  const bridge = loginSession({
+    closed: () => false,
+    observe: () => {},
+    display: () => {},
+    restart: () => {},
+    suspend: () => {},
+    post: () => {},
+    unlock: () => assert.fail(),
+  });
+  t.after(() => bridge.clear());
+  bridge.receive(f.states[0]!);
+  assert.equal(
+    bridge.recover(() => SOLANA_NETWORKS.MAINNET),
+    true,
+  );
+  await f.login.start();
+  assert.equal(f.states.at(-1)?.phase, S.FAILED);
+  assert.deepEqual(f.calls, []);
+  read.mock.restore();
+  await other.profile.login({ ...session, accountId: '99' }, true);
+  await f.login.start();
+  assert.equal(f.states.at(-1)?.phase, S.MISMATCH);
+  assert.ok(!f.states.some((s) => s.phase === S.ACTIVE));
 });
