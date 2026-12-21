@@ -198,6 +198,8 @@ export {
   aggSellerBuyersDaily,
   aggSellerDaily,
   aggSellerHourly,
+  aggSellerSpeedDaily,
+  aggSellerSpeedHourly,
   aggState,
   firstSeen,
 } from './schema-aggregates';
