@@ -1,3 +1,4 @@
+import { CREDIT_MODELS } from '@gyblos/free-credits/constants';
 import {
   parseFreeCreditToken,
   signFreeCreditMessage,
@@ -14,7 +15,7 @@ import {
 export const USE_A = '0102030405060708090a0b0c0d0e0f10';
 export const USE_B = '1112131415161718191a1b1c1d1e1f20';
 export const USE_C = '2122232425262728292a2b2c2d2e2f30';
-export const BUDGET = 2_000_000;
+export const BUDGET = 10_000_000;
 
 function grantIdOf(grant: string): string {
   return parseFreeCreditToken(grant).payload.grantId;
@@ -24,7 +25,10 @@ export async function reserveBody(
   grant: string,
   options: {
     useId?: string;
-    tokens?: number;
+    maxUsdMicros?: number;
+    modelId?: string;
+    input?: number;
+    output?: number;
     seller?: { address: string };
     buyerKey?: typeof buyer;
     sellerKey?: typeof seller;
@@ -34,7 +38,10 @@ export async function reserveBody(
     grantId: grantIdOf(grant),
     useId: options.useId ?? USE_A,
     seller: (options.seller ?? seller).address,
-    tokens: options.tokens ?? 4096,
+    modelId: options.modelId ?? CREDIT_MODELS.KIMI_K3,
+    inputUsdMicrosPerMillion: options.input ?? 1000000,
+    outputUsdMicrosPerMillion: options.output ?? 1000000,
+    maxUsdMicros: options.maxUsdMicros ?? 4096,
   };
   return {
     grant,
@@ -54,11 +61,12 @@ export async function reserveBody(
 
 export async function reportBody(
   useId: string,
-  actualTokens: number,
+  inputTokens: number,
   sellerKey = seller,
   sellerAddress = seller.address,
+  outputTokens = 0,
 ) {
-  const report = { useId, seller: sellerAddress, actualTokens };
+  const report = { useId, seller: sellerAddress, inputTokens, outputTokens };
   return {
     ...report,
     sellerSignature: await signFreeCreditMessage(
@@ -70,7 +78,7 @@ export async function reportBody(
 }
 
 export function remaining(credit: CreditsFixture): number {
-  return Number(credit.dump('credit_grants')[0]?.remaining_tokens);
+  return Number(credit.dump('credit_grants')[0]?.remaining_usd_micros);
 }
 
 export async function claimedFixture(

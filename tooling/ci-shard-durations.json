@@ -614,6 +614,7 @@
   "tests/lab/receipt-observation.test.ts": 597076500,
   "tests/lab/receipt-registry-replay.test.ts": 645841000,
   "tests/lab/router-catalog-native.test.ts": 1629355500,
+  "tests/lab/seller-cold-open-reads-native.test.ts": 947053646,
   "tests/lab/seller-daemon-files.test.ts": 2635383500,
   "tests/lab/seller-multiple-buyers-native.test.ts": 2351766000,
   "tests/lab/seller-multiple-buyers.test.ts": 2231647000,

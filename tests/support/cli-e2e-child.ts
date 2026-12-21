@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { Connection } from '@number0/iroh';
 
-import { PORTS } from '@gyblos/config';
+import { PORTS, SELLER_READINESS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { trustAcceptanceIssuer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import { SELLER_PUBLIC_RECORDS } from '@gyblos/node/constants';
@@ -96,6 +96,12 @@ export function installCliE2eHooks() {
   if (expiredCheckMs)
     Object.defineProperty(BATCH_SESSION_DEFAULTS, 'expiredCheckMs', {
       value: Number(expiredCheckMs),
+      enumerable: true,
+    });
+  const readinessTickMs = process.env[CLI_E2E_ENV.readinessTickMs];
+  if (readinessTickMs)
+    Object.defineProperty(SELLER_READINESS, 'tickMs', {
+      value: Number(readinessTickMs),
       enumerable: true,
     });
   if (process.env[CLI_E2E_ENV.terminal] === '1')

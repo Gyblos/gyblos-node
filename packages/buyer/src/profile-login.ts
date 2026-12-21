@@ -20,6 +20,7 @@ import type { BuyerProfile } from './profile-session';
 export type SessionRequest = (
   route: (typeof ROUTES)[keyof typeof ROUTES],
   body: Readonly<Record<string, string | boolean>>,
+  signal?: AbortSignal,
 ) => Promise<unknown>;
 
 const REQUEST_MS = 30000;
@@ -31,9 +32,11 @@ export function sessionRequest(
   const url = new URL(origin);
   if (url.protocol !== 'https:' || origin !== url.origin)
     throw new Error('Invalid authentication origin.');
-  return async (route, body) => {
+  return async (route, body, signal) => {
     let data = body;
     if (
+      route === ROUTES.CREDIT_STATUS ||
+      route === ROUTES.CREDIT_CLAIM ||
       route === ROUTES.COMPLETE ||
       route === ROUTES.REFRESH ||
       route === ROUTES.RPC
@@ -51,7 +54,9 @@ export function sessionRequest(
       cache: 'no-store',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(data),
-      signal: AbortSignal.timeout(REQUEST_MS),
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(REQUEST_MS)])
+        : AbortSignal.timeout(REQUEST_MS),
     });
     const text = await boundedText(response, BUYER_AUTH_LIMITS.maxBodyBytes);
     const value: unknown = JSON.parse(text);
