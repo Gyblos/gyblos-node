@@ -1,0 +1,1 @@
+ALTER TABLE `buyer_sessions` ADD `account_created_at` integer;

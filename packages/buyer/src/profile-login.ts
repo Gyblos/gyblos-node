@@ -21,6 +21,7 @@ import type { BuyerProfile } from './profile-session';
 export type SessionRequest = (
   route: (typeof ROUTES)[keyof typeof ROUTES],
   body: Readonly<Record<string, string | boolean>>,
+  signal?: AbortSignal,
 ) => Promise<unknown>;
 
 const REQUEST_MS = 30000;
@@ -33,7 +34,7 @@ const SIGN_IN_RETRY = {
   startDelaySeconds: 5,
 } as const;
 
-async function transfer(url: URL, body: string) {
+async function transfer(url: URL, body: string, signal?: AbortSignal) {
   try {
     const response = await fetch(url, {
       method: 'POST',
@@ -41,13 +42,16 @@ async function transfer(url: URL, body: string) {
       cache: 'no-store',
       headers: { 'content-type': 'application/json' },
       body,
-      signal: AbortSignal.timeout(REQUEST_MS),
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(REQUEST_MS)])
+        : AbortSignal.timeout(REQUEST_MS),
     });
     return {
       response,
       text: await boundedText(response, BUYER_AUTH_LIMITS.maxBodyBytes),
     };
-  } catch {
+  } catch (error) {
+    if (signal?.aborted) throw error;
     throw new Error(ERROR.UNAVAILABLE);
   }
 }
@@ -107,9 +111,14 @@ export function sessionRequest(
   const url = new URL(origin);
   if (url.protocol !== 'https:' || origin !== url.origin)
     throw new Error('Invalid authentication origin.');
-  return async (route, body) => {
+  return async (route, body, signal) => {
     let data = body;
-    if (route === ROUTES.COMPLETE || route === ROUTES.REFRESH) {
+    if (
+      route === ROUTES.CREDIT_STATUS ||
+      route === ROUTES.CREDIT_CLAIM ||
+      route === ROUTES.COMPLETE ||
+      route === ROUTES.REFRESH
+    ) {
       const token =
         body[route === ROUTES.COMPLETE ? 'deviceToken' : 'refreshToken'];
       if (typeof token !== 'string') throw new Error('Invalid session token.');
@@ -120,6 +129,7 @@ export function sessionRequest(
     const { response, text } = await transfer(
       new URL(route, url),
       JSON.stringify(data),
+      signal,
     );
     if (!response.ok) throw new Error(refusal(response.status, text));
     const value: unknown = JSON.parse(text);

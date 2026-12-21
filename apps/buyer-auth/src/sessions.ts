@@ -32,7 +32,7 @@ import { digest, openCode, randomToken, seal } from './tokens';
 export function authDb(database: D1Database) {
   return createD1Orm(database, schema, 'buyer auth');
 }
-function d1<T>(query: PromiseLike<T>) {
+export function d1<T>(query: PromiseLike<T>) {
   return Promise.resolve(query).catch(() => unavailable(AUTH_PHASE.D1));
 }
 export interface Dependencies extends GithubDevice {
@@ -222,6 +222,9 @@ export async function complete(
       digest: await digest(refreshToken),
       node: challenge.node,
       account: result.account,
+      accountCreatedAt: Number.isSafeInteger(result.createdAt)
+        ? result.createdAt
+        : null,
       expiry,
     }),
   );
@@ -234,7 +237,7 @@ export async function complete(
   };
 }
 
-async function active(refreshToken: string, now: number) {
+export async function active(refreshToken: string, now: number) {
   return and(
     eq(sessions.digest, await digest(refreshToken)),
     gt(sessions.expiry, now),

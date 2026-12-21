@@ -1,4 +1,6 @@
 export const BUYER_AUTH_ROUTES = {
+  CREDIT_STATUS: '/v1/credits/status',
+  CREDIT_CLAIM: '/v1/credits/claim',
   START: '/v1/sessions/start',
   COMPLETE: '/v1/sessions/complete',
   REFRESH: '/v1/sessions/refresh',

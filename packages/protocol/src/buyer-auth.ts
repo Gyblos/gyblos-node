@@ -10,6 +10,7 @@ import {
   type BuyerAuthError,
 } from './buyer-auth-constants';
 import { canonicalJson } from './canonical';
+import { WELCOME_OFFER_DIGEST } from './free-credit-constants';
 import { publicObject } from './public-validation';
 import { signingBytes, type Signer } from './signing';
 
@@ -292,6 +293,8 @@ export async function verifyBuyerAccess(
 }
 
 export type BuyerProofRoute =
+  | typeof BUYER_AUTH_ROUTES.CREDIT_STATUS
+  | typeof BUYER_AUTH_ROUTES.CREDIT_CLAIM
   | typeof BUYER_AUTH_ROUTES.COMPLETE
   | typeof BUYER_AUTH_ROUTES.REFRESH
   | typeof BUYER_AUTH_ROUTES.RPC;
@@ -302,6 +305,8 @@ export function buyerProofBytes(
   token: string,
 ) {
   if (
+    route !== BUYER_AUTH_ROUTES.CREDIT_STATUS &&
+    route !== BUYER_AUTH_ROUTES.CREDIT_CLAIM &&
     route !== BUYER_AUTH_ROUTES.COMPLETE &&
     route !== BUYER_AUTH_ROUTES.REFRESH &&
     route !== BUYER_AUTH_ROUTES.RPC
@@ -311,6 +316,10 @@ export function buyerProofBytes(
     buyerNodeId: hex(buyerNodeId),
     route,
     token: hex(token),
+    ...((route === BUYER_AUTH_ROUTES.CREDIT_CLAIM ||
+      route === BUYER_AUTH_ROUTES.CREDIT_STATUS) && {
+      offerDigest: WELCOME_OFFER_DIGEST,
+    }),
   });
 }
 

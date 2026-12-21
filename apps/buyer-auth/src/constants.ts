@@ -1,4 +1,5 @@
 export const AUTH_BINDINGS = {
+  CREDITS: 'AUTH_CREDITS',
   DB: 'AUTH_DB',
   LIMITER: 'AUTH_IP_LIMITER',
   NODE_LIMITER: 'AUTH_NODE_LIMITER',
@@ -43,6 +44,7 @@ export const AUTH_PHASE = {
   GITHUB_START: 'github-start',
   GITHUB_POLL: 'github-poll',
   GITHUB_PROFILE: 'github-profile',
+  CREDITS: 'credits',
   UNEXPECTED: 'unexpected',
 } as const;
 export type AuthPhase = (typeof AUTH_PHASE)[keyof typeof AUTH_PHASE];

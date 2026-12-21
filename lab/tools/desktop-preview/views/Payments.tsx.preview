@@ -1,3 +1,5 @@
+import { WelcomeCredit as CreditView } from './WelcomeCredit';
+import { WELCOME_STATUS as W } from '@gyblos/config/desktop-login';
 import { ArrowsClockwise, Key, Receipt, Vault, Wallet } from '@phosphor-icons/react';
 import { useState, type KeyboardEvent } from 'react';
 import { ActionButton } from './ActionButton';
@@ -10,7 +12,7 @@ import { WALLET_STATUS } from '../wallet/model';
 import { PREVIEW_EXHAUSTED } from '../../../../lab/tools/desktop-preview/constants';
 import { BUTTON_VARIANT, UI_VIEW } from './constants';
 import { CompactAmount, FUNDS_HOST, Notice, openPreviewFunds, previewHeldAtomic, previewLiveChannels, usePreviewChannels, type PreviewChannel, PreviewInlineSpinner, PREVIEW_EXHAUSTED_OPTIONS, PreviewCopyButton, PreviewFundsDialog, previewUsdcDigits, SegmentedBar, showPreviewToast, Switch, Tag, TONE, usePreviewBalance, usePreviewSetting, useSpending } from './PreviewKit';
-import { ValueField } from './Form';
+import { FormActions, ValueField } from './Form';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { SellerRecovery } from './SellerRecovery';
@@ -84,6 +86,7 @@ function Billing(props: Props) {
       <div id="preview-tab-panel" role="tabpanel" aria-labelledby={'preview-tab-' + tab} className="preview-tab-panel">
         {tab === 'overview' && <>
           <BalanceSummary channels={channels} />
+          <WelcomeCredit />
           <PaidModels />
           <ChannelsSummary channels={channels} onOpen={() => setTab('channels')} />
           <section className="ui-section" aria-label="Payment methods">
@@ -122,6 +125,23 @@ function Billing(props: Props) {
     </PagePanel>
   );
 }
+const welcome = new URLSearchParams(location.search).get('welcome');
+const validity = 30 * 86400000;
+let previewExpiry = welcome === 'active' ? Date.now() + validity : 0;
+
+function WelcomeCredit() {
+  const [expiry, setExpiry] = useState(previewExpiry);
+  const claim = () => {
+    previewExpiry ||= Date.now() + validity;
+    setExpiry(previewExpiry);
+  };
+  const credit = expiry || welcome === 'spent'
+    ? { status: W.GRANTED, expiresAt: expiry || Date.now()+validity, valueUsdMicros: expiry ? 10000000 : 0 }
+    : welcome === 'eligible' || welcome === 'offer' ? {status:W.ELIGIBLE}
+    : welcome === 'young' || welcome === 'expired' || welcome === 'full' ? {status:welcome} : undefined;
+  return credit ? <CreditView credit={credit} claim={claim} initiallyOpen={welcome==='offer'&&!expiry}/> : null;
+}
+
 function accountAmount(atomic: string) {
   const account = window.previewAccountBudget.current();
   return x402Amount(atomic, account) + ' ' + x402Asset(account);

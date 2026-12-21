@@ -15,6 +15,7 @@ import { useBuyerFunding } from './useBuyerFunding';
 import { useChannels } from './useChannels';
 import type { X402View } from './useX402';
 import { WalletDetails } from './WalletDetails';
+import { BillingCredit } from './WelcomeCredit';
 
 type Props = {
   chat: ChatController;
@@ -66,6 +67,7 @@ export function Payments(props: Props) {
               notify={props.notify}
               onAddFunds={props.onAddFunds}
             />
+            <BillingCredit />
             <PaidModels
               key={props.x402?.state.policy?.policyId}
               buyer={props.x402}

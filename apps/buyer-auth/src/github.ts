@@ -19,6 +19,7 @@ import {
   expired,
   readJson,
   statusCause,
+  transportCause,
   unavailable,
 } from './http';
 
@@ -26,11 +27,6 @@ export type GithubFetch = (url: string, init: RequestInit) => Promise<Response>;
 export interface GithubDevice {
   github: GithubFetch;
   clientId: string;
-}
-function transportCause(error: unknown): AuthCause {
-  return error instanceof DOMException && error.name === 'TimeoutError'
-    ? AUTH_CAUSE.TIMEOUT
-    : AUTH_CAUSE.NETWORK;
 }
 function githubCause(code: unknown): AuthCause {
   return (
@@ -148,6 +144,16 @@ export async function begin(deps: GithubDevice, deviceToken: string) {
   const device = startOf(deviceToken, data);
   return { device, code: data.device_code };
 }
+function accountCreatedAt(value: unknown) {
+  if (typeof value !== 'string') return Number.NaN;
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) return Number.NaN;
+  const canonical = new Date(time).toISOString();
+  return canonical === value || canonical.replace(/\.000Z$/u, 'Z') === value
+    ? time
+    : Number.NaN;
+}
+
 export async function poll(deps: GithubDevice, code: string, interval: number) {
   const data = await form(deps, AUTH_PHASE.GITHUB_POLL, FLOW.poll, {
     device_code: code,
@@ -191,5 +197,8 @@ export async function poll(deps: GithubDevice, code: string, interval: number) {
     account.id <= 0
   )
     return unavailable(AUTH_PHASE.GITHUB_PROFILE, AUTH_CAUSE.BODY);
-  return { account: String(account.id) };
+  return {
+    account: String(account.id),
+    createdAt: accountCreatedAt(account.created_at),
+  };
 }
