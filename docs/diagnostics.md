@@ -241,10 +241,11 @@ unreadable file falls back to the defaults and never stops a withdraw.
   channel, and `SELLER_UNBILLED_RELEASE_FAILED` when an engine failure could not
   release its unbilled request (the buyer releases its side when it reconciles).
 
-  `SELLER_CHAIN_STALE` (`error`) marks a paid admission or block reserve refused
-  because the seller has had no successful chain read for
-  `BATCH_SESSION_DEFAULTS.chainStaleMs` (5 minutes); the buyer sees
-  `UNAVAILABLE` and routes elsewhere.
+  `SELLER_CHAIN_STALE` (`error`) marks a paid request refused when it is
+  reserved (plain or block mode) because the seller has had no successful chain
+  read for `BATCH_SESSION_DEFAULTS.chainStaleMs` (5 minutes). The buyer sees a
+  declined `UNAVAILABLE` request: it is not charged, and the prompt is not
+  resent automatically.
 
   Refusals a buyer can cause (`PAYMENT_SESSION_INVALID`, `_BINDING`, `_BUSY`,
   `_CLOSED`, `_LIMIT`) are `warn`; the rest are `error`. The error text is never

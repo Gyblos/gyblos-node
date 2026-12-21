@@ -177,7 +177,7 @@ requests. Review [Change models and limits](/en/sellers/models-offers); don't re
 limit. A listing alone doesn't bring buyers.
 
 A seller whose RPC has not answered for 5 minutes refuses paid requests, and its logs show
-`SELLER_CHAIN_STALE`; buyers go to another seller. It serves them again after its next successful RPC read.
+`SELLER_CHAIN_STALE`. Buyers see the request declined and aren't charged for it. The seller serves paid requests again after its next successful RPC read.
 Check the RPC, or [change it](/en/sellers/beta-guide#change-rpc).
 
 ## Missing keys, corrupt state or locks [#missing-keys-corrupt-state-or-locks]
