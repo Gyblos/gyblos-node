@@ -113,6 +113,7 @@ export interface State<Remote extends BatchDestination> {
   lifetime: AbortController;
   backend?: Promise<BuyerSessionBackend>;
   current?: Promise<Current<Remote>>;
+  unreportedRenewal?: string;
   active: boolean;
 }
 export { checkWalletBalance };
@@ -210,10 +211,9 @@ async function run<Remote extends BatchDestination>(
     throw new UnsentSellerBusyError(quote.offer.nodeId);
   const renew = () =>
     renewable(state, opened, quote, signal, switching, start, extended);
-  const renewed = options.financialPermission
+  const ready = options.financialPermission
     ? await options.financialPermission(renew)
     : await renew();
-  const ready = renewed.opened;
   const before = ready.financial.snapshot();
   if (before.channelId) await options.checkReusableChannel?.(quote, signal);
   const value = await start(() =>
@@ -229,6 +229,9 @@ async function run<Remote extends BatchDestination>(
     throw error;
   });
   const after = ready.financial.snapshot();
+  const { depositAtomic, sellerNodeId } = ready.terms;
+  const continued = state.unreportedRenewal === sellerNodeId;
+  state.unreportedRenewal = undefined;
   return {
     value,
     approval: sessionApproval({
@@ -236,8 +239,8 @@ async function run<Remote extends BatchDestination>(
         BigInt(after.cumulativeAtomic) - BigInt(before.cumulativeAtomic),
       ),
       cumulativeAtomic: after.cumulativeAtomic,
-      depositAtomic: ready.terms.depositAtomic,
-      ...(renewed.continuation && { continuation: renewed.continuation }),
+      depositAtomic,
+      ...(continued && { continuation: { depositAtomic, sellerNodeId } }),
     }),
   };
 }
@@ -272,7 +275,7 @@ async function renewable<Remote extends BatchDestination>(
       throw cause;
     throw new UnsentChannelRequestError(quote.offer.nodeId, cause);
   });
-  if (!plan) return { opened };
+  if (!plan) return opened;
   state.current = undefined;
   const snapshot = opened.financial.snapshot();
   const refundable =
@@ -283,17 +286,10 @@ async function renewable<Remote extends BatchDestination>(
   await start(() =>
     backend.renew!(plan.channelId, plan.terms, switching, plan.retired),
   );
+  state.unreportedRenewal = switching ? undefined : plan.terms.sellerNodeId;
   signal.throwIfAborted();
   await plan.verify();
-  return {
-    opened: await current(state, quote, signal, start),
-    continuation: switching
-      ? undefined
-      : {
-          depositAtomic: plan.terms.depositAtomic,
-          sellerNodeId: plan.terms.sellerNodeId,
-        },
-  };
+  return current(state, quote, signal, start);
 }
 async function unresolved<Remote extends BatchDestination>(
   state: State<Remote>,
