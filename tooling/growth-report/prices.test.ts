@@ -165,6 +165,22 @@ void test('a model ID with control characters never reaches the output', () => {
   assert.deepEqual(rows, []);
 });
 
+void test('a node-ID-shaped or digit-only label never gets a row', () => {
+  const rows = priceRows(
+    inputsWith({
+      listed: [
+        {
+          modelId: '0123456789abcdef'.repeat(4),
+          nodeId: 'node-a',
+          outputAtomic: '1000000',
+        },
+        { modelId: '99999999999', nodeId: 'node-a', outputAtomic: '1000000' },
+      ],
+    }),
+  );
+  assert.deepEqual(rows, []);
+});
+
 void test('a model with paid answers but no active paid offer gets no row', () => {
   const rows = priceRows(
     inputsWith({ paid: payers(5, 'llama-3.3-70b', '1000000') }),

@@ -46,6 +46,22 @@ void test('an unknown model id is refused', () => {
   refused({ entries: [{ ...matchedEntry, modelId: 'llama3.3:70b' }] });
 });
 
+void test('an index model id outside the protocol catalog is accepted, since the index names its own ids', () => {
+  assert.deepEqual(
+    parseReferencePrices({
+      entries: [{ ...matchedEntry, modelId: 'qwen4-35b-a3b' }],
+    }),
+    [{ ...matchedEntry, modelId: 'qwen4-35b-a3b' }],
+  );
+});
+
+void test('a node-ID-shaped or digit-only model id is refused', () => {
+  refused({
+    entries: [{ ...matchedEntry, modelId: '0123456789abcdef'.repeat(4) }],
+  });
+  refused({ entries: [{ ...matchedEntry, modelId: '99999999999' }] });
+});
+
 void test('a source that is not https is refused', () => {
   refused({
     entries: [
