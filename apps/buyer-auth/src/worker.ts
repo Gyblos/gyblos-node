@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 
 import {
   BUYER_AUTH_ERRORS as ERROR,
@@ -66,21 +66,23 @@ function readToken(value: unknown, field: string, logoutRequest = false) {
   }
 }
 
+function failureResponse(error: Error, context: Context) {
+  if (!(error instanceof AuthRefusal)) {
+    console.warn(
+      AUTH_DIAGNOSTIC.UNAVAILABLE,
+      AUTH_PHASE.UNEXPECTED,
+      AUTH_CAUSE.ERROR,
+    );
+    return errorResponse(context, ERROR.UNAVAILABLE, HTTP.UNAVAILABLE);
+  }
+  if (error.code === ERROR.UNAVAILABLE)
+    console.warn(AUTH_DIAGNOSTIC.UNAVAILABLE, error.phase, error.cause);
+  return errorResponse(context, error.code, error.status);
+}
+
 export function createAuthWorker(now: () => number, github: GithubFetch) {
   const app = new Hono();
-  app.onError((error, context) => {
-    if (!(error instanceof AuthRefusal)) {
-      console.warn(
-        AUTH_DIAGNOSTIC.UNAVAILABLE,
-        AUTH_PHASE.UNEXPECTED,
-        AUTH_CAUSE.ERROR,
-      );
-      return errorResponse(context, ERROR.UNAVAILABLE, HTTP.UNAVAILABLE);
-    }
-    if (error.code === ERROR.UNAVAILABLE)
-      console.warn(AUTH_DIAGNOSTIC.UNAVAILABLE, error.phase, error.cause);
-    return errorResponse(context, error.code, error.status);
-  });
+  app.onError(failureResponse);
   app.notFound((context) =>
     errorResponse(context, ERROR.INVALID, HTTP.INVALID),
   );
