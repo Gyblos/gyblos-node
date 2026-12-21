@@ -1,5 +1,3 @@
-// The seller probe: a wallet-free buyer home, free-only targets, a paid quote refused before anything
-// is sent, one attempt per target, and a private question that never reaches the output.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
@@ -15,6 +13,7 @@ import {
   FREE_EXECUTION_CODES,
   P2P_ROLES,
   REASONING_LEVELS,
+  type ReasoningLevel,
 } from '@gyblos/protocol/constants';
 import {
   SELLER_PROBE,
@@ -44,7 +43,7 @@ async function inHome(run: (home: string) => Promise<void>) {
 function model(
   modelId: string,
   pricing = FREE,
-  reasoning = [REASONING_LEVELS.OFF],
+  reasoning: ReasoningLevel[] = [REASONING_LEVELS.OFF],
 ) {
   return { modelId, variant: null, quantization: 'q4', pricing, reasoning };
 }
@@ -72,7 +71,11 @@ void test(
           'role.json',
         ]);
         assert.deepEqual(await loadRole(P2P_ROLES.BUYER), role);
-        await setupRole({ role: P2P_ROLES.BUYER, mint: MINT, walletFree: true });
+        await setupRole({
+          role: P2P_ROLES.BUYER,
+          mint: MINT,
+          walletFree: true,
+        });
         assert.ok(!(await readdir(directory)).includes(ROLE_KEY_FILES.buyer));
       } finally {
         if (previous === undefined) delete process.env.GYBLOS_HOME;
@@ -132,7 +135,9 @@ void test('a quote with any price is refused before the probe sends anything', a
   const summary = await runProbes(
     [target],
     {
-      select: async () => ({ quote: { offer: { maxAtomic: '0', prices: PAID } } }),
+      select: async () => ({
+        quote: { offer: { maxAtomic: '0', prices: PAID } },
+      }),
       execute: async (_winner, probed) => {
         executed.push(probed.nodeId);
         return true;
@@ -152,10 +157,26 @@ void test('each target is tried once and a limit refusal is skipped without retr
   }));
   const selected: string[] = [];
   const failures: Record<string, Error> = {
-    ['b'.repeat(64)]: new FreeClientError(FREE_EXECUTION_CODES.DAILY_CAP, true, true),
-    ['c'.repeat(64)]: new FreeClientError(FREE_EXECUTION_CODES.BUYER_CAP, true, true),
-    ['d'.repeat(64)]: new FreeClientError(FREE_EXECUTION_CODES.BUSY, true, true),
-    ['e'.repeat(64)]: new FreeClientError(FREE_EXECUTION_CODES.ENGINE, true, true),
+    ['b'.repeat(64)]: new FreeClientError(
+      FREE_EXECUTION_CODES.DAILY_CAP,
+      true,
+      true,
+    ),
+    ['c'.repeat(64)]: new FreeClientError(
+      FREE_EXECUTION_CODES.BUYER_CAP,
+      true,
+      true,
+    ),
+    ['d'.repeat(64)]: new FreeClientError(
+      FREE_EXECUTION_CODES.BUSY,
+      true,
+      true,
+    ),
+    ['e'.repeat(64)]: new FreeClientError(
+      FREE_EXECUTION_CODES.ENGINE,
+      true,
+      true,
+    ),
   };
   const summary = await runProbes(
     targets,

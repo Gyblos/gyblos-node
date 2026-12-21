@@ -1,8 +1,13 @@
+import {
+  REASONING_LEVELS,
+  type ReasoningLevel,
+} from '@gyblos/protocol/constants';
 import type {
   ModelSelection,
-  ReasoningLevel,
   TokenPricesV2,
 } from '@gyblos/protocol/control-types';
+
+import { FREE_ATOMIC, SELLER_PROBE } from './constants';
 
 export interface ProbeTarget {
   nodeId: string;
@@ -23,5 +28,26 @@ export function probeTargets(
   listed: readonly ProbeListing[],
   cap: number,
 ): ProbeTarget[] {
-  return [];
+  const targets = new Map<string, ProbeTarget>();
+  for (const { catalog } of listed)
+    for (const item of catalog.models) {
+      if (
+        item.pricing.inputAtomicPerMtok !== FREE_ATOMIC ||
+        item.pricing.outputAtomicPerMtok !== FREE_ATOMIC ||
+        !item.reasoning.includes(REASONING_LEVELS.OFF)
+      )
+        continue;
+      const selection = {
+        modelId: item.modelId,
+        variant: item.variant,
+        quantization: item.quantization,
+      };
+      const key = JSON.stringify([catalog.nodeId, selection]);
+      if (!targets.has(key))
+        targets.set(key, { nodeId: catalog.nodeId, selection });
+    }
+  return [...targets.entries()]
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+    .slice(0, Math.min(cap, SELLER_PROBE.maxProbesPerRun))
+    .map(([, target]) => target);
 }
