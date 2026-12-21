@@ -60,8 +60,8 @@ void test('a probe route puts the pinned seller first in open discovery', () => 
   });
 });
 
-void test('runs past the cap probe the next offers in turn', () => {
-  const listed: ProbeListing[] = Array.from({ length: 100 }, (_, index) => ({
+function freeOffers(count: number): ProbeListing[] {
+  return Array.from({ length: count }, (_, index) => ({
     catalog: {
       nodeId: index.toString(16).padStart(64, '0'),
       models: [
@@ -73,19 +73,33 @@ void test('runs past the cap probe the next offers in turn', () => {
       ],
     },
   }));
+}
+
+const offerIndexes = (targets: readonly { nodeId: string }[]) =>
+  targets.map((target) => Number(`0x${target.nodeId}`));
+
+void test('a run starts its window at a random offer and wraps past the end', () => {
+  const listed = freeOffers(100);
   const cap = SELLER_PROBE.maxProbesPerRun;
   const seen = new Set<string>();
-  for (let run = 0; run < 3; run++)
-    for (const target of probeTargets(listed, cap, run * cap))
+  for (const draw of [0, 0.4, 0.8])
+    for (const target of probeTargets(listed, cap, () => draw))
       seen.add(target.nodeId);
   assert.equal(seen.size, 100);
-  assert.deepEqual(
-    probeTargets(listed, cap, 80).map((target) => Number(`0x${target.nodeId}`)),
-    [
-      ...Array.from({ length: 20 }, (_, index) => 80 + index),
-      ...Array.from({ length: 20 }, (_, index) => index),
-    ],
-  );
+  assert.deepEqual(offerIndexes(probeTargets(listed, cap, () => 0.8)), [
+    ...Array.from({ length: 20 }, (_, index) => 80 + index),
+    ...Array.from({ length: 20 }, (_, index) => index),
+  ]);
+});
+
+void test('the window does not depend on when the run starts', () => {
+  const listed = freeOffers(48);
+  const window = (draw: number) =>
+    offerIndexes(
+      probeTargets(listed, SELLER_PROBE.maxProbesPerRun, () => draw),
+    );
+  assert.equal(window(40 / 48)[0], 40);
+  assert.equal(new Set([...window(0), ...window(40 / 48)]).size, 48);
 });
 
 void test('selection settings that are not free-only are refused', () => {
