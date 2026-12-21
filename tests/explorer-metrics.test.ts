@@ -346,6 +346,16 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
       free: withCancel(0, 0, 0),
       paid: null,
     },
+    {
+      modelId: 'engine-only',
+      variant: null,
+      quantization: null,
+      free: null,
+      paid: {
+        ...withCancel(0, 0, 0),
+        observed: { buyerFirstToken: latency(), engineSpeed: speed },
+      },
+    },
   ];
   const rows = modelRows(offers.models, stats, stats);
   assert.deepEqual(

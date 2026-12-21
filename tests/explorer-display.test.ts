@@ -18,7 +18,7 @@ import {
 import { notOnline, parseNetworkStatus } from '@gyblos/explorer/network-status';
 import { displayRange, parseRange } from '@gyblos/explorer/range';
 import { completeDaysQuery } from '@gyblos/explorer/stats-window';
-import { dailyRequests, periodsText, usageMeta } from '@gyblos/explorer/usage';
+import { barsText, dailyRequests, usageMeta } from '@gyblos/explorer/usage';
 import { modelFamily } from '@gyblos/protocol/model-family';
 
 const realFetch = globalThis.fetch;
@@ -359,9 +359,9 @@ void test('both Stats series preserve UTC dates omitted by the source', () => {
 });
 
 void test('a chart counts its bars in the unit they stand for', () => {
-  assert.equal(periodsText(3, 'week'), '3 weeks');
-  assert.equal(periodsText(1, 'week'), '1 week');
-  assert.equal(periodsText(24, 'hour'), '24 hours');
+  assert.equal(barsText(3, 'week'), '3 bars, one per week');
+  assert.equal(barsText(1, 'week'), '1 bar, one per week');
+  assert.equal(barsText(25, 'hour'), '25 bars, one per hour');
 });
 
 void test('the menu describes what the Sellers page shows', () => {

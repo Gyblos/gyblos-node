@@ -277,7 +277,7 @@ void test('Explorer keeps the unavailable panels when the sources fail', async (
   assert.doesNotMatch(unavailable, /<table\b/);
 });
 
-void test('operation and address pages identify themselves instead of the home page', async () => {
+void test('operation and address pages identify themselves and stay out of search indexes', async () => {
   const signature = '5'.repeat(88);
   const operation = `/transactions/7-${signature}-0`;
   const address = '/addresses/' + '1'.repeat(32);
@@ -298,5 +298,6 @@ void test('operation and address pages identify themselves instead of the home p
       canonical,
       `https://explorer.gyblos.com${path}?network=devnet`,
     );
+    assert.match(html, /<meta name="robots" content="noindex, follow"/);
   }
 });
