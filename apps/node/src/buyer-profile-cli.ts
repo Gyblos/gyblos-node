@@ -5,7 +5,6 @@ import {
   BUYER_LOGOUT_FLAGS,
   BUYER_COMMANDS as COMMANDS,
 } from '@gyblos/buyer/command-constants';
-import { BUYER_HELP_FLAGS } from '@gyblos/buyer/constants';
 import {
   buyerSignIn,
   buyerSignOut,
@@ -65,8 +64,6 @@ export async function profileCommand(
   const login = command === COMMANDS.LOGIN;
   const logout = command === COMMANDS.LOGOUT;
   const usage = `Usage: gyblos buyer ${command}${logout ? ' [--all]' : ''}${login ? '' : ' [--json]'}`;
-  if (args.length === 1 && BUYER_HELP_FLAGS.includes(args[0] ?? ''))
-    return ok(usage, { usage });
   const all = logout && args.length === 1 && args[0] === BUYER_LOGOUT_FLAGS.ALL;
   if (
     (args.length && !all) ||

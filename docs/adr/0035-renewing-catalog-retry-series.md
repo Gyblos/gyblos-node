@@ -1,0 +1,74 @@
+# ADR 0035: Retry a renewing seller catalog in a short series
+
+- Status: Proposed
+- Date: 2026-12-20
+- Owners: Gyblos maintainers
+
+## Context
+
+A seller can answer a catalog or presence request with `STALE` while its catalog
+is being renewed: a catalog swap during the answer, or a readiness tick that has
+not re-signed the catalog yet. The buyer used to wait one readiness tick (10
+seconds) and retry once. Most renewals finish well inside that wait, but every
+request that met the case paid the whole tick, even when the seller was ready
+after a fraction of it.
+
+## Decision
+
+The buyer retries a seller whose catalog was renewing after the waits in
+`BUYER_SELECTION.renewalWaitsMs`: 250, 750, 2000, 3000 and 4000 milliseconds.
+Each wait is followed by a fresh selection, and the first valid offer ends the
+series. The waits add up to one readiness tick, so the waiting time of a seller
+that stays stale is unchanged. Each extra selection also spends its own network
+time: the renewing seller is read again on a fresh connection (a catalog read,
+and a presence read when the catalog read succeeds), and a quote round trip
+follows when a candidate remains. The wall-clock bound is therefore the waits
+plus those round trips, no longer the single tick alone. A renewing seller is
+not cooled down, as before. The caller's cancellation is checked before and
+after each wait, so a cancelled request starts no further selection.
+
+A seller that renews one offer can re-sign at once a valid catalog without that
+offer while the others keep serving, and list it again when its readiness check
+ends. A seller that answered `STALE` earlier in the same selection call and now
+serves a valid catalog without the requested model therefore stays in the
+series: its snapshot is dropped and the next wait applies. A seller that never
+answered `STALE` in the call is not waited for when its catalog omits the model,
+as before.
+
+## Consequences
+
+- When a seller's catalog or presence read answers `STALE` and the seller is
+  ready by the first retry, the request waits 250 milliseconds plus that retry's
+  round trips instead of 10 seconds.
+- A seller that keeps omitting the requested model after its renewal gets the
+  whole series, 10 seconds of waits in total, where the old single retry gave it
+  one 10-second wait. A model it dropped for good fails after those waits, as it
+  did after the old wait.
+- A selection call runs at most seven attempts: the first, the immediate retry
+  that already existed on develop (only when a seller was marked stale and none
+  was renewing), and up to five after the renewal waits. A seller whose catalog
+  is renewing from the first attempt gets at most six, since the immediate retry
+  is skipped. Callers can run more than one selection call for a request: open
+  discovery runs another after the configured sellers fail, and the auto-quote
+  loop runs at most `BUYER_SELECTION.maxSellers`. These bounds apply to each
+  selection call, not to the request.
+- Every seller an attempt reads has its identity checked again. A renewing
+  seller is read again on a fresh connection. A seller read earlier in the call
+  reuses its current record, and the connection that quotes it still verifies
+  the signed catalog.
+- A successful quote is recorded as a success when it arrives. If that winner is
+  then dropped (expired or identity mismatch) and the call runs another attempt,
+  either the immediate retry or a renewal wait, the same seller can be quoted
+  again. One call can then record up to seven successes for that seller, and
+  more across calls; those counts feed seller reputation
+  (`packages/core/src/seller-selection-weight.ts`). Selection still verifies
+  every quote. Removing this inflation is a known follow-up for a separate
+  change.
+- Because renewing sellers are never cooled down, a seller that stays stale
+  keeps getting the full series on each request until it renews.
+- The buyer's selection tests now pin this series, not one retry. All but one
+  inject the waits and assert the schedule without sleeping; one runs the
+  default timer for its first 250 millisecond wait.
+- A single immediate retry was rejected: a seller still warming up would fail
+  requests that succeed today once its tick arrives. One fixed short wait was
+  rejected for the same reason.

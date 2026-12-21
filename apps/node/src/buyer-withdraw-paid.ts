@@ -224,14 +224,6 @@ const USAGE =
 export async function withdrawCommand(args: readonly string[]) {
   const { json, args: words } = jsonArguments(args);
   const output = stdoutOutput();
-  if (words.includes(PAID_WITHDRAW_FLAGS.HELP)) {
-    if (json) {
-      process.exitCode = jsonSuccess(output, { usage: USAGE });
-      return undefined;
-    }
-    console.log(USAGE);
-    return undefined;
-  }
   if (words.some((argument) => argument !== PAID_WITHDRAW_FLAGS.YES)) {
     if (json)
       process.exitCode = jsonFailure(
