@@ -62,8 +62,8 @@ migrations applied. It is the path the tests use, with synthetic rows only.
   shows the share still active in each of the following eight weeks. Weeks after
   the report week show `–`.
 - Coverage lines: how many active nodes and accounts have a current link.
-- A note under the milestones: paid answers count only through live links, so a
-  count can fall between runs (see Limits).
+- A note under the milestones: account counts use paid answers only through live
+  links, while node and paying-wallet counts come from receipts (see Limits).
 
 The output contains labels, counts and percentages only. It never includes a
 node ID, wallet, GitHub account ID, channel ID or endpoint.
@@ -99,14 +99,19 @@ node ID, wallet, GitHub account ID, channel ID or endpoint.
 
 - Retention: a link lapses 30 days after its last sign-in or refresh. Account
   activity uses only live links, so an account cohort under-counts once its link
-  lapses, and the developer and paying counts can fall between runs. Node
-  cohorts stay complete because collector rows are kept.
+  lapses, and the developer and weekly-user counts by account can fall between
+  runs. Node and paying-wallet counts come from receipts and do not depend on
+  links, and node cohorts stay complete because collector rows are kept.
 - Attribution: a link has no creation time, so a live link credits the node's
   whole history, including answers given before the sign-in. A buyer who signs
   in on day 30 has the node's earlier answers counted for that account.
 - Ownership: the report trusts the buyer session issuer's node-to-account links.
-  The issuer does not prove that the account holder controls the node. That gap
-  is in the issuer, outside this command, and this change does not fix it.
+  The issuer does not prove that the account holder controls the node. A GitHub
+  account can therefore credit another node's completed answers to itself in the
+  account counts (developers, weekly users and account cohorts). The report
+  prints only aggregates, so this is a distortion of the counts, not a
+  disclosure. That gap is in the issuer, outside this command, and this change
+  does not fix it.
 - No history: the command keeps no snapshot. Each run is computed from the
   current tables, so counts can change between runs as links lapse or exclusions
   change.
