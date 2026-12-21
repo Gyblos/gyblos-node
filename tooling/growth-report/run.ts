@@ -17,6 +17,8 @@ import {
   CLAIM_SQL,
   FREE_USE_SQL,
   freeUseGroups,
+  GRANTEE_SQL,
+  granteeLinks,
   linkSql,
   listedOffers,
   listingSql,
@@ -56,6 +58,9 @@ export function runGrowthReport(options: GrowthRunOptions): Report {
   return buildReport({
     now: options.now,
     receipts: receiptGroups(query(GROWTH_SOURCES.collector, RECEIPT_SQL)),
+    grantees: granteeLinks(
+      query({ ...GROWTH_SOURCES.credits, config: creditsConfig }, GRANTEE_SQL),
+    ),
     freeUses: freeUseGroups(
       query({ ...GROWTH_SOURCES.credits, config: creditsConfig }, FREE_USE_SQL),
     ),

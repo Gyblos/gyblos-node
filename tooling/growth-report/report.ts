@@ -185,7 +185,7 @@ export function formatReport(report: Report): string {
         ],
       ],
     ),
-    'Account counts take completed answers only through live links; free uses count without a link. A link lapses 30 days after its last sign-in or refresh, so account counts from completed answers can fall between runs. Node and paying-wallet counts come from receipts and do not depend on links.',
+    'Account counts take completed answers only through live links; free uses count without a link. A link lapses 30 days after its last sign-in or refresh, so account counts from completed answers can fall between runs. Node counts come from receipts. Paying wallets exclude grant nodes and nodes currently linked to a grantee.',
     '',
     ...priceLines(report.prices),
     'Weekly',

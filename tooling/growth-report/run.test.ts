@@ -20,6 +20,7 @@ import {
   OFFER_PRICING_KINDS,
   RECEIPT_OUTCOMES,
 } from '@gyblos/protocol/constants';
+import { publicAddressFromHex } from '@gyblos/protocol/public-validation';
 import { verifyReceiptV2 } from '@gyblos/protocol/receipt-v2';
 import golden from '@gyblos/protocol/vectors/receipt-v2.json' with { type: 'json' };
 
@@ -32,6 +33,7 @@ import {
   SCENARIO_FREE_MODEL,
   SCENARIO_FREE_USES,
   SCENARIO_GEMMA,
+  SCENARIO_GRANTEES,
   SCENARIO_LINKS,
   SCENARIO_LLAMA,
   SCENARIO_NOW,
@@ -261,9 +263,9 @@ async function seed(home: string, persistTo: string, creditsPath: string) {
   const accounts = [...new Set(uses.map((row) => row.account))];
   const grant = (account: string) => `grant-${account}`;
   const credits = [
-    ...accounts.map(
-      (account) =>
-        `INSERT INTO credit_grants (id, buyer, budget_usd_micros, remaining_usd_micros, expires_at, created_at) VALUES ('${grant(account)}', 'SyntheticBuyer${account}', 1000, 1000, ${SCENARIO_NOW + DAY_MS}, ${weekAt(0)});`,
+    ...SCENARIO_GRANTEES.map(
+      ({ account, node }) =>
+        `INSERT INTO credit_grants (id, buyer, budget_usd_micros, remaining_usd_micros, expires_at, created_at) VALUES ('${grant(account)}', '${publicAddressFromHex(node)}', 1000, 1000, ${SCENARIO_NOW + DAY_MS}, ${weekAt(0)});`,
     ),
     ...accounts.map(
       (account) =>

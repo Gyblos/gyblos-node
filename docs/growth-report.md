@@ -96,7 +96,10 @@ take, so the operator checks the output before sharing it.
 - Account activity: its reported free uses, plus the completed answers of nodes
   with a live link to it.
 - Developer: an account or node with any activity in a complete week.
-- Paying wallet: a payer wallet of a paid completed answer.
+- Paying wallet: a payer wallet of a paid completed answer. Exclude answers from
+  a welcome grant node or any node currently linked to a grantee, even before
+  the first use and after expiry. Apply the same rule to paid price statistics.
+  Keep those answers in account, seller and node activity.
 - Weekly user: active in at least 3 of the last 4 complete weeks.
 - Independent seller: a seller with a completed answer in each of the last 2
   complete weeks.
@@ -189,9 +192,10 @@ so the milestone row says so. Adding one needs a separate change.
 - Retention: a link lapses 30 days after its last sign-in or refresh. Account
   activity from completed answers uses only live links, so an account cohort
   under-counts once its link lapses, and the developer and weekly-user counts by
-  account can fall between runs. Free uses do not depend on links. Node and
-  paying-wallet counts come from receipts and do not depend on links, and node
-  cohorts stay complete because collector rows are kept.
+  account can fall between runs. Free uses do not depend on links. Grant nodes
+  remain identifiable from claims. Other nodes lose that association when the
+  link lapses, which can change paying-wallet counts. Node cohorts stay complete
+  because collector rows are kept.
 - Attribution: a link has no creation time, so a live link credits the node's
   whole history, including answers given before the sign-in. A buyer who signs
   in on day 30 has the node's earlier answers counted for that account.
