@@ -69,9 +69,9 @@ how many `test` and `lab` shards start; a suite with no selected file starts
 none. `static` and `static-tools` always run.
 
 Everything runs when the change touches a lockfile, a patch, a `tsconfig`, a
-`package.json` beyond added exports, the CI workflow, its scripts or the
-selector, or a data file nothing names. Release pull requests into `main`,
-pushes to `main` and the nightly run never select: they run everything.
+`package.json`, the CI workflow, its scripts or the selector, or a data file
+nothing names. Release pull requests into `main`, pushes to `main` and the
+nightly run never select: they run everything.
 
 The walk is static. A test that reaches a file whose name is computed at run
 time is not selected for that file; write the file name as a literal so it is.

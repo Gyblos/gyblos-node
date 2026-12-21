@@ -3,11 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import {
-  harmlessManifestChange,
-  selectAffected,
-  shardIndexes,
-} from './affected-tests';
+import { selectAffected, shardIndexes } from './affected-tests';
 import { isRecord } from './boundaries/graph';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -132,18 +128,6 @@ void test('dependencies, configuration, CI and unknown data run everything', () 
       { tests: 'all', build: true, windows: true },
       path,
     );
-});
-
-void test('only added exports leave a manifest harmless', () => {
-  const base = { name: 'a', exports: { '.': './a.ts' }, dependencies: {} };
-  const harmless = (next: object) =>
-    harmlessManifestChange(JSON.stringify(base), JSON.stringify(next));
-  assert.ok(!harmless({ ...base, scripts: { x: 'y' } }));
-  assert.ok(
-    harmless({ ...base, exports: { ...base.exports, './b': './b.ts' } }),
-  );
-  assert.ok(!harmless({ ...base, exports: { '.': './b.ts' } }));
-  assert.ok(!harmless({ ...base, dependencies: { zod: '1' } }));
 });
 
 void test('shards follow the weight of the selected suite', () => {

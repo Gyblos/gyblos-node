@@ -253,22 +253,6 @@ export function shardIndexes(
   return indexes.slice(0, Math.ceil(seconds / SHARD_SECONDS));
 }
 
-export function harmlessManifestChange(before: string, after: string): boolean {
-  const old: unknown = JSON.parse(before);
-  const next: unknown = JSON.parse(after);
-  if (!isRecord(old) || !isRecord(next)) return false;
-  const rest = (manifest: Record<string, unknown>) =>
-    JSON.stringify({ ...manifest, exports: null });
-  if (rest(old) !== rest(next)) return false;
-  const exports = isRecord(next.exports) ? next.exports : {};
-  return isRecord(old.exports)
-    ? Object.entries(old.exports).every(
-        ([key, value]) =>
-          JSON.stringify(exports[key]) === JSON.stringify(value),
-      )
-    : JSON.stringify(old.exports) === JSON.stringify(next.exports);
-}
-
 function git(...args: string[]): string[] {
   return execFileSync('git', args, {
     encoding: 'utf8',
@@ -294,22 +278,8 @@ function main(): void {
       BASE,
       'HEAD',
     );
-    const touched = changed.filter(
-      (path) =>
-        !(
-          path.endsWith('package.json') &&
-          present.includes(path) &&
-          git('ls-tree', '-z', '--name-only', BASE, path).length > 0 &&
-          harmlessManifestChange(
-            execFileSync('git', ['show', `${BASE}:${path}`], {
-              encoding: 'utf8',
-            }),
-            readFileSync(path, 'utf8'),
-          )
-        ),
-    );
     const gone = new Set(changed.filter((path) => !present.includes(path)));
-    selection = selectAffected(touched, [...present, ...gone], (path) =>
+    selection = selectAffected(changed, [...present, ...gone], (path) =>
       gone.has(path) ? '{}' : readFileSync(path, 'utf8'),
     );
     if (selection.tests !== 'all')

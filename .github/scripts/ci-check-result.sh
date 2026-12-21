@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+set -f
 
 if [[ "${TIER}" == post-merge && ( "${EVENT}" != push || "${REF}" != refs/heads/develop ) ]]; then
   echo "The post-merge tier runs only from a push to develop."
