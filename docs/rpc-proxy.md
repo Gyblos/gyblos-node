@@ -54,6 +54,29 @@ Refusals never echo the provider URL, the token or a request body. The buyer
 treats every non-2xx answer as "not forwarded" and falls back to its own RPC
 (ADR 0032).
 
+## Buyer routing
+
+A signed-in mainnet buyer whose RPC URL is `MAINNET_RPC_URL` sends the reads of
+its paid path through the proxy: the wallet check before a deposit, opening a
+channel, the channel checks and settlement observation. `routedRpc` in
+`packages/buyer/src/rpc-route.ts` builds that fetch once at buyer startup:
+
+- The RPC token comes from `POST /v1/sessions/rpc` with the stored refresh token
+  and a node proof. The buyer verifies it against `BUYER_AUTH_KEYS`, requires
+  its own node ID and the answered expiry, and reuses it until a minute before
+  it expires. After a failed request it waits ten seconds before asking again,
+  and it drops a token the proxy answers with 401.
+- A call to any other URL, a call without a token and a cancelled call never
+  reach the proxy. A non-2xx proxy answer or a network failure resends the same
+  body to the public URL under the caller's signal; a 2xx answer is final.
+- The fetch reaches the channel backend (`buyerSessionPoolChain`), the channel
+  observer and the channel checks through the `rpcFetch` startup option. The
+  opening absence proof (`absenceRpc`), the opening reconciler, withdrawal,
+  recovery and API key charge reads keep a direct client on the configured URL.
+
+The proxy stays optional: until it is deployed every routed call falls back to
+the public URL.
+
 ## Bindings and secrets
 
 | Name                    | Kind                            | Value                                                                                          |

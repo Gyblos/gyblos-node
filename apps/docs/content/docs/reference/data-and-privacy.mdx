@@ -378,14 +378,14 @@ provider sees those requests and your IP address.
 ### Gyblos RPC proxy [#rpc-proxy]
 
 A mainnet buyer that is signed in with GitHub and uses the default RPC (`https://api.mainnet-beta.solana.com`)
-sends its Solana requests through the Gyblos RPC proxy at `rpc.gyblos.com`, which passes them unchanged to a
-commercial Solana RPC provider. The proxy sees each request (account addresses, transaction signatures and the
-signed payment transactions you send), your IP address, your buyer node ID and your GitHub account ID. It keeps no
+sends the Solana reads of its paid requests (opening, checking and settling channels) through the Gyblos RPC proxy at
+`rpc.gyblos.com`, which passes them unchanged to a commercial Solana RPC provider. The proxy sees each request
+(account addresses and transaction signatures), your IP address, your buyer node ID and your GitHub account ID. It keeps no
 request bodies, addresses or keys in its logs; it counts calls per IP address, node and account to apply its
 limits. The provider sees the requests and the proxy's address, not yours.
 
 When the proxy refuses a request or cannot be reached, the buyer sends the same request to the public RPC.
-Reads that decide whether a deposit was lost are also checked against the public RPC. Buyers that are not
+Reads that decide whether a deposit was lost, withdrawals and channel recovery always use the public RPC. Buyers that are not
 signed in, devnet buyers and buyers with their own RPC (`GYBLOS_RPC_URL` at setup) never use the proxy.
 
 Each network has its own metrics collector, which reads only that network's chain:

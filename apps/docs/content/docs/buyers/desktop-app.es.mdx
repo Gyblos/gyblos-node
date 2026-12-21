@@ -130,9 +130,9 @@ está disponible. Cuando actives uno, elige **Try again**.
 La respuesta aparece a medida que llega el texto. La app busca un vendedor registrado que ofrezca el modelo
 gratis, comprueba su identidad y solo entonces envía tu mensaje. El modelo por defecto es `qwen3-0.6b`. La
 app necesita llegar al índice de descubrimiento, al RPC de Solana de la red elegida y a la red; si no hay ningún
-vendedor disponible, recibes un error, nunca una respuesta inventada. En Mainnet, con la sesión iniciada, la app lee
-Solana a través del [proxy RPC de Gyblos](/es/reference/data-and-privacy#proxy-rpc) y vuelve al RPC público si
-falla.
+vendedor disponible, recibes un error, nunca una respuesta inventada. En Mainnet, con la sesión iniciada, la app hace
+las lecturas de Solana de las preguntas pagadas a través del [proxy RPC de Gyblos](/es/reference/data-and-privacy#proxy-rpc)
+y vuelve al RPC público si falla.
 
 Si detienes una pregunta de pago mientras todavía espera detrás de otra solicitud, por ejemplo una de un
 agente de programación, el chat vuelve a poner la pregunta en el editor, salvo que ya hayas escrito un

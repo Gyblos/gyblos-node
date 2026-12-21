@@ -78,7 +78,14 @@ buyer through it changes who answers the trust root.
   and an RPC token from the issuer is present and unexpired at dispatch. Any
   other RPC URL, from `GYBLOS_RPC_URL`, `--rpc-url` or a role, is used exactly.
   The default is matched by value, so an explicit public URL also routes through
-  the proxy when signed in.
+  the proxy when signed in. Only the reads of the paid path go through it: the
+  wallet check before a deposit, opening a channel, the channel checks and
+  settlement observation. The opening absence proof, the opening reconciler,
+  withdrawal and recovery read the configured URL directly, so they never use
+  the proxy. The buyer composes this once at startup (`routedRpc` in
+  `packages/buyer/src/rpc-route.ts`) and passes the fetch down; the channel
+  backend takes it beside a separate direct client for the absence proof
+  (`absenceRpc` in `openBatchBuyerBackend`).
 - **Fallback.** When the proxy answers with a non-2xx status, refuses the
   method, or cannot be reached, the buyer sends the same request to the public
   mainnet URL, inside the remaining deadline of the original call. A
@@ -98,16 +105,25 @@ buyer through it changes who answers the trust root.
   [ADR 0011](0011-finalized-failed-opening-proof.md)'s residual risk, an
   endpoint that answers falsely and releases a deposit that landed, now applies
   to the Gyblos proxy for those buyers. The fallback does not remove it: a proxy
-  that lies with a 2xx answer is final. The buyer closes it by cross-checking
-  the finalization-critical reads, the ones that decide a deposit was lost or an
-  opening failed, against the public RPC off the hot path (founder decision,
-  2026-12-21).
+  that lies with a 2xx answer is final. The buyer closes it by reading the
+  finalization-critical reads, the ones that decide a deposit was lost or an
+  opening failed, only from the public RPC, never through the proxy. This is how
+  the founder's cross-check decision (2026-12-21) is built: comparing the two
+  endpoints' answers call by call fails whenever they stand at different slots,
+  which is nearly always for `getSlot`, `isBlockhashValid` and
+  `getSignaturesForAddress`, so a call-by-call comparison would leave every lost
+  deposit unproven. A public-only read keeps exactly the trust root these reads
+  had before this ADR, and a lying proxy can only delay a paid request, which
+  then falls back or fails. The channel hints the buyer records before a deposit
+  (blockhash, slot, last valid block height) still come from the proxy; the
+  public absence proof checks the blockhash itself, so a false hint can postpone
+  the proof but not fake it.
 - Existing mainnet roles store the public URL. Under the value rule above they
   route through the proxy once signed in, without a role change. Buyers who do
   not sign in keep the public RPC unchanged.
 - Buyers without a session see no change. Withdrawal and channel recovery stay
-  independent of sign-in ([buyer auth](../buyer-auth.md)): without a token they
-  use the public URL.
+  independent of sign-in ([buyer auth](../buyer-auth.md)) and always use the
+  configured URL.
 - A buyer built before this change keeps the public URL and never sends the
   token; the proxy refuses only the requests that carry no valid token.
 - The limits bound the provider bill. The budgets count calls, not provider
