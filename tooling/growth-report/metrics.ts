@@ -1,4 +1,11 @@
 import { GROWTH_REPORT } from './constants';
+import {
+  priceRows,
+  type ListedOffer,
+  type PaidPriceGroup,
+  type PriceRow,
+} from './prices';
+import type { ReferencePrice } from './reference-prices';
 import { weekStartOf } from './weeks';
 
 export interface ReceiptGroup {
@@ -40,6 +47,9 @@ export interface GrowthInputs {
   links: BuyerLink[];
   claims: SellerClaim[];
   exclusions: Exclusions;
+  listed: ListedOffer[];
+  paid: PaidPriceGroup[];
+  references: ReferencePrice[];
 }
 
 export interface WeekRow {
@@ -79,6 +89,7 @@ export interface Report {
   nodeCohorts: CohortRow[];
   milestones: Milestones;
   coverage: Coverage;
+  prices: PriceRow[];
 }
 
 type WeeksByUnit = Map<string, Set<number>>;
@@ -144,11 +155,19 @@ function cohortsOf(units: WeeksByUnit, reportWeek: number): CohortRow[] {
     });
 }
 
+export function sellerExclusionsOf(
+  inputs: Pick<GrowthInputs, 'claims' | 'exclusions'>,
+): Set<string> {
+  const { exclusions } = inputs;
+  const sellers = new Set<string>(exclusions.nodes);
+  for (const claim of inputs.claims)
+    if (exclusions.logins.has(claim.login)) sellers.add(claim.nodeId);
+  return sellers;
+}
+
 function activityOf(inputs: GrowthInputs, reportWeek: number): Activity {
   const { exclusions } = inputs;
-  const sellerExcluded = new Set<string>(exclusions.nodes);
-  for (const claim of inputs.claims)
-    if (exclusions.logins.has(claim.login)) sellerExcluded.add(claim.nodeId);
+  const sellerExcluded = sellerExclusionsOf(inputs);
 
   const links = inputs.links.filter(
     (row) =>
@@ -254,8 +273,12 @@ function coverageOf(activity: Activity): Coverage {
   };
 }
 
+export function reportWeekOf(now: number): number {
+  return weekStartOf(now) - GROWTH_REPORT.weekMs;
+}
+
 export function buildReport(inputs: GrowthInputs): Report {
-  const reportWeek = weekStartOf(inputs.now) - GROWTH_REPORT.weekMs;
+  const reportWeek = reportWeekOf(inputs.now);
   const activity = activityOf(inputs, reportWeek);
   return {
     reportWeek,
@@ -264,5 +287,12 @@ export function buildReport(inputs: GrowthInputs): Report {
     nodeCohorts: cohortsOf(activity.nodes, reportWeek),
     milestones: milestonesOf(activity, reportWeek),
     coverage: coverageOf(activity),
+    prices: priceRows({
+      listed: inputs.listed,
+      paid: inputs.paid,
+      references: inputs.references,
+      exclusions: inputs.exclusions,
+      excludedSellers: sellerExclusionsOf(inputs),
+    }),
   };
 }
