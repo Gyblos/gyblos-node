@@ -113,12 +113,15 @@ keeps only a loose ceiling, several times the slowest CI run, that catches a
 wait added to every answer. The delays are constants in the test and the budgets
 in `tests/support/cli-e2e-latency-budget.ts`; a change that makes an answer
 slower or adds reads must raise its budget in the same change, with the reason.
-The warm total of every process leaves room for one seller poll landing inside
-the answer.
-
 The chain reads counted there are every read of every process (buyer and
-seller). The buyer's timing counts only its own reads. Seller reads are not on
-the seller's timing yet, so the seller cannot report them as a request timing.
+seller). Each process logs its own reads, and every counted read must be one the
+buyer or a seller logged. A seller's background poll makes 8 reads (its closing
+read and the account cache refresh after it) every 15 s, so whether one lands
+inside a measured chat depended on how long the chat ran. The test sets the poll
+interval past its whole run, so the counts are exact: 42 for the cold answer (14
+buyer, 28 seller) and 8 for the warm one (all buyer, none from the seller). The
+buyer's timing counts only its own reads. Seller reads are not on the seller's
+timing yet, so the seller cannot report them as a request timing.
 
 ## Privacy and tests
 

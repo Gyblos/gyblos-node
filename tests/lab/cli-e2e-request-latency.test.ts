@@ -20,7 +20,7 @@ import { NATIVE_CAPABILITY } from '../support/native-runtime';
 const LATENCY = {
   chainReadMs: 100,
   sellerMessageMs: 50,
-  pollMs: 1_000,
+  pollMs: 10 * CLI_E2E.caseMs,
 } as const;
 
 function derivedFirstTextMs(timing: DiagnosticTiming) {
