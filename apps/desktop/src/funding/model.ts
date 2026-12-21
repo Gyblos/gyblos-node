@@ -25,7 +25,10 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import type { ChannelSettings } from '../channel-settings';
 import { networkLabel } from '../network-view';
-import { refusedInChat } from './exhausted';
+import { OPTIONAL_FUNDING_FIELDS } from './constants';
+import { refusedInChat, welcomeCovered } from './exhausted';
+
+export { welcomeCovered } from './exhausted';
 
 export const FUNDING = {
   balance: 'desktop:buyer-funding',
@@ -36,6 +39,7 @@ export const FUNDING = {
   circle: 'https://faucet.circle.com/',
 } as const;
 export interface BuyerFunding {
+  welcome?: true;
   network: typeof DEVNET | typeof MAINNET;
   payer: string;
   balanceAtomic: string | null;
@@ -221,6 +225,7 @@ export function autoFundingAvailable(
   if (!deposit || !observations.length) return null;
   const capacity = observations.map((item) => {
     if (!item || item.payer !== policy.payer) return null;
+    if (welcomeCovered(item)) return true;
     if (item.channelBlocker) return item.channelBlocker;
     const escrow = item.channelRemainingAtomic;
     if (channelCovered(item)) return true;
@@ -246,8 +251,9 @@ export function pinnedFundingNotice(
   channels?: ChannelSettings,
 ) {
   if (
-    funding &&
-    refusedInChat(funding, channels, policy?.automaticChannels !== false)
+    (funding?.payer === policy?.payer && welcomeCovered(funding)) ||
+    (funding &&
+      refusedInChat(funding, channels, policy?.automaticChannels !== false))
   )
     return undefined;
   const blocker = funding
@@ -307,15 +313,6 @@ function poolCommittedOf(value: unknown) {
 }
 export function parseBuyerFunding(value: unknown): BuyerFunding | null {
   try {
-    const optional = [
-      'channelId',
-      'channelBlocker',
-      'poolLimited',
-      'poolRefusal',
-      'poolCommittedAtomic',
-      'renewalDepositAtomic',
-      'solLamports',
-    ];
     const present = (key: string) =>
       value !== null && typeof value === 'object' && Object.hasOwn(value, key);
     const row = controlObject(value, [
@@ -324,7 +321,7 @@ export function parseBuyerFunding(value: unknown): BuyerFunding | null {
       'balanceAtomic',
       'faucetAvailable',
       'channelRemainingAtomic',
-      ...optional.filter(present),
+      ...OPTIONAL_FUNDING_FIELDS.filter(present),
       ...(present('lastBalanceAtomic')
         ? ['lastBalanceAtomic', 'lastBalanceAt']
         : []),
@@ -372,6 +369,8 @@ export function parseBuyerFunding(value: unknown): BuyerFunding | null {
         solLamports:
           row.solLamports === null ? null : controlAtomic(row.solLamports),
       }),
+      ...(row.welcome === true &&
+        row.network === MAINNET && { welcome: true as const }),
       faucetAvailable: row.faucetAvailable,
       payer: controlAddress(row.payer),
       balanceAtomic:

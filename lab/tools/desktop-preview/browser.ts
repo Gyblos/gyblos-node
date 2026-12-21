@@ -47,6 +47,7 @@ export function startPreview() {
   const notify = (state: LoginState) =>
     listeners.forEach((listener) => listener(state));
   let expiry = 0;
+  let useUsdc = false;
   const days = 30;
   const dayMs = 86400000;
   const validity = days * dayMs;
@@ -82,6 +83,22 @@ export function startPreview() {
         };
       },
       send: (action: LoginAction) => {
+        if (
+          (action === A.CREDIT_STATUS || action === A.CREDIT_USDC) &&
+          query.get('welcome') === 'spent'
+        ) {
+          useUsdc ||= action === A.CREDIT_USDC;
+          notify({
+            ...active(),
+            ...(useUsdc && { useUsdc: true as const }),
+            welcome: {
+              status: W.GRANTED,
+              valueUsdMicros: 0,
+              expiresAt: Date.now() + validity,
+            },
+          });
+          return;
+        }
         if (action === A.CREDIT_STATUS || action === A.CREDIT_CLAIM) {
           if (query.get('welcome') !== 'eligible') return;
           if (action === A.CREDIT_CLAIM) expiry ||= Date.now() + validity;

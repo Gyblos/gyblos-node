@@ -130,7 +130,9 @@ está disponible. Cuando actives uno, elige **Try again**.
 La respuesta aparece a medida que llega el texto. La app busca un vendedor registrado que ofrezca el modelo
 gratis, comprueba su identidad y solo entonces envía tu mensaje. El modelo por defecto es `qwen3-0.6b`. La
 app necesita llegar al índice de descubrimiento, al RPC de Solana de la red elegida y a la red; si no hay ningún
-vendedor disponible, recibes un error, nunca una respuesta inventada.
+vendedor disponible, recibes un error, nunca una respuesta inventada. En Mainnet, con la sesión iniciada, la app hace
+las lecturas de Solana de las preguntas pagadas a través del [proxy RPC de Gyblos](/es/reference/data-and-privacy#proxy-rpc)
+y vuelve al RPC público si falla.
 
 Si detienes una pregunta de pago mientras todavía espera detrás de otra solicitud, por ejemplo una de un
 agente de programación, el chat vuelve a poner la pregunta en el editor, salvo que ya hayas escrito un
@@ -177,6 +179,15 @@ nodos indicados y vence a los 30 días de solicitarlo. Otro nodo que ofrezca
 el mismo modelo queda excluido. El saldo queda vinculado al nodo comprador
 que lo solicitó. No se puede retirar. Al agotarse o vencer, la promoción
 nunca pasa a cobrar automáticamente a tu billetera.
+
+Después de solicitarlo, elige uno de los vendedores de la lista en Chat.
+Puedes usar tu crédito con la billetera vacía. Las consultas elegibles usan
+primero el crédito.
+Para pagar con tu billetera, elige **Billing → Switch to USDC… → Use USDC**.
+La app guarda tu elección para futuras consultas de pago y respeta tus límites
+de gasto. Confirmar no hace ningún cobro ni repite tu última consulta.
+**Cancel** conserva la opción actual. Si se interrumpe Claim, puedes elegir
+**Switch to USDC…** cuando vuelva a aparecer la oferta.
 
 ## Pagos [#pagos]
 

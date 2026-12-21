@@ -12,6 +12,19 @@ The Worker in `apps/free-credits` serves `https://credits.gyblos.com` from the
 secret allows it ([pilot access](#pilot-access)). The seller switch defaults to
 off. Existing free offers are separate.
 
+Billing records the choice in the local buyer profile. Claim selects welcome
+credit first. Only an explicit **Switch to USDC… → Use USDC** confirmation
+selects wallet payments for future requests. A change never resubmits a request,
+opens a channel or authorizes spending above existing limits.
+
+The managed desktop checks the resolved seller node and model before allowing
+selection without wallet funds. Its channel chat request carries
+`gyblos_welcome_only: true` and no opening intent. The buyer rejects this
+request if the buyer reads a different payment choice at admission. The desktop
+records a successful answer at zero wallet cost. After an interrupted claim,
+even an eligible status can precede a late grant. Billing keeps the explicit
+wallet switch available without silently restoring wallet payments.
+
 ## Flow
 
 1. Sign-in records the numeric GitHub account ID and creation time. It never
