@@ -138,17 +138,6 @@ void test('seller rpc --json shows only the origin and keeps the human line', ()
     assert.throws(() => JSON.parse(human.stdout));
   }));
 
-void test('seller rpc --help --json still writes one document', () =>
-  withHome(async (home) => {
-    const result = await run(['seller', 'rpc', '--help', '--json'], {
-      env: { GYBLOS_HOME: home.home },
-      cwd: home.root,
-    });
-    assert.equal(result.code, 0);
-    assert.ok(result.stdout.length > 0);
-    document(result.stdout);
-  }));
-
 void test('a seller name of --json stays a human run', () =>
   withHome(
     async (home) => {

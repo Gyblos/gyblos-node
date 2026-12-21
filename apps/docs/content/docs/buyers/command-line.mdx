@@ -100,7 +100,7 @@ whose `detail` carries `gyblos_never_sent`, `required_atomic`, `balance_atomic`,
 
 ## Machine-readable output [#json-output]
 
-`gyblos buyer init`, `auto`, `when-exhausted`, `max-channels`, `code`, `agent`, `withdraw`,
+`gyblos buyer init`, `max`, `balance`, `auto`, `when-exhausted`, `max-channels`, `code`, `agent`, `withdraw`,
 `channels close`, `channels` (the list) and `sellers` accept `--json`. Instead of their usual text they
 write exactly one JSON document to standard output: `{"ok": true, "version": 1, "data": ...}` when they
 succeed, or `{"ok": false, "version": 1, "code": ..., "message": ..., "remediation": ...}` with an optional
@@ -124,9 +124,10 @@ reaches the document.
 the network it was set up for. Setup checks that the buyer's Solana RPC serves that network; to use your own
 RPC, set `GYBLOS_RPC_URL` the first time you run setup in that folder.
 
-On mainnet, paid answers spend real USDC from the buyer's wallet, and the wallet also needs a little SOL for
-network fees. Nothing funds the wallet for you, and
-there is no faucet.
+On mainnet, paid answers spend real USDC from the buyer's wallet. The seller pays the Solana fees to open and settle
+each payment channel. The wallet needs SOL only for transactions it signs itself: withdrawing a deposit, closing a
+channel on chain when the seller doesn't answer, or recovering one. Nothing funds the wallet for you, and there is no
+faucet. See [SOL and network fees](/en/getting-started/sol-and-fees).
 
 Gyblos has not had an independent security audit. Anyone can sell. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; you can lower it to 0.01 USDC. Choosing a higher amount is planned. Keep only what you need in a mainnet wallet.
 
@@ -236,6 +237,30 @@ gyblos buyer max-channels 3
 Run it with the buyer stopped. It stores `max_channels`, from 1 to 16 (5 by default): once that many channels are
 open, a paid request to a seller you have no channel with stops before any deposit. See
 [Payment channel settings](/en/buyers/payment-channel-settings#max-channels).
+
+## Set the most one paid answer may cost [#max]
+
+```sh
+gyblos buyer max 0.5
+gyblos buyer max 0
+```
+
+Run it with the buyer stopped. It stores `max_usdc`, the most one paid answer may cost in USDC with the protocol fee
+included, up to six decimals. It can't be more than the channel deposit (1 USDC by default); a larger amount is
+refused and nothing is saved. `0` allows free answers only, which is the default. While paid Auto is on, run
+`gyblos buyer auto off` before you set `0`. See [Payment channel settings](/en/buyers/payment-channel-settings).
+
+## Check the wallet balance [#balance]
+
+```sh
+gyblos buyer balance
+gyblos buyer balance --json
+```
+
+It prints the network, the wallet address, and the wallet's USDC and SOL balances, read from the RPC in your buyer
+home. If either balance can't be read, it exits with 1 and says why instead of printing zero. Paid answers don't use
+SOL from your wallet: the seller pays the Solana fees for each payment channel. See
+[SOL and network fees](/en/getting-started/sol-and-fees).
 
 ## List payment channels [#channels]
 

@@ -737,10 +737,11 @@ Selection errors:
 
 - `SELLER_PRICE_ABOVE_BUDGET`: a seller offers the model at an acceptable
   reasoning level, but every listing costs more than `request.max_usdc` or
-  `price_ceilings`. Raise those limits in `config.toml`. A `max_usdc` of `"0"`
-  admits only free listings. The free buyer (`pnpm buyer:free`) always uses a
-  zero budget, so it reports this case as `NO_SELLER_CANDIDATES` (no free seller
-  is available now), with `Retry-After` when a free seller is cooling down.
+  `price_ceilings`. Raise `max_usdc` with `gyblos buyer max <USDC>` and the
+  price ceilings with `gyblos buyer auto`. A `max_usdc` of `"0"` admits only
+  free listings. The free buyer (`pnpm buyer:free`) always uses a zero budget,
+  so it reports this case as `NO_SELLER_CANDIDATES` (no free seller is available
+  now), with `Retry-After` when a free seller is cooling down.
 - `PAYMENT_SESSION_PRICE_CHANGED`: a request that names a listing
   (`gyblos_seller_choice`, the desktop's confirmed listing) finds the seller
   quoting a higher input or output price than that listing. Nothing is sent or
