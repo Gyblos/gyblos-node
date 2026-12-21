@@ -63,6 +63,10 @@ export function buyerIdentityVerification(
   return {
     verifyIdentity: (seller: StaticControlSeller, signal?: AbortSignal) =>
       verifyBuyerIdentity(verifier, seller, signal),
+    refreshIdentity: verifier?.refresh
+      ? (seller: StaticControlSeller, signal?: AbortSignal) =>
+          verifier.refresh!(seller, signal)
+      : undefined,
     verifyIdentities: (
       sellers: readonly StaticControlSeller[],
       signal?: AbortSignal,

@@ -202,6 +202,10 @@ Reuse window (`reuseMs`):
   rollback cannot extend it and a suspended machine still expires it.
 - Set `reuseMs` to `0` to read on every check, as the identity acceptance runs
   do.
+- A running buyer reads the binding of a recently used seller again in the last
+  minute of the window (`BUYER_IDENTITY.refreshLeadMs`), through the same
+  verifier and durable decision, so a request rarely waits for that read. A
+  window of one minute or less is never refreshed in the background.
 
 Trust rules:
 

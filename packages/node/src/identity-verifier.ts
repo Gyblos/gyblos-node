@@ -4,7 +4,10 @@
 import type { SolanaChain } from '@gyblos/config/chain';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import { IDENTITY_LOOKUP_KINDS } from '@gyblos/core/constants';
-import type { IdentityPolicyDecision } from '@gyblos/core/identity-policy';
+import type {
+  IdentityLookup,
+  IdentityPolicyDecision,
+} from '@gyblos/core/identity-policy';
 import {
   DEVNET_IDENTITY_REGISTRY,
   identityRegistry,
@@ -16,6 +19,7 @@ import {
 } from '@gyblos/identity/resolution';
 import { createIdentityResolutionRpc } from '@gyblos/identity/resolution-rpc';
 
+import { BUYER_IDENTITY } from './constants';
 import { identityReuse, type IdentityReuseOptions } from './identity-reuse';
 import { openBuyerIdentityState } from './identity-state';
 import type { BuyerIdentityAdmission } from './identity-state-admission';
@@ -35,7 +39,15 @@ export interface BuyerIdentityVerifier {
     signal?: AbortSignal,
     onDecision?: (accepted: boolean) => Promise<void>,
   ): Promise<IdentityPolicyDecision[]>;
+  refresh?(
+    subject: BuyerIdentitySubject,
+    signal?: AbortSignal,
+  ): Promise<boolean>;
 }
+type BoundLookup = Extract<
+  IdentityLookup,
+  { kind: typeof IDENTITY_LOOKUP_KINDS.BOUND }
+>;
 const registryFor = (chain?: SolanaChain) =>
   chain ? identityRegistry(chain) : DEVNET_IDENTITY_REGISTRY;
 export async function openBuyerIdentityVerifier(
@@ -61,7 +73,7 @@ export async function openBuyerIdentityVerifier(
     const kept = force ? undefined : reuse.get(subject.nodeId);
     if (kept && (await state.known(subject.nodeId)))
       return { lookup: kept.lookup, fresh: false, at: kept.at };
-    reuse.drop(subject.nodeId);
+    if (!force) reuse.drop(subject.nodeId);
     const lookup = await readRegistryIdentity(source, subject.nodeId, {
       signal,
       registry: registryFor(options.chain),
@@ -87,10 +99,7 @@ export async function openBuyerIdentityVerifier(
       reuse.drop(subject.nodeId);
       return verify(subject, signal, true);
     }
-    if (registry?.fresh && lookup) {
-      if (decision.ok && lookup.kind === IDENTITY_LOOKUP_KINDS.BOUND)
-        reuse.keep(subject.nodeId, lookup, registry.at);
-    } else if (registry && !decision.ok) reuse.drop(subject.nodeId);
+    rememberRead(reuse, subject.nodeId, registry, decision);
     return decision;
   }
   async function verify(
@@ -114,7 +123,51 @@ export async function openBuyerIdentityVerifier(
       onDecision,
     );
   }
-  return { verify, verifyBatch };
+  const refresh = keptRefresh(reuse, read, commit);
+  return { verify, verifyBatch, refresh };
+}
+function rememberRead<Stamp>(
+  reuse: {
+    keep(nodeId: string, lookup: BoundLookup, at: Stamp): void;
+    drop(nodeId: string): void;
+  },
+  nodeId: string,
+  registry: { lookup: IdentityLookup; fresh: boolean; at: Stamp } | undefined,
+  decision: IdentityPolicyDecision,
+) {
+  const lookup = registry?.lookup;
+  if (
+    registry?.fresh &&
+    decision.ok &&
+    lookup?.kind === IDENTITY_LOOKUP_KINDS.BOUND
+  )
+    reuse.keep(nodeId, lookup, registry.at);
+  else if (registry?.fresh || (registry && !decision.ok)) reuse.drop(nodeId);
+}
+function keptRefresh<Registry extends { lookup: IdentityLookup } | undefined>(
+  reuse: { due(nodeId: string, leadMs: number): boolean },
+  read: (
+    subject: BuyerIdentitySubject,
+    signal?: AbortSignal,
+    force?: boolean,
+  ) => Promise<Registry>,
+  commit: (
+    subject: BuyerIdentitySubject,
+    registry: Registry,
+    signal?: AbortSignal,
+  ) => Promise<IdentityPolicyDecision>,
+) {
+  return async (subject: BuyerIdentitySubject, signal?: AbortSignal) => {
+    if (
+      subject.manualTrust === true ||
+      !reuse.due(subject.nodeId, BUYER_IDENTITY.refreshLeadMs)
+    )
+      return true;
+    const registry = await read(subject, signal, true);
+    if (registry?.lookup.kind === IDENTITY_LOOKUP_KINDS.UNAVAILABLE)
+      return false;
+    return (await commit(subject, registry, signal)).ok;
+  };
 }
 async function commitKept<
   Subject extends { nodeId: string },
