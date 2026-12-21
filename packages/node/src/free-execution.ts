@@ -375,9 +375,10 @@ async function generateResponse(
     checkSignal(signal);
     streaming?.complete(result.text);
     receipt?.reasoning(result.usage.reasoningTokens);
+    const { reasoning: _private, ...answer } = result;
     return parseFreeExecutionResponse({
       ...header,
-      result: wireExecutionResult(result),
+      result: wireExecutionResult(answer),
     });
   } catch (error) {
     if (error instanceof EngineError && !signal.aborted)

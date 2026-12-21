@@ -322,7 +322,7 @@ void test('metered cost beyond the signed bound cannot strand a reservation', as
 });
 
 void test('welcome passes the signed reasoning level to the engine', async () => {
-  const { live, serve, request, peer } = await welcomeFixture(
+  const { live, serve, request, peer, credit } = await welcomeFixture(
     false,
     false,
     true,
@@ -331,7 +331,7 @@ void test('welcome passes the signed reasoning level to the engine', async () =>
   let observed: unknown;
   live.engine.generate = async (input) => {
     observed = input.reasoning;
-    return generate(input);
+    return { ...(await generate(input)), reasoning: 'x' };
   };
   const response = await serve().respond(
     request,
@@ -340,6 +340,9 @@ void test('welcome passes the signed reasoning level to the engine', async () =>
   );
   assert.equal(response.result?.text, 'answer');
   assert.equal(observed, REASONING_LEVELS.LOW);
+  assert.equal(Object.hasOwn(response.result ?? {}, 'reasoning'), false);
+  assert.equal(credit.dump('credit_reservations').length, 1);
+  assert.ok(remaining(credit) < BUDGET);
 });
 void test('welcome recovers a disconnected report body with one debit', async () => {
   const { serve, peer, credit, request, calls } = await welcomeFixture(

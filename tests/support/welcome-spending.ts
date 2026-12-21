@@ -50,7 +50,7 @@ export async function authorizeWelcome(
 }
 export async function welcomeFixture(
   refuse = false,
-  loseReport: boolean | 'body' = false,
+  loseReport: boolean | 'body' | 'conflict' = false,
   reasoning = false,
 ) {
   const { credit, grant } = await claimedFixture();
@@ -118,7 +118,8 @@ export async function welcomeFixture(
     const response = await credit.post(path, data);
     afterPost?.(path);
     if (loseReport && path === FREE_CREDIT.reportPath) {
-      const interrupted = loseReport === 'body';
+      const interrupted = typeof loseReport === 'string';
+      const status = loseReport === 'conflict' ? 409 : 200;
       loseReport = false;
       if (interrupted)
         return new Response(
@@ -127,6 +128,7 @@ export async function welcomeFixture(
               controller.error(new Error('disconnected'));
             },
           }),
+          { status },
         );
       throw new Error('synthetic lost response');
     }

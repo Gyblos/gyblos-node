@@ -79,8 +79,9 @@ async function sendPost(
   body: unknown,
   retry: boolean,
 ) {
+  let response: Response | undefined;
   try {
-    const response = await seller.send(new URL(path, seller.origin), {
+    response = await seller.send(new URL(path, seller.origin), {
       method: 'POST',
       redirect: 'error',
       cache: 'no-store',
@@ -91,7 +92,8 @@ async function sendPost(
     return { response, text: await boundedText(response, MAX_REPLY_BYTES) };
   } catch (error) {
     refused(seller, path, error);
-    if (!retry && path === FREE_CREDIT.reportPath) return undefined;
+    if ((!response || response.ok) && !retry && path === FREE_CREDIT.reportPath)
+      return undefined;
     return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
   }
 }
@@ -234,7 +236,11 @@ export async function serveWelcome(
       budget === undefined
         ? signal
         : AbortSignal.any([signal, AbortSignal.timeout(budget)]);
-    response = await run(generation);
+    response = await run(generation).catch((error: unknown) => {
+      if (!signal.aborted && generation.aborted)
+        return fail(FREE_EXECUTION_CODES.TIMEOUT);
+      throw error;
+    });
     signal.throwIfAborted();
     if (generation.aborted || (remainingMs && remainingMs() <= reserveMs))
       return fail(FREE_EXECUTION_CODES.TIMEOUT);
