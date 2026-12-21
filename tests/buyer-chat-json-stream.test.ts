@@ -112,22 +112,34 @@ void test('buyer chat --json writes one failure document for an uncertain turn a
   assert.equal(result.documents[0]?.detail?.code, null);
 });
 
-async function rawModesWith(stderrIsTTY: boolean) {
+async function terminalChat(
+  terminals: { stdin: boolean; stderr: boolean },
+  prompts: string[],
+) {
   const modes: boolean[] = [];
-  const input = Object.assign(Readable.from(['/exit\n']), {
-    isTTY: true,
-    setRawMode(mode: boolean) {
-      modes.push(mode);
-      return input;
-    },
-  });
+  const bodies: string[] = [];
+  const piped = Readable.from(prompts.map((prompt) => `${prompt}\n`));
+  const input = terminals.stdin
+    ? Object.assign(piped, {
+        isTTY: true,
+        setRawMode(mode: boolean) {
+          modes.push(mode);
+          return input;
+        },
+      })
+    : piped;
   const tty = Object.getOwnPropertyDescriptor(process.stderr, 'isTTY');
-  const write = Reflect.get(process.stderr, 'write');
+  const ownWrite = Object.getOwnPropertyDescriptor(process.stderr, 'write');
   Object.defineProperty(process.stderr, 'isTTY', {
-    value: stderrIsTTY,
+    value: terminals.stderr,
     configurable: true,
   });
-  Reflect.set(process.stderr, 'write', () => true);
+  Object.defineProperty(process.stderr, 'write', {
+    value: () => true,
+    configurable: true,
+    writable: true,
+  });
+  const previous = process.exitCode;
   try {
     await main(
       {
@@ -136,7 +148,10 @@ async function rawModesWith(stderrIsTTY: boolean) {
             model: 'stream-model',
             maxTokens: 8,
             maxAtomic: '0',
-            request: () => assert.fail('no request expected'),
+            request: async (_input, init) => {
+              bodies.push(String(init?.body));
+              return new Response(answered, { status: 200, headers: events });
+            },
           },
           close: async () => {},
         }),
@@ -150,18 +165,34 @@ async function rawModesWith(stderrIsTTY: boolean) {
       ['--json'],
     );
   } finally {
-    Reflect.set(process.stderr, 'write', write);
+    process.exitCode = previous;
+    if (ownWrite) Object.defineProperty(process.stderr, 'write', ownWrite);
+    else Reflect.deleteProperty(process.stderr, 'write');
     if (tty) Object.defineProperty(process.stderr, 'isTTY', tty);
     else Reflect.deleteProperty(process.stderr, 'isTTY');
   }
-  return modes;
+  return { modes, bodies };
 }
 
 void test('buyer chat --json reads a terminal in raw mode when stdin and stderr are terminals, so a long pasted question is not cut by the line discipline', async () => {
-  const modes = await rawModesWith(true);
+  const { modes } = await terminalChat({ stdin: true, stderr: true }, [
+    '/exit',
+  ]);
   assert.equal(modes[0], true);
 });
 
 void test('buyer chat --json leaves a piped stderr without terminal handling', async () => {
-  assert.deepEqual(await rawModesWith(false), []);
+  const { modes } = await terminalChat({ stdin: true, stderr: false }, [
+    '/exit',
+  ]);
+  assert.deepEqual(modes, []);
+});
+
+void test('buyer chat --json sends a piped question unchanged when only stderr is a terminal, escape sequences included', async () => {
+  const { bodies } = await terminalChat({ stdin: false, stderr: true }, [
+    'Explain this log: \x1b[31mERROR\x1b[0m',
+    '/exit',
+  ]);
+  assert.equal(bodies.length, 1);
+  assert.ok(bodies[0]!.includes('\\u001b[31mERROR\\u001b[0m'), bodies[0]);
 });
