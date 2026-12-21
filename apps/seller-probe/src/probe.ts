@@ -10,11 +10,16 @@ import {
   type PreparedSelection,
 } from '@gyblos/buyer/free-selection';
 import { buyerNodeSecret, buyerSelection } from '@gyblos/buyer/free-startup';
+import { sessionRequest } from '@gyblos/buyer/profile-login';
+import { buyerProfile } from '@gyblos/buyer/profile-session';
+import type { SellerFailure } from '@gyblos/buyer/seller-failures';
+import { sessionAccess } from '@gyblos/buyer/session-access';
 import {
   BUYER_RELAY_ONLY_ENV,
   ROLE_KEY_FILES,
   rolePathIn,
 } from '@gyblos/config';
+import { BUYER_AUTH_KEYS, BUYER_AUTH_ORIGIN } from '@gyblos/config/buyer-auth';
 import { RECEIPT_UPLOADER } from '@gyblos/config/collector';
 import { withStoppedBuyer } from '@gyblos/node/buyer-runtime';
 import { uploadObservationBuffer } from '@gyblos/node/receipt-uploader-startup';
@@ -27,6 +32,7 @@ import {
 } from '@gyblos/runtime/request-timing';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
+import { authRefused } from './auth';
 import { withProbeCleanup } from './cleanup';
 import {
   FREE_ATOMIC,
@@ -80,15 +86,28 @@ function probePorts(
 ): ProbePorts<Awaited<ReturnType<typeof selectWinner>>> {
   return {
     measure: (run) => runWithRequestTimer(createRequestTimer(), run),
-    select: (target, signal) =>
-      selectWinner(
-        prepared,
-        options,
-        new Set(),
-        signal,
-        { ...probeRequest(prepared), selection: target.selection },
-        probeRoute(target),
-      ),
+    select: async (target, signal) => {
+      const failures: SellerFailure[] = [];
+      try {
+        return await selectWinner(
+          prepared,
+          {
+            ...options,
+            onSellerFailure: (failure) => {
+              failures.push(failure);
+            },
+          },
+          new Set(),
+          signal,
+          { ...probeRequest(prepared), selection: target.selection },
+          probeRoute(target),
+        );
+      } catch (error) {
+        if (authRefused(failures, target.nodeId))
+          throw new SellerProbeError(SELLER_PROBE_CODES.AUTH_REQUIRED);
+        throw error;
+      }
+    },
     execute: async (winner, _target, signal) =>
       (await executeSelectedBuyerFree(
         {
@@ -103,6 +122,18 @@ function probePorts(
   };
 }
 
+async function probeAccess(nodeId: string) {
+  if (!BUYER_AUTH_KEYS.length) return undefined;
+  const access = sessionAccess(
+    buyerProfile(process.env, nodeId, BUYER_AUTH_KEYS),
+    sessionRequest(BUYER_AUTH_ORIGIN),
+  );
+  if (!(await access.check())) await access.refresh();
+  if (access.valid()) return access;
+  access.close();
+  throw new SellerProbeError(SELLER_PROBE_CODES.LOGIN_REQUIRED);
+}
+
 function observationsOff() {
   return (
     process.env[RECEIPT_UPLOADER.observationsEnvironment] ===
@@ -115,7 +146,9 @@ async function probeAll(question: string, signal: AbortSignal) {
   const network = prepared.config.request.network;
   const observations = uploadObservationBuffer(process.env, network);
   if (!observations)
-    throw new SellerProbeError(SELLER_PROBE_CODES.OBSERVATIONS_OFF);
+    throw new SellerProbeError(SELLER_PROBE_CODES.COLLECTOR_MISSING);
+  const access = await probeAccess(role.nodeId);
+  prepared.buyerAccessToken = access?.buyerAccessToken;
   const relayOnly = process.env[BUYER_RELAY_ONLY_ENV] === '1';
   const endpoint = await bindEndpoint(await buyerNodeSecret(), {
     relayOnly,
@@ -156,9 +189,10 @@ async function probeAll(question: string, signal: AbortSignal) {
         signal,
       );
       await receipts.settled();
-      return { targets: targets.length, ...summary };
+      return { targets: targets.length, summary };
     },
     [
+      async () => access?.close(),
       async () => receipts?.close(),
       () => closeBuyerEndpoint(endpoint),
       () => telemetry.close(),
@@ -170,7 +204,7 @@ async function probeAll(question: string, signal: AbortSignal) {
 export async function probeOnce(
   questionPath: string,
   signal: AbortSignal,
-): Promise<{ targets: number } & ProbeSummary> {
+): Promise<{ targets: number; summary: ProbeSummary }> {
   await refuseWallet();
   if (observationsOff())
     throw new SellerProbeError(SELLER_PROBE_CODES.OBSERVATIONS_OFF);

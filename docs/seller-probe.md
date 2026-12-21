@@ -21,6 +21,7 @@ $GYBLOS_HOME/seller-probe/
     node.key            the probe identity
     role.json           its NodeId and a buyer address with no stored key
     config.toml         free-only selection with open discovery
+    github-session.json its node-bound GitHub session, after login
 ```
 
 The home holds no wallet: `init` writes no `buyer.json`, and `--once` refuses a
@@ -39,6 +40,23 @@ network, checking that the role's RPC serves it, and prints
 `{"ok":true,"nodeId":"<NodeId>"}`. Add that NodeId to the collector secret
 `COLLECTOR_SELLER_PROBE_NODE_IDS` before the first run; until the secret lists
 it, probe traffic counts as real use.
+
+Sellers quote only buyers with a node-bound GitHub session, so the probe signs
+in like any buyer, with the existing buyer login run against the probe's home:
+
+```sh
+GYBLOS_HOME=<product home>/seller-probe pnpm gyblos buyer login
+```
+
+`<product home>` is the `GYBLOS_HOME` the probe runs with (`.local/gyblos` in a
+checkout when unset).
+
+The founder runs this device login, with a GitHub account Gyblos controls, after
+each `init`. Sellers see only the node-bound credential (issuer, audience, the
+probe NodeId and its validity), never the account. The session renews itself for
+30 days of use; `--once` refuses to start without a valid one
+(`LOGIN_REQUIRED`). Add the probe's NodeIds and that GitHub account to the
+growth report exclusions ([growth-report.md](growth-report.md#exclusions)).
 
 Write the question to `$GYBLOS_HOME/seller-probe/question.txt` (at most 2,048
 bytes; surrounding whitespace is trimmed). It must be a regular file owned by
@@ -63,9 +81,12 @@ guide promises it. A seller that refuses with its daily, per-buyer or capacity
 limit is skipped without a retry. A quote with any price or budget above zero is
 refused before anything is sent. The run uploads its receipts and observations
 through the standard uploader, so `GYBLOS_OBSERVATIONS=off` refuses the run
-(`OBSERVATIONS_OFF`).
+(`OBSERVATIONS_OFF`). From a checkout the uploader has no collector by default:
+set `GYBLOS_COLLECTOR_URL` to the network's collector
+(`https://collector-mainnet.gyblos.com/v1` on mainnet), otherwise the run
+refuses (`COLLECTOR_MISSING`).
 
-It prints counts only:
+A run that completed at least one probe prints its counts on stdout and exits 0:
 
 ```json
 {
@@ -75,27 +96,32 @@ It prints counts only:
   "limited": 1,
   "unavailable": 1,
   "failed": 0,
-  "paidRefused": 0
+  "paidRefused": 0,
+  "authRequired": 0
 }
 ```
 
 `limited` is a daily, per-buyer or capacity refusal of the request,
 `unavailable` a seller that could not be found, selected or quoted (including a
-quote refused as busy), `failed` any other error and `paidRefused` a priced
-quote. A failure prints `{"ok":false,"code":"<CODE>"}` with a static code from
+quote refused as busy), `failed` any other error, `paidRefused` a priced quote
+and `authRequired` a quote refused for a missing or expired buyer session. A run
+that completed nothing prints the same counts on stderr with `"ok":false` and
+exits 1: its code is `AUTH_REQUIRED` when every probe was refused for its
+session, otherwise `NO_PROBE_COMPLETED`. Any other failure prints
+`{"ok":false,"code":"<CODE>"}` with a static code from
 `apps/seller-probe/src/constants.ts` and exits 1; `RUN_TIMEOUT` means the run
-reached its one-hour limit. If closing the receipt uploader, the endpoint or
-telemetry fails, the run first prints a content-free `seller-probe` diagnostic
-record with `CLEANUP_FAILED`; a run that had already failed keeps its own code,
-and one that had succeeded ends with `INTERNAL`, since its uploads may not have
-finished ([diagnostics](diagnostics.md)).
+reached its one-hour limit. If closing the session, the receipt uploader, the
+endpoint or telemetry fails, the run first prints a content-free `seller-probe`
+diagnostic record with `CLEANUP_FAILED`; a run that had already failed keeps its
+own code, and one that had succeeded ends with `INTERNAL`, since its uploads may
+not have finished ([diagnostics](diagnostics.md)).
 
 ## Rotate the identity
 
 Rotate weekly. Move `$GYBLOS_HOME/seller-probe/buyer/` aside after its last run
 has finished; receipts that run could not upload stay in its `receipts/` store
 and are not sent after the move, run
-`pnpm seller-probe init --network <network>` again and add the new NodeId to
-`COLLECTOR_SELLER_PROBE_NODE_IDS`. Keep every retired NodeId in the secret for
-at least 31 days, the longest a receipt can arrive late, then delete the old
-directory.
+`pnpm seller-probe init --network <network>` and the buyer login again, and add
+the new NodeId to `COLLECTOR_SELLER_PROBE_NODE_IDS`. Keep every retired NodeId
+in the secret for at least 31 days, the longest a receipt can arrive late, then
+delete the old directory.

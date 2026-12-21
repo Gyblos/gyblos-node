@@ -64,6 +64,17 @@ operator adds the new NodeId to the collector configuration before the next run
 and keeps every retired NodeId configured for at least 31 days, the longest a
 receipt can arrive late (30 days plus an hour of clock skew).
 
+**Signing in.** Sellers quote only buyers with a node-bound GitHub session, so
+the probe signs in like any buyer: after each `init` the founder runs the
+existing buyer device login against the probe's home with a GitHub account
+Gyblos controls, and `--once` sends the node-bound access token through the
+buyer's session code. A seller sees only that credential (issuer, audience, the
+probe NodeId and its validity), never the account, so the login does not mark
+the probe. The account is an operational choice made at deploy time; the
+repository names none. The growth report excludes the probe's NodeIds and that
+account. A quote refused for a missing or expired session is its own outcome,
+and a run that completed no probe does not report success.
+
 **Labeling in the collector.** The collector reads the probe NodeIds from the
 Worker secret `COLLECTOR_SELLER_PROBE_NODE_IDS`, a comma-separated list the
 operator sets. The repository holds no real value, and public docs do not name

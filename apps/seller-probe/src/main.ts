@@ -32,7 +32,9 @@ function parseArguments(argv: string[]) {
   }
 }
 
-async function run(argv: string[]): Promise<object> {
+async function run(
+  argv: string[],
+): Promise<{ ok: boolean } & Record<string, unknown>> {
   const { positionals, values } = parseArguments(argv);
   const layout = sellerProbeLayout(process.env);
   if (
@@ -52,14 +54,18 @@ async function run(argv: string[]): Promise<object> {
     throw usage();
   process.env[HOME_ENVIRONMENT.product] = layout.root;
   const { probeOnce } = await import('./probe');
+  const { runResult } = await import('./run');
   const signal = AbortSignal.timeout(SELLER_PROBE.runMs);
-  return { ok: true, ...(await probeOnce(layout.question, signal)) };
+  const { targets, summary } = await probeOnce(layout.question, signal);
+  return { ...runResult(summary), targets, ...summary };
 }
 
 export async function main(argv = process.argv.slice(2)): Promise<number> {
   try {
-    console.log(JSON.stringify(await run(argv)));
-    return 0;
+    const result = await run(argv);
+    if (result.ok) console.log(JSON.stringify(result));
+    else console.error(JSON.stringify(result));
+    return result.ok ? 0 : 1;
   } catch (error) {
     console.error(
       JSON.stringify({

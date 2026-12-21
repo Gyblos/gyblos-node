@@ -9,7 +9,11 @@ import { SELLER_FAILURE_PHASES } from '@gyblos/buyer/constants';
 import { solanaChain } from '@gyblos/config/chain';
 import { sellerProbeLayout } from '@gyblos/config/home-seller-probe';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
-import { CONTROL_CODES, P2P_ROLES } from '@gyblos/protocol/constants';
+import {
+  CONTROL_CODES,
+  P2P_ROLES,
+  type ControlCode,
+} from '@gyblos/protocol/constants';
 import { authRefused } from '@gyblos/seller-probe/auth';
 import {
   SELLER_PROBE_CODES,
@@ -36,7 +40,7 @@ const EMPTY: ProbeSummary = {
 };
 
 void test('a quote refused for missing or expired buyer auth is told apart', () => {
-  const quote = (code: string, nodeId = NODE) => ({
+  const quote = (code: ControlCode, nodeId = NODE) => ({
     nodeId,
     phase: SELLER_FAILURE_PHASES.QUOTE,
     code,

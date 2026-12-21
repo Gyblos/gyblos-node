@@ -58,9 +58,12 @@ async function probe<Winner extends { quote: ProbeQuote }>(
   let winner: Winner;
   try {
     winner = await ports.select(target, signal);
-  } catch {
+  } catch (error) {
     stopped(signal);
-    return SELLER_PROBE_OUTCOMES.UNAVAILABLE;
+    return error instanceof SellerProbeError &&
+      error.code === SELLER_PROBE_CODES.AUTH_REQUIRED
+      ? SELLER_PROBE_OUTCOMES.AUTH_REQUIRED
+      : SELLER_PROBE_OUTCOMES.UNAVAILABLE;
   }
   if (!freeQuote(winner.quote)) return SELLER_PROBE_OUTCOMES.PAID_REFUSED;
   try {
@@ -102,5 +105,16 @@ export function runResult(summary: ProbeSummary): {
   ok: boolean;
   code?: SellerProbeCode;
 } {
-  return { ok: true };
+  if (summary.completed > 0) return { ok: true };
+  const attempted = Object.values(summary).reduce(
+    (total, count) => total + count,
+    0,
+  );
+  return {
+    ok: false,
+    code:
+      attempted > 0 && summary.authRequired === attempted
+        ? SELLER_PROBE_CODES.AUTH_REQUIRED
+        : SELLER_PROBE_CODES.NO_PROBE_COMPLETED,
+  };
 }
