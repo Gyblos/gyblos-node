@@ -139,7 +139,7 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   that accepts these fields: Alibaba Model Studio's compatible mode documents `enable_thinking` for hybrid
   models, and a thinking-only model cannot turn thinking off. A config that still sets `disable_thinking` is refused.
 - Buyers recount the tokens of the catalog Qwen3 family, `qwen3.6-35b-a3b` and `deepseek-v4.1-flash`. Before
-  serving one of those two models, prepare its pinned artifacts, for example with
+  serving Qwen3.6 or DeepSeek V4.1, prepare its pinned artifacts, for example with
   `gyblos tokenizer --model qwen3.6-35b-a3b` or `gyblos tokenizer --model deepseek-v4.1-flash` (Docker seller:
   `docker compose run --rm seller tokenizer --model deepseek-v4.1-flash`). Their recounts are text-only in
   this release, so a request that offers callable tools or carries tool turns is refused. The catalog's `gpt-oss-20b` and `gpt-oss-120b`

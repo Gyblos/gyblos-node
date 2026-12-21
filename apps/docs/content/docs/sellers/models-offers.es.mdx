@@ -140,7 +140,7 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   para modelos híbridos, y un modelo solo de pensamiento no puede apagarlo. Una configuración que todavía
   ponga `disable_thinking` se rechaza.
 - Los compradores recuentan los tokens de la familia Qwen3 del catálogo, de `qwen3.6-35b-a3b` y de
-  `deepseek-v4.1-flash`. Antes de servir uno de esos dos modelos, prepara sus artefactos fijados, por ejemplo
+  `deepseek-v4.1-flash`. Antes de servir Qwen3.6 o DeepSeek V4.1, prepara sus artefactos fijados, por ejemplo
   con `gyblos tokenizer --model qwen3.6-35b-a3b` o `gyblos tokenizer --model deepseek-v4.1-flash` (vendedor
   Docker: `docker compose run --rm seller tokenizer --model deepseek-v4.1-flash`). Sus recuentos son solo de
   texto en esta versión, así que una solicitud que ofrece herramientas ejecutables o trae turnos de herramientas
