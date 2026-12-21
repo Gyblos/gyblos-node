@@ -34,6 +34,7 @@ export const AUTH_FLOW = {
 export const AUTH_DIAGNOSTIC = {
   UNAVAILABLE: 'BUYER_AUTH_UNAVAILABLE',
   THROTTLED: 'BUYER_AUTH_THROTTLED',
+  CLEANUP: 'BUYER_AUTH_CLEANUP',
 } as const;
 export const AUTH_PHASE = {
   CONFIG: 'config',

@@ -77,10 +77,11 @@ void test('a GitHub profile failure logs the profile phase and spends the device
   );
 });
 
-void test('a failed cleanup after a denied poll keeps the denial', async (t) => {
-  const { state, post, begin, bindings, database } = fixture(t);
-  const device = await begin();
-  const failing = {
+function withFailingCleanup(
+  bindings: ReturnType<typeof fixture>['bindings'],
+  database: ReturnType<typeof fixture>['database'],
+) {
+  return {
     ...bindings,
     AUTH_DB: {
       prepare(query: string) {
@@ -92,10 +93,33 @@ void test('a failed cleanup after a denied poll keeps the denial', async (t) => 
         database.batch(statements),
     },
   };
+}
+
+void test('a failed cleanup after a denied poll keeps the denial', async (t) => {
+  const { state, post, begin, bindings, database } = fixture(t);
+  const device = await begin();
   state.poll = async () => Response.json({ error: 'access_denied' });
-  const response = await post(PATH.COMPLETE, device.body, failing);
+  const response = await post(
+    PATH.COMPLETE,
+    device.body,
+    withFailingCleanup(bindings, database),
+  );
   assert.equal(response.status, 403);
   assert.equal(parseBuyerAuthError(await response.json()), ERROR.DENIED);
+});
+
+void test('a failed cleanup after a denied poll logs a content-free cleanup diagnostic', async (t) => {
+  const { state, post, begin, bindings, database, warnings } = fixture(t);
+  const device = await begin();
+  state.poll = async () => Response.json({ error: 'access_denied' });
+  await post(
+    PATH.COMPLETE,
+    device.body,
+    withFailingCleanup(bindings, database),
+  );
+  const calls = warnings.mock.calls.map((call) => call.arguments);
+  assert.deepEqual(calls, [['BUYER_AUTH_CLEANUP', 'd1', 'error']]);
+  assert.equal(JSON.stringify(calls).includes(upstreamDetail), false);
 });
 
 void test('a failed profile lookup spends the device code so the next poll is unauthorized', async (t) => {

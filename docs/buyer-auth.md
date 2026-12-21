@@ -76,8 +76,9 @@ GitHub can throttle the device-code poll with a `429` (including a restricted
 response), a `5xx`, a timeout or a network failure. The Worker answers `pending`
 during COMPLETE and keeps the challenge, so the device code is not spent. The
 next poll waits for GitHub's `Retry-After` when it sends one, otherwise thirty
-seconds. The delay is never shorter than the advertised interval and never
-longer than the device-code lifetime left. START answers `RATE_LIMITED` for a
+seconds. The delay never exceeds the device-code lifetime left and the protocol
+maximum interval. It is at least the advertised interval, unless less than one
+interval of lifetime remains; then it is the remaining lifetime. START answers `RATE_LIMITED` for a
 GitHub `429` or restricted response, and `UNAVAILABLE` for other upstream
 failures.
 
@@ -88,10 +89,12 @@ upstream status class (`4xx` or `5xx`), `status` for any other upstream status,
 `network`, `timeout`, `body`, `invalid`, `error`, one of the GitHub device error
 codes the Worker names, or `other`. A throttled poll or a rate-limited START
 writes one `BUYER_AUTH_THROTTLED` warning with its phase and cause: `429`,
-`restricted`, `5xx`, `timeout` or `network`. The records never carry tokens,
-device or user codes, node or account IDs, or response bodies. Read them with
-`wrangler tail` on the auth Worker. They are Cloudflare logs, separate from the
-local records in [diagnostics.md](diagnostics.md).
+`restricted`, `5xx`, `timeout` or `network`. A failed delete of a closed
+challenge writes one `BUYER_AUTH_CLEANUP` warning with phase `d1` and cause
+`error`; the refusal that closed it is still the response. The records never
+carry tokens, device or user codes, node or account IDs, or response bodies.
+Read them with `wrangler tail` on the auth Worker. They are Cloudflare logs,
+separate from the local records in [diagnostics.md](diagnostics.md).
 
 ## Data and operations
 

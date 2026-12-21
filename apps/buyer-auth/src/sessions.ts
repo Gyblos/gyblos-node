@@ -16,6 +16,7 @@ import { createD1Orm, type D1Database } from '@gyblos/worker/d1';
 import type { RateLimiter } from '@gyblos/worker/rate-limit';
 
 import {
+  AUTH_CAUSE,
   AUTH_DIAGNOSTIC,
   AUTH_FLOW,
   AUTH_PHASE,
@@ -105,9 +106,14 @@ function throttleOf(error: unknown) {
     ? error
     : undefined;
 }
+function challengeScope(...conditions: (SQL | undefined)[]): SQL {
+  const scope = and(...conditions);
+  if (!scope) throw new Error('Challenge scope is empty.');
+  return scope;
+}
 async function deferPoll(
   deps: Dependencies,
-  match: SQL | undefined,
+  match: SQL,
   window: PollWindow,
   throttle: AuthRefusal,
 ): Promise<BuyerSessionPending> {
@@ -133,7 +139,7 @@ async function deferPoll(
 }
 async function pollGithub(
   deps: Dependencies,
-  match: SQL | undefined,
+  match: SQL,
   window: PollWindow,
   code: string,
 ) {
@@ -146,7 +152,13 @@ async function pollGithub(
       await deps.db
         .delete(challenges)
         .where(match)
-        .catch(() => undefined);
+        .catch(() =>
+          console.warn(
+            AUTH_DIAGNOSTIC.CLEANUP,
+            AUTH_PHASE.D1,
+            AUTH_CAUSE.ERROR,
+          ),
+        );
     throw error;
   }
 }
@@ -166,7 +178,7 @@ export async function complete(
   await proveNode(deps.nodeLimiter, ROUTE.COMPLETE, stored.node, proof);
   const challenge = await claimPoll(deps, hash, stored.node, deps.now());
   if ('status' in challenge) return challenge;
-  const match = and(
+  const match = challengeScope(
     eq(challenges.digest, hash),
     eq(challenges.next, challenge.next),
   );
