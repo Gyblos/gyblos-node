@@ -75,13 +75,13 @@ One run reads the discovery index, lists every offer priced zero with reasoning
 `off`, and asks each seller and model the question once: streaming, reasoning
 off, at most 64 output tokens, at most 40 probes per run. With more than 40
 offers, each run starts at a random offer of the sorted list and takes the next
-40, wrapping at the end, so successive runs reach them all however far apart
-they are. Each selection looks up the probed seller first. Run it at most once
-an hour: the code does not enforce this, and the seller guide promises it. A
-seller that refuses with its daily, per-buyer or capacity limit is skipped
-without a retry. A quote with any price or budget above zero is refused before
-anything is sent. The run uploads its receipts and observations through the
-standard uploader, so `GYBLOS_OBSERVATIONS=off` refuses the run
+40, wrapping at the end, so in every run each offer has the same chance of being
+probed whenever the run starts. Each selection looks up the probed seller first.
+Run it at most once an hour: the code does not enforce this, and the seller
+guide promises it. A seller that refuses with its daily, per-buyer or capacity
+limit is skipped without a retry. A quote with any price or budget above zero is
+refused before anything is sent. The run uploads its receipts and observations
+through the standard uploader, so `GYBLOS_OBSERVATIONS=off` refuses the run
 (`OBSERVATIONS_OFF`). From a checkout the uploader has no collector by default:
 set `GYBLOS_COLLECTOR_URL` to the network's collector
 (`https://collector-mainnet.gyblos.com/v1` on mainnet), otherwise the run
