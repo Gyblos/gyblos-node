@@ -17,7 +17,7 @@ La barra de arranque avanza de izquierda a derecha. Muestra 0 %, 50 % o 100 % se
 
 La app requiere una cuenta de GitHub para los modelos gratuitos y de pago.
 
-1. Elige **Continue with GitHub**. Si el navegador no se abre, visita [la página de activación de GitHub](https://github.com/login/device).
+1. Elige **Continue with GitHub**, luego **Copy** y **Open GitHub**. Si el navegador no se abre, visita [la página de activación de GitHub](https://github.com/login/device).
 2. Introduce el código que aparece en Gyblos y autoriza la solicitud. Usa solo un código que hayas solicitado tú.
 3. Vuelve a Gyblos. La primera vez, confirma el identificador de tu cuenta con **Link this profile**. Se vinculan también las API keys existentes. Necesitarás la misma cuenta para volver a abrir el perfil.
 
@@ -107,10 +107,15 @@ vendedores pagados. Mientras la billetera activa no tenga un archivo de recupera
 **Billing** muestra un aviso; **Save recovery file** vuelve a la configuración y
 **Back to Gyblos** sale de ella.
 
-**I have a recovery file** te pide su contraseña de recuperación; luego **Open recovery file and
-restore…** te deja elegir el archivo y deja activa la billetera restaurada. En un computador sin
-billetera, la app primero crea una billetera protegida y luego agrega la restaurada. El aviso en
-**Billing** sigue hasta que guardes un archivo de recuperación de la billetera restaurada.
+Si Gyblos encuentra una billetera en este equipo, elige **Unlock wallet**. Si macOS pide tu
+contraseña, escríbela solo en el diálogo del sistema. Si Gyblos no puede comprobar si existe una
+billetera, usa **Try again**. Iniciar sesión con GitHub no recupera las llaves de una billetera.
+
+Para restaurar una copia, elige **Restore from file…** o **I have a recovery file** y luego
+**Choose recovery file…**. Comprueba el nombre, escribe la contraseña que elegiste al guardar
+ese archivo y pulsa **Restore wallet**. **Change file** permite elegir otro archivo. La configuración
+inicial activa la billetera restaurada y conserva las anteriores. En un equipo vacío solo instala
+la billetera restaurada. El aviso en **Billing** sigue hasta que guardes su archivo de recuperación.
 
 En Linux sin GNOME Keyring ni KWallet, la configuración muestra que el almacenamiento de la billetera no
 está disponible. Cuando actives uno, elige **Try again**.
