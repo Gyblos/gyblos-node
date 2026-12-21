@@ -161,7 +161,10 @@ export const BUYER_OPENING_RECONCILE_DIAGNOSTICS = {
 export const BUYER_OPENING_RECONCILE = {
   budgetMs: BATCH_SESSION_DEFAULTS.openingProbeMs,
 } as const;
-export const BUYER_CHANNEL_OBSERVATION = { openReuseMs: 1_000 } as const;
+export const BUYER_CHANNEL_OBSERVATION = {
+  backgroundMs: BATCH_SESSION_DEFAULTS.pollMs,
+  staleMs: 60_000,
+} as const;
 
 export type ErrorDiagnosticCode =
   | ProtocolErrorCode

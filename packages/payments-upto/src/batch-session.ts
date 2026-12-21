@@ -26,6 +26,7 @@ export {
   type BatchSellerRegistryEntry,
 } from './batch-seller-registry';
 export { renewBatchSession } from './batch-session-renewal';
+export { untouchedChannel } from './channel-reconcile-evidence-reuse';
 export {
   proveUnsentBatchOpening,
   type UnsentOpeningFlights,
@@ -75,6 +76,7 @@ export {
   BATCH_SDK_DIAGNOSTIC_CODES,
   BATCH_SETTLE_CHAIN_ERRORS,
   OPENING_RELEASE_FAILED,
+  SELLER_CHAIN_STALE,
   WITHDRAW_PHASES,
   type WithdrawPhase,
 } from './constants';

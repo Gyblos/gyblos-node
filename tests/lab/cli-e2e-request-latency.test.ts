@@ -17,7 +17,7 @@ const LATENCY = { chainReadMs: 100, sellerMessageMs: 50 } as const;
 const BUDGET = {
   free: { firstTextMs: 2_000, chainReads: 0 },
   cold: { firstTextMs: 10_000, chainReads: 52 },
-  warm: { firstTextMs: 4_000, chainReads: 20 },
+  warm: { firstTextMs: 4_000, chainReads: 12 },
 } as const;
 
 type Scenario = keyof typeof BUDGET;
