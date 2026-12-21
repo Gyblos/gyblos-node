@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import {
   CLI_E2E_OFFERS,
@@ -79,7 +81,9 @@ void test(
         buyerAfter: number;
       }[] = [];
       for (let index = 1; index <= WARM_ASKS; index += 1) {
-        await new Promise((resolve) => setTimeout(resolve, HUMAN_PACE_MS));
+        const pause =
+          index === WARM_ASKS ? BATCH_SESSION_DEFAULTS.pollMs : HUMAN_PACE_MS;
+        await new Promise((resolve) => setTimeout(resolve, pause));
         delete dispatch.calls;
         const start = host.chain.calls();
         const buyerStart = await buyerReads();
