@@ -11,9 +11,19 @@ export const GROWTH_REPORT = {
   activeWindowWeeks: 4,
   activeWeeksRequired: 3,
   sellerWindowWeeks: 2,
+  priceWindowWeeks: 4,
+  paidPriceMinBuyers: 5,
+  modelIdPattern: /^(?=.*[a-z])[a-z0-9][a-z0-9._-]{0,62}$/,
   cohortWeeks: 8,
+  referencePricesPath: 'tooling/growth-report/reference-prices.json',
+  verificationShareStatus: 'not measured yet',
   maxExclusionsBytes: 65_536,
   maxWranglerOutputBytes: 268_435_456,
+} as const;
+
+export const GROWTH_REFERENCE_BASES = {
+  huggingFaceCard: 'hugging-face-card',
+  nameAndHuggingFaceId: 'name-and-hugging-face-id',
 } as const;
 
 export const GROWTH_SOURCES = {
@@ -47,5 +57,8 @@ export const GROWTH_ERRORS = {
   readOnly: 'Only a single read-only SELECT may run against D1.',
   wrangler: 'Wrangler could not run the D1 query.',
   wranglerOutput: 'Wrangler returned output the report cannot read.',
+  referencesRead: 'The reference price file could not be read.',
+  referencesShape:
+    'The reference price file does not match the expected shape.',
   usage: 'Usage: growth-report [--local <persist-dir>]',
 } as const;
