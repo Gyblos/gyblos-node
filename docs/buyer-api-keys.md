@@ -291,14 +291,20 @@ inference and the creation of new keys. Revocation stays available and does not
 clear an obligation. The buyer checks the matching channel for finalized
 settlement after an interrupted request, at startup and on the next request.
 Checks start immediately and again at two and six seconds, with a ten-second
-deadline. Each abandoned reservation can be released or charged its attributable
-amount when the settlement matches the private usage records. A settlement using
-an earlier recorded voucher can establish a full, partial or zero charge for a
-request with a verified execution digest and cumulative spending baseline. Older
-reservations without an execution digest require proof of zero charge. Missing
-or conflicting proof keeps spending paused for both Desktop and coding tools.
-The buyer operator can request another check from Payments. A status check
-cannot fund a replacement or resubmit the original prompt.
+deadline. While an abandoned reservation is still unproven and its channel has
+not expired, the buyer checks again every 15 seconds with the same evidence, one
+check at a time, until the settlement is visible or the channel expires. A
+reservation whose channel expiry cannot be read gets no follow-up check, and
+shutdown stops them; the next request, a manual check or the expiry
+reconciliation still applies. Each abandoned reservation can be released or
+charged its attributable amount when the settlement matches the private usage
+records. A settlement using an earlier recorded voucher can establish a full,
+partial or zero charge for a request with a verified execution digest and
+cumulative spending baseline. Older reservations without an execution digest
+require proof of zero charge. Missing or conflicting proof keeps spending paused
+for both Desktop and coding tools. The buyer operator can request another check
+from Payments. A status check cannot fund a replacement or resubmit the original
+prompt.
 
 > **Warning:** Never delete the permission ledger or its lock to resume
 > spending, and never restore an older copy. Doing so erases recorded
