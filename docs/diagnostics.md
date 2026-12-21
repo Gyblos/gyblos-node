@@ -75,6 +75,14 @@ unreadable file falls back to the defaults and never stops a withdraw.
 - **Buyer key ledger.** A failed durable write emits
   `BUYER_KEY_LEDGER_WRITE_FAILED` with component `buyer-key-ledger`, operation
   `persist` and phase `write`. The record omits key and request identifiers.
+- **Buyer RPC routing.** Component `buyer-rpc-route`, operation `route`, level
+  `debug`, for a signed-in mainnet buyer whose reads go through the Gyblos RPC
+  proxy ([rpc-proxy.md](rpc-proxy.md)). A failed or invalid RPC token request
+  records `BUYER_RPC_TOKEN_UNAVAILABLE` in phase `token`. A read that falls back
+  to the public RPC records `BUYER_RPC_PROXY_REFUSED` (a non-2xx answer) or
+  `BUYER_RPC_PROXY_UNREACHABLE` (a network failure or no answer in time) in
+  phase `proxy`. The records omit the token, the request, the status and the
+  URL.
 - **Buyer listing record.** Component `buyer-listing`, operation `record`. When
   the confirmed-listing store cannot be read, it records
   `BUYER_LISTING_READ_FAILED` in phase `read`. When a chosen listing cannot be

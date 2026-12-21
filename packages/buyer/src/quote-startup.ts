@@ -196,5 +196,11 @@ async function startQuoteRuntime(
 }
 export function quoteBuyerExecution(options: Options): BuyerExecutionFactory {
   return async (context) =>
-    withBuyerApiKeys(await startQuoteRuntime(context, options), context);
+    withBuyerApiKeys(
+      await startQuoteRuntime(context, {
+        ...options,
+        rpcFetch: context.rpcFetch,
+      }),
+      context,
+    );
 }

@@ -20,6 +20,7 @@ import {
   OFFER_PRICING_KINDS,
   RECEIPT_OUTCOMES,
 } from '@gyblos/protocol/constants';
+import { publicAddressFromHex } from '@gyblos/protocol/public-validation';
 import { verifyReceiptV2 } from '@gyblos/protocol/receipt-v2';
 import golden from '@gyblos/protocol/vectors/receipt-v2.json' with { type: 'json' };
 
@@ -32,6 +33,7 @@ import {
   SCENARIO_FREE_MODEL,
   SCENARIO_FREE_USES,
   SCENARIO_GEMMA,
+  SCENARIO_GRANTEES,
   SCENARIO_LINKS,
   SCENARIO_LLAMA,
   SCENARIO_NOW,
@@ -261,9 +263,9 @@ async function seed(home: string, persistTo: string, creditsPath: string) {
   const accounts = [...new Set(uses.map((row) => row.account))];
   const grant = (account: string) => `grant-${account}`;
   const credits = [
-    ...accounts.map(
-      (account) =>
-        `INSERT INTO credit_grants (id, buyer, budget_usd_micros, remaining_usd_micros, expires_at, created_at) VALUES ('${grant(account)}', 'SyntheticBuyer${account}', 1000, 1000, ${SCENARIO_NOW + DAY_MS}, ${weekAt(0)});`,
+    ...SCENARIO_GRANTEES.map(
+      ({ account, node }) =>
+        `INSERT INTO credit_grants (id, buyer, budget_usd_micros, remaining_usd_micros, expires_at, created_at) VALUES ('${grant(account)}', '${publicAddressFromHex(node)}', 1000, 1000, ${SCENARIO_NOW + DAY_MS}, ${weekAt(0)});`,
     ),
     ...accounts.map(
       (account) =>
@@ -272,7 +274,7 @@ async function seed(home: string, persistTo: string, creditsPath: string) {
     ...uses.map((row, index) => {
       const at = weekAt(row.week) + HOUR_MS;
       const state = row.state ?? 'reported';
-      const actual = state === 'reported' ? 10 : 'NULL';
+      const actual = state === 'reported' ? (row.refunded ? 0 : 10) : 'NULL';
       return `INSERT INTO credit_reservations (id, grant_id, seller, model_id, input_usd_micros_per_million, output_usd_micros_per_million, reserved_usd_micros, actual_usd_micros, state, created_at, updated_at) VALUES ('use-${index}', '${grant(row.account)}', '${SELLER_ONE}', 'kimi-k3', 1000000, 2000000, 10, ${actual}, '${state}', ${at}, ${at});`;
     }),
   ];

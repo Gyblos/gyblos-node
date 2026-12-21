@@ -29,13 +29,14 @@ export const SESSION_NETWORKS = [
   SOLANA_TESTNET_CAIP2,
   SOLANA_MAINNET_CAIP2,
 ] as const;
+export const BUYER_TRANSACTION_READ = 'getTransaction' as const;
 export const BUYER_OBSERVATION_RPC_METHODS = [
   'getLatestBlockhash',
   'getSlot',
   'getGenesisHash',
   'getEpochInfo',
   'getSignaturesForAddress',
-  'getTransaction',
+  BUYER_TRANSACTION_READ,
   'getAccountInfo',
   'minimumLedgerSlot',
   'getFirstAvailableBlock',

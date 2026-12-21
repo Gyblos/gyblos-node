@@ -638,6 +638,7 @@
   "tests/lab/session-pool-startup.test.ts": 21061333000,
   "tests/lab/session-queue-native.test.ts": 1304419500,
   "tests/lab/session-renewal-native.test.ts": 2925179500,
+  "tests/lab/session-renewal-notice-native.test.ts": 1900000000,
   "tests/lab/session-startup-native.test.ts": 14999918500,
   "tests/lab/tool-diagnostics.test.ts": 1208386000,
   "tests/lab/tools-acceptance.test.ts": 32511788000,

@@ -10,6 +10,19 @@ trigger a wallet charge.
 The Worker in `apps/free-credits` is not deployed. The seller switch defaults to
 off. Existing free offers are separate.
 
+Billing records the choice in the local buyer profile. Claim selects welcome
+credit first. Only an explicit **Switch to USDC… → Use USDC** confirmation
+selects wallet payments for future requests. A change never resubmits a request,
+opens a channel or authorizes spending above existing limits.
+
+The managed desktop checks the resolved seller node and model before allowing
+selection without wallet funds. Its channel chat request carries
+`gyblos_welcome_only: true` and no opening intent. The buyer rejects this
+request if the buyer reads a different payment choice at admission. The desktop
+records a successful answer at zero wallet cost. After an interrupted claim,
+even an eligible status can precede a late grant. Billing keeps the explicit
+wallet switch available without silently restoring wallet payments.
+
 ## Flow
 
 1. Sign-in records the numeric GitHub account ID and creation time. It never
@@ -141,12 +154,13 @@ The defaults live in `apps/free-credits/src/constants.ts` (`CREDIT_DEFAULTS` and
 
 ## Bindings and secrets
 
-| Name                       | Kind         | Notes                                                                      |
-| -------------------------- | ------------ | -------------------------------------------------------------------------- |
-| `CREDITS_DB`               | D1 database  | Not in `wrangler.jsonc` yet; the founder creates the database and binding. |
-| `CREDITS_IP_LIMITER`       | rate limiter | Namespace `42621039` (production) and `42621041` (`mainnet`).              |
-| `CREDITS_GRANT_LIMITER`    | rate limiter | Namespace `42621040` (production) and `42621042` (`mainnet`).              |
-| `CREDIT_GRANT_PRIVATE_KEY` | secret       | Base64 PKCS#8 Ed25519 private key that signs grants.                       |
+| Name                       | Kind         | Notes                                                                                                          |
+| -------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------- |
+| `CREDITS_DB`               | D1 database  | Not in `wrangler.jsonc` yet; the founder creates the database and binding.                                     |
+| `CREDITS_IP_LIMITER`       | rate limiter | Namespace `42621039` (production) and `42621041` (`mainnet`).                                                  |
+| `CREDITS_GRANT_LIMITER`    | rate limiter | Namespace `42621040` (production) and `42621042` (`mainnet`).                                                  |
+| `CREDIT_CLAIM_ACCESS`      | secret       | Absent by default. Set a private list of GitHub account IDs for a pilot or the exact word `public` for launch. |
+| `CREDIT_GRANT_PRIVATE_KEY` | secret       | Base64 PKCS#8 Ed25519 private key that signs grants.                                                           |
 
 The rate-limit namespace ids must be checked as unused in the Cloudflare account
 before the first deploy.
@@ -181,6 +195,24 @@ Every refusal is `{ "error": "<CODE>" }` with the status below.
 | `BUDGET_EXHAUSTED`                                                                                                                                                                                             | 402    |
 | `USAGE_EXCEEDS_RESERVATION`                                                                                                                                                                                    | 422    |
 
+## Pilot access
+
+With the founder's approval, set the credit Worker's secret
+`CREDIT_CLAIM_ACCESS` before connecting `AUTH_CREDITS`. Use distinct positive
+decimal GitHub account IDs separated by commas, without spaces or leading zeros.
+Each must be a safe integer. Never commit the list or put it in logs. Omitting
+the secret, an empty entry or any malformed entry disables both status and Claim
+for everyone. An excluded account sees the same unavailable response. Sign-in
+remains available.
+
+Check that an excluded account cannot claim or see a balance and that a listed
+eligible account can claim once. Pilot claims consume real places and start the
+same expiry clock. To launch, replace the secret with exactly `public` after
+approval. The client and campaign digest stay unchanged. Restore the private
+list or remove the secret to close access. This does not revoke issued grants or
+disable reservation and reporting. To stop new usage, also drain and disable the
+participating sellers while retaining the ability to report outstanding uses.
+
 ## Operator setup
 
 These steps need the founder. None runs from a validation check.
@@ -189,7 +221,8 @@ These steps need the founder. None runs from a validation check.
    Configure `CREDIT_AUTH_PUBLIC_KEY` with the buyer auth public key in base58.
    Use separate keys per environment. Leave the optional `AUTH_CREDITS` service
    binding on buyer auth unset until client delivery and seller support are
-   ready. Connecting that binding enables status and explicit claims.
+   ready. Connecting that binding routes status and explicit claims to the
+   credit Worker.
 2. Generate an Ed25519 key pair. Store the PKCS#8 base64 private key as the
    secret `CREDIT_GRANT_PRIVATE_KEY` and the base58 public key as
    `CREDIT_GRANT_PUBLIC_KEY`.

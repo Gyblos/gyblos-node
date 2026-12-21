@@ -104,6 +104,7 @@ function sellerChoiceInput(
   settings: ChatSettings,
   streaming: boolean,
   selectedSellerAllowed: boolean,
+  welcomeOnly: boolean,
   sellerWait?: (waiting: boolean) => void,
 ) {
   if (
@@ -129,6 +130,7 @@ function sellerChoiceInput(
     selection,
     maxTokens: Math.min(settings.maxTokens, sellerChoice.contextTokens),
     sellerChoice,
+    ...(welcomeOnly && { welcomeOnly }),
     ...(sellerWait && { sellerWait }),
     ...(intent && { openingIntent: intent }),
     ...replacementConfirmation(confirmed, intent),
@@ -155,7 +157,8 @@ export function routedInput(
   explicitFree = false,
   sellerWait?: (waiting: boolean) => void,
 ) {
-  const mode = parseDesktopMode(body, settings, selectedSellerAllowed);
+  const welcome = welcomeInput(body, selectedSellerAllowed);
+  const mode = parseDesktopMode(welcome.body, settings, selectedSellerAllowed);
   body = mode.body;
   const { auto, freeOnly, openingIntent, confirmation } = mode;
   if (body && typeof body === 'object' && BUYER_API.SELLER_CHOICE_FIELD in body)
@@ -165,6 +168,7 @@ export function routedInput(
       settings,
       streaming,
       selectedSellerAllowed,
+      welcome.only,
       sellerWait,
     );
   if (selectedSellerAllowed && !freeOnly && !auto)
@@ -196,6 +200,7 @@ export function routedInput(
     payload: withoutStop(rest),
     route: {
       ...route,
+      ...(welcome.only && { welcomeOnly: true }),
       ...(sellerWait && { sellerWait }),
       ...(freeOnly && { freeOnly: true, explicitFree }),
       ...(openingIntent && { openingIntent }),
@@ -203,4 +208,22 @@ export function routedInput(
     },
     model,
   };
+}
+
+function welcomeInput(body: unknown, allowed: boolean) {
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    !(BUYER_API.WELCOME_ONLY_FIELD in body)
+  )
+    return { body, only: false };
+  const { [BUYER_API.WELCOME_ONLY_FIELD]: only, ...rest } = body;
+  if (
+    !allowed ||
+    only !== true ||
+    BUYER_API.OPENING_INTENT_FIELD in rest ||
+    BUYER_API.FREE_ONLY_FIELD in rest
+  )
+    throw new FreeBuyerError(FREE_BUYER_CODES.INVALID);
+  return { body: rest, only: true };
 }

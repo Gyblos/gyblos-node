@@ -6,6 +6,7 @@ import type { BuyerHost } from './free-startup';
 import { renewBuyerSession, type SessionRequest } from './profile-login';
 import type { BuyerProfile } from './profile-session';
 import { refuse } from './startup-refusal';
+import { welcomeAccess } from './welcome-execution';
 
 const GRACE_MS = 30000;
 const REFRESH_WINDOW_MS = 60000;
@@ -55,6 +56,9 @@ function trackedRequests(now: () => number) {
   return { watch, cancel };
 }
 
+function live(session: BuyerSession, now: number) {
+  return session.expiresAt > now && session.refreshExpiresAt > now;
+}
 export function sessionAccess(
   profile: BuyerProfile,
   request: SessionRequest,
@@ -66,11 +70,7 @@ export function sessionAccess(
   let renewal: Promise<void> | undefined;
   let checking: Promise<boolean> | undefined;
   let retryAt = 0;
-  const valid = () =>
-    !stopped &&
-    !!current &&
-    current.expiresAt > now() &&
-    current.refreshExpiresAt > now();
+  const valid = () => !stopped && !!current && live(current, now());
   async function sync() {
     try {
       const saved = await profile.read();
@@ -126,6 +126,7 @@ export function sessionAccess(
     check,
     valid,
     refresh,
+    welcome: welcomeAccess(profile, request, now),
     watch: active.watch,
     buyerAccessToken: () => (valid() ? current?.accessToken : undefined),
     close() {

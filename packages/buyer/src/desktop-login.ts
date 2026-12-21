@@ -33,7 +33,11 @@ interface Options {
 
 function devicePrompt(
   { profile, nodeId, request, publish, now, wait, linkedAccount }: Options,
-  active: (session: BuyerSession | undefined) => void,
+  active: (
+    session: BuyerSession | undefined,
+    welcome?: Welcome,
+    mode?: boolean,
+  ) => void,
 ) {
   let pending: AbortController | undefined;
   let confirm: ((answer: boolean) => void) | undefined;
@@ -80,8 +84,12 @@ function devicePrompt(
           },
         },
       );
-      const stored = (await profile.read())?.session;
-      active(stored && (await profile.checked(stored)));
+      const stored = await profile.read();
+      active(
+        stored?.session && (await profile.checked(stored.session)),
+        undefined,
+        stored?.useUsdc,
+      );
     } catch {
       publish({
         phase: signal.aborted ? S.OUT : mismatch ? S.MISMATCH : S.FAILED,
@@ -113,7 +121,11 @@ export function desktopLogin(options: Options) {
       busy = false;
     }
   }
-  function active(session: BuyerSession | undefined, welcome?: Welcome) {
+  function active(
+    session: BuyerSession | undefined,
+    welcome?: Welcome,
+    useUsdc?: boolean,
+  ) {
     if (!session) return publish({ phase: S.OUT });
     if (options.linkedAccount && options.linkedAccount !== session.accountId)
       return publish({ phase: S.MISMATCH });
@@ -122,6 +134,7 @@ export function desktopLogin(options: Options) {
       accountId: session.accountId,
       expiresAt: session.expiresAt,
       ...(welcome && { welcome }),
+      ...(typeof useUsdc === 'boolean' && { useUsdc }),
     });
   }
   const { welcome, cancel } = creditReader(options, () => busy, active);
@@ -135,6 +148,8 @@ export function desktopLogin(options: Options) {
         saved
           ? await renewBuyerSession(profile, request, saved.refreshToken)
           : await currentBuyerSession(profile, request),
+        undefined,
+        (await profile.read())?.useUsdc,
       );
     } catch {
       publish({ phase: S.FAILED });
@@ -169,7 +184,7 @@ export function desktopLogin(options: Options) {
 function creditReader(
   options: Options,
   busy: () => boolean,
-  active: (session: BuyerSession, status: Welcome) => void,
+  active: (session: BuyerSession, status: Welcome, useUsdc?: boolean) => void,
 ) {
   const { profile, request } = options;
   let pending: AbortController | undefined;
@@ -177,12 +192,13 @@ function creditReader(
     pending?.abort();
     pending = undefined;
   }
-  async function welcome(claim: boolean) {
+  async function welcome(claim: boolean, confirmWallet = false) {
     if (busy() || pending) return;
     const check = new AbortController();
     pending = check;
     try {
-      const saved = (await profile.read())?.session;
+      const current = await profile.read();
+      const saved = current?.session;
       const session = saved && (await profile.checked(saved));
       if (
         !session ||
@@ -191,14 +207,44 @@ function creditReader(
       )
         return;
       if (check.signal.aborted) return;
+      if (claim)
+        await profile.setWelcomeMode(
+          session.refreshToken,
+          false,
+          check.signal,
+          current?.useUsdc,
+        );
       const status = await readWelcome(
         request,
         claim,
         session.refreshToken,
         check.signal,
       );
-      if (!check.signal.aborted && session.expiresAt > options.now())
-        active(session, status);
+      if (check.signal.aborted || session.expiresAt <= options.now()) return;
+      if (!claim && confirmWallet && current?.useUsdc === false)
+        await profile.setWelcomeMode(
+          session.refreshToken,
+          true,
+          check.signal,
+          false,
+        );
+      else if (
+        !claim &&
+        current?.useUsdc === undefined &&
+        (status.status === W.GRANTED || status.status === W.EXPIRED)
+      )
+        await profile.setWelcomeMode(
+          session.refreshToken,
+          false,
+          check.signal,
+          undefined,
+        );
+      const latest = await profile.read();
+      if (
+        !check.signal.aborted &&
+        latest?.session?.refreshToken === session.refreshToken
+      )
+        active(session, status, latest.useUsdc);
     } finally {
       if (pending === check) pending = undefined;
     }

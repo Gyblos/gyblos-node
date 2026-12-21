@@ -45,9 +45,10 @@ void test('a reserve debits the grant and records the use as reserved', async ()
   assert.equal(reservation?.actual_usd_micros, null);
 });
 
-void test('a report refunds the unused part of the reservation exactly once', async () => {
+void test('a report refunds the unused part exactly once even after claims close', async () => {
   const { credit, grant } = await claimedFixture();
   await credit.post('/v1/grants/reserve', await reserveBody(grant));
+  credit.terms.allowsClaim = () => false;
   const reported = await credit.post(
     '/v1/grants/report',
     await reportBody(USE_A, 1000),

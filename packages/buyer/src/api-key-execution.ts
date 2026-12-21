@@ -32,7 +32,15 @@ import type {
 } from './free-sse';
 import type { RoutedModel } from './model-routes';
 
-export async function reserveApiKey(
+export function reserveApiKey(
+  operation: BuyerApiKeyOperation | undefined,
+  quote: SignedOfferV2,
+  signal?: AbortSignal,
+) {
+  return reserveMaximum(quote.offer.maxAtomic, operation, quote, signal);
+}
+async function reserveMaximum(
+  maxAtomic: string,
   operation: BuyerApiKeyOperation | undefined,
   quote: SignedOfferV2,
   signal?: AbortSignal,
@@ -41,7 +49,7 @@ export async function reserveApiKey(
   operation.signal.throwIfAborted();
   signal?.throwIfAborted();
   await operation.reserve({
-    maxAtomic: quote.offer.maxAtomic,
+    maxAtomic,
     requestId: quote.offer.requestId,
     requestDigest: quote.offer.requestDigest,
     sellerNodeId: quote.offer.nodeId,
@@ -58,7 +66,7 @@ export async function executeApiKeyFree(
   signal: AbortSignal,
   execute: () => Promise<ChatResult | undefined>,
 ) {
-  await reserveApiKey(operation, quote, signal);
+  await reserveMaximum('0', operation, quote, signal);
   const result = await execute();
   if (operation?.reserved()) {
     if (result === undefined) await operation.releaseUnsent();
