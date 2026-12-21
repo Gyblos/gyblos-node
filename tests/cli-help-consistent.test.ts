@@ -37,8 +37,6 @@ const HELP_PATHS: readonly (readonly string[])[] = [
   ['buyer', 'auto'],
   ['buyer', 'when-exhausted'],
   ['buyer', 'max-channels'],
-  ['buyer', 'max'],
-  ['buyer', 'balance'],
   ['buyer', 'sellers'],
   ['buyer', 'channels'],
   ['buyer', 'channels', 'close'],
