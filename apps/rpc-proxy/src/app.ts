@@ -1,0 +1,194 @@
+import { Hono } from 'hono';
+
+import {
+  RPC_PROXY_CODES as CODE,
+  RPC_PROXY_LIMITS as LIMIT,
+  RPC_PROXY_METHODS,
+  RPC_PROXY_PATH,
+  RPC_PROXY_STATUS as STATUS,
+} from '@gyblos/config/rpc-proxy';
+import type { BuyerAuthKey } from '@gyblos/protocol/buyer-auth';
+import { ipKey } from '@gyblos/runtime/ip-key';
+import { errorResponse } from '@gyblos/worker/envelope';
+import { allowed, type RateLimiter } from '@gyblos/worker/rate-limit';
+
+import { authorize, bearerToken } from './access';
+
+export interface RpcProxyConfig {
+  upstreamUrl: string;
+  dailyCap: number;
+}
+
+export interface BudgetPort {
+  take(day: string, amount: number, cap: number): Promise<boolean>;
+}
+
+export interface RpcProxyDeps {
+  config: RpcProxyConfig | null;
+  keys: readonly BuyerAuthKey[];
+  limiters: { ip: RateLimiter | null; node: RateLimiter | null };
+  budget: BudgetPort | null;
+  upstream: (url: string, init: RequestInit) => Promise<Response>;
+  now: () => number;
+}
+
+interface Calls {
+  batch: boolean;
+  items: { id: unknown; method: string }[];
+}
+
+const METHODS = new Set<string>(RPC_PROXY_METHODS);
+const GENESIS_HASH = 'getGenesisHash';
+const encoder = new TextEncoder();
+const DAY_CHARS = 10;
+
+const bytes = (text: string) => encoder.encode(text).byteLength;
+const dayOf = (nowMs: number) =>
+  new Date(nowMs).toISOString().slice(0, DAY_CHARS);
+
+function parseCalls(text: string): Calls | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const batch = Array.isArray(value);
+  const list: unknown[] = Array.isArray(value) ? value : [value];
+  if (list.length === 0 || list.length > LIMIT.maxBatch) return null;
+  const items: Calls['items'] = [];
+  for (const item of list) {
+    if (
+      typeof item !== 'object' ||
+      item === null ||
+      !('jsonrpc' in item) ||
+      item.jsonrpc !== '2.0' ||
+      !('method' in item) ||
+      typeof item.method !== 'string'
+    )
+      return null;
+    items.push({ id: 'id' in item ? item.id : undefined, method: item.method });
+  }
+  return { batch, items };
+}
+
+function genesisOf(answer: string, id: unknown): string | undefined {
+  try {
+    const value: unknown = JSON.parse(answer);
+    if (
+      typeof value === 'object' &&
+      value !== null &&
+      'id' in value &&
+      value.id === id &&
+      'result' in value &&
+      typeof value.result === 'string'
+    )
+      return value.result;
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+async function forward(
+  deps: RpcProxyDeps,
+  config: RpcProxyConfig,
+  text: string,
+): Promise<string | undefined> {
+  try {
+    const response = await deps.upstream(config.upstreamUrl, {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+      },
+      body: text,
+      redirect: 'error',
+      signal: AbortSignal.timeout(LIMIT.upstreamMs),
+    });
+    if (!response.ok) {
+      response.body?.cancel().catch(() => {});
+      return undefined;
+    }
+    const answer = await response.text();
+    return bytes(answer) > LIMIT.maxResponseBytes ? undefined : answer;
+  } catch {
+    return undefined;
+  }
+}
+
+export function createRpcProxyApp(deps: RpcProxyDeps) {
+  const app = new Hono();
+  let genesis: string | undefined;
+  app.onError((_error, context) =>
+    errorResponse(context, CODE.UNAVAILABLE, STATUS.serviceUnavailable),
+  );
+  app.notFound((context) =>
+    errorResponse(context, CODE.NOT_FOUND, STATUS.notFound),
+  );
+  app.post(RPC_PROXY_PATH, async (context) => {
+    const { config, budget } = deps;
+    const { ip, node } = deps.limiters;
+    if (!config || !budget || !ip || !node)
+      return errorResponse(
+        context,
+        CODE.UNAVAILABLE,
+        STATUS.serviceUnavailable,
+      );
+    if (!(await allowed(ip, ipKey(context.req.header('cf-connecting-ip')))))
+      return errorResponse(context, CODE.RATE_LIMITED, STATUS.tooManyRequests);
+    const token = bearerToken(context.req.header('authorization'));
+    const buyer =
+      token === undefined
+        ? undefined
+        : await authorize(token, deps.keys, deps.now());
+    if (buyer === undefined)
+      return errorResponse(context, CODE.UNAUTHORIZED, STATUS.unauthorized);
+    if (!(await allowed(node, buyer)))
+      return errorResponse(context, CODE.RATE_LIMITED, STATUS.tooManyRequests);
+    if (Number(context.req.header('content-length') ?? 0) > LIMIT.maxBodyBytes)
+      return errorResponse(context, CODE.INVALID, STATUS.payloadTooLarge);
+    let text: string;
+    try {
+      text = await context.req.text();
+    } catch {
+      return errorResponse(context, CODE.INVALID, STATUS.badRequest);
+    }
+    if (bytes(text) > LIMIT.maxBodyBytes)
+      return errorResponse(context, CODE.INVALID, STATUS.payloadTooLarge);
+    const calls = parseCalls(text);
+    if (calls === null)
+      return errorResponse(context, CODE.INVALID, STATUS.badRequest);
+    if (calls.items.some((call) => !METHODS.has(call.method)))
+      return errorResponse(context, CODE.METHOD_DENIED, STATUS.forbidden);
+    const single = calls.batch ? undefined : calls.items[0];
+    if (single?.method === GENESIS_HASH && genesis !== undefined)
+      return Response.json({ jsonrpc: '2.0', id: single.id, result: genesis });
+    if (
+      !(await budget.take(
+        dayOf(deps.now()),
+        calls.items.length,
+        config.dailyCap,
+      ))
+    )
+      return errorResponse(
+        context,
+        CODE.CAP_REACHED,
+        STATUS.serviceUnavailable,
+      );
+    const answer = await forward(deps, config, text);
+    if (answer === undefined)
+      return errorResponse(
+        context,
+        CODE.UPSTREAM_UNAVAILABLE,
+        STATUS.badGateway,
+      );
+    if (single?.method === GENESIS_HASH && genesis === undefined)
+      genesis = genesisOf(answer, single.id);
+    return new Response(answer, {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  });
+  return app;
+}

@@ -7,17 +7,19 @@
 ## Context
 
 A buyer's default mainnet RPC is the public Solana endpoint, which limits each
-IP and answers HTTP 429 when a buyer goes over. The seller side already rides out
-429s (`rpc-rate-limit.ts`, PR #499), but a buyer waits up to 8 s per request and
-its paid path reads the chain many times (#1379, #1467). A provider key cannot
-ship in the app or the CLI, because anything shipped is public. The founder
-approved a Gyblos-run proxy on 2026-12-20 as part of the latency plan (#1471).
+IP and answers HTTP 429 when a buyer goes over. The seller side already rides
+out 429s (`rpc-rate-limit.ts`, PR #499), but a buyer waits up to 8 s per request
+and its paid path reads the chain many times (#1379, #1467). A provider key
+cannot ship in the app or the CLI, because anything shipped is public. The
+founder approved a Gyblos-run proxy on 2026-12-20 as part of the latency plan
+(#1471).
 
 The buyer's configured RPC is the trust root for the failed-deposit proof and
-the blockhash-expiry absence path ([ADR 0011](0011-finalized-failed-opening-proof.md)).
-Its URL must be `https` or loopback ([ADR 0021](0021-rpc-url-https-or-loopback.md)).
-A proxy in front of a provider becomes an operator-controlled endpoint for
-those reads, so routing a buyer through it changes who answers the trust root.
+the blockhash-expiry absence path
+([ADR 0011](0011-finalized-failed-opening-proof.md)). Its URL must be `https` or
+loopback ([ADR 0021](0021-rpc-url-https-or-loopback.md)). A proxy in front of a
+provider becomes an operator-controlled endpoint for those reads, so routing a
+buyer through it changes who answers the trust root.
 
 ## Decision
 
@@ -25,31 +27,32 @@ those reads, so routing a buyer through it changes who answers the trust root.
   for mainnet only. The provider URL, which contains its key, is a Worker
   secret. Devnet keeps the public devnet RPC.
 - **Passthrough.** The proxy forwards JSON-RPC request bodies unchanged and
-  returns the upstream answer unchanged, including upstream JSON-RPC errors.
-  It never computes, rewrites or caches a result except `getGenesisHash`, which
-  it may memoize per isolate because it cannot change on a given cluster.
+  returns the upstream answer unchanged, including upstream JSON-RPC errors. It
+  never computes, rewrites or caches a result except `getGenesisHash`, which it
+  may memoize per isolate because it cannot change on a given cluster.
 - **Access.** Each request carries `Authorization: Bearer <buyer access token>`,
   the five-minute credential from [ADR 0025](0025-buyer-session-issuer.md). The
   Worker verifies it locally against the pinned `BUYER_AUTH_KEYS` in
-  `@gyblos/config`, never against a key the request supplies. It reads the
-  `sub` claim only to hand it to the protocol verifier, which rebuilds the signed
+  `@gyblos/config`, never against a key the request supplies. It reads the `sub`
+  claim only to hand it to the protocol verifier, which rebuilds the signed
   input from it. Any other token shape is refused.
 - **Limits.** Per client IP (the rate-limit key from `@gyblos/runtime`), per
   buyer node (the verified `sub`), and one global daily request cap. The token
-  has no account ID, so the per-node limit is the verified identity; a per-account
-  limit needs an issuer claim and is a follow-up. Batches count each call.
+  has no account ID, so the per-node limit is the verified identity; a
+  per-account limit needs an issuer claim and is a follow-up. Batches count each
+  call.
 - **Methods.** Only the read and send methods the buyer and desktop use:
   `BUYER_RECOVERY_RPC_METHODS` in `packages/payments-upto` plus `getBalance`,
-  `getMultipleAccounts`, `getMinimumBalanceForRentExemption`,
-  `getFeeForMessage` and `simulateTransaction`, as read by `@gyblos/identity`.
-  `getProgramAccounts` is refused: it scans a program and would be the most
-  expensive call. A buyer that needs it falls back to its own RPC.
-- **Buyer routing.** A buyer sends a call to the proxy only when all hold:
-  the RPC URL is the public mainnet default (`MAINNET_RPC_URL`, from any
-  source), and a session access token is present and unexpired at dispatch. Any
-  other RPC URL, from `GYBLOS_RPC_URL`, `--rpc-url` or a role, is used exactly.
-  The default is matched by value, so an explicit public URL also routes through
-  the proxy when signed in.
+  `getMultipleAccounts`, `getMinimumBalanceForRentExemption`, `getFeeForMessage`
+  and `simulateTransaction`, as read by `@gyblos/identity`. `getProgramAccounts`
+  is refused: it scans a program and would be the most expensive call. A buyer
+  that needs it falls back to its own RPC.
+- **Buyer routing.** A buyer sends a call to the proxy only when all hold: the
+  RPC URL is the public mainnet default (`MAINNET_RPC_URL`, from any source),
+  and a session access token is present and unexpired at dispatch. Any other RPC
+  URL, from `GYBLOS_RPC_URL`, `--rpc-url` or a role, is used exactly. The
+  default is matched by value, so an explicit public URL also routes through the
+  proxy when signed in.
 - **Fallback.** When the proxy answers with a non-2xx status, refuses the
   method, or cannot be reached, the buyer sends the same request to the public
   mainnet URL, inside the remaining deadline of the original call. A
@@ -65,18 +68,19 @@ those reads, so routing a buyer through it changes who answers the trust root.
 ## Consequences
 
 - For a signed-in mainnet buyer, the proxy operator becomes the endpoint that
-  answers the trust-root reads. [ADR 0011](0011-finalized-failed-opening-proof.md)'s
-  residual risk, an endpoint that answers falsely and releases a deposit that
-  landed, now applies to the Gyblos proxy for those buyers. The fallback does not
-  remove it: a proxy that lies with a 2xx answer is final. A cross-check of the
+  answers the trust-root reads.
+  [ADR 0011](0011-finalized-failed-opening-proof.md)'s residual risk, an
+  endpoint that answers falsely and releases a deposit that landed, now applies
+  to the Gyblos proxy for those buyers. The fallback does not remove it: a proxy
+  that lies with a 2xx answer is final. A cross-check of the
   finalization-critical reads against the public RPC would close it and is a
   follow-up the founder must accept or reject before the buyer PR merges.
 - Existing mainnet roles store the public URL. Under the value rule above they
-  route through the proxy once signed in, without a role change. Buyers who
-  do not sign in keep the public RPC unchanged.
-- Buyers without a session see no change. Withdrawal and channel recovery
-  stay independent of sign-in ([buyer auth](../buyer-auth.md)): without a token
-  they use the public URL.
+  route through the proxy once signed in, without a role change. Buyers who do
+  not sign in keep the public RPC unchanged.
+- Buyers without a session see no change. Withdrawal and channel recovery stay
+  independent of sign-in ([buyer auth](../buyer-auth.md)): without a token they
+  use the public URL.
 - A buyer built before this change keeps the public URL and never sends the
   token; the proxy refuses only the requests that carry no valid token.
 - Rate limits and the daily cap bound the provider bill. Provider plan and key
