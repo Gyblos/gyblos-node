@@ -73,8 +73,11 @@ source tree; it does not establish the license compliance of a bundle or
 installer built from it.
 
 - **Desktop builds** redistribute Electron and Chromium. The packaging script
-  (`apps/desktop/scripts/package.ts`) generates no separate notices file, so
-  review the bundled licenses before distributing a build
+  (`apps/desktop/scripts/package.ts`) copies Electron’s `LICENSE` and
+  `LICENSES.chromium.html` inside `Gyblos.app/Contents/Resources` before signing
+  so they travel with the app installed from the disk image. Linux archives keep
+  both files beside the executable, under `/opt/Gyblos` for Debian installs.
+  Review the bundled licenses before distributing a build
   ([repository maintenance](repository-maintenance.md#distribution)).
 - **`packages/x402-upto-metered`** keeps its own Apache 2.0 `LICENSE` and
   `NOTICE`.
