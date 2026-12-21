@@ -306,6 +306,10 @@ function AccessHeader({ flow }: { flow: Onboarding }) {
   );
 }
 
+function finishedSetup(stage: Onboarding['stage']) {
+  return stage === ONBOARDING_STAGE.DONE || stage === ONBOARDING_STAGE.RESTORED;
+}
+
 export function WalletOnboarding({
   light,
   style,
@@ -325,9 +329,7 @@ export function WalletOnboarding({
   const [skipping, setSkipping] = useState(false);
   const { access, mac, device } = accessCopy(flow);
   const skippable = flow.stage === ONBOARDING_STAGE.BACKUP;
-  const finished =
-    flow.stage === ONBOARDING_STAGE.DONE ||
-    flow.stage === ONBOARDING_STAGE.RESTORED;
+  const finished = finishedSetup(flow.stage);
   return (
     <div
       style={style}
@@ -365,13 +367,15 @@ export function WalletOnboarding({
               : 'Your recovery file stays on this ' + device + '.'}
           </footer>
         )}
-        {!finished && !access && flow.stage !== ONBOARDING_STAGE.RESTORE && (
-          <GateFooter
-            busy={flow.busy}
-            onCancel={onCancel}
-            onSkip={skippable ? () => setSkipping(true) : undefined}
-          />
-        )}
+        {!finished &&
+          (onCancel ||
+            (!access && flow.stage !== ONBOARDING_STAGE.RESTORE)) && (
+            <GateFooter
+              busy={flow.busy}
+              onCancel={onCancel}
+              onSkip={skippable ? () => setSkipping(true) : undefined}
+            />
+          )}
         <MotionPresence>
           {skipping && (
             <SkipBackupConfirmation

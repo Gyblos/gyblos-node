@@ -54,7 +54,7 @@ async function clearEmptyMarker(root: string) {
   await syncWalletDirectory(root);
   return true;
 }
-async function emptyRoot(root: string) {
+export async function emptyRoot(root: string, clear = true) {
   try {
     await checkWalletRoot(root);
   } catch (error) {
@@ -69,8 +69,14 @@ async function emptyRoot(root: string) {
       !(await isAbandonedLibraryEntry(join(canonical, name)))
     )
       names.push(name);
-  if (names.length === 1 && names[0] === WALLET.DIRECTORY)
-    return clearEmptyMarker(root);
+  if (names.length === 1 && names[0] === WALLET.DIRECTORY) {
+    if (clear) return clearEmptyMarker(root);
+    const directory = join(root, WALLET.DIRECTORY);
+    return (
+      (await lstat(directory)).isDirectory() &&
+      (await readdir(directory)).length === 0
+    );
+  }
   return names.length === 0;
 }
 async function createWallet(
@@ -93,8 +99,7 @@ async function createWallet(
 }
 export async function walletPresence(root: string) {
   try {
-    await checkWalletRoot(root);
-    if ((await readdir(root)).length === 0) return false;
+    if (await emptyRoot(root, false)) return false;
     const directory = join(root, WALLET.DIRECTORY);
     if (!(await lstat(directory)).isDirectory()) return null;
     return (await lstat(join(directory, WALLET.RECORD))).isFile() ? true : null;
@@ -164,7 +169,10 @@ export async function prepareDesktopWallet(
       const created = await createWallet(root, protection, report);
       if (created.wallet.status !== WALLET_STATUS.READY) return created;
     }
-    if (buyer) await adoptBuyerKey(root, protection, buyer, signal, report);
+    if (buyer)
+      await adoptBuyerKey(root, protection, buyer, signal, report).catch(
+        () => false,
+      );
     if (signal.aborted) return unavailableCollection();
     return await readWalletCollection(root, protection, report);
   } catch (error) {

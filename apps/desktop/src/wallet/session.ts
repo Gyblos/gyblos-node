@@ -5,11 +5,13 @@ import type { HomeEnvironment } from '@gyblos/config/home';
 import { readBackupFile } from './backup-files';
 import type { BackupDialogs } from './backup-flow';
 import { BACKUP_RESULT, type BackupResult } from './backup-flow-model';
+import { adoptBuyerKey } from './buyer-key';
 import { WALLET_LIBRARY_ERROR, WALLET_STATUS } from './constants';
 import { copyPublicWalletAddress } from './copy-address';
 import type { WalletReport } from './diagnostics';
 import { createWalletLibrary, WalletLibraryError } from './library';
 import {
+  emptyRoot,
   failedWalletCollection,
   prepareDesktopWallet,
   readWalletCollection,
@@ -108,13 +110,25 @@ class DesktopWalletSession {
         return WALLET_SETTINGS_RESULT.UNAVAILABLE;
       if (!(await this.approveAccess()) || signal.aborted)
         return WALLET_SETTINGS_RESULT.CANCELLED;
-      if ((await this.hasStoredWallet()) !== false)
+      if (!this.protection || !(await emptyRoot(this.root)))
         return WALLET_SETTINGS_RESULT.UNAVAILABLE;
       await createWalletRestorer(this.root, this.protection).restore(
         bytes,
         password,
         signal,
       );
+      if (
+        this.paying.buyer &&
+        !(await adoptBuyerKey(
+          this.root,
+          this.protection,
+          this.paying.buyer,
+          signal,
+          this.report,
+          true,
+        ).catch(() => false))
+      )
+        throw new WalletRestoreError(WALLET_RESTORE_ERROR.RECOVERY_REQUIRED);
     }
     this.discardRecovery();
     return WALLET_SETTINGS_RESULT.RESTORED;

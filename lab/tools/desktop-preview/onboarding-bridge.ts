@@ -7,9 +7,12 @@ import {
 import { PREVIEW_ONBOARDING } from './constants';
 
 export function previewOnboarding(query: URLSearchParams) {
-  let marker: OnboardingMarker | null = query.has(PREVIEW_ONBOARDING.QUERY)
-    ? null
-    : ONBOARDING_MARKER.VERIFIED;
+  let marker: OnboardingMarker | null =
+    query.get('access') === 'billing'
+      ? ONBOARDING_MARKER.SKIPPED
+      : query.has(PREVIEW_ONBOARDING.QUERY)
+        ? null
+        : ONBOARDING_MARKER.VERIFIED;
   return {
     marker: async () => marker,
     save: async (value: unknown) => {

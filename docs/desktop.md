@@ -22,13 +22,13 @@ suspends both network sessions. The CLI keeps its own profile. The renderer
 receives a device code and numeric account ID but never the device token, access
 token or refresh token.
 
-Choose **Continue with GitHub**, then **Copy** and **Open GitHub**. The host copies
-only its current device code and opens the fixed GitHub device page on request.
-Enter the code on GitHub and confirm the first
-profile link. Cancel to stay signed out. Settings supports signing out here or
-everywhere. Desktop restarts to shut down the local services after sign-out or
-loss of access. Signing in does not claim signup credits. This controls Desktop
-startup independently of seller enforcement.
+Choose **Continue with GitHub**, then **Copy** and **Open GitHub**. The host
+copies only its current device code and opens the fixed GitHub device page on
+request. Enter the code on GitHub and confirm the first profile link. Cancel to
+stay signed out. Settings supports signing out here or everywhere. Desktop
+restarts to shut down the local services after sign-out or loss of access.
+Signing in does not claim signup credits. This controls Desktop startup
+independently of seller enforcement.
 
 When signed out, choose **Help → Recover funds and close channels** and select
 Mainnet or Testnet. This mode keeps local wallet protection in place and allows

@@ -55,12 +55,12 @@ with `CHROME_BIN` set to the Chrome executable to exercise the proposal.
 
 Use `?access=github` to copy a demo device code. Add `&copy-failed=1` to
 exercise manual copying. **Open GitHub** simulates approval locally and shows
-`?access=unlock`. Add `&cancel=1` to simulate declining the system prompt.
-Use `?access=unknown` for a failed local wallet check.
+`?access=unlock`. Add `&cancel=1` to simulate declining the system prompt. Use
+`?access=unknown` for a failed local wallet check.
 
 **Restore from file** shows the file picker action. Choosing the example file
-shows a password field. Use a synthetic password only. These screens never
-open a file or access GitHub, a wallet or the keychain.
+shows a password field. Use a synthetic password only. These screens never open
+a file or access GitHub, a wallet or the keychain.
 
 ## Wallet onboarding
 

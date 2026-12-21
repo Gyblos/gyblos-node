@@ -173,3 +173,30 @@ export async function checkWalletAccess() {
   );
   document.documentElement.dataset.probePassed = JSON.stringify(true);
 }
+
+export async function checkBillingReturn() {
+  async function press(text: string) {
+    const find = () =>
+      Array.from(document.querySelectorAll('button')).find(
+        (item) =>
+          !item.disabled &&
+          (item.textContent?.trim() === text ||
+            item.getAttribute('aria-label') === text),
+      );
+    await wait(() => !!find(), 'Missing ' + text);
+    find()?.click();
+  }
+  await press('Billing');
+  await press('Save recovery file');
+  await press('Unlock wallet');
+  await wait(
+    () => document.body.innerText.includes('Wallet still locked'),
+    'Missing cancellation message',
+  );
+  await press('Back to Gyblos');
+  await wait(
+    () => !!document.querySelector('.wallet-onboarding-reminder'),
+    'Missing reminder',
+  );
+  document.documentElement.dataset.probePassed = JSON.stringify(true);
+}

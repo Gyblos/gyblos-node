@@ -162,3 +162,10 @@ void test('sign-in copy fallback and existing-wallet access put the recovery fil
     true,
   );
 });
+
+void test('locked backup setup returns to Billing after declined unlock', async () => {
+  assert.equal(
+    await probe('checkBillingReturn()', { access: 'billing', cancel: '1' }),
+    true,
+  );
+});

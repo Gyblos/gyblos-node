@@ -35,6 +35,7 @@ async function restoreAndSelect(
     password,
   });
   if (result !== WALLET_SETTINGS_RESULT.RESTORED) return result;
+  if (!before.length) return WALLET_SETTINGS_RESULT.SELECTED;
   const added = (await walletAddresses())?.find(
     (address) => !before.includes(address),
   );
