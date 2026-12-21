@@ -35,6 +35,8 @@ export function allowedLoginAction(
 declare global {
   interface Window {
     desktopLogin?: {
+      copyCode(): Promise<boolean>;
+      openGitHub(): Promise<boolean>;
       read(): Promise<LoginState>;
       send(action: LoginAction): void;
       subscribe(listener: (state: LoginState) => void): () => void;
@@ -51,6 +53,19 @@ interface LoginPorts {
   observe(state: LoginState): void;
   post(action: LoginAction): void;
 }
+async function copyDeviceCode(
+  state: LoginState,
+  write: (code: string) => void | Promise<void>,
+) {
+  if (state.phase !== S.CODE) return false;
+  try {
+    await write(state.code);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function loginSession(ports: LoginPorts) {
   let state: LoginState = { phase: S.CHECK };
   let opened = false;
@@ -118,6 +133,9 @@ export function loginSession(ports: LoginPorts) {
     return true;
   }
   return {
+    async copyCode(write: (text: string) => void | Promise<void>) {
+      return !stopped() && copyDeviceCode(state, write);
+    },
     stopped,
     receive: checkedMessage(accept, disconnect),
     clear,

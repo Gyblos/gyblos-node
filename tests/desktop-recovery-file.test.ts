@@ -169,6 +169,13 @@ void test('location and guide requests refuse foreign frames, extra arguments an
     fundingEnabled: false,
   } as const;
   const session = {
+    hasStoredWallet: async () => {
+      return true;
+    },
+    chooseRecovery: async () => {
+      return null;
+    },
+    discardRecovery: () => {},
     activate: async () => ({ wallet, wallets: [wallet] }),
     summary: async () => wallet,
     collection: async () => ({ wallet, wallets: [wallet] }),

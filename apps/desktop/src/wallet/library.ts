@@ -1,8 +1,15 @@
 // Internal Node-only collection: preserves original custody, imports separately and selects explicitly.
-import { mkdir } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { lstat, mkdir, rename } from 'node:fs/promises';
+import { join } from 'node:path';
 
-import { desktopWalletLibraryPaths } from '@gyblos/config/home-desktop';
+import {
+  DESKTOP_WALLET_LIBRARY,
+  desktopWalletLibraryPaths,
+  desktopWalletLibraryTemporary,
+} from '@gyblos/config/home-desktop';
 
+import { writeBackupFile } from './backup-files';
 import { createBackupFlow, type BackupDialogs } from './backup-flow';
 import { BACKUP, createBackupCodec } from './backup/index';
 import {
@@ -64,11 +71,39 @@ async function entries(root: string, protection: WalletProtection) {
   }
   return { wallets, originalAddress: initial.address };
 }
+async function publishInitial(
+  root: string,
+  bytes: Buffer,
+  signal?: AbortSignal,
+) {
+  const { directory } = desktopWalletLibraryPaths(root);
+  const staging = desktopWalletLibraryTemporary(
+    directory,
+    DESKTOP_WALLET_LIBRARY.STAGING,
+    randomUUID(),
+  );
+  await mkdir(staging, { mode: WALLET.PRIVATE_DIRECTORY });
+  const reserved = await lstat(staging);
+  await checkWalletRoot(staging);
+  await writeBackupFile(join(staging, DESKTOP_WALLET_LIBRARY.ACTIVE), bytes);
+  await syncWalletDirectory(staging);
+  const current = await lstat(staging);
+  if (
+    current.dev !== reserved.dev ||
+    current.ino !== reserved.ino ||
+    (await libraryExists(root))
+  )
+    throw new WalletLibraryError(WALLET_LIBRARY_ERROR.RECOVERY_REQUIRED);
+  checkLibraryCancellation(signal);
+  await rename(staging, directory);
+  await syncWalletDirectory(root);
+}
 async function writeActive(
   root: string,
   protection: WalletProtection,
   wallet: Awaited<ReturnType<typeof existing>>,
   signal?: AbortSignal,
+  initial = false,
 ) {
   const text = await wallet.withSecret(async (secret, address) =>
     selectionText(secret, address),
@@ -79,7 +114,8 @@ async function writeActive(
       throw new WalletLibraryError(WALLET_LIBRARY_ERROR.UNAVAILABLE);
     checkLibraryCancellation(signal);
     // Atomic publication is the commit point; a cancellation after it cannot undo selection.
-    await publishSelection(root, ciphertext, signal);
+    if (initial) await publishInitial(root, ciphertext, signal);
+    else await publishSelection(root, ciphertext, signal);
   } finally {
     ciphertext.fill(0);
   }
@@ -182,15 +218,12 @@ async function importWallet(
     throw new WalletLibraryError(WALLET_LIBRARY_ERROR.RECOVERY_REQUIRED);
   checkLibraryCancellation(signal);
   if (!(await libraryExists(root))) {
-    await mkdir(desktopWalletLibraryPaths(root).directory, {
-      mode: WALLET.PRIVATE_DIRECTORY,
-    });
-    await syncWalletDirectory(root);
     await writeActive(
       root,
       store,
       collection.wallets.get(collection.originalAddress)!,
       signal,
+      true,
     );
   }
   const destination = desktopWalletLibraryPaths(

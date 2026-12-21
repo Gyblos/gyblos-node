@@ -280,6 +280,8 @@ export const INSTALL_LOCATION = {
 } as const;
 
 export const DESKTOP_LOGIN = {
+  COPY: 'desktop:login-copy',
+  OPEN: 'desktop:login-open',
   ACTION: 'desktop:login-action',
   STATE: 'desktop:login-state',
   READ: 'desktop:login-read',

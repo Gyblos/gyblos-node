@@ -202,6 +202,10 @@ export const WALLET_SETTINGS_RESULT = {
   RECOVERY_REQUIRED: 'recovery-required',
 } as const;
 export const WALLET_SETTINGS = {
+  PRESENCE_CHANNEL: 'desktop:wallet-presence',
+  UNLOCK_CHANNEL: 'desktop:wallet-unlock',
+  CHOOSE_CHANNEL: 'desktop:wallet-choose-recovery',
+  DISCARD_CHANNEL: 'desktop:wallet-discard-recovery',
   ACTIVATE_CHANNEL: 'desktop:wallet-activate',
   CHANNEL: 'desktop:wallet-settings',
   COLLECTION_CHANNEL: 'desktop:wallet-collection',
