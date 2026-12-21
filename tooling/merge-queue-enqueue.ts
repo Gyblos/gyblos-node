@@ -8,6 +8,7 @@ export const ENQUEUE_MUTATION = `mutation($id: ID!, $head: GitObjectID!) {
 
 const PR_NUMBER = /^[1-9][0-9]*$/;
 const FULL_SHA = /^[0-9a-f]{40}$/;
+const QUEUE_STATE = /^[A-Z_]+$/;
 
 export interface EnqueueArgs {
   pr: number;
@@ -98,6 +99,11 @@ export function queuedState(response: unknown, head: string): QueuedState {
   ) {
     throw new Error(
       'the response has no queued merge entry: check the merge queue before retrying',
+    );
+  }
+  if (!QUEUE_STATE.test(entry.state)) {
+    throw new Error(
+      'the queue returned an entry state that is not recognized: check the merge queue before retrying',
     );
   }
   const pullRequest = isRecord(entry.pullRequest)

@@ -148,7 +148,7 @@ void test('merge queue enqueue: never prints the entry state the queue returns',
     },
   };
   const message = thrownMessage(() => queuedState(response, HEAD));
-  assert.match(message, /could not confirm/);
+  assert.match(message, /not recognized/);
   assert.doesNotMatch(message, /CANARY/);
 });
 
@@ -160,6 +160,22 @@ void test('merge queue enqueue: never prints a queued head that is not a sha', (
   assert.doesNotMatch(message, /CANARY/);
 });
 
+void test('merge queue enqueue: refuses an entry state that is not a queue state, without printing it', () => {
+  const message = thrownMessage(() =>
+    queuedState(queuedResponse(HEAD, 'a'.repeat(40), 'CANARY-state'), HEAD),
+  );
+  assert.match(message, /not recognized/);
+  assert.doesNotMatch(message, /CANARY/);
+});
+
+void test('merge queue enqueue: accepts a queue state name such as AWAITING_CHECKS', () => {
+  assert.equal(
+    queuedState(queuedResponse(HEAD, 'a'.repeat(40), 'AWAITING_CHECKS'), HEAD)
+      .state,
+    'AWAITING_CHECKS',
+  );
+});
+
 function thrownMessage(run: () => unknown): string {
   try {
     run();
@@ -169,12 +185,16 @@ function thrownMessage(run: () => unknown): string {
   return 'nothing was thrown';
 }
 
-function queuedResponse(pullRequestHead: string, mergeCommit: string): unknown {
+function queuedResponse(
+  pullRequestHead: string,
+  mergeCommit: string,
+  state = 'QUEUED',
+): unknown {
   return {
     data: {
       enqueuePullRequest: {
         mergeQueueEntry: {
-          state: 'QUEUED',
+          state,
           position: 1,
           headCommit: { oid: mergeCommit },
           pullRequest: { headRefOid: pullRequestHead },
