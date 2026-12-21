@@ -65,7 +65,11 @@ void test(
   'after the seller idle-closes a prepared channel the next question opens one new channel',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
-    const host = await cliE2eHost({ [CLI_E2E_ENV.expiredCheckMs]: '500' });
+    const host = await cliE2eHost({
+      [CLI_E2E_ENV.expiredCheckMs]: '500',
+      [CLI_E2E_ENV.batchPollMs]: '500',
+      [CLI_E2E_ENV.readinessTickMs]: '30000',
+    });
     try {
       const seller = await host.seller();
       const buyer = await host.buyer([seller]);
