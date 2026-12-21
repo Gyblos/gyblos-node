@@ -110,11 +110,16 @@ OpenRouter's listed price. It is private, like the rest of the report.
   `grossAtomicPerMtok`, so the stored values already include the fee. The report
   uses them as stored and applies no fee again. Prices are atomic USDC per 1M
   output tokens, and the report prints them in USD.
+- Rows: one per model that has an active paid offer in the open catalog period,
+  read from the discovery index. The set of models comes from the index, not
+  from a list in the code or the reference file. Paid answers attach to those
+  rows, and a model with paid answers but no active offer has no row.
 - Listed lowest and median: over the active offers of the open catalog period.
   An offer is active when its catalog and presence are live, its catalog is not
   withdrawn, and its price is above zero. Free offers are not listed prices.
-  Offers from excluded nodes are dropped. The median of an even count is the
-  rounded-down mean of the two middle values.
+  Offers from excluded nodes, and from sellers whose verified GitHub login is
+  excluded, are dropped. The median of an even count is the rounded-down mean of
+  the two middle values.
 - Paid median: the weighted median of the buyer price over paid completed
   answers in the last four complete ISO weeks, weighted by answers. Answers from
   excluded buyers, sellers and wallets are dropped. It is printed only with at
@@ -133,6 +138,13 @@ entry is `matched` when OpenRouter lists the same model and version. It is
 `no_exact_listing` when it does not, and then it carries no price and the report
 prints `no reference`. A nearest match is never used. The decision is in
 [ADR 0038](adr/0038-growth-report-price-comparison.md).
+
+The two matched entries cite OpenRouter's model records for the same version.
+`llama-3.3-70b` is `meta-llama/llama-3.3-70b-instruct`, and its record names the
+Hugging Face model `meta-llama/Llama-3.3-70B-Instruct`. `gemma-4-26b` is
+`google/gemma-4-26b-a4b-it-20260403`, a dated snapshot whose record names
+`google/gemma-4-26B-A4B-it`. Both Hugging Face models are the ones
+[`docs/configuration.md`](configuration.md) cites for the Gyblos IDs.
 
 - The file changes only through a reviewed pull request, with each price copied
   from OpenRouter's public listing on the date given. The command reads it at
@@ -156,7 +168,8 @@ so the milestone row says so. Adding one needs a separate change.
 - A link is dropped when its node or its account is excluded.
 - A seller is not counted when its node is excluded, or when a verified claim
   names an excluded GitHub login (`githubLogins`). The seller's answers still
-  count toward the activity of its buyers.
+  count toward the activity of its buyers. The price section applies the same
+  seller rule to listings and paid answers.
 
 ## Limits
 
@@ -184,9 +197,10 @@ so the milestone row says so. Adding one needs a separate change.
   developer counts are reported side by side and are not added.
 - Prices: listed prices are current offers, not sales, and each offer counts
   once whatever its traffic. Paid medians use the buyer price stored in each
-  answer in the window, and are not weighted by tokens. A reference is a dated
-  snapshot, and the same-version test is a judgement made per entry, not one the
-  command checks.
+  answer in the window, and are not weighted by tokens. That stored price can
+  include a promo discount on the quote, while listed prices are undiscounted
+  offer prices. A reference is a dated snapshot. The same-version test is made
+  per entry against the cited record, and the command does not check it.
 
 ## Tests
 

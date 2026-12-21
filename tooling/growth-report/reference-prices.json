@@ -10,7 +10,7 @@
     {
       "modelId": "gemma-4-26b",
       "status": "matched",
-      "openRouterId": "google/gemma-4-26b-a4b-it",
+      "openRouterId": "google/gemma-4-26b-a4b-it-20260403",
       "inputUsdPerMtok": "0.075",
       "outputUsdPerMtok": "0.225",
       "date": "2026-12-21",

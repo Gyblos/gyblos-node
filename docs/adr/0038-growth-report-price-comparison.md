@@ -24,10 +24,12 @@ from another market is a buyer price too.
   applies no protocol fee again, and it hardcodes no fee rate. Applying the fee
   in the report would count it twice.
 - The primary comparison is the listed price per model: the lowest and the
-  median of the active offers in the open catalog period. The paid median from
-  receipts is secondary. It is shown only with at least five distinct paying
-  wallets in the last four complete ISO weeks; below that the output reads
-  `suppressed (<5 buyers)`.
+  median of the active offers in the open catalog period. The rows are the
+  models with an active paid offer in the index. The set is not kept in the code
+  or the reference file, and paid answers attach to those rows without adding
+  one. The paid median from receipts is secondary. It is shown only with at
+  least five distinct paying wallets in the last four complete ISO weeks; below
+  that the output reads `suppressed (<5 buyers)`.
 - The reference is a committed, dated file,
   `tooling/growth-report/reference-prices.json`. Each entry names the Gyblos
   model ID, the OpenRouter slug, the input and output price per 1M tokens in
@@ -49,12 +51,13 @@ from another market is a buyer price too.
   listed price, because both are what a buyer pays for a token. The report does
   not reconstruct a price from the seller's net price, so it cannot count the
   fee twice or drop it.
-- Two reference matches are judgement calls, flagged in the pull request.
-  `llama-3.3-70b` matches the Instruct listing, because the Gyblos ID names the
-  instruction-tuned model. `gemma-4-26b` matches `google/gemma-4-26b-a4b-it`,
-  because OpenRouter names the same 26B model with its active-parameter suffix.
-  A maintainer may reject either match, and the entry then becomes
-  `no_exact_listing`.
+- Both reference matches are exact. OpenRouter's model records name the Hugging
+  Face model that `docs/configuration.md` cites for each Gyblos ID:
+  `meta-llama/Llama-3.3-70B-Instruct` for `llama-3.3-70b`, listed as
+  `meta-llama/llama-3.3-70b-instruct`, and `google/gemma-4-26B-A4B-it` for
+  `gemma-4-26b`. The gemma entry names its dated snapshot,
+  `google/gemma-4-26b-a4b-it-20260403`, so the version is explicit. A maintainer
+  can still reject a match, and the entry then becomes `no_exact_listing`.
 - `deepseek-v4.1-flash` has no reference. OpenRouter lists only the moving alias
   and dated snapshots, and the repository does not record the served version.
   The entry stays `no_exact_listing` until a maintainer names the served
