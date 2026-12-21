@@ -124,7 +124,9 @@ reaches the document.
 
 `gyblos buyer init` sets up the buyer on Solana mainnet (`--network mainnet` says the same). A buyer stays on
 the network it was set up for. Setup checks that the buyer's Solana RPC serves that network; to use your own
-RPC, set `GYBLOS_RPC_URL` the first time you run setup in that folder.
+RPC, set `GYBLOS_RPC_URL` the first time you run setup in that folder. While you are signed in, a mainnet buyer
+on the default RPC sends its Solana requests through the [Gyblos RPC proxy](/en/reference/data-and-privacy#rpc-proxy)
+and falls back to the public RPC; your own RPC is used as is.
 
 On mainnet, paid answers spend real USDC from the buyer's wallet. The seller pays the Solana fees to open and settle
 each payment channel. The wallet needs SOL only for transactions it signs itself: withdrawing a deposit, closing a

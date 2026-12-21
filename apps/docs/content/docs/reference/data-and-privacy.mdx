@@ -367,6 +367,19 @@ check each seller's identity: by default `https://api.mainnet-beta.solana.com` f
 reads the mainnet registry, and `https://api.devnet.solana.com` on devnet. The RPC
 provider sees those requests and your IP address.
 
+### Gyblos RPC proxy [#rpc-proxy]
+
+A mainnet buyer that is signed in with GitHub and uses the default RPC (`https://api.mainnet-beta.solana.com`)
+sends its Solana requests through the Gyblos RPC proxy at `rpc.gyblos.com`, which passes them unchanged to a
+commercial Solana RPC provider. The proxy sees each request (account addresses, transaction signatures and the
+signed payment transactions you send), your IP address, your buyer node ID and your GitHub account ID. It keeps no
+request bodies, addresses or keys in its logs; it counts calls per IP address, node and account to apply its
+limits. The provider sees the requests and the proxy's address, not yours.
+
+When the proxy refuses a request or cannot be reached, the buyer sends the same request to the public RPC.
+Reads that decide whether a deposit was lost are also checked against the public RPC. Buyers that are not
+signed in, devnet buyers and buyers with their own RPC (`GYBLOS_RPC_URL` at setup) never use the proxy.
+
 Each network has its own metrics collector, which reads only that network's chain:
 `collector-mainnet.gyblos.com` for mainnet and `collector.gyblos.com` for devnet. The mainnet collector indexes and lists the
 real-value mainnet transactions of Gyblos channels the same way as below, including the lookup of the
@@ -451,7 +464,8 @@ environment.
 Sellers and buyers connect peer to peer. A direct connection shows each peer's IP address to the other.
 A relay carries encrypted traffic when a direct path fails, and sees both IP addresses. Relay-only mode
 (`transport.relay_only`) keeps a seller's address from buyers, but not from the relay. The discovery
-index, the metrics collector and the Solana RPC see the IP address you connect from.
+index, the metrics collector, the Solana RPC and, for a signed-in mainnet buyer, the
+[Gyblos RPC proxy](#rpc-proxy) see the IP address you connect from.
 
 ## Where data stays on your machine [#local-data]
 
