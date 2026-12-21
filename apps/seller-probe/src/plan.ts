@@ -27,6 +27,7 @@ export interface ProbeListing {
 export function probeTargets(
   listed: readonly ProbeListing[],
   cap: number,
+  start = 0,
 ): ProbeTarget[] {
   const targets = new Map<string, ProbeTarget>();
   for (const { catalog } of listed)
@@ -50,4 +51,8 @@ export function probeTargets(
     .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
     .slice(0, Math.min(cap, SELLER_PROBE.maxProbesPerRun))
     .map(([, target]) => target);
+}
+
+export function probeRoute(target: ProbeTarget) {
+  return { pinnedNodeId: target.nodeId, open: true } as const;
 }

@@ -7,6 +7,8 @@
     "./constants": "./src/constants.ts",
     "./plan": "./src/plan.ts",
     "./run": "./src/run.ts",
+    "./free-only": "./src/free-only.ts",
+    "./cleanup": "./src/cleanup.ts",
     "./question": "./src/question.ts",
     "./main": "./src/main.ts"
   },

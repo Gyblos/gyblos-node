@@ -20,6 +20,7 @@ export interface ProbePorts<Winner extends { quote: ProbeQuote }> {
     target: ProbeTarget,
     signal: AbortSignal,
   ): Promise<boolean>;
+  measure?<T>(run: () => Promise<T>): Promise<T>;
 }
 
 export type ProbeSummary = Record<SellerProbeOutcome, number>;

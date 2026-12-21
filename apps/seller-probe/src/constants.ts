@@ -33,13 +33,20 @@ export const SELLER_PROBE_CODES = {
   OBSERVATIONS_OFF: 'OBSERVATIONS_OFF',
   NOT_FREE: 'NOT_FREE',
   NODE_KEY: 'NODE_KEY',
-  NETWORK: 'NETWORK',
   DISCOVERY: 'DISCOVERY',
   INIT: 'INIT',
+  RUN_TIMEOUT: 'RUN_TIMEOUT',
+  CLEANUP_FAILED: 'CLEANUP_FAILED',
   INTERNAL: 'INTERNAL',
 } as const;
 export type SellerProbeCode =
   (typeof SELLER_PROBE_CODES)[keyof typeof SELLER_PROBE_CODES];
+
+export const SELLER_PROBE_DIAGNOSTICS = {
+  component: 'seller-probe',
+  operation: 'run',
+  phases: { cleanup: 'cleanup' },
+} as const;
 
 export class SellerProbeError extends Error {
   constructor(readonly code: SellerProbeCode) {
