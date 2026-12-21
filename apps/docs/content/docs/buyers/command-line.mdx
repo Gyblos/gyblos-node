@@ -270,12 +270,13 @@ gyblos buyer doctor --online
 gyblos buyer doctor --online --json
 ```
 
-It never pays and writes nothing. Without `--online` it checks your buyer home, its settings (the most one paid
-answer may cost, and the channel deposit) and the GitHub sign-in, without a network call. `--online` also checks that
-the RPC in your buyer home serves the buyer's network, reads the wallet's USDC and SOL, and reads the discovery index.
-Each line is `OK`, `WARN` or `FAIL` with what to do next; it exits with 1 when any check fails. With `--json` the
-report is the result document's `data`, with one entry per check in `data.checks`, also when a check fails. It never
-prints the RPC address.
+It never pays and changes no file in your buyer home. Without `--online` it checks your buyer home, its settings (the
+most one paid answer may cost, and the channel deposit) and whether your GitHub sign-in can still be renewed; these
+checks make no network call. `--online` also checks that the RPC in your buyer home serves the buyer's network, reads
+the wallet's USDC and SOL, and reads the discovery index for your model. Each line is `OK`, `WARN` or `FAIL` with the
+reason and, where there is one, what to do next; it exits with 1 when any check fails. With only free answers on, an
+RPC or balance problem is a warning. With `--json` the report is the result document's `data`, with one entry per
+check in `data.checks`, also when a check fails. It never prints the RPC address.
 
 ## List payment channels [#channels]
 

@@ -158,7 +158,7 @@ void test(
       assert.equal(online.code, 0, online.stderr || online.stdout);
       assert.match(online.stdout, /OK\s+rpc/);
       assert.match(online.stdout, /OK\s+usdc/);
-      assert.match(online.stdout, /OK\s+discovery/);
+      assert.match(online.stdout, /WARN\s+discovery/);
       assert.doesNotMatch(online.stdout, new RegExp(rpc.url));
 
       await replaceDiscovery(

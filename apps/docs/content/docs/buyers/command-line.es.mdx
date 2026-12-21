@@ -278,11 +278,13 @@ gyblos buyer doctor --online
 gyblos buyer doctor --online --json
 ```
 
-Nunca paga ni escribe nada. Sin `--online` revisa tu carpeta de comprador, su configuración (lo máximo que puede costar
-una respuesta pagada y el depósito del canal) y el inicio de sesión con GitHub, sin llamadas de red. `--online` además
-revisa que el RPC de tu carpeta de comprador sirva la red del comprador, lee el USDC y el SOL de la billetera y lee el
-índice de descubrimiento. Cada línea es `OK`, `WARN` o `FAIL` con lo que debes hacer; sale con código 1 cuando alguna
-revisión falla. Con `--json` el informe es el `data` del documento de resultado, con una entrada por revisión en
+Nunca paga ni cambia ningún archivo de tu carpeta de comprador. Sin `--online` revisa tu carpeta de comprador, su
+configuración (lo máximo que puede costar una respuesta pagada y el depósito del canal) y si tu inicio de sesión con
+GitHub todavía se puede renovar; estas revisiones no hacen llamadas de red. `--online` además revisa que el RPC de tu
+carpeta de comprador sirva la red del comprador, lee el USDC y el SOL de la billetera y lee el índice de descubrimiento
+para tu modelo. Cada línea es `OK`, `WARN` o `FAIL` con el motivo y, cuando lo hay, lo que debes hacer; sale con código
+1 cuando alguna revisión falla. Con solo respuestas gratuitas activadas, un problema del RPC o del saldo es una
+advertencia. Con `--json` el informe es el `data` del documento de resultado, con una entrada por revisión en
 `data.checks`, también cuando una revisión falla. Nunca muestra la dirección del RPC.
 
 ## Lista los canales de pago [#channels]
