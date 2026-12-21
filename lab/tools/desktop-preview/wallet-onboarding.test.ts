@@ -101,7 +101,7 @@ void test('each step says in one line where the key stays and what the recovery 
 });
 
 void test('the save step shows where the recovery file goes and the ready screen shows where it went', async () => {
-  const steps = await walk();
+  const steps = await walk({ 'slow-presence': '1' });
   const save = steps[1];
   assert.equal(save?.facts['Save to'], HOME_FOLDER);
   assert.ok(save?.buttons.includes('Change…'));

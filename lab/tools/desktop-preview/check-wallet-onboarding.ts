@@ -17,10 +17,12 @@ async function collectOnboarding(stopAt: number, changeFolder = false) {
     Array.from(document.querySelectorAll<HTMLButtonElement>('button')).filter(
       (el) => el.getBoundingClientRect().width > 0,
     );
-  const click = (label: string) => {
-    const target = visibleButtons().find(
+  const button = (label: string) =>
+    visibleButtons().find(
       (el) => el.textContent?.trim() === label && !el.disabled,
     );
+  const click = (label: string) => {
+    const target = button(label);
     if (!target) throw new Error('Missing button ' + label);
     target.click();
   };
@@ -88,7 +90,10 @@ async function collectOnboarding(stopAt: number, changeFolder = false) {
     return snapshots.length >= stopAt;
   };
   const password = 'preview recovery phrase';
-  await wait(() => title() !== '', 'Missing onboarding sheet');
+  await wait(
+    () => Boolean(button('Set up wallet')),
+    'Missing button Set up wallet',
+  );
   if (snap()) return snapshots;
   click('Set up wallet');
   await wait(
