@@ -2,15 +2,21 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { FREE_BUYER_CODES } from '@gyblos/buyer/constants';
+import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import type { SessionState } from '@gyblos/buyer/session-manager';
-import { prepareWinner } from '@gyblos/buyer/session-prepare';
+import {
+  prepareSellerChannel,
+  prepareWinner,
+} from '@gyblos/buyer/session-prepare';
 import { RetiredSellerChannel } from '@gyblos/buyer/session-retirement';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
   PaymentSessionError,
   SESSION_CODES,
 } from '@gyblos/protocol/payment-session';
 
 import { batchConversation } from './support/batch-conversation';
+import { empty, FIRST, renewalRig, SECOND } from './support/renewal-rig';
 
 async function preparing(
   t: { after(run: () => Promise<void>): void },
@@ -87,4 +93,37 @@ void test('sign-out during the channel check stops preparation before any deposi
     { code: FREE_BUYER_CODES.CANCELLED },
   );
   assert.deepEqual(calls, ['check']);
+});
+
+void test('a preparation refused while its seller is unlisted reads the index once more', async (t) => {
+  const { home, run, config } = await renewalRig(t, () => [empty]);
+  const { nodeId } = run.catalog;
+  const limits: (string | null)[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string | URL | Request) => {
+    limits.push(new URL(String(url)).searchParams.get('limit'));
+    return empty();
+  });
+  const { buyer } = run.request.params;
+  const context = {
+    prepared: {
+      config,
+      discovery: home.state,
+      stats: { rows: new Map(), save: async () => {} },
+    },
+    endpoint: {},
+    relayOnly: false,
+    role: { role: P2P_ROLES.BUYER, buyer },
+  } as unknown as Parameters<typeof prepareSellerChannel>[0];
+  await assert.rejects(
+    prepareSellerChannel(
+      context,
+      {},
+      {} as Parameters<typeof prepareSellerChannel>[2],
+      { selections: new Map(), sending: new Map() },
+      { nodeId },
+      AbortSignal.timeout(10_000),
+    ),
+    FreeSelectionFailure,
+  );
+  assert.deepEqual(limits, [FIRST, SECOND]);
 });

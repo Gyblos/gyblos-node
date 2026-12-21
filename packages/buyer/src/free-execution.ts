@@ -28,7 +28,7 @@ import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 import type { DispatchPath } from '@gyblos/transport-iroh/types';
 
-import type { GuardedWinner, IndexListing } from './confirmed-listing';
+import type { IndexListing } from './confirmed-listing';
 import { FREE_BUYER, FREE_BUYER_CODES, PAID_BUYER_CODES } from './constants';
 import { FreeBuyerError } from './free-chat';
 import type { RouteContext } from './free-context';
@@ -40,6 +40,7 @@ import {
   failBuyerTelemetry,
 } from './free-telemetry';
 import { estimatedInputTokens, fittedAnswer } from './input-size';
+import type { ListingRenewal } from './listing-renewal';
 import { dispatchSent, type RoutedModel } from './model-routes';
 import type { SelectionDecision } from './selection';
 import type { StaticControlSeller } from './selection-config';
@@ -73,7 +74,6 @@ export interface FreeWinner {
   seller?: StaticControlSeller;
   listed?: readonly IndexListing[];
   indexPartial?: boolean;
-  relist?: GuardedWinner['relist'];
 }
 
 export interface FreeBuyerDependencies {
@@ -105,8 +105,10 @@ export interface FreeBuyerDependencies {
       inputTokens?: number;
       model?: RoutedModel;
       conversation?: string;
+      renewal?: ListingRenewal;
     },
   ): Promise<FreeWinner>;
+  renewal?: () => ListingRenewal;
   // The context every eligible seller of a routed model accepts, from verified catalogs; undefined when
   // none is known. Never quotes or sends a prompt.
   contextTokens?: RouteContext;
@@ -138,6 +140,7 @@ export async function executeBuyerFree(
     let unfit = false;
     let fitted = false;
     let resends = 0;
+    const renewal = dependencies.renewal?.();
     while (!signal.aborted) {
       const winner = await dependencies
         .select(excluded, signal, {
@@ -145,8 +148,11 @@ export async function executeBuyerFree(
           inputTokens: estimatedInputTokens(input),
           ...(model ? { model } : {}),
           conversation: dependencies.conversationKey?.(input, model),
+          ...(renewal ? { renewal } : {}),
         })
-        .catch((error) => {
+        .catch(async (error) => {
+          if (!resent && (await renewal?.relist(error, signal)))
+            return undefined;
           const busy =
             error instanceof FreeBuyerError &&
             error.code === FREE_BUYER_CODES.BUSY;
@@ -161,6 +167,7 @@ export async function executeBuyerFree(
             buyerUnserved(dependencies, Boolean(onDelta), model?.selection);
           throw freeSelectionError(error);
         });
+      if (!winner) continue;
       try {
         signal.throwIfAborted();
         if (excluded.has(winner.nodeId))

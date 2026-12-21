@@ -16,6 +16,7 @@ import { errorDiagnostic } from './diagnostics';
 import { FreeBuyerError } from './free-chat-error';
 import { selectWinner } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
+import { listingRenewal } from './listing-renewal';
 import { routedRequest } from './model-routes';
 import { BUYER_CHANNEL_PREPARATION_DIAGNOSTICS } from './preparation-constants';
 import type { makeManager, SessionState } from './session-manager';
@@ -67,24 +68,28 @@ export async function prepareSellerChannel(
       maxTokens: prepared.config.request.maxTokens,
     },
   );
-  const winner = await selectWinner(
-    chosen?.prepared ?? prepared,
-    {
-      endpoint,
-      buyer: role.buyer,
-      relayOnly,
-      promoCode: prepared.config.promoCode,
-    },
-    new Set(retiring.stoppedSellers(state)),
-    signal,
-    {
-      ...request,
-      maxAtomic: BATCH_SESSION_DEFAULTS.minDepositAtomic,
-      priceCeilings: choice
-        ? choiceLimits(options, choice, request, request)
-        : request.priceCeilings,
-    },
-    { pinnedNodeId: target.nodeId },
+  const renewal = listingRenewal();
+  const winner = await renewal.run(signal, () =>
+    selectWinner(
+      chosen?.prepared ?? prepared,
+      {
+        endpoint,
+        buyer: role.buyer,
+        relayOnly,
+        promoCode: prepared.config.promoCode,
+        renewal,
+      },
+      new Set(retiring.stoppedSellers(state)),
+      signal,
+      {
+        ...request,
+        maxAtomic: BATCH_SESSION_DEFAULTS.minDepositAtomic,
+        priceCeilings: choice
+          ? choiceLimits(options, choice, request, request)
+          : request.priceCeilings,
+      },
+      { pinnedNodeId: target.nodeId },
+    ),
   );
   if (choice) verifyChosenOffer(choice, winner);
   return prepareWinner(

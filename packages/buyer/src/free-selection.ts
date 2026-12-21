@@ -8,6 +8,7 @@ import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import { createFreeExecutionClient } from '@gyblos/transport-iroh/free-client';
 
+import { indexCapture } from './confirmed-listing';
 import { BUYER_SELECTION, FREE_BUYER_CODES } from './constants';
 import { connectBuyerControl, connectFreeControl } from './control';
 import { FreeBuyerError } from './free-chat';
@@ -27,8 +28,8 @@ import {
 } from './free-memory';
 import { freeAdmission } from './free-parallel';
 import {
-  indexedSellers,
   routedPolicy,
+  withDiscovered,
   type SelectionRoute,
 } from './free-route';
 import {
@@ -36,6 +37,7 @@ import {
   requireBuyerIdentity,
   verifyBuyerIdentity,
 } from './identity';
+import { listingRenewal, type ListingRenewal } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
 import type { SellerBackoffMemory } from './selection-backoff';
 import { selectBusyAwareBuyerQuote } from './selection-busy';
@@ -86,6 +88,7 @@ export function freeBuyerDependencies(
             options.receipts!.exchange(address(seller), evidence, signal);
         }
       : undefined,
+    renewal: listingRenewal,
     enter: () => admission.enter(),
     done: (winner) => admission.done(winner.nodeId),
     select: (excluded, signal, needs) =>
@@ -177,6 +180,7 @@ export interface FreeSelectionOptions {
   snapshots?: SnapshotCache;
   // Repeated failures of each seller, for longer cooldowns; the free buyer keeps one for its lifetime.
   backoff?: SellerBackoffMemory;
+  renewal?: ListingRenewal;
 }
 export { restoredSellerAddress, sellerAddress } from './seller-address';
 export { relayAllowed } from './seller-address';
@@ -218,18 +222,21 @@ async function selectFreeWinner(
     model,
     previousSeller,
     warmSeller,
+    renewal,
   }: {
     tools?: boolean;
     inputTokens?: number;
     model?: RoutedModel;
     previousSeller?: string;
     warmSeller?: string;
+    renewal?: ListingRenewal;
   } = {},
 ) {
   // The last refusal of each seller asked.
   const refused = new Map<string, string>();
   const watched: FreeSelectionOptions = {
     ...options,
+    ...(renewal ? { renewal } : {}),
     ...(prepared.config.promoCode === undefined
       ? {}
       : { promoCode: prepared.config.promoCode }),
@@ -278,7 +285,8 @@ export async function selectWinner(
   const control = { ...options, buyerAccessToken: prepared.buyerAccessToken };
   const verification = buyerIdentityVerification(prepared.identity);
   const base = routedPolicy(policy, excluded, request, route);
-  const { config, indexedWinner } = await indexedSellers(
+  const indexed = indexCapture();
+  const config = await withDiscovered(
     prepared,
     base,
     {
@@ -286,9 +294,10 @@ export async function selectWinner(
       now,
       signal,
       ...verification,
+      ...indexed,
     },
-    excluded,
-    route,
+    route?.open ? excluded : undefined,
+    options.renewal,
   );
   const unsaved = unsavedStats(prepared);
   const before = new Map([...prepared.stats.rows, ...unsaved]);
@@ -340,7 +349,7 @@ export async function selectWinner(
     : config.sellers.find(
         (seller) => seller.nodeId === result.winner.candidate.nodeId,
       );
-  const winner = indexedWinner(result.winner, found);
+  const winner = indexed.winner(result.winner, found);
   if (!(await permitsWinner(prepared, winner, now())))
     throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
   return winner;

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { guardConfirmedListing } from '@gyblos/buyer/confirmed-listing';
-import { indexCapture } from '@gyblos/buyer/index-capture';
+import {
+  guardConfirmedListing,
+  indexCapture,
+} from '@gyblos/buyer/confirmed-listing';
 import { UnpricedSellerError } from '@gyblos/buyer/listing-record';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import type { KnownSeller } from '@gyblos/core/seller-selection';

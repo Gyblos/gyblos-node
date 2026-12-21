@@ -24,6 +24,7 @@ import { selectWinner } from './free-selection';
 import type { ChatPayment, ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
+import type { ListingRenewal } from './listing-renewal';
 import {
   attemptRouteStarted,
   dispatchSent,
@@ -74,6 +75,7 @@ interface SessionPortDependencies {
   long: ReturnType<typeof retiring.refusals>;
   select: BuyerRoutePorts<ChatResult>['select'];
   listingGuard?: Parameters<typeof settleAnswer>[0];
+  renewal?: ListingRenewal;
 }
 
 type RouteContext = {
@@ -102,8 +104,10 @@ export function sessionSelection(
   permission: Parameters<typeof reserveApiKey>[0],
   previousSeller: ReturnType<typeof makeManager>['previousSeller'],
   choice?: BuyerSellerChoice,
+  renewal?: ListingRenewal,
 ): BuyerRoutePorts<ChatResult>['select'] {
   const { prepared, endpoint, relayOnly } = context;
+  const shared = { endpoint, buyer, relayOnly, renewal };
   return (
     excluded: Set<string>,
     current: AbortSignal,
@@ -123,9 +127,7 @@ export function sessionSelection(
     const select = channelSelector(
       prepared,
       {
-        endpoint,
-        buyer,
-        relayOnly,
+        ...shared,
         onSellerFailure: options.onSellerFailure,
         onPinnedBusy: pinnedBusy,
       },
@@ -140,7 +142,7 @@ export function sessionSelection(
       const ceilings = choiceLimits(options, choice, policy, request);
       return selectWinner(
         chosen.prepared,
-        { endpoint, buyer, relayOnly, promoCode: prepared.config.promoCode },
+        { ...shared, promoCode: prepared.config.promoCode },
         excluded,
         current,
         { ...policy, priceCeilings: ceilings },
@@ -258,7 +260,7 @@ export function freeAttemptSending(
 
 type PinnedDependencies = Pick<
   RoutePortDependencies,
-  'context' | 'manager' | 'request' | 'onDelta' | 'model'
+  'context' | 'manager' | 'request' | 'onDelta' | 'model' | 'renewal'
 >;
 
 function pinnedRouteSelect(
@@ -278,6 +280,7 @@ function pinnedRouteSelect(
         dependencies.model?.selection,
       ),
     dependencies.manager.retired,
+    dependencies.renewal?.defers,
   );
 }
 
@@ -319,6 +322,7 @@ export function routePorts(
     takeFreeResend: retries.takeFreeResend,
     takeRefusal: long.takeRefusal,
     select: routeSelect,
+    relist: dependencies.renewal?.relist,
     free: (winner, current, sending) =>
       freeExecution(winner, current, freeAttemptSending(model, sending)),
     paid: paidRoute(dependencies, paidInput, select),

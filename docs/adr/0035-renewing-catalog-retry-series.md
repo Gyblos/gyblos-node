@@ -43,24 +43,34 @@ new, since it can already answer `STALE` as often as it likes.
 
 The index has the same gap. It clears a seller's presence when it accepts a new
 catalog, and lists the seller again when the matching presence arrives in a
-second request. A buyer about to refuse a request because its pinned or
-configured seller is missing from a complete index read, or because a pinned
-seller has no listed price yet, waits `BUYER_DISCOVERY.renewalWaitMs` (1 second)
-and reads the index once more. The gap measured 13 to 46 milliseconds on
-loopback. In production it adds one round trip between seller and index and one
-index write, which have not been measured; one second leaves room for both. The
-second read uses another page size, because the index caches each distinct
-answer for 10 seconds.
+second request. The wait for this gap belongs to the request, not to one
+selection. Discovery only reports that a complete index read did not list the
+pinned seller, or one of the configured sellers when none is pinned. When the
+request is then about to be refused, because no seller can be used or because a
+pinned seller has no listed price yet, it waits `BUYER_DISCOVERY.renewalWaitMs`
+(1 second) and selects once more. The wait runs outside the router's selection
+queue and the free admission turn, so it delays no other request.
+
+The gap measured 13 to 46 milliseconds on loopback. In production it adds one
+round trip between seller and index and one index write, which have not been
+measured; one second leaves room for both. The second read uses another page
+size, because the index caches each distinct answer for 10 seconds, and has a
+3-second deadline. If it fails, the first refusal stands.
 
 ## Consequences
 
 - A request that finds a usable seller, with its price when one is needed, reads
-  the index once and never waits for the index gap.
+  the index once and never waits for the index gap. The same holds for a request
+  that waits for a busy seller while another configured seller is missing.
 - A request for a seller that is really offline is refused about one second
-  later than before, plus the second read. The missing seller does not have to
-  be new to the buyer: one it last saw too long ago is in the same position.
-- When another configured seller can be used, a seller missing from the index is
-  not waited for, even if the usable one then refuses the quote.
+  later than before, plus the second read, which takes at most 3 seconds. The
+  missing seller does not have to be new to the buyer: one it last saw too long
+  ago is in the same position.
+- The second read is best effort. Its answer is cached too, so a buyer whose
+  second read follows another buyer's within 10 seconds can get the gap again.
+- Waiting inside each selection was rejected: a request whose usable seller was
+  busy waited a second for an unrelated offline one, and that wait blocked the
+  other requests in the selection queue.
 - When a seller's catalog or presence read answers `STALE` and the seller is
   ready by the first retry, the request waits 250 milliseconds plus that retry's
   round trips instead of 10 seconds.
