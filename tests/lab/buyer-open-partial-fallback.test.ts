@@ -131,10 +131,13 @@ void test(
   },
 );
 
-void test(
-  'an interrupted paid request whose settlement shows after the review window clears on a follow-up review',
-  { skip: NATIVE_CAPABILITY.transportSkip },
-  async (t) => {
+function lateCase(
+  name: string,
+  delay: (
+    ledger: Awaited<ReturnType<typeof httpMultisellerHost>>['ledger'],
+  ) => void,
+) {
+  void test(name, { skip: NATIVE_CAPABILITY.transportSkip }, async (t) => {
     const request = globalThis.fetch;
     const host = await httpMultisellerHost(undefined, null, true);
     t.after(host.close);
@@ -144,7 +147,7 @@ void test(
       (await list(query)).filter((row) => row.nodeId === a.role.nodeId);
     const { delegated } = await buyerClient(host, request, '100000');
     await a.call(HTTP_MULTI_METHODS.HOLD);
-    host.ledger.delaySettlements(BUYER_PAYMENT_REVIEW.offsetsMs.at(-1)! + 1000);
+    delay(host.ledger);
     const cut = new AbortController();
     t.after(() => cut.abort());
     const response = await request(host.buyer().url, {
@@ -193,5 +196,16 @@ void test(
         [a.role.nodeId, 'refund'],
       ],
     );
-  },
+  });
+}
+
+lateCase(
+  'an interrupted paid request whose settlement shows after the review window clears on a follow-up review',
+  (ledger) =>
+    ledger.delaySettlements(BUYER_PAYMENT_REVIEW.offsetsMs.at(-1)! + 1000),
+);
+lateCase(
+  'an interrupted paid request stays under review until its pool row clears, even after its charge is proven',
+  (ledger) =>
+    ledger.delayPoolSettlements(BUYER_PAYMENT_REVIEW.deadlineMs + 2000),
 );
