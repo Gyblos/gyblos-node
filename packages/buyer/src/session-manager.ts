@@ -44,7 +44,7 @@ import {
 } from './channel-reconcile-observer';
 import { desktopPermissions, selectionConfirmed } from './desktop-permissions';
 import {
-  permitsWinner,
+  admitsWinner,
   relayAllowed,
   selectWinner,
   sellerAddress,
@@ -108,7 +108,7 @@ function trustedQuote(
       !selected ||
       canonicalJson(selected.quote) !== canonicalJson(quote) ||
       !seller ||
-      !(await permitsWinner(prepared, selected, Date.now())) ||
+      !(await admitsWinner(prepared, selected, Date.now())) ||
       !(await verifyBuyerIdentity(prepared.identity, seller, signal))
     )
       return sessionFail(SESSION_CODES.UNVERIFIED);
