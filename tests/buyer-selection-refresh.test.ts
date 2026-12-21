@@ -258,10 +258,12 @@ void test('a background read does not wait for a slow native dial to settle', as
     },
   });
   const outcome = await Promise.race([
-    work.snapshot(AbortSignal.timeout(5_000)).then(
-      () => 'settled',
-      () => 'settled',
-    ),
+    work
+      .snapshot(AbortSignal.timeout(5_000), () => {})
+      .then(
+        () => 'settled',
+        () => 'settled',
+      ),
     new Promise<string>((resolve) => {
       setTimeout(() => resolve('held'), 200).unref();
     }),

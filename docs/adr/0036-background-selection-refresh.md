@@ -27,15 +27,16 @@ in the last 10 minutes, at most 8 (`BUYER_SELECTION_REFRESH`):
   refreshed;
 - a selection has priority: no seller's refresh starts while one is quoting in
   that buyer, and a selection that starts during a background catalog and
-  presence read cancels it and waits for its connection to close before it
-  dials. A seller admits one control connection per buyer
-  (`maxPeerConnections`), so a background connection still open would make the
-  seller close the selection's connection, and the quote would count as the
-  seller's failure. A cancelled read keeps the seller in the refresh. An
-  identity read in flight is left to finish, since it holds no seller
-  connection, and the snapshot read after it is skipped while a selection runs.
-  The refresh stops when no seller is left and closes before the buyer's
-  endpoint;
+  presence read cancels it and waits until the buyer has closed that connection
+  before it dials. It does not wait for the step's durable discovery check and
+  cache write, which take no signal and run after the connection is closed. A
+  seller admits one control connection per buyer (`maxPeerConnections`), so a
+  background connection still open would make the seller close the selection's
+  connection, and the quote would count as the seller's failure. A cancelled
+  read keeps the seller in the refresh. An identity read in flight is left to
+  finish, since it holds no seller connection, and the snapshot read after it is
+  skipped while a selection runs. The refresh stops when no seller is left and
+  closes before the buyer's endpoint;
 - the identity step runs first, and the snapshot is read only while the seller
   is still admitted; each step has its own 10-second bound. Discovery, which
   runs before quoting, is not covered by the pause.
@@ -69,10 +70,10 @@ inline, as before this decision.
 - The refresh connection holds a seller connection slot only for the read and is
   closed right after it, or as soon as a selection starts.
 - One edge remains: a background dial still in its handshake when a selection
-  cancels it can complete at the seller after the selection's dial. The buyer
-  closes it at once, but for that moment the seller may refuse the selection's
-  connection. Waiting for native settlement would close the edge but would hold
-  every selection behind a slow seller's dial.
+  cancels it can complete at the seller after the selection's dial starts. The
+  buyer closes it at once, but for that moment the seller may refuse the
+  selection's connection. Waiting for native settlement would close the edge but
+  would hold every selection behind a slow seller's dial.
 - With #1462 (no chain reads before the answer on warm paid requests), the
   periodic registry read moves off the request path, so a warm request does not
   wait for it. A request after a restart, or after a failed background read,

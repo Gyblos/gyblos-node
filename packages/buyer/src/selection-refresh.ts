@@ -5,7 +5,7 @@ import { BUYER_SELECTION_REFRESH } from './selection-refresh-constants';
 import { connectBefore, verifiedSnapshot } from './selection-snapshots';
 
 export interface RefreshWork {
-  snapshot: (signal: AbortSignal) => Promise<boolean>;
+  snapshot: (signal: AbortSignal, released: () => void) => Promise<boolean>;
   identity?: (signal: AbortSignal) => Promise<boolean>;
 }
 export interface SelectionRefresh {
@@ -18,11 +18,11 @@ export interface SelectionRefresh {
 export function createSelectionRefresh(
   now: () => number = Date.now,
 ): SelectionRefresh {
-  const sellers = new Map<string, { usedAt: number; work: RefreshWork }>();
+  const sellers: Sellers = new Map();
   const closing = new AbortController();
   let selecting = 0;
   let yielding = new AbortController();
-  let reading: Promise<boolean> | undefined;
+  let reading: Promise<void> | undefined;
   let running: Promise<void> | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
   const stop = () => {
@@ -45,13 +45,17 @@ export function createSelectionRefresh(
     if (!(await step(work.identity, closing.signal))) return false;
     if (selecting) return true;
     const { signal } = yielding;
-    reading = step(work.snapshot, closing.signal, signal).then(
-      (ok) => ok || signal.aborted,
-      () => signal.aborted,
-    );
+    const { held, release } = latch();
+    reading = held;
+    const read = (stepSignal: AbortSignal) =>
+      work.snapshot(stepSignal, release);
     try {
-      return await reading;
+      return await step(read, closing.signal, signal).then(
+        (ok) => ok || signal.aborted,
+        () => signal.aborted,
+      );
     } finally {
+      release();
       reading = undefined;
     }
   }
@@ -73,12 +77,7 @@ export function createSelectionRefresh(
     },
     used(seller, work) {
       if (closing.signal.aborted) return;
-      sellers.delete(seller.nodeId);
-      sellers.set(seller.nodeId, { usedAt: now(), work });
-      for (const nodeId of sellers.keys()) {
-        if (sellers.size <= BUYER_SELECTION_REFRESH.sellers) break;
-        sellers.delete(nodeId);
-      }
+      remember(sellers, seller.nodeId, { usedAt: now(), work });
       if (timer) return;
       timer = setInterval(
         () => void tick(),
@@ -94,6 +93,28 @@ export function createSelectionRefresh(
       await running;
     },
   };
+}
+
+function latch() {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { held, release };
+}
+
+type Sellers = Map<string, { usedAt: number; work: RefreshWork }>;
+function remember(
+  sellers: Sellers,
+  nodeId: string,
+  entry: { usedAt: number; work: RefreshWork },
+) {
+  sellers.delete(nodeId);
+  sellers.set(nodeId, entry);
+  for (const oldest of sellers.keys()) {
+    if (sellers.size <= BUYER_SELECTION_REFRESH.sellers) break;
+    sellers.delete(oldest);
+  }
 }
 
 const step = async (
@@ -125,7 +146,7 @@ export function refreshWork(
   const now = dependencies.now ?? Date.now;
   const { snapshots, refreshIdentity } = dependencies;
   return {
-    async snapshot(signal) {
+    async snapshot(signal, released) {
       if (
         !snapshots ||
         snapshots.retiring(seller.nodeId) ||
@@ -137,25 +158,23 @@ export function refreshWork(
         signal,
         [],
       );
+      let snapshot: Awaited<ReturnType<typeof verifiedSnapshot>>;
       try {
-        const { known, signed } = await verifiedSnapshot(
-          client,
-          seller,
-          now,
-          signal,
-        );
-        if (
-          dependencies.observeVerified &&
-          !(await dependencies.observeVerified(known))
-        ) {
-          snapshots.drop(seller.nodeId);
-          return false;
-        }
-        snapshots.set(seller, known, signed);
-        return true;
+        snapshot = await verifiedSnapshot(client, seller, now, signal);
       } finally {
         void client.close().catch(() => undefined);
+        released();
       }
+      const { known, signed } = snapshot;
+      if (
+        dependencies.observeVerified &&
+        !(await dependencies.observeVerified(known))
+      ) {
+        snapshots.drop(seller.nodeId);
+        return false;
+      }
+      snapshots.set(seller, known, signed);
+      return true;
     },
     ...(refreshIdentity
       ? { identity: (signal) => refreshIdentity(seller, signal) }
