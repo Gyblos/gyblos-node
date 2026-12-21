@@ -59,6 +59,14 @@ export function pullRequestForHead(
   return id;
 }
 
+export function enqueueFailureMessage(
+  pr: number,
+  head: string,
+  cause: string,
+): string {
+  return `#${pr}: the enqueue request failed (${cause}) and may have queued the pull request: check the merge queue before retrying, and remove the entry unless it is at ${head}`;
+}
+
 export function queuedState(response: unknown, head: string): QueuedState {
   const data = isRecord(response) ? response.data : undefined;
   const payload = isRecord(data) ? data.enqueuePullRequest : undefined;

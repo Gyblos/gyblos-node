@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   ENQUEUE_MUTATION,
+  enqueueFailureMessage,
   headMatches,
   parseEnqueueArgs,
   pullRequestForHead,
@@ -103,6 +104,17 @@ void test('merge queue enqueue: refuses an entry whose pull request head is not 
     () => queuedState(queuedResponse('f'.repeat(40), HEAD), HEAD),
     /queued for/,
   );
+});
+
+void test('merge queue enqueue: says the entry may be queued when the enqueue request itself fails', () => {
+  const message = enqueueFailureMessage(1542, HEAD, 'GraphQL: rejected');
+  assert.match(
+    message,
+    /^#1542: the enqueue request failed \(GraphQL: rejected\)/,
+  );
+  assert.match(message, /may have queued the pull request/);
+  assert.match(message, /check the merge queue before retrying/);
+  assert.match(message, new RegExp(`remove the entry unless it is at ${HEAD}`));
 });
 
 function queuedResponse(pullRequestHead: string, mergeCommit: string): unknown {
