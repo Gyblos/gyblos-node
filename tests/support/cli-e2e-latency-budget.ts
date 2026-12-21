@@ -1,7 +1,7 @@
 export const LATENCY_BUDGET = {
-  free: { overFreeMs: 0, buyerReads: 0, chainReads: 0 },
-  cold: { overFreeMs: 10_000, buyerReads: 14, chainReads: 56 },
-  warm: { overFreeMs: 4_000, buyerReads: 14, chainReads: 24 },
+  free: { firstTextMs: 8_000, timedReads: 0, chainReads: 0 },
+  cold: { overFreeMs: 10_000, timedReads: 14, chainReads: 52 },
+  warm: { overFreeMs: 4_000, timedReads: 14, chainReads: 24 },
 } as const;
 
 export type LatencyScenario = keyof typeof LATENCY_BUDGET;
@@ -21,7 +21,13 @@ function timeFailure(
 ) {
   const reference = samples.free.firstTextMs;
   const firstText = samples[scenario].firstTextMs;
-  if (scenario === 'free' || !Number.isFinite(reference)) return undefined;
+  if (scenario === 'free') {
+    const ceiling = LATENCY_BUDGET.free.firstTextMs;
+    return firstText > ceiling
+      ? `free: time to first text ${firstText} ms is over ${ceiling} ms`
+      : undefined;
+  }
+  if (!Number.isFinite(reference)) return undefined;
   const over = LATENCY_BUDGET[scenario].overFreeMs;
   if (!(firstText <= reference + over))
     return `${scenario}: time to first text ${firstText} ms is over the free answer of the same run (${reference} ms) plus ${over} ms`;
@@ -47,9 +53,9 @@ export function latencyFailures(
       );
     const slow = timeFailure(scenario, samples);
     if (slow !== undefined) failures.push(slow);
-    if (!(sample.timedReads <= budget.buyerReads))
+    if (!(sample.timedReads <= budget.timedReads))
       failures.push(
-        `${scenario}: the buyer made ${sample.timedReads} chain reads inside the request, over ${budget.buyerReads}`,
+        `${scenario}: the buyer made ${sample.timedReads} chain reads inside the request, over ${budget.timedReads}`,
       );
     if (!(sample.chainReads <= budget.chainReads))
       failures.push(

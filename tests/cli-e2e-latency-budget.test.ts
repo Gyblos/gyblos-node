@@ -76,12 +76,14 @@ void test('one more buyer chain read inside the request fails even when the tota
   ]);
 });
 
-void test('the total chain reads of every process keep their budget, with room for one seller poll inside the ask', () => {
+void test('the total chain reads of every process keep their budget, with room for one seller poll inside the warm ask', () => {
   const samples = local();
   samples.warm = sample(2_500, 24, 14);
   assert.deepEqual(latencyFailures(samples), []);
   samples.warm = sample(2_500, 25, 14);
+  samples.cold = sample(5_000, 53, 14);
   assert.deepEqual(latencyFailures(samples), [
+    'cold: 53 chain reads are over 52',
     'warm: 25 chain reads are over 24',
   ]);
 });
@@ -94,4 +96,20 @@ void test('a chain read that rpc-read misses and a missing or inconsistent first
     'free: firstTextMs NaN ms is not the total minus generation and close (500 ms)',
     'cold: rpc-read counts 13 of 14 chain reads made inside the request',
   ]);
+});
+
+void test('a fixed wait added to every answer still fails at the loose ceiling of the free answer', () => {
+  const samples = local();
+  samples.free = sample(8_001, 0, 0);
+  samples.cold = sample(13_000, 42, 14);
+  samples.warm = sample(10_000, 18, 14);
+  assert.deepEqual(latencyFailures(samples), [
+    'free: time to first text 8001 ms is over 8000 ms',
+  ]);
+});
+
+void test('the buyer read budget counts only the reads made inside the request', () => {
+  const samples = local();
+  samples.warm = { ...sample(2_500, 18, 14), buyerReads: 20 };
+  assert.deepEqual(latencyFailures(samples), []);
 });

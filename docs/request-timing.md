@@ -105,11 +105,13 @@ the buyer made inside the request, and holds the buyer's reads and the reads of
 every process to a recorded budget. Shard load on a shared CI runner slows every
 answer, so time is checked within the run: the free answer, which makes no chain
 read, is the reference, each paid answer's time to first text stays within its
-budget past it, and the warm answer is faster than the cold one. The delays are
-constants in the test and the budgets in
-`tests/support/cli-e2e-latency-budget.ts`; a change that makes an answer slower
-or adds reads must raise its budget in the same change, with the reason. The
-total of every process leaves room for one seller poll landing inside an answer.
+budget past it, and the warm answer is faster than the cold one. The free answer
+keeps only a loose ceiling, several times the slowest CI run, that catches a
+wait added to every answer. The delays are constants in the test and the budgets
+in `tests/support/cli-e2e-latency-budget.ts`; a change that makes an answer
+slower or adds reads must raise its budget in the same change, with the reason.
+The warm total of every process leaves room for one seller poll landing inside
+the answer.
 
 The chain reads counted there are every read of every process (buyer and
 seller). The buyer's timing counts only its own reads. Seller reads are not on
