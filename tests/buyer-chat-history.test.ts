@@ -89,6 +89,7 @@ void test('new conversation clears only history, retaining approved totals until
     maxTokens: 8,
     maxAtomic: '100',
     automatic: true,
+    usdc: true,
     ...read,
     write: (text) => {
       output += text;

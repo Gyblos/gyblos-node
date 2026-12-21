@@ -324,6 +324,7 @@ void test('the chat settle command reports a settled legacy channel after its ro
     model: 'synthetic',
     maxTokens: 8,
     maxAtomic: '100',
+    usdc: true,
     request: async () => {
       throw new Error('no question is expected');
     },

@@ -293,6 +293,7 @@ void test('owned buyer uses its actual startup budget and closes after the sessi
           model: 'actual-model',
           maxTokens: 8,
           maxAtomic: '500',
+          usdc: true,
           session: {
             depositAtomic: '1000',
             lifetimeMs: 3600000,
