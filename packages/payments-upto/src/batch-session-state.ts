@@ -10,7 +10,7 @@ import {
   type SessionSnapshot,
 } from '@gyblos/protocol/payment-session';
 import {
-  ensurePrivatePaymentPaths,
+  checkPrivatePaymentPaths,
   readPrivateFile,
 } from '@gyblos/runtime/private-file';
 
@@ -61,7 +61,8 @@ async function readRecord(paths: BatchPaths, generationChannelId?: string) {
     return sessionFail(SESSION_CODES.UNAVAILABLE);
   }
   try {
-    await ensurePrivatePaymentPaths(paths);
+    if (!(await checkPrivatePaymentPaths(paths)))
+      return sessionFail(SESSION_CODES.UNAVAILABLE);
     const text = await readPrivateFile(
       paths.state,
       BATCH_SESSION_DEFAULTS.stateBytes,
