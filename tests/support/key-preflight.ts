@@ -30,7 +30,7 @@ globalThis.probe=probe;
 globalThis.winner={nodeId:quote.offer.nodeId,quote};
 const sources={
   './free-selection': \`export async function selectWinner(){return globalThis.winner}
-    export async function permitsWinner(){return true}
+    export async function admitsWinner(){return true}
     export function sellerAddress(seller){return seller}
     export function relayAllowed(){return true}\`,
   './free-execution': \`export class FreeSelectionFailure extends Error {}

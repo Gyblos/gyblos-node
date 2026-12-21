@@ -329,6 +329,12 @@ export async function buyerDiscoveryState(
     previous: Promise.resolve(),
     failed: false,
   };
+  const admits = async (owner: string, nodeId: string, now: number) => {
+    if (session.failed) unavailable();
+    await privateDirectory(directory, access);
+    session.rows = await latestRows(session);
+    return matchesDiscovery(session.rows, { owner, nodeId }, now);
+  };
   return {
     eligible(
       identities: readonly { owner: string; nodeId: string }[],
@@ -339,13 +345,11 @@ export async function buyerDiscoveryState(
         matchesDiscovery(session.rows, identity, now),
       );
     },
+    admits,
     async permits(owner: string, nodeId: string, digest: string, now: number) {
-      if (session.failed) unavailable();
-      await privateDirectory(directory, access);
-      session.rows = await latestRows(session);
       return (
-        session.rows.get(nodeId)?.catalogDigest === digest &&
-        matchesDiscovery(session.rows, { owner, nodeId }, now)
+        (await admits(owner, nodeId, now)) &&
+        session.rows.get(nodeId)?.catalogDigest === digest
       );
     },
     async observe(
