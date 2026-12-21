@@ -170,3 +170,36 @@ void test('a refused opening leaves an empty released preparation, so it holds n
     true,
   );
 });
+
+void test('a seller checks its opening funds while it looks for the deposit on chain, not after', async (t) => {
+  let fundsStarted = (): void => undefined;
+  const started = new Promise<void>((resolve) => {
+    fundsStarted = resolve;
+  });
+  const rig = await sessionRig({
+    openingFunds: async () => {
+      fundsStarted();
+    },
+  });
+  t.after(rig.dispose);
+  rig.sellerOptions.observeOpening = async () => {
+    await started;
+    return false;
+  };
+  rig.sellerOptions.operationMs = 500;
+  rig.sellerOptions.openingConfirmMs = 0;
+  await rig.restart();
+  await rig.open();
+  assert.deepEqual(rig.calls, ['deposit']);
+});
+
+void test('a deposit already on chain is accepted even when the fee payer could not cover a new one', async (t) => {
+  const rig = await sessionRig({
+    openingFunds: async () => sessionFail(SESSION_CODES.FEE_PAYER_RENT),
+  });
+  t.after(rig.dispose);
+  rig.sellerOptions.observeOpening = async () => true;
+  await rig.restart();
+  await rig.open();
+  assert.deepEqual(rig.calls, []);
+});

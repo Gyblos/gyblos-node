@@ -12,7 +12,13 @@ import {
   BUYER_AUTH_ROUTES as PATH,
   verifyBuyerAccess,
 } from '@gyblos/protocol/buyer-auth';
+import {
+  verifyFreeCreditClaim,
+  WELCOME_OFFER_DIGEST,
+} from '@gyblos/protocol/free-credit';
+import { publicAddressFromHex } from '@gyblos/protocol/public-validation';
 
+import { assertUnavailable } from './support/buyer-auth-diagnostics-fixture';
 import {
   fixture,
   nodeId,
@@ -286,4 +292,96 @@ void test('wrong node, route and challenge fail before poll or rotation and leav
     401,
   );
   assert.equal((await post(PATH.REFRESH, rotation(refreshToken))).status, 200);
+});
+
+void test('sign-in never claims credit and a status proof cannot authorize Claim', async (t) => {
+  const { begin, post, bindings, key } = fixture(t);
+  const calls: string[] = [];
+  const env = {
+    ...bindings,
+    AUTH_CREDITS: {
+      async fetch(request: Request) {
+        const value: unknown = await request.json();
+        assert.ok(value && typeof value === 'object' && 'claimToken' in value);
+        const payload = await verifyFreeCreditClaim(
+          value.claimToken,
+          publicAddressFromHex(key.publicKey),
+        );
+        assert.equal(payload.offerDigest, WELCOME_OFFER_DIGEST);
+        assert.equal(payload.buyer, publicAddressFromHex(nodeId));
+        calls.push(payload.claim ? 'claim' : 'status');
+        return payload.claim
+          ? Response.json({ error: 'CAMPAIGN_FULL' }, { status: 429 })
+          : Response.json({
+              status: 'eligible',
+              valueUsdMicros: 10000000,
+              grantTtlDays: 30,
+              privateField: 'canary',
+            });
+      },
+    },
+  };
+  const result = await post(PATH.COMPLETE, await begin(), env);
+  const { refreshToken } = parseBuyerSession(await result.json());
+  assert.deepEqual(calls, []);
+  const read = {
+    refreshToken,
+    nodeProof: proof(PATH.CREDIT_STATUS, refreshToken),
+  };
+  assert.deepEqual(await (await post(PATH.CREDIT_STATUS, read, env)).json(), {
+    status: 'eligible',
+    valueUsdMicros: 10000000,
+    grantTtlDays: 30,
+  });
+  assert.equal((await post(PATH.CREDIT_CLAIM, read, env)).status, 401);
+  assert.deepEqual(calls, ['status']);
+  const full = await post(
+    PATH.CREDIT_CLAIM,
+    { refreshToken, nodeProof: proof(PATH.CREDIT_CLAIM, refreshToken) },
+    env,
+  );
+  assert.deepEqual(await full.json(), { status: 'full' });
+  assert.deepEqual(calls, ['status', 'claim']);
+});
+
+void test('credit failure phases never log buyer credentials or service response details', async (t) => {
+  const { login, post, bindings } = fixture(t);
+  const { refreshToken } = await login();
+  const nodeProof = proof(PATH.CREDIT_STATUS, refreshToken);
+  const body = { refreshToken, nodeProof };
+  const warnings = t.mock.method(console, 'warn', () => undefined);
+  const detail = 'synthetic-credit-detail';
+  const canaries = [refreshToken, nodeProof, detail];
+  await assertUnavailable(
+    await post(PATH.CREDIT_STATUS, body),
+    warnings,
+    ['config', 'invalid'],
+    canaries,
+  );
+  for (const [cause, fetch] of [
+    ['body', async () => Response.json({ detail })],
+    [
+      'network',
+      async () => {
+        throw new Error(detail);
+      },
+    ],
+    [
+      'timeout',
+      async () => {
+        throw new DOMException(detail, 'TimeoutError');
+      },
+    ],
+    ['429', async () => Response.json({ detail }, { status: 429 })],
+    ['5xx', async () => new Response(detail, { status: 503 })],
+  ] as const) {
+    warnings.mock.resetCalls();
+    const env = { ...bindings, AUTH_CREDITS: { fetch } };
+    await assertUnavailable(
+      await post(PATH.CREDIT_STATUS, body, env),
+      warnings,
+      ['credits', cause],
+      canaries,
+    );
+  }
 });

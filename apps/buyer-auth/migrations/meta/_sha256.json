@@ -1,3 +1,4 @@
 {
-  "0000_buyer_sessions.sql": "e5958be988a7402b96d89749d8c4fb35b6c00ef0aa5b39417e8581b68fca7e11"
+  "0000_buyer_sessions.sql": "e5958be988a7402b96d89749d8c4fb35b6c00ef0aa5b39417e8581b68fca7e11",
+  "0001_welcome_account_age.sql": "def22d255aa829d06aab96c999790412d86fc688cc56070932a4aba1a46dfa43"
 }

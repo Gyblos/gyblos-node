@@ -13,7 +13,7 @@ import {
 
 void test('an exhausted IP limit refuses a body of the wrong type before it is parsed', async () => {
   const credit = fixture({ ipLimiter: limiter(false) });
-  const reply = await credit.app.request(`${ORIGIN}/v1/claims/start`, {
+  const reply = await credit.app.request(`${ORIGIN}/v1/claims/complete`, {
     method: 'POST',
     headers: { 'content-type': 'text/plain', 'cf-connecting-ip': CLIENT_IP },
     body: '{}',
@@ -25,31 +25,20 @@ void test('an exhausted IP limit refuses a body of the wrong type before it is p
 
 void test('an exhausted IP limit refuses an invalid body before its fields are checked', async () => {
   const credit = fixture({ ipLimiter: limiter(false) });
-  const reply = await credit.post('/v1/claims/start', {
+  const reply = await credit.post('/v1/claims/complete', {
     buyer: 'not-an-address',
   });
   assert.equal(reply.status, 429);
   assert.equal(reply.body.error, CREDIT_CODES.RATE_LIMITED);
 });
 
-void test('the IP limiter refuses before GitHub is called', async () => {
-  const credit = fixture({ ipLimiter: limiter(false) });
-  const reply = await credit.post('/v1/claims/start', {
-    buyer: buyer.address,
-  });
-  assert.equal(reply.status, 429);
-  assert.equal(reply.body.error, CREDIT_CODES.RATE_LIMITED);
-  assert.equal(credit.github.state.calls.length, 0);
-});
-
 void test('a missing limiter binding fails closed', async () => {
   const credit = fixture({ ipLimiter: null });
-  const reply = await credit.post('/v1/claims/start', {
+  const reply = await credit.post('/v1/claims/complete', {
     buyer: buyer.address,
   });
   assert.equal(reply.status, 503);
   assert.equal(reply.body.error, CREDIT_CODES.UNAVAILABLE);
-  assert.equal(credit.github.state.calls.length, 0);
 });
 
 void test('a missing configuration or database makes every route unavailable', async () => {
@@ -57,7 +46,7 @@ void test('a missing configuration or database makes every route unavailable', a
     fixture({ config: null }),
     fixture({ database: false }),
   ]) {
-    const reply = await credit.post('/v1/claims/start', {
+    const reply = await credit.post('/v1/claims/complete', {
       buyer: buyer.address,
     });
     assert.equal(reply.status, 503);
@@ -68,7 +57,7 @@ void test('a missing configuration or database makes every route unavailable', a
 void test('plain http requests and non-JSON bodies are refused', async () => {
   const credit = fixture();
   const insecure = await credit.post(
-    '/v1/claims/start',
+    '/v1/claims/complete',
     { buyer: buyer.address },
     { origin: 'http://credits.gyblos.com' },
   );

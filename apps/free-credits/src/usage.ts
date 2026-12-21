@@ -1,6 +1,6 @@
 import { and, eq, gt, gte, sql } from 'drizzle-orm';
 
-import { FREE_CREDIT } from '@gyblos/protocol/constants';
+import { FREE_CREDIT, V2_PRICING } from '@gyblos/protocol/constants';
 import {
   FreeCreditError,
   parseFreeCreditReportPayload,
@@ -49,13 +49,20 @@ function parseReserveBody(body: unknown) {
 
 function parseReportBody(body: unknown) {
   const row = invalidRequestOnFailure(() =>
-    publicObject(body, ['useId', 'seller', 'actualTokens', 'sellerSignature']),
+    publicObject(body, [
+      'useId',
+      'seller',
+      'inputTokens',
+      'outputTokens',
+      'sellerSignature',
+    ]),
   );
   const report = invalidRequestOnFailure(() =>
     parseFreeCreditReportPayload({
       useId: row.useId,
       seller: row.seller,
-      actualTokens: row.actualTokens,
+      inputTokens: row.inputTokens,
+      outputTokens: row.outputTokens,
     }),
   );
   return {
@@ -97,14 +104,17 @@ async function isRecorded(
 async function refuseUnfunded(
   db: CreditsDatabase,
   grantId: string,
+  now: number,
 ): Promise<void> {
   const known = await db
-    .select({ id: creditGrants.id })
+    .select({ id: creditGrants.id, expiresAt: creditGrants.expiresAt })
     .from(creditGrants)
     .where(eq(creditGrants.id, grantId))
     .limit(1);
   if (known.length === 0)
     refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.UNKNOWN_GRANT);
+  if (known[0] && known[0].expiresAt <= now)
+    refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.EXPIRED);
   refuse(CREDIT_STATUS.PAYMENT_REQUIRED, CREDIT_CODES.BUDGET_EXHAUSTED);
 }
 
@@ -115,8 +125,8 @@ async function reserveAtomically(
 ): Promise<void> {
   const funded = and(
     eq(creditGrants.id, use.grantId),
-    gte(creditGrants.remainingTokens, use.tokens),
     gt(creditGrants.expiresAt, now),
+    gte(creditGrants.remainingUsdMicros, use.maxUsdMicros),
   );
   const [recorded] = await db
     .batch([
@@ -128,8 +138,19 @@ async function reserveAtomically(
               id: sql<string>`${use.useId}`.as('id'),
               grantId: creditGrants.id,
               seller: sql<string>`${use.seller}`.as('seller'),
-              reservedTokens: sql<number>`${use.tokens}`.as('reserved_tokens'),
-              actualTokens: sql<null>`null`.as('actual_tokens'),
+              modelId: sql<string>`${use.modelId}`.as('model_id'),
+              inputUsdMicrosPerMillion:
+                sql<number>`${use.inputUsdMicrosPerMillion}`.as(
+                  'input_usd_micros_per_million',
+                ),
+              outputUsdMicrosPerMillion:
+                sql<number>`${use.outputUsdMicrosPerMillion}`.as(
+                  'output_usd_micros_per_million',
+                ),
+              reservedUsdMicros: sql<number>`${use.maxUsdMicros}`.as(
+                'reserved_usd_micros',
+              ),
+              actualUsdMicros: sql<null>`null`.as('actual_usd_micros'),
               state: sql<string>`${CREDIT_RESERVATION_STATES.RESERVED}`.as(
                 'state',
               ),
@@ -143,7 +164,7 @@ async function reserveAtomically(
       db
         .update(creditGrants)
         .set({
-          remainingTokens: sql`${creditGrants.remainingTokens} - ${use.tokens}`,
+          remainingUsdMicros: sql`${creditGrants.remainingUsdMicros} - ${use.maxUsdMicros}`,
         })
         .where(
           and(
@@ -161,7 +182,7 @@ async function reserveAtomically(
   if (recorded.length === 0) {
     if (await isRecorded(db, use.useId))
       refuse(CREDIT_STATUS.CONFLICT, CREDIT_CODES.USE_ALREADY_RECORDED);
-    await refuseUnfunded(db, use.grantId);
+    await refuseUnfunded(db, use.grantId, now);
   }
 }
 
@@ -172,10 +193,13 @@ export async function reserve(deps: CreditsReady, body: unknown) {
   const payload = await verifiedGrant(deps, grant);
   if (payload.grantId !== use.grantId)
     refuse(CREDIT_STATUS.BAD_REQUEST, CREDIT_CODES.INVALID_REQUEST);
-  const now = deps.now();
-  if (now >= payload.expiresAt)
-    refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.GRANT_EXPIRED);
-  requireDesignated(deps, use.seller);
+  if (!deps.config.models.includes(use.modelId))
+    refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.MODEL_NOT_ELIGIBLE);
+  if (
+    deps.config.designatedSellers[deps.config.models.indexOf(use.modelId)] !==
+    use.seller
+  )
+    refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.SELLER_NOT_DESIGNATED);
   if (!(await verifyFreeCreditMessage('use', use, payload.buyer, useSignature)))
     refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.BUYER_SIGNATURE_INVALID);
   if (
@@ -191,14 +215,14 @@ export async function reserve(deps: CreditsReady, body: unknown) {
     refuse(CREDIT_STATUS.TOO_MANY_REQUESTS, CREDIT_CODES.RATE_LIMITED);
   if (await isRecorded(deps.database, use.useId))
     refuse(CREDIT_STATUS.CONFLICT, CREDIT_CODES.USE_ALREADY_RECORDED);
-  await reserveAtomically(deps.database, use, now);
-  return { useId: use.useId, reservedTokens: use.tokens };
+  await reserveAtomically(deps.database, use, deps.now());
+  return { useId: use.useId, reservedUsdMicros: use.maxUsdMicros };
 }
 
 export async function report(deps: CreditsReady, body: unknown) {
-  const { useId, seller, actualTokens, sellerSignature } =
+  const { useId, seller, inputTokens, outputTokens, sellerSignature } =
     parseReportBody(body);
-  const reportPayload = { useId, seller, actualTokens };
+  const reportPayload = { useId, seller, inputTokens, outputTokens };
   if (
     !(await verifyFreeCreditMessage(
       'report',
@@ -220,17 +244,25 @@ export async function report(deps: CreditsReady, body: unknown) {
     refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.SELLER_MISMATCH);
   if (reservation.state !== CREDIT_RESERVATION_STATES.RESERVED)
     refuse(CREDIT_STATUS.CONFLICT, CREDIT_CODES.USE_ALREADY_REPORTED);
-  if (actualTokens > reservation.reservedTokens)
+  const scale = BigInt(V2_PRICING.tokensPerUnit);
+  const cost =
+    (BigInt(inputTokens) * BigInt(reservation.inputUsdMicrosPerMillion) +
+      BigInt(outputTokens) * BigInt(reservation.outputUsdMicrosPerMillion) +
+      scale -
+      1n) /
+    scale;
+  if (cost > BigInt(reservation.reservedUsdMicros))
     refuse(
       CREDIT_STATUS.UNPROCESSABLE_CONTENT,
       CREDIT_CODES.USAGE_EXCEEDS_RESERVATION,
     );
-  const refund = reservation.reservedTokens - actualTokens;
+  const actualUsdMicros = Number(cost);
+  const refund = reservation.reservedUsdMicros - actualUsdMicros;
   const [refunded, marked] = await db.batch([
     db
       .update(creditGrants)
       .set({
-        remainingTokens: sql`${creditGrants.remainingTokens} + ${refund}`,
+        remainingUsdMicros: sql`${creditGrants.remainingUsdMicros} + ${refund}`,
       })
       .where(
         and(
@@ -243,7 +275,7 @@ export async function report(deps: CreditsReady, body: unknown) {
       .update(creditReservations)
       .set({
         state: CREDIT_RESERVATION_STATES.REPORTED,
-        actualTokens,
+        actualUsdMicros,
         updatedAt: deps.now(),
       })
       .where(
@@ -256,5 +288,5 @@ export async function report(deps: CreditsReady, body: unknown) {
   ]);
   if (refunded.length !== 1 || marked.length !== 1)
     refuse(CREDIT_STATUS.CONFLICT, CREDIT_CODES.USE_ALREADY_REPORTED);
-  return { useId, refundedTokens: refund };
+  return { useId, refundedUsdMicros: refund };
 }

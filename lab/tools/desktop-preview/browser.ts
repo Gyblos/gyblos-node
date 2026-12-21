@@ -1,6 +1,16 @@
 // Installs synthetic browser-only host adapters explicitly; importing this module has no side effects.
-import { LOGIN_STATE, type LoginState } from '@gyblos/config/desktop-login';
+import {
+  LOGIN_ACTION as A,
+  LOGIN_STATE,
+  WELCOME_STATUS as W,
+  WELCOME_NODES,
+  type LoginAction,
+  type LoginState,
+} from '@gyblos/config/desktop-login';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { UI_VIEW } from '@gyblos/desktop/catalog-state';
+import { desktopLinkUrl } from '@gyblos/desktop/links-host-model';
+import { DESKTOP_LINK } from '@gyblos/desktop/links-model';
 import { BUYER_AUTH_LIMITS } from '@gyblos/protocol/buyer-auth';
 
 import { PREVIEW, PREVIEW_DENSITY } from './constants';
@@ -25,27 +35,68 @@ declare global {
 export function startPreview() {
   const query = new URLSearchParams(location.search);
   const access = query.get('access');
-  const active = (): LoginState => ({
+  const active = (): Extract<
+    LoginState,
+    { phase: typeof LOGIN_STATE.ACTIVE }
+  > => ({
     phase: LOGIN_STATE.ACTIVE,
     accountId: '42',
     expiresAt: Date.now() + BUYER_AUTH_LIMITS.accessMs,
   });
-  let notify = (state: LoginState) => {
-    void state;
-  };
+  const listeners = new Set<(state: LoginState) => void>();
+  const notify = (state: LoginState) =>
+    listeners.forEach((listener) => listener(state));
+  let expiry = 0;
+  const days = 30;
+  const dayMs = 86400000;
+  const validity = days * dayMs;
+
   if (access) query.set('onboarding', 'new');
+  if (query.has('closeOffer'))
+    window.addEventListener('preview-full', () =>
+      notify({ ...active(), welcome: { status: W.FULL } }),
+    );
   const code = 'DEMO-1234';
   Object.assign(window, createPreviewHost('?' + query.toString()), {
+    desktopLinks: {
+      async open(kind: unknown, value: unknown) {
+        if (
+          kind !== DESKTOP_LINK.SELLER ||
+          !WELCOME_NODES.some(({ node }) => node === value)
+        )
+          return false;
+        const url = desktopLinkUrl(kind, value, SOLANA_NETWORKS.MAINNET);
+        if (!url) return false;
+        window.open(url, '_blank', 'noopener,noreferrer');
+        return true;
+      },
+      reportBug: () => Promise.resolve(false),
+    },
     desktopLogin: {
       read: async (): Promise<LoginState> =>
         access === 'github' ? { phase: LOGIN_STATE.CODE, code } : active(),
       subscribe: (listener: (state: LoginState) => void) => {
-        notify = listener;
+        listeners.add(listener);
         return () => {
-          notify = () => {};
+          listeners.delete(listener);
         };
       },
-      send: () => {
+      send: (action: LoginAction) => {
+        if (action === A.CREDIT_STATUS || action === A.CREDIT_CLAIM) {
+          if (query.get('welcome') !== 'eligible') return;
+          if (action === A.CREDIT_CLAIM) expiry ||= Date.now() + validity;
+          notify({
+            ...active(),
+            welcome: expiry
+              ? {
+                  status: W.GRANTED,
+                  valueUsdMicros: 10000000,
+                  expiresAt: expiry,
+                }
+              : { status: W.ELIGIBLE },
+          });
+          return;
+        }
         notify({ phase: LOGIN_STATE.OUT });
       },
       openGitHub: async () => {
