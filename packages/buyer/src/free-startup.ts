@@ -393,7 +393,7 @@ export async function startFreeBuyer(
       const profile = buyerProfile(process.env, role.nodeId, BUYER_AUTH_KEYS);
       return startWithBuyerAccess(
         sessionAccess(profile, sessionRequest(BUYER_AUTH_ORIGIN, role.nodeId)),
-        (ports) => start({ ...ports, rpcFetch: routedRpc(profile, role) }),
+        (ports) => start({ ...ports, rpcFetch: routedRpc(role, diagnostics) }),
       );
     }),
   );

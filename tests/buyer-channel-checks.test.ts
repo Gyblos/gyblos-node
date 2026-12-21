@@ -14,13 +14,12 @@ import {
   batchPoolPathsIn,
 } from '@gyblos/config/home-payments';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import type { RpcFetch } from '@gyblos/node/request-timing';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 
 import { multisellerLoopback } from './support/multiseller-session';
 
 const RPC_URL = 'http://127.0.0.1:9';
-
-type RpcFetch = Parameters<typeof channelChecksAt>[1];
 
 async function warmWindow(t: TestContext, fetcher?: RpcFetch) {
   const fixture = await multisellerLoopback();
@@ -88,7 +87,7 @@ void test('the check after an answer that cannot read the channel closes the reu
 
 function recorder() {
   const urls: string[] = [];
-  const fetcher: NonNullable<RpcFetch> = async (url) => {
+  const fetcher: RpcFetch = async (url) => {
     urls.push(url);
     return new Response(null, { status: 503 });
   };
@@ -105,9 +104,8 @@ void test('the check after an answer and the channel observer read the chain thr
   assert.ok(checked.urls.length > 0);
   assert.ok(checked.urls.every((url) => url === RPC_URL));
   for (const observe of [
-    (fetcher: NonNullable<RpcFetch>) => observeChannelAt(RPC_URL, fetcher),
-    (fetcher: NonNullable<RpcFetch>) =>
-      retiring.observe({}, { rpcFetch: fetcher }, RPC_URL),
+    (fetcher: RpcFetch) => observeChannelAt(RPC_URL, fetcher),
+    (fetcher: RpcFetch) => retiring.observe({}, { rpcFetch: fetcher }, RPC_URL),
   ]) {
     const observed = recorder();
     openReads.invalidate(warm.key);
