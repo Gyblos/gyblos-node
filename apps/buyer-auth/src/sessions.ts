@@ -15,9 +15,9 @@ import type { Signer } from '@gyblos/protocol/signing';
 import { createD1Orm, type D1Database } from '@gyblos/worker/d1';
 import type { RateLimiter } from '@gyblos/worker/rate-limit';
 
-import { AUTH_FLOW, AUTH_PHASE } from './constants';
+import { AUTH_FLOW } from './constants';
 import { begin, poll, type GithubDevice } from './github';
-import { AuthRefusal, expired, unauthorized, unavailable } from './http';
+import { AuthRefusal, expired, unauthorized } from './http';
 import { admit, proveNode, type NodeProof } from './proof';
 import * as schema from './schema';
 import { challenges, sessions } from './schema';
@@ -25,9 +25,6 @@ import { digest, openCode, randomToken, seal } from './tokens';
 
 export function authDb(database: D1Database) {
   return createD1Orm(database, schema, 'buyer auth');
-}
-function d1<T>(query: PromiseLike<T>) {
-  return Promise.resolve(query).catch(() => unavailable(AUTH_PHASE.D1));
 }
 export interface Dependencies extends GithubDevice {
   db: ReturnType<typeof authDb>;
@@ -42,16 +39,14 @@ export async function start(deps: Dependencies, node: string) {
   const deviceToken = randomToken();
   const now = deps.now();
   const { device, code } = await begin(deps, deviceToken);
-  await d1(
-    deps.db.insert(challenges).values({
-      digest: await digest(deviceToken),
-      node,
-      code: await seal(deviceToken, code),
-      interval: device.interval,
-      next: now + device.interval * LIMIT.msPerSecond,
-      expiry: now + device.expiresIn * LIMIT.msPerSecond,
-    }),
-  );
+  await deps.db.insert(challenges).values({
+    digest: await digest(deviceToken),
+    node,
+    code: await seal(deviceToken, code),
+    interval: device.interval,
+    next: now + device.interval * LIMIT.msPerSecond,
+    expiry: now + device.expiresIn * LIMIT.msPerSecond,
+  });
   return device;
 }
 
@@ -65,29 +60,19 @@ async function claimPoll(
   now: number,
 ) {
   const match = and(eq(challenges.digest, hash), eq(challenges.node, node));
-  const [row] = await d1(
-    deps.db
-      .update(challenges)
-      .set({
-        next: sql`${now} + max(${challenges.interval} * ${LIMIT.msPerSecond}, ${AUTH_FLOW.pollLeaseMs})`,
-      })
-      .where(and(match, gt(challenges.expiry, now), lte(challenges.next, now)))
-      .returning(),
-  );
+  const [row] = await deps.db
+    .update(challenges)
+    .set({
+      next: sql`${now} + max(${challenges.interval} * ${LIMIT.msPerSecond}, ${AUTH_FLOW.pollLeaseMs})`,
+    })
+    .where(and(match, gt(challenges.expiry, now), lte(challenges.next, now)))
+    .returning();
   if (row) return row;
-  const [current] = await d1(deps.db.select().from(challenges).where(match));
+  const [current] = await deps.db.select().from(challenges).where(match);
   if (!current) return unauthorized();
   if (current.expiry <= now) return expired();
   return pending(
     Math.max(1, Math.ceil((current.next - now) / LIMIT.msPerSecond)),
-  );
-}
-function closesChallenge(error: unknown) {
-  return (
-    error instanceof AuthRefusal &&
-    (error.code === ERROR.DENIED ||
-      error.code === ERROR.EXPIRED ||
-      error.phase === AUTH_PHASE.GITHUB_PROFILE)
   );
 }
 export async function complete(
@@ -96,12 +81,10 @@ export async function complete(
 ): Promise<BuyerSession | BuyerSessionPending> {
   const deviceToken = proof.token;
   const hash = await digest(deviceToken);
-  const [stored] = await d1(
-    deps.db
-      .select({ node: challenges.node })
-      .from(challenges)
-      .where(eq(challenges.digest, hash)),
-  );
+  const [stored] = await deps.db
+    .select({ node: challenges.node })
+    .from(challenges)
+    .where(eq(challenges.digest, hash));
   if (!stored) return unauthorized();
   await proveNode(deps.nodeLimiter, ROUTE.COMPLETE, stored.node, proof);
   const challenge = await claimPoll(deps, hash, stored.node, deps.now());
@@ -113,34 +96,30 @@ export async function complete(
   const code = await openCode(deviceToken, challenge.code);
   const result = await poll(deps, code, challenge.interval).catch(
     async (error: unknown) => {
-      if (closesChallenge(error))
-        await deps.db
-          .delete(challenges)
-          .where(match)
-          .catch(() => undefined);
+      if (
+        error instanceof AuthRefusal &&
+        (error.code === ERROR.DENIED || error.code === ERROR.EXPIRED)
+      )
+        await deps.db.delete(challenges).where(match);
       throw error;
     },
   );
   const now = deps.now();
   if (now >= challenge.expiry) return expired();
   if (result.interval !== undefined) {
-    await d1(
-      deps.db
-        .update(challenges)
-        .set({
-          interval: result.interval,
-          next: now + result.interval * LIMIT.msPerSecond,
-        })
-        .where(match),
-    );
+    await deps.db
+      .update(challenges)
+      .set({
+        interval: result.interval,
+        next: now + result.interval * LIMIT.msPerSecond,
+      })
+      .where(match);
     return pending(result.interval);
   }
-  const removed = await d1(
-    deps.db
-      .delete(challenges)
-      .where(match)
-      .returning({ digest: challenges.digest }),
-  );
+  const removed = await deps.db
+    .delete(challenges)
+    .where(match)
+    .returning({ digest: challenges.digest });
   if (!removed.length) return unauthorized();
   await admit(deps.accountLimiter, result.account);
   const refreshToken = randomToken();
@@ -151,14 +130,12 @@ export async function complete(
     now,
     deps.signer,
   );
-  await d1(
-    deps.db.insert(sessions).values({
-      digest: await digest(refreshToken),
-      node: challenge.node,
-      account: result.account,
-      expiry,
-    }),
-  );
+  await deps.db.insert(sessions).values({
+    digest: await digest(refreshToken),
+    node: challenge.node,
+    account: result.account,
+    expiry,
+  });
   return {
     status: STATUS.AUTHORIZED,
     accountId: result.account,
@@ -179,31 +156,27 @@ export async function refresh(
   proof: NodeProof,
 ): Promise<BuyerSession> {
   const previous = proof.token;
-  const [stored] = await d1(
-    deps.db
-      .select({ node: sessions.node, account: sessions.account })
-      .from(sessions)
-      .where(await active(previous, deps.now())),
-  );
+  const [stored] = await deps.db
+    .select({ node: sessions.node, account: sessions.account })
+    .from(sessions)
+    .where(await active(previous, deps.now()));
   if (!stored) return unauthorized();
   await proveNode(deps.nodeLimiter, ROUTE.REFRESH, stored.node, proof);
   await admit(deps.accountLimiter, stored.account);
   const now = deps.now();
   const refreshToken = randomToken();
   const refreshExpiresAt = now + LIMIT.refreshMs;
-  const [session] = await d1(
-    deps.db
-      .update(sessions)
-      .set({ digest: await digest(refreshToken), expiry: refreshExpiresAt })
-      .where(
-        and(
-          await active(previous, now),
-          eq(sessions.node, stored.node),
-          eq(sessions.account, stored.account),
-        ),
-      )
-      .returning(),
-  );
+  const [session] = await deps.db
+    .update(sessions)
+    .set({ digest: await digest(refreshToken), expiry: refreshExpiresAt })
+    .where(
+      and(
+        await active(previous, now),
+        eq(sessions.node, stored.node),
+        eq(sessions.account, stored.account),
+      ),
+    )
+    .returning();
   if (!session) return unauthorized();
   const issued = await issueBuyerAccess(
     deps.kid,
@@ -255,12 +228,10 @@ export async function logout(
           .where(match),
       )
     : match;
-  const removed = await d1(
-    deps.db
-      .delete(sessions)
-      .where(scope)
-      .returning({ account: sessions.account }),
-  );
+  const removed = await deps.db
+    .delete(sessions)
+    .where(scope)
+    .returning({ account: sessions.account });
   if (!removed.length) return unauthorized();
   return { revoked: true };
 }

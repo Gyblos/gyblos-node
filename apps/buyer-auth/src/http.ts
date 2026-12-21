@@ -5,21 +5,12 @@ import {
 } from '@gyblos/protocol/buyer-auth';
 import { decodeUtf8, isJsonContentType, parseJson } from '@gyblos/worker/json';
 
-import {
-  AUTH_CAUSE,
-  AUTH_HTTP,
-  AUTH_PHASE,
-  AUTH_STATUS_RANGE,
-  type AuthCause,
-  type AuthPhase,
-} from './constants';
+import { AUTH_HTTP } from './constants';
 
 export class AuthRefusal extends Error {
   constructor(
     readonly code: BuyerAuthError,
     readonly status: (typeof AUTH_HTTP)[keyof typeof AUTH_HTTP],
-    readonly phase: AuthPhase = AUTH_PHASE.UNEXPECTED,
-    readonly cause: AuthCause = AUTH_CAUSE.ERROR,
   ) {
     super(code);
   }
@@ -27,21 +18,8 @@ export class AuthRefusal extends Error {
 export function invalid(): never {
   throw new AuthRefusal(ERROR.INVALID, AUTH_HTTP.INVALID);
 }
-export function unavailable(phase: AuthPhase, cause?: AuthCause): never {
-  throw new AuthRefusal(ERROR.UNAVAILABLE, AUTH_HTTP.UNAVAILABLE, phase, cause);
-}
-export function statusCause(status: number): AuthCause {
-  if (
-    status >= AUTH_STATUS_RANGE.CLIENT_MIN &&
-    status < AUTH_STATUS_RANGE.SERVER_MIN
-  )
-    return AUTH_CAUSE.STATUS_4XX;
-  if (
-    status >= AUTH_STATUS_RANGE.SERVER_MIN &&
-    status < AUTH_STATUS_RANGE.SERVER_MAX
-  )
-    return AUTH_CAUSE.STATUS_5XX;
-  return AUTH_CAUSE.STATUS_OTHER;
+export function unavailable(): never {
+  throw new AuthRefusal(ERROR.UNAVAILABLE, AUTH_HTTP.UNAVAILABLE);
 }
 export function unauthorized(): never {
   throw new AuthRefusal(ERROR.UNAUTHORIZED, AUTH_HTTP.UNAUTHORIZED);

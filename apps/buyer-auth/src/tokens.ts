@@ -1,8 +1,7 @@
 import { bytesHex, hexBytes } from '@gyblos/protocol/public-validation';
 import type { Signer } from '@gyblos/protocol/signing';
 
-import { AUTH_PHASE, AUTH_FLOW as FLOW } from './constants';
-import { unavailable } from './http';
+import { AUTH_FLOW as FLOW } from './constants';
 
 export function randomToken() {
   return bytesHex(crypto.getRandomValues(new Uint8Array(FLOW.tokenBytes)));
@@ -37,22 +36,13 @@ export async function openCode(token: string, ciphertext: string) {
   return new TextDecoder('utf-8', { fatal: true }).decode(data);
 }
 export async function signingKey(secret: string): Promise<Signer> {
-  let key: CryptoKey;
-  try {
-    key = await crypto.subtle.importKey(
-      'pkcs8',
-      Uint8Array.from(atob(secret), (character) => character.charCodeAt(0)),
-      { name: 'Ed25519' },
-      false,
-      ['sign'],
-    );
-  } catch {
-    return unavailable(AUTH_PHASE.SIGNING);
-  }
+  const key = await crypto.subtle.importKey(
+    'pkcs8',
+    Uint8Array.from(atob(secret), (character) => character.charCodeAt(0)),
+    { name: 'Ed25519' },
+    false,
+    ['sign'],
+  );
   return async (bytes) =>
-    new Uint8Array(
-      await crypto.subtle
-        .sign('Ed25519', key, bytes)
-        .catch(() => unavailable(AUTH_PHASE.SIGNING)),
-    );
+    new Uint8Array(await crypto.subtle.sign('Ed25519', key, bytes));
 }
