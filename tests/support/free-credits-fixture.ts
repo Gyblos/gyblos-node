@@ -35,6 +35,7 @@ export const stranger = keyPair(
 
 export function config(overrides: Partial<CreditConfig> = {}): CreditConfig {
   return {
+    allowsClaim: () => true,
     authPublicKey: issuer.address,
     grantPublicKey: gyblos.address,
     designatedSellers: CREDIT_DEFAULTS.models.map(() => seller.address),
