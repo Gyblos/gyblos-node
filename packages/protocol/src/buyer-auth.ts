@@ -1,13 +1,15 @@
 import {
   BUYER_AUTH_ERRORS,
+  BUYER_AUTH_ROUTES,
   BUYER_AUTH_STATUS,
   BUYER_AUTH_TOKEN,
+  BUYER_NODE_PROOF_DOMAIN,
   BUYER_AUTH_LIMITS as LIMIT,
   type BuyerAuthError,
 } from './buyer-auth-constants';
 import { canonicalJson } from './canonical';
 import { publicObject } from './public-validation';
-import type { Signer } from './signing';
+import { signingBytes, type Signer } from './signing';
 
 export {
   BUYER_AUTH_STATUS,
@@ -259,4 +261,24 @@ export async function verifyBuyerAccess(
     (await verifiedBuyerAccessExpiry(token, buyerNodeId, keys, nowMs)) !==
     undefined
   );
+}
+
+export type BuyerProofRoute =
+  typeof BUYER_AUTH_ROUTES.COMPLETE | typeof BUYER_AUTH_ROUTES.REFRESH;
+
+export function buyerProofBytes(
+  route: BuyerProofRoute,
+  buyerNodeId: string,
+  token: string,
+) {
+  if (
+    route !== BUYER_AUTH_ROUTES.COMPLETE &&
+    route !== BUYER_AUTH_ROUTES.REFRESH
+  )
+    return invalid();
+  return signingBytes(BUYER_NODE_PROOF_DOMAIN, {
+    buyerNodeId: hex(buyerNodeId),
+    route,
+    token: hex(token),
+  });
 }

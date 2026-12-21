@@ -16,9 +16,15 @@ out of URLs, process arguments, logs, receipts and diagnostics.
 | Route                   | JSON fields                               | Result                                                                                               |
 | ----------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `/v1/sessions/start`    | `buyerNodeId` (32 bytes of lowercase hex) | `deviceToken`, `userCode`, `verificationUri`, `expiresIn` and `interval`. Times are seconds.         |
-| `/v1/sessions/complete` | `deviceToken`                             | `status: pending` with the next `interval`, or an authorized session.                                |
-| `/v1/sessions/refresh`  | `refreshToken`                            | A newly authorized session for the same node and account. Replaces the previous refresh token.       |
+| `/v1/sessions/complete` | `deviceToken`, `nodeProof`                | `status: pending` with the next `interval`, or an authorized session.                                |
+| `/v1/sessions/refresh`  | `refreshToken`, `nodeProof`               | A newly authorized session for the same node and account. Replaces the previous refresh token.       |
 | `/v1/sessions/logout`   | `refreshToken`, `all` (boolean)           | `revoked: true` when the current session or, with `all`, every session for this account was deleted. |
+
+The requested node ID is provisional until verified. For completion and refresh,
+sign the [node proof](../packages/protocol/SPEC.md#buyer-session-node-proof)
+with the local node key. Supply the signature in `nodeProof`. Keep it private
+like the token. The issuer checks the node stored with that token before polling
+GitHub or rotating a session. Never retry unsigned.
 
 Display the GitHub device page and user code only to the person starting login.
 The service requests no scopes. Poll at the most recent advertised interval and
@@ -55,16 +61,22 @@ acknowledges it.
   and rolling thirty-day deadline. The scheduled job removes expired rows every
   fifteen minutes. Expiration checks also run on access.
 - GitHub access tokens stay in memory. GitHub authorization can separately be
-  revoked in GitHub settings. The rate limiter receives an IP-derived key.
-  Worker invocation logs and traces stay off.
+  revoked in GitHub settings. Independent rate limiters receive an IP-derived
+  key, a verified node ID and a numeric account ID respectively. Each allows 60
+  requests per minute per key and location. IP applies on every route, node on
+  signed polls and refreshes, and account on issuance and renewal. An account
+  limit after GitHub approval consumes the completed challenge. Start a new
+  login after waiting. A refusal before rotation keeps the old refresh token
+  valid until its original deadline. Worker invocation logs and traces stay off.
 - Configure an independent GitHub OAuth App with device flow enabled and
   `AUTH_GITHUB_CLIENT_ID`. Bind a dedicated D1 database as `AUTH_DB` and verify
-  the `AUTH_IP_LIMITER` namespace is unused before provisioning. Set
-  `AUTH_KEY_ID` to a short URL-safe identifier and provision `AUTH_SIGNING_KEY`
-  as an Ed25519 PKCS#8 DER secret encoded in base64. Distribute the matching raw
-  public key as lowercase hex through trusted release configuration. For routine
-  rotation distribute the next key first, switch the issuer, then retire the
-  previous key once its credentials expire.
+  the `AUTH_IP_LIMITER`, `AUTH_NODE_LIMITER` and `AUTH_ACCOUNT_LIMITER`
+  namespaces are distinct and available before provisioning. Set `AUTH_KEY_ID`
+  to a short URL-safe identifier and provision `AUTH_SIGNING_KEY` as an Ed25519
+  PKCS#8 DER secret encoded in base64. Distribute the matching raw public key as
+  lowercase hex through trusted release configuration. For routine rotation
+  distribute the next key first, switch the issuer, then retire the previous key
+  once its credentials expire.
 - Generate schema changes with `pnpm auth:db:generate --name <change>`. Use
   synthetic signers, mocked GitHub and SQLite for local validation. Provisioning
   the OAuth App, remote migrations and deployment require founder approval.
@@ -112,3 +124,19 @@ to 30 seconds within its existing deadline and budget. Global logout cancels
 work on detection. The authenticated owner can still obtain the local policy and
 reconcile the pool. The channel-close process starts with inference disabled.
 Withdrawals remain independent of sign-in.
+
+## Rollout and existing sessions
+
+Coordinate the issuer and updated CLI and desktop clients in one cutover. Old
+issuers reject extra fields and updated issuers reject missing proofs. Do not
+deploy the issuer until compatible clients are ready. A client update retains
+the same private node key and profile. Existing refresh tokens require proof on
+their next use. If already expired, sign in again. Logout and wallet recovery
+remain available independently of node proof.
+
+Previously issued access tokens expire within five minutes. Wait at least that
+long after the last old issuer stops before relying on node proof for RPC
+budgets. Existing database links are not retroactive proof. Exclude unverified
+historical rows from attribution until their thirty-day window has drained or
+verification is established separately. No database rewrite or migration is
+needed for the new login flow.

@@ -349,6 +349,8 @@ firmar nada. En un script, añade `--yes` para saltarte la pregunta.
 
 Después de inicializar el comprador, ejecuta `gyblos buyer login` en una terminal. Introduce el código en GitHub y confirma el identificador numérico de la cuenta antes de vincular el perfil y sus claves de API. El perfil sigue vinculado al cerrar sesión. Otra cuenta necesita un perfil independiente. Iniciar sesión no concede créditos.
 
+Actualiza Gyblos antes de iniciar sesión o renovar el acceso. La clave local del nodo firma la solicitud automáticamente. Conserva tu perfil y su clave. Si la sesión venció, vuelve a iniciar sesión.
+
 Usa `gyblos buyer whoami` para consultar la sesión local. Ejecuta `gyblos buyer logout` para cerrar la sesión en este equipo o `gyblos buyer logout --all` para todos los dispositivos. Si cancelas el primer inicio de sesión, puedes cerrar la sesión local sin contactar con GitHub. Para cerrarla en todos los dispositivos necesitas una sesión activa. Ambos comandos de consulta y cierre admiten `--json`. Al confirmar el cierre global se bloquean las renovaciones. Las credenciales vigentes caducan en un máximo de cinco minutos. Si falla el cierre remoto, vuelve a iniciar sesión y repite el cierre global.
 
 Puedes usar la terminal y el navegador sin instalar la app de escritorio. Vincular el perfil no transfiere fondos ni autoriza gastos.
