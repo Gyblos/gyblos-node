@@ -70,6 +70,7 @@ import { loadSellerSettings, type SellerSettings } from './seller-settings';
 import { previousFailure } from './seller-status';
 import { serveSellerTransport } from './seller-transport';
 import { createLocalTelemetry } from './telemetry-startup';
+import { configuredWelcome } from './welcome-seller';
 
 // Refresh refusals that a later observation can clear.
 const TRANSIENT = new Set<string>([
@@ -358,6 +359,12 @@ export async function startSeller(
         control: control.service,
         receipts: receipts.service,
         free: createSellerFreeOffers(() => offers.all(), {
+          welcome: configuredWelcome(
+            settings.chain.caip2,
+            config.nodeId,
+            nodeSigner,
+            diagnostics.write,
+          ),
           requireBuyerAccess: options.buyerAuthKeys !== undefined,
           telemetry: telemetry.sink
             ? {

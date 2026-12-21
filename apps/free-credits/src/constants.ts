@@ -1,4 +1,4 @@
-import { MODEL_IDS } from '@gyblos/protocol/constants';
+import { FREE_CREDIT, MODEL_IDS } from '@gyblos/protocol/constants';
 import { CLAIM_ERRORS } from '@gyblos/protocol/free-credit';
 
 export const CREDIT_MODELS = {
@@ -61,7 +61,7 @@ export const CREDIT_CODES = {
   BUDGET_EXHAUSTED: 'BUDGET_EXHAUSTED',
   USE_ALREADY_RECORDED: 'USE_ALREADY_RECORDED',
   USE_NOT_FOUND: 'USE_NOT_FOUND',
-  USE_ALREADY_REPORTED: 'USE_ALREADY_REPORTED',
+  USE_ALREADY_REPORTED: FREE_CREDIT.alreadyReported,
   SELLER_MISMATCH: 'SELLER_MISMATCH',
   USAGE_EXCEEDS_RESERVATION: 'USAGE_EXCEEDS_RESERVATION',
 } as const;
@@ -91,6 +91,6 @@ export const CREDIT_VARS = {
 } as const;
 
 export const CREDIT_PATHS = {
-  RESERVE: '/v1/grants/reserve',
-  REPORT: '/v1/grants/report',
+  RESERVE: FREE_CREDIT.reservePath,
+  REPORT: FREE_CREDIT.reportPath,
 } as const;
