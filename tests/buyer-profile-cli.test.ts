@@ -7,6 +7,7 @@ import test, { type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { ROLE_FILES, rolePathIn } from '@gyblos/config/home';
+import { BUYER_AUTH_STATUS } from '@gyblos/protocol/buyer-auth';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { buyer, document } from './support/buyer-cli-json';
@@ -86,7 +87,11 @@ async function initializedHome(t: TestContext) {
   return h;
 }
 
-async function refusedInteractiveLogin(t: TestContext, refusal: string) {
+async function interactiveLoginWith(
+  t: TestContext,
+  reply: string,
+  expiresIn = 60,
+) {
   const h = await initializedHome(t);
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const secret = Buffer.from(
@@ -117,7 +122,8 @@ async function refusedInteractiveLogin(t: TestContext, refusal: string) {
       HOME: h.directory,
       USERPROFILE: h.directory,
       ...h.environment,
-      BUYER_LOGIN_REFUSAL: refusal,
+      BUYER_LOGIN_REPLY: reply,
+      BUYER_LOGIN_EXPIRES_IN: String(expiresIn),
     },
     encoding: 'utf8',
   });
@@ -125,7 +131,7 @@ async function refusedInteractiveLogin(t: TestContext, refusal: string) {
 }
 
 void test('interactive buyer login displays the device challenge and handles denial without Desktop', async (t) => {
-  const result = await refusedInteractiveLogin(t, 'DENIED');
+  const result = await interactiveLoginWith(t, 'DENIED');
   assert.equal(result.status, 0, result.stderr);
   assert.match(
     result.stderr,
@@ -138,7 +144,18 @@ void test('interactive buyer login displays the device challenge and handles den
 });
 
 void test('interactive buyer login tells the user to start again when the device code expired', async (t) => {
-  const result = await refusedInteractiveLogin(t, 'EXPIRED');
+  const result = await interactiveLoginWith(t, 'EXPIRED');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(
+    result.stderr,
+    /The code expired before it was approved\. Run gyblos buyer login again\./,
+  );
+  assert.doesNotMatch(result.stderr, /Could not verify the session/);
+  assert.equal(result.stdout, '');
+});
+
+void test('interactive buyer login says the code expired when no one approves it before the deadline', async (t) => {
+  const result = await interactiveLoginWith(t, BUYER_AUTH_STATUS.PENDING, 2);
   assert.equal(result.status, 0, result.stderr);
   assert.match(
     result.stderr,
@@ -149,7 +166,7 @@ void test('interactive buyer login tells the user to start again when the device
 });
 
 void test('interactive buyer login keeps the generic message when the session cannot be verified', async (t) => {
-  const result = await refusedInteractiveLogin(t, 'UNAUTHORIZED');
+  const result = await interactiveLoginWith(t, 'UNAUTHORIZED');
   assert.equal(result.status, 0, result.stderr);
   assert.match(
     result.stderr,

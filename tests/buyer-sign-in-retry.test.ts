@@ -138,7 +138,7 @@ void test('transient COMPLETE failures back off within bounds until the device c
   const time = clock(vector.now);
   await assert.rejects(
     buyerSignIn(profile, vector.buyerNodeId, request, time.ui),
-    { message: 'Device code expired.' },
+    { message: ERROR.EXPIRED },
   );
   assert.equal(
     script.routes.filter((route) => route === ROUTE.COMPLETE).length,
