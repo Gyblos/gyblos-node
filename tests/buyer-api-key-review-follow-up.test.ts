@@ -34,7 +34,7 @@ async function abandoned(
   confirmCharge: () => Promise<string | undefined>,
   until: () => Promise<number | undefined>,
 ) {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
   const keys = await createBuyerApiKeys({
     files: storage(),
     scope,
@@ -210,4 +210,32 @@ void test('follow-up reviews stop after repeated failed channel expiry reads', a
   assert.equal(reads, BUYER_PAYMENT_REVIEW.followUpReadFailures);
   assert.equal(calls, 1);
   assert.equal((await keys.snapshot()).blocked, true);
+});
+
+void test('follow-up reviews back off after five minutes, doubling to a five-minute cap', async (t) => {
+  let calls = 0;
+  await abandoned(
+    t,
+    async () => {
+      calls++;
+      return undefined;
+    },
+    async () => Date.now() + 86_400_000,
+  );
+  const step = BUYER_PAYMENT_REVIEW.followUpMs;
+  async function stepsToNextReview() {
+    const before = calls;
+    for (let steps = 1; steps <= 40; steps++) {
+      t.mock.timers.tick(step);
+      await flush();
+      if (calls > before) return steps;
+    }
+    return 0;
+  }
+  const fast = [];
+  for (let index = 0; index < 20; index++) fast.push(await stepsToNextReview());
+  assert.deepEqual(fast, Array(20).fill(1));
+  const slow = [];
+  for (let index = 0; index < 6; index++) slow.push(await stepsToNextReview());
+  assert.deepEqual(slow, [2, 4, 8, 16, 20, 20]);
 });
