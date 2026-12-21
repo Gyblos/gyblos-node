@@ -21,7 +21,7 @@ import { count, settlementCount, usdc, usdcDecimal } from '../lib/format';
 import { tablePager, type ExplorerQuery } from '../lib/paging';
 import { requestNetwork } from '../lib/request-network';
 import { requestWindow } from '../lib/request-window';
-import { periodColumn } from '../lib/usage';
+import { barsText, periodColumn } from '../lib/usage';
 import type { readComparison } from './activity-report';
 import { Flow } from './board/animated-number';
 import { BarChartCard } from './board/bar-chart-card';
@@ -95,7 +95,7 @@ export async function PaymentsSection({
   const unit = range.window.unit;
   const focus = query.metric === 'paidOut';
   const chain = report.period.chain;
-  const before = report.previous.chain;
+  const { baseline } = report;
   if (chain.error)
     return (
       <Unavailable title="Payments" anchors={[PAGING.anchors.chainDaily]} />
@@ -103,8 +103,11 @@ export async function PaymentsSection({
   const summary = summarizeChain(chain);
   const { totals } = summary;
   const change =
-    report.compared.paid.complete && report.previous.paid.complete
-      ? changes(summarizeChain(report.compared.chain), before)
+    baseline?.compared.paid.complete && baseline.previous.paid.complete
+      ? changes(
+          summarizeChain(baseline.compared.chain),
+          baseline.previous.chain,
+        )
       : null;
   return (
     <section aria-labelledby="payments">
@@ -124,6 +127,7 @@ export async function PaymentsSection({
       <PaymentStats
         summary={summary}
         change={change}
+        compared={baseline !== null}
         paidOut={report.period.paid.total}
       />
       <SettledChart
@@ -131,6 +135,7 @@ export async function PaymentsSection({
         chain={chain}
         total={totals.settled}
         change={change?.settled[0]}
+        comparison={report.metrics.paidOut.comparison ?? undefined}
         unit={unit}
       />
       {!focus && (
@@ -151,40 +156,44 @@ export async function PaymentsSection({
 function PaymentStats({
   summary,
   change,
+  compared,
   paidOut,
 }: {
   paidOut: bigint | null;
   summary: ChainSummary;
   change: ReturnType<typeof changes>;
+  compared: boolean;
 }) {
   const { totals } = summary;
+  const deltas = (key: keyof NonNullable<typeof change>) =>
+    compared ? (change?.[key] ?? [null]) : undefined;
   return (
     <div className="grid grid-cols-1 gap-3 min-[390px]:grid-cols-2 lg:grid-cols-4">
       <StatCard
         icon={Coins}
         label="Settled"
         value={money(totals.settled)}
-        deltas={change?.settled ?? [null]}
+        deltas={deltas('settled')}
         money
       />
       <StatCard
         icon={ArrowUpRight}
         label="Paid to sellers"
         value={paidOut === null ? '—' : money(paidOut)}
-        deltas={change?.paidOut ?? [null]}
+        deltas={deltas('paidOut')}
         money
       />
       <StatCard
         icon={Landmark}
         label="Gyblos fees"
         value={money(totals.gyblosFees)}
-        deltas={change?.gyblosFees ?? [null]}
+        deltas={deltas('gyblosFees')}
         money
       />
       <StatCard
         icon={Percent}
         label="Effective fee"
-        deltas={change?.feeShare ?? [null]}
+        deltas={deltas('feeShare')}
         hint="Gyblos fees as a share of what buyers paid out: fees divided by fees plus what sellers received."
         value={<Flow value={summary.feeShare} kind="percent" />}
       />
@@ -192,25 +201,25 @@ function PaymentStats({
         icon={Unlock}
         label="Channels opened"
         value={<Flow value={totals.opens} kind="count" />}
-        deltas={change?.opens ?? [null]}
+        deltas={deltas('opens')}
       />
       <StatCard
         icon={ArrowDownToLine}
         label="Deposited"
         value={money(totals.deposited)}
-        deltas={change?.deposited ?? [null]}
+        deltas={deltas('deposited')}
         money
       />
       <StatCard
         icon={Undo2}
         label="Refunded"
         value={money(totals.refunded)}
-        deltas={change?.refunded ?? [null]}
+        deltas={deltas('refunded')}
       />
       <StatCard
         icon={ListOrdered}
         label="Gyblos transactions"
-        deltas={change?.transactions ?? [null]}
+        deltas={deltas('transactions')}
         value={count(totals.transactions)}
       />
     </div>
@@ -222,12 +231,14 @@ function SettledChart({
   chain,
   total,
   change,
+  comparison,
   unit,
 }: {
   chain: ChainSnapshot;
   dates: string[];
   total: bigint;
   change?: Delta | null;
+  comparison?: string;
   unit: BucketUnit;
 }) {
   const points = dailySettled(chain, dates).map((day) => ({
@@ -247,7 +258,9 @@ function SettledChart({
           points.some((row) => row.amount !== null) ? usdcDecimal(total) : null
         }
         points={points}
+        summary={barsText(points.length, unit)}
         change={change}
+        comparison={comparison}
         countAxis={false}
       />
     </div>
