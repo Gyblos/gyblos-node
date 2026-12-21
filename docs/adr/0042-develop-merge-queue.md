@@ -1,0 +1,43 @@
+# ADR 0042: Land develop pull requests through the merge queue
+
+- Status: Accepted
+- Date: 2026-12-21
+- Owners: Gyblos maintainers
+
+## Context
+
+`develop` required an up-to-date branch. Every merge sent the other ready pull
+requests back for another full CI round of about 40 minutes, so a queue of ready
+work moved one merge per round. GitHub's merge queue tests each entry on the
+combined tree instead, but it only accepts required checks that report on
+`merge_group` events.
+
+## Decision
+
+`develop` lands pull requests through GitHub's merge queue, with merge commits
+only. Each queue entry runs the required checks (`CI / check`,
+`Security / Secrets`, `Security / Dependencies` and
+`Static analysis / Semgrep CE`) on the combined tree with the full suite. The
+docs-only subset never applies to a queue entry, because that tree can contain
+code the pull request alone did not change. The required workflows read no
+pull-request-only field without a `merge_group` equivalent.
+
+## Consequences
+
+- A pull request no longer needs a branch update or a new CI round because
+  `develop` moved. Each queue entry costs one full run.
+- Queue throughput is one full run per entry. A later change may use the
+  docs-only subset for a combined diff that is docs-only.
+- The queue tests the tree that lands, so the post-merge push repeats no sharded
+  suite.
+- Auto-merge stays disabled. A pull request joins the queue through an explicit
+  `gh pr merge --merge --match-head-commit`, after its checks have passed.
+
+## Alternatives considered
+
+- Keep the up-to-date rule. Every merge keeps forcing a full round on each ready
+  pull request.
+- Use GitHub auto-merge. The repository keeps auto-merge disabled, so it would
+  need a separate exception.
+- Use the docs-only subset for queue entries. Rejected for now, because the
+  combined tree is not the pull request's own tree.
