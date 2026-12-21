@@ -324,6 +324,7 @@ void test('the chat settle command reports a settled legacy channel after its ro
     model: 'synthetic',
     maxTokens: 8,
     maxAtomic: '100',
+    usdc: true,
     request: async () => {
       throw new Error('no question is expected');
     },
@@ -333,5 +334,5 @@ void test('the chat settle command reports a settled legacy channel after its ro
   });
   const text = output.join('');
   assert.equal(text.includes('Settlement is pending'), false);
-  assert.ok(text.includes('finalized charge 40;'));
+  assert.ok(text.includes('finalized charge 0.00004 USDC;'));
 });
