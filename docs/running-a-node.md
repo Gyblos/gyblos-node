@@ -1390,12 +1390,13 @@ set up with mainnet USDC (the `buyer:init` default), devnet otherwise
 (`buyer:init --network devnet`). It needs:
 
 - a buyer role whose `rpcUrl` serves that network (checked by its genesis hash)
-  and whose wallet holds its SOL and USDC. On devnet, get them from the
-  [Solana devnet faucet](https://faucet.solana.com) and
-  [Circle's devnet faucet](https://faucet.circle.com); on mainnet they are real
-  funds. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the
-  maximum for now; the buyer can lower it to 0.01 USDC. Choosing a higher amount
-  is planned. No Gyblos command funds a role;
+  and whose wallet holds its USDC, plus a little SOL for the transactions it
+  signs itself (withdraw, recover, or a close the seller does not settle). On
+  devnet, get them from the [Solana devnet faucet](https://faucet.solana.com)
+  and [Circle's devnet faucet](https://faucet.circle.com); on mainnet they are
+  real funds. Each payment channel opens with 1 USDC. For safety, 1 USDC is also
+  the maximum for now; the buyer can lower it to 0.01 USDC. Choosing a higher
+  amount is planned. No Gyblos command funds a role;
 - `request.selection.model_id` matching an eligible seller offer, reasoning
   `off`, `request.network` the role's network and `request.asset` the role's
   mint, with `request.max_usdc` the maximum charge for one response and

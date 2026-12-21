@@ -9,12 +9,12 @@ SOL with no faucet; on devnet it is free test SOL from [the devnet faucet](https
 
 ## At a glance [#at-a-glance]
 
-| Who                | Needs SOL when                                         | How much                            |
-| ------------------ | ------------------------------------------------------ | ----------------------------------- |
-| Seller `owner`     | Once, to register in the 8004 agent registry           | About 0.01 SOL; keep about 0.02     |
-| Seller `fee payer` | Only when an offer has a price                         | About 0.05 SOL                      |
-| Buyer              | Only to withdraw a deposit, close or recover a channel | A few thousandths of a SOL          |
-| Any wallet         | When it sends USDC or SOL somewhere else               | One network fee, about 0.000005 SOL |
+| Who                | Needs SOL when                                                                   | How much                            |
+| ------------------ | -------------------------------------------------------------------------------- | ----------------------------------- |
+| Seller `owner`     | Once, to register in the 8004 agent registry                                     | About 0.01 SOL; keep about 0.02     |
+| Seller `fee payer` | Only when an offer has a price                                                   | About 0.05 SOL                      |
+| Buyer              | To withdraw a deposit, recover a channel, or close one the seller doesn't settle | A few thousandths of a SOL          |
+| Any wallet         | When it sends USDC or SOL somewhere else                                         | One network fee, about 0.000005 SOL |
 
 A free seller funds only the owner. A buyer of free models needs no SOL and no USDC.
 
@@ -37,10 +37,11 @@ A free seller funds only the owner. A buyer of free models needs no SOL and no U
 - **Free models.** No SOL and no USDC.
 - **Paid models.** The wallet needs USDC for the deposit. Opening and settling a channel are paid by the seller's
   fee payer, so a normal paid answer spends no SOL from the buyer.
-- **Withdraw and recover.** Getting an unspent deposit back (`gyblos buyer withdraw`) or recovering a channel in the
-  desktop app sends transactions signed by your wallet, so it needs a little SOL. The desktop app shows the SOL
-  needed and keeps **Recover** off until it arrives. See [Desktop app](/en/buyers/desktop-app) and
-  [Command line](/en/buyers/command-line).
+- **Withdraw, close and recover.** Closing a channel (`gyblos buyer channels close`) first asks the seller to settle,
+  which costs you no SOL; only if the seller doesn't answer does your wallet close it on chain and pay the fee. Getting
+  an unspent deposit back (`gyblos buyer withdraw`) or recovering a channel in the desktop app sends transactions signed
+  by your wallet, so it needs a little SOL. The desktop app shows the SOL needed and keeps **Recover** off until it
+  arrives. See [Desktop app](/en/buyers/desktop-app) and [Command line](/en/buyers/command-line).
 
 ## Planned [#planned]
 
