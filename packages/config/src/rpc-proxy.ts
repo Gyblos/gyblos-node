@@ -25,6 +25,7 @@ export const RPC_PROXY_CODES = {
 } as const;
 
 export const RPC_PROXY_STATUS = {
+  ok: HTTP_STATUS.ok,
   badRequest: HTTP_STATUS.badRequest,
   unauthorized: HTTP_STATUS.unauthorized,
   forbidden: HTTP_STATUS.forbidden,

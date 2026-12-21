@@ -17,9 +17,10 @@ allow-list, limits, codes) is `packages/config/src/rpc-proxy.ts`.
   credential from [buyer auth](buyer-auth.md). The Worker verifies it against
   the pinned `BUYER_AUTH_KEYS` in `@gyblos/config/buyer-auth`, never against a
   key the request supplies, and reads the buyer node ID from the verified token.
-- A provider answer with HTTP 2xx is returned byte for byte, including an
-  upstream JSON-RPC error. Nothing is rewritten. The only memo is the
-  `getGenesisHash` result, kept per isolate.
+- A provider answer with HTTP 200 is returned byte for byte, including an
+  upstream JSON-RPC error. Any other status is refused as
+  `UPSTREAM_UNAVAILABLE`. Nothing is rewritten. The only memo is the
+  `getGenesisHash` result, and only when it is the mainnet genesis hash.
 
 | Status | `error`                | Meaning                                                      |
 | ------ | ---------------------- | ------------------------------------------------------------ |

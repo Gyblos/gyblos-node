@@ -81,14 +81,14 @@ void test('a provider answer is returned byte for byte, with its own 2xx status'
   const { app, call, token } = fixture({
     upstream: async () =>
       new Response(bytes, {
-        status: 201,
+        status: 200,
         headers: { 'content-type': 'application/json' },
       }),
   });
   const response = await app().fetch(
     call(single('getSlot'), { auth: await token() }),
   );
-  assert.equal(response.status, 201);
+  assert.equal(response.status, 200);
   assert.deepEqual(new Uint8Array(await response.arrayBuffer()), bytes);
 });
 
@@ -138,4 +138,39 @@ void test('a genesis answer whose id differs from the request is not memoized', 
   await proxy.fetch(call(single('getGenesisHash', 1), { auth: await token() }));
   await proxy.fetch(call(single('getGenesisHash', 2), { auth: await token() }));
   assert.equal(upstreamCalls, 2);
+});
+
+void test('a provider answer that is not HTTP 200 is refused as unavailable', async () => {
+  const { app, call, token } = fixture({
+    upstream: async () => new Response(null, { status: 204 }),
+  });
+  const response = await app().fetch(
+    call(single('getSlot'), { auth: await token() }),
+  );
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), {
+    error: CODE.UPSTREAM_UNAVAILABLE,
+  });
+});
+
+void test('a request body that fails while it is read is refused as invalid', async () => {
+  const { app, calls, token } = fixture();
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      controller.error(new Error('client went away'));
+    },
+  });
+  const init: RequestInit & { duplex: 'half' } = {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${await token()}`,
+      'cf-connecting-ip': '203.0.113.5',
+    },
+    body: stream,
+    duplex: 'half',
+  };
+  const response = await app().fetch(new Request(url, init));
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: CODE.INVALID });
+  assert.equal(calls.length, 0);
 });

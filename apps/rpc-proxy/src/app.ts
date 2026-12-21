@@ -97,7 +97,7 @@ async function forward(
   deps: RpcProxyDeps,
   config: RpcProxyConfig,
   text: string,
-): Promise<{ status: number; body: Uint8Array<ArrayBuffer> } | undefined> {
+): Promise<Uint8Array<ArrayBuffer> | undefined> {
   try {
     const response = await deps.upstream(config.upstreamUrl, {
       method: 'POST',
@@ -109,12 +109,11 @@ async function forward(
       redirect: 'error',
       signal: AbortSignal.timeout(LIMIT.upstreamMs),
     });
-    if (!response.ok) {
+    if (response.status !== STATUS.ok) {
       response.body?.cancel().catch(() => {});
       return undefined;
     }
-    const body = await readBounded(response.body, LIMIT.maxResponseBytes);
-    return body === undefined ? undefined : { status: response.status, body };
+    return await readBounded(response.body, LIMIT.maxResponseBytes);
   } catch {
     return undefined;
   }
@@ -151,11 +150,11 @@ export function createRpcProxyApp(deps: RpcProxyDeps) {
       return errorResponse(context, CODE.RATE_LIMITED, STATUS.tooManyRequests);
     if (Number(context.req.header('content-length') ?? 0) > LIMIT.maxBodyBytes)
       return errorResponse(context, CODE.INVALID, STATUS.payloadTooLarge);
-    const raw = await readBounded(context.req.raw.body, LIMIT.maxBodyBytes);
-    if (raw === undefined)
-      return errorResponse(context, CODE.INVALID, STATUS.payloadTooLarge);
     let text: string;
     try {
+      const raw = await readBounded(context.req.raw.body, LIMIT.maxBodyBytes);
+      if (raw === undefined)
+        return errorResponse(context, CODE.INVALID, STATUS.payloadTooLarge);
       text = UTF8.decode(raw);
     } catch {
       return errorResponse(context, CODE.INVALID, STATUS.badRequest);
@@ -188,9 +187,9 @@ export function createRpcProxyApp(deps: RpcProxyDeps) {
         STATUS.badGateway,
       );
     if (single?.method === GENESIS_HASH && genesis === undefined)
-      genesis = genesisOf(answer.body, single.id);
-    return new Response(answer.body, {
-      status: answer.status,
+      genesis = genesisOf(answer, single.id);
+    return new Response(answer, {
+      status: STATUS.ok,
       headers: { 'content-type': 'application/json' },
     });
   });

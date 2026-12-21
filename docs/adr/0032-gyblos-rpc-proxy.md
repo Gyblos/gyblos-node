@@ -27,9 +27,11 @@ buyer through it changes who answers the trust root.
   for mainnet only. The provider URL, which contains its key, is a Worker
   secret. Devnet keeps the public devnet RPC.
 - **Passthrough.** The proxy forwards JSON-RPC request bodies unchanged and
-  returns the upstream answer unchanged, including upstream JSON-RPC errors. It
-  never computes, rewrites or caches a result except `getGenesisHash`, which it
-  may memoize per isolate because it cannot change on a given cluster.
+  returns an HTTP 200 provider answer unchanged, including upstream JSON-RPC
+  errors. Any other provider status is refused as unavailable. It never
+  computes, rewrites or caches a result, except `getGenesisHash`, which it
+  memoizes per isolate only when the answer is the mainnet genesis hash, because
+  that hash cannot change on the cluster.
 - **Access.** Each request carries `Authorization: Bearer <buyer access token>`,
   the five-minute credential from [ADR 0025](0025-buyer-session-issuer.md). The
   Worker verifies it locally against the pinned `BUYER_AUTH_KEYS` in
