@@ -12,10 +12,11 @@ import {
 import { publicAddressFromHex } from '@gyblos/protocol/public-validation';
 import { hasMethod } from '@gyblos/worker/bindings';
 
+import { AUTH_CAUSE, AUTH_PHASE } from './constants';
 import { readJson, unauthorized, unavailable } from './http';
 import { admit, proveNode, type NodeProof } from './proof';
 import { sessions } from './schema';
-import { active, type Dependencies } from './sessions';
+import { active, d1, type Dependencies } from './sessions';
 
 function isService(
   value: unknown,
@@ -29,11 +30,14 @@ export async function welcome(
   proof: NodeProof,
   service: unknown,
 ) {
-  if (!isService(service)) return unavailable();
-  const [session] = await deps.db
-    .select()
-    .from(sessions)
-    .where(await active(proof.token, deps.now()));
+  if (!isService(service))
+    return unavailable(AUTH_PHASE.CONFIG, AUTH_CAUSE.INVALID);
+  const [session] = await d1(
+    deps.db
+      .select()
+      .from(sessions)
+      .where(await active(proof.token, deps.now())),
+  );
   if (!session) return unauthorized();
   await proveNode(deps.nodeLimiter, route, session.node, proof);
   await admit(deps.accountLimiter, session.account);
@@ -73,8 +77,9 @@ async function creditResponse(
   route: typeof ROUTE.CREDIT_STATUS | typeof ROUTE.CREDIT_CLAIM,
   now: number,
 ) {
-  const result = await readJson(response, LIMIT.maxBodyBytes, unavailable);
-  if (!result || typeof result !== 'object') return unavailable();
+  const invalidBody = () => unavailable(AUTH_PHASE.CREDITS, AUTH_CAUSE.BODY);
+  const result = await readJson(response, LIMIT.maxBodyBytes, invalidBody);
+  if (!result || typeof result !== 'object') return invalidBody();
   if (!response.ok && 'error' in result) {
     switch (result.error) {
       case ERROR.ACCOUNT_TOO_NEW:
@@ -88,14 +93,14 @@ async function creditResponse(
     }
   }
   if (!response.ok || !('status' in result) || !('valueUsdMicros' in result))
-    return unavailable();
+    return invalidBody();
   const { status, valueUsdMicros } = result;
   if (
     typeof valueUsdMicros !== 'number' ||
     !Number.isSafeInteger(valueUsdMicros) ||
     valueUsdMicros < 0
   )
-    return unavailable();
+    return invalidBody();
   if (
     status === STATUS.ELIGIBLE &&
     route === ROUTE.CREDIT_STATUS &&
@@ -120,5 +125,5 @@ async function creditResponse(
       grant: result.grant,
       expiresAt: result.expiresAt,
     };
-  return unavailable();
+  return invalidBody();
 }

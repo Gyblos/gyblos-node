@@ -18,6 +18,7 @@ import {
 } from '@gyblos/protocol/free-credit';
 import { publicAddressFromHex } from '@gyblos/protocol/public-validation';
 
+import { assertUnavailable } from './support/buyer-auth-diagnostics-fixture';
 import {
   fixture,
   nodeId,
@@ -341,4 +342,31 @@ void test('sign-in never claims credit and a status proof cannot authorize Claim
   );
   assert.deepEqual(await full.json(), { status: 'full' });
   assert.deepEqual(calls, ['status', 'claim']);
+});
+
+void test('credit failure phases never log buyer credentials or service response details', async (t) => {
+  const { login, post, bindings } = fixture(t);
+  const { refreshToken } = await login();
+  const nodeProof = proof(PATH.CREDIT_STATUS, refreshToken);
+  const body = { refreshToken, nodeProof };
+  const warnings = t.mock.method(console, 'warn', () => undefined);
+  const detail = 'synthetic-credit-detail';
+  const canaries = [refreshToken, nodeProof, detail];
+  await assertUnavailable(
+    await post(PATH.CREDIT_STATUS, body),
+    warnings,
+    ['config', 'invalid'],
+    canaries,
+  );
+  warnings.mock.resetCalls();
+  const env = {
+    ...bindings,
+    AUTH_CREDITS: { fetch: async () => Response.json({ detail }) },
+  };
+  await assertUnavailable(
+    await post(PATH.CREDIT_STATUS, body, env),
+    warnings,
+    ['credits', 'body'],
+    canaries,
+  );
 });
