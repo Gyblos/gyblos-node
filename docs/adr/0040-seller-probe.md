@@ -20,6 +20,9 @@ buyers, success, latency and speed describe what real buyers got.
 
 ## Decision
 
+A Gyblos-run buyer probes free offers, and the collector, which alone knows its
+NodeIds, keeps its figures apart from real use.
+
 **The prober.** A separate app, `apps/seller-probe`, runs by hand with `--once`.
 It reads the discovery index for listed free offers and asks each seller and
 model one fixed, versioned short question, streaming, with reasoning off and an
@@ -52,8 +55,10 @@ them. While it is unset, nothing is probe data. At ingest:
   whichever side uploads it.
 
 Each such upload gets the same answer as a stored one (`accepted` counts every
-item), so an uploader cannot use the collector to learn which NodeIds probe. The
-signed envelope is kept as for any upload.
+item), so the answer does not tell an uploader which NodeIds probe. The
+collector as a whole does not hide it: a seller that signs a receipt naming a
+NodeId it suspects and then watches its own public counts, or times the answer,
+can confirm that guess. The signed envelope is kept as for any upload.
 
 Only an upload whose envelope signature verifies for a configured NodeId becomes
 probe data, so probe figures cannot be forged without the probe key. A real
@@ -80,6 +85,12 @@ network and models answers do not change. The explorer labels the figures
   observed figures or unserved demand.
 - Probe figures come from one Gyblos-run machine and network. They describe that
   vantage point, not every buyer's, and the docs say so.
+- The question is fixed and public in the probe app, so a seller can recognize a
+  probe request by its text from the first one, whatever the NodeId, and could
+  serve it faster or refuse it; rotation does not hide that. A refusal adds
+  nothing to probe figures, so a seller that refuses the probe shows no probe
+  data rather than poor figures. Varying the question is left to a later
+  decision.
 - A seller learns a probe NodeId from the probe's requests and could serve it
   faster until the next rotation. A seller with little traffic could also notice
   that a served request is missing from its public counts. Weekly rotation

@@ -200,13 +200,15 @@ NodeId probes. At ingest:
 
 The envelope is stored verbatim like any other, and the answer is the one any
 buyer gets (`accepted` counts every event or item), so the answer does not tell
-an uploader whether a NodeId is configured. Only the envelope signature decides:
-data counts as probe data only when it is signed by a configured NodeId, and a
-real buyer is never relabeled unless the operator lists its NodeId. Changing the
-list never moves stored rows. The probe identity is rotated weekly: the new
-NodeId is added, and the retired one stays configured for at least 31 days (an
-event's `at` may be up to 30 days before `sentAt`), so its late uploads never
-count as real use.
+an uploader whether a NodeId is configured. The collector as a whole does not
+hide it: a seller that signs a receipt naming a NodeId it suspects and watches
+its own public counts, or times the answer, can confirm that guess. Only the
+envelope signature decides: data counts as probe data only when it is signed by
+a configured NodeId, and a real buyer is never relabeled unless the operator
+lists its NodeId. Changing the list never moves stored rows. The probe identity
+is rotated weekly: the new NodeId is added, and the retired one stays configured
+for at least 31 days (an event's `at` may be up to 30 days before `sentAt`), so
+its late uploads never count as real use.
 
 ## Uploader (nodes)
 
@@ -514,7 +516,9 @@ probe's own `first_token` and `completed` times and `usage.outputTokens`, so
 they are measured by the buyer and include the network. They are grouped on the
 hour of the request's last event into `collector_agg_probe_hourly`, and the
 day's hourly rows are summed into `collector_agg_probe_daily`, with the same
-buckets. New probe observations mark their day dirty like other observations.
+buckets. A request whose first token and completion fall on different UTC days
+counts on the later day without a decode sample. New probe observations mark
+their day dirty like other observations.
 
 The aggregates do not include a signed daily snapshot (Merkle root and inclusion
 proofs) or online sellers from presence, which the
@@ -641,11 +645,11 @@ answer whose days have no data can still carry `buyerTotals`.
 | `GET /v1/stats/sellers/:nodeId` | `days`: every day of the range with `free` and `paid` plus `buyers` and `withheld`; `models`: up to 100 of the seller's models over the range, ordered as above, each side with `decode` as on the models route and `firstText`: the end-to-end time to first text as a latency (`samples`, `p50Ms`, `p95Ms`, `bucketsMs`, `counts`), `null` without one on that side; `probe`: the seller's [probe figures](#seller-probe) per model, apart from `models` and outside the envelope, ordered by model, variant and quantization, each with `modelId`, `variant`, `quantization`, `completed`, `failed`, `firstText` (`null` without a sample) and `decode` as above.                                                                                                                                                                      |
 
 Each daily stats request is one batch of reads over aggregate tables: eleven
-statements for the network answer, five for the seller answer, three in one
-batch for models, two for chain, whatever the range; the chain transaction list
-is one statement per page. Histograms are summed and lists are capped in SQL.
-The one read whose cost grows with history is the network answer's buyer totals:
-one grouped count over every first-seen buyer row, whatever the range.
+statements for the network answer, six for the seller answer, three in one batch
+for models, two for chain, whatever the range; the chain transaction list is one
+statement per page. Histograms are summed and lists are capped in SQL. The one
+read whose cost grows with history is the network answer's buyer totals: one
+grouped count over every first-seen buyer row, whatever the range.
 
 ### Time windows
 
@@ -731,7 +735,7 @@ request, and the seller route shows it for one seller, as a quiet day already
 does at day resolution.
 
 Each window answer is one round trip: a batch of six statements for the network
-(the bucketed totals and five coverage reads), nine for the seller and five for
+(the bucketed totals and five coverage reads), ten for the seller and five for
 chain, and two statements for models, totals and decode speed. Bucket bounds are
 written into the SQL as validated integers, so a window binds at most a few
 parameters. Network and model reads follow the hourly table's primary key, which
@@ -1422,7 +1426,9 @@ the collector before releasing buyers that send it.
 
 The seller probe needs migration 0019 and a collector that reads
 `COLLECTOR_SELLER_PROBE_NODE_IDS`, with the probe's NodeId set in that secret,
-before the probe's first run; otherwise its requests count as real use.
+before the probe's first run; otherwise its requests count as real use. After
+setting it, check the Worker log for `COLLECTOR_SELLER_PROBES_INVALID`: an entry
+that is not 64 lowercase hex characters is ignored.
 
 Migration 0009 is additive and safe to apply before deploying: every follow poll
 selects `dealloc_slot` and normal follow updates write it, so the column must
