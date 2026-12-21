@@ -84,11 +84,12 @@ unless the local write fails or is refused. A refusal after authorization, such
 as an account mismatch or a declined account, makes the same attempt, a request
 that can take up to 30 seconds. If that revoke fails, the attempt still ends
 and the failure is recorded as a cleanup diagnostic when local diagnostics are
-enabled. The device-code deadline stops polling before the next request, but a
-request already in flight can still return an authorized reply after the
-deadline, and that reply is accepted. Before a code is shown, the start request
-is retried through `RATE_LIMITED` and `UNAVAILABLE` up to three attempts in
-total, waiting 5 and then 10 seconds; a refusal that persists ends the sign-in.
+enabled at level warn or lower. The device-code deadline stops polling before
+the next request, but a request already in flight can still return an
+authorized reply after the deadline, and that reply is accepted. Before a code
+is shown, the start request is retried through `RATE_LIMITED` and `UNAVAILABLE`
+up to three attempts in total, waiting 5 and then 10 seconds; a refusal that
+persists ends the sign-in.
 
 ## Data and operations
 
