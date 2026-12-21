@@ -800,6 +800,14 @@ pnpm desktop:package                       # this machine's target```
   `stapler`.
 - `scripts/sign.ts` fails without a platform's signing settings, and a partial
   configuration fails instead of producing an unsigned package.
+- The dependency audit requires `plist` 5.0.1 or newer, while the current
+  packaging chain (`@electron/packager` 20.3.1, `@electron/osx-sign` 2.7.2 and
+  `@electron/universal` 3.0.6) still asks for `plist` 3 and imports its old
+  default-export shape. Gyblos overrides `plist@<5.0.1` to 5.0.1 and applies
+  `patches/plist@5.0.1.patch`, which only restores a default-export object over
+  the named parse/build exports. It does not change parser or builder behavior.
+  Upstream status: not yet proposed. Remove the override and patch when the
+  Electron packaging chain supports a patched `plist` release natively.
 - The `.deb` installs to `/opt/Gyblos` and makes `chrome-sandbox` setuid root,
   which Electron's sandbox needs where unprivileged user namespaces are
   restricted (Ubuntu 24.04).
