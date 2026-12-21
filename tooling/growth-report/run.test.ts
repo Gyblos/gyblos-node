@@ -20,15 +20,22 @@ import { runGrowthReport } from './run';
 import {
   SCENARIO_CLAIMS,
   SCENARIO_EXCLUSIONS_FILE,
+  SCENARIO_FREE_MODEL,
   SCENARIO_FREE_USES,
+  SCENARIO_GEMMA,
   SCENARIO_LINKS,
+  SCENARIO_LLAMA,
   SCENARIO_NOW,
+  SCENARIO_OFFERS,
+  SCENARIO_PRICED_RECEIPTS,
   SCENARIO_RECEIPTS,
+  SCENARIO_REFERENCES,
   SCENARIO_SQL_ONLY_FREE_USES,
   SCENARIO_SQL_ONLY_RECEIPTS,
   scenarioInputs,
   SELLER_ONE,
   weekAt,
+  type ScenarioPricedReceipt,
   type ScenarioReceipt,
 } from './synthetic-scenario';
 
@@ -123,6 +130,45 @@ function receiptRow(row: ScenarioReceipt, index: number) {
   return `INSERT INTO collector_receipts (receipt_key, seller_node_id, buyer_node_id, request_id, seller_digest, fingerprint, status, version, paid, owner, model_id, reasoning, engine_kind, streaming, outcome, input_tokens, output_tokens, amount_atomic, fee_atomic, payer, seller_received_at, total_ms, receipt_json, inserted_at, updated_at) VALUES ('receipt-${index}', '${row.seller}', '${row.buyer}', 'request-${index}', '${digest}', '${digest}', ${sqlText(row.status ?? 'bilateral')}, 1, ${row.paid ? 1 : 0}, 'owner', 'model', 'none', 'ollama', 0, ${sqlText(row.outcome ?? 'completed')}, 1, 1, '0', '0', ${sqlText(row.payer)}, ${at}, 100, '{}', ${at}, ${at});`;
 }
 
+function pricedReceiptRow(row: ScenarioPricedReceipt, index: number) {
+  const at = weekAt(row.week) + HOUR_MS;
+  const digest = (index + 128).toString(16).padStart(2, '0').repeat(32);
+  const receiptJson = JSON.stringify({
+    pricing: {
+      kind: 'paid',
+      prices: { inputAtomicPerMtok: '0', outputAtomicPerMtok: row.outputAtomic },
+    },
+  });
+  return `INSERT INTO collector_receipts (receipt_key, seller_node_id, buyer_node_id, request_id, seller_digest, fingerprint, status, version, paid, owner, model_id, reasoning, engine_kind, streaming, outcome, input_tokens, output_tokens, amount_atomic, fee_atomic, payer, seller_received_at, total_ms, receipt_json, inserted_at, updated_at) VALUES ('priced-${index}', '${row.seller}', '${row.buyer}', 'priced-request-${index}', '${digest}', '${digest}', 'bilateral', 1, ${row.paid === false ? 0 : 1}, 'owner', '${row.model}', 'none', 'ollama', 0, 'completed', 1, 1, '0', '0', ${sqlText(row.payer)}, ${at}, 100, ${sqlText(receiptJson)}, ${at}, ${at});`;
+}
+
+function offerRows() {
+  const issued = SCENARIO_NOW - DAY_MS;
+  const nodes = [...new Set(SCENARIO_OFFERS.map((offer) => offer.node))];
+  return nodes.flatMap((node) => {
+    const offers = SCENARIO_OFFERS.filter((offer) => offer.node === node);
+    const state = offers[0]?.state ?? 'live';
+    const expiry = state === 'expired' ? SCENARIO_NOW - HOUR_MS : SCENARIO_NOW + DAY_MS;
+    const digest = `digest-${node.slice(0, 8)}`;
+    const hash = `content-${node.slice(0, 8)}`;
+    const rows = [
+      `INSERT INTO discovery_catalogs (node_id, owner, sequence, issued_at, expires_at, digest, signed_json) VALUES ('${node}', 'owner', 1, ${issued}, ${expiry}, '${digest}', '{}');`,
+      `INSERT INTO discovery_presence (node_id, sequence, issued_at, expires_at, catalog_digest, signed_json) VALUES ('${node}', 1, ${issued}, ${expiry}, '${digest}', '{}');`,
+      `INSERT INTO discovery_catalog_periods (node_id, first_sequence, content_hash, owner, started_at, last_sequence, last_published_at, expires_at) VALUES ('${node}', 1, '${hash}', 'owner', ${issued}, 1, ${issued}, ${expiry});`,
+    ];
+    if (state === 'withdrawn')
+      rows.push(
+        `INSERT INTO discovery_withdrawals (node_id, sequence, issued_at, expires_at, catalog_digest, signed_json) VALUES ('${node}', 2, ${issued}, ${SCENARIO_NOW + DAY_MS}, '${digest}', '{}');`,
+      );
+    offers.forEach((offer, position) =>
+      rows.push(
+        `INSERT INTO discovery_offer_items (content_hash, position, model_id, context_tokens, reasoning, input_atomic, output_atomic, unit, network, asset) VALUES ('${hash}', ${position}, '${offer.model}', 8192, 'none', '0', '${offer.outputAtomic}', 'token', 'solana', 'usdc');`,
+      ),
+    );
+    return rows;
+  });
+}
+
 function seed(home: string, persistTo: string, creditsPath: string) {
   migrate('collector', home, persistTo, undefined);
   migrate('buyerAuth', home, persistTo, undefined);
@@ -133,7 +179,12 @@ function seed(home: string, persistTo: string, creditsPath: string) {
   execute(
     'collector',
     persistTo,
-    receipts.map((row, index) => receiptRow(row, index)).join('\n'),
+    [
+      ...receipts.map((row, index) => receiptRow(row, index)),
+      ...SCENARIO_PRICED_RECEIPTS.map((row, index) =>
+        pricedReceiptRow(row, index),
+      ),
+    ].join('\n'),
     undefined,
   );
 
@@ -171,10 +222,13 @@ function seed(home: string, persistTo: string, creditsPath: string) {
   execute(
     'discovery',
     persistTo,
-    SCENARIO_CLAIMS.map(
-      (claim) =>
-        `INSERT INTO discovery_github_claims (node_id, account, issued_at, state) VALUES ('${claim.node}', '${claim.login}', ${weekAt(0)}, '${claim.state ?? 'verified'}');`,
-    ).join('\n'),
+    [
+      ...SCENARIO_CLAIMS.map(
+        (claim) =>
+          `INSERT INTO discovery_github_claims (node_id, account, issued_at, state) VALUES ('${claim.node}', '${claim.login}', ${weekAt(0)}, '${claim.state ?? 'verified'}');`,
+      ),
+      ...offerRows(),
+    ].join('\n'),
     undefined,
   );
 }
@@ -195,12 +249,35 @@ void test('the command reads the four local D1 databases and reports the scenari
       },
       now: SCENARIO_NOW,
       repoRoot: REPO,
+      references: SCENARIO_REFERENCES,
       target: { kind: 'local', persistTo },
     });
 
     assert.deepEqual(report, buildReport(scenarioInputs()));
     assert.deepEqual(report.milestones.developers, { accounts: 3, nodes: 3 });
     assert.equal(report.milestones.independentSellers, 1);
+
+    const priceOf = (modelId: string) =>
+      report.prices.find((row) => row.modelId === modelId);
+    assert.deepEqual(priceOf(SCENARIO_LLAMA), {
+      modelId: SCENARIO_LLAMA,
+      listings: 2,
+      listedLowest: 1_040_000n,
+      listedMedian: 1_560_000n,
+      reference: SCENARIO_REFERENCES[0],
+      paidBuyers: 5,
+      paidMedian: 1_040_000n,
+    });
+    assert.deepEqual(priceOf(SCENARIO_GEMMA), {
+      modelId: SCENARIO_GEMMA,
+      listings: 0,
+      listedLowest: null,
+      listedMedian: null,
+      reference: SCENARIO_REFERENCES[1],
+      paidBuyers: 4,
+      paidMedian: null,
+    });
+    assert.equal(priceOf(SCENARIO_FREE_MODEL), undefined);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
