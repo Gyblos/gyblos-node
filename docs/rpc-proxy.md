@@ -15,17 +15,24 @@ allow-list, limits, codes) is `packages/config/src/rpc-proxy.ts`.
   is refused, so the method the Worker checks is the one the provider receives.
 - `authorization: Bearer <RPC token>`. The RPC token is a five-minute credential
   of its own (`typ` `gyblos-rpc+jwt`, audience `gyblos-rpc`) that the issuer
-  hands out at `/v1/sessions/rpc` for the session's refresh token and a node
-  proof ([buyer auth](buyer-auth.md)). The access token sellers accept is
-  refused. The Worker verifies the RPC token against the pinned
-  `BUYER_AUTH_KEYS` in `@gyblos/config/buyer-auth`, never against a key the
-  request supplies, and reads the buyer node ID and the GitHub account ID from
-  the verified token.
+  will hand out at `/v1/sessions/rpc` for the session's refresh token and a node
+  proof ([buyer auth](buyer-auth.md)); that route is not deployed yet. The
+  access token sellers accept is refused. The Worker verifies the RPC token
+  against the pinned `BUYER_AUTH_KEYS` in `@gyblos/config/buyer-auth`, never
+  against a key the request supplies, and reads the buyer node ID and the GitHub
+  account ID from the verified token.
 - `sendTransaction` takes exactly one base64 transaction and an options object
   with `encoding: "base64"`. Every top-level instruction must call the payment
   channels, compute budget, memo or associated token account program, and at
   least one must call the payment channels program (a Gyblos deposit or
-  withdrawal). Anything else is `METHOD_DENIED`.
+  withdrawal). The check covers top-level instructions only, not the programs
+  those programs invoke. The transaction is at most 1232 bytes in canonical
+  base64, its message is version 0 or legacy, and both must re-encode byte for
+  byte. Anything else is `METHOD_DENIED`. The four program addresses live in
+  `@gyblos/config/rpc-proxy`; the compute budget, memo and associated token
+  account addresses are copied there rather than imported, so the Worker bundle
+  does not pull in the payment SDK, and a test pins them to the SDK's own
+  constants.
 - A provider answer with HTTP 200 is returned byte for byte, including an
   upstream JSON-RPC error. Any other status is refused as
   `UPSTREAM_UNAVAILABLE`. Nothing is rewritten. The only memo is the
@@ -58,10 +65,16 @@ treats every non-2xx answer as "not forwarded" and falls back to its own RPC
 | `RPC_NODE_LIMITER`      | Rate-limit namespace `42621036` | 120 calls per 60 s per buyer node. Verify the namespace ID is unused before the first deploy.  |
 | `RPC_BUDGET`            | Durable Object `RpcBudget`      | The global and per-account day counters. Migration `v1` creates it as SQLite-backed.           |
 
-Every call counts, a batch member as one call, against all four limits. The
-daily counters are taken together in one Durable Object, so a batch either fits
-both the account's share and the global budget or is refused. The budget is
-taken before the provider answers, so a call the provider fails still counts.
+A call object may carry only `jsonrpc`, `id`, `method` and `params`; any other
+key is `INVALID`, so the provider never sees a field the proxy did not check.
+Each request takes one slot from the IP limit before sign-in and one from the
+node limit right after it, before the body is read. Every call counts, a batch
+member as one call, against all four limits; a single `getGenesisHash` answered
+from the memo takes rate-limit slots but no budget. The daily counters are taken
+together in one Durable Object, so a batch either fits both the account's share
+and the global budget or is refused. The budget is taken before the provider
+answers, so a call the provider fails still counts. A late request stamped with
+the previous UTC day is refused rather than resetting the new day's counters.
 ADR 0032 lists the remaining known gaps (an RPC token is a bearer credential for
 five minutes, and NAT addresses share the per-IP limit).
 

@@ -115,3 +115,11 @@ void test('the budget object refuses a malformed take', async () => {
     assert.equal(response.status, 400);
   }
 });
+
+void test('a late take for the previous day never resets the new day', async () => {
+  const budget = new RpcBudget(memoryState());
+  assert.equal(await budget.take(take('2026-12-22', 9, 10, '7', 10)), true);
+  assert.equal(await budget.take(take('2026-12-21', 1, 10, '7', 10)), false);
+  assert.equal(await budget.take(take('2026-12-22', 9, 10, '7', 10)), false);
+  assert.equal(await budget.take(take('2026-12-22', 1, 10, '7', 10)), true);
+});

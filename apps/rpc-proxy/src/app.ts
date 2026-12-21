@@ -14,8 +14,8 @@ import { allowed, type RateLimiter } from '@gyblos/worker/rate-limit';
 
 import { authorize, bearerToken } from './access';
 import { readBounded } from './bounded-read';
+import { allowedCall } from './call-policy';
 import { hasDuplicateKey } from './json-keys';
-import { allowedCall } from './payment-transaction';
 
 export interface RpcProxyConfig {
   upstreamUrl: string;
@@ -50,6 +50,7 @@ interface Calls {
 }
 
 const GENESIS_HASH = 'getGenesisHash';
+const CALL_KEYS = new Set(['jsonrpc', 'id', 'method', 'params']);
 const DAY_CHARS = 10;
 const UTF8 = new TextDecoder('utf-8', { fatal: true });
 
@@ -75,7 +76,8 @@ function parseCalls(text: string): Calls | null {
       !('jsonrpc' in item) ||
       item.jsonrpc !== '2.0' ||
       !('method' in item) ||
-      typeof item.method !== 'string'
+      typeof item.method !== 'string' ||
+      !Object.keys(item).every((key) => CALL_KEYS.has(key))
     )
       return null;
     items.push({
@@ -119,8 +121,21 @@ async function admitsAll(
 ) {
   return (
     (await admits(limiters.ip, client, count - 1)) &&
-    (await admits(limiters.node, node, count))
+    (await admits(limiters.node, node, count - 1))
   );
+}
+
+async function bodyText(
+  request: Request,
+): Promise<string | typeof STATUS.payloadTooLarge | typeof STATUS.badRequest> {
+  if (Number(request.headers.get('content-length') ?? 0) > LIMIT.maxBodyBytes)
+    return STATUS.payloadTooLarge;
+  try {
+    const raw = await readBounded(request.body, LIMIT.maxBodyBytes);
+    return raw === undefined ? STATUS.payloadTooLarge : UTF8.decode(raw);
+  } catch {
+    return STATUS.badRequest;
+  }
 }
 
 async function forward(
@@ -177,17 +192,11 @@ export function createRpcProxyApp(deps: RpcProxyDeps) {
         : await authorize(token, deps.keys, deps.now());
     if (buyer === undefined)
       return errorResponse(context, CODE.UNAUTHORIZED, STATUS.unauthorized);
-    if (Number(context.req.header('content-length') ?? 0) > LIMIT.maxBodyBytes)
-      return errorResponse(context, CODE.INVALID, STATUS.payloadTooLarge);
-    let text: string;
-    try {
-      const raw = await readBounded(context.req.raw.body, LIMIT.maxBodyBytes);
-      if (raw === undefined)
-        return errorResponse(context, CODE.INVALID, STATUS.payloadTooLarge);
-      text = UTF8.decode(raw);
-    } catch {
-      return errorResponse(context, CODE.INVALID, STATUS.badRequest);
-    }
+    if (!(await allowed(node, buyer.buyerNodeId)))
+      return errorResponse(context, CODE.RATE_LIMITED, STATUS.tooManyRequests);
+    const text = await bodyText(context.req.raw);
+    if (typeof text === 'number')
+      return errorResponse(context, CODE.INVALID, text);
     const calls = parseCalls(text);
     if (calls === null)
       return errorResponse(context, CODE.INVALID, STATUS.badRequest);

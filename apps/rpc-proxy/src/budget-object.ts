@@ -1,4 +1,5 @@
 import { RPC_PROXY_STATUS as STATUS } from '@gyblos/config/rpc-proxy';
+import { BUYER_ACCOUNT_ID } from '@gyblos/protocol/buyer-auth';
 import { hasMethod } from '@gyblos/worker/bindings';
 
 import type { BudgetPort, BudgetTake } from './app';
@@ -15,7 +16,6 @@ export interface BudgetState {
 const TOTAL_KEY = 'total';
 const ACCOUNT_PREFIX = 'account:';
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
-const ACCOUNT = /^[1-9][0-9]{0,19}$/u;
 const TAKE_URL = 'https://rpc-budget/take';
 
 export class RpcBudget {
@@ -27,11 +27,9 @@ export class RpcBudget {
 
   #used(key: string, day: string): number {
     const stored = this.#kv.get(key);
-    return Array.isArray(stored) &&
-      stored[0] === day &&
-      typeof stored[1] === 'number'
-      ? stored[1]
-      : 0;
+    if (!Array.isArray(stored) || typeof stored[0] !== 'string') return 0;
+    if (stored[0] > day) return Infinity;
+    return stored[0] === day && typeof stored[1] === 'number' ? stored[1] : 0;
   }
 
   async take(take: BudgetTake): Promise<boolean> {
@@ -63,7 +61,8 @@ function parseTake(value: unknown): BudgetTake | null {
   const account: unknown = Reflect.get(value, 'account');
   const accountCap: unknown = Reflect.get(value, 'accountCap');
   if (typeof day !== 'string' || !DAY.test(day)) return null;
-  if (typeof account !== 'string' || !ACCOUNT.test(account)) return null;
+  if (typeof account !== 'string' || !BUYER_ACCOUNT_ID.test(account))
+    return null;
   if (!positive(amount) || !positive(cap) || !positive(accountCap)) return null;
   return { day, amount, cap, account, accountCap };
 }

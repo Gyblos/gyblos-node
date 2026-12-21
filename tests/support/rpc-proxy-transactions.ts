@@ -14,18 +14,19 @@ import {
 } from '@solana/kit';
 import { buildDepositPayload } from '@x402/svm/batch-settlement/client';
 
-import { TOKEN_PROGRAM_ADDRESS } from '@gyblos/config';
+import { SYSTEM_PROGRAM_ADDRESS, TOKEN_PROGRAM_ADDRESS } from '@gyblos/config';
+import { RPC_PROXY_PAYMENT_PROGRAMS } from '@gyblos/config/rpc-proxy';
 
 const BLOCKHASH = {
   blockhash: blockhash('11111111111111111111111111111111'),
   lastValidBlockHeight: 1n,
 };
 export const PROGRAMS = {
-  paymentChannels: 'CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX',
-  associatedToken: 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL',
-  system: '11111111111111111111111111111111',
-  token: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
-} as const;
+  paymentChannels: RPC_PROXY_PAYMENT_PROGRAMS.paymentChannels,
+  associatedToken: RPC_PROXY_PAYMENT_PROGRAMS.associatedToken,
+  system: SYSTEM_PROGRAM_ADDRESS,
+  token: TOKEN_PROGRAM_ADDRESS,
+};
 
 export async function depositWire(): Promise<string> {
   const [payer, feePayer, authorizer, mint, payTo] = await Promise.all([

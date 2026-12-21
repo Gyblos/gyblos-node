@@ -140,3 +140,60 @@ void test('a transaction that is not a Gyblos payment is refused before the prov
   }
   assert.equal(calls.length, 0);
 });
+
+void test('a call with any key beyond jsonrpc, id, method and params is refused with no provider call', async () => {
+  const { app, call, calls, token } = fixture();
+  const deposit = await depositWire();
+  const other = await wireCalling([PROGRAMS.system]);
+  for (const payload of [
+    { ...single('getBalance'), Method: 'sendTransaction' },
+    { ...send(deposit), PARAMS: [other, { encoding: 'base64' }] },
+    [single('getSlot', 1), { ...single('getSlot', 2), extra: true }],
+  ]) {
+    const response = await app().fetch(call(payload, { auth: await token() }));
+    assert.equal(response.status, 400, JSON.stringify(payload).slice(0, 80));
+    assert.deepEqual(await response.json(), { error: CODE.INVALID });
+  }
+  assert.equal(calls.length, 0);
+});
+
+void test('a transaction in non-canonical base64 is refused', async () => {
+  const { app, call, calls, token } = fixture();
+  const wire = await wireCalling([
+    PROGRAMS.associatedToken,
+    PROGRAMS.paymentChannels,
+    PROGRAMS.paymentChannels,
+  ]);
+  assert.match(wire, /[^=]=$/u);
+  const accepted = await app().fetch(call(send(wire), { auth: await token() }));
+  assert.equal(accepted.status, 200);
+  for (const variant of [wire.slice(0, -1), `${wire}=`]) {
+    const response = await app().fetch(
+      call(send(variant), { auth: await token() }),
+    );
+    assert.equal(response.status, 403, variant.slice(-4));
+  }
+  assert.equal(calls.length, 1);
+});
+
+void test('a node over its limit is refused before the body is read', async () => {
+  const { app, call, calls, token, deps } = fixture();
+  const node = counting();
+  const refused = {
+    limit: async ({ key }: { key: string }) => (
+      node.limiter.limit({ key }),
+      { success: false }
+    ),
+  };
+  for (const options of [
+    { text: '{not json' },
+    { text: JSON.stringify(single('getProgramAccounts')) },
+  ]) {
+    const response = await app({
+      limiters: { ip: deps.limiters.ip, node: refused },
+    }).fetch(call(undefined, { auth: await token(), ...options }));
+    assert.equal(response.status, 429);
+  }
+  assert.equal(node.keys.length, 2);
+  assert.equal(calls.length, 0);
+});

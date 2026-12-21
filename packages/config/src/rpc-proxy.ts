@@ -1,4 +1,5 @@
 import { HTTP_STATUS } from './limits';
+import { CHANNEL_PROGRAM } from './network';
 
 export const RPC_PROXY_ORIGIN = 'https://rpc.gyblos.com' as const;
 
@@ -59,7 +60,7 @@ export const RPC_PROXY_METHODS = [
 ] as const;
 
 export const RPC_PROXY_PAYMENT_PROGRAMS = {
-  paymentChannels: 'CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX',
+  paymentChannels: CHANNEL_PROGRAM,
   computeBudget: 'ComputeBudget111111111111111111111111111111',
   memo: 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr',
   associatedToken: 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL',

@@ -4,7 +4,6 @@ import test from 'node:test';
 
 import {
   issueBuyerRpcAccess,
-  parseBuyerRpcAccess,
   verifyBuyerAccess,
   verifyBuyerRpcAccess,
 } from '@gyblos/protocol/buyer-auth';
@@ -136,18 +135,4 @@ void test('the issuer signs an RPC token with exactly the vector claims', async 
       async () => new Uint8Array(64),
     ),
   );
-});
-
-void test('the issuer answer carries only the RPC token and its expiry', () => {
-  assert.deepEqual(
-    parseBuyerRpcAccess({ rpcToken: token, expiresAt: now + 300000 }),
-    { rpcToken: token, expiresAt: now + 300000 },
-  );
-  for (const bad of [
-    { rpcToken: token },
-    { rpcToken: token, expiresAt: 0 },
-    { rpcToken: 'x', expiresAt: 1 },
-    { rpcToken: token, expiresAt: 1, accessToken: token },
-  ])
-    assert.throws(() => parseBuyerRpcAccess(bad));
 });

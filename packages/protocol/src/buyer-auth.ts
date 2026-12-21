@@ -1,4 +1,5 @@
 import {
+  BUYER_ACCOUNT_ID,
   BUYER_AUTH_ERRORS,
   BUYER_AUTH_STATUS,
   BUYER_AUTH_TOKEN,
@@ -15,6 +16,7 @@ export {
   BUYER_AUTH_ERRORS,
   BUYER_AUTH_ROUTES,
   BUYER_AUTH_LIMITS,
+  BUYER_ACCOUNT_ID,
   BUYER_RPC_TOKEN,
   type BuyerAuthError,
 } from './buyer-auth-constants';
@@ -107,7 +109,7 @@ export function parseBuyerSession(value: unknown): BuyerSession {
     return invalid();
   return {
     status: data.status,
-    accountId: text(data.accountId, /^[1-9][0-9]{0,19}$/u),
+    accountId: text(data.accountId, BUYER_ACCOUNT_ID),
     accessToken: text(
       data.accessToken,
       /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{86}$/u,
@@ -165,7 +167,6 @@ function segment(value: unknown) {
 }
 type TokenKind = typeof BUYER_AUTH_TOKEN | typeof BUYER_RPC_TOKEN;
 type Subject = { sub: string } | { sub: string; acct: string };
-const ACCOUNT = /^[1-9][0-9]{0,19}$/u;
 function unsigned(kind: TokenKind, kid: string, subject: Subject, iat: number) {
   const { alg, typ, aud, iss } = kind;
   const exp = positive(iat + LIMIT.accessMs / LIMIT.msPerSecond);
@@ -200,6 +201,7 @@ function jsonPart(part: string): unknown {
 }
 async function verifiedToken(
   kind: TokenKind,
+  claimKeys: readonly string[],
   token: unknown,
   subjectOf: (claims: Record<string, unknown>) => Subject,
   keys: readonly BuyerAuthKey[],
@@ -222,12 +224,7 @@ async function verifiedToken(
     )
       return undefined;
     const { kid } = fields(jsonPart(head), ['alg', 'kid', 'typ']);
-    const claims = fields(
-      jsonPart(body),
-      kind === BUYER_RPC_TOKEN
-        ? ['acct', 'aud', 'iss', 'iat', 'exp', 'sub']
-        : ['aud', 'iss', 'iat', 'exp', 'sub'],
-    );
+    const claims = fields(jsonPart(body), claimKeys);
     const iat = claims.iat;
     const key = keys.find((candidate) => candidate.kid === kid);
     if (
@@ -272,6 +269,7 @@ export async function verifiedBuyerAccessExpiry(
   return (
     await verifiedToken(
       BUYER_AUTH_TOKEN,
+      ['aud', 'iss', 'iat', 'exp', 'sub'],
       token,
       () => ({ sub: hex(buyerNodeId) }),
       keys,
@@ -310,7 +308,7 @@ export async function issueBuyerRpcAccess(
   const { input, expiresAt } = unsigned(
     BUYER_RPC_TOKEN,
     kid,
-    { sub: hex(buyerNodeId), acct: text(accountId, ACCOUNT) },
+    { sub: hex(buyerNodeId), acct: text(accountId, BUYER_ACCOUNT_ID) },
     Math.floor(positive(nowMs) / LIMIT.msPerSecond),
   );
   const signature = await signer(encoder.encode(input));
@@ -324,8 +322,12 @@ export async function verifyBuyerRpcAccess(
 ): Promise<VerifiedBuyerRpcAccess | undefined> {
   const verified = await verifiedToken(
     BUYER_RPC_TOKEN,
+    ['acct', 'aud', 'iss', 'iat', 'exp', 'sub'],
     token,
-    (claims) => ({ sub: hex(claims.sub), acct: text(claims.acct, ACCOUNT) }),
+    (claims) => ({
+      sub: hex(claims.sub),
+      acct: text(claims.acct, BUYER_ACCOUNT_ID),
+    }),
     keys,
     nowMs,
   );
@@ -334,20 +336,5 @@ export async function verifyBuyerRpcAccess(
     buyerNodeId: verified.subject.sub,
     accountId: verified.subject.acct,
     expiresAt: verified.expiresAt,
-  };
-}
-export function parseBuyerRpcAccess(value: unknown): BuyerRpcAccess {
-  const data = fields(value, ['rpcToken', 'expiresAt']);
-  if (
-    typeof data.rpcToken !== 'string' ||
-    data.rpcToken.length > LIMIT.maxAccessChars
-  )
-    return invalid();
-  return {
-    rpcToken: text(
-      data.rpcToken,
-      /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{86}$/u,
-    ),
-    expiresAt: positive(data.expiresAt),
   };
 }

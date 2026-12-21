@@ -36,22 +36,28 @@ buyer through it changes who answers the trust root.
   sellers accept ([ADR 0025](0025-buyer-session-issuer.md)): header `typ`
   `gyblos-rpc+jwt`, claims `aud` `gyblos-rpc`, `iss` `gyblos-buyer-auth`, `iat`,
   `exp`, `sub` (the buyer node) and `acct` (the session's GitHub account ID),
-  signed by the same issuer keys. The issuer hands it out at
+  signed by the same issuer keys. The issuer will hand it out at
   `POST /v1/sessions/rpc` only in exchange for the session's refresh token and a
-  node proof over that route, the same proof sign-in and renewal require
-  (#1498). The refresh token never leaves the buyer and the issuer, so a seller
-  that holds a buyer's access token cannot obtain an RPC token. The Worker
-  verifies the RPC token locally against the pinned `BUYER_AUTH_KEYS` in
-  `@gyblos/config`, never against a key the request supplies, and refuses an
-  access token; a seller's verifier refuses an RPC token, because the two differ
-  in `typ` and `aud`. The session response and the access token do not change,
-  so deployed clients and sellers keep working.
-- **Limits.** Every call counts, a batch member as one call, against four
-  limits: per client IP (the rate-limit key from `@gyblos/runtime`) and per
+  node proof over that route, the same proof sign-in and renewal will require
+  (#1498); that route lands after the node proof, before the first deploy. The
+  refresh token never leaves the buyer and the issuer, so a seller that holds a
+  buyer's access token cannot obtain an RPC token. The Worker verifies the RPC
+  token locally against the pinned `BUYER_AUTH_KEYS` in `@gyblos/config`, never
+  against a key the request supplies, and refuses an access token; a seller's
+  verifier refuses an RPC token, because the two differ in `typ` and `aud`. The
+  session response and the access token do not change, so deployed clients and
+  sellers keep working.
+- **Limits.** Every forwarded call counts, a batch member as one call, against
+  four limits: per client IP (the rate-limit key from `@gyblos/runtime`) and per
   buyer node, both per minute, and per account and one global budget, both per
   UTC day. The daily counters live in one Durable Object, which takes a batch
   against both at once or refuses it. Rotating node IDs inside one account
-  therefore gains nothing, and the issuer limits sign-ins per account (#1498).
+  therefore gains nothing, and the issuer will limit sign-ins per account
+  (#1498). A single `getGenesisHash` answered from the memo takes rate-limit
+  slots but no budget, because it never reaches the provider. A call object with
+  a key beyond `jsonrpc`, `id`, `method` and `params` is refused, because the
+  proxy forwards the body it checked and a provider might read a key the proxy
+  ignored (`Method`, `PARAMS`).
 - **Methods.** Only the read and send methods the buyer and desktop use:
   `BUYER_RECOVERY_RPC_METHODS` in `packages/payments-upto` plus `getBalance`,
   `getMultipleAccounts`, `getMinimumBalanceForRentExemption`, `getFeeForMessage`
@@ -62,16 +68,17 @@ buyer through it changes who answers the trust root.
   transaction. Every top-level instruction must call the payment channels
   program, the compute budget, memo or associated token account program, and at
   least one must call the payment channels program; those are exactly the
-  programs a Gyblos deposit and withdrawal use. Invoked programs come from the
-  message's static accounts, which a lookup table cannot change. Any other
-  transaction is refused as a denied method, and the buyer falls back to the
-  public RPC.
+  top-level programs a Gyblos deposit and withdrawal use. The check does not
+  follow the programs those programs invoke, and the base64 must be canonical.
+  Invoked programs come from the message's static accounts, which a lookup table
+  cannot change. Any other transaction is refused as a denied method, and the
+  buyer falls back to the public RPC.
 - **Buyer routing.** A buyer sends a call to the proxy only when all hold: the
   RPC URL is the public mainnet default (`MAINNET_RPC_URL`, from any source),
-  and a session access token is present and unexpired at dispatch. Any other RPC
-  URL, from `GYBLOS_RPC_URL`, `--rpc-url` or a role, is used exactly. The
-  default is matched by value, so an explicit public URL also routes through the
-  proxy when signed in.
+  and an RPC token from the issuer is present and unexpired at dispatch. Any
+  other RPC URL, from `GYBLOS_RPC_URL`, `--rpc-url` or a role, is used exactly.
+  The default is matched by value, so an explicit public URL also routes through
+  the proxy when signed in.
 - **Fallback.** When the proxy answers with a non-2xx status, refuses the
   method, or cannot be reached, the buyer sends the same request to the public
   mainnet URL, inside the remaining deadline of the original call. A
@@ -108,7 +115,9 @@ buyer through it changes who answers the trust root.
   taken before the call is forwarded, so a call the provider fails still counts.
 - When an account or the global budget is used up, the proxy refuses with
   `CAP_REACHED` and the buyer falls back to the public RPC until the next UTC
-  day. One account can use at most its own daily share.
+  day. One account can use at most its own daily share, but about nine accounts
+  together can use up the global budget. The bill stays at the cap; every buyer
+  then uses the public RPC until the next UTC day.
 - An RPC token is a bearer credential for its five-minute life. Only the buyer
   and the proxy see it. Logout stops new RPC tokens but does not revoke a live
   one.

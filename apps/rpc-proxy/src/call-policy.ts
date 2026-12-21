@@ -30,7 +30,10 @@ function wireBytes(params: unknown): Uint8Array | undefined {
   const bytes = Uint8Array.from(atob(wire), (character) =>
     character.charCodeAt(0),
   );
-  return bytes.length <= LIMIT.maxTransactionBytes ? bytes : undefined;
+  return bytes.length <= LIMIT.maxTransactionBytes &&
+    btoa(String.fromCharCode(...bytes)) === wire
+    ? bytes
+    : undefined;
 }
 
 function same(left: ArrayLike<number>, right: ArrayLike<number>) {
