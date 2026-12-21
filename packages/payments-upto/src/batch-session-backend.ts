@@ -180,6 +180,7 @@ async function firstProof(
     ),
   );
   requireVerifiedPayer(verified, terms.buyer);
+  return opening;
 }
 export function openBatchSellerBackend(
   options: Options & {
@@ -230,10 +231,11 @@ export function openBatchSellerBackend(
       await verifyPaymentNetwork(rpc, terms.network);
       const accounts = cachedAccountReads(signer, terms.mint);
       const facilitator = batchFacilitatorFor(signer, terms, accounts.signer);
+      let verifiedOpening;
       // A new session, or an empty preparation taking its slot back, proves its opening first.
       if (!existing || (existing.empty && payload !== undefined)) {
         if (!payload) return sessionFail(SESSION_CODES.UNVERIFIED);
-        await firstProof(facilitator, terms, payload);
+        verifiedOpening = await firstProof(facilitator, terms, payload);
       }
       const observer = batchSessionObserver({ ...options, terms });
       return createBatchSeller({
@@ -253,6 +255,7 @@ export function openBatchSellerBackend(
         operationMs: options.operationMs,
         openingConfirmMs: options.openingConfirmMs,
         reclaimReleasedSlot: payload !== undefined,
+        verifiedOpening,
       });
     },
   };

@@ -116,6 +116,7 @@ export async function createBatchSeller(
     requirements,
     facilitator,
     chainReadAt: options.now(),
+    verifiedOpening: options.verifiedOpening,
   };
   const polls = sellerPolls(context, exclusive, () => {
     /* Durable state remains retryable; tick exposes the static failure to hosts. */
@@ -207,7 +208,13 @@ async function openSeller(context: BatchSellerContext, payload: string) {
   )
     sessionFail(SESSION_CODES.CLOSED);
   if (state.state === SESSION_STATES.OPEN) return snapshot(store);
-  if (!state.opening) await verifyFirstOpening(context, opening);
+  const verified = context.verifiedOpening;
+  context.verifiedOpening = undefined;
+  if (
+    !state.opening &&
+    (!verified || canonicalJson(verified) !== canonicalJson(opening))
+  )
+    await verifyFirstOpening(context, opening);
   return withOpeningLease(store, opening, (lease) =>
     sendOpening(context, opening, lease),
   );
