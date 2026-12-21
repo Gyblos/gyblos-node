@@ -57,7 +57,10 @@ marks its first and last text the same way as a whole-response answer.
    ```
 
 Records stay in `<GYBLOS_HOME>/buyer/diagnostics/` and follow the usual bounds
-in [diagnostics.md](diagnostics.md).
+in [diagnostics.md](diagnostics.md). One reading leaves the machine: a streamed
+answer's time to first text, read with `RequestTimer.elapsedTo`, is the
+`firstTextMs` of the buyer's uploaded observation
+([telemetry.md](telemetry.md)).
 
 ## Reading the phases
 
@@ -130,5 +133,7 @@ address or an error message; parsing drops any other field. Tests:
 - `tests/buyer-request-timing.test.ts`: one timing per request, shared by the
   record and the observer; canary-free on success and failure.
 - `tests/buyer-chat-timing.test.ts`: the `--timing` output and the turn mailbox.
+- `tests/buyer-first-text.test.ts`: `elapsedTo` and the time to first text on
+  buyer observations.
 - `tests/lab/cli-e2e-request-timing.test.ts`: a free and a paid answer through
   the real CLI.

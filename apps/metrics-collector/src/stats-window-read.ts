@@ -6,6 +6,7 @@ import { dayOfTime } from './days';
 import {
   aggDays,
   aggDirtyDays,
+  aggSellerFirstTextHourly,
   aggSellerHourly,
   aggSellerSpeedHourly,
   aggState,
@@ -19,7 +20,7 @@ import {
   topModels,
   totals,
 } from './stats-read';
-import { decodeRows } from './stats-speed-read';
+import { decodeRows, firstTextRows } from './stats-speed-read';
 import type { StatsWindowReader } from './stats-store';
 import { chainWindow } from './stats-window-chain-read';
 import { bucketOf, inHours, type StatsWindow } from './windows';
@@ -114,7 +115,8 @@ export function windowReader(
       const mine = eq(hourly.sellerNodeId, nodeId);
       const speed = aggSellerSpeedHourly;
       const hours = inHours(window);
-      const [rows, models, decode, ...coverage] = await orm.batch([
+      const first = aggSellerFirstTextHourly;
+      const [rows, models, decode, firstText, ...coverage] = await orm.batch([
         bucketTotals(orm, window, mine),
         sellerModels(orm, and(mine, inRange(hourly.hour, hours))),
         decodeRows(
@@ -122,12 +124,18 @@ export function windowReader(
           speed,
           and(eq(speed.sellerNodeId, nodeId), inRange(speed.hour, hours)),
         ),
+        firstTextRows(
+          orm,
+          first,
+          and(eq(first.sellerNodeId, nodeId), inRange(first.hour, hours)),
+        ),
         ...bucketCoverageQueries(orm, window),
       ]);
       return {
         totals: rows,
         models,
         decode,
+        firstText,
         coverage: coverageOf(...coverage),
       };
     },
