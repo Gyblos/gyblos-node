@@ -14,15 +14,16 @@ import {
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const BUDGET_PATH = resolve(ROOT, 'tooling/lint-warning-budget.json');
 
-async function liveWarnings(): Promise<WarningTotal> {
+async function liveWarnings(): Promise<
+  WarningTotal & { details(): Promise<string> }
+> {
   const eslint = new ESLint({ cwd: ROOT });
   const results = await eslint.lintFiles(['.']);
-  const totals = totalWarnings(results);
-  if (totals.errors > 0) {
-    const formatter = await eslint.loadFormatter('stylish');
-    console.error(await formatter.format(ESLint.getErrorResults(results)));
-  }
-  return totals;
+  return {
+    ...totalWarnings(results),
+    details: async () =>
+      (await eslint.loadFormatter('stylish')).format(results),
+  };
 }
 
 async function run(): Promise<void> {
@@ -41,12 +42,13 @@ async function run(): Promise<void> {
     return;
   }
   if (totals.errors > 0) {
-    console.error(`${totals.errors} lint errors.`);
+    console.error(await totals.details());
     process.exitCode = 1;
     return;
   }
   const problems = warningProblems(totals.warnings, budget);
   if (problems.length > 0) {
+    console.error(await totals.details());
     for (const problem of problems) console.error(problem);
     process.exitCode = 1;
     return;
