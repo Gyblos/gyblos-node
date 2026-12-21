@@ -13,10 +13,10 @@
     "@gyblos/protocol": "workspace:*",
     "@gyblos/runtime": "workspace:*",
     "@gyblos/worker": "workspace:*",
-    "@solana/kit": "8.6.0",
+    "@solana/kit": "8.7.0",
     "hono": "4.13.23"
   },
   "devDependencies": {
-    "wrangler": "4.172.1"
+    "wrangler": "4.176.0"
   }
 }
