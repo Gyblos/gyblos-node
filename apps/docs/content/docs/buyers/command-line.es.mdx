@@ -110,13 +110,13 @@ salen bien, o `{"ok": false, "version": 1, "code": ..., "message": ..., "remedia
 `detail` opcional si fallan. `code` es uno de los valores de `CLI_FAILURE_CODES`, y `detail.code` nombra el
 motivo propio del comando, así que un script puede ramificar sin leer el mensaje. El código de salida es el
 mismo que sin `--json`: `buyer withdraw` y `channels close` siguen saliendo con 2 cuando hace falta otra
-ejecución. Un comando de comprador desconocido o ausente con `--json` también escribe un documento de fallo, con
-`code` `CLI_USAGE` y el uso en `detail.usage`, como un comando de vendedor desconocido; sin `--json` el uso se
-imprime como texto. `buyer chat --json` escribe un documento por turno, con `data.text`, `data.usage` y
+ejecución. `buyer chat --json` escribe un documento por turno, con `data.text`, `data.usage` y
 `data.payment` cuando el turno se completó; la conversación misma sigue imprimiéndose como texto. Con `--timing`, el documento también tiene `data.timing`, y el `detail` de un fallo tiene `timing`. Un
 turno que no se completó es un documento de fallo cuyo `detail` nombra su `code` (`null` cuando el
 vendedor no dio ninguno) y lleva `gyblos_never_sent`, los campos del faltante de la billetera cuando los
-haya, y `payment` cuando el vendedor lo reportó.
+haya, y `payment` cuando el vendedor lo reportó. Un comando de comprador desconocido o ausente con `--json`
+escribe un documento de fallo, con `code` `CLI_USAGE` y el uso en `detail.usage`, como un comando de vendedor
+desconocido; sin `--json` el uso se imprime como texto.
 
 `--json` también vuelve el comando no interactivo: `gyblos buyer init --json` guarda las respuestas por
 defecto sin preguntar nada, y en mainnet `buyer withdraw --json` y `channels close --json` se niegan en
