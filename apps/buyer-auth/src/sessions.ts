@@ -123,16 +123,18 @@ async function deferPoll(
     1,
     Math.floor((window.expiry - now) / LIMIT.msPerSecond),
   );
-  const delay = Math.min(
+  const wait = Math.min(
     Math.max(requested, window.interval),
     LIMIT.maxInterval,
-    remaining,
   );
+  const delay = Math.min(wait, remaining);
   console.warn(AUTH_DIAGNOSTIC.THROTTLED, throttle.phase, throttle.cause);
   await d1(
     deps.db
       .update(challenges)
-      .set({ next: now + delay * LIMIT.msPerSecond })
+      .set({
+        next: Math.min(now + wait * LIMIT.msPerSecond, window.expiry),
+      })
       .where(match),
   );
   return pending(delay);
