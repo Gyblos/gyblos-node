@@ -162,8 +162,10 @@ whether any other instruction moves funds, are not verified.
   it. The buyer's other reads, counted until they settle after each answer, stay
   within 1 per answer plus one background refresh per 15 s; the run pauses 15 s
   before its last ask so that refresh always happens and is checked. Seller
-  background polls are not counted there: `tests/batch-session-warm.test.ts`
-  shows a seller within its bound serving paid work while its RPC is down.
+  background polls are not counted there. The seller side is
+  `tests/lab/seller-warm-reads-native.test.ts`: over the native program, a warm
+  seller reserves, bills and accepts paid requests with 0 account reads and 0
+  RPC calls, so removing its account cache fails it.
 - A buyer process that serves one request, such as each `gyblos buyer chat`
   call, has no window and runs the full pre-request check. The CLI latency lab
   test records its warm budget at 12 chain reads.
