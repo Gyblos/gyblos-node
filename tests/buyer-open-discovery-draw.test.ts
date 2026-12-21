@@ -328,3 +328,65 @@ void test('a configured seller whose identity check fails is not looked up again
     await home.close();
   }
 });
+
+async function batchedOpen(sellerCount: number, configuredCount = 0) {
+  const home = await discoveryHome();
+  const run = await discoveryRun();
+  try {
+    const sellers = await Promise.all(
+      Array.from({ length: sellerCount }, () => otherSeller(run)),
+    );
+    const ids = sellers.map((seller) => seller.nodeId);
+    const configured = Array.from({ length: configuredCount }, (_, index) => ({
+      ...run.config.sellers[0]!,
+      nodeId: index.toString(16).padStart(64, '0'),
+    }));
+    const batches: string[][] = [];
+    const found = await discoverBuyerSellers(
+      { ...openConfig(run), sellers: configured },
+      home.state,
+      {
+        fetch: pagedIndex([sellers.map((seller) => seller.entry)], []),
+        now: run.context.now,
+        random: () => 0.999_999,
+        openRelay: primaryRelayUrl(),
+        verifyIdentity: () => Promise.reject(new Error('one at a time')),
+        verifyIdentities: async (batch) => {
+          const nodeIds = batch.map((seller) => seller.nodeId);
+          if (nodeIds.some((nodeId) => ids.includes(nodeId)))
+            batches.push(nodeIds);
+          return nodeIds.map((nodeId) => nodeId !== ids[0]);
+        },
+      },
+    );
+    const discovered = found.sellers
+      .map((seller) => seller.nodeId)
+      .filter((nodeId) => ids.includes(nodeId));
+    return { ids, batches, discovered };
+  } finally {
+    await run.wire.close();
+    await home.close();
+  }
+}
+
+void test('open identity lookups are read four at a time in draw order within the lookup bound', async () => {
+  const { ids, batches, discovered } = await batchedOpen(
+    BUYER_DISCOVERY.openLookups + 1,
+  );
+  const drawn = ids.slice(0, BUYER_DISCOVERY.openLookups);
+  assert.deepEqual(
+    batches.map((batch) => batch.length),
+    [4, 4, 4, 4],
+  );
+  assert.deepEqual(batches.flat(), drawn);
+  assert.deepEqual(discovered, drawn.slice(1));
+});
+
+void test('open identity batches never look up more sellers than the candidate list has room for', async () => {
+  const { ids, batches, discovered } = await batchedOpen(
+    4,
+    BUYER_SELECTION.maxSellers - 2,
+  );
+  assert.deepEqual(batches, [[ids[0], ids[1]], [ids[2]]]);
+  assert.deepEqual(discovered, [ids[1], ids[2]]);
+});
