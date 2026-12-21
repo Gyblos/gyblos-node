@@ -3,9 +3,16 @@ import {
   publicIdentifier,
 } from '@gyblos/protocol/public-validation';
 
-import { CREDIT_DEFAULTS, CREDIT_LIMITS, CREDIT_VARS } from './constants';
+import {
+  CREDIT_BINDINGS,
+  CREDIT_DEFAULTS,
+  CREDIT_LIMITS,
+  CREDIT_VARS,
+  PUBLIC_CLAIMS,
+} from './constants';
 
 export interface CreditConfig {
+  allowsClaim: (account: number) => boolean;
   authPublicKey: string;
   grantPublicKey: string;
   designatedSellers: string[];
@@ -60,6 +67,24 @@ function sellers(raw: string | null): string[] | null {
     list.push(valid);
   }
   return list;
+}
+
+function claimAccess(raw: unknown): CreditConfig['allowsClaim'] {
+  if (raw === PUBLIC_CLAIMS) return () => true;
+  const accounts = new Set<number>();
+  if (typeof raw !== 'string') return () => false;
+  for (const item of raw.split(',')) {
+    const id = Number(item);
+    if (
+      !Number.isSafeInteger(id) ||
+      id < 1 ||
+      String(id) !== item ||
+      accounts.has(id)
+    )
+      return () => false;
+    accounts.add(id);
+  }
+  return (account) => accounts.has(account);
 }
 
 export function parseCreditConfig(
@@ -120,6 +145,7 @@ export function parseCreditConfig(
   )
     return null;
   return {
+    allowsClaim: claimAccess(vars[CREDIT_BINDINGS.CLAIM_ACCESS]),
     authPublicKey,
     grantPublicKey,
     designatedSellers,

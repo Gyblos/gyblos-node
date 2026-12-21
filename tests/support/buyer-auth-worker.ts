@@ -35,7 +35,7 @@ export function sessionCount(
 ) {
   return database.raw.prepare('select * from buyer_sessions').all().length;
 }
-export const fixture = (t: TestContext) => {
+export const fixture = (t: TestContext, createdAt?: number) => {
   const database = createSqliteCreditsD1(
     new URL('../../apps/buyer-auth/migrations/', import.meta.url),
   );
@@ -99,7 +99,7 @@ export const fixture = (t: TestContext) => {
       return Response.json({
         id: state.id,
         login: 'synthetic-account',
-        created_at: new Date(state.now).toISOString(),
+        created_at: new Date(createdAt ?? state.now).toISOString(),
       });
     },
   );
