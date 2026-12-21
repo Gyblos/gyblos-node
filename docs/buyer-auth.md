@@ -74,16 +74,19 @@ advertised interval when that is longer. These end the attempt at once:
 `DENIED`, `EXPIRED`, `UNAUTHORIZED` and `INVALID`. An unknown or malformed
 answer that reaches the status check also ends the attempt, except a `429` or a
 `5xx`; an oversized, non-UTF-8 or redirected reply counts as `UNAVAILABLE` and
-is retried. In the CLI, Ctrl-C while waiting for approval ends the command at
-once. In the desktop app, a user cancel takes effect at the next wait or when
-the request in flight returns. A refusal after authorization, such as an
-account mismatch or a declined account, and a cancel after authorization end
-the attempt only after the new session is revoked, a request that can take up
-to 30 seconds. The device-code deadline stops polling before the next request,
-but a request already in flight can still return an authorized reply after the
-deadline, and that reply is accepted. Before a code is shown, the start request
-is retried through `RATE_LIMITED` and `UNAVAILABLE` up to three attempts in
-total, waiting 5 and then 10 seconds; a refusal that persists ends the sign-in.
+is retried. In the CLI, Ctrl-C ends the process at once, except at the
+account-confirmation prompt, where the attempt ends after the revoke. In the
+desktop app, a user cancel takes effect at the next wait or when the request in
+flight returns, and a cancel after authorization makes the client attempt to
+revoke the new session first. A refusal after authorization, such as an account
+mismatch or a declined account, makes the same attempt, a request that can take
+up to 30 seconds. If that revoke fails, the attempt still ends and the failure
+is recorded as a cleanup diagnostic. The device-code deadline stops polling
+before the next request, but a request already in flight can still return an
+authorized reply after the deadline, and that reply is accepted. Before a code
+is shown, the start request is retried through `RATE_LIMITED` and `UNAVAILABLE`
+up to three attempts in total, waiting 5 and then 10 seconds; a refusal that
+persists ends the sign-in.
 
 ## Data and operations
 
