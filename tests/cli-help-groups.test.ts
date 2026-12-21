@@ -43,6 +43,12 @@ void test('buyer help groups every buyer command under exactly one task heading'
     );
     assert.equal(owners.length, 1, command);
   }
+  const channels = groups.find((group) => group.heading === 'Payment channels');
+  assert.ok(
+    channels?.lines.some((line) =>
+      line.startsWith('gyblos buyer max-channels '),
+    ),
+  );
 });
 
 void test('gyblos help groups every command line under exactly one task heading', () => {
@@ -51,7 +57,12 @@ void test('gyblos help groups every command line under exactly one task heading'
   assert.deepEqual(stray, []);
   assert.deepEqual(
     groups.map((group) => group.heading),
-    ['Set up', 'Run', 'Check', 'Public listing', 'Buyer'],
+    ['Set up', 'Run', 'Check', 'Public listing', 'Promo codes', 'Buyer'],
+  );
+  const promo = groups.find((group) => group.heading === 'Promo codes');
+  assert.deepEqual(
+    promo?.lines.map((line) => line.split(/\s+/).slice(0, 3).join(' ')),
+    ['gyblos seller promo'],
   );
   const lines = groups.flatMap((group) => group.lines);
   assert.equal(new Set(lines).size, lines.length);
