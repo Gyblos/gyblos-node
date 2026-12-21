@@ -158,7 +158,9 @@ salida ya certificada está dentro del límite del protocolo; un final no certif
 Dentro de ese límite, paga según el conteo que declara el vendedor y después revisa ese conteo y el contenido. Si
 no calzan, la solicitud falla y esa parte queda pagada, dentro del límite de gasto de la solicitud. Para estos
 modelos, tu app y el vendedor necesitan la misma versión para pagar por partes. Qwen3.6 todavía no tiene
-límites de salida certificados, así que sus respuestas recontadas llegan completas.
+límites de salida certificados, así que sus respuestas recontadas llegan completas. Su recuento fijado es nuevo
+en esta versión, así que una app y un vendedor con versiones distintas rechazan una solicitud pagada de Qwen3.6
+en lugar de cambiar el modo de medición; actualiza ambos lados a la vez.
 
 Una solicitud de pago que ofrece herramientas ejecutables se ejecuta en cambio como una respuesta completa: el
 vendedor la genera, tu comprador verifica el resultado completo y solo después firma. En un modelo cuyo uso se

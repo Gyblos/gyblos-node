@@ -128,7 +128,9 @@ la siguiente solicitud de ese comprador en el canal mientras la respuesta espera
 de este tipo termina sin pago, ese tiempo cuenta en el límite por comprador descrito abajo. Tool choice
 `none` todavía puede usar pago por partes. Un modelo cuyo uso informa su proveedor, como una API alojada,
 responde de una sola vez y se cobra al final. Qwen3.6 todavía no tiene límites de salida certificados, así
-que sus respuestas recontadas también usan ese camino de respuesta completa.
+que sus respuestas recontadas también usan ese camino de respuesta completa. Su recuento fijado es nuevo en esta
+versión, así que un comprador y un vendedor con versiones distintas rechazan una solicitud pagada de Qwen3.6 en
+lugar de cambiar el modo de medición; actualiza ambos lados a la vez.
 
 Pagar primero la última parte cambió el protocolo, y esta versión y las anteriores no pueden pagarse por partes
 entre sí. Actualiza tu vendedor antes de que los compradores actualicen sus apps.

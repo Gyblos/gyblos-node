@@ -152,7 +152,9 @@ last part before receiving it only when the claimed increase over already certif
 bound; a larger uncertified ending fails before payment. Within that bound, it pays at the count the seller
 states, and then checks that count and the content. If they don't match, the request fails and that part stays
 paid, within the request's spending limit. For these models, your app and the seller need the same release to pay
-in parts. Qwen3.6 has no certified output boundaries yet, so its recounted answers arrive whole instead.
+in parts. Qwen3.6 has no certified output boundaries yet, so its recounted answers arrive whole instead. Its pinned
+recount is new in this release, so mixed-version buyer and seller software rejects a paid Qwen3.6 request instead
+of changing metering modes; update both sides together.
 
 A priced request that offers callable tools instead runs as one whole answer: the seller generates it, your buyer
 verifies the complete result, and only then signs. For a recounted model, the buyer recounts that result; for

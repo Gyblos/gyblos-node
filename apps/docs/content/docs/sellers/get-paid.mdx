@@ -123,7 +123,9 @@ approval, and the buyer signs only after verifying the complete result. Your sel
 next request on the channel while the answer waits for approval. If one ends without payment, that time counts
 toward the per-buyer budget below. Tool choice `none` can still use payment in parts. A model whose
 usage its provider reports, such as a hosted API, answers in one piece and is billed at the end. Qwen3.6
-has no certified output boundaries yet, so its recounted answers also use that whole-response path.
+has no certified output boundaries yet, so its recounted answers also use that whole-response path. Its pinned
+recount is new in this release, so mixed-version buyer and seller software rejects a paid Qwen3.6 request instead
+of changing metering modes; update both sides together.
 
 Paying the last part first changed the protocol, and this version and earlier ones can't pay each other in parts.
 Update your seller before buyers update their apps.

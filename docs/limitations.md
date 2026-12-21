@@ -111,7 +111,9 @@ For seller fees and channel closure, see
 - The Qwen3.6 recount is text-only: a request that offers callable tools or
   carries tool turns is refused, and its tokenizer has no certified output
   boundaries, so its recounted answers use whole-response execution even when
-  they offer no tools.
+  they offer no tools. The pinned recount is a metering compatibility boundary:
+  mixed-version buyer and seller software rejects the quote rather than changing
+  metering modes, so both sides need the release that pins it.
 - A recounted paid request that offers callable tools uses whole-response
   execution because tool output cannot be certified in blocks. The seller spends
   the generation before any approval, and a disconnecting or malicious buyer can
