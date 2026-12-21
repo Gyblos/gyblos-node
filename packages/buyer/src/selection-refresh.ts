@@ -9,7 +9,7 @@ export interface RefreshWork {
   identity?: (signal: AbortSignal) => Promise<boolean>;
 }
 export interface SelectionRefresh {
-  begin(): () => void;
+  begin(): Promise<() => void>;
   used(seller: StaticControlSeller, work: RefreshWork): void;
   tick(): Promise<void>;
   close(): Promise<void>;
@@ -21,6 +21,8 @@ export function createSelectionRefresh(
   const sellers = new Map<string, { usedAt: number; work: RefreshWork }>();
   const closing = new AbortController();
   let selecting = 0;
+  let yielding = new AbortController();
+  let reading: Promise<boolean> | undefined;
   let running: Promise<void> | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
   const stop = () => {
@@ -34,29 +36,35 @@ export function createSelectionRefresh(
         sellers.delete(nodeId);
         continue;
       }
-      const { work } = entry;
-      const kept = await step(work.identity)
-        .then((ok) => ok && step(work.snapshot))
-        .catch(() => false);
+      const kept = await refreshed(entry.work).catch(() => false);
       if (!kept && sellers.get(nodeId) === entry) sellers.delete(nodeId);
     }
     if (!sellers.size) stop();
   }
-  const step = async (work?: (signal: AbortSignal) => Promise<boolean>) =>
-    !work ||
-    work(
-      AbortSignal.any([
-        closing.signal,
-        AbortSignal.timeout(BUYER_SELECTION.snapshotMs),
-      ]),
+  async function refreshed(work: RefreshWork) {
+    if (!(await step(work.identity, closing.signal))) return false;
+    if (selecting) return true;
+    const { signal } = yielding;
+    reading = step(work.snapshot, closing.signal, signal).then(
+      (ok) => ok || signal.aborted,
+      () => signal.aborted,
     );
+    try {
+      return await reading;
+    } finally {
+      reading = undefined;
+    }
+  }
   const tick = () =>
     (running ??= run().finally(() => {
       running = undefined;
     }));
   return {
-    begin() {
+    async begin() {
       selecting++;
+      yielding.abort();
+      yielding = new AbortController();
+      await reading;
       let finished = false;
       return () => {
         if (!finished) selecting--;
@@ -87,6 +95,18 @@ export function createSelectionRefresh(
     },
   };
 }
+
+const step = async (
+  work: ((signal: AbortSignal) => Promise<boolean>) | undefined,
+  ...signals: AbortSignal[]
+) =>
+  !work ||
+  work(
+    AbortSignal.any([
+      ...signals,
+      AbortSignal.timeout(BUYER_SELECTION.snapshotMs),
+    ]),
+  );
 
 const REFRESHES = new WeakMap<object, SelectionRefresh>();
 export function selectionRefreshFor(endpoint: object) {
@@ -134,7 +154,7 @@ export function refreshWork(
         snapshots.set(seller, known, signed);
         return true;
       } finally {
-        await client.close().catch(() => undefined);
+        void client.close().catch(() => undefined);
       }
     },
     ...(refreshIdentity

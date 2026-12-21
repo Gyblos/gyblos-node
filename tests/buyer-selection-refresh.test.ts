@@ -132,7 +132,7 @@ void test('no background read runs while a selection is running', async () => {
       return true;
     },
   });
-  const finish = refresh.begin();
+  const finish = await refresh.begin();
   await refresh.tick();
   assert.equal(reads, 0);
   finish();

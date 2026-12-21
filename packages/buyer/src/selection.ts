@@ -100,7 +100,7 @@ export async function selectVerifiedBuyerQuote(
   let alternativeNodeId: string | undefined;
   // One caller owns both catalog attempts and work retired before deferred failure reports.
   const settling: Promise<unknown>[] = [];
-  const finish = dependencies.refresh?.begin();
+  const finish = await dependencies.refresh?.begin();
   try {
     const stale = new Set<string>();
     const renewing = new Set<string>();
