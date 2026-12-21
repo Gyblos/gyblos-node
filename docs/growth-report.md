@@ -24,10 +24,12 @@ Each source runs one read-only `SELECT` through `wrangler d1 execute`, with
 The private inputs live outside the checkout. The command refuses paths inside
 the repository.
 
-1. `GYBLOS_GROWTH_EXCLUSIONS` names a JSON file with three arrays: `nodes` (64
-   lowercase hex characters), `wallets` (base58 addresses) and `githubAccounts`
-   (numeric IDs as strings). Use it for test accounts and test nodes. The file
-   may hold at most 64 KiB. The committed shape is
+1. `GYBLOS_GROWTH_EXCLUSIONS` names a JSON file with four arrays: `nodes` (64
+   lowercase hex characters), `wallets` (base58 addresses), `githubAccounts`
+   (numeric IDs as strings) and `githubLogins` (GitHub logins in the claim
+   format, lowercase, at most 39 characters). Discovery claims store the login,
+   so a seller is excluded by login. Use the arrays for test accounts and test
+   nodes. The file may hold at most 64 KiB. The committed shape is
    [`tooling/growth-report/exclusions.example.json`](../tooling/growth-report/exclusions.example.json),
    which holds synthetic values only.
 2. `GYBLOS_GROWTH_CREDITS_CONFIG` names a Wrangler configuration file outside
@@ -60,6 +62,8 @@ migrations applied. It is the path the tests use, with synthetic rows only.
   shows the share still active in each of the following eight weeks. Weeks after
   the report week show `–`.
 - Coverage lines: how many active nodes and accounts have a current link.
+- A note under the milestones: paid answers count only through live links, so a
+  count can fall between runs (see Limits).
 
 The output contains labels, counts and percentages only. It never includes a
 node ID, wallet, GitHub account ID, channel ID or endpoint.
@@ -88,14 +92,21 @@ node ID, wallet, GitHub account ID, channel ID or endpoint.
 - A free use is dropped when its GitHub account is excluded.
 - A link is dropped when its node or its account is excluded.
 - A seller is not counted when its node is excluded, or when a verified claim
-  ties it to an excluded account. The seller's answers still count toward the
-  activity of its buyers.
+  names an excluded GitHub login (`githubLogins`). The seller's answers still
+  count toward the activity of its buyers.
 
 ## Limits
 
 - Retention: a link lapses 30 days after its last sign-in or refresh. Account
   activity uses only live links, so an account cohort under-counts once its link
-  lapses. Node cohorts stay complete because collector rows are kept.
+  lapses, and the developer and paying counts can fall between runs. Node
+  cohorts stay complete because collector rows are kept.
+- Attribution: a link has no creation time, so a live link credits the node's
+  whole history, including answers given before the sign-in. A buyer who signs
+  in on day 30 has the node's earlier answers counted for that account.
+- Ownership: the report trusts the buyer session issuer's node-to-account links.
+  The issuer does not prove that the account holder controls the node. That gap
+  is in the issuer, outside this command, and this change does not fix it.
 - No history: the command keeps no snapshot. Each run is computed from the
   current tables, so counts can change between runs as links lapse or exclusions
   change.

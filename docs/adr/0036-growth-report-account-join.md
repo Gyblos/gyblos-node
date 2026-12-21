@@ -39,8 +39,8 @@ milestone table and coverage counts. The command never prints or stores a node
 ID, wallet, GitHub account ID, channel ID or endpoint, and its errors are static
 messages.
 
-- The exclusion list (nodes, wallets and GitHub accounts, for test activity)
-  lives in a private file outside the repository, named by
+- The exclusion list (nodes, wallets, GitHub accounts and GitHub logins, for
+  test activity) lives in a private file outside the repository, named by
   `GYBLOS_GROWTH_EXCLUSIONS`. The credits Wrangler configuration lives outside
   the repository too, named by `GYBLOS_GROWTH_CREDITS_CONFIG`. Only a synthetic
   example is committed.
@@ -57,6 +57,15 @@ messages.
   stops adding to its account, so later weeks of an account cohort can
   under-count. The report does not reconstruct past links. A node with several
   current links counts toward each of its accounts.
+- A link has no creation time, so a live link credits the node's whole history,
+  including answers given before the sign-in. The join cannot start at sign-in.
+- Seller exclusions match the GitHub login that a discovery claim stores. The
+  account IDs in buyer links and free credits are numeric, so the exclusion file
+  names logins separately (`githubLogins`).
+- The join trusts the issuer's node-to-account links. The issuer does not prove
+  that the account holder controls the node, so a wrong link would credit
+  another node's answers to an account. That gap is in the issuer and is not
+  decided here.
 - Free-credit uses count against the GitHub account that claimed the grant,
   without a link. Developer counts by account and by node are reported side by
   side and are not added together.
