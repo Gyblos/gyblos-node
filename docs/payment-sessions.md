@@ -219,14 +219,16 @@ Limits of the confirmed-price store:
 The header shows the session limits, similar to the following:
 
 ```text
-Session deposit limit: 1000000 atomic units
-Maximum per question: 10000 atomic units
+Session deposit limit: 1 USDC
+Maximum per question: 0.01 USDC
 Type /settle to close all seller channels, or /exit to leave settlement to the seller.
 ```
 
 After each answer the chat prints the **approved** usage, for example
-`Approved this question: 42; cumulative: 42 of 1000000 atomic units; settlement pending.`
-An approval is a signed voucher, not a finalized on-chain charge.
+`Approved this question: 0.000042 USDC; cumulative: 0.000042 of 1 USDC; settlement pending.`
+An approval is a signed voucher, not a finalized on-chain charge. The chat text
+shows exact USDC amounts (up to six decimals, trailing zeros dropped); `--json`
+keeps the integer atomic values.
 
 - `/settle` asks the seller to close and prints the charge and refund only from
   finalized chain evidence. If the channel is already closed, it reads that

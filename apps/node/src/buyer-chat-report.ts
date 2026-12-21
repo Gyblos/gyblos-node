@@ -34,6 +34,10 @@ function turnDetail(
   };
 }
 
+export function usdcText(atomic: string): string {
+  return `${atomicToUsdc(BigInt(atomic))} USDC`;
+}
+
 export function reportTurn(
   result: ChatTurnResult,
   write: (text: string) => void,
@@ -79,8 +83,8 @@ export function reportTurn(
     const { verdict, charged } = result.payment;
     write(
       verdict === SESSION_VERDICTS.APPROVED && result.payment.session
-        ? `Approved this question: ${result.payment.session.approvedAtomic}; cumulative: ${result.payment.session.cumulativeAtomic} of ${result.payment.session.depositAtomic} atomic units; settlement pending.\n`
-        : `Payment: ${verdict}; reported charge: ${charged ?? 'unknown'} atomic units (not confirmed)\n`,
+        ? `Approved this question: ${usdcText(result.payment.session.approvedAtomic)}; cumulative: ${atomicToUsdc(BigInt(result.payment.session.cumulativeAtomic))} of ${usdcText(result.payment.session.depositAtomic)}; settlement pending.\n`
+        : `Payment: ${verdict}; reported charge: ${charged === null ? 'unknown' : usdcText(charged)} (not confirmed)\n`,
     );
   }
   if (timing !== undefined)

@@ -25,7 +25,7 @@ import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 
 import { CHAT_USAGE } from './buyer-chat-json';
 import { openingProgressLine } from './buyer-chat-progress';
-import { reportTurn } from './buyer-chat-report';
+import { reportTurn, usdcText } from './buyer-chat-report';
 import { uncertainMessage, walletExitCode } from './buyer-chat-shortfall';
 import { turnTimingFor, type TurnTiming } from './buyer-chat-timing';
 import { startupMessage } from './buyer-free-main';
@@ -158,7 +158,7 @@ export async function runOwnedChat(
       const payment = attempted ? observed : await inspect?.(digest);
       if (payment) {
         write(
-          `Configured RPC reports finalized charge ${payment.chargedAtomic}; refunded ${payment.refundedAtomic} atomic units.${host.chat.session ? ' The session is closed.' : ''}\n`,
+          `Configured RPC reports finalized charge ${usdcText(payment.chargedAtomic)}; refunded ${usdcText(payment.refundedAtomic)}.${host.chat.session ? ' The session is closed.' : ''}\n`,
         );
         return exitCode;
       }
@@ -189,7 +189,7 @@ export async function chatSession(
       ? `paid (${mainnet ? 'mainnet, real USDC' : 'devnet'})`
       : 'free';
   options.write(
-    `Model: ${options.model}\nMode: ${mode}\n${options.session ? `Session deposit limit: ${options.session.depositAtomic} atomic units\nMaximum per question: ${options.maxAtomic} atomic units\nType ${CHAT_COMMANDS.SETTLE} to close all seller channels, or ${CHAT_COMMANDS.EXIT} to leave settlement to the seller.\n` : ''}Type ${CHAT_COMMANDS.NEW} for a new conversation; ${CHAT_COMMANDS.EXIT} to quit. History stays in memory only.\n`,
+    `Model: ${options.model}\nMode: ${mode}\n${options.session ? `Session deposit limit: ${usdcText(options.session.depositAtomic)}\nMaximum per question: ${usdcText(options.maxAtomic)}\nType ${CHAT_COMMANDS.SETTLE} to close all seller channels, or ${CHAT_COMMANDS.EXIT} to leave settlement to the seller.\n` : ''}Type ${CHAT_COMMANDS.NEW} for a new conversation; ${CHAT_COMMANDS.EXIT} to quit. History stays in memory only.\n`,
   );
   while (!options.signal?.aborted) {
     const prompt = await options.read();
@@ -263,7 +263,7 @@ async function settleChat(
     const settled = await session.settle?.();
     write(
       settled
-        ? `Configured RPC reports finalized charge ${settled.chargedAtomic}; refunded ${settled.refundedAtomic} atomic units.\n`
+        ? `Configured RPC reports finalized charge ${usdcText(settled.chargedAtomic)}; refunded ${usdcText(settled.refundedAtomic)}.\n`
         : 'Settlement is pending; the original channel is retained.\n',
     );
   } catch {
