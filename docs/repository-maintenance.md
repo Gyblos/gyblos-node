@@ -61,12 +61,13 @@ pnpm merge-queue:enqueue <n> <SHA>
 
 The script checks that the pull request is still at `<SHA>`, enqueues it through
 GitHub's `enqueuePullRequest` mutation with `expectedHeadOid` set to `<SHA>`,
-and then reads back the head of the queued entry. If the queue holds another
-head, the script exits with an error, and that entry must be removed from the
-queue. The script never enables auto-merge. This repository keeps auto-merge
-disabled, and the GitHub CLI's merge command enables auto-merge when checks are
-still pending, so do not use it to join the queue. Each addition still needs the
-founder's explicit approval for that pull request.
+and then reads back the pull request head that the queue returns for the entry.
+If that head is not `<SHA>`, or the queue does not return one, the script exits
+with an error: check the merge queue, and remove the entry unless it is at
+`<SHA>`. The script never enables auto-merge. This repository keeps auto-merge
+disabled, and the GitHub CLI's merge command tried to enable auto-merge here,
+which the repository refuses, so do not use it to join the queue. Each addition
+still needs the founder's explicit approval for that pull request.
 
 When an entry fails, the queue removes it and the pull request stays open. Read
 the failed `merge_group` run's log, push the fix as a new commit and add the
