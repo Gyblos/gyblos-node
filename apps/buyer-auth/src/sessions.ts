@@ -4,16 +4,19 @@ import {
   BUYER_AUTH_ERRORS as ERROR,
   issueBuyerAccess,
   BUYER_AUTH_LIMITS as LIMIT,
+  BUYER_AUTH_ROUTES as ROUTE,
   BUYER_AUTH_STATUS as STATUS,
   type BuyerSession,
   type BuyerSessionPending,
 } from '@gyblos/protocol/buyer-auth';
 import type { Signer } from '@gyblos/protocol/signing';
 import { createD1Orm, type D1Database } from '@gyblos/worker/d1';
+import type { RateLimiter } from '@gyblos/worker/rate-limit';
 
 import { AUTH_FLOW } from './constants';
 import { begin, poll, type GithubDevice } from './github';
 import { AuthRefusal, expired, unauthorized } from './http';
+import { admit, proveNode, type NodeProof } from './proof';
 import * as schema from './schema';
 import { challenges, sessions } from './schema';
 import { digest, openCode, randomToken, seal } from './tokens';
@@ -23,6 +26,8 @@ export function authDb(database: D1Database) {
 }
 export interface Dependencies extends GithubDevice {
   db: ReturnType<typeof authDb>;
+  nodeLimiter: RateLimiter;
+  accountLimiter: RateLimiter;
   kid: string;
   signer: Signer;
   now: () => number;
@@ -46,8 +51,13 @@ export async function start(deps: Dependencies, node: string) {
 function pending(interval: number): BuyerSessionPending {
   return { status: STATUS.PENDING, interval };
 }
-async function claimPoll(deps: Dependencies, hash: string, now: number) {
-  const match = eq(challenges.digest, hash);
+async function claimPoll(
+  deps: Dependencies,
+  hash: string,
+  node: string,
+  now: number,
+) {
+  const match = and(eq(challenges.digest, hash), eq(challenges.node, node));
   const [row] = await deps.db
     .update(challenges)
     .set({
@@ -65,10 +75,17 @@ async function claimPoll(deps: Dependencies, hash: string, now: number) {
 }
 export async function complete(
   deps: Dependencies,
-  deviceToken: string,
+  proof: NodeProof,
 ): Promise<BuyerSession | BuyerSessionPending> {
+  const deviceToken = proof.token;
   const hash = await digest(deviceToken);
-  const challenge = await claimPoll(deps, hash, deps.now());
+  const [stored] = await deps.db
+    .select({ node: challenges.node })
+    .from(challenges)
+    .where(eq(challenges.digest, hash));
+  if (!stored) return unauthorized();
+  await proveNode(deps.nodeLimiter, ROUTE.COMPLETE, stored.node, proof);
+  const challenge = await claimPoll(deps, hash, stored.node, deps.now());
   if ('status' in challenge) return challenge;
   const match = and(
     eq(challenges.digest, hash),
@@ -102,6 +119,7 @@ export async function complete(
     .where(match)
     .returning({ digest: challenges.digest });
   if (!removed.length) return unauthorized();
+  await admit(deps.accountLimiter, result.account);
   const refreshToken = randomToken();
   const expiry = now + LIMIT.refreshMs;
   const issued = await issueBuyerAccess(
@@ -133,15 +151,29 @@ async function active(refreshToken: string, now: number) {
 }
 export async function refresh(
   deps: Dependencies,
-  previous: string,
+  proof: NodeProof,
 ): Promise<BuyerSession> {
+  const previous = proof.token;
+  const [stored] = await deps.db
+    .select({ node: sessions.node, account: sessions.account })
+    .from(sessions)
+    .where(await active(previous, deps.now()));
+  if (!stored) return unauthorized();
+  await proveNode(deps.nodeLimiter, ROUTE.REFRESH, stored.node, proof);
+  await admit(deps.accountLimiter, stored.account);
   const now = deps.now();
   const refreshToken = randomToken();
   const refreshExpiresAt = now + LIMIT.refreshMs;
   const [session] = await deps.db
     .update(sessions)
     .set({ digest: await digest(refreshToken), expiry: refreshExpiresAt })
-    .where(await active(previous, now))
+    .where(
+      and(
+        await active(previous, now),
+        eq(sessions.node, stored.node),
+        eq(sessions.account, stored.account),
+      ),
+    )
     .returning();
   if (!session) return unauthorized();
   const issued = await issueBuyerAccess(
@@ -160,7 +192,7 @@ export async function refresh(
 }
 
 export async function logout(
-  deps: Dependencies,
+  deps: Pick<Dependencies, 'db' | 'now'>,
   refreshToken: string,
   all: boolean,
 ) {

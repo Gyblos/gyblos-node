@@ -4,6 +4,7 @@ export const BUYER_AUTH_ROUTES = {
   REFRESH: '/v1/sessions/refresh',
   LOGOUT: '/v1/sessions/logout',
 } as const;
+export const BUYER_NODE_PROOF_DOMAIN = 'gyblos/buyer-session-proof/v1\n';
 export const BUYER_AUTH_STATUS = {
   PENDING: 'pending',
   AUTHORIZED: 'authorized',

@@ -127,7 +127,7 @@ async function probeAccess(nodeId: string) {
   if (!BUYER_AUTH_KEYS.length) return undefined;
   const access = sessionAccess(
     buyerProfile(process.env, nodeId, BUYER_AUTH_KEYS),
-    sessionRequest(BUYER_AUTH_ORIGIN),
+    sessionRequest(BUYER_AUTH_ORIGIN, nodeId),
   );
   if (!(await access.check())) await access.refresh();
   if (access.valid()) return access;
