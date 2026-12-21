@@ -43,12 +43,12 @@ from another market is a buyer price too.
 - "The same model" means the same model and version. An entry is `matched` only
   when OpenRouter's record names that version, and the record names the model
   through a Hugging Face card the repo cites (`hugging-face-card`), or, where
-  the repo cites no card, through the model name and the record's Hugging Face
-  ID (`name-and-hugging-face-id`). The repo records no served snapshot date for
-  the card-basis models, so their version is accepted on that identity in the
-  reviewed pull request that adds the entry. Otherwise the entry is
-  `no_exact_listing`, carries no price, and the report shows `no reference`. A
-  nearest match is never used.
+  the repo cites no card, the model name the index serves and the record's
+  Hugging Face ID (`name-and-hugging-face-id`). The repo records no served
+  snapshot date for the card-basis models, so their version is accepted on that
+  identity in the reviewed pull request that adds the entry. Otherwise the entry
+  is `no_exact_listing`, carries no price, and the report shows `no reference`.
+  A nearest match is never used.
 - The verification share is reported as not measured yet. No table or
   publication path is built here.
 - The price section is private. It is printed only by the operator command and

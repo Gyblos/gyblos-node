@@ -83,8 +83,8 @@ synthetic rows only.
 The output contains labels, counts and percentages only. It never includes a
 node ID, wallet, GitHub account ID or channel ID. A model label is checked
 against the label pattern, which refuses node-ID-shaped and digit-only labels
-but not every shape a hostname or UUID can take, so the operator checks the
-output before sharing it.
+but not every shape a hostname, a UUID or an all-lowercase base58 string can
+take, so the operator checks the output before sharing it.
 
 ## Definitions
 
@@ -208,8 +208,9 @@ so the milestone row says so. Adding one needs a separate change.
   once whatever its traffic. Paid medians use the buyer price stored in each
   answer in the window, and are not weighted by tokens. That stored price can
   include a promo discount on the quote, while listed prices are undiscounted
-  offer prices. A reference is a dated snapshot. The same-version test is made
-  per entry against the cited record, and the command does not check it.
+  offer prices. A reference is a dated snapshot. The same-version test and the
+  basis are made per entry against the cited record. The command checks neither;
+  it checks only that the basis is one of the two values.
 - Rows: a listing whose model ID does not match the label pattern is dropped
   without a count. A row exists when any seller has an active paid offer, and
   paid answers attach to it by model. Paid answers from a seller whose offer was
