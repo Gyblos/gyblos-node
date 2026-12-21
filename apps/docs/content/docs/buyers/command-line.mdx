@@ -111,7 +111,9 @@ without `--json`: `buyer withdraw` and `channels close` still exit 2 when anothe
 `data.payment` when the turn completed; the conversation itself still prints as text. With `--timing`, the document also has `data.timing`, and a failure's `detail` has `timing`. A turn that did
 not complete is a failure document whose `detail` names its `code` (`null` when the seller gave none)
 and carries `gyblos_never_sent`, the wallet shortfall fields when there are any, and `payment` when the
-seller reported one.
+seller reported one. An unknown or missing buyer command with `--json` writes one failure document, with
+`code` `CLI_USAGE` and the usage in `detail.usage`, as an unknown seller command does; without `--json` the
+usage prints as text.
 
 `--json` also makes the command non-interactive: `gyblos buyer init --json` saves the default answers
 without asking anything, and on mainnet `buyer withdraw --json` and `channels close --json` refuse instead
