@@ -301,6 +301,7 @@ void test('sign-in never claims credit and a status proof cannot authorize Claim
     ...bindings,
     AUTH_CREDITS: {
       async fetch(request: Request) {
+        assert.equal(request.redirect, 'manual');
         const value: unknown = await request.json();
         assert.ok(value && typeof value === 'object' && 'claimToken' in value);
         const payload = await verifyFreeCreditClaim(

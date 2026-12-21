@@ -151,7 +151,7 @@ async function forward(
         'content-type': 'application/json',
       },
       body: text,
-      redirect: 'error',
+      redirect: 'manual',
       signal: AbortSignal.timeout(LIMIT.upstreamMs),
     });
     if (response.status !== STATUS.ok) {
