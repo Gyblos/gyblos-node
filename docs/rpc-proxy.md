@@ -104,11 +104,13 @@ answer text:
 | First question of a new process on an open channel: after a restart, or each `gyblos buyer chat` run | 1, or 2 until a scan checkpoint is saved   | 0                                     |
 | `gyblos buyer channels close`                                                                        | No question waits for it                   | 3, all during the command             |
 
-The reads of one question run one after another. A running buyer that already
-made a full check and then stays idle for over 60 s repeats the check with
-routed reads only: it keeps the opening's proof in memory, so it adds no
-evidence read. The one account read after each answer and the background refresh
-(at most one per 15 s) are routed and are not evidence.
+The settle scan reads each channel transaction newer than its checkpoint, so the
+counts above are for a channel whose only transaction is its opening. The reads
+of one question run one after another. A running buyer that already made a full
+check and then stays idle for over 60 s repeats the check with routed reads
+only: it keeps the opening's proof in memory, so it adds no evidence read. The
+one account read after each answer and the background refresh (at most one per
+15 s) are routed and are not evidence.
 
 These cases also read evidence. They are listed from the code, not counted by
 that test:
@@ -118,7 +120,8 @@ that test:
   channel as above. If a deposit does not appear on chain, the same question
   also runs the absence proof. Choosing a seller runs the absence proof when an
   earlier opening with it is still unresolved. A full check that finds a settled
-  amount or a closing channel reads its settlement.
+  amount or a closing channel reads its settlement. A question that follows a
+  paid request still unresolved first looks for that channel's settlement.
 - **Outside any question:** withdrawal, recovery, expired channels and API key
   charge reviews.
 
@@ -206,12 +209,13 @@ Cloudflare credentials for the Gyblos account:
 
 ```sh
 cd apps/rpc-proxy
-unset CLOUDFLARE_ENV
+unset CLOUDFLARE_ENV CI
 ```
 
-1. Deploy without the secret, in an interactive terminal. There Wrangler asks
-   before it replaces a DNS record or another Worker's domain: answer no and
-   stop. Without a terminal it replaces them silently.
+1. With the founder's approval for this deploy, deploy without the secret, in an
+   interactive terminal. There Wrangler asks before it replaces a DNS record or
+   another Worker's domain: type `n` and stop, since Enter means yes. Without a
+   terminal, or with `CI` set, it replaces them silently.
 
    ```sh
    pnpm exec wrangler deploy
@@ -226,7 +230,42 @@ unset CLOUDFLARE_ENV
    curl -s -o /dev/null -w '%{http_code}\n' https://rpc.gyblos.com/
    ```
 
-3. The founder sets the secret `RPC_PROVIDER_URL` and pastes its value at the
+3. The founder checks the provider before any buyer uses it. The proxy passes a
+   provider answer on unchanged and the buyer takes it as final, so a URL for
+   another cluster, or a plan that refuses a method, would break signed-in paid
+   reads with no fallback. Run this line alone, paste the provider URL and press
+   Enter. The URL is not shown, and it does not enter the shell history or the
+   process list:
+
+   ```sh
+   read -rs RPC_URL
+   ```
+
+   Then run the check:
+
+   ```sh
+   ask() {
+     printf 'url = "%s"\n' "$RPC_URL" | curl -s --config - \
+       -H 'content-type: application/json' \
+       -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":$2}"
+   }
+   check() { ask "$1" "$2" | grep -q "$3" && echo "$1 ok" || echo "$1 FAILED"; }
+   ADDRESS=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v
+   check getGenesisHash '[]' 5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d
+   check getEpochInfo '[]' '"result"'
+   check getSlot '[]' '"result"'
+   check getLatestBlockhash '[]' '"result"'
+   check getFirstAvailableBlock '[]' '"result"'
+   check minimumLedgerSlot '[]' '"result"'
+   check getAccountInfo "[\"$ADDRESS\",{\"encoding\":\"jsonParsed\"}]" '"result"'
+   check getSignaturesForAddress "[\"$ADDRESS\",{\"limit\":1}]" '"result"'
+   unset RPC_URL
+   ```
+
+   Every line must end in `ok`. Otherwise stop here: without the secret, buyers
+   keep using the public RPC.
+
+4. The founder sets the secret `RPC_PROVIDER_URL` and pastes its value at the
    prompt, never as an argument. Setting it deploys a new version at once, and
    signed-in buyers start using the proxy:
 
@@ -234,9 +273,9 @@ unset CLOUDFLARE_ENV
    pnpm exec wrangler secret put RPC_PROVIDER_URL
    ```
 
-4. Repeat the checks of step 2. The first line must now be `401` (no token) and
+5. Repeat the checks of step 2. The first line must now be `401` (no token) and
    the second still `404`. A 2xx on either is a failure: roll back.
-5. With the founder's approval for a paid question, ask one from a signed-in
+6. With the founder's approval for a paid question, ask one from a signed-in
    mainnet buyer that uses the default RPC URL and has `level = "debug"` under
    `[diagnostics]`. The provider's dashboard must show the calls, and this must
    list no `BUYER_RPC_PROXY_REFUSED` or `BUYER_RPC_PROXY_UNREACHABLE` for that
@@ -246,7 +285,8 @@ unset CLOUDFLARE_ENV
    gyblos logs --role buyer --json --component buyer-rpc-route
    ```
 
-Later deploys repeat steps 1, 4 and 5; a deploy keeps the secret.
+Later deploys repeat steps 1, 5 and 6; a deploy keeps the secret. A new provider
+URL or plan repeats steps 3 to 6.
 
 ### Roll back
 

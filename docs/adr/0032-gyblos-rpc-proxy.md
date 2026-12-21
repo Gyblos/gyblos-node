@@ -184,4 +184,4 @@ The founder's condition on the evidence rule is that its latency is checked
 afterwards.
 [The RPC proxy document](../rpc-proxy.md#payment-evidence-and-latency) lists
 every evidence read and whether an answer waits for it, and
-`tests/lab/paid-evidence-reads.test.ts` holds that list.
+`tests/lab/paid-evidence-reads.test.ts` holds the counts it gives.
