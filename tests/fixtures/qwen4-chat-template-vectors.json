@@ -1,0 +1,2141 @@
+{
+  "source": "https://huggingface.co/Qwen/Qwen4-35B-A3B/tree/c93e56b88723044caa5fb44d752795e41f7a0cc8",
+  "license": "Apache-2.0",
+  "revision": "c93e56b88723044caa5fb44d752795e41f7a0cc8",
+  "artifactDirectory": "tokenizer-compat",
+  "artifactSha256": "acfb8b5f1aefe5b6705cb33f4bd82e0525efcd6c26658f26a15397696983262e",
+  "configSha256": "316eca8075beddb07a7b31357de252d0a208b9e550d44ec723459e46c8dafda9",
+  "chatTemplateSha256": "33d8fe1cbc49b3320af4afe54b00b9cb14dbf26745e2284fa601bbf46eb958e0",
+  "referenceBpeModelSha256": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315",
+  "referenceEncoderSha256": "65b904c1196040fce39387469b9c94a80d005a031eef441fdcdc282f2ee50ad7",
+  "referenceImplementationSha256": "ce4252e2cbc736892abbb28b20270c3aa72246c42699367d926de1128e6eaa18",
+  "generator": "Qwen4 reference encoding_qwen4.py at the pinned revision with tiktoken 0.14.0; enable_thinking=false; add_generation_prompt=true; no tools; segment-aware tokenize_segment output counted with the pinned tokenizer-compat BPE after control-token segmentation",
+  "licenseSource": "https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/c93e56b88723044caa5fb44d752795e41f7a0cc8/LICENSE",
+  "licenseSha256": "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a",
+  "cases": [
+    {
+      "name": "single-user",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hello"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\nHello<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "segments": [
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "system\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "Reasoning effort is set to off.",
+          "controlToken": false,
+          "tokens": 8
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "Hello",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        }
+      ],
+      "inputTokens": 24,
+      "profileAccepted": true
+    },
+    {
+      "name": "unicode-and-punctuation",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Unicode café  — 12345 😀"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\nUnicode café  — 12345 😀<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "segments": [
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "system\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "Reasoning effort is set to off.",
+          "controlToken": false,
+          "tokens": 8
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "Unicode café  — 12345 😀",
+          "controlToken": false,
+          "tokens": 11
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        }
+      ],
+      "inputTokens": 34,
+      "profileAccepted": true
+    },
+    {
+      "name": "user-whitespace-preserved",
+      "messages": [
+        {
+          "role": "user",
+          "content": "  spaced lines\n\nsecond line  \n"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\n  spaced lines\n\nsecond line  \n<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "segments": [
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "system\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "Reasoning effort is set to off.",
+          "controlToken": false,
+          "tokens": 8
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "  spaced lines\n\nsecond line  \n",
+          "controlToken": false,
+          "tokens": 7
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        }
+      ],
+      "inputTokens": 30,
+      "profileAccepted": true
+    },
+    {
+      "name": "control-shaped-user",
+      "messages": [
+        {
+          "role": "user",
+          "content": "x <think> <|im_start|> <tool_call> y"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\nx <think> <|im_start|> <tool_call> y<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "segments": [
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "system\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "Reasoning effort is set to off.",
+          "controlToken": false,
+          "tokens": 8
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "x <think> <|im_start|> <tool_call> y",
+          "controlToken": false,
+          "tokens": 14
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        }
+      ],
+      "inputTokens": 37,
+      "profileAccepted": true
+    },
+    {
+      "name": "control-only-user",
+      "messages": [
+        {
+          "role": "user",
+          "content": "<think><|im_start|><|im_end|></think>"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\n<think><|im_start|><|im_end|></think><|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "segments": [
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "system\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "Reasoning effort is set to off.",
+          "controlToken": false,
+          "tokens": 8
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think><|im_start|><|im_end|></think>",
+          "controlToken": false,
+          "tokens": 15
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        }
+      ],
+      "inputTokens": 38,
+      "profileAccepted": true
+    },
+    {
+      "name": "system-multi-turn",
+      "messages": [
+        {
+          "role": "system",
+          "content": " Be brief. \n"
+        },
+        {
+          "role": "user",
+          "content": "hi"
+        },
+        {
+          "role": "assistant",
+          "content": "hello"
+        },
+        {
+          "role": "user",
+          "content": "bye"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>system\n Be brief. \n<|im_end|>\n<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n<think></think>hello<|im_end|>\n<|im_start|>user\nbye<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "segments": [
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "system\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "Reasoning effort is set to off.",
+          "controlToken": false,
+          "tokens": 8
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "system\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": " Be brief. \n",
+          "controlToken": false,
+          "tokens": 4
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "hi",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "hello",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "bye",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        }
+      ],
+      "inputTokens": 47,
+      "profileAccepted": true
+    },
+    {
+      "name": "assistant-whitespace-trimmed",
+      "messages": [
+        {
+          "role": "user",
+          "content": "one"
+        },
+        {
+          "role": "assistant",
+          "content": "  two \n\t"
+        },
+        {
+          "role": "user",
+          "content": "three"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\none<|im_end|>\n<|im_start|>assistant\n<think></think>two<|im_end|>\n<|im_start|>user\nthree<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "segments": [
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "system\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "Reasoning effort is set to off.",
+          "controlToken": false,
+          "tokens": 8
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "one",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "two",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "three",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        }
+      ],
+      "inputTokens": 38,
+      "profileAccepted": true
+    },
+    {
+      "name": "assistant-unicode-whitespace-trimmed",
+      "messages": [
+        {
+          "role": "user",
+          "content": "one"
+        },
+        {
+          "role": "assistant",
+          "content": " two　"
+        },
+        {
+          "role": "user",
+          "content": "three"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\none<|im_end|>\n<|im_start|>assistant\n<think></think>two<|im_end|>\n<|im_start|>user\nthree<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "segments": [
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "system\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "Reasoning effort is set to off.",
+          "controlToken": false,
+          "tokens": 8
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "one",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "two",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "three",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        }
+      ],
+      "inputTokens": 38,
+      "profileAccepted": true
+    },
+    {
+      "name": "assistant-empty",
+      "messages": [
+        {
+          "role": "user",
+          "content": "one"
+        },
+        {
+          "role": "assistant",
+          "content": ""
+        },
+        {
+          "role": "user",
+          "content": "three"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\none<|im_end|>\n<|im_start|>assistant\n<think></think><|im_end|>\n<|im_start|>user\nthree<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "segments": [
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "system\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "Reasoning effort is set to off.",
+          "controlToken": false,
+          "tokens": 8
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "one",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "three",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        }
+      ],
+      "inputTokens": 37,
+      "profileAccepted": true
+    },
+    {
+      "name": "no-system-multi-turn",
+      "messages": [
+        {
+          "role": "user",
+          "content": "one"
+        },
+        {
+          "role": "assistant",
+          "content": "two"
+        },
+        {
+          "role": "user",
+          "content": "three"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\none<|im_end|>\n<|im_start|>assistant\n<think></think>two<|im_end|>\n<|im_start|>user\nthree<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "segments": [
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "system\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "Reasoning effort is set to off.",
+          "controlToken": false,
+          "tokens": 8
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "one",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "two",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "three",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        }
+      ],
+      "inputTokens": 38,
+      "profileAccepted": true
+    },
+    {
+      "name": "json-and-numbers",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"alpha\": 75001, \"text\": \"75001\"} 1234567890"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\n{\"alpha\": 75001, \"text\": \"75001\"} 1234567890<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "segments": [
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "system\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "Reasoning effort is set to off.",
+          "controlToken": false,
+          "tokens": 8
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "{\"alpha\": 75001, \"text\": \"75001\"} 1234567890",
+          "controlToken": false,
+          "tokens": 31
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        }
+      ],
+      "inputTokens": 54,
+      "profileAccepted": true
+    },
+    {
+      "name": "system-after-user",
+      "messages": [
+        {
+          "role": "user",
+          "content": "one"
+        },
+        {
+          "role": "system",
+          "content": "late system"
+        },
+        {
+          "role": "user",
+          "content": "two"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\none<|im_end|>\n<|im_start|>system\nlate system<|im_end|>\n<|im_start|>user\ntwo<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "segments": [
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "system\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "Reasoning effort is set to off.",
+          "controlToken": false,
+          "tokens": 8
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "one",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "system\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "late system",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "two",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        }
+      ],
+      "inputTokens": 37,
+      "profileAccepted": true
+    },
+    {
+      "name": "empty-user-content",
+      "messages": [
+        {
+          "role": "user",
+          "content": ""
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\n<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "segments": [
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "system\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "Reasoning effort is set to off.",
+          "controlToken": false,
+          "tokens": 8
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        }
+      ],
+      "inputTokens": 23,
+      "profileAccepted": true
+    },
+    {
+      "name": "tool-role",
+      "messages": [
+        {
+          "role": "user",
+          "content": "hi"
+        },
+        {
+          "role": "tool",
+          "content": "result"
+        },
+        {
+          "role": "user",
+          "content": "bye"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\nhi<|im_end|>\n<|im_start|>tool\nresult\n<|im_end|>\n<|im_start|>user\nbye<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "segments": [
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "system\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "Reasoning effort is set to off.",
+          "controlToken": false,
+          "tokens": 8
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "hi",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "tool\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "result",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "bye",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        }
+      ],
+      "inputTokens": 37,
+      "profileAccepted": false,
+      "profileError": "Unsupported conversation"
+    },
+    {
+      "name": "multimodal-content",
+      "messages": [
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "image",
+              "image": "https://example.invalid/image.png"
+            },
+            {
+              "type": "text",
+              "text": "describe"
+            }
+          ]
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\n<|vision_start|><|image_pad|><|vision_end|>describe<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "segments": [
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "system\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "Reasoning effort is set to off.",
+          "controlToken": false,
+          "tokens": 8
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<|vision_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "<|image_pad|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "<|vision_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "describe",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        }
+      ],
+      "inputTokens": 27,
+      "profileAccepted": false,
+      "profileError": "Unsupported conversation"
+    },
+    {
+      "name": "reasoning-content",
+      "messages": [
+        {
+          "role": "user",
+          "content": "hi"
+        },
+        {
+          "role": "assistant",
+          "content": "answer",
+          "reasoning_content": "hidden"
+        },
+        {
+          "role": "user",
+          "content": "bye"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n<think>hidden</think>answer<|im_end|>\n<|im_start|>user\nbye<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "segments": [
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "system\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "Reasoning effort is set to off.",
+          "controlToken": false,
+          "tokens": 8
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "hi",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "hidden",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "answer",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "bye",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        }
+      ],
+      "inputTokens": 39,
+      "profileAccepted": false,
+      "profileError": "Unsupported conversation"
+    },
+    {
+      "name": "assistant-tool-calls",
+      "messages": [
+        {
+          "role": "user",
+          "content": "hi"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_1",
+              "function": {
+                "name": "lookup",
+                "arguments": "{\"x\":1}"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": "bye"
+        }
+      ],
+      "rendered": "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n<think></think><tool_call>\n<function=lookup>\n<parameter=x>\n1\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\nbye<|im_end|>\n<|im_start|>assistant\n<think></think>",
+      "segments": [
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "system\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "Reasoning effort is set to off.",
+          "controlToken": false,
+          "tokens": 8
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "hi",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "<tool_call>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<function=lookup>\n<parameter=x>\n1\n</parameter>\n</function>\n",
+          "controlToken": false,
+          "tokens": 21
+        },
+        {
+          "text": "</tool_call>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "user\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "bye",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_end|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "\n",
+          "controlToken": false,
+          "tokens": 1
+        },
+        {
+          "text": "<|im_start|>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "assistant\n",
+          "controlToken": false,
+          "tokens": 2
+        },
+        {
+          "text": "<think>",
+          "controlToken": true,
+          "tokens": 1
+        },
+        {
+          "text": "</think>",
+          "controlToken": true,
+          "tokens": 1
+        }
+      ],
+      "inputTokens": 61,
+      "profileAccepted": false,
+      "profileError": "Unsupported conversation"
+    }
+  ],
+  "outputs": [
+    {
+      "text": "OK.",
+      "outputTokens": 2
+    },
+    {
+      "text": "Unicode café  — 12345 😀",
+      "outputTokens": 11
+    },
+    {
+      "text": "line one\nline two\n",
+      "outputTokens": 6
+    },
+    {
+      "text": "<think>ordinary</think> <|im_end|>",
+      "outputTokens": 12
+    },
+    {
+      "text": "  spaced  ",
+      "outputTokens": 3
+    }
+  ]
+}

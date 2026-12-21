@@ -72,6 +72,21 @@ void test('Qwen3.6 pins its own tokenizer profile and is recountable', () => {
   assert.equal(usesCertifiedOutputPrefixes(MODEL_IDS.QWEN3_6_35B_A3B), false);
 });
 
+void test('Qwen4 pins its own fixed-effort tokenizer profile and is recountable', () => {
+  const entry = MODEL_CATALOG.find(
+    (model) => model.id === MODEL_IDS.QWEN4_35B_A3B,
+  );
+  assert.ok(entry?.tokenizer);
+  assert.equal(
+    entry.tokenizer.meteringProfile,
+    TOKENIZER_PROFILES.QWEN4_TEXT_OFF,
+  );
+  assert.equal(entry.tokenizer.artifactDirectory, 'tokenizer-compat');
+  assert.match(entry.tokenizer.chatTemplateSha256 ?? '', /^[0-9a-f]{64}$/);
+  assert.equal(usesPinnedTokenizer(MODEL_IDS.QWEN4_35B_A3B), true);
+  assert.equal(usesCertifiedOutputPrefixes(MODEL_IDS.QWEN4_35B_A3B), false);
+});
+
 void test('models sharing a metering profile pin exactly the same artifacts', () => {
   const profiles = new Map<string, string>();
   for (const model of MODEL_CATALOG) {
@@ -101,6 +116,7 @@ void test('metering profiles specify artifact layout, input and output capabilit
   );
   assert.equal(qwen3Spec.artifacts.chatTemplate, false);
   assert.equal(qwen3Spec.input.tools, true);
+  assert.equal(qwen3Spec.input.controlSegments, false);
   assert.deepEqual(qwen3Spec.output, {
     assistantTemplate: true,
     certifiedPrefix: true,
@@ -112,7 +128,20 @@ void test('metering profiles specify artifact layout, input and output capabilit
   assert.equal(qwen36Spec.artifacts.layout, TOKENIZER_ARTIFACT_LAYOUTS.PROFILE);
   assert.equal(qwen36Spec.artifacts.chatTemplate, true);
   assert.equal(qwen36Spec.input.tools, false);
+  assert.equal(qwen36Spec.input.controlSegments, false);
   assert.deepEqual(qwen36Spec.output, {
+    assistantTemplate: false,
+    certifiedPrefix: false,
+    streamCounter: false,
+  });
+
+  const qwen4Spec = tokenizerProfileSpec(TOKENIZER_PROFILES.QWEN4_TEXT_OFF);
+  assert.equal(qwen4Spec.renderer, TOKENIZER_PROFILES.QWEN4_TEXT_OFF);
+  assert.equal(qwen4Spec.artifacts.layout, TOKENIZER_ARTIFACT_LAYOUTS.PROFILE);
+  assert.equal(qwen4Spec.artifacts.chatTemplate, true);
+  assert.equal(qwen4Spec.input.tools, false);
+  assert.equal(qwen4Spec.input.controlSegments, true);
+  assert.deepEqual(qwen4Spec.output, {
     assistantTemplate: false,
     certifiedPrefix: false,
     streamCounter: false,
