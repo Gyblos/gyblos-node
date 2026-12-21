@@ -72,12 +72,23 @@ A device code that GitHub reports as incorrect or consumed
 lookup after authorization also spends the device code: the Worker closes the
 challenge, so the next poll returns `UNAUTHORIZED` and the user starts over.
 
+GitHub can throttle the device-code poll with a `429` (including a restricted
+response), a `5xx`, a timeout or a network failure. The Worker answers `pending`
+during COMPLETE and keeps the challenge, so the device code is not spent. The
+next poll waits for GitHub's `Retry-After` when it sends one, otherwise thirty
+seconds. The delay is never shorter than the advertised interval and never
+longer than the device-code lifetime left. START answers `RATE_LIMITED` for a
+GitHub `429` or restricted response, and `UNAVAILABLE` for other upstream
+failures.
+
 The Worker writes one static `BUYER_AUTH_UNAVAILABLE` warning per `UNAVAILABLE`
 response, with its phase and cause. Phases are `config`, `d1`, `signing`,
 `github-start`, `github-poll`, `github-profile` and `unexpected`. Causes are the
 upstream status class (`4xx` or `5xx`), `network`, `timeout`, `body`, `invalid`,
-`error`, one of the GitHub device error codes the Worker names, or `other`. The
-records never carry tokens, device or user codes, node or account IDs, or
+`error`, one of the GitHub device error codes the Worker names, or `other`. A
+throttled poll or a rate-limited START writes one `BUYER_AUTH_THROTTLED` warning
+with its phase and cause: `429`, `restricted`, `5xx`, `timeout` or `network`.
+The records never carry tokens, device or user codes, node or account IDs, or
 response bodies. Read them with `wrangler tail` on the auth Worker. They are
 Cloudflare logs, separate from the local records in
 [diagnostics.md](diagnostics.md).

@@ -6,6 +6,7 @@ import {
 
 import {
   AUTH_CAUSE,
+  AUTH_DIAGNOSTIC,
   AUTH_HTTP,
   AUTH_PHASE,
   AUTH_FLOW as FLOW,
@@ -36,6 +37,44 @@ function githubCause(code: unknown): AuthCause {
     GITHUB_DEVICE_ERRORS.find((known) => known === code) ?? AUTH_CAUSE.OTHER
   );
 }
+const RESTRICTED_MESSAGE = /restricted/i;
+function retryAfterOf(response: Response) {
+  const value = response.headers.get('retry-after');
+  return value !== null && /^\d{1,6}$/.test(value) ? Number(value) : undefined;
+}
+async function isRestricted(response: Response) {
+  if (response.status !== AUTH_HTTP.RATE_LIMITED) return false;
+  try {
+    const data = await readJson(response, FLOW.githubMaxBytes, () =>
+      unavailable(AUTH_PHASE.GITHUB_POLL, AUTH_CAUSE.BODY),
+    );
+    return (
+      isRecord(data) &&
+      typeof data.message === 'string' &&
+      RESTRICTED_MESSAGE.test(data.message)
+    );
+  } catch {
+    return false;
+  }
+}
+async function refused(phase: AuthPhase, response: Response): Promise<never> {
+  const cause = (await isRestricted(response))
+    ? AUTH_CAUSE.RESTRICTED
+    : statusCause(response.status);
+  if (
+    phase === AUTH_PHASE.GITHUB_START &&
+    (cause === AUTH_CAUSE.RATE_LIMITED || cause === AUTH_CAUSE.RESTRICTED)
+  ) {
+    console.warn(AUTH_DIAGNOSTIC.THROTTLED, phase, cause);
+    throw new AuthRefusal(
+      ERROR.RATE_LIMITED,
+      AUTH_HTTP.RATE_LIMITED,
+      phase,
+      cause,
+    );
+  }
+  return unavailable(phase, cause, retryAfterOf(response));
+}
 async function exchange(
   deps: GithubDevice,
   phase: AuthPhase,
@@ -56,7 +95,7 @@ async function exchange(
     !response.ok &&
     !(url === FLOW.poll && response.status === AUTH_HTTP.INVALID)
   )
-    return unavailable(phase, statusCause(response.status));
+    return refused(phase, response);
   let data: unknown;
   try {
     data = await readJson(response, FLOW.githubMaxBytes, () =>

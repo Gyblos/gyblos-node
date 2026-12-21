@@ -97,7 +97,7 @@ void test('a GitHub network failure during COMPLETE answers pending', async (t) 
   );
 });
 
-void test('a Retry-After above the protocol maximum is clamped to it', async (t) => {
+void test('a Retry-After longer than the device code lifetime is clamped to what remains of it', async (t) => {
   const { state, post, begin } = fixture(t);
   const device = await begin();
   state.poll = async () =>
@@ -105,7 +105,7 @@ void test('a Retry-After above the protocol maximum is clamped to it', async (t)
       status: 429,
       headers: { 'retry-after': '5000' },
     });
-  await assertPending(await post(PATH.COMPLETE, device.body), 900);
+  await assertPending(await post(PATH.COMPLETE, device.body), 895);
 });
 
 void test('the throttled delay never outlives the device code', async (t) => {
@@ -146,7 +146,10 @@ void test('a GitHub 429 on START answers rate limited and logs the start phase',
 void test('a restricted GitHub 429 on START answers rate limited with the restricted cause', async (t) => {
   const { state, post, warnings } = fixture(t);
   state.start = async () =>
-    Response.json({ code: 'synthetic-code', message: restricted }, { status: 429 });
+    Response.json(
+      { code: 'synthetic-code', message: restricted },
+      { status: 429 },
+    );
   const response = await post(PATH.START, { buyerNodeId: nodeId });
   assert.equal(response.status, 429);
   assert.equal(parseBuyerAuthError(await response.json()), ERROR.RATE_LIMITED);

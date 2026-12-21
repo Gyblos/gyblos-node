@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, lte, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, lte, sql, type SQL } from 'drizzle-orm';
 
 import {
   BUYER_AUTH_ERRORS as ERROR,
@@ -15,7 +15,12 @@ import type { Signer } from '@gyblos/protocol/signing';
 import { createD1Orm, type D1Database } from '@gyblos/worker/d1';
 import type { RateLimiter } from '@gyblos/worker/rate-limit';
 
-import { AUTH_FLOW, AUTH_PHASE } from './constants';
+import {
+  AUTH_DIAGNOSTIC,
+  AUTH_FLOW,
+  AUTH_PHASE,
+  GITHUB_THROTTLE_CAUSES,
+} from './constants';
 import { begin, poll, type GithubDevice } from './github';
 import { AuthRefusal, expired, unauthorized, unavailable } from './http';
 import { admit, proveNode, type NodeProof } from './proof';
@@ -90,6 +95,61 @@ function closesChallenge(error: unknown) {
       error.phase === AUTH_PHASE.GITHUB_PROFILE)
   );
 }
+type PollWindow = { interval: number; expiry: number };
+function throttleOf(error: unknown) {
+  if (!(error instanceof AuthRefusal)) return undefined;
+  const { cause, code, phase } = error;
+  return phase === AUTH_PHASE.GITHUB_POLL &&
+    code === ERROR.UNAVAILABLE &&
+    GITHUB_THROTTLE_CAUSES.some((known) => known === cause)
+    ? error
+    : undefined;
+}
+async function deferPoll(
+  deps: Dependencies,
+  match: SQL | undefined,
+  window: PollWindow,
+  throttle: AuthRefusal,
+): Promise<BuyerSessionPending> {
+  const now = deps.now();
+  const requested = throttle.retryAfter ?? AUTH_FLOW.throttleSeconds;
+  const remaining = Math.max(
+    1,
+    Math.floor((window.expiry - now) / LIMIT.msPerSecond),
+  );
+  const delay = Math.min(
+    Math.max(requested, window.interval),
+    LIMIT.maxInterval,
+    remaining,
+  );
+  console.warn(AUTH_DIAGNOSTIC.THROTTLED, throttle.phase, throttle.cause);
+  await d1(
+    deps.db
+      .update(challenges)
+      .set({ next: now + delay * LIMIT.msPerSecond })
+      .where(match),
+  );
+  return pending(delay);
+}
+async function pollGithub(
+  deps: Dependencies,
+  match: SQL | undefined,
+  window: PollWindow,
+  code: string,
+) {
+  try {
+    return await poll(deps, code, window.interval);
+  } catch (error) {
+    const throttle = throttleOf(error);
+    if (throttle) return deferPoll(deps, match, window, throttle);
+    if (closesChallenge(error))
+      await deps.db
+        .delete(challenges)
+        .where(match)
+        .catch(() => undefined);
+    throw error;
+  }
+}
 export async function complete(
   deps: Dependencies,
   proof: NodeProof,
@@ -111,16 +171,8 @@ export async function complete(
     eq(challenges.next, challenge.next),
   );
   const code = await openCode(deviceToken, challenge.code);
-  const result = await poll(deps, code, challenge.interval).catch(
-    async (error: unknown) => {
-      if (closesChallenge(error))
-        await deps.db
-          .delete(challenges)
-          .where(match)
-          .catch(() => undefined);
-      throw error;
-    },
-  );
+  const result = await pollGithub(deps, match, challenge, code);
+  if ('status' in result) return result;
   const now = deps.now();
   if (now >= challenge.expiry) return expired();
   if (result.interval !== undefined) {

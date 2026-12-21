@@ -20,6 +20,7 @@ export class AuthRefusal extends Error {
     readonly status: (typeof AUTH_HTTP)[keyof typeof AUTH_HTTP],
     readonly phase: AuthPhase = AUTH_PHASE.UNEXPECTED,
     readonly cause: AuthCause = AUTH_CAUSE.ERROR,
+    readonly retryAfter?: number,
   ) {
     super(code);
   }
@@ -27,10 +28,21 @@ export class AuthRefusal extends Error {
 export function invalid(): never {
   throw new AuthRefusal(ERROR.INVALID, AUTH_HTTP.INVALID);
 }
-export function unavailable(phase: AuthPhase, cause?: AuthCause): never {
-  throw new AuthRefusal(ERROR.UNAVAILABLE, AUTH_HTTP.UNAVAILABLE, phase, cause);
+export function unavailable(
+  phase: AuthPhase,
+  cause?: AuthCause,
+  retryAfter?: number,
+): never {
+  throw new AuthRefusal(
+    ERROR.UNAVAILABLE,
+    AUTH_HTTP.UNAVAILABLE,
+    phase,
+    cause,
+    retryAfter,
+  );
 }
 export function statusCause(status: number): AuthCause {
+  if (status === AUTH_HTTP.RATE_LIMITED) return AUTH_CAUSE.RATE_LIMITED;
   if (
     status >= AUTH_STATUS_RANGE.CLIENT_MIN &&
     status < AUTH_STATUS_RANGE.SERVER_MIN
