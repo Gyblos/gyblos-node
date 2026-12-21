@@ -53,6 +53,13 @@ export interface DecodeRow {
   tpotHist: string;
   tokensPerSecondHist: string;
 }
+export interface FirstTextRow {
+  modelId: string;
+  variant: string;
+  quantization: string;
+  paid: number;
+  firstTextHist: string;
+}
 export type SellerDayRow = TotalsRow & { day: string };
 export type SellerModelRow = TotalsRow & {
   modelId: string;
@@ -135,6 +142,7 @@ export interface StatsWindowReader {
     totals: InBucket<TotalsRow>[];
     models: SellerModelRow[];
     decode: DecodeRow[];
+    firstText: FirstTextRow[];
     coverage: WindowCoverageRows;
   }>;
   chainWindow(window: StatsWindow): Promise<{
@@ -190,6 +198,7 @@ export interface StatsDayReader {
     models: SellerModelRow[];
     buyers: SellerBuyersRow[];
     decode: DecodeRow[];
+    firstText: FirstTextRow[];
   }>;
   // Chain rows per day and scope, and the index state.
   chain(

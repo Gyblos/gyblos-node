@@ -23,6 +23,7 @@ import {
 import { channelMarks } from './aggregate-channel-marks';
 import { calendarMarks, coverageUpsert } from './aggregate-coverage';
 import { firstSeenUpserts } from './aggregate-first-seen';
+import { firstTextRollup } from './aggregate-first-text';
 import { modelObservedRollup } from './aggregate-model-observed';
 import { speedRollup } from './aggregate-speed';
 import {
@@ -333,6 +334,7 @@ export function dayBatch(
     database.delete(aggDirtyDays).where(eq(aggDirtyDays.day, bounds.day)),
     ...sellerRollups(database, bounds, now),
     ...speedRollup(database, bounds, now),
+    ...firstTextRollup(database, bounds, now),
     ...networkRollup(database, bounds, now),
     ...observationRollups(database, bounds, now),
     ...modelObservedRollup(database, bounds, now),
