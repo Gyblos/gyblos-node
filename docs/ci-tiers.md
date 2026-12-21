@@ -51,10 +51,11 @@ once a day.
 
 The two static jobs are the old `static` job split in two so the merge gate is
 not serialized behind one lint step: the whole tree is linted once, by the
-`warnings:check` ratchet in `static-tools`, which reports every lint error and
-fails on it before it compares the warning total. The typecheck, Worker bundles
-and formatting sit in `static`. `check` aggregates both. Neither job has a
-job-level condition, and a check runs in exactly one of them.
+`warnings:check` ratchet in `static-tools`, which prints every finding when it
+meets a lint error or a warning total over the budget. The typecheck, Worker
+bundles, formatting, `typescript:check` and `skills:check` sit in `static`.
+`check` aggregates both. Neither job has a job-level condition, and a check runs
+in exactly one of them.
 
 ## Tests follow the change
 
