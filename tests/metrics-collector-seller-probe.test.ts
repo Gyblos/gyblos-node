@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import {
+  COLLECTOR_DB_BINDING,
+  COLLECTOR_LIMITERS,
+  COLLECTOR_SELLER_PROBES_BINDING,
+} from '@gyblos/metrics-collector/constants';
 import { createD1Storage } from '@gyblos/metrics-collector/storage-d1';
+import { createWorker } from '@gyblos/metrics-collector/worker';
 import {
   ENGINE_KINDS,
   P2P_ROLES,
@@ -18,6 +24,8 @@ import {
 } from '@gyblos/protocol/receipt-upload';
 
 import {
+  COLLECTOR_CLIENT_IP,
+  fakeLimiter,
   responseJson,
   signUpload,
   testCollector,
@@ -35,10 +43,15 @@ const ORIGIN = 'https://collector.test';
 
 type Signer = ReturnType<typeof receiptSigner>;
 
-function completed(buyerNodeId: string, sellerNodeId: string, role: P2PRole) {
+function completed(
+  buyerNodeId: string,
+  sellerNodeId: string,
+  role: P2PRole,
+  at = T0,
+) {
   return {
     type: 'completed',
-    at: T0 - 10,
+    at: at - 10,
     role,
     requestId: '33'.repeat(16),
     buyerNodeId,
@@ -57,7 +70,12 @@ function completed(buyerNodeId: string, sellerNodeId: string, role: P2PRole) {
   };
 }
 
-async function observationBody(signer: Signer, role: P2PRole, event: object) {
+async function observationBody(
+  signer: Signer,
+  role: P2PRole,
+  event: object,
+  sentAt = T0,
+) {
   return JSON.stringify(
     await signObservationUpload(
       {
@@ -73,7 +91,7 @@ async function observationBody(signer: Signer, role: P2PRole, event: object) {
           platform: RECEIPT_UPLOAD_PLATFORMS.LINUX,
           arch: RECEIPT_UPLOAD_ARCHES.X64,
         },
-        sentAt: T0,
+        sentAt,
         nonce: 'ab'.repeat(OBSERVATION_UPLOAD.nonceBytes),
         events: [JSON.parse(JSON.stringify(event)) as Record<string, unknown>],
       },
@@ -177,4 +195,40 @@ void test('a buyer not configured as a probe is stored as real use, whatever els
       envelopes: 4,
     });
   }
+});
+
+void test('the worker reads the probe NodeIds from its secret, ignoring entries that are not NodeIds', async () => {
+  const database = createCollectorD1();
+  const probe = receiptSigner();
+  const now = Date.now();
+  const bindings = {
+    [COLLECTOR_DB_BINDING]: database,
+    [COLLECTOR_SELLER_PROBES_BINDING]: ` not-a-node-id , ${probe.nodeId} ,`,
+    ...Object.fromEntries(
+      Object.values(COLLECTOR_LIMITERS).map((name) => [name, fakeLimiter()]),
+    ),
+  };
+  const response = await createWorker().fetch(
+    new Request(`${ORIGIN}/v1/observations`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'cf-connecting-ip': COLLECTOR_CLIENT_IP,
+      },
+      body: await observationBody(
+        probe,
+        P2P_ROLES.BUYER,
+        completed(probe.nodeId, '11'.repeat(32), P2P_ROLES.BUYER, now),
+        now,
+      ),
+    }),
+    bindings,
+  );
+  assert.equal(response.status, 200);
+  const rows = (table: string) =>
+    Number(database.rows(`SELECT count(*) AS n FROM ${table}`)[0]!.n);
+  assert.deepEqual(
+    [rows('collector_probe_observations'), rows('collector_observations')],
+    [1, 0],
+  );
 });
