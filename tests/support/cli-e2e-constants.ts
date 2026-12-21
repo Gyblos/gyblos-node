@@ -5,7 +5,7 @@ export const CLI_E2E_ENV = {
   terminal: 'CLI_E2E_TERMINAL',
   clock: 'CLI_E2E_CLOCK_FILE',
   expiredCheckMs: 'CLI_E2E_EXPIRED_CHECK_MS',
-  batchPollMs: 'CLI_E2E_BATCH_POLL_MS',
+  pollMs: 'CLI_E2E_POLL_MS',
   readinessTickMs: 'CLI_E2E_READINESS_TICK_MS',
   legacyRoot: 'CLI_E2E_LEGACY_ROOT',
   desktopChosenPrices: 'CLI_E2E_DESKTOP_CHOSEN_PRICES',

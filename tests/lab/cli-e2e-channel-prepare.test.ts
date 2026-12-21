@@ -68,7 +68,7 @@ void test(
   async () => {
     const host = await cliE2eHost({
       [CLI_E2E_ENV.expiredCheckMs]: '500',
-      [CLI_E2E_ENV.batchPollMs]: '500',
+      [CLI_E2E_ENV.pollMs]: '500',
       [CLI_E2E_ENV.readinessTickMs]: '30000',
     });
     try {

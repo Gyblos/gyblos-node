@@ -79,16 +79,16 @@ export function installCliE2eHooks() {
     });
   const clock = process.env[CLI_E2E_ENV.clock];
   if (clock) Date.now = cliE2eNow(clock);
+  const pollMs = process.env[CLI_E2E_ENV.pollMs];
+  if (pollMs)
+    Object.defineProperty(BATCH_SESSION_DEFAULTS, 'pollMs', {
+      value: Number(pollMs),
+      enumerable: true,
+    });
   const expiredCheckMs = process.env[CLI_E2E_ENV.expiredCheckMs];
   if (expiredCheckMs)
     Object.defineProperty(BATCH_SESSION_DEFAULTS, 'expiredCheckMs', {
       value: Number(expiredCheckMs),
-      enumerable: true,
-    });
-  const batchPollMs = process.env[CLI_E2E_ENV.batchPollMs];
-  if (batchPollMs)
-    Object.defineProperty(BATCH_SESSION_DEFAULTS, 'pollMs', {
-      value: Number(batchPollMs),
       enumerable: true,
     });
   const readinessTickMs = process.env[CLI_E2E_ENV.readinessTickMs];

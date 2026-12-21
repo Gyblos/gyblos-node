@@ -179,6 +179,10 @@ so the milestone row says so. Adding one needs a separate change.
   names an excluded GitHub login (`githubLogins`). The seller's answers still
   count toward the activity of its buyers. The price section applies the same
   seller rule to listings and paid answers.
+- The [seller probe](seller-probe.md) is not a real user. Add every probe
+  NodeId, current and retired, to `nodes`, and the GitHub account its device
+  login uses to `githubAccounts`, so its sign-in links and any of its data are
+  dropped. The collector already keeps its receipts out of real use.
 
 ## Limits
 
