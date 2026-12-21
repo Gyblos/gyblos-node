@@ -34,7 +34,11 @@ async function warmWindow(t: TestContext) {
   const offer = fixture.offers[0]!;
   const ask = async (index: number) =>
     execute(await offer.quote(index), offer.input, AbortSignal.timeout(30_000));
-  await ask(1);
+  await pool.execute(
+    await offer.quote(1),
+    offer.input,
+    AbortSignal.timeout(30_000),
+  );
   const seller = fixture.a.terms.sellerNodeId;
   const pools = batchPoolPathsIn(process.env);
   const row = (await inspectBatchPool(pools)).find(
