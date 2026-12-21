@@ -73,6 +73,7 @@ export async function sessionRig(nodes?: {
   const calls: string[] = [];
   let confirmed = true;
   let closing = false;
+  let outage = false;
   let opened = false;
   let chainSettlement: SessionSettlement | undefined;
   const observeAt = (paths: BatchSellerOptions['paths'], id: string) =>
@@ -92,7 +93,10 @@ export async function sessionRig(nodes?: {
       ? {}
       : { idleMs: 1000, unusedIdleMs: 1000 }),
     openingFunds: nodes?.openingFunds,
-    closing: async () => closing,
+    closing: async () => {
+      if (outage) throw new Error('synthetic RPC outage');
+      return closing;
+    },
     observeOpening: async () => opened,
     observe: (id) => observeAt(sellerOptions.paths, id),
     facilitator: async () => ({
@@ -187,6 +191,9 @@ export async function sessionRig(nodes?: {
     },
     closing: (value: boolean) => {
       closing = value;
+    },
+    outage: (value: boolean) => {
+      outage = value;
     },
     async dispose() {
       await buyer.dispose();

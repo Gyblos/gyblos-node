@@ -179,6 +179,10 @@ rechazarse aunque quede algo de la cuota diaria o por comprador. Los límites de
 distintos también pueden rechazar solicitudes. Revisa [Cambia modelos y límites](/es/sellers/models-offers);
 no reinicies para saltarte un límite. Aparecer listado no trae compradores por sí solo.
 
+Un vendedor cuyo RPC lleva 5 minutos sin responder rechaza las solicitudes pagadas, y sus logs muestran
+`SELLER_CHAIN_STALE`. Los compradores ven la solicitud rechazada y no se les cobra. El vendedor vuelve a atender
+solicitudes pagadas tras su siguiente lectura correcta del RPC. Revisa el RPC o [cámbialo](/es/sellers/beta-guide#cambiar-rpc).
+
 ## Faltan llaves, el estado está dañado o hay locks [#llaves-ausentes-estado-corrupto-o-bloqueos]
 
 Deja el volumen o la carpeta home como está y pide ayuda. No borres un lock, un journal, un archivo de rol ni

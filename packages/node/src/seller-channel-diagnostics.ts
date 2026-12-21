@@ -8,6 +8,7 @@ import {
   batchSdkDiagnosticCode,
   batchSdkSettleDetail,
   OPENING_RELEASE_FAILED,
+  SELLER_CHAIN_STALE,
 } from '@gyblos/payments-upto/batch-session';
 import {
   BatchChannelError,
@@ -42,6 +43,7 @@ const CODES = [
   CHANNEL.unknownCode,
   CHANNEL.releaseFailedCode,
   CHANNEL.unbilledReleaseFailedCode,
+  CHANNEL.chainStaleCode,
 ];
 const RELEASE_FAILURES = [
   [OPENING_RELEASE_FAILED, CHANNEL.releaseFailedCode],
@@ -56,6 +58,11 @@ const EXPECTED: readonly string[] = [
   SESSION_CODES.LIMIT,
 ];
 function typedCode(error: unknown) {
+  if (
+    error instanceof PaymentSessionError &&
+    Object.getOwnPropertyDescriptor(error, SELLER_CHAIN_STALE)?.value === true
+  )
+    return CHANNEL.chainStaleCode;
   if (
     error instanceof PaymentSessionError ||
     error instanceof PaymentError ||

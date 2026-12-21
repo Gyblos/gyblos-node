@@ -3,15 +3,18 @@ import { signCloseAuthorization } from '@x402/svm';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
+  PaymentSessionError,
   SESSION_CODES,
   SESSION_STATES,
   sessionFail,
 } from '@gyblos/protocol/payment-session';
 
 import { requireSettlementResponse } from './batch-sdk-diagnostics';
+import type { serial } from './batch-session-store';
 import type { BatchSellerContext } from './batch-session-types';
 import { waitBatch } from './batch-session-wait';
 import { acceptClosedSettlement } from './channel-reconcile-settlement';
+import { SELLER_CHAIN_STALE } from './constants';
 
 async function prepareClose(context: BatchSellerContext) {
   const { options, store, requirements } = context;
@@ -104,7 +107,56 @@ export async function closeBatch(context: BatchSellerContext) {
   requireSettlementResponse(response, requirements.network);
   return sessionFail(SESSION_CODES.UNVERIFIED);
 }
-export async function tickBatch(context: BatchSellerContext) {
+export function requireRecentChainRead(context: BatchSellerContext) {
+  if (
+    context.options.now() - context.chainReadAt >
+    BATCH_SESSION_DEFAULTS.chainStaleMs
+  )
+    throw Object.defineProperty(
+      new PaymentSessionError(SESSION_CODES.UNAVAILABLE),
+      SELLER_CHAIN_STALE,
+      { value: true },
+    );
+}
+export function sellerPolls(
+  context: BatchSellerContext,
+  exclusive: ReturnType<typeof serial>,
+  failed: () => void,
+) {
+  const polls = new Set<Promise<unknown>>();
+  const tick = async () => {
+    const closing = await readClosing(context);
+    return exclusive(() => tickBatch(context, closing));
+  };
+  const timer = setInterval(() => {
+    const poll = tick().catch(failed);
+    polls.add(poll);
+    void poll.finally(() => polls.delete(poll));
+  }, context.options.pollMs ?? BATCH_SESSION_DEFAULTS.pollMs);
+  timer.unref();
+  return {
+    tick,
+    async stop() {
+      clearInterval(timer);
+      await Promise.all(polls);
+    },
+  };
+}
+async function readClosing(context: BatchSellerContext) {
+  const { options, store } = context;
+  const state = store.read();
+  if (!state.opening || state.state === SESSION_STATES.CLOSED) return undefined;
+  const closing = await waitBatch(
+    options.closing(state.channelId),
+    options.operationMs,
+  );
+  context.chainReadAt = options.now();
+  return closing ? state.channelId : undefined;
+}
+async function tickBatch(
+  context: BatchSellerContext,
+  closingChannel: string | undefined,
+) {
   const { options, store } = context;
   const state = store.read();
   if (!state.opening || state.state === SESSION_STATES.CLOSED) return undefined;
@@ -143,7 +195,7 @@ export async function tickBatch(context: BatchSellerContext) {
     (retained >= BATCH_SESSION_DEFAULTS.maxRequests &&
       !generating &&
       !unsigned) ||
-    (await waitBatch(options.closing(state.channelId), options.operationMs)) ||
+    closingChannel === state.channelId ||
     (unusedOpen
       ? unusedIdle
       : idle &&

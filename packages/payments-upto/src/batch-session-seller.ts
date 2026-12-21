@@ -34,7 +34,8 @@ import {
 import {
   closeBatch,
   observeBatchSettlement,
-  tickBatch,
+  requireRecentChainRead,
+  sellerPolls,
 } from './batch-session-close';
 import {
   active,
@@ -114,13 +115,11 @@ export async function createBatchSeller(
     store,
     requirements,
     facilitator,
+    chainReadAt: options.now(),
   };
-  const timer = setInterval(() => {
-    void exclusive(() => tickBatch(context)).catch(() => {
-      /* Durable state remains retryable; tick exposes the static failure to hosts. */
-    });
-  }, options.pollMs ?? BATCH_SESSION_DEFAULTS.pollMs);
-  timer.unref();
+  const polls = sellerPolls(context, exclusive, () => {
+    /* Durable state remains retryable; tick exposes the static failure to hosts. */
+  });
   return {
     resumeBlock: (approval, peer) =>
       exclusive(() => resumeSellerBlock(context, approval, peer)),
@@ -147,10 +146,10 @@ export async function createBatchSeller(
       exclusive(() => acceptSeller(context, bill, voucher, peer)),
     observeSettlement: () => exclusive(() => observeBatchSettlement(context)),
     close: () => exclusive(() => closeBatch(context)),
-    tick: () => exclusive(() => tickBatch(context)),
+    tick: polls.tick,
     snapshot: () => snapshot(store),
     async dispose() {
-      clearInterval(timer);
+      await polls.stop();
       await exclusive(store.dispose);
     },
   };
@@ -367,6 +366,7 @@ async function reserveSeller(
   const state = store.read();
   active(state, options.now());
   if (!state.opening || !state.voucher) sessionFail(SESSION_CODES.UNAVAILABLE);
+  requireRecentChainRead(context);
   const verdict = await waitBatch(
     facilitator.verify(
       {
