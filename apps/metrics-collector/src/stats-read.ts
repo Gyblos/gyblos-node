@@ -40,7 +40,7 @@ import {
 import { distinctWhere, histogramSum, total } from './sql-primitives';
 import { coverageQueries, demandRequests } from './stats-coverage-read';
 import { firstPublicDay } from './stats-history';
-import { decodeModels, sellerSpeed, speedOf } from './stats-speed-read';
+import { decodeModels, sellerTimings, timingsOf } from './stats-speed-read';
 import type { ModelIdentity, StatsDayReader } from './stats-store';
 
 export type SellerTable = typeof aggSellerDaily | typeof aggSellerHourly;
@@ -321,7 +321,7 @@ function seller(orm: CollectorDatabase, nodeId: string, range: DayRange) {
         ),
       )
       .orderBy(asc(buyersTable.day), asc(buyersTable.paid)),
-    ...sellerSpeed(orm, nodeId, range),
+    ...sellerTimings(orm, nodeId, range),
   ]);
 }
 
@@ -382,7 +382,7 @@ export function dayStatsReader(orm: CollectorDatabase): StatsDayReader {
     },
     async seller(nodeId, range) {
       const [days, rows, buyers, ...speed] = await seller(orm, nodeId, range);
-      return { days, models: rows, buyers, ...speedOf(speed) };
+      return { days, models: rows, buyers, ...timingsOf(speed) };
     },
     async chain(range) {
       const [days, [cursor]] = await chain(orm, range);

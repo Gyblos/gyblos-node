@@ -633,10 +633,12 @@ aggregates (`collector_agg_seller_hourly`) that the 10-minute aggregation run
 writes with the daily ones. Unique buyer counts, new buyers, sellers active,
 models served, conflicts, observations, unserved demand, origins and failures
 stay daily: they come only from the day routes, over whole UTC days, as above.
-For network, models and seller the envelope is `start`, `end`, `formulaVersion`
-and `aggregatedAt`, from the rows as for days. A request to a day route that
-carries `start`, `end` or `cuts` is read as a window, so a day range mixed with
-them answers `400 INVALID_QUERY`.
+The one exception is the seller window's end-to-end time to first text
+(`firstText`), summed from `collector_agg_seller_first_text_hourly`, which holds
+buyer observations joined to receipts per hour. For network, models and seller
+the envelope is `start`, `end`, `formulaVersion` and `aggregatedAt`, from the
+rows as for days. A request to a day route that carries `start`, `end` or `cuts`
+is read as a window, so a day range mixed with them answers `400 INVALID_QUERY`.
 
 - network: `historyStart` and `buckets`, each `start`, `end`, `coverage` and the
   `free` and `paid` totals sections (`requests`, `outcomes`, `successRate`,
@@ -646,7 +648,8 @@ them answers `400 INVALID_QUERY`.
   with its totals and `sellers` (distinct sellers with a receipt of the model in
   the window); no `observed`.
 - seller: `nodeId`, `historyStart`, `buckets` (as for the network, for that
-  seller) and `models`.
+  seller) and `models`, each side with `decode` and `firstText` as on the day
+  route.
 - chain: `network`, `programId`, `mint`, `index` and `buckets`, each `start`,
   `end` and `gyblosClaimed`, read from the chain index tables, which are public
   chain data, from `historyFloorMs` at the earliest. Its envelope differs: the

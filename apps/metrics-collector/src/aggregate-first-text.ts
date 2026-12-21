@@ -1,5 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 
+import { hoursOf } from './aggregate-speed';
 import {
   blank,
   firstTextEvents,
@@ -56,10 +57,7 @@ export function firstTextRollup(
 ) {
   const sample = perReceipt(database, bounds);
   const hourly = aggSellerFirstTextHourly;
-  const hours = {
-    start: bounds.start / AGGREGATES.hourMs,
-    end: bounds.end / AGGREGATES.hourMs,
-  };
+  const hours = hoursOf(bounds);
   return [
     database.delete(hourly).where(inRange(hourly.hour, hours)),
     database.insert(hourly).select(

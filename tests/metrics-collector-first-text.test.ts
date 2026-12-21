@@ -163,6 +163,44 @@ void test('buyer times to first text join their receipt per seller, model, paid 
   );
 });
 
+void test('a time to first text lands in its receipt hour and the day sums its hours', async () => {
+  const database = createCollectorD1();
+  insertReceipt(database, {
+    requestId: request('a1'),
+    receivedAt: DAY_START + 3 * HOUR,
+  });
+  insertReceipt(database, {
+    requestId: request('a2'),
+    receivedAt: DAY_START + 5 * HOUR,
+  });
+  const observe = seed(database, DAY_START + 6 * HOUR);
+  observe(request('a1'), { type: 'completed', firstTextMs: 900 });
+  observe(request('a2'), { type: 'completed', firstTextMs: 2500 });
+
+  await runAggregation(database, NOW, DEVNET_CHAIN);
+
+  const hour = Math.floor(DAY_START / AGGREGATES.hourMs);
+  assert.deepEqual(
+    database
+      .rows(
+        'SELECT hour, first_text_hist FROM collector_agg_seller_first_text_hourly ORDER BY hour',
+      )
+      .map((row) => ({ ...row })),
+    [
+      { hour: hour + 3, first_text_hist: JSON.stringify(buckets(900)) },
+      { hour: hour + 5, first_text_hist: JSON.stringify(buckets(2500)) },
+    ],
+  );
+  assert.deepEqual(
+    database
+      .rows(
+        'SELECT day, first_text_hist FROM collector_agg_seller_first_text_daily',
+      )
+      .map((row) => ({ ...row })),
+    [{ day: DAY, first_text_hist: JSON.stringify(buckets(900, 2500)) }],
+  );
+});
+
 void test('the seller answers p50 and p95 of the end-to-end time to first text per model side, for a day range and a window', async () => {
   const database = createCollectorD1();
   const at = DAY_START + 3 * HOUR;

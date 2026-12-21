@@ -55,11 +55,7 @@ export function decodeModels(
   return decodeRows(orm, speed, and(days, model));
 }
 
-export function decodeSeller(
-  orm: CollectorDatabase,
-  nodeId: string,
-  range: DayRange,
-) {
+function decodeSeller(orm: CollectorDatabase, nodeId: string, range: DayRange) {
   const speed = aggSellerSpeedDaily;
   return decodeRows(
     orm,
@@ -90,7 +86,7 @@ export function firstTextRows<T extends FirstTextTable>(
     .groupBy(table.modelId, table.variant, table.quantization, table.paid);
 }
 
-export function sellerSpeed(
+export function sellerTimings(
   orm: CollectorDatabase,
   nodeId: string,
   range: DayRange,
@@ -110,7 +106,7 @@ export function sellerSpeed(
   ] as const;
 }
 
-export const speedOf = ([decode, firstText]: readonly [
+export const timingsOf = ([decode, firstText]: readonly [
   DecodeRow[],
   FirstTextRow[],
 ]) => ({ decode, firstText });

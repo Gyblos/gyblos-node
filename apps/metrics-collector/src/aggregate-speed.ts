@@ -18,7 +18,7 @@ const decodeMs = sql<number>`cast(${receipts.totalMs} - ${receipts.firstTokenMs}
 const msPerToken = sql<number>`${decodeMs} / (${receipts.outputTokens} - 1)`;
 const tokensPerSecond = sql<number>`${number(AGGREGATES.msPerSecond)} * (${receipts.outputTokens} - 1) / ${decodeMs}`;
 
-function hoursOf(bounds: DayBounds) {
+export function hoursOf(bounds: DayBounds) {
   return {
     start: bounds.start / AGGREGATES.hourMs,
     end: bounds.end / AGGREGATES.hourMs,
