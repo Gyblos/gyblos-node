@@ -228,9 +228,10 @@ After each answer the chat prints the **approved** usage, for example
 `Approved this question: 0.000042 USDC; cumulative: 0.000042 of 1 USDC; settlement pending.`
 An approval is a signed voucher, not a finalized on-chain charge. For the known
 devnet and mainnet USDC mints the chat shows exact USDC amounts (up to six
-decimals, trailing zeros dropped); for any other mint it shows atomic units. The
-per-answer `--json` documents keep the integer atomic values. The header, the
-`/settle` line and the line printed when the chat closes are text in both modes.
+decimals, trailing zeros dropped); for any other mint it shows atomic units (the
+wallet shortfall message still names USDC). The per-answer `--json` documents
+keep the integer atomic values. The header, the `/settle` line and the line
+printed when the chat closes are text in both modes.
 
 - `/settle` asks the seller to close and prints the charge and refund only from
   finalized chain evidence. If the channel is already closed, it reads that

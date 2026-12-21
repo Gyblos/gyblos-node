@@ -223,3 +223,32 @@ void test('a paid chat labels amounts USDC only for the known devnet and mainnet
   assert.equal(paidChatMode(MAINNET_USDC).usdc, true);
   assert.equal(paidChatMode(OTHER_MINT).usdc, false);
 });
+
+void test('chat reports an unverified settlement when settle rejects, and keeps the channel', async () => {
+  let output = '';
+  await chatSession({
+    model: 'synthetic',
+    maxTokens: 10,
+    maxAtomic: '200',
+    automatic: true,
+    usdc: true,
+    session: {
+      depositAtomic: '1000',
+      lifetimeMs: 3600000,
+      withdrawDelaySeconds: 900,
+      settle: async () => {
+        throw new Error('synthetic settlement failure');
+      },
+    },
+    request: async () => assert.fail('close never sends a prompt'),
+    read: async () => '/settle',
+    write: (text) => {
+      output += text;
+    },
+  });
+  assert.match(
+    output,
+    /^Settlement could not be verified; the original channel is retained\.$/m,
+  );
+  assert.doesNotMatch(output, /finalized charge|synthetic settlement failure/);
+});
