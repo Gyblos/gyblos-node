@@ -180,8 +180,12 @@ function meterKey(modelId: string) {
 export function sessionMeter(
   maxAtomic: string,
   options: BuyerStartupOptions,
-  defaultModelId: string = MODEL_IDS.QWEN3_0_6B,
+  defaultModelId: string | (() => string) = MODEL_IDS.QWEN3_0_6B,
 ) {
+  const defaultModel =
+    typeof defaultModelId === 'function'
+      ? defaultModelId
+      : () => defaultModelId;
   const load =
     options.meter ??
     ((modelId: string) =>
@@ -190,12 +194,13 @@ export function sessionMeter(
         : tokenizer(modelId));
   const ready = new Map<string, Promise<ChatTokenizer>>();
   const resolved = new Map<string, ChatTokenizer>();
-  const get = (modelId: string = defaultModelId) => {
-    const key = meterKey(modelId);
+  const get = (modelId?: string) => {
+    const selected = modelId ?? defaultModel();
+    const key = meterKey(selected);
     const cached = ready.get(key);
     if (cached) return cached;
     const loading = Promise.resolve()
-      .then(() => load(modelId))
+      .then(() => load(selected))
       .catch(() => {
         // This boundary only loads a local metering prerequisite and precedes channel preparation.
         throw new PaidBuyerError(PAID_BUYER_CODES.TOKENIZER);
@@ -216,7 +221,7 @@ export function sessionMeter(
   if (
     options.preparePaidTokenizer &&
     maxAtomic !== '0' &&
-    usesPinnedTokenizer(defaultModelId)
+    usesPinnedTokenizer(defaultModel())
   )
     void get().catch(() => {});
   return Object.assign(get, {

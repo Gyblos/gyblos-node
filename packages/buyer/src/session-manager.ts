@@ -298,14 +298,14 @@ function sessionPreparation(
   prepared: Context['prepared'],
   loadMeter: ReturnType<typeof sessionMeter>,
 ) {
-  const modelId = prepared.config.request.selection.modelId;
+  const modelId = () => prepared.config.request.selection.modelId;
   return {
     preparePaidChat: () =>
-      pinnedTokenizer(modelId)
+      pinnedTokenizer(modelId())
         ? loadMeter().then(() => undefined)
         : Promise.resolve(),
     prepareChoice: (expiresAt: number, signal: AbortSignal, model?: string) =>
-      prepareChosenMeter(expiresAt, loadMeter, signal, model ?? modelId),
+      prepareChosenMeter(expiresAt, loadMeter, signal, model ?? modelId()),
   };
 }
 export function makeManager(
@@ -322,7 +322,7 @@ export function makeManager(
   const loadMeter = sessionMeter(
     prepared.config.request.maxAtomic,
     options,
-    prepared.config.request.selection.modelId,
+    () => prepared.config.request.selection.modelId,
   );
   const common: BuyerSession = {
     policy,
