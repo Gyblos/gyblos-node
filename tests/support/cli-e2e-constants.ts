@@ -7,7 +7,12 @@ export const CLI_E2E_ENV = {
   expiredCheckMs: 'CLI_E2E_EXPIRED_CHECK_MS',
   legacyRoot: 'CLI_E2E_LEGACY_ROOT',
   desktopChosenPrices: 'CLI_E2E_DESKTOP_CHOSEN_PRICES',
+  chainReadMs: 'CLI_E2E_CHAIN_READ_MS',
+  sellerMessageMs: 'CLI_E2E_SELLER_MESSAGE_MS',
+  readLog: 'CLI_E2E_READ_LOG',
 } as const;
+
+export const CLI_E2E_WRITE_METHODS: readonly string[] = ['sendTransaction'];
 
 export const CLI_E2E = {
   externalBlocked: 'cli-e2e: external fetch blocked',

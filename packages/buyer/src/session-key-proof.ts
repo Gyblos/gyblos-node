@@ -11,14 +11,16 @@ import {
   inspectBatchPool,
 } from '@gyblos/payments-upto/batch-session';
 
+import { KeyReviewFollowUp, type KeyPoolLookup } from './api-key-follow-up';
 import type { BuyerExecutionFactory } from './free-startup';
 import type { BuyerStartupOptions } from './session-requirements';
 
-export function keyProof(
+function keyProof(
   context: Parameters<BuyerExecutionFactory>[0],
   options: BuyerStartupOptions,
   reconcile?: (signal: AbortSignal) => Promise<unknown>,
   release?: (signal: AbortSignal) => Promise<unknown>,
+  followUp?: Pick<KeyReviewFollowUp, 'followProven'>,
 ): ConfirmKeyCharge {
   const historicalSettlement = historicalSettlementReader();
   return async (ref, scope, deadline) => {
@@ -54,8 +56,46 @@ export function keyProof(
                 signal,
               ),
       );
-      if (charge !== undefined) await reconcile?.(signal);
+      if (charge === undefined) return charge;
+      await reconcile?.(signal);
+      followUp?.followProven(ref.sellerNodeId, ref.requestId);
       return charge;
     }, deadline);
+  };
+}
+export function keyCharges(
+  context: Parameters<BuyerExecutionFactory>[0],
+  options: BuyerStartupOptions,
+  renewal: boolean,
+  reconcile: (signal: AbortSignal) => Promise<unknown>,
+) {
+  const keyFollowUp = new KeyReviewFollowUp(keyPoolRows(), reconcile);
+  return {
+    confirmKeyCharge: keyProof(
+      context,
+      options,
+      renewal ? reconcile : undefined,
+      reconcile,
+      keyFollowUp,
+    ),
+    keyFollowUp,
+  };
+}
+function keyPoolRows(): KeyPoolLookup {
+  return async () => {
+    const entries = await inspectBatchPool(batchPoolPathsIn(process.env));
+    return (sellerNodeId) => {
+      const rows = entries.filter(
+        (entry) => entry.terms.sellerNodeId === sellerNodeId,
+      );
+      const row = rows.find((entry) => !entry.legacy) ?? rows[0];
+      return (
+        row && {
+          expiresAt: row.terms.expiresAt,
+          requestId: row.requestId,
+          uncertain: row.uncertain,
+        }
+      );
+    };
   };
 }

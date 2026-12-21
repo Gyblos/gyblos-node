@@ -55,7 +55,7 @@ import { pinnedFallback } from './pinned-policy';
 import { pinnedConfirmation, retiredConfirmation } from './pinned-selection';
 import { channelRefusal, requotedChannel } from './requoted-channel';
 import { restoredSellerAddress } from './seller-address';
-import { keyProof } from './session-key-proof';
+import { keyCharges } from './session-key-proof';
 import {
   createSessionPreflight,
   pickMaximumAtomic,
@@ -376,12 +376,10 @@ export function makeManager(
     inspectChannel: pickerChannel(context, options, state, manager),
     pinned: pinnedConfirmation(context, options, state),
     retired: retiredConfirmation(context, options, state),
-    confirmKeyCharge: keyProof(
+    ...keyCharges(
       context,
       options,
-      policy.renewalBudgetAtomic && 'reconcile' in manager
-        ? manager.reconcile
-        : undefined,
+      !!policy.renewalBudgetAtomic && 'reconcile' in manager,
       manager.reconcile,
     ),
     previousSeller: () => previousSeller(policy, Date.now),

@@ -73,6 +73,28 @@ void test('a missing, unknown or inherited command prints the usage and runs not
   }
 });
 
+void test('a missing or unknown command with --json writes the usage failure document and runs nothing', async () => {
+  for (const args of [['--json'], ['nope', '--json'], ['--json', 'nope']]) {
+    const { calls, routes } = recorder();
+    const out = capture();
+    const err = capture();
+    const code = await run(args, routes, { out: out.stream, err: err.stream });
+    assert.equal(code, 1);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(err.lines, []);
+    const document = JSON.parse(out.lines.join('')) as {
+      ok: boolean;
+      code: string;
+      message: string;
+      detail: { usage: string };
+    };
+    assert.equal(document.ok, false);
+    assert.equal(document.code, 'CLI_USAGE');
+    assert.equal(document.message, 'the command line was not understood');
+    assert.match(document.detail.usage, /^Usage: gyblos buyer <command>/);
+  }
+});
+
 void test('the buyer routes cover exactly the declared commands', () => {
   assert.deepEqual(Object.keys(BUYER_ROUTES).sort(), [...COMMANDS].sort());
 });

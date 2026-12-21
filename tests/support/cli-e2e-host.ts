@@ -37,6 +37,7 @@ import { cliE2eAsk } from './cli-e2e-ask';
 import { cliE2eChain } from './cli-e2e-chain';
 import { cliE2eClock } from './cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
+import { readChainLog } from './cli-e2e-latency';
 import { cliE2ePorts } from './cli-e2e-port';
 import {
   cliE2eEnvironment,
@@ -221,6 +222,7 @@ export async function cliE2eHost(
     options: { desktopChosenPrices?: boolean; usdcAtomic?: bigint } = {},
   ) {
     const home = await workspace();
+    const readLog = join(home.root, 'chain-reads.log');
     const env = cliE2eEnvironment({
       ...home.environment,
       HOME: home.root,
@@ -229,6 +231,7 @@ export async function cliE2eHost(
       [CLI_E2E_ENV.buyerPort]: String(buyerPort),
       [CLI_E2E_ENV.terminal]: '1',
       [CLI_E2E_ENV.clock]: clock.path,
+      [CLI_E2E_ENV.readLog]: readLog,
       [CLI_E2E_ENV.desktopChosenPrices]:
         options.desktopChosenPrices === true ? '1' : '0',
       ...extra,
@@ -352,6 +355,7 @@ export async function cliE2eHost(
         answers?: readonly string[],
         root?: string,
       ) => cliE2eRun(args, { cwd: home.root, env, answers, root }),
+      chainLog: () => readChainLog(readLog),
     };
   }
 

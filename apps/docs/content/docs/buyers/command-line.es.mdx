@@ -73,7 +73,7 @@ gyblos buyer chat [--seller <nodeId>] [--no-auto-channel] [--accept-price-change
 `gyblos buyer chat` ejecuta un chat interactivo en la terminal sobre su propio comprador local. `--seller <nodeId>`
 fija esta ejecución a un vendedor, y un NodeId desconocido se rechaza antes de enviar nada.
 `--no-auto-channel` evita que el comprador abra un canal de pago automáticamente. `--json` agrega un
-[documento de resultado](#json-output) por cada turno. `--timing` agrega el tiempo de cada fase de la petición: `data.timing` en el documento JSON (`null` si no llega en dos segundos) y una línea de resumen `Timing:` después de cada respuesta. Lista los milisegundos de cada fase, como la carrera de cotizaciones, el despacho, el primer byte y la generación, y nunca contiene texto de la pregunta ni de la respuesta. Los comandos `start` y `free` también aceptan
+[documento de resultado](#json-output) por cada turno. `--timing` agrega el tiempo de cada fase de la petición: `data.timing` en el documento JSON (`null` si no llega en dos segundos) y una línea de resumen `Timing:` después de cada respuesta. El resumen empieza con el total y el tiempo hasta el primer texto (desde el inicio de la petición hasta el primer texto de la respuesta), y luego lista los milisegundos de cada fase, como la carrera de cotizaciones, el despacho, el primer byte y la generación, y nunca contiene texto de la pregunta ni de la respuesta. Los comandos `start` y `free` también aceptan
 `--seller` y `--no-auto-channel`; `chat` y `start` aceptan `--accept-price-change`; `free` lo lee y no tiene efecto.
 
 Puedes autorizar una opción de precios por cada proceso de `chat` o `start`.
@@ -114,7 +114,9 @@ ejecución. `buyer chat --json` escribe un documento por turno, con `data.text`,
 `data.payment` cuando el turno se completó; la conversación misma sigue imprimiéndose como texto. Con `--timing`, el documento también tiene `data.timing`, y el `detail` de un fallo tiene `timing`. Un
 turno que no se completó es un documento de fallo cuyo `detail` nombra su `code` (`null` cuando el
 vendedor no dio ninguno) y lleva `gyblos_never_sent`, los campos del faltante de la billetera cuando los
-haya, y `payment` cuando el vendedor lo reportó.
+haya, y `payment` cuando el vendedor lo reportó. Un comando de comprador desconocido o ausente con `--json`
+escribe un documento de fallo, con `code` `CLI_USAGE` y el uso en `detail.usage`, como un comando de vendedor
+desconocido; sin `--json` el uso se imprime como texto.
 
 `--json` también vuelve el comando no interactivo: `gyblos buyer init --json` guarda las respuestas por
 defecto sin preguntar nada, y en mainnet `buyer withdraw --json` y `channels close --json` se niegan en
