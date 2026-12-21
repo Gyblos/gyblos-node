@@ -115,6 +115,7 @@ void test('verifier access is short lived, node-bound and revoked on close', asy
   const calls: string[] = [];
   const { BUYER_AUTH_ROUTES: R } = await import('@gyblos/protocol/buyer-auth');
   let now = vector.now;
+  const logouts: unknown[] = [];
   const rotated = 'cd'.repeat(32);
   const create = (node: string) =>
     verifierAccess(node, {
@@ -139,11 +140,7 @@ void test('verifier access is short lived, node-bound and revoked on close', asy
           return { ...session, refreshToken: rotated };
         }
         if (route === R.LOGOUT) {
-          assert.deepEqual(body, {
-            refreshToken:
-              node === vector.buyerNodeId ? rotated : session.refreshToken,
-            all: false,
-          });
+          logouts.push(body);
           return { revoked: true };
         }
         return session;
@@ -164,6 +161,10 @@ void test('verifier access is short lived, node-bound and revoked on close', asy
     code: MODEL_VERIFIER_CODES.AUTH_REQUIRED,
   });
   await wrong.close();
+  assert.deepEqual(logouts, [
+    { refreshToken: rotated, all: false },
+    { refreshToken: session.refreshToken, all: false },
+  ]);
   const log = JSON.stringify(output.mock.calls.map((call) => call.arguments));
   assert.ok(log.includes(MODEL_VERIFIER_CODES.AUTH_REQUIRED));
   assert.ok(!log.includes(session.accessToken));
