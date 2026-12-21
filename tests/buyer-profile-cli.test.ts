@@ -7,6 +7,7 @@ import test, { type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { ROLE_FILES, rolePathIn } from '@gyblos/config/home';
+import { BUYER_AUTH_STATUS } from '@gyblos/protocol/buyer-auth';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { buyer, document } from './support/buyer-cli-json';
@@ -86,7 +87,11 @@ async function initializedHome(t: TestContext) {
   return h;
 }
 
-void test('interactive buyer login displays the device challenge and handles denial without Desktop', async (t) => {
+async function interactiveLoginWith(
+  t: TestContext,
+  reply: string,
+  expiresIn = 60,
+) {
   const h = await initializedHome(t);
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const secret = Buffer.from(
@@ -117,17 +122,57 @@ void test('interactive buyer login displays the device challenge and handles den
       HOME: h.directory,
       USERPROFILE: h.directory,
       ...h.environment,
+      BUYER_LOGIN_REPLY: reply,
+      BUYER_LOGIN_EXPIRES_IN: String(expiresIn),
     },
     encoding: 'utf8',
   });
+  return result;
+}
+
+void test('interactive buyer login displays the device challenge and handles denial without Desktop', async (t) => {
+  const result = await interactiveLoginWith(t, 'DENIED');
   assert.equal(result.status, 0, result.stderr);
   assert.match(
     result.stderr,
     /Open https:\/\/github\.com\/login\/device and enter DEMO-TEST/,
   );
-  assert.match(result.stderr, /Could not verify the session/);
+  assert.match(result.stderr, /Sign-in was denied on GitHub\./);
+  assert.doesNotMatch(result.stderr, /Could not verify the session/);
   assert.equal(result.stdout, '');
   assert.ok(!result.stderr.includes('ab'.repeat(32)));
+});
+
+void test('interactive buyer login tells the user to start again when the device code expired', async (t) => {
+  const result = await interactiveLoginWith(t, 'EXPIRED');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(
+    result.stderr,
+    /The code expired before it was approved\. Run gyblos buyer login again\./,
+  );
+  assert.doesNotMatch(result.stderr, /Could not verify the session/);
+  assert.equal(result.stdout, '');
+});
+
+void test('interactive buyer login says the code expired when no one approves it before the deadline', async (t) => {
+  const result = await interactiveLoginWith(t, BUYER_AUTH_STATUS.PENDING, 2);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(
+    result.stderr,
+    /The code expired before it was approved\. Run gyblos buyer login again\./,
+  );
+  assert.doesNotMatch(result.stderr, /Could not verify the session/);
+  assert.equal(result.stdout, '');
+});
+
+void test('interactive buyer login keeps the generic message when the session cannot be verified', async (t) => {
+  const result = await interactiveLoginWith(t, 'UNAUTHORIZED');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(
+    result.stderr,
+    /Could not verify the session\. Run gyblos buyer login with the account linked to this profile\./,
+  );
+  assert.equal(result.stdout, '');
 });
 
 void test('local logout after a cancelled first login leaves the profile unlinked', async (t) => {
