@@ -45,11 +45,19 @@ void test('a quote refused for missing or expired buyer auth is told apart', () 
     phase: SELLER_FAILURE_PHASES.QUOTE,
     code,
   });
-  assert.equal(authRefused([quote(CONTROL_CODES.ACCESS_REQUIRED)], NODE), true);
-  assert.equal(authRefused([quote(CONTROL_CODES.EXPIRED)], NODE), true);
-  assert.equal(authRefused([quote(CONTROL_CODES.BUSY)], NODE), false);
   assert.equal(
-    authRefused([quote(CONTROL_CODES.ACCESS_REQUIRED, OTHER)], NODE),
+    authRefused([quote(CONTROL_CODES.ACCESS_REQUIRED)], NODE, false),
+    true,
+  );
+  assert.equal(authRefused([quote(CONTROL_CODES.EXPIRED)], NODE, true), true);
+  assert.equal(
+    authRefused([quote(CONTROL_CODES.EXPIRED)], NODE, false),
+    false,
+    'a lapsed seller readiness or offer is not an auth refusal',
+  );
+  assert.equal(authRefused([quote(CONTROL_CODES.BUSY)], NODE, true), false);
+  assert.equal(
+    authRefused([quote(CONTROL_CODES.ACCESS_REQUIRED, OTHER)], NODE, true),
     false,
   );
   assert.equal(
@@ -62,6 +70,7 @@ void test('a quote refused for missing or expired buyer auth is told apart', () 
         },
       ],
       NODE,
+      true,
     ),
     false,
   );
