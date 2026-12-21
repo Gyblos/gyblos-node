@@ -140,8 +140,7 @@ Remove each part when an `@x402/svm` release Gyblos can adopt supports it, and
 remove the patch when no part remains.
 
 A separate local `plist` patch belongs to desktop packaging and has no payment
-behavior. Upstream status: not yet proposed; see
-[desktop.md](desktop.md#check-and-package).
+behavior. Its upstream status is in [desktop.md](desktop.md#check-and-package).
 
 ## SOL and network fees
 
