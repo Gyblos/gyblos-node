@@ -33,8 +33,8 @@ would make the buyer's count unauditable.
   spellings, thinking tags, DSML markup, tool-result markup and image markup.
 - The catalog pins `deepseek-ai/DeepSeek-V4.1-Flash` at revision
   `314113f8a7dadb388215396ba5fbee2c610a04d6` and the SHA-256 of `tokenizer.json`
-  and `tokenizer_config.json`. It does not pin or download the reference-only
-  Jinja template for this profile.
+  and `tokenizer_config.json`. It does not pin or download the Jinja port for
+  this profile.
 - The authoritative `encoding.py` is vendored only as test evidence beside its
   MIT license, as a plaintext `.py.txt` fixture rather than executable owned
   source. Its pinned SHA-256, the artifact hashes, the reference renderings and
