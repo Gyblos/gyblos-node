@@ -9,6 +9,7 @@ import { buyerProfile } from '@gyblos/buyer/profile-session';
 import {
   BUYER_AUTH_ERRORS as ERROR,
   BUYER_AUTH_ROUTES as ROUTE,
+  BUYER_AUTH_STATUS as STATUS,
 } from '@gyblos/protocol/buyer-auth';
 import vector from '@gyblos/protocol/vectors/buyer-auth-v1.json' with { type: 'json' };
 
@@ -196,4 +197,24 @@ void test('a terminal START refusal is not retried', async (t) => {
   );
   assert.deepEqual(script.routes, [ROUTE.START]);
   assert.deepEqual(time.waits, []);
+});
+
+void test('a transient COMPLETE failure never shortens a long advertised interval', async (t) => {
+  const { profile } = await fixture(t);
+  const { buyerSignIn } = await import('@gyblos/buyer/profile-login');
+  const script = scripted([
+    pending,
+    { status: STATUS.PENDING, interval: 300 },
+    new Error(ERROR.UNAVAILABLE),
+    session,
+  ]);
+  const time = clock(vector.now);
+  const accountId = await buyerSignIn(
+    profile,
+    vector.buyerNodeId,
+    script.request,
+    time.ui,
+  );
+  assert.equal(accountId, '42');
+  assert.deepEqual(time.waits, [5000, 300000, 300000]);
 });
