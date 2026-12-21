@@ -17,13 +17,30 @@ function text(content: string) {
   return content;
 }
 
+function mergedUserTurns(messages: readonly ChatMessage[]): ChatMessage[] {
+  const merged: ChatMessage[] = [];
+  for (const message of messages) {
+    const previous = merged.at(-1);
+    if (message.role === 'user' && previous?.role === 'user') {
+      merged[merged.length - 1] = {
+        ...previous,
+        content: `${previous.content}\n\n${message.content}`,
+      };
+      continue;
+    }
+    merged.push({ ...message });
+  }
+  return merged;
+}
+
 export function renderDeepSeekV41Conversation(
   messages: readonly ChatMessage[],
 ): string {
   if (!messages.length) throw new Error('No messages provided.');
 
+  const turns = mergedUserTurns(messages);
   let rendered = BOS;
-  for (const [index, message] of messages.entries()) {
+  for (const [index, message] of turns.entries()) {
     if (message.role === 'system') {
       if (index !== 0)
         throw new Error('System message must be at the beginning.');
@@ -32,10 +49,7 @@ export function renderDeepSeekV41Conversation(
     }
     if (message.role === 'user') {
       rendered += USER + text(message.content);
-      if (
-        index + 1 === messages.length ||
-        messages[index + 1]!.role === 'assistant'
-      )
+      if (index + 1 === turns.length || turns[index + 1]!.role === 'assistant')
         rendered += ASSISTANT + THINKING_END;
       continue;
     }

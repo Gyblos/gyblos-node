@@ -7,11 +7,13 @@
 
 ## Context
 
-DeepSeek V4.1 Flash publishes its tokenizer and a `chat_template.jinja`, but its
-model card makes the self-contained `encoding/encoding.py` implementation
-authoritative when the two differ. The encoding is not a plain Jinja chat
-template: it is span-aware, supports tool and vision preprocessing, and renders
-chat mode with an assistant header closed by `</think>`.
+At the pinned DeepSeek V4.1 Flash revision the model card says the release does
+not include a Jinja chat template, yet a `chat_template.jinja` file is present
+and describes itself as a port of `encoding/encoding.py`. The same card
+documents `encoding.py` as the self-contained reference implementation. The
+encoding is not a plain Jinja chat template: it preprocesses adjacent user and
+tool turns, is span-aware, supports vision input, and renders chat mode with an
+assistant header closed by `</think>`.
 
 Gyblos paid input conversations are text-only and recounted paid offers run with
 reasoning off. Tool definitions, tool turns, images and reasoning content need a
@@ -22,8 +24,10 @@ would make the buyer's count unauditable.
 
 - `deepseek-v41-text-v1` renders text-only conversations in DeepSeek V4.1 chat
   mode (`thinking_mode=chat`), with the default beginning-of-sentence token and
-  no reasoning effort prefix. Mid-conversation system messages, tools, tool
-  turns, vision content and reasoning content fail closed.
+  no reasoning effort prefix. Adjacent user turns merge into one user turn with
+  blank-line separation, as the reference preprocessing does. Mid-conversation
+  system messages, tools, tool turns, vision content and reasoning content fail
+  closed.
 - User, system and assistant text may not contain template-control tokens or
   markup that the tokenizer reads atomically, including DeepSeek special-token
   spellings, thinking tags, DSML markup, tool-result markup and image markup.
