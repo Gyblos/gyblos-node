@@ -1,11 +1,10 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
-import { isRecord } from './boundaries/graph';
 import {
   ENQUEUE_MUTATION,
-  headMatches,
   parseEnqueueArgs,
+  pullRequestForHead,
   queuedState,
 } from './merge-queue-enqueue';
 
@@ -29,29 +28,18 @@ async function main(): Promise<void> {
     '--json',
     'id,headRefOid',
   ]);
-  if (
-    !isRecord(view) ||
-    typeof view.id !== 'string' ||
-    typeof view.headRefOid !== 'string'
-  ) {
-    throw new Error(`#${pr}: GitHub returned no pull request id and head`);
-  }
-  if (!headMatches(head, view.headRefOid)) {
-    throw new Error(
-      `#${pr} is at ${view.headRefOid}, not ${head}: the head moved; re-read its checks`,
-    );
-  }
+  const id = pullRequestForHead(view, pr, head);
   const response = await gh([
     'api',
     'graphql',
     '-f',
     `query=${ENQUEUE_MUTATION}`,
     '-f',
-    `id=${view.id}`,
+    `id=${id}`,
     '-f',
     `head=${head}`,
   ]);
-  const entry = queuedState(response);
+  const entry = queuedState(response, head);
   process.stdout.write(`#${pr} ${entry.state} at position ${entry.position}\n`);
 }
 

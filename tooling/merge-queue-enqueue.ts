@@ -2,7 +2,7 @@ import { isRecord } from './boundaries/graph';
 
 export const ENQUEUE_MUTATION = `mutation($id: ID!, $head: GitObjectID!) {
   enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) {
-    mergeQueueEntry { state position }
+    mergeQueueEntry { state position headCommit { oid } }
   }
 }`;
 
@@ -41,16 +41,42 @@ export function headMatches(expected: string, actual: string): boolean {
   return expected.toLowerCase() === actual.toLowerCase();
 }
 
-export function queuedState(response: unknown): QueuedState {
+export function pullRequestForHead(
+  view: unknown,
+  pr: number,
+  head: string,
+): string {
+  const id = isRecord(view) ? view.id : undefined;
+  const current = isRecord(view) ? view.headRefOid : undefined;
+  if (typeof id !== 'string' || typeof current !== 'string') {
+    throw new Error(`#${pr}: GitHub returned no pull request id and head`);
+  }
+  if (!headMatches(head, current)) {
+    throw new Error(
+      `#${pr} is at ${current}, not ${head}: the head moved; re-read its checks`,
+    );
+  }
+  return id;
+}
+
+export function queuedState(response: unknown, head: string): QueuedState {
   const data = isRecord(response) ? response.data : undefined;
   const payload = isRecord(data) ? data.enqueuePullRequest : undefined;
   const entry = isRecord(payload) ? payload.mergeQueueEntry : undefined;
+  const commit = isRecord(entry) ? entry.headCommit : undefined;
   if (
     !isRecord(entry) ||
     typeof entry.state !== 'string' ||
-    typeof entry.position !== 'number'
+    typeof entry.position !== 'number' ||
+    !isRecord(commit) ||
+    typeof commit.oid !== 'string'
   ) {
     throw new Error('the response has no queued merge entry');
+  }
+  if (!headMatches(head, commit.oid)) {
+    throw new Error(
+      `the entry was queued at ${commit.oid}, not ${head}: remove that entry from the queue`,
+    );
   }
   return { state: entry.state, position: entry.position };
 }

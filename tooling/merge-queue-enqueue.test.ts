@@ -5,6 +5,7 @@ import {
   ENQUEUE_MUTATION,
   headMatches,
   parseEnqueueArgs,
+  pullRequestForHead,
   queuedState,
 } from './merge-queue-enqueue';
 
@@ -33,15 +34,61 @@ void test('merge queue enqueue: compares the reviewed head with the PR head igno
 });
 
 void test('merge queue enqueue: reads the queued state from the mutation response', () => {
-  assert.deepEqual(
-    queuedState({
-      data: {
-        enqueuePullRequest: {
-          mergeQueueEntry: { state: 'QUEUED', position: 1 },
+  assert.deepEqual(queuedState(queuedResponse(HEAD), HEAD), {
+    state: 'QUEUED',
+    position: 1,
+  });
+  assert.throws(() => queuedState({ data: {} }, HEAD));
+});
+
+void test('merge queue enqueue: returns the node id only when the pull request is at the reviewed head', () => {
+  assert.equal(
+    pullRequestForHead({ id: 'PR_1', headRefOid: HEAD }, 1542, HEAD),
+    'PR_1',
+  );
+  assert.equal(
+    pullRequestForHead(
+      { id: 'PR_1', headRefOid: HEAD.toUpperCase() },
+      1542,
+      HEAD,
+    ),
+    'PR_1',
+  );
+});
+
+void test('merge queue enqueue: refuses a pull request whose head moved after the review', () => {
+  assert.throws(
+    () =>
+      pullRequestForHead(
+        { id: 'PR_1', headRefOid: 'f'.repeat(40) },
+        1542,
+        HEAD,
+      ),
+    /head moved/,
+  );
+});
+
+void test('merge queue enqueue: refuses a pull request view without an id or a head', () => {
+  assert.throws(() => pullRequestForHead({ headRefOid: HEAD }, 1542, HEAD));
+});
+
+void test('merge queue enqueue: refuses an entry that was queued at another head', () => {
+  assert.throws(
+    () => queuedState(queuedResponse('f'.repeat(40)), HEAD),
+    /queued at/,
+  );
+});
+
+function queuedResponse(oid: string): unknown {
+  return {
+    data: {
+      enqueuePullRequest: {
+        mergeQueueEntry: {
+          state: 'QUEUED',
+          position: 1,
+          headCommit: { oid },
         },
       },
-    }),
-    { state: 'QUEUED', position: 1 },
-  );
-  assert.throws(() => queuedState({ data: {} }));
-});
+    },
+  };
+}
