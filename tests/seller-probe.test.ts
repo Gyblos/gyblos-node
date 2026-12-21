@@ -204,6 +204,7 @@ void test('each target is tried once and a limit refusal is skipped without retr
     unavailable: 1,
     failed: 1,
     paidRefused: 0,
+    authRequired: 0,
   });
 });
 

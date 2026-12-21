@@ -9,6 +9,7 @@
     "./run": "./src/run.ts",
     "./free-only": "./src/free-only.ts",
     "./cleanup": "./src/cleanup.ts",
+    "./auth": "./src/auth.ts",
     "./question": "./src/question.ts",
     "./main": "./src/main.ts"
   },

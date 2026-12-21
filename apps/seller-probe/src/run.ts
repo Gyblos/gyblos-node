@@ -10,6 +10,7 @@ import {
   SELLER_PROBE_CODES,
   SELLER_PROBE_OUTCOMES,
   SellerProbeError,
+  type SellerProbeCode,
   type SellerProbeOutcome,
 } from './constants';
 import type { ProbeTarget } from './plan';
@@ -87,6 +88,7 @@ export async function runProbes<Winner extends { quote: ProbeQuote }>(
     [SELLER_PROBE_OUTCOMES.UNAVAILABLE]: 0,
     [SELLER_PROBE_OUTCOMES.FAILED]: 0,
     [SELLER_PROBE_OUTCOMES.PAID_REFUSED]: 0,
+    [SELLER_PROBE_OUTCOMES.AUTH_REQUIRED]: 0,
   };
   const measure = ports.measure ?? ((run) => run());
   for (const target of targets) {
@@ -94,4 +96,11 @@ export async function runProbes<Winner extends { quote: ProbeQuote }>(
     summary[await measure(() => probe(target, ports, signal))] += 1;
   }
   return summary;
+}
+
+export function runResult(summary: ProbeSummary): {
+  ok: boolean;
+  code?: SellerProbeCode;
+} {
+  return { ok: true };
 }
