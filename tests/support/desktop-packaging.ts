@@ -64,6 +64,8 @@ export async function syntheticDesktopPackaging(root: string) {
       const out=join(options.out,options.name+'-'+options.platform+'-'+options.arch);
       await rm(out,{recursive:true,force:true});
       await mkdir(join(out,'resources'),{recursive:true});
+      await writeFile(join(out,'LICENSE'),'Electron license');
+      await writeFile(join(out,'LICENSES.chromium.html'),'Chromium notices');
       await cp(options.dir,join(out,'resources/app'),{recursive:true});
       if(options.platform==='darwin'){
         await mkdir(join(out,options.name+'.app/Contents/MacOS'),{recursive:true});

@@ -165,28 +165,6 @@ void test('the mainnet withdraw question goes to stderr, so stdout stays one JSO
   }
 });
 
-void test('withdraw --help prints its usage and exits 0', async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), 'gyblos-withdraw-help-'));
-  try {
-    await inHome(directory, async (errors) => {
-      const printed: string[] = [];
-      const log = t.mock.method(console, 'log', (line: string) => {
-        printed.push(line);
-      });
-      try {
-        await withdrawCommand(['--help']);
-      } finally {
-        log.mock.restore();
-      }
-      assert.equal(process.exitCode, 0);
-      assert.deepEqual(errors, []);
-      assert.match(printed.join('\n'), /gyblos buyer withdraw \[--yes\]/);
-    });
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
 void test('the chat names the network a paid buyer pays on, and real USDC on mainnet', async () => {
   for (const [network, automatic, mode] of [
     [

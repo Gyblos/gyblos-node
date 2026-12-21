@@ -25,7 +25,7 @@ import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 
 import { CHAT_USAGE } from './buyer-chat-json';
 import { openingProgressLine } from './buyer-chat-progress';
-import { reportTurn } from './buyer-chat-report';
+import { amountText, reportTurn, settlementText } from './buyer-chat-report';
 import { uncertainMessage, walletExitCode } from './buyer-chat-shortfall';
 import { turnTimingFor, type TurnTiming } from './buyer-chat-timing';
 import { startupMessage } from './buyer-free-main';
@@ -46,6 +46,7 @@ export interface ChatSessionOptions {
   maxAtomic: string;
   automatic?: boolean;
   network?: SolanaNetwork;
+  usdc?: boolean;
   request: typeof fetch;
   read: () => Promise<string | undefined>;
   write: (text: string) => void;
@@ -62,6 +63,7 @@ type ChatStarter = (options: { port: number }) => Promise<{
     maxAtomic: string;
     automatic?: boolean;
     network?: SolanaNetwork;
+    usdc?: boolean;
     request: typeof fetch;
     timing?: TurnTiming;
   };
@@ -154,16 +156,17 @@ export async function runOwnedChat(
     } else await host.close();
   }
   if (digest && (attempted || inspect)) {
+    let payment: Awaited<ReturnType<PaymentInspector>>;
     try {
-      const payment = attempted ? observed : await inspect?.(digest);
-      if (payment) {
-        write(
-          `Configured RPC reports finalized charge ${payment.chargedAtomic}; refunded ${payment.refundedAtomic} atomic units.${host.chat.session ? ' The session is closed.' : ''}\n`,
-        );
-        return exitCode;
-      }
+      payment = attempted ? observed : await inspect?.(digest);
     } catch {
       // The inspection is optional; a failure never changes the payment state.
+    }
+    if (payment) {
+      write(
+        `Configured RPC reports finalized charge ${amountText(payment.chargedAtomic, host.chat.usdc)}; refunded ${amountText(payment.refundedAtomic, host.chat.usdc)}.${host.chat.session ? ' The session is closed.' : ''}\n`,
+      );
+      return exitCode;
     }
     write(
       'Payment is still pending or could not be verified. Reconcile before continuing.\n',
@@ -189,7 +192,7 @@ export async function chatSession(
       ? `paid (${mainnet ? 'mainnet, real USDC' : 'devnet'})`
       : 'free';
   options.write(
-    `Model: ${options.model}\nMode: ${mode}\n${options.session ? `Session deposit limit: ${options.session.depositAtomic} atomic units\nMaximum per question: ${options.maxAtomic} atomic units\nType ${CHAT_COMMANDS.SETTLE} to close all seller channels, or ${CHAT_COMMANDS.EXIT} to leave settlement to the seller.\n` : ''}Type ${CHAT_COMMANDS.NEW} for a new conversation; ${CHAT_COMMANDS.EXIT} to quit. History stays in memory only.\n`,
+    `Model: ${options.model}\nMode: ${mode}\n${options.session ? `Session deposit limit: ${amountText(options.session.depositAtomic, options.usdc)}\nMaximum per question: ${amountText(options.maxAtomic, options.usdc)}\nType ${CHAT_COMMANDS.SETTLE} to close all seller channels, or ${CHAT_COMMANDS.EXIT} to leave settlement to the seller.\n` : ''}Type ${CHAT_COMMANDS.NEW} for a new conversation; ${CHAT_COMMANDS.EXIT} to quit. History stays in memory only.\n`,
   );
   while (!options.signal?.aborted) {
     const prompt = await options.read();
@@ -203,7 +206,7 @@ export async function chatSession(
       continue;
     }
     if (prompt.trim() === CHAT_COMMANDS.SETTLE && options.session) {
-      await settleChat(options.session, options.write);
+      await settleChat(options.session, options.write, options.usdc);
       return;
     }
     const messages = prepareBuyerConversation(
@@ -244,7 +247,7 @@ export async function chatSession(
       options.timing === undefined
         ? undefined
         : ((await options.timing.next()) ?? null);
-    reportTurn(result, options.write, options.json, timing);
+    reportTurn(result, options.write, options.json, timing, options.usdc);
     if (result.status === CHAT_TURN_STATUSES.UNCERTAIN) {
       if (!options.json) options.write(uncertainMessage(result.neverSent));
       return {
@@ -258,19 +261,19 @@ export async function chatSession(
 async function settleChat(
   session: NonNullable<ChatSessionOptions['session']>,
   write: (text: string) => void,
+  usdc?: boolean,
 ) {
-  try {
-    const settled = await session.settle?.();
-    write(
-      settled
-        ? `Configured RPC reports finalized charge ${settled.chargedAtomic}; refunded ${settled.refundedAtomic} atomic units.\n`
-        : 'Settlement is pending; the original channel is retained.\n',
+  const settled = await Promise.resolve()
+    .then(() => session.settle?.())
+    .then(
+      (value) => ({ value }),
+      () => undefined,
     );
-  } catch {
-    write(
-      'Settlement could not be verified; the original channel is retained.\n',
-    );
-  }
+  write(
+    settled
+      ? settlementText(settled.value, usdc)
+      : 'Settlement could not be verified; the original channel is retained.\n',
+  );
 }
 function parseChatArgs(argv: readonly string[] | undefined) {
   try {

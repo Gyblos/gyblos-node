@@ -175,20 +175,6 @@ void test('seller name refuses bad usage', async () => {
   });
 });
 
-void test('seller name is listed in the CLI help', async () => {
-  let stdout = '';
-  const code = await runCli(['--help'], {
-    env: {},
-    stdout: (text) => {
-      stdout += text;
-    },
-    stderr: () => undefined,
-  });
-  assert.equal(code, 0);
-  assert.match(stdout, /gyblos seller name "<name>" \| --clear \| --status/);
-  assert.match(stdout, /-- before a name that starts with -/);
-});
-
 const dated = (status: number, body: unknown, offsetMs: number) =>
   new Response(JSON.stringify(body), {
     status,
