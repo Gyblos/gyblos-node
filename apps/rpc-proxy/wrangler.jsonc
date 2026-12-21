@@ -1,0 +1,31 @@
+{
+  "name": "gyblos-rpc",
+  "main": "./src/worker.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "routes": [{ "pattern": "rpc.gyblos.com", "custom_domain": true }],
+  "preview_urls": false,
+  "observability": {
+    "enabled": true,
+    "logs": { "invocation_logs": false },
+    "traces": { "enabled": false },
+  },
+  "vars": { "RPC_DAILY_CAP": "1000000" },
+  "durable_objects": {
+    "bindings": [{ "name": "RPC_BUDGET", "class_name": "RpcBudget" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RpcBudget"] }],
+  "ratelimits": [
+    {
+      "name": "RPC_IP_LIMITER",
+      "namespace_id": "42621035",
+      "simple": { "limit": 1200, "period": 60 },
+    },
+    {
+      "name": "RPC_NODE_LIMITER",
+      "namespace_id": "42621036",
+      "simple": { "limit": 600, "period": 60 },
+    },
+  ],
+}
