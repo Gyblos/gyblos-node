@@ -88,7 +88,7 @@ const measures: {
     value: (side) => sampled(tokenTimePair(side), side.decode?.samples),
   },
   {
-    label: 'Tokens per second p50 / p95',
+    label: 'Tokens per second p50 / p5',
     value: (side) => sampled(tokensPerSecondPair(side), side.decode?.samples),
   },
   {

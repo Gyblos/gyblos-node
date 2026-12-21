@@ -262,7 +262,7 @@ function models(
         ),
       )
       .groupBy(seen.modelId, seen.variant, seen.quantization, seen.paid),
-    decodeModels(orm, range),
+    decodeModels(orm, range, exact),
   ]);
 }
 export function modelTotals(

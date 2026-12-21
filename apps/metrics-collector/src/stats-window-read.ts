@@ -106,7 +106,7 @@ export function windowReader(
       const speed = aggSellerSpeedHourly;
       const [models, decode] = await orm.batch([
         modelTotals(orm, inRange(hourly.hour, hours), hourly),
-        decodeRows(orm, inRange(speed.hour, hours)),
+        decodeRows(orm, speed, inRange(speed.hour, hours)),
       ]);
       return { models, decode };
     },
@@ -119,6 +119,7 @@ export function windowReader(
         sellerModels(orm, and(mine, inRange(hourly.hour, hours))),
         decodeRows(
           orm,
+          speed,
           and(eq(speed.sellerNodeId, nodeId), inRange(speed.hour, hours)),
         ),
         ...bucketCoverageQueries(orm, window),

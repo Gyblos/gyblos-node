@@ -198,6 +198,7 @@ export {
   aggSellerBuyersDaily,
   aggSellerDaily,
   aggSellerHourly,
+  aggSellerSpeedDaily,
   aggSellerSpeedHourly,
   aggState,
   firstSeen,

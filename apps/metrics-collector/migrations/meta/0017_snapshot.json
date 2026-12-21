@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "b76ee4a8-bf8e-472a-9dec-d5828f59b560",
+  "id": "1f74b478-8c53-4750-b897-dca9342b30d2",
   "prevId": "9e970a69-b48e-4466-997f-04e76d091154",
   "tables": {
     "collector_agg_chain_daily": {
@@ -1294,6 +1294,118 @@
             "paid"
           ],
           "name": "collector_agg_seller_hourly_hour_seller_node_id_model_id_variant_quantization_paid_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "collector_agg_seller_speed_daily": {
+      "name": "collector_agg_seller_speed_daily",
+      "columns": {
+        "day": {
+          "name": "day",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "seller_node_id": {
+          "name": "seller_node_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "model_id": {
+          "name": "model_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "variant": {
+          "name": "variant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "quantization": {
+          "name": "quantization",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "paid": {
+          "name": "paid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tpot_hist": {
+          "name": "tpot_hist",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tokens_per_second_hist": {
+          "name": "tokens_per_second_hist",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "formula_version": {
+          "name": "formula_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "aggregated_at": {
+          "name": "aggregated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "collector_agg_seller_speed_daily_by_seller": {
+          "name": "collector_agg_seller_speed_daily_by_seller",
+          "columns": [
+            "seller_node_id",
+            "day"
+          ],
+          "isUnique": false
+        },
+        "collector_agg_seller_speed_daily_by_model": {
+          "name": "collector_agg_seller_speed_daily_by_model",
+          "columns": [
+            "model_id",
+            "variant",
+            "quantization",
+            "day",
+            "paid"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "collector_agg_seller_speed_daily_day_seller_node_id_model_id_variant_quantization_paid_pk": {
+          "columns": [
+            "day",
+            "seller_node_id",
+            "model_id",
+            "variant",
+            "quantization",
+            "paid"
+          ],
+          "name": "collector_agg_seller_speed_daily_day_seller_node_id_model_id_variant_quantization_paid_pk"
         }
       },
       "uniqueConstraints": {},

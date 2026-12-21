@@ -72,7 +72,7 @@ export interface ModelObserved {
 export interface Decode {
   samples: number;
   tpot: { p50Ms: number | null; p95Ms: number | null; lastMs: number };
-  tokensPerSecond: { p50Min: number | null; p95Min: number | null };
+  tokensPerSecond: { p50Min: number | null; p5Min: number | null };
 }
 export type ModelSide = Totals & {
   sellers: number | null;
@@ -143,8 +143,8 @@ function decode(value: unknown, where: string): Decode {
       p50Min: nullable(tps.p50Min, (present) =>
         num(present, `${where}.tokensPerSecond.p50Min`),
       ),
-      p95Min: nullable(tps.p95Min, (present) =>
-        num(present, `${where}.tokensPerSecond.p95Min`),
+      p5Min: nullable(tps.p5Min, (present) =>
+        num(present, `${where}.tokensPerSecond.p5Min`),
       ),
     },
   };

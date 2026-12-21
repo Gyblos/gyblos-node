@@ -5,7 +5,7 @@ import { AGGREGATES } from './constants';
 import type { ReceiptTotals } from './schema-aggregates';
 
 const BUCKETS = AGGREGATES.latencyBucketsMs;
-const PERCENTILES = { p50: 0.5, p95: 0.95 } as const;
+const PERCENTILES = { p5: 0.05, p50: 0.5, p95: 0.95 } as const;
 
 export interface Latency {
   samples: number;
@@ -108,7 +108,7 @@ export interface DecodeSpeed {
   };
   tokensPerSecond: {
     p50Min: number | null;
-    p95Min: number | null;
+    p5Min: number | null;
     bucketsTokensPerSecond: readonly number[];
     counts: number[];
   };
@@ -131,7 +131,7 @@ export function decodeSpeed(
     },
     tokensPerSecond: {
       p50Min: lowerPercentile(tokensPerSecond, PERCENTILES.p50),
-      p95Min: lowerPercentile(tokensPerSecond, PERCENTILES.p95),
+      p5Min: lowerPercentile(tokensPerSecond, PERCENTILES.p5),
       bucketsTokensPerSecond: SPEED_BUCKETS,
       counts: tokensPerSecond,
     },

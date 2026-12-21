@@ -167,6 +167,41 @@ export const aggSellerSpeedHourly = sqliteTable(
   ],
 );
 
+export const aggSellerSpeedDaily = sqliteTable(
+  'collector_agg_seller_speed_daily',
+  {
+    day: text('day').notNull(),
+    ...sellerModel(),
+    paid: integer('paid').notNull(),
+    tpotHist: text('tpot_hist').notNull(),
+    tokensPerSecondHist: text('tokens_per_second_hist').notNull(),
+    ...version(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [
+        table.day,
+        table.sellerNodeId,
+        table.modelId,
+        table.variant,
+        table.quantization,
+        table.paid,
+      ],
+    }),
+    index('collector_agg_seller_speed_daily_by_seller').on(
+      table.sellerNodeId,
+      table.day,
+    ),
+    index('collector_agg_seller_speed_daily_by_model').on(
+      table.modelId,
+      table.variant,
+      table.quantization,
+      table.day,
+      table.paid,
+    ),
+  ],
+);
+
 export const aggNetworkDaily = sqliteTable(
   'collector_agg_network_daily',
   {

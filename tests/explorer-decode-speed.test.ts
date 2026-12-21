@@ -23,7 +23,7 @@ function decodeJson(overrides: Record<string, unknown> = {}) {
     },
     tokensPerSecond: {
       p50Min: 5,
-      p95Min: 20,
+      p5Min: 20,
       bucketsTokensPerSecond: SPEED_BUCKETS,
       counts: [0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0],
     },
@@ -73,7 +73,7 @@ void test('a model side keeps its decode block, and an absent one reads as no da
   assert.deepEqual(model.free?.decode, {
     samples: 2,
     tpot: { p50Ms: 100, p95Ms: null, lastMs: 5_000 },
-    tokensPerSecond: { p50Min: 5, p95Min: 20 },
+    tokensPerSecond: { p50Min: 5, p5Min: 20 },
   });
   assert.equal(parseModel(modelJson(null)).free?.decode, null);
 });

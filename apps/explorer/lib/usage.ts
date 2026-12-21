@@ -279,5 +279,5 @@ export function tokensPerSecondPair(
   const decode = side?.decode;
   if (!decode) return '—';
   const { tokensPerSecond: speed } = decode;
-  return `${tokensPerSecond(speed.p50Min)} / ${tokensPerSecond(speed.p95Min)}`;
+  return `${tokensPerSecond(speed.p50Min)} / ${tokensPerSecond(speed.p5Min)}`;
 }

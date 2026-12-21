@@ -29,18 +29,20 @@ more than one output token. For each such receipt:
 - TPOT is `(totalMs - firstTokenMs) / (outputTokens - 1)` in milliseconds.
 - Tokens per second is `1000 × (outputTokens - 1) / (totalMs - firstTokenMs)`.
 
-Both are summed into histograms per seller, model, variant, quantization, paid
-flag and UTC hour, using `AGGREGATES.tpotBucketsMs` and
+Both are summed into histograms per seller, model, variant, quantization and
+paid flag, using `AGGREGATES.tpotBucketsMs` and
 `AGGREGATES.tokensPerSecondBuckets`. Histograms are summed bucket by bucket,
-never averaged. Percentiles use the bucket edges and follow the convention that
-already governs engine speed: a TPOT percentile reports the upper edge of its
-bucket (the time per token can only be as large as published), and tokens per
-second reports the lower edge (the rate can only be as large as published). A
-TPOT percentile past the last bucket is `null`.
+never averaged. Percentiles use the bucket edges. A TPOT percentile reports the
+upper edge of its bucket (the time per token can only be as large as published)
+and is `null` past the last bucket. Tokens per second reports the lower edge of
+its 5th percentile, not the 95th: 95% of answers ran at least that fast, which
+is the slow tail in the same direction as TPOT. The 95th percentile of speed
+would read as the fast tail and mislead.
 
-Store the rows hourly, like `collector_agg_seller_hourly`, so that 24-hour
-windows and day ranges read the same aggregate. Bump `AGGREGATES.formulaVersion`
-to 7 so every day is recomputed once.
+Store the rows twice, as the existing seller aggregates are stored: a daily
+table (`collector_agg_seller_speed_daily`) that day ranges read, and an hourly
+table (`collector_agg_seller_speed_hourly`) that the 24-hour windows read. Bump
+`AGGREGATES.formulaVersion` to 7 so every day is recomputed once.
 
 ## Consequences
 
@@ -57,5 +59,7 @@ to 7 so every day is recomputed once.
   token, which the seller clock cannot see. End-to-end time to first token needs
   a buyer observation field, a protocol change with its own decision, and it
   waits for the request timing work (#1461).
-- Each read of a range scans the hourly speed rows for that range. Day ranges
-  and windows already scan hourly rows, so the cost matches the seller totals.
+- Day ranges read the daily rows, which are as large as the existing daily
+  seller rows, and windows read the hourly rows, as the seller windows do. An
+  exact model read filters on the model key through an index, as the daily
+  seller aggregate does.

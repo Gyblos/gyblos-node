@@ -130,7 +130,7 @@ const MODELS_HEAD = [
   ...sideColumns('Success'),
   ...sideColumns('Seller first token p50 / p95'),
   ...sideColumns('Time per token p50 / p95'),
-  ...sideColumns('Tokens per second p50 / p95'),
+  ...sideColumns('Tokens per second p50 / p5'),
 ];
 
 function ModelsTable({
