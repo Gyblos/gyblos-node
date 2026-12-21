@@ -25,14 +25,23 @@ in the last 10 minutes, at most 8 (`BUYER_SELECTION_REFRESH`):
 - a binding is read again in the last minute of its reuse
   (`BUYER_IDENTITY.refreshLeadMs`); a reuse of one minute or less is never
   refreshed;
-- nothing runs while a selection is running in that buyer, and the refresh stops
-  when no seller is left and closes before the buyer's endpoint.
+- no seller's refresh starts while a selection is quoting in that buyer (one
+  already running finishes), and the refresh stops when no seller is left and
+  closes before the buyer's endpoint;
+- the identity step runs first, and the snapshot is read only while the seller
+  is still admitted; each step has its own 10-second bound. Discovery, which
+  runs before quoting, is not covered by the pause.
+- A timed-out background dial is closed when it settles but is not marked as
+  retiring: marking it would exclude the seller from the next selection, which
+  would turn a background failure into a cost for the seller.
 
 The reads and checks are those of a request: `verifyPublicV2` on catalog and
-presence, durable discovery (`observeVerified`), and for identity a forced
-`readRegistryIdentity` committed through the same durable decision. No reuse
-window gets longer. Every request still checks identity against the durable
-state, the price guard (`priceCeilings`, `maxAtomic`), the quote
+presence, durable discovery (`observeVerified`), and for identity a fresh
+`readRegistryIdentity` committed through the same durable decision. Only a
+definite answer is committed: a read that fails or comes back unavailable leaves
+the kept binding as it was, to be used for the rest of its reuse window. No
+reuse window gets longer. Every request still checks identity against the
+durable state, the price guard (`priceCeilings`, `maxAtomic`), the quote
 (`acceptControlQuote`) and the seller's replay rule.
 
 A background failure costs the seller nothing: no cooldown, no failure count, no

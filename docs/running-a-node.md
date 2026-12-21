@@ -1371,14 +1371,15 @@ details matter when you change or debug the endpoint:
   competitive, and another seller's quote waits up to 500 ms for it. A seller
   that fails while executing weighs less in later selections.
 - **Background refresh.** While the buyer runs, it keeps the last 8 sellers that
-  won a selection in the last 10 minutes warm, one at a time and never while a
-  selection is running. It reads a seller's catalog and presence again about 60
-  seconds into a 90-second presence (before the 15-second margin), and its
-  registry binding again in the last minute of the identity reuse window. These
-  are the same reads and checks a request makes; no reuse window gets longer. A
-  failed background read costs the seller nothing (no cooldown, no failure
-  count): the seller is dropped from the refresh and the next request reads
-  inline.
+  won a selection in the last 10 minutes warm, one at a time, and starts none
+  while a selection is quoting. It reads a seller's registry binding again in
+  the last minute of the identity reuse window, then, while the seller is still
+  admitted, its catalog and presence about 60 seconds into a 90-second presence
+  (before the 15-second margin). These are the same reads and checks a request
+  makes; no reuse window gets longer. A failed background read costs the seller
+  nothing: no cooldown, no failure count, and a kept identity binding stays
+  usable for the rest of its window. The seller is dropped from the refresh, and
+  the next request reads inline once a reuse ends.
 - **Identity.** The buyer checks each seller's 8004 registration again after
   quoting, before admitting the winner; no earlier identity decision is reused.
 - **Privacy.** No prompt or response is written to logs, journals or selection

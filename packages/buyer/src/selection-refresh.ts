@@ -5,8 +5,8 @@ import { BUYER_SELECTION_REFRESH } from './selection-refresh-constants';
 import { connectBefore, verifiedSnapshot } from './selection-snapshots';
 
 export interface RefreshWork {
-  snapshot(signal: AbortSignal): Promise<boolean>;
-  identity?(signal: AbortSignal): Promise<boolean>;
+  snapshot: (signal: AbortSignal) => Promise<boolean>;
+  identity?: (signal: AbortSignal) => Promise<boolean>;
 }
 export interface SelectionRefresh {
   begin(): () => void;
@@ -34,20 +34,22 @@ export function createSelectionRefresh(
         sellers.delete(nodeId);
         continue;
       }
-      const signal = AbortSignal.any([
-        closing.signal,
-        AbortSignal.timeout(BUYER_SELECTION.snapshotMs),
-      ]);
-      const kept = await entry.work
-        .snapshot(signal)
-        .then(
-          async (ok) => ok && ((await entry.work.identity?.(signal)) ?? true),
-        )
+      const { work } = entry;
+      const kept = await step(work.identity)
+        .then((ok) => ok && step(work.snapshot))
         .catch(() => false);
       if (!kept && sellers.get(nodeId) === entry) sellers.delete(nodeId);
     }
     if (!sellers.size) stop();
   }
+  const step = async (work?: (signal: AbortSignal) => Promise<boolean>) =>
+    !work ||
+    work(
+      AbortSignal.any([
+        closing.signal,
+        AbortSignal.timeout(BUYER_SELECTION.snapshotMs),
+      ]),
+    );
   const tick = () =>
     (running ??= run().finally(() => {
       running = undefined;
@@ -94,7 +96,6 @@ export function selectionRefreshFor(endpoint: object) {
 }
 export async function closeSelectionRefresh(endpoint: object) {
   await REFRESHES.get(endpoint)?.close();
-  REFRESHES.delete(endpoint);
 }
 
 export function refreshWork(

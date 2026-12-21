@@ -4,7 +4,10 @@
 import type { SolanaChain } from '@gyblos/config/chain';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import { IDENTITY_LOOKUP_KINDS } from '@gyblos/core/constants';
-import type { IdentityPolicyDecision } from '@gyblos/core/identity-policy';
+import type {
+  IdentityLookup,
+  IdentityPolicyDecision,
+} from '@gyblos/core/identity-policy';
 import {
   DEVNET_IDENTITY_REGISTRY,
   identityRegistry,
@@ -66,7 +69,7 @@ export async function openBuyerIdentityVerifier(
     const kept = force ? undefined : reuse.get(subject.nodeId);
     if (kept && (await state.known(subject.nodeId)))
       return { lookup: kept.lookup, fresh: false, at: kept.at };
-    reuse.drop(subject.nodeId);
+    if (!force) reuse.drop(subject.nodeId);
     const lookup = await readRegistryIdentity(source, subject.nodeId, {
       signal,
       registry: registryFor(options.chain),
@@ -119,15 +122,20 @@ export async function openBuyerIdentityVerifier(
       onDecision,
     );
   }
-  const refresh = keptRefresh(reuse, verify);
+  const refresh = keptRefresh(reuse, read, commit);
   return { verify, verifyBatch, refresh };
 }
-function keptRefresh(
+function keptRefresh<Registry extends { lookup: IdentityLookup } | undefined>(
   reuse: { due(nodeId: string, leadMs: number): boolean },
-  verify: (
+  read: (
     subject: BuyerIdentitySubject,
     signal?: AbortSignal,
     force?: boolean,
+  ) => Promise<Registry>,
+  commit: (
+    subject: BuyerIdentitySubject,
+    registry: Registry,
+    signal?: AbortSignal,
   ) => Promise<IdentityPolicyDecision>,
 ) {
   return async (subject: BuyerIdentitySubject, signal?: AbortSignal) => {
@@ -136,7 +144,10 @@ function keptRefresh(
       !reuse.due(subject.nodeId, BUYER_IDENTITY.refreshLeadMs)
     )
       return true;
-    return (await verify(subject, signal, true)).ok;
+    const registry = await read(subject, signal, true);
+    if (registry?.lookup.kind === IDENTITY_LOOKUP_KINDS.UNAVAILABLE)
+      return false;
+    return (await commit(subject, registry, signal)).ok;
   };
 }
 async function commitKept<
