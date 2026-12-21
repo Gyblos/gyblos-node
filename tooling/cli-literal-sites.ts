@@ -59,48 +59,44 @@ export const CLI_LITERAL_SITES: readonly CliLiteralSite[] = [
       'The mode label in the buyer chat header (Mode: free): a display value, not the buyer free command.',
   },
   {
-    path: 'apps/node/src/cli.ts',
-    value: '--help',
-    holder: USE.COMPARISON,
-    lines: [
-      "if (args.length === 1 && (args[0] === '--help' || args[0] === '-h'))",
-    ],
-    reason:
-      'The root help flag, not a command word; the gyblos root reads its own flag; the buyer help flags are BUYER_HELP_FLAGS in packages/buyer/src/constants.ts.',
-  },
-  {
-    path: 'apps/node/src/cli.ts',
-    value: '-h',
-    holder: USE.COMPARISON,
-    lines: [
-      "if (args.length === 1 && (args[0] === '--help' || args[0] === '-h'))",
-    ],
-    reason:
-      'The short root help flag, not a command word; the gyblos root reads its own flag; the buyer help flags are BUYER_HELP_FLAGS in packages/buyer/src/constants.ts.',
-  },
-  {
     path: 'apps/node/src/cli-json.ts',
     value: '--',
     holder: USE.LOOKUP,
-    lines: ["const SEPARATOR = '--';"],
+    lines: ["export const SEPARATOR = '--';"],
     reason:
       'The end-of-options separator that stops the --json scan at the first argument after it (a seller name may start with -), not a command word; the parser (node:util) owns its meaning.',
   },
   {
-    path: 'apps/node/src/cli-rpc.ts',
+    path: 'apps/node/src/cli-help.ts',
     value: '--help',
     holder: USE.LOOKUP,
-    lines: ["const HELP = new Set(['--help', '-h']);"],
+    lines: ["const HELP_FLAGS = new Set(['--help', '-h']);"],
     reason:
-      'The help flag of the RPC command, kept in a set of flags the RPC help check tests; a flag, not a command word.',
+      'The help flag that asks any command for its usage, kept in a set of flags the help check tests; a flag, not a command word. The buyer help flags in packages/buyer stay the owner for buyer executables, which the root CLI cannot import.',
   },
   {
-    path: 'apps/node/src/cli-rpc.ts',
+    path: 'apps/node/src/cli-help.ts',
     value: '-h',
     holder: USE.LOOKUP,
-    lines: ["const HELP = new Set(['--help', '-h']);"],
+    lines: ["const HELP_FLAGS = new Set(['--help', '-h']);"],
     reason:
-      'The short help flag of the RPC command, kept in the same set of flags; a flag, not a command word.',
+      'The short help flag that asks any command for its usage, kept in the same set of flags; a flag, not a command word.',
+  },
+  {
+    path: 'apps/node/src/cli-help.ts',
+    value: '--',
+    holder: USE.LOOKUP,
+    lines: ['const end = args.indexOf(SEPARATOR);'],
+    reason:
+      'The end-of-options separator, imported from cli-json.ts, that bounds the search for a help flag so a value after -- is never read as help; a separator, not a command word.',
+  },
+  {
+    path: 'apps/node/src/cli-help.ts',
+    value: '-',
+    holder: USE.LOOKUP,
+    lines: ["if (word.startsWith('-')) break;"],
+    reason:
+      'The prefix that marks a flag in the words before a help flag, which end the command path; a flag, not a command word.',
   },
   {
     path: 'apps/node/src/cli-self-update.ts',

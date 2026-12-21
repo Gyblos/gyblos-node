@@ -96,6 +96,19 @@ void test('advanced mode retains the complete form and explicit positive ceiling
   assert.equal(buildBuyerInit(value.saved()).request.maxAtomic, '10000');
 });
 
+void test('init refuses a per-response maximum above the channel deposit', () => {
+  const defaults = buyerInitDefaults(SOLANA_NETWORKS.DEVNET);
+  for (const maxUsdc of ['1.000001', '5'])
+    assert.throws(() => buildBuyerInit({ ...defaults, maxUsdc }), {
+      code: BUYER_INIT_CODES.INVALID,
+      field: BUYER_INIT_FIELDS.MAX_USDC,
+    });
+  assert.equal(
+    buildBuyerInit({ ...defaults, maxUsdc: '1' }).request.maxAtomic,
+    '1000000',
+  );
+});
+
 void test('empty nullable defaults show none and Enter instructions appear once', async () => {
   const value = wizard();
   await runBuyerInit(value.terminal, BUYER_INIT_MODES.ADVANCED);
