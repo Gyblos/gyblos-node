@@ -5,6 +5,7 @@ const NO_ISSUE =
   /(?:^|[.!?]\s+)no (?:matching |open |github |tracking )*issue (?:exists|was found|tracks this work)\b/i;
 const LIST_MARKER = /^\s*(?:[-*]|\d+[.)])\s*(?:\[[ xX]\]\s*)?/;
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
+export const RELEASE_BASE = 'main';
 const FORMATTING = /[*`]/g;
 const ESCAPE = /[.*+?^${}()|[\]\\]/g;
 const PAYMENT_PATH = /^packages\/(?:payments-[^/]+|protocol)\//;
@@ -52,7 +53,7 @@ interface ReviewVerdict {
   sha: string;
 }
 
-function withoutExamples(body: string): string[] {
+export function withoutExamples(body: string): string[] {
   const lines: string[] = [];
   let fence: string | undefined;
   for (const line of body.split('\n')) {
@@ -138,7 +139,7 @@ export function reviewIssues(
 }
 
 export function prBodyIssues(body: string, base?: string): string[] {
-  if (base === 'main') return [];
+  if (base === RELEASE_BASE) return [];
   const entries = withoutExamples(body).map((line) =>
     line.replace(LIST_MARKER, ''),
   );
