@@ -56,6 +56,26 @@ void test('the max command stores the spending maximum per answer in exact atomi
   assert.equal(await readFile(fixture.path, 'utf8'), text);
 });
 
+void test('the max command refuses a maximum above the channel deposit and keeps the file', async (t) => {
+  const fixture = await home();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  await initializeBuyer(
+    { ...answers(), maxUsdc: '0' },
+    { environment: fixture.environment, prepareRole: async () => role() },
+  );
+  const before = await readFile(fixture.path, 'utf8');
+  for (const amount of ['2', '18446744073709.551616']) {
+    const refused = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', 'apps/node/src/bin.ts', 'buyer', 'max', amount],
+      { env: { ...process.env, ...fixture.environment }, encoding: 'utf8' },
+    );
+    assert.equal(refused.status, 1, amount);
+    assert.match(refused.stderr, /exceeds the channel deposit/, amount);
+  }
+  assert.equal(await readFile(fixture.path, 'utf8'), before);
+});
+
 void test('the max command asks for buyer init before a buyer home exists', async (t) => {
   const fixture = await home();
   t.after(() => rm(fixture.directory, { recursive: true, force: true }));
