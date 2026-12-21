@@ -3,6 +3,7 @@ import { openBuyerApiKeys } from '@gyblos/node/buyer-api-key-storage';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import { KeyReviewFollowUp } from './api-key-follow-up';
 import type { BuyerExecutionFactory } from './free-startup';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
@@ -24,7 +25,7 @@ export async function withBuyerApiKeys(
       runtime.confirmKeyCharge,
       context.diagnostics,
       !!prepared.config.session?.renewalBudgetAtomic,
-      runtime.keyReviewUntil,
+      runtime.keyReviewUntil && new KeyReviewFollowUp(runtime.keyReviewUntil),
     );
     try {
       await apiKeys.reconcileAbandoned();

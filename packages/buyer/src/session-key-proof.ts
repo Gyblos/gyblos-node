@@ -2,10 +2,7 @@ import {
   batchPoolChannelPaths,
   batchPoolPathsIn,
 } from '@gyblos/config/home-payments';
-import type {
-  ConfirmKeyCharge,
-  KeyReviewUntil,
-} from '@gyblos/node/buyer-api-keys';
+import type { ConfirmKeyCharge } from '@gyblos/node/buyer-api-keys';
 import { reviewPayment } from '@gyblos/node/buyer-payment-review';
 import {
   declinedKeyCharge,
@@ -14,6 +11,7 @@ import {
   inspectBatchPool,
 } from '@gyblos/payments-upto/batch-session';
 
+import type { KeyExpiryLookup } from './api-key-follow-up';
 import type { BuyerExecutionFactory } from './free-startup';
 import type { BuyerStartupOptions } from './session-requirements';
 
@@ -62,7 +60,7 @@ export function keyProof(
     }, deadline);
   };
 }
-export function keyReviewUntil(): KeyReviewUntil {
+export function keyReviewUntil(): KeyExpiryLookup {
   return async () => {
     const entries = await inspectBatchPool(batchPoolPathsIn(process.env));
     return (ref) => {

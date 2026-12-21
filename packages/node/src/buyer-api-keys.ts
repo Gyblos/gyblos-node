@@ -35,8 +35,8 @@ import {
   parseCompletedKey,
   type BuyerKeyReservation,
   type BuyerKeyState,
+  type KeyFollowUp,
 } from './buyer-api-key-state';
-import { KeyReviewFollowUp, type KeyReviewUntil } from './buyer-key-follow-up';
 import {
   BUYER_KEY_LEDGER_DIAGNOSTICS,
   BUYER_PAYMENT_REVIEW,
@@ -55,7 +55,7 @@ export type ConfirmKeyCharge = (
   scope: BuyerKeyScope,
   signal: AbortSignal,
 ) => Promise<string | undefined>;
-export type { KeyReviewUntil };
+export type { FollowedKeys, KeyFollowUp } from './buyer-api-key-state';
 export class BuyerApiKeys {
   private nextReviewAt = 0;
   private proof?: Promise<void>;
@@ -71,7 +71,7 @@ export class BuyerApiKeys {
     private readonly confirmCharge?: ConfirmKeyCharge,
     sink?: DiagnosticSink,
     private readonly reviewOnRequest = false,
-    private readonly followUp?: KeyReviewFollowUp,
+    private readonly followUp?: KeyFollowUp,
   ) {
     const catalog = BUYER_KEY_LEDGER_DIAGNOSTICS;
     this.diagnostics = createDiagnostics({
@@ -386,7 +386,7 @@ export async function createBuyerApiKeys(options: {
   confirmCharge?: ConfirmKeyCharge;
   diagnostics?: DiagnosticSink;
   reviewOnRequest?: boolean;
-  reviewUntil?: KeyReviewUntil;
+  followUp?: KeyFollowUp;
 }) {
   const scope = parseBuyerKeyScope(options.scope);
   return new BuyerApiKeys(
@@ -395,6 +395,6 @@ export async function createBuyerApiKeys(options: {
     options.confirmCharge,
     options.diagnostics,
     options.reviewOnRequest,
-    options.reviewUntil && new KeyReviewFollowUp(options.reviewUntil),
+    options.followUp,
   );
 }

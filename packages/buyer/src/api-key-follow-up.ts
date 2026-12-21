@@ -1,20 +1,16 @@
-import type { BuyerKeyReservation } from './buyer-api-key-state';
-import { BUYER_PAYMENT_REVIEW } from './constants';
+import type { FollowedKeys, KeyFollowUp } from '@gyblos/node/buyer-api-keys';
+import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 
-type Reservation = Readonly<BuyerKeyReservation>;
-export type KeyReviewUntil = () => Promise<
+type Reservation = ReturnType<FollowedKeys['reviewable']>[number];
+export type KeyExpiryLookup = () => Promise<
   (reservation: Omit<Reservation, 'id' | 'keyId'>) => number | undefined
 >;
-export interface FollowedKeys {
-  reviewable(): readonly Reservation[];
-  reconcileAbandoned(manual: boolean): Promise<void>;
-}
-export class KeyReviewFollowUp {
+export class KeyReviewFollowUp implements KeyFollowUp {
   private readonly ended = new Set<string>();
   private failedReads = 0;
   private timer?: NodeJS.Timeout;
   private stopped = false;
-  constructor(private readonly until: KeyReviewUntil) {}
+  constructor(private readonly until: KeyExpiryLookup) {}
   schedule(keys: FollowedKeys) {
     if (this.stopped || this.timer || !this.followed(keys).length) return;
     this.timer = setTimeout(() => {

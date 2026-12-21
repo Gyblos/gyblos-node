@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
+import { KeyReviewFollowUp } from '@gyblos/buyer/api-key-follow-up';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 
@@ -38,10 +39,10 @@ async function abandoned(
     files: storage(),
     scope,
     confirmCharge,
-    reviewUntil: async () => {
+    followUp: new KeyReviewFollowUp(async () => {
       const expiresAt = await until();
       return () => expiresAt;
-    },
+    }),
   });
   t.after(() => keys.close());
   const key = await keys.create('Client', '100');

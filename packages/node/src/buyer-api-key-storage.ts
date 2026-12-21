@@ -11,7 +11,7 @@ import {
 import {
   createBuyerApiKeys,
   type ConfirmKeyCharge,
-  type KeyReviewUntil,
+  type KeyFollowUp,
 } from './buyer-api-keys';
 import { BUYER_API_KEY_STORAGE } from './constants';
 
@@ -21,7 +21,7 @@ export async function openBuyerApiKeys(
   confirmCharge?: ConfirmKeyCharge,
   diagnostics?: DiagnosticSink,
   reviewOnRequest = false,
-  reviewUntil?: KeyReviewUntil,
+  followUp?: KeyFollowUp,
 ) {
   const paths = buyerApiKeyPathsIn(environment);
   const lock = await acquireProcessLock(paths.lock);
@@ -31,7 +31,7 @@ export async function openBuyerApiKeys(
       confirmCharge,
       diagnostics,
       reviewOnRequest,
-      reviewUntil,
+      followUp,
       files: {
         read: () =>
           readPrivateFile(paths.state, BUYER_API_KEY_STORAGE.MAX_BYTES),

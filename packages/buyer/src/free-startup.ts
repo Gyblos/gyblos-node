@@ -13,7 +13,6 @@ import type {
   BuyerApiKeyOperation,
   BuyerApiKeys,
   ConfirmKeyCharge,
-  KeyReviewUntil,
 } from '@gyblos/node/buyer-api-keys';
 import type { BuyerChannelClose } from '@gyblos/node/buyer-channels';
 import { withBuyerRuntime } from '@gyblos/node/buyer-runtime';
@@ -30,6 +29,7 @@ import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
+import type { KeyExpiryLookup } from './api-key-follow-up';
 import { catalogServed, catalogSettingsFor } from './catalog-routes';
 import { ownedChat, type OwnedChat } from './chat-owned';
 import { FREE_BUYER_STARTUP } from './constants';
@@ -87,7 +87,7 @@ export type BuyerExecutionFactory = (context: {
   apiKeys?: BuyerApiKeys;
   bindKeysBlocked?(blocked: () => Promise<boolean>): void;
   confirmKeyCharge?: ConfirmKeyCharge;
-  keyReviewUntil?: KeyReviewUntil;
+  keyReviewUntil?: KeyExpiryLookup;
   requestMs?: number;
   classify?: ChatErrorClassifier;
   chat(url: string): OwnedChat;

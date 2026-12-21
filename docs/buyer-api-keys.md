@@ -296,17 +296,17 @@ not expired, the buyer runs that full check again, with the same evidence, 15
 seconds after the previous one ends, one check at a time, until the settlement
 is visible or the channel expires. Each such check contacts the seller and reads
 the network like the first one. A reservation whose channel has no readable
-expiry gets no follow-up check of its own, the buyer stops after three failed
-reads of the channel pool, and shutdown stops the checks; the next request, a
-manual check or the expiry reconciliation still applies. Each abandoned
-reservation can be released or charged its attributable amount when the
-settlement matches the private usage records. A settlement using an earlier
-recorded voucher can establish a full, partial or zero charge for a request with
-a verified execution digest and cumulative spending baseline. Older reservations
-without an execution digest require proof of zero charge. Missing or conflicting
-proof keeps spending paused for both Desktop and coding tools. The buyer
-operator can request another check from Payments. A status check cannot fund a
-replacement or resubmit the original prompt.
+expiry gets no follow-up check of its own, after three consecutive failed reads
+of the channel pool the buyer stops these checks until it restarts, and shutdown
+stops them; the next request, a manual check or the expiry reconciliation still
+applies. Each abandoned reservation can be released or charged its attributable
+amount when the settlement matches the private usage records. A settlement using
+an earlier recorded voucher can establish a full, partial or zero charge for a
+request with a verified execution digest and cumulative spending baseline. Older
+reservations without an execution digest require proof of zero charge. Missing
+or conflicting proof keeps spending paused for both Desktop and coding tools.
+The buyer operator can request another check from Payments. A status check
+cannot fund a replacement or resubmit the original prompt.
 
 > **Warning:** Never delete the permission ledger or its lock to resume
 > spending, and never restore an older copy. Doing so erases recorded
