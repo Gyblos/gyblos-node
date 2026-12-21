@@ -2,7 +2,7 @@ import type { ChatMessage } from '@gyblos/protocol/chat';
 
 import { MODEL_LIMITS } from './constants';
 
-const CONTROL = /<\|[^|\n]*\|>|<\/?think>/;
+const CONTROL = /<\|[^|\n]*\|>|<\/?think>|<\/?tool_call>|<\/?tool_response>/;
 const PYTHON_WHITESPACE =
   '\\t\\n\\x0B\\x0C\\r\\x1C-\\x1F \\x85\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000';
 const PYTHON_TRIM = new RegExp(

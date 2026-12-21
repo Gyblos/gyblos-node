@@ -38,14 +38,20 @@ tokenizer is not a safe or auditable composition point.
   cache entries are keyed by metering profile, not by mutable global state.
   Production payment hosts look meters up synchronously after asynchronous
   preflight and pass no second fallback meter. A profile that was not prepared
-  is a fail-closed placeholder. Declared quotes never invoke it.
+  is a fail-closed placeholder. Declared quotes never invoke it, and the
+  execution input boundary rejects a quote whose declared or recounted mode does
+  not match the model's pinned-tokenizer support.
 - `qwen36-text-v1` renders text-only conversations with thinking disabled. Tool
   definitions, tool turns, vision content, reasoning content and template
-  control input fail closed. The profile has no certified output prefix or
-  stream counter yet, so its paid responses use whole-response execution even on
-  a channel that supports blocks for another profile.
+  control input fail closed, including atomically tokenized
+  `<tool_call>`/`<tool_response>` markup even when the upstream template would
+  render that markup inside a user turn. The profile has no certified output
+  prefix or stream counter yet, so its paid responses use whole-response
+  execution even on a channel that supports blocks for another profile.
 - Hugging Face golden vectors are conformance evidence for each renderer. They
   record the pinned revision, artifact hashes, generator versions and settings.
+  Reference cases that upstream accepts but the fail-closed input rules reject
+  are negative conformance cases.
 
 ## Consequences
 

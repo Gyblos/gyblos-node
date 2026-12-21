@@ -13,6 +13,7 @@ import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { inferenceNeedsTools } from '@gyblos/protocol/inference';
+import { matchesPinnedTokenizerMetering } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { toolMessageBytes, toolsBytes } from '@gyblos/protocol/tools';
 
@@ -44,6 +45,7 @@ export function recountSessionInput(
   const input = batchExecutionInput(quote, data);
   const mode = quote.offer.meteringMode;
   if (
+    !matchesPinnedTokenizerMetering(mode, quote.offer.selection.modelId) ||
     (quote.offer.reasoning !== REASONING_LEVELS.OFF &&
       mode !== CONTROL_METERING_MODES.DECLARED) ||
     (mode !== CONTROL_METERING_MODES.RECOUNTED &&

@@ -9,6 +9,7 @@ import type { BuyerReceiptEvidence } from '@gyblos/node/receipts';
 import {
   CONTROL_METERING_MODES,
   ENGINE_DONE_REASONS,
+  OFFER_PRICING_KINDS,
 } from '@gyblos/protocol/constants';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
@@ -36,6 +37,15 @@ export function configureBlockEngine(
   offers: Awaited<ReturnType<typeof batchOfferFixture>>,
 ) {
   offers.live.meter = recountedMeter(blockTestMeter);
+  offers.live.meteringMode = offers.base.meteringMode;
+  offers.live.selection = offers.base.selection;
+  offers.live.model = offers.base.model;
+  offers.live.offer = {
+    kind: OFFER_PRICING_KINDS.PAID,
+    modelId: offers.base.selection.modelId,
+    reasoning: offers.live.offer.reasoning,
+    prices: offers.base.prices,
+  };
   offers.generate(async (input) => {
     for (const text of BLOCK_TEXT) {
       input.signal?.throwIfAborted();

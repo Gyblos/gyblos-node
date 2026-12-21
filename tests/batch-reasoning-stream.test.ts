@@ -13,12 +13,28 @@ import {
   batchConversation,
   CONVERSATION_INPUT,
 } from './support/batch-conversation';
+import {
+  DECLARED_MODEL,
+  DECLARED_SELECTION,
+} from './support/batch-declared-seller';
+
+function useDeclaredModel(
+  offers: Awaited<ReturnType<typeof batchConversation>>['offers'],
+) {
+  offers.live.selection = DECLARED_SELECTION;
+  offers.live.model = DECLARED_MODEL;
+  offers.live.offer = {
+    ...offers.live.offer,
+    modelId: DECLARED_SELECTION.modelId,
+  };
+}
 
 void test('a buyer refuses a high quote until it can show streamed reasoning', async (t) => {
   const f = await batchConversation();
   t.after(f.close);
   f.offers.live.meter = DECLARED_METER;
   f.offers.live.meteringMode = CONTROL_METERING_MODES.DECLARED;
+  useDeclaredModel(f.offers);
   f.offers.live.offer.reasoning = [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH];
   f.offers.generate(async (input) => {
     await input.onReasoning?.('think');
@@ -43,6 +59,8 @@ void test('a buyer refuses a high quote until it can show streamed reasoning', a
       await f.quote(1, {
         reasoning: REASONING_LEVELS.HIGH,
         meteringMode: CONTROL_METERING_MODES.DECLARED,
+        selection: DECLARED_SELECTION,
+        model: DECLARED_MODEL,
       }),
       CONVERSATION_INPUT,
       new AbortController().signal,
@@ -60,6 +78,7 @@ void test('an off quote never streams reasoning, even when its engine emits it',
   t.after(f.close);
   f.offers.live.meter = DECLARED_METER;
   f.offers.live.meteringMode = CONTROL_METERING_MODES.DECLARED;
+  useDeclaredModel(f.offers);
   f.offers.live.offer.reasoning = [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH];
   f.offers.generate(async (input) => {
     await input.onReasoning?.('think');
@@ -83,6 +102,8 @@ void test('an off quote never streams reasoning, even when its engine emits it',
       await f.quote(1, {
         reasoning: REASONING_LEVELS.OFF,
         meteringMode: CONTROL_METERING_MODES.DECLARED,
+        selection: DECLARED_SELECTION,
+        model: DECLARED_MODEL,
       }),
       CONVERSATION_INPUT,
       new AbortController().signal,

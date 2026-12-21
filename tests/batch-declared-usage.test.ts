@@ -261,9 +261,11 @@ for (const metering of [
     });
     t.after(() => buyer.close());
     const offer = fixture.offers[0]!;
+    const declared = metering === CONTROL_METERING_MODES.DECLARED;
+    const patch = declared ? DECLARED : { meteringMode: metering };
     await assert.rejects(
       buyer.execute(
-        await offer.quote(1, { meteringMode: metering }),
+        await offer.quote(1, patch),
         offer.input,
         AbortSignal.timeout(3000),
       ),

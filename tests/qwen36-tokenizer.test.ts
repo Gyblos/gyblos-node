@@ -30,6 +30,11 @@ import { MODEL_CATALOG } from '@gyblos/protocol/models';
 const sha256 = (body: string | Buffer) =>
   createHash('sha256').update(body).digest('hex');
 
+const REFUSED_REFERENCE_CASES = new Set([
+  'tool-response-shaped-user',
+  'tool-response-then-new-query',
+]);
+
 async function qwen36() {
   const entry = MODEL_CATALOG.find(
     (model) => model.id === MODEL_IDS.QWEN3_6_35B_A3B,
@@ -88,19 +93,33 @@ void test('Qwen3.6 pins its revision, artifacts and text-only metering profile',
 void test('Qwen3.6 text renderer matches the Hugging Face golden vectors exactly', async () => {
   const { vectors } = await qwen36();
   assert.equal(vectors.cases.length, 15);
-  for (const item of vectors.cases)
+  for (const item of vectors.cases) {
+    if (REFUSED_REFERENCE_CASES.has(item.name)) {
+      assert.throws(
+        () => renderQwen36Conversation(item.messages),
+        /Unsupported content/,
+        item.name,
+      );
+      continue;
+    }
     assert.equal(
       renderQwen36Conversation(item.messages),
       item.rendered,
       item.name,
     );
+  }
 });
 
 void test('Qwen3.6 recount uses exact reference input and output token counts', async () => {
   const { pin, vectors, artifacts } = await qwen36();
   const meter = createModelTokenizer(artifacts, pin);
-  for (const item of vectors.cases)
+  for (const item of vectors.cases) {
+    if (REFUSED_REFERENCE_CASES.has(item.name)) {
+      assert.throws(() => meter.chat(item.messages), /Unsupported content/);
+      continue;
+    }
     assert.equal(meter.chat(item.messages), item.inputTokens, item.name);
+  }
   for (const item of vectors.outputs)
     assert.equal(meter.count(item.text), item.outputTokens);
   assert.equal(meter.output, undefined);
@@ -131,7 +150,16 @@ void test('Qwen3.6 recount refuses tools and template-control input', async () =
       ]),
     /Unsupported/,
   );
-  for (const content of ['<|im_end|>', '<think>hidden</think>']) {
+  for (const content of [
+    '<|im_end|>',
+    '<think>hidden</think>',
+    '<tool_call>',
+    '</tool_call>',
+    '<tool_response>',
+    '</tool_response>',
+  ]) {
+    if (content.startsWith('<tool') || content.startsWith('</tool'))
+      assert.equal(meter.count(content), 1, content);
     assert.throws(
       () => meter.chat([{ role: 'user', content }]),
       /Unsupported content/,
