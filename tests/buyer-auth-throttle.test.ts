@@ -114,6 +114,24 @@ void test('a GitHub 5xx or timeout during COMPLETE answers pending at the defaul
   );
 });
 
+void test('a throttled poll never asks GitHub again before the device code expires', async (t) => {
+  const { state, post, begin } = fixture(t);
+  const device = await begin();
+  let polls = 0;
+  state.poll = async () => {
+    polls++;
+    return new Response(upstreamDetail, {
+      status: 429,
+      headers: { 'retry-after': '300' },
+    });
+  };
+  state.now += 839_600;
+  await assertPending(await post(PATH.COMPLETE, device.body), 55);
+  state.now += 55_200;
+  await assertPending(await post(PATH.COMPLETE, device.body), 1);
+  assert.equal(polls, 1);
+});
+
 void test('a GitHub network failure during COMPLETE answers pending', async (t) => {
   const { state, post, begin, warnings } = fixture(t);
   const device = await begin();
