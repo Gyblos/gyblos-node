@@ -76,10 +76,11 @@ answer that reaches the status check also ends the attempt, except a `429` or a
 `5xx`; an oversized, non-UTF-8 or redirected reply counts as `UNAVAILABLE` and
 is retried. In the CLI, Ctrl-C ends the process at once, except at the
 account-confirmation prompt, where the attempt ends after the revoke. In the
-desktop app, a user cancel takes effect at the next wait or when the request in
-flight returns. A cancel that arrives before the local profile write starts
-makes the client attempt to revoke the new session first; a later cancel has no
-effect and the sign-in completes. A refusal after authorization, such as an
+desktop app, a user cancel takes effect at once during a wait, or when the
+request in flight returns. A cancel that arrives after authorization and before
+the local profile write starts makes the client attempt to revoke the new
+session first; a later cancel has no effect, and the sign-in then completes
+unless the local write is refused. A refusal after authorization, such as an
 account mismatch or a declined account, makes the same attempt, a request that
 can take up to 30 seconds. If that revoke fails, the attempt still ends and the
 failure is recorded as a cleanup diagnostic. The device-code deadline stops
