@@ -168,8 +168,8 @@ whether any other instruction moves funds, are not verified.
   RPC calls, so removing its account cache fails it.
 - A buyer process that serves one request, such as each `gyblos buyer chat`
   call, has no window and runs the full pre-request check. The CLI latency lab
-  test records its warm budget at 7 chain reads inside the request and 16 for
-  every process, which leaves room for one seller poll.
+  test records its warm budget at 7 chain reads inside the request and 14 for
+  every process, which leaves room for one seller poll and two spare reads.
 - A seller's settle or close is seen after the answer, or up to one background
   interval (15 s) later than a fresh read would show it.
 - The background read adds RPC reads only while paid requests use the channel.

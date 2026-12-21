@@ -1,7 +1,7 @@
 export const LATENCY_BUDGET = {
   free: { firstTextMs: 8_000, timedReads: 0, chainReads: 0 },
   cold: { overFreeMs: 10_000, timedReads: 14, chainReads: 52 },
-  warm: { overFreeMs: 4_000, timedReads: 7, chainReads: 16 },
+  warm: { overFreeMs: 4_000, timedReads: 7, chainReads: 14 },
 } as const;
 
 export type LatencyScenario = keyof typeof LATENCY_BUDGET;
