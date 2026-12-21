@@ -1,4 +1,4 @@
-# ADR 0035: Join buyer accounts to usage in a private growth report
+# ADR 0036: Join buyer accounts to usage in a private growth report
 
 - Status: Proposed
 - Date: 2026-12-20

@@ -5,7 +5,7 @@ growth and retention report (issue #1487, part 1). It compares the network with
 the January 2027 traction milestone. The command is private: it reads the
 production D1 databases, so only the founder runs it against remote data. The
 decision behind the GitHub account join is in
-[ADR 0035](adr/0035-growth-report-account-join.md).
+[ADR 0036](adr/0036-growth-report-account-join.md).
 
 ## What it reads
 
