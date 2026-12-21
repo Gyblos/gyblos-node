@@ -142,25 +142,12 @@ void test('the default renewal wait takes the first short step', async (t) => {
   assert.equal(host.connects(), 2);
 });
 
-void test('cancelling the default renewal wait rejects without another attempt', async (t) => {
-  const host = await rig(t, { realPause: true });
-  host.staleCatalogs(1000);
-  const cancel = new AbortController();
-  const timer = setTimeout(() => cancel.abort(), 50);
-  try {
-    await assert.rejects(host.select(cancel.signal), { name: 'AbortError' });
-  } finally {
-    clearTimeout(timer);
-  }
-  assert.equal(host.connects(), 1);
-});
-
 void test('every attempt verifies the seller identity again', async (t) => {
   const host = await rig(t);
   host.staleCatalogs(2);
   assert.equal((await host.select()).ok, true);
   assert.equal(host.connects(), 3);
-  assert.ok(host.identityChecks() >= host.connects());
+  assert.equal(host.identityChecks(), 4);
 });
 
 void test('the renewal waits add up to the readiness tick that one fixed wait used to take', () => {

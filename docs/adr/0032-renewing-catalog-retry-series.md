@@ -31,10 +31,14 @@ after each wait, so a cancelled request starts no further selection.
 - A seller that stays stale for the whole series gets up to five more
   selections, each with a fresh connection and catalog read. Each attempt
   verifies identity, the signed catalog, presence and the offer again.
-- A seller that renews during the series can be quoted again in a later attempt,
-  so its success count can grow by more than one for one request. Selection
-  still verifies every quote, and the count is a known limit to remove in a
-  follow-up.
+- A successful quote is recorded as a success when it arrives. If that winner is
+  then dropped (expired or identity mismatch) while another seller is still
+  renewing, the series runs again and can quote the same seller in each later
+  attempt. One request can then add up to five successes to a seller that is
+  dropped after each quote, and those counts feed seller reputation
+  (`packages/core/src/seller-selection-weight.ts`). Selection still verifies
+  every quote; removing this inflation is a known follow-up for a separate
+  change.
 - Because renewing sellers are never cooled down, a seller that stays stale
   keeps getting the full series on each request until it renews.
 - The buyer's selection tests now pin this series, not one retry. Waits are
