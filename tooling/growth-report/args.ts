@@ -1,3 +1,5 @@
+import { resolve } from 'node:path';
+
 import { GROWTH_ERRORS } from './constants';
 import { GrowthReportError } from './errors';
 import type { D1Target } from './query';
@@ -12,6 +14,6 @@ export function parseGrowthArgs(argv: readonly string[]): D1Target {
     persistTo !== '' &&
     !persistTo.startsWith('--')
   )
-    return { kind: 'local', persistTo };
+    return { kind: 'local', persistTo: resolve(persistTo) };
   throw new GrowthReportError(GROWTH_ERRORS.usage);
 }

@@ -63,7 +63,7 @@ export const runWrangler: WranglerRun = (file, args, options) =>
     cwd: options.cwd,
     env: options.env,
     maxBuffer: GROWTH_REPORT.maxWranglerOutputBytes,
-    stdio: ['ignore', 'pipe', 'inherit'],
+    stdio: ['ignore', 'pipe', 'pipe'],
     encoding: 'utf8',
   });
 
