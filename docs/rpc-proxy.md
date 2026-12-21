@@ -15,12 +15,12 @@ allow-list, limits, codes) is `packages/config/src/rpc-proxy.ts`.
   is refused, so the method the Worker checks is the one the provider receives.
 - `authorization: Bearer <RPC token>`. The RPC token is a five-minute credential
   of its own (`typ` `gyblos-rpc+jwt`, audience `gyblos-rpc`) that the issuer
-  will hand out from a new route for the session's refresh token and a node
-  proof ([buyer auth](buyer-auth.md)); that route is not deployed yet. The
-  access token sellers accept is refused. The Worker verifies the RPC token
-  against the pinned `BUYER_AUTH_KEYS` in `@gyblos/config/buyer-auth`, never
-  against a key the request supplies, and reads the buyer node ID and the GitHub
-  account ID from the verified token.
+  hands out at `/v1/sessions/rpc` for the session's refresh token and a node
+  proof ([buyer auth](buyer-auth.md)). The access token sellers accept is
+  refused. The Worker verifies the RPC token against the pinned
+  `BUYER_AUTH_KEYS` in `@gyblos/config/buyer-auth`, never against a key the
+  request supplies, and reads the buyer node ID and the GitHub account ID from
+  the verified token.
 - `sendTransaction` takes exactly one base64 transaction and an options object
   with `encoding: "base64"`. Every top-level instruction must call the payment
   channels, compute budget, memo or associated token account program, and at
