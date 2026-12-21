@@ -190,20 +190,24 @@ function activityOf(inputs: GrowthInputs, reportWeek: number): Activity {
   return activity;
 }
 
+function earliestWeekOf(maps: WeeksByUnit[]): number {
+  let earliest = Infinity;
+  for (const map of maps)
+    for (const weeks of map.values())
+      earliest = Math.min(earliest, firstWeek(weeks));
+  return earliest;
+}
+
 function weekRowsOf(activity: Activity, reportWeek: number): WeekRow[] {
-  const allWeeks = [
+  const earliest = earliestWeekOf([
     activity.nodes,
     activity.sellers,
     activity.wallets,
     activity.accounts,
-  ].flatMap((map) => [...map.values()].flatMap((weeks) => [...weeks]));
-  if (allWeeks.length === 0) return [];
+  ]);
+  if (earliest === Infinity) return [];
   const rows: WeekRow[] = [];
-  for (
-    let week = Math.min(...allWeeks);
-    week <= reportWeek;
-    week += GROWTH_REPORT.weekMs
-  )
+  for (let week = earliest; week <= reportWeek; week += GROWTH_REPORT.weekMs)
     rows.push({
       week,
       newAccounts: countFirstIn(activity.accounts, week),

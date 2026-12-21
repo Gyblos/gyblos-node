@@ -4,8 +4,8 @@ import test from 'node:test';
 import { buildReport } from './metrics';
 import {
   SCENARIO_NOW,
-  SELLER_ONE,
   scenarioInputs,
+  SELLER_ONE,
   weekAt,
 } from './synthetic-scenario';
 
