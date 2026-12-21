@@ -19,10 +19,15 @@ Every command answers `--help` and `-h` before it is dispatched. The answer is
 the usage lines that name that command, or the whole group's usage for a group
 root, and it exits 0. Help reads no configuration, makes no network call, writes
 no files and skips the update reminder. `--json` help writes one success
-document whose `usage` field holds the same text. `buyer init` keeps its own
-help text, which its tests pin, and its route still answers help before any
-preflight. A command that receives an option it does not accept refuses it with
-its usage line before doing any work.
+document whose `usage` field holds the same text. A help flag after `--` is an
+argument, not a help request. An unknown command given a help flag prints the
+root usage and exits 0; the command is not run. `buyer init` keeps its own help
+text, which its tests pin, and answers help before any preflight, except that
+its option check runs first: an unknown option with `--help` exits 1 with the
+init usage. `setup` and `buyer setup` refuse an option they do not accept with
+their usage line before they download the tokenizer or read the wallet. The
+update reminder still runs for these non-help requests, as it does for every
+command; only help skips it.
 
 ## Consequences
 
