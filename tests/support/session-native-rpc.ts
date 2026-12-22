@@ -8,11 +8,8 @@ import {
   type createSolanaRpc,
   type Signature,
 } from '@solana/kit';
-import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
 
 import type { nativeVm } from './paid-native-vm';
-
-export const CHANNEL_OPEN = UPTO_CHANNEL_ACCOUNT.statuses.OPEN;
 
 export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
   let wrongGenesis = false;

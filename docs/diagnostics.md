@@ -259,9 +259,9 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `SELLER_CHAIN_STALE` (`error`) marks a paid request refused when it is
   reserved (plain or block mode) because the seller has not seen the channel
   open on chain for `BATCH_SESSION_DEFAULTS.chainStaleMs` (5 minutes): its RPC
-  failed or did not find the channel. The buyer reports the request as declined
-  (`PAYMENT_SESSION_REQUEST_DECLINED`): it is not charged, and the prompt is not
-  resent automatically.
+  failed, stopped advancing or did not find the channel. The buyer reports the
+  request as declined (`PAYMENT_SESSION_REQUEST_DECLINED`): it is not charged,
+  and the prompt is not resent automatically.
 
   Refusals a buyer can cause (`PAYMENT_SESSION_INVALID`, `_BINDING`, `_BUSY`,
   `_CLOSED`, `_LIMIT`) are `warn`; the rest are `error`. The error text is never

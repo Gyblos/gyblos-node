@@ -361,7 +361,8 @@ export function batchSessionObserver(options: BatchObserverOptions) {
       await current.signatures();
       if (channelId !== current.record.channelId)
         return sessionFail(SESSION_CODES.BINDING);
-      return (await channel(state, current))?.status;
+      const found = await channel(state, current);
+      return found && { status: found.status, slot: current.tip.slot };
     },
     settlement: readSettlement(state, { forWrite: true }),
   };

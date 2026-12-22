@@ -60,6 +60,40 @@ void test('a channel account the RPC does not find proves nothing: the seller ke
   await rig.seller().reserve(rig.request(3), rig.terms.buyerNodeId);
 });
 
+void test('a node that stopped advancing keeps answering open, and does not renew the bound', async (t) => {
+  const rig = await sessionRig({ lifetimeMs: 2 * SELLER_STALE_MS });
+  t.after(rig.dispose);
+  await rig.open();
+  assert.equal(await rig.seller().tick(), undefined);
+  await rig.serve(1, '1');
+  rig.frozenNode(true);
+  rig.time(rig.now() + SELLER_STALE_MS + 1_000);
+  assert.equal(await rig.seller().tick(), undefined);
+  await assert.rejects(rig.serve(2, '1'), { code: SESSION_CODES.UNAVAILABLE });
+  rig.frozenNode(false);
+  assert.equal(await rig.seller().tick(), undefined);
+  await rig.seller().reserve(rig.request(3), rig.terms.buyerNodeId);
+});
+
+void test('a poll that answers after a newer one does not take back its proof', async (t) => {
+  const rig = await sessionRig({ lifetimeMs: 3 * SELLER_STALE_MS });
+  t.after(rig.dispose);
+  await rig.open();
+  await rig.serve(1, '1');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  rig.duringChainRead(() => held);
+  const older = rig.seller().tick();
+  rig.duringChainRead(async () => {});
+  rig.time(rig.now() + SELLER_STALE_MS + 1_000);
+  assert.equal(await rig.seller().tick(), undefined);
+  release();
+  await older;
+  await rig.seller().reserve(rig.request(2), rig.terms.buyerNodeId);
+});
+
 void test('an open answer counts from when its read started, so a computer that slept during the read does not renew the bound', async (t) => {
   const rig = await sessionRig({ lifetimeMs: 2 * SELLER_STALE_MS });
   t.after(rig.dispose);

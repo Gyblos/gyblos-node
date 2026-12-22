@@ -23,8 +23,9 @@ import {
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
+import { CHANNEL_OPEN } from '../support/channel-status';
 import { nativeVm } from '../support/paid-native-vm';
-import { CHANNEL_OPEN, sessionNativeRpc } from '../support/session-native-rpc';
+import { sessionNativeRpc } from '../support/session-native-rpc';
 
 void test(
   'startup backends prove original native opening, cumulative usage and actual finalized refund independently',
@@ -129,7 +130,8 @@ void test(
       assert.equal(local.calls.includes('getAccountInfo'), true);
       local.calls.length = 0;
     }
-    assert.equal(await observer.chainStatus(opened.channelId), CHANNEL_OPEN);
+    const seen = await observer.chainStatus(opened.channelId);
+    assert.deepEqual(seen, { status: CHANNEL_OPEN, slot: vm.slot() });
     local.incomplete(true);
     await assert.rejects(observer.chainStatus(opened.channelId), {
       code: SESSION_CODES.UNVERIFIED,
@@ -140,11 +142,7 @@ void test(
       code: SESSION_CODES.UNVERIFIED,
     });
     local.incomplete(false);
-    const fresh = batchSessionObserver({
-      ...base,
-      terms,
-      paths: sellerPaths,
-    });
+    const fresh = batchSessionObserver({ ...base, terms, paths: sellerPaths });
     local.calls.length = 0;
     assert.equal(
       await fresh.status(opened.channelId, signal),

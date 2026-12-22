@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import { generateKeyPairSigner } from '@solana/kit';
 import { SOLANA_DEVNET_CAIP2 } from '@x402/svm';
 import { signBatchVoucher } from '@x402/svm/batch-settlement/client';
-import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
 
 import { PROTOCOL_FEE } from '@gyblos/config';
 import { batchSessionPathsIn } from '@gyblos/config/home-payments';
@@ -21,9 +20,8 @@ import type {
   SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
+import { CHANNEL_CLOSING, CHANNEL_OPEN, channelReads } from './channel-status';
 import { observedSettlement } from './settlement-observation';
-
-const { OPEN, CLOSING } = UPTO_CHANNEL_ACCOUNT.statuses;
 
 export async function sessionRig(nodes?: {
   buyerNodeId?: string;
@@ -75,9 +73,15 @@ export async function sessionRig(nodes?: {
   };
   const calls: string[] = [];
   let confirmed = true;
-  let chainStatus: number | undefined = OPEN;
+  let chainStatus: number | undefined = CHANNEL_OPEN;
   let outage = false;
   let duringRead = async () => {};
+  const chain = channelReads(async () => {
+    const status = chainStatus;
+    await duringRead();
+    if (outage) throw new Error('synthetic RPC outage');
+    return status;
+  });
   let opened = false;
   let chainSettlement: SessionSettlement | undefined;
   const observeAt = (paths: BatchSellerOptions['paths'], id: string) =>
@@ -97,12 +101,7 @@ export async function sessionRig(nodes?: {
       ? {}
       : { idleMs: 1000, unusedIdleMs: 1000 }),
     openingFunds: nodes?.openingFunds,
-    chainStatus: async () => {
-      const status = chainStatus;
-      await duringRead();
-      if (outage) throw new Error('synthetic RPC outage');
-      return status;
-    },
+    chainStatus: chain.read,
     observeOpening: async () => opened,
     observe: (id) => observeAt(sellerOptions.paths, id),
     facilitator: async () => ({
@@ -196,8 +195,9 @@ export async function sessionRig(nodes?: {
       confirmed = value;
     },
     closing: (value: boolean) => {
-      chainStatus = value ? CLOSING : OPEN;
+      chainStatus = value ? CHANNEL_CLOSING : CHANNEL_OPEN;
     },
+    frozenNode: chain.freeze,
     missingAccount: () => {
       chainStatus = undefined;
     },

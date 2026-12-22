@@ -31,6 +31,11 @@ import type {
 } from '@gyblos/protocol/payment-session';
 
 import { batchChannelState } from '../support/batch-channel-state';
+import {
+  CHANNEL_CLOSING,
+  CHANNEL_OPEN,
+  channelReads,
+} from '../support/channel-status';
 import { nativeVm } from '../support/paid-native-vm';
 import { sessionNativeRpc } from '../support/session-native-rpc';
 import { wirePricing } from '../support/wire-pricing';
@@ -151,8 +156,9 @@ for (const scenario of [
         };
       },
       observe,
-      chainStatus: async () =>
-        UPTO_CHANNEL_ACCOUNT.statuses[forcedClose ? 'CLOSING' : 'OPEN'],
+      chainStatus: channelReads(() =>
+        forcedClose ? CHANNEL_CLOSING : CHANNEL_OPEN,
+      ).read,
       observeOpening: async (opening) => {
         const channel = await channelState(opening.voucher!.channelId);
         if (

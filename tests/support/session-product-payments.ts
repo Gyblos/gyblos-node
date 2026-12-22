@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 
 import { signBatchVoucher } from '@x402/svm/batch-settlement/client';
-import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
 
 import type { ObserveChannel } from '@gyblos/buyer/channel-observer';
 import {
@@ -28,6 +27,7 @@ import {
   type SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
+import { CHANNEL_OPEN, channelReads } from './channel-status';
 import type { paidAcceptanceRoles } from './paid-acceptance-config';
 import { observedSettlement } from './settlement-observation';
 import { singleBuyerRegistry } from './single-buyer-registry';
@@ -124,7 +124,7 @@ export async function sessionProductPayments(
         observe,
         observeOpening: async (opening) =>
           opened.has(opening.voucher!.channelId),
-        chainStatus: async () => UPTO_CHANNEL_ACCOUNT.statuses.OPEN,
+        chainStatus: channelReads(() => CHANNEL_OPEN).read,
         facilitator: async () => ({
           async verify(payment) {
             const raw = payment.payload.voucher;

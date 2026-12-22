@@ -149,7 +149,10 @@ whether any other instruction moves funds, are not verified.
   clock.
 - The closing read answers the channel's finalized status, and only an open
   channel keeps the seller working:
-  - Open restarts the 300 s bound below, from the time the read started.
+  - Open restarts the 300 s bound below, from the time the read started, but
+    only if the RPC's finalized slot is higher than at every earlier restart. A
+    node that stopped advancing, or a slower one behind the same URL, does not
+    restart it.
   - Closing, sealed or distributed ends the session: the seller stops accepting
     work and tries to settle.
   - An account that is not found proves nothing. A node may not show a new
@@ -160,8 +163,8 @@ whether any other instruction moves funds, are not verified.
   `BATCH_SESSION_DEFAULTS.chainStaleMs` (300 s). The bound starts when the
   session is created and restarts only as above. It is checked when each paid
   request is reserved, plain or block mode; a request admitted before the bound
-  finishes its blocks. The refusal is `UNAVAILABLE`, reported with the
-  diagnostic code `SELLER_CHAIN_STALE`.
+  finishes its blocks, however long it takes. The refusal is `UNAVAILABLE`,
+  reported with the diagnostic code `SELLER_CHAIN_STALE`.
 - The buyer releases a refused request against the seller's snapshot proof
   (open, nothing reserved, cumulative unchanged), so it is never journaled as
   uncertain. The seller received the prompt, so the buyer reports a declined
@@ -193,7 +196,12 @@ whether any other instruction moves funds, are not verified.
   down past the deadline nothing is settled, as today. What the bound limits is
   the work served without a read: at most 300 s plus in-flight work. In the
   worst case the last read lands just before `request_close`, and the seller
-  still has about 600 s after it stops serving to recover and settle.
+  still has about 600 s after it stops admitting requests to recover and settle,
+  less what a request already in progress takes.
+- Limits of the bound: a node that advances but is behind adds its delay to the
+  300 s, so one more than 10 minutes behind can hide a whole grace period. A
+  restart starts the bound and the slot rule over. The bound uses the seller
+  computer's clock: setting it back during an outage extends the bound.
 - Seller early settle (a modified seller): the buyer detects it in the account
   read after the answer, at the next background read, or during a pause at the
   next refresh, normally within about 40 s. The in-flight request is delivered
@@ -211,11 +219,11 @@ whether any other instruction moves funds, are not verified.
   account itself and refuses.
   `tests/lab/seller-outage-past-grace-native.test.ts` covers each state, with a
   restart and with a failed account refresh.
-- Seller RPC outage: after 300 s without a successful read, the seller refuses
-  new paid requests. Its cached state can be at most that old when it refuses. A
-  seller whose RPC is down cannot submit its own settle either, so the outage
-  adds no new way to lose channel funds. The seller can still lose up to 300 s
-  of work it served but could not settle.
+- Seller RPC outage: after 300 s without a read that shows the channel open, the
+  seller refuses new paid requests on it. A seller whose RPC is down cannot
+  submit its own settle either, so the outage adds no new way to lose channel
+  funds. The seller can still lose up to 300 s of work it served but could not
+  settle.
 - Buyer RPC outage: a failed background or post-answer read closes the window,
   and the buyer runs the full pre-request check, as today.
 - A lagging RPC node: a refresh asks for no minimum slot, so a node that is
@@ -275,10 +283,11 @@ whether any other instruction moves funds, are not verified.
   read adds one full status read. Someone who asks every 3 minutes makes about
   160 calls per hour, 80 of them refreshes. Sixteen channels in use at once, the
   maximum, make 4 calls per 10 s, against the public RPC's limit of 100 per IP.
-- A seller that loses its RPC for more than 5 minutes stops serving paid work.
-  This is a new refusal, reported with the diagnostic code `SELLER_CHAIN_STALE`.
-  The buyer shows the refused request as declined, charges nothing and does not
-  resend the prompt to another seller on its own.
+- A seller whose RPC has not shown a channel open for more than 5 minutes,
+  because it fails, stopped advancing or does not find it, stops serving paid
+  work on that channel. This is a new refusal, reported with the diagnostic code
+  `SELLER_CHAIN_STALE`. The buyer shows the refused request as declined, charges
+  nothing and does not resend the prompt to another seller on its own.
 - The chain-read budget numbers (0 before, at most 1 after) replace ADR 0022's
   12, its one-second reuse window and its genesis-per-request rule.
 

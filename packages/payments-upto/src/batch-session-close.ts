@@ -28,11 +28,11 @@ async function prepareClose(context: BatchSellerContext) {
   const seconds = Math.floor(
     options.now() / BATCH_SESSION_DEFAULTS.millisecondsPerSecond,
   );
-  const status = await waitBatch(
+  const found = await waitBatch(
     options.chainStatus(previous.channelId),
     options.operationMs,
   );
-  const closing = status === UPTO_CHANNEL_ACCOUNT.statuses.CLOSING;
+  const closing = found?.status === UPTO_CHANNEL_ACCOUNT.statuses.CLOSING;
   if (
     previous.closing &&
     previous.closing.type === (closing ? 'seal' : 'refund') &&
@@ -149,12 +149,16 @@ async function readEnded(context: BatchSellerContext) {
   const state = store.read();
   if (!state.opening || state.state === SESSION_STATES.CLOSED) return undefined;
   const readAt = options.now();
-  const status = await waitBatch(
+  const found = await waitBatch(
     options.chainStatus(state.channelId),
     options.operationMs,
   );
-  if (status === undefined) return undefined;
-  if (status !== UPTO_CHANNEL_ACCOUNT.statuses.OPEN) return state.channelId;
+  if (!found) return undefined;
+  if (found.status !== UPTO_CHANNEL_ACCOUNT.statuses.OPEN)
+    return state.channelId;
+  if (context.chainSlot !== undefined && found.slot <= context.chainSlot)
+    return undefined;
+  context.chainSlot = found.slot;
   context.chainReadAt = readAt;
   return undefined;
 }

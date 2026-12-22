@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import type { KeyPairSigner } from '@solana/kit';
 import { isBatchFacilitatorPayload, isBatchPayload } from '@x402/svm';
 import { signBatchVoucher } from '@x402/svm/batch-settlement/client';
-import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
 
 import {
   batchPoolPathsIn,
@@ -36,6 +35,7 @@ import {
   type SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
+import { CHANNEL_OPEN, channelReads } from './channel-status';
 import {
   HTTP_MULTI_METHODS,
   type HttpMultiMethod,
@@ -251,7 +251,7 @@ export async function httpMultiSellerPayments(
             transaction: String(value.transaction),
           });
         },
-        chainStatus: async () => UPTO_CHANNEL_ACCOUNT.statuses.OPEN,
+        chainStatus: channelReads(() => CHANNEL_OPEN).read,
         facilitator: async () => ({
           verify: async (payment) => {
             const value = controlObject(

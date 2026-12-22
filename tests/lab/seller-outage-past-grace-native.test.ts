@@ -23,6 +23,8 @@ import {
 import { paymentSplits } from '@gyblos/protocol/payment-binding';
 import {
   PaymentSessionError,
+  SESSION_CODES,
+  SESSION_STATES,
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
@@ -32,8 +34,15 @@ import { sessionNativeRpc } from '../support/session-native-rpc';
 const GRACE_SECONDS = 900;
 const CHARGE = '40';
 
+const { UNAVAILABLE, CLOSED, UNVERIFIED } = SESSION_CODES;
+const ENDED = { state: SESSION_STATES.CLOSING, code: CLOSED };
+const POLLED = {
+  sealed: ENDED,
+  distributed: ENDED,
+  missing: { state: SESSION_STATES.OPEN, code: UNAVAILABLE },
+};
 const LOCAL = ['getAddresses', 'getSigner', 'signTransaction'];
-type Exit = 'sealed' | 'distributed' | 'missing';
+type Exit = keyof typeof POLLED;
 
 function interruptible<T extends object>(target: T, down: () => boolean): T {
   const check = () => {
@@ -172,12 +181,12 @@ async function outageRig(t: TestContext) {
       outage = false;
       accountsDown = only !== undefined;
     },
-    async refuses(reason: string) {
+    async refuses(code: string, reason: string) {
       const before = seller.snapshot();
       const sends = vm.sends();
       await assert.rejects(
         seller.reserve(request(2), terms.buyerNodeId),
-        PaymentSessionError,
+        { code },
         reason,
       );
       assert.deepEqual(seller.snapshot(), before, reason);
@@ -207,12 +216,13 @@ async function gone(t: TestContext, end: Exit) {
 for (const end of ['sealed', 'distributed', 'missing'] as const) {
   void test(`a seller back from an outage longer than the grace period refuses work on a ${end} channel`, async (t) => {
     const rig = await gone(t, end);
-    await rig.refuses('during the outage');
+    await rig.refuses(UNAVAILABLE, 'during the outage');
     rig.recover();
-    await rig.refuses('before the first poll');
+    await rig.refuses(UNAVAILABLE, 'before the first poll');
     for (const poll of ['first', 'second']) {
       await rig.poll();
-      await rig.refuses(`after the ${poll} poll`);
+      assert.equal(rig.seller().snapshot().state, POLLED[end].state);
+      await rig.refuses(POLLED[end].code, `after the ${poll} poll`);
     }
   });
 
@@ -220,9 +230,12 @@ for (const end of ['sealed', 'distributed', 'missing'] as const) {
     const rig = await gone(t, end);
     rig.recover('without accounts');
     await rig.poll();
-    await rig.refuses('after a poll whose account refresh failed');
+    await rig.refuses(
+      POLLED[end].code,
+      'after a poll whose account refresh failed',
+    );
     rig.recover();
-    await rig.refuses('once the accounts can be read');
+    await rig.refuses(POLLED[end].code, 'once the accounts can be read');
   });
 
   void test(`a seller restarted during an outage longer than the grace period refuses work on a ${end} channel`, async (t) => {
@@ -230,8 +243,11 @@ for (const end of ['sealed', 'distributed', 'missing'] as const) {
     await assert.rejects(rig.restart());
     rig.recover();
     await rig.restart();
-    await rig.refuses('before the first poll');
+    await rig.refuses(UNVERIFIED, 'before the first poll');
     await rig.poll();
-    await rig.refuses('after the first poll');
+    await rig.refuses(
+      end === 'missing' ? UNVERIFIED : CLOSED,
+      'after the first poll',
+    );
   });
 }
