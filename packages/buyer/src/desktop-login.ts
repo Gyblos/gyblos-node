@@ -6,6 +6,7 @@ import {
   type Welcome,
 } from '@gyblos/config/desktop-login';
 import {
+  BUYER_AUTH_ERRORS,
   BUYER_AUTH_LIMITS,
   BUYER_AUTH_ROUTES,
   type BuyerSession,
@@ -154,8 +155,14 @@ export function desktopLogin(options: Options) {
         undefined,
         (await profile.read())?.useUsdc,
       );
-    } catch {
-      publish({ phase: S.FAILED });
+    } catch (error) {
+      const rejected =
+        rotate &&
+        error instanceof Error &&
+        (error.message === BUYER_AUTH_ERRORS.UNAUTHORIZED ||
+          error.message === BUYER_AUTH_ERRORS.EXPIRED ||
+          error.message === BUYER_AUTH_ERRORS.DENIED);
+      publish({ phase: rejected ? S.OUT : S.FAILED });
     } finally {
       busy = false;
     }

@@ -173,6 +173,7 @@ function installDesktopServices(
       registerDesktopOnboarding(window, signal, profile);
       services.chats = registerChatArchive(window, profile);
     }
+    const authorized = () => services.finishLogin?.authorized() === true;
     const openBuyer = (selected: SolanaNetwork) => {
       if (services.shuttingDown) return;
       const home = desktopNetworkProfile(profile, selected);
@@ -186,9 +187,11 @@ function installDesktopServices(
         selected,
         sink,
         async () => services.finishLogin?.welcome() === true,
+        authorized,
       );
       services.x402 = x402;
       services.recovery = registerDesktopRecovery({
+        authorized: () => recoveryOnly || authorized(),
         window,
         profile: home,
         environment: { GYBLOS_HOME: home },
@@ -202,6 +205,7 @@ function installDesktopServices(
       if (recoveryOnly) return;
       services.promo?.();
       services.promo = registerDesktopPromo({
+        authorized,
         window,
         directory: __dirname,
         profile: home,
