@@ -38,6 +38,7 @@ export const BUYER_OBSERVATION_RPC_METHODS = [
   'getSignaturesForAddress',
   BUYER_TRANSACTION_READ,
   'getAccountInfo',
+  'getMultipleAccounts',
   'minimumLedgerSlot',
   'getFirstAvailableBlock',
   'isBlockhashValid',

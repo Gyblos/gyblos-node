@@ -1,11 +1,16 @@
 import { address } from '@solana/kit';
-import { uptoTokenAccount } from 'x402-upto-metered';
+import {
+  UPTO_CHANNEL_ACCOUNT,
+  UPTO_PROGRAM,
+  uptoTokenAccount,
+} from 'x402-upto-metered';
 
 import { chainForMint } from '@gyblos/config/chain';
 import { COMMITMENT } from '@gyblos/config/network';
 import { TOKEN_PROGRAM_ADDRESS } from '@gyblos/config/solana-programs';
 import { controlAtomic } from '@gyblos/protocol/control-validation';
 
+import type { UnconfirmedDeposit } from './batch-session-types';
 import {
   createBuyerObservationRpc,
   type BuyerObservationFetch,
@@ -51,7 +56,7 @@ export async function buyerUsdcBalance(
     const rpc = createBuyerObservationRpc(rpcUrl, fetcher);
     if ((await rpc.getGenesisHash().send()) !== chainForMint(mint).genesis)
       return null;
-    return await paymentTokenBalance(rpc, payer, mint);
+    return await paymentTokenBalance(rpc, { buyer: payer, mint });
   } catch {
     return null;
   }
@@ -81,14 +86,39 @@ export async function buyerSolBalance(
 }
 
 export async function paymentTokenBalance(
-  rpc: Pick<ReturnType<typeof createBuyerObservationRpc>, 'getAccountInfo'>,
-  payer: string,
-  mint: string,
+  rpc: Pick<
+    ReturnType<typeof createBuyerObservationRpc>,
+    'getAccountInfo' | 'getMultipleAccounts'
+  >,
+  { buyer, mint }: { buyer: string; mint: string },
   signal?: AbortSignal,
+  unconfirmed: readonly UnconfirmedDeposit[] = [],
 ) {
-  const account = await uptoTokenAccount(payer, mint, TOKEN_PROGRAM_ADDRESS);
-  const result = await rpc
-    .getAccountInfo(account, { commitment: COMMITMENT, encoding: 'jsonParsed' })
+  const account = await uptoTokenAccount(buyer, mint, TOKEN_PROGRAM_ADDRESS);
+  const config = { commitment: COMMITMENT, encoding: 'jsonParsed' } as const;
+  if (!unconfirmed.length) {
+    const result = await rpc
+      .getAccountInfo(account, config)
+      .send({ abortSignal: signal });
+    return tokenBalance(result.value, buyer, mint);
+  }
+  const { context, value } = await rpc
+    .getMultipleAccounts(
+      [account, ...unconfirmed.map(({ channelId }) => address(channelId))],
+      config,
+    )
     .send({ abortSignal: signal });
-  return tokenBalance(result.value, payer, mint);
+  const [token, ...channels] = value;
+  const balance = tokenBalance(token, buyer, mint);
+  if (balance === null || channels.length !== unconfirmed.length) return null;
+  const held = unconfirmed
+    .filter(
+      ({ openSlot }, index) =>
+        channels[index]?.owner !== UPTO_PROGRAM.id &&
+        context.slot <=
+          BigInt(openSlot) + BigInt(UPTO_CHANNEL_ACCOUNT.openSlotWindow),
+    )
+    .reduce((total, deposit) => total + BigInt(deposit.depositAtomic), 0n);
+  const free = BigInt(balance) - held;
+  return String(free > 0n ? free : 0n);
 }

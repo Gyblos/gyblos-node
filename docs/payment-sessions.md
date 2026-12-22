@@ -414,7 +414,8 @@ catalog row, so the row is never freed for another seller.
 Every buyer keeps one channel per seller in a pool. `deposit_usdc` is the
 deposit for each new seller channel. Three limits bound the deposits, and the
 first one reached wins: the wallet balance (each new deposit must fit the
-balance minus deposits still in flight), the continue limit
+balance minus deposits still in flight; a signed deposit is in flight until its
+channel account appears on chain, or can no longer appear), the continue limit
 (`continue_budget_usdc`, which counts the live amount across sellers) and
 `max_channels`. For example, a deposit of `"0.1"` and a continue limit of
 `"0.2"` can fund two sellers at once; once one of those channels is closed and

@@ -53,6 +53,7 @@ import { untilPublication } from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
 import { inspectBatchSession, storedBatchSession } from './batch-session-state';
 import { serial } from './batch-session-store';
+import type { UnconfirmedDeposit } from './batch-session-types';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
 export async function inspectBatchPool(
@@ -375,21 +376,21 @@ function balanceReaders(
     availableBalance: (terms, signal) =>
       exclusive(() => poolAvailableBalance(options, terms, signal)),
     spendableBalance: (terms, signal) =>
-      exclusive(async () => {
-        const balance = await poolAvailableBalance(options, terms, signal);
-        return balance === null
-          ? null
-          : spendableAtomic(context, terms.sellerNodeId, balance);
-      }),
+      exclusive(() =>
+        spendableAtomic(context, terms.sellerNodeId, (unconfirmed) =>
+          poolAvailableBalance(options, terms, signal, unconfirmed),
+        ),
+      ),
   };
 }
 async function poolAvailableBalance(
   options: BatchPoolOptions,
   terms: PaymentSessionTerms,
   signal: AbortSignal,
+  unconfirmed?: readonly UnconfirmedDeposit[],
 ) {
   const backend = await options.backend(
     batchPoolChannelPaths(options.paths, terms.sellerNodeId),
   );
-  return backend.availableBalance?.(terms, signal) ?? null;
+  return backend.availableBalance?.(terms, signal, unconfirmed) ?? null;
 }

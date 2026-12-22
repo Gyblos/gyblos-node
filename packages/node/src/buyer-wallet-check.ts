@@ -1,5 +1,8 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import type { BatchPoolOptions } from '@gyblos/payments-upto/batch-session';
+import type {
+  BatchPoolOptions,
+  UnconfirmedDeposit,
+} from '@gyblos/payments-upto/batch-session';
 import { controlAtomic } from '@gyblos/protocol/control-validation';
 import {
   PaymentSessionError,
@@ -42,13 +45,14 @@ export function poolWalletFunding(
   read: (
     terms: PaymentSessionTerms,
     signal: AbortSignal,
+    unconfirmed: readonly UnconfirmedDeposit[],
   ) => Promise<string | null>,
 ): NonNullable<BatchPoolOptions['fund']> {
-  return async (terms, inFlightAtomic) => {
+  return async (terms, inFlightAtomic, unconfirmed) => {
     const signal = AbortSignal.timeout(BATCH_SESSION_DEFAULTS.operationMs);
     let balance: string | null = null;
     try {
-      const value = await bounded(read(terms, signal), signal);
+      const value = await bounded(read(terms, signal, unconfirmed), signal);
       balance = value === null ? null : controlAtomic(value);
     } catch {
       balance = null;

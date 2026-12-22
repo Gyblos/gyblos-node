@@ -13,12 +13,15 @@ import {
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
   cliE2eHost,
+  type CliE2eHost,
 } from '../support/cli-e2e-host';
+import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const ONE_USDC = '1000000';
 const WALLET_BELOW_DEPOSIT = 999_171n;
 const WALLET_FOR_TWO_OPENINGS = 1_500_000n;
+const LEFT_BY_FIRST = '500000';
 const atomic = (usd: string) => usdcToAtomic(usd).toString();
 const listed = (usd: string) =>
   grossAtomicPerMtok(atomic(usd), PROTOCOL_FEE.bps);
@@ -44,6 +47,30 @@ function confirmedChoice(seller: {
     expiresAt: Date.now() + 10 * 60_000,
     ...LISTED_LOW,
   };
+}
+
+async function twoSellers(host: CliE2eHost) {
+  const first = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.LOW);
+  const second = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.LOW);
+  const buyer = await host.buyer(
+    [first, second],
+    (config) => {
+      config.request.maxAtomic = ONE_USDC;
+      config.request.priceCeilings = CEILINGS;
+      config.session = { ...config.session!, depositAtomic: ONE_USDC };
+    },
+    { desktopChosenPrices: true, usdcAtomic: WALLET_FOR_TWO_OPENINGS },
+  );
+  return { first, second, buyer };
+}
+
+async function channelWith(
+  buyer: Awaited<ReturnType<CliE2eHost['buyer']>>,
+  seller: { role: { nodeId: string } },
+) {
+  return (await buyer.pool()).find(
+    (entry) => entry.terms.sellerNodeId === seller.role.nodeId,
+  );
 }
 
 void test(
@@ -84,22 +111,10 @@ void test(
   async () => {
     const host = await cliE2eHost();
     try {
-      const sellers = [
-        await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.LOW),
-        await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.LOW),
-      ];
-      const buyer = await host.buyer(
-        sellers,
-        (config) => {
-          config.request.maxAtomic = ONE_USDC;
-          config.request.priceCeilings = CEILINGS;
-          config.session = { ...config.session!, depositAtomic: ONE_USDC };
-        },
-        { desktopChosenPrices: true, usdcAtomic: WALLET_FOR_TWO_OPENINGS },
-      );
+      const { first, second, buyer } = await twoSellers(host);
       await buyer.start();
       const replies = await Promise.all(
-        sellers.map((seller) =>
+        [first, second].map((seller) =>
           buyer.ask('synthetic confirmed question', confirmedChoice(seller)),
         ),
       );
@@ -109,8 +124,89 @@ void test(
       assert.equal(pool.length, 2);
       assert.deepEqual(pool.map((entry) => entry.terms.depositAtomic).sort(), [
         ONE_USDC,
-        '500000',
+        LEFT_BY_FIRST,
       ]);
+      assert.equal(await buyer.balance(), 0n);
+      assert.deepEqual(host.chain.errors(), []);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'a second seller opened before the first deposit lands takes what that deposit leaves',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    let release = () => {};
+    try {
+      const { first, second, buyer } = await twoSellers(host);
+      await buyer.start();
+      const held = new Promise<void>((resolve) => (release = resolve));
+      let sending = () => {};
+      const sent = new Promise<void>((resolve) => (sending = resolve));
+      host.chain.beforeSend(async () => {
+        sending();
+        await held;
+      });
+      const ask = (seller: typeof first) =>
+        buyer.ask('synthetic confirmed question', confirmedChoice(seller));
+      const early = (reply: Awaited<ReturnType<typeof ask>>) =>
+        assert.fail(`answered before its deposit: ${JSON.stringify(reply)}`);
+      const earlier = ask(first);
+      await Promise.race([sent, earlier.then(early)]);
+      const later = ask(second);
+      const allocated = cliE2eUntil(
+        async () => (await channelWith(buyer, second))?.terms.depositAtomic,
+        () => buyer.current().finished()?.stderr,
+        'the second allocation',
+      );
+      assert.equal(
+        await Promise.race([allocated, later.then(early)]),
+        LEFT_BY_FIRST,
+      );
+      release();
+      for (const reply of await Promise.all([earlier, later]))
+        assert.equal(reply.execution, 'paid', JSON.stringify(reply));
+      assert.equal(await buyer.balance(), 0n);
+      assert.deepEqual(host.chain.errors(), []);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      release();
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'a prepared channel nobody has used yet leaves the rest of the wallet to a second seller',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const { first, second, buyer } = await twoSellers(host);
+      await buyer.start();
+      await buyer.prepare(confirmedChoice(first));
+      const prepared = await cliE2eUntil(
+        async () => {
+          const row = await channelWith(buyer, first);
+          return row?.stored?.snapshot.state === 'open' &&
+            row.requestId === null
+            ? row
+            : undefined;
+        },
+        () => buyer.current().finished()?.stderr,
+        'the prepared channel',
+      );
+      assert.equal(prepared.stored?.openingPending, true);
+      const reply = await buyer.ask(
+        'synthetic confirmed question',
+        confirmedChoice(second),
+      );
+      assert.equal(reply.execution, 'paid', JSON.stringify(reply));
+      assert.equal(reply.payment?.depositAtomic, LEFT_BY_FIRST);
       assert.equal(await buyer.balance(), 0n);
       assert.deepEqual(host.chain.errors(), []);
       assert.equal(host.externalBlocked(), false);
