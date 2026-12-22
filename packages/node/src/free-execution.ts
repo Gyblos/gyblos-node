@@ -62,7 +62,11 @@ import {
   type SellerReceiptOptions,
 } from './receipt-seller';
 import type { FreeSellerOffer, SellerCatalogOffer } from './seller-offer';
-import { serveWelcome, type WelcomeSeller } from './welcome-seller';
+import {
+  serveWelcome,
+  type WelcomeOutput,
+  type WelcomeSeller,
+} from './welcome-seller';
 
 export interface SellerFreeExecutionOptions {
   welcome?: { seller: WelcomeSeller; prices: TokenPricesV2 };
@@ -104,19 +108,10 @@ export function createSellerFreeExecution(
     options.meter,
   );
   return {
-    respond: (value, peer, signal, probe, remainingMs) =>
-      respond(
-        value,
-        peer,
-        signal,
-        options,
-        policy,
-        undefined,
-        probe,
-        remainingMs,
-      ),
-    stream: (value, peer, signal, onDelta, probe) =>
-      respond(value, peer, signal, options, policy, onDelta, probe),
+    respond: (value, peer, signal, ...rest) =>
+      respond(value, peer, signal, options, policy, undefined, ...rest),
+    stream: (value, peer, signal, ...rest) =>
+      respond(value, peer, signal, options, policy, ...rest),
   };
 }
 function observedOutput(
@@ -168,7 +163,6 @@ async function verifyRequest(
   request: FreeExecutionRequest,
   options: SellerFreeExecutionOptions,
   peer: string,
-  streaming: boolean,
   signal: AbortSignal,
   verifiedAt: number,
 ) {
@@ -179,10 +173,7 @@ async function verifyRequest(
     now: verifiedAt,
   });
   checkSignal(signal);
-  if (
-    Boolean(request.credit) !== Boolean(options.welcome) ||
-    (request.credit && streaming)
-  )
+  if (Boolean(request.credit) !== Boolean(options.welcome))
     return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
 }
 function checkWelcomeStart(
@@ -219,7 +210,7 @@ async function respond(
   try {
     checkSignal(signal);
     const verifiedAt = options.now();
-    await verifyRequest(request, options, peer, streaming, signal, verifiedAt);
+    await verifyRequest(request, options, peer, signal, verifiedAt);
     observer = sellerExecutionTelemetry(request, options, streaming, probe);
     const messages = supportedInput(request, options);
     receipt = observeReceipt(options, request, header, streaming, verifiedAt);
@@ -232,7 +223,7 @@ async function respond(
       options.now,
       signal,
       async (window, confirm) => {
-        const run = (generation = window) => {
+        const run = (generation = window, out?: WelcomeOutput) => {
           checkWelcomeStart(options, request, confirm);
           started = true;
           receipt?.started(inputTokens);
@@ -243,19 +234,19 @@ async function respond(
             header,
             options,
             generation,
-            observedOutput(onDelta, receipt, observer, generation),
+            out ?? { onText: onDelta },
             observer,
             receipt,
           );
         };
         const response = options.welcome
           ? await serveWelcome(
-              options.welcome.seller,
-              options.welcome.prices,
+              options.welcome,
               request,
               inputTokens,
               window,
               run,
+              onDelta && { deliver: onDelta, meter: options.meter },
               remainingMs,
             )
           : await run();
@@ -346,10 +337,11 @@ async function generateResponse(
   header: ResponseHeader,
   options: SellerFreeExecutionOptions,
   signal: AbortSignal,
-  onDelta: ((text: string) => Promise<void>) | undefined,
+  { onText, onFinalUsage }: WelcomeOutput,
   observer: ReturnType<typeof sellerExecutionTelemetry>,
   receipt: ReturnType<typeof sellerReceiptObservation>,
 ): Promise<FreeExecutionResponse> {
+  const onDelta = observedOutput(onText, receipt, observer, signal);
   const streaming = onDelta
     ? createFreeStreamOutput(
         request,
@@ -369,7 +361,7 @@ async function generateResponse(
       meter: options.meter,
       contextTokens: options.model.contextTokens,
       signal,
-      ...(streaming ? { onText: streaming.onText } : {}),
+      ...(streaming ? { onText: streaming.onText, onFinalUsage } : {}),
       generated: (duration) => observer?.generated(duration),
     });
     checkSignal(signal);

@@ -11,6 +11,8 @@ import {
   EngineError,
   type ChatTokenizer,
   type Engine,
+  type EngineResult,
+  type EngineUsage,
 } from '@gyblos/protocol/engine';
 import { parseExecutionResult } from '@gyblos/protocol/execution-wire';
 import {
@@ -66,7 +68,7 @@ export function prepareInference(
     throw new InferenceError(INFERENCE_CODES.LIMIT);
   return tokens;
 }
-export async function generateInference(options: {
+interface GenerationOptions {
   engine: Engine;
   input: InferenceBuildInput;
   meter: InferenceMeter;
@@ -78,8 +80,12 @@ export async function generateInference(options: {
   reasoning?: ReasoningLevel;
   check?: () => void;
   generated?: (durationNs: number) => void;
+  onFinalUsage?: (usage: InferenceResult['usage']) => void;
   onFragment?: () => Promise<void>;
-}): Promise<InferenceResult> {
+}
+export async function generateInference(
+  options: GenerationOptions,
+): Promise<InferenceResult> {
   options.signal.throwIfAborted();
   options.check?.();
   const level = options.reasoning ?? REASONING_LEVELS.OFF;
@@ -94,6 +100,17 @@ export async function generateInference(options: {
       : {}),
     signal: options.signal,
     ...(options.onFragment && { onFragment: options.onFragment }),
+    ...(options.onFinalUsage &&
+      options.meter.mode === CONTROL_METERING_MODES.DECLARED && {
+        onFinalMetering(generated: string, reported: EngineUsage) {
+          const usage = options.meter.usage(
+            generated,
+            reported,
+            options.inputTokens,
+          );
+          if (validUsage(options, usage)) options.onFinalUsage?.(usage);
+        },
+      }),
     ...(options.onText ? { onText: options.onText } : {}),
     ...(options.onReasoning ? { onReasoning: options.onReasoning } : {}),
   });
@@ -104,6 +121,14 @@ export async function generateInference(options: {
   } catch {
     /* Observation never changes execution or charging. */
   }
+  return checkedResult(options, output, level);
+}
+
+function checkedResult(
+  options: GenerationOptions,
+  output: EngineResult,
+  level: ReasoningLevel,
+): InferenceResult {
   let result: InferenceResult;
   try {
     result = parseExecutionResult(
@@ -129,20 +154,26 @@ export async function generateInference(options: {
     result.toolCalls,
     result.reasoning,
   );
-  if (
-    !usage ||
-    !Number.isSafeInteger(usage.inputTokens) ||
-    usage.inputTokens < 0 ||
-    !Number.isSafeInteger(usage.outputTokens) ||
-    usage.outputTokens < 0 ||
-    usage.outputTokens > options.input.maxTokens ||
-    usage.inputTokens + usage.outputTokens > options.contextTokens
-  ) {
+  if (!validUsage(options, usage)) {
     if (options.meter.mode === CONTROL_METERING_MODES.RECOUNTED)
       throw new InferenceError(INFERENCE_CODES.LIMIT);
     throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
   }
   return { ...result, usage };
+}
+function validUsage(
+  options: GenerationOptions,
+  usage: InferenceResult['usage'] | undefined,
+): usage is InferenceResult['usage'] {
+  return (
+    !!usage &&
+    Number.isSafeInteger(usage.inputTokens) &&
+    usage.inputTokens >= 0 &&
+    Number.isSafeInteger(usage.outputTokens) &&
+    usage.outputTokens >= 0 &&
+    usage.outputTokens <= options.input.maxTokens &&
+    usage.inputTokens + usage.outputTokens <= options.contextTokens
+  );
 }
 export function verifyInferenceUsage(
   input: InferenceBuildInput,

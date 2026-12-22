@@ -408,7 +408,10 @@ export async function publicRole(
     role: config.role,
     nodeId: config.nodeId,
     mint: config.mint,
-    assetLabel: config.assetLabel,
+    assetLabel:
+      chainForMint(config.mint).network === SOLANA_NETWORKS.MAINNET
+        ? CONFIG_ASSET_LABELS.MAINNET_USDC
+        : config.assetLabel,
     keys,
   };
   if (config.role === P2P_ROLES.BUYER)

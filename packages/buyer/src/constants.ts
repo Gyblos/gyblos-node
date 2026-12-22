@@ -167,6 +167,8 @@ export const BUYER_OPENING_RECONCILE = {
 export const BUYER_CHANNEL_OBSERVATION = {
   backgroundMs: BATCH_SESSION_DEFAULTS.pollMs,
   staleMs: 60_000,
+  refreshMs: 40_000,
+  idleMs: 480_000,
 } as const;
 
 export type ErrorDiagnosticCode =

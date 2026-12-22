@@ -537,10 +537,9 @@ prices `"0"` and `maxAtomic: "0"` is eligible for the explicitly free channel.
 Never rewrite/re-sign the quote, strip its terms or convert it to v1. Paid
 quotes are refused even when the buyer declares a zero budget elsewhere.
 
-The optional `credit` extension on complete requests carries exactly `grant`
+The optional `credit` extension on complete and streaming requests carries exactly `grant`
 and `useSignature`. The request digest covers both. A legacy peer rejects
-the extra field. The extension requires a priced, nonzero-budget quote and
-cannot be used on the streaming ALPN. Both peers reconstruct the v2 credit use
+the extra field. The extension requires a priced, nonzero-budget quote. Both peers reconstruct the v2 credit use
 from the grant ID, quote request ID, seller node key in base58, selection model
 ID, both quoted rates and maximum in USD micros. The buyer node signs the use.
 Its public key must match the grant and the authenticated peer. The designated
@@ -560,7 +559,7 @@ Request fields (required unless marked optional; unknown fields at every level a
 - `version: 4`, and `requestId` equal to the quote's validated 128-bit lowercase
   hexadecimal requestId. A fresh execution identifier cannot make a quote reusable.
 - `quote`: the unmodified seller-signed `SignedOfferV2` envelope.
-- Optional `credit` for complete welcome requests only, as defined above.
+- Optional `credit` for welcome requests only, as defined above.
 - `input`: `messages`, `selection`, `reasoning`, `maxTokens`. `selection` is the
   quote's exact public `{modelId, variant, quantization}`; the quote already
   binds its internal engine `model` description. Neither identifier is an
@@ -829,7 +828,14 @@ startup or full publish-to-answer lab acceptance is claimed by these tests.
 all existing vectors intact, without overloading the control ALPN or enabling
 `gyblos/http/2`. The seller shares one policy/admission instance across both
 free execution ALPNs: the buyer-bound quote/requestId is consumed once across
-modes, not once per mode. Free still requires both prices and maxAtomic zero.
+modes, not once per mode. Ordinary free execution requires both prices and maxAtomic zero.
+
+With the signed `credit` extension the seller reserves the maximum before
+generating or sending deltas. It reports usage after generation, including
+measured partial usage on disconnect. An unavailable final count leaves the
+reservation open if the seller cannot recount locally. A failed report after
+deltas does not invalidate a successful inference. The buyer must not replay
+the request on the complete ALPN or switch to a wallet payment on failure.
 
 Each response event is canonical UTF-8 JSON prefixed with a four-byte big-endian
 length. Events carry version 4, requestId, requestDigest and a zero-based,

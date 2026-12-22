@@ -39,6 +39,7 @@ export const SELLER_READINESS = {
   timeoutMs: 90_000,
   // How often an offer that was not ready at startup is warmed again.
   retryMs: 60_000,
+  firstRetryMs: 5_000,
 } as const;
 
 export const PRIVATE_LOG_LIMITS = {

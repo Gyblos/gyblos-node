@@ -347,13 +347,13 @@ export function channelObserver(
     rpc: createBuyerObservationRpc(rpcUrl, timedRpcFetch(fetcher)),
   });
 }
-export function observeChannelAt(
-  rpcUrl: string,
-  fetcher?: RpcFetch,
-): ObserveChannel {
+export function channelObserversAt(rpcUrl: string, fetcher?: RpcFetch) {
   const observers = new Map<string, ReturnType<typeof batchSessionObserver>>();
-  return async (paths, terms, channelId, signal) => {
-    const key = observationKey(rpcUrl, paths, terms, channelId);
+  return (
+    key: string,
+    paths: BatchPoolPaths['legacy'],
+    terms: PaymentSessionTerms,
+  ) => {
     let observer = observers.get(key);
     if (!observer) {
       if (observers.size >= BATCH_SESSION_DEFAULTS.maxSessions) {
@@ -363,6 +363,18 @@ export function observeChannelAt(
       observer = channelObserver(rpcUrl, paths, terms, fetcher);
       observers.set(key, observer);
     }
+    return observer;
+  };
+}
+
+export function observeChannelAt(
+  rpcUrl: string,
+  fetcher?: RpcFetch,
+): ObserveChannel {
+  const observerFor = channelObserversAt(rpcUrl, fetcher);
+  return async (paths, terms, channelId, signal) => {
+    const key = observationKey(rpcUrl, paths, terms, channelId);
+    const observer = observerFor(key, paths, terms);
     return timedStep({ phase: REQUEST_TIMING.phases.CHANNEL_CHECK }, () =>
       observeReusing(openReads, key, observer, channelId, signal),
     );

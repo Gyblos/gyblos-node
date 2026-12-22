@@ -212,13 +212,14 @@ docker compose exec seller gyblos seller status
 
 En un vendedor nativo, ejecuta `gyblos seller status`. Su línea `Result:` es una de estas:
 
-| Resultado       | Significado y siguiente paso                                                          |
-| --------------- | ------------------------------------------------------------------------------------- |
-| `RUNNING`       | El vendedor está atendiendo. Ya terminaste.                                           |
-| `STARTING`      | Espera un momento y vuelve a consultar.                                               |
-| `FAILING`       | Lee la fase y el código, y sigue la entrada correspondiente en solución de problemas. |
-| `STOPPED`       | Vuelve a iniciarlo ([Opera y actualiza](/es/sellers/operate#detén-e-inicia)).         |
-| `NOT_CONFIRMED` | No se pudo confirmar el estado del servicio. Revisa `docker compose ps`.              |
+| Resultado       | Significado y siguiente paso                                                               |
+| --------------- | ------------------------------------------------------------------------------------------ |
+| `RUNNING`       | El vendedor está atendiendo. Ya terminaste.                                                |
+| `STARTING`      | Espera un momento y vuelve a consultar.                                                    |
+| `WAITING`       | El motor no está listo. El vendedor vuelve a intentarlo solo; si se alarga, lee el código. |
+| `FAILING`       | Lee la fase y el código, y sigue la entrada correspondiente en solución de problemas.      |
+| `STOPPED`       | Vuelve a iniciarlo ([Opera y actualiza](/es/sellers/operate#detén-e-inicia)).              |
+| `NOT_CONFIRMED` | No se pudo confirmar el estado del servicio. Revisa `docker compose ps`.                   |
 
 Para confirmar que el índice de descubrimiento lista tu vendedor, añade `--online` (`gyblos seller status --online`).
 Indica `listed in the index` cuando el listado ya está activo. Sin `--online`, status muestra una línea `Next:`

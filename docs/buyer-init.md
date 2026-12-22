@@ -41,7 +41,7 @@ seller's owner wallet. `pnpm buyer:init --advanced` asks for every field:
 | Seller owner wallet                                       | asked when a NodeId is given | none                            |
 | Model ID                                                  | uses the default             | `qwen3-0.6b`                    |
 | Variant                                                   | uses the default             | none                            |
-| Quantization                                              | uses the default             | `Q4_K_M`                        |
+| Quantization                                              | uses the default             | `Q4_K_M`; none for other models |
 | Maximum output tokens (1 to 32768)                        | uses the default             | `4096`                          |
 | Maximum spend per request in USDC (up to the deposit)     | uses the default             | `0`                             |
 | Maximum input and output price in USDC per million tokens | uses the default             | `0` and `0`                     |

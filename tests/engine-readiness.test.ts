@@ -3,11 +3,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import {
   assertReadinessCurrent,
   prepareSellerEngine,
 } from '@gyblos/node/engine-readiness';
 import { OLLAMA_READINESS } from '@gyblos/node/engine-registry-ollama';
+import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
 import { type Engine } from '@gyblos/protocol/engine';
 import type { MemorySnapshot } from '@gyblos/runtime/memory';
 
@@ -73,7 +75,7 @@ void test('insufficient VM or local cgroup headroom blocks warmup and advertisem
           records.push(record);
         },
       }).then(() => advertised++),
-      /headroom/,
+      { code: NODE_ERROR_CODES.SELLER_MEMORY_HEADROOM },
     );
     assert.equal(value.generations(), 0);
     assert.equal(advertised, 0);
@@ -129,7 +131,7 @@ void test('failed warmup never advertises and never retries; diagnostics omit er
         records.push(record);
       },
     }).then(() => advertised++),
-    /warmup/,
+    { code: NODE_ERROR_CODES.SELLER_ENGINE_WARMUP_FAILED },
   );
   assert.equal(attempts, 1);
   assert.equal(advertised, 0);
@@ -157,7 +159,7 @@ void test('a hung engine is aborted before readiness even if it ignores cancella
       },
       timeoutMs: 10,
     }).then(() => advertised++),
-    /warmup/,
+    { code: ENGINE_ERROR_CODES.TIMEOUT },
   );
   assert.equal(aborted, true);
   assert.equal(advertised, 0);
@@ -190,7 +192,10 @@ void test('a newly observed OOM blocks readiness, while a historical unchanged c
         records.push(record);
       },
     });
-    if (increases) await assert.rejects(ready, /warmup/);
+    if (increases)
+      await assert.rejects(ready, {
+        code: NODE_ERROR_CODES.SELLER_ENGINE_WARMUP_FAILED,
+      });
     else await ready;
     assert.equal(records.length, 1);
   }

@@ -208,13 +208,14 @@ docker compose exec seller gyblos seller status
 
 On a native seller, run `gyblos seller status`. Its `Result:` line is one of these:
 
-| Result          | Meaning and next action                                                        |
-| --------------- | ------------------------------------------------------------------------------ |
-| `RUNNING`       | The seller is serving. You are done.                                           |
-| `STARTING`      | Wait briefly, then check again.                                                |
-| `FAILING`       | Read the phase and error code, then follow the matching troubleshooting entry. |
-| `STOPPED`       | Start it again ([Operate and update](/en/sellers/operate#stop-and-start)).     |
-| `NOT_CONFIRMED` | The service state could not be confirmed. Check `docker compose ps`.           |
+| Result          | Meaning and next action                                                                |
+| --------------- | -------------------------------------------------------------------------------------- |
+| `RUNNING`       | The seller is serving. You are done.                                                   |
+| `STARTING`      | Wait briefly, then check again.                                                        |
+| `WAITING`       | The engine isn't ready. The seller keeps trying by itself; if it lasts, read the code. |
+| `FAILING`       | Read the phase and error code, then follow the matching troubleshooting entry.         |
+| `STOPPED`       | Start it again ([Operate and update](/en/sellers/operate#stop-and-start)).             |
+| `NOT_CONFIRMED` | The service state could not be confirmed. Check `docker compose ps`.                   |
 
 To confirm that the discovery index lists your seller, add `--online` (`gyblos seller status --online`). It
 reports `listed in the index` once the listing is live. Without `--online`, status prints a `Next:` line

@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { Connection } from '@number0/iroh';
 
+import { BUYER_CHANNEL_OBSERVATION } from '@gyblos/buyer/constants';
 import { BUYER_SELECTION_REFRESH } from '@gyblos/buyer/selection-refresh-constants';
 import { PORTS, SELLER_READINESS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
@@ -97,6 +98,9 @@ export function installCliE2eHooks() {
       value: Number(catalogMs),
       enumerable: true,
     });
+  const channelWindow = process.env[CLI_E2E_ENV.channelWindow];
+  if (channelWindow)
+    Object.assign(BUYER_CHANNEL_OBSERVATION, JSON.parse(channelWindow));
   const selectionRefreshMs = process.env[CLI_E2E_ENV.selectionRefreshMs];
   if (selectionRefreshMs)
     Object.defineProperty(BUYER_SELECTION_REFRESH, 'intervalMs', {

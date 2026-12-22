@@ -395,10 +395,20 @@ What the seller does with each part of the file:
 
 The seller serves every `[[offers]]` entry, each through its engine plugin. One
 entry its plugin cannot serve stops startup with that entry's code. Startup
-warms the offers one at a time and starts as soon as one is ready. It warms the
-others again every minute in the background. The signed catalog lists only the
-offers that are ready: an offer leaves it while it renews or after a failed
-check, and returns with its next good observation.
+warms the offers one at a time and starts as soon as one is ready. While none is
+ready, `gyblos seller start` keeps waiting for an engine that may still be
+loading (`ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`, `ENGINE_INTERRUPTED`,
+`ENGINE_RATE_LIMITED`) or for memory (`SELLER_MEMORY_HEADROOM`): it tries again
+after 5 seconds, then at growing intervals of at most a minute, without a time
+limit. A wrong URL or model name looks the same as an engine that is loading, so
+the log and `gyblos seller status` (`WAITING`) show the code and what to check.
+The file is read once, so restart the seller after fixing it. With several
+offers, the seller waits while any of them may still load, and shows first a
+code that waiting cannot fix. When none may still load, startup stops. Once
+started, it warms the offers that were not ready again every minute in the
+background. The signed catalog lists only the offers that are ready: an offer
+leaves it while it renews or after a failed check, and returns with its next
+good observation.
 
 The daemon prints a startup refusal as one line with its code, the `[[offers]]`
 entry it concerns and a hint. `gyblos seller status` shows the code until a
@@ -574,6 +584,8 @@ seller registration. On mainnet:
 | `SELLER_PAYMENT_DESCRIPTION_INVALID`  | The payout is the fee payer or authorizer key                                                                                         |
 | `SELLER_PAYMENT_NETWORK_MISMATCH`     | The role's RPC is not on `node.network`, or a mainnet role does not sell mainnet USDC                                                 |
 | `SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE` | A payout, treasury or fee payer token account is missing and could not be created, or is frozen                                       |
+| `SELLER_MEMORY_HEADROOM`              | While no offer is ready: this machine or the service memory limit has under 1.5 GiB free. The seller waits for it                     |
+| `SELLER_ENGINE_WARMUP_FAILED`         | The private check of an engine failed for a reason without an `ENGINE_*` code; `engine-readiness.json` holds it                       |
 | `SELLER_RELAY_OFFLINE`                | After the file is accepted: no Gyblos relay answered within 30 s. Check internet access (HTTPS and UDP 7842) or a refused relay token |
 
 ## Seller limits

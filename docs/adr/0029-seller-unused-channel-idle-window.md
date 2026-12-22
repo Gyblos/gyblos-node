@@ -51,5 +51,6 @@ keep the 10-minute idle rule.
   idle close settles it. A renewal with that seller is refused while the retired
   generation stays in the buyer's history, unless the current generation, with
   that same seller, is unsigned or its opening is proven absent.
-- No buyer code assumes the 10-minute seller close; the buyer frees idle
-  deposits only on demand.
+- The buyer frees idle deposits only on demand. One buyer value depends on the
+  10-minute seller close: the channel refresh between questions stops before it
+  ([ADR 0040](0040-warm-paid-requests-without-chain-reads.md)).

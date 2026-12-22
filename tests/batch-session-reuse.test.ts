@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { test, type TestContext } from 'node:test';
 
 import { createSolanaRpc } from '@solana/kit';
+import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
 
 import {
   batchSessionObserver,
@@ -22,6 +23,7 @@ import {
   type BatchStore,
 } from '../packages/payments-upto/src/batch-session-store';
 import type { BatchRecord } from '../packages/payments-upto/src/batch-session-types';
+import { unchangedStatus } from '../packages/payments-upto/src/channel-reconcile-evidence-reuse';
 import { sessionRig } from './support/batch-session';
 
 type Rig = Awaited<ReturnType<typeof sessionRig>>;
@@ -133,4 +135,41 @@ void test('a reused read checks no genesis hash, while the status read that open
     observer.status(channelId, new AbortController().signal),
     { code: PAYMENT_ERROR_CODES.UNTRUSTED_TERMS },
   );
+});
+
+void test('the read of an unchanged channel answers its slot only when the RPC sent an integer slot', async () => {
+  const { rig, channelId } = await journaled(SESSION_STATES.OPEN);
+  for (const [slot, expected] of [
+    [100n, 100n],
+    [100.5, undefined],
+    ['100', undefined],
+    [null, undefined],
+  ] as const) {
+    const answer = { context: { slot } };
+    const state = {
+      options: { paths: rig.sellerOptions.paths },
+      terms: rig.terms,
+      rpc: { getAccountInfo: () => ({ send: async () => answer }) },
+    };
+    const read: Parameters<typeof unchangedStatus>[3] = async (
+      _,
+      { reader },
+    ) => {
+      await reader.account(channelId);
+      return Object.assign(Object.create(null), {
+        status: UPTO_CHANNEL_ACCOUNT.statuses.OPEN,
+        settlement: { settled: 0n },
+      });
+    };
+    assert.equal(
+      await unchangedStatus(
+        Object.assign(Object.create(null), state),
+        channelId,
+        new AbortController().signal,
+        read,
+      ),
+      expected,
+      String(slot),
+    );
+  }
 });

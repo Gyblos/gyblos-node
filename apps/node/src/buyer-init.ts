@@ -14,6 +14,7 @@ import { MILLISECONDS_PER_MINUTE } from '@gyblos/config/constants';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
 import {
+  answerBuyerInitField,
   buildBuyerInit,
   buyerInitDefaults,
   BuyerInitError,
@@ -199,7 +200,7 @@ export async function runBuyerInit(
       terminal.write('Cancelled. No initialization requested.\n');
       return;
     }
-    answers[field.key] = value;
+    answerBuyerInitField(answers, field.key, value);
   }
   const plan = buildBuyerInit(answers, network);
   terminal.write(

@@ -17,6 +17,7 @@ const WARM_ASKS = 3;
 const TIMED_READS = 0;
 const READS_AFTER_ANSWER = 1;
 const REFRESH_READS = 3;
+const FIRST_REFRESH_EXTRA_READS = 3;
 const HUMAN_PACE_MS = 1_100;
 const QUIET_MS = 500;
 const QUIET_CAP_MS = 5_000;
@@ -104,10 +105,13 @@ void test(
         `warm ask ${last.index} came after ${BATCH_SESSION_DEFAULTS.pollMs} ms but no background refresh ran: ${last.untimed.join(',')}`,
       );
       const untimed = rows.reduce((sum, row) => sum + row.untimed.length, 0);
-      const budget = WARM_ASKS * READS_AFTER_ANSWER + refreshes * REFRESH_READS;
+      const budget =
+        WARM_ASKS * READS_AFTER_ANSWER +
+        refreshes * REFRESH_READS +
+        FIRST_REFRESH_EXTRA_READS;
       assert.ok(
         untimed <= budget,
-        `the buyer made ${untimed} chain reads outside its requests, budget ${budget} (${WARM_ASKS} after-answer reads and ${refreshes} background refreshes)`,
+        `the buyer made ${untimed} chain reads outside its requests, budget ${budget} (${WARM_ASKS} after-answer reads and ${refreshes} background refreshes, the first one after the opening with its scan and proof)`,
       );
     } finally {
       await host.close();

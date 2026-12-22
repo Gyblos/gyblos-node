@@ -32,6 +32,7 @@ export interface FreeExecutionService {
     signal: AbortSignal,
     onDelta: (text: string) => Promise<void>,
     route?: RouteProbe,
+    remainingMs?: () => number,
   ): Promise<FreeExecutionResponse>;
   respond(
     value: unknown,
@@ -52,8 +53,16 @@ export function routedFreeService(
       service.respond(value, peer, signal, route, remainingMs),
     ...(stream
       ? {
-          stream: (value, peer, signal, onDelta) =>
-            stream.call(service, value, peer, signal, onDelta, route),
+          stream: (value, peer, signal, onDelta, _probe, remainingMs) =>
+            stream.call(
+              service,
+              value,
+              peer,
+              signal,
+              onDelta,
+              route,
+              remainingMs,
+            ),
         }
       : {}),
   };
@@ -129,6 +138,7 @@ async function sendStreamingResponse(
   check: () => void,
   limits: FreeStreamDeadlines,
   cancel: (reason?: Error) => void,
+  remainingMs: () => number,
 ) {
   await streamFreeResponse(
     request,
@@ -148,6 +158,7 @@ async function sendStreamingResponse(
         await writing.catch(() => undefined);
       }
     },
+    remainingMs,
   );
   check();
   const finishing = stream.send.finish();
@@ -238,6 +249,7 @@ export async function serveFreeExecutionStream(
         () => check(controller.signal, routeAllowed),
         limits,
         cancel,
+        remainingMs,
       );
       return;
     }

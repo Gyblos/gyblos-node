@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { OFFER_LIFETIME_MS } from '@gyblos/core/constants';
+import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import type { PreparedEngine } from '@gyblos/node/engine-factory';
 import type { LiveSellerOffer } from '@gyblos/node/seller-offer-set';
 import {
@@ -142,10 +143,9 @@ void test('every offer is warmed in order and the seller starts with the ready o
 
 void test('with no offer ready startup fails with the first offer’s reason', async () => {
   const run = plugins();
-  await assert.rejects(
-    prepareSellerOffers(SETTINGS, dependencies(run)),
-    /warmup failed/,
-  );
+  await assert.rejects(prepareSellerOffers(SETTINGS, dependencies(run)), {
+    code: NODE_ERROR_CODES.SELLER_ENGINE_WARMUP_FAILED,
+  });
 });
 
 void test('memory headroom gates only engines on this machine', async () => {
@@ -161,7 +161,7 @@ void test('memory headroom gates only engines on this machine', async () => {
   local.up.set(0, true);
   await assert.rejects(
     prepareSellerOffers(SETTINGS, dependencies(local, NO_HEADROOM)),
-    /Insufficient memory headroom/,
+    { code: NODE_ERROR_CODES.SELLER_MEMORY_HEADROOM },
   );
 });
 
