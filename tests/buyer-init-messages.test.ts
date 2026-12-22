@@ -12,6 +12,7 @@ void test('initialization failure hints explain existing settings and incompatib
   );
   assert.match(existing, /edit.*config\.toml/i);
   assert.match(existing, /preserv/i);
+  assert.match(existing, /older selection\.json becomes config\.toml/);
   const unavailable = buyerInitMessage(
     new BuyerInitError(BUYER_INIT_CODES.UNAVAILABLE),
   );

@@ -218,7 +218,7 @@ const INITIALIZATION_HINTS: Readonly<Record<BuyerInitError['code'], string>> = {
   [BUYER_INIT_CODES.INVALID]:
     'Review the values you entered. Nothing was changed.',
   [BUYER_INIT_CODES.EXISTS]:
-    'Your settings were preserved. To change them, edit the buyer config.toml; keep the buyer home, keys and journals. For a second buyer, use a separate GYBLOS_HOME.',
+    'Your settings were preserved. To change them, edit the buyer config.toml (an older selection.json becomes config.toml the first time the buyer starts); keep the buyer home, keys and journals. For a second buyer, use a separate GYBLOS_HOME.',
   [BUYER_INIT_CODES.UNAVAILABLE]:
     'Check private paths and whether another initialization is running. If the existing role uses another mint, use a separate GYBLOS_HOME; keep the old home for recovery.',
   [BUYER_INIT_CODES.NETWORK_CHANGE]:

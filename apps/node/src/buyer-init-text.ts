@@ -1,12 +1,14 @@
 import { BUYER_INIT_INPUT } from '@gyblos/buyer/constants';
 import { MILLISECONDS_PER_MINUTE } from '@gyblos/config/constants';
 import type { SolanaNetwork } from '@gyblos/config/network';
-import type { buildBuyerInit, BuyerInitAnswers } from '@gyblos/node/buyer-init';
+import type { BuyerInitAnswers, BuyerInitPlan } from '@gyblos/node/buyer-init';
 import { atomicToUsdc } from '@gyblos/node/node-config';
 import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 
 const MINUTES_PER_HOUR = 60;
-type BuyerInitPlan = ReturnType<typeof buildBuyerInit>;
+const EXAMPLE_PRICES = { input: '5', output: '10' } as const;
+const isZero = (atomic: string) => atomic === '0';
+
 export function buyerInitSummary(
   answers: BuyerInitAnswers,
   plan: BuyerInitPlan,
@@ -14,15 +16,22 @@ export function buyerInitSummary(
   const none = `[${BUYER_INIT_INPUT.EMPTY_LABEL}]`;
   const minutes = plan.session.lifetimeMs / MILLISECONDS_PER_MINUTE;
   const seller = plan.sellers[0]?.nodeId;
+  const { maxAtomic, priceCeilings } = plan.request;
+  const free = isZero(maxAtomic);
+  const maximum = free
+    ? '0 USDC (free answers only).'
+    : `${answers.maxUsdc} USDC.`;
+  const prices =
+    free && Object.values(priceCeilings).every(isZero)
+      ? ''
+      : ` Highest prices accepted: ${answers.inputUsdcPerMtok} input / ${answers.outputUsdcPerMtok} output USDC per million tokens.`;
   return [
     '',
     `Model: ${plan.request.selection.modelId}; reasoning: ${plan.request.reasoning}.`,
     `Variant: ${answers.variant || none}; Quantization: ${answers.quantization || none}.`,
     `Maximum output tokens: ${answers.maxTokens}.`,
-    plan.request.maxAtomic === '0'
-      ? 'Maximum spend per answer: 0 USDC (free answers only).'
-      : `Maximum spend per answer: ${answers.maxUsdc} USDC. Highest prices accepted: ${answers.inputUsdcPerMtok} input / ${answers.outputUsdcPerMtok} output USDC per million tokens.`,
-    `If you pay for answers, each payment channel holds ${atomicToUsdc(BigInt(plan.session.depositAtomic))} USDC of yours for up to ${Math.floor(minutes / MINUTES_PER_HOUR)} hours ${minutes % MINUTES_PER_HOUR} minutes.`,
+    `Maximum spend per answer: ${maximum}${prices}`,
+    `If you pay for answers, each payment channel holds up to ${atomicToUsdc(BigInt(plan.session.depositAtomic))} USDC of yours and can be used for up to ${Math.floor(minutes / MINUTES_PER_HOUR)} hours ${minutes % MINUTES_PER_HOUR} minutes; what you do not spend comes back when it is settled.`,
     `Seller: ${seller ?? (plan.discovery.paidAuto ? 'any registered seller within these limits' : 'any registered seller, free answers only')}.`,
     'The buyer checks the identity of every seller in the public registry before using it.',
     '',
@@ -48,25 +57,28 @@ export function buyerInitClosing(
     steps.push(
       `Download the public file that lets the buyer count the tokens it pays for in answers from ${modelId}: \`gyblos buyer setup\`.`,
     );
-  if (plan.request.maxAtomic === '0')
+  if (isZero(plan.request.maxAtomic))
     steps.push(
       'Set the most one answer may cost, for example 0.10 USDC: `gyblos buyer max 0.10`.',
     );
   const { inputAtomicPerMtok: input, outputAtomicPerMtok: output } =
     plan.request.priceCeilings;
-  if (plan.sellers.length && input === '0' && output === '0')
+  const set =
+    'Set the highest prices you accept, in USDC per million tokens (0 accepts only sellers that charge nothing for that part)';
+  const missing = isZero(input) || isZero(output);
+  if (plan.sellers.length && missing)
     steps.push(
-      `Set the highest prices you accept, in USDC per million tokens: edit input_usdc_per_mtok and output_usdc_per_mtok in ${JSON.stringify(path)}.`,
+      `${set}: edit input_usdc_per_mtok and output_usdc_per_mtok in ${JSON.stringify(path)}.`,
     );
-  if (!plan.sellers.length && !plan.discovery.paidAuto)
+  if (!plan.sellers.length && (missing || !plan.discovery.paidAuto))
     steps.push(
-      'Set the highest input and output prices you accept, in USDC per million tokens, for example: `gyblos buyer auto 5 10`.',
+      `${set}, for example: \`gyblos buyer auto ${isZero(input) ? EXAMPLE_PRICES.input : atomicToUsdc(BigInt(input))} ${isZero(output) ? EXAMPLE_PRICES.output : atomicToUsdc(BigInt(output))}\`.`,
     );
   return [
     'Buyer settings saved privately.',
     ...(plan.sellers.length
       ? [
-          'If your seller uses a relay that is not from Gyblos, set GYBLOS_RELAYS to it before you start the buyer.',
+          `If your seller uses a relay that is not from Gyblos, set relay_url of that seller in ${JSON.stringify(path)} and add the relay to GYBLOS_RELAYS before you start the buyer.`,
         ]
       : []),
     'Free answers need no money. To also pay for answers:',

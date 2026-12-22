@@ -312,3 +312,54 @@ void test('setup names the token counting file only for a model whose answers th
   await runBuyerInit(other.terminal, BUYER_INIT_MODES.ADVANCED);
   assert.doesNotMatch(other.output(), /gyblos buyer setup/);
 });
+
+async function advanced(answers: Record<string, string>) {
+  const value = wizard((question) => {
+    const label = Object.keys(answers).find((key) => question.startsWith(key));
+    return label ? answers[label] : question.startsWith('Save') ? 'yes' : '';
+  });
+  await runBuyerInit(value.terminal, BUYER_INIT_MODES.ADVANCED);
+  return value.output();
+}
+
+void test('setup asks for the missing price limit when only one of the two is zero', async () => {
+  const one = {
+    'Maximum spend': '0.5',
+    'Maximum input price': '7',
+    'Maximum output price': '0',
+  };
+  const zero = /\(0 accepts only sellers that charge nothing for that part\)/;
+  const any = await advanced(one);
+  assert.match(any, zero);
+  assert.match(any, /`gyblos buyer auto 7 10`/);
+  const named = await advanced({
+    ...one,
+    'Seller NodeId': sellerNodeId,
+    'Seller owner': owner,
+  });
+  assert.match(named, zero);
+  assert.match(named, /edit input_usdc_per_mtok and output_usdc_per_mtok/);
+  const both = await advanced({ ...one, 'Maximum output price': '9' });
+  assert.doesNotMatch(both, /charge nothing for that part|buyer auto/);
+});
+
+void test('setup keeps the prices a person typed and explains deposits and other relays truthfully', async () => {
+  const output = await advanced({
+    'Maximum input price': '1',
+    'Maximum output price': '2',
+    'Seller NodeId': sellerNodeId,
+    'Seller owner': owner,
+  });
+  assert.match(
+    output,
+    /0 USDC \(free answers only\)\. Highest prices accepted: 1 input \/ 2 output USDC per million tokens\./,
+  );
+  assert.match(
+    output,
+    /each payment channel holds up to 1 USDC of yours and can be used for up to 23 hours 50 minutes; what you do not spend comes back when it is settled\./,
+  );
+  assert.match(
+    output,
+    /set relay_url of that seller in "\/synthetic\/buyer\/config\.toml" and add the relay to GYBLOS_RELAYS/,
+  );
+});

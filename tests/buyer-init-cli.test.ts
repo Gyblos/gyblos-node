@@ -58,7 +58,7 @@ void test('wizard confirms an explicit USDC ceiling and passes validated answers
           assert.match(output, /Maximum spend per answer: 0\.01 USDC\./);
           assert.match(
             output,
-            /holds 1 USDC of yours for up to 23 hours 50 minutes/,
+            /holds up to 1 USDC of yours and can be used for up to 23 hours 50 minutes/,
           );
           return 'yes';
         }

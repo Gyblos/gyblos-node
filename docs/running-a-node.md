@@ -997,6 +997,7 @@ installed.
 
 ```sh
 pnpm buyer:init
+pnpm gyblos buyer login
 pnpm buyer:chat
 ```
 
@@ -1004,7 +1005,8 @@ pnpm buyer:chat
    USDC with `--network devnet`) and saves `config.toml`. By default it accepts
    free quotes from any seller registered in the index. See
    [buyer-init.md](buyer-init.md).
-2. `buyer:chat` starts its own local buyer on an ephemeral port and opens a
+2. `gyblos buyer login` signs in with GitHub, which chat requires.
+3. `buyer:chat` starts its own local buyer on an ephemeral port and opens a
    terminal chat. It prints the model, the mode (`automatic (free quotes only)`
    or `automatic (free or paid by signed quote)`) and the spending limit, then
    streams each answer. It keeps confirmed turns in memory and sends the whole

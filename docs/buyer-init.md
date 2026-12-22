@@ -21,7 +21,7 @@ Model: qwen3-0.6b; reasoning: off.
 Variant: [none]; Quantization: Q4_K_M.
 Maximum output tokens: 4096.
 Maximum spend per answer: 0 USDC (free answers only).
-If you pay for answers, each payment channel holds 1 USDC of yours for up to 23 hours 50 minutes.
+If you pay for answers, each payment channel holds up to 1 USDC of yours and can be used for up to 23 hours 50 minutes; what you do not spend comes back when it is settled.
 Seller: any registered seller, free answers only.
 The buyer checks the identity of every seller in the public registry before using it.
 ```
@@ -50,7 +50,7 @@ seller's owner wallet. `pnpm buyer:init --advanced` asks for every field:
 | Variant                                                   | uses the default             | none                            |
 | Quantization                                              | uses the default             | `Q4_K_M`; none for other models |
 | Maximum output tokens (1 to 32768)                        | uses the default             | `4096`                          |
-| Maximum spend per request in USDC (up to the deposit)     | uses the default             | `0`                             |
+| Maximum spend per answer in USDC (up to the deposit)      | uses the default             | `0`                             |
 | Maximum input and output price in USDC per million tokens | uses the default             | `0` and `0`                     |
 | Discovery index URL                                       | uses the default             | the network's Gyblos index      |
 | Seller relay URL                                          | uses the default             | `https://na1.relay.gyblos.com/` |
