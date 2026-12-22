@@ -30,7 +30,7 @@ import type {
   BatchRecord,
   OpeningHints,
 } from './batch-session-types';
-import { beforeAbort } from './buyer-observation-rpc';
+import { beforeAbort, readTogether } from './buyer-observation-rpc';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
 import { evidenceReader } from './channel-reconcile-evidence-reader';
 import {
@@ -67,8 +67,7 @@ export async function context(state: ObserverState, external?: AbortSignal) {
   const { options, rpc, terms } = state;
   const reader = evidenceReader(rpc, external);
   const { signal, history } = reader;
-  const record = await verifiedOpeningRecord(state, signal, reader.sdk);
-  const tip = await beforeAbort(signal, () => history.tip());
+  const { record, tip } = await verifiedOpeningRecord(state, reader);
   const proof = state.openings(options, record);
   const checkpoint = await readBatchScanCheckpoint(
     options.paths,
@@ -347,10 +346,11 @@ export function batchSessionObserver(options: BatchObserverOptions) {
     },
     async opening(opening: BatchDepositPayload, signal?: AbortSignal) {
       const current = await context(state, signal);
-      await current.signatures();
-      if (canonicalJson(current.record.opening) !== canonicalJson(opening))
-        return sessionFail(SESSION_CODES.BINDING);
-      const found = await channel(state, current);
+      const scanned = current.signatures().then(() => {
+        if (canonicalJson(current.record.opening) !== canonicalJson(opening))
+          sessionFail(SESSION_CODES.BINDING);
+      });
+      const [, found] = await readTogether(scanned, channel(state, current));
       if (!found) return false;
       if (found.status !== UPTO_CHANNEL_ACCOUNT.statuses.OPEN)
         return sessionFail(SESSION_CODES.UNVERIFIED);

@@ -12,13 +12,17 @@ import {
 
 import { readBatchRecord } from './batch-session-state';
 import type { BatchRecord, OpeningHints } from './batch-session-types';
+import { beforeAbort, readTogether } from './buyer-observation-rpc';
 import type {
   BatchObserverOptions,
   channel,
   ObserverState,
 } from './channel-reconcile-evidence-observer';
-import { evidenceReader } from './channel-reconcile-evidence-reader';
-import { verifyPaymentNetwork, type PaymentGenesisRpc } from './seller-network';
+import {
+  evidenceReader,
+  type EvidenceReader,
+} from './channel-reconcile-evidence-reader';
+import { verifyPaymentNetwork } from './seller-network';
 
 export function openingProofKey(record: BatchRecord) {
   return record.channelId + '\0' + canonicalJson(record.opening);
@@ -26,11 +30,15 @@ export function openingProofKey(record: BatchRecord) {
 
 export async function verifiedOpeningRecord(
   state: ObserverState,
-  signal?: AbortSignal,
-  rpc: PaymentGenesisRpc = state.rpc,
+  reader: EvidenceReader,
 ) {
-  await verifyPaymentNetwork(rpc, state.terms.network, signal);
-  return localOpeningRecord(state);
+  const { sdk, signal, history } = reader;
+  const record = await localOpeningRecord(state);
+  const [, tip] = await readTogether(
+    verifyPaymentNetwork(sdk, state.terms.network, signal),
+    beforeAbort(signal, () => history.tip()),
+  );
+  return { record, tip };
 }
 
 export async function localOpeningRecord(state: ObserverState) {
