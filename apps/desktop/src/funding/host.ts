@@ -28,6 +28,7 @@ export function registerFunding(
   prepareChannel: (seller: BuyerSellerChoice) => Promise<boolean>,
   resolveOffer: (id: string) => Promise<BuyerSellerChoice | undefined>,
   fundable: (payer: string) => Promise<boolean>,
+  welcome: (policy: BuyerApiPolicy) => Promise<boolean>,
 ) {
   const handlers = fundingHandlers({
     accepts: (event) =>
@@ -41,6 +42,7 @@ export function registerFunding(
     lamports: (payer, url, mint) => buyerSolBalance(payer, url, mint),
     resolveOffer,
     fundable,
+    welcome,
     switching: (current, seller) =>
       managed()
         ? switchingCredit(environment, current, seller)

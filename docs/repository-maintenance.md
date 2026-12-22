@@ -98,8 +98,8 @@ build and the Windows jobs) succeeded or was skipped. A merge queue entry needs
 the same four contexts on its `merge_group` run.
 
 - **CI** is split into tiers: a pull request runs the merge gate, a merge queue
-  entry runs the full matrix on the combined tree, a push to `develop` runs
-  typecheck, lint and the CLI end-to-end suite, and a nightly scheduled run
+  entry runs what the change affects on the combined tree, a push to `develop`
+  runs typecheck, lint and the CLI end-to-end suite, and a nightly scheduled run
   repeats the full matrix. [CI tiers](ci-tiers.md) lists every check and the
   tier that runs it.
 - **CI** runs Linux checks plus targeted Windows checks. On the full Windows

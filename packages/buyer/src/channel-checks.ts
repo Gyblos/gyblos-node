@@ -1,5 +1,6 @@
 import { TIMEOUTS } from '@gyblos/config';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import type { RpcFetch } from '@gyblos/node/request-timing';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 
 import { readChannelRow } from './channel-reconcile-journal';
@@ -10,7 +11,7 @@ import {
 } from './channel-reconcile-observer';
 import { checkAfterAnswer } from './channel-reuse';
 
-export function channelChecksAt(rpcUrl: string) {
+export function channelChecksAt(rpcUrl: string, fetcher?: RpcFetch) {
   const stored = async (nodeId: string, signal: AbortSignal) => {
     const { paths, stored } = await readChannelRow(
       batchPoolPathsIn(process.env),
@@ -34,7 +35,7 @@ export function channelChecksAt(rpcUrl: string) {
       await checkAfterAnswer(
         openReads,
         found.key,
-        channelObserver(rpcUrl, found.paths, found.terms),
+        channelObserver(rpcUrl, found.paths, found.terms, fetcher),
         found.channelId,
         signal,
       );

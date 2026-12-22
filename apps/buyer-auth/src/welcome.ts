@@ -74,7 +74,7 @@ export async function welcome(
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ claimToken }),
-        redirect: 'error',
+        redirect: 'manual',
         signal: AbortSignal.timeout(TIMEOUT_MS),
       }),
     );

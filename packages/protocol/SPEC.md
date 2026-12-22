@@ -242,7 +242,7 @@ The pinned Qwen3 hybrid entries share the `qwen3-v1` metering profile and one
 exact artifact set. `qwen3.6-35b-a3b` pins the `qwen36-text-v1` profile,
 including its separate chat-template hash. Metering-profile specifications own
 renderer identity, artifact layout, accepted input and certified output
-capabilities ([ADR 0045](../../docs/adr/0045-metering-profile-tokenizer-pins.md)).
+capabilities ([ADR 0046](../../docs/adr/0046-metering-profile-tokenizer-pins.md)).
 Node artifact preparation reads these pins and the inference adapter verifies
 them; a pinned model is bought recounted, while an unpinned model uses
 provider-declared usage. In particular, marketing names copied from the

@@ -79,6 +79,7 @@ import { executionSlots } from './session-serial';
 export type { ChatErrorClassifier, ChatErrorView } from './chat-errors';
 
 export interface BuyerSessionAccess {
+  welcome?: ReturnType<typeof import('./welcome-execution').welcomeAccess>;
   valid(): boolean;
   check(): Promise<boolean>;
   watch(controller: AbortController, dispatched: () => boolean): () => void;

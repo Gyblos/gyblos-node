@@ -13,12 +13,11 @@ export interface Served {
   cancelled: number;
   // Seller-measured time to the first token, median bucket bound.
   firstToken: LatencyBound;
+  tokensPerSecond: number | null;
 }
 export interface Seen {
   // Buyer-observed time to the first token of streaming requests, median bucket bound.
   buyerFirstToken: LatencyBound;
-  // Engine output tokens per second: the lower bound of the median's bucket, null without samples.
-  engineSpeed: number | null;
 }
 export interface ModelRow {
   modelId: string;
@@ -41,6 +40,7 @@ function served(side: ModelSide | null): Served | null {
     failed,
     cancelled,
     firstToken: mergedLatency([side.sellerLatency.firstToken], DISPLAY.median),
+    tokensPerSecond: side.decode?.tokensPerSecond.p50Min ?? null,
   };
 }
 
@@ -50,11 +50,9 @@ type Observed = Pick<ModelStat, 'modelId' | 'variant' | 'quantization'> & {
 };
 function seen(side: Pick<ModelSide, 'observed'> | null): Seen | null {
   const observed = side?.observed;
-  if (!observed?.buyerFirstToken.samples && !observed?.engineSpeed.samples)
-    return null;
+  if (!observed?.buyerFirstToken.samples) return null;
   return {
     buyerFirstToken: mergedLatency([observed.buyerFirstToken], DISPLAY.median),
-    engineSpeed: observed.engineSpeed.p50MinTokensPerSecond,
   };
 }
 const unseen = () => ({ free: null, paid: null });

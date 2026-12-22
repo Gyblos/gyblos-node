@@ -4,6 +4,7 @@ import test from 'node:test';
 
 import ts from 'typescript';
 
+import { BUYER_LOGIN_KEYS } from '@gyblos/config/buyer-auth';
 import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { parseCreditConfig } from '@gyblos/free-credits/config';
 import { CREDIT_DEFAULTS, CREDIT_VARS } from '@gyblos/free-credits/constants';
@@ -13,7 +14,7 @@ import {
 } from '@gyblos/protocol/free-credit';
 import { publicAddressFromHex } from '@gyblos/protocol/public-validation';
 
-import { gyblos, seller } from './support/free-credits-fixture';
+import { gyblos, ORIGIN, seller } from './support/free-credits-fixture';
 
 function omit(vars: Record<string, string>, name: string) {
   const copy = { ...vars };
@@ -168,21 +169,96 @@ void test('credit rate limit namespaces are isolated from other Workers in every
   assert.ok(ids.size);
 });
 
-void test('mainnet maps each Billing model to its exact seller node key', async () => {
-  const config = await readFile(
-    new URL('../apps/free-credits/wrangler.jsonc', import.meta.url),
-    'utf8',
-  );
+async function wrangler(app: string, ...path: string[]) {
   const { config: raw, error } = ts.parseConfigFileTextToJson(
     'wrangler.jsonc',
-    config,
+    await readFile(
+      new URL('../apps/' + app + '/wrangler.jsonc', import.meta.url),
+      'utf8',
+    ),
   );
   assert.equal(error, undefined);
   let value: unknown = raw;
-  for (const key of ['env', 'mainnet', 'vars']) {
+  for (const key of path) {
     assert.ok(value && typeof value === 'object');
     value = Object.fromEntries(Object.entries(value))[key];
   }
+  return value;
+}
+
+void test('the deployed credit Worker trusts the pinned sign-in key and serves the seller origin', async () => {
+  const vars = await wrangler('free-credits', 'env', 'mainnet', 'vars');
+  assert.ok(vars && typeof vars === 'object');
+  const terms = parseCreditConfig({ ...vars });
+  assert.ok(terms, 'the committed variables are complete');
+  const [key] = BUYER_LOGIN_KEYS;
+  assert.ok(key);
+  assert.equal(
+    Object.fromEntries(Object.entries(vars))[CREDIT_VARS.AUTH_PUBLIC_KEY],
+    publicAddressFromHex(key.publicKey),
+  );
+  assert.deepEqual(await wrangler('free-credits', 'env', 'mainnet', 'routes'), [
+    { pattern: new URL(ORIGIN).host, custom_domain: true },
+  ]);
+  const seller = await readFile(
+    new URL('../packages/node/src/welcome-seller.ts', import.meta.url),
+    'utf8',
+  );
+  assert.ok(seller.includes("origin: '" + ORIGIN + "'"));
+  const databases = await wrangler(
+    'free-credits',
+    'env',
+    'mainnet',
+    'd1_databases',
+  );
+  assert.ok(Array.isArray(databases));
+  assert.deepEqual(
+    databases.map((row: unknown) => {
+      assert.ok(row && typeof row === 'object');
+      const { binding, database_name: name } = Object.fromEntries(
+        Object.entries(row),
+      );
+      return { binding, name };
+    }),
+    [{ binding: 'CREDITS_DB', name: 'gyblos-credits-mainnet' }],
+  );
+  const id = /"database_id": "([0-9a-f-]{36})"/u;
+  const own = id.exec(JSON.stringify(databases, null, 1))?.[1];
+  assert.ok(own);
+  for await (const file of glob('apps/*/wrangler.jsonc')) {
+    if (file.includes('free-credits')) continue;
+    assert.ok(!(await readFile(file, 'utf8')).includes(own), file);
+  }
+  const named = Object.fromEntries(Object.entries(vars));
+  assert.notEqual(
+    named[CREDIT_VARS.GRANT_PUBLIC_KEY],
+    named[CREDIT_VARS.AUTH_PUBLIC_KEY],
+  );
+  const mainnet = await wrangler('free-credits', 'env', 'mainnet');
+  assert.ok(mainnet && typeof mainnet === 'object');
+  for (const inherited of ['workers_dev', 'preview_urls', 'observability'])
+    assert.ok(!(inherited in mainnet), inherited + ' stays inherited');
+  assert.equal(await wrangler('free-credits', 'workers_dev'), false);
+  assert.equal(await wrangler('free-credits', 'preview_urls'), false);
+});
+
+void test('sign-in reaches only the mainnet credit Worker, and no secret is committed', async () => {
+  const name = await wrangler('free-credits', 'env', 'mainnet', 'name');
+  assert.deepEqual(await wrangler('buyer-auth', 'services'), [
+    { binding: 'AUTH_CREDITS', service: name },
+  ]);
+  for (const app of ['free-credits', 'buyer-auth'])
+    assert.doesNotMatch(
+      await readFile(
+        new URL('../apps/' + app + '/wrangler.jsonc', import.meta.url),
+        'utf8',
+      ),
+      /CREDIT_GRANT_PRIVATE_KEY|CREDIT_CLAIM_ACCESS|AUTH_SIGNING_KEY/u,
+    );
+});
+
+void test('mainnet maps each Billing model to its exact seller node key', async () => {
+  const value = await wrangler('free-credits', 'env', 'mainnet', 'vars');
   assert.ok(value && typeof value === 'object');
   const terms = parseCreditConfig({ ...REQUIRED, ...value });
   assert.ok(terms);

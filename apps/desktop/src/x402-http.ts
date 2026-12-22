@@ -256,6 +256,13 @@ export function validateChoice(
   policy: BuyerApiPolicy,
   current: Awaited<ReturnType<X402Budget['summary']>>,
 ) {
+  if (
+    (current.active || !choice) &&
+    current.policy?.policyId !== policy.policyId
+  )
+    throw new Error(
+      'Buyer policy changed. Finish the previous budget before authorizing another.',
+    );
   if (choice) {
     if (choice === BUYER_API.AUTO && !policy.paidAuto)
       throw new PaidSellerLimitError('Enable paid Auto in Billing first.');

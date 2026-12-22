@@ -4,7 +4,7 @@ import {
   type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
 import { bounded } from '@gyblos/node/operation';
-import { timedRpcFetch } from '@gyblos/node/request-timing';
+import { timedRpcFetch, type RpcFetch } from '@gyblos/node/request-timing';
 import { REQUEST_TIMING } from '@gyblos/node/request-timing-constants';
 import { createBuyerObservationRpc } from '@gyblos/payments-upto';
 import {
@@ -338,15 +338,19 @@ export function channelObserver(
   rpcUrl: string,
   paths: BatchPoolPaths['legacy'],
   terms: PaymentSessionTerms,
+  fetcher: RpcFetch = globalThis.fetch,
 ) {
   return batchSessionObserver({
     paths,
     terms,
     rpcUrl,
-    rpc: createBuyerObservationRpc(rpcUrl, timedRpcFetch(globalThis.fetch)),
+    rpc: createBuyerObservationRpc(rpcUrl, timedRpcFetch(fetcher)),
   });
 }
-export function observeChannelAt(rpcUrl: string): ObserveChannel {
+export function observeChannelAt(
+  rpcUrl: string,
+  fetcher?: RpcFetch,
+): ObserveChannel {
   const observers = new Map<string, ReturnType<typeof batchSessionObserver>>();
   return async (paths, terms, channelId, signal) => {
     const key = observationKey(rpcUrl, paths, terms, channelId);
@@ -356,7 +360,7 @@ export function observeChannelAt(rpcUrl: string): ObserveChannel {
         const oldest = observers.keys().next();
         if (!oldest.done) observers.delete(oldest.value);
       }
-      observer = channelObserver(rpcUrl, paths, terms);
+      observer = channelObserver(rpcUrl, paths, terms, fetcher);
       observers.set(key, observer);
     }
     return timedStep({ phase: REQUEST_TIMING.phases.CHANNEL_CHECK }, () =>

@@ -25,6 +25,7 @@ import * as retiring from './session-retirement';
 import { routeScope, sessionRouter } from './session-routing';
 import { choiceCeilings } from './session-seller-choice';
 import { sessionPorts, sessionSelection } from './session-startup-ports';
+import { welcomeBudget, welcomeRoute } from './welcome-execution';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
 
@@ -36,16 +37,19 @@ function sessionExecutor(
   buyer: string,
   router: ReturnType<typeof sessionRouter>,
 ): Awaited<ReturnType<BuyerExecutionFactory>>['execute'] {
+  const access = context.sessionAccess?.welcome;
+  const prices = options.desktopChosenPrices;
+  const welcome = welcomeRoute(context, manager, buyer, prices);
   return async (input, signal, onDelta, model, permission) => {
     const config = context.prepared.config;
-    const request = routedRequest(config.request, model);
-    if (model?.sellerChoice && !permission && request.maxAtomic !== '0') {
-      await manager.prepareChoice(
-        model.sellerChoice.expiresAt,
-        signal,
-        model.sellerChoice.modelId,
-      );
-      recordChosenListing(options.recordListing, model.sellerChoice);
+    const base = routedRequest(config.request, model);
+    const only = model?.welcomeOnly;
+    const { credit, request } = await welcomeBudget(base, access, only);
+    if (credit) return welcome(input, signal, onDelta, model, permission);
+    const choice = model?.sellerChoice;
+    if (choice && !permission && request.maxAtomic !== '0') {
+      await manager.prepareChoice(choice.expiresAt, signal, choice.modelId);
+      recordChosenListing(options.recordListing, choice);
     }
     const retries = delegatedFreeResends(
       Boolean(permission && context.dependencies.resendAfterSend),
@@ -85,9 +89,7 @@ function sessionExecutor(
       permission,
       onDelta,
       model,
-      onUnfit: () => {
-        unfit = true;
-      },
+      onUnfit: () => (unfit = true),
       retries,
       long,
       select,
