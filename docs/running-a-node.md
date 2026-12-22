@@ -8,6 +8,7 @@ sections name it where behavior or setup differs.
 If you install a seller with the installer, Docker image or npm package, follow
 the public handbook instead:
 [install a seller](https://docs.gyblos.com/en/sellers/beta-guide),
+[sell from your own vLLM server](https://docs.gyblos.com/en/sellers/vllm),
 [register and publish](https://docs.gyblos.com/en/sellers/register-publish),
 [operate it](https://docs.gyblos.com/en/sellers/operate), the
 [CLI reference](https://docs.gyblos.com/en/reference/cli) and the

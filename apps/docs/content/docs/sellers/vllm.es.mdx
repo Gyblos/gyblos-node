@@ -1,0 +1,495 @@
+---
+title: Vende desde tu propio servidor vLLM
+description: Conecta a Gyblos un servidor vLLM que ya tienes en Linux, publica su modelo y cobra por usarlo, un comando a la vez.
+---
+
+Ya tienes un modelo funcionando con vLLM en Linux. Esta guía pone a su lado un vendedor de Gyblos: el vendedor
+recibe las solicitudes de los compradores, le pide la respuesta a tu vLLM y se la devuelve. Empiezas con una
+oferta gratuita, compruebas que funciona y después le pones precio.
+
+No necesitas experiencia con Solana. Hay dos pasos que gastan dinero real, y los dos lo avisan: el registro
+(paso 7) y el cobro (paso 10).
+
+## 1. Revisa lo que necesitas [#requisitos]
+
+- **El equipo Linux donde corre vLLM**, x64 o arm64, con glibc (Ubuntu, Debian, Fedora y similares; no Alpine).
+  Deben quedar libres al menos 1,5 GiB de memoria con tu modelo cargado.
+- **Una cuenta de usuario normal** en ese equipo, no `root`. Usa la misma cuenta para todos los comandos.
+- **Node.js con npm**, solo para instalar el comando. El vendedor trae su propio entorno de ejecución.
+- **Salida a internet** por HTTPS y por el puerto UDP 7842. El vendedor no abre ningún puerto de entrada, así que
+  no cambias nada en tu router ni en tu firewall para el tráfico entrante.
+- **Unos 0,02 SOL**, la moneda de Solana, para registrarte una vez. Puedes comprarlos en un exchange y enviarlos
+  en el paso 7.
+- **Un modelo cuya licencia te permita vender su uso.**
+
+Este comando le pregunta a vLLM qué modelo sirve:
+
+```sh
+curl http://127.0.0.1:8000/v1/models
+```
+
+Guarda el `id` que muestra, por ejemplo `Qwen/Qwen3.6-35B-A3B`: lo necesitas en el paso 3. Si tu servidor usa
+otro puerto, cambia `8000` aquí y en el paso 3. Si iniciaste vLLM con `--api-key`, este comando se rechaza sin la
+clave; es lo esperado.
+
+Hay tres opciones de vLLM que le importan a un vendedor:
+
+| Opción de vLLM                                     | Por qué importa                                                                                                                 |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `--host 127.0.0.1`                                 | Hace que solo este equipo pueda llegar a vLLM. Los compradores llegan al vendedor, nunca a vLLM                                 |
+| `--max-model-len`                                  | La conversación más larga, con su respuesta, en tokens. El vendedor no debe prometer más                                        |
+| `--enable-auto-tool-choice` y `--tool-call-parser` | Los agentes de código usan herramientas. Sin estas opciones, vLLM puede rechazar esas solicitudes. El parser depende del modelo |
+
+<Callout type="warn" title="Los mensajes de los compradores llegan a tu equipo">
+  Tu vLLM recibe los mensajes de los compradores como texto legible. Desactiva
+  cualquier registro de esos mensajes y no se los envíes a nadie más. Lo que
+  informa el propio vendedor está en [Datos y
+  privacidad](/es/reference/data-and-privacy).
+</Callout>
+
+## 2. Instala [#instala]
+
+Este comando instala `gyblos`, el programa que ejecuta tu vendedor:
+
+```sh
+npm install -g gyblos
+```
+
+Si npm responde `EACCES`, el Node.js de tu sistema necesita permisos de administrador para instalar: ejecútalo de
+nuevo con `sudo` delante. No uses `sudo` con ningún comando `gyblos`.
+
+Este comando muestra la versión instalada, lo que confirma la instalación:
+
+```sh
+gyblos --version
+```
+
+## 3. Configura [#configura]
+
+Este comando escribe los ajustes de tu vendedor en `~/.gyblos/config.toml`, con una oferta gratuita que queda sin
+publicar:
+
+```sh
+gyblos seller init \
+  --engine openai \
+  --url http://127.0.0.1:8000/v1 \
+  --model qwen3.6-35b-a3b \
+  --upstream-model Qwen/Qwen3.6-35B-A3B \
+  --context-tokens 32768 \
+  --api-key-env none \
+  --daily-cap 200000 \
+  --per-buyer-cap 50000
+```
+
+Antes de ejecutarlo, cambia estos valores por los de tu servidor:
+
+| Opción                           | Qué escribir                                                                                                                                                                                                |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--engine`                       | Siempre `openai`: es el tipo de API que ofrece vLLM, y no se envía nada a OpenAI                                                                                                                            |
+| `--url`                          | La dirección de tu vLLM, terminada en `/v1`. Escribe `127.0.0.1`, no `localhost` ni una dirección de tu red local                                                                                           |
+| `--model`                        | El nombre que ven los compradores. Usa el [ID del catálogo](/es/sellers/models-offers#vender-cualquier-modelo) si tu modelo tiene uno; si no, elige un nombre claro, e `init` marca la oferta como `custom` |
+| `--upstream-model`               | El `id` exacto del paso 1                                                                                                                                                                                   |
+| `--context-tokens`               | Tu `--max-model-len`, o menos                                                                                                                                                                               |
+| `--api-key-env`                  | `none`, salvo que [vLLM pida una clave](#clave-de-api)                                                                                                                                                      |
+| `--daily-cap`, `--per-buyer-cap` | Los tokens gratis que das por día, en total y a cada comprador                                                                                                                                              |
+
+### Desactiva el razonamiento [#razonamiento]
+
+Muchos modelos recientes piensan antes de responder. Con esta oferta los compradores no reciben ese razonamiento,
+así que dile a vLLM que lo omita. Lo que debes hacer depende del modelo:
+
+| Tu modelo                                                              | Qué hacer                                                                                         |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Un modelo Qwen3 del catálogo (`qwen3-0.6b` a `qwen3-235b-a22b`)        | Nada aquí: el vendedor desactiva el razonamiento por su cuenta. Instala el tokenizador, más abajo |
+| Otro modelo que permite apagar el razonamiento, como Qwen3.6 o Qwen3.8 | Agrega `thinking = "chat_template"`, más abajo                                                    |
+| Un modelo que no razona                                                | Nada                                                                                              |
+| `gpt-oss-20b` y `gpt-oss-120b`                                         | No pueden desactivar el razonamiento, así que todavía no puedes venderlos                         |
+
+Este comando abre los ajustes en un editor de texto:
+
+```sh
+nano ~/.gyblos/config.toml
+```
+
+Agrega `thinking = "chat_template"` al final de la línea `engine`, dentro de las llaves `{ }`. Con el ejemplo de
+arriba, la línea queda así:
+
+```toml
+engine = { kind = "openai", url = "http://127.0.0.1:8000/v1", upstream_model = "Qwen/Qwen3.6-35B-A3B", context_tokens = 32768, thinking = "chat_template" }
+```
+
+Guarda con Ctrl+O y Enter, y sal con Ctrl+X.
+
+Solo para un modelo Qwen3 del catálogo, este comando descarga el tokenizador público que cuenta sus tokens:
+
+```sh
+gyblos tokenizer
+```
+
+### Revisa el archivo [#valida]
+
+Este comando revisa los ajustes y muestra cómo los entiende el vendedor:
+
+```sh
+gyblos config validate --config ~/.gyblos/config.toml
+```
+
+Busca `OK` junto al nombre del archivo y tu modelo debajo de `Offers:`. Si ves la advertencia
+`REASONING_UNVERIFIED`, puedes continuar: Gyblos no puede confirmar por ti el ajuste de razonamiento del modelo.
+
+### Si vLLM pide una clave [#clave-de-api]
+
+Omite esta parte si no iniciaste vLLM con `--api-key`. Si lo hiciste, ejecuta `gyblos seller init` con
+`--api-key-env VLLM_API_KEY` en lugar de `none`. Ese es el nombre de una variable; la clave va en un archivo
+privado.
+
+Este comando crea el archivo privado:
+
+```sh
+touch ~/.gyblos/seller.env
+```
+
+Este comando hace que solo tu cuenta pueda leerlo:
+
+```sh
+chmod 600 ~/.gyblos/seller.env
+```
+
+Este comando lo abre para que agregues una línea, `VLLM_API_KEY=` seguido de tu clave:
+
+```sh
+nano ~/.gyblos/seller.env
+```
+
+El servicio en segundo plano del paso 6 lee este archivo por su cuenta. Un comando que escribes tú no lo lee, así
+que cárgalo antes de ejecutar `gyblos doctor` en una terminal:
+
+```sh
+set -a; . ~/.gyblos/seller.env; set +a
+```
+
+## 4. Crea y respalda tus llaves [#llaves]
+
+La identidad de tu vendedor y su dinero dependen de cuatro archivos pequeños, sus llaves. Este comando los crea:
+
+```sh
+gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v
+```
+
+El valor largo es la dirección pública de USDC, el dólar digital con el que pagan los compradores. Es la misma
+para todos los vendedores.
+
+<Callout
+  type="error"
+  title="Respalda los cuatro archivos antes de enviar dinero"
+>
+  Nadie puede recuperar estos archivos por ti. Sin ellos pierdes la identidad de
+  tu vendedor y el dinero que haya en sus direcciones. No se los envíes nunca a
+  nadie, tampoco a Gyblos: quien los tenga puede quedarse con tu dinero.
+</Callout>
+
+Este comando crea una carpeta para la copia:
+
+```sh
+mkdir -p ~/gyblos-keys-backup
+```
+
+Este comando hace que solo tu cuenta pueda abrir la carpeta:
+
+```sh
+chmod 700 ~/gyblos-keys-backup
+```
+
+Este comando copia en ella los cuatro archivos de llaves:
+
+```sh
+for key in node.key owner.json authorizer.json facilitator.json; do
+  cp ~/.gyblos/seller/$key ~/gyblos-keys-backup/
+done
+```
+
+Este comando muestra la copia, que debe tener los cuatro nombres:
+
+```sh
+ls -l ~/gyblos-keys-backup
+```
+
+Ahora mueve la carpeta a una memoria USB cifrada o a un gestor de contraseñas, comprueba que puedes abrirla allí y
+borra la copia de este equipo. Qué hace cada llave está en [Identidad y respaldos](/es/sellers/identity#llaves).
+
+## 5. Comprueba todo [#comprueba]
+
+Este comando revisa tus ajustes, tus llaves y la conexión con vLLM, sin cambiar nada:
+
+```sh
+gyblos doctor
+```
+
+Continúa cuando la última línea diga `Result: READY`. Si una línea dice `FAIL`, busca su código en
+[errores comunes](#errores).
+
+La salida también muestra tres valores públicos, que puedes compartir sin riesgo:
+
+- `nodeId`: el nombre público de tu vendedor en la red.
+- `owner`: la dirección del dueño, que paga el registro y recibe tus USDC.
+- `fee payer`: la dirección del pagador de comisiones, que paga las comisiones de Solana cuando cobras.
+
+## 6. Inicia el vendedor [#inicia]
+
+Este comando inicia el vendedor en segundo plano y lo vuelve a iniciar si falla:
+
+```sh
+gyblos seller service install
+```
+
+Este comando permite que siga funcionando cuando cierras la sesión y que arranque al encender el equipo:
+
+```sh
+sudo loginctl enable-linger $USER
+```
+
+Este comando muestra si el vendedor funciona:
+
+```sh
+gyblos seller status
+```
+
+Debes ver `Result: RUNNING`. Todavía nadie puede encontrar tu vendedor: no está registrado ni publicado.
+
+Este comando muestra el log del vendedor a medida que se escribe; sal con Ctrl+C:
+
+```sh
+journalctl --user -u gyblos-seller -f
+```
+
+### Después de reiniciar el equipo [#después-de-reiniciar]
+
+El vendedor necesita que vLLM responda cuando arranca. Si el modelo tarda más de un minuto, aproximadamente, en
+cargar, el vendedor lo intenta cinco veces y se rinde, y el estado muestra `STOPPED`. Espera a que vLLM responda y
+recupéralo con los dos comandos siguientes.
+
+Este comando borra los arranques fallidos:
+
+```sh
+systemctl --user reset-failed gyblos-seller
+```
+
+Este comando vuelve a iniciar el vendedor:
+
+```sh
+gyblos seller service restart
+```
+
+## 7. Envía fondos y registra [#registra]
+
+El registro anota tu vendedor en Solana, para que los compradores puedan comprobar con quién tratan. Cuesta unos
+0,01 SOL, una sola vez. **Es dinero real.**
+
+1. Asegúrate de que el [respaldo de tus llaves](#llaves) está fuera de este equipo.
+2. Copia la dirección `owner` que mostró `gyblos doctor`.
+3. Envíale unos 0,02 SOL desde tu billetera o exchange, por la red **Solana**. Una transferencia no se puede
+   deshacer, así que antes compara la dirección completa.
+
+Este comando muestra el costo, pide tu aprobación y registra el vendedor:
+
+```sh
+gyblos seller register
+```
+
+Si los SOL aún no han llegado, el comando los espera. Puedes detenerlo con Ctrl+C y ejecutarlo de nuevo más tarde.
+Antes de pagar, pregunta:
+
+```text
+Sign and submit this registration on Solana mainnet, paying real SOL? (yes/no):
+```
+
+Responde `yes` para pagar. Cualquier otra respuesta termina con `REGISTER_CANCELLED` y no gasta nada. Has
+terminado cuando lees `Registered: this seller may now publish.` o `Already registered`.
+
+Si se interrumpe, ejecuta el mismo comando otra vez y no borres nada: consulta
+[Si el registro se interrumpe](/es/sellers/register-publish#si-el-registro-se-interrumpe). La conexión pública y
+gratuita a Solana limita las solicitudes; si el registro sigue fallando por eso, configura
+[tu propio RPC](/es/sellers/beta-guide#rpc-propio), como en el paso 10.
+
+## 8. Publica [#publica]
+
+Publicar agrega tu vendedor a la lista pública donde los compradores buscan modelos. No cuesta nada.
+
+Este comando abre los ajustes:
+
+```sh
+nano ~/.gyblos/config.toml
+```
+
+Debajo de la línea `[discovery]` que ya existe, cambia `false` por `true`:
+
+```toml
+[discovery]
+publish = true
+```
+
+Este comando reinicia el vendedor con los ajustes nuevos:
+
+```sh
+gyblos seller service restart
+```
+
+Este comando le pregunta a la lista pública si tu vendedor está en ella:
+
+```sh
+gyblos seller status --online
+```
+
+Debes ver `listed in the index` en unos dos minutos. Las demás respuestas posibles están en
+[Comprueba el listado](/es/sellers/register-publish#confirma-la-publicación).
+
+## 9. Pruébalo como comprador [#prueba]
+
+Usa otro equipo, para probar el mismo camino que usa un comprador. La forma más simple es la
+[app de escritorio](/es/buyers/desktop-app): elige tu modelo y pregunta algo.
+
+Para estar seguro de que responde tu propio vendedor, usa una terminal. En el otro equipo, este comando instala el
+mismo programa:
+
+```sh
+npm install -g gyblos
+```
+
+Este comando prepara un comprador; escribe el nombre público de tu modelo cuando te pregunte por el modelo:
+
+```sh
+gyblos buyer init --advanced
+```
+
+Este comando inicia la sesión del comprador con GitHub:
+
+```sh
+gyblos buyer login
+```
+
+Este comando abre un chat solo con tu vendedor; reemplaza `NODE_ID` por tu `nodeId`:
+
+```sh
+gyblos buyer chat --seller NODE_ID
+```
+
+De vuelta en el vendedor, este comando debe contar ahora una solicitud completada (`completed`) en `last 24h`:
+
+```sh
+gyblos seller status
+```
+
+## 10. Pon un precio [#precio]
+
+Cuando la oferta gratuita funcione, puedes cobrar por ella. Cada comprador te paga en USDC, que llega a tu
+dirección `owner`. Necesitas dos cosas más:
+
+- **Unos 0,05 SOL en la dirección `fee payer`** que mostró `gyblos doctor`. Paga las comisiones de Solana de tus
+  cobros. Es dinero real.
+- **Una conexión propia a Solana, llamada RPC.** Crea una para Solana mainnet con un proveedor en el que confíes.
+  Te da una URL privada.
+
+Este comando pide esa URL y la guarda; pégala cuando te la pida, nunca en el propio comando:
+
+```sh
+gyblos seller rpc set
+```
+
+Este comando abre los ajustes:
+
+```sh
+nano ~/.gyblos/config.toml
+```
+
+Reemplaza toda la línea que empieza con `free =` por un precio en USDC por millón de tokens. Estos números son solo
+un ejemplo:
+
+```toml
+price = { input_per_mtok = "0.10", output_per_mtok = "0.40", currency = "USDC" }
+```
+
+Tú recibes este precio, y los compradores lo ven más la comisión del 4 % de Gyblos.
+
+Este comando revisa los ajustes nuevos junto con tus fondos y tu RPC:
+
+```sh
+gyblos doctor --online
+```
+
+Cuando diga `Result: READY`, este comando aplica el precio:
+
+```sh
+gyblos seller service restart
+```
+
+Los tokens de un modelo Qwen3 del catálogo también los cuenta el comprador. Con cualquier otro modelo cobras los
+tokens que informa vLLM, hasta un máximo que depende del largo del texto. Cómo funcionan los pagos, y qué hacer
+antes de volver a la oferta gratuita, está en [Cobrar](/es/sellers/get-paid).
+
+## 11. Protege tu GPU [#protege]
+
+El vendedor le envía a vLLM **una solicitud a la vez**, sin importar cuántos compradores haya. No usa el resto de la
+capacidad de vLLM, y tu propio uso del mismo vLLM compite con él.
+
+En una oferta gratuita, los límites de la línea `free` deciden cuánto regalas por día UTC:
+
+```toml
+free = { daily_token_cap = 100000, per_buyer_cap = 20000, max_output_tokens = 2048 }
+```
+
+- `daily_token_cap` es el total para todos los compradores, y `per_buyer_cap`, el total para cada uno. Los dos
+  cuentan lo que envía el comprador más la respuesta.
+- `max_output_tokens` es la respuesta más larga que puede pedir una solicitud.
+- Salvo en los modelos Qwen3 del catálogo, cada solicitud consume el tamaño de su texto en bytes más la respuesta
+  más larga que pidió, aunque la respuesta real sea corta. Los límites se agotan antes que los tokens reales.
+- Las cuentas vuelven a cero cuando el vendedor se reinicia. Una persona puede usar varias identidades de
+  comprador, así que confía más en el total diario que en el límite por comprador.
+
+Estos límites no se aplican a una oferta con precio. En ella puedes rechazar las solicitudes largas con
+[`long_requests = false`](/es/sellers/get-paid#solicitudes-largas). Cada cambio necesita
+`gyblos seller service restart`.
+
+Para salir de la lista pública sin detener el vendedor, pon `publish = false` debajo de `[discovery]` y reinícialo.
+Los compradores dejan de encontrarlo en unos dos minutos.
+
+Para detenerlo por completo, este comando para el vendedor y quita el servicio en segundo plano; tus llaves y tus
+ajustes se quedan:
+
+```sh
+gyblos seller service uninstall
+```
+
+Para volver a empezar, ejecuta `gyblos seller service install`. Tu registro sigue siendo válido.
+
+## 12. Errores comunes [#errores]
+
+| Código                                 | Qué significa y qué hacer                                                                                                                      |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INIT_FILE_EXISTS`                     | Los ajustes ya existen. Edítalos, o agrega `--force` a `gyblos seller init` para reemplazarlos                                                 |
+| `INIT_CONFIG_INVALID`                  | Un valor no se acepta y no se escribió nada. La línea anterior muestra el motivo, a menudo uno de los tres siguientes                          |
+| `INSECURE_URL`                         | La dirección de vLLM está en tu red y sin cifrado. Ejecuta el vendedor en el equipo de vLLM y usa `http://127.0.0.1:8000/v1`                   |
+| `SELLER_OFFER_ENGINE_UNSUPPORTED`      | Probablemente escribiste `localhost`. Escribe `127.0.0.1`                                                                                      |
+| `REASONING_NEEDS_THINKING`             | Este modelo no puede desactivar el razonamiento, así que todavía no puedes venderlo                                                            |
+| `ROLE_MISSING`                         | Las llaves todavía no existen. Haz el [paso 4](#llaves)                                                                                        |
+| `TOKENIZER_UNAVAILABLE`                | Un modelo Qwen3 del catálogo necesita su tokenizador. Ejecuta `gyblos tokenizer`                                                               |
+| `SELLER_OFFER_API_KEY_MISSING`         | La clave de vLLM no está cargada. Revisa `seller.env` y [cárgalo](#clave-de-api) antes de ejecutar `gyblos doctor`                             |
+| `ENGINE_UNAVAILABLE`                   | vLLM no responde en esa dirección, o no tiene ese modelo. Repite el comando del [paso 1](#requisitos) y compara el puerto y el `id`            |
+| `ENGINE_INVALID_RESPONSE`              | La respuesta de vLLM no sirve, a menudo porque solo trae razonamiento oculto. Revisa [Desactiva el razonamiento](#razonamiento)                |
+| `STOPPED` con `private-engine-warmup`  | El vendedor arrancó cuando vLLM no estaba listo y se rindió. Sigue [Después de reiniciar el equipo](#después-de-reiniciar)                     |
+| `SERVICE_COMMAND_FAILED`               | El sistema no pudo iniciar el servicio, a menudo tras varios arranques fallidos. Sigue [Después de reiniciar el equipo](#después-de-reiniciar) |
+| `SERVICE_ROOT_REFUSED`                 | Usaste `root` o `sudo`. Usa tu cuenta normal                                                                                                   |
+| `SERVICE_EPHEMERAL_INSTALL`            | Lo ejecutaste con `npx`. Instálalo como en el [paso 2](#instala)                                                                               |
+| `SERVICE_ALREADY_INSTALLED`            | El servicio ya existe. Para aplicar un cambio, ejecuta `gyblos seller service restart`                                                         |
+| `DISCOVERY_PUBLISH_NOT_ALLOWED`        | La lista pública no acepta este vendedor. Comprueba que `gyblos seller register` terminó bien                                                  |
+| `FEE_PAYER_UNFUNDED`, `FEE_PAYER_RENT` | La dirección `fee payer` no tiene SOL suficiente. Envíale unos 0,05 SOL                                                                        |
+
+Los demás códigos están en [Solución de problemas](/es/help/troubleshooting). Si pides ayuda en el
+[Telegram de Gyblos](https://t.me/gyblos), envía el código y la salida de `gyblos seller status`, nunca tus llaves,
+`seller.env` ni el log completo.
+
+## Siguientes pasos
+
+- [Cobrar](/es/sellers/get-paid)
+- [Opera y actualiza](/es/sellers/operate)
+- [Identidad y respaldos](/es/sellers/identity)
+- [Referencia de configuración](/es/reference/configuration)

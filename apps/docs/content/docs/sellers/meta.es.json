@@ -2,6 +2,7 @@
   "title": "Vendedores",
   "pages": [
     "beta-guide",
+    "vllm",
     "register-publish",
     "models-offers",
     "get-paid",
