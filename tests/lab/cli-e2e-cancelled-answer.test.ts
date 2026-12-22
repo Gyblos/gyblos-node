@@ -12,6 +12,7 @@ import {
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
   cliE2eHost,
+  type CliE2eHost,
 } from '../support/cli-e2e-host';
 import { cliE2eStart } from '../support/cli-e2e-process';
 import { cliE2eUntil } from '../support/cli-e2e-wait';
@@ -47,6 +48,27 @@ function engineThatStalls() {
   };
 }
 
+type Buyer = Awaited<ReturnType<CliE2eHost['buyer']>>;
+
+async function startReading(buyer: Buyer, signal: AbortSignal) {
+  const response = await fetch(buyer.url + ROUTES.inference, {
+    method: 'POST',
+    signal,
+    headers: {
+      authorization: `${PAID_BUYER.authScheme} ${await buyer.token()}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: CLI_E2E_MODEL,
+      messages: [{ role: 'user', content: 'stopped' }],
+      max_tokens: 16,
+      stream: true,
+    }),
+  });
+  assert.equal(response.status, 200);
+  await response.body!.getReader().read();
+}
+
 void test(
   'a paid question asked after a program stopped reading an answer is answered',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
@@ -65,22 +87,7 @@ void test(
       assert.equal((await buyer.ask('before')).content, ANSWER);
       engine.stall(true);
       const stop = new AbortController();
-      const response = await fetch(buyer.url + ROUTES.inference, {
-        method: 'POST',
-        signal: stop.signal,
-        headers: {
-          authorization: `${PAID_BUYER.authScheme} ${await buyer.token()}`,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: CLI_E2E_MODEL,
-          messages: [{ role: 'user', content: 'stopped' }],
-          max_tokens: 16,
-          stream: true,
-        }),
-      });
-      assert.equal(response.status, 200);
-      await response.body!.getReader().read();
+      await startReading(buyer, stop.signal);
       stop.abort();
       await cliE2eUntil(
         async () => engine.closed() === 1 || undefined,
@@ -136,6 +143,43 @@ void test(
       assert.equal(again.code, 0, again.stderr);
       assert.ok(again.stdout.includes(ANSWER), again.stdout + again.stderr);
       assert.equal((await buyer.pool()).length, 1);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'a paid question asked after the buyer and then the seller died during an answer is answered',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    const engine = engineThatStalls();
+    try {
+      const seller = await host.seller(
+        CLI_E2E_OFFERS.PAID,
+        CLI_E2E_PRICES.LOW,
+        undefined,
+        engine.completion,
+      );
+      const buyer = await host.buyer([seller]);
+      await buyer.start();
+      assert.equal((await buyer.ask('before')).content, ANSWER);
+      const sent = host.chain.sent().length;
+      engine.stall(true);
+      await startReading(buyer, AbortSignal.timeout(CLI_E2E.stepMs));
+      await buyer.current().stop('SIGKILL');
+      await seller.current().stop('SIGKILL');
+      engine.stall(false);
+      await seller.start();
+      await buyer.start();
+      const after = await buyer.ask('after');
+      assert.deepEqual(
+        [after.status, after.error, after.content],
+        [200, undefined, ANSWER],
+      );
+      assert.equal((await buyer.pool()).length, 1);
+      assert.equal(host.chain.sent().length, sent);
     } finally {
       await host.close();
     }
