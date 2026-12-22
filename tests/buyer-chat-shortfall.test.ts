@@ -3,7 +3,10 @@ import test from 'node:test';
 
 import { chatTurn, type ChatTurnOptions } from '@gyblos/buyer/chat-cli-turn';
 import { SOLANA_NETWORK_CAIP2, SOLANA_NETWORKS } from '@gyblos/config/network';
-import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
+import {
+  BUYER_ROUTING_CODES,
+  SELLER_SELECTION_CODES,
+} from '@gyblos/core/constants';
 import { chatSession } from '@gyblos/node-app/buyer-chat-cli';
 
 const noRequest: typeof fetch = async () => assert.fail('no request expected');
@@ -81,7 +84,8 @@ void test('the chat prints the shortfall with the deposit address and never says
 });
 
 void test('the chat prints the reason the buyer gives beside the code, and never control characters', async () => {
-  const failure = async (message: string) => {
+  const code = SELLER_SELECTION_CODES.NO_CANDIDATES;
+  const failure = async (message: string, given: string = code) => {
     const output: string[] = [];
     await chatSession({
       model: 'synthetic',
@@ -92,25 +96,37 @@ void test('the chat prints the reason the buyer gives beside the code, and never
         new Response(
           JSON.stringify({
             error: {
-              code: SELLER_SELECTION_CODES.NO_CANDIDATES,
+              code: given,
               message,
               gyblos_never_sent: true,
             },
           }),
           { status: 503 },
         ),
-      read: async () => 'hello',
+      read: async () => {
+        output.length = 0;
+        return 'hello';
+      },
       write: (text) => output.push(text),
     });
-    return output.join('').split('\nError: ')[1];
+    return output.join('');
   };
-  const code = SELLER_SELECTION_CODES.NO_CANDIDATES;
   const unsent =
     'The request was never sent; nothing was charged. No retry was made.\n';
   assert.equal(
     await failure('Retry in 30 s.'),
-    `${code}\nRetry in 30 s.\n${unsent}`,
+    `\nError: ${code}\nRetry in 30 s.\n${unsent}`,
   );
-  for (const refused of [code, 'clear \u001b[2J the screen', ''])
-    assert.equal(await failure(refused), `${code}\n${unsent}`);
+  assert.equal(
+    await failure('The selected seller is busy.', BUYER_ROUTING_CODES.BUSY),
+    `\nThe selected seller is busy.\n${unsent}`,
+  );
+  for (const refused of [
+    code,
+    'clear \u001b[2J the screen',
+    'reversed \u202e text',
+    'x'.repeat(601),
+    '',
+  ])
+    assert.equal(await failure(refused), `\nError: ${code}\n${unsent}`);
 });
