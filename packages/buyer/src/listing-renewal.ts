@@ -14,6 +14,7 @@ const unserved = (error: unknown) =>
 export function listingRenewal(waitMs: number = BUYER_DISCOVERY.renewalWaitMs) {
   let unlisted = false;
   let refusal: { error: unknown } | undefined;
+  let broken = false;
   const defers = (error: unknown) => !refusal && unlisted && unserved(error);
   const relist = async (error: unknown, signal: AbortSignal) => {
     if (!defers(error)) return false;
@@ -23,23 +24,28 @@ export function listingRenewal(waitMs: number = BUYER_DISCOVERY.renewalWaitMs) {
     );
     return true;
   };
+  const failed = (error: unknown): never => {
+    broken = refusal !== undefined;
+    throw refusal ? refusal.error : error;
+  };
   return {
     defers,
     relist,
-    reading: () => ({
-      unlisted: () => {
-        unlisted = true;
-      },
-      ...(refusal
-        ? {
-            pageSize: BUYER_DISCOVERY.rereadPageSize,
-            timeoutMs: BUYER_DISCOVERY.rereadTimeoutMs,
-          }
-        : {}),
-    }),
-    failed(error: unknown): never {
-      throw refusal ? refusal.error : error;
+    reading: () => {
+      if (broken) throw refusal?.error;
+      return {
+        unlisted: () => {
+          unlisted = true;
+        },
+        ...(refusal
+          ? {
+              pageSize: BUYER_DISCOVERY.rereadPageSize,
+              timeoutMs: BUYER_DISCOVERY.rereadTimeoutMs,
+            }
+          : {}),
+      };
     },
+    failed,
     async run<T>(signal: AbortSignal, select: () => Promise<T>) {
       try {
         return await select();

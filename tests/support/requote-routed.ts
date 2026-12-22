@@ -5,6 +5,7 @@ import {
   FreeSelectionFailure,
   type FreeBuyerDependencies,
 } from '@gyblos/buyer/free-execution';
+import type { ListingRenewal } from '@gyblos/buyer/listing-renewal';
 import { delegatedFreeResends } from '@gyblos/buyer/quote-selection';
 import type { SessionState } from '@gyblos/buyer/session-manager';
 import { refusals } from '@gyblos/buyer/session-retirement';
@@ -109,6 +110,7 @@ export function portsFor(
     sellers?: { nodeId: string; quote: Setup['second'] }[];
     telemetry?: TelemetrySink;
     rereadFails?: boolean;
+    renewal?: ListingRenewal;
   } = {},
 ) {
   const { run, second, nodeId, request, role, dependencies } = setup;
@@ -167,6 +169,7 @@ export function portsFor(
     retries: delegatedFreeResends(false),
     long: refusals(state, {}),
     listingGuard: options.listingGuard,
+    renewal: options.renewal,
     select: rawSelect,
   });
 }

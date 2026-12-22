@@ -141,6 +141,18 @@ void test('a free question whose only seller is in the gap is answered after one
   assert.equal(buyer.unserved(), 0);
 });
 
+void test('the default free buyer waits out the gap', async (t) => {
+  const host = await rig(t, (run) => [empty, listing(run)], undefined, true);
+  const { input } = await FREE_REQUEST;
+  const { messages, maxTokens } = input;
+  const reply = await executeBuyerFree(
+    { messages, maxTokens },
+    { ...host.freeBuyer(), execute: async () => answer },
+  );
+  assert.equal(reply.text, answer.text);
+  assert.deepEqual(host.reads, [FIRST, SECOND]);
+});
+
 void test('a question served by a listed seller reads the index once, even with another configured seller missing', async (t) => {
   const offline = await discoveryRun();
   t.after(() => offline.wire.close());
@@ -298,6 +310,29 @@ void test('a question on a settled partial channel finds its paid seller after t
     ),
   );
   assert.equal(winner.nodeId, nodeId);
+  assert.deepEqual(host.reads, [FIRST, FIRST, SECOND]);
+});
+
+void test('a second read that failed is not repeated by the fallback selection', async (t) => {
+  const outage: Page = () => {
+    throw new Error('synthetic index outage');
+  };
+  const host = await rig(t, () => [empty, empty, outage]);
+  const signal = new AbortController().signal;
+  const renewal = listingRenewal(WAIT_MS);
+  await assert.rejects(
+    renewal.run(signal, () =>
+      selectForSettledPartial(
+        host.config.request,
+        {},
+        host.run.catalog.nodeId,
+        new Set(),
+        signal,
+        (request, route) => host.select(renewal, { request, route }),
+      ),
+    ),
+    FreeSelectionFailure,
+  );
   assert.deepEqual(host.reads, [FIRST, FIRST, SECOND]);
 });
 

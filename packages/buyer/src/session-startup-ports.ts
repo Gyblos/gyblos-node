@@ -260,12 +260,13 @@ export function freeAttemptSending(
 
 type PinnedDependencies = Pick<
   RoutePortDependencies,
-  'context' | 'manager' | 'request' | 'onDelta' | 'model' | 'renewal'
+  'context' | 'manager' | 'request' | 'onDelta' | 'model'
 >;
 
 function pinnedRouteSelect(
   dependencies: PinnedDependencies,
   select: BuyerRoutePorts<ChatResult>['select'],
+  defers?: ListingRenewal['defers'],
 ) {
   return pinnedSelection(
     dependencies.manager.pinned,
@@ -280,7 +281,7 @@ function pinnedRouteSelect(
         dependencies.model?.selection,
       ),
     dependencies.manager.retired,
-    dependencies.renewal?.defers,
+    defers,
   );
 }
 
@@ -288,7 +289,9 @@ export function sessionPorts(
   dependencies: SessionPortDependencies,
 ): BuyerRoutePorts<ChatResult> {
   const ports = routePorts(dependencies);
-  return { ...ports, select: pinnedRouteSelect(dependencies, ports.select) };
+  const defers = dependencies.renewal?.defers;
+  const select = pinnedRouteSelect(dependencies, ports.select, defers);
+  return { ...ports, select };
 }
 
 export function routePorts(

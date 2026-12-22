@@ -136,14 +136,15 @@ selects once more before it is refused. It does so only when both are true:
 
 - the request is about to be refused because no seller can be used, or because
   the pinned seller has no listed price and the buyer never confirmed one; and
-- the whole index was read, and it did not list the pinned seller, or one of the
-  configured sellers when none is pinned.
+- during this request, a complete index read did not list the pinned seller, or
+  one of the configured sellers when none is pinned.
 
 A request that finds a seller, or that waits for one that is busy with another
-request, never waits for the index. The wait happens once per request and does
-not hold up other requests. The second read is best effort: it has 3 seconds and
-asks for 199 entries per page, because the index keeps each distinct answer for
-10 seconds and could otherwise return the same gap. If another buyer already
+request, never waits for the index. The wait happens once per request. It does
+not hold up other questions, except on a buyer without a channel policy, which
+serves one question at a time. The second read is best effort: it has 3 seconds
+and asks for 199 entries per page, because the index keeps each distinct answer
+for 10 seconds and could otherwise return the same gap. If another buyer already
 asked for that page during the gap, it can still return the gap. If the second
 read fails, the first refusal stands.
 

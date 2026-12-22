@@ -3,14 +3,17 @@ import test, { type TestContext } from 'node:test';
 
 import { FREE_BUYER_CODES } from '@gyblos/buyer/constants';
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
+import { listingRenewal } from '@gyblos/buyer/listing-renewal';
 import type { SessionState } from '@gyblos/buyer/session-manager';
 import {
   prepareSellerChannel,
   prepareWinner,
 } from '@gyblos/buyer/session-prepare';
 import { RetiredSellerChannel } from '@gyblos/buyer/session-retirement';
+import { sessionSelection } from '@gyblos/buyer/session-startup-ports';
 import { welcomeRoute } from '@gyblos/buyer/welcome-execution';
 import { MAINNET, MAINNET_USDC } from '@gyblos/config';
+import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { setupRole } from '@gyblos/node/roles';
 import { FREE_CHAT_ROLES, P2P_ROLES } from '@gyblos/protocol/constants';
@@ -114,6 +117,7 @@ function unlistedContext(
   const context = {
     prepared: {
       config,
+      identity: { verify: async () => ({ ok: true }) },
       discovery: home.state,
       stats: { rows: new Map(), save: async () => {} },
     },
@@ -148,6 +152,43 @@ void test('a preparation refused while its seller is unlisted reads the index on
     FreeSelectionFailure,
   );
   assert.deepEqual(limits, [FIRST, SECOND]);
+});
+
+void test('a chosen seller missing from the index is reported to the request', async (t) => {
+  const rig = await renewalRig(t, () => [empty]);
+  const { catalog } = rig.run;
+  const { buyer, context } = unlistedContext(t, rig, {
+    ...rig.config,
+    session: { ...BUYER_SESSION_DEFAULT_POLICY, withdrawDelaySeconds: 900 },
+    request: { ...rig.config.request, maxAtomic: '1000' },
+  });
+  const { request } = context.prepared.config;
+  const renewal = listingRenewal();
+  const select = sessionSelection(
+    context,
+    {},
+    buyer,
+    () => request,
+    { messages: [{ role: FREE_CHAT_ROLES.USER, content: 'hi' }], maxTokens: 5 },
+    undefined,
+    async () => undefined,
+    {
+      ...request.selection,
+      owner: catalog.owner,
+      nodeId: catalog.nodeId,
+      contextTokens: 2048,
+      ...request.priceCeilings,
+      expiresAt: Date.now() + 60_000,
+    },
+    renewal,
+  );
+  const refused: unknown = await select(
+    new Set(),
+    AbortSignal.timeout(10_000),
+    { priceCeilings: request.priceCeilings },
+  ).catch((error: unknown) => error);
+  assert.ok(refused instanceof FreeSelectionFailure);
+  assert.equal(renewal.defers(refused), true);
 });
 
 void test('a welcome credit question refused while its seller is unlisted reads the index once more', async (t) => {

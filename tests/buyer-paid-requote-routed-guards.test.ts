@@ -5,6 +5,7 @@ import {
   guardConfirmedListing,
   type ListingGuard,
 } from '@gyblos/buyer/confirmed-listing';
+import { listingRenewal } from '@gyblos/buyer/listing-renewal';
 import type { ChatRequestDispatch } from '@gyblos/buyer/model-routes';
 import type { ConfirmedListing } from '@gyblos/buyer/selection-config';
 import type { SessionState } from '@gyblos/buyer/session-manager';
@@ -156,45 +157,49 @@ void test('routePorts: a wallet shortfall on the re-quote is not rerouted to ano
   assert.ok(routes.every((route) => route.pinnedNodeId !== other));
 });
 
-void test('routePorts: a price re-read that fails after a refused re-quote records one unserved request, not two', async (t) => {
-  const setup = await routeSetup(t, {
-    maxAtomic: PUBLIC_RECORD_LIMITS.maxAtomic,
-    prices: {
-      inputAtomicPerMtok: '1000000000',
-      outputAtomicPerMtok: '1000000000',
-    },
+for (const unlisted of [false, true])
+  void test(`routePorts: a price re-read that fails after a refused re-quote records one unserved request, not two${unlisted ? ', while another seller is unlisted' : ''}`, async (t) => {
+    const renewal = listingRenewal();
+    if (unlisted) renewal.reading().unlisted();
+    const setup = await routeSetup(t, {
+      maxAtomic: PUBLIC_RECORD_LIMITS.maxAtomic,
+      prices: {
+        inputAtomicPerMtok: '1000000000',
+        outputAtomicPerMtok: '1000000000',
+      },
+    });
+    const { first, nodeId } = setup;
+    const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
+    const state: SessionState = { selections: new Map(), sending: new Map() };
+    const telemetry = localTelemetry();
+    const manager: RoutedPorts['manager'] = {
+      preflight: async () => {},
+      checkChannel: async () => {},
+      execute: async (): Promise<never> => {
+        throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+      },
+      unresolved: async () => false,
+      pinned: async () => ({ blocker: null, channelRemainingAtomic: null }),
+      retired: async () => ({ blocker: null, channelRemainingAtomic: null }),
+    };
+    await assert.rejects(
+      portsFor(
+        setup,
+        manager,
+        { selection: setup.request.selection, maxTokens: 10, dispatch },
+        state,
+        [],
+        { telemetry: telemetry.sink, rereadFails: true, renewal },
+      ).paid({ nodeId, quote: first }, new AbortController().signal, () => {}),
+      ExpiredFundedQuoteError,
+    );
+    assert.equal(
+      telemetry.events.filter(
+        (event) => event.type === TELEMETRY_EVENTS.UNSERVED,
+      ).length,
+      1,
+    );
   });
-  const { first, nodeId } = setup;
-  const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
-  const state: SessionState = { selections: new Map(), sending: new Map() };
-  const telemetry = localTelemetry();
-  const manager: RoutedPorts['manager'] = {
-    preflight: async () => {},
-    checkChannel: async () => {},
-    execute: async (): Promise<never> => {
-      throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
-    },
-    unresolved: async () => false,
-    pinned: async () => ({ blocker: null, channelRemainingAtomic: null }),
-    retired: async () => ({ blocker: null, channelRemainingAtomic: null }),
-  };
-  await assert.rejects(
-    portsFor(
-      setup,
-      manager,
-      { selection: setup.request.selection, maxTokens: 10, dispatch },
-      state,
-      [],
-      { telemetry: telemetry.sink, rereadFails: true },
-    ).paid({ nodeId, quote: first }, new AbortController().signal, () => {}),
-    ExpiredFundedQuoteError,
-  );
-  assert.equal(
-    telemetry.events.filter((event) => event.type === TELEMETRY_EVENTS.UNSERVED)
-      .length,
-    1,
-  );
-});
 
 void test('routePorts: a pinned re-quote whose price rose past the approved budget is refused as a price change, and nothing is sent', async (t) => {
   const setup = await routeSetup(t, {

@@ -23,6 +23,7 @@ async function rig(t: test.TestContext, options: { realPause?: boolean } = {}) {
   let staleCatalogs = 0;
   let omittingCatalogs = 0;
   let swappedCatalogs = 0;
+  let swappedPresence: typeof renewedPresence;
   const otherModels = {
     ...run.catalog,
     models: run.catalog.models.map((model) => ({
@@ -53,7 +54,7 @@ async function rig(t: test.TestContext, options: { realPause?: boolean } = {}) {
     return Promise.resolve({
       version: CONTROL_VERSION,
       requestId,
-      result: { method, presence: renewedPresence },
+      result: { method, presence: swappedPresence },
     });
   };
   let connects = 0;
@@ -113,7 +114,10 @@ async function rig(t: test.TestContext, options: { realPause?: boolean } = {}) {
     omittingCatalogs: (count: number) => {
       omittingCatalogs = count;
     },
-    swappedCatalogs: (count: number) => {
+    swappedCatalogs: (count: number, forged?: 'forged') => {
+      swappedPresence = forged
+        ? { record: presence, signature: omittingPresence.signature }
+        : renewedPresence;
       swappedCatalogs = count;
     },
     connects: () => connects,
@@ -150,6 +154,14 @@ void test("a catalog renewed between this buyer's catalog and presence reads res
   assert.equal(host.connects(), 2);
   assert.equal(host.failures(), 0);
   assert.equal(host.cooldownUntil(), null);
+});
+
+void test('a presence with a bad signature cools the seller and is not retried', async (t) => {
+  const host = await rig(t);
+  host.swappedCatalogs(1, 'forged');
+  assert.equal((await host.select()).ok, false);
+  assert.deepEqual(host.pauses(), []);
+  assert.equal(host.failures(), 1);
 });
 
 void test('a presence that never matches the catalog ends with the series, without cooling the seller', async (t) => {

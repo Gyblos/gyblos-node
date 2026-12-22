@@ -6,7 +6,10 @@ import test from 'node:test';
 import { BUYER_DISCOVERY } from '@gyblos/buyer/constants';
 import { discoverBuyerSellers } from '@gyblos/buyer/discovery';
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
-import { selectWinner } from '@gyblos/buyer/free-selection';
+import {
+  freeBuyerDependencies,
+  selectWinner,
+} from '@gyblos/buyer/free-selection';
 import { type ListingRenewal } from '@gyblos/buyer/listing-renewal';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 
@@ -35,10 +38,11 @@ export async function renewalRig(
   t: test.TestContext,
   pages: (run: Run) => Page[],
   adjust: (config: Config) => Config = (config) => config,
+  free = false,
 ) {
   const home = await discoveryHome();
   t.after(() => home.close());
-  const run = await discoveryRun();
+  const run = await discoveryRun(free);
   t.after(() => run.wire.close());
   const previous = process.env.GYBLOS_HOME;
   const directory = await mkdtemp(join(tmpdir(), 'buyer-renewal-'));
@@ -58,9 +62,21 @@ export async function renewalRig(
   };
   const config = adjust(run.config);
   const endpoint = memoryEndpoint(run);
+  const prepared = {
+    config,
+    discovery: home.state,
+    stats: { rows: new Map(), save: async () => {} },
+  };
+  const options = {
+    endpoint,
+    buyer: run.request.params.buyer,
+    relayOnly: false,
+    now: run.context.now,
+    fetch: read,
+  };
   const select = (
     renewal?: ListingRenewal,
-    options: {
+    needs: {
       request?: Config['request'];
       route?: Parameters<typeof selectWinner>[5];
       excluded?: ReadonlySet<string>;
@@ -68,23 +84,12 @@ export async function renewalRig(
     } = {},
   ) =>
     selectWinner(
-      {
-        config,
-        discovery: home.state,
-        stats: { rows: new Map(), save: async () => {} },
-      },
-      {
-        endpoint,
-        buyer: run.request.params.buyer,
-        relayOnly: false,
-        now: run.context.now,
-        fetch: read,
-        renewal,
-      },
-      options.excluded ?? new Set(),
-      options.signal ?? new AbortController().signal,
-      options.request ?? config.request,
-      options.route,
+      prepared,
+      { ...options, renewal },
+      needs.excluded ?? new Set(),
+      needs.signal ?? new AbortController().signal,
+      needs.request ?? config.request,
+      needs.route,
     );
   const unlisted = async (
     candidate: Config = config,
@@ -101,7 +106,8 @@ export async function renewalRig(
     });
     return reported;
   };
-  return { home, run, config, reads, select, unlisted };
+  const freeBuyer = () => freeBuyerDependencies(prepared, options);
+  return { home, run, config, reads, select, unlisted, freeBuyer };
 }
 export const FIRST = String(BUYER_DISCOVERY.pageSize);
 export const SECOND = String(BUYER_DISCOVERY.rereadPageSize);
