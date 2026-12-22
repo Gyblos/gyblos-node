@@ -88,17 +88,8 @@ Con uno de estos modelos, no pongas `max_concurrent_requests`.
 Empieza con un número bajo y súbelo mientras las respuestas sigan siendo lo bastante rápidas. Con más solicitudes a la
 vez se genera más texto en total, pero la respuesta de cada comprador es más lenta.
 
-En algún punto el total deja de crecer y cada comprador solo espera más. Esto es lo que medimos con vLLM 0.35.0 y
-Qwen3-0.6B. Se ejecutó en una CPU pequeña, así que fíjate en cómo cambian los números, no en la velocidad:
-
-| Solicitudes a la vez | Tokens por segundo en total | Por comprador | Primer texto |
-| -------------------- | --------------------------- | ------------- | ------------ |
-| 2                    | 13,9                        | 8,1           | 0,7 s        |
-| 5                    | 26,3                        | 8,1           | 1,1 s        |
-| 8                    | 25,4                        | 4,4           | 1,8 s        |
-
-En esa máquina 5 fue el mejor número: con 8 no salió más texto en total y cada respuesta llegó más o menos a la mitad
-de velocidad. Tu GPU tendrá su propio mejor número. Para encontrarlo, usa las pistas de tu motor:
+En algún punto el total deja de crecer y cada comprador solo espera más. El mejor número es el último antes de que eso
+pase. Depende de tu GPU, tu modelo y tu contexto, así que usa las pistas de tu motor:
 
 - **vLLM:** busca esta línea en su registro de inicio:
 
@@ -123,8 +114,7 @@ tus propias solicitudes.
 Cuando un comprador continúa una conversación, su solicitud repite todo lo anterior. Los motores guardan en memoria el
 texto reciente (la _caché de prefijo_) y se saltan la parte que ya leyeron, así que la respuesta empieza antes. En vLLM
 y SGLang viene activada, y la comparten todas las solicitudes. Ollama y llama.cpp también reutilizan conversaciones
-recientes. En la misma CPU pequeña, vLLM tardó unos 15 segundos en empezar a responder una conversación de 1900 tokens
-la primera vez, y unos 2 segundos cuando la conversación volvió con una pregunta nueva.
+recientes.
 
 La app y la línea de comandos de Gyblos ayudan: cuando pueden, envían una conversación reciente al mismo vendedor. La memoria es
 limitada: con más solicitudes a la vez, las conversaciones viejas se descartan antes.
