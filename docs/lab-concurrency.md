@@ -74,6 +74,13 @@ at least the limit being measured.
   the same counts.
 - `checks.channelTotalsWrong`: buyers whose channel total is not the sum of
   their charges.
+- `charges`: compares every question, including the one before and the one after
+  the load, with the engine's calls and with the seller's own receipts. It lists
+  refused requests that still reached the engine, requests served twice, answers
+  without their charge, charges without an answer, and channels whose charges do
+  not add up one after another. All lists must be empty.
+- `hostLoad`: load average of the host before and after the load. In Docker on a
+  Mac this is the virtual machine's load, so note the Mac's own load too.
 
 Speeds measured on a CPU, or on a machine doing other work, prove that the
 requests are handled correctly. They say nothing about the speed of a GPU.

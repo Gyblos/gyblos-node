@@ -53,7 +53,7 @@ function tokenPairs(pairs: readonly (readonly [number, number])[]) {
   return pairs.map((pair) => pair.join('/')).sort();
 }
 
-function missing(expected: readonly string[], found: readonly string[]) {
+export function missing(expected: readonly string[], found: readonly string[]) {
   const rest = [...found];
   return expected.filter((value) => {
     const at = rest.indexOf(value);

@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  chargeChecks,
+  type ChargeEvidence,
+} from '../support/concurrency-load/charges';
+import {
   LOAD_ENGINES,
   LOAD_PAYMENTS,
 } from '../support/concurrency-load/constants';
@@ -113,6 +117,93 @@ void test('a missing receipt and a wrong channel total are reported', () => {
   assert.equal(checks.channelTotalsWrong, 1);
 });
 
+function charged(): ChargeEvidence {
+  const charge = {
+    buyerNodeId: 'first',
+    channelId: 'channel',
+    inputTokens: 12,
+    outputTokens: 5,
+    amountAtomic: '8',
+  };
+  return {
+    answers: [
+      answer(0),
+      { ...answer(0), tag: '[load-b0-r2]', cumulativeAtomic: '16' },
+    ],
+    calls: [call('[load-b0-r1]'), call('[load-b0-r2]')],
+    buyerNodeIds: ['first'],
+    paid: () => true,
+    charges: [
+      { ...charge, baseAtomic: '0', cumulativeAtomic: '8' },
+      { ...charge, baseAtomic: '8', cumulativeAtomic: '16' },
+    ],
+  };
+}
+
+const NO_CHARGE_FINDING = {
+  refusedButServed: [],
+  servedTwice: [],
+  chargesLost: [],
+  chargesWithoutAnswer: [],
+  brokenChannels: [],
+};
+
+void test('one engine call and one charge per answer raise no finding', () => {
+  assert.deepEqual(chargeChecks(charged()), NO_CHARGE_FINDING);
+});
+
+void test('readiness checks of the seller are not taken for repeated requests', () => {
+  const checked = charged();
+  const probe = { ...call(''), tag: null };
+  assert.deepEqual(
+    chargeChecks({ ...checked, calls: [...checked.calls, probe, probe] }),
+    NO_CHARGE_FINDING,
+  );
+});
+
+void test('a refused request that reached the engine or was charged is reported', () => {
+  const refused = charged();
+  Object.assign(refused.answers[1]!, {
+    error: 'BUSY',
+    approvedAtomic: null,
+    cumulativeAtomic: null,
+  });
+  assert.deepEqual(chargeChecks(refused), {
+    ...NO_CHARGE_FINDING,
+    refusedButServed: ['[load-b0-r2]'],
+    chargesWithoutAnswer: ['buyer 0: 12/5/8/16'],
+  });
+});
+
+void test('a request served twice and an answer without its charge are reported', () => {
+  const wrong = charged();
+  assert.deepEqual(
+    chargeChecks({
+      ...wrong,
+      calls: [...wrong.calls, call('[load-b0-r2]')],
+      charges: wrong.charges.slice(1),
+    }),
+    {
+      ...NO_CHARGE_FINDING,
+      servedTwice: ['[load-b0-r2]'],
+      chargesLost: ['buyer 0: 12/5/8/8'],
+      brokenChannels: ['buyer 0'],
+    },
+  );
+});
+
+void test('a paying buyer answered without any charge is reported', () => {
+  const free = charged();
+  Object.assign(free.answers[1]!, {
+    approvedAtomic: null,
+    cumulativeAtomic: null,
+  });
+  assert.deepEqual(
+    chargeChecks({ ...free, charges: free.charges.slice(0, 1) }),
+    { ...NO_CHARGE_FINDING, chargesLost: ['buyer 0: 12/5/none/none'] },
+  );
+});
+
 void test('the reader takes text and counts from both engine formats', () => {
   const openai = { ...call('a'), text: '', outputTokens: null };
   const readOpenAi = engineLineReader(openai, () => 1);
@@ -152,7 +243,7 @@ void test('an unknown engine or a fractional buyer count is refused', () => {
 });
 
 void test('simultaneous buyers of a real seller get their own answer and matching receipts', async () => {
-  const { report } = await runLoad({
+  const { report, charges } = await runLoad({
     ...loadOptions([]),
     engine: LOAD_ENGINES.PACED,
     payment: LOAD_PAYMENTS.PAID,
@@ -169,13 +260,14 @@ void test('simultaneous buyers of a real seller get their own answer and matchin
     paidAnswers: report.answered,
     channelTotalsWrong: 0,
   });
+  assert.deepEqual(charges, NO_CHARGE_FINDING);
 });
 
-void test('a seller with a limit of 3 in config.toml answers three buyers at once', async () => {
-  const { report, receipts, afterLoad } = await runLoad({
+void test('a seller with a limit of 3 in config.toml answers three paying buyers at once', async () => {
+  const { report, receipts, afterLoad, charges } = await runLoad({
     ...loadOptions([]),
     engine: LOAD_ENGINES.PACED,
-    payment: LOAD_PAYMENTS.MIXED,
+    payment: LOAD_PAYMENTS.PAID,
     buyers: 3,
     rounds: 1,
     maxTokens: 64,
@@ -189,9 +281,10 @@ void test('a seller with a limit of 3 in config.toml answers three buyers at onc
     textMismatches: [],
     tokenDifferences: [],
     receiptsMissing: [],
-    paidAnswers: 1,
+    paidAnswers: 3,
     channelTotalsWrong: 0,
   });
+  assert.deepEqual(charges, NO_CHARGE_FINDING);
   for (const row of afterLoad)
     assert.deepEqual(row.before, { reservedAtomic: '0', unresolved: 0 });
 });

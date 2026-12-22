@@ -1,8 +1,10 @@
+import { loadavg } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 
 import { PAID_BUYER } from '@gyblos/buyer/constants';
+import { MODEL } from '@gyblos/engine-ollama/model';
 import { listReceipts } from '@gyblos/node/receipts';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { isMain } from '@gyblos/runtime';
@@ -10,6 +12,7 @@ import { isMain } from '@gyblos/runtime';
 import { CLI_E2E_ENV } from '../cli-e2e-constants';
 import { cliE2eHost, type CliE2eHost } from '../cli-e2e-host';
 import { cliE2eListed } from '../cli-e2e-listed';
+import { chargeChecks, sellerCharges } from './charges';
 import { LOAD, LOAD_DEFAULTS, LOAD_ENGINES, LOAD_PAYMENTS } from './constants';
 import { diagnosticCodes } from './diagnostic-codes';
 import { startEngineTap } from './engine-tap';
@@ -57,6 +60,9 @@ async function startBuyers(
         config.request.selection = {
           ...config.request.selection,
           modelId: loadModel(options, index),
+          ...(options.engine === LOAD_ENGINES.OLLAMA
+            ? { quantization: MODEL.quantization }
+            : {}),
         };
         if (!isPaidBuyer(options, index)) config.request.maxAtomic = '0';
       },
@@ -135,6 +141,7 @@ export async function runLoad(options: LoadOptions) {
     const before = tap.calls.length;
     const sent = host.chain.sent().length;
     tap.resetPeak();
+    const hostLoadBefore = loadavg();
     const from = performance.timeOrigin + performance.now();
     const answers = (
       await Promise.all(
@@ -149,28 +156,42 @@ export async function runLoad(options: LoadOptions) {
     const to = performance.timeOrigin + performance.now();
     const expected =
       warmup.length + answers.filter((answer) => !answer.error).length;
-    const readReceipts = async () =>
-      completedUsage(
-        await listReceipts({
+    const receiptsAfter = async (count: number) => {
+      for (let waited = 0; ; waited++) {
+        await delay(LOAD.settleMs);
+        const stored = await listReceipts({
           environment: seller.home.environment,
           role: P2P_ROLES.SELLER,
           nodeId: seller.role.nodeId,
-        }),
-      );
-    await delay(LOAD.settleMs);
-    let receipts = await readReceipts();
-    for (let waited = 0; waited < LOAD.receiptTries; waited++) {
-      if (receipts.length >= expected) break;
-      await delay(LOAD.settleMs);
-      receipts = await readReceipts();
-    }
+        });
+        if (
+          completedUsage(stored).length >= count ||
+          waited >= LOAD.receiptTries
+        )
+          return stored;
+      }
+    };
+    const receipts = completedUsage(await receiptsAfter(expected));
+    const hostLoadAfter = loadavg();
     const calls = tap.calls.slice(before);
     const enginePeak = tap.peak();
     const transactionsDuringLoad = host.chain.sent().length - sent;
     const afterLoad = await askAfterLoad(buyers, (index) =>
       ask(index, options.rounds + 1),
     );
+    const recovered = afterLoad.map((row) => row.answer);
+    const allReceipts = await receiptsAfter(
+      expected + recovered.filter((answer) => !answer.error).length,
+    );
     return {
+      hostLoad: { before: hostLoadBefore, after: hostLoadAfter },
+      charges: chargeChecks({
+        answers: [...warmup, ...answers, ...recovered],
+        calls: tap.calls,
+        buyerNodeIds: buyers.map((buyer) => buyer.role.nodeId),
+        paid: (buyer) => isPaidBuyer(options, buyer),
+        charges: sellerCharges(allReceipts),
+      }),
       options: { ...options, engineUrl: undefined, tokenizer: undefined },
       report: loadReport({
         warmup,
@@ -195,7 +216,10 @@ export async function runLoad(options: LoadOptions) {
         characters: text.length,
       })),
       transactionsDuringLoad,
-      afterLoad,
+      afterLoad: afterLoad.map(({ answer, ...row }) => ({
+        ...row,
+        tag: answer.tag,
+      })),
       answers: answers.map(({ text, ...row }) => ({
         ...row,
         characters: text.length,

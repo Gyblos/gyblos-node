@@ -42,6 +42,7 @@ export async function askAfterLoad(
     }
     rows.push({
       buyer: index,
+      answer,
       answered: answer.error === null,
       errors,
       waitedMs: Math.round(performance.now() - started),
