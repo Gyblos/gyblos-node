@@ -11,6 +11,7 @@ export const CLI_E2E_SLOW = {
   finalMs: 13_000,
   replyMs: 150,
   charge: 8n,
+  deposit: 1_000_000n,
 } as const;
 
 type CliE2eBuyer = Awaited<ReturnType<CliE2eHost['buyer']>>;
@@ -21,15 +22,18 @@ export function cliE2eSlow({ chain }: CliE2eHost) {
   chain.replyAfter(CLI_E2E_SLOW.replyMs);
 }
 
-export async function cliE2eSlowHost() {
+export async function cliE2eSlowHost(sellers = 1, usdcAtomic?: bigint) {
   const host = await cliE2eHost();
-  const seller = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.LOW);
-  const buyer = await host.buyer([seller]);
+  const paid = [];
+  for (let index = 0; index < sellers; index++)
+    paid.push(await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.LOW));
+  const buyer = await host.buyer(paid, undefined, { usdcAtomic });
   const funded = await buyer.balance();
   const before = host.chain.sent().length;
   cliE2eSlow(host);
   return {
     host,
+    paid,
     buyer,
     funded,
     deposits: () => host.chain.sent().length - before,

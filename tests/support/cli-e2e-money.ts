@@ -46,14 +46,14 @@ export type CliE2eMoney = Awaited<ReturnType<typeof cliE2eMoney>>;
 
 export function assertCliE2eMoney(
   money: CliE2eMoney,
-  expected: { funded: bigint; charged: bigint },
+  expected: { funded: bigint; charged: bigint; settled?: bigint },
 ) {
   const seen = JSON.stringify(money, (_key, value: unknown) =>
     typeof value === 'bigint' ? String(value) : value,
   );
   assert.equal(money.walletShown, money.wallet, `wallet ${seen}`);
   assert.equal(
-    money.wallet + money.held,
+    money.wallet + money.held + (expected.settled ?? 0n),
     expected.funded,
     `wallet and deposits ${seen}`,
   );
