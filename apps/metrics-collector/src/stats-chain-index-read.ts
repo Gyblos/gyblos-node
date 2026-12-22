@@ -90,7 +90,7 @@ export const chainIndexQuery = (
       updatedAt: chainCursor.updatedAt,
       payoutsReadTo: sql<
         number | null
-      >`min(${chainCursor.readTo}, (${payoutsReadTo(orm, chain)}))`,
+      >`case when ${chainCursor.backfillDone} = 1 then min(${chainCursor.readTo}, (${payoutsReadTo(orm, chain)})) end`,
     })
     .from(chainCursor)
     .limit(1);

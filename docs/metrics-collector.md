@@ -777,10 +777,10 @@ answer:
   that can still pay, or the open of one without any, and never after the last
   run that read all the new signatures of the program's list. A poll or a list
   read that stops half way does not move it. It is `null` when no known channel
-  can still pay. A channel whose account is distributed or closed counts until
-  the payout that follows its seal is indexed, and one dropped for flooding its
-  list never counts. It describes the index tables, so what it covers reaches
-  `days` with the next run.
+  can still pay and while `backfillDone` is false. A channel whose account is
+  distributed or closed counts until the payout that follows its seal is
+  indexed, and one dropped for flooding its list never counts. It describes the
+  index tables, so what it covers reaches `days` with the next run.
 
 `days` lists every day of the range with `program` and `gyblosClaimed`, each
 `null` without activity that day:
@@ -1370,6 +1370,7 @@ applied. Apply migrations to the remote database only with founder approval.
 | `src/schema-aggregates.ts`     | `0017_seller_speed.sql`                      | `collector_agg_seller_speed_daily` and `collector_agg_seller_speed_hourly`, the decode speed histograms per seller, model and paid flag; additive, apply before deploying the Worker, and formula 7 recomputes every day once                       |
 | `src/schema-aggregates.ts`     | `0018_seller_first_text.sql`                 | `collector_agg_seller_first_text_daily` and `collector_agg_seller_first_text_hourly`, the buyer end-to-end time to first text per seller, model and paid flag; additive, apply before deploying the Worker, and formula 8 recomputes every day once |
 | `src/schema-probe.ts`          | `0019_seller_probe.sql`                      | `collector_probe_observations`, `collector_agg_probe_hourly` and `collector_agg_probe_daily`, the [seller probe](#seller-probe) apart from real use; additive, apply before deploying the Worker                                                    |
+| `src/schema-chain.ts`          | `0020_chain_read_to.sql`                     | Adds `read_to` to `collector_chain_cursor` and `collector_chain_channels`: the last run that read everything new in that list                                                                                                                       |
 
 Drizzle cannot declare `WITHOUT ROWID`, so tables created by generated
 migrations are ordinary rowid tables, and a change that makes drizzle-kit
@@ -1485,7 +1486,8 @@ the collector before releasing buyers that send it.
 
 `payoutsReadTo` needs migration 0020, applied before deploying: it adds the
 `read_to` columns that every run writes. The field stays `null` until the first
-run of that version.
+run of that version, and a channel counts from its open until its next poll, so
+the time can look old for about 30 minutes after deploying.
 
 The seller probe needs migration 0019 and a collector that reads
 `COLLECTOR_SELLER_PROBE_NODE_IDS`, with the probe's NodeId set in that secret,
