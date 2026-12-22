@@ -60,7 +60,7 @@ export function installCliE2eHooks() {
       return original(new URL(requestUrl(input).pathname, buyerAuth), init);
     if (!LOOPBACK_HOSTS.includes(requestUrl(input).hostname)) {
       process.stderr.write(CLI_E2E.externalBlocked + '\n');
-      throw new Error('External fetch forbidden in the CLI E2E.');
+      throw new TypeError('External fetch forbidden in the CLI E2E.');
     }
     const methods =
       requestUrl(input).origin === process.env.GYBLOS_RPC_URL

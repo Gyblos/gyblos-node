@@ -33,7 +33,7 @@ import {
 } from './buyer-chat-report';
 import { uncertainMessage, walletExitCode } from './buyer-chat-shortfall';
 import { turnTimingFor, type TurnTiming } from './buyer-chat-timing';
-import { startupMessage } from './buyer-free-main';
+import { startupFailure } from './buyer-free-main';
 import {
   listingFlags,
   listingOptions,
@@ -372,15 +372,12 @@ export async function main(
     );
     if (exitCode !== undefined) process.exitCode = exitCode;
   } catch (error) {
+    const { entry, message } = await startupFailure(error);
     if (json)
-      jsonFailure(
-        output,
-        CLI_FAILURE_CODES.CONFIG_INVALID,
-        startupMessage(error),
-        EXIT.failure,
-        { code: FREE_BUYER_CODES.CONFIG },
-      );
-    else console.error(startupMessage(error));
+      jsonFailure(output, entry, message, EXIT.failure, {
+        code: FREE_BUYER_CODES.CONFIG,
+      });
+    else console.error(message);
     process.exitCode = EXIT.failure;
   } finally {
     process.off('SIGINT', cancel);

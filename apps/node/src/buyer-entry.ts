@@ -27,9 +27,9 @@ Set up and check:
   gyblos buyer ${BUYER_COMMANDS.UPDATE}     (installs the latest gyblos release, keeping the buyer home, wallet and settings)
 
 Ask models:
-  gyblos buyer ${BUYER_COMMANDS.START}      (the buyer endpoint: free or paid, chosen from each signed quote)
-  gyblos buyer ${BUYER_COMMANDS.FREE}       (the buyer endpoint for free quotes only)
-  gyblos buyer ${BUYER_COMMANDS.CHAT}       (a terminal chat over the buyer)
+  gyblos buyer ${BUYER_COMMANDS.START} [--seller <nodeId> [--prepare]] [--no-auto-channel] [--accept-price-change | --price-tolerance 5 | --auto-price-ceilings]   (the buyer endpoint: free or paid, chosen from each signed quote)
+  gyblos buyer ${BUYER_COMMANDS.FREE} [--seller <nodeId>] [--no-auto-channel]   (the buyer endpoint for free quotes only)
+  gyblos buyer ${BUYER_COMMANDS.CHAT} [--seller <nodeId>] [--no-auto-channel] [--accept-price-change | --price-tolerance 5 | --auto-price-ceilings] [--json] [--timing]   (a terminal chat over the buyer)
   gyblos buyer ${BUYER_COMMANDS.AGENT} <opencode|pi|codex|claude> [--write] [--context <tokens>] [--token-env <NAME>] [--json]
   gyblos buyer ${BUYER_COMMANDS.SELLERS} [--model <id>] [--json]   (lists sellers with model, price, free/paid and status)
 
@@ -82,7 +82,7 @@ export const BUYER_ROUTES: BuyerRoutes = {
   [BUYER_COMMANDS.INIT]: async (args) =>
     (await import('./buyer-init')).main([...args]),
   [BUYER_COMMANDS.SETUP]: async (args) =>
-    (await import('./buyer-setup')).main([...args]),
+    (await import('./buyer-setup')).setupCommand(args),
   [BUYER_COMMANDS.AUTO]: async (args) =>
     (await import('./buyer-auto-cli')).main([...args]),
   [BUYER_COMMANDS.WHEN_EXHAUSTED]: async (args) =>

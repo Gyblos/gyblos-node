@@ -26,6 +26,8 @@ import {
   listingOptions,
   validListingFlags,
 } from './buyer-listing-options';
+import { unsafeBuyerHome } from './buyer-unsafe-home';
+import { CLI_FAILURE_CODES } from './cli-constants';
 
 const BUYER_DOCS = 'docs/running-a-node.md "Free v2 buyer endpoint"';
 // Next steps by reason; static text only, never a path from the environment.
@@ -81,6 +83,8 @@ const HINTS: Readonly<Record<FreeBuyerStartupReason, string>> = {
 const RELAY_HINT =
   'check GYBLOS_RELAYS and, if set, GYBLOS_RELAY_TOKEN (docs/running-a-node.md "Relays")';
 
+export const startupHint = (reason: FreeBuyerStartupReason) => HINTS[reason];
+
 export function startupReason(
   error: unknown,
 ): FreeBuyerStartupReason | RelayConfigurationCode {
@@ -103,6 +107,14 @@ export function startupMessage(error: unknown) {
   const hint =
     reason in HINTS ? HINTS[reason as FreeBuyerStartupReason] : RELAY_HINT;
   return `${FREE_BUYER_CODES.CONFIG} ${reason}: ${hint}`;
+}
+
+export async function startupFailure(error: unknown) {
+  const unsafe = await unsafeBuyerHome(process.env);
+  return {
+    entry: unsafe?.entry ?? CLI_FAILURE_CODES.CONFIG_INVALID,
+    message: unsafe?.cause ?? startupMessage(error),
+  };
 }
 
 // One stderr line per seller that dropped out of a selection: a short NodeId, the phase and a code.
@@ -181,7 +193,7 @@ export async function main(
       ...listingOptions(parsed.values, (line) => console.error(line)),
     });
   } catch (error) {
-    console.error(startupMessage(error));
+    console.error((await startupFailure(error)).message);
     process.exitCode = 1;
     return;
   }
