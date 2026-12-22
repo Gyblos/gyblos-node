@@ -14,7 +14,13 @@ import type {
 import { controlHex } from '@gyblos/protocol/control-validation';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import {
+  FUNDING_BALANCE_DIAGNOSTICS,
+  type FundingBalanceCode,
+} from './constants';
 import { FUNDING, type BuyerFunding } from './model';
+
+const CODES = FUNDING_BALANCE_DIAGNOSTICS.codes;
 
 interface Sender {
   sender: unknown;
@@ -44,6 +50,15 @@ interface FundingPorts {
   copy(text: string): void;
   open(url: string): Promise<void>;
   prepare?(seller: BuyerSellerChoice): Promise<boolean>;
+  observed?(code: FundingBalanceCode | undefined): void;
+}
+function unavailable(
+  ports: FundingPorts,
+  event: Sender,
+  code: FundingBalanceCode,
+) {
+  if (ports.accepts(event) && ports.policy()) ports.observed?.(code);
+  return null;
 }
 function coalesceBalance(read: FundingPorts['balance']) {
   let observation:
@@ -164,22 +179,14 @@ export function fundingHandlers(ports: FundingPorts) {
       if (args.length > 1) return null;
       try {
         const target = await fundingSource(ports, event);
-        if (!target) return null;
+        if (!target) return unavailable(ports, event, CODES.SOURCE_UNAVAILABLE);
         const seller = await selected(ports, args);
-        if (args.length && !seller) return null;
+        if (args.length && !seller)
+          return unavailable(ports, event, CODES.SELLER_UNRESOLVED);
         const welcome = await welcomeListing(ports, target.policy, seller);
-        const [balanceAtomic, channel, solLamports] = await Promise.all([
-          sharedBalance(
-            target.policy.payer,
-            target.url,
-            target.policy.mint,
-          ).catch(() => null),
+        const [[balanceAtomic, solLamports], channel] = await Promise.all([
+          walletReads(ports, sharedBalance, target.policy, target.url),
           seller ? ports.remaining(target.policy, seller, target.url) : null,
-          ports.lamports
-            ? ports
-                .lamports(target.policy.payer, target.url, target.policy.mint)
-                .catch(() => null)
-            : null,
         ]);
         const switching =
           seller &&
@@ -189,7 +196,8 @@ export function fundingHandlers(ports: FundingPorts) {
           channel.channelRemainingAtomic === null
             ? await ports.switching?.(target.policy, seller)
             : null;
-        if (!target.current()) return null;
+        if (!target.current())
+          return unavailable(ports, event, CODES.BUYER_CHANGED);
         if (balanceAtomic !== null)
           last = {
             payer: target.policy.payer,
@@ -221,7 +229,7 @@ export function fundingHandlers(ports: FundingPorts) {
           ...switching,
         };
       } catch {
-        return null;
+        return unavailable(ports, event, CODES.SOURCE_UNAVAILABLE);
       }
     },
     copy: (event: Sender, args: readonly unknown[]) =>
@@ -231,6 +239,26 @@ export function fundingHandlers(ports: FundingPorts) {
   };
 }
 
+async function walletReads(
+  ports: FundingPorts,
+  sharedBalance: FundingPorts['balance'],
+  { payer, mint }: BuyerApiPolicy,
+  url: string,
+) {
+  const [usdc, sol = null] = await Promise.all([
+    sharedBalance(payer, url, mint).catch(() => null),
+    ports.lamports?.(payer, url, mint).catch(() => null),
+  ]);
+  const solFailed = ports.lamports && sol === null;
+  ports.observed?.(
+    usdc === null
+      ? CODES.USDC_UNAVAILABLE
+      : solFailed
+        ? CODES.SOL_UNAVAILABLE
+        : undefined,
+  );
+  return [usdc, sol] as const;
+}
 async function selected(ports: FundingPorts, args: readonly unknown[]) {
   return args.length ? ports.resolveOffer(controlHex(args[0])) : undefined;
 }

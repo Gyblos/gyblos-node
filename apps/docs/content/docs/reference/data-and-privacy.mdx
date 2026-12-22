@@ -389,13 +389,13 @@ provider sees those requests and your IP address.
 ### Gyblos RPC proxy [#rpc-proxy]
 
 A mainnet buyer that is signed in with GitHub and uses the default RPC (`https://api.mainnet-beta.solana.com`)
-sends the Solana reads of its paid requests (opening channels and checking their state and settlement) through the
-Gyblos RPC proxy at `rpc.gyblos.com`, which passes them unchanged to a commercial Solana RPC provider. The proxy sees
+sends the Solana reads of its paid requests (opening channels and checking their state and settlement) and, in the
+desktop app, the reads of the wallet balance it shows, even if you never pay for a request, through the Gyblos RPC proxy at `rpc.gyblos.com`, which passes them unchanged to a commercial Solana RPC provider. The proxy sees
 each request (account addresses, including your wallet address, and transaction signatures), your IP address, your
 buyer node ID and your GitHub account ID, so it can link your wallet to your GitHub account. It keeps no request
 bodies, addresses or keys in its logs; it counts calls per IP address, node and account to apply its limits. The
 provider sees the requests and the proxy's address, not yours. To use the proxy, the buyer asks the sign-in service
-for a short-lived RPC token about every four minutes while it makes paid requests.
+for a short-lived RPC token about every four minutes while it makes these reads.
 
 When the proxy refuses a request or cannot be reached, the buyer sends the same request to the public RPC. Transaction
 reads, the reads that prove a deposit was lost, withdrawals and channel recovery always use the public RPC, so the

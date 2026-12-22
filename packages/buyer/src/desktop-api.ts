@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { HTTP_STATUS, ROUTES } from '@gyblos/config';
+import type { RpcFetch } from '@gyblos/node/request-timing';
 import type { RoleConfig } from '@gyblos/node/roles';
 import {
   BUYER_API,
@@ -21,10 +22,16 @@ import { CHAT_ROUTES } from './constants';
 import { hasEmptyBody, matchesPolicy } from './policy-request';
 import { cancelQueuedRequest, type QueuedChats } from './queued-cancellation';
 import type { BuyerSelectionConfig } from './selection-config';
+import {
+  walletBalanceReader,
+  walletBalanceRequest,
+  type ReadWalletBalance,
+} from './wallet-balance';
 
 export interface BuyerDesktopOptions {
   inspectChannel?: InspectBuyerChannel;
   prepareChannel?: PrepareBuyerChannel;
+  readBalance?: ReadWalletBalance;
   token?: string;
   reconcilePool?: () => Promise<void>;
   preparePaidChat?: () => Promise<void>;
@@ -43,6 +50,10 @@ export interface BuyerDesktopOptions {
     | 'autoRoutes'
   >;
 }
+type ChannelPorts = Pick<
+  BuyerDesktopOptions,
+  'inspectChannel' | 'prepareChannel' | 'readBalance'
+>;
 export function configuredBuyerAccess(
   request: BuyerSelectionConfig['request'],
   role: RoleConfig | undefined,
@@ -52,9 +63,14 @@ export function configuredBuyerAccess(
     BuyerSelectionConfig,
     'discovery' | 'identity' | 'models' | 'sellers' | 'pinnedNodeId'
   >,
+  rpcFetch?: RpcFetch,
 ): BuyerDesktopOptions {
   return {
     token,
+    readBalance:
+      token && role?.role === P2P_ROLES.BUYER
+        ? walletBalanceReader(role, rpcFetch)
+        : undefined,
     desktopPolicy:
       token && role?.role === P2P_ROLES.BUYER
         ? {
@@ -210,11 +226,17 @@ async function channelRequest(
   response: ServerResponse,
   policy: BuyerApiPolicy | undefined,
   live: boolean,
-  {
-    inspectChannel,
-    prepareChannel,
-  }: Pick<BuyerDesktopOptions, 'inspectChannel' | 'prepareChannel'>,
+  { inspectChannel, prepareChannel, readBalance }: ChannelPorts,
 ): Promise<boolean> {
+  if (request.url === BUYER_API.BALANCE_PATH) {
+    await walletBalanceRequest(
+      request,
+      response,
+      policy,
+      live ? readBalance : undefined,
+    );
+    return true;
+  }
   if (request.url === BUYER_API.CHANNEL_PREPARE_PATH) {
     await prepareChannelRequest(
       request,
@@ -241,10 +263,9 @@ export function createDesktopApi(
     reconcilePool,
     inspectChannel,
     prepareChannel,
-  }: Pick<
-    BuyerDesktopOptions,
-    'preparePaidChat' | 'reconcilePool' | 'inspectChannel' | 'prepareChannel'
-  > = {},
+    readBalance,
+  }: Pick<BuyerDesktopOptions, 'preparePaidChat' | 'reconcilePool'> &
+    ChannelPorts = {},
 ) {
   const pending: QueuedChats = new Map();
   return {
@@ -270,10 +291,7 @@ export function createDesktopApi(
           response,
           policy,
           authenticated && owner,
-          {
-            inspectChannel,
-            prepareChannel,
-          },
+          { inspectChannel, prepareChannel, readBalance },
         )
       )
         return true;

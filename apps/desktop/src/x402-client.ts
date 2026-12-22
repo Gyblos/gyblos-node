@@ -15,7 +15,11 @@ import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 
 import { requestAgentEndpoint } from './agent-endpoint';
 import { desktopBuyerFailure } from './buyer-error';
-import { inspectDesktopChannel, prepareDesktopChannel } from './funding/client';
+import {
+  desktopWalletBalance,
+  inspectDesktopChannel,
+  prepareDesktopChannel,
+} from './funding/client';
 import { requestBuyerApiKeys } from './usdc-api-client';
 import { X402Budget } from './x402-budget';
 import { DesktopChatRequest } from './x402-chat-request';
@@ -135,6 +139,9 @@ export class X402Client {
       () => !this.closed && connection === this.connection,
       this.sink,
     );
+  }
+  walletBalance(payer: string) {
+    return desktopWalletBalance(this.connection, payer, this.request);
   }
   prepareChannel(seller: BuyerSellerChoice) {
     const connection = this.connection;

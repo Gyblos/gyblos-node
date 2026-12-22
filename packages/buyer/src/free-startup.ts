@@ -164,10 +164,7 @@ function buyerHttp(
   role?: RoleConfig,
   diagnostics?: DiagnosticSink,
   contextTokens?: FreeBuyerDependencies['contextTokens'],
-  {
-    onRequestTiming,
-    sessionAccess,
-  }: Pick<BuyerRuntimePorts, 'onRequestTiming' | 'sessionAccess'> = {},
+  ports: BuyerRuntimePorts = {},
 ) {
   const { request, models, session, discovery } = config;
   return listenOrRefuse(() =>
@@ -193,14 +190,15 @@ function buyerHttp(
         stream: run,
         apiKeys: execution?.apiKeys,
         diagnostics,
-        onRequestTiming,
-        sessionAccess,
+        onRequestTiming: ports.onRequestTiming,
+        sessionAccess: ports.sessionAccess,
         ...configuredBuyerAccess(
           request,
           execution?.token ? role : undefined,
           token,
           session,
           config,
+          ports.rpcFetch,
         ),
         requestMs: execution?.requestMs,
         classify: execution?.classify,

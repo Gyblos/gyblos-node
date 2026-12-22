@@ -25,6 +25,20 @@ export const CHANNEL_INSPECT_DIAGNOSTICS = {
     INVALID_RESPONSE: 'CHANNEL_INSPECT_INVALID_RESPONSE',
   },
 } as const;
+export const FUNDING_BALANCE_DIAGNOSTICS = {
+  component: 'desktop-funding',
+  operation: 'balance',
+  phases: { SOURCE: 'source', READ: 'read' },
+  codes: {
+    SOURCE_UNAVAILABLE: 'BALANCE_SOURCE_UNAVAILABLE',
+    SELLER_UNRESOLVED: 'BALANCE_SELLER_UNRESOLVED',
+    BUYER_CHANGED: 'BALANCE_BUYER_CHANGED',
+    USDC_UNAVAILABLE: 'BALANCE_USDC_UNAVAILABLE',
+    SOL_UNAVAILABLE: 'BALANCE_SOL_UNAVAILABLE',
+  },
+} as const;
+export type FundingBalanceCode =
+  (typeof FUNDING_BALANCE_DIAGNOSTICS.codes)[keyof typeof FUNDING_BALANCE_DIAGNOSTICS.codes];
 const CODES = CHANNEL_INSPECT_DIAGNOSTICS.codes;
 export const CHANNEL_INSPECT_CODE_LEVELS: Record<
   (typeof CODES)[keyof typeof CODES],

@@ -305,6 +305,17 @@ unreadable file falls back to the defaults and never stops a withdraw.
   response or error text, and a diagnostics failure never changes the
   inspection: the channel status stays unverified.
 
+- **Desktop wallet balance.** Component `desktop-funding`, operation `balance`,
+  level `warn`. A balance read that leaves a figure unknown records one code: in
+  phase `source`, `BALANCE_SOURCE_UNAVAILABLE` (the wallet or its RPC could not
+  be resolved), `BALANCE_SELLER_UNRESOLVED` (the selected seller is no longer
+  listed) or `BALANCE_BUYER_CHANGED` (the buyer changed its wallet or policy
+  during the read); in phase `read`, `BALANCE_USDC_UNAVAILABLE` or
+  `BALANCE_SOL_UNAVAILABLE` (no RPC the read may use gave a figure). The same
+  code is recorded once until it changes or a read succeeds. Records hold no
+  address, amount, URL or error text, and a diagnostics failure never changes
+  the balance shown.
+
 - **Desktop wallet creation.** Component `desktop-wallet`, operation `create`.
   An attempt that starts creating a wallet records one `WALLET_CREATE_FAILED` in
   the phase it reached: `protect` (encryption or its verification), `publish`

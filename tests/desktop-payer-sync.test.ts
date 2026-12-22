@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
@@ -7,8 +8,13 @@ import { desktopBuyerFailure } from '@gyblos/desktop/buyer-error';
 import { fundingHandlers } from '@gyblos/desktop/funding-handlers';
 import { payerSync } from '@gyblos/desktop/payer-sync';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
+import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
 import { ManagedBuyer } from '@gyblos/desktop/x402-managed';
-import { PAYER_REBIND, type PayerRebind } from '@gyblos/desktop/x402-model';
+import {
+  PAYER_REBIND,
+  X402_ACTION,
+  type PayerRebind,
+} from '@gyblos/desktop/x402-model';
 import { automaticBuyer } from '@gyblos/desktop/x402-startup';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { BUYER_API, BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
@@ -42,6 +48,7 @@ function syncFixture(rebind: (address: string) => Promise<PayerRebind>) {
     keys: [] as Uint8Array[],
     rebinds: [] as string[],
   };
+  let told = 0;
   const sync = payerSync({
     active: async () => state.active,
     key: async (address) => {
@@ -59,8 +66,11 @@ function syncFixture(rebind: (address: string) => Promise<PayerRebind>) {
       state.rebinds.push(address);
       return rebind(address);
     },
+    bound: () => {
+      told++;
+    },
   });
-  return { state, sync };
+  return { state, sync, told: () => told };
 }
 
 void test('the host sends only the active wallet key, after binding the buyer to it', async () => {
@@ -194,6 +204,78 @@ void test('a starting buyer is bound to the active wallet and then receives its 
   assert.equal(r.client.policy()?.payer, NEW_PAYER);
   assert.deepEqual(delivered, [NEW_PAYER]);
   await r.buyer.close();
+});
+
+void test('a restored wallet reaches a window that read the status before the buyer was bound to it', async () => {
+  const r = runtime();
+  let active: string | null = null;
+  let told = 0;
+  const sync = payerSync({
+    active: async () => active,
+    key: async () => new Uint8Array(64),
+    payer: () => r.client.policy()?.payer ?? null,
+    deliver: () => true,
+    rebind: async (address) => {
+      await r.buyer.rebindPayer(address);
+      return PAYER_REBIND.CHANGED;
+    },
+    bound: () => {
+      told++;
+    },
+  });
+  r.service.connected = () => void sync();
+  const frame = {};
+  const contents = {};
+  const handle = createX402Handlers(
+    r.client,
+    r.budget,
+    { contents, mainFrame: () => frame, destroyed: () => false },
+    async () => {},
+    r.buyer,
+  );
+  const shownPayer = async () =>
+    (
+      await handle({ sender: contents, senderFrame: frame }, [
+        { action: X402_ACTION.STATUS },
+      ])
+    ).policy?.payer;
+  assert.equal(await shownPayer(), OLD_PAYER);
+  active = NEW_PAYER;
+  const rebinding = sync(true);
+  assert.equal(await shownPayer(), OLD_PAYER);
+  assert.equal(told, 0);
+  await rebinding;
+  assert.equal(told, 1);
+  assert.equal(await shownPayer(), NEW_PAYER);
+  await sync();
+  assert.equal(told, 1);
+  await r.buyer.close();
+});
+
+void test('the window is told about a wallet the buyer took after a refused switch, and not about the refusal', async () => {
+  const { state, sync, told } = syncFixture(async () => PAYER_REBIND.REFUSED);
+  state.active = NEW_PAYER;
+  await sync(true);
+  assert.equal(told(), 0);
+  state.payer = NEW_PAYER;
+  await sync();
+  assert.equal(told(), 1);
+});
+
+void test('the host tells the window about the bound wallet and the window reads the buyer status again', async () => {
+  const read = (path: string) => readFile(`apps/desktop/src/${path}`, 'utf8');
+  assert.match(
+    await read('x402-host.ts'),
+    /bound: \(\) => \{[\s\S]{0,120}?mainFrame\.send\(DESKTOP_X402\.PAYER_CHANNEL\)/,
+  );
+  assert.match(
+    await read('preload.ts'),
+    /ipcRenderer\.on\(DESKTOP_X402\.PAYER_CHANNEL, receive\)/,
+  );
+  assert.match(
+    await read('ui/useX402.ts'),
+    /desktopX402\?\.onPayer\(\(\) => void refresh\(\)\)/,
+  );
 });
 
 void test('an active chat budget blocks switching the paying wallet', async () => {

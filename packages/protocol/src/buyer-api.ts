@@ -14,6 +14,10 @@ export {
   parseBuyerSellerChoice,
   type BuyerSellerChoice,
 } from './buyer-api/seller-choice';
+export {
+  parseBuyerWalletBalance,
+  type BuyerWalletBalance,
+} from './buyer-api/wallet-balance';
 export { BUYER_API } from './buyer-api/constants';
 export {
   CHANNEL_CLOSE_FAILURES,

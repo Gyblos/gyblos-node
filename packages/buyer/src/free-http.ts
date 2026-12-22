@@ -332,13 +332,14 @@ export async function startFreeBuyerHttp(
         response.writeHead(HTTP_STATUS.serviceUnavailable).end();
         return;
       }
-      inflight++;
+      const work = request.url !== BUYER_API.BALANCE_PATH;
+      if (work) inflight++;
       try {
         await runWithRequestTimer(createRequestTimer(), () =>
           handle(request, response),
         );
       } finally {
-        inflight--;
+        if (work) inflight--;
       }
     },
   );

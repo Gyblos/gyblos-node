@@ -116,35 +116,42 @@ open channels. When a wallet balance read fails, `composerFigures` keeps the
 last verified balance from the observation, marked "· last checked", and Total
 reads "Unknown", because that amount plus a deposit made since it would count
 the deposit twice. `balanceRetryDelay` in `status-balance.ts` retries the read
-twice in the background, without clearing the figures shown (`BALANCE_RETRY` in
-`ui/constants.ts`). An unknown figure with no earlier amount reads "Unknown",
-never 0. If the chat has a spending limit, no error is shown, and the bar is not
-showing "Review payment", the bar shows the percent of it that is spent, and
-"Free models only" at a zero limit. "Review payment" appears whenever an
-unfinished payment needs review, with or without a limit. With no spending limit
-the bar shows no percent item. A pick the pool refuses opens one notice, and the
-pool's reason decides which one. **Channel spending limit reached**
-(`ChannelLimitNotice.tsx`) opens only when the continue limit you set does not
-cover the new deposit. It shows the limit, **Deposits in channels** (the full
-deposit of each open channel plus any locked deposit of a retired channel that
-the pool still counts; the bar's **In open channels** subtracts what the
-channels have spent), what is free under the limit and the minimum limit for one
-more channel. **Raise limit** runs `configure-when-exhausted` with the continue
-limit only after the user clicks it, checks that the saved value is the one
-requested, and then continues to the seller. **A channel is still opening**
-opens when the pool refuses the pick because a request is still funding,
-confirming or uncertain and a pool channel is opening. **An earlier request is
-not finished** opens for the same refusal when no channel is opening. **This
-seller can't open a new channel yet** opens when this seller's last channel is
-not finished or its history is full; choose another seller. When the pool is
-over its limit and this seller has no channel in the pool, the limit notice
-opens first; after you raise the limit, this notice opens only if this seller's
-saved history still refuses a new channel. A refusal with no known reason opens
-**A new channel can't open yet**. None of these mentions a limit unless the
-continue limit notice opens, so with no limit set the app never says **Channel
-spending limit reached**. **Review channels** opens **Billing → Channels** from
-each notice; **Check again** only reads the channel list and funding observation
-and never retries a deposit, clears a journal or releases a pool entry.
+in the background after 5 seconds, 15 seconds and then every minute until the
+balance is known, also when no answer came at all, without clearing the figures
+shown (`BALANCE_RETRY` in `ui/constants.ts`). The main process asks the running
+buyer for the balance (`GET /v1/gyblos/balance`), so a signed-in mainnet buyer
+reads it through the [RPC proxy](rpc-proxy.md#buyer-routing); it reads the
+configured RPC itself only when the buyer does not answer. When the buyer starts
+paying from another wallet, for example after a restore, the main process tells
+the window (`desktop:x402-payer`), which reads the status and the balance again.
+An unknown figure with no earlier amount reads "Unknown", never 0. If the chat
+has a spending limit, no error is shown, and the bar is not showing "Review
+payment", the bar shows the percent of it that is spent, and "Free models only"
+at a zero limit. "Review payment" appears whenever an unfinished payment needs
+review, with or without a limit. With no spending limit the bar shows no percent
+item. A pick the pool refuses opens one notice, and the pool's reason decides
+which one. **Channel spending limit reached** (`ChannelLimitNotice.tsx`) opens
+only when the continue limit you set does not cover the new deposit. It shows
+the limit, **Deposits in channels** (the full deposit of each open channel plus
+any locked deposit of a retired channel that the pool still counts; the bar's
+**In open channels** subtracts what the channels have spent), what is free under
+the limit and the minimum limit for one more channel. **Raise limit** runs
+`configure-when-exhausted` with the continue limit only after the user clicks
+it, checks that the saved value is the one requested, and then continues to the
+seller. **A channel is still opening** opens when the pool refuses the pick
+because a request is still funding, confirming or uncertain and a pool channel
+is opening. **An earlier request is not finished** opens for the same refusal
+when no channel is opening. **This seller can't open a new channel yet** opens
+when this seller's last channel is not finished or its history is full; choose
+another seller. When the pool is over its limit and this seller has no channel
+in the pool, the limit notice opens first; after you raise the limit, this
+notice opens only if this seller's saved history still refuses a new channel. A
+refusal with no known reason opens **A new channel can't open yet**. None of
+these mentions a limit unless the continue limit notice opens, so with no limit
+set the app never says **Channel spending limit reached**. **Review channels**
+opens **Billing → Channels** from each notice; **Check again** only reads the
+channel list and funding observation and never retries a deposit, clears a
+journal or releases a pool entry.
 
 ## Run locally
 

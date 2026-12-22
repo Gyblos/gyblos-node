@@ -371,6 +371,65 @@
       }
     },
     {
+      "name": "wallet-balance",
+      "request": {
+        "method": "GET",
+        "path": "/v1/gyblos/balance",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "if-match": "\"<policy-id>\""
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "balanceAtomic": "2000000",
+          "solLamports": null
+        }
+      }
+    },
+    {
+      "name": "wallet-balance-stale-policy",
+      "request": {
+        "method": "GET",
+        "path": "/v1/gyblos/balance",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "if-match": "\"stale\""
+        }
+      },
+      "response": {
+        "status": 412,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body": null
+      }
+    },
+    {
+      "name": "wallet-balance-browser-origin",
+      "request": {
+        "method": "GET",
+        "path": "/v1/gyblos/balance",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "if-match": "\"<policy-id>\"",
+          "origin": "https://example.com"
+        }
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body": null
+      }
+    },
+    {
       "name": "prepare-paid-chat",
       "request": {
         "method": "POST",

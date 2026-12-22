@@ -28,8 +28,8 @@ export function balanceRetryDelay(
   funding: Pick<BuyerFunding, 'balanceAtomic'> | null,
   retries: number,
 ) {
-  if (funding === null || funding.balanceAtomic !== null) return null;
-  return BALANCE_RETRY.delaysMs[retries] ?? null;
+  if (funding !== null && funding.balanceAtomic !== null) return null;
+  return BALANCE_RETRY.delaysMs[retries] ?? BALANCE_RETRY.steadyMs;
 }
 
 export function statusBalanceKnown(funding: Balance) {

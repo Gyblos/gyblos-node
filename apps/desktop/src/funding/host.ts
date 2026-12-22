@@ -2,20 +2,18 @@
 import { clipboard, ipcMain, shell, type BrowserWindow } from 'electron';
 
 import type { HomeEnvironment } from '@gyblos/config/home';
-import {
-  buyerSolBalance,
-  buyerUsdcBalance,
-  localFundingRole,
-  switchingCredit,
-} from '@gyblos/node/buyer-funding';
+import { switchingCredit } from '@gyblos/node/buyer-funding';
 import type {
   BuyerApiPolicy,
   BuyerSellerChoice,
+  BuyerWalletBalance,
   PaidChannelEligibility,
 } from '@gyblos/protocol/buyer-api';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { fundingHandlers } from './handlers';
 import { FUNDING } from './model';
+import { fundingBalanceReport, fundingReads } from './reads';
 
 export function registerFunding(
   window: BrowserWindow,
@@ -29,6 +27,8 @@ export function registerFunding(
   resolveOffer: (id: string) => Promise<BuyerSellerChoice | undefined>,
   fundable: (payer: string) => Promise<boolean>,
   welcome: (policy: BuyerApiPolicy) => Promise<boolean>,
+  wallet: (payer: string) => Promise<BuyerWalletBalance | null>,
+  sink: DiagnosticSink | undefined,
 ) {
   const handlers = fundingHandlers({
     accepts: (event) =>
@@ -36,10 +36,8 @@ export function registerFunding(
       event.sender === window.webContents &&
       event.senderFrame === window.webContents.mainFrame,
     policy,
-    rpcUrl: async (current) =>
-      (await localFundingRole(environment, current))?.rpcUrl ?? null,
-    balance: (payer, url, mint) => buyerUsdcBalance(payer, url, mint),
-    lamports: (payer, url, mint) => buyerSolBalance(payer, url, mint),
+    ...fundingReads(environment, wallet),
+    observed: fundingBalanceReport(sink),
     resolveOffer,
     fundable,
     welcome,

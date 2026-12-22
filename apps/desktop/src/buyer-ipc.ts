@@ -60,6 +60,8 @@ export function registerBuyerIpc({
     resolveOffer.current,
     async (payer) => wallet.fundable(payer),
     (policy) => client.welcome(policy),
+    (payer) => client.walletBalance(payer),
+    sink,
   );
   const owner = frameOwner(window);
   const handle = createX402Handlers(

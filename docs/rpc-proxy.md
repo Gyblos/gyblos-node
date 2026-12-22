@@ -58,8 +58,12 @@ treats every non-2xx answer as "not forwarded" and falls back to its own RPC
 
 A signed-in mainnet buyer whose RPC URL is `MAINNET_RPC_URL` sends the reads of
 its paid path through the proxy: the wallet check before a deposit, opening a
-channel, the channel checks and settlement observation. `routedRpc` in
-`packages/buyer/src/rpc-route.ts` builds that fetch once at buyer startup:
+channel, the channel checks and settlement observation. The wallet balance that
+the desktop app shows takes the same route, with or without paid requests: the
+buyer reads it for the app (`packages/buyer/src/wallet-balance.ts`). Each
+balance read is four calls, two of them genesis checks that the Worker answers
+from its memo. `routedRpc` in `packages/buyer/src/rpc-route.ts` builds that
+fetch once at buyer startup:
 
 - The RPC token comes from `POST /v1/sessions/rpc` with the stored refresh token
   and a node proof. The buyer verifies it against `BUYER_AUTH_KEYS`, requires

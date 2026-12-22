@@ -22,6 +22,7 @@
     "./network-selection": "./src/network-selection.ts",
     "./funding-handlers": "./src/funding/handlers.ts",
     "./funding-client": "./src/funding/client.ts",
+    "./funding-reads": "./src/funding/reads.ts",
     "./buyer-error": "./src/buyer-error.ts",
     "./constants": "./src/constants.ts",
     "./never-sent": "./src/never-sent.ts",
