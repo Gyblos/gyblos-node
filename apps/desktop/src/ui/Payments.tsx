@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { BillingBalance, ChannelsSummary } from './BillingBalance';
 import { BillingChannels } from './BillingChannels';
+import { channelMoneyKey } from './channel-rows';
 import type { ChatController } from './chat-controller';
 import { Modal } from './Modal';
 import { PaidModels } from './PaidModels';
@@ -33,14 +34,14 @@ const CHANNEL_TABS: readonly Tab[] = ['overview', 'channels'];
 export function Payments(props: Props) {
   const [tab, setTab] = useState<Tab>('overview');
   const [walletOpen, setWalletOpen] = useState(false);
+  const enabled = CHANNEL_TABS.includes(tab);
+  const channels = useChannels(props.notify, enabled, props.x402);
   const observation = useBuyerFunding(
     props.x402?.state.policy?.payer,
     undefined,
     tab === 'overview' || walletOpen,
-    { followRefresh: true },
+    { followRefresh: true, rereadOn: channelMoneyKey(channels.list) },
   );
-  const enabled = CHANNEL_TABS.includes(tab);
-  const channels = useChannels(props.notify, enabled, props.x402);
   return (
     <PagePanel>
       <TabBar tab={tab} onTab={setTab} />

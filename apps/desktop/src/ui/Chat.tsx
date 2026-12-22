@@ -108,7 +108,10 @@ export function Chat({
     active && usingX402 && !!payer,
     { followRefresh: true },
   );
-  const openChannels = useOpenChannels(active && usingX402, loading);
+  const openChannels = useOpenChannels(
+    active && usingX402,
+    loading || !!x402?.busy,
+  );
   const notice = session.noticeIsTurnFailure ? '' : session.notice;
   const run = session.run;
   const loadingHistory = storageState === CHAT_STORAGE_STATE.LOADING;
@@ -288,6 +291,7 @@ export function Chat({
               buyer={x402}
               funding={funding}
               held={openChannels.heldAtomic}
+              opening={openChannels.openingAtomic}
               checking={active && usingX402 && !!payer && loading}
             />
           )}

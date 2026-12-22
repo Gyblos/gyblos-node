@@ -11,12 +11,14 @@ export function composerFigures({
   balanceAtomic,
   lastBalanceAtomic = null,
   heldAtomic,
+  openingAtomic = null,
   cap,
   blocked,
 }: {
   balanceAtomic: string | null;
   lastBalanceAtomic?: string | null;
   heldAtomic: string | null;
+  openingAtomic?: string | null;
   cap: ComposerCap | null;
   blocked: boolean;
 }) {
@@ -28,15 +30,23 @@ export function composerFigures({
   const balance = current ?? last;
   const stale = current === null && last !== null ? LAST_CHECKED : '';
   const held = heldAtomic === null ? null : BigInt(heldAtomic);
+  const opening = openingAtomic === null ? 0n : BigInt(openingAtomic);
   return {
     available: balance === null ? null : usdcDigits(String(balance)) + stale,
-    held: held === null ? null : usdcDigits(String(held)),
+    held: held === null ? null : heldDigits(held, opening),
     total:
-      current === null || held === null
+      current === null || held === null || opening > 0n
         ? null
         : usdcDigits(String(current + held)),
     limit: composerLimit(cap, blocked),
   };
+}
+
+function heldDigits(held: bigint, opening: bigint) {
+  const digits = usdcDigits(String(held));
+  if (opening === 0n) return digits;
+  const pending = usdcDigits(String(opening)) + ' opening';
+  return held === 0n ? pending : digits + ' + ' + pending;
 }
 
 function composerLimit(

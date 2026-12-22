@@ -34,6 +34,53 @@ export function createBuyerFundingReads<T>() {
   };
 }
 
+type SharedBalance = { order: number; funding: BuyerFunding };
+
+export function createSharedBalance() {
+  const listeners = new Set<() => void>();
+  let started = 0;
+  let newest: SharedBalance | null = null;
+  return {
+    begin: () => ++started,
+    publish(order: number, funding: BuyerFunding) {
+      if (newest && order <= newest.order) return;
+      newest = { order, funding };
+      for (const listener of [...listeners]) listener();
+    },
+    newest: () => newest,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+export function withSharedBalance(
+  own: BuyerFunding | null,
+  order: number,
+  shared: SharedBalance | null,
+) {
+  if (
+    !own ||
+    !shared ||
+    shared.order <= order ||
+    shared.funding.payer !== own.payer ||
+    shared.funding.network !== own.network
+  )
+    return own;
+  const { balanceAtomic, lastBalanceAtomic, lastBalanceAt, solLamports } =
+    shared.funding;
+  return {
+    ...own,
+    balanceAtomic,
+    ...(lastBalanceAtomic !== undefined && { lastBalanceAtomic }),
+    ...(lastBalanceAt !== undefined && { lastBalanceAt }),
+    ...(solLamports !== undefined && { solLamports }),
+  };
+}
+
 export async function readAutoFunding(
   offers: readonly { offerId?: string }[],
   balance: (id: string) => Promise<BuyerFunding | null>,

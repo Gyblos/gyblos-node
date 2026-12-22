@@ -90,3 +90,25 @@ void test('blocked spending asks the buyer to review the payment', () => {
   });
   assert.deepEqual(figures.limit, { review: true });
 });
+
+void test('a deposit that is opening is named as opening and leaves Total unknown instead of missing', () => {
+  const opening = composerFigures({
+    balanceAtomic: '0',
+    heldAtomic: '0',
+    openingAtomic: '2000000',
+    cap: null,
+    blocked: false,
+  });
+  assert.equal(opening.available, '0.00');
+  assert.equal(opening.held, '2.00 opening');
+  assert.equal(opening.total, null);
+  const mixed = composerFigures({
+    balanceAtomic: '0',
+    heldAtomic: '750000',
+    openingAtomic: '1000000',
+    cap: null,
+    blocked: false,
+  });
+  assert.equal(mixed.held, '0.75 + 1.00 opening');
+  assert.equal(mixed.total, null);
+});

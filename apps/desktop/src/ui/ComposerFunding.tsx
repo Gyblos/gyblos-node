@@ -9,11 +9,13 @@ export function ComposerFunding({
   checking,
   funding,
   held,
+  opening = null,
 }: {
   buyer: X402View;
   checking: boolean;
   funding: BuyerFunding | null;
   held: string | null;
+  opening?: string | null;
 }) {
   const { policy, summary, error } = buyer.state;
   const pending = checking || (!policy && !error && !buyer.settled);
@@ -29,6 +31,7 @@ export function ComposerFunding({
     balanceAtomic: funding?.balanceAtomic ?? null,
     lastBalanceAtomic: funding?.lastBalanceAtomic ?? null,
     heldAtomic: held,
+    openingAtomic: opening,
     cap: capped
       ? { spentAtomic: summary.spentAtomic, limitAtomic: summary.limitAtomic }
       : null,

@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { DesktopChannelList } from '../channels-model';
-import { hasOpeningChannel, openChannelsAtomic } from './channel-rows';
+import {
+  hasOpeningChannel,
+  openChannelsAtomic,
+  openingChannelsAtomic,
+} from './channel-rows';
 
 export function useOpenChannels(enabled: boolean, busy: boolean) {
   const [list, setList] = useState<DesktopChannelList | null>(null);
@@ -21,6 +25,7 @@ export function useOpenChannels(enabled: boolean, busy: boolean) {
   }, [enabled, busy, refresh]);
   return {
     heldAtomic: list ? String(openChannelsAtomic(list.channels)) : null,
+    openingAtomic: list ? String(openingChannelsAtomic(list.channels)) : null,
     opening: list ? hasOpeningChannel(list.channels) : false,
     refresh,
   };
