@@ -19,15 +19,22 @@ export function payerSync(ports: PayerPorts) {
     if (walletChanged) refused = null;
     const active = await ports.active();
     if (!active) return;
-    if (ports.payer() !== active && refused !== active) {
+    const before = ports.payer();
+    if (before !== active && refused !== active) {
       const result = await ports.rebind(active);
       if (result === PAYER_REBIND.REFUSED) refused = active;
     }
-    if (ports.payer() !== active) return;
-    if (bound !== active) {
-      bound = active;
-      ports.bound?.();
+    const payer = ports.payer();
+    try {
+      if (payer === active) await deliver(active);
+    } finally {
+      if (payer !== before || (payer === active && bound !== active)) {
+        bound = payer;
+        ports.bound?.();
+      }
     }
+  }
+  async function deliver(active: string) {
     const key = await ports.key(active);
     if (!key) return;
     try {

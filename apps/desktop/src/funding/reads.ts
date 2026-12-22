@@ -19,6 +19,7 @@ import {
 
 const { codes: CODES, phases: PHASES } = FUNDING_BALANCE_DIAGNOSTICS;
 const CODE_PHASES = {
+  [CODES.BUYER_UNAVAILABLE]: PHASES.SOURCE,
   [CODES.SOURCE_UNAVAILABLE]: PHASES.SOURCE,
   [CODES.SELLER_UNRESOLVED]: PHASES.SOURCE,
   [CODES.CHANNEL_UNAVAILABLE]: PHASES.CHANNEL,
@@ -60,10 +61,10 @@ export function fundingBalanceReport(sink: DiagnosticSink | undefined) {
     codes: Object.values(CODES),
     sink,
   });
-  let last: FundingBalanceCode | undefined;
-  return (code: FundingBalanceCode | undefined) => {
-    if (code && code !== last)
+  const last = new Map<boolean, FundingBalanceCode | undefined>();
+  return (code: FundingBalanceCode | undefined, listed: boolean) => {
+    if (code && code !== last.get(listed))
       report(CODE_PHASES[code], code, DIAGNOSTIC_LEVELS.WARN);
-    last = code;
+    last.set(listed, code);
   };
 }

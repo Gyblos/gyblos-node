@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test';
 import { configuredBuyerAccess } from '@gyblos/buyer/desktop-api';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { proxiedRpcFetch } from '@gyblos/buyer/rpc-route';
-import { MAINNET_RPC_URL } from '@gyblos/config';
+import { MAINNET_RPC_URL, TIMEOUTS } from '@gyblos/config';
 import { solanaChain } from '@gyblos/config/chain';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { RPC_PROXY_URL } from '@gyblos/config/rpc-proxy';
@@ -21,7 +21,7 @@ import {
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { X402Client } from '@gyblos/desktop/x402-client';
 import { setupRole } from '@gyblos/node/roles';
-import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
   MODEL_IDS,
   P2P_ROLES,
@@ -138,12 +138,16 @@ async function desktop(
     SOLANA_NETWORKS.MAINNET,
   );
   const policy = await client.connect(buyer.url, TOKEN, true);
-  const state = { policy, payer: policy.payer };
+  const state = {
+    policy: policy as BuyerApiPolicy | null,
+    policyId: policy.policyId,
+    payer: policy.payer,
+  };
   const broken = { channel: false };
   const handlers = fundingHandlers({
     accepts: () => true,
     fundable: async () => true,
-    policy: () => ({ ...state.policy, payer: state.payer }),
+    policy: () => state.policy && { ...state.policy, payer: state.payer },
     ...fundingReads(environment, (payer) => client.walletBalance(payer)),
     observed: fundingBalanceReport(sink),
     resolveOffer: async (id) =>
@@ -236,7 +240,7 @@ void test('the buyer answers its balance only to its owner under the current pol
   const ask = (headers: Record<string, string>, method = 'GET') =>
     fetch(url, { method, headers }).then((response) => response.status);
   const owner = { authorization: 'Bearer ' + TOKEN };
-  const current = { 'if-match': '"' + state.policy.policyId + '"' };
+  const current = { 'if-match': '"' + state.policyId + '"' };
   assert.equal(await ask(current), 401);
   assert.equal(await ask({ ...owner }), 412);
   assert.equal(await ask({ ...owner, 'if-match': '"stale"' }), 412);
@@ -247,6 +251,41 @@ void test('the buyer answers its balance only to its owner under the current pol
   assert.equal(await ask({ ...owner, ...current }, 'POST'), 400);
   assert.deepEqual(sent, []);
   assert.equal(await ask({ ...owner, ...current }), 200);
+});
+
+void test('the desktop waits for the slowest read the buyer allows instead of starting its own', async (t) => {
+  const { client, state } = await desktop(t);
+  const waits: number[] = [];
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => {
+    waits.push(ms);
+    return timeout(ms);
+  });
+  assert.ok(await client.walletBalance(state.payer));
+  const calls = waits.filter((ms) => ms === TIMEOUTS.rpc);
+  assert.equal(calls.length, 4);
+  assert.ok(Math.max(...waits) > TIMEOUTS.rpc * 2);
+});
+
+void test('a missing buyer is recorded once, and a working reader does not repeat a failing one', async (t) => {
+  const records: DiagnosticRecord[] = [];
+  const { handlers, state, broken } = await desktop(
+    t,
+    (record) => void records.push(record),
+  );
+  const codes = () => records.map(({ phase, code }) => [phase, code]);
+  broken.channel = true;
+  for (let i = 0; i < 3; i++) {
+    assert.equal(await handlers.balance(event, [LISTED]), null);
+    assert.ok(await handlers.balance(event, []));
+  }
+  assert.deepEqual(codes(), [[PHASES.CHANNEL, CODES.CHANNEL_UNAVAILABLE]]);
+  state.policy = null;
+  assert.equal(await handlers.balance(event, []), null);
+  assert.equal(await handlers.balance(event, []), null);
+  assert.deepEqual(codes().slice(1), [
+    [PHASES.SOURCE, CODES.BUYER_UNAVAILABLE],
+  ]);
 });
 
 void test('a balance that fails after its chain read records the step that failed, once', async (t) => {

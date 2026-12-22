@@ -16,8 +16,8 @@ export const COPY_VARIANT = {
 export type CopyVariant = (typeof COPY_VARIANT)[keyof typeof COPY_VARIANT];
 export const TEXT_COPY_FEEDBACK_MS = 2000;
 export const BALANCE_RETRY = {
-  delaysMs: [5_000, 15_000],
-  steadyMs: 60_000,
+  delaysMs: [5_000, 15_000, 60_000],
+  steadyMs: 120_000,
 } as const;
 
 export const CHAT_PHASE = {

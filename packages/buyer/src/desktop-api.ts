@@ -286,13 +286,11 @@ export function createDesktopApi(
       )
         return true;
       if (
-        await ownerRequest(
-          request,
-          response,
-          policy,
-          authenticated && owner,
-          { inspectChannel, prepareChannel, readBalance },
-        )
+        await ownerRequest(request, response, policy, authenticated && owner, {
+          inspectChannel,
+          prepareChannel,
+          readBalance,
+        })
       )
         return true;
       const reconcile = request.url === BUYER_API.RECONCILE_POOL_PATH;

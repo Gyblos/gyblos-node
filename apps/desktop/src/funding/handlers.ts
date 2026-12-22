@@ -50,7 +50,16 @@ interface FundingPorts {
   copy(text: string): void;
   open(url: string): Promise<void>;
   prepare?(seller: BuyerSellerChoice): Promise<boolean>;
-  observed?(code: FundingBalanceCode | undefined): void;
+  observed?(code: FundingBalanceCode | undefined, listed: boolean): void;
+}
+function observe(
+  ports: FundingPorts,
+  event: Sender,
+  code: FundingBalanceCode | undefined,
+  listed: boolean,
+) {
+  if (ports.accepts(event))
+    ports.observed?.(ports.policy() ? code : CODES.BUYER_UNAVAILABLE, listed);
 }
 function coalesceBalance(read: FundingPorts['balance']) {
   let observation:
@@ -226,7 +235,7 @@ export function fundingHandlers(ports: FundingPorts) {
       } catch {
         return null;
       } finally {
-        if (ports.accepts(event) && ports.policy()) ports.observed?.(code);
+        observe(ports, event, code, args.length > 0);
       }
     },
     copy: (event: Sender, args: readonly unknown[]) =>

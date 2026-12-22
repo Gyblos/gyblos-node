@@ -59,7 +59,11 @@ function useBalanceRetry(
     const key = payer + '\0' + offerId;
     if (retry.current.key !== key) retry.current = { key, count: 0 };
     if (snapshot.funding?.balanceAtomic != null) retry.current.count = 0;
-    const delay = balanceRetryDelay(snapshot.funding, retry.current.count);
+    const delay = balanceRetryDelay(
+      snapshot.funding,
+      retry.current.count,
+      payer,
+    );
     if (delay === null) return;
     retry.current.count += 1;
     const timer = setTimeout(() => {

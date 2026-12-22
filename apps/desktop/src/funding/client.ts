@@ -15,6 +15,7 @@ import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { desktopDiagnostics } from '../desktop-diagnostics';
 import { BuyerResponseTooLarge, readJson } from '../x402-http';
 import {
+  BALANCE_WAIT_MS,
   CHANNEL_INSPECT_CODE_LEVELS,
   CHANNEL_INSPECT_DIAGNOSTICS,
 } from './constants';
@@ -76,7 +77,7 @@ export async function desktopWalletBalance(
       new URL(BUYER_API.BALANCE_PATH, connection.url),
       {
         redirect: 'error',
-        signal: AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs),
+        signal: AbortSignal.timeout(BALANCE_WAIT_MS),
         headers: {
           authorization: 'Bearer ' + connection.token,
           'if-match': '"' + connection.policy.policyId + '"',
