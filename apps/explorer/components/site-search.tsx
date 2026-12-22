@@ -1,0 +1,257 @@
+'use client';
+
+import { ArrowRightLeft, Search, Wallet, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  Autocomplete,
+  Button as AriaButton,
+  Collection,
+  Dialog,
+  Header,
+  Input,
+  ListBox,
+  ListBoxItem,
+  ListBoxSection,
+  Modal,
+  ModalOverlay,
+  RouterProvider,
+  SearchField,
+} from 'react-aria-components';
+
+import { SEARCH } from '../lib/constants';
+import type { SearchGroup, SearchMark } from '../lib/search';
+import { Button } from './board/button';
+import { MarkTile } from './mark-tile';
+import { ModelLogo } from './model-logo';
+import { Robot } from './robot';
+
+const LABEL = 'Search sellers, models, addresses, transactions';
+
+function ItemMark({ mark }: { mark: SearchMark }) {
+  if (mark.type === 'seller') return <Robot nodeId={mark.nodeId} />;
+  if (mark.type === 'model')
+    return <ModelLogo modelId={mark.modelId} view={{ family: mark.family }} />;
+  const Icon = mark.type === 'address' ? Wallet : ArrowRightLeft;
+  return <MarkTile icon={<Icon aria-hidden />} />;
+}
+
+function useResults(open: boolean, query: string) {
+  const [groups, setGroups] = useState<SearchGroup[] | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const abort = new AbortController();
+    const read = async () => {
+      const params = new URLSearchParams({ [SEARCH.param]: query });
+      try {
+        const response = await fetch(`${SEARCH.path}?${params.toString()}`, {
+          signal: abort.signal,
+        });
+        if (!response.ok) return;
+        setGroups(((await response.json()) as { groups: SearchGroup[] }).groups);
+      } catch {
+        if (!abort.signal.aborted) setGroups([]);
+      }
+    };
+    const timer = window.setTimeout(
+      () => void read(),
+      query ? SEARCH.delayMs : 0,
+    );
+    return () => {
+      window.clearTimeout(timer);
+      abort.abort();
+    };
+  }, [open, query]);
+  return groups;
+}
+
+function Results({
+  groups,
+  query,
+  onPick,
+}: {
+  groups: SearchGroup[] | null;
+  query: string;
+  onPick: () => void;
+}) {
+  return (
+    <ListBox
+      aria-label="Results"
+      items={groups ?? []}
+      selectionMode="none"
+      onAction={onPick}
+      className="max-h-[400px] overflow-auto p-1.5 outline-none max-md:max-h-[calc(100dvh-3rem)]"
+      renderEmptyState={() =>
+        groups && query ? (
+          <p className="px-2 py-3 text-muted">No match for “{query}”</p>
+        ) : null
+      }
+    >
+      {(group) => (
+        <ListBoxSection id={group.title}>
+          <Header className="px-2 pt-2 pb-1 text-xs text-dim">
+            {group.title}
+          </Header>
+          <Collection items={group.items}>
+            {(item) => (
+              <ListBoxItem
+                id={item.href}
+                href={item.href}
+                textValue={item.title}
+                {...(item.href.startsWith('/')
+                  ? {}
+                  : { target: '_blank', rel: 'noopener noreferrer' })}
+                className="grid h-11 cursor-pointer grid-cols-[24px_auto_minmax(0,1fr)] items-center gap-2.5 rounded-md px-2 outline-none data-focused:bg-raised data-hovered:bg-raised md:h-9"
+              >
+                <ItemMark mark={item.mark} />
+                <span className={item.code ? 'font-mono text-xs' : 'truncate'}>
+                  {item.title}
+                </span>
+                <span className="truncate text-right text-xs text-dim">
+                  {item.detail}
+                </span>
+              </ListBoxItem>
+            )}
+          </Collection>
+        </ListBoxSection>
+      )}
+    </ListBox>
+  );
+}
+
+interface Anchor {
+  top: number;
+  right: number;
+  width: number;
+}
+
+function anchorOf(field: HTMLElement | null): Anchor | null {
+  const box = field?.getBoundingClientRect();
+  return box?.width
+    ? {
+        top: Math.max(SEARCH.gapPx, box.top - SEARCH.gapPx),
+        right: window.innerWidth - box.right,
+        width: Math.max(SEARCH.minWidthPx, box.width),
+      }
+    : null;
+}
+
+export function SiteSearch() {
+  const router = useRouter();
+  const field = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [anchor, setAnchor] = useState<Anchor | null>(null);
+  const groups = useResults(open, query.trim());
+
+  const change = (next: boolean) => {
+    if (next) {
+      setAnchor(anchorOf(field.current));
+      setQuery('');
+    }
+    setOpen(next);
+  };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 'k' || !(event.metaKey || event.ctrlKey))
+        return;
+      event.preventDefault();
+      setAnchor(anchorOf(field.current));
+      setQuery('');
+      setOpen(true);
+    };
+    const onOpen = () => {
+      setAnchor(anchorOf(field.current));
+      setQuery('');
+      setOpen(true);
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener(SEARCH.openEvent, onOpen);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener(SEARCH.openEvent, onOpen);
+    };
+  }, []);
+
+  const position: CSSProperties | undefined = anchor
+    ? { top: anchor.top, right: anchor.right, width: anchor.width }
+    : undefined;
+  return (
+    <RouterProvider navigate={(href) => router.push(href)}>
+      <button
+        ref={field}
+        type="button"
+        onClick={() => change(true)}
+        className="ml-auto flex h-8 min-w-0 max-w-[460px] flex-1 items-center gap-[7px] rounded-md border border-edge pr-1.5 pl-2.5 text-dim outline-none transition-colors duration-150 hover:border-dim focus-visible:ring-2 focus-visible:ring-signal max-md:hidden"
+      >
+        <Search aria-hidden className="size-3.5 shrink-0" />
+        <span className="flex-1 truncate text-left">{LABEL}</span>
+        <kbd className="rounded-sm bg-raised px-[5px] font-sans text-[11px] leading-[18px] max-lg:hidden">
+          ⌘K
+        </kbd>
+      </button>
+      <button
+        type="button"
+        aria-label={LABEL}
+        onClick={() => change(true)}
+        className="ml-auto grid size-11 place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-signal md:hidden"
+      >
+        <Search aria-hidden className="size-[18px]" />
+      </button>
+      <ModalOverlay
+        isOpen={open}
+        onOpenChange={change}
+        isDismissable
+        className="fixed inset-0 z-40 bg-shade transition-opacity duration-140 data-entering:opacity-0 data-exiting:opacity-0 data-exiting:duration-100"
+      >
+        <Modal
+          style={position}
+          className="absolute max-w-full origin-top-right overflow-hidden border-edge bg-panel shadow-2xl transition-transform duration-160 ease-data data-entering:-translate-y-1 data-entering:scale-[0.985] max-md:inset-x-0 max-md:top-0 max-md:min-h-[60vh] max-md:border-b md:rounded-lg md:border"
+        >
+          <Dialog aria-label="Search" className="outline-none">
+            <Autocomplete inputValue={query} onInputChange={setQuery}>
+              <SearchField
+                aria-label={LABEL}
+                autoFocus
+                className="flex h-11 items-center gap-2.5 border-b border-line pr-2 pl-3.5 text-dim"
+              >
+                <Search aria-hidden className="size-4 shrink-0" />
+                <Input
+                  placeholder="Seller, model, address or transaction"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="h-full min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-dim max-md:text-[16px] [&::-webkit-search-cancel-button]:hidden"
+                />
+                <AriaButton
+                  slot={null}
+                  aria-label="Close"
+                  onPress={() => change(false)}
+                  className="grid size-8 place-items-center rounded-sm text-dim outline-none hover:bg-raised hover:text-ink focus-visible:ring-2 focus-visible:ring-signal"
+                >
+                  <X aria-hidden className="size-[15px]" />
+                </AriaButton>
+              </SearchField>
+              <Results
+                groups={groups}
+                query={query.trim()}
+                onPick={() => setOpen(false)}
+              />
+            </Autocomplete>
+          </Dialog>
+        </Modal>
+      </ModalOverlay>
+    </RouterProvider>
+  );
+}
+
+export function SearchButton() {
+  return (
+    <Button
+      variant="control"
+      onClick={() => window.dispatchEvent(new Event(SEARCH.openEvent))}
+    >
+      <Search aria-hidden className="size-3.5" />
+      Search
+    </Button>
+  );
+}

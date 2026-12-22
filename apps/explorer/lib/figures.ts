@@ -1,0 +1,67 @@
+import type { Figure } from '../components/board/constants';
+import { figureText } from '../components/board/figure-text';
+import { DISPLAY, FIRST_SPEED_BOUND, LATENCY_BUCKETS_MS, UNITS } from './constants';
+import { usdcDecimal } from './format';
+import type { LatencyBound } from './latency';
+
+const LAST_BOUND_MS = LATENCY_BUCKETS_MS.at(-1) ?? 0;
+const BELOW_COMPLETE = 0.999;
+
+export const countFigure = (value: number | null): Figure | null =>
+  value === null ? null : { value, kind: 'count' };
+
+export const usdcFigure = (atomic: bigint | null): Figure | null =>
+  atomic === null ? null : { value: usdcDecimal(atomic), kind: 'usdc' };
+
+export const rateFigure = (ratio: number | null): Figure | null =>
+  ratio === null
+    ? null
+    : {
+        value: ratio < 1 ? Math.min(ratio, BELOW_COMPLETE) : ratio,
+        kind: 'percent',
+      };
+
+export function latencyFigure(bound: LatencyBound): Figure | null {
+  if (bound === null) return null;
+  const above = bound === 'above';
+  const ms = above ? LAST_BOUND_MS : bound;
+  const inSeconds = ms >= UNITS.msPerSecond;
+  return {
+    value: inSeconds ? ms / UNITS.msPerSecond : ms,
+    kind: 'count',
+    prefix: above ? '≥ ' : '< ',
+    suffix: inSeconds ? ' s' : ' ms',
+  };
+}
+
+export const speedFigure = (value: number | null): Figure | null =>
+  value === null
+    ? null
+    : value === 0
+      ? { value: FIRST_SPEED_BOUND, kind: 'count', prefix: '< ' }
+      : { value, kind: 'count', prefix: '≥ ' };
+
+export const figureLabel = (figure: Figure | null) =>
+  figure
+    ? `${figure.prefix ?? ''}${figureText(figure.value, figure.kind)}${figure.suffix ?? ''}`
+    : '–';
+
+export type SidesFigure =
+  | { single: Figure }
+  | { paid: Figure | null; free: Figure | null };
+
+export function sidesFigure(
+  paid: Figure | null,
+  free: Figure | null,
+  apart = false,
+): SidesFigure | null {
+  if (!paid && !free) return null;
+  return !apart && paid && free && figureLabel(paid) === figureLabel(free)
+    ? { single: paid }
+    : { paid, free };
+}
+
+export const uptimeFill = (ratio: number) =>
+  Array.from({ length: DISPLAY.weekWindow }, (_, index) =>
+    Math.min(1, Math.max(0, ratio * DISPLAY.weekWindow - index)),
+  );

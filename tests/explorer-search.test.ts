@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {
+  isAddressPart,
+  searchLinks,
+  searchSellers,
+  SEARCH_LIMIT,
+} from '@gyblos/explorer/search';
+
+const NODE = 'a1'.repeat(32);
+const OTHER = 'b2'.repeat(32);
+const OWNER = 'So11111111111111111111111111111111111111112';
+const OWNER_B = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+const price = { inputAtomicPerMtok: '50000', outputAtomicPerMtok: '200000' };
+const offer = (modelId: string) => ({
+  modelId,
+  variant: null,
+  quantization: null,
+  contextTokens: 8192,
+  pricing: price,
+});
+const snapshot = {
+  models: {},
+  network: null,
+  sellers: [
+    { nodeId: NODE, owner: OWNER, models: [offer('qwen3-8b')], uptime: null },
+    { nodeId: OTHER, owner: OWNER_B, models: [offer('kimi-k3')], uptime: null },
+  ],
+};
+const titles = (query: string) =>
+  searchSellers(snapshot, query).map((group) => [
+    group.title,
+    group.items.map((item) => item.title),
+  ]);
+
+void test('an empty search lists the models and the sellers online', () => {
+  assert.deepEqual(titles(''), [
+    ['Models', ['kimi-k3', 'qwen3-8b']],
+    ['Sellers', ['a1a1a1a1…a1a1a1', 'b2b2b2b2…b2b2b2']],
+  ]);
+});
+
+void test('a search matches models, node IDs, offered models and owner addresses', () => {
+  assert.deepEqual(titles('KIMI'), [
+    ['Models', ['kimi-k3']],
+    ['Sellers', ['b2b2b2b2…b2b2b2']],
+  ]);
+  assert.deepEqual(titles('epjfw'), [['Addresses', ['EPjFWdd5…yTDt1v']]]);
+  assert.deepEqual(titles('zzz'), []);
+});
+
+const txUrl = (signature: string) => `https://solana.example/tx/${signature}`;
+void test('a complete address or signature always leads somewhere', () => {
+  const [address] = searchLinks(OWNER, txUrl);
+  assert.equal(address?.items[0]?.href, `/addresses/${OWNER}`);
+  const signature = '5'.repeat(88);
+  const [transaction] = searchLinks(signature, txUrl);
+  assert.equal(
+    transaction?.items[0]?.href,
+    `https://solana.example/tx/${signature}`,
+  );
+  assert.deepEqual(searchLinks('qwen', txUrl), []);
+});
+
+void test('only text that can be part of an address asks for transactions', () => {
+  assert.equal(isAddressPart('33aAs3'), true);
+  assert.equal(isAddressPart('33'), false);
+  assert.equal(isAddressPart('kimi-k3'), false);
+  assert.equal(isAddressPart('0OIl'), false);
+});
+
+void test('each group is bounded', () => {
+  const many = {
+    ...snapshot,
+    sellers: Array.from({ length: 9 }, (_, index) => ({
+      ...snapshot.sellers[0]!,
+      nodeId: String(index).repeat(64),
+      models: [offer(`model-${index}`)],
+    })),
+  };
+  for (const group of searchSellers(many, ''))
+    assert.equal(group.items.length, SEARCH_LIMIT);
+});

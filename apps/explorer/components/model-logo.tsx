@@ -1,10 +1,9 @@
-// Owns a model's maker mark: the family's monochrome icon drawn as a mask in the text color, so it
-// follows the theme; a model of no known family shows its initial instead.
 import type { ModelView } from '../lib/model-catalog';
 
 const SIZES = {
-  sm: { tile: 'size-5 rounded-sm text-[10px]', mark: 'size-3.5' },
-  lg: { tile: 'size-7 rounded-md text-sm', mark: 'size-5' },
+  sm: { tile: 'size-6 text-xs', mark: 'size-[15px]' },
+  md: { tile: 'size-8 text-sm', mark: 'size-5' },
+  lg: { tile: 'size-12 text-xl', mark: 'size-[30px]' },
 } as const;
 
 export function ModelLogo({
@@ -22,7 +21,7 @@ export function ModelLogo({
     return (
       <span
         aria-hidden
-        className={`inline-flex shrink-0 items-center justify-center bg-raised font-mono text-muted uppercase ${tile}`}
+        className={`inline-grid shrink-0 place-items-center rounded-[22%] bg-raised text-muted uppercase ${tile}`}
       >
         {modelId.slice(0, 1)}
       </span>
@@ -31,7 +30,7 @@ export function ModelLogo({
   return (
     <span
       aria-hidden
-      className={`inline-flex shrink-0 items-center justify-center bg-raised ${tile}`}
+      className={`inline-grid shrink-0 place-items-center rounded-[22%] bg-raised ${tile}`}
     >
       <span className={`bg-ink ${mark}`} style={{ mask, WebkitMask: mask }} />
     </span>

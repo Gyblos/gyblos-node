@@ -1,62 +1,113 @@
 import type { ReactNode } from 'react';
 
+import { cx } from './board/cx';
 import { TextLink } from './board/text-link';
 import { HashScroll } from './hash-scroll';
 import { QueryRegion } from './query-region';
-import { SiteFooter } from './site-footer';
-import { SiteHeader } from './site-header';
 
-function ListName({ label, href }: { label: string; href?: string }) {
+export const WRAP = 'mx-auto w-full max-w-[1168px] min-w-0 px-4 md:px-6';
+
+function Body({ children }: { children: ReactNode }) {
   return (
-    <>
-      <span className="text-muted">
-        {href ? (
-          <TextLink variant="quiet" href={href}>
-            {label}
-          </TextLink>
-        ) : (
-          label
-        )}
-      </span>
-      <span className="text-dim">{' / '}</span>
-    </>
+    <main id="main-content" tabIndex={-1} className="pb-11 outline-none md:pb-20">
+      <div className={WRAP}>
+        <QueryRegion>
+          {children}
+          <HashScroll />
+        </QueryRegion>
+      </div>
+    </main>
   );
 }
 
 export function PageFrame({
   title,
-  list,
-  toolbar,
+  note,
+  actions,
+  hidden = false,
   children,
 }: {
-  title: ReactNode;
-  list?: { label: string; href?: string };
-  toolbar?: ReactNode;
+  title: string;
+  note?: ReactNode;
+  actions?: ReactNode;
+  hidden?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="mx-auto w-full min-w-0 max-w-7xl px-4 sm:px-6 lg:px-8">
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-bg focus:px-4 focus:py-2 focus:text-ink focus:outline-2 focus:outline-offset-2 focus:outline-signal"
-      >
-        Skip to content
-      </a>
-      <SiteHeader />
-      <main id="main-content" tabIndex={-1}>
-        <QueryRegion>
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <h1 className="text-title-2-medium break-words text-text-primary">
-              {list ? <ListName {...list} /> : null}
+    <Body>
+      {hidden ? (
+        <h1 className="sr-only">{title}</h1>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 pt-6 pb-3.5 md:min-h-22 md:pt-9 md:pb-5">
+          <h1 className="text-xl font-medium">{title}</h1>
+          <span className="text-dim">{note}</span>
+          <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
+            {actions}
+          </div>
+        </div>
+      )}
+      {children}
+    </Body>
+  );
+}
+
+export function DetailFrame({
+  mark,
+  up,
+  kind,
+  title,
+  code = false,
+  aside,
+  actions,
+  children,
+}: {
+  mark: ReactNode;
+  up: ReactNode | { label: string; href: string };
+  kind?: ReactNode;
+  title: ReactNode;
+  code?: boolean;
+  aside?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  const list = up && typeof up === 'object' && 'href' in up ? up : null;
+  return (
+    <Body>
+      <div className="flex flex-wrap items-center gap-3.5 pt-6 pb-4 md:flex-nowrap md:gap-4 md:pt-9 md:pb-6">
+        {mark}
+        <div className="min-w-0 flex-[1_1_60%] md:flex-1">
+          <div className="flex gap-1.5 whitespace-nowrap text-dim">
+            {list ? (
+              <TextLink variant="quiet" href={list.href}>
+                {list.label}
+              </TextLink>
+            ) : (
+              (up as ReactNode)
+            )}
+            {kind ? (
+              <>
+                <span aria-hidden>/</span>
+                <span className="truncate">{kind}</span>
+              </>
+            ) : null}
+          </div>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h1
+              className={cx(
+                'min-w-0 font-medium break-words',
+                code
+                  ? 'font-mono text-lg leading-7 tracking-tight'
+                  : 'text-xl',
+              )}
+            >
               {title}
             </h1>
-            {toolbar}
+            {aside}
           </div>
-          {children}
-          <HashScroll />
-        </QueryRegion>
-      </main>
-      <SiteFooter />
-    </div>
+        </div>
+        {actions}
+      </div>
+      {children}
+    </Body>
   );
 }

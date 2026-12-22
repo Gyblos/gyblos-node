@@ -93,7 +93,7 @@ export const CHAIN_TXS = {
   param: 'before',
   limitParam: 'limit',
   recipientParam: 'recipient',
-  pageRows: 5,
+  pageRows: 20,
   pageParam: 'page',
 } as const;
 
@@ -104,20 +104,14 @@ export const CHAIN_CHANNELS = {
 } as const;
 
 export const PAGING = {
-  overviewParam: 'view',
-  overviewValue: 'network',
-  rowsPerPage: 5,
+  rowsPerPage: 20,
   maxPageDigits: 6,
   params: {
     sellers: 'sellersPage',
     offline: 'offlinePage',
     models: 'modelsPage',
     daily: 'dailyPage',
-    demand: 'demandPage',
-    chainDaily: 'chainDailyPage',
     transactions: 'txPage',
-    utcDaily: 'utcDailyPage',
-    chainUtcDaily: 'chainUtcDailyPage',
     channels: 'channelsPage',
   },
   anchors: {
@@ -125,11 +119,7 @@ export const PAGING = {
     offline: 'not-online',
     models: 'models',
     daily: 'daily',
-    demand: 'unserved-demand',
-    chainDaily: 'daily-on-chain',
     transactions: 'channel-transactions',
-    utcDaily: 'utc-days',
-    chainUtcDaily: 'program-utc-days',
     channels: 'payment-channels',
   },
   cursorTable: 'transactions',
@@ -137,17 +127,11 @@ export const PAGING = {
     sellers: 'sellersSort',
     offline: 'offlineSort',
     models: 'modelsSort',
-    daily: 'dailySort',
-    demand: 'demandSort',
-    chainDaily: 'chainDailySort',
   },
   sortKeys: {
-    sellers: ['context', 'input', 'output', 'uptimeDay', 'uptimeWeek', 'since'],
+    sellers: ['context', 'input', 'output', 'uptime', 'since'],
     offline: ['lastSeen', 'firstSeen'],
     models: ['input', 'output', 'context'],
-    daily: ['day'],
-    demand: ['requests'],
-    chainDaily: ['day', 'settled', 'paidOut'],
   },
   descendingPrefix: '-',
 } as const;
@@ -165,49 +149,30 @@ export const PAGES = {
   stats: '/stats',
 } as const;
 
-export const HELP_TRIGGER = {
-  delay: 150,
-  shouldCloseOnPress: false,
-} as const;
-
 export const PAGE_LINKS = [
-  {
-    label: 'Network',
-    href: PAGES.network,
-    description: 'Fleet-wide activity and totals',
-  },
-  {
-    label: 'Sellers',
-    href: PAGES.sellers,
-    description: 'Who sells, what and at what price',
-  },
-  {
-    label: 'Models',
-    href: PAGES.models,
-    description: 'What the network serves',
-  },
-  {
-    label: 'Transactions',
-    href: PAGES.transactions,
-    description: 'Every payment on chain',
-  },
-  {
-    label: 'Stats',
-    href: PAGES.stats,
-    description: 'Usage, success and latency',
-  },
+  { label: 'Network', href: PAGES.network },
+  { label: 'Sellers', href: PAGES.sellers },
+  { label: 'Models', href: PAGES.models },
+  { label: 'Transactions', href: PAGES.transactions },
+  { label: 'Stats', href: PAGES.stats },
 ] as const;
+
+export const SEARCH = {
+  path: '/search',
+  param: 'q',
+  maxLength: 128,
+  delayMs: 120,
+  recentTransactions: 50,
+  openEvent: 'gyblos:search',
+  gapPx: 6,
+  minWidthPx: 520,
+} as const;
 
 export const HASH_SCROLL = {
   maxWaitMs: 15 * 1000,
 } as const;
 
-export const FIRST_TOKEN_HINT = 'Measured by the seller.';
-
-export const PRICE_GROUPS = {
-  offer: 'USDC / 1M tokens',
-  lowest: 'Lowest paid, USDC / 1M tokens',
-} as const;
+export const PRICE_UNIT = 'USDC per 1M tokens';
 
 export const TX_TEXT = {
   closes: 'closes the channel',
@@ -227,29 +192,22 @@ export const SELLER_STATUS = {
 
 export const ALL_TIME = 'all';
 
-export const STATS = {
-  tabParam: 'tab',
+export const ACTIVITY = {
   metricParam: 'metric',
-  tabs: ['usage', 'payments'],
-  metrics: { tokens: 'usage', requests: 'usage', paidOut: 'payments' },
+  metrics: ['tokens', 'requests', 'paidOut', 'online'],
 } as const;
+export type ActivityMetric = (typeof ACTIVITY.metrics)[number];
 
 export const RANGE = {
   param: 'range',
-  sections: {
-    overview: { param: 'overviewRange', tables: [] },
-    chart: { param: 'chartRange', tables: [] },
-    models: { param: 'modelsRange', tables: ['models'] },
-    usage: { param: 'usageRange', tables: ['daily', 'demand', 'utcDaily'] },
-    payments: {
-      param: 'paymentsRange',
-      tables: ['chainDaily', 'chainUtcDaily'],
-    },
-    activity: {
-      param: 'activityRange',
-      tables: ['models', 'daily', 'utcDaily'],
-    },
-  },
+  legacyParams: [
+    'overviewRange',
+    'chartRange',
+    'modelsRange',
+    'usageRange',
+    'paymentsRange',
+    'activityRange',
+  ],
   dayParam: '24h',
   presets: [1, 7, 30, ALL_TIME],
   defaultDays: ALL_TIME,
@@ -316,6 +274,7 @@ export const LIVE = {
 export const IDENTITY = {
   verifiedParam: 'verified',
   verifiedValue: '1',
+  freeParam: 'free',
   bandsPerUnit: 100,
   cellPx: 4,
   hashOffset: 2_166_136_261,
@@ -329,11 +288,7 @@ export const SELLER_NAME = {
 
 export const SELLERS_ONLINE = {
   path: '/network/history',
-  fetchDays: 90,
-  windows: [7, 30, 90],
-  defaultWindow: 30,
-  averageScale: 1_000,
-  anchor: 'sellers-online',
+  maxDays: 92,
 } as const;
 
 export const COVERAGE_STATES = {

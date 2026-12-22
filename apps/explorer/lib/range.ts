@@ -21,22 +21,13 @@ export const displayRange = (days: RangeDays) =>
 export const rangeValue = (days: RangeDays) =>
   days === 1 ? RANGE.dayParam : String(days);
 
-export const previousRange = (days: RangeDays) =>
-  days === 1 ? 'previous 24 hours' : `previous ${days} days`;
-
-export type RangeSection = keyof typeof RANGE.sections;
-export const RANGE_SECTIONS = Object.keys(RANGE.sections) as RangeSection[];
-
-const RANGE_PARAMS = [
-  RANGE.param,
-  ...RANGE_SECTIONS.map((section) => RANGE.sections[section].param),
-];
-
 export function hasRangeAlias(read: (param: string) => unknown) {
-  return RANGE_PARAMS.some((param) => {
-    const value = read(param);
-    return value === RANGE.legacyRange || value === '1';
-  });
+  const value = read(RANGE.param);
+  return (
+    value === RANGE.legacyRange ||
+    value === '1' ||
+    RANGE.legacyParams.some((param) => read(param) !== undefined)
+  );
 }
 
 export const presetRange = (value: unknown): RangeDays | undefined =>
@@ -49,6 +40,14 @@ export const presetRange = (value: unknown): RangeDays | undefined =>
 // The preset the parameter names, or the default for anything else (missing, repeated, unknown).
 export function parseRange(value: unknown): RangeDays {
   return presetRange(value) ?? RANGE.defaultDays;
+}
+
+export function readRange(read: (param: string) => unknown): RangeDays {
+  for (const param of RANGE.legacyParams) {
+    const days = presetRange(read(param));
+    if (days) return days;
+  }
+  return parseRange(read(RANGE.param));
 }
 
 export interface StatsWindow {
@@ -180,28 +179,6 @@ export const lifetimeWindow = (now: number): StatsWindow => ({
   all: true,
   unit: UNIT.YEAR,
 });
-
-export function elapsedWindow(window: StatsWindow, now: number): StatsWindow {
-  const shift = window.end > now ? HOUR : 0;
-  return {
-    start: window.start - shift,
-    end: window.end - shift,
-    cuts: [],
-    all: false,
-    unit: window.unit,
-  };
-}
-
-export function previousWindow(window: StatsWindow): StatsWindow {
-  const length = window.end - window.start;
-  return {
-    start: window.start - length,
-    end: window.start,
-    cuts: [],
-    all: false,
-    unit: window.unit,
-  };
-}
 
 export function windowQuery(window: StatsWindow, withCuts = true): string {
   const P = WINDOW.params;

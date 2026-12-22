@@ -7,54 +7,92 @@
       "name": "gyblos-theme",
       "type": "registry:theme",
       "title": "Gyblos theme",
-      "description": "The Gyblos tokens the board components read: one brand blue, its signal tone for indicators, neutral surfaces, and money, good and bad tones.",
+      "description": "The Gyblos tokens the board components read: one brand blue and its signal tones, violet for free use, neutral surfaces, result tones, and the compact type scale.",
       "cssVars": {
         "theme": {
           "color-bg": "var(--bg)",
           "color-panel": "var(--panel)",
           "color-raised": "var(--raised)",
           "color-line": "var(--line)",
+          "color-edge": "var(--edge)",
           "color-ink": "var(--ink)",
           "color-muted": "var(--muted)",
           "color-dim": "var(--dim)",
           "color-brand": "var(--brand-blue)",
+          "color-mark": "var(--mark)",
           "color-signal": "var(--signal)",
+          "color-signal-ink": "var(--signal-ink)",
+          "color-signal-soft": "var(--signal-soft)",
           "color-money": "var(--money)",
+          "color-money-soft": "var(--money-soft)",
           "color-good": "var(--good)",
           "color-bad": "var(--bad)",
           "color-chart": "var(--chart)",
+          "color-free": "var(--free)",
+          "color-free-ink": "var(--free-ink)",
+          "color-shade": "var(--shade)",
           "font-sans": "var(--font-instrument, 'Instrument Sans'), system-ui, sans-serif",
-          "font-mono": "var(--font-jetbrains, 'JetBrains Mono'), ui-monospace, monospace"
+          "font-mono": "var(--font-jetbrains, 'JetBrains Mono'), ui-monospace, monospace",
+          "text-xs": "12px",
+          "text-xs--line-height": "16px",
+          "text-sm": "13px",
+          "text-sm--line-height": "20px",
+          "text-base": "15px",
+          "text-base--line-height": "22px",
+          "text-base--letter-spacing": "-0.005em",
+          "text-lg": "17px",
+          "text-lg--line-height": "24px",
+          "text-lg--letter-spacing": "-0.015em",
+          "text-xl": "20px",
+          "text-xl--line-height": "28px",
+          "text-xl--letter-spacing": "-0.015em",
+          "ease-data": "cubic-bezier(0.2, 0.8, 0.2, 1)"
         },
         "light": {
           "brand-blue": "#0a28f0",
+          "mark": "#0a28f0",
           "signal": "#0a28f0",
+          "signal-ink": "#0a28f0",
+          "signal-soft": "#dbe0fa",
+          "chart": "#0a28f0",
+          "free": "#7a63e0",
+          "free-ink": "#5a43c4",
           "bg": "#fcfcfc",
-          "panel": "#f4f5f6",
-          "raised": "#eceef0",
-          "line": "#e4e6e8",
-          "ink": "#1c1c1c",
-          "muted": "#5f6368",
-          "dim": "#6b6b6b",
+          "panel": "#f3f4f6",
+          "raised": "#e4e6ea",
+          "line": "#e2e4e8",
+          "edge": "#d6d9de",
+          "ink": "#161616",
+          "muted": "#55585d",
+          "dim": "#696c71",
           "money": "#0f7a3d",
+          "money-soft": "#d3e8db",
           "good": "#0f7a3d",
           "bad": "#c0362c",
-          "chart": "#0a28f0"
+          "shade": "rgb(20 20 30 / 0.35)"
         },
         "dark": {
           "brand-blue": "#0a28f0",
+          "mark": "#ffffff",
           "signal": "#2e6bff",
+          "signal-ink": "#8fb0ff",
+          "signal-soft": "#17213a",
+          "chart": "#2e6bff",
+          "free": "#9d8cf5",
+          "free-ink": "#b9adf9",
           "bg": "#090909",
-          "panel": "#151515",
-          "raised": "#222222",
-          "line": "#303030",
+          "panel": "#141414",
+          "raised": "#212121",
+          "line": "#262626",
+          "edge": "#2f2f2f",
           "ink": "#f5f5f5",
-          "muted": "#b8b8b8",
-          "dim": "#a0a0a0",
+          "muted": "#b4b4b4",
+          "dim": "#949494",
           "money": "#4ade80",
+          "money-soft": "#1a2f22",
           "good": "#4ade80",
           "bad": "#f87171",
-          "chart": "#2e6bff"
+          "shade": "rgb(0 0 0 / 0.6)"
         }
       }
     },
@@ -110,16 +148,25 @@
           "target": "boardui/LICENSE"
         }
       ],
-      "registryDependencies": ["gyblos-theme"],
-      "dependencies": ["tailwind-merge@3.7.3", "react-aria-components@1.23.0"]
+      "registryDependencies": [
+        "gyblos-theme"
+      ],
+      "dependencies": [
+        "tailwind-merge@3.7.3",
+        "react-aria-components@1.23.0"
+      ]
     },
     {
       "name": "animated-number",
       "type": "registry:component",
       "title": "Animated number",
-      "description": "A count, percent or exact USDC amount that rolls to its new value (NumberFlow), and a free \u00b7 paid pair.",
-      "dependencies": ["@number-flow/react@0.6.2"],
-      "registryDependencies": ["board-base"],
+      "description": "A count, percent or exact USDC amount that rolls to its new value (NumberFlow), and a free · paid pair.",
+      "dependencies": [
+        "@number-flow/react@0.6.2"
+      ],
+      "registryDependencies": [
+        "board-base"
+      ],
       "files": [
         {
           "path": "components/board/animated-number.tsx",
@@ -133,8 +180,12 @@
       "type": "registry:component",
       "title": "Delta chip",
       "description": "A figure's change against the previous period, with a direction glyph and good, bad or neutral tone.",
-      "dependencies": ["@remixicon/react@4.9.0"],
-      "registryDependencies": ["board-base"],
+      "dependencies": [
+        "@remixicon/react@4.9.0"
+      ],
+      "registryDependencies": [
+        "board-base"
+      ],
       "files": [
         {
           "path": "components/board/delta-chip.tsx",
@@ -163,7 +214,10 @@
         "react-aria-components@1.23.0",
         "tailwind-merge@3.7.3"
       ],
-      "registryDependencies": ["delta-chip", "chip"],
+      "registryDependencies": [
+        "delta-chip",
+        "chip"
+      ],
       "files": [
         {
           "path": "components/board/stat-card.tsx",
@@ -221,7 +275,9 @@
       "type": "registry:component",
       "title": "Segmented control",
       "description": "A keyboard-complete single-select segmented control (React Aria).",
-      "dependencies": ["react-aria-components@1.23.0"],
+      "dependencies": [
+        "react-aria-components@1.23.0"
+      ],
       "files": [
         {
           "path": "components/board/segmented-control.tsx",
@@ -234,7 +290,9 @@
           "type": "registry:file"
         }
       ],
-      "registryDependencies": ["board-base"]
+      "registryDependencies": [
+        "board-base"
+      ]
     },
     {
       "name": "select",
@@ -246,7 +304,9 @@
         "lucide-react@1.94.0",
         "@remixicon/react@4.9.0"
       ],
-      "registryDependencies": ["board-base"],
+      "registryDependencies": [
+        "board-base"
+      ],
       "files": [
         {
           "path": "components/board/select.tsx",
@@ -290,7 +350,9 @@
       "type": "registry:component",
       "title": "Chip",
       "description": "A small neutral or brand-toned label chip.",
-      "registryDependencies": ["board-base"],
+      "registryDependencies": [
+        "board-base"
+      ],
       "files": [
         {
           "path": "components/board/chip.tsx",
@@ -316,14 +378,18 @@
           "target": "components/board/status-dot.tsx"
         }
       ],
-      "registryDependencies": ["gyblos-theme"]
+      "registryDependencies": [
+        "gyblos-theme"
+      ]
     },
     {
       "name": "button",
       "type": "registry:component",
       "title": "Button",
       "description": "The explorer's raw buttons as one component: month steppers, the section help button and the header's flat time-zone switch.",
-      "registryDependencies": ["board-base"],
+      "registryDependencies": [
+        "board-base"
+      ],
       "files": [
         {
           "path": "components/board/button.tsx",
@@ -337,7 +403,9 @@
       "type": "registry:component",
       "title": "Text link",
       "description": "Inline text links in the explorer's three styles: muted, address and quiet.",
-      "registryDependencies": ["board-base"],
+      "registryDependencies": [
+        "board-base"
+      ],
       "files": [
         {
           "path": "components/board/text-link.tsx",
@@ -351,7 +419,9 @@
       "type": "registry:component",
       "title": "Tooltip",
       "description": "Hover help tooltip.",
-      "registryDependencies": ["board-base"],
+      "registryDependencies": [
+        "board-base"
+      ],
       "files": [
         {
           "path": "components/board/tooltip.tsx",
@@ -364,14 +434,18 @@
           "target": "boardui/components/base/tooltip/tooltip.tsx"
         }
       ],
-      "dependencies": ["react-aria-components@1.23.0"]
+      "dependencies": [
+        "react-aria-components@1.23.0"
+      ]
     },
     {
       "name": "skeleton",
       "type": "registry:component",
       "title": "Skeleton",
       "description": "Loading placeholder block.",
-      "registryDependencies": ["board-base"],
+      "registryDependencies": [
+        "board-base"
+      ],
       "files": [
         {
           "path": "components/board/skeleton.tsx",
@@ -390,7 +464,9 @@
       "type": "registry:component",
       "title": "Pagination",
       "description": "Page navigation control.",
-      "registryDependencies": ["board-base"],
+      "registryDependencies": [
+        "board-base"
+      ],
       "files": [
         {
           "path": "components/board/pagination.tsx",
@@ -413,14 +489,18 @@
           "target": "boardui/utils/directional-icon.ts"
         }
       ],
-      "dependencies": ["@remixicon/react@4.9.0"]
+      "dependencies": [
+        "@remixicon/react@4.9.0"
+      ]
     },
     {
       "name": "menu-styles",
       "type": "registry:lib",
       "title": "Menu styles",
       "description": "Shared class lists for dropdown menus.",
-      "registryDependencies": ["board-base"],
+      "registryDependencies": [
+        "board-base"
+      ],
       "files": [
         {
           "path": "components/board/menu-styles.ts",
