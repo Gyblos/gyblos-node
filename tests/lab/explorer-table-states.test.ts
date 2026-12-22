@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test, { after, afterEach, before } from 'node:test';
 
+import { modelHref } from '@gyblos/explorer/offers';
 import { AGGREGATES } from '@gyblos/metrics-collector/constants';
 
 import { startExplorer, type Explorer } from '../support/explorer-next';
@@ -299,5 +300,23 @@ void test('operation and address pages identify themselves and stay out of searc
       `https://explorer.gyblos.com${path}?network=devnet`,
     );
     assert.match(html, /<meta name="robots" content="noindex, follow"/);
+  }
+});
+
+void test('seller and model pages publish the network they show', async () => {
+  const model = {
+    modelId: 'qwen3-fixture-model',
+    variant: null,
+    quantization: null,
+  };
+  const paths = [`/sellers/${'a'.repeat(64)}`, modelHref(model)];
+  const { pages } = await explorer.render(sources('populated'), paths);
+  for (const [index, path] of paths.entries()) {
+    const html = pages[index] ?? '';
+    const published = `https://explorer.gyblos.com${path}?network=devnet`;
+    const canonical = /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1];
+    const shared = /<meta property="og:url" content="([^"]+)"/.exec(html)?.[1];
+    assert.equal(canonical, published);
+    assert.equal(shared, published);
   }
 });

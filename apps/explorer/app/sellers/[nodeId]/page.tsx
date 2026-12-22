@@ -18,6 +18,7 @@ import {
 } from '../../../lib/constants';
 import { getDiscovery } from '../../../lib/discovery-render';
 import { short } from '../../../lib/format';
+import { publishedPath } from '../../../lib/network';
 import { getOfferPriceHistory } from '../../../lib/offer-price-history';
 import { directoryHref, rangeOf, readQuery } from '../../../lib/paging';
 import { lifetimeWindow, windowSlots } from '../../../lib/range';
@@ -39,7 +40,8 @@ interface Props {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const nodeId = sellerNodeId((await params).nodeId);
   if (!nodeId) return {};
-  const path = sellerHref(nodeId);
+  const { network } = await requestNetwork();
+  const path = publishedPath(sellerHref(nodeId), network);
   const snapshot = await getDiscovery();
   const known =
     !snapshot.error &&
