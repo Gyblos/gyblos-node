@@ -48,7 +48,7 @@ import {
 } from './batch-receipts';
 import {
   RefusedChannelPreparation,
-  refusedLongRequest,
+  rejectRefusedQuestion,
   remotePreparationBusy,
   UnsentChannelRequestError,
   UnsentLongRequestError,
@@ -179,7 +179,7 @@ export async function verifyPreparation<Remote extends BatchDestination>(
     if (!('terms' in prepared)) return batchFail(SESSION_CODES.BINDING);
     matchBatchTerms(prepared.terms, terms);
   } catch (error) {
-    if (extended) throw refusedLongRequest(terms.sellerNodeId, error, signal);
+    rejectRefusedQuestion(terms.sellerNodeId, error, signal, extended);
     if (
       remotePreparationBusy(error) &&
       !options.buyer.snapshot().channelId &&
