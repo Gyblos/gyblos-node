@@ -190,6 +190,7 @@ void test('a screen the browser is slow to switch to is captured after the switc
 document.startViewTransition = (update) =>
   start(async () => {
     await new Promise((resolve) => setTimeout(resolve, ${heldMs}));
+    document.documentElement.dataset.heldSwitch = 'yes';
     update();
   });`,
   );
@@ -207,6 +208,7 @@ document.startViewTransition = (update) =>
     'held-switch.html',
   );
   assert.equal(/data-route="([^"]+)"/.exec(held)?.[1], 'Settings');
+  assert.match(held, /data-held-switch="yes"/);
   assert.match(held, /id="channel-deposit"[^>]*aria-invalid="true"/);
 });
 
