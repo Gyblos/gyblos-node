@@ -7,7 +7,9 @@ cannot be transferred, withdrawn or exchanged for USDC. It opens no payment
 channel and does not qualify as paid buyer activity. Exhaustion must never
 trigger a wallet charge.
 
-The Worker in `apps/free-credits` is not deployed. The seller switch defaults to
+The Worker in `apps/free-credits` serves `https://credits.gyblos.com` from the
+`mainnet` environment. Access stays closed until its `CREDIT_CLAIM_ACCESS`
+secret allows it ([pilot access](#pilot-access)). The seller switch defaults to
 off. Existing free offers are separate.
 
 Billing records the choice in the local buyer profile. Claim selects welcome
@@ -156,9 +158,9 @@ The defaults live in `apps/free-credits/src/constants.ts` (`CREDIT_DEFAULTS` and
 
 | Name                       | Kind         | Notes                                                                                                          |
 | -------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------- |
-| `CREDITS_DB`               | D1 database  | Not in `wrangler.jsonc` yet; the founder creates the database and binding.                                     |
-| `CREDITS_IP_LIMITER`       | rate limiter | Namespace `42621039` (production) and `42621041` (`mainnet`).                                                  |
-| `CREDITS_GRANT_LIMITER`    | rate limiter | Namespace `42621040` (production) and `42621042` (`mainnet`).                                                  |
+| `CREDITS_DB`               | D1 database  | `gyblos-credits-mainnet`, bound in the `mainnet` environment.                                                  |
+| `CREDITS_IP_LIMITER`       | rate limiter | Namespace `42621041` in `mainnet`; `42621039` in the unused default environment.                               |
+| `CREDITS_GRANT_LIMITER`    | rate limiter | Namespace `42621042` in `mainnet`; `42621040` in the unused default environment.                               |
 | `CREDIT_CLAIM_ACCESS`      | secret       | Absent by default. Set a private list of GitHub account IDs for a pilot or the exact word `public` for launch. |
 | `CREDIT_GRANT_PRIVATE_KEY` | secret       | Base64 PKCS#8 Ed25519 private key that signs grants.                                                           |
 
@@ -217,20 +219,23 @@ participating sellers while retaining the ability to report outstanding uses.
 
 These steps need the founder. None runs from a validation check.
 
-1. Apply the account age migration to the existing `AUTH_DB` after approval.
-   Configure `CREDIT_AUTH_PUBLIC_KEY` with the buyer auth public key in base58.
-   Use separate keys per environment. Leave the optional `AUTH_CREDITS` service
-   binding on buyer auth unset until client delivery and seller support are
-   ready. Connecting that binding routes status and explicit claims to the
-   credit Worker.
+1. After approval, apply the account age migration to the existing `AUTH_DB`
+   before deploying buyer auth
+   ([why](buyer-auth.md#rollout-and-existing-sessions)). Configure
+   `CREDIT_AUTH_PUBLIC_KEY` with the buyer auth public key in base58. Use
+   separate keys per environment. Buyer auth binds `AUTH_CREDITS` to
+   `gyblos-credits-mainnet`, which routes status and explicit claims to the
+   credit Worker. Deploy the credit Worker with `CREDIT_CLAIM_ACCESS` absent or
+   set to the pilot list before deploying that binding.
 2. Generate an Ed25519 key pair. Store the PKCS#8 base64 private key as the
    secret `CREDIT_GRANT_PRIVATE_KEY` and the base58 public key as
    `CREDIT_GRANT_PUBLIC_KEY`.
 3. Set `CREDIT_DESIGNATED_SELLERS` to the seller node keys in base58 and verify
    the model list and campaign defaults before enabling claims.
-4. Provision a fresh empty D1 database and add the `CREDITS_DB` binding. The
-   welcome migration replaces token columns and removes the daily counter. It
-   cannot convert existing balances. Stop if any legacy data exists. Apply
+4. `CREDITS_DB` is bound in the `mainnet` environment, so pass `--env mainnet`
+   to every D1 command. A new environment needs its own fresh empty database.
+   The welcome migration replaces token columns and removes the daily counter.
+   It cannot convert existing balances. Stop if any legacy data exists. Apply
    migrations with `wrangler d1 migrations apply` only after founder approval.
    Never run `push`, `pull` or `introspect` against D1.
 5. Confirm the rate-limit namespace ids are free, then deploy the Worker
