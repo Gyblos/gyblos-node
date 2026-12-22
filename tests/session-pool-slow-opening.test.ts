@@ -129,7 +129,7 @@ void test(
 );
 
 void test(
-  'a question whose earlier deposit never lands frees its key amount and leaves no request',
+  'a question that gives up waiting for an earlier deposit frees its key amount and leaves no request',
   { timeout: 60_000 },
   async (t) => {
     const f = await leftOpening(t);

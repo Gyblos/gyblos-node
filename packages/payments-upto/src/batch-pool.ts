@@ -29,7 +29,7 @@ import {
   budget,
   covers,
   holdsNoDeposit,
-  markUnprovenOpenings,
+  markInterruptedOpenings,
   noteLive,
   poolLive,
   returnedRow,
@@ -254,7 +254,7 @@ async function liveRows(
   store: PoolContext['store'],
 ) {
   try {
-    await markUnprovenOpenings(options, store.read().entries);
+    await markInterruptedOpenings(options, store.read().entries);
     return await poolLive(options.paths, store.read().entries);
   } catch (error) {
     await store.dispose();

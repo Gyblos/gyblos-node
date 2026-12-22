@@ -12,7 +12,11 @@ import {
   verifyUnsentPoolQuote,
 } from './buyer-channel-prepare';
 import { checkPoolBudget, sellerRow } from './buyer-pool-admission';
-import { admitReturningSeller, returnableSeller } from './buyer-pool-return';
+import {
+  admitReturningSeller,
+  closeCached,
+  returnableSeller,
+} from './buyer-pool-return';
 import { openingWithRelease } from './channel-reconcile-job-idle';
 import { bounded } from './operation';
 import { newSessionTerms, replacementConfigured } from './session-policy';
@@ -37,12 +41,16 @@ export async function poolTerms<Remote extends BatchDestination>(
     const retired =
       !returnable &&
       state.options.retired?.(stored?.snapshot.channelId ?? '') === true;
+    const lapsed =
+      !!existing &&
+      stored?.empty === true &&
+      state.options.now() >= existing.terms.expiresAt;
+    if (lapsed) await closeCached(state.managers, quote.offer.nodeId);
     const fresh =
       !existing ||
       !!stored?.notCreated ||
       !!stored?.openingReturned ||
-      (stored?.empty === true &&
-        state.options.now() >= existing.terms.expiresAt) ||
+      lapsed ||
       (returnable &&
         (await admitReturningSeller(state.options, quote, state.managers)));
     if (
