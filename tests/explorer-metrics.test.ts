@@ -5,20 +5,23 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  dailyChain,
   dailyPayouts,
-  dailySettled,
   parseChainStats,
   summarizeChain,
 } from '@gyblos/explorer/chain-shape';
 import {
-  parseModel,
   parseNetworkDay,
   type ModelStat,
   type NetworkDay,
 } from '@gyblos/explorer/collector-shape';
 import { mergedLatency, type Latency } from '@gyblos/explorer/latency';
-import { completion, modelRows } from '@gyblos/explorer/model-table';
-import { summarizeOffers } from '@gyblos/explorer/offers';
+import {
+  modelFigures,
+  modelRows,
+  offerPrice,
+} from '@gyblos/explorer/model-table';
+import { offersByModel } from '@gyblos/explorer/offers';
 import { successRate, summarizeUsage } from '@gyblos/explorer/usage';
 
 const BUCKETS = [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 30000, 60000];
@@ -72,9 +75,8 @@ void test('free and paid figures are never added up', () => {
       {
         day: '2026-11-16',
         coverage: 'final',
-        free: { ...side(10_000, 9_900, 100, 50_000), authorizedAtomic: null },
-        paid: { ...side(50, 30, 20, 400), authorizedAtomic: '1000' },
-        observed: null,
+        free: side(10_000, 9_900, 100, 50_000),
+        paid: side(50, 30, 20, 400),
         demand: [{ modelId: 'wanted/model', requests: 3 }],
       },
     ],
@@ -89,8 +91,6 @@ void test('free and paid figures are never added up', () => {
     [usage.paid.requests, usage.paid.successRate, usage.paid.outputTokens],
     [50, 0.6, 400],
   );
-  assert.equal(usage.authorized, 1000n);
-  assert.equal(usage.unserved, 3);
 });
 
 void test('a collector day is checked at the boundary', () => {
@@ -204,9 +204,17 @@ void test('chain stats are checked at the boundary, summed exactly, and the fee 
     [9600n, null, 0n],
   );
   assert.deepEqual(
-    dailySettled(beforeFloor).map((row) => row.settled),
+    dailyChain(beforeFloor).map((row) => row.settled),
     [9007199254740993n, null, 7n],
   );
+  const [day17] = dailyChain(beforeFloor, ['2026-11-17']);
+  assert.deepEqual(day17, {
+    day: '2026-11-17',
+    settled: 7n,
+    paidOut: 0n,
+    fees: 0n,
+    opens: 1,
+  });
   const summary = summarizeChain(snapshot);
   // Exact beyond 2^53, never a float.
   assert.equal(summary.totals.settled, 9007199254741000n);
@@ -242,73 +250,42 @@ void test('offers of the same model with different variants are summarized apart
     contextTokens: 1,
     pricing: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
   });
-  const summary = summarizeOffers({
-    generatedAt: 0,
-    network: null,
-    datedAt: null,
-    networkDatedAt: null,
-    models: {},
-    error: null,
-    sellers: [
-      {
-        nodeId: 'n',
-        owner: 'o',
-        uptime: null,
-        models: [offer(null), offer('instruct')],
-      },
-    ],
-  });
+  const summary = offersByModel([{ models: [offer(null), offer('instruct')] }]);
   assert.deepEqual(
-    [...summary.models.values()].map((model) => model.variant),
+    [...summary.values()].map((model) => model.variant),
     [null, 'instruct'],
   );
 });
 
 void test('the models table joins offers now with receipts, keeps both kinds of rows and counts cancellations apart', () => {
-  const offers = summarizeOffers({
-    generatedAt: 0,
-    network: null,
-    datedAt: null,
-    networkDatedAt: null,
-    models: {},
-    error: null,
-    sellers: [
-      {
-        nodeId: 'n',
-        owner: 'o',
-        uptime: null,
-        models: [
-          {
-            modelId: 'new',
-            variant: null,
-            quantization: null,
-            contextTokens: 8,
-            pricing: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
-          },
-          {
-            modelId: 'served',
-            variant: null,
-            quantization: 'Q4',
-            contextTokens: 8,
-            pricing: { inputAtomicPerMtok: '5', outputAtomicPerMtok: '9' },
-          },
-        ],
-      },
-    ],
-  });
+  const offers = offersByModel([
+    {
+      models: [
+        {
+          modelId: 'new',
+          variant: null,
+          quantization: null,
+          contextTokens: 8,
+          pricing: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
+        },
+        {
+          modelId: 'served',
+          variant: null,
+          quantization: 'Q4',
+          contextTokens: 8,
+          pricing: { inputAtomicPerMtok: '5', outputAtomicPerMtok: '9' },
+        },
+      ],
+    },
+  ]);
   const withCancel = (completed: number, failed: number, cancelled: number) => {
     const base = side(completed + failed + cancelled, completed, failed, 0);
     return {
       ...base,
       outcomes: { completed, failed, cancelled },
-      authorizedAtomic: null,
-      sellers: null,
-      observed: null,
       decode: null,
-      firstText: null,
     };
   };
-  const speed = { samples: 3, p50MinTokensPerSecond: 20 };
   const stats: ModelStat[] = [
     {
       modelId: 'served',
@@ -317,11 +294,8 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
       free: null,
       paid: {
         ...withCancel(18, 2, 3),
-        observed: { buyerFirstToken: latency(1500, 1800), engineSpeed: speed },
         decode: {
-          samples: 7,
-          tpot: { p50Ms: 5, p95Ms: 10, lastMs: 1000 },
-          tokensPerSecond: { p50Min: 200, p5Min: 100 },
+          tokensPerSecond: { p50Min: 200 },
         },
       },
     },
@@ -347,17 +321,14 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
       paid: null,
     },
     {
-      modelId: 'engine-only',
+      modelId: 'idle',
       variant: null,
       quantization: null,
       free: null,
-      paid: {
-        ...withCancel(0, 0, 0),
-        observed: { buyerFirstToken: latency(), engineSpeed: speed },
-      },
+      paid: withCancel(0, 0, 0),
     },
   ];
-  const rows = modelRows(offers.models, stats, stats);
+  const rows = modelRows(offers, stats);
   assert.deepEqual(
     rows.map((row) => [row.modelId, row.variant]),
     [
@@ -368,23 +339,21 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
     ],
   );
   const [served, fresh, cancelledOnly, gone] = rows;
-  assert.equal(served?.now?.minOutput, 9n);
-  assert.ok(served?.paid);
-  assert.deepEqual(completion(served.paid), { done: 18, of: 20, ratio: 0.9 });
-  assert.equal(cancelledOnly?.now, null);
-  assert.ok(cancelledOnly?.free);
-  assert.deepEqual(completion(cancelledOnly.free), {
-    done: 0,
-    of: 0,
-    ratio: null,
+  assert.equal(served?.now?.output?.lowest, 9n);
+  assert.ok(served && cancelledOnly && gone);
+  assert.deepEqual(modelFigures(served), {
+    requests: { paid: { value: 23, kind: 'count' }, free: null },
+    success: { paid: { value: 0.9, kind: 'percent' }, free: null },
+    firstToken: {
+      paid: { value: 200, kind: 'count', prefix: '< ', suffix: ' ms' },
+      free: null,
+    },
+    speed: { paid: { value: 200, kind: 'count', prefix: '≥ ' }, free: null },
   });
-  assert.equal(served?.paid?.cancelled, 3);
-  assert.equal(served?.paid?.firstToken, 200);
-  assert.equal(served?.seen.paid?.buyerFirstToken, 2000);
-  assert.equal(served?.paid?.tokensPerSecond, 200);
-  // No observation on that side: no data, never zero.
-  assert.equal(gone?.seen.free?.buyerFirstToken, undefined);
-  assert.equal(gone?.free?.tokensPerSecond, null);
+  assert.equal(modelFigures(cancelledOnly).success, null);
+  assert.equal(modelFigures(gone).speed, null);
+  assert.equal(offerPrice(served.now, 'output'), 0.000009);
+  assert.equal(offerPrice(cancelledOnly.now, 'output'), null);
   assert.equal(fresh?.free, null);
   assert.equal(gone?.now, null);
 });
@@ -393,39 +362,23 @@ void test('cancellations stay out of the success rate', () => {
   const day = (cancelled: number) => ({
     ...side(30, 18, 2, 0),
     outcomes: { completed: 18, failed: 2, cancelled },
-    authorizedAtomic: null,
   });
   assert.equal(successRate([day(10)]), 0.9);
 });
 
-void test('a model side reads its observations, and their absence as no data', () => {
-  const totals = {
-    ...side(2, 2, 0, 0),
-    authorizedAtomic: null,
-  };
-  const model = parseModel({
-    modelId: 'm',
-    variant: null,
-    quantization: null,
-    free: { ...totals, observed: null },
-    paid: {
-      ...totals,
-      authorizedAtomic: '7',
-      observed: {
-        buyerFirstToken: latency(1200),
-        engineSpeed: { samples: 1, p50MinTokensPerSecond: 50 },
-      },
-    },
-  });
-  assert.equal(model.free?.observed, null);
-  assert.equal(model.paid?.observed?.buyerFirstToken.samples, 1);
-  assert.equal(model.paid?.observed?.engineSpeed.p50MinTokensPerSecond, 50);
-  assert.throws(
-    () =>
-      parseModel({
-        modelId: 'm',
-        free: { ...totals, observed: { buyerFirstToken: latency(1) } },
-      }),
-    /observed\.engineSpeed/,
-  );
+void test('the current period stays known while the index waits for its next run', () => {
+  const start = Date.parse('2026-12-21');
+  const readAt = start + 6 * 3_600_000;
+  const current = (minutesBehind: number) =>
+    dailyChain({
+      aggregatedAt: readAt,
+      backfillDone: true,
+      indexedAt: readAt - minutesBehind * 60_000,
+      historyFloorMs: 0,
+      error: null,
+      days: [{ day: 'now', start, end: start + 86_400_000, gyblos: null }],
+    })[0]?.opens;
+  assert.equal(current(0), 0);
+  assert.equal(current(10.1), 0);
+  assert.equal(current(21), null);
 });

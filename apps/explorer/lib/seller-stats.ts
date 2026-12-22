@@ -1,17 +1,13 @@
 import {
-  parseSellerDays,
   parseSellerWindow,
   type ModelStat,
   type SellerDay,
 } from './collector-shape';
 import { type ExplorerNetwork } from './config';
-import type { RangeDays, StatsWindow } from './range';
-import { requestNow } from './request-now';
-import { readCompleteDays, readWindow, windowBuckets } from './stats-window';
-import { withNotes } from './usage';
+import type { StatsWindow } from './range';
+import { readWindow, windowBuckets } from './stats-window';
 
 export interface SellerStats {
-  aggregatedAt: number | null;
   days: SellerDay[];
   models: ModelStat[];
   error: string | null;
@@ -20,7 +16,7 @@ export interface SellerStats {
 export async function getSellerStats(
   nodeId: string,
   window: StatsWindow,
-  days: readonly { day: string; note?: string }[],
+  days: readonly { day: string }[],
   withCuts: boolean,
   network: ExplorerNetwork,
 ): Promise<SellerStats> {
@@ -36,34 +32,11 @@ export async function getSellerStats(
       windowBuckets(body, window, withCuts),
       days,
     );
-    return { ...stats, days: withNotes(stats.days, days), error: null };
+    return { ...stats, error: null };
   } catch (error) {
     return {
-      aggregatedAt: null,
       days: [],
       models: [],
-      error: error instanceof Error ? error.message : 'seller unavailable',
-    };
-  }
-}
-
-export async function getSellerUtcDays(
-  nodeId: string,
-  days: RangeDays,
-  network: ExplorerNetwork,
-) {
-  try {
-    const body = await readCompleteDays(
-      `sellers/${encodeURIComponent(nodeId)}`,
-      days,
-      requestNow(),
-      false,
-      network,
-    );
-    return { days: parseSellerDays(body), error: null };
-  } catch (error) {
-    return {
-      days: [],
       error: error instanceof Error ? error.message : 'seller unavailable',
     };
   }

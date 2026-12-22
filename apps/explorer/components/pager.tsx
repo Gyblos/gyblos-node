@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import {
@@ -10,7 +11,8 @@ import {
   type Sortable,
   type SortedTable,
 } from '../lib/paging';
-import { Pagination } from './board/pagination';
+import { CONTROL_BUTTON } from './board/button';
+import { cx } from './board/cx';
 
 export function pagedRows<T>(
   query: ExplorerQuery,
@@ -27,22 +29,35 @@ export function pagedRows<T>(
   return page;
 }
 
-export function Pager({ label, view }: { label: string; view: PagerView }) {
-  return (
-    <div
-      data-query-control=""
-      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-separator-border px-4 py-1.5"
+function Step({ href, label }: { href: string | undefined; label: string }) {
+  return href ? (
+    <Link href={href} scroll={false} className={CONTROL_BUTTON}>
+      {label}
+    </Link>
+  ) : (
+    <span
+      aria-disabled
+      className={cx(CONTROL_BUTTON, 'opacity-40 hover:border-edge')}
     >
-      <span className="font-mono text-xs text-dim">{view.rows}</span>
-      <Pagination
-        aria-label={`${label} pages`}
-        page={view.page}
-        totalPages={view.pages}
-        hrefs={view.hrefs}
-        showPages={view.showPages}
-        previousLabel={view.previousLabel}
-        nextLabel={view.nextLabel}
+      {label}
+    </span>
+  );
+}
+
+export function Pager({ label, view }: { label: string; view: PagerView }) {
+  if (view.pages <= 1) return null;
+  return (
+    <nav
+      aria-label={`${label} pages`}
+      data-query-control=""
+      className="mt-4 flex items-center gap-1.5 text-dim"
+    >
+      <span className="mr-auto">{view.rows}</span>
+      <Step
+        href={view.hrefs[view.page - 1]}
+        label={view.previousLabel ?? 'Previous'}
       />
-    </div>
+      <Step href={view.hrefs[view.page + 1]} label={view.nextLabel ?? 'Next'} />
+    </nav>
   );
 }

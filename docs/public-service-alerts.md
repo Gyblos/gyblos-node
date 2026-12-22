@@ -65,12 +65,11 @@ Limits:
   runbook, not a machine-stable API. A freshness signal is the follow-up, not
   part of this change.
 - Row 9 must watch `/sellers`: the home page never renders
-  `Sellers and models as of`; its freshness text is different. UptimeRobot sends
-  no explorer network cookie, so the explorer uses its default network: mainnet
-  while `EXPLORER_MAINNET` is `on`. The keyword monitors therefore cover mainnet
-  only. They do not cover devnet catalog staleness or devnet
-  `Source unavailable`, and they do not cover the network-status date
-  (`Online, offline and not published status as of`).
+  `Sellers and models as of`. UptimeRobot sends no explorer network cookie, so
+  the explorer uses its default network: mainnet while `EXPLORER_MAINNET` is
+  `on`. The keyword monitors therefore cover mainnet only. They do not cover
+  devnet catalog staleness or devnet `Source unavailable`, and they do not cover
+  the date of the network status (`as of` beside the **Not online** list).
 - The relay monitors cover only HTTPS `/healthz`. They do not prove that UDP
   7842, QUIC address discovery or relayed traffic work.
 - The installer check intentionally follows redirects. A failure can be in
