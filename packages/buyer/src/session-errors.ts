@@ -35,6 +35,7 @@ import {
   PaymentSessionError,
   SESSION_CODES,
 } from '@gyblos/protocol/payment-session';
+import { BatchClientError } from '@gyblos/transport-iroh/batch-client';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { buyerApiKeyErrorView } from './api-key-http';
@@ -62,6 +63,14 @@ const isPaidTimeout = (error: unknown) =>
   (error instanceof FreeBuyerError &&
     error.code === FREE_BUYER_CODES.TIMEOUT) ||
   (error instanceof DOMException && error.name === 'TimeoutError');
+const provenUnsent = (
+  error: PaymentSessionError | BatchChannelError,
+  dispatch: ChatRequestDispatch | undefined,
+) =>
+  dispatch?.paid === true &&
+  !dispatch.dispatched &&
+  !(error instanceof BatchChannelError && error.remote) &&
+  !(error instanceof BatchClientError && error.sent);
 const isUnsentChannelError = (error: unknown) =>
   error instanceof UnsentOpeningError ||
   error instanceof UnsentSessionPreflightError ||
@@ -189,7 +198,7 @@ export function classifyPaidError(
     error instanceof PaymentSessionError ||
     error instanceof BatchChannelError
   )
-    return unavailable(error.code, dispatch?.dispatched === false);
+    return unavailable(error.code, provenUnsent(error, dispatch));
   if (error instanceof InsufficientWalletBalanceError)
     return {
       code: error.code,

@@ -9,6 +9,7 @@ import {
   PaymentSessionError,
   SESSION_CODES,
 } from '@gyblos/protocol/payment-session';
+import { BatchClientError } from '@gyblos/transport-iroh/batch-client';
 
 const failures = [
   new PaymentSessionError(SESSION_CODES.UNAVAILABLE),
@@ -29,12 +30,25 @@ void test('a channel failure after the question is written, or without that reco
       assert.equal(classifyPaidError(error, dispatch)?.neverSent, false);
 });
 
-void test('a remote failure keeps the seller answer uncertain', () => {
-  const remote = new BatchChannelError(PAID_EXECUTION_CODES.INTERNAL, true);
-  assert.equal(
-    classifyPaidError(remote, { paid: true, dispatched: true })?.neverSent,
-    false,
-  );
+void test('evidence that something reached the seller outweighs a missing dispatch mark', () => {
+  for (const error of [
+    new BatchChannelError(PAID_EXECUTION_CODES.INTERNAL, true),
+    new BatchClientError(SESSION_CODES.UNAVAILABLE, true),
+    new BatchClientError(PAID_EXECUTION_CODES.CANCELLED, true, true),
+  ])
+    assert.equal(
+      classifyPaidError(error, { paid: true, dispatched: false })?.neverSent,
+      false,
+      error.name,
+    );
+});
+
+void test('a failure outside a registered paid attempt does not claim it was never sent', () => {
+  for (const error of failures)
+    assert.equal(
+      classifyPaidError(error, { paid: false, dispatched: false })?.neverSent,
+      false,
+    );
 });
 
 void test('every payment channel failure has a sentence, not only a code', () => {
