@@ -197,6 +197,9 @@ doesn't reach the container. The native service also reads only its `seller.env`
 - TOML with an inline credential, or a URL with a credential in its query, fails with `INLINE_SECRET`.
   A credential hidden in a URL path can slip through, so review the output before you share it.
 
+Validation warnings such as `ENV_SWITCH_NOT_STRICT` and `REASONING_UNVERIFIED` don't fail the check. For
+each error code and its fix, see [Troubleshooting](/en/help/troubleshooting#configuration-rejected).
+
 ### Give the seller an API key [#api-key]
 
 Anthropic, OpenAI and other hosted APIs need a key, and so does vLLM started with `--api-key`. The offer's
@@ -211,8 +214,8 @@ chmod 600 ~/.gyblos/seller.env
 nano ~/.gyblos/seller.env
 ```
 
-Add one line with the name, `=` and your key, without spaces or quotes. The background service reads this file by
-itself. A command you type doesn't, so load it before `gyblos doctor` or `gyblos seller start` in a terminal:
+Add one line with the name, `=` and your key, without spaces or quotes. The background service reads this file when
+it starts; if it is already running, run `gyblos seller service restart`. A command you type doesn't, so load it before `gyblos doctor` or `gyblos seller start` in a terminal:
 
 ```sh
 set -a; . ~/.gyblos/seller.env; set +a
@@ -228,9 +231,6 @@ key, so it doesn't stay in the history:
 ```powershell
 $env:ANTHROPIC_API_KEY = Read-Host "API key"
 ```
-
-Validation warnings such as `ENV_SWITCH_NOT_STRICT` and `REASONING_UNVERIFIED` don't fail the check. For
-each error code and its fix, see [Troubleshooting](/en/help/troubleshooting#configuration-rejected).
 
 **Related:** [CLI reference](/en/reference/cli) · [Change models and limits](/en/sellers/models-offers) ·
 [Data and privacy](/en/reference/data-and-privacy).

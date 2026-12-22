@@ -111,7 +111,7 @@ sigue rechazando un archivo que valida, ejecuta doctor. Los valores por defecto 
 | `TOML_SYNTAX`, `UNKNOWN_KEY`, `WRONG_TYPE`                                                                | Corrige la sintaxis, quita la clave desconocida o usa el tipo exigido. No repitas `[discovery]` ni la oferta de un modelo                                                                                                                                |
 | `INVALID_CAP`                                                                                             | Usa enteros positivos; el límite por comprador no puede superar el total diario                                                                                                                                                                          |
 | `INVALID_LIMIT`                                                                                           | Mantén cada valor de capacidad en su rango, y conexiones × tasa por comprador dentro de la tasa global                                                                                                                                                   |
-| `INSECURE_URL`                                                                                            | La dirección no es `https` ni es este equipo. Usa `https`, o ejecuta el vendedor en el equipo del motor con `http://127.0.0.1`                                                                                                                           |
+| `INSECURE_URL`                                                                                            | La dirección no es `https`. Un relay siempre lo necesita. Un motor también puede usar `http://127.0.0.1`, con el vendedor en el equipo del motor                                                                                                         |
 | `INLINE_SECRET`                                                                                           | Quita la credencial del TOML; nombra una variable y defínela en `seller.env`. Rota con su emisor una credencial expuesta                                                                                                                                 |
 | `RELAY_ONLY_CONFLICT`                                                                                     | Quita la dirección externa o desactiva el modo solo relay, incluidas las variables de entorno                                                                                                                                                            |
 | `SELLER_SETTING_UNSUPPORTED`                                                                              | Quita `node.data_dir`, `node.rpc_url` o `node.payout_wallet` del archivo                                                                                                                                                                                 |
@@ -224,7 +224,8 @@ cd ~/gyblos-seller
 docker compose run --rm --entrypoint rm seller /data/seller/public-sequence-v2.lock
 ```
 
-Ejecuta `gyblos doctor` otra vez: `SEQUENCE_LOCK_PRESENT` ya no aparece y puedes iniciar el vendedor. Nunca edites
+Ejecuta `gyblos doctor` otra vez (en Docker, `docker compose run --rm seller gyblos doctor`):
+`SEQUENCE_LOCK_PRESENT` ya no aparece y puedes [iniciar el vendedor](/es/sellers/operate#detén-e-inicia). Nunca edites
 ni borres `public-sequence-v2.json`, el contador mismo, ni ningún otro lock.
 
 ## App de escritorio y comprador local [#escritorio-y-comprador-local]

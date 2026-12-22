@@ -202,6 +202,10 @@ host no llega al contenedor. El servicio nativo también lee solo su `seller.env
 - Un TOML con una credencial escrita, o una URL con una credencial en su query, falla con `INLINE_SECRET`.
   Una credencial escondida en la ruta de una URL puede pasar, así que revisa la salida antes de compartirla.
 
+Los avisos de validación como `ENV_SWITCH_NOT_STRICT` y `REASONING_UNVERIFIED` no hacen fallar la revisión.
+Para cada código de error y su solución, consulta
+[Solución de problemas](/es/help/troubleshooting#configuración-rechazada).
+
 ### Dale una API key al vendedor [#clave-de-api]
 
 Anthropic, OpenAI y otras API alojadas necesitan una clave, y también vLLM iniciado con `--api-key`. El
@@ -217,7 +221,7 @@ nano ~/.gyblos/seller.env
 ```
 
 Agrega una línea con el nombre, `=` y tu clave, sin espacios ni comillas. El servicio en segundo plano lee este
-archivo solo. Un comando que escribes no lo lee, así que cárgalo antes de `gyblos doctor` o `gyblos seller start` en
+archivo al iniciar; si ya está en marcha, ejecuta `gyblos seller service restart`. Un comando que escribes no lo lee, así que cárgalo antes de `gyblos doctor` o `gyblos seller start` en
 una terminal:
 
 ```sh
@@ -234,10 +238,6 @@ clave, así no queda en el historial:
 ```powershell
 $env:ANTHROPIC_API_KEY = Read-Host "API key"
 ```
-
-Los avisos de validación como `ENV_SWITCH_NOT_STRICT` y `REASONING_UNVERIFIED` no hacen fallar la revisión.
-Para cada código de error y su solución, consulta
-[Solución de problemas](/es/help/troubleshooting#configuración-rechazada).
 
 **Relacionado:** [Referencia de la CLI](/es/reference/cli) · [Cambia modelos y límites](/es/sellers/models-offers) ·
 [Datos y privacidad](/es/reference/data-and-privacy).
