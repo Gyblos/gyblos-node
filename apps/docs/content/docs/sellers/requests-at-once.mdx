@@ -31,6 +31,10 @@ The buyer is told that your seller is busy, usually before it sends its question
 app and the command line then try another seller of the same model. If there is none, they ask yours again every
 2 seconds until the request reaches its time limit. Your seller stays in the public list.
 
+A paid question can also be refused later, if your last place is taken while the buyer's channel opens or just
+before the answer starts. That question ends with an error and isn't charged. The buyer has to ask again, and
+may not reach your seller right away.
+
 ## How it differs from `max_sessions` [#max-sessions]
 
 | Setting                   | What it counts                                    | How long one lasts                     |
@@ -88,8 +92,7 @@ of these models, leave `max_concurrent_requests` out.
 Start low and raise it while the answers are still fast enough. More requests at once give more text in total, but
 each buyer's answer is slower.
 
-At some point the total stops growing and each buyer only waits longer. The best number is the last one before that
-happens. It depends on your GPU, model and context, so use the hints for your engine:
+At some point the total stops growing and each buyer only waits longer. Don't go past that point. It depends on your GPU, model and context, so use the hints for your engine:
 
 - **vLLM:** look for this line in its startup log:
 

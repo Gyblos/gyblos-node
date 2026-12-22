@@ -31,6 +31,10 @@ Se le avisa que tu vendedor está ocupado, normalmente antes de que envíe su pr
 línea de comandos de Gyblos prueban entonces con otro vendedor del mismo modelo. Si no hay otro, vuelven a preguntarle al
 tuyo cada 2 segundos hasta que la solicitud llega a su límite de tiempo. Tu vendedor sigue en la lista pública.
 
+Una pregunta de pago también puede rechazarse más tarde, si tu último lugar se ocupa mientras se abre el canal del
+comprador o justo antes de que empiece la respuesta. Esa pregunta termina con un error y no se cobra. El comprador
+tiene que volver a preguntar, y puede que no llegue a tu vendedor de inmediato.
+
 ## En qué se diferencia de `max_sessions` [#max-sessions]
 
 | Ajuste                    | Qué cuenta                                                  | Cuánto dura cada uno                           |
@@ -88,8 +92,7 @@ Con uno de estos modelos, no pongas `max_concurrent_requests`.
 Empieza con un número bajo y súbelo mientras las respuestas sigan siendo lo bastante rápidas. Con más solicitudes a la
 vez se genera más texto en total, pero la respuesta de cada comprador es más lenta.
 
-En algún punto el total deja de crecer y cada comprador solo espera más. El mejor número es el último antes de que eso
-pase. Depende de tu GPU, tu modelo y tu contexto, así que usa las pistas de tu motor:
+En algún punto el total deja de crecer y cada comprador solo espera más. No pases de ese punto. Depende de tu GPU, tu modelo y tu contexto, así que usa las pistas de tu motor:
 
 - **vLLM:** busca esta línea en su registro de inicio:
 
