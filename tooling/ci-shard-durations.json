@@ -598,6 +598,7 @@
   "tests/lab/lab-entry-guard.test.ts": 439917000,
   "tests/lab/lab-home.test.ts": 471972500,
   "tests/lab/concurrency-load-checks.test.ts": 1000000000,
+  "tests/lab/concurrency-load-receipts.test.ts": 1000000000,
   "tests/lab/concurrency-load.test.ts": 60000000000,
   "tests/lab/lab-scenario.test.ts": 32000000000,
   "tests/lab/node-discovery-acceptance.test.ts": 3705554000,

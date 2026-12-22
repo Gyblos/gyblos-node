@@ -30,6 +30,7 @@ import {
   upstreamPath,
   type LoadOptions,
 } from './seller-config';
+import { receiptsAfter } from './stored-receipts';
 import { askStreaming, type LoadAnswer } from './stream-ask';
 
 type Buyer = Awaited<ReturnType<CliE2eHost['buyer']>>;
@@ -171,22 +172,18 @@ async function loadThrough(options: LoadOptions, tap: EngineTap) {
     const to = performance.timeOrigin + performance.now();
     const expected =
       warmup.length + answers.filter((answer) => !answer.error).length;
-    const receiptsAfter = async (count: number) => {
-      for (let waited = 0; ; waited++) {
-        await delay(LOAD.settleMs);
-        const stored = await listReceipts({
-          environment: seller.home.environment,
-          role: P2P_ROLES.SELLER,
-          nodeId: seller.role.nodeId,
-        });
-        if (
-          completedUsage(stored).length >= count ||
-          waited >= LOAD.receiptTries
-        )
-          return stored;
-      }
-    };
-    const receipts = completedUsage(await receiptsAfter(expected));
+    const storedReceipts = (count: number) =>
+      receiptsAfter(
+        () =>
+          listReceipts({
+            environment: seller.home.environment,
+            role: P2P_ROLES.SELLER,
+            nodeId: seller.role.nodeId,
+          }),
+        count,
+        { tries: LOAD.receiptTries, waitMs: LOAD.settleMs },
+      );
+    const receipts = completedUsage(await storedReceipts(expected));
     const hostLoadAfter = loadavg();
     const calls = tap.calls.slice(before);
     const enginePeak = tap.peak();
@@ -195,7 +192,7 @@ async function loadThrough(options: LoadOptions, tap: EngineTap) {
       ask(index, options.rounds + 1),
     );
     const recovered = afterLoad.map((row) => row.answer);
-    const allReceipts = await receiptsAfter(
+    const allReceipts = await storedReceipts(
       expected + recovered.filter((answer) => !answer.error).length,
     );
     const charges = chargeChecks({
