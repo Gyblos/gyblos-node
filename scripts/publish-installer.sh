@@ -39,6 +39,7 @@ tag=${GITHUB_REF_NAME:-}
 [ "$tag" = "v$version" ] || die "the tag '$tag' does not name the release $version."
 
 cd "$(git rev-parse --show-toplevel)"
+sh scripts/check-release-notes.sh "$version"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 native_files=
@@ -103,17 +104,39 @@ identity="$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF"
 cat >"$out/notes.md" <<EOF
 Gyblos $version: the desktop app for buyers and the seller node.
 
-## Changes
+## Changes in 0.1.0-beta.20
 
-- Buyers: a new paid channel lasts 23 h 50 min by default, up from 1 h. When the desktop app loads its buyer settings, a config still at exactly 1 h is moved to the new default. CLI configs keep their value.
-- Buyers: the desktop app keeps the last verified balance on screen when a later read fails. An unavailable balance is read again after 5 s and then 15 s.
-- Buyers: a warm paid request reuses an open channel's status read if that read is less than one second old, so it makes fewer chain reads.
-- RPC URLs must use https. Plain http is accepted only for localhost, 127.0.0.1 or [::1]. Roles, \`GYBLOS_RPC_URL\` and the mainnet installer refuse any other plain http endpoint, and the error names the setting. A role file that holds such an endpoint is refused when it loads: edit its \`rpcUrl\` to https by hand.
-- Paid declared offers: when an answer is more than twice Gyblos's own estimate, it is still delivered and billed within your limits. The buyer then stops choosing that seller for later paid requests until the buyer restarts or sixteen other overbilled sellers have since been stopped.
-- Buyers: with a seller pinned (\`pinned_node_id\` or \`--seller\`), a request asks that seller for its quote without waiting for the other sellers to reply first.
-- Buyers: the model catalog loads faster. A slow model no longer holds up the reads of the models listed after it.
-- Buyers: when this buyer process is still holding its own payment journal, a channel check waits up to 2 seconds for it, instead of failing at once.
-- Buyers: \`gyblos buyer chat --timing\` prints a \`Timing:\` line after each answer, showing how long each step took. Without the flag, each answer prints as before.
+**Update buyers before sellers.** Sellers running beta.20 require buyers to sign in with GitHub.
+That means beta.19 buyers cannot use their free or paid offers.
+
+### For buyers
+
+- Update the desktop app and sign in with GitHub. For the CLI, run \`npm install -g gyblos@$version\`
+  and then \`gyblos buyer login\` with your existing profile. Requests made with API keys also need an active session.
+- Paid chats can start responding sooner because they reuse recent checks on an open channel.
+  Run \`gyblos buyer chat --timing\` to see how long it takes to receive the first text.
+- The desktop app keeps your session while it is valid, retries renewal after a brief network outage
+  and checks your session when your computer wakes up.
+- When you switch or restore a wallet, the desktop app refreshes the balance once the buyer switches
+  to that address. If the balance is unavailable, the app keeps trying in the background.
+
+### For sellers
+
+Wait until the new desktop app and CLI are available before updating your node.
+Remove \`disable_thinking\` from your engine settings before restarting. Gyblos now rejects that option.
+For OpenAI-compatible engines that need this setting, use \`thinking = "chat_template"\` with a compatible
+local server or \`thinking = "enable_thinking"\` with a compatible hosted provider. Keep \`reasoning = ["off"]\`
+on the offer.
+
+### Known limits
+
+- [Interrupted sign-in renewal](https://github.com/Gyblos/gyblos-node/issues/1612). If your computer
+  sleeps or disconnects after the server renews your session but before the app saves the reply,
+  you may need to sign in with GitHub again using the same profile.
+- [Automatic seller selection](https://github.com/Gyblos/gyblos-node/issues/1621). With many paid
+  offers for one model, Auto can check your balance often enough to hit the Gyblos RPC limit.
+  The app then uses the public Solana endpoint for five minutes. Reads may slow down or fail.
+  You can choose a specific seller instead.
 
 ## Desktop app
 
@@ -160,7 +183,7 @@ Going back to beta.18 or earlier is not supported once a payment journal holds m
 
 Some beta.19 settings make older releases refuse their config, so remove them before you go back:
 
-- A seller on beta.18 or earlier refuses a node config that sets \`disable_thinking\` on an engine. Remove that line, or keep this release.
+- A seller on beta.18 or earlier refuses a node config that sets \`disable_thinking\` on an engine. Remove that line before starting the seller.
 - A buyer on beta.18 or earlier refuses a buyer config that has \`[[confirmed_listings]]\` entries, which this release's desktop app and \`gyblos buyer chat\` write. Delete those tables, and the older buyer loads the rest of the file.
 - A buyer on beta.18 or earlier refuses a buyer config that sets \`catalog_models = true\`, which you can set by hand. Remove that line.
 
