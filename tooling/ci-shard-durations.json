@@ -541,6 +541,7 @@
   "tests/lab/cli-e2e-desktop-choice.test.ts": 17000000000,
   "tests/lab/cli-e2e-devnet-funder.test.ts": 1500000000,
   "tests/lab/cli-e2e-early-settle.test.ts": 18968349500,
+  "tests/lab/cli-e2e-engine-loading.test.ts": 8524859750,
   "tests/lab/cli-e2e-help.test.ts": 5000000000,
   "tests/lab/cli-e2e-hosted-thinking.test.ts": 8080000000,
   "tests/lab/cli-e2e-idle-release.test.ts": 14580000000,
