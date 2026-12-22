@@ -5,6 +5,7 @@ import {
   BUYER_LOGOUT_FLAGS,
   BUYER_COMMANDS as COMMANDS,
 } from '@gyblos/buyer/command-constants';
+import { BUYER_SETTINGS_MESSAGES } from '@gyblos/buyer/constants';
 import {
   buyerSignIn,
   buyerSignOut,
@@ -76,7 +77,7 @@ export async function profileCommand(
     );
   const role = await loadRole(P2P_ROLES.BUYER).catch(() => undefined);
   if (role?.role !== P2P_ROLES.BUYER)
-    return fail(ERRORS.CONFIG_MISSING, 'Run gyblos buyer init first.');
+    return fail(ERRORS.CONFIG_MISSING, BUYER_SETTINGS_MESSAGES.INIT_REQUIRED);
   const profile = buyerProfile(process.env, role.nodeId, BUYER_LOGIN_KEYS);
   const request = sessionRequest(BUYER_AUTH_ORIGIN, role.nodeId);
   try {

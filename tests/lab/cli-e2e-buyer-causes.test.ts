@@ -23,7 +23,7 @@ import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 type Buyer = Awaited<ReturnType<CliE2eHost['buyer']>>;
 
-const BUSY = /another buyer is running; stop the other buyer first/;
+const BUSY = /Another Gyblos buyer is running with this home\. Stop it first: /;
 const INVALID = /the buyer config\.toml is not valid/;
 const UNSAFE =
   /The buyer folder could not be checked safely\. Make sure it belongs to you and only you can open it/;
@@ -176,7 +176,10 @@ void test(
         mode: FILE_MODES.privateDirectory,
       });
       await chmod(directory, 0o755);
-      await refuses(buyer, [['max-channels', '2']], unreadable);
+      await refuses(buyer, [['max-channels', '2']], {
+        ...unreadable,
+        text: /Your payment records .* Do not delete them: /,
+      });
       await chmod(directory, FILE_MODES.privateDirectory);
 
       const lock = rolePathIn(buyer.env, 'buyer', ROLE_FILES.buyerInitLock);

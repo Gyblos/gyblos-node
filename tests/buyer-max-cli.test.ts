@@ -85,5 +85,8 @@ void test('the max command asks for buyer init before a buyer home exists', asyn
     { env: { ...process.env, ...fixture.environment }, encoding: 'utf8' },
   );
   assert.equal(refused.status, 1);
-  assert.match(refused.stderr, /^Run `gyblos buyer init` first\.$/m);
+  assert.match(
+    refused.stderr,
+    /^No buyer is set up yet\. Run `gyblos buyer init` first\.$/m,
+  );
 });

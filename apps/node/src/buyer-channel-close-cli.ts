@@ -43,8 +43,10 @@ import {
   closeSuccess,
   type CloseReport,
 } from './buyer-channel-close-json';
-import { startupMessage } from './buyer-free-main';
+import { startupFailure } from './buyer-free-main';
+import { missingBuyer, UNREADABLE_RECORDS } from './buyer-home-state';
 import { mainnetQuestion, terminalConfirm } from './buyer-withdraw-paid';
+import { CLI_FAILURE_CODES } from './cli-constants';
 import { CHANNEL_CLOSE_ERRORS, withdrawCode } from './cli-failure';
 import { jsonRequested, stdoutOutput } from './cli-json';
 import {
@@ -57,8 +59,6 @@ import {
 
 const CLOSE_USAGE = `Usage: gyblos buyer channels ${BUYER_CHANNELS_COMMANDS.CLOSE} <seller id prefix> [--yes] [--json]\n`;
 const SELLER_ID_PREFIX = /^[0-9a-f]+$/;
-export const CHANNELS_UNREADABLE =
-  'the payment channels could not be read; try again.\n';
 const openingRefusal = (seller: string) =>
   `The channel with seller ${seller} is still opening; nothing was closed. Try again in a minute.\n`;
 const uncertainRefusal = (seller: string) =>
@@ -139,9 +139,15 @@ async function cooperative(
   try {
     host = await (deps.start ?? startOwnBuyer)();
   } catch (error) {
+    const { entry, message } = await startupFailure(
+      error,
+      deps.environment ?? process.env,
+    );
     return fail(
-      CHANNEL_CLOSE_ERRORS.START,
-      `${startupMessage(error)}\nNothing was closed. With every buyer stopped, \`gyblos buyer withdraw\` can also close it on chain.\n`,
+      entry === CLI_FAILURE_CODES.ALREADY_RUNNING
+        ? CHANNEL_CLOSE_ERRORS.RUNNING
+        : CHANNEL_CLOSE_ERRORS.START,
+      `${message}\nNothing was closed. With every buyer stopped, \`gyblos buyer withdraw\` can also close it on chain.\n`,
     );
   }
   try {
@@ -304,8 +310,12 @@ export async function closeMain(
       (deps.now ?? Date.now)(),
     );
   } catch {
-    return fail(CHANNEL_CLOSE_ERRORS.UNREADABLE, CHANNELS_UNREADABLE);
+    return fail(CHANNEL_CLOSE_ERRORS.UNREADABLE, UNREADABLE_RECORDS + '\n');
   }
+  const missing = rows.length
+    ? undefined
+    : await missingBuyer(deps.environment ?? process.env);
+  if (missing) return fail(CHANNEL_CLOSE_ERRORS.MISSING, missing.cause + '\n');
   const found = rows.filter((row) => row.sellerNodeId.startsWith(parsed.query));
   if (found.length !== 1)
     return fail(

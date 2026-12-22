@@ -61,11 +61,10 @@ void test('buyer:free explains each startup failure without printing the home pa
   try {
     const noRole = run('apps/node/src/bin.ts', home, ['buyer', 'free']);
     assert.equal(noRole.status, 1);
-    assert.match(
+    assert.equal(
       noRole.stderr,
-      /FREE_BUYER_CONFIGURATION_REQUIRED BUYER_ROLE_MISSING/,
+      'No buyer is set up yet. Run `gyblos buyer init` first.\n',
     );
-    assert.match(noRole.stderr, /run `gyblos buyer init` first/);
 
     const setup = run('apps/node/src/bin.ts', home, [
       'setup',
@@ -76,24 +75,60 @@ void test('buyer:free explains each startup failure without printing the home pa
     ]);
     assert.equal(setup.status, 0, setup.stderr);
     const noSelection = start(home);
-    assert.match(noSelection.stderr, /SELECTION_CONFIG_MISSING/);
-    assert.match(noSelection.stderr, /config\.toml/);
+    assert.match(
+      noSelection.stderr,
+      /^Could not start the buyer: create config\.toml in the buyer home/,
+    );
 
     const path = join(home, 'buyer', 'config.toml');
     await writeFile(path, 'version = [broken', { mode: 0o600 });
-    assert.match(start(home).stderr, /SELECTION_CONFIG_INVALID/);
+    assert.match(
+      start(home).stderr,
+      /^Could not start the buyer: the buyer config\.toml is not valid/,
+    );
 
     await writeBuyerConfig(path, {
       ...SELECTION,
       request: { ...SELECTION.request, maxTokens: 32769 },
     });
-    assert.match(start(home).stderr, /SELECTION_MAX_TOKENS_TOO_HIGH/);
+    assert.match(
+      start(home).stderr,
+      /^Could not start the buyer: request\.max_tokens in the buyer config\.toml must be at most 32768$/m,
+    );
 
     await writeBuyerConfig(path, SELECTION);
     // The relay token is optional; one that is set must still be well formed.
     const badToken = start(home, { GYBLOS_RELAY_TOKEN: 'short' });
-    assert.match(badToken.stderr, /INVALID_RELAY_TOKEN_LENGTH/);
+    assert.match(
+      badToken.stderr,
+      /^Could not start the buyer: check GYBLOS_RELAYS and, if set, GYBLOS_RELAY_TOKEN/,
+    );
     assert.equal(badToken.stderr.includes('short'), false);
+
+    const LOGIN =
+      'Could not start the buyer: sign in with `gyblos buyer login`, then retry';
+    const signedOut = run('apps/node/src/bin.ts', home, ['buyer', 'chat']);
+    assert.deepEqual(
+      [signedOut.status, signedOut.stdout, signedOut.stderr],
+      [1, '', LOGIN + '\n'],
+    );
+    const document = run('apps/node/src/bin.ts', home, [
+      'buyer',
+      'chat',
+      '--json',
+    ]);
+    assert.deepEqual([document.status, document.stderr], [1, '']);
+    assert.deepEqual(JSON.parse(document.stdout), {
+      ok: false,
+      version: 1,
+      code: 'CLI_CREDENTIALS_REJECTED',
+      message: LOGIN,
+      remediation: 'Supply valid credentials for this provider.',
+      detail: {
+        code: 'FREE_BUYER_CONFIGURATION_REQUIRED',
+        reason: 'BUYER_LOGIN_REQUIRED',
+      },
+    });
 
     for (const result of [noRole, noSelection, badToken])
       assert.equal(result.stderr.includes(home), false, result.stderr);

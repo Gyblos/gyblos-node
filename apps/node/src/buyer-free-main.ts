@@ -13,7 +13,11 @@ import {
   startFreeBuyer,
 } from '@gyblos/buyer/free-startup';
 import type { SellerFailure } from '@gyblos/buyer/seller-failures';
-import { FREE_OUTPUT_TOKENS, PORTS } from '@gyblos/config';
+import {
+  FREE_OUTPUT_TOKENS,
+  PORTS,
+  type HomeEnvironment,
+} from '@gyblos/config';
 import { BUYER_DEPOSIT_MINIMUM_HINT } from '@gyblos/config/batch-session';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { NodeError } from '@gyblos/node/errors';
@@ -21,6 +25,11 @@ import { shutdownSignal } from '@gyblos/runtime';
 import type { RelayConfigurationCode } from '@gyblos/transport-iroh/constants';
 import { RelayConfigurationError } from '@gyblos/transport-iroh/relays';
 
+import {
+  busyBuyer,
+  missingBuyer,
+  UNREADABLE_RECORDS,
+} from './buyer-home-state';
 import {
   listingFlags,
   listingOptions,
@@ -73,10 +82,9 @@ const HINTS: Readonly<Record<FreeBuyerStartupReason, string>> = {
     'the --seller nodeId is not one of the configured sellers; run `gyblos buyer sellers` to list them',
   [FREE_BUYER_STARTUP.TOKENIZER]:
     'the public tokenizer is missing or altered; run `gyblos buyer setup`',
-  [FREE_BUYER_STARTUP.JOURNAL]:
-    'the payment journal is unreadable or another buyer is running; stop the other buyer first',
+  [FREE_BUYER_STARTUP.JOURNAL]: UNREADABLE_RECORDS,
   [FREE_BUYER_STARTUP.LOGIN_REQUIRED]:
-    'sign in with gyblos buyer login, then retry',
+    'sign in with `gyblos buyer login`, then retry',
   [FREE_BUYER_STARTUP.PAID_TOKEN]: `${PAID_BUYER.tokenFile} in the buyer home must be a private (0600) regular file you own holding a token; remove it to generate a new one`,
   [FREE_BUYER_STARTUP.UNKNOWN]: 'unexpected startup failure',
 };
@@ -106,14 +114,28 @@ export function startupMessage(error: unknown) {
   const reason = startupReason(error);
   const hint =
     reason in HINTS ? HINTS[reason as FreeBuyerStartupReason] : RELAY_HINT;
-  return `${FREE_BUYER_CODES.CONFIG} ${reason}: ${hint}`;
+  return `Could not start the buyer: ${hint}`;
 }
 
-export async function startupFailure(error: unknown) {
-  const unsafe = await unsafeBuyerHome(process.env);
+export async function startupFailure(
+  error: unknown,
+  environment: HomeEnvironment = process.env,
+) {
+  const reason = startupReason(error);
+  const home =
+    (await unsafeBuyerHome(environment)) ??
+    (reason === FREE_BUYER_STARTUP.ROLE_MISSING
+      ? await missingBuyer(environment)
+      : await busyBuyer(error, environment));
+  if (home)
+    return { entry: home.entry, message: home.cause, reason: home.code };
   return {
-    entry: unsafe?.entry ?? CLI_FAILURE_CODES.CONFIG_INVALID,
-    message: unsafe?.cause ?? startupMessage(error),
+    entry:
+      reason === FREE_BUYER_STARTUP.LOGIN_REQUIRED
+        ? CLI_FAILURE_CODES.CREDENTIALS_REJECTED
+        : CLI_FAILURE_CODES.CONFIG_INVALID,
+    message: startupMessage(error),
+    reason,
   };
 }
 

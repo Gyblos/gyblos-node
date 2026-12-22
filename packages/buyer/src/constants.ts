@@ -259,7 +259,7 @@ export const PAID_WITHDRAW_CODES = {
   },
 } as const;
 export const BUYER_SETTINGS_MESSAGES = {
-  INIT_REQUIRED: 'Run `gyblos buyer init` first.',
+  INIT_REQUIRED: 'No buyer is set up yet. Run `gyblos buyer init` first.',
   MISSING: 'Missing buyer settings.',
 } as const;
 export const BUYER_BALANCE_CODES = {

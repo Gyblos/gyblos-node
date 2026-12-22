@@ -143,7 +143,10 @@ void test(
       assert.match(buyerHelp.stdout, /^Usage: gyblos buyer <command>/);
       const buyerStart = await gyblos('buyer', 'start');
       assert.equal(buyerStart.code, 1);
-      assert.match(buyerStart.stderr, /run `gyblos buyer init` first/);
+      assert.match(
+        buyerStart.stderr,
+        /^No buyer is set up yet\. Run `gyblos buyer init` first\.$/m,
+      );
       const buyerInit = await gyblos('buyer', 'init');
       assert.equal(buyerInit.code, 1);
       assert.match(

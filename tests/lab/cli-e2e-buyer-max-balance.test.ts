@@ -38,7 +38,7 @@ void test(
       assert.equal(balanceBeforeInit.code, 1);
       assert.match(
         balanceBeforeInit.stderr,
-        /^Run `gyblos buyer init` first\.$/m,
+        /^No buyer is set up yet\. Run `gyblos buyer init` first\.$/m,
       );
       const maxBeforeInit = await cliE2eRun(
         ['buyer', 'max', '0.5', '--json'],

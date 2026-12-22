@@ -111,10 +111,10 @@ succeed, or `{"ok": false, "version": 1, "code": ..., "message": ..., "remediati
 command's own reason, so a script can branch without reading the message. The exit code is the same as
 without `--json`: `buyer withdraw` and `channels close` still exit 2 when another run is needed.
 `buyer chat --json` writes one document for each turn instead, with `data.text`, `data.usage` and
-`data.payment` when the turn completed. Standard output carries only these documents: the chat header, the streamed answer, the `You:` prompt and the status lines go to standard error, so a script reads the answer from `data.text`. A question rejected before it is sent writes a failure document with code `CLI_USAGE`, `detail.code` `BUYER_CHAT_REJECTED` and `gyblos_never_sent` set to `true`. With `--timing`, the document also has `data.timing`, and a failure's `detail` has `timing`. A turn that did
+`data.payment` when the turn completed. Standard output carries only these documents: the chat header, the streamed answer, the `You:` prompt and the status lines go to standard error, so a script reads the answer from `data.text`. A question rejected before it is sent writes a failure document with code `CLI_USAGE`, `detail.code` `BUYER_CHAT_REJECTED` and `gyblos_never_sent` set to `true`. When the chat cannot start, it writes one failure document and exits 1: `detail.reason` names the cause, such as `BUYER_LOGIN_REQUIRED`, or `BUYER_PAYMENT_JOURNAL_UNAVAILABLE` when another buyer is already running with the same home. With `--timing`, the document also has `data.timing`, and a failure's `detail` has `timing`. A turn that did
 not complete is a failure document whose `detail` names its `code` (`null` when the seller gave none)
 and carries `gyblos_never_sent`, the wallet shortfall fields when there are any, and `payment` when the
-seller reported one. An unknown or missing buyer command with `--json` writes one failure document, with
+seller reported one. Before `gyblos buyer init`, every command that needs a buyer answers with the same sentence, exits 1 and, with `--json`, writes `code` `CLI_CONFIG_MISSING`; `doctor` reports it in its own document. An unknown or missing buyer command with `--json` writes one failure document, with
 `code` `CLI_USAGE` and the usage in `detail.usage`, as an unknown seller command does; without `--json` the
 usage prints as text.
 

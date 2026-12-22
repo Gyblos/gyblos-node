@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 
 import { loadBuyerSelectionConfig } from '@gyblos/buyer/buyer-config-file';
+import { BUYER_SETTINGS_MESSAGES } from '@gyblos/buyer/constants';
 import { chainForCaip2 } from '@gyblos/config/chain';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import {
@@ -155,8 +156,7 @@ function missingConfig(
   err: (text: string) => void,
   json: boolean,
 ) {
-  const cause =
-    'the buyer config.toml is missing or unreadable; run `gyblos buyer init` first.';
+  const cause = BUYER_SETTINGS_MESSAGES.INIT_REQUIRED;
   if (json)
     return jsonFailure(
       output,
