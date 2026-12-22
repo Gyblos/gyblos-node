@@ -117,7 +117,7 @@ void test(
       assert.equal(pool[0]!.stored?.snapshot?.cumulativeAtomic, '24');
       assert.equal(await buyer.balance(), funded - DEPOSIT);
       assert.equal(host.chain.sent().length, sentAfterOpen);
-      assert.equal(paid.generations(), 4);
+      assert.equal(paid.generations(), 3);
       assert.deepEqual(host.chain.errors(), []);
       assert.equal(host.externalBlocked(), false);
     } finally {

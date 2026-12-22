@@ -4,9 +4,10 @@ import { createServer, request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 
-import { FILE_MODES, LOCALHOST } from '@gyblos/config';
+import { FILE_MODES, LOCALHOST, SELLER_READINESS } from '@gyblos/config';
 
-import { CLI_E2E } from '../support/cli-e2e-constants';
+import { CLI_E2E, CLI_E2E_ENV } from '../support/cli-e2e-constants';
+import { engineWarmups } from '../support/cli-e2e-engine';
 import { CLI_E2E_OFFERS, cliE2eHost } from '../support/cli-e2e-host';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import { until } from '../support/rpc-route';
@@ -81,6 +82,26 @@ void test(
       assert.equal(host.externalBlocked(), false);
     } finally {
       if (engine) await close(engine);
+      await host.close();
+    }
+  },
+);
+
+void test(
+  "a seller's own engine warmups are not counted as questions it answered",
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost({ [CLI_E2E_ENV.readinessTickMs]: '200' });
+    try {
+      const seller = await host.seller();
+      assert.equal(engineWarmups(seller.engine.seen), 1);
+      await host.advance(SELLER_READINESS.renewBeforeMs + 1000);
+      await until(
+        () => Promise.resolve(engineWarmups(seller.engine.seen) > 1),
+        CLI_E2E.stepMs,
+      );
+      assert.equal(seller.generations(), 0);
+    } finally {
       await host.close();
     }
   },
