@@ -53,6 +53,7 @@ import {
 } from './receipt-uploader-startup';
 import { createSellerReceiptRuntime, openReceiptStore } from './receipts';
 import {
+  assertRoleKeys,
   loadRole,
   nodeSecret,
   rolePath,
@@ -158,9 +159,12 @@ export async function startSeller(
       });
     };
     await stage('configuration');
-    const config = await loadRole(P2P_ROLES.SELLER);
+    const config = await loadRole(P2P_ROLES.SELLER).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      throw new NodeError(NODE_ERROR_CODES.SELLER_ROLE_MISSING);
+    });
     if (config.role !== P2P_ROLES.SELLER)
-      throw new Error('Seller role required.');
+      throw new NodeError(NODE_ERROR_CODES.SELLER_ROLE_NOT_SELLER);
     // Settings refuse missing offers, and paid offers unless a payment server can be built.
     const settings = await loadSellerSettings(process.env, undefined, {
       paidSelling: options.payments !== undefined,
@@ -168,6 +172,7 @@ export async function startSeller(
     const sellsPaid = settings.offers.some(
       ({ offer }) => offer.kind === OFFER_PRICING_KINDS.PAID,
     );
+    await assertRoleKeys(config, process.env, sellsPaid);
     // Seller events (latency, route, refusals, failures) also go to the metrics uploader.
     const observations = uploadObservationBuffer(
       process.env,
