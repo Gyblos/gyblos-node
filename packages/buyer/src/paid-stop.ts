@@ -8,6 +8,7 @@ import type { SessionState } from './session-manager';
 export interface TurnPorts {
   dispatch?: ChatRequestDispatch;
   halt?: AbortSignal;
+  stop?: () => boolean;
 }
 
 export function stoppableTurn(current: AbortSignal) {
@@ -20,12 +21,21 @@ export function stoppableTurn(current: AbortSignal) {
   return {
     work: work.signal,
     halt: halt.signal,
+    stop() {
+      if (dispatched) halt.abort();
+      return dispatched;
+    },
     dispatched() {
       dispatched = true;
     },
     close: () => current.removeEventListener('abort', cancel),
   };
 }
+
+export const stopAnswers =
+  ({ selections }: Pick<SessionState, 'selections'>) =>
+  () =>
+    [...selections.values()].map((turn) => turn.stop?.()).includes(true);
 
 export const selectionPorts = ({
   selections,

@@ -53,6 +53,7 @@ export type OwnedChat = ReturnType<typeof ownedChat> & {
   automatic?: boolean;
   network?: SolanaNetwork;
   usdc?: boolean;
+  stop?: () => boolean;
 };
 export function paidChatMode(mint: string) {
   return {

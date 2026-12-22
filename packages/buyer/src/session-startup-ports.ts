@@ -205,6 +205,7 @@ export async function executePaidSession(
   state.selections.set(id, {
     ...winner,
     halt: turn.halt,
+    stop: turn.stop,
     permission,
     progress,
     dispatch,
