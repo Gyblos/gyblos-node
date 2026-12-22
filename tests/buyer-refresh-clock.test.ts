@@ -206,3 +206,61 @@ void test('a profile keeps the unspent refresh token across an outage and renews
   assert.deepEqual((await profile.read())?.session, next);
   assert.equal(calls.length, 2);
 });
+
+void test('a rejected early refresh cannot unlock the next desktop process', async (t) => {
+  const { login, open, prior } = await setup(
+    t,
+    0,
+    BUYER_AUTH_ERRORS.UNAUTHORIZED,
+  );
+  t.mock.timers.tick(14000);
+  assert.ok(prior.expiresAt > Date.now());
+  await login.restore(true);
+  const states: LoginState[] = [];
+  const other = desktopLogin({
+    profile: open(),
+    nodeId: 'ab'.repeat(32),
+    now: Date.now,
+    wait: async () => {},
+    publish: (state) => states.push(state),
+    request: async () => assert.fail(),
+  });
+  await other.restore();
+  assert.deepEqual(
+    states.map((s) => s.phase),
+    [S.OUT],
+  );
+  assert.equal((await open().read())?.accountId, prior.accountId);
+});
+
+void test('rejection of a stale session cannot suspend a newer rotation', async (t) => {
+  const { profile, desktop, login, prior, next, states } = await setup(t);
+  t.mock.timers.tick(14000);
+  t.mock.method(desktop, 'withRefresh', async () => {
+    await profile.rotate(prior.refreshToken, next);
+    throw new Error(BUYER_AUTH_ERRORS.UNAUTHORIZED);
+  });
+  await login.restore(true);
+  assert.equal(states.at(-1)?.phase, S.ACTIVE);
+  assert.deepEqual((await profile.read())?.session, next);
+});
+
+void test('a rotation between refusal and local suspension wins under the profile lock', async (t) => {
+  const { profile, desktop, login, prior, next } = await setup(
+    t,
+    0,
+    BUYER_AUTH_ERRORS.UNAUTHORIZED,
+  );
+  t.mock.timers.tick(14000);
+  const suspend = desktop.suspend;
+  t.mock.method(
+    desktop,
+    'suspend',
+    async (...args: Parameters<typeof suspend>) => {
+      await profile.rotate(prior.refreshToken, next);
+      return suspend(...args);
+    },
+  );
+  await login.restore(true);
+  assert.deepEqual((await profile.read())?.session, next);
+});

@@ -248,11 +248,21 @@ export async function scheduledBuyerSession(
     if (
       !latest?.session ||
       latest.revision !== saved.revision ||
-      latest.accountId !== saved.accountId ||
-      latest.session.refreshToken === refreshToken
+      latest.accountId !== saved.accountId
     )
       throw error;
-    return profile.checked(latest.session);
+    if (latest.session.refreshToken !== refreshToken)
+      return profile.checked(latest.session);
+    if (
+      error instanceof Error &&
+      (error.message === ERROR.UNAUTHORIZED ||
+        error.message === ERROR.EXPIRED ||
+        error.message === ERROR.DENIED)
+    ) {
+      await profile.suspend(false, { revision: saved.revision, refreshToken });
+      return undefined;
+    }
+    throw error;
   }
 }
 

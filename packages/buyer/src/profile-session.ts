@@ -255,8 +255,17 @@ export function buyerProfile(
         };
       });
     },
-    async suspend(all = false) {
+    async suspend(
+      all = false,
+      expected?: { revision: string; refreshToken: string },
+    ) {
       const previous = await update((profile) => {
+        if (
+          expected &&
+          (profile?.revision !== expected.revision ||
+            profile.session?.refreshToken !== expected.refreshToken)
+        )
+          return refuse();
         if (!profile) return undefined;
         return {
           revision: randomUUID(),
