@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
 import { reconciledEligibility } from '@gyblos/buyer/channel-observer';
@@ -100,6 +101,43 @@ void test('a seller check observes a recently used channel without waiting for e
       replacementAuthorized === false ? SESSION_CODES.CLOSED : null,
     );
   }
+});
+
+void test('two seller checks at once both finish, one after the other', async (t) => {
+  const f = await multisellerLoopback(null);
+  t.after(f.close);
+  const started = batchDeferred<void>();
+  const resume = batchDeferred<void>();
+  const seen: string[] = [];
+  let running = 0;
+  const manager = createBuyerSessionPool({
+    ...f.options,
+    inspect: async () => [
+      row('a', { openingPending: true }),
+      row('b', { openingPending: true }),
+    ],
+    probeOpening: async (entry) => {
+      assert.equal(++running, 1);
+      seen.push(entry.terms.sellerNodeId);
+      started.resolve();
+      await resume.promise;
+      running--;
+      return false;
+    },
+  });
+  t.after(manager.close);
+  const first = manager.reconcileNow('a', t.signal);
+  await started.promise;
+  const others = ['b', 'a'].map((id) => manager.reconcileNow(id, t.signal));
+  const settled = Promise.allSettled([first, ...others]);
+  await delay(20);
+  assert.deepEqual(seen, ['a']);
+  resume.resolve();
+  assert.deepEqual(
+    (await settled).map((result) => result.status),
+    ['fulfilled', 'fulfilled', 'fulfilled'],
+  );
+  assert.deepEqual(seen, ['a', 'b', 'a']);
 });
 
 void test('Billing checks openings through the same job and skips uncertain rows', async (t) => {

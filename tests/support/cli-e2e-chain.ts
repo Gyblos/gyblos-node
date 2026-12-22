@@ -9,7 +9,14 @@ import {
   getTokenSize,
   TOKEN_PROGRAM_ADDRESS,
 } from '@solana-program/token';
-import { address, lamports, signature, type Signature } from '@solana/kit';
+import {
+  address,
+  getSignatureFromTransaction,
+  getTransactionDecoder,
+  lamports,
+  signature,
+  type Signature,
+} from '@solana/kit';
 import { SOLANA_MAINNET_CAIP2 } from '@x402/svm';
 import { uptoTokenAccount } from 'x402-upto-metered';
 
@@ -91,6 +98,23 @@ export async function cliE2eChain(now = Date.now) {
   const context = () => ({ slot: vm.slot() });
   const sync = () => vm.time(Math.floor(now() / 1000));
   let beforeSend = async () => {};
+  let landMs = 0;
+  const landing = new Set<ReturnType<typeof setTimeout>>();
+  const landLater = (wire: string) => {
+    const id = getSignatureFromTransaction(
+      getTransactionDecoder().decode(Buffer.from(wire, 'base64')),
+    );
+    const timer = setTimeout(() => {
+      landing.delete(timer);
+      sync();
+      vm.signer.sendTransaction(wire, vm.network).then(
+        (landed) => sent.push(String(landed)),
+        () => failures.push(wire),
+      );
+    }, landMs);
+    landing.add(timer);
+    return String(id);
+  };
   const tokenParsed = (
     owner: string,
     data: string,
@@ -294,6 +318,7 @@ export async function cliE2eChain(now = Date.now) {
       await beforeSend();
       sync();
       const wire = text(params[0]);
+      if (landMs > 0) return landLater(wire);
       try {
         const id = await vm.signer.sendTransaction(wire, vm.network);
         sent.push(String(id));
@@ -391,7 +416,9 @@ export async function cliE2eChain(now = Date.now) {
     balance: (owner: string) => vm.balance(owner),
     sync,
     beforeSend: (hook: () => Promise<void>) => (beforeSend = hook),
+    landAfter: (ms: number) => (landMs = ms),
     close: async () => {
+      for (const timer of landing) clearTimeout(timer);
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },
