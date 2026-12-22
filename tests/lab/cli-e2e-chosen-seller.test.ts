@@ -11,6 +11,8 @@ import {
 import { cliE2eAnySeller, cliE2eListed } from '../support/cli-e2e-listed';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
+const REJECTED = 'PINNED_SELLER_REJECTED';
+
 void test(
   'with no seller in the settings, --seller with an id from buyer sellers answers from that seller in start and chat',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
@@ -61,16 +63,9 @@ void test(
     const host = await cliE2eHost();
     try {
       const other = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.LOW);
-      const chosen = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.MID);
-      const costly = await host.seller(
-        CLI_E2E_OFFERS.PAID,
-        CLI_E2E_PRICES.HIGH,
-      );
-      const buyer = await host.buyer([chosen], cliE2eAnySeller(host));
-      for (const seller of [other, chosen, costly])
-        await cliE2eListed(host, seller);
+      const buyer = await host.buyer([other], cliE2eAnySeller(host));
+      await cliE2eListed(host, other);
       const others = other.generations();
-      const expensive = costly.generations();
 
       await buyer.start();
       const automatic = await buyer.ask('synthetic question for any seller');
@@ -78,6 +73,13 @@ void test(
       assert.equal((await buyer.current().stop()).code, 0);
       assert.equal(other.generations(), others + 1);
 
+      const chosen = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.MID);
+      const costly = await host.seller(
+        CLI_E2E_OFFERS.PAID,
+        CLI_E2E_PRICES.HIGH,
+      );
+      for (const seller of [chosen, costly]) await cliE2eListed(host, seller);
+      const expensive = costly.generations();
       await buyer.start(['--seller', chosen.role.nodeId]);
       const first = await buyer.ask('synthetic question for a chosen seller');
       assert.equal(first.execution, 'paid', JSON.stringify(first));
@@ -85,25 +87,33 @@ void test(
       const sent = host.chain.sent().length;
       await chosen.current().stop();
       const stopped = await buyer.ask('synthetic question while it is stopped');
-      assert.equal(stopped.execution, undefined, JSON.stringify(stopped));
-      assert.equal(stopped.neverSent, true, JSON.stringify(stopped));
+      assert.deepEqual([stopped.error, stopped.neverSent], [REJECTED, true]);
       assert.equal((await buyer.current().stop()).code, 0);
 
       await buyer.start(['--seller', costly.role.nodeId]);
       const above = await buyer.ask('synthetic question above the limits');
-      assert.equal(above.error, 'PINNED_SELLER_REJECTED');
-      assert.equal(above.neverSent, true);
+      assert.deepEqual([above.error, above.neverSent], [REJECTED, true]);
       assert.equal((await buyer.current().stop()).code, 0);
 
       await buyer.start(['--seller', 'ab'.repeat(32)]);
       const unknown = await buyer.ask('synthetic question for nobody');
-      assert.equal(unknown.neverSent, true, JSON.stringify(unknown));
-
+      assert.deepEqual([unknown.error, unknown.neverSent], [REJECTED, true]);
+      assert.equal((await buyer.current().stop()).code, 0);
       assert.deepEqual(
         [other.generations(), chosen.generations(), costly.generations()],
         [others + 1, paid, expensive],
       );
       assert.equal(host.chain.sent().length, sent);
+
+      const raised = await buyer.run(['buyer', 'auto', '200', '400']);
+      assert.equal(raised.code, 0, raised.stderr);
+      await buyer.start(['--seller', costly.role.nodeId]);
+      const within = await buyer.ask('synthetic question within the limits');
+      assert.equal(within.execution, 'paid', JSON.stringify(within));
+      assert.deepEqual(
+        [other.generations(), costly.generations()],
+        [others + 1, expensive + 1],
+      );
       assert.deepEqual(host.chain.errors(), []);
     } finally {
       await host.close();
