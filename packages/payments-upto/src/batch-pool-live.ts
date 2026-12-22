@@ -57,12 +57,12 @@ export function forgetLive(live: PoolLive, id: string) {
   live.closed.delete(id);
   live.retired.delete(id);
 }
-export async function markUnprovenOpenings(
+export async function markInterruptedOpenings(
   { paths, now }: Pick<BatchPoolOptions, 'paths' | 'now'>,
   rows: PoolRow[],
 ) {
   for (const row of rows) {
-    if (row.legacy || !row.ready) continue;
+    if (row.legacy || !row.ready || row.requestId === null) continue;
     const record = await poolChild(paths, row);
     if (
       !record.opening ||
