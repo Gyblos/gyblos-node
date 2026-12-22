@@ -77,19 +77,17 @@ void test('an opening an earlier version stored without its sent mark is not lis
   });
 });
 
-void test('an opening an earlier version stored without its sent mark is not listed as an open channel when that version had freed its request', async (t) => {
-  const { opening, row } = await earlierJournal(t, true);
-  const released = JSON.parse(await readFile(opening.pool.state, 'utf8'));
-  Object.assign(released.entries[0], { requestId: null, uncertain: false });
-  await writeFile(opening.pool.state, JSON.stringify(released));
-  const left = await row();
-  assert.equal(left.requestId, null);
-  assert.equal(left.stored?.openingPending, undefined);
+void test('a channel whose deposit was confirmed and never used stays open when the pool opens again', async (t) => {
+  const { opening, journal, read, row } = await earlierJournal(t, false);
+  const confirmed = JSON.parse(await readFile(opening.pool.state, 'utf8'));
+  Object.assign(confirmed.entries[0], { requestId: null, uncertain: false });
+  await writeFile(opening.pool.state, JSON.stringify(confirmed));
   const pool = await heldPool(opening.rig, NOW);
   t.after(pool.dispose);
+  assert.deepEqual(await read(), journal);
   const listed = await row();
-  assert.equal(listed.stored?.openingPending, true);
-  assert.equal(buyerChannelRows([listed], NOW)[0]?.depositPending, true);
+  assert.equal(listed.stored?.openingPending, undefined);
+  assert.equal(buyerChannelRows([listed], NOW)[0]?.depositPending, false);
 });
 
 void test('an opening an earlier version stored without its sent mark is recorded open when the chain shows its deposit', async (t) => {

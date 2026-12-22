@@ -139,11 +139,11 @@ that stored opening proves that no deposit left the wallet, so the pool frees
 the reservation and the next question prepares a new opening.
 
 Earlier versions stored the opening first and the mark later, so a buyer that
-ended in between left an opening without a mark. When the pool opens, it marks
-every unfunded opening that has no request, and the reconciliation job then
-checks it on chain. An unused channel can show as opening until that check ends.
-A preparation that never stored an opening and whose terms expired is replaced
-by the next question to that seller.
+ended in between left an opening without a mark. When the pool opens and still
+holds the interrupted request of such an opening, it adds the mark, and the
+reconciliation job then checks the opening on chain. A preparation that never
+stored an opening and whose terms expired is replaced by the next question to
+that seller.
 
 If the buyer ended while a deposit was on its way, or before the first question
 on that channel was written, the journal shows that no request was ever sent.
