@@ -429,9 +429,10 @@ start succeeds.
 
 Every engine refuses plain `http` to `localhost`, `host.docker.internal` or any
 host other than a literal loopback address, and a URL with a query or fragment,
-with `SELLER_OFFER_ENGINE_UNSUPPORTED`. A LAN server needs `https`. Every engine
+with `SELLER_OFFER_ENGINE_UNSUPPORTED`. A LAN server needs `https`. An engine
 serves reasoning `["off"]` only (`SELLER_OFFER_REASONING_UNSUPPORTED`
-otherwise).
+otherwise), except `openai` with `thinking` set and a model other than the
+catalog's Qwen3 hybrids.
 
 `ollama`:
 
