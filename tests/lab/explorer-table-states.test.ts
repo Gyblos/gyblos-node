@@ -200,6 +200,58 @@ void test('the sellers list counts every request of a seller once, also for a mo
   assert.deepEqual(counts, [own, []]);
 });
 
+void test('payout totals say up to when the payouts were read, only while a channel can still pay', async () => {
+  const nodeId = 'ab'.repeat(32);
+  const others = sources('populated');
+  const record = { nodeId, owner: '1'.repeat(32), models: [] };
+  const readTo = (payoutsReadTo: number | null) => (url: URL) => {
+    if (url.pathname === '/sellers')
+      return { next: null, sellers: [{ catalog: { record } }] };
+    if (url.pathname === '/stats/chain/txs')
+      return {
+        programId: '',
+        treasury: '',
+        transactions: [],
+        next: null,
+        total: 0,
+        page: 1,
+      };
+    const payload = others?.(
+      url.pathname.startsWith('/stats/sellers/')
+        ? new URL('/stats/network' + url.search, url)
+        : url,
+    );
+    if (url.pathname !== '/stats/chain') return payload;
+    const answer = payload as { index: object };
+    return { ...answer, index: { ...answer.index, payoutsReadTo } };
+  };
+  const paths = [
+    '/?range=7&metric=paidOut',
+    '/?range=7',
+    '/stats?range=7',
+    `/sellers/${nodeId}?range=7`,
+  ];
+  const notes = async (at: number | null) => {
+    const { pages } = await explorer.render(readTo(at), paths);
+    return pages.map((page) =>
+      assembled(page)
+        .replace(/<script\b.*?<\/script>/gs, '')
+        .replace(/<!--.*?-->/gs, '')
+        .match(/(?:Payouts )?read up to [^<]*/g),
+    );
+  };
+  const recent = Date.now() - 30 * 60_000;
+  const time = new Date(recent).toISOString().slice(11, 16);
+  for (const [at, text] of [
+    [recent, time],
+    [Date.UTC(2026, 10, 20, 20, 31), '2026-11-20 20:31'],
+  ] as const) {
+    const own = [`Payouts read up to ${text}`];
+    assert.deepEqual(await notes(at), [own, null, own, own]);
+  }
+  assert.deepEqual(await notes(null), [null, null, null, null]);
+});
+
 void test('a search never says "no match" while the network status cannot be read', async () => {
   const others = sources('populated');
   const without = (url: URL) =>
