@@ -26,7 +26,7 @@ const NONE_READ: OpenChannels = {
 export function useOpenChannels(
   enabled: boolean,
   busy: boolean,
-  balanceAtomic: string | null,
+  balanceAtomic: string | null = null,
 ) {
   const [read, setRead] = useState(NONE_READ);
   const sequence = useRef(0);

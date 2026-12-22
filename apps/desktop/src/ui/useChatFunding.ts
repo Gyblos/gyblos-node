@@ -48,7 +48,7 @@ export function useChatFunding({
     openChannels,
     shown: {
       funding:
-        funding && agreement === MONEY_AGREEMENT.UNREAD
+        funding && balanceAtomic && agreement === MONEY_AGREEMENT.UNREAD
           ? {
               ...funding,
               balanceAtomic: null,
