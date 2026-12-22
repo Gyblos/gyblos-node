@@ -27,13 +27,19 @@ If the file already has a `[limits]` section, add only the second line to it. Th
 
 ## What a buyer sees when you are full [#when-full]
 
-The buyer is told that your seller is busy, usually before it sends its question, and pays nothing. The Gyblos
-app and the command line then try another seller of the same model. If there is none, they ask yours again every
-2 seconds until the request reaches its time limit. Your seller stays in the public list.
+When every place is taken, your seller doesn't give a price. The buyer hasn't sent its question yet and pays nothing.
+The Gyblos app and the command line try another seller of the same model. If there is none, the request ends with an
+error, and they can skip your seller for about 30 seconds before they try it again. Your seller stays in the public
+list.
 
-A paid question can also be refused later, if your last place is taken while the buyer's channel opens or just
-before the answer starts. That question ends with an error and isn't charged. The buyer has to ask again, and
-may not reach your seller right away.
+Two cases are different:
+
+- **The buyer waits for you.** If the buyer set your seller as `pinned_node_id`, or if a paid request already had your
+  price when your last place was taken, it asks your seller again every 2 seconds until the request reaches its time
+  limit.
+- **The refusal comes later.** Your last place can also be taken just before the answer starts or, for a paid
+  question, while the buyer's channel opens. That question ends with an error and isn't charged. A channel that was
+  already open keeps its deposit.
 
 ## How it differs from `max_sessions` [#max-sessions]
 
@@ -92,7 +98,8 @@ of these models, leave `max_concurrent_requests` out.
 Start low and raise it while the answers are still fast enough. More requests at once give more text in total, but
 each buyer's answer is slower.
 
-At some point the total stops growing and each buyer only waits longer. Don't go past that point. It depends on your GPU, model and context, so use the hints for your engine:
+At some point the total stops growing and each buyer only waits longer. Don't go past that point. It depends on your
+GPU, model and context, so use the hints for your engine:
 
 - **vLLM:** look for this line in its startup log:
 

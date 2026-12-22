@@ -27,13 +27,19 @@ Si el archivo ya tiene una sección `[limits]`, agrégale solo la segunda línea
 
 ## Qué ve un comprador cuando no quedan lugares [#sin-lugares]
 
-Se le avisa que tu vendedor está ocupado, normalmente antes de que envíe su pregunta, y no paga nada. La app y la
-línea de comandos de Gyblos prueban entonces con otro vendedor del mismo modelo. Si no hay otro, vuelven a preguntarle al
-tuyo cada 2 segundos hasta que la solicitud llega a su límite de tiempo. Tu vendedor sigue en la lista pública.
+Cuando todos los lugares están ocupados, tu vendedor no da un precio. El comprador todavía no envió su pregunta y no paga
+nada. La app y la línea de comandos de Gyblos prueban con otro vendedor del mismo modelo. Si no hay otro, la solicitud
+termina con un error, y pueden saltarse a tu vendedor unos 30 segundos antes de volver a probarlo. Tu vendedor sigue en
+la lista pública.
 
-Una pregunta de pago también puede rechazarse más tarde, si tu último lugar se ocupa mientras se abre el canal del
-comprador o justo antes de que empiece la respuesta. Esa pregunta termina con un error y no se cobra. El comprador
-tiene que volver a preguntar, y puede que no llegue a tu vendedor de inmediato.
+Hay dos casos distintos:
+
+- **El comprador te espera.** Si el comprador puso tu vendedor en `pinned_node_id`, o si una solicitud de pago ya tenía
+  tu precio cuando se ocupó tu último lugar, vuelve a preguntarle a tu vendedor cada 2 segundos hasta que la solicitud
+  llega a su límite de tiempo.
+- **El rechazo llega más tarde.** Tu último lugar también puede ocuparse justo antes de que empiece la respuesta o, en
+  una pregunta de pago, mientras se abre el canal del comprador. Esa pregunta termina con un error y no se cobra. Un
+  canal que ya estaba abierto conserva su depósito.
 
 ## En qué se diferencia de `max_sessions` [#max-sessions]
 
@@ -92,7 +98,8 @@ Con uno de estos modelos, no pongas `max_concurrent_requests`.
 Empieza con un número bajo y súbelo mientras las respuestas sigan siendo lo bastante rápidas. Con más solicitudes a la
 vez se genera más texto en total, pero la respuesta de cada comprador es más lenta.
 
-En algún punto el total deja de crecer y cada comprador solo espera más. No pases de ese punto. Depende de tu GPU, tu modelo y tu contexto, así que usa las pistas de tu motor:
+En algún punto el total deja de crecer y cada comprador solo espera más. No pases de ese punto. Depende de tu GPU, tu
+modelo y tu contexto, así que usa las pistas de tu motor:
 
 - **vLLM:** busca esta línea en su registro de inicio:
 
