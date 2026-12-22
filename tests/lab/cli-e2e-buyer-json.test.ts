@@ -11,7 +11,6 @@ import { cliE2eListed } from '../support/cli-e2e-listed';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const COMMANDS: readonly [args: string, exit: number, ok: boolean][] = [
-  ['init', 1, false],
   ['balance', 0, true],
   ['whoami', 0, true],
   ['sellers', 0, true],

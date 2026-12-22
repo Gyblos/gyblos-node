@@ -17,9 +17,11 @@ import { cliE2eEnvironment, cliE2eRun } from '../support/cli-e2e-process';
 const KEPT =
   'Your settings were preserved. To change them, edit the buyer config.toml';
 
-async function freshHome() {
+const GENESIS = solanaChain(SOLANA_NETWORKS.MAINNET).genesis;
+
+async function freshHome(answer?: () => unknown) {
   const workspace = await createAcceptanceWorkspace();
-  const rpc = await genesisRpc(solanaChain(SOLANA_NETWORKS.MAINNET).genesis);
+  const rpc = await genesisRpc(GENESIS, answer);
   const buyerHome = dirname(
     rolePathIn(workspace.environment, P2P_ROLES.BUYER, ROLE_FILES.roleConfig),
   );
@@ -74,23 +76,24 @@ void test(
 );
 
 void test(
-  'two buyer init at once save one buyer, and the other one is refused',
+  'a second buyer init is refused while the first one is still running, and the first one saves the buyer',
   { timeout: CLI_E2E.caseMs },
   async () => {
-    const home = await freshHome();
+    const asked = Promise.withResolvers<void>();
+    const reply = Promise.withResolvers<string>();
+    const home = await freshHome(() => {
+      asked.resolve();
+      return reply.promise;
+    });
     try {
-      const both = await Promise.all([
-        home.run(['--json']),
-        home.run(['--json']),
-      ]);
-      assert.deepEqual(both.map(({ code }) => code).sort(), [0, 1]);
-      const refused = both.find(({ code }) => code === 1)!;
-      assert.match(
-        refused.stdout,
-        new RegExp(
-          `${BUYER_INIT_CODES.EXISTS}|${BUYER_INIT_CODES.UNAVAILABLE}`,
-        ),
-      );
+      const first = home.run(['--json']);
+      await Promise.race([asked.promise, first]);
+      const second = await home.run(['--json']);
+      assert.equal(second.code, 1);
+      assert.match(second.stdout, new RegExp(BUYER_INIT_CODES.UNAVAILABLE));
+      reply.resolve(GENESIS);
+      const { code, stdout } = await first;
+      assert.equal(code, 0, stdout);
       const saved = await home.files();
       assert.deepEqual(
         saved.map(([name]) => name),
@@ -100,6 +103,7 @@ void test(
       assert.match(later.stdout, new RegExp(BUYER_INIT_CODES.EXISTS));
       assert.deepEqual(await home.files(), saved);
     } finally {
+      reply.resolve(GENESIS);
       await home.close();
     }
   },
