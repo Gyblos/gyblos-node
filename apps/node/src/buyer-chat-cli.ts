@@ -1,6 +1,5 @@
 // Runs a private buyer and presents its actual startup policy; never retries a sent prompt.
 import { stderr, stdin, stdout } from 'node:process';
-import { createInterface } from 'node:readline/promises';
 import type { Readable, Writable } from 'node:stream';
 import { parseArgs } from 'node:util';
 
@@ -23,6 +22,7 @@ import { prepareBuyerConversation } from '@gyblos/core/buyer-conversation';
 import type { ChatMessage } from '@gyblos/protocol/chat';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 
+import { chatInput } from './buyer-chat-input';
 import { CHAT_USAGE, textStream } from './buyer-chat-json';
 import { openingProgressLine } from './buyer-chat-progress';
 import {
@@ -86,58 +86,40 @@ type PaymentInspector = (
     }
   | undefined
 >;
-const QUESTION_PROMPT = '\nYou: ';
-const isTerminal = (stream: object) =>
-  'isTTY' in stream && stream.isTTY === true;
 export async function runTerminal(
   start: ChatStarter,
   inputStream: Readable,
   output: Writable,
   signal?: AbortSignal,
   inspect?: PaymentInspector,
-  document?: (text: string) => void,
+  documents?: Writable,
 ): Promise<number | undefined> {
   if (signal?.aborted) return;
   const controller = new AbortController();
-  const input = createInterface({
-    input: inputStream,
+  const input = chatInput(
+    inputStream,
     output,
-    terminal: isTerminal(inputStream) && isTerminal(output),
-  });
-  const piped = isTerminal(inputStream)
-    ? undefined
-    : input[Symbol.asyncIterator]();
+    documents ?? output,
+    controller.signal,
+  );
   const abort = () => {
     controller.abort();
     input.close();
   };
   signal?.addEventListener('abort', abort, { once: true });
   if (signal?.aborted) abort();
-  input.on('SIGINT', abort);
+  input.onInterrupt(abort);
   let exitCode: number | undefined;
   try {
     exitCode = await runOwnedChat(
       start,
-      async () => {
-        try {
-          if (piped) {
-            output.write(QUESTION_PROMPT);
-            const line = await piped.next();
-            return line.done ? undefined : line.value;
-          }
-          return await input.question(QUESTION_PROMPT, {
-            signal: controller.signal,
-          });
-        } catch {
-          return undefined;
-        }
-      },
+      () => input.read(),
       (text) => {
         output.write(text);
       },
       controller.signal,
       inspect,
-      document,
+      documents && ((text) => void documents.write(text)),
     );
   } finally {
     signal?.removeEventListener('abort', abort);
@@ -340,9 +322,8 @@ export async function main(
   argv?: readonly string[],
 ) {
   const json = jsonRequested(argv ?? []);
-  const output = {
-    stdout: (text: string) => (options?.output ?? stdout).write(text),
-  };
+  const answers = options?.output ?? stdout;
+  const output = { stdout: (text: string) => answers.write(text) };
   const parsed = parseChatArgs(argv);
   if (!parsed || !validListingFlags(parsed.values)) {
     usageFailure(output, json);
@@ -384,10 +365,10 @@ export async function main(
     const exitCode = await runTerminal(
       start,
       options?.input ?? stdin,
-      json ? errors : (options?.output ?? stdout),
+      json ? errors : answers,
       signal,
       undefined,
-      json ? output.stdout : undefined,
+      json ? answers : undefined,
     );
     if (exitCode !== undefined) process.exitCode = exitCode;
   } catch (error) {

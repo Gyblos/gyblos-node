@@ -78,6 +78,62 @@ void test('a question piped to a terminal output is sent byte for byte, even whe
   assert.equal(body.messages.at(-1)?.content, question);
 });
 
+void test('piped questions are all sent while somebody reads and stop after the reader leaves', async () => {
+  const answer = [
+    { choices: [{ delta: { content: 'answer' }, finish_reason: null }] },
+    {
+      choices: [{ delta: {}, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 2, completion_tokens: 3 },
+    },
+  ]
+    .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+    .join('');
+  for (const flags of [[], ['--json']])
+    for (const [leaves, expected] of [
+      [false, 3],
+      [true, 1],
+    ] as const) {
+      let sent = 0;
+      let closed = 0;
+      const output = new Writable({
+        write(_chunk, _encoding, done) {
+          done(
+            leaves && sent > 0
+              ? Object.assign(new Error('synthetic'), { code: 'EPIPE' })
+              : null,
+          );
+        },
+      });
+      output.on('error', () => undefined);
+      await main(
+        {
+          input: Readable.from(['one\ntwo\nthree\n']),
+          output,
+          progress: () => undefined,
+          start: async () => ({
+            chat: {
+              model: 'synthetic',
+              maxTokens: 8,
+              maxAtomic: '0',
+              request: async () => {
+                sent++;
+                return new Response(`${answer}data: [DONE]\n\n`, {
+                  headers: { 'content-type': 'text/event-stream' },
+                });
+              },
+            },
+            close: async () => {
+              closed++;
+            },
+          }),
+        },
+        flags,
+      );
+      assert.deepEqual([flags, leaves, sent], [flags, leaves, expected]);
+      assert.equal(closed, 1);
+    }
+});
+
 void test('main runs the terminal and closes its buyer with injected services', async () => {
   let closed = false;
   let starts = 0;

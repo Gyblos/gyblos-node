@@ -85,3 +85,30 @@ void test(
     }
   },
 );
+
+void test(
+  'piped questions stop being sent once nobody reads the answers',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const seller = await host.seller(CLI_E2E_OFFERS.FREE);
+      const buyer = await host.buyer([seller]);
+      const unread = async (args: readonly string[]) => {
+        const started = cliE2eStart(['buyer', 'chat', ...args], {
+          cwd: buyer.home.root,
+          env: { ...buyer.env, [CLI_E2E_ENV.terminal]: '0' },
+        });
+        started.child.stdout.destroy();
+        started.child.stdin.end('synthetic question\n'.repeat(6));
+        const before = seller.generations();
+        const ended = await started.exited;
+        return [ended.code, seller.generations() - before];
+      };
+      assert.deepEqual(await unread([]), [0, 0]);
+      assert.deepEqual(await unread(['--json']), [0, 1]);
+    } finally {
+      await host.close();
+    }
+  },
+);
