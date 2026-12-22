@@ -64,7 +64,7 @@ Two refusals reach the request in another form, and both wait the same way:
 
 - A paid attempt whose first quote expired asks the same seller for a new one
   after the channel is funded. That selection runs inside the attempt, so the
-  wait does too. The quote is still sent at most once, to that seller only.
+  wait does too. The question is still sent at most once, to that seller only.
 - Paid Auto reports why the last listed seller was skipped (the question does
   not fit its context or the budget) instead of the empty selection that
   followed. That error carries the empty selection as its cause, and only then
