@@ -26,7 +26,4 @@ export class GenerationSlots {
   wait(wake: () => void) {
     this.waiting.add(wake);
   }
-  leave(wake: () => void) {
-    this.waiting.delete(wake);
-  }
 }

@@ -17,7 +17,10 @@ import { sellerRegistryRig } from '../support/seller-session-registry';
 const START = 1_800_000_000_000;
 const OTHER = '9'.repeat(64);
 
-async function queuedOpenings(t: TestContext) {
+async function queuedOpenings(
+  t: TestContext,
+  { buyers = 2, maxOperations = 4 } = {},
+) {
   let time = START;
   const now = () => time;
   const held = batchDeferred<void>();
@@ -26,10 +29,10 @@ async function queuedOpenings(t: TestContext) {
   t.mock.method(globalThis, 'fetch', () =>
     Promise.reject(new Error('External RPC forbidden')),
   );
-  const rig = await sellerRegistryRig(2, {
+  const rig = await sellerRegistryRig(buyers, {
     now,
     depositAtomic: '10000',
-    buyerCount: 2,
+    buyerCount: buyers,
   });
   t.after(rig.dispose);
   const registry = await rig.open();
@@ -58,7 +61,7 @@ async function queuedOpenings(t: TestContext) {
     owner: terms.owner,
     nodeId: terms.sellerNodeId,
     now,
-    maxOperations: 4,
+    maxOperations,
     offers: () => [offers[0]!.live],
   });
   t.after(seller.close);
@@ -79,10 +82,24 @@ async function queuedOpenings(t: TestContext) {
       signal,
     );
   };
+  const prepare = async (buyer: number) => {
+    const { terms: own } = rig.buyers[buyer]!;
+    return seller.service.exchange(
+      parseBatchChannelRequest({
+        version: BATCH_CHANNEL.version,
+        requestId: 'fe'.repeat(16),
+        method: BATCH_METHODS.PREPARE,
+        params: { terms: own, quote: await offers[buyer]!.quote(1) },
+      }),
+      own.buyerNodeId,
+      new AbortController().signal,
+    );
+  };
   return {
     registry,
     seller,
     open,
+    prepare,
     entered: entered.promise,
     release: () => held.resolve(),
     reads: () => reads,
@@ -156,4 +173,23 @@ void test('shutdown finishes the opening in progress and refuses the queued ones
   assert.equal(codeOf(two), SESSION_CODES.UNAVAILABLE);
   assert.equal(await f.balance(1), before);
   assert.equal(await f.stored(1), undefined);
+});
+
+void test('openings leave half of the operations free for other calls', async (t) => {
+  const f = await queuedOpenings(t, { buyers: 3, maxOperations: 2 });
+  const before = await f.balance(1);
+  const first = f.open(0);
+  await f.entered;
+  const second = f.open(1);
+  void second.catch(() => {});
+  await settle();
+  const third = await Promise.allSettled([f.prepare(2)]);
+  f.release();
+  const [one, two] = await Promise.allSettled([first, second]);
+  assert.equal(codeOf(third[0]), 'fulfilled');
+  assert.equal(one.status, 'fulfilled');
+  assert.equal(codeOf(two), SESSION_CODES.BUSY);
+  assert.equal(await f.balance(1), before);
+  await f.open(1);
+  assert.ok(await f.stored(1));
 });

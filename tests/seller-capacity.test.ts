@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { sellerCapacity } from '@gyblos/node/control-readiness';
 import { sellerLimits } from '@gyblos/node/node-config-limits';
-import { sellerCapacity } from '@gyblos/node/seller-capacity';
 
 void test('without a limit a seller has no shared slots and one paid turn', () => {
   assert.deepEqual(sellerCapacity(sellerLimits()), {

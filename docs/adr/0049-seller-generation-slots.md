@@ -28,8 +28,10 @@ that batches requests, such as vLLM, sat mostly idle (#1103).
 - With more than one slot, paid calls take one turn per buyer instead of one
   turn for the seller. Openings take turns across buyers, because each one
   checks the fee payer's balance before it spends from it; a waiting opening
-  costs its buyer nothing. `PREPARE` does not wait for them: every request
-  prepares first, and it would delay buyers that already have a channel.
+  moves no money. Openings, running or waiting, use at most half of the paid
+  operations, so answers and approvals keep the other half; one more is refused
+  with `BUSY`. `PREPARE` does not wait for them: every request prepares first,
+  and it would delay buyers that already have a channel.
 - With more than one slot, an offer's readiness check runs beside the answers
   and takes a place on that offer. A failed request starts a check instead of
   taking the offer down; the offer leaves only if the check fails. One check
@@ -45,16 +47,17 @@ that batches requests, such as vLLM, sat mostly idle (#1103).
 
 ## Consequences
 
-- With no limit configured there are no slots: only a running engine makes an
-  offer busy, and readiness, the global paid turn and publishing behave as
-  before. The catalog is then busy only when every listed offer is, or, with
-  none listed, while one is checking.
+- With no limit configured there are no slots: only a running engine or a
+  readiness check makes an offer busy, and readiness, the global paid turn and
+  publishing behave as before. The catalog is then busy only when every listed
+  offer is, or, with none listed, while one is checking.
 - A limit of one keeps the global paid turn and the renewal between answers, but
   all offers share the one slot and the seller stays listed while it answers.
 - A readiness check takes a slot like a request, so the engine never gets more
   calls than the limit. An offer that finds no slot for its check takes the next
   one that frees.
-- An opening on a slow chain delays the openings behind it, not the answers.
+- An opening on a slow chain delays the openings behind it. Other paid calls
+  keep half of the operations and are refused only when those are taken too.
 - Receipts of answers that finish together are written one after another, and
   each may wait for the others.
 - An engine that ignores cancellation keeps its slot until it finishes.

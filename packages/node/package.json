@@ -44,7 +44,6 @@
     "./catalog-session": "./src/catalog-session.ts",
     "./seller-offer": "./src/seller-offer.ts",
     "./seller-offers": "./src/seller-offers.ts",
-    "./seller-capacity": "./src/seller-capacity.ts",
     "./seller-offer-set": "./src/seller-offer-set.ts",
     "./control-offers": "./src/control-offers.ts",
     "./reading-speed": "./src/reading-speed.ts",

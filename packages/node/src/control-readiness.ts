@@ -3,7 +3,7 @@ import { addAbortListener } from 'node:events';
 
 import { SELLER_READINESS } from '@gyblos/config';
 import type { QuoteReadiness } from '@gyblos/core/control-quotes';
-import type { GenerationSlots } from '@gyblos/core/generation-slots';
+import { GenerationSlots } from '@gyblos/core/generation-slots';
 import {
   ENGINE_ERROR_CODES,
   FREE_EXECUTION_CODES,
@@ -21,6 +21,8 @@ import {
   BatchWriteResetError,
 } from '@gyblos/transport-iroh/batch-server';
 import { ResponseWriteError } from '@gyblos/transport-iroh/control-io';
+
+import type { SellerLimits } from './node-config-limits';
 
 const DEADLINES: ReadonlySet<unknown> = new Set([
   PAID_EXECUTION_CODES.TIMEOUT,
@@ -70,6 +72,7 @@ class SellerReadiness {
   private checkedAt = Number.NEGATIVE_INFINITY;
   private stopped = false;
   private running = false;
+  private missed = false;
   private checking: AbortController | undefined;
   private loop: ReturnType<typeof setTimeout> | undefined;
   private wake: (() => void) | undefined;
@@ -134,7 +137,10 @@ class SellerReadiness {
         (this.renewal?.renewBeforeMs ?? SELLER_READINESS.renewBeforeMs)
     );
   }
-  private readonly retry = () => this.wake?.();
+  private readonly retry = () => {
+    if (this.loop) this.wake?.();
+    else this.missed = true;
+  };
   private settled() {
     const now = this.now();
     const tickMs = this.renewal?.tickMs ?? SELLER_READINESS.tickMs;
@@ -307,13 +313,14 @@ class SellerReadiness {
     this.running = true;
     const run = () => {
       this.loop = undefined;
+      this.missed = false;
       void this.tick()
         .then(async () => {
           const state = this.readiness();
           const now = this.now();
           if (
             !this.stopped &&
-            (this.parallel || !state.busy) &&
+            (this.capacity.slots || !state.busy) &&
             state.observedAt <= now &&
             state.validUntil > now
           )
@@ -324,7 +331,9 @@ class SellerReadiness {
           this.generation++;
         })
         .finally(() => {
-          if (!this.stopped) schedule();
+          if (this.stopped) return;
+          if (this.missed) run();
+          else schedule();
         });
     };
     const schedule = () => {
@@ -346,7 +355,6 @@ class SellerReadiness {
     this.generation++;
     clearTimeout(this.loop);
     this.loop = undefined;
-    this.capacity.slots?.leave(this.retry);
     this.checking?.abort();
   }
 }
@@ -358,4 +366,15 @@ export function observeControlReadiness(
   capacity?: GenerationCapacity,
 ) {
   return new SellerReadiness(engine, validUntil, now, renewal, capacity);
+}
+export function sellerCapacity({
+  maxConcurrentRequests: limit,
+  transport,
+}: SellerLimits) {
+  const perOffer = limit ?? 1;
+  return {
+    perOffer,
+    slots: limit === undefined ? undefined : new GenerationSlots(limit),
+    operations: perOffer > 1 ? transport.maxConcurrent : 1,
+  };
 }

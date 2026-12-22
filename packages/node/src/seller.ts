@@ -34,6 +34,7 @@ import {
   SELLER_DAEMON_STATES,
   SELLER_PUBLIC_RECORDS,
 } from './constants';
+import { sellerCapacity } from './control-readiness';
 import { prepareSellerControl } from './control-startup';
 import { createLocalDiagnostics } from './diagnostics-startup';
 import {
@@ -59,7 +60,6 @@ import {
   roleSigner,
   type RoleConfig,
 } from './roles';
-import { sellerCapacity } from './seller-capacity';
 import { SellerOfferSet } from './seller-offer-set';
 import {
   liveSellerOffer,

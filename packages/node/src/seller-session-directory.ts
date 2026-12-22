@@ -35,6 +35,7 @@ interface State {
   hosts: Map<string, SellerSessionHost>;
   turns: Map<string, Promise<unknown>>;
   opening: Promise<unknown>;
+  openings: number;
   closed: boolean;
   long: ReturnType<typeof createLongRequestBudget>;
 }
@@ -85,19 +86,27 @@ async function turn<T>(state: State, peer: string, execute: () => Promise<T>) {
     state.turns.delete(peer);
   }
 }
-function openInTurn<T>(
+async function openInTurn<T>(
   state: State,
   signal: AbortSignal,
   execute: () => Promise<T>,
 ) {
+  if (state.openings >= Math.max(1, Math.floor(operations(state) / 2)))
+    return batchFail(SESSION_CODES.BUSY);
+  state.openings++;
   const operation = state.opening.then(() => {
     if (state.closed) return batchFail(SESSION_CODES.UNAVAILABLE);
     signal.throwIfAborted();
     return execute();
   });
   state.opening = operation.catch(() => {});
-  return operation;
+  try {
+    return await operation;
+  } finally {
+    state.openings--;
+  }
 }
+const operations = (state: State) => state.options.maxOperations ?? 1;
 async function run<T>(
   state: State,
   peer: string,
@@ -105,10 +114,7 @@ async function run<T>(
   execute: () => Promise<T>,
 ) {
   if (state.closed) return batchFail(SESSION_CODES.UNAVAILABLE);
-  if (
-    state.turns.has(peer) ||
-    state.turns.size >= (state.options.maxOperations ?? 1)
-  )
+  if (state.turns.has(peer) || state.turns.size >= operations(state))
     return batchFail(SESSION_CODES.BUSY);
   signal.throwIfAborted();
   try {
@@ -214,6 +220,7 @@ export async function startSellerSessionHost(
     hosts: new Map(),
     turns: new Map(),
     opening: Promise.resolve(),
+    openings: 0,
     closed: false,
     long: createLongRequestBudget(options.longRequests ?? true, options.now),
   };

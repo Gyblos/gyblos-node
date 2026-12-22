@@ -23,6 +23,13 @@ import { freeSellerFixture } from './support/free-seller';
 const LIMIT = 2;
 const PEERS = ['a', 'b', 'c', 'd'].map((digit) => digit.repeat(64));
 const settle = () => new Promise((resolve) => setImmediate(resolve));
+async function until(reached: () => boolean) {
+  const deadline = performance.now() + 5000;
+  while (!reached()) {
+    assert.ok(performance.now() < deadline, 'the engine was never called');
+    await settle();
+  }
+}
 
 function stubbornEngine(source: Engine, now: () => number) {
   const running = new Set<() => void>();
@@ -88,7 +95,7 @@ void test('cancelled free requests keep the engine within the limit until it sto
   for (const peer of PEERS.slice(0, LIMIT)) {
     const cut = new AbortController();
     pending.push(ask(peer, cut.signal));
-    while (engine.calls() < pending.length) await settle();
+    await until(() => engine.calls() >= pending.length);
     cut.abort();
   }
   const refused = await ask(PEERS[2]!, new AbortController().signal);
@@ -97,7 +104,7 @@ void test('cancelled free requests keep the engine within the limit until it sto
   engine.stopOne();
   await settle();
   const next = ask(PEERS[3]!, new AbortController().signal);
-  while (engine.calls() <= LIMIT) await settle();
+  await until(() => engine.calls() > LIMIT);
   assert.equal(engine.most(), LIMIT);
   engine.stopAll();
   assert.ok((await next).result);
@@ -153,7 +160,7 @@ void test('cancelled paid requests keep the engine within the limit until it sto
   for (let index = 0; index < LIMIT; index++) {
     const cut = new AbortController();
     const work = ask(index, 1, cut.signal);
-    while (engine.calls() <= index) await settle();
+    await until(() => engine.calls() > index);
     cut.abort();
     await assert.rejects(work);
   }
@@ -167,7 +174,7 @@ void test('cancelled paid requests keep the engine within the limit until it sto
   engine.stopOne();
   await settle();
   const next = ask(LIMIT, 2, new AbortController().signal);
-  while (engine.calls() <= LIMIT) await settle();
+  await until(() => engine.calls() > LIMIT);
   assert.equal(engine.most(), LIMIT);
   engine.stopAll();
   assert.ok('bill' in (await next));

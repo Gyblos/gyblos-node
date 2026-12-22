@@ -287,3 +287,43 @@ void test('many failures start one check at a time, at most one per tick', async
   await fail();
   assert.equal(f.checks.length, 2);
 });
+
+void test('a slot freed while an offer refreshes the catalog starts its due check right after', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const slots = new GenerationSlots(2);
+  const busy = seller(t, 2, slots);
+  const due = seller(t, 2, slots);
+  const refresh = deferred<void>();
+  due.observed.start(() => refresh.promise);
+  t.mock.timers.tick(TICK_MS);
+  await settle();
+  const work = [busy.hold(), busy.hold()].map((hold) => generate(hold));
+  due.pass(VALID_MS - 50);
+  assert.equal(await due.observed.tick(), false);
+  busy.calls[0]!.resolve(RESULT);
+  await work[0];
+  await settle();
+  assert.equal(due.checks.length, 0);
+  refresh.resolve();
+  await settle();
+  assert.equal(due.checks.length, 1);
+  busy.calls[1]!.resolve(RESULT);
+  await work[1];
+});
+
+void test('with a limit of one an idle offer keeps the catalog fresh while another answers', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const slots = new GenerationSlots(1);
+  const busy = seller(t, 1, slots);
+  const idle = seller(t, 1, slots);
+  let refreshes = 0;
+  idle.observed.start(async () => {
+    refreshes++;
+  });
+  const work = generate(busy.hold());
+  t.mock.timers.tick(TICK_MS);
+  await settle();
+  assert.equal(refreshes, 1);
+  busy.calls[0]!.resolve(RESULT);
+  await work;
+});
