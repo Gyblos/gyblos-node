@@ -17,6 +17,7 @@ import {
 import { verifyReceipt, type ReceiptV1 } from '@gyblos/protocol/receipt';
 
 import { freeSellerFixture } from './support/free-seller';
+import { within } from './support/test-deadline';
 
 function memoryStore() {
   let value: ReceiptV1 | undefined;
@@ -204,9 +205,14 @@ void test('hung receipt work returns within its budget and does not accumulate m
   const f = await freeSellerFixture();
   let release = () => {};
   let calls = 0;
+  let expire = () => {};
+  const expired = new Promise<void>((resolve) => {
+    expire = resolve;
+  });
   const store: ReceiptRuntimeStore = {
-    put: async () => {
+    put: async (_receipt, signal) => {
       calls++;
+      signal?.addEventListener('abort', expire, { once: true });
       await new Promise<void>((resolve) => {
         release = resolve;
       });
@@ -235,7 +241,8 @@ void test('hung receipt work returns within its budget and does not accumulate m
       new AbortController().signal,
     );
     assert.ok(response.result);
-    await new Promise<void>((resolve) => setTimeout(resolve, 550));
+    await within(expired);
+    assert.equal(runtime.health().failed, 1);
     assert.equal(runtime.health().active, true);
     const next = await f.request(2);
     assert.ok(
