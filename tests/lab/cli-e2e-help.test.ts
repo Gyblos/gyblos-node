@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { LEGACY_LOCAL_PATHS } from '@gyblos/config';
 import { createAcceptanceWorkspace } from '@gyblos/lab-harness/acceptance/workspace';
 
 import { CLI_E2E } from '../support/cli-e2e-constants';
@@ -134,7 +137,7 @@ void test(
 );
 
 void test(
-  'buyer setup without a network says so in one line and exits 1',
+  'buyer setup without a network, or next to an old layout, says so in one line and exits 1',
   { timeout: CLI_E2E.caseMs },
   async () => {
     const workspace = await createAcceptanceWorkspace();
@@ -147,6 +150,22 @@ void test(
       assert.equal(
         failed.stderr.replace(`${CLI_E2E.externalBlocked}\n`, ''),
         'Could not prepare the buyer tokenizer. Check the network and the configured endpoint.\n',
+      );
+
+      await mkdir(join(workspace.root, LEGACY_LOCAL_PATHS.tokenizer), {
+        recursive: true,
+      });
+      const old = await cliE2eRun(['buyer', 'setup'], {
+        cwd: workspace.root,
+        env: cliE2eEnvironment({ ...workspace.environment }),
+      });
+      assert.deepEqual(
+        [old.code, old.stdout, old.stderr],
+        [
+          1,
+          '',
+          'Could not prepare the buyer tokenizer: move the old .local layout first (docs/running-a-node.md)\n',
+        ],
       );
     } finally {
       await workspace.close();

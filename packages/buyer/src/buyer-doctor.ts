@@ -26,7 +26,7 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { BUYER_COMMANDS } from './command-constants';
 import { BUYER_SETTINGS_MESSAGES, isFreeAtomic } from './constants';
-import { BUYER_DOCTOR_CHECKS } from './doctor-constants';
+import { BUYER_DOCTOR_CHECKS, UNSAFE_BUYER_HOME } from './doctor-constants';
 import { buyerProfile } from './profile-session';
 import {
   parseBuyerSelectionConfig,
@@ -226,7 +226,7 @@ async function buyerHome(
 > {
   const missing = { message: BUYER_SETTINGS_MESSAGES.INIT_REQUIRED };
   const checked = await checkBuyerInit(environment).catch(() => undefined);
-  if (!checked) return { message: BUYER_SETTINGS_MESSAGES.UNSAFE_HOME };
+  if (!checked) return { message: UNSAFE_BUYER_HOME };
   if (!checked.exists) return missing;
   const role = await loadRole(P2P_ROLES.BUYER, environment).catch(
     () => undefined,

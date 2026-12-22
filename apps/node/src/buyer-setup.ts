@@ -5,6 +5,7 @@ import { NodeError } from '@gyblos/node/errors';
 import { LegacyLayoutError } from '@gyblos/node/home';
 
 import { CLI_FAILURE_CODES } from './cli-constants';
+import { codeHint } from './cli-hints';
 import { EXIT } from './constants';
 
 const USAGE = 'Usage: gyblos buyer setup   (takes no options)\n';
@@ -20,8 +21,9 @@ export async function main(args: readonly string[] = []) {
 }
 
 function setupFailure(error: unknown) {
-  if (error instanceof LegacyLayoutError) return error.message;
   const message = 'Could not prepare the buyer tokenizer.';
+  if (error instanceof LegacyLayoutError)
+    return `${message.slice(0, -1)}: ${codeHint(error.code)}`;
   if ((error as NodeJS.ErrnoException).path !== undefined)
     return `${message} ${CLI_FAILURE_CODES.PRIVATE_FILE_UNREADABLE.remediation}`;
   const unreachable =

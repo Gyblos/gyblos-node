@@ -1,7 +1,5 @@
-import {
-  BUYER_SETTINGS_MESSAGES,
-  FREE_BUYER_STARTUP,
-} from '@gyblos/buyer/constants';
+import { FREE_BUYER_STARTUP } from '@gyblos/buyer/constants';
+import { UNSAFE_BUYER_HOME } from '@gyblos/buyer/doctor-constants';
 import type { HomeEnvironment } from '@gyblos/config';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import { assertRoleHome, LegacyLayoutError } from '@gyblos/node/home';
@@ -26,7 +24,7 @@ export async function unsafeBuyerHome(
   const checked = await checkBuyerInit(environment).catch(() => undefined);
   if (checked) return undefined;
   return {
-    cause: BUYER_SETTINGS_MESSAGES.UNSAFE_HOME,
+    cause: UNSAFE_BUYER_HOME,
     code: FREE_BUYER_STARTUP.ROLE_INVALID,
     entry: CLI_FAILURE_CODES.PRIVATE_FILE_UNREADABLE,
   };
