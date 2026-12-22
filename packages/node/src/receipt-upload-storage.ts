@@ -159,6 +159,12 @@ export function receiptJournal(options: ReceiptStoreOptions) {
   let cached:
     { state: UploadState; disk: Disk | undefined; legacy: boolean } | undefined;
   let current: ReceiptUploadHealth | undefined;
+  let last: Promise<unknown> = Promise.resolve();
+  function queued<T>(operation: () => Promise<T>) {
+    const result = last.then(operation);
+    last = result.catch(() => {});
+    return result;
+  }
   async function read(signal?: AbortSignal) {
     return receiptBoundary(async () => {
       receiptSignal(signal);
@@ -190,7 +196,7 @@ export function receiptJournal(options: ReceiptStoreOptions) {
     cached = { state, disk, legacy: false };
     current = uploadHealth(state, context);
   }
-  async function transact<T>(
+  function transact<T>(
     run: (
       state: UploadState,
       evicted: string[],
@@ -198,7 +204,7 @@ export function receiptJournal(options: ReceiptStoreOptions) {
     ) => Promise<T>,
     signal?: AbortSignal,
   ) {
-    return receiptBoundary(async () => {
+    const update = async () => {
       await read(signal);
       const release = await receiptLock(context.paths.lock);
       try {
@@ -212,7 +218,14 @@ export function receiptJournal(options: ReceiptStoreOptions) {
       } finally {
         await release();
       }
-    });
+    };
+    return queued(() => receiptBoundary(update));
   }
-  return { context, read, persist, transact, current: () => current };
+  return {
+    context,
+    read: (signal?: AbortSignal) => queued(() => read(signal)),
+    persist,
+    transact,
+    current: () => current,
+  };
 }

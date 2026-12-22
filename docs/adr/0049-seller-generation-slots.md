@@ -49,4 +49,6 @@ that batches requests, such as vLLM, sat mostly idle (#1103).
   calls than the limit. An offer that finds no slot for its check takes the next
   one that frees.
 - An opening on a slow chain delays the openings behind it, not the answers.
+- Receipts of answers that finish together are written one after another, and
+  each may wait for the others.
 - An engine that ignores cancellation keeps its slot until it finishes.
