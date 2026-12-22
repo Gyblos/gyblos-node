@@ -77,9 +77,8 @@ export async function devnetCliE2e(rpcUrl: string = DEVNET.rpcUrl) {
   const issuer = acceptanceIssuer();
   const ports = cliE2ePorts();
   const buyerPort = await ports.reserve();
-  const report: Record<string, unknown> = { rpc: 'devnet' };
   const steps: Record<string, unknown> = {};
-  report.steps = steps;
+  const report: Record<string, unknown> = { rpc: 'devnet', steps };
   const track = (started: CliE2eProcess) => {
     processes.push(started);
     return started;
@@ -161,7 +160,6 @@ export async function devnetCliE2e(rpcUrl: string = DEVNET.rpcUrl) {
     const buyer = await readRole(buyerSpace.environment, P2P_ROLES.BUYER);
     assert.ok(buyer.role === P2P_ROLES.BUYER);
     assert.equal(buyer.mint, DEVNET.usdc);
-    await issuer.login(buyerSpace.environment, Date.now());
 
     await waitFunded(
       chain,
@@ -245,6 +243,7 @@ export async function devnetCliE2e(rpcUrl: string = DEVNET.rpcUrl) {
       ).trim();
     let buyerProcess: CliE2eProcess | undefined;
     const startBuyer = async () => {
+      await issuer.login(buyerSpace.environment);
       const started = track(
         cliE2eStart(['buyer', 'start'], {
           cwd: buyerSpace.root,
