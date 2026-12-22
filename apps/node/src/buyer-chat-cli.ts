@@ -86,6 +86,7 @@ type PaymentInspector = (
     }
   | undefined
 >;
+const QUESTION_PROMPT = '\nYou: ';
 const isTerminal = (stream: object) =>
   'isTTY' in stream && stream.isTTY === true;
 export async function runTerminal(
@@ -101,10 +102,11 @@ export async function runTerminal(
   const input = createInterface({
     input: inputStream,
     output,
-    ...(document
-      ? { terminal: isTerminal(inputStream) && isTerminal(output) }
-      : {}),
+    terminal: isTerminal(inputStream) && isTerminal(output),
   });
+  const piped = isTerminal(inputStream)
+    ? undefined
+    : input[Symbol.asyncIterator]();
   const abort = () => {
     controller.abort();
     input.close();
@@ -118,7 +120,14 @@ export async function runTerminal(
       start,
       async () => {
         try {
-          return await input.question('\nYou: ', { signal: controller.signal });
+          if (piped) {
+            output.write(QUESTION_PROMPT);
+            const line = await piped.next();
+            return line.done ? undefined : line.value;
+          }
+          return await input.question(QUESTION_PROMPT, {
+            signal: controller.signal,
+          });
         } catch {
           return undefined;
         }
