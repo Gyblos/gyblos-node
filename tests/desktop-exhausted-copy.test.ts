@@ -205,7 +205,7 @@ void test('the continue limit is empty or a USDC amount that covers one channel 
   assert.equal(continueLimitError('0.5', '1000000'), 'Enter at least 1 USDC.');
   assert.equal(continueLimitError('0', '250000'), 'Enter at least 0.25 USDC.');
   assert.equal(continueLimitError('', '1000000'), '');
-  for (const value of ['abc', '-1'])
+  for (const value of [' ', 'abc', '-1'])
     assert.equal(
       continueLimitError(value, '1000000'),
       'Enter a valid USDC amount.',

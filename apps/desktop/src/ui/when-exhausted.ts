@@ -83,9 +83,9 @@ export function replacementWalletShort(
   return BigInt(funding.balanceAtomic) + refundable < BigInt(depositAtomic);
 }
 export function continueLimitAtomic(value: string) {
-  return value.trim()
-    ? channelDepositAtomic(value)
-    : BigInt(NO_SPENDING_CAP_ATOMIC);
+  return value === ''
+    ? BigInt(NO_SPENDING_CAP_ATOMIC)
+    : channelDepositAtomic(value);
 }
 export function continueLimitError(value: string, depositAtomic: string) {
   const atomic = continueLimitAtomic(value);
