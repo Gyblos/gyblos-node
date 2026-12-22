@@ -23,7 +23,6 @@ export interface SellerProfile {
   ownerShared: boolean;
   firstSeenAt: number | null;
   lastSeenAt: number | null;
-  dayUptime: number | null;
   weekUptime: number | null;
   offers: OfferedModel[];
 }
@@ -60,7 +59,6 @@ export function sellerProfile(
     ),
     firstSeenAt: node?.firstSeenAt ?? listed?.uptime?.firstSeenAt ?? null,
     lastSeenAt: node?.lastSeenAt ?? null,
-    dayUptime: (listed && uptimeRatio(listed, DISPLAY.dayWindow)) ?? null,
     weekUptime: (listed && uptimeRatio(listed, DISPLAY.weekWindow)) ?? null,
     offers: listed?.models ?? [],
   };
@@ -87,10 +85,6 @@ export function sellerTotals(days: readonly SellerDay[]) {
     active,
     free: sideFigures(active.map((day) => day.free)),
     paid: sideFigures(active.map((day) => day.paid)),
-    authorized: active.reduce(
-      (sum, day) => sum + BigInt(day.paid?.authorizedAtomic ?? '0'),
-      0n,
-    ),
   };
 }
 

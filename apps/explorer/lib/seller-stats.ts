@@ -6,10 +6,8 @@ import {
 import { type ExplorerNetwork } from './config';
 import type { StatsWindow } from './range';
 import { readWindow, windowBuckets } from './stats-window';
-import { withNotes } from './usage';
 
 export interface SellerStats {
-  aggregatedAt: number | null;
   days: SellerDay[];
   models: ModelStat[];
   error: string | null;
@@ -18,7 +16,7 @@ export interface SellerStats {
 export async function getSellerStats(
   nodeId: string,
   window: StatsWindow,
-  days: readonly { day: string; note?: string }[],
+  days: readonly { day: string }[],
   withCuts: boolean,
   network: ExplorerNetwork,
 ): Promise<SellerStats> {
@@ -34,10 +32,9 @@ export async function getSellerStats(
       windowBuckets(body, window, withCuts),
       days,
     );
-    return { ...stats, days: withNotes(stats.days, days), error: null };
+    return { ...stats, error: null };
   } catch (error) {
     return {
-      aggregatedAt: null,
       days: [],
       models: [],
       error: error instanceof Error ? error.message : 'seller unavailable',

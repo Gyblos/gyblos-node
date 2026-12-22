@@ -85,7 +85,7 @@ async function readModel(model: Model, days: RangeDays) {
   const [discovery, collector, complete, history] = await Promise.all([
     getDiscovery(),
     getWindowModels(window, network),
-    getCompleteDays(days, false, network),
+    getCompleteDays(days, network),
     getOfferPriceHistory({ model }, network),
   ]);
   return { discovery, collector, complete, history };

@@ -160,7 +160,7 @@ function ChainCharts({ period }: { period: Period }) {
 
 async function Totals({ period, days }: { period: Period; days: RangeDays }) {
   const { network } = await requestNetwork();
-  const complete = await getCompleteDays(days, false, network);
+  const complete = await getCompleteDays(days, network);
   const usage = summarizeUsage({ days: period.usage ?? [] });
   const { totals, feeShare } = summarizeChain(period.chain);
   const money = (atomic: bigint) => (

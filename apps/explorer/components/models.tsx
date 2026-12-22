@@ -219,7 +219,7 @@ export async function OutputPrices({ query }: { query: ExplorerQuery }) {
 export async function UnservedModels({ query }: { query: ExplorerQuery }) {
   const { network } = await requestNetwork();
   const [complete, snapshot] = await Promise.all([
-    getCompleteDays(query.days, false, network),
+    getCompleteDays(query.days, network),
     getDiscovery(),
   ]);
   if (complete.error) return <Unavailable />;

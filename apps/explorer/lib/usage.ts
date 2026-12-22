@@ -46,10 +46,6 @@ export function sideFigures(sections: Section[]) {
       sections.map((totals) => totals?.sellerLatency.firstToken),
       DISPLAY.median,
     ),
-    total: mergedLatency(
-      sections.map((totals) => totals?.sellerLatency.total),
-      DISPLAY.median,
-    ),
   };
 }
 
@@ -59,15 +55,8 @@ const demandOf = (day: WindowDay | NetworkDay) =>
 export function summarizeUsage(snapshot: {
   days: readonly (WindowDay | NetworkDay)[];
 }) {
-  const active = snapshot.days.filter(
-    (day) =>
-      day.free ||
-      day.paid ||
-      ('observed' in day && day.observed) ||
-      demandOf(day).length,
-  );
   const demand = new Map<string, number>();
-  for (const day of active)
+  for (const day of snapshot.days)
     for (const model of demandOf(day))
       demand.set(
         model.modelId,
@@ -75,7 +64,7 @@ export function summarizeUsage(snapshot: {
       );
   const series = dailyRequests(snapshot.days);
   const summarizeSide = (side: 'free' | 'paid') => {
-    const totals = sideFigures(active.map((day) => day[side]));
+    const totals = sideFigures(snapshot.days.map((day) => day[side]));
     const requests = observedSum(series.map((row) => row[side]));
     return {
       ...totals,
@@ -83,21 +72,9 @@ export function summarizeUsage(snapshot: {
       outputTokens: requests === null ? null : totals.outputTokens,
     };
   };
-  const authorized = snapshot.days.flatMap((day) =>
-    day.paid?.authorizedAtomic != null
-      ? [BigInt(day.paid.authorizedAtomic)]
-      : !day.paid && measured(day.coverage)
-        ? [0n]
-        : [],
-  );
   return {
-    active,
     free: summarizeSide('free'),
     paid: summarizeSide('paid'),
-    authorized: authorized.length
-      ? authorized.reduce((sum, value) => sum + value)
-      : null,
-    unserved: [...demand.values()].reduce((sum, value) => sum + value, 0),
     demand: [...demand].sort((left, right) => right[1] - left[1]),
   };
 }
@@ -119,23 +96,12 @@ export function bucketNote(
   );
 }
 
-export function withNotes<T extends { coverage: CoverageState | null }>(
-  rows: readonly T[],
-  slots: readonly { note?: string }[],
-): (T & { note?: string })[] {
-  return rows.map((row, index) => {
-    const note = bucketNote(row.coverage, slots[index]?.note);
-    return note ? { ...row, note } : row;
-  });
-}
-
 export function dailyRequests(
   days: readonly {
     day: string;
     free: Section;
     paid: Section;
     coverage?: CoverageState | null;
-    note?: string;
   }[],
   dates = days.map((row) => row.day),
 ) {
@@ -143,10 +109,7 @@ export function dailyRequests(
   return dates.map((day) => {
     const row = rows.get(day);
     const empty = measured(row?.coverage) ? 0 : null;
-    const note =
-      row?.note ?? (row?.coverage ? COVERAGE_NOTES[row.coverage] : undefined);
     return {
-      ...(note ? { note } : {}),
       day,
       free: row?.free?.requests.headline ?? empty,
       paid: row?.paid?.requests.headline ?? empty,

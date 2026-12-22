@@ -1,10 +1,4 @@
-import {
-  DISPLAY,
-  FIRST_SPEED_BOUND,
-  LIVE,
-  TIME_ZONE,
-  UNITS,
-} from './constants';
+import { DISPLAY, LIVE, TIME_ZONE, UNITS } from './constants';
 
 const LOCALE = 'en-US';
 const DECIMAL_BASE = 10n;
@@ -153,15 +147,6 @@ export function percent(ratio: number): string {
     UNITS.percent - Number(DECIMAL_BASE) ** -DISPLAY.percentDigits;
   return `${(ratio < 1 ? Math.min(value, belowComplete) : value).toFixed(DISPLAY.percentDigits)}%`;
 }
-// Engine speed as the lower bound of the median's bucket: "≥ 20 tok/s"; "< 1 tok/s" in the first
-// bucket; "—" without samples.
-export function tokensPerSecond(value: number | null): string {
-  if (value === null) return '—';
-  return value === 0
-    ? `< ${FIRST_SPEED_BOUND} tok/s`
-    : `≥ ${count(value)} tok/s`;
-}
-
 export function count(value: number): string {
   return value.toLocaleString(LOCALE);
 }
