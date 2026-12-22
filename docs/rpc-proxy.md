@@ -106,7 +106,8 @@ Evidence that a payment settled or a deposit was lost always comes from the
 public RPC, never from the proxy (ADR 0032). An evidence read is a transaction
 read (`getTransaction`), a read of the opening absence proof, or one of the two
 hints that bound that proof (`getLatestBlockhash`, `getSlot`). Each one made
-before the answer costs one public RPC round trip that the proxy cannot shorten.
+before the answer costs one public RPC round trip that the proxy cannot shorten,
+except that the two hints share one: they are sent together (ADR 0048).
 
 `tests/lab/paid-evidence-reads.test.ts` runs the real CLI and pins these counts.
 The second column counts the reads the question waits for; a background read
@@ -121,20 +122,20 @@ that happens to finish before the text is in the third:
 | `gyblos buyer channels close`                                                                        | No question waits for it                   | 3, all during the command               |
 
 The settle scan reads each channel transaction newer than its checkpoint, so the
-counts above are for a channel whose only transaction is its opening. The reads
-of one question run one after another. A running buyer that already made a full
-check and then stays idle for over 9 minutes repeats the check with routed reads
-only: it keeps the opening's proof in memory, so it adds no evidence read. If no
-full check ran since the opening, that repeated check makes the 2 evidence
-reads. A full check after a long answer does not count here: it keeps its own
-proof, so the next full check for a question proves the opening once more. An
-answer that ends more than 40 s after the last read gets one full check in the
-background, also routed except for its evidence reads. The one account read
-after each answer and the background check (at most one per 15 s) are routed and
-are not evidence. The account read that keeps the channel check fresh between
-questions, at most one per 40 s until 8 minutes after the last answer, goes
-straight to the public RPC and is not evidence either. On a node that lags it
-can repeat every 10 s.
+counts above are for a channel whose only transaction is its opening. The
+evidence reads of one question run one after another, except the two hints. A
+running buyer that already made a full check and then stays idle for over 9
+minutes repeats the check with routed reads only: it keeps the opening's proof
+in memory, so it adds no evidence read. If no full check ran since the opening,
+that repeated check makes the 2 evidence reads. A full check after a long answer
+does not count here: it keeps its own proof, so the next full check for a
+question proves the opening once more. An answer that ends more than 40 s after
+the last read gets one full check in the background, also routed except for its
+evidence reads. The one account read after each answer and the background check
+(at most one per 15 s) are routed and are not evidence. The account read that
+keeps the channel check fresh between questions, at most one per 40 s until 8
+minutes after the last answer, goes straight to the public RPC and is not
+evidence either. On a node that lags it can repeat every 10 s.
 
 These cases also read evidence. They are listed from the code, not counted by
 that test:

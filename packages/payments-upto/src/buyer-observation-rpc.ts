@@ -2,6 +2,14 @@
 import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/constants';
 import { PaymentError } from '@gyblos/protocol/payment';
 
+export async function readTogether<First, Second>(
+  first: Promise<First>,
+  second: Promise<Second>,
+): Promise<[First, Second]> {
+  second.catch(() => {});
+  return [await first, await second];
+}
+
 export async function beforeAbort<T>(
   signal: AbortSignal,
   call: () => Promise<T>,

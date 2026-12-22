@@ -30,6 +30,7 @@ import type {
 } from './batch-session-types';
 import { waitBatch } from './batch-session-wait';
 import { paymentTokenBalance } from './buyer-funding';
+import { readTogether } from './buyer-observation-rpc';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
 import { resolveAbsentBatchOpening } from './channel-reconcile-evidence-absence';
 import {
@@ -97,8 +98,11 @@ export function openBatchBuyerBackend(
     inspect: () => inspectBatchSession(options.paths),
     async availableBalance(terms, signal) {
       if (terms.buyer !== options.payer.address) return null;
-      await verifyPaymentNetwork(rpc, terms.network);
-      return paymentTokenBalance(rpc, terms.buyer, terms.mint, signal);
+      const [, balance] = await readTogether(
+        verifyPaymentNetwork(rpc, terms.network),
+        paymentTokenBalance(rpc, terms.buyer, terms.mint, signal),
+      );
+      return balance;
     },
     async renew(expectedChannelId, terms, switchSeller, retire, pooled, hints) {
       if (options.payer.address !== terms.buyer || switchSeller)
@@ -130,12 +134,11 @@ export function openBatchBuyerBackend(
           openingStatusOf(store, current, absenceRpc, signal),
         hints: async () => {
           const abortSignal = AbortSignal.timeout(TIMEOUTS.rpc);
-          const block = await absenceRpc
-            .getLatestBlockhash({ commitment: 'finalized' })
-            .send({ abortSignal });
-          const slot = await absenceRpc
-            .getSlot({ commitment: 'finalized' })
-            .send({ abortSignal });
+          const final = { commitment: 'finalized' } as const;
+          const [block, slot] = await readTogether(
+            absenceRpc.getLatestBlockhash(final).send({ abortSignal }),
+            absenceRpc.getSlot(final).send({ abortSignal }),
+          );
           return {
             blockhash: block.value.blockhash,
             lastValidBlockHeight: String(block.value.lastValidBlockHeight),
