@@ -261,6 +261,8 @@ export const PAID_WITHDRAW_CODES = {
 export const BUYER_SETTINGS_MESSAGES = {
   INIT_REQUIRED: 'Run `gyblos buyer init` first.',
   MISSING: 'Missing buyer settings.',
+  UNSAFE_HOME:
+    'The buyer folder could not be checked safely. Make sure it belongs to you and only you can open it (`chmod 700`); its settings and keys were left as they are.',
 } as const;
 export const BUYER_BALANCE_CODES = {
   MISSING: 'BUYER_BALANCE_MISSING',

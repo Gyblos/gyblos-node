@@ -226,11 +226,7 @@ async function buyerHome(
 > {
   const missing = { message: BUYER_SETTINGS_MESSAGES.INIT_REQUIRED };
   const checked = await checkBuyerInit(environment).catch(() => undefined);
-  if (!checked)
-    return {
-      message:
-        'The buyer folder could not be checked safely. Make sure it belongs to you and only you can open it (`chmod 700`); its settings and keys were left as they are.',
-    };
+  if (!checked) return { message: BUYER_SETTINGS_MESSAGES.UNSAFE_HOME };
   if (!checked.exists) return missing;
   const role = await loadRole(P2P_ROLES.BUYER, environment).catch(
     () => undefined,
