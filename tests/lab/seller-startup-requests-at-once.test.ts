@@ -7,6 +7,8 @@ import { generateKeyPairSigner } from '@solana/kit';
 import { connectBuyerControl } from '@gyblos/buyer/control';
 import { DEVNET, DEVNET_USDC, LOCALHOST } from '@gyblos/config';
 import { MODEL } from '@gyblos/engine-ollama/model';
+import { NODE_ERROR_CODES } from '@gyblos/node/constants';
+import { NodeError } from '@gyblos/node/errors';
 import { listReceipts } from '@gyblos/node/receipts';
 import { loadRole } from '@gyblos/node/roles';
 import {
@@ -156,11 +158,18 @@ void test(
         environment: process.env,
         role: P2P_ROLES.SELLER,
         nodeId: role.nodeId,
+      }).catch((error: unknown) => {
+        assert.ok(error instanceof NodeError);
+        assert.equal(error.code, NODE_ERROR_CODES.RECEIPT_STORAGE_UNAVAILABLE);
+        return [];
       });
     const until = Date.now() + SETTLE_MS;
-    while ((await saved()).length < 2 && Date.now() < until)
+    let receipts = await saved();
+    while (receipts.length < 2 && Date.now() < until) {
       await new Promise((resolve) => setTimeout(resolve, 50));
-    assert.equal((await saved()).length, 2);
+      receipts = await saved();
+    }
+    assert.equal(receipts.length, 2);
     assert.equal(running, 2);
   },
 );
