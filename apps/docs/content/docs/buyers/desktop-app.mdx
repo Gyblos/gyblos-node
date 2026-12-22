@@ -322,12 +322,16 @@ restart: finish it in **Billing → Limits → Manage chat budget** first. After
 payment, it keeps paying from that wallet: to pay, keep that wallet active. Once the local buyer is
 restarted while another wallet is active, it can't pay.
 
-If you used an earlier version, its buyer kept a key in an unprotected file in `gyblos-desktop`. The
-first approved unlock adds that key, and the funds at its address, to your protected wallets as another
-wallet, then deletes the file. While the file can still be read, the wallet stays locked at startup. That key becomes your active wallet, so the local buyer keeps paying from the
-same address. Save a recovery file of it before you add funds. If the app
-can't read or move the file, it leaves it in place and tries again at the next approved unlock. After this move, an
-earlier version of the app can't pay from that key.
+If your buyer left a key in an unprotected file in `gyblos-desktop`, the wallet stays locked at
+startup while the app can read that file. At the first unlock you approve, the app adds the key to
+your protected wallets and deletes the file. If it can't read or move the key, it leaves the file in
+place and tries again at the next unlock you approve.
+
+The address stays the same. If you restore another wallet during initial setup, the restored wallet
+stays active. Check the active address and save a recovery file before adding funds.
+
+After the move, only versions that rely on the old file lose access to that key. Beta.19 can read
+the key from the same protected wallet library.
 
 ### Show your private key [#private-key]
 

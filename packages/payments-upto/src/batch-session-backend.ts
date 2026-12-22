@@ -95,10 +95,10 @@ export function openBatchBuyerBackend(
   const renewal = renewalSettlementReader(options);
   return {
     inspect: () => inspectBatchSession(options.paths),
-    async availableBalance(terms, signal) {
+    async availableBalance(terms, signal, unconfirmed) {
       if (terms.buyer !== options.payer.address) return null;
       await verifyPaymentNetwork(rpc, terms.network);
-      return paymentTokenBalance(rpc, terms.buyer, terms.mint, signal);
+      return paymentTokenBalance(rpc, terms, signal, unconfirmed);
     },
     async renew(expectedChannelId, terms, switchSeller, retire, pooled, hints) {
       if (options.payer.address !== terms.buyer || switchSeller)

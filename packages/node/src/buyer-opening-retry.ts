@@ -110,8 +110,10 @@ export async function recoverBuyerOpening<T>(
         if (
           error instanceof UnsentOpeningError &&
           error.code === SESSION_CODES.FEE_PAYER_RENT
-        )
+        ) {
+          await evidence.refused().catch(() => undefined);
           throw error;
+        }
         if (knownOpen && batchError(error).code === SESSION_CODES.CLOSED)
           throw new UnsentSessionPreflightError(SESSION_CODES.CLOSED);
         signal.throwIfAborted();

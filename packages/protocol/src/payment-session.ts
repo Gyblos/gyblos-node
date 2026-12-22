@@ -106,6 +106,7 @@ export interface SessionBuyer {
   openingRecovery?: {
     claim(): Promise<boolean>;
     pending(): boolean;
+    refused(): Promise<void>;
     status(
       signal: AbortSignal,
     ): Promise<import('./sessions/constants').OpeningStatus>;

@@ -36,10 +36,16 @@ export type OpeningHints = Map<
   { readonly signature: string; readonly rpc?: symbol }
 >;
 
+export interface UnconfirmedDeposit {
+  channelId: string;
+  depositAtomic: string;
+  openSlot: string;
+}
 export interface BatchBuyerBackend {
   availableBalance?(
     terms: PaymentSessionTerms,
     signal: AbortSignal,
+    unconfirmed?: readonly UnconfirmedDeposit[],
   ): Promise<string | null>;
   inspect(): Promise<BatchStoredSession | undefined>;
   create(terms: PaymentSessionTerms): Promise<SessionBuyer>;

@@ -22,7 +22,7 @@ import {
   recoverBuyerBlock,
 } from './batch-block-buyer';
 import { buildBuyerOpening } from './batch-opening-build';
-import { batchOpeningAbsent } from './batch-opening-proof';
+import { batchOpeningAbsent, refusedOpeningMark } from './batch-opening-proof';
 import { batchOpeningSigner } from './batch-opening-signer';
 import { atomic, billFor, termsFor } from './batch-session-checks';
 import {
@@ -121,6 +121,13 @@ function openingRecovery(
         });
         return true;
       }),
+    refused: () =>
+      exclusive(() =>
+        store.update((record) => {
+          record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] =
+            refusedOpeningMark(record.channelId);
+        }),
+      ),
     status: (signal: AbortSignal) => exclusive(() => status(store, signal)),
   };
 }
