@@ -18,7 +18,8 @@ once per read.
 Reads that take no input from each other are sent together, and their answers
 are still judged in the old order:
 
-- the network check (genesis hash) and the finalized tip of an evidence read;
+- the network check (genesis hash) and the finalized tip, at the start of every
+  check of a channel's status, opening or settlement;
 - in the proof of an opening, the channel's transaction list and its account,
   both of which only need the slot of that tip;
 - the network check and the wallet balance;
@@ -36,12 +37,20 @@ after it, so the tip is still requested after the journal was read.
   from 4.3 s to 2.8 s, and the one that opens the channel from 6.9 s to 5.4 s
   (medians of three runs of the real CLI over the lab chain).
 - `tests/channel-opening-read-trips.test.ts` pins which reads travel together,
-  so putting them back in series fails it.
-- The number of reads does not change, but up to two of a buyer's reads are in
-  flight at once. On a wrong network one more read is sent before the refusal.
-- An unreadable or mismatched journal is refused before any chain read.
+  so putting them back in series fails it, and that a missing or mismatched
+  journal is refused without a chain read.
+- A successful check makes the same number of reads, but up to two of them are
+  in flight at once. When the first of a pair fails, the second was already
+  sent: its answer is discarded.
+- An unreadable or mismatched journal is refused before any chain read. With a
+  wrong network or an unreachable RPC as well, the journal's error is the one
+  reported. The seller does not retry that error while it waits for a deposit.
+- The account is read while the transaction list is still being read. A channel
+  that closes in between can still be reported as opened. This only affects
+  availability: the seller refuses work on a closed channel.
 - `rpc-read` in the request timing sums the length of every read, so it can be
   longer than the time the question waited.
+- The proof that a deposit never landed is unchanged.
 - The proof of a prepared channel is still repeated within one question.
   Removing a repetition removes a check and is not decided here.
 

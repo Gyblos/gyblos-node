@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -7,15 +10,20 @@ import type { Address } from '@solana/kit';
 import {
   batchPoolChannelPaths,
   batchPoolPathsIn,
+  batchSessionPathsIn,
 } from '@gyblos/config/home-payments';
 import { TOKEN_PROGRAM_ADDRESS } from '@gyblos/config/solana-programs';
 import {
+  batchSessionObserver,
   openBatchBuyerBackend,
   openBatchBuyerPool,
 } from '@gyblos/payments-upto/batch-session';
 import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/constants';
 import { PaymentError } from '@gyblos/protocol/payment';
-import { OPENING_STATUS } from '@gyblos/protocol/payment-session';
+import {
+  OPENING_STATUS,
+  SESSION_CODES,
+} from '@gyblos/protocol/payment-session';
 
 import { batchNativeFinancial } from './support/batch-native';
 import { sessionNativeRpc } from './support/session-native-rpc';
@@ -126,15 +134,20 @@ async function openingRig(t: TestContext, lies: Record<string, unknown> = {}) {
   await pool.begin(terms.sellerNodeId, REQUEST_ID);
   const buyer = await (await pool.backend(terms.sellerNodeId)).create(terms);
   t.after(() => buyer.dispose());
+  const channelPaths = batchPoolChannelPaths(paths, terms.sellerNodeId);
   return {
     terms,
     state,
     buyer,
+    observer: (changes: Partial<Parameters<typeof batchSessionObserver>[0]>) =>
+      batchSessionObserver({
+        ...options,
+        terms,
+        paths: channelPaths,
+        ...changes,
+      }),
     during: recorder.during,
-    wallet: openBatchBuyerBackend({
-      ...options,
-      paths: batchPoolChannelPaths(paths, terms.sellerNodeId),
-    }),
+    wallet: openBatchBuyerBackend({ ...options, paths: channelPaths }),
     async land() {
       const payload = await buyer.open();
       assert.equal(await buyer.openingRecovery!.claim(), true);
@@ -172,6 +185,29 @@ void test('the blockhash and the slot of a new opening are read together', async
   const rig = await openingRig(t);
   const { trips } = await rig.during(() => rig.buyer.open());
   assert.deepEqual(trips, [['getLatestBlockhash', 'getSlot']]);
+});
+
+void test('a missing journal, or one with other terms, is refused before any chain read', async (t) => {
+  const rig = await openingRig(t);
+  await rig.land();
+  const { channelId } = rig.buyer.snapshot();
+  const absent = await mkdtemp(join(tmpdir(), 'gyb-absent-journal-'));
+  const cases = {
+    missing: { paths: batchSessionPathsIn({ GYBLOS_HOME: absent }, 'buyer') },
+    'other terms': {
+      terms: { ...rig.terms, expiresAt: rig.terms.expiresAt + 1 },
+    },
+  };
+  for (const [name, changes] of Object.entries(cases)) {
+    const { trips } = await rig.during(() =>
+      assert.rejects(
+        rig.observer(changes).status(channelId, live()),
+        { code: SESSION_CODES.UNVERIFIED },
+        name,
+      ),
+    );
+    assert.deepEqual(trips, [], name);
+  }
 });
 
 void test('another network is refused although the reads sent with its check answered, or failed first', async (t) => {
