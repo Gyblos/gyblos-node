@@ -194,6 +194,13 @@ the tool's own configuration file and keeps a copy of the previous file. Without
 configuration instead. Claude Code reads its settings from the shell, so for `claude` the command prints the
 lines to run there.
 
+Run the command while the buyer is running: it takes each model's context size from the sellers your buyer can
+use. If it can't, it says so and uses 8,192 tokens; `--context <tokens>` sets the size yourself. Claude Code
+needs a model with at least 16,384 tokens of context: with less it answers "Prompt is too long" to everything.
+When your buyer serves models above and below that size, the settings for Claude Code use only the larger ones,
+and the command names the ones it leaves out. A model whose size is not known counts as 8,192 tokens. With
+`--json`, a model without `contextTokens` is one whose size is not known.
+
 Use a regular file in a folder only you can write to. Gyblos refuses linked configuration files and
 profiles. If you manage your settings with symbolic links, omit `--write` and merge the printed settings
 yourself. On Windows, use a private folder and private configuration files.
