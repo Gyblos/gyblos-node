@@ -60,6 +60,17 @@ export function journeyChat(
     }, JOURNEY_TIMES.answerMs);
     return shown;
   }
+  async function stop(question: string, partial: string) {
+    await send(question);
+    const started = await screen.until(
+      async () => replyTo(await screen.text(), question).includes(partial),
+      JOURNEY_TIMES.answerMs,
+    );
+    if (!started) throw new Error(`"${question}" never began its answer.`);
+    await report.capture(screen, 'half-an-answer');
+    await screen.click('Stop response');
+    return reply(question);
+  }
   async function ask(model: string, question: string) {
     const before = network.generations(model);
     await send(question);
@@ -69,6 +80,7 @@ export function journeyChat(
   }
   return {
     ask,
+    stop,
     async pick(model: string) {
       await screen.open('Chat');
       await screen.menu();
@@ -105,7 +117,7 @@ export function journeyChat(
         result = await ask(model, question);
       }
       const met = result.shown.startsWith(ANSWER) && result.generated === 1;
-      if (met) network.charge();
+      if (met) network.charge(network.cost(model));
       return report.expect(
         `the answer to "${question}"`,
         met,

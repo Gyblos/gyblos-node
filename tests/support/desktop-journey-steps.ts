@@ -1,18 +1,26 @@
 import { join } from 'node:path';
 
+import { CLI_E2E_SLOW } from './cli-e2e-slow';
 import type { JourneyApp } from './desktop-journey-app';
-import { journeyBilling, type JourneyLedger } from './desktop-journey-billing';
+import {
+  chargeLedger,
+  journeyBilling,
+  type JourneyLedger,
+} from './desktop-journey-billing';
 import { journeyChat } from './desktop-journey-chat';
 import { JOURNEY_COMMANDS, JOURNEY_TIMES } from './desktop-journey-constants';
 import { JOURNEY_MODELS, type JourneyNetwork } from './desktop-journey-network';
 import type { JourneyReport } from './desktop-journey-report';
 import { journeyScreen, type JourneyScreen } from './desktop-journey-screen';
-import { contractCompletion } from './fake-openai';
+import { chunk, contractCompletion, HEADERS } from './fake-openai';
 
 const PASSWORD = 'journey recovery password';
 const FIRST_COMPUTER = 'first-computer';
 const SECOND_COMPUTER = 'second-computer';
 const REFUSAL_STATUS = 400;
+const PARTIAL = 'Half an answer';
+const { charge: CHARGE, deposit: DEPOSIT } = CLI_E2E_SLOW;
+const TOP_UP = 20_000n;
 const { FIRST, SECOND, WAITED, INTERRUPTED } = JOURNEY_MODELS;
 
 interface Journey {
@@ -89,8 +97,7 @@ async function pickAndAsk(journey: Journey, model: string, question: string) {
   }
   const answered = await chat.answered(model, question);
   const opened = (await network.truth(address)).available < available;
-  if (answered || opened)
-    ledger.set(model, (ledger.get(model) ?? 0) + Number(answered));
+  if (answered || opened) chargeLedger(ledger, model, answered ? CHARGE : 0n);
 }
 
 async function refusedByTheEngine(journey: Journey) {
@@ -110,7 +117,39 @@ async function refusedByTheEngine(journey: Journey) {
   );
   network.answerWith(FIRST, contractCompletion('ok'));
   if (await chat.answered(FIRST, 'a question after the refusal'))
-    ledger.set(FIRST, (ledger.get(FIRST) ?? 0) + 1);
+    chargeLedger(ledger, FIRST, CHARGE);
+}
+
+async function stopHalfway(journey: Journey) {
+  const { screen, report, network, ledger } = journey;
+  const chat = journeyChat(screen, report, network);
+  if (!(await chat.pick(SECOND)))
+    throw new Error(`${SECOND} could not be chosen.`);
+  const before = await network.sellerCharged(SECOND);
+  network.answerWith(SECOND, (response) => {
+    response.writeHead(200, {
+      ...HEADERS,
+      'content-type': 'text/event-stream',
+    });
+    response.write(chunk(PARTIAL));
+  });
+  const stopped = await chat.stop('a question stopped halfway', PARTIAL);
+  await report.capture(screen, 'stopped-halfway');
+  report.expect(
+    'an answer the user stopped',
+    stopped.includes(PARTIAL) &&
+      /stopped|interrupted/i.test(stopped) &&
+      !/unknown|don't know/i.test(stopped),
+    stopped,
+    'the part that arrived, marked as stopped',
+  );
+  network.answerWith(SECOND, contractCompletion('ok'));
+  const answered = await chat.answered(SECOND, 'a question after stopping');
+  const cost =
+    (await network.sellerCharged(SECOND)) - before - (answered ? CHARGE : 0n);
+  network.charge(cost);
+  chargeLedger(ledger, SECOND, cost + (answered ? CHARGE : 0n));
+  report.note(`stopping halfway cost ${cost}`);
 }
 
 async function waitWithoutAsking(journey: Journey) {
@@ -121,7 +160,7 @@ async function waitWithoutAsking(journey: Journey) {
     async () => (await network.truth(address)).available < before.available,
     JOURNEY_TIMES.settleMs,
   );
-  ledger.set(WAITED, 0);
+  chargeLedger(ledger, WAITED, 0n);
   await review(journey, 'picked-and-waited');
 }
 
@@ -137,7 +176,7 @@ async function interruptOpening(journey: Journey) {
   await journey.app.kill();
   await open(journey, FIRST_COMPUTER);
   report.watch(journey.screen, address);
-  ledger.set(INTERRUPTED, 0);
+  chargeLedger(ledger, INTERRUPTED, 0n);
   await review(journey, 'reopened');
   await pickAndAsk(journey, INTERRUPTED, 'a question after the crash');
 }
@@ -197,10 +236,7 @@ async function restore(journey: Journey) {
   await review(journey, 'restored');
 }
 
-export async function founderJourney(
-  network: JourneyNetwork,
-  report: JourneyReport,
-) {
+async function begin(network: JourneyNetwork, report: JourneyReport) {
   const app = await network.open(FIRST_COMPUTER);
   const journey: Journey = {
     network,
@@ -212,17 +248,85 @@ export async function founderJourney(
   };
   const step = (name: string, run: () => Promise<void>) =>
     report.step(name, run, () => journey.screen);
+  await step('sign in, create the wallet, fund it', () => setUp(journey));
+  return { journey, step };
+}
+
+async function moveDeposit(journey: Journey) {
+  const { screen, report, network, ledger, address } = journey;
+  const chat = journeyChat(screen, report, network);
+  if (!(await chat.pick(SECOND))) {
+    await report.capture(screen, 'second-refused');
+    await screen.press('Escape');
+    return false;
+  }
+  await report.capture(screen, 'second-chosen');
+  const { available } = await network.truth(address);
+  const free = available + DEPOSIT - ledger.get(FIRST)!.charged;
+  if (await chat.answered(SECOND, 'question for the second seller')) {
+    ledger.delete(FIRST);
+    const deposit = free < DEPOSIT ? free : DEPOSIT;
+    chargeLedger(ledger, SECOND, network.cost(SECOND), deposit);
+  }
+  await review(journey, 'second-seller');
+  return true;
+}
+
+export async function oneDepositJourney(
+  network: JourneyNetwork,
+  report: JourneyReport,
+) {
+  const { journey, step } = await begin(network, report);
+  await step('ask the first seller with the whole wallet', async () => {
+    await pickAndAsk(journey, FIRST, 'first question');
+    await review(journey, 'first-question');
+  });
+  let moved = false;
+  await step('ask a second seller with nothing left to spend', async () => {
+    moved = await moveDeposit(journey);
+  });
+  if (!moved)
+    await step('ask it with less left than the question needs', async () => {
+      await network.topUp(journey.address, TOP_UP);
+      await report.money(journey.screen, journey.address, 'after a top-up');
+      await moveDeposit(journey);
+    });
+  await report.unwatch();
+  return journey.app;
+}
+
+export async function stoppedAnswerJourney(
+  network: JourneyNetwork,
+  report: JourneyReport,
+) {
+  const { journey, step } = await begin(network, report);
+  await step('ask a seller once', async () => {
+    await pickAndAsk(journey, SECOND, 'first question');
+    await review(journey, 'first-question');
+  });
+  await step('stop an answer halfway and ask the same seller', async () => {
+    await stopHalfway(journey);
+    await review(journey, 'after-stopping');
+  });
+  await report.unwatch();
+  return journey.app;
+}
+
+export async function founderJourney(
+  network: JourneyNetwork,
+  report: JourneyReport,
+) {
+  const { journey, step } = await begin(network, report);
   const ask = (name: string, model: string, question: string) =>
     step(name, async () => {
       await pickAndAsk(journey, model, question);
       await review(journey, question.replaceAll(' ', '-'));
     });
-  await step('sign in, create the wallet, fund it', () => setUp(journey));
   await ask('choose a paid model and ask at once', FIRST, 'first question');
   await step('ask again', async () => {
     const chat = journeyChat(journey.screen, report, network);
     if (await chat.answered(FIRST, 'second question'))
-      journey.ledger.set(FIRST, (journey.ledger.get(FIRST) ?? 0) + 1);
+      chargeLedger(journey.ledger, FIRST, CHARGE);
     await review(journey, 'second-question');
   });
   await ask('change model and ask', SECOND, 'question for another model');

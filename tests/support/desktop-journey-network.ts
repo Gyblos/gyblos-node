@@ -8,8 +8,10 @@ import {
   CLI_E2E_PRICES,
   cliE2eHost,
   type CliE2eOffer,
+  type CliE2ePrice,
 } from './cli-e2e-host';
-import { CLI_E2E_SLOW, cliE2eSlow } from './cli-e2e-slow';
+import { cliE2eSellerJournal } from './cli-e2e-seller-channel';
+import { cliE2eSlow } from './cli-e2e-slow';
 import {
   buildJourneyApp,
   launchJourneyApp,
@@ -29,12 +31,31 @@ const FREE_MODEL = MODEL_IDS.INKLING_2_MINI;
 const FEE_PAYER_LAMPORTS = 100_000_000n;
 const FUNDS = { lamports: 50_000_000n, usdc: 10_000_000n } as const;
 
-async function journeySellers(host: Awaited<ReturnType<typeof cliE2eHost>>) {
+export interface JourneyNetworkOptions {
+  models?: readonly string[];
+  usdc?: bigint;
+  prices?: ReadonlyMap<string, CliE2ePrice>;
+}
+
+const TOKENS = { input: 3n, output: 2n } as const;
+const PERCENT = 100n;
+const WITH_FEE = 104n;
+
+function answerCost({ input, output }: CliE2ePrice) {
+  const tokens = TOKENS.input * BigInt(input) + TOKENS.output * BigInt(output);
+  return (tokens * WITH_FEE + PERCENT - 1n) / PERCENT;
+}
+
+async function journeySellers(
+  host: Awaited<ReturnType<typeof cliE2eHost>>,
+  models: readonly string[],
+  price: (model: string) => CliE2ePrice,
+) {
   const completions = new Map<string, Completion>();
   const seller = (model: string, offer: CliE2eOffer) =>
     host.seller(
       offer,
-      CLI_E2E_PRICES.LOW,
+      price(model),
       FEE_PAYER_LAMPORTS,
       (response) =>
         (completions.get(model) ?? contractCompletion('ok'))(response),
@@ -42,7 +63,7 @@ async function journeySellers(host: Awaited<ReturnType<typeof cliE2eHost>>) {
     );
   const sellers = new Map<string, Awaited<ReturnType<typeof seller>>>();
   try {
-    for (const model of Object.values(JOURNEY_MODELS))
+    for (const model of models)
       sellers.set(model, await seller(model, CLI_E2E_OFFERS.PAID));
     sellers.set(FREE_MODEL, await seller(FREE_MODEL, CLI_E2E_OFFERS.FREE));
   } catch (error) {
@@ -52,10 +73,18 @@ async function journeySellers(host: Awaited<ReturnType<typeof cliE2eHost>>) {
   return { completions, sellers };
 }
 
-export async function journeyNetwork(directory: string) {
+export async function journeyNetwork(
+  directory: string,
+  {
+    models = Object.values(JOURNEY_MODELS),
+    usdc = FUNDS.usdc,
+    prices,
+  }: JourneyNetworkOptions = {},
+) {
+  const price = (model: string) => prices?.get(model) ?? CLI_E2E_PRICES.LOW;
   const build = await buildJourneyApp(directory);
   const host = await cliE2eHost();
-  const { completions, sellers } = await journeySellers(host);
+  const { completions, sellers } = await journeySellers(host, models, price);
   const auth = await journeyAuth(host.issuer);
   const peers = join(directory, 'peers.json');
   await writeFile(
@@ -100,16 +129,27 @@ export async function journeyNetwork(directory: string) {
       return app;
     },
     async fund(address: string) {
-      await host.chain.fund(address, FUNDS.lamports, FUNDS.usdc);
-      funded += FUNDS.usdc;
+      await host.chain.fund(address, FUNDS.lamports, usdc);
+      funded += usdc;
       cliE2eSlow(host);
     },
+    async topUp(address: string, amount: bigint) {
+      await host.chain.fund(address, 0n, amount);
+      funded += amount;
+    },
+    cost: (model: string) => answerCost(price(model)),
     answerWith: (model: string, completion: Completion) =>
       completions.set(model, completion),
     generations: (model: string) => sellers.get(model)?.generations() ?? 0,
-    charge() {
-      charged += CLI_E2E_SLOW.charge;
-      session += CLI_E2E_SLOW.charge;
+    async sellerCharged(model: string) {
+      const seller = sellers.get(model);
+      if (!seller) throw new Error(`No seller serves ${model}.`);
+      const journal = await cliE2eSellerJournal(seller.home.environment);
+      return BigInt(journal.cumulativeAtomic);
+    },
+    charge(amount: bigint) {
+      charged += amount;
+      session += amount;
     },
     spent: () => session,
     async truth(address: string) {

@@ -56,7 +56,7 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
     else if (!known.step.includes(at)) known.step += ` · ${at}`;
   }
 
-  function mark(kind: string, wrong: boolean, read: string) {
+  function mark(kind: string, wrong: boolean, read: string, least: number) {
     const open = spans.get(kind);
     const now = Date.now();
     if (wrong) {
@@ -65,7 +65,7 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
       return;
     }
     spans.delete(kind);
-    if (!open || open.to - open.from < JOURNEY_TIMES.unknownMs) return;
+    if (!open || open.to - open.from < least) return;
     const seconds = Math.round((open.to - open.from) / 1_000);
     add(`${kind} for ${seconds} s`, open.read, 'never', open.step);
   }
@@ -76,17 +76,34 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
       screen.model(),
     ]);
     const unknown = shown.shown.includes('Unknown');
+    const parts = (shown.available ?? 0n) + (shown.held ?? 0n) + shown.opening;
+    const most = parts > (shown.total ?? 0n) ? parts : (shown.total ?? 0n);
     mark(
       'more USDC on screen than exists',
-      (shown.total ?? 0n) > truth.total + 1_000n,
+      most > truth.total + 1_000n,
       shown.shown,
+      0,
     );
-    mark('"Unknown" money', unknown, shown.shown);
-    mark('chosen model without its price', PAID.has(model.trim()), model);
+    const { unknownMs } = JOURNEY_TIMES;
+    mark('"Unknown" money', unknown, shown.shown, unknownMs);
+    mark(
+      'chosen model without its price',
+      PAID.has(model.trim()),
+      model,
+      unknownMs,
+    );
   }
   return {
     differences,
     add,
+    note(what: string) {
+      steps.push({
+        step: `${step}: ${what}`,
+        ms: 0,
+        money: '',
+        load: Math.round(loadavg()[0]!),
+      });
+    },
     expect(what: string, met: boolean, read: string, expected: string) {
       if (!met) add(what, read, expected);
       return met;
@@ -103,7 +120,7 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
     async unwatch() {
       sampling = false;
       await sampler;
-      for (const kind of [...spans.keys()]) mark(kind, false, '');
+      for (const kind of [...spans.keys()]) mark(kind, false, '', 0);
     },
     async capture(screen: JourneyScreen, name: string) {
       captures++;

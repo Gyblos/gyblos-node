@@ -825,8 +825,20 @@ pnpm desktop:journey
 journey in it: sign in, create and fund a wallet, choose a paid model and ask at
 once, ask again, change model and return, a seller that answers 400, a channel
 opened without asking, an app that dies during an opening, a channel closed from
-Billing, and the wallet restored from its file on a second computer. It is run
-by hand, takes about nine minutes, and CI skips it. Run one at a time.
+Billing, and the wallet restored from its file on a second computer. A second
+case gives a wallet only one deposit and asks two sellers in turn: the first
+channel closes on its own to pay for the second, and that money may count only
+once. A third stops an answer halfway and asks the same seller again. It is run
+by hand, takes about fifteen minutes, and CI skips it. Run one at a time.
+
+To run only one case, name it:
+
+```sh
+GYBLOS_DESKTOP_JOURNEY=1 CLI_E2E_HOST_MS=1200000 node --import tsx --test \
+  --test-name-pattern="one deposit once" tests/lab/desktop-journey.test.ts
+```
+
+What a stopped answer costs is read from the seller's own record, not assumed.
 
 Only the edges are synthetic: GitHub sign-in, the chain, the sellers and their
 engine come from the CLI end-to-end tests, in a temporary home. The chain

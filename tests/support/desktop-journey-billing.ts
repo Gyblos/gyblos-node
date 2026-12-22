@@ -4,11 +4,25 @@ import type { JourneyReport } from './desktop-journey-report';
 import type { JourneyScreen } from './desktop-journey-screen';
 
 const MAXIMUM = '18446744073709';
-const CHARGE = 8n;
+const DEPOSIT = 1_000_000n;
 const RETURNED =
   /\S+ \S+ [\d.]+ \/ 1\.00 USDC Closed [\w ]+ Returned [\d.]+ USDC ?/g;
 
-export type JourneyLedger = Map<string, number>;
+interface JourneyChannel {
+  charged: bigint;
+  deposit: bigint;
+}
+export type JourneyLedger = Map<string, JourneyChannel>;
+
+export function chargeLedger(
+  ledger: JourneyLedger,
+  model: string,
+  charge: bigint,
+  deposit = DEPOSIT,
+) {
+  const open = ledger.get(model) ?? { charged: 0n, deposit };
+  ledger.set(model, { ...open, charged: open.charged + charge });
+}
 
 function rows(text: string) {
   const table = /\tAction\n([\s\S]*?)\n(?:Scroll to see|See all channels)/.exec(
@@ -71,15 +85,15 @@ export function journeyBilling(screen: JourneyScreen, report: JourneyReport) {
       );
       await screen.channels();
       const wanted = [...ledger].map(
-        ([model, count]) =>
-          `${count ? model : '—'} ${usdcAmount(BigInt(count) * CHARGE)} / 1.00 USDC`,
+        ([model, { charged: used, deposit }]) =>
+          `${used ? model : '—'} ${usdcAmount(used)} / ${usdcAmount(deposit)} USDC`,
       );
       let shown = '';
       const met = await screen.until(async () => {
         shown = rows(await screen.text());
         return (
           wanted.every((row) => shown.includes(row)) &&
-          shown.split(' / 1.00 USDC').length - 1 === wanted.length &&
+          shown.split(' / ').length - 1 === wanted.length &&
           shown.split('Open Close').length - 1 === wanted.length
         );
       }, JOURNEY_TIMES.settleMs);
