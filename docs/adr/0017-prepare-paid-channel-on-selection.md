@@ -37,7 +37,9 @@ opening that the first question would otherwise run, with no question attached.
   whose price for one input and one output token is above it gets no deposit. A
   real question costs more and can still be refused. It also makes the
   confirmed-price check of a question, twice as a question does: a price the
-  buyer has not accepted gets no deposit. The channel itself opens with the
+  buyer has not accepted gets no deposit. As a first question would, it records
+  the index price when none is confirmed yet, even if no channel opens; with
+  `--accept-price-change` it records nothing. The channel itself opens with the
   saved deposit, or the remaining balance below it (ADR 0015). The first
   question then uses the open channel without another deposit.
 - It runs through the same pool, budget, intent and opening path as a question:
@@ -47,8 +49,8 @@ opening that the first question would otherwise run, with no question attached.
   not open again.
 - Preparing again returns without a change. A preparation that is refused,
   abandoned or fails before the deposit leaves no pool state, and the next
-  question behaves as it does today. Insufficient balance refuses before any
-  entry is created.
+  question behaves as it does today, except that the confirmed price may already
+  be recorded. Insufficient balance refuses before any entry is created.
 - A preparation never opens a channel when the policy forbids one: stop mode and
   automatic opening off refuse it, as they refuse a question. Ask mode refuses
   it too, even for a first channel a question could open, because a preparation

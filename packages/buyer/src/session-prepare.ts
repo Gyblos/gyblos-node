@@ -1,4 +1,5 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { isFreePrices } from '@gyblos/node/buyer-quote-execution';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
@@ -29,7 +30,10 @@ import { BUYER_CHANNEL_PREPARATION_DIAGNOSTICS } from './preparation-constants';
 import { automaticPoolRoute } from './quote-selection';
 import { classifyPaidError } from './session-errors';
 import type { makeManager, SessionState } from './session-manager';
-import type { BuyerStartupOptions } from './session-requirements';
+import {
+  checkPaidSellerRequest,
+  type BuyerStartupOptions,
+} from './session-requirements';
 import * as retiring from './session-retirement';
 import {
   choiceLimits,
@@ -38,6 +42,10 @@ import {
 } from './session-seller-choice';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
+interface PaidTerms {
+  request: Parameters<typeof checkPaidSellerRequest>[0];
+  role: Parameters<typeof checkPaidSellerRequest>[1];
+}
 
 export function preparationReason(error: unknown) {
   const code =
@@ -93,9 +101,15 @@ export async function prepareSellerChannel(
     },
   );
   const route = { pinnedNodeId: target.nodeId };
+  const guard = listingGuardFor(
+    options,
+    target.nodeId,
+    prepared.config.request.maxAtomic,
+    choice,
+  );
   const renewal = listingRenewal();
-  const winner = await renewal.run(signal, () =>
-    selectWinner(
+  const winner = await renewal.run(signal, async () => {
+    const won = await selectWinner(
       chosen?.prepared ?? prepared,
       {
         endpoint,
@@ -114,21 +128,15 @@ export async function prepareSellerChannel(
           : request.priceCeilings,
       },
       choice ? route : automaticPoolRoute(prepared.config, route),
-    ),
-  );
-  if (choice) verifyChosenOffer(choice, winner);
-  const guard = listingGuardFor(
-    options,
-    target.nodeId,
-    prepared.config.request.maxAtomic,
-    choice,
-  );
-  if (guard) await guardConfirmedListing(guard, winner);
+    );
+    if (choice) verifyChosenOffer(choice, won);
+    return guard ? guardConfirmedListing(guard, won) : won;
+  });
   return prepareWinner(
     manager,
     state,
     { ...winner, ...(chosen && { seller: chosen.seller }) },
-    prepared.config.request.maxAtomic,
+    { request: prepared.config.request, role },
     signal,
     check,
     guard,
@@ -139,12 +147,14 @@ export async function prepareWinner(
   manager: Pick<ReturnType<typeof makeManager>, 'checkChannel' | 'prepare'>,
   state: SessionState,
   winner: Parameters<SessionState['selections']['set']>[1],
-  maxAtomic: string,
+  { request, role }: PaidTerms,
   signal: AbortSignal,
   checkSession?: () => Promise<boolean>,
   guard?: ListingGuard,
 ) {
-  if (maxAtomic === '0') return sessionFail(SESSION_CODES.LIMIT);
+  if (request.maxAtomic === '0') return sessionFail(SESSION_CODES.LIMIT);
+  const paid = !isFreePrices(winner.quote.offer.prices);
+  if (paid) checkPaidSellerRequest(request, role, winner.quote);
   const stopped = () => {
     if (retiring.stoppedSellers(state).includes(winner.nodeId))
       throw new retiring.RetiredSellerChannel(winner.nodeId);
@@ -153,7 +163,7 @@ export async function prepareWinner(
   await manager.checkChannel(winner.quote, signal, undefined, false, false);
   if (checkSession && !(await checkSession()))
     throw new FreeBuyerError(FREE_BUYER_CODES.CANCELLED);
-  if (guard) await recheckListing(guard, winner);
+  if (paid && guard) await recheckListing(guard, winner);
   signal.throwIfAborted();
   stopped();
   const id = winner.quote.offer.requestId;
