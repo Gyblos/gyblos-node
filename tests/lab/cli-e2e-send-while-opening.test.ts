@@ -71,7 +71,11 @@ async function slowChain(cli = false) {
   cliE2eSlow(host);
   const before = host.chain.sent().length;
   const deposits = () => host.chain.sent().length - before;
-  await buyer.start(cli ? ['--seller', first.role.nodeId, '--prepare'] : []);
+  const flags = cli ? ['--seller', first.role.nodeId, '--prepare'] : [];
+  await buyer.start(flags).catch(async (error: unknown) => {
+    await host.close();
+    throw error;
+  });
   return { host, first, second, buyer, deposits };
 }
 
