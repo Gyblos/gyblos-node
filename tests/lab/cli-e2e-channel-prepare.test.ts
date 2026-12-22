@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { PAID_BUYER } from '@gyblos/buyer/constants';
+import { FREE_OUTPUT_TOKENS, HTTP_STATUS, ROUTES } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { MODEL_IDS } from '@gyblos/protocol/constants';
 
 import { CHAT_ROOMY_CEILINGS } from '../support/cli-e2e-chat';
 import { CLI_E2E, CLI_E2E_ENV } from '../support/cli-e2e-constants';
@@ -13,7 +16,10 @@ import {
 } from '../support/cli-e2e-host';
 import { cliE2eListed } from '../support/cli-e2e-listed';
 import { paidReply } from '../support/cli-e2e-seller-failures';
+import { cliE2eTokenizer } from '../support/cli-e2e-tokenizer';
 import { cliE2eUntil } from '../support/cli-e2e-wait';
+import { CONTRACT_TEXT } from '../support/engine-contract';
+import { contractCompletion } from '../support/fake-openai';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 type BuyerSetup =
@@ -67,6 +73,73 @@ void test(
       assert.equal(host.externalBlocked(), false);
     } finally {
       await host.close();
+    }
+  },
+);
+
+void test(
+  'a channel prepared for a model the buyer counts itself answers a question of the default length',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const counter = await cliE2eTokenizer(
+      process.env.GYBLOS_TEST_TOKENIZER_HOME,
+    );
+    const host = await cliE2eHost(counter.env);
+    try {
+      const seller = await host.seller(
+        CLI_E2E_OFFERS.PAID,
+        CLI_E2E_PRICES.LOW,
+        CLI_E2E.sellerLamports,
+        contractCompletion('ok'),
+        { model: MODEL_IDS.QWEN3_0_6B, beforeStart: ['tokenizer'] },
+      );
+      const buyer = await host.buyer([seller], (config) => {
+        config.request.selection.modelId = MODEL_IDS.QWEN3_0_6B;
+        config.request.maxTokens = FREE_OUTPUT_TOKENS.default;
+      });
+      const setup = await buyer.run(['tokenizer']);
+      assert.equal(setup.code, 0, setup.stderr);
+      await buyer.start(['--seller', seller.role.nodeId, '--prepare']);
+      const prepared = await cliE2eUntil(
+        async () => {
+          const [row] = await buyer.pool();
+          return row?.stored?.snapshot.state === 'open' &&
+            row.requestId === null
+            ? row.stored.snapshot.channelId
+            : undefined;
+        },
+        () => buyer.current().finished()?.stderr,
+        'the prepared channel',
+      );
+      const sent = host.chain.sent().length;
+
+      const response = await fetch(buyer.url + ROUTES.inference, {
+        method: 'POST',
+        signal: AbortSignal.timeout(CLI_E2E.stepMs),
+        headers: {
+          authorization: `${PAID_BUYER.authScheme} ${await buyer.token()}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: MODEL_IDS.QWEN3_0_6B,
+          messages: [{ role: 'user', content: 'a normal question' }],
+        }),
+      });
+      const reply = await response.text();
+      assert.equal(response.status, HTTP_STATUS.ok, reply);
+      assert.ok(reply.includes(CONTRACT_TEXT.join('')), reply);
+      assert.equal(seller.generations(), 1);
+      const pool = await buyer.pool();
+      assert.equal(pool.length, 1);
+      assert.equal(pool[0]!.stored?.snapshot.channelId, prepared);
+      assert.notEqual(pool[0]!.stored?.snapshot.cumulativeAtomic, '0');
+      assert.equal(pool[0]!.uncertain, false);
+      assert.equal(host.chain.sent().length, sent);
+      assert.deepEqual(host.chain.errors(), []);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+      await counter.close();
     }
   },
 );

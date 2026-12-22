@@ -44,6 +44,7 @@ import {
   cliE2eEnvironment,
   cliE2eRun,
   cliE2eStart,
+  cliE2eSucceeds,
   type CliE2eProcess,
 } from './cli-e2e-process';
 import { cliE2eRelay } from './cli-e2e-relay';
@@ -55,6 +56,7 @@ import {
   cliE2eSellerConfig,
   type CliE2eOffer,
   type CliE2ePrice,
+  type CliE2eSellerOptions,
 } from './cli-e2e-setup';
 import { cliE2eRunReady, cliE2eUntil as until } from './cli-e2e-wait';
 import {
@@ -111,7 +113,7 @@ export async function cliE2eHost(
     price: CliE2ePrice = CLI_E2E_PRICES.LOW,
     feePayerLamports: bigint = CLI_E2E.sellerLamports,
     completion: Completion = contractCompletion('ok'),
-    options: { thinking?: 'enable_thinking' | 'chat_template' } = {},
+    options: CliE2eSellerOptions = {},
   ) {
     const engine = await startFakeOpenAi(completion);
     engines.push(engine);
@@ -130,11 +132,10 @@ export async function cliE2eHost(
       [CLI_E2E_ENV.clock]: clock.path,
       ...extra,
     });
-    const setup = await cliE2eRun(
+    await cliE2eSucceeds(
       ['setup', '--role', P2P_ROLES.SELLER, '--mint', MAINNET_USDC],
       { cwd: home.root, env },
     );
-    assert.equal(setup.code, 0, setup.stderr);
     const role = parseRoleConfig(
       JSON.parse(
         await readFile(
@@ -169,6 +170,8 @@ export async function cliE2eHost(
         mode: FILE_MODES.privateFile,
       },
     );
+    if (options.beforeStart)
+      await cliE2eSucceeds(options.beforeStart, { cwd: home.root, env });
     const statusPath = rolePathIn(
       home.environment,
       P2P_ROLES.SELLER,
