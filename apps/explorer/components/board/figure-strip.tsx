@@ -73,7 +73,7 @@ export const FACT_VALUE =
   'text-lg font-medium tracking-[-0.02em] whitespace-nowrap md:text-xl';
 
 export interface StripItem {
-  icon: Drawing;
+  icon?: Drawing;
   label: string;
   value: ReactNode;
   note?: ReactNode;
@@ -91,7 +91,7 @@ export function FigureStrip({ items }: { items: readonly StripItem[] }) {
       {items.map(({ icon, label, value, note }) => (
         <div key={label} className={cx('min-w-0 bg-panel', FACT_PAD)}>
           <dt className="text-muted">
-            <IconLabel icon={icon} iconClass="max-lg:hidden">
+            <IconLabel icon={icon} iconClass="max-lg:hidden" truncate>
               {label}
             </IconLabel>
           </dt>

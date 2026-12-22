@@ -2,7 +2,7 @@ import { SITE_LINKS } from '../lib/config';
 import { requestTimeZone } from '../lib/request-time-zone';
 import { zoneLabel } from '../lib/time-zone';
 import { Icon } from './board/icon';
-import { BrandMark } from './brand-mark';
+import { RepeatedBrandMark } from './brand-mark';
 import { DocsIcon, GithubIcon, LlmsIcon, PaperIcon, XIcon } from './icons';
 import { LiveRefresh } from './live-refresh';
 import { WRAP } from './page-frame';
@@ -12,7 +12,7 @@ const LINKS = [
   {
     label: 'Gyblos',
     href: SITE_LINKS.site,
-    mark: <BrandMark className="size-3.5 shrink-0" />,
+    mark: <RepeatedBrandMark className="size-4 shrink-0 text-mark" />,
   },
   { label: 'Docs', href: SITE_LINKS.docs, mark: <Icon icon={DocsIcon} /> },
   { label: 'Paper', href: SITE_LINKS.paper, mark: <Icon icon={PaperIcon} /> },
@@ -53,7 +53,7 @@ export async function SiteFooter() {
               {link.label}
             </a>
           ))}
-          <span className="-mr-1 inline-flex gap-1">
+          <span className="-mr-2 inline-flex pointer-fine:-mr-1 pointer-fine:gap-1">
             {PROFILES.map(({ label, href, icon }) => (
               <a
                 key={href}
@@ -61,8 +61,7 @@ export async function SiteFooter() {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={label}
-                title={label}
-                className={`grid size-6 place-items-center ${LINK}`}
+                className={`grid size-8 place-items-center pointer-fine:size-6 ${LINK}`}
               >
                 <Icon icon={icon} className="size-4" />
               </a>

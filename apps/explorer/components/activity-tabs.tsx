@@ -79,7 +79,9 @@ function MetricTab({
       )}
     >
       <span className="col-start-1 min-w-0 text-muted transition-colors duration-150 group-hover/tab:text-ink">
-        <IconLabel icon={ICONS[view.metric]}>{view.label}</IconLabel>
+        <IconLabel icon={ICONS[view.metric]} truncate>
+          {view.label}
+        </IconLabel>
       </span>
       <span className={cx('col-start-1', FACT_VALUE)}>
         <Sides value={view.figure} />

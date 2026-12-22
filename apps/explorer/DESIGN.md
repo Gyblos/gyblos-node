@@ -136,13 +136,18 @@ pointers.
 Icons come from Hugeicons (free set, Stroke Rounded) and nowhere else, except the
 brand, the robots and the lab and network marks. `components/icons.ts` names
 each one for what it stands for in the Explorer, so a thing has one drawing on
-every page; `components/board/icon.tsx` draws it at the size and weight of the
-text beside it. An icon goes before the name of a page, a figure, a fact, a
-kind of transaction or an action, and never replaces that name except in the
-copy button, the phone search button and the GitHub and X links, which carry it
-as their accessible name. Section titles, table headers and running text have
-none. Figure strips, facts and filters drop theirs on narrow screens, where the
-name needs the room.
+every page, and `components/facts.ts` pairs each figure or fact with its own;
+only a published `components/board` or `boardui` file imports a drawing directly.
+`components/board/icon.tsx` draws it at the size and weight of the text beside it.
+
+An icon goes before the name of a page, a figure, a fact, a kind of transaction,
+an action or a state, and after the name when it shows where a link or a pager
+button leads. It replaces the name only where the drawing is known by itself:
+the copy, close and phone search buttons, the GitHub mark of a verified seller
+and the GitHub and X links, which carry the name for assistive technology.
+Section titles have none, and a table header has only its sort arrow. The
+header's page links, figure strips, facts, filters and the cost calculator drop
+theirs on narrow screens, where the name needs the room.
 
 The header carries, in order, the brand, the page links, one wide search field
 and the network. Below `md` the page links move to a bar fixed at the bottom,
@@ -151,6 +156,7 @@ opens the same search over the page. There is one search in the whole
 Explorer; Command-K or Ctrl-K opens it. The brand is the official Gyblos symbol
 (`components/brand-mark.tsx`, from the approved brand kit) beside the name: brand
 blue on light, white on dark, never under 16 px, with no effect or distortion.
+The footer repeats it before its name under the same rule.
 
 One soft highlight marks the selected option of a segmented control, a metric tab
 or a page link, and slides to the next one (`SlideHighlight`). Selection never
@@ -221,12 +227,14 @@ Each section streams on its own. The first time, `Waiting` holds its place: one
 quiet panel of about the final height, without fake rows. When a filter, a
 range or a page changes, `QueryRegion` keeps the old content in place, dimmed
 and marked `aria-busy`, until the new one arrives. Do not add spinners or
-skeletons. The top loader remains thin and spinnerless.
+skeletons. The top loader remains thin and spinnerless. The one exception is the
+refresh arrow beside "Updated" and in "Try again", which turns only while the
+page reads new data.
 
 Figures roll to their new value with `Flow` (NumberFlow) and bars grow from the
 base line or change height. Movement always answers something the reader did or a
 value that changed; the only idle movement is the occasional blink of the seller
-robots.
+robots and the refresh arrow, once per automatic refresh.
 
 Range, metric and other query controls should acknowledge input immediately
 while navigation is pending. This optimistic selection is only control feedback:

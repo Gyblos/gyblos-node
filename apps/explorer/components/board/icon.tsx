@@ -33,15 +33,17 @@ export function IconLabel({
   icon,
   children,
   iconClass,
+  truncate = false,
 }: {
-  icon: Drawing;
+  icon?: Drawing | undefined;
   children: ReactNode;
   iconClass?: string;
+  truncate?: boolean;
 }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <Icon icon={icon} className={cx(TEXT_SIZE, iconClass)} />
-      <span className="min-w-0 truncate">{children}</span>
+      {icon ? <Icon icon={icon} className={cx(TEXT_SIZE, iconClass)} /> : null}
+      <span className={cx('min-w-0', truncate && 'truncate')}>{children}</span>
     </span>
   );
 }
