@@ -259,7 +259,8 @@ export const PAID_WITHDRAW_CODES = {
   },
 } as const;
 export const BUYER_SETTINGS_MESSAGES = {
-  INIT_REQUIRED: 'No buyer is set up yet. Run `gyblos buyer init` first.',
+  INIT_REQUIRED:
+    'No buyer settings found in this home. Run `gyblos buyer init` first. It keeps a wallet and payment records that are already here.',
   MISSING: 'Missing buyer settings.',
 } as const;
 export const BUYER_BALANCE_CODES = {
@@ -391,7 +392,6 @@ export const BUYER_LISTING_DIAGNOSTICS = {
     RELEASE_FAILED: 'BUYER_LISTING_LOCK_RELEASE_FAILED',
   },
 } as const;
-
 export const PROFILE_DIAGNOSTICS = {
   component: 'buyer',
   operation: 'profile',

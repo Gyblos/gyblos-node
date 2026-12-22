@@ -63,7 +63,7 @@ void test('buyer:free explains each startup failure without printing the home pa
     assert.equal(noRole.status, 1);
     assert.equal(
       noRole.stderr,
-      'No buyer is set up yet. Run `gyblos buyer init` first.\n',
+      'No buyer settings found in this home. Run `gyblos buyer init` first. It keeps a wallet and payment records that are already here.\n',
     );
 
     const setup = run('apps/node/src/bin.ts', home, [

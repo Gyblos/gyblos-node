@@ -97,7 +97,7 @@ void test('buyer settings verbs keep their missing-init line', async (t) => {
     assert.equal(result.stdout, '');
     assert.equal(
       result.stderr,
-      'No buyer is set up yet. Run `gyblos buyer init` first.\n',
+      'No buyer settings found in this home. Run `gyblos buyer init` first. It keeps a wallet and payment records that are already here.\n',
     );
   }
 });
@@ -149,7 +149,7 @@ void test('buyer withdraw keeps its usage and role lines', async (t) => {
   assert.equal(noRole.stdout, '');
   assert.equal(
     noRole.stderr,
-    'No buyer is set up yet. Run `gyblos buyer init` first.\n',
+    'No buyer settings found in this home. Run `gyblos buyer init` first. It keeps a wallet and payment records that are already here.\n',
   );
 });
 

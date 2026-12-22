@@ -38,7 +38,7 @@ void test(
       assert.equal(balanceBeforeInit.code, 1);
       assert.match(
         balanceBeforeInit.stderr,
-        /^No buyer is set up yet\. Run `gyblos buyer init` first\.$/m,
+        /^No buyer settings found in this home\. Run `gyblos buyer init` first\. It keeps a wallet and payment records that are already here\.$/m,
       );
       const maxBeforeInit = await cliE2eRun(
         ['buyer', 'max', '0.5', '--json'],

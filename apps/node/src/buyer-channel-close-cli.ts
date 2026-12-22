@@ -143,10 +143,13 @@ async function cooperative(
       error,
       deps.environment ?? process.env,
     );
+    const unreadable = entry === CLI_FAILURE_CODES.PRIVATE_FILE_UNREADABLE;
     return fail(
       entry === CLI_FAILURE_CODES.ALREADY_RUNNING
         ? CHANNEL_CLOSE_ERRORS.RUNNING
-        : CHANNEL_CLOSE_ERRORS.START,
+        : unreadable
+          ? CHANNEL_CLOSE_ERRORS.UNREADABLE
+          : CHANNEL_CLOSE_ERRORS.START,
       `${message}\nNothing was closed. With every buyer stopped, \`gyblos buyer withdraw\` can also close it on chain.\n`,
     );
   }

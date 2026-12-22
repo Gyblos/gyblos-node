@@ -6,6 +6,7 @@ import {
   BUYER_COMMANDS as COMMANDS,
 } from '@gyblos/buyer/command-constants';
 import { BUYER_SETTINGS_MESSAGES } from '@gyblos/buyer/constants';
+import { DAMAGED_BUYER_ROLE } from '@gyblos/buyer/doctor-constants';
 import {
   buyerSignIn,
   buyerSignOut,
@@ -18,6 +19,7 @@ import { loadRole } from '@gyblos/node/roles';
 import { BUYER_AUTH_ERRORS } from '@gyblos/protocol/buyer-auth';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import { roleSaved } from './buyer-home-state';
 import {
   CLI_FAILURE_CODES as ERRORS,
   type CliFailureEntry,
@@ -77,7 +79,9 @@ export async function profileCommand(
     );
   const role = await loadRole(P2P_ROLES.BUYER).catch(() => undefined);
   if (role?.role !== P2P_ROLES.BUYER)
-    return fail(ERRORS.CONFIG_MISSING, BUYER_SETTINGS_MESSAGES.INIT_REQUIRED);
+    return (await roleSaved(process.env))
+      ? fail(ERRORS.CONFIG_INVALID, DAMAGED_BUYER_ROLE)
+      : fail(ERRORS.CONFIG_MISSING, BUYER_SETTINGS_MESSAGES.INIT_REQUIRED);
   const profile = buyerProfile(process.env, role.nodeId, BUYER_LOGIN_KEYS);
   const request = sessionRequest(BUYER_AUTH_ORIGIN, role.nodeId);
   try {

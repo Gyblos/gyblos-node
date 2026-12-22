@@ -145,7 +145,7 @@ void test(
       assert.equal(buyerStart.code, 1);
       assert.match(
         buyerStart.stderr,
-        /^No buyer is set up yet\. Run `gyblos buyer init` first\.$/m,
+        /^No buyer settings found in this home\. Run `gyblos buyer init` first\. It keeps a wallet and payment records that are already here\.$/m,
       );
       const buyerInit = await gyblos('buyer', 'init');
       assert.equal(buyerInit.code, 1);

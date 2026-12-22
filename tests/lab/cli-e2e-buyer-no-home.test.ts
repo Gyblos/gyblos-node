@@ -7,7 +7,8 @@ import { createAcceptanceWorkspace } from '@gyblos/lab-harness/acceptance/worksp
 import { CLI_E2E, CLI_E2E_ENV } from '../support/cli-e2e-constants';
 import { cliE2eEnvironment, cliE2eRun } from '../support/cli-e2e-process';
 
-const NO_BUYER = 'No buyer is set up yet. Run `gyblos buyer init` first.';
+const NO_BUYER =
+  'No buyer settings found in this home. Run `gyblos buyer init` first. It keeps a wallet and payment records that are already here.';
 
 void test(
   'every buyer command answers an empty home with the same sentence and exit code',

@@ -26,7 +26,11 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { BUYER_COMMANDS } from './command-constants';
 import { BUYER_SETTINGS_MESSAGES, isFreeAtomic } from './constants';
-import { BUYER_DOCTOR_CHECKS, UNSAFE_BUYER_HOME } from './doctor-constants';
+import {
+  BUYER_DOCTOR_CHECKS,
+  DAMAGED_BUYER_ROLE,
+  UNSAFE_BUYER_HOME,
+} from './doctor-constants';
 import { buyerProfile } from './profile-session';
 import {
   parseBuyerSelectionConfig,
@@ -228,14 +232,14 @@ async function buyerHome(
   const checked = await checkBuyerInit(environment).catch(() => undefined);
   if (!checked) return { message: UNSAFE_BUYER_HOME };
   if (!checked.exists) return missing;
-  const role = await loadRole(P2P_ROLES.BUYER, environment).catch(
-    () => undefined,
-  );
-  if (role?.role !== P2P_ROLES.BUYER) return missing;
-  const network = await roleNetwork(P2P_ROLES.BUYER, environment).catch(
-    () => undefined,
-  );
-  return network === undefined ? missing : { role, network };
+  try {
+    const network = await roleNetwork(P2P_ROLES.BUYER, environment);
+    if (network === undefined) return missing;
+    const role = await loadRole(P2P_ROLES.BUYER, environment);
+    return role.role === P2P_ROLES.BUYER ? { role, network } : missing;
+  } catch {
+    return { message: DAMAGED_BUYER_ROLE };
+  }
 }
 
 async function readConfig(
