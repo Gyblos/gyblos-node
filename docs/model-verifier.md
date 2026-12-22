@@ -262,6 +262,14 @@ Then write the seller's public details to `seller.json`:
 }
 ```
 
+Run in an interactive terminal. If the seller challenges a free quote, approve
+the GitHub device code shown on the terminal. The verifier signs in separately
+for its temporary node. It keeps the session in memory, refreshes it during long
+runs and attempts to revoke it on exit. It never loads a buyer profile. Only the
+short-lived access proof goes to the seller. A local login failure
+(`AUTH_REQUIRED`) stops verification before a verdict. Sellers that accept the
+original free quote need no device flow. There is no paid fallback.
+
 Then run:
 
 ```sh
