@@ -4,6 +4,8 @@
 // agent directories are operating-system locations under the account's home, not product-home paths
 // (config/src/home.ts).
 // 130 is the shell's code for a run stopped with Ctrl-C.
+import { NODE_ERROR_CODES } from '@gyblos/node/constants';
+
 export const EXIT = {
   ok: 0,
   failure: 1,
@@ -258,9 +260,9 @@ export type StatusResult = (typeof STATUS_RESULTS)[keyof typeof STATUS_RESULTS];
 
 // Why `seller status` or `seller register` found no usable seller role in this home.
 export const SELLER_ROLE_ERRORS = {
-  MISSING: 'SELLER_ROLE_MISSING',
+  MISSING: NODE_ERROR_CODES.SELLER_ROLE_MISSING,
   UNREADABLE: 'SELLER_ROLE_UNREADABLE',
-  NOT_SELLER: 'SELLER_ROLE_NOT_SELLER',
+  NOT_SELLER: NODE_ERROR_CODES.SELLER_ROLE_NOT_SELLER,
 } as const;
 export type SellerRoleErrorCode =
   (typeof SELLER_ROLE_ERRORS)[keyof typeof SELLER_ROLE_ERRORS];
