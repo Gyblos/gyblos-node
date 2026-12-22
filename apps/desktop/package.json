@@ -45,6 +45,8 @@
     "./paid-pick": "./src/ui/paid-pick.ts",
     "./composer-funding": "./src/ui/composer-funding.ts",
     "./composer-funding-view": "./src/ui/ComposerFunding.tsx",
+    "./use-chat-funding": "./src/ui/useChatFunding.ts",
+    "./status-balance-view": "./src/ui/StatusBalance.tsx",
     "./chat-send": "./src/ui/chat-send.ts",
     "./chat-send-state": "./src/ui/chat-send-state.ts",
     "./ui-constants": "./src/ui/constants.ts",
@@ -161,7 +163,7 @@
     "remark-parse": "11.0.0",
     "unified": "11.0.5",
     "@phosphor-icons/react": "2.1.10",
-    "@solana/kit": "8.6.0",
+    "@solana/kit": "8.7.0",
     "@gyblos/discovery-http": "workspace:*",
     "@gyblos/runtime": "workspace:*"
   },

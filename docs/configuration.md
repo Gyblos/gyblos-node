@@ -357,8 +357,8 @@ then stops choosing that seller for later paid requests (see
 bills the tokenizer's count of the delivered output, so hidden thinking it emits
 is never counted. Offer defaults keep thinking off where a model allows it,
 although the Qwen3 cards default to thinking on. gpt-oss always reasons; its
-vendor default is `medium`, and the offer default is `low`, though no engine
-serves it yet, because it cannot turn reasoning off. "Not verified" means the
+vendor default is `medium`, and the offer default is `low`, though Gyblos buyers
+refuse it today, because it cannot turn reasoning off. "Not verified" means the
 vendor's levels do not map one-to-one onto the closed set, so the catalog holds
 `null` for them.
 
@@ -429,9 +429,10 @@ start succeeds.
 
 Every engine refuses plain `http` to `localhost`, `host.docker.internal` or any
 host other than a literal loopback address, and a URL with a query or fragment,
-with `SELLER_OFFER_ENGINE_UNSUPPORTED`. A LAN server needs `https`. Every engine
+with `SELLER_OFFER_ENGINE_UNSUPPORTED`. A LAN server needs `https`. An engine
 serves reasoning `["off"]` only (`SELLER_OFFER_REASONING_UNSUPPORTED`
-otherwise).
+otherwise), except `openai` with `thinking` set and a model other than the
+catalog's Qwen3 hybrids.
 
 `ollama`:
 

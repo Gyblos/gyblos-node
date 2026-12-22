@@ -100,44 +100,59 @@ and request.
 `Payments.tsx`, shared with the Channels tab and running only while Overview or
 Channels is open). **In open channels** and the **Open channels** row sum
 deposit minus used over every channel that is not closed and whose deposit is
-not pending (`openChannelsAtomic` in `channel-rows.ts`); a channel whose deposit
-is still pending stays listed, but its deposit is not counted. A released
-opening leaves the list. **Available** is the wallet's USDC balance as the
-status bar shows it, without subtracting that sum: a channel deposit has already
-left the wallet. Until the first list arrives both read "Checking channels…"; if
-the list call fails before any list has arrived, they read "Not available yet".
+not pending (`openChannelsAtomic` in `channel-rows.ts`). A deposit that is still
+pending is never added to that sum; it is named apart as money that is opening
+(`openingChannelsAtomic`), and the card's figure reads "1.50 opening" when every
+live channel is still opening. A released opening leaves the list. **Available**
+is the wallet's USDC balance as the status bar shows it, without subtracting
+that sum: a channel deposit has already left the wallet. Every screen shows the
+newest balance read for the same wallet and network, whichever screen read it
+(`createSharedBalance` in `buyer-funding-reads.ts`); a failed read stays with
+the screen that made it. The status bar reads it again when a request sent from
+the app ends, and Overview when a deposit enters, opens in or leaves a channel.
+Until the first list arrives both read "Checking channels…"; if the list call
+fails before any list has arrived, they read "Not available yet".
 
 **The Chat composer bar** shows **Total · USDC**, **Available · USDC** and **In
 open channels · USDC** from one calculation with Billing: `composerFigures` in
 `composer-funding.ts` takes the wallet balance from the funding observation and
 the open-channel sum from `useOpenChannels`, which reads `desktop:channels-list`
-and refreshes while paid chat is active and idle. Total is Available plus In
-open channels. When a wallet balance read fails, `composerFigures` keeps the
-last verified balance from the observation, marked "· last checked", and Total
-reads "Unknown", because that amount plus a deposit made since it would count
-the deposit twice. `balanceRetryDelay` in `status-balance.ts` retries the read
-in the background after 5 seconds, 15 seconds, one minute and then every two
-minutes until the balance is known, also when no answer came at all, without
-clearing the figures shown (`BALANCE_RETRY` in `ui/constants.ts`). The main
-process asks the running buyer for the balance (`GET /v1/gyblos/balance`), so a
-signed-in mainnet buyer reads it through the
-[RPC proxy](rpc-proxy.md#buyer-routing); it reads the configured RPC itself only
-when the buyer does not answer. When the buyer starts paying from another
-wallet, for example after a restore, or stops while it switches, the main
-process tells the window (`desktop:x402-payer`), which reads the status and the
-balance again; reading the status also starts a stopped buyer. An unknown figure
-with no earlier amount reads "Unknown", never 0. If the chat has a spending
-limit, no error is shown, and the bar is not showing "Review payment", the bar
-shows the percent of it that is spent, and "Free models only" at a zero limit.
-"Review payment" appears whenever an unfinished payment needs review, with or
-without a limit. With no spending limit the bar shows no percent item. A pick
-the pool refuses opens one notice, and the pool's reason decides which one.
-**Channel spending limit reached** (`ChannelLimitNotice.tsx`) opens only when
-the continue limit you set does not cover the new deposit. It shows the limit,
-**Deposits in channels** (the full deposit of each open channel plus any locked
-deposit of a retired channel that the pool still counts; the bar's **In open
-channels** subtracts what the channels have spent), what is free under the limit
-and the minimum limit for one more channel. **Raise limit** runs
+and is read again when a request starts or ends and when the wallet balance
+changes. Total is Available plus In open channels, and reads "Unknown" while a
+deposit is opening, because that deposit may still be in the wallet. When a
+deposit enters, opens in or leaves a channel, and when the first list names a
+live channel, Total waits for a balance read that started after the change
+(`moneyAgreement`), so a new deposit is never counted twice. A read that
+overlaps an older one counts as old, because the main process may answer both
+with the older result. If the new read fails, the balance is marked "· last
+checked" and the read is tried again at the pace below. Spending from an open
+channel moves no wallet money, so it needs no new balance read. While a channel
+is opening, the bar lists the channels again every ten seconds. When a wallet
+balance read fails, `composerFigures` keeps the last verified balance from the
+observation, marked "· last checked", and Total reads "Unknown", because that
+amount plus a deposit made since it would count the deposit twice.
+`balanceRetryDelay` in `status-balance.ts` retries the read in the background
+after 5 seconds, 15 seconds, one minute and then every two minutes until the
+balance is known, also when no answer came at all, without clearing the figures
+shown (`BALANCE_RETRY` in `ui/constants.ts`). The main process asks the running
+buyer for the balance (`GET /v1/gyblos/balance`), so a signed-in mainnet buyer
+reads it through the [RPC proxy](rpc-proxy.md#buyer-routing); it reads the
+configured RPC itself only when the buyer does not answer. When the buyer starts
+paying from another wallet, for example after a restore, or stops while it
+switches, the main process tells the window (`desktop:x402-payer`), which reads
+the status and the balance again; reading the status also starts a stopped
+buyer. An unknown figure with no earlier amount reads "Unknown", never 0. If the
+chat has a spending limit, no error is shown, and the bar is not showing "Review
+payment", the bar shows the percent of it that is spent, and "Free models only"
+at a zero limit. "Review payment" appears whenever an unfinished payment needs
+review, with or without a limit. With no spending limit the bar shows no percent
+item. A pick the pool refuses opens one notice, and the pool's reason decides
+which one. **Channel spending limit reached** (`ChannelLimitNotice.tsx`) opens
+only when the continue limit you set does not cover the new deposit. It shows
+the limit, **Deposits in channels** (the full deposit of each open channel plus
+any locked deposit of a retired channel that the pool still counts; the bar's
+**In open channels** subtracts what the channels have spent), what is free under
+the limit and the minimum limit for one more channel. **Raise limit** runs
 `configure-when-exhausted` with the continue limit only after the user clicks
 it, checks that the saved value is the one requested, and then continues to the
 seller. **A channel is still opening** opens when the pool refuses the pick
