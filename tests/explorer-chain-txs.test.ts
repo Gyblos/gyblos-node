@@ -415,7 +415,7 @@ void test('a transaction page says in one line what happened', () => {
   assert.equal(title('distribute', null), 'Paid out');
 });
 
-void test('where a deposit went adds up to the deposit, and only for one known payout', () => {
+void test('where a deposit went: shares of what was spent, and what came back of the deposit', () => {
   const split = {
     ...SPLIT,
     paidOut: '900',
@@ -430,11 +430,23 @@ void test('where a deposit went adds up to the deposit, and only for one known p
   assert.deepEqual(
     parts?.parts.map(({ label, value, share }) => [label, value, share]),
     [
-      ['Seller', 900n, 0.09],
-      ['Gyblos fee', 50n, 0.005],
-      ['Program fee', 50n, 0.005],
+      ['Seller', 900n, 0.9],
+      ['Gyblos fee', 50n, 0.05],
+      ['Program fee', 50n, 0.05],
       ['Back to buyer', 9000n, 0.9],
     ],
+  );
+  const unspent = {
+    ...split,
+    paidOut: '0',
+    gyblosFees: '0',
+    programTreasury: '0',
+  };
+  assert.deepEqual(
+    depositSplit(payout('distribute', '0', unspent))?.parts.map(
+      ({ share }) => share,
+    ),
+    [0, 0, 0, 1],
   );
   const none = (over: object) =>
     depositSplit({ ...payout('distribute', '900', split), ...over });

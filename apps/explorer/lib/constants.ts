@@ -221,7 +221,7 @@ export const RANGE = {
 export const WINDOW = {
   allStartMs: Date.UTC(2026, 9, 1),
   maxBuckets: 100,
-  indexLagMs: 10 * 60 * 1000,
+  indexLagMs: 20 * 60 * 1000,
   clockSkewMs: 60 * 1000,
   params: { range: 'range', start: 'start', end: 'end', cuts: 'cuts' },
   cutSeparator: ',',

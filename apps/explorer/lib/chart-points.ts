@@ -29,19 +29,21 @@ export const dayText = (day: string) => {
     : day;
 };
 
-function slotLabel(slot: Slot) {
+const pastOneDay = (slot: Slot) =>
+  slot.end - slot.start > LONGEST_DAY_HOURS * UNITS.msPerHour;
+
+function slotLabel(slot: Slot, weekly = pastOneDay(slot)) {
   const [, year, month, date, time] = SLOT_DATE.exec(slot.day) ?? [];
   if (!year || !month) return slot.day;
   if (!date) return named({ month: 'short', year: 'numeric' }, year, month);
   if (time) return `${dayText(slot.day)}, ${time}`;
-  return slot.end - slot.start > LONGEST_DAY_HOURS * UNITS.msPerHour
-    ? `Week of ${dayText(slot.day)}`
-    : dayText(slot.day);
+  return weekly ? `Week of ${dayText(slot.day)}` : dayText(slot.day);
 }
 
 export function chartSlots(slots: readonly Slot[]) {
+  const weekly = slots.some(pastOneDay);
   return slots.map((slot) => {
-    const label = slotLabel(slot);
+    const label = slotLabel(slot, weekly);
     const hour = slot.tick.includes(':');
     return {
       id: slot.day,

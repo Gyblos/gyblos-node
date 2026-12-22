@@ -1,11 +1,8 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 
-import { DataTable } from '../../components/data-table';
 import { PageFrame } from '../../components/page-frame';
-import { Pager } from '../../components/pager';
-import { txColumns, txContext, txRows } from '../../components/transactions';
-import { EmptyPanel, Unavailable } from '../../components/ui';
+import { TransactionList, txContext } from '../../components/transactions';
 import { getTransactionTable } from '../../lib/chain-txs';
 import { PAGES, PAGING } from '../../lib/constants';
 import { getDiscovery } from '../../lib/discovery-render';
@@ -44,25 +41,10 @@ export default async function TransactionsPage({
       note={table.total === null ? null : count(table.total)}
     >
       <div id={PAGING.anchors.transactions} className="scroll-mt-4">
-        {table.error ? (
-          <Unavailable />
-        ) : table.transactions.length ? (
-          <>
-            <DataTable
-              label="Transactions"
-              columns={txColumns(true)}
-              rows={txRows(
-                table.transactions,
-                txContext(snapshot, table.treasury, format, query),
-              )}
-            />
-            <Pager label="Transactions" view={table.pager} />
-          </>
-        ) : (
-          <EmptyPanel>
-            {query.before ? 'No older transactions.' : 'No transactions yet.'}
-          </EmptyPanel>
-        )}
+        <TransactionList
+          table={table}
+          context={txContext(snapshot, table.treasury, format, query)}
+        />
       </div>
     </PageFrame>
   );

@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { latencyPoints, periodText } from '@gyblos/explorer/chart-points';
+import {
+  chartSlots,
+  latencyPoints,
+  periodText,
+} from '@gyblos/explorer/chart-points';
 import { buyersFigure, p95Text, requestCost } from '@gyblos/explorer/figures';
 import { sumLatency } from '@gyblos/explorer/latency';
 import { modelRequestPoints } from '@gyblos/explorer/model-page';
@@ -27,6 +31,25 @@ void test('a chart says how its bars are cut and since when', () => {
   assert.equal(periodText('day', slotsOf(7)), 'Per day, since Dec 15');
   assert.equal(periodText('week', slotsOf(7)), 'Per week, since Dec 15');
   assert.equal(periodText('day', []), 'Per day');
+});
+
+void test('a week that has just begun is still named as a week', () => {
+  const start = Date.parse('2026-12-14');
+  const slot = (day: string, from: number, days: number) => ({
+    day,
+    tick: day,
+    start: start + from * 24 * HOUR,
+    end: start + (from + days) * 24 * HOUR,
+  });
+  const weeks = [slot('2026-12-14', 0, 7), slot('2026-12-21', 7, 0.5)];
+  assert.deepEqual(
+    chartSlots(weeks).map(({ label, tick }) => [label, tick]),
+    [
+      ['Week of Dec 14', 'Dec 14'],
+      ['Week of Dec 21', 'Dec 21'],
+    ],
+  );
+  assert.equal(chartSlots(weeks.slice(1))[0]?.label, 'Dec 21');
 });
 
 const latency = (counts: number[]) => ({

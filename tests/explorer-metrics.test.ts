@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  dailyChain,
   dailyPayouts,
-  dailySettled,
   parseChainStats,
   summarizeChain,
 } from '@gyblos/explorer/chain-shape';
@@ -208,9 +208,17 @@ void test('chain stats are checked at the boundary, summed exactly, and the fee 
     [9600n, null, 0n],
   );
   assert.deepEqual(
-    dailySettled(beforeFloor).map((row) => row.settled),
+    dailyChain(beforeFloor).map((row) => row.settled),
     [9007199254740993n, null, 7n],
   );
+  const [day17] = dailyChain(beforeFloor, ['2026-11-17']);
+  assert.deepEqual(day17, {
+    day: '2026-11-17',
+    settled: 7n,
+    paidOut: 0n,
+    fees: 0n,
+    opens: 1,
+  });
   const summary = summarizeChain(snapshot);
   // Exact beyond 2^53, never a float.
   assert.equal(summary.totals.settled, 9007199254741000n);
@@ -430,4 +438,21 @@ void test('a model side reads its observations, and their absence as no data', (
       }),
     /observed\.engineSpeed/,
   );
+});
+
+void test('the current period stays known while the index waits for its next run', () => {
+  const start = Date.parse('2026-12-21');
+  const readAt = start + 6 * 3_600_000;
+  const current = (minutesBehind: number) =>
+    dailyChain({
+      aggregatedAt: readAt,
+      backfillDone: true,
+      indexedAt: readAt - minutesBehind * 60_000,
+      historyFloorMs: 0,
+      error: null,
+      days: [{ day: 'now', start, end: start + 86_400_000, gyblos: null }],
+    })[0]?.opens;
+  assert.equal(current(0), 0);
+  assert.equal(current(10.1), 0);
+  assert.equal(current(21), null);
 });

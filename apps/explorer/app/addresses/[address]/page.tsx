@@ -7,14 +7,12 @@ import { FigureStrip } from '../../../components/board/figure-strip';
 import { TextLink } from '../../../components/board/text-link';
 import { BuyerChannels } from '../../../components/channels';
 import { CopyButton } from '../../../components/copy-button';
-import { DataTable } from '../../../components/data-table';
 import { MarkTile } from '../../../components/mark-tile';
 import { DetailFrame } from '../../../components/page-frame';
-import { Pager } from '../../../components/pager';
 import { sellerLabel } from '../../../components/seller-cell';
 import { SolanaLink } from '../../../components/solana-link';
-import { txColumns, txContext, txRows } from '../../../components/transactions';
-import { EmptyPanel, Section, Unavailable } from '../../../components/ui';
+import { TransactionList, txContext } from '../../../components/transactions';
+import { EmptyPanel, Section } from '../../../components/ui';
 import { addressLookup } from '../../../lib/address-lookup';
 import { getChannelTable } from '../../../lib/chain-channels';
 import { getTransactionTable } from '../../../lib/chain-txs';
@@ -56,17 +54,32 @@ export async function generateMetadata({
   };
 }
 
+const PROGRAM_ROLES = {
+  programId: {
+    role: 'Payments program',
+    about: 'Every payment channel runs on this program.',
+  },
+  treasury: {
+    role: 'Gyblos fee treasury',
+    about: 'The Gyblos fee of every payout goes to this address.',
+  },
+} as const;
+
+function programRole(
+  address: string,
+  program: { programId: string; treasury: string },
+) {
+  if (address === program.programId) return PROGRAM_ROLES.programId;
+  return address === program.treasury ? PROGRAM_ROLES.treasury : null;
+}
+
 function AddressRole({
   address,
-  program,
   snapshot,
 }: {
   address: string;
-  program: { programId: string; treasury: string };
   snapshot: DiscoverySnapshot;
 }) {
-  if (address === program.programId) return 'Payments program';
-  if (address === program.treasury) return 'Program treasury';
   const owned = snapshot.sellers.filter((seller) => seller.owner === address);
   if (!owned.length)
     return snapshot.error ? 'Address, sellers unavailable' : 'Address';
@@ -107,14 +120,25 @@ export default async function AddressPage({
     requestTimeZone(),
   ]);
   const context = txContext(snapshot, table.treasury, format, query);
+  const known = programRole(address, table);
+  const head = {
+    mark: <MarkTile icon={<Wallet aria-hidden />} tone="payout" size="lg" />,
+    title: short(address, DISPLAY.signatureEdge, DISPLAY.signatureEdge),
+    code: true,
+    aside: <CopyButton value={address} label="address" />,
+    actions: <SolanaLink href={explorerAddressUrl(address, network)} />,
+  } as const;
+  if (known)
+    return (
+      <DetailFrame {...head} up={known.role}>
+        <EmptyPanel>{known.about}</EmptyPanel>
+      </DetailFrame>
+    );
+  const onlyBuyer = table.total === 0 && Boolean(channels.total);
   return (
     <DetailFrame
-      mark={<MarkTile icon={<Wallet aria-hidden />} tone="payout" size="lg" />}
-      up={<AddressRole address={address} program={table} snapshot={snapshot} />}
-      title={short(address, DISPLAY.signatureEdge, DISPLAY.signatureEdge)}
-      code
-      aside={<CopyButton value={address} label="address" />}
-      actions={<SolanaLink href={explorerAddressUrl(address, network)} />}
+      {...head}
+      up={<AddressRole address={address} snapshot={snapshot} />}
     >
       <FigureStrip
         items={[
@@ -140,24 +164,11 @@ export default async function AddressPage({
           },
         ]}
       />
-      <Section id={PAGING.anchors.transactions} title="Transactions">
-        {table.error ? (
-          <Unavailable />
-        ) : table.transactions.length ? (
-          <>
-            <DataTable
-              label="Transactions"
-              columns={txColumns(false)}
-              rows={txRows(table.transactions, context, false)}
-            />
-            <Pager label="Transactions" view={table.pager} />
-          </>
-        ) : (
-          <EmptyPanel>
-            {query.before ? 'No older transactions.' : 'No transactions yet.'}
-          </EmptyPanel>
-        )}
-      </Section>
+      {onlyBuyer ? null : (
+        <Section id={PAGING.anchors.transactions} title="Transactions">
+          <TransactionList table={table} context={context} seller={false} />
+        </Section>
+      )}
       <BuyerChannels table={channels} context={context} network={network} />
     </DetailFrame>
   );

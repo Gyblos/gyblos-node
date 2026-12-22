@@ -10,6 +10,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
+import type { getTransactionTable } from '../lib/chain-txs';
 import {
   sellerOwners,
   txAmountText,
@@ -25,10 +26,16 @@ import type { ExplorerQuery } from '../lib/paging';
 import { githubByNode, namesByNode, sellerHref } from '../lib/seller-identity';
 import { cx } from './board/cx';
 import { TextLink } from './board/text-link';
-import type { Column, EntryRow, TableRow } from './data-table';
+import {
+  DataTable,
+  type Column,
+  type EntryRow,
+  type TableRow,
+} from './data-table';
 import { MarkTile, type MarkTone } from './mark-tile';
+import { Pager } from './pager';
 import { SellerCell, sellerLabel } from './seller-cell';
-import { Addr, CODE, NONE } from './ui';
+import { Addr, CODE, EmptyPanel, NONE, Unavailable } from './ui';
 
 const KINDS: Record<ChainTxKind, { icon: LucideIcon; tone: MarkTone }> = {
   open: { icon: ArrowDownToLine, tone: 'deposit' },
@@ -238,4 +245,34 @@ export function txRows(
     shown = day;
     return [{ key: `day-${day}`, day }, row];
   });
+}
+
+export function TransactionList({
+  table,
+  context,
+  seller = true,
+}: {
+  table: Awaited<ReturnType<typeof getTransactionTable>>;
+  context: TxContext;
+  seller?: boolean;
+}) {
+  if (table.error) return <Unavailable />;
+  if (!table.transactions.length)
+    return (
+      <EmptyPanel>
+        {context.query?.before
+          ? 'No older transactions.'
+          : 'No transactions yet.'}
+      </EmptyPanel>
+    );
+  return (
+    <>
+      <DataTable
+        label="Transactions"
+        columns={txColumns(seller)}
+        rows={txRows(table.transactions, context, seller)}
+      />
+      <Pager label="Transactions" view={table.pager} />
+    </>
+  );
 }

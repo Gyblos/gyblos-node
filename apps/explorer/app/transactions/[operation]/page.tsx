@@ -58,23 +58,34 @@ export async function generateMetadata({
   };
 }
 
-const recipientFacts = ({ recipients }: ChainTx): Fact[] =>
-  recipients.length
-    ? [
-        {
-          label: 'Paid to address',
-          value: recipients.map((address) => (
-            <div key={address}>
-              <LongCode
-                value={address}
-                label="address"
-                href={addressHref(address)}
-              />
-            </div>
-          )),
-        },
-      ]
-    : [];
+const recipientFacts = ({ recipients }: ChainTx, treasury: string): Fact[] =>
+  [
+    {
+      label: 'Paid to address',
+      addresses: recipients.filter((address) => address !== treasury),
+    },
+    {
+      label: 'Gyblos fee address',
+      addresses: recipients.filter((address) => address === treasury),
+    },
+  ].flatMap(({ label, addresses }) =>
+    addresses.length
+      ? [
+          {
+            label,
+            value: addresses.map((address) => (
+              <div key={address}>
+                <LongCode
+                  value={address}
+                  label="address"
+                  href={addressHref(address)}
+                />
+              </div>
+            )),
+          },
+        ]
+      : [],
+  );
 
 export default async function OperationPage({
   params,
@@ -132,7 +143,7 @@ export default async function OperationPage({
               label: 'Signature',
               value: <LongCode value={tx.signature} label="signature" />,
             },
-            ...recipientFacts(tx),
+            ...recipientFacts(tx, page.treasury),
             { label: 'Slot', value: count(tx.slot) },
             {
               label: 'Payments program',

@@ -279,6 +279,11 @@ const SPLIT_PARTS = [
   { part: 'refunded', label: 'Back to buyer', tone: 'edge' },
 ] as const;
 
+const ratio = (part: bigint, whole: bigint) =>
+  whole
+    ? Number((part * BigInt(UNITS.ratioScale)) / whole) / UNITS.ratioScale
+    : 0;
+
 export function depositSplit({
   kind,
   split,
@@ -297,15 +302,14 @@ export function depositSplit({
     0n,
   );
   if (!deposited) return null;
+  const spent = deposited - split.refunded;
   return {
     deposited,
-    spent: deposited - split.refunded,
+    spent,
     parts: SPLIT_PARTS.map(({ part, ...rest }) => ({
       ...rest,
       value: split[part],
-      share:
-        Number((split[part] * BigInt(UNITS.ratioScale)) / deposited) /
-        UNITS.ratioScale,
+      share: ratio(split[part], part === 'refunded' ? deposited : spent),
     })),
   };
 }
