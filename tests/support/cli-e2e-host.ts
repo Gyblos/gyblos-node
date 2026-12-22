@@ -28,7 +28,7 @@ import {
 } from '@gyblos/lab-harness/acceptance/workspace';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
-import { nodeKeySigner, parseRoleConfig } from '@gyblos/node/roles';
+import { nodeKeySigner } from '@gyblos/node/roles';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
@@ -52,6 +52,7 @@ import {
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
   cliE2eBuyerInitAnswers,
+  cliE2eRole,
   cliE2eSellerConfig,
   type CliE2eOffer,
   type CliE2ePrice,
@@ -76,6 +77,7 @@ export {
 export async function cliE2eHost(
   extra: Readonly<Record<string, string>> = {},
   initialSellerRoot?: string,
+  indexOptions?: Parameters<typeof httpMultiIndex>[2],
 ) {
   const issuer = acceptanceIssuer();
   const buyers: CliE2eProcess[] = [];
@@ -88,7 +90,11 @@ export async function cliE2eHost(
   const clock = await cliE2eClock(clockHome.root);
   const relay = cliE2eRelay(join(clockHome.root, 'relay-peers.json'));
   const chain = await cliE2eChain(clock.now);
-  const index = await httpMultiIndex(SOLANA_NETWORKS.MAINNET, clock.now);
+  const index = await httpMultiIndex(
+    SOLANA_NETWORKS.MAINNET,
+    clock.now,
+    indexOptions,
+  );
   const registry = await createAcceptanceRegistry(
     signal,
     MAINNET_IDENTITY_REGISTRY,
@@ -135,14 +141,7 @@ export async function cliE2eHost(
       { cwd: home.root, env },
     );
     assert.equal(setup.code, 0, setup.stderr);
-    const role = parseRoleConfig(
-      JSON.parse(
-        await readFile(
-          rolePathIn(home.environment, P2P_ROLES.SELLER, ROLE_FILES.roleConfig),
-          'utf8',
-        ),
-      ),
-    );
+    const role = await cliE2eRole(home.environment, P2P_ROLES.SELLER);
     assert.ok(role.role === P2P_ROLES.SELLER && role.facilitator);
     assert.equal(role.rpcUrl, chain.url);
     await chain.fund(role.facilitator, feePayerLamports, 0n);
@@ -221,9 +220,13 @@ export async function cliE2eHost(
   type Seller = Awaited<ReturnType<typeof seller>>;
 
   async function buyer(
-    sellers: readonly Seller[],
+    sellers: readonly Pick<Seller, 'role' | 'directAddresses'>[],
     adjust: (config: BuyerSelectionConfig) => void = () => {},
-    options: { desktopChosenPrices?: boolean; usdcAtomic?: bigint } = {},
+    options: {
+      desktopChosenPrices?: boolean;
+      usdcAtomic?: bigint;
+      answers?: readonly string[];
+    } = {},
   ) {
     const home = await workspace();
     const env = cliE2eEnvironment({
@@ -241,11 +244,9 @@ export async function cliE2eHost(
       ...extra,
     });
     const first = sellers[0]!;
-    const answers = cliE2eBuyerInitAnswers(
-      first.role,
-      index.baseUrl,
-      registry.url,
-    );
+    const answers =
+      options.answers ??
+      cliE2eBuyerInitAnswers(first.role, index.baseUrl, registry.url);
     const init = await cliE2eRun(
       ['buyer', 'init', '--advanced', '--network', 'mainnet'],
       {
@@ -255,14 +256,7 @@ export async function cliE2eHost(
       },
     );
     assert.equal(init.code, 0, init.stderr);
-    const role = parseRoleConfig(
-      JSON.parse(
-        await readFile(
-          rolePathIn(home.environment, P2P_ROLES.BUYER, ROLE_FILES.roleConfig),
-          'utf8',
-        ),
-      ),
-    );
+    const role = await cliE2eRole(home.environment, P2P_ROLES.BUYER);
     assert.ok(role.role === P2P_ROLES.BUYER);
     assert.equal(role.mint, MAINNET_USDC);
     await issuer.login(home.environment, clock.now());
@@ -375,6 +369,11 @@ export async function cliE2eHost(
     chain,
     index,
     registry,
+    relay,
+    child: {
+      [CLI_E2E_ENV.issuer]: issuer.publicKey,
+      [CLI_E2E_ENV.clock]: clock.path,
+    },
     seller,
     buyer,
     close,

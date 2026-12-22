@@ -1,9 +1,28 @@
+import { readFile } from 'node:fs/promises';
+
+import {
+  ROLE_FILES,
+  rolePathIn,
+  type HomeEnvironment,
+} from '@gyblos/config/home';
 import { type SolanaNetwork } from '@gyblos/config/network';
-import { MODEL_IDS } from '@gyblos/protocol/constants';
+import { parseRoleConfig } from '@gyblos/node/roles';
+import { MODEL_IDS, type P2PRole } from '@gyblos/protocol/constants';
 
 import { FAKE_OPENAI_MODEL } from './fake-openai';
 
 export const CLI_E2E_MODEL = MODEL_IDS.LLAMA_3_3_70B;
+
+export async function cliE2eRole(environment: HomeEnvironment, role: P2PRole) {
+  return parseRoleConfig(
+    JSON.parse(
+      await readFile(
+        rolePathIn(environment, role, ROLE_FILES.roleConfig),
+        'utf8',
+      ),
+    ),
+  );
+}
 
 export const CLI_E2E_OFFERS = {
   PAID: 'paid',
