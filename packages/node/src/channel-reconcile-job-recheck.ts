@@ -33,26 +33,21 @@ export function passTimers(run: () => void) {
   };
 }
 
-export function startupRows() {
-  let unseen: Set<string> | undefined;
+export function startupRows(startedAt: number) {
+  const seen = new Set<string>();
   return {
-    begin(entries: readonly BatchPoolEntry[]) {
-      unseen ??= new Set(
-        entries.flatMap((row) => row.stored?.snapshot.channelId || []),
-      );
-    },
     plan(row: BatchPoolEntry, now: number, review: object | undefined) {
       const action = channelAction(row, now, review);
-      const idleMs =
+      const earlier =
         !review &&
         action === CHANNEL_ACTIONS.HOLD &&
-        unseen?.has(row.stored?.snapshot.channelId ?? '')
-          ? 0
-          : undefined;
-      return idleMs === undefined
-        ? { action, idleMs }
-        : { action: channelAction(row, now, review, idleMs), idleMs };
+        row.stored !== undefined &&
+        row.stored.lastActivity < startedAt &&
+        !seen.has(row.stored.snapshot.channelId);
+      return earlier
+        ? { action: channelAction(row, now, review, 0), idleMs: 0 }
+        : { action, idleMs: undefined };
     },
-    seen: (channelId: string) => unseen?.delete(channelId),
+    seen: (channelId: string) => seen.add(channelId),
   };
 }

@@ -11,17 +11,59 @@ import {
   UnsentChannelRequestError,
   verifyUnsentPoolQuote,
 } from './buyer-channel-prepare';
+import {
+  InsufficientWalletBalanceError,
+  UnsentBalanceFreeingError,
+} from './buyer-paid-error';
 import { checkPoolBudget, sellerRow } from './buyer-pool-admission';
 import { admitReturningSeller, returnableSeller } from './buyer-pool-return';
 import { openingWithRelease } from './channel-reconcile-job-idle';
+import { bounded } from './operation';
 import { newSessionTerms, replacementConfigured } from './session-policy';
 import { catalog, manager, type PoolState } from './session-pool-state';
 
-export function poolTerms<Remote extends BatchDestination>(
+type Unresolved<Remote extends BatchDestination> = (
+  state: PoolState<Remote>,
+) => Promise<boolean>;
+
+function heldByCheck(error: unknown) {
+  return (
+    error instanceof InsufficientWalletBalanceError ||
+    (error instanceof UnsentBalanceFreeingError &&
+      error.cause instanceof PaymentSessionError &&
+      error.cause.code === SESSION_CODES.BUSY)
+  );
+}
+
+export async function poolTerms<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   quote: SignedOfferV2,
   signal: AbortSignal,
-  unresolved: (state: PoolState<Remote>) => Promise<boolean>,
+  unresolved: Unresolved<Remote>,
+) {
+  while (true) {
+    const checked = state.admission.checksOverlap();
+    try {
+      return await quotedTerms(state, quote, signal, unresolved);
+    } catch (error) {
+      if (!heldByCheck(error) || !checked()) throw error;
+      const window = AbortSignal.any([
+        signal,
+        AbortSignal.timeout(state.operationMs),
+      ]);
+      await bounded(state.admission.checksEnded(), window).catch(() => {
+        signal.throwIfAborted();
+        throw error;
+      });
+    }
+  }
+}
+
+function quotedTerms<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  quote: SignedOfferV2,
+  signal: AbortSignal,
+  unresolved: Unresolved<Remote>,
 ) {
   return state.admission.serial(async () => {
     if (await unresolved(state)) return sessionFail(state.admission.reason());

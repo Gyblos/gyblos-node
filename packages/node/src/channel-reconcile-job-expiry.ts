@@ -291,8 +291,8 @@ function exclusivePass(
 
 function createPass(ports: ExpiryPorts & { recheck: PassTimers }) {
   const retries = new Map<string, Retry>();
-  const startup = startupRows();
   const { options, admission } = ports;
+  const startup = startupRows(options.now());
   let next = 0;
   let nextReview = 0;
   return exclusivePass(async (signal, budget, openingFor, review) => {
@@ -302,7 +302,6 @@ function createPass(ports: ExpiryPorts & { recheck: PassTimers }) {
     try {
       const entries = await bounded(options.inspect(), budget);
       pruneRetries(retries, entries);
-      if (!review && openingFor === undefined) startup.begin(entries);
       let remaining: number = BATCH_SESSION_DEFAULTS.reconciliationRows;
       for (let i = 0; i < entries.length && remaining > 0; i++, cursor++) {
         if (budget.aborted) break;

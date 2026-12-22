@@ -24,8 +24,9 @@ import { UnsentSellerChoiceError } from './buyer-channel-prepare';
 import { UnsentSellerBusyError } from './buyer-paid-error';
 import { admitRetiredLegacy } from './buyer-pool-return';
 import { checkWalletBalance, walletRefusal } from './buyer-wallet-check';
+import { createExpiries } from './channel-reconcile-job-checks';
 import { preparedOutcome, type SellerPreparation } from './opening-preparation';
-import { bounded } from './operation';
+import { bounded, trackOperation } from './operation';
 import type { BuyerSessionBackend } from './session-backend';
 import { poolDepositLimit, type BuyerSessionPolicy } from './session-policy';
 
@@ -45,17 +46,6 @@ function createLease(requestId: string): PoolLease {
     controller: new AbortController(),
   };
 }
-function trackOperation<T>(
-  pending: Set<Promise<unknown>>,
-  operation: Promise<T>,
-) {
-  pending.add(operation);
-  void operation.then(
-    () => pending.delete(operation),
-    () => pending.delete(operation),
-  );
-  return operation;
-}
 function forbid(): never {
   return sessionFail(SESSION_CODES.BUSY);
 }
@@ -65,42 +55,6 @@ function ownsRequest(lease: PoolLease | undefined, id: string | null) {
 function abortUnsent(leases: Map<string, PoolLease>, code: SessionCode) {
   for (const lease of leases.values())
     if (!lease.sent) lease.controller.abort(new PaymentSessionError(code));
-}
-function createExpiries() {
-  const expiring = new Map<
-    string,
-    { resolutions: Set<Promise<unknown>>; ended: Promise<void> }
-  >();
-  const pending = new Set<Promise<unknown>>();
-  return {
-    has: (id: string) => expiring.has(id),
-    ended: async (id: string) => expiring.get(id)?.ended,
-    resolving(id: string, operation: Promise<boolean>) {
-      const current = expiring.get(id);
-      return current
-        ? trackOperation(current.resolutions, operation)
-        : operation;
-    },
-    async run(id: string, run: () => Promise<void>) {
-      if (expiring.has(id)) return;
-      const resolutions = new Set<Promise<unknown>>();
-      const task = trackOperation(
-        pending,
-        Promise.resolve()
-          .then(run)
-          .finally(async () => {
-            while (resolutions.size) await Promise.allSettled(resolutions);
-            expiring.delete(id);
-          }),
-      );
-      const ended = task.catch(() => undefined);
-      expiring.set(id, { resolutions, ended });
-      await task;
-    },
-    async settled() {
-      while (pending.size) await Promise.allSettled([...pending]);
-    },
-  };
 }
 type PoolTouch = <R>(
   sellerNodeId: string,
@@ -138,6 +92,8 @@ function createSummaryGate(
     touch,
     touching: (id: string) => touched.has(id) || expiries.has(id),
     releaseEnded: expiries.ended,
+    checksOverlap: expiries.overlap,
+    checksEnded: expiries.settled,
     summarizing: () => summarizing,
     async maintain<T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> {
       if (!idle()) return forbid();
