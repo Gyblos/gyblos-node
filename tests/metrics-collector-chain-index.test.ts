@@ -8,14 +8,21 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
+import { runAggregation } from '@gyblos/metrics-collector/aggregate';
 import { base58Encode } from '@gyblos/metrics-collector/chain/base58';
 import { decodeTransaction } from '@gyblos/metrics-collector/chain/decode';
 import { runChainIndex } from '@gyblos/metrics-collector/chain/indexer';
-import { CHAIN_INDEX } from '@gyblos/metrics-collector/constants';
+import type { ChainRpc } from '@gyblos/metrics-collector/chain/rpc';
+import {
+  AGGREGATES,
+  CHAIN_CURSOR_ID,
+  CHAIN_INDEX,
+} from '@gyblos/metrics-collector/constants';
 
 import { DEVNET_CHAIN } from './support/metrics-collector';
 import {
   endpoints,
+  failingWith,
   fakeChainRpc,
   limitedAfter,
   PROGRAM,
@@ -569,4 +576,111 @@ void test('a gap past a full page is closed only when the chain shows it empty',
       await runChainIndex(database, endpoints(rpc), 4000 + run, DEVNET_CHAIN);
     assert.equal(counted(database), 10 + pending);
   }
+});
+
+const cursorRow = (database: SqliteD1) =>
+  rows(database, 'SELECT * FROM collector_chain_cursor')[0]!;
+
+void test('a read that finds nothing new records its time, moves nothing else and marks no day dirty', async () => {
+  const database = createCollectorD1();
+  const { rpc } = fakeChainRpc(lifecycle(), { [CHANNEL]: null });
+  await runChainIndex(database, endpoints(rpc), 1000, DEVNET_CHAIN);
+  const aggregatedAt = 1000 + 2 * AGGREGATES.scanOverlapMs;
+  const first = await runAggregation(database, aggregatedAt, DEVNET_CHAIN);
+  assert.deepEqual(first.chain.days, ['2026-11-02']);
+  const before = cursorRow(database);
+  assert.equal(before.updated_at, 1000);
+
+  const idleAt = aggregatedAt + 2 * AGGREGATES.scanOverlapMs;
+  const idle = await runChainIndex(
+    database,
+    endpoints(rpc),
+    idleAt,
+    DEVNET_CHAIN,
+  );
+  assert.deepEqual([idle.listed, idle.usage.primary.calls], [0, 1]);
+  assert.deepEqual(cursorRow(database), { ...before, updated_at: idleAt });
+  assert.deepEqual(
+    rows(database, 'SELECT day FROM collector_agg_chain_dirty_days'),
+    [],
+  );
+  const second = await runAggregation(database, idleAt + 1, DEVNET_CHAIN);
+  assert.deepEqual(second.chain.days, []);
+});
+
+void test('a failed read or a spent budget never moves the time the chain was read', async () => {
+  const database = createCollectorD1();
+  const { rpc } = fakeChainRpc(plain(3, 'p'));
+  await runChainIndex(database, endpoints(rpc), 1000, DEVNET_CHAIN);
+  const before = cursorRow(database);
+  await assert.rejects(
+    runChainIndex(database, endpoints(failingWith(500)), 2000, DEVNET_CHAIN),
+    { name: 'ChainIndexError', phase: 'forward' },
+  );
+  assert.deepEqual(cursorRow(database), before);
+  const spent = await runChainIndex(
+    database,
+    endpoints(rpc, 0),
+    3000,
+    DEVNET_CHAIN,
+  );
+  assert.equal(spent.usage.primary.calls, 0);
+  assert.deepEqual(cursorRow(database), before);
+});
+
+void test('an empty answer while a gap is open never moves the time the chain was read', async () => {
+  const database = createCollectorD1();
+  const history = plain(10, 'old');
+  const { rpc } = fakeChainRpc(history);
+  await runChainIndex(database, endpoints(rpc), 1000, DEVNET_CHAIN);
+  history.unshift(...plain(1500, 'new'));
+  await runChainIndex(database, endpoints(rpc, 1), 2000, DEVNET_CHAIN);
+  const open = cursorRow(database);
+  assert.equal(open.gap_until, 'old10');
+  const lagging = { ...rpc, signatures: () => Promise.resolve([]) };
+  const cut = await runChainIndex(
+    database,
+    endpoints(lagging, 1),
+    3000,
+    DEVNET_CHAIN,
+  );
+  assert.equal(cut.backlog, true);
+  assert.deepEqual(cursorRow(database), open);
+  await assert.rejects(
+    runChainIndex(database, endpoints(lagging), 4000, DEVNET_CHAIN),
+    { name: 'ChainIndexError', phase: 'gap' },
+  );
+  assert.deepEqual(cursorRow(database), open);
+});
+
+void test('an empty read that lost its lease never moves the time the chain was read', async () => {
+  const database = createCollectorD1();
+  const opens = gyblosOpens(1);
+  const { rpc, calls } = fakeChainRpc(opens, liveAccounts(opens));
+  await runChainIndex(database, endpoints(rpc), 1000, DEVNET_CHAIN);
+  const before = cursorRow(database);
+  const accountsRead = calls.accounts;
+  const foreignLease = 9_999_999;
+  const takeover: ChainRpc = {
+    ...rpc,
+    signatures(address, range) {
+      database.raw
+        .prepare(
+          'UPDATE collector_chain_cursor SET lease_until = ? WHERE id = ?',
+        )
+        .run(foreignLease, CHAIN_CURSOR_ID);
+      return rpc.signatures(address, range);
+    },
+  };
+  await runChainIndex(
+    database,
+    endpoints(takeover),
+    1000 + CHAIN_INDEX.followIntervalMs,
+    DEVNET_CHAIN,
+  );
+  assert.deepEqual(cursorRow(database), {
+    ...before,
+    lease_until: foreignLease,
+  });
+  assert.equal(calls.accounts, accountsRead);
 });
