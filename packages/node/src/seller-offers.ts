@@ -2,11 +2,17 @@
 // own URL and runs its private warmup, one offer at a time so warmups never compete for memory. Startup
 // needs one ready offer; the others are warmed again in the background until they are ready or the seller
 // stops. Starts no process and binds no port; the seller runs its engines.
+import { setTimeout as sleep } from 'node:timers/promises';
+
 import { SELLER_READINESS } from '@gyblos/config';
-import { CONTROL_METERING_MODES } from '@gyblos/protocol/constants';
+import {
+  CONTROL_METERING_MODES,
+  ENGINE_ERROR_CODES,
+} from '@gyblos/protocol/constants';
 import type { EngineDescription } from '@gyblos/protocol/engine';
 import type { MemorySnapshot } from '@gyblos/runtime/memory';
 
+import { NODE_ERROR_CODES } from './constants';
 import { checkedControlOffer } from './control-offers';
 import { observeControlReadiness } from './control-readiness';
 import type {
@@ -20,6 +26,7 @@ import {
   type ReadinessRecord,
 } from './engine-readiness';
 import { createSellerEngine } from './engine-registry';
+import { startupErrorCode, type StartupErrorCode } from './errors';
 import { DECLARED_METER, recountedMeter, type FreeMeter } from './free-meter';
 import { readingSpeedEngine } from './reading-speed';
 import type { LiveSellerOffer } from './seller-offer-set';
@@ -59,29 +66,56 @@ async function warm(
   return { ...offer, ...ready };
 }
 
+const MAY_STILL_LOAD: ReadonlySet<StartupErrorCode | undefined> = new Set([
+  ENGINE_ERROR_CODES.UNAVAILABLE,
+  ENGINE_ERROR_CODES.TIMEOUT,
+  ENGINE_ERROR_CODES.INTERRUPTED,
+  ENGINE_ERROR_CODES.RATE_LIMITED,
+  NODE_ERROR_CODES.SELLER_MEMORY_HEADROOM,
+]);
+const mayStillLoad = (error: unknown) =>
+  MAY_STILL_LOAD.has(startupErrorCode(error));
+
+export interface EngineWait {
+  waiting?: (code: StartupErrorCode | undefined) => Promise<void>;
+  firstRetryMs?: number;
+  delay?: (ms: number) => Promise<unknown>;
+}
+
 // Throws the first offer's failure when no offer is ready.
 export async function prepareSellerOffers(
   settings: Pick<SellerSettings, 'offers'>,
-  dependencies: SellerOfferDependencies,
+  dependencies: SellerOfferDependencies & EngineWait,
 ) {
   const create = dependencies.create ?? createSellerEngine;
-  const ready: WarmedSellerOffer[] = [];
-  const pending: PendingSellerOffer[] = [];
-  let failure: unknown;
-  for (const offer of settings.offers) {
-    const prepared = create(offer.engine, {
+  const offers = settings.offers.map((offer) => ({
+    settings: offer,
+    prepared: create(offer.engine, {
       fetch: dependencies.fetch,
       environment: dependencies.environment,
-    });
-    try {
-      ready.push(await warm({ settings: offer, prepared }, dependencies));
-    } catch (error) {
-      failure ??= error;
-      pending.push({ settings: offer, prepared });
+    }),
+  }));
+  let retryMs = dependencies.firstRetryMs ?? SELLER_READINESS.firstRetryMs;
+  for (;;) {
+    const ready: WarmedSellerOffer[] = [];
+    const pending: PendingSellerOffer[] = [];
+    const failures: unknown[] = [];
+    for (const offer of offers) {
+      try {
+        ready.push(await warm(offer, dependencies));
+      } catch (error) {
+        failures.push(error);
+        pending.push(offer);
+      }
     }
+    if (ready.length) return { ready, pending };
+    if (!dependencies.waiting || !failures.some(mayStillLoad))
+      throw failures[0];
+    const shown = failures.find((error) => !mayStillLoad(error)) ?? failures[0];
+    await dependencies.waiting(startupErrorCode(shown));
+    await (dependencies.delay ?? sleep)(retryMs);
+    retryMs = Math.min(retryMs * 2, SELLER_READINESS.retryMs);
   }
-  if (!ready.length) throw failure;
-  return { ready, pending };
 }
 
 export async function offerMeter(metering: OfferMetering): Promise<FreeMeter> {

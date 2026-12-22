@@ -262,17 +262,15 @@ journalctl --user -u gyblos-seller -f
 
 ### Después de reiniciar el equipo [#después-de-reiniciar]
 
-El vendedor necesita que vLLM responda cuando arranca. Si el modelo tarda más de un minuto, aproximadamente, en
-cargar, el vendedor lo intenta cinco veces y se rinde, y el estado muestra `STOPPED`. Espera a que vLLM responda y
-recupéralo con los dos comandos siguientes.
+No tienes que hacer nada. Mientras vLLM carga el modelo, el estado muestra `Result: WAITING` con el código
+`ENGINE_UNAVAILABLE`, y el vendedor vuelve a intentarlo solo hasta que vLLM responde. Entonces muestra
+`Result: RUNNING`.
 
-Este comando borra los arranques fallidos:
+Si sigue en `WAITING` cuando vLLM ya responde, la dirección o el nombre del modelo en los ajustes está mal: busca
+el código en [errores comunes](#errores), corrige los ajustes y reinicia el vendedor con el comando de abajo.
 
-```sh
-systemctl --user reset-failed gyblos-seller
-```
-
-Este comando vuelve a iniciar el vendedor:
+Si el estado dice `STOPPED` con un código, el vendedor encontró un problema que no se arregla esperando y se
+rindió. Corrige primero ese código. Este comando vuelve a iniciar el vendedor:
 
 ```sh
 gyblos seller service restart
@@ -359,12 +357,13 @@ Este comando prepara un comprador y te hace varias preguntas:
 gyblos buyer init --advanced
 ```
 
-Responde tres de ellas y pulsa Enter en las demás:
+Responde dos de ellas y pulsa Enter en las demás:
 
 - `Model ID`: el nombre público de tu modelo, el que pusiste en `--model`.
-- `Quantization [Q4_K_M] (- to clear):`: escribe `-`. Con el valor que sugiere, el comprador no puede encontrar un
-  vendedor con vLLM.
 - `Save these settings and prepare the local buyer identity? [y/N]:`: escribe `y`.
+
+Solo si tu modelo es `qwen3-0.6b`, escribe además `-` en `Quantization [Q4_K_M] (- to clear):`. Ese valor es de los
+vendedores que usan Ollama, y con él el comprador no puede encontrar el tuyo.
 
 Este comando inicia la sesión del comprador con GitHub:
 
@@ -476,25 +475,25 @@ Para volver a empezar, ejecuta `gyblos seller service install`. Tu registro sigu
 
 ## 12. Errores comunes [#errores]
 
-| Código                                 | Qué significa y qué hacer                                                                                                                                                                                                                                                                                                                     |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `INIT_FILE_EXISTS`                     | Los ajustes ya existen. Edítalos, o agrega `--force` a `gyblos seller init` para reemplazarlos                                                                                                                                                                                                                                                |
-| `INIT_CONFIG_INVALID`                  | Un valor no se acepta y no se escribió nada. La línea anterior muestra el motivo, a menudo uno de los tres siguientes                                                                                                                                                                                                                         |
-| `INSECURE_URL`                         | La dirección de vLLM está en tu red y sin cifrado. Ejecuta el vendedor en el equipo de vLLM y usa `http://127.0.0.1:8000/v1`                                                                                                                                                                                                                  |
-| `SELLER_OFFER_ENGINE_UNSUPPORTED`      | Probablemente escribiste `localhost`. Escribe `127.0.0.1`                                                                                                                                                                                                                                                                                     |
-| `REASONING_NEEDS_THINKING`             | Este modelo no puede desactivar el razonamiento, así que todavía no puedes venderlo                                                                                                                                                                                                                                                           |
-| `ROLE_MISSING`                         | Las llaves todavía no existen. Haz el [paso 4](#llaves)                                                                                                                                                                                                                                                                                       |
-| `TOKENIZER_UNAVAILABLE`                | Un modelo Qwen3 del catálogo necesita su tokenizador. Ejecuta `gyblos tokenizer`                                                                                                                                                                                                                                                              |
-| `SELLER_OFFER_API_KEY_MISSING`         | La clave de vLLM no está cargada. Revisa `seller.env` y [cárgalo](#clave-de-api) antes de ejecutar `gyblos doctor`                                                                                                                                                                                                                            |
-| `ENGINE_UNAVAILABLE`                   | vLLM no responde en esa dirección, o no tiene ese modelo. Repite el comando del [paso 1](#requisitos) y compara el puerto y el `id`                                                                                                                                                                                                           |
-| `ENGINE_INVALID_RESPONSE`              | La respuesta de vLLM no sirve, a menudo porque solo trae razonamiento oculto. Revisa [Desactiva el razonamiento](#razonamiento)                                                                                                                                                                                                               |
-| `STOPPED` con `private-engine-warmup`  | El vendedor no consiguió una primera respuesta de vLLM y se rindió. Revisa tres causas: vLLM aún estaba cargando, el modelo [sigue razonando](#razonamiento) o hay menos de 1,5 GiB de memoria libre. Corrígelo y sigue [Después de reiniciar el equipo](#después-de-reiniciar). `gyblos doctor` puede decir `READY` en los dos últimos casos |
-| `SERVICE_COMMAND_FAILED`               | El sistema no pudo iniciar el servicio, a menudo tras varios arranques fallidos. Sigue [Después de reiniciar el equipo](#después-de-reiniciar)                                                                                                                                                                                                |
-| `SERVICE_ROOT_REFUSED`                 | Usaste `root` o `sudo`. Usa tu cuenta normal                                                                                                                                                                                                                                                                                                  |
-| `SERVICE_EPHEMERAL_INSTALL`            | Lo ejecutaste con `npx`. Instálalo como en el [paso 2](#instala)                                                                                                                                                                                                                                                                              |
-| `SERVICE_ALREADY_INSTALLED`            | El servicio ya existe. Para aplicar un cambio, ejecuta `gyblos seller service restart`                                                                                                                                                                                                                                                        |
-| `DISCOVERY_PUBLISH_NOT_ALLOWED`        | La lista pública no acepta este vendedor. Comprueba que `gyblos seller register` terminó bien                                                                                                                                                                                                                                                 |
-| `FEE_PAYER_UNFUNDED`, `FEE_PAYER_RENT` | La dirección `fee payer` no tiene SOL suficiente. Envíale unos 0,05 SOL                                                                                                                                                                                                                                                                       |
+| Código                                 | Qué significa y qué hacer                                                                                                                                                                                                                                      |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INIT_FILE_EXISTS`                     | Los ajustes ya existen. Edítalos, o agrega `--force` a `gyblos seller init` para reemplazarlos                                                                                                                                                                 |
+| `INIT_CONFIG_INVALID`                  | Un valor no se acepta y no se escribió nada. La línea anterior muestra el motivo, a menudo uno de los tres siguientes                                                                                                                                          |
+| `INSECURE_URL`                         | La dirección de vLLM está en tu red y sin cifrado. Ejecuta el vendedor en el equipo de vLLM y usa `http://127.0.0.1:8000/v1`                                                                                                                                   |
+| `SELLER_OFFER_ENGINE_UNSUPPORTED`      | Probablemente escribiste `localhost`. Escribe `127.0.0.1`                                                                                                                                                                                                      |
+| `REASONING_NEEDS_THINKING`             | Este modelo no puede desactivar el razonamiento, así que todavía no puedes venderlo                                                                                                                                                                            |
+| `ROLE_MISSING`                         | Las llaves todavía no existen. Haz el [paso 4](#llaves)                                                                                                                                                                                                        |
+| `TOKENIZER_UNAVAILABLE`                | Un modelo Qwen3 del catálogo necesita su tokenizador. Ejecuta `gyblos tokenizer`                                                                                                                                                                               |
+| `SELLER_OFFER_API_KEY_MISSING`         | La clave de vLLM no está cargada. Revisa `seller.env` y [cárgalo](#clave-de-api) antes de ejecutar `gyblos doctor`                                                                                                                                             |
+| `ENGINE_UNAVAILABLE`                   | Con `WAITING`, lo más probable es que vLLM aún esté cargando: espera. Si ya responde, la dirección o el nombre del modelo está mal. Repite el comando del [paso 1](#requisitos) y compara el puerto y el `id`; después ejecuta `gyblos seller service restart` |
+| `ENGINE_INVALID_RESPONSE`              | La respuesta de vLLM no sirve, a menudo porque solo trae razonamiento oculto, y `gyblos doctor` aun así puede decir `READY`. Revisa [Desactiva el razonamiento](#razonamiento) y ejecuta `gyblos seller service restart`                                       |
+| `SELLER_MEMORY_HEADROOM`               | Hay menos de 1,5 GiB de memoria libre. Libera memoria; el vendedor vuelve a intentarlo solo. `gyblos doctor` no comprueba esto                                                                                                                                 |
+| `SERVICE_COMMAND_FAILED`               | El sistema no pudo iniciar el servicio. La línea anterior al código muestra el comando que falló                                                                                                                                                               |
+| `SERVICE_ROOT_REFUSED`                 | Usaste `root` o `sudo`. Usa tu cuenta normal                                                                                                                                                                                                                   |
+| `SERVICE_EPHEMERAL_INSTALL`            | Lo ejecutaste con `npx`. Instálalo como en el [paso 2](#instala)                                                                                                                                                                                               |
+| `SERVICE_ALREADY_INSTALLED`            | El servicio ya existe. Para aplicar un cambio, ejecuta `gyblos seller service restart`                                                                                                                                                                         |
+| `DISCOVERY_PUBLISH_NOT_ALLOWED`        | La lista pública no acepta este vendedor. Comprueba que `gyblos seller register` terminó bien                                                                                                                                                                  |
+| `FEE_PAYER_UNFUNDED`, `FEE_PAYER_RENT` | La dirección `fee payer` no tiene SOL suficiente. Envíale unos 0,05 SOL                                                                                                                                                                                        |
 
 Los demás códigos están en [Solución de problemas](/es/help/troubleshooting). Si pides ayuda en el
 [Telegram de Gyblos](https://t.me/gyblos), envía el código y la salida de `gyblos seller status`, nunca tus llaves,

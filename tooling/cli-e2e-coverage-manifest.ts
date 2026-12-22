@@ -118,6 +118,7 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
     setup: ['tests/support/cli-e2e-host.ts', 'tests/lab/cli-e2e-help.test.ts'],
     'buyer setup': ['tests/lab/cli-e2e-help.test.ts'],
     'seller start': ['tests/lab/cli-e2e-lifecycle.test.ts'],
+    'seller status': ['tests/lab/cli-e2e-engine-loading.test.ts'],
     'buyer init': [
       'tests/support/cli-e2e-host.ts',
       'tests/lab/cli-e2e-network-choice.test.ts',
@@ -174,11 +175,6 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
       kind: OUT_OF_HARNESS,
       reason:
         'Downloads the pinned tokenizer over the network, which the E2E child forbids; tests/node-tokenizer.test.ts covers it.',
-    },
-    'seller status': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that runs seller status; the harness reads the status file directly instead.',
     },
     'seller register': {
       kind: PENDING,
