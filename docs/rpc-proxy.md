@@ -70,9 +70,21 @@ channel, the channel checks and settlement observation. `routedRpc` in
   asking again.
 - A call to any other URL, a call without a token, a transaction read
   (`getTransaction`), a batch and a cancelled call do not go to the proxy. A
-  non-2xx proxy answer, a network failure or a proxy that has not answered
-  within five seconds resends the same body to the public URL under the caller's
-  signal; a 2xx answer is final.
+  non-2xx proxy answer, a network failure or a proxy that has not finished its
+  answer within one second resends the same body to the public URL under the
+  caller's signal; a complete 2xx answer is final. A `sendTransaction`, which no
+  buyer path routes today, waits up to five seconds for the answer to start.
+- After a proxy failure (no answer in time, a network error, or any refusal
+  other than `400`, `401`, `403` and `413`) the buyer skips the proxy for five
+  minutes and reads the public URL at once. Then one call tries the proxy, while
+  the others keep using the public URL: an answer resumes routing and another
+  failure starts the five minutes again. So a proxy that hangs costs one second
+  per five minutes and process, not one wait per read. The one second comes from
+  the first signed-in run: a good proxied read took about 150 ms and a public
+  read about 175 ms (medians), and a bad provider took 3.1 s to fail. Giving up
+  early costs little, because the proxy saves rate limits, not time. A
+  `sendTransaction` neither opens nor follows this pause.
+  `packages/buyer/src/rpc-proxy-breaker.ts` holds it, in memory only.
 - The fetch reaches the channel backend (`buyerSessionPoolChain`), the channel
   observer and the channel checks through the `rpcFetch` startup option. The
   opening absence proof and the hints that bound it (`absenceRpc`), the opening
@@ -295,7 +307,7 @@ point `rpc.gyblos.com` at a page.
 
 - **Stop using the proxy, fastest.** Delete the secret. The Worker answers `503`
   and every routed read falls back to the public RPC, at the cost of one refused
-  call each:
+  call per buyer process every five minutes:
 
   ```sh
   pnpm exec wrangler secret delete RPC_PROVIDER_URL
@@ -316,6 +328,6 @@ point `rpc.gyblos.com` at a page.
 
 After any rollback, repeat the checks of step 2 of the deploy: `503`, `401` or
 `000` on the first line is safe, a 2xx is not. A proxy that hangs is the slowest
-failure, since each routed read waits up to five seconds before it falls back,
-so delete the secret first and investigate afterwards. If the provider key
-leaked, the founder also revokes it at the provider.
+failure, since a buyer waits one second for it every five minutes, so delete the
+secret first and investigate afterwards. If the provider key leaked, the founder
+also revokes it at the provider.
