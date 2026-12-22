@@ -5,7 +5,11 @@ import {
   guardConfirmedListing,
   type ListingGuard,
 } from '@gyblos/buyer/confirmed-listing';
-import { FREE_BUYER_CODES, FREE_BUYER_STARTUP } from '@gyblos/buyer/constants';
+import {
+  FREE_BUYER_CODES,
+  FREE_BUYER_STARTUP,
+  PAID_BUYER_CODES,
+} from '@gyblos/buyer/constants';
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { UnpricedSellerError } from '@gyblos/buyer/listing-record';
 import { listingRenewal } from '@gyblos/buyer/listing-renewal';
@@ -21,6 +25,7 @@ import { welcomeRoute } from '@gyblos/buyer/welcome-execution';
 import { MAINNET, MAINNET_USDC } from '@gyblos/config';
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { WELCOME_NODES } from '@gyblos/config/desktop-login';
+import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import { setupRole } from '@gyblos/node/roles';
 import {
   CONTROL_METERING_MODES,
@@ -56,6 +61,7 @@ const PAID_ROLE = { mint: MAINNET_USDC } as unknown as Terms['role'];
 async function preparing(
   t: { after(run: () => Promise<void>): void },
   check: () => Promise<unknown> = async () => false,
+  loadMeter: () => Promise<undefined> = async () => undefined,
 ) {
   const f = await batchConversation();
   t.after(f.close);
@@ -67,6 +73,7 @@ async function preparing(
   const calls: string[] = [];
   const state: SessionState = { selections: new Map(), sending: new Map() };
   const manager: Parameters<typeof prepareWinner>[0] = {
+    preparePaidChat: loadMeter,
     checkChannel: async () => {
       calls.push('check');
       return check();
@@ -133,6 +140,14 @@ void test('a quote with a token count the buyer never pays on prepares nothing',
   await assert.rejects(run('1000', undefined, undefined, declared), {
     reason: FREE_BUYER_STARTUP.PAID_MODEL,
   });
+  assert.deepEqual(calls, []);
+});
+
+void test('a missing token counter stops the preparation of a recounted quote before any deposit', async (t) => {
+  const { calls, run } = await preparing(t, undefined, async () => {
+    throw new PaidBuyerError(PAID_BUYER_CODES.TOKENIZER);
+  });
+  await assert.rejects(run(), { code: PAID_BUYER_CODES.TOKENIZER });
   assert.deepEqual(calls, []);
 });
 

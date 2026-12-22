@@ -1,7 +1,8 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { isFreePrices } from '@gyblos/node/buyer-quote-execution';
+import { bounded } from '@gyblos/node/operation';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
-import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { CONTROL_METERING_MODES, P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 import {
   DIAGNOSTIC_LEVELS,
@@ -144,7 +145,10 @@ export async function prepareSellerChannel(
 }
 
 export async function prepareWinner(
-  manager: Pick<ReturnType<typeof makeManager>, 'checkChannel' | 'prepare'>,
+  manager: Pick<
+    ReturnType<typeof makeManager>,
+    'checkChannel' | 'prepare' | 'preparePaidChat'
+  >,
   state: SessionState,
   winner: Parameters<SessionState['selections']['set']>[1],
   { request, role }: PaidTerms,
@@ -160,6 +164,8 @@ export async function prepareWinner(
       throw new retiring.RetiredSellerChannel(winner.nodeId);
   };
   stopped();
+  if (winner.quote.offer.meteringMode === CONTROL_METERING_MODES.RECOUNTED)
+    await bounded(manager.preparePaidChat(), signal);
   await manager.checkChannel(winner.quote, signal, undefined, false, false);
   if (checkSession && !(await checkSession()))
     throw new FreeBuyerError(FREE_BUYER_CODES.CANCELLED);

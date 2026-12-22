@@ -30,8 +30,9 @@ opening that the first question would otherwise run, with no question attached.
   reason.
 - Before the pool is touched, the preparation passes the same channel check as a
   question: channel eligibility, the start check (ADR 0013), the credential
-  gate, retired sellers and the sellers the buyer stopped paying. It is refused
-  when paid answers are off.
+  gate, retired sellers and the sellers the buyer stopped paying. For a model
+  whose tokens the buyer counts itself, its token counter must be ready too. It
+  is refused when paid answers are off.
 - The preparation quotes the chosen seller with its minimum deposit as the
   maximum, or the buyer's maximum per answer when that is lower, so a seller
   whose price for one input and one output token is above it gets no deposit. A
