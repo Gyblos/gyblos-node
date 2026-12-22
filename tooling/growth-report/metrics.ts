@@ -135,7 +135,9 @@ function cohortsOf(units: WeeksByUnit, reportWeek: number): CohortRow[] {
   const members = new Map<number, string[]>();
   for (const [id, weeks] of units) {
     const first = firstWeek(weeks);
-    members.set(first, [...(members.get(first) ?? []), id]);
+    const ids = members.get(first);
+    if (ids) ids.push(id);
+    else members.set(first, [id]);
   }
   return [...members.keys()]
     .sort((a, b) => a - b)
