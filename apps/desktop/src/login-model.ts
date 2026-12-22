@@ -1,5 +1,6 @@
 import {
   LOGIN_ACTION as A,
+  LOGIN_REFRESH_EARLY_MS,
   parseLoginState,
   LOGIN_STATE as S,
   WELCOME_STATUS,
@@ -8,8 +9,6 @@ import {
 } from '@gyblos/config/desktop-login';
 import type { SolanaNetwork } from '@gyblos/config/network';
 import { BUYER_AUTH_LIMITS } from '@gyblos/protocol/buyer-auth';
-
-import { DESKTOP_LOGIN as IPC } from './constants';
 
 export function allowedLoginAction(
   state: LoginState,
@@ -159,7 +158,10 @@ function accessTimers() {
   }
   function schedule(remaining: number, renew: () => void, restart: () => void) {
     clear();
-    refresh = setTimeout(renew, Math.max(0, remaining - IPC.EARLY_MS));
+    refresh = setTimeout(
+      renew,
+      Math.max(0, remaining - LOGIN_REFRESH_EARLY_MS),
+    );
     expiry = setTimeout(restart, remaining);
   }
   return { clear, schedule };

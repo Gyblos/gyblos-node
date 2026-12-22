@@ -10,6 +10,7 @@ import {
   type BuyerAuthError,
 } from './buyer-auth-constants';
 import { canonicalJson } from './canonical';
+import { CONTROL_LIMITS } from './constants';
 import { WELCOME_OFFER_DIGEST } from './free-credit-constants';
 import { bytesHex, publicObject } from './public-validation';
 import { signingBytes, type Signer } from './signing';
@@ -235,7 +236,8 @@ async function verifiedToken(
       typeof iat !== 'number' ||
       !Number.isSafeInteger(iat) ||
       iat < 0 ||
-      iat * LIMIT.msPerSecond > nowMs
+      nowMs < 0 ||
+      iat * LIMIT.msPerSecond - nowMs > CONTROL_LIMITS.clockSkewMs
     )
       return undefined;
     const subject = subjectOf(claims);
