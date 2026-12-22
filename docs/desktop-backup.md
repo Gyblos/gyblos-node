@@ -94,12 +94,14 @@ details.
    The local buyer moves to it while it has made no payment; see
    [Paying wallet](desktop.md#paying-wallet).
 
-A completed restore marks the restored wallet's recovery file checked: the file
-and password have just opened that wallet, and the app has read the installed
-copy back with the same address. A restore that fails or is cancelled marks
-nothing, and neither does adding a raw key (`adopt`) or choosing a file whose
-wallet is already on the device. If the check cannot be recorded, the restored
-wallet stays usable and the **Billing** reminder stays.
+A restore marks the restored wallet's recovery file checked once the file and
+password have opened that wallet and the app has read the installed copy back
+with the same address. A restore that stops before that point marks nothing, and
+neither does adding a raw key (`adopt`) or choosing a file whose wallet is
+already on the device. If a later step fails or the app closes after that point,
+for example while it moves the local buyer's previous key, the wallet stays
+installed and marked, because its file did open it. If the check cannot be
+recorded, the restored wallet stays usable and the **Billing** reminder stays.
 
 Wallets restored by an earlier version keep the reminder. Nothing on disk proves
 how such a wallet arrived: its record has the same form as an adopted key, and

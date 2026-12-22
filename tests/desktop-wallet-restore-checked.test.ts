@@ -14,12 +14,37 @@ import {
   createWalletLibrary,
   WALLET_LIBRARY_ERROR,
 } from '@gyblos/desktop/wallet-library';
+import { createDesktopWalletSession } from '@gyblos/desktop/wallet-session';
+import {
+  WALLET_SETTINGS_ACTION,
+  WALLET_SETTINGS_RESULT,
+} from '@gyblos/desktop/wallet-settings-model';
 
+import { fixture as sessionFixture } from './support/desktop-wallet-session';
 import {
   disposableIdentity,
   disposableProtection,
   TEST_BACKUP_PASSWORD,
 } from './support/portable-backup-fixture';
+
+const RECORD_FAILED =
+  WALLET_DIAGNOSTIC_PHASES.VERIFY +
+  ':' +
+  WALLET_DIAGNOSTIC_CODES.BACKUP_RECORD_FAILED;
+
+function failBackupRecord(
+  protection: ReturnType<typeof disposableProtection>,
+  before = () => {},
+) {
+  const encrypt = protection.encrypt;
+  protection.encrypt = async (text) => {
+    if (text.includes('"mac":') && text.includes('"backupFormat":')) {
+      before();
+      throw new Error('synthetic');
+    }
+    return encrypt(text);
+  };
+}
 
 async function fixture(context: { after(fn: () => Promise<void>): void }) {
   const home = await mkdtemp(join(tmpdir(), 'gyblos-restore-checked-'));
@@ -62,12 +87,7 @@ void test('only a restore that opened the wallet from its file counts as a check
 
 void test('a restore stays usable but unchecked when the check cannot be recorded', async (context) => {
   const f = await fixture(context);
-  const encrypt = f.protection.encrypt;
-  f.protection.encrypt = async (text) => {
-    if (text.includes('"mac":') && text.includes('"backupFormat":'))
-      throw new Error('synthetic');
-    return encrypt(text);
-  };
+  failBackupRecord(f.protection);
   const reports: string[] = [];
   const library = createWalletLibrary(f.root, f.protection, (phase, code) => {
     reports.push(phase + ':' + code);
@@ -75,11 +95,37 @@ void test('a restore stays usable but unchecked when the check cannot be recorde
   const restored = await library.restore(f.backup, TEST_BACKUP_PASSWORD);
   assert.equal(restored.address, f.recovered.address);
   assert.equal(restored.backupVerified, false);
-  assert.deepEqual(reports, [
-    WALLET_DIAGNOSTIC_PHASES.VERIFY +
-      ':' +
-      WALLET_DIAGNOSTIC_CODES.BACKUP_RECORD_FAILED,
-  ]);
+  assert.deepEqual(reports, [RECORD_FAILED]);
   await library.select(f.recovered.address);
   assert.equal((await library.summary()).activeAddress, f.recovered.address);
+});
+
+void test('a clean home reports a check it cannot record, and reports nothing while the app closes', async (context) => {
+  for (const closing of [false, true]) {
+    const f = await sessionFixture(context);
+    failBackupRecord(f.protection, () => {
+      if (closing) f.controller.abort();
+    });
+    const reports: string[] = [];
+    const session = createDesktopWalletSession(
+      f.root,
+      f.protection,
+      f.dialogs,
+      f.controller.signal,
+      async () => true,
+      {},
+      (phase, code) => {
+        reports.push(phase + ':' + code);
+      },
+    );
+    assert.equal(await session.chooseRecovery(), 'restore.json');
+    const result = await session.run({
+      action: WALLET_SETTINGS_ACTION.RESTORE,
+      password: TEST_BACKUP_PASSWORD,
+    });
+    assert.deepEqual(reports, closing ? [] : [RECORD_FAILED]);
+    if (closing) continue;
+    assert.equal(result, WALLET_SETTINGS_RESULT.RESTORED);
+    assert.equal((await session.collection()).wallet.backupVerified, false);
+  }
 });
