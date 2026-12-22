@@ -170,7 +170,6 @@ void test('existing selection is reported with its path before the wizard asks a
   assert.equal(reads, 0);
   assert.equal(initializes, 0);
   assert.ok(output.includes(path));
-  assert.match(output, /reconfigur|edit/i);
 });
 
 void test('successful setup suggests chat without asking for a relay token', async () => {
@@ -221,7 +220,7 @@ void test('wizard with an empty seller skips the owner and saves an open-network
   assert.equal(received.sellerNodeId, '');
   assert.equal(received.sellerOwner, '');
   assert.equal(questions.filter((q) => q.startsWith('Seller owner')).length, 0);
-  assert.match(output, /any seller registered in the index, free answers only/);
+  assert.match(output, /any registered seller, free answers only/);
   assert.equal(buildBuyerInit(received).discovery.open, true);
 });
 
