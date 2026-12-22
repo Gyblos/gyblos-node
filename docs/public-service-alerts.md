@@ -130,12 +130,15 @@ The cheapest freshness evidence available today, without adding a route, is:
 - Explorer: the two keyword monitors above. They are the only automated
   freshness stopgap in this launch setup.
 - Collector: inspect `index.updatedAt` in `/v1/stats/chain` on the affected
-  network. It moves when a chain-index run stores new program signatures, so it
-  is useful evidence only while the program has traffic. Do not use the
-  top-level `aggregatedAt` in `/v1/stats/chain`: that field is the request time.
-  `aggregatedAt` in `/v1/stats/network` moves only when the scheduled
-  aggregation recomputes days with new receipts; a null or old value is normal
-  on a quiet network and is not cron evidence.
+  network. It moves on every chain-index run that reads the program's signature
+  list, with or without new signatures, so a value more than 30 minutes old
+  (answers are cached for 5) means the cron stopped, or its runs keep skipping
+  or failing that read. A failure in the `follow` or `accounts` phase does not
+  hold it back. Do not use the top-level `aggregatedAt` in `/v1/stats/chain`:
+  that field is the request time in a window answer and the last aggregation in
+  a day answer. `aggregatedAt` in `/v1/stats/network` moves only when the
+  scheduled aggregation recomputes days with new receipts; a null or old value
+  is normal on a quiet network and is not cron evidence.
 - Discovery: compare `coveredSlots` with `expectedSlots` in
   `/v1/network/history` on the affected network. A covered slot means the index
   cron vouched for it. In a recent complete hour after its settling time,
@@ -260,10 +263,11 @@ before acknowledging or closing anything.
    separate approved migration/operator procedure.
 3. `COLLECTOR_CHAIN_INDEX_FAILED`: read the static phase and reason. Check
    `COLLECTOR_CHAIN_INDEX_RUN` lines around it and compare `index.updatedAt` in
-   `/v1/stats/chain`, remembering that it depends on program traffic. Do not use
-   the chain response's top-level `aggregatedAt`; it is the request time. Use
-   the admin RPC probe only when already authorized; never print or copy an RPC
-   URL or key.
+   `/v1/stats/chain`: it stays still while the list reads fail (`gap` or
+   `forward`), but keeps moving while only `follow` or `accounts` does. Do not
+   use the chain response's top-level `aggregatedAt`; it is never the time the
+   chain was read. Use the admin RPC probe only when already authorized; never
+   print or copy an RPC URL or key.
 4. `COLLECTOR_NETWORK_INVALID`: check that `COLLECTOR_NETWORK` is exactly the
    intended network for that deployment. Do not copy the incorrect value into an
    incident note.

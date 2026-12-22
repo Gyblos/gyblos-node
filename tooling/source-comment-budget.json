@@ -345,7 +345,7 @@
   "apps/metrics-collector/src/stats-read.ts": 8,
   "apps/metrics-collector/src/stats-routes.ts": 2,
   "apps/metrics-collector/src/stats-shape.ts": 19,
-  "apps/metrics-collector/src/stats-store.ts": 13,
+  "apps/metrics-collector/src/stats-store.ts": 11,
   "apps/metrics-collector/src/stats.ts": 20,
   "apps/metrics-collector/src/storage-d1-rows.ts": 4,
   "apps/metrics-collector/src/storage-d1.ts": 12,

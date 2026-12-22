@@ -91,8 +91,6 @@ export type DemandRow = typeof aggDemandDaily.$inferSelect;
 export type ChainDayRow = typeof aggChainDaily.$inferSelect;
 export type OriginRow = typeof aggOriginDaily.$inferSelect;
 export type FailureRow = typeof aggFailuresDaily.$inferSelect;
-// How far the chain index has read: whether the program's history before the first run is complete,
-// and when the index last moved. Null before the first run.
 export interface ChainIndexState {
   backfillDone: boolean;
   updatedAt: number;
