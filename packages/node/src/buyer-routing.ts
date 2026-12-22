@@ -72,6 +72,7 @@ export interface BuyerRoutePorts<T> {
   sellerWait?(waiting: boolean): void;
   takeFreeResend?(): boolean;
   takeRefusal?(): boolean;
+  relist?(error: unknown, signal: AbortSignal): Promise<boolean>;
   // Trusted execution port ends queue time immediately before its first possible prompt write.
   free(
     winner: BuyerQuoteWinner,
@@ -165,6 +166,7 @@ async function select<T>(
         await idle(state, request, deferred.nodeId, signal, deferred.remote);
         continue;
       }
+      if (await request.ports.relist?.(error, checking)) continue;
       if (!(error instanceof UnsentSellerBusyError)) throw error;
       checking.throwIfAborted();
       if (state.options.policy.onBusy === BUYER_BUSY_POLICIES.REJECT)

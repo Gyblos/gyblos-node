@@ -66,8 +66,17 @@ export async function scopedPromoCode(
 }
 // A refusal the seller itself sent, as opposed to one this buyer raised while checking its answer.
 export class SellerRefusal extends ControlError {}
+class RenewedSellerCatalog extends ControlError {}
 export function staleSellerCatalog(error: unknown) {
-  return error instanceof SellerRefusal && error.code === CONTROL_CODES.STALE;
+  return (
+    error instanceof RenewedSellerCatalog ||
+    (error instanceof SellerRefusal && error.code === CONTROL_CODES.STALE)
+  );
+}
+function renewedSellerCatalog(error: unknown): never {
+  if (error instanceof ControlError && error.code === CONTROL_CODES.STALE)
+    throw new RenewedSellerCatalog(error.code);
+  throw error;
 }
 function requestId() {
   return randomBytes(CONTROL_LIMITS.requestIdBytes).toString('hex');
@@ -195,7 +204,7 @@ class BuyerControlClient {
       ...this.trust,
       now: this.now(),
       catalog: current.record,
-    });
+    }).catch(renewedSellerCatalog);
     if (
       record.kind !== PUBLIC_RECORD_KINDS.PRESENCE ||
       record.sequence <= this.presenceSequence

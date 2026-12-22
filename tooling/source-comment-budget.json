@@ -1115,7 +1115,7 @@
   "tests/buyer-api-key-http.test.ts": 1,
   "tests/buyer-api-key-session-busy.test.ts": 1,
   "tests/buyer-api-keys.test.ts": 1,
-  "tests/buyer-backoff-regressions.test.ts": 3,
+  "tests/buyer-backoff-regressions.test.ts": 2,
   "tests/buyer-chat-cli.test.ts": 1,
   "tests/buyer-chat-formats.test.ts": 5,
   "tests/buyer-chat-history-stream.test.ts": 1,

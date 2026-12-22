@@ -82,6 +82,7 @@
     "./desktop-api": "./src/desktop-api.ts",
     "./promo-settings": "./src/promo-settings.ts",
     "./listing-record": "./src/listing-record.ts",
+    "./listing-renewal": "./src/listing-renewal.ts",
     "./confirmed-listing": "./src/confirmed-listing.ts",
     "./buyer-startup": "./src/buyer-startup.ts",
     "./paid-chain": "./src/paid-chain.ts",

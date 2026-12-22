@@ -82,6 +82,26 @@ for (const pinned of [false, true])
     assert.deepEqual(host.order, ['first', 'second']);
   });
 
+void test('a request resumes its busy seller at once without waiting for a missing one', async (t) => {
+  const host = await soleSeller();
+  t.after(host.close);
+  const release = batchDeferred<void>();
+  t.after(() => release.resolve());
+  const first = host.router.execute(
+    host.ports('first', release.promise),
+    AbortSignal.timeout(5000),
+  );
+  await host.entered;
+  const second = host.router.execute(
+    { ...host.ports('second'), relist: async () => assert.fail('waited') },
+    AbortSignal.timeout(5000),
+  );
+  await new Promise((done) => setTimeout(done, 50));
+  release.resolve();
+  await first;
+  assert.equal((await second).result, 'second');
+});
+
 void test('a request waiting for the only busy seller ends with its own cancellation', async (t) => {
   const host = await soleSeller();
   t.after(host.close);

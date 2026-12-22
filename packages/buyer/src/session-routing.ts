@@ -13,7 +13,11 @@ import type {
 } from '@gyblos/protocol/control-types';
 import { sessionFail } from '@gyblos/protocol/payment-session';
 
-import { connectFreeControl, SellerRefusal } from './control';
+import {
+  connectFreeControl,
+  SellerRefusal,
+  staleSellerCatalog,
+} from './control';
 import { FreeSelectionFailure } from './free-execution';
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
@@ -107,9 +111,9 @@ export function sessionRouter(
         ).catch((error: unknown) => {
           signal.throwIfAborted();
           if (
-            error instanceof SellerRefusal &&
-            (error.code === CONTROL_CODES.BUSY ||
-              error.code === CONTROL_CODES.STALE)
+            staleSellerCatalog(error) ||
+            (error instanceof SellerRefusal &&
+              error.code === CONTROL_CODES.BUSY)
           )
             return undefined;
           throw error;

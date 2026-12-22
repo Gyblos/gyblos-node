@@ -5,6 +5,7 @@ import {
   FreeSelectionFailure,
   type FreeBuyerDependencies,
 } from '@gyblos/buyer/free-execution';
+import type { ListingRenewal } from '@gyblos/buyer/listing-renewal';
 import { delegatedFreeResends } from '@gyblos/buyer/quote-selection';
 import type { SessionState } from '@gyblos/buyer/session-manager';
 import { refusals } from '@gyblos/buyer/session-retirement';
@@ -100,7 +101,7 @@ function refuseAboveQuery(
 export function portsFor(
   setup: Setup,
   manager: RoutedPorts['manager'],
-  model: NonNullable<RoutedPorts['model']>,
+  model: RoutedPorts['model'],
   state: SessionState,
   routes: { pinnedNodeId?: string; waitingFor?: string }[],
   options: {
@@ -109,12 +110,18 @@ export function portsFor(
     sellers?: { nodeId: string; quote: Setup['second'] }[];
     telemetry?: TelemetrySink;
     rereadFails?: boolean;
+    gapReads?: number;
+    readError?: Error;
+    renewal?: ListingRenewal;
   } = {},
 ) {
   const { run, second, nodeId, request, role, dependencies } = setup;
   const rawSelect: RoutedPorts['select'] = async (excluded, _signal, route) => {
     routes.push(route);
-    if (options.rereadFails && routes.length > 1)
+    if (options.readError) options.renewal?.failed(options.readError);
+    const gap = routes.length <= (options.gapReads ?? 0);
+    if (gap) options.renewal?.reading().unlisted();
+    if (gap || (options.rereadFails && routes.length > 1))
       throw new FreeSelectionFailure({
         ok: false,
         code: SELLER_SELECTION_CODES.NO_CANDIDATES,
@@ -167,6 +174,7 @@ export function portsFor(
     retries: delegatedFreeResends(false),
     long: refusals(state, {}),
     listingGuard: options.listingGuard,
+    renewal: options.renewal,
     select: rawSelect,
   });
 }
