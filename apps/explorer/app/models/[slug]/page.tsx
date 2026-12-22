@@ -41,6 +41,7 @@ import { getDiscovery } from '../../../lib/discovery-render';
 import { count, percent, pricePerMtok } from '../../../lib/format';
 import { modelView } from '../../../lib/model-catalog';
 import { modelEvidence, modelNow } from '../../../lib/model-page';
+import { publishedPath } from '../../../lib/network';
 import {
   getOfferPriceHistory,
   type OfferPriceHistory as PriceHistory,
@@ -88,7 +89,8 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const model = modelFromSlug((await params).slug);
   if (!model) return {};
-  const path = modelHref(model);
+  const { network } = await requestNetwork();
+  const path = publishedPath(modelHref(model), network);
   const discovery = await getDiscovery();
   const known = modelListed(discovery, model);
   const title = known
