@@ -26,7 +26,8 @@ opening that the first question would otherwise run, with no question attached.
   background on its own lifetime, so the opening keeps its full time budget and
   no HTTP deadline cuts it short. A failure is recorded as a content-free
   diagnostic (component `buyer-channel`, operation `prepare-channel`); the
-  command line prints only its code.
+  command line prints the code and fixed text of a question refused for the same
+  reason.
 - Before the pool is touched, the preparation passes the same channel check as a
   question: channel eligibility, the start check (ADR 0013), the credential
   gate, retired sellers and the sellers the buyer stopped paying. It is refused
