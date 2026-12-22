@@ -22,6 +22,7 @@ import {
   controlObject,
 } from '@gyblos/protocol/control-validation';
 import { hasPrivateMode } from '@gyblos/runtime/private-mode';
+import { holdShutdown } from '@gyblos/runtime/process';
 
 import { NODE_ERROR_CODES, PUBLIC_SEQUENCE } from './constants';
 import { NodeError } from './errors';
@@ -177,6 +178,7 @@ export async function openSellerSequence(options: {
       next(minimum = 0): Promise<number> {
         const result = previous.then(async () => {
           let handle;
+          const release = holdShutdown();
           try {
             if (failed) unavailable();
             controlInteger(minimum);
@@ -194,14 +196,16 @@ export async function openSellerSequence(options: {
             failed = true;
             return unavailable();
           } finally {
-            if (handle) {
-              try {
+            try {
+              if (handle) {
                 await handle.close();
                 await rm(lock);
-              } catch {
-                failed = true;
-                unavailable();
               }
+            } catch {
+              failed = true;
+              unavailable();
+            } finally {
+              release();
             }
           }
         });
