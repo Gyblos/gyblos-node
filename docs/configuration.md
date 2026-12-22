@@ -611,10 +611,13 @@ the seller stays listed. `1` means one request in total, even with several
 offers. The engine must accept at least as many requests, for example with
 `OLLAMA_NUM_PARALLEL`. Above 1, omitted keys are derived from it:
 
-- `max_connections` is 4 per request, and at least 8. An explicit value below
-  `max_concurrent_requests` is `INVALID_LIMIT`.
+- `max_connections` is 4 per request, and at least 8. An explicit value below 2
+  per request is `INVALID_LIMIT`: new buyers could not even ask for a quote
+  while the seller is full.
 - `global_requests_per_minute` covers that pool, so it can exceed the 1,024
-  ceiling, which applies only to a value in the file.
+  ceiling, which applies only to a value in the file. From 9 requests on, no
+  value in the file covers the default pool: leave the key out, or set a lower
+  `max_connections` or `requests_per_minute`.
 - The transport runs two operations per request, so approvals have room while
   answers run. Channel openings run one after another and use at most half of
   the operations.
@@ -655,9 +658,10 @@ per buyer (120 by default) and eight times before the handshake (256 per source
 and 2048 in total by default). They rise with a raised rate and never fall below
 their built-in values. They do not rise with `max_concurrent_requests`: buyers
 connected directly from one address share about 32 free requests per minute, so
-raise `requests_per_minute` above 32 when many of yours do. Relayed buyers are
-counted one by one. Up to 8 handshakes are pending at once, whatever
-`max_connections` is, so a large pool fills gradually.
+raise `requests_per_minute` above 32 when many of yours do, together with
+`global_requests_per_minute` if it is in the file or `max_concurrent_requests`
+is not above 1. Relayed buyers are counted one by one. Up to 8 handshakes are
+pending at once, whatever `max_connections` is, so a large pool fills gradually.
 
 Fixed values, not configurable:
 

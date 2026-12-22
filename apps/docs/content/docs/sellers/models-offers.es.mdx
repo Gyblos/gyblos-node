@@ -89,9 +89,9 @@ max_concurrent_requests = 5
 - Es un solo número para todo el vendedor, de 1 a 16. Lo comparten las solicitudes gratuitas, pagadas y con
   crédito de bienvenida de todas las ofertas. Si el archivo ya tiene una sección `[limits]`, agrégale solo la
   segunda línea.
-- Cada comprador sigue recibiendo una respuesta a la vez, así que uno solo no puede ocupar todos los lugares.
-- A un comprador que llega cuando no quedan lugares se le avisa que tu vendedor está ocupado, antes de que envíe
-  su pregunta. El vendedor sigue en la lista pública.
+- Cada comprador sigue recibiendo una respuesta a la vez.
+- A un comprador que llega cuando no quedan lugares se le avisa que tu vendedor está ocupado, normalmente antes de
+  que envíe su pregunta. El vendedor sigue en la lista pública.
 - `1` significa una solicitud en total, aunque tengas varias ofertas.
 
 Tu motor debe aceptar al menos el mismo número. Si no, las solicitudes que sobran esperan dentro del motor
