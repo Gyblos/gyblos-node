@@ -128,7 +128,7 @@ refuses a file that validates, run doctor. Defaults and ranges are in the
 | Code or symptom                            | Remedy                                                                                                                                   |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`     | Check that Ollama runs and that `qwen3:0.6b` is downloaded. Read Ollama's logs privately. Keep the engine URL the installer set          |
-| `SELLER_MEMORY_HEADROOM`                   | Less than 1.5 GiB of memory is free. Free some; the seller tries again by itself                                                         |
+| `SELLER_MEMORY_HEADROOM`                   | Too little memory is free: 1.5 GiB is needed, or 0.5 GiB with an engine of kind `openai`. Free some; the seller tries again by itself    |
 | `ENGINE_INVALID_RESPONSE`                  | The engine answered without usable text. If the model thinks before it answers, turn thinking off for the offer, then restart the seller |
 | `SELLER_ENGINE_WARMUP_FAILED`              | The check of the engine and this machine failed. The reason is in `engine-readiness.json`, in the seller folder                          |
 | Docker seller fails after Ollama restarted | Run `docker compose restart seller`, then check status: both share one network namespace                                                 |

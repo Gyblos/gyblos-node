@@ -569,24 +569,24 @@ seller registration. On mainnet:
 
 ### Startup codes
 
-| Code                                  | Cause                                                                                                                                 |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `NODE_CONFIG_INVALID`                 | The file or environment is invalid; run `gyblos config validate` for details                                                          |
-| `SELLER_SETTING_UNSUPPORTED`          | The file sets `node.data_dir`, `node.rpc_url` or `node.payout_wallet`                                                                 |
-| `SELLER_OFFERS_MISSING`               | No file, or no `[[offers]]`                                                                                                           |
-| `SELLER_OFFER_MODEL_UNSUPPORTED`      | The engine cannot serve this model                                                                                                    |
-| `SELLER_OFFER_ENGINE_UNSUPPORTED`     | The engine URL or kind is not allowed for this engine                                                                                 |
-| `SELLER_OFFER_REASONING_UNSUPPORTED`  | A reasoning level other than `off`                                                                                                    |
-| `SELLER_OFFER_API_KEY_MISSING`        | `api_key_env` is required, or names an unset or empty variable                                                                        |
-| `SELLER_OFFER_API_KEY_UNSAFE`         | `api_key_env` names a `GYBLOS_*` variable or the relay token's variable                                                               |
-| `SELLER_PAID_EXECUTION_UNAVAILABLE`   | A paid offer, but the caller wired no payment server (a library caller of `@gyblos/node`)                                             |
-| `SELLER_PAYMENT_ROLE_MISSING`         | A paid offer on a role without a payout and payment keys                                                                              |
-| `SELLER_PAYMENT_DESCRIPTION_INVALID`  | The payout is the fee payer or authorizer key                                                                                         |
-| `SELLER_PAYMENT_NETWORK_MISMATCH`     | The role's RPC is not on `node.network`, or a mainnet role does not sell mainnet USDC                                                 |
-| `SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE` | A payout, treasury or fee payer token account is missing and could not be created, or is frozen                                       |
-| `SELLER_MEMORY_HEADROOM`              | While no offer is ready: this machine or the service memory limit has under 1.5 GiB free. The seller waits for it                     |
-| `SELLER_ENGINE_WARMUP_FAILED`         | The private check of an engine failed for a reason without an `ENGINE_*` code; `engine-readiness.json` holds it                       |
-| `SELLER_RELAY_OFFLINE`                | After the file is accepted: no Gyblos relay answered within 30 s. Check internet access (HTTPS and UDP 7842) or a refused relay token |
+| Code                                  | Cause                                                                                                                                              |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_CONFIG_INVALID`                 | The file or environment is invalid; run `gyblos config validate` for details                                                                       |
+| `SELLER_SETTING_UNSUPPORTED`          | The file sets `node.data_dir`, `node.rpc_url` or `node.payout_wallet`                                                                              |
+| `SELLER_OFFERS_MISSING`               | No file, or no `[[offers]]`                                                                                                                        |
+| `SELLER_OFFER_MODEL_UNSUPPORTED`      | The engine cannot serve this model                                                                                                                 |
+| `SELLER_OFFER_ENGINE_UNSUPPORTED`     | The engine URL or kind is not allowed for this engine                                                                                              |
+| `SELLER_OFFER_REASONING_UNSUPPORTED`  | A reasoning level other than `off`                                                                                                                 |
+| `SELLER_OFFER_API_KEY_MISSING`        | `api_key_env` is required, or names an unset or empty variable                                                                                     |
+| `SELLER_OFFER_API_KEY_UNSAFE`         | `api_key_env` names a `GYBLOS_*` variable or the relay token's variable                                                                            |
+| `SELLER_PAID_EXECUTION_UNAVAILABLE`   | A paid offer, but the caller wired no payment server (a library caller of `@gyblos/node`)                                                          |
+| `SELLER_PAYMENT_ROLE_MISSING`         | A paid offer on a role without a payout and payment keys                                                                                           |
+| `SELLER_PAYMENT_DESCRIPTION_INVALID`  | The payout is the fee payer or authorizer key                                                                                                      |
+| `SELLER_PAYMENT_NETWORK_MISMATCH`     | The role's RPC is not on `node.network`, or a mainnet role does not sell mainnet USDC                                                              |
+| `SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE` | A payout, treasury or fee payer token account is missing and could not be created, or is frozen                                                    |
+| `SELLER_MEMORY_HEADROOM`              | While no offer is ready: this machine or the service memory limit has under 1.5 GiB free (0.5 GiB for an `openai` engine). The seller waits for it |
+| `SELLER_ENGINE_WARMUP_FAILED`         | The private check of an engine failed for a reason without an `ENGINE_*` code; `engine-readiness.json` holds it                                    |
+| `SELLER_RELAY_OFFLINE`                | After the file is accepted: no Gyblos relay answered within 30 s. Check internet access (HTTPS and UDP 7842) or a refused relay token              |
 
 ## Seller limits
 

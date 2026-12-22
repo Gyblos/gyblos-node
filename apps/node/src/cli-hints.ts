@@ -41,7 +41,7 @@ const HINTS: Readonly<Partial<Record<DoctorResultCode, string>>> = {
   [ENGINE_ERROR_CODES.INVALID_RESPONSE]:
     'the engine answered without usable text; if the model thinks before it answers, turn thinking off for this offer',
   [NODE_ERROR_CODES.SELLER_MEMORY_HEADROOM]:
-    'too little free memory for the seller: this machine and the service memory limit each need 1.5 GiB free, and a Mac normal memory pressure; free memory or raise --memory',
+    'too little free memory for the seller: this machine and the service memory limit each need 1.5 GiB free (0.5 GiB when the engine is kind openai), and a Mac normal memory pressure; free memory or raise --memory',
   [NODE_ERROR_CODES.SELLER_ENGINE_WARMUP_FAILED]:
     'the check of the engine and this machine failed; engine-readiness.json in the seller folder holds its reason',
   [DOCTOR_CODES.NOT_CHECKED]: 'fix the failures above first',

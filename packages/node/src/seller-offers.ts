@@ -10,7 +10,10 @@ import {
   ENGINE_ERROR_CODES,
 } from '@gyblos/protocol/constants';
 import type { EngineDescription } from '@gyblos/protocol/engine';
-import type { MemorySnapshot } from '@gyblos/runtime/memory';
+import {
+  assertMemoryHeadroom,
+  type MemorySnapshot,
+} from '@gyblos/runtime/memory';
 
 import { NODE_ERROR_CODES } from './constants';
 import { checkedControlOffer } from './control-offers';
@@ -120,6 +123,19 @@ export async function prepareSellerOffers(
     await (dependencies.delay ?? sleep)(retryMs);
     retryMs = Math.min(retryMs * 2, SELLER_READINESS.retryMs);
   }
+}
+
+export async function assertOffersHeadroom(
+  ready: readonly WarmedSellerOffer[],
+  snapshot: SellerOfferDependencies['snapshot'],
+) {
+  const local = ready.flatMap(({ prepared: { readiness } }) =>
+    readiness.localResources ? [readiness] : [],
+  );
+  if (!local.length) return;
+  const observed = await snapshot();
+  for (const { minimumFreeBytes } of local)
+    assertMemoryHeadroom(observed, minimumFreeBytes);
 }
 
 export async function offerMeter(metering: OfferMetering): Promise<FreeMeter> {

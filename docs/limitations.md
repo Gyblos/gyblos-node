@@ -203,9 +203,11 @@ For seller fees and channel closure, see
   raises its bill without being flagged, the same way as padding.
 - Streaming acceptance runs synthetic engines over native loopback. It doesn't
   establish real-model or production streaming performance.
-- The seller's 1.5 GiB memory reserve is an admission policy, not a guarantee.
-  Later memory pressure or model eviction can still break a request. The model
-  stays loaded for five minutes; offers expire after four.
+- The seller's memory reserve is an admission policy, not a guarantee: 1.5 GiB
+  for an `ollama` engine and 0.5 GiB for a loopback `openai` one, which is
+  expected to hold its model already. An Ollama behind the `openai` kind gets
+  the lower one. Later memory pressure or model eviction can still break a
+  request. The model stays loaded for five minutes; offers expire after four.
 - On Linux the reserve is checked against available memory and the tightest
   cgroup limit from the seller's own group up to the root. An engine in a
   separately limited service or container is outside that path, so its own limit

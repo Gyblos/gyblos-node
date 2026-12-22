@@ -195,8 +195,9 @@ Prerequisites:
   dependencies installed (`pnpm install --frozen-lockfile`).
 - [Ollama](https://ollama.com) installed (`ollama --version`), or an OpenAI- or
   Anthropic-compatible engine URL.
-- About 1.5 GiB of free memory for the engine above the seller itself; startup
-  checks it.
+- About 1.5 GiB of free memory for the engine above the seller itself, or 0.5
+  GiB for a loopback `openai` engine such as vLLM, which should already hold its
+  model; startup checks it.
 
 Run a dedicated Ollama, used only for selling, on loopback. Leave it running in
 its own terminal:
@@ -632,7 +633,8 @@ How `compose.yaml` is built:
 - The seller container has `mem_limit: 2g` and one CPU, because startup needs
   1.5 GiB of headroom in its own cgroup above the seller itself. Ollama's model
   memory counts in its own container. The host needs cgroup v2, and startup also
-  checks 1.5 GiB of available memory on the host or Docker Desktop VM.
+  checks 1.5 GiB of available memory on the host or Docker Desktop VM. Both are
+  0.5 GiB for a loopback `openai` engine.
 - A remote engine (an OpenAI- or Anthropic-compatible URL) needs no Ollama
   service: point the offer at it, put its `api_key_env` variable in `seller.env`
   and remove `ollama` and `network_mode` from the compose file.
