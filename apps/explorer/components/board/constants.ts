@@ -40,6 +40,18 @@ export interface Figure {
   suffix?: string;
 }
 
+export type SidesFigure =
+  | { single: Figure }
+  | { paid: Figure | null; free: Figure | null };
+
+export interface ChartPoint {
+  id: string;
+  label: string;
+  tick: string;
+  note?: string;
+  values: (number | null)[];
+}
+
 // A bar's hue: the default blue, violet for free use, green for money.
 export const TONE_CLASS = {
   chart: 'bg-chart',

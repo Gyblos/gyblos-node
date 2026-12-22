@@ -55,7 +55,6 @@ function cursorPager(query: ExplorerQuery, batch: ChainTxPage) {
     hrefs,
     previousLabel: 'Newest',
     nextLabel: 'Older',
-    showPages: !batch.next && !query.before,
   };
 }
 

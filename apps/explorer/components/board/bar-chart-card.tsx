@@ -1,105 +1,321 @@
 'use client';
 
-import { useState } from 'react';
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 
-import { barAxis } from './bar-axis';
-import { ChartReadout } from './chart-readout';
-import { Chip } from './chip';
-import type { FlowKind, FlowValue } from './constants';
+import { axisText, peakBar, scaleTop, tickSteps } from './bar-scale';
+import {
+  MOTION,
+  TONE_CLASS,
+  type ChartPoint,
+  type FlowKind,
+  type Tone,
+} from './constants';
 import { cx } from './cx';
-import { DayBars, type BarPoint } from './day-bars';
-import type { Delta } from './delta';
-import { DeltaChip } from './delta-chip';
-import { pointName } from './hovered';
+import { figureText } from './figure-text';
+import { FACT_VALUE, ToneDot } from './figure-strip';
 import { SURFACE } from './styles';
 
-export type { BarPoint } from './day-bars';
+const GRID_LINES = [0, 0.5, 1];
+const LEAST_PERCENT = 1.5;
+const TIP_OVERHANG = { left: 8, right: 36 } as const;
 
-function activeDetail(active: BarPoint) {
-  const detail =
-    active.amount === null
-      ? (active.detail ?? 'No observation')
-      : active.detail;
-  return [pointName(active), detail].filter(Boolean).join(', ');
+export interface ChartSeries {
+  tone: Tone;
+  name?: string;
 }
 
 export function BarChartCard({
-  title,
-  kind,
-  total,
-  points,
-  change,
-  countAxis = true,
-  comparison,
-  summary,
-  startAtEnd,
+  label,
+  value,
+  note,
+  legend,
+  children,
+  className,
 }: {
-  title: string;
-  kind: FlowKind;
-  total: FlowValue;
-  // The total's change against the previous period; hidden while a day is hovered.
-  change?: Delta | null;
-  points: BarPoint[];
-  // A count axis (whole numbers); amounts hide it and read from the headline instead.
-  countAxis?: boolean;
-  comparison?: string;
-  summary?: string;
-  startAtEnd?: boolean;
+  label?: string;
+  value?: ReactNode;
+  note?: string;
+  legend?: ReactNode;
+  children: ReactNode;
+  className?: string;
 }) {
-  const [index, setIndex] = useState<number | null>(null);
-  const active = index === null ? null : points[index];
-  const maximum = points.reduce(
-    (peak, row) => Math.max(peak, row.value ?? 0),
-    0,
-  );
   return (
-    <div className={cx('min-w-0 p-4 sm:p-5', SURFACE.card)}>
-      <div className="text-body-medium text-muted">{title}</div>
-      <ChartReadout
-        kind={kind}
-        value={active ? active.amount : total}
-        badge={
-          !active &&
-          (change ? (
-            <DeltaChip delta={change} size="md" />
-          ) : comparison ? (
-            <Chip>No baseline</Chip>
-          ) : null)
-        }
-        comparison={!active && change ? comparison : null}
-        detail={
-          active
-            ? activeDetail(active)
-            : (summary ??
-              `${points.length} bar${points.length === 1 ? '' : 's'}`)
-        }
-      />
-      <div className="flex min-w-0 gap-2">
-        {!barAxis(countAxis).hide && maximum > 0 && (
-          <div
-            aria-hidden="true"
-            className="mt-4 flex h-32 flex-col justify-between text-right font-mono text-xs text-dim"
-          >
-            <span>{maximum.toLocaleString('en-US')}</span>
-            <span>0</span>
+    <div
+      data-surface=""
+      className={cx(
+        SURFACE.panel,
+        'grow px-3.5 pt-4 pb-3.5 md:px-4 md:pt-[18px] lg:px-5 lg:pt-5 lg:pb-4',
+        className,
+      )}
+    >
+      {label || note || legend ? (
+        <div className="mb-5 flex min-h-5 items-start justify-between gap-2">
+          <div className="min-w-0">
+            {label ? <div className="text-muted">{label}</div> : null}
+            {value ? <div className={FACT_VALUE}>{value}</div> : null}
+            {note ? <div className="truncate text-dim">{note}</div> : null}
           </div>
+          {legend}
+        </div>
+      ) : null}
+      {children}
+    </div>
+  );
+}
+
+function Column({
+  point,
+  series,
+  top,
+  peak,
+  open,
+  active,
+  kind,
+  index,
+}: {
+  point: ChartPoint;
+  series: readonly ChartSeries[];
+  top: number;
+  peak: readonly [number, number] | null;
+  open: boolean;
+  active: boolean;
+  kind: FlowKind;
+  index: number;
+}) {
+  const bars = point.values.flatMap((value, at) =>
+    value !== null && value > 0 ? [{ value, at }] : [],
+  );
+  const unknown = point.values.every((value) => value === null);
+  if (!bars.length)
+    return (
+      <span
+        className={cx(
+          'h-0.5 w-[min(18px,36%)] rounded-[1px] opacity-45',
+          unknown ? 'border-t-2 border-dashed border-dim' : 'bg-dim',
         )}
-        <div className="min-w-0 flex-1">
-          <DayBars
-            points={points}
-            maximum={maximum}
-            kind={kind}
-            label={title}
-            active={index}
-            setActive={setIndex}
-            startAtEnd={startAtEnd}
-          />
+      />
+    );
+  return bars.map(({ value, at }) => (
+    <span
+      key={at}
+      className={cx(
+        'relative w-[min(18px,36%)] animate-[bar-grow_360ms_var(--ease-data)_backwards] rounded-t-[3px] transition-[height,background-color,opacity] duration-320 ease-data',
+        TONE_CLASS[series[at]?.tone ?? 'chart'],
+        open && !active && 'opacity-40',
+      )}
+      style={{
+        height: `${Math.max((value / top) * 100, LEAST_PERCENT)}%`,
+        animationDelay: `${index * MOTION.staggerMs}ms`,
+      }}
+    >
+      {peak?.[0] === index && peak[1] === at ? (
+        <em
+          className={cx(
+            'absolute bottom-[calc(100%+3px)] left-1/2 -translate-x-1/2 text-xs font-medium whitespace-nowrap text-ink not-italic transition-opacity duration-120',
+            open && 'opacity-0',
+          )}
+        >
+          {axisText(value, kind)}
+        </em>
+      ) : null}
+    </span>
+  ));
+}
+
+function Readout({
+  point,
+  series,
+  kind,
+}: {
+  point: ChartPoint;
+  series: readonly ChartSeries[];
+  kind: FlowKind;
+}) {
+  return (
+    <>
+      <b className="block font-medium">{point.label}</b>
+      {point.values.map((value, at) => (
+        <span key={at} className="flex items-center gap-1.5">
+          {series[at]?.name ? <ToneDot tone={series[at].tone} /> : null}
+          {figureText(value, kind)}
+          {series[at]?.name ? ` ${series[at].name}` : ''}
+        </span>
+      ))}
+      {point.note ? <span className="block">{point.note}</span> : null}
+    </>
+  );
+}
+
+export function BarChart({
+  label,
+  points,
+  series,
+  kind,
+  height,
+  ticks = tickSteps(points.length),
+  empty = 'No activity in this range',
+}: {
+  label: string;
+  points: readonly ChartPoint[];
+  series: readonly ChartSeries[];
+  kind: FlowKind;
+  height: number;
+  ticks?: { wide: number; phone: number };
+  empty?: string;
+}) {
+  const [tip, setTip] = useState({ index: 0, open: false });
+  const plotRef = useRef<HTMLDivElement>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+  const shown = useRef(false);
+  const top = scaleTop(
+    Math.max(
+      0,
+      ...points.flatMap((point) => point.values.map((value) => value ?? 0)),
+    ),
+  );
+  const peak = peakBar(points);
+  const index = Math.min(tip.index, Math.max(0, points.length - 1));
+  const point = points[index];
+  const open = tip.open && point !== undefined;
+
+  useLayoutEffect(() => {
+    const element = tipRef.current;
+    const plot = plotRef.current;
+    const column = plot?.querySelector<HTMLElement>(
+      `[data-column="${index}"]`,
+    );
+    if (!element || !plot || !column || !open) {
+      shown.current = false;
+      return;
+    }
+    const width = element.offsetWidth;
+    const center = column.offsetLeft + column.offsetWidth / 2;
+    const left = Math.max(
+      -TIP_OVERHANG.left,
+      Math.min(
+        plot.offsetWidth - width + TIP_OVERHANG.right,
+        center - width / 2,
+      ),
+    );
+    element.style.transitionProperty = shown.current
+      ? 'transform, opacity'
+      : 'opacity';
+    element.style.transform = `translateX(${left}px)`;
+    shown.current = true;
+  }, [index, open, points]);
+
+  const show = (next: number) => setTip({ index: next, open: true });
+  const hide = () => setTip((current) => ({ ...current, open: false }));
+  const onKeyDown = (event: KeyboardEvent) => {
+    const last = points.length - 1;
+    const next = {
+      ArrowLeft: Math.max(0, index - 1),
+      ArrowRight: Math.min(last, index + 1),
+      Home: 0,
+      End: last,
+    }[event.key];
+    if (event.key === 'Escape') hide();
+    if (next === undefined) return;
+    event.preventDefault();
+    show(next);
+  };
+
+  return (
+    <>
+      <div
+        ref={plotRef}
+        role="group"
+        aria-label={`${label}, use the arrow keys to read each bar`}
+        tabIndex={0}
+        onFocus={(event) => {
+          if (event.currentTarget.matches(':focus-visible'))
+            show(points.length - 1);
+        }}
+        onBlur={hide}
+        onKeyDown={onKeyDown}
+        onPointerLeave={(event) => {
+          if (event.pointerType === 'mouse') hide();
+        }}
+        className="relative mr-9 flex h-30 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-signal md:mr-11 md:h-(--plot-height)"
+        style={{ '--plot-height': `${height}px` }}
+      >
+        {GRID_LINES.map((share) => (
+          <span
+            key={share}
+            aria-hidden
+            className={cx(
+              'absolute inset-x-0 h-px',
+              share ? 'bg-line' : 'bg-edge',
+              !top && share && 'opacity-0',
+            )}
+            style={{ top: `${(1 - share) * 100}%` }}
+          >
+            <i className="absolute -top-2 left-full ml-1.5 text-xs whitespace-nowrap text-dim not-italic md:ml-2.5">
+              {axisText(top * share, kind)}
+            </i>
+          </span>
+        ))}
+        {points.map((each, at) => (
+          <span
+            key={at}
+            aria-hidden
+            data-column={at}
+            onPointerEnter={() => show(at)}
+            className={cx(
+              'relative z-1 flex min-w-0 flex-1 items-end justify-center gap-0.5 rounded-t-sm transition-colors duration-120',
+              open && at === index && 'bg-ink/5',
+            )}
+          >
+            <Column
+              point={each}
+              series={series}
+              top={top}
+              peak={peak}
+              open={open}
+              active={at === index}
+              kind={kind}
+              index={at}
+            />
+          </span>
+        ))}
+        {top ? null : (
+          <p className="pointer-events-none absolute inset-0 grid place-items-center text-dim">
+            {empty}
+          </p>
+        )}
+        <div
+          ref={tipRef}
+          aria-live="polite"
+          className={cx(
+            'pointer-events-none absolute bottom-[calc(100%+6px)] left-0 z-5 rounded-md bg-ink px-2.5 py-[7px] text-xs leading-[18px] whitespace-nowrap text-bg duration-160 ease-data',
+            open ? 'visible opacity-100' : 'invisible opacity-0',
+          )}
+        >
+          {point ? <Readout point={point} series={series} kind={kind} /> : null}
         </div>
       </div>
-      <p className="mt-2 min-h-4 text-xs text-dim">
-        {points.some((row) => row.value === null) &&
-          'Dashed mark · No observation'}
-      </p>
-    </div>
+      <div aria-hidden className="mt-[7px] mr-9 flex text-xs text-dim md:mr-11">
+        {points.map((each, at) => {
+          const back = points.length - 1 - at;
+          return (
+            <span
+              key={at}
+              className={cx(
+                'flex w-0 flex-1 justify-center whitespace-nowrap',
+                back % ticks.phone && 'max-md:invisible',
+              )}
+            >
+              {back % ticks.wide ? '' : each.tick}
+            </span>
+          );
+        })}
+      </div>
+    </>
   );
 }

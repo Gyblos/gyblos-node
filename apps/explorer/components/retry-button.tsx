@@ -10,7 +10,6 @@ export function RetryButton() {
   const [pending, startTransition] = useTransition();
   return (
     <Button
-      type="button"
       variant="control"
       aria-busy={pending}
       onClick={() => startTransition(() => router.refresh())}

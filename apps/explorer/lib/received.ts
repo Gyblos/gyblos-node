@@ -1,0 +1,54 @@
+import { getChainTxs } from './chain-txs';
+import type { ChainTx } from './chain-txs-shape';
+import type { ExplorerNetwork } from './config';
+import { CHAIN_TXS } from './constants';
+
+type Paying = Pick<
+  ChainTx,
+  'kind' | 'blockTime' | 'recipients' | 'amount' | 'split' | 'batched'
+>;
+
+export function sumReceived(transactions: readonly Paying[], start: number) {
+  const totals = new Map<string, bigint>();
+  let exact = true;
+  for (const tx of transactions) {
+    if (tx.kind !== 'distribute' || (tx.blockTime ?? 0) < start) continue;
+    const owner = tx.recipients[0];
+    const shared = tx.batched || (tx.split?.channels ?? 1) > 1;
+    if (!owner || shared || tx.amount === null) exact = false;
+    else totals.set(owner, (totals.get(owner) ?? 0n) + tx.amount);
+  }
+  return { totals, exact };
+}
+
+export async function readTransactionsSince(
+  recipient: string | null,
+  start: number,
+  network: ExplorerNetwork,
+) {
+  const found: ChainTx[] = [];
+  let before: string | null = null;
+  let treasury = '';
+  for (let page = 0; page < CHAIN_TXS.sumPages; page++) {
+    const batch = await getChainTxs(
+      before,
+      recipient,
+      CHAIN_TXS.sumRows,
+      network,
+    );
+    if (batch.error)
+      return { transactions: found, treasury, complete: false, error: true };
+    treasury = batch.treasury;
+    found.push(...batch.transactions);
+    before = batch.next;
+    const oldest = found.at(-1)?.blockTime ?? Infinity;
+    if (!before || oldest < start)
+      return {
+        transactions: found.filter((tx) => (tx.blockTime ?? 0) >= start),
+        treasury,
+        complete: true,
+        error: false,
+      };
+  }
+  return { transactions: found, treasury, complete: false, error: false };
+}

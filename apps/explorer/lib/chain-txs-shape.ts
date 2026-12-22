@@ -31,10 +31,8 @@ export const CHAIN_TX_LABELS: Record<ChainTxKind, string> = {
   request_close: 'Close requested',
   seal: 'Closed',
   distribute: 'Paid out',
-  reclaim: 'Refund',
+  reclaim: 'Rent returned',
 };
-const SETTLING: readonly ChainTxKind[] = ['settle', 'settle_and_seal'];
-const NO_CHANGE = 'no change';
 
 export interface ChainTx {
   signature: string;
@@ -57,8 +55,6 @@ export interface PayoutSplit {
   unclassified: bigint;
 }
 type SplitPart = Exclude<keyof PayoutSplit, 'channels'>;
-const SPLIT_COLUMNS = ['gyblosFees', 'programTreasury', 'refunded'] as const;
-export type SplitColumn = (typeof SPLIT_COLUMNS)[number];
 const MAIN_PART: Partial<Record<ChainTxKind, SplitPart>> = {
   distribute: 'paidOut',
   reclaim: 'refunded',
@@ -195,16 +191,13 @@ export function sellerOwners(sellers: ListedOwner[]) {
   );
 }
 
-function splitParts(tx: ChainTx): Record<SplitColumn, string | null> {
-  const main = MAIN_PART[tx.kind];
-  const part = (key: SplitColumn) => {
-    const value = tx.split?.[key];
-    return !tx.batched && key !== main && value ? usdc(value) : null;
-  };
+function splitTotals(tx: ChainTx) {
+  const { split } = tx;
+  if (!split || tx.batched || MAIN_PART[tx.kind] !== 'paidOut')
+    return { fees: null, back: null };
   return {
-    gyblosFees: part('gyblosFees'),
-    programTreasury: part('programTreasury'),
-    refunded: part('refunded'),
+    fees: split.gyblosFees + split.programTreasury,
+    back: split.refunded,
   };
 }
 
@@ -223,13 +216,8 @@ function splitNotes(tx: ChainTx): string[] {
     : notes;
 }
 
-function amountText(tx: ChainTx) {
-  if (tx.amount === null) return '—';
-  if ((tx.split?.channels ?? 1) > 1)
-    return `${TX_TEXT.batchTotal} ${usdc(tx.amount)}`;
-  if (tx.amount === 0n && SETTLING.includes(tx.kind)) return NO_CHANGE;
-  return usdc(tx.amount);
-}
+export const txAmountText = (atomic: bigint) =>
+  atomic === 0n ? '$0' : usdc(atomic);
 
 export function txRow(
   tx: ChainTx,
@@ -249,9 +237,9 @@ export function txRow(
       payTo && payTo !== treasury && !shared
         ? (owners.get(payTo) ?? null)
         : null,
-    amount: amountText(tx),
-    muted: !tx.amount || tx.kind !== 'distribute' || shared,
-    parts: splitParts(tx),
+    amount: tx.amount,
+    money: Boolean(tx.amount) && tx.kind === 'distribute' && !shared,
+    ...splitTotals(tx),
     detail: splitNotes(tx),
     shared,
     signature: short(
@@ -262,3 +250,4 @@ export function txRow(
     href: operationHref(tx),
   };
 }
+export type TxRow = ReturnType<typeof txRow>;

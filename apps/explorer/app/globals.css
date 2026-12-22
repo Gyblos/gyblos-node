@@ -127,6 +127,12 @@ body {
     width: 0;
   }
 }
+@keyframes icon-swap {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
 @keyframes split-wipe {
   from {
     clip-path: inset(0 100% 0 0);

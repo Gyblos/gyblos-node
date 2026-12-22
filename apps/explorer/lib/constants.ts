@@ -95,6 +95,8 @@ export const CHAIN_TXS = {
   recipientParam: 'recipient',
   pageRows: 20,
   pageParam: 'page',
+  sumRows: 50,
+  sumPages: 6,
 } as const;
 
 export const CHAIN_CHANNELS = {
@@ -177,7 +179,6 @@ export const PRICE_UNIT = 'USDC per 1M tokens';
 export const TX_TEXT = {
   closes: 'closes the channel',
   batched: 'part of a payout of several channels; see the transaction',
-  batchTotal: 'batch total',
 } as const;
 
 export const NODE_STATE = {

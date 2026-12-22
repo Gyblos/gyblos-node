@@ -9,6 +9,7 @@ import {
   parseChainTxs,
   sellerOwners,
   txCursor,
+  txAmountText,
   txRow,
   type ChainTx,
 } from '@gyblos/explorer/chain-txs-shape';
@@ -16,7 +17,7 @@ import { CHAIN_TXS, RANGE } from '@gyblos/explorer/constants';
 import {
   queryHref,
   readQuery,
-  sectionRangeHref,
+  rangeHref,
 } from '@gyblos/explorer/paging';
 import {
   CHAIN_INSTRUCTIONS,
@@ -85,7 +86,7 @@ void test('the explorer knows exactly the collector instruction kinds and page b
     request_close: 'Close requested',
     seal: 'Closed',
     distribute: 'Paid out',
-    reclaim: 'Refund',
+    reclaim: 'Rent returned',
   });
 });
 
@@ -94,7 +95,7 @@ void test('the collector query the explorer sends is the canonical one the colle
     const query = chainTxsQuery(before);
     const params = new URLSearchParams(query);
     assert.ok(parseChainTxQuery(params), query);
-    assert.equal(params.get('limit'), '5');
+    assert.equal(params.get('limit'), '20');
     assert.equal(params.get('before'), before);
   }
 });
@@ -180,7 +181,7 @@ void test('only a well-formed single canonical cursor is passed on to the collec
     assert.equal(txCursor(value), null);
 });
 
-void test('a row is labeled plainly with a fixed six-decimal amount and an internal operation link', () => {
+void test('a row is labeled plainly with its exact amount and an internal operation link', () => {
   const row = txRow(distribute(), sellerOwners([SELLER]), TREASURY);
   assert.deepEqual(row, {
     key: `${SIGNATURE}:1`,
@@ -190,9 +191,10 @@ void test('a row is labeled plainly with a fixed six-decimal amount and an inter
     channel: 'ChannelAddress1111',
     payTo: 'SellerOwner',
     seller: SELLER,
-    amount: '$1.500000',
-    muted: false,
-    parts: parts(null, null, null),
+    amount: 1_500_000n,
+    money: true,
+    fees: 0n,
+    back: 0n,
     detail: [],
     shared: false,
     signature: `${SIGNATURE.slice(0, 6)}…${SIGNATURE.slice(-6)}`,
@@ -201,14 +203,17 @@ void test('a row is labeled plainly with a fixed six-decimal amount and an inter
   const seal = txRow(parsed().transactions[1]!, new Map(), TREASURY);
   assert.deepEqual(
     [seal.label, seal.at, seal.amount, seal.payTo, seal.seller],
-    ['Closed', null, '—', null, null],
+    ['Closed', null, null, null, null],
   );
-  const settle = (amount: bigint) =>
-    txRow({ ...distribute(), kind: 'settle', amount }, new Map(), TREASURY)
-      .amount;
-  assert.equal(settle(0n), 'no change');
-  assert.equal(settle(42n), '$0.000042');
-  assert.equal(settle(12_345_678_901n), '$12,345.678901');
+  const settle = txRow(
+    { ...distribute(), kind: 'settle', amount: 0n },
+    new Map(),
+    TREASURY,
+  );
+  assert.deepEqual([settle.amount, settle.money], [0n, false]);
+  assert.equal(txAmountText(0n), '$0');
+  assert.equal(txAmountText(42n), '$0.000042');
+  assert.equal(txAmountText(12_345_678_901n), '$12,345.678901');
 });
 
 void test('the seller is only the listed, unique owner of the channel payout recipient', () => {
@@ -255,25 +260,25 @@ void test('pager links keep the range and carry the cursor', () => {
   assert.equal(txPageHref(90, null), '/');
 });
 
-void test('every page URL asks for a 5-row page in canonical order', () => {
+void test('every page URL asks for a 20-row page in canonical order', () => {
   assert.equal(
     chainTxsUrl('https://c.test/v1', null),
-    'https://c.test/v1/stats/chain/txs?limit=5',
+    'https://c.test/v1/stats/chain/txs?limit=20',
   );
   assert.equal(
     chainTxsUrl('https://c.test/v1', CURSOR),
-    `https://c.test/v1/stats/chain/txs?before=${CURSOR}&limit=5`,
+    `https://c.test/v1/stats/chain/txs?before=${CURSOR}&limit=20`,
   );
 });
 
-void test('transaction pages keep the verified seller filter', () => {
+void test('transaction pages keep the verified filter, and a new range starts at the newest', () => {
   assert.equal(
     txPageHref(7, CURSOR, '1'),
     `/?range=7&verified=1&before=${CURSOR}`,
   );
   assert.equal(
-    sectionRangeHref(`verified=1&before=${CURSOR}`, 'payments', 30),
-    `/?paymentsRange=30&verified=1&before=${CURSOR}`,
+    rangeHref(`verified=1&before=${CURSOR}`, 30, '/'),
+    '/?range=30&verified=1',
   );
 });
 
@@ -292,11 +297,7 @@ function payout(kind: string, amountAtomic: string, split: object) {
   return parseChainTxs(body).transactions[0]!;
 }
 
-type Part = string | null;
-const parts = (gyblosFees: Part, programTreasury: Part, refunded: Part) =>
-  ({ gyblosFees, programTreasury, refunded }) as const;
-
-void test('a paid out row shows the seller amount and the rest of the split, one column per part', () => {
+void test('a paid out row shows the seller amount and both fees as one figure', () => {
   const tx = payout('distribute', '213', SPLIT);
   assert.deepEqual(tx.split, {
     paidOut: 213n,
@@ -308,18 +309,17 @@ void test('a paid out row shows the seller amount and the rest of the split, one
   });
   const row = txRow(tx, new Map(), TREASURY);
   assert.deepEqual(
-    [row.amount, row.muted, row.parts, row.detail, row.shared],
-    ['$0.000213', false, parts('$0.000009', null, '$0.999778'), [], false],
+    [row.amount, row.money, row.fees, row.back, row.detail, row.shared],
+    [213n, true, 9n, 999_778n, [], false],
   );
   const program = payout('distribute', '213', {
     ...SPLIT,
     programTreasury: '3',
   });
-  const shown = txRow(program, new Map(), TREASURY).parts;
-  assert.deepEqual(shown, parts('$0.000009', '$0.000003', '$0.999778'));
+  assert.equal(txRow(program, new Map(), TREASURY).fees, 12n);
 });
 
-void test('a refunded row shows just its refund, and a zero payout is muted', () => {
+void test('a rent return shows just what came back, and a zero payout is not money', () => {
   const refund = txRow(
     payout('reclaim', '500', {
       ...SPLIT,
@@ -331,8 +331,8 @@ void test('a refunded row shows just its refund, and a zero payout is muted', ()
     TREASURY,
   );
   assert.deepEqual(
-    [refund.label, refund.amount, refund.parts, refund.detail],
-    ['Refund', '$0.000500', parts(null, null, null), []],
+    [refund.label, refund.amount, refund.fees, refund.back, refund.detail],
+    ['Rent returned', 500n, null, null, []],
   );
   const mixed = payout('reclaim', '10', {
     ...SPLIT,
@@ -347,7 +347,7 @@ void test('a refunded row shows just its refund, and a zero payout is muted', ()
     new Map(),
     TREASURY,
   );
-  assert.deepEqual([nothing.amount, nothing.muted], ['$0.000000', true]);
+  assert.deepEqual([nothing.amount, nothing.money], [0n, false]);
 });
 
 void test('a split shared by several channels is labeled as a transaction total and credits no seller', () => {
@@ -357,8 +357,8 @@ void test('a split shared by several channels is labeled as a transaction total 
     TREASURY,
   );
   assert.deepEqual(
-    [row.shared, row.seller, row.detail[0]],
-    [true, null, 'total of 2 channels'],
+    [row.shared, row.seller, row.money, row.detail[0]],
+    [true, null, false, 'total of 2 channels'],
   );
 });
 
@@ -379,7 +379,8 @@ void test('the split is parsed strictly, and an older collector payout amount is
   Reflect.deleteProperty(older.transactions[0]!, 'split');
   const legacy = parseChainTxs(older).transactions[0]!;
   assert.deepEqual([legacy.split, legacy.amount], [null, null]);
-  assert.equal(txRow(legacy, new Map(), TREASURY).amount, '—');
+  const unread = txRow(legacy, new Map(), TREASURY);
+  assert.deepEqual([unread.amount, unread.fees, unread.back], [null, null, null]);
   const kept = parseChainTxs(answer()).transactions[1]!;
   assert.equal(kept.kind, 'seal');
   const settle: Body = answer();

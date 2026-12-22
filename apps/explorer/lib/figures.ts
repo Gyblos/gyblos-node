@@ -1,4 +1,4 @@
-import type { Figure } from '../components/board/constants';
+import type { Figure, SidesFigure } from '../components/board/constants';
 import { figureText } from '../components/board/figure-text';
 import { DISPLAY, FIRST_SPEED_BOUND, LATENCY_BUCKETS_MS, UNITS } from './constants';
 import { usdcDecimal } from './format';
@@ -6,9 +6,12 @@ import type { LatencyBound } from './latency';
 
 const LAST_BOUND_MS = LATENCY_BUCKETS_MS.at(-1) ?? 0;
 const BELOW_COMPLETE = 0.999;
+const COMPACT_FROM = 1_000_000;
 
 export const countFigure = (value: number | null): Figure | null =>
-  value === null ? null : { value, kind: 'count' };
+  value === null
+    ? null
+    : { value, kind: value >= COMPACT_FROM ? 'compact' : 'count' };
 
 export const usdcFigure = (atomic: bigint | null): Figure | null =>
   atomic === null ? null : { value: usdcDecimal(atomic), kind: 'usdc' };
@@ -45,10 +48,6 @@ export const figureLabel = (figure: Figure | null) =>
   figure
     ? `${figure.prefix ?? ''}${figureText(figure.value, figure.kind)}${figure.suffix ?? ''}`
     : '–';
-
-export type SidesFigure =
-  | { single: Figure }
-  | { paid: Figure | null; free: Figure | null };
 
 export function sidesFigure(
   paid: Figure | null,

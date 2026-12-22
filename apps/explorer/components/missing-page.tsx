@@ -1,11 +1,13 @@
+import Link from 'next/link';
+
 import { NETWORKS } from '../lib/config';
 import { PAGES } from '../lib/constants';
 import { requestNetwork } from '../lib/request-network';
-import { cx } from './board/cx';
-import { SURFACE } from './board/styles';
-import { TextLink } from './board/text-link';
+import { CONTROL_BUTTON } from './board/button';
 import { OtherNetworkLink } from './other-network-link';
-import { PageFrame } from './page-frame';
+import { WRAP } from './page-frame';
+import { LostRobot } from './robot';
+import { SearchButton } from './site-search';
 
 const HOME = { href: PAGES.network, label: 'Network' };
 
@@ -26,16 +28,23 @@ export async function MissingPage({
   const offered =
     otherNetwork && (other.id === NETWORKS.devnet.id || mainnetOpen);
   return (
-    <PageFrame title={title}>
-      <div className={cx(SURFACE.panel, 'mt-4 grid gap-4 p-5')}>
-        <p className="text-sm text-muted">
-          {offered ? `${reason} It may be on the other network.` : reason}
-        </p>
-        <div className="flex flex-wrap gap-4">
-          <TextLink href={list.href}>{list.label}</TextLink>
-          {offered ? <OtherNetworkLink id={other.id} /> : null}
-        </div>
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className={`${WRAP} grid justify-items-center gap-1.5 py-18 text-center outline-none`}
+    >
+      <LostRobot />
+      <h1 className="mt-2.5 text-xl font-medium">{title}</h1>
+      <p className="max-w-md text-muted">
+        {offered ? `${reason} It may be on the other network.` : reason}
+      </p>
+      <div className="mt-3 flex flex-wrap justify-center gap-2">
+        <Link href={list.href} className={CONTROL_BUTTON}>
+          {list.label}
+        </Link>
+        {offered ? <OtherNetworkLink id={other.id} /> : null}
+        <SearchButton />
       </div>
-    </PageFrame>
+    </main>
   );
 }

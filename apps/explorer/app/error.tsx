@@ -2,16 +2,17 @@
 
 import { Button } from '../components/board/button';
 import { SURFACE } from '../components/board/styles';
+import { WRAP } from '../components/page-frame';
 
 export default function ExplorerError({ retry }: { retry: () => void }) {
   return (
-    <main className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-      <h1 className="text-title-2-medium">This page did not load</h1>
+    <main id="main-content" className={`${WRAP} py-16`}>
+      <h1 className="text-xl font-medium">This page did not load</h1>
       <div
-        className={`${SURFACE.panel} mt-4 grid justify-items-start gap-4 p-5`}
+        className={`${SURFACE.panel} mt-4 flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-muted`}
       >
-        <p className="text-sm text-muted">Source unavailable.</p>
-        <Button type="button" variant="control" onClick={retry}>
+        <p>Source unavailable.</p>
+        <Button variant="control" onClick={retry}>
           Try again
         </Button>
       </div>

@@ -1,17 +1,11 @@
+import type { ChartPoint } from '../components/board/constants';
 import type { Totals, WindowDay } from './collector-shape';
-import { TIME_ZONE, UNITS } from './constants';
+import { TIME_ZONE, UNITS, WINDOW, type BucketUnit } from './constants';
 import { usdcDecimal } from './format';
+import type { Latency } from './latency';
 import { measured } from './overview-activity';
 import type { Slot } from './range';
 import { bucketNote } from './usage';
-
-export interface ChartPoint {
-  id: string;
-  label: string;
-  tick: string;
-  note?: string;
-  values: (number | null)[];
-}
 
 const LOCALE = 'en-US';
 const SLOT_DATE = /^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?(?: (\d{2}:\d{2}))?/;
@@ -92,3 +86,50 @@ export const amountPoints = (
     const amount = amounts[index] ?? null;
     return { values: [amount === null ? null : Number(usdcDecimal(amount))] };
   });
+
+const LEAST_BUCKETS = 3;
+const seconds = (ms: number) => ms >= UNITS.msPerSecond;
+const duration = (ms: number, unit = true) => {
+  const value = seconds(ms) ? ms / UNITS.msPerSecond : ms;
+  return unit ? `${value} ${seconds(ms) ? 's' : 'ms'}` : String(value);
+};
+
+function bucketLabel(lower: number | undefined, upper: number | undefined) {
+  if (upper === undefined)
+    return lower === undefined ? '' : `≥ ${duration(lower)}`;
+  if (lower === undefined) return `< ${duration(upper)}`;
+  const sameUnit = seconds(lower) === seconds(upper);
+  return `${duration(lower, !sameUnit)}–${duration(upper)}`;
+}
+
+export function latencyPoints(
+  paid: Latency | null | undefined,
+  free: Latency | null | undefined,
+): ChartPoint[] {
+  const bounds = (paid?.samples ? paid : free)?.bucketsMs ?? [];
+  const bars = [...bounds, undefined].map((upper, index) => {
+    const label = bucketLabel(bounds[index - 1], upper);
+    return {
+      id: label,
+      label,
+      tick: label,
+      values: [paid?.counts[index] ?? 0, free?.counts[index] ?? 0],
+    };
+  });
+  const filled = bars.map((bar) => bar.values.some((value) => value > 0));
+  const first = filled.indexOf(true);
+  if (first < 0) return [];
+  const from = Math.min(first, bars.length - LEAST_BUCKETS);
+  return bars.slice(
+    from,
+    Math.max(filled.lastIndexOf(true) + 1, from + LEAST_BUCKETS),
+  );
+}
+
+export function periodText(unit: BucketUnit, slots: readonly Slot[]) {
+  const first = slots[0];
+  if (unit === WINDOW.units.HOUR && first) return 'Per hour, last 24 hours';
+  return first
+    ? `Per ${unit}, since ${slotLabel(first).replace('Week of ', '')}`
+    : `Per ${unit}`;
+}

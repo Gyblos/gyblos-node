@@ -15,6 +15,7 @@ import { type ExplorerNetwork } from './config';
 import { ALL_TIME, UNITS } from './constants';
 import type { OfferedModel } from './discovery-shape';
 import { fetchJson } from './fetch-json';
+import { modelKey } from './offers';
 import type { RangeDays } from './range';
 import { requestNow } from './request-now';
 import { flag, record, SourceShapeError } from './validate';
@@ -192,4 +193,28 @@ export async function getOfferPriceHistory(
       to: 0,
     };
   }
+}
+
+export function priceSince(
+  history: {
+    error: boolean;
+    truncated: boolean;
+    series: readonly (Identity & Pick<OfferPriceSeries, 'nodeId' | 'points'>)[];
+  },
+  nodeId: string,
+  offer: Identity & Pick<OfferedModel, 'pricing'>,
+): number | null {
+  if (history.error || history.truncated) return null;
+  const key = modelKey(offer);
+  const input = BigInt(offer.pricing.inputAtomicPerMtok);
+  const output = BigInt(offer.pricing.outputAtomicPerMtok);
+  const newestFirst = history.series
+    .filter((item) => item.nodeId === nodeId && modelKey(item) === key)
+    .flatMap((item) => item.points)
+    .sort((left, right) => right.at - left.at);
+  const changed = newestFirst.findIndex(
+    (point) => point.input !== input || point.output !== output,
+  );
+  const same = changed < 0 ? newestFirst : newestFirst.slice(0, changed);
+  return same.at(-1)?.at ?? null;
 }
