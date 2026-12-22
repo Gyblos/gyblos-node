@@ -3,12 +3,19 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 
 import type { BuyerFunding } from '../funding/model';
-import { createBuyerFundingReads } from './buyer-funding-reads';
+import {
+  createBuyerFundingReads,
+  createSharedBalance,
+  withSharedBalance,
+  type OrderedFunding,
+} from './buyer-funding-reads';
 import { subscribeBuyerFundingRefresh } from './buyer-funding-refresh';
 import { balanceRetryDelay } from './status-balance';
 
@@ -21,12 +28,52 @@ async function loadBuyerFunding(payer?: string, offerId?: string) {
   }
 }
 
-type BuyerFundingSnapshot = {
+let sharedBalance: ReturnType<typeof createSharedBalance> | undefined;
+function shared() {
+  sharedBalance ??= createSharedBalance();
+  return sharedBalance;
+}
+
+export const balanceReadsStarted = () => shared().started();
+
+export async function observeBuyerFunding(
+  payer?: string,
+  offerId?: string,
+): Promise<OrderedFunding> {
+  const order = shared().begin();
+  const funding = await loadBuyerFunding(payer, offerId);
+  if (funding) shared().publish(order, funding);
+  return { order, funding };
+}
+
+type BuyerFundingSnapshot = OrderedFunding & {
   payer?: string;
   offerId?: string;
   attempt: number;
-  funding: BuyerFunding | null;
 };
+type FundingReads = ReturnType<typeof createBuyerFundingReads<OrderedFunding>>;
+
+function useSharedSnapshot(snapshot: BuyerFundingSnapshot | undefined) {
+  const { subscribe, newest } = shared();
+  const latest = useSyncExternalStore(subscribe, newest, newest);
+  return useMemo(
+    () => snapshot && withSharedBalance(snapshot, latest),
+    [snapshot, latest],
+  );
+}
+
+export function useBalanceReread(
+  key: string | null | undefined,
+  reread: () => void,
+) {
+  const seen = useRef({ key, known: key != null });
+  useEffect(() => {
+    if (seen.current.key === key) return;
+    const { known } = seen.current;
+    seen.current = { key, known: known || key != null };
+    if (known && key != null) reread();
+  }, [key, reread]);
+}
 
 function useBalanceRetry(
   snapshot: BuyerFundingSnapshot | undefined,
@@ -35,15 +82,13 @@ function useBalanceRetry(
     payer,
     offerId,
     attempt,
-    reads,
-    setSnapshot,
+    reread,
   }: {
     enabled: boolean;
     payer?: string;
     offerId?: string;
     attempt: number;
-    reads: ReturnType<typeof createBuyerFundingReads<BuyerFunding | null>>;
-    setSnapshot: (next: BuyerFundingSnapshot) => void;
+    reread: () => void;
   },
 ) {
   const retry = useRef({ key: '', count: 0 });
@@ -66,53 +111,49 @@ function useBalanceRetry(
     );
     if (delay === null) return;
     retry.current.count += 1;
-    const timer = setTimeout(() => {
-      const read = reads.start(payer, offerId, () =>
-        loadBuyerFunding(payer, offerId),
-      );
-      void read.funding.then((funding) => {
-        if (reads.isCurrent(read))
-          setSnapshot({ payer, offerId, attempt, funding });
-      });
-    }, delay);
+    const timer = setTimeout(reread, delay);
     return () => clearTimeout(timer);
-  }, [snapshot, enabled, payer, offerId, attempt, reads, setSnapshot]);
+  }, [snapshot, enabled, payer, offerId, attempt, reread]);
 }
 
 export function useBuyerFunding(
   payer?: string,
   offerId?: string,
   enabled = true,
-  { followRefresh = false }: { followRefresh?: boolean } = {},
+  {
+    followRefresh = false,
+    rereadOn,
+  }: { followRefresh?: boolean; rereadOn?: string | null } = {},
 ) {
   const [attempt, setAttempt] = useState(0);
-  const [snapshot, setSnapshot] = useState<{
-    payer?: string;
-    offerId?: string;
-    attempt: number;
-    funding: BuyerFunding | null;
-  }>();
+  const [own, setSnapshot] = useState<BuyerFundingSnapshot>();
+  const snapshot = useSharedSnapshot(own);
   const [enabledBefore, setEnabledBefore] = useState(enabled);
   if (enabledBefore !== enabled) {
     setEnabledBefore(enabled);
     setSnapshot(undefined);
   }
-  const [reads] = useState(() =>
-    createBuyerFundingReads<BuyerFunding | null>(),
-  );
-  const verify = useCallback(async () => {
-    const read = reads.start(payer, offerId, () =>
-      loadBuyerFunding(payer, offerId),
+  const [reads] = useState<FundingReads>(() => createBuyerFundingReads());
+  const read = useCallback(async () => {
+    const started = reads.start(payer, offerId, () =>
+      observeBuyerFunding(payer, offerId),
     );
-    setSnapshot(undefined);
-    const funding = await read.funding;
-    if (reads.isCurrent(read)) {
-      setSnapshot({ payer, offerId, attempt, funding });
-      return funding;
-    }
-    const newest = reads.newestFor(payer, offerId);
-    return newest ? newest.funding : null;
+    const observed = await started.funding;
+    const current = reads.isCurrent(started);
+    if (current) setSnapshot({ payer, offerId, attempt, ...observed });
+    return { current, funding: observed.funding };
   }, [payer, offerId, attempt, reads]);
+  const reread = useCallback(() => {
+    if (enabled) void read();
+  }, [enabled, read]);
+  const verify = useCallback(async () => {
+    const pending = read();
+    setSnapshot(undefined);
+    const { current, funding } = await pending;
+    if (current) return funding;
+    const newest = await reads.newestFor(payer, offerId)?.funding;
+    return newest?.funding ?? null;
+  }, [payer, offerId, reads, read]);
   useLayoutEffect(() => {
     if (enabled) void verify();
     return () => {
@@ -128,9 +169,9 @@ export function useBuyerFunding(
     payer,
     offerId,
     attempt,
-    reads,
-    setSnapshot,
+    reread,
   });
+  useBalanceReread(rereadOn, reread);
   const current =
     enabled &&
     snapshot &&
@@ -140,6 +181,7 @@ export function useBuyerFunding(
   return {
     loading: enabled && !current,
     funding: current ? snapshot.funding : null,
+    order: current ? snapshot.order : 0,
     verify,
     refresh: () => setAttempt((n) => n + 1),
   };

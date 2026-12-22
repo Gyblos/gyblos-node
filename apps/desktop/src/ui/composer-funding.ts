@@ -11,12 +11,14 @@ export function composerFigures({
   balanceAtomic,
   lastBalanceAtomic = null,
   heldAtomic,
+  openingAtomic = null,
   cap,
   blocked,
 }: {
   balanceAtomic: string | null;
   lastBalanceAtomic?: string | null;
   heldAtomic: string | null;
+  openingAtomic?: string | null;
   cap: ComposerCap | null;
   blocked: boolean;
 }) {
@@ -28,15 +30,23 @@ export function composerFigures({
   const balance = current ?? last;
   const stale = current === null && last !== null ? LAST_CHECKED : '';
   const held = heldAtomic === null ? null : BigInt(heldAtomic);
+  const opening = openingAtomic === null ? 0n : BigInt(openingAtomic);
   return {
     available: balance === null ? null : usdcDigits(String(balance)) + stale,
-    held: held === null ? null : usdcDigits(String(held)),
+    held: held === null ? null : heldDigits(held, opening),
     total:
-      current === null || held === null
+      current === null || held === null || opening > 0n
         ? null
         : usdcDigits(String(current + held)),
     limit: composerLimit(cap, blocked),
   };
+}
+
+function heldDigits(held: bigint, opening: bigint) {
+  const digits = usdcDigits(String(held));
+  if (opening === 0n) return digits;
+  const pending = usdcDigits(String(opening)) + ' opening';
+  return held === 0n ? pending : digits + ' + ' + pending;
 }
 
 function composerLimit(
@@ -49,4 +59,33 @@ function composerLimit(
   if (limit === 0n) return { freeOnly: true };
   const percent = (BigInt(cap.spentAtomic) * FULL_PERCENT) / limit;
   return { percent: Number(percent > FULL_PERCENT ? FULL_PERCENT : percent) };
+}
+
+export const MONEY_AGREEMENT = {
+  AGREED: 'agreed',
+  SETTLING: 'settling',
+  UNREAD: 'unread',
+} as const;
+
+export function moneyAgreement({
+  balanceAtomic,
+  order,
+  failedOrder,
+  listedWith,
+  changedAfter,
+}: {
+  balanceAtomic: string | null;
+  order: number;
+  failedOrder: number;
+  listedWith: string | null;
+  changedAfter: number;
+}) {
+  if (
+    balanceAtomic === null ||
+    (order > changedAfter && listedWith === balanceAtomic)
+  )
+    return MONEY_AGREEMENT.AGREED;
+  return order <= changedAfter && failedOrder > changedAfter
+    ? MONEY_AGREEMENT.UNREAD
+    : MONEY_AGREEMENT.SETTLING;
 }

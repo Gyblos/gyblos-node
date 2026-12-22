@@ -100,19 +100,30 @@ and request.
 `Payments.tsx`, shared with the Channels tab and running only while Overview or
 Channels is open). **In open channels** and the **Open channels** row sum
 deposit minus used over every channel that is not closed and whose deposit is
-not pending (`openChannelsAtomic` in `channel-rows.ts`); a channel whose deposit
-is still pending stays listed, but its deposit is not counted. A released
-opening leaves the list. **Available** is the wallet's USDC balance as the
-status bar shows it, without subtracting that sum: a channel deposit has already
-left the wallet. Until the first list arrives both read "Checking channels…"; if
-the list call fails before any list has arrived, they read "Not available yet".
+not pending (`openChannelsAtomic` in `channel-rows.ts`). A deposit that is still
+pending is never added to that sum; it is named apart as money that is opening
+(`openingChannelsAtomic`), and the card's figure reads "1.50 opening" when every
+live channel is still opening. A released opening leaves the list. **Available**
+is the wallet's USDC balance as the status bar shows it, without subtracting
+that sum: a channel deposit has already left the wallet. Every screen shows the
+newest balance read for the same wallet and network, whichever screen read it
+(`createSharedBalance` in `buyer-funding-reads.ts`); a failed read stays with
+the screen that made it. The status bar reads it again when a request sent from
+the app ends, and Overview when the money held or opening in channels changes.
+Until the first list arrives both read "Checking channels…"; if the list call
+fails before any list has arrived, they read "Not available yet".
 
 **The Chat composer bar** shows **Total · USDC**, **Available · USDC** and **In
 open channels · USDC** from one calculation with Billing: `composerFigures` in
 `composer-funding.ts` takes the wallet balance from the funding observation and
 the open-channel sum from `useOpenChannels`, which reads `desktop:channels-list`
 and refreshes while paid chat is active and idle. Total is Available plus In
-open channels. When a wallet balance read fails, `composerFigures` keeps the
+open channels, and reads "Unknown" while a deposit is opening, because that
+deposit may still be in the wallet. When the money in channels changes, Total
+waits for a balance read that started after the change (`moneyAgreement`), so a
+new deposit is never counted twice; if that read fails, the balance is marked "·
+last checked". While a channel is opening, the bar lists the channels again
+every ten seconds. When a wallet balance read fails, `composerFigures` keeps the
 last verified balance from the observation, marked "· last checked", and Total
 reads "Unknown", because that amount plus a deposit made since it would count
 the deposit twice. `balanceRetryDelay` in `status-balance.ts` retries the read

@@ -34,6 +34,57 @@ export function createBuyerFundingReads<T>() {
   };
 }
 
+type SharedBalance = { order: number; funding: BuyerFunding };
+
+export function createSharedBalance() {
+  const listeners = new Set<() => void>();
+  let started = 0;
+  let newest: SharedBalance | null = null;
+  return {
+    begin: () => ++started,
+    started: () => started,
+    publish(order: number, funding: BuyerFunding) {
+      if (funding.balanceAtomic === null) return;
+      if (newest && order <= newest.order) return;
+      newest = { order, funding };
+      for (const listener of [...listeners]) listener();
+    },
+    newest: () => newest,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+export type OrderedFunding = { order: number; funding: BuyerFunding | null };
+
+export function withSharedBalance<T extends OrderedFunding>(
+  own: T,
+  shared: SharedBalance | null,
+): T {
+  if (
+    !own.funding ||
+    !shared ||
+    shared.order <= own.order ||
+    shared.funding.payer !== own.funding.payer ||
+    shared.funding.network !== own.funding.network
+  )
+    return own;
+  const { balanceAtomic, solLamports } = shared.funding;
+  return {
+    ...own,
+    order: shared.order,
+    funding: {
+      ...own.funding,
+      balanceAtomic,
+      ...(solLamports !== undefined && { solLamports }),
+    },
+  };
+}
+
 export async function readAutoFunding(
   offers: readonly { offerId?: string }[],
   balance: (id: string) => Promise<BuyerFunding | null>,

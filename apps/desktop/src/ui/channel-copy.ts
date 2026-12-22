@@ -26,6 +26,8 @@ export const CHANNEL_COPY = {
   unavailable: 'Not available yet',
   noneOpen: 'No open channels.',
   heldForSellers: ' USDC held for sellers',
+  opening: ' USDC opening',
+  openingFigure: ' opening',
   recoverExplain:
     'This channel ended and its deposit is ready to come back, but your wallet has no SOL for the network fee. It retries on its own once SOL arrives.',
   recoverAddSol: (fee: string) =>

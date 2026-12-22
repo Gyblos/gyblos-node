@@ -587,6 +587,7 @@ export function DesktopApp() {
         <span className="preview-status-end">
           <StatusBalance
             payer={x402.state.policy?.payer}
+            buyerBusy={x402.busy}
             refreshStatus={x402.refresh}
             onPayments={() => navigate(UI_VIEW.PAYMENTS)}
             notify={setToast}

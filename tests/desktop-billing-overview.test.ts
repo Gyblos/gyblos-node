@@ -331,7 +331,7 @@ void test('the status bar follows the balance refresh that the Overview starts',
   );
   assert.match(
     statusBalance,
-    /useBuyerFunding\(\s*payer,\s*undefined,\s*!!payer,\s*\{\s*followRefresh: true,?\s*\}\s*\)/,
+    /useBuyerFunding\(\s*payer,\s*undefined,\s*!!payer,\s*\{\s*followRefresh: true,/,
   );
 });
 
