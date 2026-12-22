@@ -74,16 +74,19 @@ channel, the channel checks and settlement observation. `routedRpc` in
   answer within one second resends the same body to the public URL under the
   caller's signal; a complete 2xx answer is final. A `sendTransaction`, which no
   buyer path routes today, waits up to five seconds for the answer to start.
-- After a proxy failure (no answer in time, a network error, or any refusal
-  other than `400`, `401`, `403` and `413`) the buyer skips the proxy for five
-  minutes and reads the public URL at once. Then one call tries the proxy, while
-  the others keep using the public URL: an answer resumes routing and another
-  failure starts the five minutes again. So a proxy that hangs costs one second
-  per five minutes and process, not one wait per read. The one second comes from
-  the first signed-in run: a good proxied read took about 150 ms and a public
-  read about 175 ms (medians), and a bad provider took 3.1 s to fail. Giving up
-  early costs little, because the proxy saves rate limits, not time. A
-  `sendTransaction` neither opens nor follows this pause.
+- After a proxy failure (no answer in time, a network error, an answer over 1
+  MiB, or any refusal other than `400`, `401`, `403` and `413`) the buyer skips
+  the proxy for five minutes and reads the public URL at once. Then one call
+  tries the proxy, while the others keep using the public URL: an answer resumes
+  routing and another failure starts the five minutes again. So a proxy that
+  hangs costs one second per five minutes and process, not one wait per read. A
+  `429` starts the same pause, although the Worker's own limits reset in a
+  minute: those five minutes of reads count against the public RPC's limit. A
+  proxy that answers slowly but within the second is not a failure. The one
+  second comes from the first signed-in run: a good proxied read took about 150
+  ms and a public read about 175 ms (medians), and a bad provider took 3.1 s to
+  fail. Giving up early costs little, because the proxy saves rate limits, not
+  time. A `sendTransaction` neither opens nor follows this pause.
   `packages/buyer/src/rpc-proxy-breaker.ts` holds it, in memory only.
 - The fetch reaches the channel backend (`buyerSessionPoolChain`), the channel
   observer and the channel checks through the `rpcFetch` startup option. The

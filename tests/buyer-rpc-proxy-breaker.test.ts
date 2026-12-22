@@ -4,7 +4,7 @@ import { test, type TestContext } from 'node:test';
 import { proxiedRpcFetch } from '@gyblos/buyer/rpc-route';
 import { BUYER_RPC_ROUTE_DIAGNOSTICS as DIAG } from '@gyblos/buyer/rpc-route-constants';
 import { MAINNET_RPC_URL } from '@gyblos/config';
-import { RPC_PROXY_URL } from '@gyblos/config/rpc-proxy';
+import { RPC_PROXY_LIMITS, RPC_PROXY_URL } from '@gyblos/config/rpc-proxy';
 
 import { body } from './support/rpc-route';
 
@@ -192,6 +192,47 @@ void test('a call the caller cancels decides nothing about the proxy, and a canc
   buyer.state.proxy = hangs;
   await cancel();
   buyer.state.proxy = answers(200);
+  assert.equal(await buyer.read(), 'proxied');
+});
+
+void test('an oversized proxy answer is cancelled at the size limit and counts as a proxy failure', async (t) => {
+  const chunk = new Uint8Array(64 * 1024);
+  const limit = RPC_PROXY_LIMITS.maxResponseBytes;
+  const seen = { bytes: 0, cancelled: false };
+  const buyer = rig(
+    t,
+    async () =>
+      new Response(
+        new ReadableStream({
+          pull(controller) {
+            if (seen.bytes > limit * 8) {
+              controller.close();
+              return;
+            }
+            seen.bytes += chunk.byteLength;
+            controller.enqueue(chunk);
+          },
+          cancel() {
+            seen.cancelled = true;
+          },
+        }),
+      ),
+  );
+  assert.equal(await buyer.read(), 'public');
+  assert.equal(seen.cancelled, true);
+  assert.ok(seen.bytes <= limit + 2 * chunk.byteLength, `${seen.bytes}`);
+  assert.deepEqual(buyer.take(), ['proxy', 'public']);
+  assert.equal(await buyer.read(), 'public');
+  assert.deepEqual(buyer.take(), ['public']);
+});
+
+void test('a call that cannot be built does not block later tries', async (t) => {
+  const buyer = rig(t, answers(502));
+  await buyer.read();
+  await buyer.pass(COOL_DOWN_MS);
+  buyer.state.proxy = answers(200);
+  await buyer.read({ headers: [['bad header', 'x']] }).catch(() => undefined);
+  await buyer.pass(COOL_DOWN_MS);
   assert.equal(await buyer.read(), 'proxied');
 });
 

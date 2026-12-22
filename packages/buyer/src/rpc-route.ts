@@ -1,6 +1,7 @@
 import { MAINNET_RPC_URL } from '@gyblos/config';
 import { BUYER_AUTH_KEYS, BUYER_AUTH_ORIGIN } from '@gyblos/config/buyer-auth';
 import {
+  RPC_PROXY_LIMITS,
   RPC_PROXY_SEND,
   RPC_PROXY_STATUS,
   RPC_PROXY_URL,
@@ -140,7 +141,15 @@ function routable(url: string, init?: RequestInit) {
 }
 
 async function complete(response: Response) {
-  return new Response(await response.arrayBuffer(), {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of response.body ?? []) {
+    size += chunk.byteLength;
+    if (size > RPC_PROXY_LIMITS.maxResponseBytes)
+      throw new Error('RPC proxy answer too large.');
+    chunks.push(chunk);
+  }
+  return new Response(Buffer.concat(chunks), {
     status: response.status,
     headers: response.headers,
   });
@@ -164,14 +173,14 @@ export function proxiedRpcFetch(
       settle?.();
       return fetcher(url, init);
     }
-    const headers = new Headers(init?.headers);
-    headers.set('authorization', `Bearer ${bearer}`);
     const attempt = new AbortController();
     const timer = setTimeout(
       () => attempt.abort(),
       sends ? BUYER_RPC_PROXY_ATTEMPT.sendMs : BUYER_RPC_PROXY_ATTEMPT.readMs,
     );
     try {
+      const headers = new Headers(init?.headers);
+      headers.set('authorization', `Bearer ${bearer}`);
       const response = await fetcher(RPC_PROXY_URL, {
         ...init,
         headers,
