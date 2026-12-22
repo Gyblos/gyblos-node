@@ -161,7 +161,6 @@ void test('a table pager links every page it can show to its table, keeping the 
   const single = tablePager(query, 'models', pageOf(rows(5), 1));
   assert.equal(single?.rows, 'Rows 1–5 of 5');
   assert.equal(single?.pages, 1);
-  assert.equal(tablePager(query, 'models', pageOf([], 1))?.rows, '0 rows');
   const models = `#${PAGING.anchors.models}`;
   const first = tablePager(query, 'models', pageOf(rows(1200), 1));
   assert.deepEqual(

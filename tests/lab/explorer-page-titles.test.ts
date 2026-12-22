@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import test, { after, afterEach, before } from 'node:test';
+
+import { PAGE_LINKS } from '@gyblos/explorer/constants';
+import { modelHref } from '@gyblos/explorer/offers';
+
+import { startExplorer, type Explorer } from '../support/explorer-next';
+import { sources } from '../support/explorer-sources';
+
+const NODE = 'a'.repeat(64);
+const SIGNATURE = '5'.repeat(88);
+const ADDRESS = '1'.repeat(32);
+const MODEL = {
+  modelId: 'qwen3-fixture-model',
+  variant: null,
+  quantization: null,
+};
+
+const text = (html: string) => html.replace(/<!--.*?-->|<[^>]+>/gs, '').trim();
+function heading(html: string) {
+  const found = /<h1\b[^>]*>(.*?)<\/h1>/s.exec(html)?.[1];
+  assert.ok(found, 'the page has a title');
+  return found;
+}
+const sections = (html: string) =>
+  [...html.matchAll(/<h2\b[^>]*>(.*?)<\/h2>/gs)].map(([, inner = '']) =>
+    text(inner),
+  );
+
+let explorer: Explorer;
+before(async () => {
+  explorer = await startExplorer();
+});
+afterEach(() => explorer.settled());
+after(() => explorer.close());
+
+void test('a list page is titled like its menu entry and no section repeats it', async () => {
+  const { pages } = await explorer.render(
+    sources('populated'),
+    PAGE_LINKS.map(({ href }) => href),
+  );
+  for (const [index, { label }] of PAGE_LINKS.entries()) {
+    const html = pages[index] ?? '';
+    assert.equal(text(heading(html)), label);
+    assert.ok(!sections(html).includes(label), label);
+  }
+});
+
+void test('a detail title names its list, which is the only link back to it', async () => {
+  const cases = [
+    [`/sellers/${NODE}`, 'Sellers / aaaa…aaaa', '/sellers'],
+    [modelHref(MODEL), 'Models / qwen3-fixture-model', '/models'],
+    [
+      `/transactions/7-${SIGNATURE}-0`,
+      'Transactions / 555555…555555',
+      '/transactions',
+    ],
+    [`/addresses/${ADDRESS}`, 'Addresses / 1111…1111', null],
+  ] as const;
+  const { pages } = await explorer.render(
+    sources('populated'),
+    cases.map(([path]) => path),
+  );
+  for (const [index, [path, name, list]] of cases.entries()) {
+    const html = pages[index] ?? '';
+    const title = heading(html);
+    assert.equal(text(title), name, path);
+    const link = /<a\b[^>]*href="([^"?]+)/.exec(title)?.[1] ?? null;
+    assert.equal(link, list, path);
+    assert.doesNotMatch(html, /All (?:sellers|models|transactions) →/, path);
+  }
+});
+
+void test('Network sections link once to their full list', async () => {
+  const { pages } = await explorer.render(sources('populated'), ['/']);
+  const [html = ''] = pages;
+  assert.equal(html.match(/>All models</g)?.length, 1);
+  assert.doesNotMatch(html, /All models →|Latest operations/);
+});
+
+void test('a table that fits one page has no pager', async () => {
+  const { pages } = await explorer.render(sources('populated'), ['/sellers']);
+  const [html = ''] = pages;
+  assert.match(html, /qwen3-fixture-model/);
+  assert.doesNotMatch(html, /aria-label="Sellers online pages"|Rows 1–1/);
+});
+
+void test('an unknown address answers 404 inside the page frame with a way back', async () => {
+  const { pages } = await explorer.render(sources('populated'), ['/no'], 404);
+  const [html = ''] = pages;
+  assert.equal(text(heading(html)), 'Page not found');
+  assert.match(html, /<nav\b[^>]*aria-label="Explorer"/);
+  const main = /<main\b[^>]*>(.*?)<\/main>/s.exec(html)?.[1] ?? '';
+  assert.match(main, /<a\b[^>]*href="\/"[^>]*>Network<\/a>/);
+});
+
+void test('a missing seller, transaction or address answers 404 and names what is missing', async () => {
+  const expected = [
+    ['/sellers/nobody', 'Seller not found', 'All sellers'],
+    ['/transactions/nothing', 'Transaction not found', 'All transactions'],
+    ['/addresses/x', 'Address not found', 'Network'],
+  ] as const;
+  const { pages } = await explorer.render(
+    sources('populated'),
+    expected.map(([path]) => path),
+    404,
+  );
+  for (const [index, [path, title, list]] of expected.entries()) {
+    const html = pages[index] ?? '';
+    assert.ok(html.includes(title), path);
+    assert.ok(html.includes(list), path);
+  }
+});

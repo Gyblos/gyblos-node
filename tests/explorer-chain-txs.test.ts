@@ -80,12 +80,12 @@ void test('the explorer knows exactly the collector instruction kinds and page b
   assert.deepEqual(CHAIN_TX_LABELS, {
     open: 'Deposit',
     top_up: 'Top-up',
-    settle: 'Settle',
-    settle_and_seal: 'Settle and close',
+    settle: 'Settled',
+    settle_and_seal: 'Settled',
     request_close: 'Close requested',
     seal: 'Closed',
     distribute: 'Paid out',
-    reclaim: 'Refunded',
+    reclaim: 'Refund',
   });
 });
 
@@ -190,7 +190,7 @@ void test('a row is labeled plainly with a fixed six-decimal amount and an inter
     channel: 'ChannelAddress1111',
     payTo: 'SellerOwner',
     seller: SELLER,
-    amount: '1.500000',
+    amount: '$1.500000',
     muted: false,
     parts: parts(null, null, null),
     detail: [],
@@ -207,8 +207,8 @@ void test('a row is labeled plainly with a fixed six-decimal amount and an inter
     txRow({ ...distribute(), kind: 'settle', amount }, new Map(), TREASURY)
       .amount;
   assert.equal(settle(0n), 'no change');
-  assert.equal(settle(42n), '0.000042');
-  assert.equal(settle(12_345_678_901n), '12,345.678901');
+  assert.equal(settle(42n), '$0.000042');
+  assert.equal(settle(12_345_678_901n), '$12,345.678901');
 });
 
 void test('the seller is only the listed, unique owner of the channel payout recipient', () => {
@@ -309,14 +309,14 @@ void test('a paid out row shows the seller amount and the rest of the split, one
   const row = txRow(tx, new Map(), TREASURY);
   assert.deepEqual(
     [row.amount, row.muted, row.parts, row.detail, row.shared],
-    ['0.000213', false, parts('0.000009', null, '0.999778'), [], false],
+    ['$0.000213', false, parts('$0.000009', null, '$0.999778'), [], false],
   );
   const program = payout('distribute', '213', {
     ...SPLIT,
     programTreasury: '3',
   });
   const shown = txRow(program, new Map(), TREASURY).parts;
-  assert.deepEqual(shown, parts('0.000009', '0.000003', '0.999778'));
+  assert.deepEqual(shown, parts('$0.000009', '$0.000003', '$0.999778'));
 });
 
 void test('a refunded row shows just its refund, and a zero payout is muted', () => {
@@ -332,7 +332,7 @@ void test('a refunded row shows just its refund, and a zero payout is muted', ()
   );
   assert.deepEqual(
     [refund.label, refund.amount, refund.parts, refund.detail],
-    ['Refunded', '0.000500', parts(null, null, null), []],
+    ['Refund', '$0.000500', parts(null, null, null), []],
   );
   const mixed = payout('reclaim', '10', {
     ...SPLIT,
@@ -340,14 +340,14 @@ void test('a refunded row shows just its refund, and a zero payout is muted', ()
     refunded: '10',
   });
   assert.ok(
-    txRow(mixed, new Map(), TREASURY).detail.includes('to sellers 0.000002'),
+    txRow(mixed, new Map(), TREASURY).detail.includes('to sellers $0.000002'),
   );
   const nothing = txRow(
     payout('distribute', '0', { ...SPLIT, paidOut: '0' }),
     new Map(),
     TREASURY,
   );
-  assert.deepEqual([nothing.amount, nothing.muted], ['0.000000', true]);
+  assert.deepEqual([nothing.amount, nothing.muted], ['$0.000000', true]);
 });
 
 void test('a split shared by several channels is labeled as a transaction total and credits no seller', () => {
@@ -396,5 +396,5 @@ void test('a payout that accounts for less than the vault outflow shows the uncl
     new Map(),
     TREASURY,
   );
-  assert.equal(row.detail.at(-1), 'unclassified 0.000040');
+  assert.equal(row.detail.at(-1), 'unclassified $0.000040');
 });

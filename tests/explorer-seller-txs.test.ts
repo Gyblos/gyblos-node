@@ -70,8 +70,8 @@ void test('a seller page payout row reads as what the seller got, with the rest 
   assert.deepEqual(
     [row.amount, row.parts, row.shared],
     [
-      '0.000096',
-      { gyblosFees: '0.000004', programTreasury: null, refunded: '0.000900' },
+      '$0.000096',
+      { gyblosFees: '$0.000004', programTreasury: null, refunded: '$0.000900' },
       false,
     ],
   );
@@ -83,7 +83,7 @@ void test('a seller page payout row reads as what the seller got, with the rest 
   assert.equal(shared.detail[0], 'total of 2 channels');
   assert.deepEqual(
     [shared.shared, shared.amount, shared.muted],
-    [true, 'batch total 0.000096', true],
+    [true, 'batch total $0.000096', true],
   );
   assert.equal(row.muted, false);
   const legacy = txRow(parseChainTxs(payout({})).transactions[0]!, owners, 'T');
@@ -128,8 +128,16 @@ void test('only a payout is money; deposits and refunds are muted and named by t
     [
       ['open', true, 'Deposit'],
       ['top_up', true, 'Top-up'],
-      ['reclaim', true, 'Refunded'],
-      ['settle', true, 'Settle'],
+      ['reclaim', true, 'Refund'],
+      ['settle', true, 'Settled'],
     ],
   );
+});
+
+void test('a settlement that closes its channel says so', () => {
+  const detail = (kind: string) =>
+    txRow(parseChainTxs(payout({ kind })).transactions[0]!, new Map(), 'T')
+      .detail;
+  assert.deepEqual(detail('settle'), []);
+  assert.deepEqual(detail('settle_and_seal'), [TX_TEXT.closes]);
 });

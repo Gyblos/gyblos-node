@@ -123,11 +123,11 @@ void test('a channel row names its listed seller, amounts in USDC and how it clo
     label: 'Closed',
     openedAt: closed.openedAt,
     closedAt: closed.closedAt,
-    deposit: '1.000000',
-    spent: '0.000213',
-    refund: '0.999787',
+    deposit: '$1.000000',
+    spent: '$0.000213',
+    refund: '$0.999787',
     close: {
-      label: 'Settle',
+      label: 'Settled',
       signature: '555555…555555',
       href: `https://explorer.solana.com/tx/${SIGNATURE}?cluster=devnet`,
     },
@@ -142,7 +142,7 @@ void test('a channel row names its listed seller, amounts in USDC and how it clo
     NETWORKS.mainnet,
   );
   assert.deepEqual(withdrawn.close, {
-    label: 'Withdraw',
+    label: 'Withdrawn',
     signature: '555555…555555',
     href: `https://explorer.solana.com/tx/${SIGNATURE}`,
   });
