@@ -15,6 +15,7 @@ import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 import type { BindEndpointOptions } from '@gyblos/transport-iroh/endpoint';
 
 import { CLI_E2E_ENV } from './cli-e2e-constants';
+import { dialThroughLocalRelay } from './cli-e2e-relay';
 
 export {
   assertConfiguredRelay,
@@ -62,6 +63,7 @@ export async function bindEndpoint(
     throw new Error('CLI E2E endpoint must bind loopback only.');
   }
   endpoint.online = async () => {};
+  dialThroughLocalRelay(endpoint);
   const file = process.env[CLI_E2E_ENV.addresses];
   if (options.control && file)
     await appendFile(
