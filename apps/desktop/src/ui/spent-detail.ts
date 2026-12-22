@@ -24,8 +24,8 @@ export function spentDetail({
     (!keys.error && keys.snapshot?.blocked)
   )
     return MONEY_COPY.spentReview;
-  if (error || keys.error) return MONEY_COPY.spentUnreadable;
-  return policy && keys.policyId
+  const unreadable = !summary.available && (error || policy);
+  return unreadable || keys.error
     ? MONEY_COPY.spentUnreadable
     : MONEY_COPY.spent;
 }

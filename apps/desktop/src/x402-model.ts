@@ -22,12 +22,9 @@ import {
 } from '@gyblos/protocol/buyer-api';
 
 import { parseChannelSettings, type ChannelSettings } from './channel-settings';
-import {
-  CHAT_FAILURE,
-  chatFailureReason,
-  type ChatFailureReason,
-} from './constants';
+import { chatFailureReason, type ChatFailureReason } from './constants';
 import { recordNetwork, usdcMint } from './network/model';
+import { isNotSentReason } from './never-sent';
 import {
   parseX402ResultReply,
   type X402ResultReply,
@@ -351,6 +348,7 @@ export function parseX402Result(input: unknown): X402Result {
     summary: parseX402Summary(value.summary),
     policy: value.policy === null ? null : x402Policy(value.policy),
   };
+  const reason = chatFailureReason(value.failureReason);
   if (value.error !== undefined) {
     if (
       typeof value.error !== 'string' ||
@@ -358,14 +356,10 @@ export function parseX402Result(input: unknown): X402Result {
     )
       throw new Error('Invalid buyer error');
     result.error = value.error;
-    const reason = chatFailureReason(value.failureReason);
     if (reason) result.failureReason = reason;
     if (isSellerLabel(value.seller)) result.seller = value.seller;
-  } else if (
-    value.failureReason === CHAT_FAILURE.NOT_SENT &&
-    !result.summary.blocked
-  ) {
-    result.failureReason = CHAT_FAILURE.NOT_SENT;
+  } else if (isNotSentReason(reason) && !result.summary.blocked) {
+    result.failureReason = reason;
   }
   if (value.reply !== undefined)
     result.reply = parseX402ResultReply(value.reply);

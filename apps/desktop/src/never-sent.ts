@@ -192,7 +192,9 @@ export function neverSentText(reason: NeverSentReason) {
   return COPY[reason];
 }
 
-export function isNotSentReason(reason: unknown) {
+export function isNotSentReason(
+  reason: unknown,
+): reason is (typeof NEVER_SENT_REASON)[keyof typeof NEVER_SENT_REASON] {
   return reason === NEVER_SENT_REASON.NOT_SENT || isNeverSentReason(reason);
 }
 

@@ -67,3 +67,16 @@ void test('Spent reports no failure before the first read or without a buyer', (
     NORMAL,
   );
 });
+
+void test('Spent does not claim a failed read when the records were read', () => {
+  const summary = emptyX402();
+  assert.equal(
+    detail({ buyer: { policy, summary, error: 'Response unavailable.' } }),
+    NORMAL,
+  );
+  const previous = { ...policy, policyId: policy.payer };
+  assert.equal(
+    detail({ buyer: { policy, summary: { ...summary, policy: previous } } }),
+    NORMAL,
+  );
+});
