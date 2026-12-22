@@ -37,12 +37,18 @@ that batches requests, such as vLLM, sat mostly idle (#1103).
 - With a limit configured, a full seller stays in the catalog and in the index
   and refuses at the quote. Withdrawing it at each busy moment would also make
   the catalog of every other buyer stale.
+- The catalog lists the offers whose own observation is valid now. Its
+  generation moves only when that list or one of its observations changes, so an
+  answer on one offer never makes a signed catalog stale.
+- A free ledger place counts a buyer once for the day and is held until the
+  request ends. It bounds requests in progress; the slots bound engine calls.
 
 ## Consequences
 
 - With no limit configured there are no slots: only a running engine makes an
   offer busy, and readiness, the global paid turn and publishing behave as
-  before.
+  before. The catalog is then busy only when every listed offer is, or, with
+  none listed, while one is checking.
 - A limit of one keeps the global paid turn and the renewal between answers, but
   all offers share the one slot and the seller stays listed while it answers.
 - A readiness check takes a slot like a request, so the engine never gets more

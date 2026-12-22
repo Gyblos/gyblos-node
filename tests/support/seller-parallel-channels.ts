@@ -22,7 +22,10 @@ function promptOf(input: EngineInput) {
   return JSON.stringify(input.messages ?? input.prompt);
 }
 
-export async function parallelChannels(t: TestContext) {
+export async function parallelChannels(
+  t: TestContext,
+  { buyers = 2, maxOperations = 4 } = {},
+) {
   const held = new Map<
     string,
     {
@@ -37,9 +40,9 @@ export async function parallelChannels(t: TestContext) {
   t.mock.method(globalThis, 'fetch', () =>
     Promise.reject(new Error('External RPC forbidden')),
   );
-  const rig = await sellerRegistryRig(2, {
+  const rig = await sellerRegistryRig(buyers, {
     depositAtomic: '10000',
-    buyerCount: 2,
+    buyerCount: buyers,
   });
   t.after(rig.dispose);
   const registry = await rig.open();
@@ -65,7 +68,7 @@ export async function parallelChannels(t: TestContext) {
     owner: terms.owner,
     nodeId: terms.sellerNodeId,
     now: rig.now,
-    maxOperations: 4,
+    maxOperations,
     offers: () => [offers[0]!.live],
   });
   t.after(seller.close);

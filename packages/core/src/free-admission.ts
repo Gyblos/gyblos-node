@@ -29,7 +29,6 @@ const utcDay = (now: number) =>
 export interface FreeLedgerTicket {
   // Uses the request id until its quote expires, whatever the offer's caps then decide.
   spend(): void;
-  // Once only: counts the buyer for the day and holds the seller's generation slot until released.
   start(): () => void;
   confirm(): void;
 }

@@ -29,3 +29,8 @@ void test('releasing a slot twice frees it once', () => {
   assert.equal(slots.full, true);
   assert.equal(slots.take(), undefined);
 });
+
+void test('a slot limit is a whole number of at least one', () => {
+  for (const limit of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])
+    assert.throws(() => new GenerationSlots(limit), RangeError);
+});

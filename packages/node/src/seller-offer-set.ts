@@ -1,10 +1,3 @@
-// The seller's warmed offers and which of them its catalog lists: exactly those whose own readiness is
-// observed and valid now. An offer that renews or fails leaves the listing and returns only with a new
-// valid observation, so a signed catalog never names an offer that is not ready. The catalog's readiness
-// is busy only when every listed offer is busy (or, with none listed, when one is checking), valid until
-// the earliest listed validity, and its generation moves only when membership or an observation
-// changes, so one offer's generation activity never makes the catalog stale. With one offer it equals
-// that offer's readiness in everything but the generation number.
 import {
   sameSelection,
   type QuoteReadiness,
@@ -17,7 +10,6 @@ import type { FreeMeter } from './free-meter';
 import type { SellerCatalogOffer } from './seller-offer';
 
 export interface SellerOfferObservation {
-  // Background renewal; onAvailable runs after a check leaves the offer valid and idle.
   start(onAvailable?: () => Promise<unknown>): void;
   stop(): Promise<void>;
 }

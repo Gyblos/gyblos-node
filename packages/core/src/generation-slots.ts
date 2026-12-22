@@ -2,7 +2,8 @@ export class GenerationSlots {
   private taken = 0;
   private readonly waiting = new Set<() => void>();
   constructor(private readonly limit: number) {
-    if (!(limit >= 1)) throw new RangeError('A seller needs one slot.');
+    if (!Number.isSafeInteger(limit) || limit < 1)
+      throw new RangeError('A seller needs one slot.');
   }
   get full() {
     return this.taken >= this.limit;
