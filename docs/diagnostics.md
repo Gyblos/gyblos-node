@@ -81,8 +81,9 @@ unreadable file falls back to the defaults and never stops a withdraw.
   records `BUYER_RPC_TOKEN_UNAVAILABLE` in phase `token`. A read that falls back
   to the public RPC records `BUYER_RPC_PROXY_REFUSED` (a non-2xx answer) or
   `BUYER_RPC_PROXY_UNREACHABLE` (a network failure or no answer in time) in
-  phase `proxy`. The records omit the token, the request, the status and the
-  URL.
+  phase `proxy`. After a proxy failure the buyer skips the proxy for five
+  minutes; those reads record nothing. The records omit the token, the request,
+  the status and the URL.
 - **Buyer listing record.** Component `buyer-listing`, operation `record`. When
   the confirmed-listing store cannot be read, it records
   `BUYER_LISTING_READ_FAILED` in phase `read`. When a chosen listing cannot be
@@ -256,10 +257,11 @@ unreadable file falls back to the defaults and never stops a withdraw.
   release its unbilled request (the buyer releases its side when it reconciles).
 
   `SELLER_CHAIN_STALE` (`error`) marks a paid request refused when it is
-  reserved (plain or block mode) because the seller has had no successful chain
-  read for `BATCH_SESSION_DEFAULTS.chainStaleMs` (5 minutes). The buyer reports
-  the request as declined (`PAYMENT_SESSION_REQUEST_DECLINED`): it is not
-  charged, and the prompt is not resent automatically.
+  reserved (plain or block mode) because the seller has not seen the channel
+  open on chain for `BATCH_SESSION_DEFAULTS.chainStaleMs` (5 minutes): its RPC
+  failed, stopped advancing or did not find the channel. The buyer reports the
+  request as declined (`PAYMENT_SESSION_REQUEST_DECLINED`): it is not charged,
+  and the prompt is not resent automatically.
 
   Refusals a buyer can cause (`PAYMENT_SESSION_INVALID`, `_BINDING`, `_BUSY`,
   `_CLOSED`, `_LIMIT`) are `warn`; the rest are `error`. The error text is never

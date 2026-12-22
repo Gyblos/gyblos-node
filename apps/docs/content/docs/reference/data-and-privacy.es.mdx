@@ -317,6 +317,12 @@ decir, 30 días después de tu último inicio de sesión o renovación. Mientras
 respuesta completada de tu nodo, incluidas las anteriores a tu inicio de sesión. Los usos de créditos gratuitos se
 atribuyen a la cuenta de GitHub que reclamó el crédito.
 
+El verificador de modelos inicia una sesión independiente cuando un vendedor
+solicita una prueba. Muestra el código de GitHub en la terminal y conserva la
+sesión en memoria. El vendedor recibe una prueba de corta duración vinculada al
+nodo temporal, sin el identificador de tu cuenta de GitHub ni el token de
+renovación. El verificador intenta revocar la sesión al cerrarse.
+
 ## Verificación de GitHub [#github]
 
 Vincular una cuenta de GitHub a tu vendedor es opcional. No se envía nada salvo que ejecutes
@@ -405,11 +411,14 @@ registros; cuenta las llamadas por dirección IP, nodo y cuenta para aplicar sus
 consultas y la dirección del proxy, no la tuya. Para usar el proxy, el comprador pide al servicio de inicio de sesión
 un token RPC de corta duración más o menos cada cuatro minutos mientras hace solicitudes pagadas.
 
-Cuando el proxy rechaza una consulta o no responde, el comprador envía la misma consulta al RPC público. Las
-lecturas de transacciones, las lecturas que prueban que un depósito se perdió, los retiros y la recuperación de
-canales siempre usan el RPC público, así que el proxy nunca aporta la prueba de un pago. Los compradores sin sesión
-iniciada, los de devnet y los que usan como RPC propio (`GYBLOS_RPC_URL` al configurar) otra URL nunca usan el proxy;
-si defines `GYBLOS_RPC_URL` con el RPC público por defecto de arriba, sí lo usan.
+Cuando el proxy rechaza una consulta o no responde, el comprador envía la misma consulta al RPC público. Las lecturas
+de transacciones, las lecturas que prueban que un depósito se perdió, los retiros y la recuperación de canales siempre
+usan el RPC público, así que el proxy nunca aporta la prueba de un pago. Durante un máximo de 8 minutos después de
+una respuesta pagada, el comprador también revisa su canal abierto cada 40 segundos aproximadamente, para que tu
+próxima pregunta no espere esa revisión. Estas revisiones van directo al RPC que tengas configurado (el público por
+defecto), cuyo proveedor ve tu dirección IP y la dirección del canal. Los compradores sin sesión iniciada, los de
+devnet y los que usan como RPC propio (`GYBLOS_RPC_URL` al configurar) otra URL nunca usan el proxy; si defines
+`GYBLOS_RPC_URL` con el RPC público por defecto de arriba, sí lo usan.
 
 Cada red tiene su propio recolector de métricas, que lee solo la cadena de esa red:
 `collector-mainnet.gyblos.com` para mainnet y `collector.gyblos.com` para devnet. El recolector de mainnet indexa y lista las

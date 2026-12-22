@@ -82,19 +82,25 @@ buyer through it changes who answers the trust root.
   wallet check before a deposit, opening a channel, the channel checks and
   settlement observation. Even there, a transaction read (`getTransaction`) and
   a batch always go to the configured URL. The opening absence proof and the
-  hints that bound it, the opening reconciler, withdrawal and recovery read the
-  configured URL directly, so they never use the proxy. The buyer composes this
-  once at startup (`routedRpc` in `packages/buyer/src/rpc-route.ts`) and passes
-  the fetch down; the channel backend takes it beside a separate direct client
-  for the absence proof and its hints (`absenceRpc` in `openBatchBuyerBackend`).
-  Asking for an RPC token never delays a call: until one is ready, and while a
-  refused token backs off, calls use the configured URL.
+  hints that bound it, the opening reconciler, the channel refresh between
+  questions ([ADR 0040](0040-warm-paid-requests-without-chain-reads.md)),
+  withdrawal and recovery read the configured URL directly, so they never use
+  the proxy. The buyer composes this once at startup (`routedRpc` in
+  `packages/buyer/src/rpc-route.ts`) and passes the fetch down; the channel
+  backend takes it beside a separate direct client for the absence proof and its
+  hints (`absenceRpc` in `openBatchBuyerBackend`). Asking for an RPC token never
+  delays a call: until one is ready, and while a refused token backs off, calls
+  use the configured URL.
 - **Fallback.** When the proxy answers with a non-2xx status, refuses the
   method, or cannot be reached, the buyer sends the same request to the public
   mainnet URL, inside the remaining deadline of the original call. A
   `sendTransaction` resend carries the same signed bytes, so the same signature
-  cannot pay twice. A user-chosen URL has no fallback. A proxy answer that is
-  2xx, including an upstream JSON-RPC error, is final and is not retried.
+  cannot pay twice. A user-chosen URL has no fallback. A read waits at most one
+  second for the proxy, and after a proxy failure the buyer skips the proxy for
+  five minutes, then lets one call try it again ([details](../rpc-proxy.md)):
+  the first live run showed that the proxy saves rate limits, not time, and that
+  a slow provider delayed every read. A proxy answer that is 2xx, including an
+  upstream JSON-RPC error, is final and is not retried.
 - **Privacy.** The proxy sees each request body (addresses, signatures, signed
   transactions), the client IP, the buyer node ID and the GitHub account ID in
   the RPC token. It logs no bodies, no addresses and no keys: Worker invocation

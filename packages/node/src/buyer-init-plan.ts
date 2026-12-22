@@ -122,7 +122,7 @@ export function buyerInitDefaults(
   return {
     modelId: MODEL_IDS.QWEN3_0_6B,
     variant: '',
-    quantization: MODEL.quantization,
+    quantization: buyerInitQuantization(MODEL_IDS.QWEN3_0_6B),
     maxTokens: String(FREE_OUTPUT_TOKENS.default),
     maxUsdc: '0',
     inputUsdcPerMtok: '0',
@@ -133,6 +133,17 @@ export function buyerInitDefaults(
     discoveryUrl: solanaChain(network).discoveryUrl,
     rpcUrl: solanaChain(network).rpcUrl,
   };
+}
+const buyerInitQuantization = (modelId: string) =>
+  modelId === MODEL_IDS.QWEN3_0_6B ? MODEL.quantization : '';
+export function answerBuyerInitField(
+  answers: BuyerInitAnswers,
+  key: BuyerInitField,
+  value: string,
+) {
+  answers[key] = value;
+  if (key === BUYER_INIT_FIELDS.MODEL_ID)
+    answers.quantization = buyerInitQuantization(value);
 }
 function safeUrl(value: unknown) {
   const text = controlText(value, BUYER_INIT_LIMITS.inputCharacters);

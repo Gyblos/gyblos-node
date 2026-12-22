@@ -15,9 +15,12 @@ import { createControlTransport } from '@gyblos/transport-iroh/control-client';
 import { assertConfiguredRelay } from '@gyblos/transport-iroh/endpoint';
 import { createFreeExecutionClient } from '@gyblos/transport-iroh/free-client';
 
+import { verifierAccess } from './access';
 import {
   MAX_DIRECT_ADDRESSES,
   MODEL_VERIFIER,
+  MODEL_VERIFIER_CODES,
+  ModelVerifierError,
   SellerQuoteError,
 } from './constants';
 import { ephemeralAddress } from './key';
@@ -76,18 +79,31 @@ export async function openSeller(
   const transport = createControlTransport(endpoint, remote, target.nodeId, {
     queryMs: CONTROL_CAPACITY.queryMs,
   });
-  const exchange: QuoteExchange = async (query) =>
-    matchControlResponse(await transport.exchange(query), query);
-  const quoter = createFreeQuoter(exchange, trust, modelId, {
-    address: ephemeralAddress(),
-    nodeId: endpoint.id().toString(),
-  });
+  const exchange: QuoteExchange = async (query, frame = query) =>
+    matchControlResponse(await transport.exchange(frame), query);
+  const access = verifierAccess(endpoint);
+  const quoter = createFreeQuoter(
+    exchange,
+    trust,
+    modelId,
+    {
+      address: ephemeralAddress(),
+      nodeId: endpoint.id().toString(),
+    },
+    Date.now,
+    access.token,
+  );
   try {
     const selection = await quoter.open();
     return {
       selection,
       async ask(prompt: string, maxTokens: number) {
         const quote = await quoter.quote(maxTokens).catch((error: unknown) => {
+          if (
+            error instanceof ModelVerifierError &&
+            error.code === MODEL_VERIFIER_CODES.AUTH_REQUIRED
+          )
+            throw error;
           throw new SellerQuoteError(error);
         });
         const request = buildFreeExecutionRequest(quote, {
@@ -107,8 +123,9 @@ export async function openSeller(
       },
       async close() {
         try {
-          await transport.close();
+          await access.close();
         } finally {
+          await transport.close();
           await transport.settled();
         }
       },

@@ -37,6 +37,7 @@ import {
   requireBuyerIdentity,
   verifyBuyerIdentity,
 } from './identity';
+import { listingRenewal, type ListingRenewal } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
 import type { SellerBackoffMemory } from './selection-backoff';
 import { selectBusyAwareBuyerQuote } from './selection-busy';
@@ -87,6 +88,7 @@ export function freeBuyerDependencies(
             options.receipts!.exchange(address(seller), evidence, signal);
         }
       : undefined,
+    renewal: listingRenewal,
     enter: () => admission.enter(),
     done: (winner) => admission.done(winner.nodeId),
     select: (excluded, signal, needs) =>
@@ -178,6 +180,7 @@ export interface FreeSelectionOptions {
   snapshots?: SnapshotCache;
   // Repeated failures of each seller, for longer cooldowns; the free buyer keeps one for its lifetime.
   backoff?: SellerBackoffMemory;
+  renewal?: ListingRenewal;
 }
 export { restoredSellerAddress, sellerAddress } from './seller-address';
 export { relayAllowed } from './seller-address';
@@ -219,18 +222,21 @@ async function selectFreeWinner(
     model,
     previousSeller,
     warmSeller,
+    renewal,
   }: {
     tools?: boolean;
     inputTokens?: number;
     model?: RoutedModel;
     previousSeller?: string;
     warmSeller?: string;
+    renewal?: ListingRenewal;
   } = {},
 ) {
   // The last refusal of each seller asked.
   const refused = new Map<string, string>();
   const watched: FreeSelectionOptions = {
     ...options,
+    ...(renewal ? { renewal } : {}),
     ...(prepared.config.promoCode === undefined
       ? {}
       : { promoCode: prepared.config.promoCode }),
@@ -288,10 +294,10 @@ export async function selectWinner(
       now,
       signal,
       ...verification,
-      verified: indexed.verified,
-      indexRead: indexed.indexRead,
+      ...indexed,
     },
     route?.open ? excluded : undefined,
+    options.renewal,
   );
   const unsaved = unsavedStats(prepared);
   const before = new Map([...prepared.stats.rows, ...unsaved]);

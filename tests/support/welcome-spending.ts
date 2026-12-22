@@ -102,6 +102,7 @@ export async function welcomeFixture(
     assert.equal(remaining(credit), BUDGET - 1000);
     return generate(...args);
   };
+  let outage = false;
   let rejected = false;
   let afterPost: ((path: string) => void) | undefined;
   const send: typeof fetch = async (url, init) => {
@@ -109,6 +110,8 @@ export async function welcomeFixture(
     calls.push(path);
     const data: unknown = JSON.parse(String(init?.body));
     assert.doesNotMatch(JSON.stringify(data), /hello|answer/u);
+    if (outage && path === FREE_CREDIT.reportPath)
+      throw new Error('synthetic-secret');
     if (refuse) return new Response(null, { status: 403 });
     if (rejected && path === FREE_CREDIT.reportPath)
       return Response.json(
@@ -162,6 +165,9 @@ export async function welcomeFixture(
     live,
     ledger,
     diagnostics,
+    dropReports() {
+      outage = true;
+    },
     reject() {
       rejected = true;
     },

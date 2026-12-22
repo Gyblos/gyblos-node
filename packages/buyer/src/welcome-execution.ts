@@ -28,6 +28,7 @@ import type { FreeBuyerDependencies, FreeWinner } from './free-execution';
 import { selectWinner } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
 import { estimatedInputTokens, fittedAnswer } from './input-size';
+import { listingRenewal } from './listing-renewal';
 import { dispatchSent, routedRequest } from './model-routes';
 import type { SessionRequest } from './profile-login';
 import type { BuyerProfile } from './profile-session';
@@ -80,6 +81,7 @@ export function welcomeAccess(
 }
 
 interface Spend {
+  onDelta?: (text: string) => Promise<void>;
   signal: AbortSignal;
   input: FreeExecutionBuildInput;
   modelId: string;
@@ -130,7 +132,7 @@ export async function executeWelcome(options: Spend) {
         winner,
         body,
         signal,
-        undefined,
+        options.onDelta,
         (path) => {
           options.beforeExecute();
           markRequestDispatch(path);
@@ -186,7 +188,8 @@ export function welcomeRoute(
     await manager.checkInterruptedQuestion(input, permission?.keyId, signal);
     manager.checkBeforeExternalExecution();
     const chosen = choice ? prepareChosenSeller(prepared, choice) : undefined;
-    const answer = await executeWelcome({
+    return executeWelcome({
+      onDelta,
       signal,
       input,
       permission,
@@ -200,21 +203,29 @@ export function welcomeRoute(
         const maxAtomic =
           BigInt(limit) > BigInt(available) ? String(available) : limit;
         if (maxAtomic === '0') return stop();
-        const winner = await selectWinner(
-          chosen?.prepared ?? prepared,
-          { endpoint, buyer, relayOnly },
-          new Set(),
-          signal,
-          {
-            ...request,
-            maxAtomic,
-            inputTokens: estimatedInputTokens(input),
-            priceCeilings: choice
-              ? choiceLimits({ desktopChosenPrices }, choice, request, request)
-              : request.priceCeilings,
-            ...(inferenceNeedsTools(input) ? { tools: true as const } : {}),
-          },
-          { pinnedNodeId: nodeId, open: true },
+        const renewal = listingRenewal();
+        const winner = await renewal.run(signal, () =>
+          selectWinner(
+            chosen?.prepared ?? prepared,
+            { endpoint, buyer, relayOnly, renewal },
+            new Set(),
+            signal,
+            {
+              ...request,
+              maxAtomic,
+              inputTokens: estimatedInputTokens(input),
+              priceCeilings: choice
+                ? choiceLimits(
+                    { desktopChosenPrices },
+                    choice,
+                    request,
+                    request,
+                  )
+                : request.priceCeilings,
+              ...(inferenceNeedsTools(input) ? { tools: true as const } : {}),
+            },
+            { pinnedNodeId: nodeId, open: true },
+          ),
         );
         if (choice) verifyChosenOffer(choice, winner);
         return chosen ? { ...winner, seller: chosen.seller } : winner;
@@ -226,7 +237,5 @@ export function welcomeRoute(
         dispatchSent(model?.dispatch);
       },
     });
-    if (answer.text) await onDelta?.(answer.text);
-    return answer;
   };
 }

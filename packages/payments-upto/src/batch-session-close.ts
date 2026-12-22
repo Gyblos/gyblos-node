@@ -1,5 +1,6 @@
 // Freezes the highest buyer voucher before autonomous seller close; retries never change that total.
 import { signCloseAuthorization } from '@x402/svm';
+import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
@@ -27,10 +28,11 @@ async function prepareClose(context: BatchSellerContext) {
   const seconds = Math.floor(
     options.now() / BATCH_SESSION_DEFAULTS.millisecondsPerSecond,
   );
-  const closing = await waitBatch(
-    options.closing(previous.channelId),
+  const found = await waitBatch(
+    options.chainStatus(previous.channelId),
     options.operationMs,
   );
+  const closing = found?.status === UPTO_CHANNEL_ACCOUNT.statuses.CLOSING;
   if (
     previous.closing &&
     previous.closing.type === (closing ? 'seal' : 'refund') &&
@@ -125,8 +127,8 @@ export function sellerPolls(
 ) {
   const polls = new Set<Promise<unknown>>();
   const tick = async () => {
-    const closing = await readClosing(context);
-    return exclusive(() => tickBatch(context, closing));
+    const ended = await readEnded(context);
+    return exclusive(() => tickBatch(context, ended));
   };
   const timer = setInterval(() => {
     const poll = tick().catch(failed);
@@ -142,20 +144,27 @@ export function sellerPolls(
     },
   };
 }
-async function readClosing(context: BatchSellerContext) {
+async function readEnded(context: BatchSellerContext) {
   const { options, store } = context;
   const state = store.read();
   if (!state.opening || state.state === SESSION_STATES.CLOSED) return undefined;
-  const closing = await waitBatch(
-    options.closing(state.channelId),
+  const readAt = options.now();
+  const found = await waitBatch(
+    options.chainStatus(state.channelId),
     options.operationMs,
   );
-  context.chainReadAt = options.now();
-  return closing ? state.channelId : undefined;
+  if (!found) return undefined;
+  if (found.status !== UPTO_CHANNEL_ACCOUNT.statuses.OPEN)
+    return state.channelId;
+  if (context.chainSlot !== undefined && found.slot <= context.chainSlot)
+    return undefined;
+  context.chainSlot = found.slot;
+  context.chainReadAt = readAt;
+  return undefined;
 }
 async function tickBatch(
   context: BatchSellerContext,
-  closingChannel: string | undefined,
+  endedChannel: string | undefined,
 ) {
   const { options, store } = context;
   const state = store.read();
@@ -195,7 +204,7 @@ async function tickBatch(
     (retained >= BATCH_SESSION_DEFAULTS.maxRequests &&
       !generating &&
       !unsigned) ||
-    closingChannel === state.channelId ||
+    endedChannel === state.channelId ||
     (unusedOpen
       ? unusedIdle
       : idle &&

@@ -130,6 +130,9 @@ export const BUYER_DISCOVERY = {
   maxPages: 8,
   wrapStart: { radix: 16, digits: 8, nodeIdDigits: 64 },
   pageSize: 200,
+  rereadPageSize: 199,
+  rereadTimeoutMs: 3000,
+  renewalWaitMs: 1000,
   timeoutMs: 10000,
   maxStateBytes: 1048576,
   maxStateRows: 1024,
@@ -164,6 +167,8 @@ export const BUYER_OPENING_RECONCILE = {
 export const BUYER_CHANNEL_OBSERVATION = {
   backgroundMs: BATCH_SESSION_DEFAULTS.pollMs,
   staleMs: 60_000,
+  refreshMs: 40_000,
+  idleMs: 480_000,
 } as const;
 
 export type ErrorDiagnosticCode =

@@ -11,7 +11,7 @@ import {
 } from './buyer-auth-constants';
 import { canonicalJson } from './canonical';
 import { WELCOME_OFFER_DIGEST } from './free-credit-constants';
-import { publicObject } from './public-validation';
+import { bytesHex, publicObject } from './public-validation';
 import { signingBytes, type Signer } from './signing';
 
 export {
@@ -321,6 +321,17 @@ export function buyerProofBytes(
       offerDigest: WELCOME_OFFER_DIGEST,
     }),
   });
+}
+
+export async function signBuyerProof(
+  route: BuyerProofRoute,
+  buyerNodeId: string,
+  token: string,
+  signer: Signer,
+) {
+  const proof = await signer(buyerProofBytes(route, buyerNodeId, token));
+  if (proof.length !== LIMIT.signatureBytes) return invalid();
+  return bytesHex(proof);
 }
 
 export interface BuyerRpcAccess {

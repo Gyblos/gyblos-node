@@ -25,6 +25,7 @@ export async function streamFreeResponse(
   signal: AbortSignal,
   check: () => void,
   write: (frame: Uint8Array) => Promise<void>,
+  remainingMs?: () => number,
 ) {
   const header = {
     version: FREE_EXECUTION.version,
@@ -73,19 +74,16 @@ export async function streamFreeResponse(
   };
   let response: FreeExecutionResponse;
   try {
+    const args = [request, peer, signal, emit, undefined, remainingMs] as const;
     response = service.stream
-      ? await service.stream(request, peer, signal, emit)
+      ? await service.stream(...args)
       : { ...header, error: { code: FREE_EXECUTION_CODES.UNSUPPORTED } };
   } finally {
     sealed = true;
   }
   check();
-  let terminal = {
-    ...header,
-    sequence,
-    type: FREE_STREAM.events.TERMINAL,
-    response,
-  };
+  const type = FREE_STREAM.events.TERMINAL;
+  let terminal = { ...header, sequence, type, response };
   try {
     const frame = encodeFreeStreamEvent(terminal);
     if (bytes + frame.length > FREE_STREAM.totalBytes)

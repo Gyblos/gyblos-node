@@ -69,10 +69,21 @@ export async function unchangedStatus(
     state.provenSettlement === key ||
     state.advanced === key
   )
-    return false;
-  return untouchedChannel(
-    await read(state, { reader: evidenceReader(state.rpc, signal), record }),
-  );
+    return undefined;
+  const reader = evidenceReader(state.rpc, signal);
+  let slot: bigint | undefined;
+  const found = await read(state, {
+    record,
+    reader: {
+      ...reader,
+      async account(...args) {
+        const response = await reader.account(...args);
+        slot = response.context.slot;
+        return response;
+      },
+    },
+  });
+  return untouchedChannel(found) && typeof slot === 'bigint' ? slot : undefined;
 }
 export function untouchedChannel(
   found: { status: number; settlement: { settled: bigint } } | undefined,

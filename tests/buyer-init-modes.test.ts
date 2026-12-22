@@ -126,6 +126,22 @@ void test('empty nullable defaults show none and Enter instructions appear once'
   assert.equal(value.saved()?.quantization, buyerInitDefaults().quantization);
 });
 
+void test('advanced mode suggests a quantization only for the model whose sellers list it', async () => {
+  for (const [model, asked, saved] of [
+    ['', 'Quantization [Q4_K_M] (- to clear): ', 'Q4_K_M'],
+    ['qwen3-0.6b', 'Quantization [Q4_K_M] (- to clear): ', 'Q4_K_M'],
+    ['qwen3-8b', 'Quantization [none]: ', ''],
+    ['acme/model', 'Quantization [none]: ', ''],
+  ] as const) {
+    const value = wizard((question) =>
+      question.startsWith('Model ID') ? model : identityAnswer(question),
+    );
+    await runBuyerInit(value.terminal, BUYER_INIT_MODES.ADVANCED);
+    assert.ok(value.questions.includes(asked), model);
+    assert.equal(value.saved()?.quantization, saved, model);
+  }
+});
+
 void test('declining a suspicious model repeats only that question and never silently fixes its identifier', async () => {
   let models = 0;
   const value = wizard((question) => {

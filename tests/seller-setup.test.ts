@@ -18,6 +18,7 @@ import {
   ROLE_KEY_FILES,
 } from '@gyblos/config';
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
+import { DEVNET_USDC, MAINNET_USDC } from '@gyblos/config/network';
 import {
   NODE_ERROR_CODES,
   ROLE_CONFIG_SCHEMA_VERSION,
@@ -132,6 +133,37 @@ void test(
     } finally {
       process.chdir(original);
       await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+void test(
+  'setup reports real USDC for a mainnet role, new or stored by an earlier release',
+  ROLE_OPTIONS,
+  async () => {
+    const { setupRole, publicRole } = await import('@gyblos/node/roles');
+    const original = process.cwd();
+    for (const [mint, label] of [
+      [MAINNET_USDC, 'mainnet-usdc'],
+      [DEVNET_USDC, 'devnet-test-token'],
+      [MINT, 'devnet-test-token'],
+    ] as const) {
+      const directory = await mkdtemp(join(tmpdir(), 'gyblos-role-label-'));
+      try {
+        process.chdir(directory);
+        await setupRole({ role: P2P_ROLES.SELLER, mint });
+        const stored = JSON.parse(
+          await readFile(
+            join(homeLayout(process.env).roles.seller, ROLE_FILES.roleConfig),
+            'utf8',
+          ),
+        ) as Record<string, unknown>;
+        assert.equal(stored.assetLabel, CONFIG_ASSET_LABELS.TEST_TOKEN);
+        assert.equal((await publicRole(P2P_ROLES.SELLER)).assetLabel, label);
+      } finally {
+        process.chdir(original);
+        await rm(directory, { recursive: true, force: true });
+      }
     }
   },
 );

@@ -310,8 +310,10 @@ cases when the native transport is unavailable. The migration cases also need
   pushes to them; it is one member of the `pnpm lint` check that the `static`
   and `static-tools` jobs split. The `check` job requires both. Which branches
   require `check` is set by the branch rulesets.
-- The three Linux `lab` shards run `tests/lab/**/*.test.ts`. For a
-  docs-site-only pull request into `develop` and for a push to `develop`, they
+- Up to three Linux `lab` shards run `tests/lab/**/*.test.ts`: every file for
+  `main` and the nightly run, and
+  [the files the change affects](ci-tiers.md#tests-follow-the-change) for a pull
+  request into `develop` and its merge queue entry. For a push to `develop` they
   run just `tests/lab/cli-e2e-*.test.ts`. A shard checks out and installs the
   pinned single-slot buyer only when its own selection includes a
   `tests/lab/cli-e2e-*.test.ts` case, and every shard sets

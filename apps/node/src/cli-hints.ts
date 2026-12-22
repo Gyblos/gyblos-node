@@ -38,6 +38,12 @@ const HINTS: Readonly<Partial<Record<DoctorResultCode, string>>> = {
     'the API account has no credit left; free offers stop until it is topped up',
   [ENGINE_ERROR_CODES.RATE_LIMITED]:
     'the API is rate limiting this key; try again later or raise its limit',
+  [ENGINE_ERROR_CODES.INVALID_RESPONSE]:
+    'the engine answered without usable text; if the model thinks before it answers, turn thinking off for this offer',
+  [NODE_ERROR_CODES.SELLER_MEMORY_HEADROOM]:
+    'too little free memory for the seller: this machine and the service memory limit each need 1.5 GiB free, and a Mac normal memory pressure; free memory or raise --memory',
+  [NODE_ERROR_CODES.SELLER_ENGINE_WARMUP_FAILED]:
+    'the check of the engine and this machine failed; engine-readiness.json in the seller folder holds its reason',
   [DOCTOR_CODES.NOT_CHECKED]: 'fix the failures above first',
   [DOCTOR_CODES.REMOTE_ENGINE_NOT_CHECKED]:
     'remote engine; `gyblos doctor --online` lists its models (some providers list them without checking the key)',

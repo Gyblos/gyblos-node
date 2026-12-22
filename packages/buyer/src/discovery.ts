@@ -106,6 +106,8 @@ export interface DiscoverOptions extends OpenOptions {
   random?: () => number;
   verified?: (seller: KnownSeller) => void;
   indexRead?: (complete: boolean) => void;
+  unlisted?: () => void;
+  pageSize?: number;
 }
 
 // Every page of the index's sellers of this request's model, up to the configured page bound.
@@ -129,7 +131,7 @@ async function readAllPages(
       now,
       signal,
       timeoutMs: options.timeoutMs ?? BUYER_DISCOVERY.timeoutMs,
-      limit: BUYER_DISCOVERY.pageSize,
+      limit: options.pageSize ?? BUYER_DISCOVERY.pageSize,
       cursor,
     });
   };
@@ -140,6 +142,7 @@ async function readAllPages(
     visit,
   );
   options.indexRead?.(coverage.complete);
+  return coverage.complete;
 }
 
 // A NodeId the index lists: its newest entry, and every entry in index order. Once its identity is
@@ -229,6 +232,24 @@ async function verifiedConfiguredSellers(
     if (trusted[index] === true) accepted.push(seller);
   return accepted;
 }
+function awaitsListing(
+  config: BuyerSelectionConfig,
+  options: OpenOptions,
+  accepted: readonly StaticControlSeller[],
+  listed: ReadonlySet<string>,
+) {
+  const pinned = config.pinnedNodeId;
+  const missing = ({ nodeId }: Pick<StaticControlSeller, 'nodeId'>) =>
+    !listed.has(nodeId);
+  if (!pinned) return accepted.some(missing);
+  return (
+    !listed.has(pinned) &&
+    (config.sellers.some(({ nodeId }) => nodeId === pinned)
+      ? accepted.some(({ nodeId }) => nodeId === pinned)
+      : options.openRelay !== undefined && !options.excluded?.has(pinned))
+  );
+}
+
 export async function discoverBuyerSellers(
   config: BuyerSelectionConfig & { discovery: BuyerDiscoveryConfig },
   state: BuyerDiscoveryState,
@@ -259,8 +280,10 @@ export async function discoverBuyerSellers(
   // identity check failed is never looked up again as an open one under the index's owner.
   const configured = new Set(config.sellers.map((seller) => seller.nodeId));
   const open: DiscoveredSeller[] = [];
+  const listed = new Set<string>();
   const visit = async (entries: DiscoveredSeller[]) => {
     for (const entry of entries) {
+      listed.add(entry.catalog.nodeId);
       if (
         config.discovery?.paidAuto &&
         config.pinnedNodeId &&
@@ -276,7 +299,9 @@ export async function discoverBuyerSellers(
     signal.throwIfAborted();
   };
   try {
-    await readAllPages(config, options, now, signal, visit);
+    const complete = await readAllPages(config, options, now, signal, visit);
+    if (complete && awaitsListing(config, options, accepted, listed))
+      options.unlisted?.();
     const drawn =
       config.discovery.open && options.openRelay
         ? drawOpen(

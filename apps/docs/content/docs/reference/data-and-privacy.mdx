@@ -302,6 +302,12 @@ while its session is still valid, which is 30 days after your last sign-in or re
 it applies to every completed answer from your node, including answers from before you signed in. Free-credit uses
 count against the GitHub account that claimed the credit.
 
+The model verifier uses a separate sign-in when a seller requests proof. It
+displays the GitHub device code in your terminal and keeps the session in memory.
+The seller receives a short-lived proof bound to the temporary node, without
+your GitHub account ID or refresh token. The verifier attempts to revoke its
+session when it closes.
+
 ## GitHub verification [#github]
 
 Linking a GitHub account to your seller is optional. Nothing is sent unless you run
@@ -391,11 +397,13 @@ bodies, addresses or keys in its logs; it counts calls per IP address, node and 
 provider sees the requests and the proxy's address, not yours. To use the proxy, the buyer asks the sign-in service
 for a short-lived RPC token about every four minutes while it makes paid requests.
 
-When the proxy refuses a request or cannot be reached, the buyer sends the same request to the public RPC.
-Transaction reads, the reads that prove a deposit was lost, withdrawals and channel recovery always use the public
-RPC, so the proxy never supplies the proof of a payment. Buyers that are not signed in, devnet buyers and buyers
-whose own RPC (`GYBLOS_RPC_URL` at setup) is a different URL never use the proxy; setting `GYBLOS_RPC_URL` to the
-public default above still uses it.
+When the proxy refuses a request or cannot be reached, the buyer sends the same request to the public RPC. Transaction
+reads, the reads that prove a deposit was lost, withdrawals and channel recovery always use the public RPC, so the
+proxy never supplies the proof of a payment. For up to 8 minutes after a paid answer, the buyer also checks its open
+channel about every 40 seconds, so your next question does not wait for that check. These checks go straight to your
+configured RPC (the public RPC by default), whose provider sees your IP address and the channel's address. Buyers that
+are not signed in, devnet buyers and buyers whose own RPC (`GYBLOS_RPC_URL` at setup) is a different URL never use the
+proxy; setting `GYBLOS_RPC_URL` to the public default above still uses it.
 
 Each network has its own metrics collector, which reads only that network's chain:
 `collector-mainnet.gyblos.com` for mainnet and `collector.gyblos.com` for devnet. The mainnet collector indexes and lists the
