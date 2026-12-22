@@ -187,6 +187,31 @@ void test('an unreachable seller keeps only itself blocked with a distinct statu
   answering = true;
   assert.equal(await bounded(rig.buyer.unresolved()), false);
 });
+
+void test('a question for another seller does not wait for a silent seller in doubt', async (t) => {
+  const rig = await setup(t);
+  const hung = await hangThirdRequest(t, rig);
+  let asked = 0;
+  t.mock.method(hung.seller, 'snapshot', () => {
+    asked++;
+    throw new Error('seller unreachable');
+  });
+  await hung.release();
+  const waiting = rig.buyer.unresolved(rig.fixture.a.terms.sellerNodeId);
+  const other = rig.fixture.offers[1]!;
+  let settled = false;
+  void waiting.then(() => (settled = true));
+  await rig.buyer.execute(
+    await other.quote(4),
+    other.input,
+    AbortSignal.timeout(WAIT_MS),
+  );
+  assert.equal(other.generations(), 1);
+  assert.equal(settled, false);
+  assert.equal(await bounded(waiting), true);
+  assert.ok(asked > 0);
+});
+
 void test('an unreachable seller is reported as a seller-proof diagnostic without the reply', async (t) => {
   const records: DiagnosticRecord[] = [];
   const rig = await setup(t, (record) => {

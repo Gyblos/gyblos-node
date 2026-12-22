@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
+import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import { poolWalletFunding } from '@gyblos/node/buyer-wallet-check';
 import {
   inspectBatchPool,
   unrecordedKeyCharge,
 } from '@gyblos/payments-upto/batch-session';
+import { OPENING_STATUS } from '@gyblos/protocol/payment-session';
 
 import { multisellerLoopback } from './support/multiseller-session';
 
@@ -92,4 +96,58 @@ void test('a question cut in the pool before its journal keeps the key reservati
     }),
     undefined,
   );
+});
+
+void test('the buyer clears a doubt by itself, without any question', async (t) => {
+  const { fixture, buyer, row } = await usedChannelCut(t);
+  await buyer.followDoubts();
+  for (let left = 100; (await row())?.uncertain; left--) {
+    assert.ok(left > 0, 'nobody cleared the doubt');
+    await delay(50);
+  }
+  assert.equal((await row())?.requestId, null);
+  assert.deepEqual(fixture.a.calls, ['deposit']);
+});
+
+void test('a deposit in doubt is never spent on another seller, even while the wallet still shows it', async (t) => {
+  const fixture = await multisellerLoopback(
+    null,
+    '10000',
+    poolWalletFunding(async (_terms, _signal, unconfirmed) =>
+      String(
+        unconfirmed.reduce(
+          (left, deposit) => left - BigInt(deposit.depositAtomic),
+          10_000n,
+        ),
+      ),
+    ),
+  );
+  t.after(fixture.close);
+  Object.assign(fixture.a.buyerOptions, {
+    openingStatus: async () => OPENING_STATUS.UNKNOWN,
+  });
+  const buyer = createBuyerSessionPool(fixture.options);
+  t.after(buyer.close);
+  const [first, second] = fixture.offers;
+  assert.ok(first && second);
+  const stop = new AbortController();
+  const opening = buyer.execute(await first.quote(1), first.input, stop.signal);
+  opening.catch(() => undefined);
+  for (let left = 500; !fixture.a.calls.length; left--) {
+    assert.ok(left > 0, 'the deposit was never sent');
+    await delay(10);
+  }
+  stop.abort();
+  await assert.rejects(opening);
+  await assert.rejects(
+    buyer.execute(
+      await second.quote(2),
+      second.input,
+      AbortSignal.timeout(WAIT_MS),
+    ),
+    InsufficientWalletBalanceError,
+  );
+  assert.equal(second.generations(), 0);
+  assert.deepEqual(fixture.a.calls, ['deposit']);
+  assert.deepEqual(fixture.b.calls, []);
 });
