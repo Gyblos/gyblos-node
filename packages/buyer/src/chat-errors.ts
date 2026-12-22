@@ -122,6 +122,32 @@ function indexErrorView(
 // Seconds until a cooling seller may be tried again, for Retry-After, which SDKs honor when retrying.
 const secondsUntil = (time: number) =>
   Math.max(1, Math.ceil((time - Date.now()) / UNITS.millisecondsPerSecond));
+const retryAllowed = (view: ChatErrorView) =>
+  view.neverSent && view.code !== BUYER_KEY_CODES.REVIEW;
+const retrySeconds = (view: ChatErrorView) =>
+  retryAllowed(view) && view.cooldownUntil !== undefined
+    ? secondsUntil(view.cooldownUntil)
+    : undefined;
+export const chatErrorView = (
+  error: unknown,
+  classify?: ChatErrorClassifier,
+  dispatch?: ChatRequestDispatch,
+) =>
+  classify?.(error, dispatch) ??
+  indexErrorView(error, dispatch) ??
+  freeErrorView(error);
+export function chatErrorMessage(
+  view: ChatErrorView,
+  retry = retrySeconds(view),
+) {
+  return (
+    view.detail ||
+    slowSellerMessage(view.stop) ||
+    (retry !== undefined
+      ? FREE_CHAT_DETAILS.coolingDown(retry)
+      : (chatErrorReason(view.code) ?? view.code))
+  );
+}
 export function replyError(
   response: ServerResponse,
   error: unknown,
@@ -137,10 +163,7 @@ export function replyError(
     error.code === FREE_BUYER_CODES.TOO_LARGE
   )
     response.shouldKeepAlive = false;
-  const view =
-    classify?.(error, dispatch) ??
-    indexErrorView(error, dispatch) ??
-    freeErrorView(error);
+  const view = chatErrorView(error, classify, dispatch);
   const { code, stop } = view;
   if (response.headersSent) {
     if (stream) replyFreeSseError(response, stream, code, stop, view.payment);
@@ -150,17 +173,14 @@ export function replyError(
   const headers: Record<string, string> = {
     'content-type': 'application/json',
   };
-  const retryAllowed = view.neverSent && code !== BUYER_KEY_CODES.REVIEW;
-  const status = api.errorStatus?.(view.status, retryAllowed) ?? view.status;
+  const mayRetry = retryAllowed(view);
+  const status = api.errorStatus?.(view.status, mayRetry) ?? view.status;
   // OpenAI and Anthropic SDKs retry 408/409/429/5xx by default; a resend after a possible send would
   // repeat the prompt, possibly to another seller. Only local BUSY and unsent unavailability stay retryable.
   const callerFault = status < HTTP_STATUS.internalServerError;
-  if (status !== HTTP_STATUS.tooManyRequests && (callerFault || !retryAllowed))
+  if (status !== HTTP_STATUS.tooManyRequests && (callerFault || !mayRetry))
     headers[FREE_BUYER.noRetryHeader] = 'false';
-  const retry =
-    retryAllowed && view.cooldownUntil !== undefined
-      ? secondsUntil(view.cooldownUntil)
-      : undefined;
+  const retry = retrySeconds(view);
   if (retry !== undefined) headers[FREE_BUYER.retryAfterHeader] = String(retry);
   response.writeHead(status, headers).end(
     JSON.stringify(
@@ -168,12 +188,7 @@ export function replyError(
         code,
         status,
         neverSent: view.neverSent,
-        message:
-          view.detail ||
-          slowSellerMessage(stop) ||
-          (retry !== undefined
-            ? FREE_CHAT_DETAILS.coolingDown(retry)
-            : (chatErrorReason(code) ?? code)),
+        message: chatErrorMessage(view, retry),
         param: view.param ?? null,
         // Delivered usage only exists mid-stream, so a JSON error carries the reason alone.
         extra: {

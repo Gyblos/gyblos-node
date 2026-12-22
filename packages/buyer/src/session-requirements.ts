@@ -141,7 +141,7 @@ export interface BuyerStartupOptions {
   pinnedNodeId?: string;
   automaticChannels?: boolean;
   prepareChannel?: boolean;
-  onPreparationFailure?: (code: string) => void;
+  onPreparationFailure?: (reason: string) => void;
   // Tests inject a tokenizer; the default loads the pinned one from the home.
   meter?: () => Promise<RecountTokenizer>;
 }

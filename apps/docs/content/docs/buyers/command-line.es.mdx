@@ -170,8 +170,9 @@ responde con HTTP 401 antes de contactar a un vendedor.
 
 Con `--seller <nodeId>`, `gyblos buyer start --prepare` también abre el canal de pago de ese vendedor una vez que
 el comprador arranca, para que la primera pregunta pagada no espere el depósito. `--prepare` necesita `--seller`.
-Si el canal no puede abrirse, el comprador imprime `Channel not prepared` con una razón breve en stderr y sigue
-funcionando; la primera pregunta funciona como siempre.
+Si el canal no puede abrirse, el comprador imprime `Channel not prepared` en stderr con la misma razón que recibe
+una pregunta rechazada, y sigue funcionando; la primera pregunta funciona como siempre. Con `when-exhausted ask`,
+`--prepare` nunca abre un canal, aunque una pregunta sí lo haría.
 
 Cualquiera que pueda leer ese archivo, o ejecutar programas como tu usuario, puede usar tu comprador. Ejecútalo
 solo en una máquina que controles. Para cambiar el token, detén el comprador, borra el archivo e inícialo de
