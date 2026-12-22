@@ -91,7 +91,13 @@ class SellerReadiness {
     }
     this.observedAt = now();
     this.validUntil = validUntil;
-    this.engine = this.observed((input) => this.generate(input));
+    this.engine = this.observed(async (input) => {
+      try {
+        return await this.generate(input);
+      } finally {
+        this.settled();
+      }
+    });
   }
   private get parallel() {
     return this.capacity.perOffer > 1;
@@ -128,6 +134,7 @@ class SellerReadiness {
         (this.renewal?.renewBeforeMs ?? SELLER_READINESS.renewBeforeMs)
     );
   }
+  private readonly retry = () => this.wake?.();
   private settled() {
     const now = this.now();
     const tickMs = this.renewal?.tickMs ?? SELLER_READINESS.tickMs;
@@ -165,7 +172,6 @@ class SellerReadiness {
       if (signal?.aborted) this.draining--;
       this.active--;
       this.changed();
-      this.settled();
     }
   }
   readonly reserve = (): GenerationHold | undefined => {
@@ -228,6 +234,12 @@ class SellerReadiness {
       !this.due(now)
     )
       return false;
+    const { slots } = this.capacity;
+    const free = slots ? slots.take() : () => {};
+    if (!free) {
+      slots?.wait(this.retry);
+      return false;
+    }
     if (!this.parallel) this.validUntil = 0;
     this.suspected = false;
     this.checkedAt = now;
@@ -262,6 +274,7 @@ class SellerReadiness {
         clearTimeout(timer);
         controller.signal.removeEventListener('abort', clearDeadline);
         if (this.checking === controller) this.checking = undefined;
+        free();
       });
     // Keep checking occupied until actual settlement; an ignored abort cannot spawn another check.
     return Promise.race([operation, cancelled]);
@@ -333,6 +346,7 @@ class SellerReadiness {
     this.generation++;
     clearTimeout(this.loop);
     this.loop = undefined;
+    this.capacity.slots?.leave(this.retry);
     this.checking?.abort();
   }
 }

@@ -229,6 +229,25 @@ void test('a due renewal takes the next slot that frees and the offer stays list
   await work[1];
 });
 
+void test('an offer without requests renews in the slot another offer frees', async (t) => {
+  const slots = new GenerationSlots(1);
+  const busy = seller(t, 1, slots);
+  const idle = seller(t, 1, slots);
+  idle.observed.start();
+  const work = generate(busy.hold());
+  idle.pass(VALID_MS - 50);
+  assert.equal(await idle.observed.tick(), false);
+  assert.equal(idle.listed(), true);
+  busy.calls[0]!.resolve(RESULT);
+  await work;
+  await settle();
+  assert.equal(idle.checks.length, 1);
+  assert.equal(busy.observed.reserve(), undefined);
+  idle.checks[0]!.resolve();
+  await settle();
+  busy.hold();
+});
+
 void test('a failing engine leaves the listing when its check fails, and only then', async (t) => {
   const f = seller(t, 2);
   f.observed.start();

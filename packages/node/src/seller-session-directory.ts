@@ -34,6 +34,7 @@ interface State {
   options: Options;
   hosts: Map<string, SellerSessionHost>;
   turns: Map<string, Promise<unknown>>;
+  opening: Promise<unknown>;
   closed: boolean;
   long: ReturnType<typeof createLongRequestBudget>;
 }
@@ -83,6 +84,19 @@ async function turn<T>(state: State, peer: string, execute: () => Promise<T>) {
   } finally {
     state.turns.delete(peer);
   }
+}
+function openInTurn<T>(
+  state: State,
+  signal: AbortSignal,
+  execute: () => Promise<T>,
+) {
+  const operation = state.opening.then(() => {
+    if (state.closed) return batchFail(SESSION_CODES.UNAVAILABLE);
+    signal.throwIfAborted();
+    return execute();
+  });
+  state.opening = operation.catch(() => {});
+  return operation;
 }
 async function run<T>(
   state: State,
@@ -156,16 +170,20 @@ function exchange(
     const charged = current.chargedAtomic?.();
     const output = observeOutput(onDelta, blocks);
     try {
-      const reply = await current.service.exchange(
-        request,
-        peer,
-        signal,
-        output.onDelta,
-        output.blocks,
-        blockMode,
-        route,
-        onFragment,
-      );
+      const serve = () =>
+        current.service.exchange(
+          request,
+          peer,
+          signal,
+          output.onDelta,
+          output.blocks,
+          blockMode,
+          route,
+          onFragment,
+        );
+      const reply = await (request.method === BATCH_METHODS.OPEN
+        ? openInTurn(state, signal, serve)
+        : serve());
       if (cut && current.chargedAtomic?.() === charged) cut.unpaid();
       if (request.method === BATCH_METHODS.APPROVE)
         state.long.approved(
@@ -195,6 +213,7 @@ export async function startSellerSessionHost(
     options,
     hosts: new Map(),
     turns: new Map(),
+    opening: Promise.resolve(),
     closed: false,
     long: createLongRequestBudget(options.longRequests ?? true, options.now),
   };

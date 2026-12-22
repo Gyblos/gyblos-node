@@ -1,5 +1,6 @@
 export class GenerationSlots {
   private taken = 0;
+  private readonly waiting = new Set<() => void>();
   constructor(private readonly limit: number) {
     if (!(limit >= 1)) throw new RangeError('A seller needs one slot.');
   }
@@ -14,6 +15,17 @@ export class GenerationSlots {
       if (released) return;
       released = true;
       this.taken--;
+      for (const wake of this.waiting) {
+        if (this.full) break;
+        this.waiting.delete(wake);
+        wake();
+      }
     };
+  }
+  wait(wake: () => void) {
+    this.waiting.add(wake);
+  }
+  leave(wake: () => void) {
+    this.waiting.delete(wake);
   }
 }
