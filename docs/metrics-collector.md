@@ -702,8 +702,8 @@ is read as a window, so a day range mixed with them answers `400 INVALID_QUERY`.
   rows are computed for the request, so `formulaVersion` is the current formula
   and `aggregatedAt` the time the answer was computed. Program-wide transaction
   counts exist only per UTC day (from the signature list), so window buckets
-  have no `program`. A bucket ends after the index last moved when
-  `index.updatedAt` is before its `end`.
+  have no `program`. When `index.updatedAt` ([chain stats](#chain-stats)) is
+  before a bucket's `end`, the chain was not read to the end of that bucket yet.
 
 Each network and seller bucket has `coverage`, from the aggregation state of the
 UTC days it overlaps:
@@ -753,10 +753,18 @@ capture start, never from an earlier `start`.
 CAIP-2 id of the deployment's network), `programId`, `mint` (that network's
 USDC) and `index`. The index reports its configured history start
 (`historyFloorMs`, epoch milliseconds), whether it finished reading back to that
-start (`backfillDone`), and when the index last moved (`updatedAt`). The index
-is `null` before its first run. Until `backfillDone`, older days may still be
-missing. `days` lists every day of the range with `program` and `gyblosClaimed`,
-each `null` without activity that day:
+start (`backfillDone`), and when the chain was last read (`updatedAt`): the
+scheduled time of the last run that stored part of the program's signature list
+or found nothing new in it, so it keeps moving on a quiet chain. A run that is
+skipped, or that fails or runs out of calls before storing anything, leaves it
+alone. Two things can still be on their way when it is recent: the rest of a
+burst of signatures too large for one run, and the later transactions of a
+followed channel, which is polled at most every 30 minutes
+([chain index](#chain-index)), so a settlement or a payout can reach
+`gyblosClaimed` after `updatedAt` has passed it. The index is `null` before its
+first run. Until `backfillDone`, older days may still be missing. `days` lists
+every day of the range with `program` and `gyblosClaimed`, each `null` without
+activity that day:
 
 - `program` (anyone's traffic, from the signature list only): `transactions`
   (successful and failed) and `failed`;
@@ -1116,10 +1124,12 @@ is `no-store`, and it writes nothing.
 
 Each stored stretch is written in one transaction with the cursor that covers it
 (`collector_chain_cursor`, a channel's `follow_until`), so every signature is
-counted once and a failed run resumes where it stopped. The cursor also keeps
-the slots of `newest_signature` and `gap_until`: a page holding older signatures
-(a lagging node that ignored `until`) is refused rather than counted twice. A
-lease (`lease_until`, 15 minutes) makes a run that overlaps another skip
+counted once and a failed run resumes where it stopped. A forward read that
+finds nothing new writes the same cursor back with the run's time (`updated_at`)
+and nothing else, so it marks no day dirty. The cursor also keeps the slots of
+`newest_signature` and `gap_until`: a page holding older signatures (a lagging
+node that ignored `until`) is refused rather than counted twice. A lease
+(`lease_until`, 15 minutes) makes a run that overlaps another skip
 (`skipped=true` in its log line). The lease is taken before the cursor is read,
 and every write of the run carries its lease token: the cursor, the program
 counts, the follow positions, the transaction rows and the account states all
@@ -1171,7 +1181,7 @@ are not read; their token changes are.
 | `collector_chain_instructions`  | Program instruction        | Kind, channel, parties, amount, voucher cumulative, splits.                                             |
 | `collector_chain_token_deltas`  | Transaction × owner × mint | Net token change; the basis of settled USDC, fees and refunds.                                          |
 | `collector_chain_channels`      | Channel                    | Parties and terms from open; deposit, settled, payout, status from its account; whether it is followed. |
-| `collector_chain_cursor`        | Run state                  | Newest signature known, the open gap, where history stopped, done.                                      |
+| `collector_chain_cursor`        | Run state                  | Newest signature known, the open gap, where history stopped, done, when the list was last read.         |
 | `collector_chain_program_daily` | UTC day                    | The whole program's listed transactions and failed ones (none read).                                    |
 
 **Channel state.** After storing, the run reads the account of every channel a

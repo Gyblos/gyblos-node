@@ -163,7 +163,10 @@ export async function readForward(run: ChainRun) {
   const { newest: known, newestSlot } = run.cursor;
   if (!known || run.cursor.gapUntil || run.rpc.remaining() <= 0) return 0;
   const page = await listPage(run, { until: known });
-  if (!page.length) return 0;
+  if (!page.length) {
+    await saveCursor(run, run.cursor);
+    return 0;
+  }
   refuseOlder(page, newestSlot);
   const top = page[0]!;
   const counted = page.filter(withinFloor);
