@@ -30,6 +30,7 @@ import { recoveryRunner } from './runner';
 import { channelWithdraws } from './withdraw';
 
 interface RecoveryOptions {
+  authorized(): boolean;
   window: BrowserWindow;
   profile: string;
   environment: HomeEnvironment;
@@ -150,6 +151,7 @@ export function registerDesktopRecovery(options: RecoveryOptions) {
   });
   const handlers = recoveryHandlers({
     accepts: (event) =>
+      options.authorized() &&
       !window.isDestroyed() &&
       event.sender === window.webContents &&
       event.senderFrame === window.webContents.mainFrame,
@@ -171,6 +173,7 @@ export function registerDesktopRecovery(options: RecoveryOptions) {
     handlers.openTransaction(event, args),
   );
   const closeChannels = registerDesktopChannels({
+    authorized: options.authorized,
     window,
     environment,
     sink: options.sink,

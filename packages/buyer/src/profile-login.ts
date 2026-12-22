@@ -1,3 +1,6 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
+import { LOGIN_REFRESH_EARLY_MS } from '@gyblos/config/desktop-login';
 import { boundedText } from '@gyblos/core/engine-http';
 import { nodeKeySigner } from '@gyblos/node/roles';
 import {
@@ -24,6 +27,7 @@ export type SessionRequest = (
 ) => Promise<unknown>;
 
 const REQUEST_MS = 30000;
+const REFRESH_POLL_MS = 100;
 
 const SIGN_IN_RETRY = {
   maxDelaySeconds: 30,
@@ -222,6 +226,44 @@ export async function renewBuyerSession(
     await profile.rotate(refreshToken, result);
     return result;
   });
+}
+
+export async function scheduledBuyerSession(
+  profile: BuyerProfile,
+  request: SessionRequest,
+  now: () => number,
+) {
+  const saved = await profile.read();
+  if (!saved?.session) return undefined;
+  if (saved.session.expiresAt - now() > LOGIN_REFRESH_EARLY_MS)
+    return profile.checked(saved.session);
+  const { refreshToken } = saved.session;
+  try {
+    return await renewBuyerSession(profile, request, refreshToken);
+  } catch (error) {
+    const deadline = AbortSignal.timeout(REQUEST_MS);
+    while (await profile.refreshInProgress())
+      await delay(REFRESH_POLL_MS, undefined, { signal: deadline });
+    const latest = await profile.read();
+    if (
+      !latest?.session ||
+      latest.revision !== saved.revision ||
+      latest.accountId !== saved.accountId
+    )
+      throw error;
+    if (latest.session.refreshToken !== refreshToken)
+      return profile.checked(latest.session);
+    if (
+      error instanceof Error &&
+      (error.message === ERROR.UNAUTHORIZED ||
+        error.message === ERROR.EXPIRED ||
+        error.message === ERROR.DENIED)
+    ) {
+      await profile.suspend(false, { revision: saved.revision, refreshToken });
+      return undefined;
+    }
+    throw error;
+  }
 }
 
 export async function currentBuyerSession(

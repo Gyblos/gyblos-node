@@ -6,6 +6,7 @@ import {
   type Welcome,
 } from '@gyblos/config/desktop-login';
 import {
+  BUYER_AUTH_LIMITS,
   BUYER_AUTH_ROUTES,
   type BuyerSession,
 } from '@gyblos/protocol/buyer-auth';
@@ -15,7 +16,7 @@ import {
   buyerSignIn,
   buyerSignOut,
   currentBuyerSession,
-  renewBuyerSession,
+  scheduledBuyerSession,
   type SessionRequest,
 } from './profile-login';
 import type { BuyerProfile } from './profile-session';
@@ -132,7 +133,10 @@ export function desktopLogin(options: Options) {
     publish({
       phase: S.ACTIVE,
       accountId: session.accountId,
-      expiresAt: session.expiresAt,
+      expiresAt: Math.min(
+        session.expiresAt,
+        options.now() + BUYER_AUTH_LIMITS.accessMs,
+      ),
       ...(welcome && { welcome }),
       ...(typeof useUsdc === 'boolean' && { useUsdc }),
     });
@@ -143,10 +147,9 @@ export function desktopLogin(options: Options) {
     if (busy) return;
     busy = true;
     try {
-      const saved = rotate ? (await profile.read())?.session : undefined;
       active(
-        saved
-          ? await renewBuyerSession(profile, request, saved.refreshToken)
+        rotate
+          ? await scheduledBuyerSession(profile, request, options.now)
           : await currentBuyerSession(profile, request),
         undefined,
         (await profile.read())?.useUsdc,

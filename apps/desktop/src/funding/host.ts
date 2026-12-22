@@ -27,11 +27,13 @@ export function registerFunding(
   resolveOffer: (id: string) => Promise<BuyerSellerChoice | undefined>,
   fundable: (payer: string) => Promise<boolean>,
   welcome: (policy: BuyerApiPolicy) => Promise<boolean>,
+  authorized: () => boolean,
   wallet: (payer: string) => Promise<BuyerWalletBalance | null>,
   sink: DiagnosticSink | undefined,
 ) {
   const handlers = fundingHandlers({
     accepts: (event) =>
+      authorized() &&
       !window.isDestroyed() &&
       event.sender === window.webContents &&
       event.senderFrame === window.webContents.mainFrame,

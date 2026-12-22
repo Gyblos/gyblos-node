@@ -310,6 +310,7 @@ export function registerDesktopX402(
   network: SolanaNetwork,
   sink: import('@gyblos/runtime/diagnostics').DiagnosticSink | undefined,
   welcome: () => Promise<boolean>,
+  authorized: () => boolean,
 ) {
   const { budget, release } = ownedBudget(profile);
   const client = new X402Client(budget, fetch, network, sink, welcome);
@@ -333,6 +334,7 @@ export function registerDesktopX402(
   connected = () => void sync();
   const detach = resolveOffer
     ? registerBuyerIpc({
+        authorized,
         window,
         environment,
         client,

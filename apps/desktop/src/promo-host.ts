@@ -23,17 +23,20 @@ import { DESKTOP_X402 } from './x402/constants';
 const CHANNELS = [DESKTOP_PROMO.STATUS_CHANNEL, DESKTOP_PROMO.SET_CHANNEL];
 
 export function registerDesktopPromo({
+  authorized,
   window,
   directory,
   profile,
   environment,
 }: {
+  authorized(): boolean;
   window: BrowserWindow;
   directory: string;
   profile: string;
   environment: NodeJS.ProcessEnv;
 }) {
   const accepts = (event: IpcMainInvokeEvent) =>
+    authorized() &&
     !window.isDestroyed() &&
     event.sender === window.webContents &&
     event.senderFrame === window.webContents.mainFrame;

@@ -15,11 +15,11 @@ import { DESKTOP_X402 } from './x402-model';
 
 type FundingWallet = { fundable(payer: string): boolean };
 
-function frameOwner(window: BrowserWindow) {
+function frameOwner(window: BrowserWindow, authorized: () => boolean) {
   return {
     contents: window.webContents,
     mainFrame: () => window.webContents.mainFrame,
-    destroyed: () => window.isDestroyed(),
+    destroyed: () => window.isDestroyed() || !authorized(),
   };
 }
 function paidCopy(client: X402Client, wallet: FundingWallet) {
@@ -30,6 +30,7 @@ function paidCopy(client: X402Client, wallet: FundingWallet) {
   };
 }
 export function registerBuyerIpc({
+  authorized,
   window,
   environment,
   client,
@@ -39,6 +40,7 @@ export function registerBuyerIpc({
   managed,
   sink,
 }: {
+  authorized(): boolean;
   window: BrowserWindow;
   environment: NodeJS.ProcessEnv;
   client: X402Client;
@@ -60,10 +62,11 @@ export function registerBuyerIpc({
     resolveOffer.current,
     async (payer) => wallet.fundable(payer),
     (policy) => client.welcome(policy),
+    authorized,
     (payer) => client.walletBalance(payer),
     sink,
   );
-  const owner = frameOwner(window);
+  const owner = frameOwner(window, authorized);
   const handle = createX402Handlers(
     client,
     budget,

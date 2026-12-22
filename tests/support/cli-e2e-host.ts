@@ -37,6 +37,7 @@ import { cliE2eQuestions } from './cli-e2e-ask';
 import { cliE2eChain } from './cli-e2e-chain';
 import { cliE2eClock } from './cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
+import { engineQuestions } from './cli-e2e-engine';
 import { readChainLog } from './cli-e2e-latency';
 import { cliE2ePorts } from './cli-e2e-port';
 import {
@@ -210,9 +211,7 @@ export async function cliE2eHost(
         cliE2eRun(args, { cwd: home.root, env }),
       status: async (): Promise<unknown> =>
         JSON.parse(await readFile(statusPath, 'utf8')),
-      generations: () =>
-        engine.seen.filter((seen) => seen.url === '/v1/chat/completions')
-          .length,
+      generations: () => engineQuestions(engine.seen),
       chainLog: () => readChainLog(env[CLI_E2E_ENV.readLog]!),
     };
   }
