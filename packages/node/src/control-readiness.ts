@@ -149,7 +149,8 @@ class SellerReadiness {
         ? this.due(now) && now - this.checkedAt >= tickMs
         : this.occupied === 0 && this.validUntil === 0
     )
-      this.wake?.();
+      if (this.capacity.slots) this.retry();
+      else this.wake?.();
   }
   private async generate(input: EngineInput) {
     const { signal } = input;
