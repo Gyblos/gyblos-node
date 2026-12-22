@@ -10,6 +10,7 @@ import type { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
 import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
+import type { RpcFetch } from '@gyblos/node/request-timing';
 import {
   BATCH_CHANNEL_STATUS,
   inspectBatchPool,
@@ -97,10 +98,12 @@ function bounded<T>(values: Set<T> | Map<T, unknown>) {
 }
 export function observe(
   state: RetirementState,
-  options: { observeChannel?: observer.ObserveChannel },
+  options: { observeChannel?: observer.ObserveChannel; rpcFetch?: RpcFetch },
   rpcUrl: string,
 ): observer.ObserveChannel {
-  const read = options.observeChannel ?? observer.observeChannelAt(rpcUrl);
+  const read =
+    options.observeChannel ??
+    observer.observeChannelAt(rpcUrl, options.rpcFetch);
   return async (paths, terms, channelId, signal) => {
     const retirement = retirementOf(state);
     if (retirement.channels.has(channelId))

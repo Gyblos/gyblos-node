@@ -61,6 +61,7 @@ void test('an allowed call is forwarded unchanged and its answer is returned unc
   assert.equal(calls.length, 1);
   assert.equal(calls[0]!.url, upstreamUrl);
   assert.equal(calls[0]!.init.body, JSON.stringify(payload));
+  assert.equal(calls[0]!.init.redirect, 'manual');
   const headers = new Headers(calls[0]!.init.headers);
   assert.equal(headers.has('authorization'), false);
 });

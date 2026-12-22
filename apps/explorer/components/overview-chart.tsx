@@ -32,6 +32,7 @@ const keys = Object.keys(METRICS) as Metric[];
 type MetricData = {
   total: FlowValue;
   change: Delta | null;
+  comparison: string | null;
 };
 type Metrics = Record<Metric, MetricData>;
 type Point = PeriodBar;
@@ -114,6 +115,7 @@ export function OverviewChart(props: OverviewChartProps) {
             kind={kind}
             value={value}
             badge={!point && <ComparisonChip metric={metric} />}
+            comparison={!point && metric.change ? metric.comparison : null}
             detail={pointDetail(point, selected, props)}
           />
           <DayBars
@@ -194,7 +196,7 @@ function MetricSelector({
               onPress: () => onSelect(key),
             }}
             value={<Flow kind={format} value={metric.total} />}
-            comparison={<ComparisonChip metric={metric} />}
+            comparison={metric.comparison && <ComparisonChip metric={metric} />}
           />
         );
       })}
@@ -256,6 +258,7 @@ function ChartScale({
 }
 
 function ComparisonChip({ metric }: { metric: MetricData }) {
+  if (metric.comparison === null) return null;
   return metric.change ? (
     <DeltaChip delta={metric.change} size="md" />
   ) : (

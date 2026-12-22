@@ -244,9 +244,9 @@ including its separate chat-template hash. `qwen4-35b-a3b` pins the
 `qwen4-text-off-v1` profile, its separate chat-template hash and its
 `tokenizer-compat` artifact directory. Metering-profile specifications own
 renderer identity, artifact layout, accepted input and certified output
-capabilities ([ADR 0045](../../docs/adr/0045-metering-profile-tokenizer-pins.md));
+capabilities ([ADR 0046](../../docs/adr/0046-metering-profile-tokenizer-pins.md));
 Qwen4's control/data segment recount is
-[ADR 0046](../../docs/adr/0046-qwen4-control-segment-recount.md).
+[ADR 0047](../../docs/adr/0047-qwen4-control-segment-recount.md).
 Node artifact preparation reads these pins and the inference adapter verifies
 them; a pinned model is bought recounted, while an unpinned model uses
 provider-declared usage. In particular, marketing names copied from the

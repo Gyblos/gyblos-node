@@ -92,7 +92,7 @@ const MODELS_HEAD: Column[] = [
   ...sideColumns('Cancelled'),
   ...sideColumns('Seller first token p50'),
   ...sideColumns('Buyer first token p50'),
-  ...sideColumns('Engine speed p50'),
+  ...sideColumns('Tokens per second p50'),
 ];
 const MODEL_SORTS = {
   input: (row: ModelRow) => row.now?.minInput,
@@ -160,7 +160,7 @@ export async function ModelsSection({ query }: { query: ExplorerQuery }) {
         ))}
       </Table>
       <p className="mt-1 text-xs text-dim">
-        Buyer first token and engine speed: {completeDaysText(days)}.
+        Buyer first token: {completeDaysText(days)}.
       </p>
       {discovery.datedAt ? (
         <p className="mt-1 text-xs text-dim">
@@ -238,8 +238,8 @@ function ModelRowView({
         show={latencyMs}
       />
       <SideCells
-        free={row.seen.free?.engineSpeed ?? null}
-        paid={row.seen.paid?.engineSpeed ?? null}
+        free={row.free?.tokensPerSecond ?? null}
+        paid={row.paid?.tokensPerSecond ?? null}
         show={tokensPerSecond}
       />
     </tr>

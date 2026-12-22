@@ -25,6 +25,7 @@ import {
 } from '../lib/seller-profile';
 import { getSellerStats, getSellerUtcDays } from '../lib/seller-stats';
 import {
+  barsText,
   countText,
   dailyRequests,
   firstTextPair,
@@ -109,12 +110,14 @@ function RequestCharts({
         kind="count"
         total={total('free')}
         points={chart('free')}
+        summary={barsText(series.length, unit)}
       />
       <BarChartCard
         title={`Paid requests per ${unit}`}
         kind="count"
         total={total('paid')}
         points={chart('paid')}
+        summary={barsText(series.length, unit)}
       />
     </div>
   );

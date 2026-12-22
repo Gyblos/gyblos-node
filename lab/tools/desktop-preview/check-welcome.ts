@@ -136,6 +136,20 @@ async function checkWelcome() {
       'original expiry',
     );
   }
+  if (state === 'spent' || state === 'expired') {
+    if (!find('Switch to USDC…')) throw new Error('Missing wallet choice');
+    find('Switch to USDC…')?.click();
+    await waitFor(() => find('Use USDC'), 'wallet confirmation');
+    find('Cancel')?.click();
+    await waitFor(() => !find('Use USDC'), 'cancel wallet confirmation');
+    find('Switch to USDC…')?.click();
+    await waitFor(() => find('Use USDC'), 'confirm again');
+    find('Use USDC')?.click();
+    await waitFor(
+      () => row()?.textContent?.includes('Using USDC'),
+      'wallet mode',
+    );
+  }
   if (find('View offer') || row()?.textContent?.includes('Claim'))
     throw new Error('Unexpected offer');
   document.documentElement.dataset.probePassed = 'true';

@@ -1,4 +1,4 @@
-# ADR 0046: Recount Qwen4 with control and data segments
+# ADR 0047: Recount Qwen4 with control and data segments
 
 - Status: Accepted
 - Date: 2026-12-21

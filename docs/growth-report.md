@@ -14,7 +14,7 @@ price comparison is in [ADR 0039](adr/0039-growth-report-price-comparison.md).
 | ------------------------------------------------------- | -------------------------- | ---------------------------------------------------------------------------- |
 | Collector (`apps/metrics-collector`, env `mainnet`)     | `gyblos-collector-mainnet` | completed answers by buyer node, seller node, payer wallet and week          |
 | Buyer session issuer (`apps/buyer-auth`)                | `gyblos-buyer-auth`        | live buyer node to GitHub account links (`buyer_sessions`, expiry in future) |
-| Free credits (`apps/free-credits`)                      | `gyblos-credits-mainnet`   | reported free uses by GitHub account and week                                |
+| Free credits (`apps/free-credits`)                      | `gyblos-credits-mainnet`   | grant accounts and buyer nodes, positive uses by account and week            |
 | Discovery index (`apps/discovery-index`, env `mainnet`) | `gyblos-discovery-mainnet` | verified seller to GitHub claims, for seller exclusions                      |
 
 Each query is one read-only `SELECT` through `wrangler d1 execute`, with
@@ -92,11 +92,15 @@ take, so the operator checks the output before sharing it.
   weeks before the run; its report week is the last complete one.
 - Completed answer: a collector receipt with status `bilateral` or `seller-only`
   and outcome `completed`. This is the collector's headline rule.
-- Free use: a free-credit reservation in state `reported`.
+- Free use: a free-credit reservation in state `reported` with positive actual
+  cost. A full refund does not count as activity.
 - Account activity: its reported free uses, plus the completed answers of nodes
   with a live link to it.
 - Developer: an account or node with any activity in a complete week.
-- Paying wallet: a payer wallet of a paid completed answer.
+- Paying wallet: a payer wallet of a paid completed answer. Exclude answers from
+  a welcome grant node or any node currently linked to a grantee, even before
+  the first use and after expiry. Apply the same rule to paid price statistics.
+  Keep those answers in account, seller and node activity.
 - Weekly user: active in at least 3 of the last 4 complete weeks.
 - Independent seller: a seller with a completed answer in each of the last 2
   complete weeks.
@@ -189,9 +193,10 @@ so the milestone row says so. Adding one needs a separate change.
 - Retention: a link lapses 30 days after its last sign-in or refresh. Account
   activity from completed answers uses only live links, so an account cohort
   under-counts once its link lapses, and the developer and weekly-user counts by
-  account can fall between runs. Free uses do not depend on links. Node and
-  paying-wallet counts come from receipts and do not depend on links, and node
-  cohorts stay complete because collector rows are kept.
+  account can fall between runs. Free uses do not depend on links. Grant nodes
+  remain identifiable from claims. Other nodes lose that association when the
+  link lapses, which can change paying-wallet counts. Node cohorts stay complete
+  because collector rows are kept.
 - Attribution: a link has no creation time, so a live link credits the node's
   whole history, including answers given before the sign-in. A buyer who signs
   in on day 30 has the node's earlier answers counted for that account.

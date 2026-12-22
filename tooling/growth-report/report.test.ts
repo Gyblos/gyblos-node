@@ -68,7 +68,7 @@ void test('the printed milestones say which counts follow live links', () => {
   );
   assert.ok(
     text.includes(
-      'Node and paying-wallet counts come from receipts and do not depend on links.',
+      'Node counts come from receipts. Paying wallets exclude grant nodes and nodes currently linked to a grantee.',
     ),
   );
 });

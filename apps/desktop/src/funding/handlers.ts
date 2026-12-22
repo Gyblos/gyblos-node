@@ -1,4 +1,5 @@
 // Only the current main frame may inspect its buyer's public funding state or open the fixed faucet.
+import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import {
   DEVNET,
   MAINNET,
@@ -20,6 +21,7 @@ interface Sender {
   senderFrame: unknown;
 }
 interface FundingPorts {
+  welcome?(policy: BuyerApiPolicy): Promise<boolean>;
   accepts(event: Sender): boolean;
   policy(): BuyerApiPolicy | null;
   rpcUrl(policy: BuyerApiPolicy): Promise<string | null>;
@@ -135,6 +137,20 @@ function prepareHandler(ports: FundingPorts) {
   };
 }
 
+async function welcomeListing(
+  ports: FundingPorts,
+  policy: BuyerApiPolicy,
+  seller?: BuyerSellerChoice,
+) {
+  return (
+    seller &&
+    policy.network === MAINNET &&
+    WELCOME_NODES.some(
+      (row) => row.id === seller.modelId && row.node === seller.nodeId,
+    ) &&
+    (await ports.welcome?.(policy))
+  );
+}
 export function fundingHandlers(ports: FundingPorts) {
   const sharedBalance = coalesceBalance(ports.balance);
   let last:
@@ -149,10 +165,9 @@ export function fundingHandlers(ports: FundingPorts) {
       try {
         const target = await fundingSource(ports, event);
         if (!target) return null;
-        const seller = args.length
-          ? await ports.resolveOffer(controlHex(args[0]))
-          : undefined;
+        const seller = await selected(ports, args);
         if (args.length && !seller) return null;
+        const welcome = await welcomeListing(ports, target.policy, seller);
         const [balanceAtomic, channel, solLamports] = await Promise.all([
           sharedBalance(
             target.policy.payer,
@@ -202,6 +217,7 @@ export function fundingHandlers(ports: FundingPorts) {
           }),
           ...(channel?.channelId && { channelId: channel.channelId }),
           ...(channel?.blocker && { channelBlocker: channel.blocker }),
+          ...(welcome && { welcome: true as const }),
           ...switching,
         };
       } catch {
@@ -213,4 +229,8 @@ export function fundingHandlers(ports: FundingPorts) {
     faucet: (event: Sender, args: readonly unknown[]) =>
       fundingAction(ports, sharedBalance, event, args, FUNDING.faucet),
   };
+}
+
+async function selected(ports: FundingPorts, args: readonly unknown[]) {
+  return args.length ? ports.resolveOffer(controlHex(args[0])) : undefined;
 }

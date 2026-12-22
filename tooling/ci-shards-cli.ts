@@ -21,9 +21,13 @@ if (
 ) {
   throw new Error('Expected shard index/count and test file patterns');
 }
+const chosen = process.env.TEST_FILES ?? 'all';
+const wanted = new Set(chosen.split(' '));
 const files = globSync(patterns, {
   exclude: (name) => name === 'node_modules',
-}).filter((path) => statSync(path).isFile());
+})
+  .filter((path) => statSync(path).isFile())
+  .filter((path) => chosen === 'all' || wanted.has(path));
 if (!files.length) throw new Error('No test files matched the suite');
 const selected = assignShards(files, new Map(Object.entries(history)), count)[
   index - 1

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -39,4 +39,20 @@ void test('the discovery index, the free credits Worker, the RPC proxy and the c
 
 void test('the explorer keeps Workers logs off', () => {
   assert.deepEqual(observability('explorer'), { enabled: false });
+});
+
+void test('no Worker asks fetch to throw on a redirect, which Cloudflare refuses', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const apps = globSync('apps/*/wrangler.jsonc', { cwd: root }).map((path) =>
+    path.slice(0, -'/wrangler.jsonc'.length),
+  );
+  assert.ok(apps.includes('apps/buyer-auth'));
+  const throwing = apps
+    .flatMap((app) => globSync(app + '/src/**/*.{ts,tsx}', { cwd: root }))
+    .filter((file) =>
+      /^\s*redirect:\s*['"]error['"]/mu.test(
+        readFileSync(root + '/' + file, 'utf8'),
+      ),
+    );
+  assert.deepEqual(throwing, []);
 });

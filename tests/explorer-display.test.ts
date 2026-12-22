@@ -5,7 +5,7 @@ import { barAxis } from '@gyblos/explorer/board-bar-axis';
 import { delta } from '@gyblos/explorer/board-delta';
 import { hoveredPoint } from '@gyblos/explorer/board-hovered';
 import { chainHistoryNote, dailySettled } from '@gyblos/explorer/chain-shape';
-import { FETCH, HELP_TRIGGER } from '@gyblos/explorer/constants';
+import { FETCH, HELP_TRIGGER, PAGE_LINKS } from '@gyblos/explorer/constants';
 import { fetchJson } from '@gyblos/explorer/fetch-json';
 import {
   percent,
@@ -18,7 +18,7 @@ import {
 import { notOnline, parseNetworkStatus } from '@gyblos/explorer/network-status';
 import { displayRange, parseRange } from '@gyblos/explorer/range';
 import { completeDaysQuery } from '@gyblos/explorer/stats-window';
-import { dailyRequests, usageMeta } from '@gyblos/explorer/usage';
+import { barsText, dailyRequests, usageMeta } from '@gyblos/explorer/usage';
 import { modelFamily } from '@gyblos/protocol/model-family';
 
 const realFetch = globalThis.fetch;
@@ -356,4 +356,16 @@ void test('both Stats series preserve UTC dates omitted by the source', () => {
     ),
     dates.map((day) => ({ day, settled: null, settles: null })),
   );
+});
+
+void test('a chart counts its bars in the unit they stand for', () => {
+  assert.equal(barsText(3, 'week'), '3 bars, one per week');
+  assert.equal(barsText(1, 'week'), '1 bar, one per week');
+  assert.equal(barsText(25, 'hour'), '25 bars, one per hour');
+});
+
+void test('the menu describes what the Sellers page shows', () => {
+  const sellers = PAGE_LINKS.find((link) => link.label === 'Sellers');
+  assert.ok(sellers);
+  assert.doesNotMatch(sellers.description, /earnings/);
 });

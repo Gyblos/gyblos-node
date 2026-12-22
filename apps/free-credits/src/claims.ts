@@ -78,6 +78,8 @@ export async function completeClaim(
     claim.offerDigest !== (await creditOfferDigest(deps.config))
   )
     refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.INVALID_CLAIM);
+  if (!deps.config.allowsClaim(claim.accountId))
+    refuse(CREDIT_STATUS.SERVICE_UNAVAILABLE, CREDIT_CODES.UNAVAILABLE);
   if (serviceLimiter && !(await allowed(serviceLimiter, 'node:' + claim.buyer)))
     refuse(CREDIT_STATUS.TOO_MANY_REQUESTS, CREDIT_CODES.RATE_LIMITED);
   if (
