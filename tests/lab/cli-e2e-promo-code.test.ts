@@ -1,101 +1,90 @@
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { BUYER_SELECTION } from '@gyblos/buyer/constants';
-import { FILE_MODES } from '@gyblos/config';
+import {
+  BUYER_SELECTION,
+  BUYER_SELECTION_CODES,
+} from '@gyblos/buyer/constants';
 
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import { cliE2eAskFree } from '../support/cli-e2e-free';
-import {
-  CLI_E2E_OFFERS,
-  CLI_E2E_PRICES,
-  cliE2eHost,
-} from '../support/cli-e2e-host';
+import { CLI_E2E_OFFERS, cliE2eHost } from '../support/cli-e2e-host';
 import { cliE2eListed } from '../support/cli-e2e-listed';
 import { cliE2eStart } from '../support/cli-e2e-process';
 import {
   mintPromo,
-  PROMO_LISTED_CHARGE,
   PROMO_QUESTION,
-  promoCharge,
   redeemedPromos,
-  roomyPrices,
+  requirePromo,
   savePromo,
 } from '../support/cli-e2e-promo';
 import { CONTRACT_TEXT } from '../support/engine-contract';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const DAY_MS = 86_400_000;
+const PAUSE_MS = 8 * BUYER_SELECTION.cooldownMs;
+const REFUSED = [503, undefined, true, BUYER_SELECTION_CODES.NO_OFFER];
+const ANSWERED = [200, CONTRACT_TEXT.join(''), undefined, undefined];
 
 void test(
-  'an expired code and a code of another seller are not used: the question costs the listed price',
-  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
-  async () => {
-    const host = await cliE2eHost();
-    try {
-      const seller = await host.seller(
-        CLI_E2E_OFFERS.PAID,
-        CLI_E2E_PRICES.HIGH,
-      );
-      const other = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.HIGH);
-      const code = await mintPromo(seller, 5000, 1);
-
-      const elsewhere = await host.buyer([other], roomyPrices);
-      await savePromo(elsewhere, code);
-      assert.equal(await promoCharge(elsewhere), PROMO_LISTED_CHARGE);
-
-      const late = await host.buyer([seller], roomyPrices);
-      await savePromo(late, code);
-      await host.advance(DAY_MS + 60_000);
-      await cliE2eListed(host, seller);
-      assert.equal(await promoCharge(late), PROMO_LISTED_CHARGE);
-      assert.deepEqual(await redeemedPromos(seller), [[5000, 0]]);
-      assert.deepEqual(host.chain.errors(), []);
-    } finally {
-      await host.close();
-    }
-  },
-);
-
-void test(
-  'buyer free: an offer that asks for a code answers for free with a 100% code and refuses without one before anything is sent',
+  'buyer free: an offer that asks for a code answers only the first buyer with a valid code of that seller',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
     const host = await cliE2eHost();
     try {
       const seller = await host.seller(CLI_E2E_OFFERS.FREE);
-      const path = seller.env.GYBLOS_CONFIG!;
-      const config = await readFile(path, 'utf8');
-      const gated = config.replace(
-        'per_buyer_cap = 1000 }',
-        'per_buyer_cap = 1000, promo_required = true }',
-      );
-      assert.notEqual(gated, config);
-      await seller.current().stop();
-      await writeFile(path, gated, { mode: FILE_MODES.privateFile });
-      await seller.start();
-      const code = await mintPromo(seller, 10_000, 7);
+      const other = await host.seller(CLI_E2E_OFFERS.FREE);
+      await requirePromo(seller);
+      const foreign = await mintPromo(other, 10_000, 7);
+      const day = await mintPromo(seller, 10_000, 1);
+      const week = await mintPromo(seller, 10_000, 7);
       const buyer = await host.buyer([seller]);
       const balance = await buyer.balance();
-      const ask = () =>
+      const later = async (ms: number) => {
+        await host.advance(ms);
+        await cliE2eListed(host, seller);
+      };
+      const ask = (from = buyer) =>
         cliE2eAskFree(
-          buyer,
+          from,
           cliE2eStart(['buyer', 'free'], {
-            cwd: buyer.home.root,
-            env: buyer.env,
+            cwd: from.home.root,
+            env: from.env,
           }),
           PROMO_QUESTION,
         );
 
-      assert.deepEqual(await ask(), [503, undefined, true]);
+      assert.deepEqual(await ask(), REFUSED);
+      await savePromo(buyer, foreign);
+      await later(PAUSE_MS);
+      assert.deepEqual(await ask(), REFUSED);
+      await savePromo(buyer, day);
+      await later(DAY_MS);
+      assert.deepEqual(await ask(), REFUSED);
       assert.equal(seller.generations(), 0);
+      assert.deepEqual(await redeemedPromos(seller), [
+        [10_000, 0],
+        [10_000, 0],
+      ]);
 
-      await savePromo(buyer, code);
-      await host.advance(BUYER_SELECTION.cooldownMs);
-      assert.deepEqual(await ask(), [200, CONTRACT_TEXT.join(''), undefined]);
-      assert.equal(seller.generations(), 1);
-      assert.deepEqual(await redeemedPromos(seller), [[10_000, 1]]);
+      await savePromo(buyer, week);
+      await later(PAUSE_MS);
+      assert.deepEqual(await ask(), ANSWERED);
+      const second = await host.buyer([seller]);
+      await savePromo(second, week);
+      assert.deepEqual(await ask(second), REFUSED);
+      assert.deepEqual(await ask(), ANSWERED);
+      const off = await buyer.run(['buyer', 'code', 'off']);
+      assert.equal(off.code, 0, off.stderr);
+      assert.deepEqual(await ask(), REFUSED);
+
+      assert.equal(seller.generations(), 2);
+      assert.deepEqual(
+        (await redeemedPromos(seller)).map(([, redeemed]) => redeemed).sort(),
+        [0, 1],
+      );
+      assert.deepEqual(await redeemedPromos(other), [[10_000, 0]]);
       assert.deepEqual(await buyer.pool(), []);
       assert.equal(await buyer.balance(), balance);
     } finally {

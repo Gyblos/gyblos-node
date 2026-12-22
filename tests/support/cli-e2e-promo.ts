@@ -1,19 +1,26 @@
 import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
 
-import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
+import { FILE_MODES } from '@gyblos/config';
 
-import { CHAT_ROOMY_CEILINGS } from './cli-e2e-chat';
 import type { CliE2eHost } from './cli-e2e-host';
-import { paidReply } from './cli-e2e-seller-failures';
 
 type Buyer = Awaited<ReturnType<CliE2eHost['buyer']>>;
 type Seller = Awaited<ReturnType<CliE2eHost['seller']>>;
 
 export const PROMO_QUESTION = 'synthetic question about a code';
-export const PROMO_LISTED_CHARGE = '728';
 
-export function roomyPrices(config: BuyerSelectionConfig) {
-  config.request.priceCeilings = CHAT_ROOMY_CEILINGS;
+export async function requirePromo(seller: Seller) {
+  const path = seller.env.GYBLOS_CONFIG!;
+  const config = await readFile(path, 'utf8');
+  const gated = config.replace(
+    'per_buyer_cap = 1000 }',
+    'per_buyer_cap = 1000, promo_required = true }',
+  );
+  assert.notEqual(gated, config);
+  await seller.current().stop();
+  await writeFile(path, gated, { mode: FILE_MODES.privateFile });
+  await seller.start();
 }
 
 export async function mintPromo(
@@ -51,12 +58,4 @@ export async function savePromo(buyer: Buyer, code: string) {
     [saved.code, saved.stdout, saved.stderr],
     [0, 'Promo code saved. Restart the buyer to apply it.\n', ''],
   );
-}
-
-export async function promoCharge(buyer: Buyer) {
-  await buyer.start();
-  const reply = await buyer.ask(PROMO_QUESTION);
-  assert.equal((await buyer.current().stop()).code, 0);
-  assert.equal(reply.error, undefined, paidReply(buyer, reply));
-  return reply.execution === 'free' ? 'free' : reply.payment?.approvedAtomic;
 }
