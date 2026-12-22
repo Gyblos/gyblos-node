@@ -204,6 +204,10 @@ const INFORMATIVE: readonly string[] = ['paidAnswers', 'tokenDifferences'];
 export function loadProblems(
   report: Pick<ReturnType<typeof loadReport>, 'answered' | 'checks'>,
   charges: Record<string, readonly string[]>,
+  afterLoad: readonly {
+    answered: boolean;
+    after: { reservedAtomic: string; unresolved: number };
+  }[],
 ) {
   const found = Object.entries({ ...report.checks, ...charges }).filter(
     ([name, value]) =>
@@ -213,5 +217,11 @@ export function loadProblems(
   return [
     ...(report.answered ? [] : ['nothingAnswered']),
     ...found.map(([name]) => name),
+    ...(afterLoad.every((row) => row.answered) ? [] : ['notRecovered']),
+    ...(afterLoad.every(
+      ({ after }) => after.reservedAtomic === '0' && after.unresolved === 0,
+    )
+      ? []
+      : ['stillReserved']),
   ];
 }

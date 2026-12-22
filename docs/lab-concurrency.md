@@ -63,8 +63,11 @@ at least the limit being measured.
 
 ## Read the result
 
-- `problems`: the names of the checks below that found something, or
-  `nothingAnswered`. It must be empty; otherwise the command exits with 1.
+- `problems`: the names of the checks below that found something, plus
+  `nothingAnswered`, `notRecovered` (a buyer without an answer after the load)
+  and `stillReserved` (a buyer that ends with a reservation or an unresolved
+  channel). It must be empty; otherwise the command exits with 1.
+  `limitExceeded` needs `--limit`.
 - `errors`, `warmupErrors`: refusals and failures of the measured questions and
   of the first question of each buyer, by code.
 - `enginePeak`: the most requests the engine had at the same time.
@@ -77,7 +80,8 @@ at least the limit being measured.
   its own tokenizer.
 - `checks.limitExceeded`: the engine had more requests at once than `--limit`.
 - `checks.receiptsMissing`, `checks.receiptsWithoutAnswer`: answers without a
-  seller receipt for that buyer with the same counts.
+  seller receipt for that buyer with the same counts, and receipts without an
+  answer.
 - `checks.channelTotalsWrong`: buyers whose channel total is not the sum of
   their charges.
 - `charges`: compares every question, including the one before and the one after
@@ -85,6 +89,12 @@ at least the limit being measured.
   refused requests that still reached the engine, requests served twice, answers
   without their charge, charges without an answer, and channels whose charges do
   not add up one after another. All lists must be empty.
+- `transactionsDuringLoad`: transactions sent to the local chain while the load
+  ran.
+- `diagnostics`: warnings and errors in the seller's and the buyers' own logs,
+  by code.
+- `loginRenewalFailures`: test logins that could not be renewed. Long runs with
+  failures here are not valid evidence.
 - `hostLoad`: load average of the host before and after the load. In Docker on a
   Mac this is the virtual machine's load, so note the Mac's own load too.
 

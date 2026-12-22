@@ -216,7 +216,7 @@ async function loadThrough(options: LoadOptions, tap: EngineTap) {
       samples: await loopSamples(join(seller.home.root, LOOP_FILE), from, to),
     });
     return {
-      problems: loadProblems(report, charges),
+      problems: loadProblems(report, charges, afterLoad),
       hostLoad: { before: hostLoadBefore, after: hostLoadAfter },
       charges,
       options: { ...options, engineUrl: undefined, tokenizer: undefined },

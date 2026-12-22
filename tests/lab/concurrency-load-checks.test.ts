@@ -172,19 +172,41 @@ void test('a failed login renewal is counted and stopping waits for the one in f
   assert.equal(clock.failures(), started);
 });
 
+const SETTLED = {
+  answered: true,
+  after: { reservedAtomic: '0', unresolved: 0 },
+};
+
 void test('a load with a finding, or without any answer, fails', () => {
   const clean = loadReport(evidence());
-  assert.deepEqual(loadProblems(clean, NO_CHARGE_FINDING), []);
+  assert.deepEqual(loadProblems(clean, NO_CHARGE_FINDING, [SETTLED]), []);
   assert.deepEqual(
-    loadProblems(clean, {
-      ...NO_CHARGE_FINDING,
-      servedTwice: ['[load-b0-r1]'],
-    }),
+    loadProblems(
+      clean,
+      { ...NO_CHARGE_FINDING, servedTwice: ['[load-b0-r1]'] },
+      [SETTLED],
+    ),
     ['servedTwice'],
   );
-  assert.deepEqual(loadProblems({ ...clean, answered: 0 }, NO_CHARGE_FINDING), [
-    'nothingAnswered',
-  ]);
+  assert.deepEqual(
+    loadProblems({ ...clean, answered: 0 }, NO_CHARGE_FINDING, [SETTLED]),
+    ['nothingAnswered'],
+  );
+});
+
+void test('a buyer that never recovers or keeps something reserved fails the load', () => {
+  const clean = loadReport(evidence());
+  const problems = (row: Partial<typeof SETTLED>) =>
+    loadProblems(clean, NO_CHARGE_FINDING, [SETTLED, { ...SETTLED, ...row }]);
+  assert.deepEqual(problems({ answered: false }), ['notRecovered']);
+  assert.deepEqual(
+    problems({ after: { reservedAtomic: '8', unresolved: 0 } }),
+    ['stillReserved'],
+  );
+  assert.deepEqual(
+    problems({ after: { reservedAtomic: '0', unresolved: 1 } }),
+    ['stillReserved'],
+  );
 });
 
 void test('a token count that differs from the engine is reported', () => {
