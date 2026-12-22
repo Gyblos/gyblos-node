@@ -37,7 +37,7 @@ export const highestValue = (points: readonly Measured[]) =>
 
 export const emptyChartText = (points: readonly Measured[]) =>
   points.some((point) => point.values.some((value) => value !== null))
-    ? 'No activity in this range'
+    ? 'No activity recorded in this range'
     : 'No observations in this range';
 
 export function peakBar(

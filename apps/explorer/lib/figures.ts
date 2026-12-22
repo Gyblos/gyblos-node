@@ -119,6 +119,14 @@ export function p95Text(paid: Histogram | null, free: Histogram | null) {
 
 const typedTokens = (text: string) => Number(text.replaceAll(/\D/g, ''));
 
+export const pricesDiffer = (
+  prices: readonly { input: number; output: number }[],
+) =>
+  prices.some(
+    ({ input, output }) =>
+      input !== prices[0]?.input || output !== prices[0].output,
+  );
+
 export function costFigure(
   perMtok: readonly { input: number; output: number }[],
   input: string,

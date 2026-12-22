@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
   return Response.json(
     {
       groups: [...known, ...links],
-      complete: !snapshot.error && !read.error,
+      complete: !snapshot.error && snapshot.network !== null && !read.error,
     },
     { headers: { 'cache-control': 'no-store' } },
   );

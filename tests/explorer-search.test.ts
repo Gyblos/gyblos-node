@@ -197,6 +197,14 @@ void test("a model's price does not depend on the order of its sellers", () => {
     searchSellers({ ...snapshot, sellers: list }, 'kimi')[0]?.items[0]?.detail;
   assert.equal(detail(sellers), 'from $0.0500 in, from $0.2000 out');
   assert.equal(detail([...sellers].reverse()), detail(sellers));
+  const gift = {
+    ...costly,
+    pricing: { ...costly.pricing, inputAtomicPerMtok: '0' },
+  };
+  assert.equal(
+    detail([{ ...snapshot.sellers[0]!, models: [gift] }, snapshot.sellers[1]!]),
+    'Free in, from $0.2000 out',
+  );
 });
 
 void test('each group is bounded', () => {

@@ -266,7 +266,7 @@ function Breakdown({ period }: { period: Period }) {
           }))}
         />
       ) : (
-        <EmptyPanel>No activity in this range.</EmptyPanel>
+        <EmptyPanel>No activity recorded in this range.</EmptyPanel>
       )}
     </Section>
   );

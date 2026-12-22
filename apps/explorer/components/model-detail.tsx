@@ -12,7 +12,7 @@ import { requestTimeZone } from '../lib/request-time-zone';
 import { requestWindow } from '../lib/request-window';
 import { githubByNode, namesByNode, sellerHref } from '../lib/seller-identity';
 import { getSellerStats } from '../lib/seller-stats';
-import { readPeriod } from './activity-report';
+import { readPeriod, requestsMeasured } from './activity-report';
 import { FigureStrip, Sides } from './board/figure-strip';
 import { TextLink } from './board/text-link';
 import { CostCalculator } from './cost-calculator';
@@ -94,7 +94,10 @@ export async function ModelUsage({
   const paid = offers
     .filter(({ offer }) => !isFreeOffer(offer))
     .map(({ offer }) => offerPrices(offer));
-  const requests = await readRequestPoints(stat, offers, query);
+  const [requests, measured] = await Promise.all([
+    readRequestPoints(stat, offers, query),
+    requestsMeasured(query.days),
+  ]);
   const none = { single: { value: 0, kind: 'count' as const } };
   return (
     <>
@@ -110,7 +113,11 @@ export async function ModelUsage({
           },
           {
             label: 'Requests',
-            value: <Sides value={figures.requests ?? (known ? none : null)} />,
+            value: (
+              <Sides
+                value={figures.requests ?? (known && measured ? none : null)}
+              />
+            ),
           },
           { label: 'Success', value: <Sides value={figures.success} /> },
           { label: 'First token', value: <Sides value={figures.firstToken} /> },

@@ -28,7 +28,7 @@ void test('a malformed offer price is rejected where the index is read', () => {
         },
       },
     });
-  for (const raw of ['', '  ', '1.4', '0x10', 'unavailable'])
+  for (const raw of ['', '  ', '-2', '1.4', '0x10', 'unavailable'])
     assert.throws(() => listed(raw), { name: 'SourceShapeError' }, raw);
   assert.equal(listed('0').models[0]?.pricing.inputAtomicPerMtok, '0');
 });

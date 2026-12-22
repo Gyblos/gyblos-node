@@ -168,8 +168,10 @@ a page never restates them with its own markup.
 - `Sides` shows paid and free side by side at one size, paid first, each with the
   mark of its side.
 - A lowest price among sellers is written "from" when another seller charges more.
-  A total with periods missing is a lower bound (`≥`) or, when it adds up to zero,
-  a dash (`floorFigure`).
+  A total of on-chain money or channels with periods missing is a lower bound
+  (`≥`) or, when it adds up to zero, a dash (`floorFigure`). Requests and tokens
+  count what the receipts captured; the periods nobody measured are a dash in the
+  chart and the table.
 - One thing has one name: Deposit, Top-up, Settled, Close requested, Closed, Paid
   out, Rent returned, Fees, Back to buyer, Paid to sellers, Received, Success,
   First token, Tokens/s, Context, Node ID. Fees adds the Gyblos fee and the

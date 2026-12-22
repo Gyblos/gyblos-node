@@ -2,7 +2,13 @@
 
 import { ArrowRightLeft, LockKeyhole, Search, Wallet, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as KeyEvent,
+} from 'react';
 import {
   Button as AriaButton,
   Autocomplete,
@@ -42,11 +48,13 @@ function ItemMark({ mark }: { mark: SearchMark }) {
   return <MarkTile icon={<Icon aria-hidden />} />;
 }
 
-interface Found {
+type InputKeyEvent = KeyEvent<HTMLInputElement>;
+interface Answer {
   groups: SearchGroup[];
   complete: boolean;
 }
-const UNREAD: Found = { groups: [], complete: false };
+type Found = Answer & { query: string };
+const UNREAD: Answer = { groups: [], complete: false };
 
 function useResults(open: boolean, query: string) {
   const [found, setFound] = useState<Found | null>(null);
@@ -59,9 +67,12 @@ function useResults(open: boolean, query: string) {
         const response = await fetch(`${SEARCH.path}?${params.toString()}`, {
           signal: abort.signal,
         });
-        setFound(response.ok ? ((await response.json()) as Found) : UNREAD);
+        const answer = response.ok
+          ? ((await response.json()) as Answer)
+          : UNREAD;
+        setFound({ ...answer, query });
       } catch {
-        if (!abort.signal.aborted) setFound(UNREAD);
+        if (!abort.signal.aborted) setFound({ ...UNREAD, query });
       }
     };
     const timer = window.setTimeout(
@@ -188,6 +199,14 @@ function SearchDialog({
 }: Omit<ReturnType<typeof useSearchDialog>, 'field'>) {
   const text = query.trim();
   const found = useResults(open, text);
+  const openFirst = ({ key, currentTarget }: InputKeyEvent) => {
+    const picked = currentTarget.getAttribute('aria-activedescendant');
+    if (key !== 'Enter' || picked || !text || found?.query !== text) return;
+    currentTarget
+      .closest('[role="dialog"]')
+      ?.querySelector<HTMLElement>('[role="option"]')
+      ?.click();
+  };
   return (
     <ModalOverlay
       isOpen={open}
@@ -211,6 +230,7 @@ function SearchDialog({
                 placeholder="Seller, model, address or transaction"
                 autoComplete="off"
                 spellCheck={false}
+                onKeyDown={openFirst}
                 className="h-full min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-dim max-md:text-[16px] [&::-webkit-search-cancel-button]:hidden"
               />
               <AriaButton

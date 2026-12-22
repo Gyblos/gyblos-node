@@ -3,7 +3,7 @@
 import { useState } from 'react';
 
 import { TYPED_COST } from '../lib/constants';
-import { costFigure } from '../lib/figures';
+import { costFigure, pricesDiffer } from '../lib/figures';
 import { Flow } from './board/animated-number';
 import { cx } from './board/cx';
 import { SURFACE } from './board/styles';
@@ -47,7 +47,7 @@ export function CostCalculator({
         </label>
       ))}
       <output className="inline-flex items-baseline gap-2">
-        {prices.length > 1 ? 'cost from' : 'cost'}
+        {pricesDiffer(prices) ? 'cost from' : 'cost'}
         <b className="text-base font-medium text-ink">
           <Flow figure={costFigure(prices, typed.input, typed.output)} />
         </b>

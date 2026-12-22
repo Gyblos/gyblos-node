@@ -28,6 +28,7 @@ import { tablePager, type ExplorerQuery } from '../lib/paging';
 import { requestNetwork } from '../lib/request-network';
 import { requestWindow } from '../lib/request-window';
 import { summarizeUsage } from '../lib/usage';
+import { requestsMeasured } from './activity-report';
 import { Flow } from './board/animated-number';
 import type { SidesFigure } from './board/constants';
 import { Sides } from './board/figure-strip';
@@ -75,7 +76,7 @@ function modelEntry(
   row: ModelRow,
   models: Readonly<CatalogModels>,
   query: ExplorerQuery,
-  known: { offers: boolean; stats: boolean },
+  known: { offers: boolean; measured: boolean },
 ): EntryRow {
   const { modelId, now } = row;
   const figures = modelFigures(row);
@@ -90,7 +91,7 @@ function modelEntry(
       now ? count(now.context) : NONE,
       <Sides
         key="requests"
-        value={figures.requests ?? (known.stats ? NO_REQUESTS : null)}
+        value={figures.requests ?? (known.measured ? NO_REQUESTS : null)}
       />,
       <Sides key="success" value={figures.success} />,
       <Sides key="first" value={figures.firstToken} />,
@@ -130,7 +131,11 @@ const readModels = async (query: ExplorerQuery) => {
     requestWindow(query.days),
     requestNetwork(),
   ]);
-  return { snapshot, stats: await getWindowModels(window, network) };
+  const [stats, measured] = await Promise.all([
+    getWindowModels(window, network),
+    requestsMeasured(query.days),
+  ]);
+  return { snapshot, stats, measured };
 };
 
 export async function ModelCategoryFilter({ query }: { query: ExplorerQuery }) {
@@ -144,7 +149,7 @@ export async function ModelCategoryFilter({ query }: { query: ExplorerQuery }) {
 }
 
 export async function ModelTable({ query }: { query: ExplorerQuery }) {
-  const { snapshot, stats } = await readModels(query);
+  const { snapshot, stats, measured } = await readModels(query);
   if (snapshot.error && stats.error) return <Unavailable />;
   const offersKnown = !snapshot.error;
   const { rows, choices } = categoryFilter(
@@ -157,7 +162,7 @@ export async function ModelTable({ query }: { query: ExplorerQuery }) {
       <EmptyPanel>
         {choices.selected
           ? 'No models in this category.'
-          : 'No models on offer, and none served in this range.'}
+          : 'No models on offer, and no requests recorded in this range.'}
       </EmptyPanel>
     );
   const page = pagedRows(
@@ -177,7 +182,7 @@ export async function ModelTable({ query }: { query: ExplorerQuery }) {
         rows={page.rows.map((row) =>
           modelEntry(row, snapshot.models, query, {
             offers: offersKnown,
-            stats: !stats.error,
+            measured: !stats.error && measured,
           }),
         )}
       />
