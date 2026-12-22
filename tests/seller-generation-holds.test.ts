@@ -42,7 +42,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 function seller(
   t: test.TestContext,
   perOffer: number,
-  slots = new GenerationSlots(perOffer),
+  slots: GenerationSlots | null = new GenerationSlots(perOffer),
 ) {
   let now = START;
   const model = { name: 'synthetic', digest: 'synthetic', contextTokens: 2048 };
@@ -79,7 +79,7 @@ function seller(
         return { model, offerExpiresAt: now + VALID_MS };
       },
     },
-    { perOffer, slots },
+    { perOffer, slots: slots ?? undefined },
   );
   t.after(async () => {
     for (const check of checks) check.resolve();
@@ -183,14 +183,30 @@ void test('two offers share the seller limit', (t) => {
   assert.equal(left.observed.reserve(), undefined);
 });
 
-void test('without a configured limit two offers can still answer at once, one request each', (t) => {
-  const slots = new GenerationSlots();
-  const left = seller(t, 1, slots);
-  const right = seller(t, 1, slots);
-  left.hold();
-  assert.equal(left.observed.reserve(), undefined);
+void test('without a limit only a running engine makes an offer busy, and only that offer', async (t) => {
+  const left = seller(t, 1, null);
+  const right = seller(t, 1, null);
+  const hold = left.hold();
+  assert.equal(left.full(), false);
+  const work = generate(hold);
+  assert.equal(left.full(), true);
+  assert.equal(hold.readiness().busy, true);
   assert.equal(right.full(), false);
-  right.hold();
+  left.calls[0]!.resolve(RESULT);
+  await work;
+  hold.release();
+  assert.equal(left.full(), false);
+});
+
+void test('a request cancelled before its engine starts lets a due check run at once', async (t) => {
+  const f = seller(t, 2);
+  f.observed.start();
+  const holds = [f.hold(), f.hold()];
+  f.pass(VALID_MS - 50);
+  await assert.rejects(generate(holds[0]!, AbortSignal.abort()));
+  await settle();
+  assert.equal(f.checks.length, 1);
+  assert.equal(f.calls.length, 0);
 });
 
 void test('a due renewal takes the next slot that frees and the offer stays listed meanwhile', async (t) => {

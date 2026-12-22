@@ -3,7 +3,7 @@ import { addAbortListener } from 'node:events';
 
 import { SELLER_READINESS } from '@gyblos/config';
 import type { QuoteReadiness } from '@gyblos/core/control-quotes';
-import { GenerationSlots } from '@gyblos/core/generation-slots';
+import type { GenerationSlots } from '@gyblos/core/generation-slots';
 import {
   ENGINE_ERROR_CODES,
   FREE_EXECUTION_CODES,
@@ -56,7 +56,7 @@ export interface GenerationHold {
 }
 export interface GenerationCapacity {
   perOffer: number;
-  slots: GenerationSlots;
+  slots?: GenerationSlots;
 }
 class SellerReadiness {
   readonly engine: Engine;
@@ -78,10 +78,7 @@ class SellerReadiness {
     validUntil: number,
     private readonly now: () => number,
     private readonly renewal?: SellerReadinessRenewal,
-    private readonly capacity: GenerationCapacity = {
-      perOffer: 1,
-      slots: new GenerationSlots(),
-    },
+    private readonly capacity: GenerationCapacity = { perOffer: 1 },
   ) {
     controlInteger(capacity.perOffer, 1);
     if (renewal) {
@@ -172,9 +169,16 @@ class SellerReadiness {
     }
   }
   readonly reserve = (): GenerationHold | undefined => {
+    const { slots } = this.capacity;
+    if (!slots)
+      return {
+        engine: this.engine,
+        readiness: this.readiness,
+        release: () => {},
+      };
     if (this.stopped || this.occupied >= this.capacity.perOffer)
       return undefined;
-    const free = this.capacity.slots.take();
+    const free = slots.take();
     if (!free) return undefined;
     this.held++;
     let waiting = true;
@@ -191,6 +195,7 @@ class SellerReadiness {
           return await this.generate(input);
         } finally {
           free();
+          this.settled();
         }
       }),
       readiness: () => ({ ...this.readiness(), busy: false }),
@@ -204,7 +209,7 @@ class SellerReadiness {
   readonly readiness = (): QuoteReadiness => ({
     generation: this.generation,
     busy:
-      this.capacity.slots.full ||
+      this.capacity.slots?.full ||
       (this.occupied > this.stuck && this.occupied >= this.capacity.perOffer),
     observedAt: this.observedAt,
     validUntil:

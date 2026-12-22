@@ -29,9 +29,3 @@ void test('releasing a slot twice frees it once', () => {
   assert.equal(slots.full, true);
   assert.equal(slots.take(), undefined);
 });
-
-void test('a seller without a limit is never full', () => {
-  const slots = new GenerationSlots();
-  for (let index = 0; index < 64; index++) assert.ok(slots.take());
-  assert.equal(slots.full, false);
-});

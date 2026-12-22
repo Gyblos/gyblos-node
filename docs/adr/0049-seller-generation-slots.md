@@ -14,16 +14,17 @@ that batches requests, such as vLLM, sat mostly idle (#1103).
 
 ## Decision
 
-- A request takes one slot from the seller before it touches the payment
-  journal, the free caps or the welcome credit. Free, paid and credit requests
-  share the slots. A slot returns when the engine call settles, not when the
-  request returns, so a buyer that cancels and asks again cannot put more calls
-  on the engine than the limit.
-- An `EXECUTE` that finds the seller full is refused with
+- With a limit configured, a request takes one slot from the seller before it
+  touches the payment journal, the free caps or the welcome credit. Free, paid
+  and credit requests share the slots. A slot returns when the engine call
+  settles, not when the request returns, so a buyer that cancels and asks again
+  cannot put more calls on the engine than the limit.
+- An `EXECUTE` that finds its offer busy or the seller full is refused with
   `PAYMENT_SESSION_REQUEST_DECLINED`, not `BUSY`. Released buyers already check
-  that code against the channel and free their reservation. Quotes and `PREPARE`
-  still answer `BUSY`. There is no waiting queue: a waiting request would hold a
-  transport place that approvals need.
+  that code against the channel and free their reservation. Quotes, `PREPARE`
+  and a paid call that finds the turn taken still answer `BUSY`. There is no
+  waiting queue: a waiting request would hold a transport place that approvals
+  need.
 - With more than one slot, paid calls take one turn per buyer instead of one
   turn for the seller. Openings are not serialized: every request prepares
   first, so a queue behind an on-chain opening would delay buyers that already
@@ -33,14 +34,17 @@ that batches requests, such as vLLM, sat mostly idle (#1103).
   and takes a place on that offer. A failed request starts a check instead of
   taking the offer down; the offer leaves only if the check fails. One check
   runs at a time, and failures start at most one per readiness tick.
-- With more than one slot, a full seller stays in the catalog and in the index
+- With a limit configured, a full seller stays in the catalog and in the index
   and refuses at the quote. Withdrawing it at each busy moment would also make
   the catalog of every other buyer stale.
 
 ## Consequences
 
-- With no limit configured, or a limit of one, readiness, the global paid turn
-  and publishing behave as before.
+- With no limit configured there are no slots: only a running engine makes an
+  offer busy, and readiness, the global paid turn and publishing behave as
+  before.
+- A limit of one keeps the global paid turn and the renewal between answers, but
+  all offers share the one slot and the seller stays listed while it answers.
 - A check does not count against the seller-wide slots, so a seller with several
   offers can run one check per offer beside its answers.
 - An engine that ignores cancellation keeps its slot until it finishes.

@@ -1,6 +1,6 @@
 export class GenerationSlots {
   private taken = 0;
-  constructor(private readonly limit: number = Number.POSITIVE_INFINITY) {
+  constructor(private readonly limit: number) {
     if (!(limit >= 1)) throw new RangeError('A seller needs one slot.');
   }
   get full() {

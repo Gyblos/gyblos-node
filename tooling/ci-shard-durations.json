@@ -624,6 +624,7 @@
   "tests/lab/seller-opening-fee-guard-native.test.ts": 30133163000,
   "tests/lab/seller-opening-slow-channel-native.test.ts": 10118950500,
   "tests/lab/seller-outage-past-grace-native.test.ts": 11000000000,
+  "tests/lab/seller-parallel-channels.test.ts": 13480872452,
   "tests/lab/seller-pristine-reservation.test.ts": 1739475000,
   "tests/lab/seller-released-slot-native.test.ts": 2091638000,
   "tests/lab/seller-session-registry-native.test.ts": 10833248500,
