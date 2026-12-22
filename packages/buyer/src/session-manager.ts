@@ -51,8 +51,8 @@ import {
 } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
-import { dispatchWrite, type ChatRequestDispatch } from './model-routes';
-import { selectionPorts } from './paid-stop';
+import { dispatchWrite } from './model-routes';
+import { selectionPorts, type TurnPorts } from './paid-stop';
 import { pinnedFallback } from './pinned-policy';
 import { pinnedConfirmation, retiredConfirmation } from './pinned-selection';
 import { channelRefusal, requotedChannel } from './requoted-channel';
@@ -78,9 +78,7 @@ type SelectionEntry = Awaited<ReturnType<typeof selectWinner>> & {
   permission?: BuyerApiKeyOperation;
   replacementConfirmed?: boolean;
   progress?: () => void;
-  dispatch?: ChatRequestDispatch;
-  halt?: AbortSignal;
-};
+} & TurnPorts;
 
 export interface SessionState extends retiring.RetirementState {
   activeRequest?: (id: string, seller: string) => boolean;

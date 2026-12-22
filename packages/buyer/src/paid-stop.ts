@@ -2,7 +2,13 @@ import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import type { SessionApproval } from '@gyblos/node/session-accounting';
 
 import type { ChatPayment } from './free-sse';
+import type { ChatRequestDispatch } from './model-routes';
 import type { SessionState } from './session-manager';
+
+export interface TurnPorts {
+  dispatch?: ChatRequestDispatch;
+  halt?: AbortSignal;
+}
 
 export function stoppableTurn(current: AbortSignal) {
   const work = new AbortController();

@@ -215,8 +215,8 @@ void test('request reuse cannot approve away output published before an invalid 
       },
     );
     await rig.buyer.begin(await batchSessionRequest(execution));
-    const outcome = await host.service
-      .exchange(
+    await assert.rejects(
+      host.service.exchange(
         parseBatchChannelRequest({
           version: BATCH_CHANNEL.version,
           requestId: execution.requestId,
@@ -226,34 +226,10 @@ void test('request reuse cannot approve away output published before an invalid 
         rig.terms.buyerNodeId,
         new AbortController().signal,
         async () => {},
-      )
-      .then(
-        (completed) => ({ completed }),
-        (error: unknown) => ({ error }),
-      );
-    if ('error' in outcome) {
-      assert.ok(outcome.error instanceof BatchChannelError);
-      assert.equal(outcome.error.code, SESSION_CODES.BINDING);
-      assert.equal(await rig.buyer.releaseAbandoned?.(async () => true), true);
-      continue;
-    }
-    const completed = outcome.completed;
-    if (!('bill' in completed)) assert.fail('missing execution bill');
-    const voucher = await rig.buyer.approve(
-      completed.bill,
-      completed.bill.chargedAtomic,
+      ),
+      { code: SESSION_CODES.LIMIT },
     );
-    await host.service.exchange(
-      parseBatchChannelRequest({
-        version: BATCH_CHANNEL.version,
-        requestId: (100 + index).toString(16).padStart(32, '0'),
-        method: BATCH_METHODS.APPROVE,
-        params: { bill: completed.bill, voucher },
-      }),
-      rig.terms.buyerNodeId,
-      new AbortController().signal,
-    );
-    await rig.buyer.acknowledge(completed.bill.requestId);
+    assert.equal(await rig.buyer.releaseAbandoned?.(async () => true), true);
   }
   assert.equal(offers.generations(), 8);
   await assert.rejects(

@@ -664,7 +664,7 @@
   "packages/engine-ollama/src/tokenizer.ts": 3,
   "packages/engine-ollama/src/tool-template.ts": 17,
   "packages/engine-openai/src/constants.ts": 9,
-  "packages/engine-openai/src/engine.ts": 27,
+  "packages/engine-openai/src/engine.ts": 21,
   "packages/engine-openai/src/tools.ts": 5,
   "packages/identity/src/accounts.ts": 8,
   "packages/identity/src/binding.ts": 10,

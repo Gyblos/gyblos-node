@@ -14,15 +14,10 @@ import {
 import type { OpenAiEngineSettings } from './engine';
 import { openAiMessages, openAiTools } from './tools';
 
-// OpenAI's own API and its regional hosts (eu.api.openai.com).
 const isOpenAi = (base: string) => {
   const host = new URL(base).hostname.replace(/\.$/, '');
   return host === OPENAI_HOST || host.endsWith(`.${OPENAI_HOST}`);
 };
-
-// vLLM, SGLang and llama.cpp honor the template switch; Ollama's /v1 ignores it and turns thinking
-// off from reasoning effort "none" instead. Each server ignores the other's field. LM Studio
-// honors neither, so thinking must be off there (docs/configuration.md).
 function thinkingFields(
   thinking: OpenAiThinkingSwitch | undefined,
   level: ReasoningLevel,
@@ -54,8 +49,6 @@ export const completionRequest = (
   model: settings.model,
   messages: openAiMessages(messages),
   ...openAiTools(input.tools, input.toolChoice),
-  // OpenAI's own API takes the newer name, which its reasoning models require; compatible
-  // servers take max_tokens.
   [isOpenAi(settings.base) ? 'max_completion_tokens' : 'max_tokens']:
     input.maxTokens,
   stream: true,

@@ -47,6 +47,7 @@ import type { ToolChatMessage } from '@gyblos/protocol/tools';
 import type { RouteProbe } from '@gyblos/transport-iroh';
 import type { FreeExecutionService } from '@gyblos/transport-iroh/free-server';
 
+import type { DeclaredEstimate } from './declared-estimate';
 import { runFreeAdmitted } from './free-admitted';
 import { freeInputTokens, supportedInput } from './free-execution-input';
 import { createFreeStreamOutput } from './free-execution-stream';
@@ -85,6 +86,7 @@ export interface SellerFreeExecutionOptions {
   engine: Engine;
   // Recounted with the model's tokenizer, or declared by the engine's provider.
   meter: FreeMeter;
+  estimate?: DeclaredEstimate;
   readiness: () => QuoteReadiness;
   now: () => number;
   // The seller's one ledger (single use, concurrency, distinct buyers), shared by all its free offers.
@@ -246,7 +248,11 @@ async function respond(
               inputTokens,
               window,
               run,
-              onDelta && { deliver: onDelta, meter: options.meter },
+              onDelta && {
+                deliver: onDelta,
+                meter: options.meter,
+                estimate: options.estimate,
+              },
               remainingMs,
             )
           : await run();
@@ -337,7 +343,7 @@ async function generateResponse(
   header: ResponseHeader,
   options: SellerFreeExecutionOptions,
   signal: AbortSignal,
-  { onText, onFinalUsage }: WelcomeOutput,
+  { onText, onFinalUsage, onRunningUsage }: WelcomeOutput,
   observer: ReturnType<typeof sellerExecutionTelemetry>,
   receipt: ReturnType<typeof sellerReceiptObservation>,
 ): Promise<FreeExecutionResponse> {
@@ -361,7 +367,9 @@ async function generateResponse(
       meter: options.meter,
       contextTokens: options.model.contextTokens,
       signal,
-      ...(streaming ? { onText: streaming.onText, onFinalUsage } : {}),
+      ...(streaming
+        ? { onText: streaming.onText, onFinalUsage, onRunningUsage }
+        : {}),
       generated: (duration) => observer?.generated(duration),
     });
     checkSignal(signal);

@@ -331,9 +331,8 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
     await (blockMode ? blockDigest : batchExecutionDigest)(request),
   );
   signal.throwIfAborted();
-  const stoppable = stoppableContext(context, request);
-  if (blockMode) return runBuyerBlocks(stoppable, request, signal, onDelta);
-  return runBuyerSession(stoppable, request, {
+  if (blockMode) return runBuyerBlocks(context, request, signal, onDelta);
+  return runBuyerSession(context, request, {
     started,
     verifyUsage: async (result) =>
       verifiedCharge(context, quote, input, result),
@@ -354,7 +353,7 @@ async function runBuyerSession<Remote extends BatchDestination>(
     onDelta?: (text: string) => Promise<void>;
   },
 ) {
-  const { options, terms, rpc, approve } = context;
+  const { options, terms, rpc, approve } = stoppableContext(context, request);
   const { signal, onDelta, started } = steps;
   const pending = await batchSessionRequest(request);
   let first: number | null = null;
