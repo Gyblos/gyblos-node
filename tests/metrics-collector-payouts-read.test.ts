@@ -3,15 +3,33 @@ import test from 'node:test';
 
 import { DEVNET_USDC } from '@gyblos/config/network';
 import { runChainIndex } from '@gyblos/metrics-collector/chain/indexer';
-import { CHAIN_INDEX } from '@gyblos/metrics-collector/constants';
+import {
+  ChainRpcError,
+  type ChainRpc,
+} from '@gyblos/metrics-collector/chain/rpc';
+import {
+  CHAIN_CHANNEL_CLOSED,
+  CHAIN_CHANNEL_DISTRIBUTED,
+  CHAIN_INDEX,
+} from '@gyblos/metrics-collector/constants';
 import type {
   ChainStats,
   ChainWindowStats,
 } from '@gyblos/metrics-collector/stats-chain';
 
 import { DEVNET_CHAIN } from './support/metrics-collector';
-import { endpoints, fakeChainRpc } from './support/metrics-collector-chain';
-import { CHANNEL, openAccount } from './support/metrics-collector-chain-index';
+import {
+  endpoints,
+  fakeChainRpc,
+  PROGRAM,
+  withSignature,
+  type ChainEntry,
+} from './support/metrics-collector-chain';
+import {
+  CHANNEL,
+  gyblosOpens,
+  openAccount,
+} from './support/metrics-collector-chain-index';
 import {
   channel,
   instruction,
@@ -32,7 +50,7 @@ const EARLY = START + 2 * HOUR;
 const LATE = START + 3 * HOUR;
 
 interface Follow {
-  followedAt?: number | null;
+  readTo?: number | null;
   status?: string | null;
   following?: number;
   gyblos?: number;
@@ -46,21 +64,27 @@ function followed(database: SqliteD1, address: string, follow: Follow = {}) {
   });
   database.raw
     .prepare(
-      'UPDATE collector_chain_channels SET following = ?, followed_at = ?, status = ?, opened_at = ? WHERE channel = ?',
+      'UPDATE collector_chain_channels SET following = ?, read_to = ?, status = ?, opened_at = ? WHERE channel = ?',
     )
     .run(
       follow.following ?? 1,
-      follow.followedAt === undefined ? EARLY : follow.followedAt,
+      follow.readTo === undefined ? EARLY : follow.readTo,
       follow.status === undefined ? 'open' : follow.status,
       OPENED,
       address,
     );
 }
 
-function paidOut(database: SqliteD1, address: string) {
-  const signature = sig(address);
-  tx(database, signature, EARLY, 1);
-  instruction(database, signature, 0, 'distribute', address);
+function onChain(
+  database: SqliteD1,
+  address: string,
+  slot: number,
+  ...kinds: string[]
+) {
+  const signature = sig(`${address}${slot}`);
+  tx(database, signature, EARLY, 1, { slot });
+  for (const [index, kind] of kinds.entries())
+    instruction(database, signature, index, kind, address);
 }
 
 async function readTo(database: SqliteD1) {
@@ -85,34 +109,37 @@ function indexed() {
   const database = createCollectorD1();
   database.raw
     .prepare(
-      'INSERT INTO collector_chain_cursor (id, gap_full, backfill_full, backfill_done, updated_at) VALUES (1, 0, 0, 1, ?)',
+      'INSERT INTO collector_chain_cursor (id, gap_full, backfill_full, backfill_done, updated_at, read_to) VALUES (1, 0, 0, 1, ?, ?)',
     )
-    .run(LATE);
+    .run(LATE, LATE);
   return database;
 }
 
 void test('payouts are read up to the oldest poll of a channel that can still pay', async () => {
   const database = indexed();
   assert.equal(await readTo(database), null);
-  followed(database, 'late', { followedAt: LATE });
+  followed(database, 'late', { readTo: LATE });
   assert.equal(await readTo(database), LATE);
   followed(database, 'early', { status: 'closing' });
   assert.equal(await readTo(database), EARLY);
-  followed(database, 'new', { followedAt: null, status: null });
+  followed(database, 'new', { readTo: null, status: null });
   assert.equal(await readTo(database), OPENED);
 });
 
 void test('a channel whose last payout is read no longer holds the time back', async () => {
-  for (const status of ['distributed', 'closed']) {
+  for (const status of [CHAIN_CHANNEL_DISTRIBUTED, CHAIN_CHANNEL_CLOSED]) {
     const database = indexed();
     followed(database, 'done', { status });
-    assert.equal(await readTo(database), EARLY, `${status}, payout unread`);
-    paidOut(database, 'done');
-    assert.equal(await readTo(database), null, `${status}, payout read`);
+    assert.equal(await readTo(database), EARLY, `${status}, nothing read`);
+    onChain(database, 'done', 1, 'distribute');
+    onChain(database, 'done', 2, 'seal');
+    assert.equal(await readTo(database), EARLY, `${status}, early payout read`);
+    onChain(database, 'done', 3, 'distribute');
+    assert.equal(await readTo(database), null, `${status}, last payout read`);
   }
   const database = indexed();
-  followed(database, 'partial', { status: 'open' });
-  paidOut(database, 'partial');
+  followed(database, 'open');
+  onChain(database, 'open', 1, 'distribute');
   assert.equal(await readTo(database), EARLY);
 });
 
@@ -124,22 +151,141 @@ void test('only followed Gyblos channels in USDC hold the time back', async () =
   assert.equal(await readTo(database), null);
 });
 
-void test('each chain run moves the time, and the run that reads the payout clears it', async () => {
+const LATER = EARLY + CHAIN_INDEX.followIntervalMs;
+const AT_LAST = LATER + CHAIN_INDEX.followIntervalMs;
+
+function story() {
   const database = createCollectorD1();
   const [, payout, open] = lifecycle(DEVNET_USDC);
   assert.ok(payout && open);
   const history = [open];
-  const { rpc } = fakeChainRpc(history, { [CHANNEL]: openAccount });
-  const run = (now: number) =>
-    runChainIndex(database, endpoints(rpc), now, DEVNET_CHAIN);
+  const run = (
+    now: number,
+    {
+      live = true,
+      budget,
+      rpc = (chain: ChainRpc) => chain,
+    }: {
+      live?: boolean;
+      budget?: number;
+      rpc?: (chain: ChainRpc) => ChainRpc;
+    } = {},
+  ) => {
+    const chain = fakeChainRpc(history, {
+      [CHANNEL]: live ? openAccount : null,
+    });
+    return runChainIndex(
+      database,
+      endpoints(rpc(chain.rpc), budget),
+      now,
+      DEVNET_CHAIN,
+    );
+  };
+  const filler = (count: number, address: string, slot: number) =>
+    Array.from({ length: count }, (_, index) =>
+      withSignature(`filler${index}`, undefined, {
+        slot,
+        addresses: [address],
+      }),
+    );
+  return { database, history, payout, open, run, filler };
+}
+
+void test('each chain run moves the time, and the run that reads the payout clears it', async () => {
+  const { database, history, payout, run } = story();
   await run(EARLY);
   assert.equal(await readTo(database), EARLY);
   history.unshift(payout);
-  const soon = EARLY + CHAIN_INDEX.followIntervalMs / 2;
-  await run(soon);
+  await run(EARLY + CHAIN_INDEX.followIntervalMs / 2);
   assert.equal(await readTo(database), EARLY);
-  const later = EARLY + CHAIN_INDEX.followIntervalMs;
-  const gone = fakeChainRpc(history, { [CHANNEL]: null });
-  await runChainIndex(database, endpoints(gone.rpc), later, DEVNET_CHAIN);
+  await run(LATER, { live: false });
   assert.equal(await readTo(database), null);
+});
+
+void test('a poll that did not read everything leaves the time where it was', async () => {
+  const unread = {
+    'too many transactions': async ({
+      history,
+      payout,
+      run,
+      filler,
+    }: ReturnType<typeof story>) => {
+      history.unshift(
+        payout,
+        ...filler(
+          CHAIN_INDEX.maxReadsPerChannelPoll,
+          CHANNEL,
+          payout.listed.slot,
+        ),
+      );
+      await run(LATER);
+    },
+    'no calls left': async ({
+      history,
+      payout,
+      run,
+    }: ReturnType<typeof story>) => {
+      history.unshift(payout);
+      await run(LATER, { budget: 2 });
+    },
+    'a transaction that cannot be read': async ({
+      history,
+      payout,
+      run,
+    }: ReturnType<typeof story>) => {
+      history.unshift(payout);
+      await assert.rejects(
+        run(LATER, {
+          rpc: (chain) => ({
+            ...chain,
+            transaction: () =>
+              Promise.reject(new ChainRpcError('transaction unavailable')),
+          }),
+        }),
+      );
+    },
+  };
+  for (const [name, poll] of Object.entries(unread)) {
+    const chain = story();
+    await chain.run(EARLY);
+    await poll(chain);
+    const [polled] = chain.database.rows(
+      'SELECT followed_at FROM collector_chain_channels',
+    );
+    assert.equal(polled?.followed_at, LATER, name);
+    assert.equal(await readTo(chain.database), EARLY, name);
+    await chain.run(AT_LAST, { live: false });
+    assert.equal(await readTo(chain.database), null, name);
+  }
+});
+
+void test('channels opened in a part of the list not read yet hold the time back', async () => {
+  const failing = story();
+  await failing.run(EARLY);
+  await assert.rejects(
+    failing.run(LATER, {
+      rpc: (chain) => ({
+        ...chain,
+        signatures: (address, range) =>
+          address === PROGRAM
+            ? Promise.reject(new ChainRpcError('list unavailable'))
+            : chain.signatures(address, range),
+      }),
+    }),
+  );
+  assert.equal(await readTo(failing.database), EARLY);
+  await failing.run(AT_LAST);
+  assert.equal(await readTo(failing.database), AT_LAST);
+
+  const gap = story();
+  await gap.run(EARLY);
+  const [other] = gyblosOpens(1) as [ChainEntry];
+  gap.history.unshift(
+    ...gap.filler(CHAIN_INDEX.signaturesPerPage, PROGRAM, other.listed.slot),
+    other,
+  );
+  await gap.run(LATER);
+  assert.equal(await readTo(gap.database), EARLY);
+  await gap.run(AT_LAST);
+  assert.equal(await readTo(gap.database), AT_LAST);
 });
