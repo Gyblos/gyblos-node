@@ -4,6 +4,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { BuyerSessionRequired, DesktopBuyerFailure } from './buyer-error';
 import type { ChannelSettings } from './channel-settings';
 import { CHAT_FAILURE, chatFailureReason } from './constants';
+import { NEVER_SENT_REASON } from './never-sent';
 import { LegacyPaymentReview } from './x402-budget';
 import { PaidSellerLimitError, StaleSellerOffer } from './x402-model';
 import { buyerStartupAction, X402_ACTION } from './x402/constants';
@@ -73,7 +74,7 @@ export function actionFailure(
     error instanceof PaidSellerLimitError ||
     error instanceof BuyerSessionRequired
   )
-    return { ...failure, failureReason: CHAT_FAILURE.NOT_SENT };
+    return { ...failure, failureReason: NEVER_SENT_REASON.REQUEST_REFUSED };
   if (!(error instanceof DesktopBuyerFailure)) return failure;
   if (error.code === CHAT_FAILURE.KEY_REVIEW)
     return {
@@ -90,7 +91,7 @@ export function actionFailure(
   if (exhausted) return { ...failure, failureReason: exhausted };
   if (
     error.code === CHAT_FAILURE.DECLINED ||
-    error.code === CHAT_FAILURE.FREE_LIMIT
+    (error.code === CHAT_FAILURE.FREE_LIMIT && !error.neverSent)
   )
     return { ...failure, failureReason: error.code };
   if (error.neverSent)

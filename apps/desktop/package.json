@@ -41,6 +41,7 @@
     "./renderer-protocol": "./src/renderer-protocol.ts",
     "./code-highlight": "./src/ui/code-highlight.ts",
     "./message-text": "./src/ui/MessageText.tsx",
+    "./failed-turn": "./src/ui/FailedTurn.tsx",
     "./answer-model": "./src/ui/AnswerModel.tsx",
     "./status-tone": "./src/ui/status-tone.ts",
     "./status-balance": "./src/ui/status-balance.ts",

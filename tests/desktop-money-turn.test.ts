@@ -2,10 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  BUYER_ROUTING_CODES,
+  SELLER_SELECTION_CODES,
+} from '@gyblos/core/constants';
+import {
   BuyerSessionRequired,
   desktopBuyerFailure,
 } from '@gyblos/desktop/buyer-error';
-import { CHAT_FAILURE } from '@gyblos/desktop/constants';
+import { CHAT_FAILURE, PAYMENT_METHOD } from '@gyblos/desktop/constants';
+import { FailedTurn } from '@gyblos/desktop/failed-turn';
 import { MONEY_COPY } from '@gyblos/desktop/money-copy';
 import { MONEY_TURN_ACTION, moneyTurn } from '@gyblos/desktop/money-turn';
 import {
@@ -13,6 +18,7 @@ import {
   neverSentCopy,
   neverSentReasonOf,
 } from '@gyblos/desktop/never-sent';
+import { CHAT_ROLE, MESSAGE_STATE } from '@gyblos/desktop/ui-constants';
 import { actionFailure } from '@gyblos/desktop/x402-failure';
 import {
   emptyX402,
@@ -22,9 +28,13 @@ import {
 } from '@gyblos/desktop/x402-model';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
+import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/payments/constants';
 
+import { renderMarkup } from './support/desktop-markup';
 import { policy } from './support/desktop-stream';
 
 const { CHANNELS, SELLERS, EDIT } = MONEY_TURN_ACTION;
@@ -50,6 +60,29 @@ function shown({ failureReason }: Reported, free = false, text = '') {
     model: { id: 'm', name: 'm', free },
     text,
   });
+}
+function rendered(failureReason: Reported['failureReason']) {
+  const ignore = () => {};
+  return renderMarkup(
+    FailedTurn({
+      message: {
+        id: 'answer',
+        role: CHAT_ROLE.ASSISTANT,
+        text: '',
+        tools: [],
+        model: { id: 'm', name: 'm', free: false },
+        state: MESSAGE_STATE.FAILED,
+        paymentMethod: PAYMENT_METHOD.USDC,
+        sentAt: null,
+        failureReason: failureReason ?? CHAT_FAILURE.INTERRUPTED,
+      },
+      separateDraft: false,
+      onConnections: ignore,
+      onSellers: ignore,
+      onEdit: ignore,
+      onSettings: ignore,
+    }),
+  );
 }
 function turn(code: string, neverSent: boolean, free = false, text = '') {
   return shown(reported(refusal(code, neverSent)), free, text);
@@ -116,16 +149,45 @@ void test('only a payment that could not be prepared leaves the seller-unavailab
   );
 });
 
-void test('a question the buyer never sent keeps its reason up to the chat', () => {
-  for (const code of [
-    ...Object.values(SESSION_CODES),
-    ...Object.values(PAID_BUYER_CODES),
-    ...Object.values(PAID_EXECUTION_CODES),
-  ]) {
-    const { failureReason } = reported(refusal(code, true));
-    assert.notEqual(failureReason, undefined, code);
-    assert.notEqual(shown({ failureReason })?.text, MONEY_COPY.noAnswer, code);
-  }
+void test('no question the buyer never sent is shown as an unknown charge', () => {
+  const wires = [
+    SESSION_CODES,
+    BUYER_ROUTING_CODES,
+    SELLER_SELECTION_CODES,
+    PAID_BUYER_CODES,
+    PAID_EXECUTION_CODES,
+    FREE_EXECUTION_CODES,
+    BUYER_KEY_CODES,
+    PAYMENT_ERROR_CODES,
+  ].flatMap((codes) => Object.values(codes).map((code) => ({ code })));
+  const tooLong = {
+    code: BUYER_API.CONTEXT_LENGTH_EXCEEDED,
+    [BUYER_API.ERROR_CODE_FIELD]: FREE_EXECUTION_CODES.LIMIT,
+  };
+  for (const wire of [...wires, tooLong])
+    for (const blocked of [false, true]) {
+      const error = desktopBuyerFailure(
+        { ...wire, [BUYER_API.NEVER_SENT_FIELD]: true },
+        policy,
+      );
+      const label = wire.code + (blocked ? ' blocked' : '');
+      const { failureReason } = reported(error, blocked);
+      assert.notEqual(failureReason, undefined, label);
+      assert.doesNotMatch(
+        rendered(failureReason),
+        /charge is unknown|know yet if it was charged/,
+        label,
+      );
+    }
+});
+
+void test('a limit reached after sending keeps the charge unknown', () => {
+  assert.match(
+    rendered(
+      reported(refusal(FREE_EXECUTION_CODES.LIMIT, false)).failureReason,
+    ),
+    /The final charge is unknown\./,
+  );
 });
 
 void test('a question never sent while another payment is under review is not called uncertain', () => {
@@ -151,7 +213,7 @@ void test('a question the app stopped before sending is not called uncertain', (
     for (const blocked of [false, true])
       assert.equal(
         reported(error, blocked).failureReason,
-        CHAT_FAILURE.NOT_SENT,
+        NEVER_SENT_REASON.REQUEST_REFUSED,
       );
 });
 
