@@ -111,7 +111,12 @@ newest balance read for the same wallet and network, whichever screen read it
 the screen that made it. The status bar reads it again when a request sent from
 the app ends, and Overview when a deposit enters, opens in or leaves a channel.
 Until the first list arrives both read "Checking channels…"; if the list call
-fails before any list has arrived, they read "Not available yet".
+fails before any list has arrived, they read "Not available yet". An empty
+wallet reads "No USDC in your wallet". **Spent** shows no figure while a payment
+is under review ("Can't be shown while a payment is being checked") or when the
+spending cannot be read ("Spending could not be read"); `spentDetail` in
+`spent-detail.ts` picks the text. In other cases, such as before the first read,
+the figure is missing without a reason.
 
 **The Chat composer bar** shows **Total · USDC**, **Available · USDC** and **In
 open channels · USDC** from one calculation with Billing: `composerFigures` in
@@ -452,6 +457,21 @@ content is not encrypted.
   For interrupted paid responses it can reconcile local spending records against
   verified payment evidence. When the original session is unavailable, review
   the payment history in Billing → History.
+- A paid turn whose money is in doubt shows one notice that says what is known
+  (`moneyTurn` in `money-turn.ts`, texts in `money-copy.ts`). An unconfirmed
+  channel (`PAYMENT_SESSION_STATUS_UNKNOWN`) and a payment that could not be
+  prepared (`PAYMENT_SESSION_UNAVAILABLE`) say the attempt was not sent or
+  charged and that the deposit may already be in a channel. An interrupted turn
+  with no text says the charge is not known yet. **Check channels** opens
+  **Billing → Channels** and sends nothing. A turn that kept partial text shows
+  **Check status** and **Review in Billing** instead.
+- A question the app itself stops before sending, or that the buyer proves it
+  never sent, is never shown as an unknown charge, also while another payment is
+  under review.
+- The buyer does not tell the app three cases apart yet. A question repeated
+  after an interrupted paid answer arrives as an unconfirmed channel. A seller
+  model that fails before charging arrives as an interrupted turn. A seller the
+  buyer stopped using arrives as a payment that could not be prepared.
 - A verified channel refusal links to Billing for channel status or to Models
   for changed seller terms or a replacement.
 - Earlier desktop versions may decline to load archives containing newer turn
