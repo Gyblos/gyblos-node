@@ -215,11 +215,13 @@ export function serveIroh(
     );
   }
 
-  async function handle(connection: Connection) {
-    const peer = connection.remoteId().toString();
-    const alpn = Buffer.from(connection.alpn()).toString();
+  function admitted(
+    connection: Connection,
+    peer: string,
+    alpn: string,
+    paid: boolean,
+  ) {
     const family = connectionFamily(alpn);
-    const paid = paidAlpn(alpn) && batchSessions !== undefined;
     const slot = `${family}:${peer}`;
     if (paid) quiet.replace(slot);
     const releasePeer = admission.established(peer, family);
@@ -230,17 +232,25 @@ export function serveIroh(
       : undefined;
     if (!releasePeer || !releaseQuota) {
       releasePeer?.();
+      return undefined;
+    }
+    const release = () => {
+      releaseQuota();
+      releasePeer();
+    };
+    return paid ? quiet.hold(slot, connection, release) : release;
+  }
+
+  async function handle(connection: Connection) {
+    const peer = connection.remoteId().toString();
+    const alpn = Buffer.from(connection.alpn()).toString();
+    const paid = paidAlpn(alpn) && batchSessions !== undefined;
+    const release = admitted(connection, peer, alpn, paid);
+    if (!release) {
       connection.close(streamCloseCode, []);
       return;
     }
     connections.add(connection);
-    const releaseLeases = () => {
-      releaseQuota();
-      releasePeer();
-    };
-    const release = paid
-      ? quiet.hold(slot, connection, releaseLeases)
-      : releaseLeases;
     const controller = new AbortController();
     void connection.closed().then(
       () => controller.abort(),

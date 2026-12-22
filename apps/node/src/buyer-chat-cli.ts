@@ -265,8 +265,7 @@ export async function chatSession(
         : ((await options.timing.next()) ?? null);
     const stopped = turn.stopped() ? stoppedText(result) : undefined;
     reportTurn(result, options, timing, stopped);
-    if (result.status === CHAT_TURN_STATUSES.UNCERTAIN) {
-      if (stopped) return undefined;
+    if (result.status === CHAT_TURN_STATUSES.UNCERTAIN && !stopped) {
       if (!options.json) options.write(uncertainMessage(result.neverSent));
       return {
         requestDigest: paid ? result.requestDigest : undefined,
@@ -385,10 +384,11 @@ export async function main(
     );
     if (exitCode !== undefined) process.exitCode = exitCode;
   } catch (error) {
-    const { entry, message } = await startupFailure(error);
+    const { entry, message, reason } = await startupFailure(error);
     if (json)
       jsonFailure(output, entry, message, EXIT.failure, {
         code: FREE_BUYER_CODES.CONFIG,
+        reason,
       });
     else console.error(message);
     process.exitCode = EXIT.failure;
