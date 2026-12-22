@@ -102,12 +102,9 @@ const reasons: Partial<Record<ChatErrorCode, string>> = {
     'The wallet cannot fund the channel deposit; fund its deposit_address and resend the request.',
   [PAID_BUYER_CODES.BALANCE_FREEING]:
     'Your question was not sent: an idle channel could not be checked or closed in time to free its deposit, and that channel may still be closing. Send again later, or close it with `gyblos buyer channels close`.',
-  [SESSION_CODES.OPENING_ABSENT]:
-    'The channel deposit did not go through, so no funds moved. Ask again to open a channel.',
-  [SESSION_CODES.OPENING_PENDING]:
-    'The network has not confirmed the channel deposit yet. Wait a minute and ask again; the same deposit is used.',
-  [SESSION_CODES.OPENING_RETURNED]:
-    'The channel deposit was returned to the wallet.',
+  [SESSION_CODES.OPENING_ABSENT]: 'The payment channel could not be opened.',
+  [SESSION_CODES.OPENING_PENDING]: 'The payment channel is not confirmed yet.',
+  [SESSION_CODES.OPENING_RETURNED]: 'The payment channel did not open.',
   [SESSION_CODES.REQUEST_DECLINED]:
     'The seller declined this request on the payment channel.',
   [SESSION_CODES.INVALID]: 'The payment channel request was invalid.',
@@ -126,7 +123,7 @@ const reasons: Partial<Record<ChatErrorCode, string>> = {
   [SESSION_CODES.UNVERIFIED]:
     'The payment channel could not be verified. Check it with `gyblos buyer channels`.',
   [SESSION_CODES.UNAVAILABLE]:
-    'The payment channel could not be prepared or checked right now. Try again in a moment.',
+    'The payment channel could not be prepared or checked.',
   [SESSION_CODES.FEE_PAYER_RENT]:
     'The seller cannot open payment channels right now because its fee payer is short of SOL.',
   [BUYER_ROUTING_CODES.INVALID]: 'The routing input was invalid.',

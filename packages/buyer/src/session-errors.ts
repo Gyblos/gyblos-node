@@ -115,6 +115,22 @@ function unpricedView(error: UnpricedSellerError): ChatErrorView {
       'This seller has no confirmed price for this buyer, and no complete discovery index read by this buyer lists it (none is configured, or the read stopped before the last page), so its price cannot be checked. Choose another seller. In the command line, pass --accept-price-change to pay its current price; `gyblos buyer sellers` lists the sellers.',
   };
 }
+const unsentOpeningDetails: Partial<Record<ChatErrorView['code'], string>> = {
+  [SESSION_CODES.FEE_PAYER_RENT]:
+    'The seller cannot open payment channels right now: its fee payer cannot pay the network rent, so the channel deposit failed. No funds moved. Choose another seller, or ask the seller to add SOL to its fee payer.',
+  [SESSION_CODES.OPENING_ABSENT]:
+    'The channel deposit did not go through, so no funds moved. Ask again to open a channel.',
+  [SESSION_CODES.OPENING_PENDING]:
+    'The network has not confirmed the channel deposit yet. Wait a minute and ask the same seller again to use that deposit.',
+  [SESSION_CODES.OPENING_RETURNED]:
+    'The channel deposit was returned to the wallet. Ask again to open a channel.',
+};
+function unsentOpeningView(error: UnsentOpeningError): ChatErrorView {
+  return {
+    ...unavailable(error.code, true),
+    detail: unsentOpeningDetails[error.code],
+  };
+}
 // Paid errors only; anything else is left to the free answer.
 export function classifyPaidError(
   error: unknown,
@@ -162,15 +178,7 @@ export function classifyPaidError(
       detail:
         'The seller did not accept a long request (more than 128 output tokens or 64 KiB of input). It may run an older Gyblos version that must be updated, have long requests turned off, require paying in parts on a channel opened without them, or be pausing long requests from this buyer after unpaid cuts. Ask for 128 output tokens or fewer with a shorter input, or use another seller.',
     };
-  if (
-    error instanceof UnsentOpeningError &&
-    error.code === SESSION_CODES.FEE_PAYER_RENT
-  )
-    return {
-      ...unavailable(error.code, true),
-      detail:
-        'The seller cannot open payment channels right now: its fee payer cannot pay the network rent, so the channel deposit failed. No funds moved. Choose another seller, or ask the seller to add SOL to its fee payer.',
-    };
+  if (error instanceof UnsentOpeningError) return unsentOpeningView(error);
   if (isUnsentChannelError(error)) return unavailable(error.code, true);
   if (error instanceof DeclinedChannelRequest)
     return unavailable(error.code, false);

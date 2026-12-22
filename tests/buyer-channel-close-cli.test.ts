@@ -3,7 +3,10 @@ import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 
 import { PAID_WITHDRAW_CODES } from '@gyblos/buyer/constants';
-import { closeExplanation } from '@gyblos/node-app/buyer-channel-close-cli';
+import {
+  closeExplanation,
+  openingRefusal,
+} from '@gyblos/node-app/buyer-channel-close-cli';
 import { main as channelsMain } from '@gyblos/node-app/buyer-channels-cli';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { WITHDRAW_STEPS } from '@gyblos/node/buyer-withdraw';
@@ -388,4 +391,10 @@ void test('a seller id prefix that is not hex prints the usage', async (t) => {
       'Usage: gyblos buyer channels close <seller id prefix> [--yes] [--json]\n',
     );
   }
+});
+
+void test('a close refused while the channel opens says what finishes the opening', () => {
+  assert.match(openingRefusal('1a2b3c4d'), /still opening; nothing was closed/);
+  assert.match(openingRefusal('1a2b3c4d'), /`gyblos buyer start`/);
+  assert.match(openingRefusal('1a2b3c4d'), /`gyblos buyer withdraw`/);
 });

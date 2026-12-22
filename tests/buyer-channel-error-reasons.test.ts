@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { chatErrorReason } from '@gyblos/buyer/chat-error-reason';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
+import { UnsentOpeningError } from '@gyblos/node/batch-buyer';
 import { BatchChannelError } from '@gyblos/protocol/batch-channel';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
@@ -49,6 +50,34 @@ void test('a failure outside a registered paid attempt does not claim it was nev
       classifyPaidError(error, { paid: false, dispatched: false })?.neverSent,
       false,
     );
+});
+
+void test('what a seller answers never becomes a statement about the deposit or an invitation to resend', () => {
+  for (const code of [
+    SESSION_CODES.OPENING_ABSENT,
+    SESSION_CODES.OPENING_PENDING,
+    SESSION_CODES.OPENING_RETURNED,
+    SESSION_CODES.UNAVAILABLE,
+  ]) {
+    const view = classifyPaidError(new BatchClientError(code, true, true), {
+      paid: true,
+      dispatched: true,
+    });
+    const text = view?.detail ?? chatErrorReason(code) ?? '';
+    assert.notEqual(text, '');
+    assert.doesNotMatch(text, /funds|deposit|wallet|again/i, code);
+  }
+});
+
+void test('the buyer explains its own check of the deposit', () => {
+  const detail = (code: ConstructorParameters<typeof UnsentOpeningError>[0]) =>
+    classifyPaidError(new UnsentOpeningError(code))?.detail ?? '';
+  assert.match(detail(SESSION_CODES.OPENING_ABSENT), /no funds moved/);
+  assert.match(detail(SESSION_CODES.OPENING_PENDING), /ask the same seller/);
+  assert.match(
+    detail(SESSION_CODES.OPENING_RETURNED),
+    /returned to the wallet/,
+  );
 });
 
 void test('every payment channel failure has a sentence, not only a code', () => {
