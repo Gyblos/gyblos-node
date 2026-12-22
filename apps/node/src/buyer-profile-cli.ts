@@ -6,7 +6,10 @@ import {
   BUYER_COMMANDS as COMMANDS,
 } from '@gyblos/buyer/command-constants';
 import { BUYER_SETTINGS_MESSAGES } from '@gyblos/buyer/constants';
-import { DAMAGED_BUYER_ROLE } from '@gyblos/buyer/doctor-constants';
+import {
+  DAMAGED_BUYER_ROLE,
+  MISSING_BUYER_ROLE,
+} from '@gyblos/buyer/doctor-constants';
 import {
   buyerSignIn,
   buyerSignOut,
@@ -15,6 +18,8 @@ import {
 } from '@gyblos/buyer/profile-login';
 import { buyerProfile } from '@gyblos/buyer/profile-session';
 import { BUYER_AUTH_ORIGIN, BUYER_LOGIN_KEYS } from '@gyblos/config/buyer-auth';
+import type { HomeEnvironment } from '@gyblos/config/home';
+import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import { loadRole } from '@gyblos/node/roles';
 import { BUYER_AUTH_ERRORS } from '@gyblos/protocol/buyer-auth';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
@@ -79,9 +84,7 @@ export async function profileCommand(
     );
   const role = await loadRole(P2P_ROLES.BUYER).catch(() => undefined);
   if (role?.role !== P2P_ROLES.BUYER)
-    return (await roleSaved(process.env))
-      ? fail(ERRORS.CONFIG_INVALID, DAMAGED_BUYER_ROLE)
-      : fail(ERRORS.CONFIG_MISSING, BUYER_SETTINGS_MESSAGES.INIT_REQUIRED);
+    return fail(...(await roleFailure(process.env)));
   const profile = buyerProfile(process.env, role.nodeId, BUYER_LOGIN_KEYS);
   const request = sessionRequest(BUYER_AUTH_ORIGIN, role.nodeId);
   try {
@@ -122,6 +125,20 @@ export async function profileCommand(
       );
     return fail(ERRORS.CREDENTIALS_REJECTED, signInFailureMessage(error));
   }
+}
+
+async function roleFailure(
+  environment: HomeEnvironment,
+): Promise<[CliFailureEntry, string]> {
+  if (await roleSaved(environment))
+    return [ERRORS.CONFIG_INVALID, DAMAGED_BUYER_ROLE];
+  const settings = await checkBuyerInit(environment).catch(() => undefined);
+  return [
+    ERRORS.CONFIG_MISSING,
+    settings?.exists
+      ? MISSING_BUYER_ROLE
+      : BUYER_SETTINGS_MESSAGES.INIT_REQUIRED,
+  ];
 }
 
 function signInFailureMessage(error: unknown) {

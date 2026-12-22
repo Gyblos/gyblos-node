@@ -14,6 +14,8 @@ const NO_SETTINGS =
   'No buyer settings found in this home. Run `gyblos buyer init` first. It keeps a wallet and payment records that are already here.';
 const DAMAGED_ROLE =
   'The role.json in the buyer home is damaged or cannot be opened. Make sure it belongs to you and only you can open it (`chmod 600`). Do not delete the buyer home: it holds your wallet key.';
+const MISSING_ROLE =
+  'The buyer settings are here but role.json is missing. Restore it with `gyblos setup --role buyer --mint <asset>`, where <asset> is the `asset` value in the buyer config.toml. It keeps your wallet key.';
 const LOCKED =
   'The lock file `buyer-runtime.lock` in the `payments` folder of the buyer home could not be taken. Another buyer may be using this home, perhaps on another computer, or an earlier one ended without cleaning up. Stop every buyer that uses this home and run this command again. If it still fails, ask in the Gyblos Telegram group (t.me/gyblos) before deleting anything.';
 
@@ -123,6 +125,53 @@ void test(
       const doctor = await buyer.run(['buyer', 'doctor']);
       assert.equal(doctor.code, 1);
       assert.ok(doctor.stdout.includes(`FAIL  home       ${DAMAGED_ROLE}`));
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'a home with settings but no role file names the command that restores it, and the wallet stays',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const { buyer, refused } = await paidBuyer(host);
+      const role = rolePathIn(
+        buyer.env,
+        P2P_ROLES.BUYER,
+        ROLE_FILES.roleConfig,
+      );
+      const saved = JSON.parse(await readFile(role, 'utf8')) as {
+        buyer: string;
+        nodeId: string;
+        mint: string;
+      };
+      await rm(role);
+      await refused(['buyer', 'whoami'], MISSING_ROLE);
+      await refused(['buyer', 'logout'], MISSING_ROLE);
+      const doctor = await buyer.run(['buyer', 'doctor']);
+      assert.ok(doctor.stdout.includes(`FAIL  home       ${MISSING_ROLE}`));
+
+      const asset = /^asset = "([^"]+)"$/m.exec(
+        await readFile(buyer.configPath, 'utf8'),
+      )![1]!;
+      assert.equal(asset, saved.mint);
+      const setup = await buyer.run([
+        'setup',
+        '--role',
+        'buyer',
+        '--mint',
+        asset,
+      ]);
+      assert.equal(setup.code, 0, setup.stderr);
+      const restored = JSON.parse(await readFile(role, 'utf8')) as typeof saved;
+      assert.deepEqual(
+        [restored.buyer, restored.nodeId, restored.mint],
+        [saved.buyer, saved.nodeId, saved.mint],
+      );
+      assert.equal((await buyer.run(['buyer', 'whoami'])).code, 0);
     } finally {
       await host.close();
     }

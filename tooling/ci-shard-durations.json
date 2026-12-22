@@ -525,7 +525,7 @@
   "tests/lab/cli-e2e-buyer-commands.test.ts": 45000000000,
   "tests/lab/cli-e2e-buyer-doctor.test.ts": 4000000000,
   "tests/lab/cli-e2e-buyer-input.test.ts": 30000000000,
-  "tests/lab/cli-e2e-buyer-kept-home.test.ts": 40000000000,
+  "tests/lab/cli-e2e-buyer-kept-home.test.ts": 55000000000,
   "tests/lab/cli-e2e-buyer-max-balance.test.ts": 33500000000,
   "tests/lab/cli-e2e-buyer-no-home.test.ts": 15000000000,
   "tests/lab/cli-e2e-buyer-profile.test.ts": 21597357208,

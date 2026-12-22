@@ -29,6 +29,7 @@ import { BUYER_SETTINGS_MESSAGES, isFreeAtomic } from './constants';
 import {
   BUYER_DOCTOR_CHECKS,
   DAMAGED_BUYER_ROLE,
+  MISSING_BUYER_ROLE,
   UNSAFE_BUYER_HOME,
 } from './doctor-constants';
 import { buyerProfile } from './profile-session';
@@ -231,12 +232,14 @@ async function buyerHome(
   const missing = { message: BUYER_SETTINGS_MESSAGES.INIT_REQUIRED };
   const checked = await checkBuyerInit(environment).catch(() => undefined);
   if (!checked) return { message: UNSAFE_BUYER_HOME };
-  if (!checked.exists) return missing;
   try {
     const network = await roleNetwork(P2P_ROLES.BUYER, environment);
-    if (network === undefined) return missing;
+    if (!checked.exists) return missing;
+    if (network === undefined) return { message: MISSING_BUYER_ROLE };
     const role = await loadRole(P2P_ROLES.BUYER, environment);
-    return role.role === P2P_ROLES.BUYER ? { role, network } : missing;
+    return role.role === P2P_ROLES.BUYER
+      ? { role, network }
+      : { message: DAMAGED_BUYER_ROLE };
   } catch {
     return { message: DAMAGED_BUYER_ROLE };
   }
