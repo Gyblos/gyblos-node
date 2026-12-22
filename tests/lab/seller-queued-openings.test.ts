@@ -180,12 +180,10 @@ void test('openings leave half of the operations free for other calls', async (t
   const before = await f.balance(1);
   const first = f.open(0);
   await f.entered;
-  const second = f.open(1);
-  void second.catch(() => {});
-  await settle();
+  const [two] = await Promise.allSettled([f.open(1)]);
   const third = await Promise.allSettled([f.prepare(2)]);
   f.release();
-  const [one, two] = await Promise.allSettled([first, second]);
+  const [one] = await Promise.allSettled([first]);
   assert.equal(codeOf(third[0]), 'fulfilled');
   assert.equal(one.status, 'fulfilled');
   assert.equal(codeOf(two), SESSION_CODES.BUSY);
