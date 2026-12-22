@@ -524,6 +524,8 @@
   "tests/lab/cli-e2e-buyer-causes.test.ts": 30000000000,
   "tests/lab/cli-e2e-buyer-commands.test.ts": 45000000000,
   "tests/lab/cli-e2e-buyer-doctor.test.ts": 4000000000,
+  "tests/lab/cli-e2e-buyer-init-repeat.test.ts": 15000000000,
+  "tests/lab/cli-e2e-buyer-json.test.ts": 50000000000,
   "tests/lab/cli-e2e-buyer-first-payment.test.ts": 20000000000,
   "tests/lab/cli-e2e-buyer-input.test.ts": 30000000000,
   "tests/lab/cli-e2e-buyer-kept-home.test.ts": 55000000000,
