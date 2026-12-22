@@ -1,5 +1,11 @@
+import { MONEY_COPY } from '@gyblos/desktop/money-copy';
+import {
+  MONEY_TURN_ACTION,
+  type MoneyTurnView,
+} from '@gyblos/desktop/money-turn';
 import { NEVER_SENT_REASON } from '@gyblos/desktop/never-sent';
 import type { X402Result } from '@gyblos/desktop/x402-model';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 export const PREVIEW_MONEY_TURN = {
   UNCONFIRMED: 'channel-unconfirmed',
@@ -10,14 +16,6 @@ export const PREVIEW_MONEY_TURN = {
 } as const;
 export type PreviewMoneyTurn =
   (typeof PREVIEW_MONEY_TURN)[keyof typeof PREVIEW_MONEY_TURN];
-
-export const PREVIEW_MONEY_ACTION = {
-  CHANNELS: 'channels',
-  SELLERS: 'sellers',
-  EDIT: 'edit',
-} as const;
-export type PreviewMoneyAction =
-  (typeof PREVIEW_MONEY_ACTION)[keyof typeof PREVIEW_MONEY_ACTION];
 
 export const PREVIEW_SPENT = {
   QUERY: 'spent',
@@ -35,41 +33,37 @@ export const PREVIEW_CHANNEL_CHECK = {
 } as const;
 
 export const PREVIEW_MONEY_COPY = {
-  noBalance: 'No USDC in your wallet',
+  noBalance: MONEY_COPY.noBalance,
   spent: {
-    [PREVIEW_SPENT.REVIEW]: "Can't be shown while a payment is being checked",
-    [PREVIEW_SPENT.UNREADABLE]: 'Spending could not be read',
+    [PREVIEW_SPENT.REVIEW]: MONEY_COPY.spentReview,
+    [PREVIEW_SPENT.UNREADABLE]: MONEY_COPY.spentUnreadable,
   } satisfies Record<PreviewSpent, string>,
-  channelCheck:
-    "We couldn't check your channel with this seller. Try again in a minute, or choose another seller.",
-  channelCheckLabel: 'Could not check',
-  channelCheckDetail:
-    "We couldn't check your channel with this seller. Try again in a minute.",
+  channelCheck: MONEY_COPY.channelCheck,
+  channelCheckLabel: MONEY_COPY.channelCheckLabel,
+  channelCheckDetail: MONEY_COPY.channelCheckDetail,
 } as const;
 
-export const PREVIEW_MONEY_TURNS: Record<
-  PreviewMoneyTurn,
-  { text: string; actions: readonly PreviewMoneyAction[] }
-> = {
+const { CHANNELS, SELLERS, EDIT } = MONEY_TURN_ACTION;
+export const PREVIEW_MONEY_TURNS: Record<PreviewMoneyTurn, MoneyTurnView> = {
   [PREVIEW_MONEY_TURN.UNCONFIRMED]: {
-    text: "We couldn't confirm your channel with this seller. This attempt was not sent or charged. Your deposit may already be in the channel.",
-    actions: [PREVIEW_MONEY_ACTION.CHANNELS, PREVIEW_MONEY_ACTION.SELLERS],
+    text: MONEY_COPY.unconfirmed,
+    actions: [CHANNELS, SELLERS],
   },
   [PREVIEW_MONEY_TURN.REPEATED]: {
     text: "You sent this question before and its answer never arrived. We don't know if that one was charged. This attempt was not sent.",
-    actions: [PREVIEW_MONEY_ACTION.CHANNELS],
+    actions: [CHANNELS],
   },
   [PREVIEW_MONEY_TURN.NOT_PREPARED]: {
-    text: 'The payment could not be prepared. Your question was not sent or charged. Your deposit may already be in a channel.',
-    actions: [PREVIEW_MONEY_ACTION.CHANNELS, PREVIEW_MONEY_ACTION.EDIT],
+    text: MONEY_COPY.notPrepared,
+    actions: [CHANNELS, EDIT],
   },
   [PREVIEW_MONEY_TURN.MODEL_DOWN]: {
     text: "The seller's model did not answer. You were not charged for this question.",
-    actions: [PREVIEW_MONEY_ACTION.SELLERS, PREVIEW_MONEY_ACTION.EDIT],
+    actions: [SELLERS, EDIT],
   },
   [PREVIEW_MONEY_TURN.NO_ANSWER]: {
-    text: "No answer arrived. We don't know yet if it was charged. Check your channels before sending it again.",
-    actions: [PREVIEW_MONEY_ACTION.CHANNELS],
+    text: MONEY_COPY.noAnswer,
+    actions: [CHANNELS],
   },
 };
 
@@ -97,9 +91,9 @@ export const PREVIEW_MONEY_FAILURES: readonly [
   PreviewMoneyTurn,
   X402Result['failureReason'],
 ][] = [
-  [PREVIEW_MONEY_TURN.UNCONFIRMED, NEVER_SENT_REASON.PAYMENT_REVIEW],
-  [PREVIEW_MONEY_TURN.REPEATED, NEVER_SENT_REASON.PAYMENT_REVIEW],
-  [PREVIEW_MONEY_TURN.NOT_PREPARED, NEVER_SENT_REASON.SELLER_UNAVAILABLE],
-  [PREVIEW_MONEY_TURN.MODEL_DOWN, NEVER_SENT_REASON.SELLER_UNAVAILABLE],
+  [PREVIEW_MONEY_TURN.UNCONFIRMED, SESSION_CODES.STATUS_UNKNOWN],
+  [PREVIEW_MONEY_TURN.REPEATED, SESSION_CODES.STATUS_UNKNOWN],
+  [PREVIEW_MONEY_TURN.NOT_PREPARED, NEVER_SENT_REASON.NOT_PREPARED],
+  [PREVIEW_MONEY_TURN.MODEL_DOWN, undefined],
   [PREVIEW_MONEY_TURN.NO_ANSWER, undefined],
 ];

@@ -11,7 +11,7 @@ import { MODEL_IDS } from '@gyblos/protocol/constants';
 import { CHAT_FILTER, CHAT_STATE, PREVIEW_ACCOUNT, PREVIEW_CHANNEL_LIMIT, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CHANNEL_STATE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW, PREVIEW_FOOTER, PREVIEW_INSTALL, PREVIEW_ONBOARDING, PREVIEW_POOL, PREVIEW_PROMPT, PREVIEW_QUERY, PREVIEW_REPORT_BUG, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewChannelState, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
 import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic, previewMaxChannels } from '../../../../lab/tools/desktop-preview/funding';
 import { applicationsPromptCopy, parseInstallSource, parseInstalledCopy } from '../../../../lab/tools/desktop-preview/install-location';
-import { PREVIEW_MONEY_ACTION, PREVIEW_MONEY_TURNS, previewChannelCheck, previewMoneyTurn, type PreviewMoneyAction, type PreviewMoneyTurn } from '../../../../lab/tools/desktop-preview/money-messages';
+import { PREVIEW_MONEY_TURNS, previewChannelCheck, previewMoneyTurn, type PreviewMoneyTurn } from '../../../../lab/tools/desktop-preview/money-messages';
 import { previewSellerLabel } from '../../../../lab/tools/desktop-preview/seller-listings';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
@@ -21,6 +21,7 @@ import { AddFundsBody } from './BuyerFunding';
 import type { ChatController } from './chat-controller';
 import { Dropdown } from './Dropdown';
 import { FailedTurn } from './FailedTurn';
+import { MoneyTurn } from './MoneyTurn';
 import { FormActions, FormField, FormInput } from './Form';
 import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
 import { Facts, Pair } from './Management';
@@ -1357,24 +1358,7 @@ function openBillingChannels() {
 }
 
 export function PreviewMoneyTurnNotice({ turn, onSellers, onEdit, separateDraft }: { turn: PreviewMoneyTurn } & Pick<ComponentProps<typeof FailedTurn>, 'onSellers' | 'onEdit' | 'separateDraft'>) {
-  const { text, actions } = PREVIEW_MONEY_TURNS[turn];
-  const action: Record<PreviewMoneyAction, { label: string; run(): void }> = {
-    [PREVIEW_MONEY_ACTION.CHANNELS]: { label: 'Check channels', run: openBillingChannels },
-    [PREVIEW_MONEY_ACTION.SELLERS]: { label: 'Choose another seller', run: onSellers },
-    [PREVIEW_MONEY_ACTION.EDIT]: { label: separateDraft ? 'Edit in new chat' : 'Edit question', run: onEdit },
-  };
-  return (
-    <>
-      <Notice>{text}</Notice>
-      <div className="answer-actions">
-        {actions.map((id) => (
-          <Button key={id} variant={BUTTON_VARIANT.SECONDARY} onClick={action[id].run}>
-            {action[id].label}
-          </Button>
-        ))}
-      </div>
-    </>
-  );
+  return <MoneyTurn view={PREVIEW_MONEY_TURNS[turn]} separateDraft={separateDraft} onCheckChannels={openBillingChannels} onSellers={onSellers} onEdit={onEdit} />;
 }
 
 export function PreviewFailedTurn(props: ComponentProps<typeof FailedTurn> & { onResendDraft?(): void; onRefreshBalance?(): void }) {

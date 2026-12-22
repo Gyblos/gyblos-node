@@ -87,6 +87,7 @@ export function seedFailedTurn(
   if (origin) {
     if (
       example === PREVIEW_FAILURE.SHARED ||
+      example === PREVIEW_FAILURE.INTERRUPTED ||
       example === PREVIEW_FAILURE.PARTIAL_LIMIT
     )
       chat.appendBuyer(

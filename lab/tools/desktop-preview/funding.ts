@@ -273,6 +273,26 @@ function previewChannel(
   };
 }
 
+function poolChannels(pool: string | null) {
+  const opening = previewChannel(BUYER_CHANNEL_STATES.OPENING);
+  if (pool === PREVIEW_POOL.OPENING)
+    return [
+      opening,
+      {
+        ...opening,
+        channelId: PREVIEW_CHANNEL_LIST.SELLER,
+        depositAtomic: PREVIEW_CHANNEL_LIST.SMALL_DEPOSIT_ATOMIC,
+      },
+    ];
+  const open = previewChannel(
+    BUYER_CHANNEL_STATES.OPEN,
+    pool === PREVIEW_POOL.MIXED ? PREVIEW_CHANNEL_LIST.USED_ATOMIC : undefined,
+  );
+  return pool === PREVIEW_POOL.MIXED
+    ? [open, { ...opening, channelId: PREVIEW_CHANNEL_LIST.SELLER }]
+    : [open];
+}
+
 export function previewChannelList(
   query: URLSearchParams,
 ): DesktopChannelList | null {
@@ -296,7 +316,7 @@ export function previewChannelList(
         : previewMoneyTurn(query) === PREVIEW_MONEY_TURN.UNCONFIRMED ||
             previewMoneyTurn(query) === PREVIEW_MONEY_TURN.NOT_PREPARED
           ? [previewChannel(BUYER_CHANNEL_STATES.OPENING)]
-          : [previewChannel(BUYER_CHANNEL_STATES.OPEN)];
+          : poolChannels(query.get(PREVIEW_POOL.QUERY));
   return {
     channels,
     solLamports: PREVIEW_CHANNEL_LIST.SOL_LAMPORTS,

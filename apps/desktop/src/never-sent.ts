@@ -10,11 +10,14 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/payments/constants';
 
+import { MONEY_COPY } from './money-copy';
+
 const REASON = {
   DEPOSIT_ABSENT: 'never-sent-deposit-absent',
   DEPOSIT_PENDING: 'never-sent-deposit-pending',
   FEE_PAYER_RENT: 'never-sent-fee-payer-rent',
   SELLER_UNAVAILABLE: 'never-sent-seller-unavailable',
+  NOT_PREPARED: 'never-sent-payment-not-prepared',
   SELLER_PRICE: 'never-sent-seller-price',
   BUSY: 'never-sent-busy',
   TIMED_OUT: 'never-sent-timed-out',
@@ -48,6 +51,7 @@ const COPY: Record<NeverSentReason, string> = {
     'This seller does not have enough SOL to open a payment channel. This is not a problem with your wallet, and no funds moved. Choose another seller.',
   [REASON.SELLER_UNAVAILABLE]:
     'This seller or model is not available for this request right now. Your message was not sent. Choose another seller or model.',
+  [REASON.NOT_PREPARED]: MONEY_COPY.notPrepared,
   [REASON.SELLER_PRICE]:
     'No seller fits your price limits right now. Your message was not sent. Choose another model or review your budget.',
   [REASON.BUSY]:
@@ -96,7 +100,7 @@ const REASON_ENTRIES: readonly (readonly [CatalogCode, NeverSentReason])[] = [
   [SESSION_CODES.OPENING_PENDING, REASON.DEPOSIT_PENDING],
   [SESSION_CODES.FEE_PAYER_RENT, REASON.FEE_PAYER_RENT],
   [SESSION_CODES.UNVERIFIED, REASON.SELLER_UNAVAILABLE],
-  [SESSION_CODES.UNAVAILABLE, REASON.SELLER_UNAVAILABLE],
+  [SESSION_CODES.UNAVAILABLE, REASON.NOT_PREPARED],
   [SESSION_CODES.LIMIT, REASON.LIMIT],
   [SESSION_CODES.INVALID, REASON.REQUEST_REFUSED],
   [SESSION_CODES.BUSY, REASON.BUSY],
