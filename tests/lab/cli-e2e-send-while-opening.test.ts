@@ -156,6 +156,27 @@ void test(
 );
 
 void test(
+  'a question sent as soon as a model is picked is answered, before and after changing model',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const { host, first, second, buyer, deposits } = await slowChain();
+    try {
+      for (const [opened, seller] of [first, second].entries()) {
+        await buyer.prepare(picked(seller));
+        const reply = await buyer.ask('synthetic question', picked(seller));
+        assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
+        assert.equal(deposits(), opened + 1);
+      }
+      assert.deepEqual(host.chain.errors(), []);
+      assert.deepEqual(host.chain.failures(), []);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
   'a prepared channel is listed as open within seconds of its deposit, without a question or a restart',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {

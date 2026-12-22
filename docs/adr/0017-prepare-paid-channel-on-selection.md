@@ -52,6 +52,9 @@ opening that the first question would otherwise run, with no question attached.
   a question to the seller being prepared waits for that preparation and is then
   answered on its channel, without a second opening or deposit, and closing the
   buyer stops the preparation.
+- A seller accepts one control connection per buyer, so requests that name the
+  same seller ask it for a quote one after the other. A question sent as soon as
+  the user picks a model does not compete with its own preparation.
 - Once the deposit is confirmed, the preparation records the channel as open. A
   deposit that lands after its preparation gave up, or after the buyer closed,
   is recorded by the [reconciliation job](../channel-reconcile.md).
