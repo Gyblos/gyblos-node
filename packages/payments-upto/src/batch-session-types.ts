@@ -163,7 +163,9 @@ export interface BatchSellerOptions extends BatchCommonOptions {
     opening: BatchDepositPayload,
     terms: Readonly<PaymentSessionTerms>,
   ) => Promise<boolean>;
-  closing: (channelId: string) => Promise<boolean>;
+  chainStatus: (
+    channelId: string,
+  ) => Promise<{ status: number; slot: bigint } | undefined>;
   // Created for an opening: a released session takes its slot back now, before the opening is stored.
   reclaimReleasedSlot?: boolean;
   verifiedOpening?: BatchDepositPayload;
@@ -183,5 +185,6 @@ export interface BatchSellerContext {
   requirements: PaymentRequirements;
   facilitator: BatchFacilitator;
   chainReadAt: number;
+  chainSlot?: bigint;
   verifiedOpening?: BatchDepositPayload;
 }
