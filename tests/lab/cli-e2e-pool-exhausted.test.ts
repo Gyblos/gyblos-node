@@ -7,7 +7,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { cliE2eSendGate } from '../support/cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from '../support/cli-e2e-constants';
-import { discoveredCatalog } from '../support/cli-e2e-discovery';
+import { observeRenewedCatalog } from '../support/cli-e2e-discovery';
 import {
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
@@ -15,7 +15,6 @@ import {
   type CliE2eHost,
 } from '../support/cli-e2e-host';
 import { cliE2eListed } from '../support/cli-e2e-listed';
-import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const SMALL_DEPOSIT = 10_000n;
@@ -101,6 +100,7 @@ void test(
       await cliE2eListed(host, first);
       const sent = host.chain.sent().length;
 
+      buyer.env[CLI_E2E_ENV.selectionRefreshMs] = String(CLI_E2E.hostMs);
       await buyer.start(['--seller', first.role.nodeId]);
       const gate = cliE2eSendGate();
       host.chain.beforeSend(gate.hook);
@@ -109,14 +109,7 @@ void test(
         gate.arrived,
         renewing.then((reply) => assert.fail(JSON.stringify(reply))),
       ]);
-      const quoted = await discoveredCatalog(buyer, first.role.nodeId);
-      await cliE2eUntil(
-        async () =>
-          (await discoveredCatalog(buyer, first.role.nodeId)) !== quoted ||
-          undefined,
-        () => buyer.current().finished()?.stderr,
-        'the seller catalog renewed during the replacement',
-      );
+      await observeRenewedCatalog(host, buyer, first);
       gate.release();
       const renewed = await renewing;
       assert.equal(renewed.execution, 'paid', JSON.stringify(renewed));

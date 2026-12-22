@@ -39,10 +39,10 @@ Behavior changes and moves go in separate PRs.
 ## 3. Validation checks and exact-count report
 
 The merge gate is CI on the exact final head; for `develop` the merge queue then
-runs the same checks on the combined tree before it lands (section 6). For a code PR it runs the
-`pnpm check` suite (the `check` script in `package.json`; do not copy its
-composition here), split across the jobs in `docs/ci-tiers.md`, including the
-docs build and export tests. Do not run the full `pnpm check` locally before a
+runs the same checks on the combined tree before it lands (section 6). For a PR into
+`develop` it runs the static checks, the docs build and export tests, and the
+tests and builds the change affects; for a PR into `main` it runs the whole
+`pnpm check` suite. `docs/ci-tiers.md` describes the jobs and the selection. Do not run the full `pnpm check` locally before a
 merge, except for a stacked child PR with no hosted run. Before pushing, run
 `pnpm typecheck` and the test files that cover the change. Take the exact
 counts for the report from the CI job logs of the final head.

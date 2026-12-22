@@ -605,6 +605,7 @@
   "tests/lab/paid-conversation-loader.test.ts": 2593140000,
   "tests/lab/paid-conversation-startup.test.ts": 12018344500,
   "tests/lab/paid-conversation-tokenizer.test.ts": 1203592500,
+  "tests/lab/paid-evidence-reads.test.ts": 47717312167,
   "tests/lab/paid-receipt-startup.test.ts": 9030605000,
   "tests/lab/paid-session-streaming.test.ts": 9407299500,
   "tests/lab/paid-warm-rpc-budget.test.ts": 23354424396,
