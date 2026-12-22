@@ -97,28 +97,34 @@ void test('an open channel well before its end is open and returns its unused de
 
 const REQUEST = 'ab'.repeat(16);
 
-void test('an uncertain request whose first payment is not recorded yet keeps its deposit pending', () => {
-  const unaccepted = entry(SESSION_STATES.OPEN, {
+function firstOpening(written: boolean) {
+  const waiting = entry(SESSION_STATES.OPEN, {
     uncertain: true,
     requestId: REQUEST,
   });
-  const row = only(
-    buyerChannelRows(
-      [
-        {
-          ...unaccepted,
-          stored: {
-            ...unaccepted.stored!,
-            openingPending: true,
-            snapshot: { ...unaccepted.stored!.snapshot, cumulativeAtomic: '0' },
-          },
-        },
-      ],
-      0,
-    ),
-  );
+  return {
+    ...waiting,
+    stored: {
+      ...waiting.stored!,
+      openingPending: true as const,
+      pending: written,
+      snapshot: { ...waiting.stored!.snapshot, cumulativeAtomic: '0' },
+    },
+  };
+}
+
+void test('a question that waits for its channel to open shows the channel opening and the whole deposit', () => {
+  const row = only(buyerChannelRows([firstOpening(false)], 0));
+  assert.equal(row.state, BUYER_CHANNEL_STATES.OPENING);
+  assert.equal(row.depositPending, true);
+  assert.equal(row.returnsAtomic, '1000000');
+});
+
+void test('a question written for the seller before its opening is recorded stays uncertain', () => {
+  const row = only(buyerChannelRows([firstOpening(true)], 0));
   assert.equal(row.state, BUYER_CHANNEL_STATES.UNCERTAIN);
   assert.equal(row.depositPending, true);
+  assert.equal(row.returnsAtomic, null);
 });
 
 void test('an uncertain request on a channel whose first payment is recorded keeps its deposit counted', () => {

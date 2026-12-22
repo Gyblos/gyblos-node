@@ -189,7 +189,7 @@ export function classifyPaidError(
     error instanceof PaymentSessionError ||
     error instanceof BatchChannelError
   )
-    return unavailable(error.code, false);
+    return unavailable(error.code, dispatch?.dispatched === false);
   if (error instanceof InsufficientWalletBalanceError)
     return {
       code: error.code,

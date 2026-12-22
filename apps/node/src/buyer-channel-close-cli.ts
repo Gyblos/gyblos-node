@@ -63,6 +63,16 @@ const openingRefusal = (seller: string) =>
   `The channel with seller ${seller} is still opening; nothing was closed. Try again in a minute.\n`;
 const uncertainRefusal = (seller: string) =>
   `The channel with seller ${seller} has an uncertain payment; nothing was closed. Reconcile it first with \`gyblos buyer withdraw\`.\n`;
+const CLOSE_UNCONFIRMED =
+  'The close was sent, but the chain has not confirmed it, so it may not have been accepted. A running buyer (`gyblos buyer start` or the desktop app) checks it and finishes the close; `gyblos buyer channels` shows when the channel is closed.\n';
+
+function closeRequestedText(retryAfterSeconds: number | null) {
+  const wait =
+    retryAfterSeconds === null
+      ? ''
+      : ` for about ${Math.ceil(retryAfterSeconds / SECONDS_PER_MINUTE)} minutes`;
+  return `Close requested on chain. The seller can still claim what was spent${wait}; then the rest of the deposit comes back to the wallet automatically while the buyer runs (\`gyblos buyer start\` or the desktop app).\n`;
+}
 
 interface CloseHost {
   closeChannel?: (
@@ -243,14 +253,12 @@ async function fallback(
     );
     return undefined;
   }
-  const wait =
-    result.retryAfterSeconds === null
-      ? ''
-      : ` for about ${Math.ceil(result.retryAfterSeconds / SECONDS_PER_MINUTE)} minutes`;
   report.outcome = 'on-chain';
   report.retryAfterSeconds = result.retryAfterSeconds;
   io.out(
-    `Close requested on chain. The seller can still claim what was spent${wait}; then the rest of the deposit comes back to the wallet automatically while the buyer runs (\`gyblos buyer start\` or the desktop app).\n`,
+    result.confirmed
+      ? closeRequestedText(result.retryAfterSeconds)
+      : CLOSE_UNCONFIRMED,
   );
   return PAID_WITHDRAW_EXIT.AGAIN;
 }

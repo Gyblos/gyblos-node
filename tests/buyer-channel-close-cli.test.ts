@@ -185,6 +185,33 @@ void test('a seller that does not answer falls back to the buyer withdrawal of t
   );
 });
 
+void test('a close the chain has not confirmed is not reported as requested', async (t) => {
+  const f = await opened(t);
+  const result = run(f, ['34343434', '--yes'], {
+    pool: offline(f),
+    mainnet: true,
+    withdraw: async (id) => ({
+      channelId: id,
+      step: WITHDRAW_STEPS.CLOSE_REQUESTED,
+      transaction: 'synthetic-signature',
+      confirmed: false,
+      retryAfterSeconds: 905,
+      settlement: null,
+      failure: null,
+      failurePhase: null,
+    }),
+  });
+  assert.equal(await result.code, 2);
+  assert.deepEqual(result.err, []);
+  assert.equal(
+    result.out.join(''),
+    explain(15) +
+      'Seller 34343434 did not answer, so the buyer closes the channel on chain itself, as `gyblos buyer withdraw` does.\n' +
+      'The close was sent, but the chain has not confirmed it, so it may not have been accepted. A running buyer (`gyblos buyer start` or the desktop app) checks it and finishes the close; `gyblos buyer channels` shows when the channel is closed.\n' +
+      DOCS,
+  );
+});
+
 void test('on mainnet the withdrawal fallback asks first and signs nothing without a yes', async (t) => {
   const f = await opened(t);
   const result = run(f, ['3434'], { pool: offline(f), mainnet: true });
