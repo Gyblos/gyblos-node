@@ -14,7 +14,7 @@ import { ChoiceCard, IconButton } from './UI';
 import type { X402View } from './useX402';
 import {
   continueLimitDraft,
-  continueLimitError,
+  continueLimitFieldError,
   WHEN_EXHAUSTED_OPTIONS,
 } from './when-exhausted';
 
@@ -67,7 +67,7 @@ function ContinueLimitRow({
   const [draft, setDraft] = useState<{ saved: string; value: string }>();
   const value =
     draft?.saved === saved ? draft.value : continueLimitDraft(saved);
-  const error = continueLimitError(value, setting.depositAtomic);
+  const error = continueLimitFieldError(value, saved, setting.depositAtomic);
   const message = error || setting.failure;
   function commit() {
     const atomic = channelDepositAtomic(value);

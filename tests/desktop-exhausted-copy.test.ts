@@ -13,6 +13,7 @@ import { CHAT_FAILURE } from '@gyblos/desktop/constants';
 import {
   continueLimitDraft,
   continueLimitError,
+  continueLimitFieldError,
   EXHAUSTED_COPY,
   EXHAUSTED_VIEW,
   exhaustedView,
@@ -69,6 +70,11 @@ void test('no continue limit is never shown as an amount', () => {
   );
   assert.equal(continueLimitDraft(NO_SPENDING_CAP_ATOMIC), '');
   assert.equal(continueLimitDraft('5000000'), '5');
+  const error = (value: string, savedAtomic: string) =>
+    continueLimitFieldError(value, savedAtomic, '1000000');
+  assert.equal(error('', NO_SPENDING_CAP_ATOMIC), '');
+  assert.equal(error('', '5000000'), 'Enter a valid USDC amount.');
+  assert.equal(error('0.5', NO_SPENDING_CAP_ATOMIC), 'Enter at least 1 USDC.');
 });
 
 void test('a refused channel blames the continue limit only when there is one', () => {

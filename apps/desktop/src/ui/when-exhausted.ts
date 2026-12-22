@@ -89,6 +89,15 @@ export function continueLimitError(value: string, depositAtomic: string) {
     ? 'Enter at least ' + fundingAmount(depositAtomic) + '.'
     : '';
 }
+export function continueLimitFieldError(
+  value: string,
+  savedAtomic: string,
+  depositAtomic: string,
+) {
+  return !value && !continueLimitShown(savedAtomic)
+    ? ''
+    : continueLimitError(value, depositAtomic);
+}
 export function continueLimitShown(budgetAtomic: string | null | undefined) {
   return budgetAtomic && budgetAtomic !== NO_SPENDING_CAP_ATOMIC
     ? budgetAtomic
