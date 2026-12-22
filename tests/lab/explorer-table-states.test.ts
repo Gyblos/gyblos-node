@@ -161,9 +161,20 @@ void test('the sellers list counts every request of a seller once, also for a mo
   const answer = (url: URL) => {
     if (url.pathname === '/sellers')
       return { next: null, sellers: [{ catalog: { record } }] };
-    return url.pathname === `/stats/sellers/${nodeId}`
-      ? others?.(new URL('/stats/network' + url.search, url))
-      : others?.(url);
+    if (url.pathname !== `/stats/sellers/${nodeId}`) return others?.(url);
+    const stats = others?.(new URL('/stats/network' + url.search, url)) as {
+      buckets: { free: { requests: object } | null }[];
+    };
+    return {
+      ...stats,
+      buckets: stats.buckets.map((bucket) => ({
+        ...bucket,
+        paid: bucket.free && {
+          ...bucket.free,
+          requests: { ...bucket.free.requests, headline: 2 },
+        },
+      })),
+    };
   };
   const { pages } = await explorer.render(answer, [
     '/sellers?range=7',
@@ -171,9 +182,11 @@ void test('the sellers list counts every request of a seller once, also for a mo
   ]);
   const [list = '', detail = ''] = pages;
   const figures = (html = '') =>
-    [...html.matchAll(/role="img" aria-label="([^"]*)"/g)].map(
-      ([, value]) => value,
-    );
+    [
+      ...html.matchAll(
+        /title="(Paid|Free)".*?role="img" aria-label="([^"]*)"/gs,
+      ),
+    ].map(([, side, value]) => `${side} ${value}`);
   const { head, body } = tableFor(assembled(list), 'Received');
   const column = [...head.matchAll(/<th\b[^>]*>(.*?)<\/th>/gs)].findIndex(
     ([, label = '']) => label.includes('Requests'),
@@ -183,7 +196,7 @@ void test('the sellers list counts every request of a seller once, also for a mo
       figures([...row.matchAll(/<td\b[^>]*>(.*?)<\/td>/gs)][column]?.[1]),
   );
   const own = figures(/Requests<\/dt><dd[^>]*>(.*?)<\/dd>/s.exec(detail)?.[1]);
-  assert.deepEqual(own, ['7']);
+  assert.deepEqual(own, ['Paid 2', 'Free 7']);
   assert.deepEqual(counts, [own, []]);
 });
 
