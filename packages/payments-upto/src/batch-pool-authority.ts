@@ -204,6 +204,14 @@ export async function admitRenewal(
   context.rowFor(id);
   checkRenewalLimit(context, id, retire, termsFor(terms).depositAtomic);
 }
+function unfinishedWithdrawal(record: BatchRecord) {
+  const { WITHDRAWAL, WITHDRAWAL_INTENT } = BATCH_BUYER_CHECKPOINTS;
+  return (
+    !(record.state === SESSION_STATES.CLOSED && record.settlement) &&
+    (Object.hasOwn(record.pending, WITHDRAWAL) ||
+      Object.hasOwn(record.pending, WITHDRAWAL_INTENT))
+  );
+}
 export async function renewPoolEntry(
   context: PoolContext,
   id: string,
@@ -228,8 +236,7 @@ export async function renewPoolEntry(
   if (
     ((row.requestId !== null || row.uncertain) && !unsent) ||
     old.state === SESSION_STATES.CLOSING ||
-    Object.hasOwn(old.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL) ||
-    Object.hasOwn(old.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT) ||
+    unfinishedWithdrawal(old) ||
     old.channelId !== expectedChannelId ||
     checked.sellerNodeId !== row.terms.sellerNodeId ||
     !sameBatchParties(row.terms, checked) ||
