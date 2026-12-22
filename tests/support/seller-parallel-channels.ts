@@ -108,6 +108,7 @@ export async function parallelChannels(t: TestContext) {
       signal,
     );
   return {
+    rig,
     registry,
     seller,
     offers,
