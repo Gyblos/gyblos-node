@@ -277,11 +277,6 @@ export type UtcNetworkDay = NetworkDay & {
   free: NetworkSide | null;
   paid: NetworkSide | null;
 };
-export interface UtcSellerDay {
-  day: string;
-  free: SellerSide | null;
-  paid: SellerSide | null;
-}
 export function parseNetworkDay(value: unknown): UtcNetworkDay {
   const source = record(value, 'day');
   const observed = nullable(source.observed, (present) =>
@@ -373,18 +368,6 @@ export function parseSellerWindow(
     days: parseWindowRows(buckets, days),
     models: list(source.models, 'seller.models').map(parseModel),
   };
-}
-
-export function parseSellerDays(value: unknown): UtcSellerDay[] {
-  const source = record(value, 'seller');
-  return list(source.days, 'seller.days').map((entry) => {
-    const day = record(entry, 'seller.day');
-    return {
-      day: text(day.day, 'seller.day.day'),
-      free: nullable(day.free, (present) => sellerSide(present, 'free')),
-      paid: nullable(day.paid, (present) => sellerSide(present, 'paid')),
-    };
-  });
 }
 
 export function parseHistoryStart(value: unknown): number | null {

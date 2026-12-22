@@ -11,13 +11,6 @@ import { zoneFormat } from './format';
 
 export type RangeDays = (typeof RANGE.presets)[number];
 
-export const displayRange = (days: RangeDays) =>
-  days === ALL_TIME
-    ? 'all time'
-    : days === 1
-      ? 'last 24 hours'
-      : `last ${days} days`;
-
 export const rangeValue = (days: RangeDays) =>
   days === 1 ? RANGE.dayParam : String(days);
 
@@ -154,24 +147,6 @@ export function rollingWindow(
 
 const allStart = (end: number) => Math.min(WINDOW.allStartMs, end - HOUR);
 
-export function calendarDays(
-  count: number,
-  now: number,
-  zone: string,
-): StatsWindow {
-  const end = windowEnd(now);
-  const cuts = dayCuts(end - (count + 1) * UNITS.msPerDay, end, zone).slice(
-    -count,
-  );
-  return {
-    start: cuts[0]!,
-    end,
-    cuts: cuts.slice(1),
-    all: false,
-    unit: UNIT.DAY,
-  };
-}
-
 export const lifetimeWindow = (now: number): StatsWindow => ({
   start: allStart(windowEnd(now)),
   end: windowEnd(now),
@@ -243,16 +218,4 @@ export function windowSlots(
       ...(note ? { note } : {}),
     };
   });
-}
-
-export function daySlots(from: number, to: number, zone: string) {
-  const start = Math.floor(from / HOUR) * HOUR;
-  const end = Math.max(hourCeil(to - 1), start + HOUR);
-  const { opening } = localDays(zone);
-  const points = [start, ...dayCuts(start, end, zone), end];
-  return points.slice(1).map((last, index) => ({
-    start: points[index]!,
-    end: last,
-    day: opening(points[index]!),
-  }));
 }

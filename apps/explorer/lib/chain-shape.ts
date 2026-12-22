@@ -6,11 +6,9 @@ import { UNITS, WINDOW } from './constants';
 import {
   flag,
   integerText,
-  list,
   nullable,
   num,
   record,
-  text,
   type JsonRecord,
 } from './validate';
 

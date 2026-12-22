@@ -2,7 +2,7 @@ import type { ChartPoint } from '../components/board/constants';
 import type { Totals, WindowDay } from './collector-shape';
 import { TIME_ZONE, UNITS, WINDOW, type BucketUnit } from './constants';
 import { usdcDecimal } from './format';
-import type { Histogram, Latency } from './latency';
+import type { Histogram } from './latency';
 import { measured } from './overview-activity';
 import type { Slot } from './range';
 import { bucketNote } from './usage';

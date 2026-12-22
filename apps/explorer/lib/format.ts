@@ -1,14 +1,10 @@
 import {
   DISPLAY,
   FIRST_SPEED_BOUND,
-  LATENCY_BUCKETS_MS,
   LIVE,
   TIME_ZONE,
   UNITS,
 } from './constants';
-import type { LatencyBound } from './latency';
-
-const LAST_BOUND_MS = LATENCY_BUCKETS_MS.at(-1) ?? 0;
 
 const LOCALE = 'en-US';
 const DECIMAL_BASE = 10n;
@@ -157,20 +153,6 @@ export function percent(ratio: number): string {
     UNITS.percent - Number(DECIMAL_BASE) ** -DISPLAY.percentDigits;
   return `${(ratio < 1 ? Math.min(value, belowComplete) : value).toFixed(DISPLAY.percentDigits)}%`;
 }
-
-// A latency bucket bound: "< 500 ms", "< 2 s", "> 60 s" past the last bound; "—" without samples.
-export function latencyMs(value: LatencyBound): string {
-  if (value === null) return '—';
-  if (value === 'above') return `> ${LAST_BOUND_MS / UNITS.msPerSecond} s`;
-  return value < UNITS.msPerSecond
-    ? `< ${value} ms`
-    : `< ${value / UNITS.msPerSecond} s`;
-}
-
-export function perTokenText(value: number | null, lastMs: number): string {
-  if (value === null) return `≥ ${lastMs / UNITS.msPerSecond} s`;
-  return latencyMs(value);
-}
 // Engine speed as the lower bound of the median's bucket: "≥ 20 tok/s"; "< 1 tok/s" in the first
 // bucket; "—" without samples.
 export function tokensPerSecond(value: number | null): string {
@@ -182,8 +164,4 @@ export function tokensPerSecond(value: number | null): string {
 
 export function count(value: number): string {
   return value.toLocaleString(LOCALE);
-}
-
-export function settlementCount(value: number): string {
-  return `${count(value)} settlement${value === 1 ? '' : 's'}`;
 }

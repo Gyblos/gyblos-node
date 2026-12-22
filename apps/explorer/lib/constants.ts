@@ -45,7 +45,6 @@ export const DISCOVERY = {
 export const UNITS = {
   usdcDecimals: 6,
   priceDecimals: 4,
-  atomicPerUsdc: 1_000_000,
   tokensPerMtok: 1_000_000,
   msPerSecond: 1000,
   msPerDay: 24 * 60 * 60 * 1000,
@@ -63,8 +62,6 @@ export const LATENCY_BUCKETS_MS = [
 ] as const;
 
 export const DISPLAY = {
-  statCards: 4,
-  demandModelsPerDay: 20,
   // Digits of a short address on each side of the ellipsis.
   addressHead: 4,
   addressTail: 4,
@@ -73,13 +70,6 @@ export const DISPLAY = {
   // Uptime windows shown, in days.
   dayWindow: 1,
   weekWindow: 7,
-  // Minimum width of wide tables, in px.
-  wideTable: 860,
-  txTable: 1180,
-  dailyTable: 1100,
-  modelsTable: 1800,
-  narrowTable: 420,
-  defaultTable: 640,
   // Median latency.
   median: 0.5,
   p95: 0.95,
@@ -87,7 +77,6 @@ export const DISPLAY = {
   percentDigits: 1,
   // Unique buyer counts below this are withheld by the collector.
   minPublicBuyers: 5,
-  maxPublicModels: 100,
 } as const;
 
 export const CHAIN_TXS = {
@@ -279,7 +268,6 @@ export const IDENTITY = {
   freeParam: 'free',
   filters: ['all', 'verified', 'free'],
   bandsPerUnit: 100,
-  cellPx: 4,
   hashOffset: 2_166_136_261,
   hashPrime: 16_777_619,
 } as const;

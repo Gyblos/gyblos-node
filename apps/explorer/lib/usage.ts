@@ -1,16 +1,10 @@
-import type {
-  BuyerCount,
-  NetworkDay,
-  Totals,
-  WindowDay,
-} from './collector-shape';
+import type { NetworkDay, Totals, WindowDay } from './collector-shape';
 import {
   COVERAGE_NOTES,
   COVERAGE_STATES,
   DISPLAY,
   type CoverageState,
 } from './constants';
-import { count } from './format';
 import { mergedLatency } from './latency';
 import { measured } from './overview-activity';
 
@@ -58,7 +52,6 @@ export function sideFigures(sections: Section[]) {
     ),
   };
 }
-export type SideFigures = ReturnType<typeof sideFigures>;
 
 const demandOf = (day: WindowDay | NetworkDay) =>
   'demand' in day ? day.demand : [];

@@ -12,7 +12,7 @@ import {
 } from '@gyblos/protocol/control-validation';
 
 import { type ExplorerNetwork } from './config';
-import { ALL_TIME, UNITS } from './constants';
+import { UNITS } from './constants';
 import type { OfferedModel } from './discovery-shape';
 import { fetchJson } from './fetch-json';
 import { modelKey } from './offers';
