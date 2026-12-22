@@ -5,7 +5,7 @@ import test from 'node:test';
 
 const ROOT = resolve(import.meta.dirname, '../apps/explorer');
 const CATALOG = 'components/icons.ts';
-const DRAWINGS = '@hugeicons/core-free-icons/';
+const DRAWINGS = '@hugeicons/core-free-icons';
 const read = (path: string) => readFileSync(resolve(ROOT, path), 'utf8');
 const published = new Set(
   (
@@ -23,6 +23,7 @@ void test('every icon comes from Hugeicons, through the catalog unless the file 
   for (const path of files) {
     const source = read(path);
     assert.doesNotMatch(source, /from '(?:lucide-react|@remixicon\/)/, path);
+    assert.ok(!source.includes(`${DRAWINGS}'`), `${path} takes the whole set`);
     if (path !== CATALOG && !published.has(path))
       assert.ok(!source.includes(DRAWINGS), `${path} skips the catalog`);
   }

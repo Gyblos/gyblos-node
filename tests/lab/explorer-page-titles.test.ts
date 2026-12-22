@@ -249,3 +249,23 @@ void test('every menu and footer link shows an icon and keeps its name', async (
     [labels, labels],
   );
 });
+
+void test('the brand is drawn once, in its own color and size, and no footer link says its name twice', async () => {
+  const { pages } = await explorer.render(sources('populated'), ['/']);
+  const [html = ''] = pages;
+  const [footer = ''] = /<footer\b.*?<\/footer>/s.exec(html) ?? [];
+  assert.match(footer, /<svg\b[^>]*class="size-4 shrink-0 text-mark"/);
+  assert.equal(html.match(/<path\b[^>]* d="M136\.15 /g)?.length, 1);
+  assert.doesNotMatch(footer, /<a\b[^>]* title=/);
+});
+
+void test('a chart title wraps instead of being cut', async () => {
+  const { pages } = await explorer.render(sources('populated'), [
+    modelHref(MODEL),
+  ]);
+  const title = /<span class="([^"]*)">Requests by time to first token</.exec(
+    pages[0] ?? '',
+  );
+  assert.ok(title);
+  assert.doesNotMatch(title[1] ?? '', /\btruncate\b/);
+});
