@@ -3,6 +3,7 @@ import { MILLISECONDS_PER_MINUTE } from '@gyblos/config/constants';
 import type { SolanaNetwork } from '@gyblos/config/network';
 import type { buildBuyerInit, BuyerInitAnswers } from '@gyblos/node/buyer-init';
 import { atomicToUsdc } from '@gyblos/node/node-config';
+import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 
 const MINUTES_PER_HOUR = 60;
 type BuyerInitPlan = ReturnType<typeof buildBuyerInit>;
@@ -27,6 +28,13 @@ export function buyerInitSummary(
     '',
   ].join('\n');
 }
+function countsTokens(modelId: string) {
+  try {
+    return usesPinnedTokenizer(modelId);
+  } catch {
+    return false;
+  }
+}
 export function buyerInitClosing(
   plan: BuyerInitPlan,
   network: SolanaNetwork,
@@ -35,6 +43,11 @@ export function buyerInitClosing(
   const steps = [
     `Send USDC on Solana ${network} to the wallet that \`gyblos buyer balance\` shows. You need no SOL to pay: the seller pays the network fees.`,
   ];
+  const { modelId } = plan.request.selection;
+  if (countsTokens(modelId))
+    steps.push(
+      `Download the public file that lets the buyer count the tokens it pays for in answers from ${modelId}: \`gyblos buyer setup\`.`,
+    );
   if (plan.request.maxAtomic === '0')
     steps.push(
       'Set the most one answer may cost, for example 0.10 USDC: `gyblos buyer max 0.10`.',

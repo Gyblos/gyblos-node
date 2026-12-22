@@ -27,9 +27,10 @@ The buyer checks the identity of every seller in the public registry before usin
 ```
 
 Answer `y` or `yes` to save. Setup then lists what is still missing to pay for
-answers: USDC in the buyer wallet, a maximum per answer above zero and price
-limits. For a buyer that uses any seller, `gyblos buyer max` and
-`gyblos buyer auto` set the last two; for a named seller, edit
+answers: USDC in the buyer wallet, for a Qwen3 model the tokenizer that
+`gyblos buyer setup` downloads, a maximum per answer above zero and price
+limits. `gyblos buyer max` sets the maximum. `gyblos buyer auto` sets the price
+limits of a buyer that uses any seller; for a named seller, edit
 `request.price_ceilings` in `config.toml`. The last line names the next
 commands: sign in with `gyblos buyer login`, which chat requires, then start it.
 

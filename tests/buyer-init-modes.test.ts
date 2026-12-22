@@ -296,3 +296,19 @@ for (const maxAtomic of ['0', '10']) {
     } else assert.match(output, /automatic \(free or paid by signed quote\)/);
   });
 }
+
+void test('setup names the token counting file only for a model whose answers the buyer counts', async () => {
+  const value = wizard();
+  await runBuyerInit(value.terminal);
+  assert.match(
+    value.output(),
+    /answers from qwen3-0\.6b: `gyblos buyer setup`/,
+  );
+  const other = wizard((question) =>
+    question.startsWith('Model ID')
+      ? 'llama-3.3-70b'
+      : identityAnswer(question),
+  );
+  await runBuyerInit(other.terminal, BUYER_INIT_MODES.ADVANCED);
+  assert.doesNotMatch(other.output(), /gyblos buyer setup/);
+});

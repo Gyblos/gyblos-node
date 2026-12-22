@@ -78,6 +78,7 @@ for (const named of [false, true])
           commands.map((command) => command.slice(0, 2).join(' ')),
           [
             'buyer balance',
+            'buyer setup',
             'buyer max',
             ...(named ? [] : ['buyer auto']),
             'buyer login',
