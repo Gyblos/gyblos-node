@@ -1,4 +1,9 @@
-import { TONE_CLASS, type ChartPoint, type Tone } from './constants';
+import {
+  TONE_CLASS,
+  WHOLE_PERCENT,
+  type ChartPoint,
+  type Tone,
+} from './constants';
 import { cx } from './cx';
 
 const MOST_BARS = 30;
@@ -46,7 +51,7 @@ export function BarSpark({
                 key={series}
                 className={TONE_CLASS[tones[series] ?? 'chart']}
                 style={{
-                  height: `${Math.max((value / top) * 100, LEAST_PERCENT)}%`,
+                  height: `${Math.max((value / top) * WHOLE_PERCENT, LEAST_PERCENT)}%`,
                 }}
               />
             ) : null,

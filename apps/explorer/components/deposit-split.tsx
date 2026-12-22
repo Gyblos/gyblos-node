@@ -1,5 +1,6 @@
 import type { DepositSplit as Split } from '../lib/chain-txs-shape';
 import { rateFigure } from '../lib/figures';
+import { WHOLE_PERCENT } from './board/constants';
 import { cx } from './board/cx';
 import { figureText } from './board/figure-text';
 import { SURFACE } from './board/styles';
@@ -12,7 +13,6 @@ const FILLS = {
   edge: 'bg-edge',
 } as const;
 const LEAST_WIDTH = 0.35;
-const WHOLE = 100;
 const BAR =
   'flex h-2.5 gap-0.5 animate-[split-wipe_400ms_var(--ease-data)_backwards] [&>i]:min-w-[3px] [&>i]:rounded-xs';
 
@@ -28,7 +28,7 @@ export function DepositSplit({
 }) {
   const refunded = parts.at(-1)!;
   const used = parts.slice(0, -1).filter(({ value }) => value > 0n);
-  const width = Math.max((1 - refunded.share) * WHOLE, LEAST_WIDTH);
+  const width = Math.max((1 - refunded.share) * WHOLE_PERCENT, LEAST_WIDTH);
   return (
     <div data-surface="" className={cx(SURFACE.panel, 'px-3.5 py-4 md:p-5')}>
       <div className="mb-2.5 flex justify-between gap-3 text-muted">

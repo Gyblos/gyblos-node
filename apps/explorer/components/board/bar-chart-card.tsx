@@ -5,14 +5,24 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type FocusEvent,
   type KeyboardEvent,
+  type PointerEvent,
   type ReactNode,
 } from 'react';
 
-import { axisText, peakBar, scaleTop, tickSteps } from './bar-scale';
 import {
+  axisText,
+  highestValue,
+  peakBar,
+  scaleTop,
+  tickSteps,
+} from './bar-scale';
+import {
+  CHART_SCALE,
   MOTION,
   TONE_CLASS,
+  WHOLE_PERCENT,
   type ChartPoint,
   type FlowKind,
   type Tone,
@@ -22,7 +32,6 @@ import { FACT_VALUE, ToneDot } from './figure-strip';
 import { figureText } from './figure-text';
 import { SURFACE } from './styles';
 
-const GRID_LINES = [0, 0.5, 1];
 const LEAST_PERCENT = 1.5;
 const TIP_OVERHANG = { left: 8, right: 36 } as const;
 
@@ -111,7 +120,7 @@ function Column({
         open && !active && 'opacity-40',
       )}
       style={{
-        height: `${Math.max((value / top) * 100, LEAST_PERCENT)}%`,
+        height: `${Math.max((value / top) * WHOLE_PERCENT, LEAST_PERCENT)}%`,
         animationDelay: `${index * MOTION.staggerMs}ms`,
       }}
     >
@@ -153,37 +162,14 @@ function Readout({
   );
 }
 
-export function BarChart({
-  label,
-  points,
-  series,
-  kind,
-  height,
-  ticks = tickSteps(points.length),
-  empty = 'No activity in this range',
-}: {
-  label: string;
-  points: readonly ChartPoint[];
-  series: readonly ChartSeries[];
-  kind: FlowKind;
-  height: number;
-  ticks?: { wide: number; phone: number };
-  empty?: string;
-}) {
+function useReadout(points: readonly ChartPoint[]) {
   const [tip, setTip] = useState({ index: 0, open: false });
   const plotRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const shown = useRef(false);
-  const top = scaleTop(
-    Math.max(
-      0,
-      ...points.flatMap((point) => point.values.map((value) => value ?? 0)),
-    ),
-  );
-  const peak = peakBar(points);
-  const index = Math.min(tip.index, Math.max(0, points.length - 1));
-  const point = points[index];
-  const open = tip.open && point !== undefined;
+  const last = Math.max(0, points.length - 1);
+  const index = Math.min(tip.index, last);
+  const open = tip.open && points.length > 0;
 
   useLayoutEffect(() => {
     const element = tipRef.current;
@@ -212,7 +198,6 @@ export function BarChart({
   const show = (next: number) => setTip({ index: next, open: true });
   const hide = () => setTip((current) => ({ ...current, open: false }));
   const onKeyDown = (event: KeyboardEvent) => {
-    const last = points.length - 1;
     const next = {
       ArrowLeft: Math.max(0, index - 1),
       ArrowRight: Math.min(last, index + 1),
@@ -224,11 +209,98 @@ export function BarChart({
     event.preventDefault();
     show(next);
   };
-
-  const plotStyle: CSSProperties & Record<'--plot-height', string> = {
-    '--plot-height': `${height}px`,
+  return {
+    index,
+    open,
+    plotRef,
+    tipRef,
+    show,
+    plotProps: {
+      onFocus: (event: FocusEvent) => {
+        if (event.currentTarget.matches(':focus-visible')) show(last);
+      },
+      onBlur: hide,
+      onKeyDown,
+      onPointerLeave: (event: PointerEvent) => {
+        if (event.pointerType === 'mouse') hide();
+      },
+    },
   };
+}
 
+function Grid({ top, kind }: { top: number; kind: FlowKind }) {
+  return CHART_SCALE.gridLines.map((share) => (
+    <span
+      key={share}
+      aria-hidden
+      className={cx(
+        'absolute inset-x-0 h-px',
+        share ? 'bg-line' : 'bg-edge',
+        !top && share && 'opacity-0',
+      )}
+      style={{ top: `${(1 - share) * WHOLE_PERCENT}%` }}
+    >
+      <i className="absolute -top-2 left-full ml-1.5 text-xs whitespace-nowrap text-dim not-italic md:ml-2.5">
+        {axisText(top * share, kind)}
+      </i>
+    </span>
+  ));
+}
+
+function Ticks({
+  points,
+  steps,
+}: {
+  points: readonly ChartPoint[];
+  steps: { wide: number; phone: number };
+}) {
+  return (
+    <div aria-hidden className="mt-[7px] mr-9 flex text-xs text-dim md:mr-11">
+      {points.map((each, at) => {
+        const back = points.length - 1 - at;
+        return (
+          <span
+            key={at}
+            className={cx(
+              'flex w-0 flex-1 justify-center whitespace-nowrap',
+              back % steps.phone && 'max-md:invisible',
+            )}
+          >
+            {back % steps.wide ? '' : each.tick}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+const plotHeight = (
+  height: number,
+): CSSProperties & Record<'--plot-height', string> => ({
+  '--plot-height': `${height}px`,
+});
+
+export function BarChart({
+  label,
+  points,
+  series,
+  kind,
+  height,
+  ticks = tickSteps(points.length),
+  empty = 'No activity in this range',
+}: {
+  label: string;
+  points: readonly ChartPoint[];
+  series: readonly ChartSeries[];
+  kind: FlowKind;
+  height: number;
+  ticks?: { wide: number; phone: number };
+  empty?: string;
+}) {
+  const { index, open, plotRef, tipRef, show, plotProps } = useReadout(points);
+  const top = scaleTop(highestValue(points));
+  const peak = peakBar(points);
+  const point = points[index];
   return (
     <>
       <div
@@ -236,34 +308,11 @@ export function BarChart({
         role="group"
         aria-label={`${label}, use the arrow keys to read each bar`}
         tabIndex={0}
-        onFocus={(event) => {
-          if (event.currentTarget.matches(':focus-visible'))
-            show(points.length - 1);
-        }}
-        onBlur={hide}
-        onKeyDown={onKeyDown}
-        onPointerLeave={(event) => {
-          if (event.pointerType === 'mouse') hide();
-        }}
+        {...plotProps}
         className="relative mr-9 flex h-30 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-signal md:mr-11 md:h-(--plot-height)"
-        style={plotStyle}
+        style={plotHeight(height)}
       >
-        {GRID_LINES.map((share) => (
-          <span
-            key={share}
-            aria-hidden
-            className={cx(
-              'absolute inset-x-0 h-px',
-              share ? 'bg-line' : 'bg-edge',
-              !top && share && 'opacity-0',
-            )}
-            style={{ top: `${(1 - share) * 100}%` }}
-          >
-            <i className="absolute -top-2 left-full ml-1.5 text-xs whitespace-nowrap text-dim not-italic md:ml-2.5">
-              {axisText(top * share, kind)}
-            </i>
-          </span>
-        ))}
+        <Grid top={top} kind={kind} />
         {points.map((each, at) => (
           <span
             key={at}
@@ -303,22 +352,7 @@ export function BarChart({
           {point ? <Readout point={point} series={series} kind={kind} /> : null}
         </div>
       </div>
-      <div aria-hidden className="mt-[7px] mr-9 flex text-xs text-dim md:mr-11">
-        {points.map((each, at) => {
-          const back = points.length - 1 - at;
-          return (
-            <span
-              key={at}
-              className={cx(
-                'flex w-0 flex-1 justify-center whitespace-nowrap',
-                back % ticks.phone && 'max-md:invisible',
-              )}
-            >
-              {back % ticks.wide ? '' : each.tick}
-            </span>
-          );
-        })}
-      </div>
+      <Ticks points={points} steps={ticks} />
     </>
   );
 }

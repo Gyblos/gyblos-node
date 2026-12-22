@@ -86,7 +86,6 @@ const MOVED_PARAMS: Readonly<Record<string, string>> = {
   [PAGING.params.sellers]: PAGES.sellers,
   [PAGING.params.offline]: PAGES.sellers,
   [PAGING.params.models]: PAGES.models,
-  [PAGING.params.daily]: PAGES.stats,
   [PAGING.params.transactions]: PAGES.transactions,
   [PAGING.sortParams.sellers]: PAGES.sellers,
   [PAGING.sortParams.offline]: PAGES.sellers,

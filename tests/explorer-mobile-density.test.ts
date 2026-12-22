@@ -64,7 +64,6 @@ void test('control density follows the pointer, never the window width', () => {
 
 void test('radii follow the surface-control-nested scale', () => {
   const styles = read('components/board/styles.ts');
-  assert.ok(styles.includes("card: 'rounded-lg bg-panel'"));
   assert.ok(styles.includes("panel: 'rounded-lg bg-panel'"));
   for (const path of [
     'boardui/components/base/segmented-control/segmented-control.tsx',

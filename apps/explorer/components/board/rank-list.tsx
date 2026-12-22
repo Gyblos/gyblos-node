@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
-import { TONE_CLASS, type Tone } from './constants';
+import { TONE_CLASS, WHOLE_PERCENT, type Tone } from './constants';
 import { cx } from './cx';
 import { SURFACE } from './styles';
 
@@ -55,7 +55,7 @@ export function RankList({ rows }: { rows: readonly RankRow[] }) {
                       'block h-[5px] min-w-[3px] animate-[bar-reach_360ms_var(--ease-data)_backwards] rounded-r-[2.5px] transition-[width] duration-320 ease-data',
                       TONE_CLASS[bar.tone],
                     )}
-                    style={{ width: `${(bar.value / top) * 100}%` }}
+                    style={{ width: `${(bar.value / top) * WHOLE_PERCENT}%` }}
                   />
                 ) : null,
               )}

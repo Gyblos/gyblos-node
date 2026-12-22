@@ -2,11 +2,9 @@ import assert from 'node:assert/strict';
 import test, { afterEach, mock } from 'node:test';
 
 import * as collector from '@gyblos/explorer/collector';
-import * as shape from '@gyblos/explorer/collector-shape';
 import { NETWORKS } from '@gyblos/explorer/config';
 import * as constants from '@gyblos/explorer/constants';
 import type { CoverageState } from '@gyblos/explorer/constants';
-import * as overview from '@gyblos/explorer/overview-activity';
 import * as range from '@gyblos/explorer/range';
 import * as usage from '@gyblos/explorer/usage';
 import {

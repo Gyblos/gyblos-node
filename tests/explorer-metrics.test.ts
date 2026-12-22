@@ -11,7 +11,6 @@ import {
   summarizeChain,
 } from '@gyblos/explorer/chain-shape';
 import {
-  parseModel,
   parseNetworkDay,
   type ModelStat,
   type NetworkDay,

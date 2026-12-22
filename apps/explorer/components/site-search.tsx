@@ -2,7 +2,7 @@
 
 import { ArrowRightLeft, Search, Wallet, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Button as AriaButton,
   Autocomplete,
@@ -138,52 +138,101 @@ function anchorOf(field: HTMLElement | null): Anchor | null {
     : null;
 }
 
-export function SiteSearch() {
-  const router = useRouter();
+function useSearchDialog() {
   const field = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [anchor, setAnchor] = useState<Anchor | null>(null);
-  const groups = useResults(open, query.trim());
-
-  const change = (next: boolean) => {
+  const change = useCallback((next: boolean) => {
     if (next) {
       setAnchor(anchorOf(field.current));
       setQuery('');
     }
     setOpen(next);
-  };
+  }, []);
   useEffect(() => {
+    const show = () => change(true);
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== 'k' || !(event.metaKey || event.ctrlKey))
         return;
       event.preventDefault();
-      setAnchor(anchorOf(field.current));
-      setQuery('');
-      setOpen(true);
-    };
-    const onOpen = () => {
-      setAnchor(anchorOf(field.current));
-      setQuery('');
-      setOpen(true);
+      show();
     };
     window.addEventListener('keydown', onKey);
-    window.addEventListener(SEARCH.openEvent, onOpen);
+    window.addEventListener(SEARCH.openEvent, show);
     return () => {
       window.removeEventListener('keydown', onKey);
-      window.removeEventListener(SEARCH.openEvent, onOpen);
+      window.removeEventListener(SEARCH.openEvent, show);
     };
-  }, []);
+  }, [change]);
+  return { field, open, query, setQuery, anchor, change };
+}
 
-  const position: CSSProperties | undefined = anchor
-    ? { top: anchor.top, right: anchor.right, width: anchor.width }
-    : undefined;
+function SearchDialog({
+  open,
+  query,
+  setQuery,
+  anchor,
+  change,
+}: Omit<ReturnType<typeof useSearchDialog>, 'field'>) {
+  const text = query.trim();
+  const groups = useResults(open, text);
+  return (
+    <ModalOverlay
+      isOpen={open}
+      onOpenChange={change}
+      isDismissable
+      className="fixed inset-0 z-40 bg-shade transition-opacity duration-140 data-entering:opacity-0 data-exiting:opacity-0 data-exiting:duration-100"
+    >
+      <Modal
+        {...(anchor ? { style: { ...anchor } } : {})}
+        className="absolute max-w-full origin-top-right overflow-hidden border-edge bg-panel shadow-2xl transition-transform duration-160 ease-data data-entering:-translate-y-1 data-entering:scale-[0.985] max-md:inset-x-0 max-md:top-0 max-md:min-h-[60vh] max-md:border-b md:rounded-lg md:border"
+      >
+        <Dialog aria-label="Search" className="outline-none">
+          <Autocomplete inputValue={query} onInputChange={setQuery}>
+            <SearchField
+              aria-label={LABEL}
+              autoFocus
+              className="flex h-11 items-center gap-2.5 border-b border-line pr-2 pl-3.5 text-dim"
+            >
+              <Search aria-hidden className="size-4 shrink-0" />
+              <Input
+                placeholder="Seller, model, address or transaction"
+                autoComplete="off"
+                spellCheck={false}
+                className="h-full min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-dim max-md:text-[16px] [&::-webkit-search-cancel-button]:hidden"
+              />
+              <AriaButton
+                slot={null}
+                aria-label="Close"
+                onPress={() => change(false)}
+                className="grid size-8 place-items-center rounded-sm text-dim outline-none hover:bg-raised hover:text-ink focus-visible:ring-2 focus-visible:ring-signal"
+              >
+                <X aria-hidden className="size-[15px]" />
+              </AriaButton>
+            </SearchField>
+            <Results
+              groups={groups}
+              query={text}
+              onPick={() => change(false)}
+            />
+          </Autocomplete>
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
+  );
+}
+
+export function SiteSearch() {
+  const router = useRouter();
+  const { field, ...dialog } = useSearchDialog();
+  const open = () => dialog.change(true);
   return (
     <RouterProvider navigate={(href) => router.push(href)}>
       <button
         ref={field}
         type="button"
-        onClick={() => change(true)}
+        onClick={open}
         className="ml-auto flex h-8 min-w-0 max-w-[460px] flex-1 items-center gap-[7px] rounded-md border border-edge pr-1.5 pl-2.5 text-dim outline-none transition-colors duration-150 hover:border-dim focus-visible:ring-2 focus-visible:ring-signal max-md:hidden"
       >
         <Search aria-hidden className="size-3.5 shrink-0" />
@@ -195,53 +244,12 @@ export function SiteSearch() {
       <button
         type="button"
         aria-label={LABEL}
-        onClick={() => change(true)}
+        onClick={open}
         className="ml-auto grid size-11 place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-signal md:hidden"
       >
         <Search aria-hidden className="size-[18px]" />
       </button>
-      <ModalOverlay
-        isOpen={open}
-        onOpenChange={change}
-        isDismissable
-        className="fixed inset-0 z-40 bg-shade transition-opacity duration-140 data-entering:opacity-0 data-exiting:opacity-0 data-exiting:duration-100"
-      >
-        <Modal
-          style={position}
-          className="absolute max-w-full origin-top-right overflow-hidden border-edge bg-panel shadow-2xl transition-transform duration-160 ease-data data-entering:-translate-y-1 data-entering:scale-[0.985] max-md:inset-x-0 max-md:top-0 max-md:min-h-[60vh] max-md:border-b md:rounded-lg md:border"
-        >
-          <Dialog aria-label="Search" className="outline-none">
-            <Autocomplete inputValue={query} onInputChange={setQuery}>
-              <SearchField
-                aria-label={LABEL}
-                autoFocus
-                className="flex h-11 items-center gap-2.5 border-b border-line pr-2 pl-3.5 text-dim"
-              >
-                <Search aria-hidden className="size-4 shrink-0" />
-                <Input
-                  placeholder="Seller, model, address or transaction"
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="h-full min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-dim max-md:text-[16px] [&::-webkit-search-cancel-button]:hidden"
-                />
-                <AriaButton
-                  slot={null}
-                  aria-label="Close"
-                  onPress={() => change(false)}
-                  className="grid size-8 place-items-center rounded-sm text-dim outline-none hover:bg-raised hover:text-ink focus-visible:ring-2 focus-visible:ring-signal"
-                >
-                  <X aria-hidden className="size-[15px]" />
-                </AriaButton>
-              </SearchField>
-              <Results
-                groups={groups}
-                query={query.trim()}
-                onPick={() => setOpen(false)}
-              />
-            </Autocomplete>
-          </Dialog>
-        </Modal>
-      </ModalOverlay>
+      <SearchDialog {...dialog} />
     </RouterProvider>
   );
 }

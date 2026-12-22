@@ -1,4 +1,3 @@
-// Animated figures (NumberFlow): each kind's Intl format. USDC keeps its 6 decimals.
 export const FLOW_FORMATS = {
   count: {},
   compact: { notation: 'compact', maximumFractionDigits: 1 },
@@ -30,6 +29,13 @@ export const MOTION = {
   staggerMs: 12,
 } as const;
 
+export const WHOLE_PERCENT = 100;
+export const CHART_SCALE = {
+  base: 10,
+  steps: [1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10, 12],
+  gridLines: [0, 0.5, 1],
+} as const;
+
 export type FlowKind = keyof typeof FLOW_FORMATS;
 export type FlowValue = number | `${number}` | null;
 
@@ -51,7 +57,6 @@ export interface ChartPoint {
   values: (number | null)[];
 }
 
-// A bar's hue: the default blue, violet for free use, green for money.
 export const TONE_CLASS = {
   chart: 'bg-chart',
   free: 'bg-free',

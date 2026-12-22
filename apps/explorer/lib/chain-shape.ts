@@ -108,7 +108,6 @@ export function parseChainStats(
 
 export interface ChainSummary {
   totals: ChainSection;
-  // Gyblos and program fees over what the payouts carried; null without payouts.
   feeShare: number | null;
   // Days with Gyblos activity, oldest first.
   days: (ChainDay & { gyblos: ChainSection })[];

@@ -52,7 +52,6 @@ export interface Decode {
   tokensPerSecond: { p50Min: number | null };
 }
 export type ModelSide = Totals & {
-  // Null without any request that reported its generation speed: no data, never zero.
   decode: Decode | null;
 };
 export interface ModelStat {

@@ -4,6 +4,8 @@ import { sellerFace } from '../lib/seller-identity';
 
 const COLORS = ['#b7e577', '#b5a2f6', '#f0b97b', '#8cd0ce'] as const;
 const LOST_COLOR = '#8d929c';
+const LOST_SIZE = 48;
+const HEAD_RADIUS = { antenna: 6, plain: 4 } as const;
 const MOUTHS = [
   'M11 18q3 4 6 0',
   'M12 19q3 1 5-2',
@@ -90,7 +92,7 @@ function Head({
         y="8"
         width="20"
         height="15"
-        rx={face.antenna ? 6 : 4}
+        rx={HEAD_RADIUS[face.antenna ? 'antenna' : 'plain']}
         fill="#242532"
       />
       <Eyes wink={face.wink} lost={lost} />
@@ -130,10 +132,10 @@ export function LostRobot() {
   return (
     <span
       aria-hidden
-      className="inline-grid size-12 place-items-center rounded-[22%]"
-      style={{ background: LOST_COLOR }}
+      className="inline-grid place-items-center rounded-[22%]"
+      style={{ background: LOST_COLOR, width: LOST_SIZE, height: LOST_SIZE }}
     >
-      <Head face={LOST} color={LOST_COLOR} lost size={48 * FACE_SHARE} />
+      <Head face={LOST} color={LOST_COLOR} lost size={LOST_SIZE * FACE_SHARE} />
     </span>
   );
 }

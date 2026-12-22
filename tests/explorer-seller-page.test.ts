@@ -58,12 +58,12 @@ void test('seller page links stay on the seller page and keep every other parame
   );
   assert.equal(query.path, PATH);
   assert.equal(
-    queryHref(query, { pages: { daily: 3 } }),
-    `${PATH}?range=7&verified=1&before=${CURSOR}&modelsPage=2&dailyPage=3&txPage=2`,
+    queryHref(query, { pages: { offline: 3 } }),
+    `${PATH}?range=7&verified=1&before=${CURSOR}&offlinePage=3&modelsPage=2&txPage=2`,
   );
   assert.equal(queryHref(readQuery({}, PATH)), PATH);
   assert.equal(
-    rangeHref('modelsPage=2&dailyPage=2&verified=1', 30, PATH),
+    rangeHref('modelsPage=2&offlinePage=2&verified=1', 30, PATH),
     `${PATH}?range=30&verified=1`,
   );
   const pager = txPager(query, pageOf(Array(21).fill(1), 2));

@@ -11,6 +11,7 @@ import { modelView, type CatalogModels } from '../lib/model-catalog';
 import { modelHref } from '../lib/offers';
 import type { RangeDays } from '../lib/range';
 import { requestTimeZone } from '../lib/request-time-zone';
+import { WHOLE_PERCENT } from './board/constants';
 import { cx } from './board/cx';
 import { figureText } from './board/figure-text';
 import { SURFACE } from './board/styles';
@@ -231,7 +232,7 @@ export function UptimeMeter({ ratio }: { ratio: number | null }) {
           >
             <i
               className="absolute inset-x-0 bottom-0 bg-money"
-              style={{ height: `${share * 100}%` }}
+              style={{ height: `${share * WHOLE_PERCENT}%` }}
             />
           </b>
         ))}
@@ -241,7 +242,8 @@ export function UptimeMeter({ ratio }: { ratio: number | null }) {
   );
 }
 
-export const uptimeText = (ratio: number) => `${Math.floor(ratio * 100)}%`;
+export const uptimeText = (ratio: number) =>
+  `${Math.floor(ratio * WHOLE_PERCENT)}%`;
 
 export function ModelName({
   days,

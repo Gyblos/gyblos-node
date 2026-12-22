@@ -77,7 +77,7 @@ void test('the query reads every table page and drops invalid values', () => {
     before: CURSOR,
     sellersPage: '2',
     modelsPage: 'x',
-    dailyPage: ['2', '3'],
+    channelsPage: ['2', '3'],
     txPage: '3',
   });
   assert.deepEqual(query, {
@@ -154,13 +154,13 @@ void test('a table pager links the pages next to it to its table, keeping the ot
 });
 
 void test('an out-of-range page is replaced by the canonical URL without it', () => {
-  const query = readQuery({ range: '7', modelsPage: '9', dailyPage: '2' });
+  const query = readQuery({ range: '7', modelsPage: '9', offlinePage: '2' });
   assert.equal(
     pageRedirect(query, 'models', tablePage(query, 'models', rows(3))),
-    '/?range=7&dailyPage=2',
+    '/?range=7&offlinePage=2',
   );
   assert.equal(
-    pageRedirect(query, 'daily', tablePage(query, 'daily', rows(30))),
+    pageRedirect(query, 'offline', tablePage(query, 'offline', rows(30))),
     null,
   );
   assert.equal(
@@ -184,7 +184,7 @@ void test('an invalid page parameter is dropped from the URL', () => {
   );
   assert.equal(canonicalPageHref({ modelsPage: ['2', '3'] }), '/');
   assert.equal(
-    canonicalPageHref({ dailyPage: '1', sellersPage: '2' }),
+    canonicalPageHref({ offlinePage: '1', sellersPage: '2' }),
     '/?sellersPage=2',
   );
   assert.equal(canonicalPageHref({ txPage: '2' }), null);

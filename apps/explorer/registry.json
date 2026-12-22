@@ -143,25 +143,16 @@
           "target": "boardui/LICENSE"
         }
       ],
-      "registryDependencies": [
-        "gyblos-theme"
-      ],
-      "dependencies": [
-        "tailwind-merge@3.7.3",
-        "react-aria-components@1.23.0"
-      ]
+      "registryDependencies": ["gyblos-theme"],
+      "dependencies": ["tailwind-merge@3.7.3", "react-aria-components@1.23.0"]
     },
     {
       "name": "animated-number",
       "type": "registry:component",
       "title": "Animated number",
       "description": "A count, percent, latency or exact USDC amount that rolls to its new value (NumberFlow), and the same figure as text.",
-      "dependencies": [
-        "@number-flow/react@0.6.2"
-      ],
-      "registryDependencies": [
-        "board-base"
-      ],
+      "dependencies": ["@number-flow/react@0.6.2"],
+      "registryDependencies": ["board-base"],
       "files": [
         {
           "path": "components/board/animated-number.tsx",
@@ -180,10 +171,7 @@
       "type": "registry:component",
       "title": "Figure strip",
       "description": "A row of four to six labeled figures, with paid and free side by side where both exist.",
-      "registryDependencies": [
-        "board-base",
-        "animated-number"
-      ],
+      "registryDependencies": ["board-base", "animated-number"],
       "files": [
         {
           "path": "components/board/figure-strip.tsx",
@@ -197,11 +185,7 @@
       "type": "registry:component",
       "title": "Bar chart card",
       "description": "A bar chart with one group of bars per period, paid and free side by side, and one readout that glides between them by pointer or arrow keys.",
-      "registryDependencies": [
-        "board-base",
-        "figure-strip",
-        "animated-number"
-      ],
+      "registryDependencies": ["board-base", "figure-strip", "animated-number"],
       "files": [
         {
           "path": "components/board/bar-chart-card.tsx",
@@ -220,9 +204,7 @@
       "type": "registry:component",
       "title": "Bar spark",
       "description": "A 22 px bar sparkline of at most 30 bars, for a figure that has its own chart.",
-      "registryDependencies": [
-        "board-base"
-      ],
+      "registryDependencies": ["board-base"],
       "files": [
         {
           "path": "components/board/bar-spark.tsx",
@@ -236,9 +218,7 @@
       "type": "registry:component",
       "title": "Rank list",
       "description": "Linked rows with a mark, a name, one bar per side and a value, longest first.",
-      "registryDependencies": [
-        "board-base"
-      ],
+      "registryDependencies": ["board-base"],
       "files": [
         {
           "path": "components/board/rank-list.tsx",
@@ -252,9 +232,7 @@
       "type": "registry:component",
       "title": "Slide highlight",
       "description": "The highlight that slides to the active option of a tab row.",
-      "registryDependencies": [
-        "board-base"
-      ],
+      "registryDependencies": ["board-base"],
       "files": [
         {
           "path": "components/board/slide-highlight.tsx",
@@ -268,9 +246,7 @@
       "type": "registry:component",
       "title": "Segmented control",
       "description": "A keyboard-complete single-select segmented control (React Aria).",
-      "dependencies": [
-        "react-aria-components@1.23.0"
-      ],
+      "dependencies": ["react-aria-components@1.23.0"],
       "files": [
         {
           "path": "components/board/segmented-control.tsx",
@@ -283,9 +259,7 @@
           "type": "registry:file"
         }
       ],
-      "registryDependencies": [
-        "board-base"
-      ]
+      "registryDependencies": ["board-base"]
     },
     {
       "name": "select",
@@ -297,9 +271,7 @@
         "lucide-react@1.94.0",
         "@remixicon/react@4.9.0"
       ],
-      "registryDependencies": [
-        "board-base"
-      ],
+      "registryDependencies": ["board-base"],
       "files": [
         {
           "path": "components/board/select.tsx",
@@ -350,18 +322,14 @@
           "target": "components/board/status-dot.tsx"
         }
       ],
-      "registryDependencies": [
-        "gyblos-theme"
-      ]
+      "registryDependencies": ["gyblos-theme"]
     },
     {
       "name": "button",
       "type": "registry:component",
       "title": "Button",
       "description": "The three button styles: a bordered control, an icon button and a text button.",
-      "registryDependencies": [
-        "board-base"
-      ],
+      "registryDependencies": ["board-base"],
       "files": [
         {
           "path": "components/board/button.tsx",
@@ -375,9 +343,7 @@
       "type": "registry:component",
       "title": "Text link",
       "description": "Inline text links in two styles: plain and quiet.",
-      "registryDependencies": [
-        "board-base"
-      ],
+      "registryDependencies": ["board-base"],
       "files": [
         {
           "path": "components/board/text-link.tsx",

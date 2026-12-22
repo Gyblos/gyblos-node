@@ -1,13 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import * as collector from '@gyblos/explorer/collector';
-import * as shape from '@gyblos/explorer/collector-shape';
-import * as modelTable from '@gyblos/explorer/model-table';
 import * as overview from '@gyblos/explorer/overview-activity';
-import * as bars from '@gyblos/explorer/period-bars';
 import * as range from '@gyblos/explorer/range';
-import * as usage from '@gyblos/explorer/usage';
 
 const HOUR = 3_600_000;
 const NOW = Date.parse('2026-11-28T06:10:00Z');
