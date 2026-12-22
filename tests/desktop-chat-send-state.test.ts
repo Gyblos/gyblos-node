@@ -5,6 +5,7 @@ import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { MAINNET, MAINNET_USDC } from '@gyblos/config/network';
 import { chatSendState } from '@gyblos/desktop/chat-send-state';
 import { autoFundingAvailable } from '@gyblos/desktop/funding-model';
+import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { policy as base } from './support/desktop-paid-chat';
@@ -57,6 +58,8 @@ const policy = {
   depositAtomic: '1000000',
   lifetimeMs: 3600000,
 };
+const UNCHECKED =
+  "We couldn't check your channel with this seller. Try again in a minute, or choose another seller.";
 const credit = {
   network: MAINNET,
   payer: policy.payer,
@@ -100,7 +103,15 @@ void test('welcome credit needs no renewal capacity but keeps uncertain channels
     autoFundingAvailable(policy, [unknown]),
     SESSION_CODES.STATUS_UNKNOWN,
   );
-  assert.ok(send(unknown).channelNotice);
+  assert.equal(send(unknown).channelNotice, UNCHECKED);
+});
+void test('the composer says a channel could not be checked and keeps every other reason', () => {
+  assert.equal(send(null).channelNotice, UNCHECKED);
+  const closed = { ...credit, channelBlocker: SESSION_CODES.CLOSED };
+  assert.equal(
+    send(closed).channelNotice,
+    channelBlockerMessage(SESSION_CODES.CLOSED),
+  );
 });
 void test('a spent USDC budget only blocks wallet spending and pending review still blocks credit', () => {
   assert.equal(send(credit).limitNotice, undefined);

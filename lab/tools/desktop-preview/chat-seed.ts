@@ -12,6 +12,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { PREVIEW_CONTINUED_TURN, PREVIEW_FAILURE } from './constants';
 import { PREVIEW_ANSWER, PREVIEW_MARKDOWN } from './markdown-sample';
+import { PREVIEW_MONEY_FAILURES } from './money-messages';
 import {
   pollPreviewUntil,
   PREVIEW_THINKING_COST,
@@ -73,6 +74,7 @@ export function seedFailedTurn(
     [PREVIEW_FAILURE.SHORT_WALLET, PAID_EXECUTION_CODES.PEER],
     [PREVIEW_FAILURE.CONTINUE_LIMIT, SESSION_CODES.REPLACEMENT_REQUIRED],
     [PREVIEW_FAILURE.STOP_CURRENT_CHANNEL, SESSION_CODES.REPLACEMENT_REQUIRED],
+    ...PREVIEW_MONEY_FAILURES,
   ]);
   if (!example || !failures.has(example)) return false;
   const id = 'interrupted-turn';
@@ -85,6 +87,7 @@ export function seedFailedTurn(
   if (origin) {
     if (
       example === PREVIEW_FAILURE.SHARED ||
+      example === PREVIEW_FAILURE.INTERRUPTED ||
       example === PREVIEW_FAILURE.PARTIAL_LIMIT
     )
       chat.appendBuyer(

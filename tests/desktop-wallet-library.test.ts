@@ -352,7 +352,7 @@ void test('import retains an already verified original backup byte-for-byte', as
   assert.equal(
     current.wallets.find((item) => item.address === f.recovered.address)
       ?.backupVerified,
-    false,
+    true,
   );
   assert.deepEqual(await readFile(receipt), before);
 });

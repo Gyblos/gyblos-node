@@ -3,13 +3,16 @@ import { useRef, useState } from 'react';
 
 import type { DesktopChannelList } from '../channels-model';
 import { usdcDigits } from '../funding/model';
+import { MONEY_COPY } from '../money-copy';
 import { ActionButton } from './ActionButton';
 import { requestBuyerFundingRefresh } from './buyer-funding-refresh';
 import { channelsOverviewView } from './channel-rows';
 import { BUTTON_VARIANT } from './constants';
 import type { Tab } from './PaymentTabs';
 import { spendingBySource } from './SpendingLimits';
+import { spentDetail } from './spent-detail';
 import {
+  availableDetail,
   statusBalanceDigits,
   statusBalanceKnown,
   statusRefreshMessage,
@@ -57,7 +60,17 @@ export function BillingBalance({
       <BalanceCards
         observation={observation}
         channels={channels}
-        spent={spent}
+        spent={{
+          atomic: spent,
+          detail: buyer
+            ? spentDetail({
+                known: spent !== null,
+                settled: buyer.settled,
+                buyer: buyer.state,
+                keys,
+              })
+            : MONEY_COPY.spent,
+        }}
       />
     </section>
   );
@@ -94,7 +107,7 @@ function BalanceCards({
 }: {
   observation: Observation;
   channels: Channels;
-  spent: bigint | null;
+  spent: { atomic: bigint | null; detail: string };
 }) {
   const { funding, loading } = observation;
   const available = statusBalanceDigits(funding);
@@ -105,13 +118,7 @@ function BalanceCards({
         label="Available · USDC"
         help="USDC in your wallet that is not held in a channel. New channels are paid from here."
         value={available}
-        detail={
-          loading
-            ? 'Checking balance…'
-            : available !== null
-              ? 'Ready to use'
-              : 'Balance unavailable'
-        }
+        detail={availableDetail(funding, loading)}
         icon={Wallet}
       />
       <StatCard
@@ -124,8 +131,8 @@ function BalanceCards({
       <StatCard
         label="Spent · USDC"
         help="USDC paid in the current chat session and by API keys. Free models cost nothing."
-        value={spent === null ? null : usdcDigits(String(spent))}
-        detail="Current chat session and API keys"
+        value={spent.atomic === null ? null : usdcDigits(String(spent.atomic))}
+        detail={spent.detail}
         icon={Receipt}
       />
     </StatGrid>

@@ -4,6 +4,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { BuyerSessionRequired, DesktopBuyerFailure } from './buyer-error';
 import type { ChannelSettings } from './channel-settings';
 import { CHAT_FAILURE, chatFailureReason } from './constants';
+import { NEVER_SENT_REASON } from './never-sent';
 import { LegacyPaymentReview } from './x402-budget';
 import { PaidSellerLimitError, StaleSellerOffer } from './x402-model';
 import { buyerStartupAction, X402_ACTION } from './x402/constants';
@@ -55,6 +56,9 @@ function actionError(action: unknown, blocked: boolean, error: unknown) {
       : 'Response unavailable. The request was not retried.';
   return 'The action could not complete.';
 }
+function unsentReason({ reason, code }: DesktopBuyerFailure) {
+  return reason ?? chatFailureReason(code) ?? CHAT_FAILURE.NOT_SENT;
+}
 export function actionFailure(
   action: unknown,
   blocked: boolean,
@@ -66,6 +70,11 @@ export function actionFailure(
   if (action !== X402_ACTION.SEND) return failure;
   if (error instanceof StaleSellerOffer)
     return { ...failure, failureReason: CHAT_FAILURE.STALE_OFFER };
+  if (
+    error instanceof PaidSellerLimitError ||
+    error instanceof BuyerSessionRequired
+  )
+    return { ...failure, failureReason: NEVER_SENT_REASON.REQUEST_REFUSED };
   if (!(error instanceof DesktopBuyerFailure)) return failure;
   if (error.code === CHAT_FAILURE.KEY_REVIEW)
     return {
@@ -74,19 +83,21 @@ export function actionFailure(
         ? CHAT_FAILURE.KEY_REVIEW_NOT_SENT
         : CHAT_FAILURE.KEY_REVIEW,
     };
-  if (blocked) return failure;
+  if (blocked)
+    return error.neverSent
+      ? { ...failure, failureReason: unsentReason(error) }
+      : failure;
   const exhausted = exhaustedChannel(error, channels, automatic);
   if (exhausted) return { ...failure, failureReason: exhausted };
   if (
     error.code === CHAT_FAILURE.DECLINED ||
-    error.code === CHAT_FAILURE.FREE_LIMIT
+    (error.code === CHAT_FAILURE.FREE_LIMIT && !error.neverSent)
   )
     return { ...failure, failureReason: error.code };
   if (error.neverSent)
     return {
       ...(error.code !== CHAT_FAILURE.NOT_SENT && failure),
-      failureReason:
-        error.reason ?? chatFailureReason(error.code) ?? CHAT_FAILURE.NOT_SENT,
+      failureReason: unsentReason(error),
     };
   return failure;
 }

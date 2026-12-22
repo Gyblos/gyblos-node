@@ -4,11 +4,18 @@ import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
 import { isChannelBlocker } from '@gyblos/protocol/buyer-api';
 
 import { CHAT_FAILURE, PAYMENT_METHOD } from '../constants';
-import { isSellerRefusal, neverSentCopy, NOT_SENT_TEXT } from '../never-sent';
+import {
+  isSellerRefusal,
+  NEVER_SENT_REASON,
+  neverSentCopy,
+  NOT_SENT_TEXT,
+} from '../never-sent';
 import { X402_ACTION } from '../x402-model';
 import { sellerReviewBlocker, type ChatMessage } from './chat-state';
 import { BUTTON_VARIANT } from './constants';
 import { ExhaustedTurn } from './ExhaustedTurn';
+import { moneyTurn } from './money-turn';
+import { MoneyTurn } from './MoneyTurn';
 import { Notice } from './Notice';
 import { ShortWalletTurn } from './ShortWalletTurn';
 import { Button } from './UI';
@@ -28,6 +35,8 @@ function beforeSending(reason: ChatMessage['failureReason']) {
       return 'Refresh the model list to verify the seller and its current price before sending.';
     case CHAT_FAILURE.NOT_SENT:
       return NOT_SENT_TEXT;
+    case NEVER_SENT_REASON.NOT_PREPARED:
+      return neverSentCopy(NEVER_SENT_REASON.SELLER_UNAVAILABLE);
     default:
       return neverSentCopy(reason);
   }
@@ -89,6 +98,7 @@ type FailedTurnProps = {
   buyer?: X402View;
   separateDraft: boolean;
   onReview?: () => void;
+  onCheckChannels?: () => void;
   onConnections: () => void;
   onSellers: () => void;
   onEdit: () => void;
@@ -116,6 +126,8 @@ export function FailedTurn(props: FailedTurnProps) {
         onSendAgain={props.onSendAgain}
       />
     );
+  const money = moneyTurn(props.message);
+  if (money) return <MoneyTurn {...props} view={money} />;
   return <RecoverableTurn {...props} />;
 }
 

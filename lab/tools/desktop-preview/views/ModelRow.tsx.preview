@@ -273,13 +273,13 @@ function ChannelReview({ model, initial, close }: { model: string; initial: Chan
     setChecking(false);
   };
   const description = state === 'settled' ? 'Final settlement is confirmed. Review the previous deposit before authorizing a replacement.'
-    : state === 'unknown' ? 'Spending is paused until the buyer can verify the channel.'
+    : state === 'unknown' ? PREVIEW_MONEY_COPY.channelCheckDetail
     : 'The buyer will check this channel again when you send.';
   return (
     <Modal title="Payment channel" close={close}>
       <div className="ui-form">
         <DetailSummary
-          status={{label: checking ? 'Checking' : {eligible: 'Ready', settled: 'Settled', unknown: 'Needs review'}[state], tone: state === 'eligible' ? TONE.SUCCESS : TONE.WARNING}}
+          status={{label: checking ? 'Checking' : {eligible: 'Ready', settled: 'Settled', unknown: PREVIEW_MONEY_COPY.channelCheckLabel}[state], tone: state === 'eligible' ? TONE.SUCCESS : TONE.WARNING}}
           meta={model + ' · Seller 7ab1…61f0'}
           totals={[{label: 'Per-response limit', value: '0.01 USDC'}, {label: 'Wallet balance', value: wallet === 'unknown' ? 'Unavailable' : wallet === 'zero' ? '0 USDC' : '2 USDC'}]}
           rows={[{label: 'Current channel', value: '5Pt7…w9Qm'}, {label: 'Input / output per 1M tokens', value: '0.08 / 0.24 USDC'},
