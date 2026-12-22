@@ -779,10 +779,10 @@ chain, so payer and payee counts are not withheld.
 a distribute the index read pays the Gyblos treasury; see
 [Gyblos traffic is a claim](#chain-index)), newest first by slot, then
 signature, then instruction index. It reads the chain index tables only, never
-writes, and takes no day range. It first selects the page's rows, then computes
-amounts for those rows only, reading settle history only for channels with a
-settle on the page and only up to the page's newest slot. Query parameters, each
-at most once and in this order:
+writes, and takes no day range, only an optional `start`. It first selects the
+page's rows, then computes amounts for those rows only, reading settle history
+only for channels with a settle on the page and only up to the page's newest
+slot. Query parameters, each at most once and in this order:
 
 - `before`: the `next` cursor of the previous page,
   `<slot>-<signature>-<instructionIndex>`;
@@ -806,6 +806,13 @@ at most once and in this order:
   its own: like `recipient`, it reads newest first until the page is full, and
   its condition is written so that SQLite keeps that order instead of scanning
   every instruction.
+- `start`: Unix milliseconds on a whole UTC hour, in the same form as the
+  `start` of a [stats window](#time-windows); only instructions whose block time
+  is at or after it. A row without a block time is left out whenever `start` is
+  given, `start=0` included. A `start` later than every row answers an empty
+  page. It needs no index of its own: the count reads the block time index from
+  `start` on, and the page reads newest first until it is full, so a page that
+  the range cannot fill reads the rest of the history.
 - `page`: a one-based page number from 1 to 999999, mutually exclusive with
   `before`. The answer adds `total` (instructions that match every filter) and
   `page` (the page returned). An empty feed or a page beyond the end returns
@@ -813,18 +820,19 @@ at most once and in this order:
   the offset before calculating amounts, so only the selected page and its one
   lookahead row require amount calculations.
 
-`recipient`, `channel` and `kind` combine with each other, with the cursor and
-with numbered pages, and publish nothing the unfiltered list does not. `channel`
-and `kind` only choose rows: each row keeps the `amountAtomic`, `split` and
-`batched` it has without them.
+`recipient`, `channel`, `kind` and `start` combine with each other, with the
+cursor and with numbered pages, and publish nothing the unfiltered list does
+not. `channel`, `kind` and `start` only choose rows: each row keeps the
+`amountAtomic`, `split` and `batched` it has without them.
 
 Numbers are canonical (`0` or no leading zero). Any other parameter (an unnamed
 one included), a repeated one, another order, `limit=25` (the default is sent by
 omitting it), a percent-encoded character, a `limit` outside 1 to 50, a
 malformed cursor, a `recipient` or `channel` that is not a canonical 32-byte
-base58 address or a `kind` outside the groups above answers `400 INVALID_QUERY`,
-so each page has one cache key. Caching, the read budget and
-`503 COLLECTOR_UNAVAILABLE` are as for the other stats routes. The answer:
+base58 address, a `kind` outside the groups above or a `start` that is not a
+canonical whole hour answers `400 INVALID_QUERY`, so each page has one cache
+key. Caching, the read budget and `503 COLLECTOR_UNAVAILABLE` are as for the
+other stats routes. The answer:
 
 ```json
 {
