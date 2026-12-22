@@ -60,6 +60,10 @@ opening that the first question would otherwise run, with no question attached.
   is recorded by the [reconciliation job](../channel-reconcile.md). A buyer that
   was killed leaves its request on the row; the job frees it at the next start,
   because the channel journal shows that the request was never written.
+- A deposit that is only slow never refuses a question. After a restart, a
+  question to the seller whose deposit is on its way, or another preparation of
+  it, waits for finalized evidence of that deposit, and questions to other
+  sellers go on.
 - The seller is an explicit choice, so an idle channel may be freed for it on
   the first attempt, under ADR 0016. Nothing is freed for a free model or when
   the policy refuses a new channel.

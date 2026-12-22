@@ -135,11 +135,15 @@ deposit was on its way, or before the first question on that channel was
 written, the journal shows that no request was ever sent. The reconciliation job
 frees such a request at the next start, and so does the next question; the
 funded channel is kept and used. The seller's check also frees it once the chain
-proves the deposit landed. A channel whose journal holds a request stays blocked
-until `gyblos buyer withdraw` closes it and returns the unspent deposit. A
-refused release is retried on the next check. Requests owned by a live local
-request, and sellers that are retired in this process, are not probed, so this
-check leaves a pending opening of such a seller unchanged. While the buyer's key
+proves the deposit landed. Each paid question also marks the channel before it
+contacts the seller, and writing the request to the journal removes that mark.
+On a channel that already paid for an answer, the mark is the proof that the
+last question was never sent, and the next question frees it. Without the mark,
+and with a request in its journal, the channel stays blocked until
+`gyblos buyer withdraw` closes it and returns the unspent deposit. A refused
+release is retried on the next check. Requests owned by a live local request,
+and sellers that are retired in this process, are not probed, so this check
+leaves a pending opening of such a seller unchanged. While the buyer's key
 ledger requires review, this check probes no opening: the key state is read
 again before each probe and before the eligibility result, so a ledger that
 turns to review during a check stops the next probe. If this process still holds
@@ -150,6 +154,12 @@ hold a spend decision longer. Any uncertain result keeps spending blocked. The
 check never signs or broadcasts a transaction; it writes the absence checkpoint
 to the buyer's journal before it releases, or records a deposit that finalized
 history proves landed.
+
+A buyer that starts again while its deposit is on its way can ask every seller.
+A question to the seller being opened, or a new preparation of it, waits up to
+two minutes for finalized evidence of that deposit and then uses its channel.
+When the price quote expires during that wait, the buyer asks the same seller
+for a new one, and an API key's reserved amount is freed first.
 
 No prompt is replayed and no replacement channel is opened. Automatic
 same-seller channel rotation, protection against an older home backup and
