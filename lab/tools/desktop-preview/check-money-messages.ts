@@ -1,9 +1,12 @@
+const ATTEMPTS = 100;
+const POLL_MS = 50;
+
 export async function checkChannelsAction() {
   const wait = async (find: () => HTMLElement | undefined) => {
-    for (let attempt = 0; attempt < 100; attempt++) {
+    for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
       const found = find();
       if (found) return found;
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     }
     throw new Error('Missing element');
   };
