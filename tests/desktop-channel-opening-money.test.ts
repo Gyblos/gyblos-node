@@ -104,5 +104,9 @@ void test('the channel money key changes only when money enters or leaves a chan
     channelMoneyKey(list([{ ...opened, usedAtomic: '10000' }])),
     channelMoneyKey(list([opened])),
   );
+  assert.notEqual(
+    channelMoneyKey(list([{ ...opened, channelId: 'renewed' }])),
+    channelMoneyKey(list([opened])),
+  );
   assert.notEqual(channelMoneyKey(list([])), key);
 });
