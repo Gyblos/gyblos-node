@@ -39,7 +39,7 @@ export async function SiteFooter() {
         />
         <nav
           aria-label="Gyblos"
-          className="flex flex-wrap items-center gap-x-4 md:ml-auto"
+          className="flex flex-wrap items-center gap-x-3.5 md:ml-auto md:gap-x-4"
         >
           {LINKS.map((link) => (
             <a
