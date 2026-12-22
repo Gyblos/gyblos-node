@@ -90,9 +90,9 @@ void test('insufficient VM or local cgroup headroom blocks warmup and advertisem
   }
 });
 
-void test('an engine that is already loaded needs only the seller’s own memory free', async () => {
-  const MiB = 1024 ** 2;
-  const loaded = createSellerEngine(
+const MiB = 1024 ** 2;
+const loopbackOpenaiReadiness = () =>
+  createSellerEngine(
     {
       index: 0,
       model: { kind: MODEL_CLASSIFICATIONS.CUSTOM, id: 'acme/chat-small' },
@@ -105,6 +105,9 @@ void test('an engine that is already loaded needs only the seller’s own memory
     },
     { fetch: globalThis.fetch, environment: {} },
   ).readiness;
+
+void test('an engine that is already loaded needs only the seller’s own memory free', async () => {
+  const loaded = loopbackOpenaiReadiness();
   const attempt = async (
     policy: EngineReadinessPolicy,
     freeMiB: { vm: number; cgroup: number },
@@ -134,6 +137,33 @@ void test('an engine that is already loaded needs only the seller’s own memory
     await attempt(OLLAMA_READINESS, { vm: 1536, cgroup: 1536 }),
     'ready',
   );
+});
+
+void test('a warmup that loads the model and leaves too little memory free is refused', async () => {
+  for (const [policy, enoughMiB] of [
+    [loopbackOpenaiReadiness(), 512],
+    [OLLAMA_READINESS, 1536],
+  ] as const) {
+    for (const [afterMiB, code] of [
+      [enoughMiB, undefined],
+      [enoughMiB - 1, NODE_ERROR_CODES.SELLER_MEMORY_HEADROOM],
+    ] as const) {
+      const value = fixture();
+      const outcome = await prepareSellerEngine(value.engine, {
+        policy,
+        snapshot: async () => ({
+          ...value.snapshot,
+          vmAvailableBytes: (value.generations() ? afterMiB : enoughMiB) * MiB,
+        }),
+        record: async () => {},
+      }).then(
+        () => undefined,
+        (error: { code: string }) => error.code,
+      );
+      assert.equal(outcome, code);
+      assert.equal(value.generations(), 1);
+    }
+  }
 });
 
 void test('readiness waits for one successful private warmup and records no generated text', async () => {
