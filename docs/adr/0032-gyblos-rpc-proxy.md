@@ -120,10 +120,11 @@ buyer through it changes who answers the trust root.
   (the buyer opens another and recovers the first by withdrawal after expiry);
   it cannot make the buyer record a landed deposit as absent or a settlement
   that did not happen.
-- This is how the finalization-critical cross-check the founder required is
-  built, pending the founder's confirmation of this reading: comparing the two
-  endpoints' answers call by call fails whenever they stand at different slots,
-  which is nearly always for `getSlot`, `isBlockhashValid` and
+- The founder accepted this on 2026-12-21, replacing the call-by-call
+  cross-check first required: evidence that a payment settled or a deposit was
+  lost always comes from the public RPC and never from the proxy. Comparing the
+  two endpoints' answers call by call fails whenever they stand at different
+  slots, which is nearly always for `getSlot`, `isBlockhashValid` and
   `getSignaturesForAddress`, so such a comparison would leave every lost deposit
   unproven. Reading the evidence from the configured URL alone keeps exactly the
   trust root it had before this ADR.
@@ -166,9 +167,9 @@ buyer through it changes who answers the trust root.
 ## Amendment 2026-12-21
 
 The founder accepted the open items: protecting the finalization-critical reads
-from the proxy (its built form, reads from the configured URL rather than a
-call-by-call comparison, awaits the founder's confirmation; see Consequences),
-automatic routing of signed-in buyers with fallback, the domain
+from the proxy (evidence that a payment settled or a deposit was lost always
+comes from the public RPC, which replaces the call-by-call cross-check; see
+Consequences), automatic routing of signed-in buyers with fallback, the domain
 `rpc.gyblos.com`, and a provider budget of about US$0.30 a day. At US$0.45 per
 million compute units and 40 units for the most expensive allowed call
 (`getTransaction`, `getSignaturesForAddress`), one call costs at most
@@ -178,3 +179,9 @@ batch call counted against every limit, a daily limit per account and the
 payment-transaction rule for `sendTransaction`. The starting values are 300
 calls a minute per IP, 120 a minute per node and 2000 a day per account; the
 founder tunes them from observed traffic.
+
+The founder's condition on the evidence rule is that its latency is checked
+afterwards.
+[The RPC proxy document](../rpc-proxy.md#payment-evidence-and-latency) lists
+every evidence read and whether an answer waits for it, and
+`tests/lab/paid-evidence-reads.test.ts` holds the counts it gives.
