@@ -32,8 +32,9 @@ offline suites report counts.
 CI suite. It runs the real `gyblos` seller and buyer CLIs against devnet through
 a loopback RPC proxy, with the CLI end-to-end pieces kept local: a fake engine,
 an in-memory discovery index, a synthetic identity registry, a synthetic buyer
-sign-in and the loopback transport. Nothing is published to `discovery.gyblos.com` or the collector, and
-the child processes can reach only loopback.
+sign-in and the loopback transport. Nothing is published to
+`discovery.gyblos.com` or the collector, and the child processes can reach only
+loopback.
 
 It creates fresh temporary seller and buyer homes with new devnet-only wallets,
 prints the seller facilitator and buyer addresses with the devnet SOL and devnet
