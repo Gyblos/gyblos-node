@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { CONTROL_CAPACITY } from '@gyblos/core/constants';
 import { RECEIPT_WORK } from '@gyblos/node/constants';
 import { RECEIPT_CHANNEL_METHODS } from '@gyblos/protocol/constants';
 import { parseReceiptChannelRequest } from '@gyblos/protocol/receipt-channel';
@@ -40,7 +39,6 @@ async function lookupDuringStore(holdMs: number) {
   const f = await nativeFreeReceiptFixture(true, {
     awaitPublication: false,
     holdBudgets: true,
-    queryMs: CONTROL_CAPACITY.queryMs,
   });
   let arrived = () => {};
   const lookup = new Promise<void>((resolve) => {
@@ -90,7 +88,7 @@ void test(
   async () => {
     const f = await nativeFreeReceiptFixture(true, {
       awaitPublication: false,
-      queryMs: CONTROL_CAPACITY.queryMs,
+      holdBudgets: true,
     });
     storeOnLookup(f);
     let missed = () => {};
@@ -139,7 +137,7 @@ void test(
   async () => {
     const f = await nativeFreeReceiptFixture(true, {
       awaitPublication: false,
-      queryMs: CONTROL_CAPACITY.queryMs,
+      holdBudgets: true,
     });
     storeOnLookup(f);
     let missed = () => {};

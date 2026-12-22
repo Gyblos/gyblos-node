@@ -70,6 +70,7 @@ async function nativeReceiptSeller(seller: Endpoint, buyer: Endpoint) {
 function withoutBudget<Args extends unknown[]>(
   budgetMs: number,
   start: (...args: Args) => void,
+  held: { expected: number[]; actual: unknown[] },
 ) {
   return (...args: Args) => {
     const timers = mock.method(globalThis, 'setTimeout', () => undefined);
@@ -78,10 +79,9 @@ function withoutBudget<Args extends unknown[]>(
     } finally {
       timers.mock.restore();
     }
-    assert.deepEqual(
-      timers.mock.calls.map((call) => (call.arguments as unknown[])[1]),
-      [budgetMs],
-    );
+    held.expected.push(budgetMs);
+    for (const call of timers.mock.calls)
+      held.actual.push((call.arguments as unknown[])[1]);
   };
 }
 export async function nativeFreeReceiptFixture(
@@ -131,12 +131,18 @@ export async function nativeFreeReceiptFixture(
     signer: nodeSigner(buyer),
     transport: { queryMs },
   });
+  const held = { expected: [] as number[], actual: [] as unknown[] };
   if (holdBudgets) {
     const { publisher } = sellerReceipts;
-    publisher.publish = withoutBudget(RECEIPT_WORK.sellerMs, publisher.publish);
+    publisher.publish = withoutBudget(
+      RECEIPT_WORK.sellerMs,
+      publisher.publish,
+      held,
+    );
     buyerReceipts.exchange = withoutBudget(
       RECEIPT_WORK.buyerMs,
       buyerReceipts.exchange,
+      held,
     );
   }
   const service = createSellerFreeExecution({
@@ -239,6 +245,7 @@ export async function nativeFreeReceiptFixture(
       await buyer.close();
       await server.close();
       await rm(directory, { recursive: true, force: true });
+      assert.deepEqual(held.actual, held.expected);
     },
   };
 }
