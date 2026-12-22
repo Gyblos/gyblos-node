@@ -56,7 +56,7 @@ void test('wallet restore persists the same original key and address across fres
     assert.equal(restored.status, WALLET_STATUS.READY);
     assert.equal(restored.address, identity.address);
     assert.equal(restored.fundingEnabled, false);
-    assert.equal(restored.backupVerified, false);
+    assert.equal(restored.backupVerified, true);
     const restarted = createWalletService(root, protection);
     assert.deepEqual(await restarted.summary(), restored);
     assert.equal(

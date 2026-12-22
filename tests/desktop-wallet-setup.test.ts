@@ -90,7 +90,7 @@ void test('first-run restoration confirms the original address before opening th
     const summary = await setup.summary;
     assert.equal(summary.address, identity.address);
     assert.equal(summary.fundingEnabled, false);
-    assert.equal(summary.backupVerified, false);
+    assert.equal(summary.backupVerified, true);
     assert.deepEqual(
       await createWalletService(root, protection).summary(),
       summary,

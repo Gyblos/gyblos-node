@@ -19,6 +19,7 @@ import { WalletDetails } from './WalletDetails';
 import { BillingCredit } from './WelcomeCredit';
 
 type Props = {
+  initialTab?: Tab;
   chat: ChatController;
   onOpenChat(id: string): void;
   x402?: X402View;
@@ -32,7 +33,7 @@ type Props = {
 const CHANNEL_TABS: readonly Tab[] = ['overview', 'channels'];
 
 export function Payments(props: Props) {
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<Tab>(props.initialTab ?? 'overview');
   const [walletOpen, setWalletOpen] = useState(false);
   const enabled = CHANNEL_TABS.includes(tab);
   const channels = useChannels(props.notify, enabled, props.x402);

@@ -12,7 +12,7 @@ export const APP_FUNDS_REWRITES: readonly [string, string][] = [
 export const CHAT_FUNDS_REWRITES: readonly [string, string][] = [
   [
     "import { ChatComposer } from './ChatComposer';",
-    "import { ChatComposer } from './ChatComposer';\nimport { PreviewComposerTab, PreviewFailedTurn, usePreviewFunds } from './PreviewKit';",
+    "import { ChatComposer } from './ChatComposer';\nimport { PreviewComposerTab, PreviewFailedTurn, previewChannelNotice, usePreviewFunds } from './PreviewKit';",
   ],
   ['        <FailedTurn\n', '        <PreviewFailedTurn\n'],
   [
@@ -21,7 +21,7 @@ export const CHAT_FUNDS_REWRITES: readonly [string, string][] = [
   ],
   [
     '  const canSend =\n    !limitNotice &&',
-    '  const previewFunds = usePreviewFunds(model, true, models);\n  // The free fallback only replaces funds and paid-terms notices; unfinished payments, expired listings and the wrong free listing still block.\n  const previewHardNotice =\n    usingX402 &&\n    (x402?.state.summary.blocked ||\n      send.freeListingMismatch ||\n      send.unsupportedListing);\n  const canSend =\n    !previewFunds.blocked &&\n    (previewFunds.fallback ? !previewHardNotice : !limitNotice) &&',
+    '  const previewFunds = usePreviewFunds(model, true, models);\n  // The free fallback only replaces funds and paid-terms notices; unfinished payments, expired listings and the wrong free listing still block.\n  const previewHardNotice =\n    usingX402 &&\n    (x402?.state.summary.blocked ||\n      send.freeListingMismatch ||\n      send.unsupportedListing);\n  const canSend =\n    !previewChannelNotice() &&\n    !previewFunds.blocked &&\n    (previewFunds.fallback ? !previewHardNotice : !limitNotice) &&',
   ],
   [
     '          <ChatComposer\n            disabled={loadingHistory}',
@@ -29,6 +29,6 @@ export const CHAT_FUNDS_REWRITES: readonly [string, string][] = [
   ],
   [
     '            {limitNotice ||',
-    "            {(previewFunds.blocked ? 'Add funds or choose a free model to send.' : previewFunds.fallback && !previewHardNotice ? undefined : limitNotice) ||",
+    "            {(previewChannelNotice() ? previewChannelNotice() : previewFunds.blocked ? 'Add funds or choose a free model to send.' : previewFunds.fallback && !previewHardNotice ? undefined : limitNotice) ||",
   ],
 ];

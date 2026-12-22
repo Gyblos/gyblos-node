@@ -20,6 +20,8 @@ const PAGE_TIMEOUT_MS = 20_000;
 const QUIET_MS = 150;
 const POLL_MS = 25;
 const WINDOW_HEIGHT = 900;
+const MOUSE_POINTER =
+  '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4';
 
 interface PageStatus {
   complete: boolean;
@@ -225,7 +227,8 @@ function statusExpression() {
         document.readyState === 'complete' &&
         document.fonts.status !== 'loading' &&
         Boolean(document.getElementById('root')?.childElementCount) &&
-        !document.querySelector('.preview-new-chat[disabled]'),
+        !document.querySelector('.preview-new-chat[disabled]') &&
+        !document.querySelector(':active-view-transition'),
       mutations: window.__gyblosPreviewMutations || 0,
       probe: Boolean(document.querySelector('script[src*="probe"]')),
       probeDone: Boolean(probeValue && !probeValue.startsWith('awaiting')),
@@ -316,6 +319,7 @@ async function withPreviewPage<T>(
     '--allow-file-access-from-files',
     '--disable-extensions',
     '--hide-scrollbars',
+    MOUSE_POINTER,
     '--remote-debugging-address=127.0.0.1',
     '--remote-debugging-port=0',
     '--window-size=' + width + ',' + WINDOW_HEIGHT,

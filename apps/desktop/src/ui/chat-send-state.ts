@@ -1,8 +1,10 @@
 import {
+  channelUnchecked,
   pinnedFundingNotice,
   welcomeCovered,
   type BuyerFunding,
 } from '../funding/model';
+import { MONEY_COPY } from '../money-copy';
 import { chatBudgetReady, paidSellerLimitNotice } from '../x402-model';
 import { chatReasoningChoice, type ReasoningSelection } from './chat-reasoning';
 import { MODEL_SOURCE } from './constants';
@@ -88,6 +90,18 @@ function listingNotice({
             : undefined;
 }
 
+function composerChannelNotice(
+  funding: BuyerFunding | null,
+  x402: X402View | undefined,
+) {
+  const notice = pinnedFundingNotice(
+    funding,
+    x402?.state.policy,
+    x402?.state.channels,
+  );
+  return notice && channelUnchecked(funding) ? MONEY_COPY.channelCheck : notice;
+}
+
 function buyerModelFor(x402: X402View | undefined, model: ModelOption) {
   const buyerModel: ModelOption = {
     id: x402?.state.policy?.model ?? model.id,
@@ -144,7 +158,7 @@ export function chatSendState(props: Props) {
     channelNotice: pinnedPaid
       ? loading
         ? 'Checking finalized channel status…'
-        : pinnedFundingNotice(funding, x402?.state.policy, x402?.state.channels)
+        : composerChannelNotice(funding, x402)
       : undefined,
     buyerModel,
     composerModel,

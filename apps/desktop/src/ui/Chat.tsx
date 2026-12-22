@@ -43,6 +43,7 @@ export type ChatHandle = {
 type Props = {
   x402?: import('./useX402').X402View;
   onReviewX402?(): void;
+  onCheckChannels?(): void;
   ref?: Ref<ChatHandle>;
   chat: ChatController;
   storageState: (typeof CHAT_STORAGE_STATE)[keyof typeof CHAT_STORAGE_STATE];
@@ -68,6 +69,7 @@ type Props = {
 export function Chat({
   x402,
   onReviewX402,
+  onCheckChannels,
   ref,
   chat,
   storageState,
@@ -224,6 +226,7 @@ export function Chat({
             !!user && !!session.draft && session.draft !== user.text
           }
           onReview={onReviewX402}
+          onCheckChannels={onCheckChannels}
           onSettings={onSettings}
           onConfirmedReplacement={resend(answer, user)}
           onEdit={() => user && editFailedQuestion(user.text)}
