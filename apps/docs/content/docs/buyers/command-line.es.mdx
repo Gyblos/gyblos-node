@@ -263,7 +263,8 @@ gyblos buyer max 0
 Ejecuta el comando con el comprador detenido. Guarda `max_usdc`, lo máximo que puede costar una respuesta pagada en
 USDC con la comisión del protocolo incluida, con hasta seis decimales. No puede superar el depósito del canal (1 USDC de
 forma predeterminada); un monto mayor se rechaza y no se guarda nada. `0` solo permite respuestas gratuitas, que es el
-valor predeterminado. Mientras Auto de pago esté activado, ejecuta `gyblos buyer auto off` antes de fijar `0`. Consulta
+valor predeterminado. Un monto mayor mantiene las respuestas gratuitas; si todavía no fijaste los precios más altos
+que aceptas (consulta `gyblos buyer auto`), el comprador no paga a nadie y el comando lo dice. Mientras Auto de pago esté activado, ejecuta `gyblos buyer auto off` antes de fijar `0`. Consulta
 [Configuración de canales de pago](/es/buyers/payment-channel-settings).
 
 ## Consulta el saldo de la billetera [#balance]
@@ -293,7 +294,8 @@ carpeta de comprador sirva la red del comprador, lee el USDC y el SOL de la bill
 para tu modelo. Cada línea es `OK`, `WARN` o `FAIL` con el motivo y, cuando lo hay, lo que debes hacer; sale con código
 1 cuando alguna revisión falla. Con solo respuestas gratuitas activadas, un problema del RPC o del saldo es una
 advertencia. Con `--json` el informe es el `data` del documento de resultado, con una entrada por revisión en
-`data.checks`, también cuando una revisión falla. Nunca muestra la dirección del RPC.
+`data.checks`, también cuando una revisión falla: `ok` sigue en `true` porque el comando respondió, y el
+código de salida es 1. Nunca muestra la dirección del RPC.
 
 ## Lista los canales de pago [#channels]
 

@@ -255,7 +255,9 @@ gyblos buyer max 0
 
 Run it with the buyer stopped. It stores `max_usdc`, the most one paid answer may cost in USDC with the protocol fee
 included, up to six decimals. It can't be more than the channel deposit (1 USDC by default); a larger amount is
-refused and nothing is saved. `0` allows free answers only, which is the default. While paid Auto is on, run
+refused and nothing is saved. `0` allows free answers only, which is the default. A higher
+amount keeps free answers; if the highest prices you accept are not set yet (see `gyblos buyer auto`), the buyer pays
+nobody and the command says so. While paid Auto is on, run
 `gyblos buyer auto off` before you set `0`. See [Payment channel settings](/en/buyers/payment-channel-settings).
 
 ## Check the wallet balance [#balance]
@@ -284,7 +286,8 @@ checks make no network call. `--online` also checks that the RPC in your buyer h
 the wallet's USDC and SOL, and reads the discovery index for your model. Each line is `OK`, `WARN` or `FAIL` with the
 reason and, where there is one, what to do next; it exits with 1 when any check fails. With only free answers on, an
 RPC or balance problem is a warning. With `--json` the report is the result document's `data`, with one entry per
-check in `data.checks`, also when a check fails. It never prints the RPC address.
+check in `data.checks`, also when a check fails: `ok` stays `true` because the command answered, and the exit code
+is 1. It never prints the RPC address.
 
 ## List payment channels [#channels]
 
