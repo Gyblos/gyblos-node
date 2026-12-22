@@ -6,6 +6,7 @@ import test from 'node:test';
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import {
   automaticPoolRoute,
+  automaticRequest,
   selectConfiguredThenOpen,
   selectForSettledPartial,
 } from '@gyblos/buyer/quote-selection';
@@ -311,6 +312,20 @@ void test('Auto discovers the same busy indexed seller again while waiting', () 
     ...route,
     open: true,
   });
+});
+
+void test('a maximum without price limits asks sellers of the index only for free answers', () => {
+  const { discovery } = config(0, true);
+  const priced = { ...discovery!, paidAuto: true as const };
+  const { sellers } = config(1, true);
+  const indexed = { discovery, sellers: [] };
+  assert.deepEqual(automaticRequest(indexed, request), { ...request, ...FREE });
+  for (const settings of [
+    { discovery: priced, sellers: [] },
+    { discovery, sellers },
+    { sellers },
+  ])
+    assert.deepEqual(automaticRequest(settings, request), request);
 });
 
 void test('a seller chosen for one run is found in the index, and no other seller is while it is chosen', () => {

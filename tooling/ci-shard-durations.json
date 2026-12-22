@@ -554,6 +554,7 @@
   "tests/lab/cli-e2e-hosted-thinking.test.ts": 8080000000,
   "tests/lab/cli-e2e-idle-release.test.ts": 14580000000,
   "tests/lab/cli-e2e-lifecycle.test.ts": 12717914250,
+  "tests/lab/cli-e2e-max-free.test.ts": 70000000000,
   "tests/lab/cli-e2e-network-choice.test.ts": 6000000000,
   "tests/lab/cli-e2e-opening-balance.test.ts": 60000000000,
   "tests/lab/cli-e2e-paid-journey.test.ts": 24627438500,
