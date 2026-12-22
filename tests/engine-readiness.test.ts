@@ -4,12 +4,19 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
+import type { EngineReadinessPolicy } from '@gyblos/node/engine-factory';
 import {
   assertReadinessCurrent,
   prepareSellerEngine,
 } from '@gyblos/node/engine-readiness';
+import { createSellerEngine } from '@gyblos/node/engine-registry';
 import { OLLAMA_READINESS } from '@gyblos/node/engine-registry-ollama';
-import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
+import {
+  ENGINE_ERROR_CODES,
+  ENGINE_KINDS,
+  MODEL_CLASSIFICATIONS,
+  REASONING_LEVELS,
+} from '@gyblos/protocol/constants';
 import { type Engine } from '@gyblos/protocol/engine';
 import type { MemorySnapshot } from '@gyblos/runtime/memory';
 
@@ -81,6 +88,52 @@ void test('insufficient VM or local cgroup headroom blocks warmup and advertisem
     assert.equal(advertised, 0);
     assert.equal(records.length, 1);
   }
+});
+
+void test('an engine that is already loaded needs only the seller’s own memory free', async () => {
+  const MiB = 1024 ** 2;
+  const loaded = createSellerEngine(
+    {
+      index: 0,
+      model: { kind: MODEL_CLASSIFICATIONS.CUSTOM, id: 'acme/chat-small' },
+      engine: {
+        kind: ENGINE_KINDS.OPENAI,
+        url: 'http://127.0.0.1:8000/v1',
+        contextTokens: 65_536,
+      },
+      reasoning: [REASONING_LEVELS.OFF],
+    },
+    { fetch: globalThis.fetch, environment: {} },
+  ).readiness;
+  const attempt = async (
+    policy: EngineReadinessPolicy,
+    freeMiB: { vm: number; cgroup: number },
+  ) => {
+    const value = fixture();
+    value.snapshot.vmAvailableBytes = freeMiB.vm * MiB;
+    value.snapshot.cgroup!.currentBytes =
+      value.snapshot.cgroup!.limitBytes! - freeMiB.cgroup * MiB;
+    return prepareSellerEngine(value.engine, {
+      policy,
+      snapshot: async () => value.snapshot,
+      record: async () => {},
+    }).then(
+      () => 'ready',
+      (error: { code: string }) => error.code,
+    );
+  };
+  const refused = NODE_ERROR_CODES.SELLER_MEMORY_HEADROOM;
+  assert.equal(await attempt(loaded, { vm: 512, cgroup: 512 }), 'ready');
+  assert.equal(await attempt(loaded, { vm: 511, cgroup: 512 }), refused);
+  assert.equal(await attempt(loaded, { vm: 512, cgroup: 511 }), refused);
+  assert.equal(
+    await attempt(OLLAMA_READINESS, { vm: 1535, cgroup: 1536 }),
+    refused,
+  );
+  assert.equal(
+    await attempt(OLLAMA_READINESS, { vm: 1536, cgroup: 1536 }),
+    'ready',
+  );
 });
 
 void test('readiness waits for one successful private warmup and records no generated text', async () => {
