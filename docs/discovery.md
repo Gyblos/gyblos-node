@@ -348,9 +348,10 @@ Keep `public-sequence-v2.json` across restarts and backup restores. Deleting or
 rolling back local state is not a supported recovery, because there is no
 hardware anti-rollback anchor.
 
-A crash, a forced kill (`kill -9`), power loss, or Ctrl-C during startup can
-leave `public-sequence-v2.lock` behind. The seller never breaks it on its own,
-and `gyblos doctor` reports `SEQUENCE_LOCK_PRESENT`. To recover:
+A crash, a forced kill (`kill -9`) or power loss can leave
+`public-sequence-v2.lock` behind. Ctrl-C and a normal stop wait for the write in
+progress and remove it. The seller never breaks it on its own, and
+`gyblos doctor` reports `SEQUENCE_LOCK_PRESENT`. To recover:
 
 1. Stop every seller that uses this `GYBLOS_HOME`, including a lab harness. For
    example, check with `pgrep -fl 'gyblos|seller start'`.

@@ -859,6 +859,7 @@
   "tests/seller-selection-policy.test.ts": 529743500,
   "tests/seller-selection-sticky.test.ts": 254947500,
   "tests/seller-selection.test.ts": 517294000,
+  "tests/seller-sequence-signal.test.ts": 4000000000,
   "tests/seller-session-limits.test.ts": 646053500,
   "tests/seller-session-released-admission.test.ts": 839169000,
   "tests/seller-session-routing.test.ts": 825050500,

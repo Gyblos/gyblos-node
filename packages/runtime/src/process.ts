@@ -33,6 +33,21 @@ export function onShutdown(handler: () => void) {
   };
 }
 
+export function holdShutdown() {
+  const held = STOP_SIGNALS.filter(
+    (signal) => process.listenerCount(signal) === 0,
+  );
+  let received: NodeJS.Signals | undefined;
+  const handler = (signal: NodeJS.Signals) => {
+    received ??= signal;
+  };
+  for (const signal of held) process.on(signal, handler);
+  return () => {
+    for (const signal of held) process.removeListener(signal, handler);
+    if (received) process.kill(process.pid, received);
+  };
+}
+
 // Descriptor writes report failures through a callback rather than emitting Writable errors.
 // Reporting is best-effort and must not interrupt state cleanup.
 function writeShutdownNotice(text: string) {
