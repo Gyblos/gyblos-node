@@ -1,0 +1,124 @@
+---
+title: How many requests at once
+description: Choose how many requests your seller answers at the same time, and set vLLM, Ollama or another engine to match.
+---
+
+If your engine can work on several requests, your seller can answer several buyers at the same time. You choose
+the number in `config.toml`, for example 5:
+
+```toml
+[limits]
+max_concurrent_requests = 5
+```
+
+If the file already has a `[limits]` section, add only the second line to it. Then
+[apply the change](/en/sellers/operate#apply-configuration-or-environment-changes) and set your
+[engine](#set-your-engine) to accept at least the same number.
+
+## What the setting does [#what-it-does]
+
+- It is one number for the whole seller, from 1 to 16. Free, paid and welcome-credit requests of every offer
+  share it.
+- Each buyer still gets one answer at a time.
+- `1` means one request in total, even with several offers.
+- Without it, each offer answers one request at a time, and paid requests take turns even across offers.
+
+## What a buyer sees when you are full [#when-full]
+
+The buyer is told that your seller is busy, usually before it sends its question, and pays nothing. The Gyblos
+app and the command line then try another seller of the same model. If there is none, they ask yours again every
+2 seconds until the request reaches its time limit. Your seller stays in the public list.
+
+## How it differs from `max_sessions` [#max-sessions]
+
+| Setting                   | What it counts                                    | How long one lasts                     |
+| ------------------------- | ------------------------------------------------- | -------------------------------------- |
+| `max_concurrent_requests` | Answers in progress, free and paid                | Until your engine finishes the answer  |
+| `max_sessions`            | Open payment channels, 16 at most, also when idle | Up to 24 hours, over many paid answers |
+
+A buyer with an open channel that isn't asking anything takes no place. So 16 buyers can hold a channel with a
+seller that answers 5 at once.
+
+## Set your engine [#set-your-engine]
+
+Your engine must accept at least the number you chose. Otherwise the extra requests wait inside the engine while
+their time limit runs, and your seller can't tell.
+
+### vLLM [#vllm]
+
+Usually there is nothing to set: vLLM accepts far more than 16 requests by default. Check only that you didn't
+start it with a `--max-num-seqs` below your number.
+
+### Ollama [#ollama]
+
+Ollama answers one request at a time until you set `OLLAMA_NUM_PARALLEL`:
+
+- **Docker seller:** in `compose.yaml`, change `OLLAMA_NUM_PARALLEL: '1'` to your number and run
+  `docker compose up -d`. Installer updates keep your change.
+- **Your own Ollama:** set the variable where Ollama runs, for example
+  `OLLAMA_NUM_PARALLEL=5 ollama serve`, and restart it. Ollama explains how to do it for its
+  [app and its Linux service](https://docs.ollama.com/faq#how-do-i-configure-ollama-server).
+
+The memory Ollama reserves for text grows with the number: 5 requests need about 5 times as much as 1. That is why
+the Docker seller starts at `1`, and why your seller never changes it for you: a number that doesn't fit makes
+Ollama slower or stops the model from loading.
+
+**Some models always run one request at a time.** Ollama 0.40.0, the version of the Docker seller, does this
+with these architectures, whatever you set, and writes `model architecture does not currently support parallel
+requests` in its log:
+
+`qwen35`, `qwen35moe`, `qwen3next`, `qwen3vl`, `qwen3vlmoe`, `mllama`, `lfm2`, `lfm2moe`, `nemotron_h`,
+`nemotron_h_moe`, `nemotron_h_omni`
+
+`ollama show` followed by the model prints its architecture. Newer Ollama versions may not have this limit. With one
+of these models, leave `max_concurrent_requests` out.
+
+### Other engines [#other-engines]
+
+| Engine           | What to set for 5 requests                                                                         |
+| ---------------- | -------------------------------------------------------------------------------------------------- |
+| llama.cpp server | `-np 5`, and `-c` of 5 times your `context_tokens`, because the server divides it between requests |
+| SGLang           | `--max-running-requests` of 5 or more                                                              |
+| Hosted API       | Nothing, but stay under the requests and tokens per minute of your account                         |
+
+## Choose the number [#choose]
+
+Start low and raise it while the answers are still fast enough. More requests at once give more text in total, but
+each buyer's answer is slower.
+
+- **vLLM:** look for this line in its startup log:
+
+  ```text
+  Maximum concurrency for 65,536 tokens per request: 2.40x
+  ```
+
+  Here 2 requests fit even if both fill the whole context, so 2 is the safe number. Real requests are usually
+  shorter, so you can go higher. `Preempt` warnings in the log mean the number is too high: answers get slower,
+  but they don't fail.
+
+- **Ollama and llama.cpp:** start with 2. Raise it only while the model and its text still fit in the GPU's memory;
+  with Ollama, `ollama ps` should show `100% GPU`.
+- **Hosted API:** multiply the requests per minute your account allows by the seconds an answer takes, and divide by 60. Tokens per minute often run out first.
+
+A shorter context leaves room for more requests: half the context makes room for about twice as many. If you
+shorten it in the engine, `context_tokens` in `config.toml` must not be higher. If you also use the engine
+yourself, leave room for your own requests.
+
+## Returning buyers get a faster start [#prefix-cache]
+
+When a buyer continues a conversation, its request repeats everything said before. Engines keep recent text
+in memory (the _prefix cache_) and skip the part they already read, so the answer starts sooner. In vLLM and
+SGLang this is on by default, and all requests share it. Ollama and llama.cpp reuse recent conversations too.
+
+The Gyblos app and command line help by sending a recent conversation back to the same seller when they can. The memory is limited:
+the more requests at once, the sooner old conversations are dropped.
+
+**The price is the same.** Gyblos has no lower price for cached text today: buyers pay your input price for all
+the text they send, cached or not.
+
+## Check it [#check]
+
+- `gyblos doctor` shows your number in the `at once` line. If a llama.cpp or SGLang server on this
+  machine reports a lower limit, doctor warns with `ENGINE_LIMIT_LOWER`: raise the engine's limit or lower yours.
+- vLLM and Ollama don't report their limit, so doctor can't compare it. Check them yourself with the steps above.
+- `gyblos seller status` shows `at once` with the number the running seller uses.

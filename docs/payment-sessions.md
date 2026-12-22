@@ -40,11 +40,11 @@ is busy ([Buyer routing](#buyer-routing)).
 ### Capacity
 
 `max_sessions` counts unfinished financial sessions: active, disconnected,
-opening, uncertain or closing. It does not change connection quotas or the
-single generation slot. A finished answer or a disconnected buyer does not free
-a slot. Only a proved closure with its refund, or a proved never-created
-opening, frees one. Lowering the limit keeps existing obligations and their
-recovery, and refuses new sessions.
+opening, uncertain or closing. It does not change connection quotas or how many
+requests the seller answers at once (`max_concurrent_requests`). A finished
+answer or a disconnected buyer does not free a slot. Only a proved closure with
+its refund, or a proved never-created opening, frees one. Lowering the limit
+keeps existing obligations and their recovery, and refuses new sessions.
 
 Each buyer has its own private child journal under the seller's payment
 directory. An admission index reserves the slot before any deposit is submitted.

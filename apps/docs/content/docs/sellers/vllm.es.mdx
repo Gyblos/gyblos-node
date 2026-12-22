@@ -453,13 +453,11 @@ reales suelen ser más cortas, así que puedes empezar ahí y subir, hasta 16 co
 siendo buena. Si el registro de vLLM muestra avisos `Preempt`, el número es demasiado alto: las respuestas se
 vuelven más lentas, pero no fallan.
 
-Un contexto más corto deja lugar para más solicitudes: con la mitad de `--max-model-len`, el número seguro se
-duplica. Si lo cambias, `context_tokens` en `config.toml` no puede ser mayor.
-
 No necesitas cambiar el límite propio de vLLM, `--max-num-seqs`, salvo que lo hayas puesto por debajo de tu número.
-Tu propio uso del mismo vLLM comparte su capacidad, así que déjale lugar.
 
 Después de `gyblos seller service restart`, `gyblos seller status` muestra tu número en `at once`.
+[Cuántas solicitudes a la vez](/es/sellers/requests-at-once) explica qué ve un comprador cuando no quedan lugares y por
+qué los compradores que vuelven esperan menos.
 
 ### Limita lo que regalas [#limites-gratuitos]
 

@@ -445,13 +445,11 @@ It means that 2 requests fit if both fill the whole context. That is the safe nu
 shorter, so you can start there and go up, to 16 at most, while the speed is still good. If vLLM's log shows
 `Preempt` warnings, the number is too high: answers get slower, but they don't fail.
 
-A shorter context leaves room for more requests: half the `--max-model-len` doubles the safe number. If you
-change it, `context_tokens` in `config.toml` must not be higher.
-
-You don't need to change vLLM's own limit, `--max-num-seqs`, unless you set it below your number. Your own use of
-the same vLLM shares its capacity, so leave room for it.
+You don't need to change vLLM's own limit, `--max-num-seqs`, unless you set it below your number.
 
 After `gyblos seller service restart`, `gyblos seller status` shows `at once` with your number.
+[How many requests at once](/en/sellers/requests-at-once) explains what a buyer sees when your seller is full and why
+returning buyers get a faster start.
 
 ### Limit what you give away [#free-limits]
 

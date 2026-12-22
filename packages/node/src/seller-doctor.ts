@@ -31,6 +31,7 @@ import {
   type DoctorStatus,
   type NodeErrorCode,
 } from './constants';
+import { engineCapacity, engineDependencies } from './engine-capacity';
 import { createSellerEngine } from './engine-registry';
 import { NodeError } from './errors';
 import { assertRoleHome, assertTokenizerHome } from './home';
@@ -270,11 +271,6 @@ async function paymentsCheck(
   }[verdict];
 }
 
-const engineDependencies = (options: DoctorOptions) => ({
-  fetch: options.probes?.fetch ?? globalThis.fetch,
-  environment: options.environment,
-});
-
 // Needed unless every offer is known to be declared by its provider.
 async function tokenizerCheck(
   options: DoctorOptions,
@@ -318,21 +314,6 @@ async function engineCheck(
       offer: engineOffer.index,
     };
   }
-}
-
-async function capacityCheck(
-  engineOffer: SellerOfferSettings['engine'],
-  options: DoctorOptions,
-  requests: number,
-): Promise<Result | undefined> {
-  const { parallelRequests } = createSellerEngine(
-    engineOffer,
-    engineDependencies(options),
-  );
-  const engine = await parallelRequests?.();
-  if (engine === undefined) return undefined;
-  const result = engine < requests ? warn(DOCTOR_CODES.ENGINE_LIMIT_LOWER) : OK;
-  return { ...result, offer: engineOffer.index };
 }
 
 // Startup needs one ready engine and retries the others, so a down engine fails only when no offer's
@@ -386,15 +367,7 @@ export async function sellerDoctor(
       engines.push(await engineCheck(engine, options));
     for (const result of engineStatuses(engines))
       add(DOCTOR_CHECKS.ENGINE, result);
-    const requests = config.settings.limits.maxConcurrentRequests ?? 1;
-    for (const [index, { engine }] of config.settings.offers.entries()) {
-      const answered = engines[index]?.status === DOCTOR_STATUS.OK;
-      const capacity =
-        answered && requests > 1
-          ? await capacityCheck(engine, options, requests)
-          : undefined;
-      if (capacity) add(DOCTOR_CHECKS.CAPACITY, capacity);
-    }
+    checks.push(...(await engineCapacity(config.settings, engines, options)));
   } else add(DOCTOR_CHECKS.ENGINE, notChecked);
   add(
     DOCTOR_CHECKS.RELAYS,

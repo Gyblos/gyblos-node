@@ -206,6 +206,9 @@ its own terminal:
 OLLAMA_HOST=127.0.0.1:11435 OLLAMA_MODELS=$HOME/.gyblos-ollama OLLAMA_NO_CLOUD=1 OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 ollama serve
 ```
 
+To answer several requests at once, raise `OLLAMA_NUM_PARALLEL` together with
+`max_concurrent_requests` ([seller limits](configuration.md#seller-limits)).
+
 In another terminal, set up the seller and start it:
 
 ```sh

@@ -78,36 +78,9 @@ All offer keys are in the [configuration reference](/en/reference/configuration#
 
 ## Several requests at once [#several-requests-at-once]
 
-By default each offer answers one request at a time. If your engine can work on several, tell the seller how
-many, for example 5:
-
-```toml
-[limits]
-max_concurrent_requests = 5
-```
-
-- It is one number for the whole seller, from 1 to 16. Free, paid and welcome-credit requests of every offer
-  share it. If the file already has a `[limits]` section, add only the second line to it.
-- Each buyer still gets one answer at a time.
-- A buyer that arrives when all places are taken is told that your seller is busy, usually before it sends its
-  question. The seller stays in the public list.
-- `1` means one request in total, even with several offers.
-
-Your engine must accept at least the same number. Otherwise the extra requests wait inside the engine while
-their time limit runs:
-
-| Engine           | What to set for 5 requests                                                                             |
-| ---------------- | ------------------------------------------------------------------------------------------------------ |
-| vLLM             | Usually nothing. See [how to choose the number](/en/sellers/vllm#several-requests)                     |
-| SGLang           | `--max-running-requests` of 5 or more                                                                  |
-| llama.cpp server | `-np 5`, and `-c` of 5 times your `context_tokens`, because the server divides it between requests     |
-| Ollama           | `OLLAMA_NUM_PARALLEL=5`. It is `1` in the Docker seller's `compose.yaml`. Memory grows with the number |
-| Hosted API       | Nothing, but stay under the requests and tokens per minute of your account                             |
-
-Some model families run one request at a time in Ollama whatever you set, and its log then shows a warning.
-
-More requests at once make each answer slower and use more memory. Start low, for example with 2, and raise it
-while the speed is still good. `gyblos doctor` and `gyblos seller status` show the number.
+By default each offer answers one request at a time. If your engine can work on several, `max_concurrent_requests`
+lets your seller answer up to 16. [How many requests at once](/en/sellers/requests-at-once) explains how to choose
+the number and what to set in your engine.
 
 ## Models and engines [#changing-the-model-or-engine]
 

@@ -78,39 +78,9 @@ Todas las claves de una oferta están en la [referencia de configuración](/es/r
 
 ## Varias solicitudes a la vez [#varias-solicitudes-a-la-vez]
 
-Por defecto, cada oferta responde una solicitud a la vez. Si tu motor puede trabajar en varias, dile al vendedor
-cuántas, por ejemplo 5:
-
-```toml
-[limits]
-max_concurrent_requests = 5
-```
-
-- Es un solo número para todo el vendedor, de 1 a 16. Lo comparten las solicitudes gratuitas, pagadas y con
-  crédito de bienvenida de todas las ofertas. Si el archivo ya tiene una sección `[limits]`, agrégale solo la
-  segunda línea.
-- Cada comprador sigue recibiendo una respuesta a la vez.
-- A un comprador que llega cuando no quedan lugares se le avisa que tu vendedor está ocupado, normalmente antes de
-  que envíe su pregunta. El vendedor sigue en la lista pública.
-- `1` significa una solicitud en total, aunque tengas varias ofertas.
-
-Tu motor debe aceptar al menos el mismo número. Si no, las solicitudes que sobran esperan dentro del motor
-mientras corre su límite de tiempo:
-
-| Motor                 | Qué configurar para 5 solicitudes                                                                          |
-| --------------------- | ---------------------------------------------------------------------------------------------------------- |
-| vLLM                  | Normalmente nada. Consulta [cómo elegir el número](/es/sellers/vllm#varias-solicitudes)                    |
-| SGLang                | `--max-running-requests` de 5 o más                                                                        |
-| Servidor de llama.cpp | `-np 5`, y `-c` de 5 veces tu `context_tokens`, porque el servidor lo reparte entre las solicitudes        |
-| Ollama                | `OLLAMA_NUM_PARALLEL=5`. Vale `1` en el `compose.yaml` del vendedor Docker. La memoria crece con el número |
-| API de un proveedor   | Nada, pero no pases las solicitudes y los tokens por minuto de tu cuenta                                   |
-
-En Ollama, algunas familias de modelos atienden una solicitud a la vez sin importar lo que configures, y su
-registro muestra entonces un aviso.
-
-Con más solicitudes a la vez, cada respuesta es más lenta y se usa más memoria. Empieza con un número bajo, por
-ejemplo 2, y súbelo mientras la velocidad siga siendo buena. `gyblos doctor` y `gyblos seller status` muestran el
-número.
+Por defecto, cada oferta responde una solicitud a la vez. Si tu motor puede trabajar en varias,
+`max_concurrent_requests` permite que tu vendedor responda hasta 16.
+[Cuántas solicitudes a la vez](/es/sellers/requests-at-once) explica cómo elegir el número y qué configurar en tu motor.
 
 ## Modelos y motores [#cambiar-de-modelo-o-motor]
 
