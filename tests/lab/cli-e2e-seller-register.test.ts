@@ -10,7 +10,10 @@ import {
   cliE2eOneLine,
   cliE2eRefused,
 } from '../support/cli-e2e-document';
-import { withCliE2eSellerAccount as account } from '../support/cli-e2e-seller-account';
+import {
+  withCliE2eSellerAccount as account,
+  cliE2eSellerAccount,
+} from '../support/cli-e2e-seller-account';
 import { until } from '../support/rpc-route';
 
 const CASE = { timeout: CLI_E2E.caseMs };
@@ -20,8 +23,9 @@ const COST = '0.012544640';
 void test(
   'seller register pays once after a yes, and running it again pays nothing',
   CASE,
-  () =>
-    account(async (seller) => {
+  async () => {
+    const seller = await cliE2eSellerAccount();
+    try {
       seller.rpc.fund();
       const first = await seller.run(['seller', 'register'], YES);
       assert.equal(first.code, 0, first.stderr);
@@ -58,14 +62,18 @@ void test(
         },
       );
       assert.equal(seller.rpc.sent(), 1);
-    }),
+    } finally {
+      await seller.close();
+    }
+  },
 );
 
 void test(
   'seller register sends nothing after a no, an empty answer, or without a terminal',
   CASE,
-  () =>
-    account(async (seller) => {
+  async () => {
+    const seller = await cliE2eSellerAccount();
+    try {
       seller.rpc.fund();
       for (const answer of ['no', '', 'si']) {
         const declined = await seller.run(['seller', 'register'], {
@@ -89,14 +97,18 @@ void test(
       assert.equal(document.message, missing);
       assert.equal(seller.rpc.sent(), 0);
       assert.equal(seller.rpc.state.calls.includes('sendTransaction'), false);
-    }),
+    } finally {
+      await seller.close();
+    }
+  },
 );
 
 void test(
   'seller register without SOL says how much is missing and where to send it, waits, and continues when it arrives',
   CASE,
-  () =>
-    account(async (seller) => {
+  async () => {
+    const seller = await cliE2eSellerAccount();
+    try {
       const { owner } = await seller.role();
       const waiting = seller.start(['seller', 'register'], YES);
       try {
@@ -127,53 +139,60 @@ void test(
       } finally {
         await waiting.stop();
       }
-    }),
+    } finally {
+      await seller.close();
+    }
+  },
 );
 
 void test(
   'seller register whose transaction got no answer resends the same one instead of paying twice',
   CASE,
-  () =>
-    account(
-      async (seller) => {
-        seller.rpc.fund();
-        const wires: string[] = [];
-        seller.rpc.state.onSend = async (wire) => {
-          wires.push(wire);
-          throw new Error('The answer was lost.');
-        };
-        const lost = await seller.run(['seller', 'register'], YES);
-        assert.equal(lost.code, 1);
-        assert.match(
-          lost.stderr,
-          /^REGISTER_IDENTITY_UNAVAILABLE: registration is not confirmed; /m,
-        );
-        assert.equal(new Set(wires).size, 1);
-        seller.rpc.confirms(await seller.role(), seller.home.environment);
-        const land = seller.rpc.state.onSend;
-        seller.rpc.state.onSend = async (wire) => {
-          wires.push(wire);
-          await land(wire);
-        };
-        const again = await seller.run(['seller', 'register'], YES);
-        assert.equal(again.code, 0, again.stderr);
-        assert.match(
-          again.stdout,
-          /^Resending the previously approved registration\.$/m,
-        );
-        assert.doesNotMatch(again.stdout, /yes\/no/);
-        assert.match(again.stdout, /^Registered: /m);
-        assert.equal(new Set(wires).size, 1);
-      },
-      { network: SOLANA_NETWORKS.DEVNET },
-    ),
+  async () => {
+    const seller = await cliE2eSellerAccount({
+      network: SOLANA_NETWORKS.DEVNET,
+    });
+    try {
+      seller.rpc.fund();
+      const wires: string[] = [];
+      seller.rpc.state.onSend = async (wire) => {
+        wires.push(wire);
+        throw new Error('The answer was lost.');
+      };
+      const lost = await seller.run(['seller', 'register'], YES);
+      assert.equal(lost.code, 1);
+      assert.match(
+        lost.stderr,
+        /^REGISTER_IDENTITY_UNAVAILABLE: registration is not confirmed; /m,
+      );
+      assert.equal(new Set(wires).size, 1);
+      seller.rpc.confirms(await seller.role(), seller.home.environment);
+      const land = seller.rpc.state.onSend;
+      seller.rpc.state.onSend = async (wire) => {
+        wires.push(wire);
+        await land(wire);
+      };
+      const again = await seller.run(['seller', 'register'], YES);
+      assert.equal(again.code, 0, again.stderr);
+      assert.match(
+        again.stdout,
+        /^Resending the previously approved registration\.$/m,
+      );
+      assert.doesNotMatch(again.stdout, /yes\/no/);
+      assert.match(again.stdout, /^Registered: /m);
+      assert.equal(new Set(wires).size, 1);
+    } finally {
+      await seller.close();
+    }
+  },
 );
 
 void test(
   'seller register names what is wrong when the chain, the index or the configuration cannot be used, and sends nothing',
   CASE,
-  () =>
-    account(async (seller) => {
+  async () => {
+    const seller = await cliE2eSellerAccount();
+    try {
       seller.rpc.fund();
       seller.rpc.state.failingMethods.add('getProgramAccounts');
       const chain = await seller.run(['seller', 'register'], YES);
@@ -218,7 +237,10 @@ void test(
         /^REGISTER_NETWORK_MISMATCH: discovery\.url is the mainnet index; set it to the devnet discovery index \(https:\/\/discovery\.gyblos\.com\/v1\); nothing was sent or signed$/m,
       );
       assert.equal(seller.rpc.sent(), 0);
-    }),
+    } finally {
+      await seller.close();
+    }
+  },
 );
 
 void test(
@@ -249,8 +271,9 @@ void test(
 void test(
   'seller register tells a registered seller that publishing is off, and a removed one that it was removed',
   CASE,
-  () =>
-    account(async (seller) => {
+  async () => {
+    const seller = await cliE2eSellerAccount();
+    try {
       seller.rpc.fund();
       await seller.writeConfig(
         seller.configText.replace('publish = true', 'publish = false'),
@@ -270,14 +293,18 @@ void test(
         'DISCOVERY_NODE_REVOKED: this seller was removed from the index; contact Gyblos',
       );
       assert.equal(seller.rpc.sent(), 1);
-    }),
+    } finally {
+      await seller.close();
+    }
+  },
 );
 
 void test(
   'seller register refuses extra words and unknown options without contacting anyone',
   CASE,
-  () =>
-    account(async (seller) => {
+  async () => {
+    const seller = await cliE2eSellerAccount();
+    try {
       for (const extra of ['now', '--force', '--online', '--config']) {
         const refused = await seller.run(['seller', 'register', extra]);
         assert.equal(refused.code, 1);
@@ -292,5 +319,8 @@ void test(
         writes: 0,
         forbidden: 0,
       });
-    }),
+    } finally {
+      await seller.close();
+    }
+  },
 );

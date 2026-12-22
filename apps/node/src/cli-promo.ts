@@ -138,7 +138,7 @@ export async function promoCommand(
   args: readonly string[],
   context: CliContext,
 ): Promise<number> {
-  const json = jsonRequested(args.slice(1));
+  const json = jsonRequested(args);
   try {
     if (args[0] === SELLER_PROMO_COMMANDS.MINT)
       return await mint(args.slice(1), context);

@@ -25,13 +25,20 @@ import {
   cliE2eSellerConfig,
   type CliE2eOffer,
 } from './cli-e2e-setup';
-import { contractCompletion, startFakeOpenAi } from './fake-openai';
+import {
+  contractCompletion,
+  startFakeOpenAi,
+  type Completion,
+  type listing,
+} from './fake-openai';
 import { httpMultiIndex } from './http-multiseller-index';
 
 export interface CliE2eAccountOptions {
   network?: SolanaNetwork;
   offer?: CliE2eOffer;
   setup?: boolean;
+  completion?: Completion;
+  models?: ReturnType<typeof listing>;
 }
 
 export interface CliE2eAccountRun {
@@ -46,7 +53,10 @@ export async function cliE2eSellerAccount(options: CliE2eAccountOptions = {}) {
   const home = await createAcceptanceWorkspace();
   const rpc = await cliE2eRegistrationChain(registry);
   const gists = await cliE2eGists();
-  const engine = await startFakeOpenAi(contractCompletion('ok'));
+  const engine = await startFakeOpenAi(
+    options.completion ?? contractCompletion('ok'),
+    options.models,
+  );
   const reader = createIdentityResolutionRpc(rpc.indexUrl);
   const registrations = createMemoryRegistrationStore();
   const index = await httpMultiIndex(network, Date.now, {

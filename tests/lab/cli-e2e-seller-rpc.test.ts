@@ -10,7 +10,10 @@ import {
   cliE2eOneLine,
   cliE2eRefused,
 } from '../support/cli-e2e-document';
-import { withCliE2eSellerAccount } from '../support/cli-e2e-seller-account';
+import {
+  cliE2eSellerAccount,
+  withCliE2eSellerAccount,
+} from '../support/cli-e2e-seller-account';
 
 const CASE = { timeout: CLI_E2E.caseMs };
 const KEY = 'synthetic-provider-key';
@@ -19,8 +22,9 @@ const PUBLIC_RPC = SOLANA_CHAINS.mainnet.rpcUrl;
 void test(
   'seller rpc shows, changes and resets the RPC without ever printing the key in its address',
   CASE,
-  () =>
-    withCliE2eSellerAccount(async (seller) => {
+  async () => {
+    const seller = await cliE2eSellerAccount();
+    try {
       const shown = await seller.run(['seller', 'rpc']);
       assert.equal(shown.code, 0, shown.stderr);
       assert.equal(shown.stdout, `This seller uses ${seller.rpc.url}.\n`);
@@ -58,14 +62,18 @@ void test(
         cliE2eAccepted(await seller.run(['seller', 'rpc', 'set', '--json'])),
         { network: 'mainnet', rpc: seller.rpc.url, saved: true, restart: true },
       );
-    }),
+    } finally {
+      await seller.close();
+    }
+  },
 );
 
 void test(
   'seller rpc set refuses an address it cannot trust and keeps the saved one',
   CASE,
-  () =>
-    withCliE2eSellerAccount(async (seller) => {
+  async () => {
+    const seller = await cliE2eSellerAccount();
+    try {
       const saved = (await seller.role()).rpcUrl;
       const unsafe =
         'gyblos seller rpc: not an https URL (http only on this computer); nothing was changed.';
@@ -103,7 +111,10 @@ void test(
         /^gyblos seller rpc set: GYBLOS_RPC_URL already uses this seller's RPC; run it on a terminal /,
       );
       assert.equal((await seller.role()).rpcUrl, saved);
-    }),
+    } finally {
+      await seller.close();
+    }
+  },
 );
 
 void test(

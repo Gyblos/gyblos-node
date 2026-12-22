@@ -7,7 +7,7 @@ import {
   cliE2eOneLine,
   cliE2eRefused,
 } from '../support/cli-e2e-document';
-import { withCliE2eSellerAccount } from '../support/cli-e2e-seller-account';
+import { cliE2eSellerAccount } from '../support/cli-e2e-seller-account';
 
 const CASE = { timeout: CLI_E2E.caseMs };
 const NAME = 'Casa del Sur 7';
@@ -23,8 +23,9 @@ function fields(value: unknown) {
 void test(
   'seller name sets, shows, replaces and clears the public name the index holds',
   CASE,
-  () =>
-    withCliE2eSellerAccount(async (seller) => {
+  async () => {
+    const seller = await cliE2eSellerAccount();
+    try {
       const { nodeId } = await seller.role();
       const host = new URL(seller.index.origin).host;
       cliE2eOneLine(
@@ -74,14 +75,18 @@ void test(
         /^No public name for /,
       );
       assert.equal((await seller.run(['seller', 'name', '--clear'])).code, 0);
-    }),
+    } finally {
+      await seller.close();
+    }
+  },
 );
 
 void test(
   'seller name refuses a name the index would not show, before contacting it',
   CASE,
-  () =>
-    withCliE2eSellerAccount(async (seller) => {
+  async () => {
+    const seller = await cliE2eSellerAccount();
+    try {
       for (const [name, code] of [
         ['', 'NAME_INVALID'],
         ['x'.repeat(200), 'NAME_INVALID'],
@@ -115,14 +120,18 @@ void test(
         writes: 0,
         forbidden: 0,
       });
-    }),
+    } finally {
+      await seller.close();
+    }
+  },
 );
 
 void test(
   'seller name says when the index is down or the configuration is invalid',
   CASE,
-  () =>
-    withCliE2eSellerAccount(async (seller) => {
+  async () => {
+    const seller = await cliE2eSellerAccount();
+    try {
       await seller.writeConfig(
         seller.configText.replace(seller.index.baseUrl, seller.unreachable),
       );
@@ -141,5 +150,8 @@ void test(
         await seller.run(['seller', 'name', NAME]),
         'The configuration is invalid. Run `pnpm gyblos doctor`. [NAME_CONFIG_INVALID]',
       );
-    }),
+    } finally {
+      await seller.close();
+    }
+  },
 );

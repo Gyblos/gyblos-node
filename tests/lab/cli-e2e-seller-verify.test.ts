@@ -8,7 +8,7 @@ import {
   cliE2eRefused,
 } from '../support/cli-e2e-document';
 import {
-  withCliE2eSellerAccount,
+  cliE2eSellerAccount,
   type CliE2eSellerAccount,
 } from '../support/cli-e2e-seller-account';
 
@@ -37,8 +37,9 @@ async function listed(seller: CliE2eSellerAccount) {
 void test(
   'seller verify github prints the text to publish, verifies the gist, shows it and cancels it',
   CASE,
-  () =>
-    withCliE2eSellerAccount(async (seller) => {
+  async () => {
+    const seller = await cliE2eSellerAccount();
+    try {
       await listed(seller);
       const { nodeId } = await seller.role();
       const asked = await seller.run(['seller', 'verify', 'github', ACCOUNT]);
@@ -102,14 +103,18 @@ void test(
         cliE2eAccepted(await seller.run([...VERIFY, '--cancel', '--json'])),
         { nodeId, cancelled: true },
       );
-    }),
+    } finally {
+      await seller.close();
+    }
+  },
 );
 
 void test(
   'seller verify github says what is wrong with the gist and links nothing',
   CASE,
-  () =>
-    withCliE2eSellerAccount(async (seller) => {
+  async () => {
+    const seller = await cliE2eSellerAccount();
+    try {
       await listed(seller);
       const attempt = (gist: string, account = ACCOUNT) =>
         seller.run([...VERIFY, account, '--gist', gist]);
@@ -147,7 +152,10 @@ void test(
         (await seller.run([...VERIFY, '--status'])).stdout,
         /^No GitHub claim for /,
       );
-    }),
+    } finally {
+      await seller.close();
+    }
+  },
 );
 
 const refusalOf = (code: string) =>
@@ -156,8 +164,9 @@ const refusalOf = (code: string) =>
 void test(
   'seller verify github says when the seller is unknown, GitHub or the index is down, or the words are wrong',
   CASE,
-  () =>
-    withCliE2eSellerAccount(async (seller) => {
+  async () => {
+    const seller = await cliE2eSellerAccount();
+    try {
       const { nodeId } = await seller.role();
       seller.gists.put(ACCOUNT, GIST, `gyblos-node=${nodeId}\n`);
       const verify = [...VERIFY, ACCOUNT, '--gist', GIST];
@@ -208,7 +217,10 @@ void test(
           code: 'CLI_USAGE',
         });
       }
-    }),
+    } finally {
+      await seller.close();
+    }
+  },
 );
 
 const GH = `#!/bin/sh
@@ -226,8 +238,9 @@ esac
 void test(
   'seller verify github makes the gist with gh only when gh is signed in as that account',
   POSIX_CASE,
-  () =>
-    withCliE2eSellerAccount(async (seller) => {
+  async () => {
+    const seller = await cliE2eSellerAccount();
+    try {
       await listed(seller);
       const { nodeId } = await seller.role();
       await seller.program('gh', GH);
@@ -254,5 +267,8 @@ void test(
         proof(await seller.file('created-gist')),
         `gyblos-node=${nodeId}`,
       );
-    }),
+    } finally {
+      await seller.close();
+    }
+  },
 );
