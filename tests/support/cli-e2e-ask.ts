@@ -58,10 +58,11 @@ async function stalled(
   nodeId?: string,
 ): Promise<never> {
   if (!(error instanceof Error) || error.name !== 'TimeoutError') throw error;
-  const rows = await buyer.pool();
-  const deposits = rows.map((row) => row.terms.depositAtomic).join(', ');
+  const rows = await buyer.pool().catch(() => undefined);
+  const phase = rows ? cliE2ePhase(rows, nodeId) : 'unknown';
+  const deposits = rows?.map((row) => row.terms.depositAtomic).join(', ');
   throw new Error(
-    `No answer in ${CLI_E2E.stepMs} ms, waiting in phase: ${cliE2ePhase(rows, nodeId)} (deposits: ${deposits || 'none'})`,
+    `No answer in ${CLI_E2E.stepMs} ms, waiting in phase: ${phase} (deposits: ${rows ? deposits || 'none' : 'unknown'})`,
     { cause: error },
   );
 }

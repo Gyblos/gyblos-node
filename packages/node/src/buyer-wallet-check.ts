@@ -48,7 +48,7 @@ export function poolWalletFunding(
     unconfirmed: readonly UnconfirmedDeposit[],
   ) => Promise<string | null>,
 ): NonNullable<BatchPoolOptions['fund']> {
-  return async (terms, inFlightAtomic, unconfirmed) => {
+  return async (terms, unsignedAtomic, unconfirmed) => {
     const signal = AbortSignal.timeout(BATCH_SESSION_DEFAULTS.operationMs);
     let balance: string | null = null;
     try {
@@ -58,7 +58,7 @@ export function poolWalletFunding(
       balance = null;
     }
     if (balance === null) return sessionFail(SESSION_CODES.UNAVAILABLE);
-    const free = BigInt(balance) - BigInt(inFlightAtomic);
+    const free = BigInt(balance) - BigInt(unsignedAtomic);
     if (free < BigInt(terms.depositAtomic))
       throw new InsufficientWalletBalanceError({
         required_atomic: terms.depositAtomic,

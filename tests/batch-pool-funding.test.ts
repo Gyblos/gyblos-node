@@ -10,15 +10,15 @@ import { sessionRig } from './support/batch-session';
 
 async function uncappedPool(
   t: { after(run: () => Promise<void>): void },
-  fund: (sellerNodeId: string, inFlightAtomic: string) => Promise<void>,
+  fund: (sellerNodeId: string, unsignedAtomic: string) => Promise<void>,
 ) {
   const rig = await sessionRig();
   t.after(rig.dispose);
   const pool = await openBatchBuyerPool({
     paths: batchPoolPathsIn({ GYBLOS_HOME: join(rig.root, 'pool') }),
     now: rig.now,
-    fund: async (terms, inFlightAtomic) =>
-      fund(terms.sellerNodeId, inFlightAtomic),
+    fund: async (terms, unsignedAtomic) =>
+      fund(terms.sellerNodeId, unsignedAtomic),
     backend: async () => assert.fail('no financial construction'),
   });
   t.after(() => pool.dispose());

@@ -25,7 +25,11 @@ import { batchLoopback } from './batch-loopback';
 import { sessionRig } from './batch-session';
 
 export async function multisellerSession(
-  nodes = {
+  nodes: {
+    buyerNodeId: string;
+    sellers: string[];
+    openingFunds?: () => Promise<void>;
+  } = {
     buyerNodeId: '12'.repeat(32),
     sellers: ['34'.repeat(32), '56'.repeat(32)],
   },
@@ -38,6 +42,7 @@ export async function multisellerSession(
     depositAtomic,
     buyerNodeId: nodes.buyerNodeId,
     sellerNodeId: nodes.sellers[0]!,
+    openingFunds: nodes.openingFunds,
     transaction: 'syntheticConfirmedClose',
     treasury: DEVNET_GYBLOS_TREASURY,
   });

@@ -29,6 +29,15 @@ slots after its open slot, when the payment program no longer accepts the
 opening. The local record can't decide this: it says a deposit was sent, also
 for a prepared channel that landed long ago and has had no question.
 
+A signed deposit the seller doesn't have, or refused to send, isn't held back:
+
+- Its question ended before the buyer sent the opening.
+- The seller answered that its fee payer can't pay for the opening
+  (`PAYMENT_SESSION_FEE_PAYER_RENT`). The buyer already tells the user that no
+  funds moved and to choose another seller, so that seller must be payable from
+  the same balance. The refusal is kept in memory only: after a restart the
+  deposit is held back again until it is proven absent.
+
 Renewals and replacements keep the configured deposit. The default stays 1 USDC,
 and the deposit a channel shows is the deposit it actually opened.
 
@@ -45,5 +54,9 @@ and the deposit a channel shows is the deposit it actually opened.
   read is in progress, it can be subtracted twice. The error is always on the
   low side: the second channel is smaller, or its question is refused for
   insufficient balance.
+- A seller could refuse an opening and still send it later. The next seller's
+  deposit may then not fit the wallet, and its question waits for proof that the
+  deposit never landed, as with any opening that doesn't arrive. No funds are
+  lost.
 - Exhausted-channel replacements never shrink a deposit, as documented for the
   continue limit.

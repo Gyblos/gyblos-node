@@ -110,7 +110,12 @@ export async function paymentTokenBalance(
     .send({ abortSignal: signal });
   const [token, ...channels] = value;
   const balance = tokenBalance(token, buyer, mint);
-  if (balance === null || channels.length !== unconfirmed.length) return null;
+  if (
+    balance === null ||
+    channels.length !== unconfirmed.length ||
+    typeof context.slot !== 'bigint'
+  )
+    return null;
   const held = unconfirmed
     .filter(
       ({ openSlot }, index) =>

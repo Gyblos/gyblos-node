@@ -6,6 +6,7 @@ import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import type { BuyerSessionPolicy } from '@gyblos/node/session-policy';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { multisellerLoopback } from './support/multiseller-session';
 
@@ -95,3 +96,40 @@ void test('a refused preparation leaves no pool state and the next question open
   assert.equal(f.prepared(), 1);
   assert.deepEqual(f.a.calls, ['deposit']);
 });
+
+for (const path of ['execute', 'prepare'] as const)
+  void test(`${path} records only a refusal that left the deposit unsent`, async (t) => {
+    for (const code of [
+      SESSION_CODES.FEE_PAYER_RENT,
+      SESSION_CODES.UNAVAILABLE,
+    ]) {
+      const f = await multisellerLoopback(null, '10000', undefined, {
+        buyerNodeId: '12'.repeat(32),
+        sellers: ['34'.repeat(32), '56'.repeat(32)],
+        openingFunds: async () => sessionFail(code),
+      });
+      t.after(f.close);
+      const refused: string[] = [];
+      const buyer = createBuyerSessionPool({
+        ...f.options,
+        policy: CONTINUE,
+        pool: async () => ({
+          ...(await f.options.pool()),
+          noteRefusedOpening: async (id) => {
+            refused.push(id);
+          },
+        }),
+      });
+      t.after(buyer.close);
+      const quote = await f.offers[0]!.quote(1);
+      const { signal } = new AbortController();
+      await assert.rejects(
+        path === 'execute'
+          ? buyer.execute(quote, f.offers[0]!.input, signal)
+          : buyer.prepare(quote, signal),
+        { code },
+      );
+      const unsent = code === SESSION_CODES.FEE_PAYER_RENT;
+      assert.deepEqual(refused, unsent ? [f.a.terms.sellerNodeId] : []);
+    }
+  });

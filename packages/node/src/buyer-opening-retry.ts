@@ -2,6 +2,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import type { BatchBuyerPool } from '@gyblos/payments-upto/batch-session';
 import { BatchChannelError, batchError } from '@gyblos/protocol/batch-channel';
 import {
   OPENING_STATUS,
@@ -39,6 +40,20 @@ export class UnsentOpeningError extends BatchChannelError {
       this.code === SESSION_CODES.FEE_PAYER_RENT
     );
   }
+}
+export async function noteRefusal(
+  pool: () => Promise<BatchBuyerPool>,
+  id: string,
+  error: unknown,
+) {
+  if (
+    !(error instanceof UnsentOpeningError) ||
+    error.code !== SESSION_CODES.FEE_PAYER_RENT
+  )
+    return;
+  await pool()
+    .then((ready) => ready.noteRefusedOpening?.(id))
+    .catch(() => undefined);
 }
 function refusedForFunds<T>(send: () => Promise<T>): () => Promise<T> {
   return async () => {

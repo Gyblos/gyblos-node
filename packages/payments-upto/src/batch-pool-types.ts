@@ -22,7 +22,7 @@ export interface BatchPoolOptions {
   now: () => number;
   fund?(
     terms: PaymentSessionTerms,
-    inFlightAtomic: string,
+    unsignedAtomic: string,
     unconfirmed: readonly UnconfirmedDeposit[],
   ): Promise<void>;
   backend(paths: BatchPaths): Promise<ReturnType<typeof openBatchBuyerBackend>>;
@@ -49,6 +49,7 @@ export interface BatchBuyerPool {
     expectedRequestId?: string | null,
     signal?: AbortSignal,
   ): Promise<boolean>;
+  noteRefusedOpening?(nodeId: string): Promise<void>;
   withdrawLegacy(nodeId: string): Promise<boolean>;
   retiredLegacy(nodeId: string): Promise<
     | {

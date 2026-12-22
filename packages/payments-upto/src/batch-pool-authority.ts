@@ -23,8 +23,11 @@ import type { BatchPoolOptions, PoolRow } from './batch-pool-types';
 import { termsFor } from './batch-session-checks';
 import { sameBatchParties } from './batch-session-history';
 import { emptyPreparation } from './batch-session-opening-release';
-import { storedBatchSession } from './batch-session-state';
-import type { OpeningHints, UnconfirmedDeposit } from './batch-session-types';
+import type {
+  BatchRecord,
+  OpeningHints,
+  UnconfirmedDeposit,
+} from './batch-session-types';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
 export interface PoolContext {
@@ -95,6 +98,19 @@ export async function replacePoolEntry(
   }
   return rowFor(checked.sellerNodeId);
 }
+export async function noteRefusedOpening(context: PoolContext, id: string) {
+  const row = context.rowFor(id);
+  const { channelId } = await poolChild(context.options.paths, row);
+  context.live.refusedOpenings.add(channelId);
+}
+function mayStillLand(context: PoolContext, row: PoolRow, record: BatchRecord) {
+  if (context.live.refusedOpenings.has(record.channelId)) return false;
+  return (
+    row.requestId !== null ||
+    !!record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] ||
+    !!record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST]
+  );
+}
 async function depositsInFlight(context: PoolContext, sellerNodeId: string) {
   let unsigned = 0n;
   const unconfirmed: UnconfirmedDeposit[] = [];
@@ -108,11 +124,14 @@ async function depositsInFlight(context: PoolContext, sellerNodeId: string) {
     const record = row.ready
       ? await poolChild(context.options.paths, row)
       : undefined;
-    const stored = record && storedBatchSession(record);
-    if (stored?.notCreated || stored?.released) continue;
-    if (!stored || stored.snapshot.state === SESSION_STATES.OPENING)
+    if (record && (record.released || batchOpeningAbsent(record))) continue;
+    if (!record || record.state === SESSION_STATES.OPENING)
       unsigned += BigInt(depositAtomic);
-    else if (record?.hints && record.opening && unfundedOpening(record))
+    else if (
+      record.hints &&
+      unfundedOpening(record) &&
+      mayStillLand(context, row, record)
+    )
       unconfirmed.push({
         channelId: record.channelId,
         depositAtomic,
