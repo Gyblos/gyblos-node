@@ -3,7 +3,7 @@ import { cache } from 'react';
 import { dailyPayouts } from '../lib/chain-shape';
 import { getChainStats } from '../lib/chain-stats';
 import { getWindowNetwork } from '../lib/collector';
-import { ALL_TIME, RANGE } from '../lib/constants';
+import { ALL_TIME } from '../lib/constants';
 import { usdcDecimal, type ZoneFormat } from '../lib/format';
 import {
   comparableSource,
@@ -23,6 +23,7 @@ import {
 } from '../lib/range';
 import { requestNetwork } from '../lib/request-network';
 import { requestWindow } from '../lib/request-window';
+import type { FlowValue } from './board/animated-number';
 import { delta } from './board/delta';
 
 type PeriodKind = 'current' | 'elapsed' | 'previous';
@@ -90,10 +91,10 @@ function metrics(
   period: Period,
   compared: Period,
   previous: Period,
-  comparisonDays: RangeDays,
+  days: RangeDays,
   comparable: boolean,
 ) {
-  const comparison = `vs ${previousRange(comparisonDays)}`;
+  const comparison = `vs ${previousRange(days)}`;
   const receipt = (key: 'tokens' | 'requests') => {
     const { activity: current } = compared;
     const baseline = observedBaseline(
@@ -133,20 +134,34 @@ function metrics(
   };
 }
 
+function totals({ activity, paid }: Period) {
+  const total = (value: FlowValue) => ({
+    total: value,
+    change: null,
+    comparison: null,
+  });
+  return {
+    tokens: total(activity.tokens),
+    requests: total(activity.requests),
+    paidOut: total(paid.total === null ? null : usdcDecimal(paid.total)),
+  };
+}
+
 export async function readComparison(days: RangeDays) {
-  const comparisonDays = days === ALL_TIME ? RANGE.allComparisonDays : days;
+  if (days === ALL_TIME) {
+    const period = await readPeriod(days, 'current');
+    return { period, baseline: null, metrics: totals(period) };
+  }
   const [period, compared, previous] = await Promise.all([
     readPeriod(days, 'current'),
-    readPeriod(comparisonDays, 'elapsed'),
-    readPeriod(comparisonDays, 'previous'),
+    readPeriod(days, 'elapsed'),
+    readPeriod(days, 'previous'),
   ]);
   const comparable =
     comparableSource(compared.source, previous.source) !== null;
   return {
     period,
-    compared,
-    previous,
-    comparable,
-    metrics: metrics(period, compared, previous, comparisonDays, comparable),
+    baseline: { compared, previous, comparable },
+    metrics: metrics(period, compared, previous, days, comparable),
   };
 }

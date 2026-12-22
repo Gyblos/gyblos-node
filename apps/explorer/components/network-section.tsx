@@ -174,7 +174,7 @@ const SELLERS_HEAD = [
   { label: 'Output / 1M', right: true, sort: 'output' },
   { label: '24 h', right: true, group: 'Uptime', sort: 'uptimeDay' },
   { label: '7 d', right: true, group: 'Uptime', sort: 'uptimeWeek' },
-  { label: 'Online since', sort: 'since' },
+  { label: 'First seen', sort: 'since' },
 ];
 type Offer = ReturnType<typeof sellerOffers>[number];
 const SELLER_SORTS = {
