@@ -78,6 +78,12 @@ void test(
         ['paid', undefined, undefined],
       );
       assert.equal((await buyer.run(['buyer', 'auto', 'off'])).code, 0);
+      const paidOff = await buyer.run(['buyer', 'max', '0.10']);
+      assert.deepEqual(
+        [paidOff.code, paidOff.stdout],
+        [0, SAVED + STILL_MISSING],
+      );
+      assert.deepEqual(await answer('synthetic question'), kept);
       const off = await buyer.run(['buyer', 'max', '0']);
       assert.deepEqual(
         [off.code, off.stdout],

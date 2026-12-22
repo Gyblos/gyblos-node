@@ -264,7 +264,8 @@ Ejecuta el comando con el comprador detenido. Guarda `max_usdc`, lo máximo que 
 USDC con la comisión del protocolo incluida, con hasta seis decimales. No puede superar el depósito del canal (1 USDC de
 forma predeterminada); un monto mayor se rechaza y no se guarda nada. `0` solo permite respuestas gratuitas, que es el
 valor predeterminado. Un monto mayor mantiene las respuestas gratuitas; si todavía no fijaste los precios más altos
-que aceptas (consulta `gyblos buyer auto`), el comprador no paga a nadie y el comando lo dice. Mientras Auto de pago esté activado, ejecuta `gyblos buyer auto off` antes de fijar `0`. Consulta
+que aceptas (consulta `gyblos buyer auto`), el comprador no paga a nadie y el comando lo dice (salvo con `--json`).
+Mientras Auto de pago esté activado, ejecuta `gyblos buyer auto off` antes de fijar `0`. Consulta
 [Configuración de canales de pago](/es/buyers/payment-channel-settings).
 
 ## Consulta el saldo de la billetera [#balance]

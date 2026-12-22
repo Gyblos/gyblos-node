@@ -92,9 +92,14 @@ async function maxSpendUpdate(args: string[]) {
 }
 async function missingToPay() {
   const config = await loadBuyerSelectionConfig(process.env);
-  return (
-    config && missingPriceLimits(config, buyerConfigPaths(process.env).config)
-  );
+  if (!config) return undefined;
+  const { sellers, discovery, pinnedNodeId, request } = config;
+  const pays = sellers.length
+    ? Object.values(request.priceCeilings).some((price) => price !== '0')
+    : discovery?.paidAuto === true || pinnedNodeId !== undefined;
+  return pays
+    ? undefined
+    : missingPriceLimits(config, buyerConfigPaths(process.env).config);
 }
 type SettingsCommand =
   | typeof BUYER_COMMANDS.AUTO
