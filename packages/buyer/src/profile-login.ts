@@ -3,7 +3,6 @@ import { nodeKeySigner } from '@gyblos/node/roles';
 import {
   BUYER_AUTH_LIMITS,
   BUYER_AUTH_STATUS,
-  buyerProofBytes,
   BUYER_AUTH_ERRORS as ERROR,
   parseBuyerAuthError,
   parseBuyerDeviceStart,
@@ -11,9 +10,9 @@ import {
   parseBuyerSession,
   parseBuyerSessionResult,
   BUYER_AUTH_ROUTES as ROUTES,
+  signBuyerProof,
 } from '@gyblos/protocol/buyer-auth';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
-import { bytesHex } from '@gyblos/protocol/public-validation';
 
 import { PROFILE_DIAGNOSTICS } from './constants';
 import type { BuyerProfile } from './profile-session';
@@ -124,8 +123,8 @@ export function sessionRequest(
         body[route === ROUTES.COMPLETE ? 'deviceToken' : 'refreshToken'];
       if (typeof token !== 'string') throw new Error('Invalid session token.');
       const sign = await nodeKeySigner(P2P_ROLES.BUYER);
-      const proof = await sign(buyerProofBytes(route, buyerNodeId, token));
-      data = { ...body, nodeProof: bytesHex(proof) };
+      const nodeProof = await signBuyerProof(route, buyerNodeId, token, sign);
+      data = { ...body, nodeProof };
     }
     const { response, text } = await transfer(
       new URL(route, url),

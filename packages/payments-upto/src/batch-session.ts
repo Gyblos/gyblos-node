@@ -47,6 +47,7 @@ export type {
   BatchSellerBackend,
   BatchBuyerOptions,
   BatchSellerOptions,
+  UnconfirmedDeposit,
 } from './batch-session-types';
 
 export {

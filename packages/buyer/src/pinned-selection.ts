@@ -146,6 +146,7 @@ export function pinnedSelection<T>(
   ) => Promise<T>,
   refuse: (signal: AbortSignal) => (error: unknown) => never,
   retired?: PinnedConfirmation,
+  defers?: (error: unknown) => boolean,
 ) {
   const paid = maxAtomic === undefined || BigInt(maxAtomic) > 0n;
   const pin = paid ? pinnedNodeId : undefined;
@@ -157,6 +158,7 @@ export function pinnedSelection<T>(
     try {
       return await select(excluded, current, policy);
     } catch (error) {
+      if (defers?.(error)) throw error;
       if (
         paid &&
         error instanceof FreeSelectionFailure &&

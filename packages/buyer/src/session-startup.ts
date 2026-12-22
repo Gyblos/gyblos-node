@@ -10,6 +10,7 @@ import { withQuestion } from './free-route';
 import type { BuyerExecutionFactory } from './free-startup';
 import { requireBuyerIdentity } from './identity';
 import { recordChosenListing } from './listing-record';
+import { listingRenewal } from './listing-renewal';
 import { routedRequest } from './model-routes';
 import { withOpeningActivity } from './opening-activity';
 import { delegatedFreeResends } from './quote-selection';
@@ -60,6 +61,7 @@ function sessionExecutor(
       model?.sellerChoice,
       config.discovery?.paidAuto ? request.priceCeilings : undefined,
     );
+    const renewal = listingRenewal();
     const sessionPort = sessionSelection(
       context,
       options,
@@ -69,6 +71,7 @@ function sessionExecutor(
       permission,
       manager.previousSeller,
       model?.sellerChoice,
+      renewal,
     );
     const select = withQuestion(
       sessionPort,
@@ -95,15 +98,13 @@ function sessionExecutor(
       long,
       select,
       listingGuard,
+      renewal,
     });
     const routed = await router
       .execute(
         ports,
         signal,
-        routeScope(
-          request,
-          choiceCeilings(options.desktopChosenPrices, model?.sellerChoice),
-        ),
+        routeScope(request, choiceCeilings(prices, model?.sellerChoice)),
       )
       .catch(long.fail((error) => retries.selectionError(error, unfit)));
     return { ...routed.result, execution: routed.kind };

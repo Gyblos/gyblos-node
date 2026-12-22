@@ -113,6 +113,7 @@ export async function nativeControlFixture(
   });
   return {
     ...source,
+    nodeSigner,
     seller,
     buyer,
     server,
