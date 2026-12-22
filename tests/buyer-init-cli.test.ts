@@ -55,10 +55,10 @@ void test('wizard confirms an explicit USDC ceiling and passes validated answers
         if (question.startsWith('Seller owner')) return owner;
         if (question.startsWith('Maximum spend')) return '0.01';
         if (question.startsWith('Save')) {
-          assert.match(output, /Budget ceiling: 0.01 USDC per request/);
+          assert.match(output, /Maximum spend per answer: 0\.01 USDC\./);
           assert.match(
             output,
-            /Channel deposit: 1 USDC. Channel lifetime: 1430 minutes/,
+            /holds 1 USDC of yours for up to 23 hours 50 minutes/,
           );
           return 'yes';
         }
@@ -75,7 +75,7 @@ void test('wizard confirms an explicit USDC ceiling and passes validated answers
   );
   assert.ok(received);
   assert.equal(buildBuyerInit(received).request.maxAtomic, '10000');
-  assert.match(output, /ceiling/i);
+  assert.doesNotMatch(output, /ceiling|tokenizer|gyblos buyer max/i);
   assert.match(output, /gyblos buyer chat/);
 });
 
@@ -139,7 +139,7 @@ void test('wizard names the buyer config.toml when settings already exist', asyn
     (error: unknown) =>
       error instanceof BuyerInitError && error.code === BUYER_INIT_CODES.EXISTS,
   );
-  assert.match(output, /Edit the buyer config\.toml/);
+  assert.match(output, /already exist at "\/synthetic\/buyer\/config\.toml"/);
   assert.doesNotMatch(output, /selection file/i);
 });
 

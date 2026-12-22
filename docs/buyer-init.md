@@ -10,6 +10,7 @@ Prerequisites: a checkout with dependencies installed
 
 ```sh
 pnpm buyer:init
+pnpm gyblos buyer login
 pnpm buyer:chat
 ```
 
@@ -19,16 +20,21 @@ Before it saves anything, setup prints a summary similar to the following:
 Model: qwen3-0.6b; reasoning: off.
 Variant: [none]; Quantization: Q4_K_M.
 Maximum output tokens: 4096.
-Budget ceiling: 0 USDC per request. Prices: 0 input / 0 output USDC per million tokens.
-Channel deposit: 1 USDC. Channel lifetime: 1430 minutes.
-Sellers: any seller registered in the index, free answers only.
-Free signed quotes cause no payment transactions, including with a positive ceiling.
-8004 identity verification remains enabled. Existing settings will be refused.
+Maximum spend per answer: 0 USDC (free answers only).
+If you pay for answers, each payment channel holds 1 USDC of yours for up to 23 hours 50 minutes.
+Seller: any registered seller, free answers only.
+The buyer checks the identity of every seller in the public registry before using it.
 ```
 
-Answer `y` or `yes` to save. Then `pnpm buyer:chat` opens a terminal chat; see
-[Buyer](running-a-node.md#buyer) for the chat commands and the local buyer
-endpoints.
+Answer `y` or `yes` to save. Setup then lists what is still missing to pay for
+answers: USDC in the buyer wallet, a maximum per answer above zero and price
+limits. For a buyer that uses any seller, `gyblos buyer max` and
+`gyblos buyer auto` set the last two; for a named seller, edit
+`request.price_ceilings` in `config.toml`. The last line names the next
+commands: sign in with `gyblos buyer login`, which chat requires, then start it.
+
+`pnpm buyer:chat` opens a terminal chat; see [Buyer](running-a-node.md#buyer)
+for the chat commands and the local buyer endpoints.
 
 ## Short and advanced setup
 
@@ -180,6 +186,8 @@ result before you rerun. Setup does not create a backup or recovery phrase, and
 it never resets payment uncertainty or discovery replay history.
 
 ## Errors
+
+The terminal prints a sentence. With `--json`, `detail.code` holds the code:
 
 - `BUYER_INIT_INVALID`: an invalid form value, an unsupported bound or an unsafe
   URL. The message names the field, never its value, and the terminal repeats

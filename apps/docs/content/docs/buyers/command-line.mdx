@@ -44,7 +44,8 @@ It sets up a buyer on Solana [mainnet](#mainnet); to test without real funds, se
 [devnet](#devnet) instead. It needs an interactive terminal. Press Enter at the first question to use any seller registered on the
 network. Setup creates the buyer's identity and settings, then shows a summary and asks before saving. It
 starts with a zero maximum per response, so the buyer uses free offers only. It sends no payment and changes
-nothing that already exists. `gyblos buyer init --json` asks nothing: it saves the default answers for the
+nothing that already exists. When it finishes, it lists what you would still need to pay for answers and names the
+next commands: `gyblos buyer login`, which chat requires, then `gyblos buyer chat`. `gyblos buyer init --json` asks nothing: it saves the default answers for the
 network and writes [one result document](#json-output).
 
 ## List sellers [#sellers]

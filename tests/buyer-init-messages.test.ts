@@ -24,3 +24,10 @@ void test('unrecognized initialization errors never print their contents', () =>
   assert.doesNotMatch(message, /synthetic-private-value/);
   assert.match(message, /preserved/);
 });
+void test('initialization failures read as sentences without internal codes or repository files', () => {
+  for (const code of Object.values(BUYER_INIT_CODES)) {
+    const message = buyerInitMessage(new BuyerInitError(code));
+    assert.doesNotMatch(message, /BUYER_INIT_|docs\//);
+    assert.match(message, /^[A-Z].*\.$/);
+  }
+});
