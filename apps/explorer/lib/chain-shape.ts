@@ -9,6 +9,7 @@ import {
   nullable,
   num,
   record,
+  timestamp,
   type JsonRecord,
 } from './validate';
 
@@ -92,7 +93,7 @@ export function parseChainStats(
         : null,
     payoutsReadTo: index
       ? nullable(index.payoutsReadTo, (value) =>
-          num(value, 'chain.index.payoutsReadTo'),
+          timestamp(value, 'chain.index.payoutsReadTo'),
         )
       : null,
     indexedAt: index

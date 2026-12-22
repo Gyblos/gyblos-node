@@ -38,6 +38,7 @@ export interface ChainCursorState {
   backfillBefore: string | null;
   backfillFull: boolean;
   backfillDone: boolean;
+  readTo: number | null;
 }
 
 const atomic = (value: bigint | null) =>
@@ -78,6 +79,7 @@ export function cursorUpdate(
       backfillFull: cursor.backfillFull ? 1 : 0,
       backfillDone: cursor.backfillDone ? 1 : 0,
       updatedAt: now,
+      readTo: cursor.readTo,
     })
     .where(
       sql`${chainCursor.id} = ${CHAIN_CURSOR_ID} and ${chainCursor.leaseUntil} = ${lease}`,
@@ -122,6 +124,7 @@ const blankChannel = (
   followUntil: null,
   followedAt: null,
   deallocSlot: null,
+  readTo: null,
 });
 
 // One merged row per channel the successful transactions name (every row has every column).
@@ -349,6 +352,7 @@ export function followUpdate(
     until: string | null;
     following: boolean;
     deallocSlot?: number | null;
+    readTo?: number;
   },
   now: number,
   lease: number | null,
@@ -362,6 +366,7 @@ export function followUpdate(
       ...(follow.deallocSlot !== undefined
         ? { deallocSlot: follow.deallocSlot }
         : {}),
+      ...(follow.readTo === undefined ? {} : { readTo: follow.readTo }),
     })
     .where(sql`${chainChannels.channel} = ${channel} and ${owned(lease)}`);
 }

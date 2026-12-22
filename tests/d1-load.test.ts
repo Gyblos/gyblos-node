@@ -34,7 +34,7 @@ const CAPS: Record<D1LoadLabel, D1LoadCap> = {
   [D1_LOAD_LABELS.AGG_DAYS_31]: cap(1135, 39, 33, 6, 128),
   [D1_LOAD_LABELS.WINDOW_NETWORK_30]: cap(6, 1, 1, 2, 0),
   [D1_LOAD_LABELS.WINDOW_NETWORK_ALL]: cap(6, 1, 1, 2, 0),
-  [D1_LOAD_LABELS.WINDOW_CHAIN_30]: cap(5, 1, 1, 8, 5),
+  [D1_LOAD_LABELS.WINDOW_CHAIN_30]: cap(5, 1, 1, 9, 5),
 };
 
 let measured: Promise<D1LoadRow[] | null> | undefined;

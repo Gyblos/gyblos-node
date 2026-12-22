@@ -1,4 +1,15 @@
-import { and, eq, isNull, notExists, notInArray, or, sql } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  notExists,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
 
 import {
   CHAIN_CHANNEL_CLOSED,
@@ -7,13 +18,38 @@ import {
   type CollectorChain,
 } from './constants';
 import type { CollectorDatabase } from './d1-client';
-import { chainChannels, chainCursor, chainInstructions } from './schema';
+import {
+  chainChannels,
+  chainCursor,
+  chainInstructions,
+  chainTxs,
+} from './schema';
 import type { ChainIndexState } from './stats-store';
 
 function payoutsReadTo(orm: CollectorDatabase, chain: CollectorChain) {
-  const payout = orm
+  const seal = alias(chainInstructions, 'seal');
+  const sealTx = alias(chainTxs, 'seal_tx');
+  const lastPayout = orm
     .select({ channel: chainInstructions.channel })
     .from(chainInstructions)
+    .innerJoin(chainTxs, eq(chainTxs.signature, chainInstructions.signature))
+    .innerJoin(
+      seal,
+      and(
+        eq(seal.channel, chainInstructions.channel),
+        inArray(seal.kind, [
+          CHAIN_INSTRUCTIONS.SEAL,
+          CHAIN_INSTRUCTIONS.SETTLE_AND_SEAL,
+        ]),
+      ),
+    )
+    .innerJoin(
+      sealTx,
+      and(
+        eq(sealTx.signature, seal.signature),
+        gte(chainTxs.slot, sealTx.slot),
+      ),
+    )
     .where(
       and(
         eq(chainInstructions.channel, chainChannels.channel),
@@ -24,7 +60,7 @@ function payoutsReadTo(orm: CollectorDatabase, chain: CollectorChain) {
     .select({
       at: sql<
         number | null
-      >`min(coalesce(${chainChannels.followedAt}, ${chainChannels.openedAt}))`,
+      >`min(coalesce(${chainChannels.readTo}, ${chainChannels.openedAt}))`,
     })
     .from(chainChannels)
     .where(
@@ -38,7 +74,7 @@ function payoutsReadTo(orm: CollectorDatabase, chain: CollectorChain) {
             CHAIN_CHANNEL_DISTRIBUTED,
             CHAIN_CHANNEL_CLOSED,
           ]),
-          notExists(payout),
+          notExists(lastPayout),
         ),
       ),
     );
@@ -52,7 +88,9 @@ export const chainIndexQuery = (
     .select({
       backfillDone: chainCursor.backfillDone,
       updatedAt: chainCursor.updatedAt,
-      payoutsReadTo: sql<number | null>`(${payoutsReadTo(orm, chain)})`,
+      payoutsReadTo: sql<
+        number | null
+      >`min(${chainCursor.readTo}, (${payoutsReadTo(orm, chain)}))`,
     })
     .from(chainCursor)
     .limit(1);

@@ -422,7 +422,8 @@ seller publishes in the discovery index, and links to that seller's page; a payo
 channels says "Several channels", and otherwise it shows the recipient address. That owner address is
 self-declared, so the column is a display hint, not proof of who was paid. It does link a listed
 seller's owner address to the channels that paid it and to the amounts. The explorer also adds up those
-payouts: the sellers page and each seller and address page show how much USDC an address received. Anyone
+payouts: the sellers page and each seller and address page show how much USDC an address received, and it
+says up to when the collector has read the payouts of the channels that can still pay. Anyone
 can narrow that public route to one payment channel (`channel=<address>`), to one kind of instruction
 (`kind=deposit`, `kind=settled`, `kind=payout` or `kind=reclaim`), to the operations since a given hour
 (`start=<ms>`) or to any combination of them. These filters return only rows that the full list already

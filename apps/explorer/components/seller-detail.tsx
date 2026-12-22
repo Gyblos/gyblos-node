@@ -280,15 +280,14 @@ export async function SellerPayments({
     total !== null && total > shown.length
       ? `${count(shown.length)} of ${count(total)}`
       : null;
-  const readTo = await payoutsRead(chain);
+  const readTo = page.error ? null : await payoutsRead(chain);
   return (
     <Section
       title="Payments"
       note={
         part && readTo ? (
           <>
-            <span className="max-md:hidden">{`${part} · `}</span>
-            {readTo}
+            <span className="mr-2.5 max-md:hidden">{part}</span> {readTo}
           </>
         ) : (
           (part ?? readTo)

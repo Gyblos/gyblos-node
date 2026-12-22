@@ -650,7 +650,8 @@ statements for the network answer, six for the seller answer, three in one batch
 for models, two for chain, whatever the range; the chain transaction list is one
 statement per page. Histograms are summed and lists are capped in SQL. The one
 read whose cost grows with history is the network answer's buyer totals: one
-grouped count over every first-seen buyer row, whatever the range.
+grouped count over every first-seen buyer row, whatever the range. The chain
+answer's `payoutsReadTo` reads the followed channels, whatever the range.
 
 ### Time windows
 
@@ -772,11 +773,14 @@ answer:
   polled, at most every 30 minutes and later when many channels wait
   ([chain index](#chain-index)), so they can reach `gyblosClaimed` after
   `updatedAt` has passed them. `payoutsReadTo` (epoch milliseconds) says up to
-  when they are all read: the oldest poll among the followed USDC channels that
-  can still pay, or the open of one never polled. It is `null` when there is no
-  such channel. A channel whose account is distributed or closed counts only
-  until a payout of it is indexed, and one dropped for flooding its list never
-  counts.
+  when they are read: the oldest complete poll among the followed USDC channels
+  that can still pay, or the open of one without any, and never after the last
+  run that read all the new signatures of the program's list. A poll or a list
+  read that stops half way does not move it. It is `null` when no known channel
+  can still pay. A channel whose account is distributed or closed counts until
+  the payout that follows its seal is indexed, and one dropped for flooding its
+  list never counts. It describes the index tables, so what it covers reaches
+  `days` with the next run.
 
 `days` lists every day of the range with `program` and `gyblosClaimed`, each
 `null` without activity that day:
@@ -1196,6 +1200,11 @@ clears the row while the run still owns it; a failed release is logged
 separately as `release`, after the run's own failure if there was one. A secret
 that is set but rejected logs `COLLECTOR_CHAIN_INDEX_FAILED config`.
 
+`read_to`, on the cursor and on each followed channel, is the time of the last
+run that read everything new in that list. It moves with `updated_at` when there
+is nothing new, and stays when a read fails or stops half way; `followed_at`
+moves with every poll.
+
 **How a transaction is read** (`src/chain/decode.ts`, @x402/svm 2.28): every
 top-level program instruction by its one-byte discriminator — open (1), settle
 (2), top_up (3), settle_and_seal (4), request_close (5), seal (6), distribute
@@ -1453,7 +1462,7 @@ agg.day1             55          9            3        6           8
 agg.days31           1135        39           33       6           128
 window.network30     6           1            1        2           0
 window.networkAll    6           1            1        2           0
-window.chain30       5           1            1        8           5
+window.chain30       5           1            1        9           5
 ```
 
 Each pending day is one batch of 36 statements; the run adds its scan batch, the
@@ -1473,6 +1482,10 @@ Buyer observations with `firstTextMs` need a collector that knows the field: an
 older one refuses the whole upload, because ingest rejects any undeclared field,
 and the buyer drops observations it cannot send. Apply migration 0018 and deploy
 the collector before releasing buyers that send it.
+
+`payoutsReadTo` needs migration 0020, applied before deploying: it adds the
+`read_to` columns that every run writes. The field stays `null` until the first
+run of that version.
 
 The seller probe needs migration 0019 and a collector that reads
 `COLLECTOR_SELLER_PROBE_NODE_IDS`, with the probe's NodeId set in that secret,
