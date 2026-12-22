@@ -179,11 +179,27 @@ void test('seller status: a seller waiting for its engine is WAITING with the co
       shown.stdout,
       /^ {2}Waiting for the engine: ENGINE_UNAVAILABLE \(.+\)$/m,
     );
-    assert.match(shown.stdout, /url and model .*gyblos doctor/);
+    assert.match(
+      shown.stdout,
+      /url and model .*gyblos doctor.*then restart the seller/,
+    );
     const inactive = system(home, { daemonInContainer: async () => false });
     const stopped = await status(home, inactive, [], container);
     assert.match(stopped.stdout, /^Result: STOPPED$/m);
     assert.doesNotMatch(stopped.stdout, /last start failed|Waiting for/);
+    for (const other of [
+      system(home),
+      system(home, { platform: 'win32', uid: undefined }),
+    ]) {
+      const unknown = await status(home, other);
+      assert.match(unknown.stdout, /^Result: NOT_CONFIRMED$/m);
+      assert.match(
+        unknown.stdout,
+        /^ {2}It was waiting for the engine: ENGINE_UNAVAILABLE \(.+\)$/m,
+      );
+      assert.match(unknown.stdout, /Without a service, status\.json shows/);
+      assert.doesNotMatch(unknown.stdout, /keeps trying/);
+    }
     await daemonReady(home);
     const ready = await status(home, active, [], container);
     assert.match(ready.stdout, /^Result: RUNNING$/m);

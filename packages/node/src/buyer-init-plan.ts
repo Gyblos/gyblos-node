@@ -134,8 +134,17 @@ export function buyerInitDefaults(
     rpcUrl: solanaChain(network).rpcUrl,
   };
 }
-export const buyerInitQuantization = (modelId: string) =>
+const buyerInitQuantization = (modelId: string) =>
   modelId === MODEL_IDS.QWEN3_0_6B ? MODEL.quantization : '';
+export function answerBuyerInitField(
+  answers: BuyerInitAnswers,
+  key: BuyerInitField,
+  value: string,
+) {
+  answers[key] = value;
+  if (key === BUYER_INIT_FIELDS.MODEL_ID)
+    answers.quantization = buyerInitQuantization(value);
+}
 function safeUrl(value: unknown) {
   const text = controlText(value, BUYER_INIT_LIMITS.inputCharacters);
   const url = new URL(text);

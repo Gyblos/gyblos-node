@@ -90,7 +90,9 @@ function result(
 ): StatusResult {
   if (service === SERVICE_STATES.INACTIVE) return STATUS_RESULTS.STOPPED;
   if (status?.state === SELLER_DAEMON_STATES.WAITING)
-    return STATUS_RESULTS.WAITING;
+    return service === SERVICE_STATES.ACTIVE
+      ? STATUS_RESULTS.WAITING
+      : STATUS_RESULTS.NOT_CONFIRMED;
   if (failureOf(service, status)) return STATUS_RESULTS.FAILING;
   if (service === SERVICE_STATES.ACTIVE)
     return status?.state === SELLER_DAEMON_STATES.READY
@@ -195,11 +197,14 @@ function summarizeStatus(input: {
       ? codeHint(input.failure.code, input.output.env, input.discovery?.network)
       : '';
     failureLine = `${code}${help ? ` (${help})` : ''}`;
-    lines.push(
-      input.verdict === STATUS_RESULTS.WAITING
-        ? `  Waiting for the engine: ${failureLine}\n  ${commandsFor(runMode(input.output.env), 'The seller keeps trying by itself. If the engine already runs, compare the url and model in config.toml with it and run `gyblos doctor`.')}\n`
-        : `  The last start failed${where}: ${failureLine}\n`,
-    );
+    if (input.verdict === STATUS_RESULTS.WAITING)
+      lines.push(
+        `  Waiting for the engine: ${failureLine}\n`,
+        `  ${commandsFor(runMode(input.output.env), 'The seller keeps trying by itself. If the engine already runs, compare the url and model in config.toml with it, run `gyblos doctor`, then restart the seller.')}\n`,
+      );
+    else if (input.verdict === STATUS_RESULTS.NOT_CONFIRMED)
+      lines.push(`  It was waiting for the engine: ${failureLine}\n`);
+    else lines.push(`  The last start failed${where}: ${failureLine}\n`);
   }
   let next: string | undefined;
   if (input.verdict === STATUS_RESULTS.RUNNING) {

@@ -402,10 +402,13 @@ loading (`ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`, `ENGINE_INTERRUPTED`,
 after 5 seconds, then at growing intervals of at most a minute, without a time
 limit. A wrong URL or model name looks the same as an engine that is loading, so
 the log and `gyblos seller status` (`WAITING`) show the code and what to check.
-Any other failure stops startup. Once started, it warms the offers that were not
-ready again every minute in the background. The signed catalog lists only the
-offers that are ready: an offer leaves it while it renews or after a failed
-check, and returns with its next good observation.
+The file is read once, so restart the seller after fixing it. With several
+offers, the seller waits while any of them may still load, and shows first a
+code that waiting cannot fix. When none may still load, startup stops. Once
+started, it warms the offers that were not ready again every minute in the
+background. The signed catalog lists only the offers that are ready: an offer
+leaves it while it renews or after a failed check, and returns with its next
+good observation.
 
 The daemon prints a startup refusal as one line with its code, the `[[offers]]`
 entry it concerns and a hint. `gyblos seller status` shows the code until a

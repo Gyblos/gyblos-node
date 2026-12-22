@@ -22,14 +22,14 @@ For the native seller:
 gyblos seller status
 ```
 
-| Result          | What to do                                                                                                                                           |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RUNNING`       | The seller is serving. This doesn't prove that it is listed or that a buyer reached it                                                               |
-| `STARTING`      | Wait a moment and check again                                                                                                                        |
-| `WAITING`       | The engine isn't ready, often because the model is still loading. The seller keeps trying by itself; if the engine already runs, find the code below |
-| `FAILING`       | Read the phase, code and hint, then find the code on this page                                                                                       |
-| `STOPPED`       | Docker: `docker compose up -d --force-recreate seller`. Native: run the installer again                                                              |
-| `NOT_CONFIRMED` | Status couldn't confirm the process: check that the container or service is actually up                                                              |
+| Result          | What to do                                                                                                                                                                                    |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RUNNING`       | The seller is serving. This doesn't prove that it is listed or that a buyer reached it                                                                                                        |
+| `STARTING`      | Wait a moment and check again                                                                                                                                                                 |
+| `WAITING`       | The engine isn't ready, often because the model is still loading. The seller keeps trying by itself; if the engine already runs, find the code below, fix the settings and restart the seller |
+| `FAILING`       | Read the phase, code and hint, then find the code on this page                                                                                                                                |
+| `STOPPED`       | Docker: `docker compose up -d --force-recreate seller`. Native: run the installer again                                                                                                       |
+| `NOT_CONFIRMED` | Status couldn't confirm the process: check that the container or service is actually up                                                                                                       |
 
 On Linux and macOS, status can say the service was installed by an older release. If
 `gyblos seller service restart` stops with `SERVICE_OUTDATED` — the service still starts the seller with a

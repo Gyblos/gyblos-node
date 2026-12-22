@@ -53,8 +53,11 @@ void test(
       }, CLI_E2E.stepMs);
       const { code, stdout: shown } = await seller.run(['seller', 'status']);
       assert.equal(code, 1);
-      assert.match(shown, /^Result: WAITING$/m);
-      assert.match(shown, /Waiting for the engine: ENGINE_UNAVAILABLE \(/);
+      assert.match(shown, /^Result: NOT_CONFIRMED$/m);
+      assert.match(
+        shown,
+        /It was waiting for the engine: ENGINE_UNAVAILABLE \(/,
+      );
       engine = createServer((incoming, response) => {
         incoming.pipe(
           request(
