@@ -62,7 +62,8 @@ opening that the first question would otherwise run, with no question attached.
 
 - The first paid question after a pick does not wait for the deposit when the
   wallet can fund it.
-- A preparation that fails shows its reason to the desktop and the command line
-  only as a reason code; the question path still reports its own errors.
+- A preparation that fails shows its reason to the desktop only as a reason
+  code, and to the command line as described above; the question path still
+  reports its own errors.
 - A channel that opens during a preparation and is not used stays open as an
   idle channel, as any channel opened by a question would.
