@@ -27,12 +27,13 @@ In short:
 - **Check a saved file** proves an earlier file and password recover the current
   wallet. The app remembers a passed check for the current address.
 - **Restore backup** adds the backed-up wallet next to the current one; it never
-  replaces it. **Use wallet** switches the active address.
+  replaces it. **Use wallet** switches the active address. A restore that opened
+  the wallet from its file counts as a checked recovery file.
 - The recovery file covers the key that pays sellers: the active wallet. **Add
   funds** shows its address with or without a checked recovery file; until a
-  save or check passes for it, **Billing** shows a reminder. Backup status is
-  not a spending authorization, and the wallet summary's `fundingEnabled` field
-  stays `false`.
+  save, check or restore passes for it, **Billing** shows a reminder. Backup
+  status is not a spending authorization, and the wallet summary's
+  `fundingEnabled` field stays `false`.
 
 > **Warning:** The password is the only way to open the file. If you lose the
 > file or the password, this recovery route is gone, and nobody can recover it
@@ -93,9 +94,18 @@ details.
    The local buyer moves to it while it has made no payment; see
    [Paying wallet](desktop.md#paying-wallet).
 
-Restoring does not mark the restored wallet's recovery file checked. Save a
-recovery file while it is the active wallet. Backup requests carry the displayed
-address, and a stale address is refused before any file dialog opens.
+A completed restore marks the restored wallet's recovery file checked: the file
+and password have just opened that wallet, and the app has read the installed
+copy back with the same address. A restore that fails or is cancelled marks
+nothing, and neither does adding a raw key (`adopt`) or choosing a file whose
+wallet is already on the device. If the check cannot be recorded, the restored
+wallet stays usable and the **Billing** reminder stays.
+
+Wallets restored by an earlier version keep the reminder. Nothing on disk proves
+how such a wallet arrived: its record has the same form as an adopted key, and
+the `restored` setup marker names no address. **Check a saved file** with the
+original file clears it. Backup requests carry the displayed address, and a
+stale address is refused before any file dialog opens.
 
 ## File format (version 1)
 

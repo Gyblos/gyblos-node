@@ -4,7 +4,14 @@ import { lstat, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { BackupError, createBackupCodec } from './backup/index';
-import { WALLET, WALLET_RESTORE_ERROR, WALLET_STATUS } from './constants';
+import {
+  WALLET,
+  WALLET_DIAGNOSTIC_CODES,
+  WALLET_DIAGNOSTIC_PHASES,
+  WALLET_RESTORE_ERROR,
+  WALLET_STATUS,
+} from './constants';
+import type { WalletReport } from './diagnostics';
 import {
   ensureWalletRoot,
   isMissing,
@@ -15,7 +22,7 @@ import { walletAddress } from './key';
 import type { WalletSummary } from './model';
 import type { WalletProtection } from './protection';
 import { WalletRestoreError } from './restore-error';
-import { readExistingWallet } from './service';
+import { createWalletService, readExistingWallet } from './service';
 
 export { WALLET_RESTORE_ERROR } from './constants';
 export { WalletRestoreError } from './restore-error';
@@ -66,9 +73,34 @@ function serialized(
     }
   };
 }
+async function rememberRecoveryFile(
+  root: string,
+  protection: WalletProtection | null,
+  secret: string,
+  restored: WalletSummary,
+  signal: AbortSignal = new AbortController().signal,
+  report?: WalletReport,
+) {
+  const wallet = createWalletService(
+    root,
+    protection,
+    Promise.resolve(restored),
+  );
+  try {
+    await wallet.rememberBackup(secret, signal);
+  } catch {
+    if (!signal.aborted)
+      report?.(
+        WALLET_DIAGNOSTIC_PHASES.VERIFY,
+        WALLET_DIAGNOSTIC_CODES.BACKUP_RECORD_FAILED,
+      );
+  }
+  return wallet.summary();
+}
 export function createWalletRestorer(
   root: string,
   protection: WalletProtection | null,
+  report?: WalletReport,
 ) {
   const codec = createBackupCodec();
   async function restore(
@@ -129,8 +161,21 @@ export function createWalletRestorer(
   }
   const exclusive = serialized(restore);
   return {
-    restore(file: Uint8Array, password: string, signal?: AbortSignal) {
-      return exclusive(() => codec.recover(file, password, signal), signal);
+    async restore(file: Uint8Array, password: string, signal?: AbortSignal) {
+      let secret = '';
+      const restored = await exclusive(async () => {
+        const recovered = await codec.recover(file, password, signal);
+        secret = recovered.secret;
+        return recovered;
+      }, signal);
+      return rememberRecoveryFile(
+        root,
+        protection,
+        secret,
+        restored,
+        signal,
+        report,
+      );
     },
     install(secret: string, signal?: AbortSignal) {
       return exclusive(
