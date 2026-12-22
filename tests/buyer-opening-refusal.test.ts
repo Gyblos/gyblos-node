@@ -11,5 +11,5 @@ void test('a seller refused before any deposit reports its own code as never sen
   );
   assert.equal(view?.code, SESSION_CODES.FEE_PAYER_RENT);
   assert.equal(view?.neverSent, true);
-  assert.match(view?.detail ?? '', /another seller/);
+  assert.match(view?.detail ?? '', /No funds moved.*another seller/);
 });

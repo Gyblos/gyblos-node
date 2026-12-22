@@ -30,6 +30,7 @@ export class UnsentOpeningError extends BatchChannelError {
       | typeof SESSION_CODES.OPENING_RETURNED
       | typeof SESSION_CODES.FEE_PAYER_RENT,
     readonly acknowledged = false,
+    readonly proven = true,
   ) {
     super(code);
   }
@@ -46,8 +47,9 @@ function refusedForFunds<T>(send: () => Promise<T>): () => Promise<T> {
     try {
       return await send();
     } catch (error) {
-      if (batchError(error).code === SESSION_CODES.FEE_PAYER_RENT)
-        throw new UnsentOpeningError(SESSION_CODES.FEE_PAYER_RENT);
+      const { code } = batchError(error);
+      if (code === SESSION_CODES.FEE_PAYER_RENT)
+        throw new UnsentOpeningError(code, false, false);
       throw error;
     }
   };
