@@ -35,7 +35,7 @@ const HINTS: Readonly<Partial<Record<DoctorResultCode, string>>> = {
   [ENGINE_ERROR_CODES.AUTH]:
     'the engine refused the API key; check the variable named by api_key_env',
   [ENGINE_ERROR_CODES.REJECTED]:
-    "the engine refused the request; check the engine URL and upstream_model, and that the model accepts this offer's thinking switch and reasoning levels",
+    "the engine refused the request; check the engine URL, API key and upstream_model, and that the model accepts this offer's thinking switch and reasoning levels",
   [ENGINE_ERROR_CODES.QUOTA_EXHAUSTED]:
     'the API account has no credit left; free offers stop until it is topped up',
   [ENGINE_ERROR_CODES.RATE_LIMITED]:

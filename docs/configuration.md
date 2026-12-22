@@ -341,17 +341,18 @@ model with only a thinking on/off switch uses `off` and `high`.
 
 A paid offer runs with reasoning `off` in this release. A non-`off` level makes
 the seller stream the reasoning, and a paid declared offer bills that streamed
-reasoning as output tokens. Under `off`, the seller ignores reasoning the
-provider sends anyway in its own field: it is never delivered and the visible
-answer is served. On a declared offer the provider's count still includes it, so
-it is billed within the limits below. An answer with only hidden reasoning
-fails. Buyers that cannot show streamed reasoning refuse it, so keep `off` until
-a release both bills streamed reasoning and gives buyers support for it. The
-bill is at most the UTF-8 bytes of the delivered text, streamed reasoning and
-tool calls, plus 64 tokens for the answer and for each tool call, and at most
-the request's `maxTokens`. The charge never exceeds `maxAtomic`. A count above
-twice Gyblos's estimate of the answer is still paid, but the buyer then stops
-choosing that seller for later paid requests (see
+reasoning as output tokens. Under `off`, the `openai` and `anthropic` engines
+ignore reasoning the provider sends anyway in its own field: it is never
+delivered and the visible answer is served. The `ollama` engine fails the answer
+instead. On a declared offer the provider's count still includes the ignored
+reasoning, so it is billed within the limits below. An answer with only hidden
+reasoning fails. Buyers that cannot show streamed reasoning refuse it, so keep
+`off` until a release both bills streamed reasoning and gives buyers support for
+it. The bill is at most the UTF-8 bytes of the delivered text, streamed
+reasoning and tool calls, plus 64 tokens for the answer and for each tool call,
+and at most the request's `maxTokens`. The charge never exceeds `maxAtomic`. A
+count above twice Gyblos's estimate of the answer is still paid, but the buyer
+then stops choosing that seller for later paid requests (see
 [limitations](limitations.md)). A recounted offer, the catalog's Qwen3 hybrids,
 bills the tokenizer's count of the delivered output, so hidden thinking it emits
 is never counted. Offer defaults keep thinking off where a model allows it,
@@ -405,8 +406,9 @@ loading (`ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`, `ENGINE_INTERRUPTED`,
 (`SELLER_MEMORY_HEADROOM`): it tries again after 5 seconds, then at growing
 intervals of at most a minute, without a time limit. A wrong URL or model name
 looks the same as an engine that is loading, so the log and
-`gyblos seller status` (`WAITING`) show the code and what to check. The file is
-read once, so restart the seller after fixing it. With several offers, the
+`gyblos seller status` (`WAITING`) show the code and what to check. A rejected
+request also keeps waiting, although it usually needs a settings fix. The file
+is read once, so restart the seller after fixing it. With several offers, the
 seller waits while any of them may still load, and shows first a code that
 waiting cannot fix. When none may still load, startup stops. Once started, it
 warms the offers that were not ready again every minute in the background. The
