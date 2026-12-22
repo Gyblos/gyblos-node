@@ -129,8 +129,10 @@ void test(
       },
       { maxConcurrentRequests: 2 },
     );
-    t.after(host.close);
-    t.after(() => release.resolve());
+    t.after(async () => {
+      release.resolve();
+      await host.close();
+    });
     const role = await loadRole(P2P_ROLES.SELLER);
     assert.ok(role.role === P2P_ROLES.SELLER);
     const seller = {

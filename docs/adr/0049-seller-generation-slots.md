@@ -34,8 +34,8 @@ that batches requests, such as vLLM, sat mostly idle (#1103).
   and it would delay buyers that already have a channel.
 - With more than one slot, an offer's readiness check runs beside the answers
   and takes a place on that offer. A failed request starts a check instead of
-  taking the offer down; the offer leaves only if the check fails. One check
-  runs at a time, and failures start at most one per readiness tick.
+  taking the offer down; the offer leaves only if the check fails. Each offer
+  runs one check at a time, and failures start at most one per readiness tick.
 - With a limit configured, a full seller stays in the catalog and in the index
   and refuses at the quote. Withdrawing it at each busy moment would also make
   the catalog of every other buyer stale.

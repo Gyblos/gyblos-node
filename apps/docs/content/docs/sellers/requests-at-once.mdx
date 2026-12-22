@@ -20,6 +20,8 @@ If the file already has a `[limits]` section, add only the second line to it. Th
 - It is one number for the whole seller, from 1 to 16. Free, paid and welcome-credit requests of every offer
   share it.
 - Each buyer still gets one answer at a time.
+- Your seller checks each offer's engine now and then. When you set this number, that check also takes a
+  place for a moment.
 - `1` means one request in total, even with several offers.
 - Without it, each offer answers one request at a time, and paid requests take turns even across offers.
 
@@ -86,6 +88,18 @@ of these models, leave `max_concurrent_requests` out.
 Start low and raise it while the answers are still fast enough. More requests at once give more text in total, but
 each buyer's answer is slower.
 
+At some point the total stops growing and each buyer only waits longer. This is what we measured with vLLM 0.35.0 and
+Qwen3-0.6B. It ran on a small CPU, so look at how the numbers change, not at the speed:
+
+| Requests at once | Total tokens per second | Per buyer | First text |
+| ---------------- | ----------------------- | --------- | ---------- |
+| 2                | 13.9                    | 8.1       | 0.7 s      |
+| 5                | 26.3                    | 8.1       | 1.1 s      |
+| 8                | 25.4                    | 4.4       | 1.8 s      |
+
+On that machine 5 was the best number: 8 gave no more text in total, and each answer came at about half the speed.
+Your GPU will have its own best number. To find it, use the hints for your engine:
+
 - **vLLM:** look for this line in its startup log:
 
   ```text
@@ -109,6 +123,8 @@ yourself, leave room for your own requests.
 When a buyer continues a conversation, its request repeats everything said before. Engines keep recent text
 in memory (the _prefix cache_) and skip the part they already read, so the answer starts sooner. In vLLM and
 SGLang this is on by default, and all requests share it. Ollama and llama.cpp reuse recent conversations too.
+On the same small CPU, vLLM took about 15 seconds to start answering a 1,900-token conversation the first time, and
+about 2 seconds when the conversation came back with a new question.
 
 The Gyblos app and command line help by sending a recent conversation back to the same seller when they can. The memory is limited:
 the more requests at once, the sooner old conversations are dropped.

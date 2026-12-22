@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import {
-  CONNECTIONS_PER_CONCURRENT_REQUEST,
   DOCTOR_CODES,
-  OPERATIONS_PER_CONCURRENT_REQUEST,
+  OPERATIONS_PER_SLOT,
+  POOL_CONNECTIONS_PER_SLOT,
   SELLER_LIMIT_CEILINGS,
 } from '@gyblos/node/constants';
 import { parseNodeConfig } from '@gyblos/node/node-config';
@@ -69,8 +69,8 @@ void test('docs: the requests-at-once guide states the key, bounds and default o
     const pool = reference
       .split('\n- ')
       .find((item) => item.startsWith('`max_connections`'));
-    assert.ok(pool?.includes(` ${CONNECTIONS_PER_CONCURRENT_REQUEST} `));
-    assert.ok(pool?.includes(` ${OPERATIONS_PER_CONCURRENT_REQUEST} `));
+    assert.ok(pool?.includes(` ${POOL_CONNECTIONS_PER_SLOT} `));
+    assert.ok(pool?.includes(` ${OPERATIONS_PER_SLOT} `));
   }
   const contributor = await read('docs/configuration.md');
   assert.match(contributor, new RegExp(`\`${KEY}\` +\\| [^|]+\\| ${MOST} `));
