@@ -8,6 +8,7 @@ import { NodeError } from '@gyblos/node/errors';
 import { publicRole, RoleSetupRefusal, setupRole } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import { codeHint } from './cli-hints';
 import { EXIT } from './constants';
 import { homeFolderFailure } from './home-folder-failure';
 
@@ -28,6 +29,13 @@ function parseSetupArgs(args: string[]) {
   } catch {
     return undefined;
   }
+}
+
+function refusalReason(error: unknown) {
+  if (error instanceof RoleSetupRefusal) return error.message;
+  if (!(error instanceof NodeError)) return homeFolderFailure(error);
+  const hint = codeHint(error.code);
+  return hint ? `${error.message} (${hint})` : error.message;
 }
 
 function refuse(reason: string) {
@@ -58,13 +66,10 @@ export async function main(args = process.argv.slice(2)) {
     return refuse('--mint is not a valid Solana address.');
   try {
     await setupRole({ role: values.role, mint: values.mint });
+    console.log(JSON.stringify(await publicRole(values.role)));
   } catch (error) {
-    const reason =
-      error instanceof RoleSetupRefusal || error instanceof NodeError
-        ? error.message
-        : homeFolderFailure(error);
+    const reason = refusalReason(error);
     if (reason === undefined) throw error;
     return refuse(reason);
   }
-  console.log(JSON.stringify(await publicRole(values.role)));
 }

@@ -3,6 +3,7 @@ import type { EngineErrorCode } from '@gyblos/protocol/constants';
 import { EngineError } from '@gyblos/protocol/engine';
 import {
   PaymentSessionError,
+  SESSION_CODES,
   type SessionCode,
 } from '@gyblos/protocol/payment-session';
 
@@ -41,6 +42,12 @@ export class NodeError extends Error {
   }
 }
 
+const STARTUP_SESSION_CODES: ReadonlySet<SessionCode> = new Set([
+  SESSION_CODES.UNAVAILABLE,
+  SESSION_CODES.UNVERIFIED,
+  SESSION_CODES.BINDING,
+]);
+
 export type StartupErrorCode = NodeErrorCode | EngineErrorCode | SessionCode;
 
 export const startupErrorCode = (
@@ -48,6 +55,7 @@ export const startupErrorCode = (
 ): StartupErrorCode | undefined =>
   error instanceof NodeError ||
   error instanceof EngineError ||
-  error instanceof PaymentSessionError
+  (error instanceof PaymentSessionError &&
+    STARTUP_SESSION_CODES.has(error.code))
     ? error.code
     : undefined;

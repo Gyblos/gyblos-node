@@ -121,8 +121,7 @@ const SELLER_ROLE_CODES: ReadonlySet<string> = new Set([
 
 const SELLER_ROLE_MISSING: CliFailureEntry = {
   ...CLI_FAILURE_CODES.CONFIG_MISSING,
-  remediation:
-    'Run `gyblos doctor`: it prints the command this seller needs next.',
+  remediation: 'Run `gyblos doctor`: it explains what this seller needs next.',
 };
 
 const SERVICE_NOT_INSTALLED: CliFailureEntry = {

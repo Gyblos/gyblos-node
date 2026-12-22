@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmod, readFile, writeFile } from 'node:fs/promises';
+import { chmod, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -9,6 +9,7 @@ import {
   LOCALHOST,
   MAINNET_USDC,
   ROLE_FILES,
+  ROLE_KEY_FILES,
   rolePathIn,
 } from '@gyblos/config';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
@@ -19,12 +20,12 @@ import {
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { CLI_E2E } from '../support/cli-e2e-constants';
-import { cliE2eHost } from '../support/cli-e2e-host';
 import {
   cliE2eEnvironment,
   cliE2eRun,
   type CliE2eOutcome,
 } from '../support/cli-e2e-process';
+import { refusedInOneLine } from '../support/cli-e2e-refusal';
 import {
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
@@ -75,18 +76,6 @@ async function sellerHome(use: (home: SellerHome) => Promise<void>) {
 }
 interface SellerHome extends AcceptanceWorkspace {
   run(args: readonly string[]): Promise<CliE2eOutcome>;
-}
-
-function refusedInOneLine(
-  outcome: CliE2eOutcome,
-  root: string,
-  expected: RegExp,
-) {
-  assert.equal(outcome.code, 1, outcome.stderr);
-  assert.equal(outcome.stdout, '');
-  assert.match(outcome.stderr, expected);
-  assert.equal(outcome.stderr.trimEnd().split('\n').length, 1, outcome.stderr);
-  assert.equal(outcome.stderr.includes(root), false, outcome.stderr);
 }
 
 const roleText = (home: SellerHome) =>
@@ -198,7 +187,7 @@ void test(
             code: 'CLI_CONFIG_MISSING',
             message: undefined,
             remediation:
-              'Run `gyblos doctor`: it prints the command this seller needs next.',
+              'Run `gyblos doctor`: it explains what this seller needs next.',
             detail: { code: 'SELLER_ROLE_MISSING' },
           },
           args.join(' '),
@@ -288,31 +277,59 @@ void test(
 );
 
 void test(
-  'a second gyblos seller start on the home of a running paid seller is refused in one line and the first one keeps answering',
+  'a seller that lost a key file is told to restore it, by start, setup and doctor, and no key is created',
   NATIVE_CASE,
-  async () => {
-    const host = await cliE2eHost();
-    try {
-      const seller = await host.seller();
-      const env = { ...seller.env };
-      delete env.GYBLOS_IROH_BIND;
-      const second = await cliE2eRun(['seller', 'start'], {
-        cwd: seller.home.root,
-        env,
-      });
-      refusedInOneLine(
-        second,
-        seller.home.root,
-        /^gyblos seller: startup failed: PAYMENT_SESSION_UNAVAILABLE \(the payment records of this seller are in use or cannot be opened: stop any other seller that uses this home and start again; never delete them\)$/m,
+  () =>
+    sellerHome(async (home) => {
+      assert.equal((await home.run([...SETUP, MAINNET_USDC])).code, 0);
+      const key = rolePathIn(
+        home.environment,
+        P2P_ROLES.SELLER,
+        ROLE_KEY_FILES.owner,
       );
-      assert.equal(seller.current().finished(), undefined);
-      const buyer = await host.buyer([seller]);
-      await buyer.start();
-      const answer = await buyer.ask('synthetic question after the refusal');
-      assert.equal(answer.execution, 'paid');
-      assert.equal(seller.generations(), 1);
-    } finally {
-      await host.close();
-    }
-  },
+      await rm(key);
+      const advice =
+        'a key file of this home is missing: restore it from your backup, because `pnpm gyblos setup` cannot create the same key again';
+      const start = await home.run(['seller', 'start']);
+      refusedInOneLine(start, home.root, /ROLE_KEYS_MISSING/);
+      assert.equal(
+        start.stderr,
+        `gyblos seller: startup failed: ROLE_KEYS_MISSING (${advice})\n`,
+      );
+      const setup = await home.run([...SETUP, MAINNET_USDC]);
+      refusedInOneLine(setup, home.root, /ROLE_KEYS_MISSING/);
+      assert.equal(
+        setup.stderr,
+        `gyblos setup: ROLE_KEYS_MISSING (${advice})\n`,
+      );
+      assert.ok((await home.run(['doctor'])).stdout.includes(`KEYS_MISSING`));
+      assert.ok((await home.run(['doctor'])).stdout.includes(advice));
+      await assert.rejects(readFile(key), { code: 'ENOENT' });
+    }),
+);
+
+void test(
+  'gyblos doctor keeps the network of a config.toml without offers, and never sends an existing file to init',
+  NATIVE_CASE,
+  () =>
+    sellerHome(async (home) => {
+      const config = join(home.root, 'config.toml');
+      await writeFile(config, 'version = 1\n[node]\nnetwork = "devnet"\n');
+      const bare = await home.run(['doctor']);
+      assert.match(
+        bare.stdout,
+        /SELLER_OFFERS_MISSING\s+without a config\.toml, run `pnpm gyblos seller init`; with one, add an \[\[offers\]\] entry to it$/m,
+      );
+      assert.ok(
+        bare.stdout.includes(
+          `run \`pnpm gyblos ${[...SETUP, DEVNET_USDC].join(' ')}\``,
+        ),
+        bare.stdout,
+      );
+      await writeFile(config, 'version = 1\n[node\n');
+      assert.match(
+        (await home.run(['doctor'])).stdout,
+        /ROLE_MISSING\s+config\.toml is missing or invalid: correct it, or write a new one with `pnpm gyblos seller init`, then run `pnpm gyblos doctor` again: it prints the setup command$/m,
+      );
+    }),
 );

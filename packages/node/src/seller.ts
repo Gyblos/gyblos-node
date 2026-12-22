@@ -53,6 +53,7 @@ import {
 } from './receipt-uploader-startup';
 import { createSellerReceiptRuntime, openReceiptStore } from './receipts';
 import {
+  assertRoleKeys,
   loadRole,
   nodeSecret,
   rolePath,
@@ -163,7 +164,8 @@ export async function startSeller(
       throw new NodeError(NODE_ERROR_CODES.SELLER_ROLE_MISSING);
     });
     if (config.role !== P2P_ROLES.SELLER)
-      throw new Error('Seller role required.');
+      throw new NodeError(NODE_ERROR_CODES.SELLER_ROLE_NOT_SELLER);
+    await assertRoleKeys(config);
     // Settings refuse missing offers, and paid offers unless a payment server can be built.
     const settings = await loadSellerSettings(process.env, undefined, {
       paidSelling: options.payments !== undefined,

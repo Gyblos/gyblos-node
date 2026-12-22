@@ -8,7 +8,6 @@ import {
   DOCTOR_CODES,
   DOCTOR_STATUS,
   FEE_PAYER_FUNDING,
-  NODE_ERROR_CODES,
 } from '@gyblos/node/constants';
 import { sellerDoctor, type DoctorProbes } from '@gyblos/node/seller-doctor';
 import {
@@ -51,20 +50,10 @@ function writeLimits(
   );
 }
 
-const hintNetwork = (
-  report: Awaited<ReturnType<typeof sellerDoctor>>,
-  network: SolanaNetwork | undefined,
-) =>
-  report.checks.some(
-    ({ code }) => code === NODE_ERROR_CODES.SELLER_OFFERS_MISSING,
-  )
-    ? undefined
-    : network;
-
 function doctorDocument(
   report: Awaited<ReturnType<typeof sellerDoctor>>,
   options: { env: Readonly<Record<string, string | undefined>> },
-  network: SolanaNetwork | undefined,
+  hintNetwork: SolanaNetwork | undefined,
   rentRecovery: SellerRentTotals | undefined,
 ) {
   return {
@@ -77,7 +66,7 @@ function doctorDocument(
       hint:
         check.code === DOCTOR_CODES.READY
           ? ''
-          : codeHint(check.code, options.env, hintNetwork(report, network)),
+          : codeHint(check.code, options.env, hintNetwork),
     })),
     configIssues: report.configIssues,
     seller: report.seller ?? null,
@@ -110,7 +99,9 @@ export async function doctor(
     online: options.online,
   });
   const write = options.json ? () => undefined : output.stdout;
-  const network = (await discoverySettings(options))?.network;
+  const settings = await discoverySettings(options);
+  const network = settings?.network;
+  const hintNetwork = settings?.configured ? network : undefined;
   const rentRecovery = report.seller
     ? await readSellerRentTotals(options.env)
     : undefined;
@@ -129,8 +120,7 @@ export async function doctor(
     const help =
       check.code === DOCTOR_CODES.READY
         ? ''
-        : where +
-          codeHint(check.code, options.env, hintNetwork(report, network));
+        : where + codeHint(check.code, options.env, hintNetwork);
     write(
       `  ${check.status.padEnd(STATUS_COLUMN)}  ${name.padEnd(CHECK_COLUMN)} ${shown.padEnd(CODE_COLUMN)}${help}`.trimEnd() +
         '\n',
@@ -169,6 +159,9 @@ export async function doctor(
       : 'Result: READY\n',
   );
   if (options.json)
-    jsonSuccess(output, doctorDocument(report, options, network, rentRecovery));
+    jsonSuccess(
+      output,
+      doctorDocument(report, options, hintNetwork, rentRecovery),
+    );
   return failures === 0;
 }

@@ -382,23 +382,38 @@ export async function roleKeyFilesStatus(
   return invalid ? 'invalid' : 'ok';
 }
 
+const keyNames = (config: RoleConfig) =>
+  config.role === P2P_ROLES.BUYER
+    ? [ROLE_KEY_FILES.buyer, ROLE_FILES.nodeKey]
+    : [
+        ROLE_KEY_FILES.owner,
+        ...(config.payTo === undefined
+          ? []
+          : [ROLE_KEY_FILES.authorizer, ROLE_KEY_FILES.facilitator]),
+        ROLE_FILES.nodeKey,
+      ];
+
+export async function assertRoleKeys(
+  config: RoleConfig,
+  environment: HomeEnvironment = process.env,
+) {
+  const status = await roleKeyFilesStatus(
+    config.role,
+    keyNames(config),
+    environment,
+  );
+  if (status === 'missing')
+    throw new NodeError(NODE_ERROR_CODES.ROLE_KEYS_MISSING);
+}
+
 export async function publicRole(
   role: P2PRole,
   environment: HomeEnvironment = process.env,
 ) {
   const config = await loadRole(role, environment);
-  const names =
-    config.role === P2P_ROLES.BUYER
-      ? [ROLE_KEY_FILES.buyer, ROLE_FILES.nodeKey]
-      : [
-          ROLE_KEY_FILES.owner,
-          ...(config.payTo === undefined
-            ? []
-            : [ROLE_KEY_FILES.authorizer, ROLE_KEY_FILES.facilitator]),
-          ROLE_FILES.nodeKey,
-        ];
+  await assertRoleKeys(config, environment);
   const keys = await Promise.all(
-    names.map(async (name) => ({
+    keyNames(config).map(async (name) => ({
       name,
       mode:
         (await lstat(file(role, name, environment))).mode &

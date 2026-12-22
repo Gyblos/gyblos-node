@@ -96,11 +96,11 @@ void test('doctor: an empty home fails the role check with a setup hint and exit
     assert.match(line(result.output, 'keys'), /WARN\s+keys\s+NOT_CHECKED/);
     assert.match(
       result.output,
-      /ROLE_MISSING\s+write the settings with `pnpm gyblos seller init`, then run `pnpm gyblos doctor` again: it prints the setup command$/m,
+      /ROLE_MISSING\s+config\.toml is missing or invalid: correct it, or write a new one with `pnpm gyblos seller init`, then run `pnpm gyblos doctor` again: it prints the setup command$/m,
     );
     assert.match(
       result.output,
-      /SELLER_OFFERS_MISSING\s+run `pnpm gyblos seller init`, or add a free \[\[offers\]\] entry to config\.toml$/m,
+      /SELLER_OFFERS_MISSING\s+without a config\.toml, run `pnpm gyblos seller init`; with one, add an \[\[offers\]\] entry to it$/m,
     );
     assert.doesNotMatch(result.output, /gyblos setup --role/);
     await writeFile(join(run.root, 'config.toml'), freeToml(run));

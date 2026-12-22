@@ -22,15 +22,24 @@ import { commandsFor, solFunding } from './cli-next';
 type HintedCode = DoctorResultCode | SessionCode;
 
 const SEE_STARTUP = 'see docs/configuration.md#seller-startup';
+const KEYS_LOST =
+  'a key file of this home is missing: restore it from your backup, because `gyblos setup` cannot create the same key again';
+const RECORDS_UNVERIFIED =
+  'a payment record of this seller could not be verified: it may be missing or damaged, or Solana did not answer. Keep every file and start again; if it repeats, ask in the Gyblos Telegram (https://t.me/gyblos); never delete them';
 // Short operator hints by code; codes without one are explained in the docs.
 const HINTS: Readonly<Partial<Record<HintedCode, string>>> = {
   [NODE_ERROR_CODES.SELLER_ROLE_MISSING]:
     'this seller has no keys yet: run `gyblos doctor`, which prints the setup command',
   [SESSION_CODES.UNAVAILABLE]:
-    'the payment records of this seller are in use or cannot be opened: stop any other seller that uses this home and start again; never delete them',
-  [DOCTOR_CODES.ROLE_NOT_SELLER]: 'this home holds a buyer role',
-  [DOCTOR_CODES.KEYS_MISSING]:
-    'a key file is missing; rerun `gyblos setup` (keys are never replaced)',
+    'the payment records of this seller are in use or cannot be read: stop any other seller that uses this home and start again. If there is none, a record may be damaged: keep every file and ask in the Gyblos Telegram (https://t.me/gyblos); never delete them',
+  [SESSION_CODES.UNVERIFIED]: RECORDS_UNVERIFIED,
+  [SESSION_CODES.BINDING]: RECORDS_UNVERIFIED,
+  [NODE_ERROR_CODES.SELLER_ROLE_NOT_SELLER]:
+    'this home holds a buyer role; a seller needs its own GYBLOS_HOME',
+  [NODE_ERROR_CODES.ROLE_KEYS_MISSING]: KEYS_LOST,
+  [DOCTOR_CODES.ROLE_NOT_SELLER]:
+    'this home holds a buyer role; a seller needs its own GYBLOS_HOME',
+  [DOCTOR_CODES.KEYS_MISSING]: KEYS_LOST,
   [DOCTOR_CODES.KEY_PERMISSIONS]:
     'key files must be regular single-link files owned by you, mode 0600 (on Windows: only your account may open the home, the seller folder and the keys; `gyblos setup` again restricts the seller folder and keys, and a GYBLOS_HOME others can open must be moved; this also shows when PowerShell is blocked and the permissions cannot be read)',
   [DOCTOR_CODES.SEQUENCE_LOCK_PRESENT]:
@@ -64,7 +73,7 @@ const HINTS: Readonly<Partial<Record<HintedCode, string>>> = {
   [NODE_ERROR_CODES.SELLER_OFFER_API_KEY_UNSAFE]:
     'api_key_env must name the provider key itself, never a GYBLOS_* or relay token variable',
   [NODE_ERROR_CODES.SELLER_OFFERS_MISSING]:
-    'run `gyblos seller init`, or add a free [[offers]] entry to config.toml',
+    'without a config.toml, run `gyblos seller init`; with one, add an [[offers]] entry to it',
   [NODE_ERROR_CODES.SELLER_PAID_EXECUTION_UNAVAILABLE]:
     'paid offers need the payment chain; list the offer as free',
   [NODE_ERROR_CODES.SELLER_PAYMENT_NETWORK_MISMATCH]:
@@ -100,7 +109,7 @@ function networkHints(network: SolanaNetwork | undefined) {
   return {
     [DOCTOR_CODES.ROLE_MISSING]: network
       ? setupCommand(network)
-      : 'write the settings with `gyblos seller init`, then run `gyblos doctor` again: it prints the setup command',
+      : 'config.toml is missing or invalid: correct it, or write a new one with `gyblos seller init`, then run `gyblos doctor` again: it prints the setup command',
     [NODE_ERROR_CODES.SELLER_PAYMENT_ROLE_MISSING]: `this seller has no payment keys yet: ${network ? `${setupCommand(network)} again` : 'run `gyblos doctor`, which prints the setup command'} (installed with install.sh: rerun it); it keeps the NodeId and owner. Then fund the fee payer with ${sol}`,
     [NODE_ERROR_CODES.SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE]: `fund the fee payer with ${sol} and check the RPC; startup creates the payout, fee and fee payer token accounts, and refuses a frozen one`,
     [DOCTOR_CODES.PAYMENT_ACCOUNTS_MISSING]: `startup creates the missing payout, fee or fee payer token account, about 0.002 ${sol} each from the fee payer`,
