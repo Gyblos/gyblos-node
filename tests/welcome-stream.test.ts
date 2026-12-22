@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { executeWelcome } from '@gyblos/buyer/welcome-execution';
+import { createOpenAiEngine } from '@gyblos/engine-openai/engine';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
 import { FREE_CREDIT, FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import { encodeFreeExecutionRequest } from '@gyblos/protocol/free-execution-framing';
@@ -272,3 +273,53 @@ void test('v4 transmits credit deltas during generation and a matching terminal 
   assert.ok(last && 'response' in last);
   assert.equal(last.response.result?.text, 'answer');
 });
+
+for (const finish of [true, false]) {
+  void test(
+    'a failed final write only settles OpenAI totals with a finish signal: ' +
+      finish,
+    async () => {
+      const { serve, request, peer, live, credit, controller, calls } =
+        await setup();
+      live.meter = DECLARED_METER;
+      const event = {
+        choices: [
+          {
+            delta: { content: 'answer' },
+            finish_reason: finish ? 'stop' : null,
+          },
+        ],
+        usage: { prompt_tokens: 5, completion_tokens: 6 },
+      };
+      live.engine = createOpenAiEngine(
+        {
+          base: 'http://127.0.0.1:9999/v1',
+          model: live.model.name,
+          contextTokens: live.model.contextTokens,
+          recountable: false,
+        },
+        async () =>
+          new Response(
+            'data: ' + JSON.stringify(event) + '\n\ndata: [DONE]\n\n',
+            { headers: { 'content-type': 'text/event-stream' } },
+          ),
+      );
+      const result = await serve().stream(
+        request,
+        peer,
+        controller.signal,
+        async (text) => {
+          calls.push(text);
+          throw new Error('disconnected');
+        },
+      );
+      assert.ok(result.error);
+      assert.equal(calls[1], 'answer');
+      assert.equal(remaining(credit), BUDGET - (finish ? 18 : 1000));
+      assert.equal(
+        credit.dump('credit_reservations')[0]?.state,
+        finish ? 'reported' : 'reserved',
+      );
+    },
+  );
+}

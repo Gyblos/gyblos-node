@@ -8,6 +8,7 @@ import {
   V2_PRICING,
 } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
+import type { EngineInput } from '@gyblos/protocol/engine';
 import {
   signFreeCreditMessage,
   type FreeCreditUsePayload,
@@ -18,6 +19,7 @@ import {
   type FreeExecutionRequest,
   type FreeExecutionResponse,
 } from '@gyblos/protocol/free-execution';
+import type { InferenceUsage } from '@gyblos/protocol/inference';
 import type { Signer } from '@gyblos/protocol/signing';
 import {
   createDiagnostics,
@@ -191,18 +193,58 @@ interface WelcomeStream {
   meter: FreeMeter;
 }
 
+export type WelcomeOutput = Pick<EngineInput, 'onText' | 'onFinalUsage'>;
+
+function capture(stream: WelcomeStream) {
+  let text = '';
+  let final: InferenceUsage | undefined;
+  const output: WelcomeOutput = {
+    async onText(delta) {
+      text += delta;
+      await stream.deliver(delta);
+    },
+    onFinalUsage(usage) {
+      final = usage;
+    },
+  };
+  return {
+    output,
+    meter: stream.meter,
+    get text() {
+      return text;
+    },
+    get final() {
+      return final;
+    },
+  };
+}
+
 async function reportCut(
   seller: WelcomeSeller,
   use: FreeCreditUsePayload,
-  stream: WelcomeStream | undefined,
-  text: string,
+  stream: ReturnType<typeof capture> | undefined,
   inputTokens: number,
-  maxTokens: number,
+  request: FreeExecutionRequest,
   disconnected: boolean,
 ) {
-  if (!stream || (!text && !disconnected)) return report(seller, use, 0, 0);
-  if (stream.meter.mode !== CONTROL_METERING_MODES.RECOUNTED)
-    return refused(seller, FREE_CREDIT.reportPath, undefined);
+  if (!stream || (!stream.text && !disconnected))
+    return report(seller, use, 0, 0);
+  const { text, final, meter } = stream;
+  const { maxTokens } = request.input;
+  if (meter.mode === CONTROL_METERING_MODES.DECLARED) {
+    if (
+      !final ||
+      !Number.isSafeInteger(final.inputTokens) ||
+      final.inputTokens < 1 ||
+      !Number.isSafeInteger(final.outputTokens) ||
+      final.outputTokens < meter.streamed(text) ||
+      final.outputTokens > maxTokens ||
+      final.inputTokens + final.outputTokens >
+        request.quote.offer.model.contextTokens
+    )
+      return refused(seller, FREE_CREDIT.reportPath, undefined);
+    return report(seller, use, final.inputTokens, final.outputTokens);
+  }
   const output = text ? stream.meter.streamed(text) : 0;
   if (
     !Number.isSafeInteger(output) ||
@@ -271,7 +313,7 @@ export async function serveWelcome(
   signal: AbortSignal,
   run: (
     generation: AbortSignal,
-    deliver?: Deliver,
+    output?: WelcomeOutput,
   ) => Promise<FreeExecutionResponse>,
   stream?: WelcomeStream,
   remainingMs?: () => number,
@@ -284,17 +326,11 @@ export async function serveWelcome(
     signal,
   );
   let started = false;
-  let text = '';
-  const emit = stream
-    ? async (delta: string) => {
-        text += delta;
-        await stream.deliver(delta);
-      }
-    : undefined;
+  const progress = stream && capture(stream);
   let response: FreeExecutionResponse;
   try {
     const generation = generationWindow(signal, remainingMs);
-    const pending = run(generation, emit);
+    const pending = run(generation, progress?.output);
     started = true;
     response = await pending.catch((error: unknown) => {
       if (!signal.aborted && generation.aborted)
@@ -317,10 +353,9 @@ export async function serveWelcome(
     await reportCut(
       seller,
       use,
-      stream,
-      text,
+      progress,
       inputTokens,
-      request.input.maxTokens,
+      request,
       started && signal.aborted,
     ).catch((failure: unknown) =>
       refused(seller, FREE_CREDIT.reportPath, failure),
@@ -331,7 +366,7 @@ export async function serveWelcome(
   try {
     await report(seller, use, usage.inputTokens, usage.outputTokens);
   } catch (error) {
-    if (!text) throw error;
+    if (!progress?.text) throw error;
     refused(seller, FREE_CREDIT.reportPath, error);
   }
   signal.throwIfAborted();

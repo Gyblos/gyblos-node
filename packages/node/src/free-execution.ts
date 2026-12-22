@@ -62,7 +62,11 @@ import {
   type SellerReceiptOptions,
 } from './receipt-seller';
 import type { FreeSellerOffer, SellerCatalogOffer } from './seller-offer';
-import { serveWelcome, type WelcomeSeller } from './welcome-seller';
+import {
+  serveWelcome,
+  type WelcomeOutput,
+  type WelcomeSeller,
+} from './welcome-seller';
 
 export interface SellerFreeExecutionOptions {
   welcome?: { seller: WelcomeSeller; prices: TokenPricesV2 };
@@ -104,17 +108,8 @@ export function createSellerFreeExecution(
     options.meter,
   );
   return {
-    respond: (value, peer, signal, probe, remainingMs) =>
-      respond(
-        value,
-        peer,
-        signal,
-        options,
-        policy,
-        undefined,
-        probe,
-        remainingMs,
-      ),
+    respond: (value, peer, signal, ...rest) =>
+      respond(value, peer, signal, options, policy, undefined, ...rest),
     stream: (value, peer, signal, ...rest) =>
       respond(value, peer, signal, options, policy, ...rest),
   };
@@ -228,7 +223,7 @@ async function respond(
       options.now,
       signal,
       async (window, confirm) => {
-        const run = (generation = window, deliver = onDelta) => {
+        const run = (generation = window, out?: WelcomeOutput) => {
           checkWelcomeStart(options, request, confirm);
           started = true;
           receipt?.started(inputTokens);
@@ -239,7 +234,7 @@ async function respond(
             header,
             options,
             generation,
-            observedOutput(deliver, receipt, observer, generation),
+            out ?? { onText: onDelta },
             observer,
             receipt,
           );
@@ -342,10 +337,11 @@ async function generateResponse(
   header: ResponseHeader,
   options: SellerFreeExecutionOptions,
   signal: AbortSignal,
-  onDelta: ((text: string) => Promise<void>) | undefined,
+  { onText, onFinalUsage }: WelcomeOutput,
   observer: ReturnType<typeof sellerExecutionTelemetry>,
   receipt: ReturnType<typeof sellerReceiptObservation>,
 ): Promise<FreeExecutionResponse> {
+  const onDelta = observedOutput(onText, receipt, observer, signal);
   const streaming = onDelta
     ? createFreeStreamOutput(
         request,
@@ -365,7 +361,7 @@ async function generateResponse(
       meter: options.meter,
       contextTokens: options.model.contextTokens,
       signal,
-      ...(streaming ? { onText: streaming.onText } : {}),
+      ...(streaming ? { onText: streaming.onText, onFinalUsage } : {}),
       generated: (duration) => observer?.generated(duration),
     });
     checkSignal(signal);

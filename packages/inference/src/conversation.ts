@@ -11,6 +11,7 @@ import {
   EngineError,
   type ChatTokenizer,
   type Engine,
+  type EngineInput,
 } from '@gyblos/protocol/engine';
 import { parseExecutionResult } from '@gyblos/protocol/execution-wire';
 import {
@@ -78,6 +79,7 @@ export async function generateInference(options: {
   reasoning?: ReasoningLevel;
   check?: () => void;
   generated?: (durationNs: number) => void;
+  onFinalUsage?: EngineInput['onFinalUsage'];
   onFragment?: () => Promise<void>;
 }): Promise<InferenceResult> {
   options.signal.throwIfAborted();
@@ -94,6 +96,7 @@ export async function generateInference(options: {
       : {}),
     signal: options.signal,
     ...(options.onFragment && { onFragment: options.onFragment }),
+    ...(options.onFinalUsage && { onFinalUsage: options.onFinalUsage }),
     ...(options.onText ? { onText: options.onText } : {}),
     ...(options.onReasoning ? { onReasoning: options.onReasoning } : {}),
   });

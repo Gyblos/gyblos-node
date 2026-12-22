@@ -231,6 +231,8 @@ async function readCompletion(
     const event = jsonFields(data);
     completion.toolProgress = false;
     const fragments = applyEvent(event, completion, thinks);
+    const final = completion.finish && isJsonFields(event.usage);
+    if (final && completion.usage) input.onFinalUsage?.(completion.usage);
     if (!fragments.text && !fragments.reasoning && completion.toolProgress)
       await providerProgress(input, attempt);
     if (thinks && fragments.reasoning) {
@@ -256,7 +258,7 @@ async function readCompletion(
     }
     // Finished, then counted by this event: a proxy that keeps the stream open cannot hold a complete
     // answer, and an earlier running count is never taken for the final one.
-    if (completion.finish && isJsonFields(event.usage)) break;
+    if (final) break;
   }
   const { text, reasoning, finish, usage, calls } = completion;
   if (!finish || (finish === TOOL_CALLS_DONE) !== calls.length > 0)

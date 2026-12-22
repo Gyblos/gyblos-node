@@ -73,17 +73,18 @@ engine generates it. Upgrade all designated sellers before the clients because
 older sellers reject credit on `gyblos/free-stream/4`. Complete requests still
 wait for settlement.
 
-On completion the seller reports measured input and output. On disconnect it
-recounts the generated prefix, including the fragment whose write failed. If the
-provider gives no final totals and no local tokenizer can recount, the
-reservation stays open for reconciliation. An engine failure before any text
-refunds the reservation. After streaming text a report failure preserves the
-answer and emits a content-free `CREDIT_REPORT_FAILED` diagnostic. An
-interrupted report may be sent once more with the same signature. No reserve or
-generation is retried. An unknown reserve result or two unsuccessful reports can
-leave an outstanding reservation. Reconcile the use ID with the designated
-seller before any operator adjustment. Never assume a missing response means
-zero use.
+On completion the seller reports measured input and output. A final provider
+count received with the last fragment survives a failed write. If no final count
+is available when a buyer disconnects, the seller locally recounts the generated
+prefix, including the fragment whose write failed. If the provider gives no
+final totals and no local tokenizer can recount, the reservation stays open for
+reconciliation. An engine failure before any text refunds the reservation. After
+streaming text a report failure preserves the answer and emits a content-free
+`CREDIT_REPORT_FAILED` diagnostic. An interrupted report may be sent once more
+with the same signature. No reserve or generation is retried. An unknown reserve
+result or two unsuccessful reports can leave an outstanding reservation.
+Reconcile the use ID with the designated seller before any operator adjustment.
+Never assume a missing response means zero use.
 
 ## Claim rules
 
