@@ -262,6 +262,29 @@ export async function checkMinimumLayout() {
   document.documentElement.dataset.layoutPassed = String(innerWidth);
 }
 
+export function settleAfter(
+  source: 'channels' | 'status',
+  selector: string,
+  delayMs: number,
+) {
+  const pollMs = 10;
+  const reached = (async () => {
+    while (!document.querySelector(selector))
+      await new Promise((resolve) => setTimeout(resolve, pollMs));
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  })();
+  const channels = window.desktopChannels;
+  const buyer = window.desktopX402;
+  if (!channels || !buyer) throw new Error('Missing preview bridge');
+  if (source === 'channels') {
+    const list = channels.list;
+    channels.list = () => reached.then(() => list());
+    return;
+  }
+  const run = buyer.run;
+  buyer.run = (input) => reached.then(() => run(input));
+}
+
 export async function checkWideDialogAction() {
   const maxAttempts = 100;
   const pollMs = 50;
