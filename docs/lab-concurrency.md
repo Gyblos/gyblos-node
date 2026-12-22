@@ -1,0 +1,79 @@
+# Concurrency load
+
+`pnpm lab:concurrency` runs several simultaneous buyers against one real seller
+process and one engine, and checks that every answer, token count and receipt
+belongs to the right buyer. It is a contributor tool: it uses the offline CLI
+end-to-end rig (local index, local payment-channel program, temporary homes),
+needs no funded wallet and never appears on the docs site.
+
+A small recording proxy sits between the seller and the engine. It is the
+reference for what the engine returned and for how many requests really ran at
+the same time.
+
+## Run it
+
+Without a real engine, a paced synthetic one is used:
+
+```sh
+pnpm lab:concurrency --payment mixed --buyers 5 --rounds 3
+```
+
+| Option                  | Meaning                                                                                                                                 |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `--engine`              | `paced` (default), `openai` (vLLM, SGLang and similar) or `ollama`.                                                                     |
+| `--engine-url`          | Address of the real engine, for example `http://127.0.0.1:8000/v1`.                                                                     |
+| `--tokenizer`           | Directory with the pinned Qwen3 `tokenizer.json` and `tokenizer_config.json`; real engines need it.                                     |
+| `--payment`             | `free`, `paid`, or `mixed` (odd buyers pay). Ollama serves one offer, so it cannot be mixed.                                            |
+| `--buyers`              | Buyers asking at the same time.                                                                                                         |
+| `--rounds`              | Requests per buyer, one after another.                                                                                                  |
+| `--limit`               | Writes `[limits] max_concurrent_requests`. Omit it to measure the default.                                                              |
+| `--cold`                | Skip the first question, so all buyers open channels together.                                                                          |
+| `--requests-per-minute` | Writes `[limits] requests_per_minute`. All buyers here share one address, and this also raises the cap on connections from one address. |
+| `--max-tokens`          | Answer length.                                                                                                                          |
+| `--prompt-words`        | Extra words in each prompt.                                                                                                             |
+| `--context-tokens`      | Context declared by the offer.                                                                                                          |
+| `--paced-ms`            | Time between tokens of the synthetic engine.                                                                                            |
+
+Each buyer first asks once, alone, which opens its payment channel. The measured
+part starts after that. With `--cold` there is no first question, so every buyer
+opens its channel at the same time. After the load each buyer asks once more,
+alone: `afterLoad` shows how long that took and what the buyer still had
+reserved. The result is JSON on standard output.
+
+## Real engines
+
+The seller accepts a plain HTTP engine only on loopback. On Linux, run the
+engine on the host. With Docker, start the engine first and run the tool in a
+container that shares its network (`--network container:<engine>`), with Node
+and the repository's dependencies installed for Linux. The engine's container
+needs IPv6 loopback, because the rig listens on it:
+
+```sh
+docker run -d --name load-vllm --shm-size=1g \
+  --sysctl net.ipv6.conf.all.disable_ipv6=0 \
+  --sysctl net.ipv6.conf.lo.disable_ipv6=0 \
+  -e VLLM_CPU_KVCACHE_SPACE=2 \
+  vllm/vllm-openai-cpu:v0.35.0 --model Qwen/Qwen3-0.6B --enforce-eager \
+  --max-model-len 4096 --dtype float32 --host 127.0.0.1 --port 8000
+```
+
+`--dtype float32` is required on a CPU without `bf16`: with the default type the
+CPU build exits on its first request. For Ollama, set `OLLAMA_NUM_PARALLEL` to
+at least the limit being measured.
+
+## Read the result
+
+- `enginePeak`: the most requests the engine had at the same time.
+- `firstTextMs`, `tokensPerSecond`: as seen by the buyers.
+- `seller`: peak memory and the longest event loop delay during the load.
+- `checks.textMismatches`: answers whose text is not the engine's text for that
+  request. Any entry means answers were crossed or altered.
+- `checks.tokenDifferences`: requests whose token counts differ from the
+  engine's.
+- `checks.receiptsMissing`: answers without a seller receipt for that buyer with
+  the same counts.
+- `checks.channelTotalsWrong`: buyers whose channel total is not the sum of
+  their charges.
+
+Speeds measured on a CPU, or on a machine doing other work, prove that the
+requests are handled correctly. They say nothing about the speed of a GPU.

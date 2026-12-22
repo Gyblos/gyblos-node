@@ -129,7 +129,7 @@ export async function nativeVm(
   for (const signer of [payer, feePayer])
     assert.ok(
       !(
-        svm.airdrop(signer.address, lamports(1_000_000_000n)) instanceof
+        svm.airdrop(signer.address, lamports(10_000_000_000n)) instanceof
         FailedTransactionMetadata
       ),
     );
@@ -357,6 +357,11 @@ export async function nativeVm(
     time,
     blockTime: () => svm.getClock().unixTimestamp,
     slot: () => svm.getClock().slot,
+    advance(slots: bigint) {
+      const current = svm.getClock();
+      current.slot += slots;
+      svm.setClock(current);
+    },
     hints: () => ({
       recentBlockhash: String(svm.latestBlockhash()),
       lastValidBlockHeight: String(lastValidBlockHeight),

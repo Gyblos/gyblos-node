@@ -1,7 +1,12 @@
-import { type SolanaNetwork } from '@gyblos/config/network';
-import { MODEL_IDS } from '@gyblos/protocol/constants';
+import { readFile } from 'node:fs/promises';
 
-import { FAKE_OPENAI_MODEL } from './fake-openai';
+import { ROLE_FILES, rolePathIn } from '@gyblos/config';
+import type { HomeEnvironment } from '@gyblos/config/home';
+import { type SolanaNetwork } from '@gyblos/config/network';
+import { parseRoleConfig } from '@gyblos/node/roles';
+import { MODEL_IDS, type P2PRole } from '@gyblos/protocol/constants';
+
+import { FAKE_OPENAI_MODEL, type startFakeOpenAi } from './fake-openai';
 
 export const CLI_E2E_MODEL = MODEL_IDS.LLAMA_3_3_70B;
 
@@ -18,6 +23,25 @@ export const CLI_E2E_PRICES = {
 } as const;
 export type CliE2ePrice = (typeof CLI_E2E_PRICES)[keyof typeof CLI_E2E_PRICES];
 export const CLI_E2E_CONTEXT_TOKENS = 32768;
+
+export type CliE2eEngine = Awaited<ReturnType<typeof startFakeOpenAi>>;
+export interface CliE2eSellerOptions {
+  thinking?: 'enable_thinking' | 'chat_template';
+  engine?: CliE2eEngine;
+  prepare?: (environment: HomeEnvironment) => Promise<void>;
+  config?: (indexUrl: string, engineUrl: string) => string;
+}
+
+export async function cliE2eRole(environment: HomeEnvironment, role: P2PRole) {
+  return parseRoleConfig(
+    JSON.parse(
+      await readFile(
+        rolePathIn(environment, role, ROLE_FILES.roleConfig),
+        'utf8',
+      ),
+    ),
+  );
+}
 
 export function cliE2eSellerConfig(
   network: SolanaNetwork,

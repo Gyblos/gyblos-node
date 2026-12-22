@@ -28,7 +28,7 @@ import {
 } from '@gyblos/lab-harness/acceptance/workspace';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
-import { nodeKeySigner, parseRoleConfig } from '@gyblos/node/roles';
+import { nodeKeySigner } from '@gyblos/node/roles';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API, type BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
@@ -50,9 +50,12 @@ import {
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
   cliE2eBuyerInitAnswers,
+  cliE2eRole,
   cliE2eSellerConfig,
+  type CliE2eEngine,
   type CliE2eOffer,
   type CliE2ePrice,
+  type CliE2eSellerOptions,
 } from './cli-e2e-setup';
 import { cliE2eRunReady, cliE2eUntil as until } from './cli-e2e-wait';
 import {
@@ -102,17 +105,18 @@ export async function cliE2eHost(
     return started;
   };
 
-  const engines: Awaited<ReturnType<typeof startFakeOpenAi>>[] = [];
+  const engines: CliE2eEngine[] = [];
   async function seller(
     offer: CliE2eOffer = CLI_E2E_OFFERS.PAID,
     price: CliE2ePrice = CLI_E2E_PRICES.LOW,
     feePayerLamports: bigint = CLI_E2E.sellerLamports,
     completion: Completion = contractCompletion('ok'),
-    options: { thinking?: 'enable_thinking' | 'chat_template' } = {},
+    options: CliE2eSellerOptions = {},
   ) {
-    const engine = await startFakeOpenAi(completion);
+    const engine = options.engine ?? (await startFakeOpenAi(completion));
     engines.push(engine);
     const home = await workspace();
+    await options.prepare?.(home.environment);
     const addresses = join(home.root, 'addresses.jsonl');
     const env = cliE2eEnvironment({
       ...home.environment,
@@ -132,14 +136,7 @@ export async function cliE2eHost(
       { cwd: home.root, env },
     );
     assert.equal(setup.code, 0, setup.stderr);
-    const role = parseRoleConfig(
-      JSON.parse(
-        await readFile(
-          rolePathIn(home.environment, P2P_ROLES.SELLER, ROLE_FILES.roleConfig),
-          'utf8',
-        ),
-      ),
-    );
+    const role = await cliE2eRole(home.environment, P2P_ROLES.SELLER);
     assert.ok(role.role === P2P_ROLES.SELLER && role.facilitator);
     assert.equal(role.rpcUrl, chain.url);
     await chain.fund(role.facilitator, feePayerLamports, 0n);
@@ -154,14 +151,15 @@ export async function cliE2eHost(
     );
     await writeFile(
       env.GYBLOS_CONFIG!,
-      cliE2eSellerConfig(
-        SOLANA_NETWORKS.MAINNET,
-        index.baseUrl,
-        engine.base,
-        offer,
-        price,
-        options,
-      ),
+      options.config?.(index.baseUrl, engine.base) ??
+        cliE2eSellerConfig(
+          SOLANA_NETWORKS.MAINNET,
+          index.baseUrl,
+          engine.base,
+          offer,
+          price,
+          options,
+        ),
       {
         mode: FILE_MODES.privateFile,
       },
@@ -221,15 +219,20 @@ export async function cliE2eHost(
   async function buyer(
     sellers: readonly Seller[],
     adjust: (config: BuyerSelectionConfig) => void = () => {},
-    options: { desktopChosenPrices?: boolean; usdcAtomic?: bigint } = {},
+    options: {
+      desktopChosenPrices?: boolean;
+      usdcAtomic?: bigint;
+      ownPort?: boolean;
+    } = {},
   ) {
     const home = await workspace();
+    const port = options.ownPort ? await ports.reserve() : buyerPort;
     const env = cliE2eEnvironment({
       ...home.environment,
       HOME: home.root,
       GYBLOS_RPC_URL: chain.url,
       [CLI_E2E_ENV.issuer]: issuer.publicKey,
-      [CLI_E2E_ENV.buyerPort]: String(buyerPort),
+      [CLI_E2E_ENV.buyerPort]: String(port),
       [CLI_E2E_ENV.terminal]: '1',
       [CLI_E2E_ENV.clock]: clock.path,
       [CLI_E2E_ENV.readLog]: join(home.root, 'chain-reads.log'),
@@ -252,14 +255,7 @@ export async function cliE2eHost(
       },
     );
     assert.equal(init.code, 0, init.stderr);
-    const role = parseRoleConfig(
-      JSON.parse(
-        await readFile(
-          rolePathIn(home.environment, P2P_ROLES.BUYER, ROLE_FILES.roleConfig),
-          'utf8',
-        ),
-      ),
-    );
+    const role = await cliE2eRole(home.environment, P2P_ROLES.BUYER);
     assert.ok(role.role === P2P_ROLES.BUYER);
     assert.equal(role.mint, MAINNET_USDC);
     await issuer.login(home.environment, clock.now());
@@ -284,7 +280,7 @@ export async function cliE2eHost(
       mode: FILE_MODES.privateFile,
     });
     let running: CliE2eProcess | undefined;
-    const url = `http://${LOCALHOST}:${buyerPort}`;
+    const url = `http://${LOCALHOST}:${port}`;
     const token = async () =>
       (
         await readFile(
@@ -383,6 +379,9 @@ export async function cliE2eHost(
     buyer,
     close,
     now: clock.now,
+    renewLogins: async () => {
+      for (const renew of renewals) await renew(clock.now());
+    },
     advance: async (ms: number) => {
       await clock.advance(
         ms,
