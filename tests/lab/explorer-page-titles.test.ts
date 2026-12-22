@@ -213,3 +213,34 @@ void test('a missing seller, transaction, address or model answers 404 and names
     assert.equal(links?.length, 1 + siteMissingPage, path);
   }
 });
+
+void test('every menu and footer link shows an icon and keeps its name', async () => {
+  const { pages } = await explorer.render(sources('populated'), ['/']);
+  const [html = ''] = pages;
+  const named = (region: string) =>
+    [...region.matchAll(/<a\b([^>]*)>(.*?)<\/a>/gs)].map(
+      ([, attributes = '', inner = '']) => {
+        const name =
+          /aria-label="([^"]+)"/.exec(attributes)?.[1] ?? text(inner);
+        assert.match(inner, /<svg\b[^>]*aria-hidden="true"/, name);
+        return name;
+      },
+    );
+  const [footer = ''] = /<footer\b.*?<\/footer>/s.exec(html) ?? [];
+  assert.deepEqual(named(footer), [
+    'Gyblos',
+    'Docs',
+    'Paper',
+    'llms.txt',
+    'GitHub',
+    'X',
+  ]);
+  const menus = [
+    ...html.matchAll(/<nav aria-label="(?:Explorer|Pages)".*?<\/nav>/gs),
+  ];
+  const labels = PAGE_LINKS.map(({ label }) => label);
+  assert.deepEqual(
+    menus.map(([menu]) => named(menu)),
+    [labels, labels],
+  );
+});
