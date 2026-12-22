@@ -130,7 +130,11 @@ export async function LatestPayouts() {
     .filter((row) => row.money)
     .slice(0, HOME.rows);
   if (!payouts.length)
-    return <EmptyPanel>{noPayoutsText(page.next !== null)}</EmptyPanel>;
+    return (
+      <EmptyPanel>
+        {noPayoutsText(page.transactions, page.next !== null)}
+      </EmptyPanel>
+    );
   return (
     <ul data-surface="" className={cx(SURFACE.panel, 'grow py-2')}>
       {payouts.map((row) => (

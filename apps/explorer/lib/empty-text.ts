@@ -1,10 +1,17 @@
+import type { ChainTx } from './chain-txs-shape';
 import { CHAIN_TXS, type CoverageState } from './constants';
 import { measured } from './overview-activity';
 
-export const noPayoutsText = (older: boolean) =>
-  older
+export function noPayoutsText(
+  read: readonly Pick<ChainTx, 'kind' | 'amount'>[],
+  older: boolean,
+) {
+  if (read.some(({ kind, amount }) => kind === 'distribute' && amount !== 0n))
+    return 'The latest payouts have no amount of their own.';
+  return older
     ? `No payouts in the latest ${CHAIN_TXS.sumRows} transactions.`
     : 'No payouts yet.';
+}
 
 export const noReceivedText = (exact: boolean) =>
   exact

@@ -162,11 +162,21 @@ void test('a small success rate is not written as none', () => {
 });
 
 void test('an empty list only says what was read', () => {
-  assert.equal(noPayoutsText(false), 'No payouts yet.');
+  const paid = (amount: bigint | null) => ({
+    kind: 'distribute' as const,
+    amount,
+  });
+  const deposit = { kind: 'open' as const, amount: 1n };
+  assert.equal(noPayoutsText([deposit, paid(0n)], false), 'No payouts yet.');
   assert.equal(
-    noPayoutsText(true),
+    noPayoutsText([deposit], true),
     'No payouts in the latest 50 transactions.',
   );
+  for (const amount of [96n, null])
+    assert.equal(
+      noPayoutsText([deposit, paid(amount)], false),
+      'The latest payouts have no amount of their own.',
+    );
   assert.equal(noReceivedText(true), 'No payouts in this range.');
   assert.equal(
     noReceivedText(false),
