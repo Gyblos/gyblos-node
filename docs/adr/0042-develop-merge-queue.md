@@ -1,6 +1,6 @@
 # ADR 0042: Land develop pull requests through the merge queue
 
-- Status: Accepted
+- Status: Accepted, amended by [ADR 0045](0045-affected-tests.md)
 - Date: 2026-12-21
 - Owners: Gyblos maintainers
 
