@@ -276,6 +276,8 @@ async function sellerPayment(owner: string): Promise<SellerPayment> {
   };
 }
 
+export class RoleSetupRefusal extends Error {}
+
 export async function setupRole(options: SetupOptions) {
   address(options.mint);
   const role = options.role;
@@ -284,7 +286,7 @@ export async function setupRole(options: SetupOptions) {
   try {
     const existing = await loadRole(role);
     if (existing.role !== options.role || existing.mint !== options.mint)
-      throw new Error(
+      throw new RoleSetupRefusal(
         'Existing role configuration does not match; keys preserved. A different mint needs a new GYBLOS_HOME.',
       );
     // A seller set up without payment keys gets them now; its NodeId, owner and registration stay.

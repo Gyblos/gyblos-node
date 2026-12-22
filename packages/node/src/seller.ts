@@ -158,7 +158,10 @@ export async function startSeller(
       });
     };
     await stage('configuration');
-    const config = await loadRole(P2P_ROLES.SELLER);
+    const config = await loadRole(P2P_ROLES.SELLER).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      throw new NodeError(NODE_ERROR_CODES.SELLER_ROLE_MISSING);
+    });
     if (config.role !== P2P_ROLES.SELLER)
       throw new Error('Seller role required.');
     // Settings refuse missing offers, and paid offers unless a payment server can be built.

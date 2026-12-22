@@ -8,6 +8,7 @@ import {
   DOCTOR_CODES,
   DOCTOR_STATUS,
   FEE_PAYER_FUNDING,
+  NODE_ERROR_CODES,
 } from '@gyblos/node/constants';
 import { sellerDoctor, type DoctorProbes } from '@gyblos/node/seller-doctor';
 import {
@@ -50,6 +51,16 @@ function writeLimits(
   );
 }
 
+const hintNetwork = (
+  report: Awaited<ReturnType<typeof sellerDoctor>>,
+  network: SolanaNetwork | undefined,
+) =>
+  report.checks.some(
+    ({ code }) => code === NODE_ERROR_CODES.SELLER_OFFERS_MISSING,
+  )
+    ? undefined
+    : network;
+
 function doctorDocument(
   report: Awaited<ReturnType<typeof sellerDoctor>>,
   options: { env: Readonly<Record<string, string | undefined>> },
@@ -66,7 +77,7 @@ function doctorDocument(
       hint:
         check.code === DOCTOR_CODES.READY
           ? ''
-          : codeHint(check.code, options.env, network),
+          : codeHint(check.code, options.env, hintNetwork(report, network)),
     })),
     configIssues: report.configIssues,
     seller: report.seller ?? null,
@@ -118,7 +129,8 @@ export async function doctor(
     const help =
       check.code === DOCTOR_CODES.READY
         ? ''
-        : where + codeHint(check.code, options.env, network);
+        : where +
+          codeHint(check.code, options.env, hintNetwork(report, network));
     write(
       `  ${check.status.padEnd(STATUS_COLUMN)}  ${name.padEnd(CHECK_COLUMN)} ${shown.padEnd(CODE_COLUMN)}${help}`.trimEnd() +
         '\n',

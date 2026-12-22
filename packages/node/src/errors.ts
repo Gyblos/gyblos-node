@@ -1,6 +1,10 @@
 // Typed node configuration and artifact errors; never includes input contents or credentials.
 import type { EngineErrorCode } from '@gyblos/protocol/constants';
 import { EngineError } from '@gyblos/protocol/engine';
+import {
+  PaymentSessionError,
+  type SessionCode,
+} from '@gyblos/protocol/payment-session';
 
 import type { ConfigurationSetting, NodeErrorCode } from './constants';
 
@@ -37,11 +41,13 @@ export class NodeError extends Error {
   }
 }
 
-export type StartupErrorCode = NodeErrorCode | EngineErrorCode;
+export type StartupErrorCode = NodeErrorCode | EngineErrorCode | SessionCode;
 
 export const startupErrorCode = (
   error: unknown,
 ): StartupErrorCode | undefined =>
-  error instanceof NodeError || error instanceof EngineError
+  error instanceof NodeError ||
+  error instanceof EngineError ||
+  error instanceof PaymentSessionError
     ? error.code
     : undefined;

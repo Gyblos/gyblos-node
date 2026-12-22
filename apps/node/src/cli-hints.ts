@@ -2,6 +2,7 @@
 // one-line startup failure, written as `gyblos <command>` (from a checkout, `pnpm gyblos <command>`).
 // Kept apart from the doctor command so the daemon entry does not load it.
 import { runMode } from '@gyblos/config';
+import { solanaChain } from '@gyblos/config/chain';
 import type { SolanaNetwork } from '@gyblos/config/network';
 import {
   DOCTOR_CODES,
@@ -10,14 +11,23 @@ import {
 } from '@gyblos/node/constants';
 import type { DoctorResultCode } from '@gyblos/node/seller-doctor';
 import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
+import {
+  SESSION_CODES,
+  type SessionCode,
+} from '@gyblos/protocol/payment-session';
 import { RELAY_CONFIGURATION_CODES } from '@gyblos/transport-iroh/constants';
 
 import { commandsFor, solFunding } from './cli-next';
 
+type HintedCode = DoctorResultCode | SessionCode;
+
 const SEE_STARTUP = 'see docs/configuration.md#seller-startup';
 // Short operator hints by code; codes without one are explained in the docs.
-const HINTS: Readonly<Partial<Record<DoctorResultCode, string>>> = {
-  [DOCTOR_CODES.ROLE_MISSING]: 'run `gyblos setup --role seller --mint MINT`',
+const HINTS: Readonly<Partial<Record<HintedCode, string>>> = {
+  [NODE_ERROR_CODES.SELLER_ROLE_MISSING]:
+    'this seller has no keys yet: run `gyblos doctor`, which prints the setup command',
+  [SESSION_CODES.UNAVAILABLE]:
+    'the payment records of this seller are in use or cannot be opened: stop any other seller that uses this home and start again; never delete them',
   [DOCTOR_CODES.ROLE_NOT_SELLER]: 'this home holds a buyer role',
   [DOCTOR_CODES.KEYS_MISSING]:
     'a key file is missing; rerun `gyblos setup` (keys are never replaced)',
@@ -54,7 +64,7 @@ const HINTS: Readonly<Partial<Record<DoctorResultCode, string>>> = {
   [NODE_ERROR_CODES.SELLER_OFFER_API_KEY_UNSAFE]:
     'api_key_env must name the provider key itself, never a GYBLOS_* or relay token variable',
   [NODE_ERROR_CODES.SELLER_OFFERS_MISSING]:
-    'add a free [[offers]] entry to config.toml (examples/seller-daemon.toml)',
+    'run `gyblos seller init`, or add a free [[offers]] entry to config.toml',
   [NODE_ERROR_CODES.SELLER_PAID_EXECUTION_UNAVAILABLE]:
     'paid offers need the payment chain; list the offer as free',
   [NODE_ERROR_CODES.SELLER_PAYMENT_NETWORK_MISMATCH]:
@@ -82,10 +92,16 @@ const HINTS: Readonly<Partial<Record<DoctorResultCode, string>>> = {
     'the discovery index did not report its time quickly; check the connection and run doctor again',
 };
 
-function feePayerHints(network: SolanaNetwork | undefined) {
+const setupCommand = (network: SolanaNetwork) =>
+  `run \`gyblos setup --role seller --mint ${solanaChain(network).usdc}\``;
+
+function networkHints(network: SolanaNetwork | undefined) {
   const { sol, faucet } = solFunding(network);
   return {
-    [NODE_ERROR_CODES.SELLER_PAYMENT_ROLE_MISSING]: `this seller has no payment keys yet: run \`gyblos setup --role seller --mint <mint>\` again (installed with install.sh: rerun it); it keeps the NodeId and owner. Then fund the fee payer with ${sol}`,
+    [DOCTOR_CODES.ROLE_MISSING]: network
+      ? setupCommand(network)
+      : 'write the settings with `gyblos seller init`, then run `gyblos doctor` again: it prints the setup command',
+    [NODE_ERROR_CODES.SELLER_PAYMENT_ROLE_MISSING]: `this seller has no payment keys yet: ${network ? `${setupCommand(network)} again` : 'run `gyblos doctor`, which prints the setup command'} (installed with install.sh: rerun it); it keeps the NodeId and owner. Then fund the fee payer with ${sol}`,
     [NODE_ERROR_CODES.SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE]: `fund the fee payer with ${sol} and check the RPC; startup creates the payout, fee and fee payer token accounts, and refuses a frozen one`,
     [DOCTOR_CODES.PAYMENT_ACCOUNTS_MISSING]: `startup creates the missing payout, fee or fee payer token account, about 0.002 ${sol} each from the fee payer`,
     [DOCTOR_CODES.FEE_PAYER_UNFUNDED]: `the fee payer has under ${FEE_PAYER_FUNDING.minimumSol} ${sol}: send it about ${FEE_PAYER_FUNDING.suggestedSol} ${sol}${faucet ? ` (${faucet})` : ''}; it pays the payment token accounts and channel transactions`,
@@ -100,14 +116,14 @@ export const codeHint = (
   environment: Readonly<Record<string, string | undefined>> = process.env,
   network?: SolanaNetwork,
 ) => {
-  const hints: Readonly<Partial<Record<DoctorResultCode, string>>> = {
+  const hints: Readonly<Partial<Record<HintedCode, string>>> = {
     ...HINTS,
-    ...feePayerHints(network),
+    ...networkHints(network),
   };
   return commandsFor(
     runMode(environment),
     Object.hasOwn(hints, code)
-      ? (hints[code as DoctorResultCode] ?? '')
+      ? (hints[code as HintedCode] ?? '')
       : code.startsWith('SELLER_')
         ? SEE_STARTUP
         : '',

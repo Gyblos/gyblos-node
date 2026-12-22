@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { DEVNET_USDC } from '@gyblos/config';
 import { runCli } from '@gyblos/node-app/cli';
 import { DOCTOR_CODES, DOCTOR_STATUS } from '@gyblos/node/constants';
 import { engineStatuses } from '@gyblos/node/seller-doctor';
@@ -95,7 +96,17 @@ void test('doctor: an empty home fails the role check with a setup hint and exit
     assert.match(line(result.output, 'keys'), /WARN\s+keys\s+NOT_CHECKED/);
     assert.match(
       result.output,
-      /`pnpm gyblos setup --role seller --mint MINT`/,
+      /ROLE_MISSING\s+write the settings with `pnpm gyblos seller init`, then run `pnpm gyblos doctor` again: it prints the setup command$/m,
+    );
+    assert.match(
+      result.output,
+      /SELLER_OFFERS_MISSING\s+run `pnpm gyblos seller init`, or add a free \[\[offers\]\] entry to config\.toml$/m,
+    );
+    assert.doesNotMatch(result.output, /gyblos setup --role/);
+    await writeFile(join(run.root, 'config.toml'), freeToml(run));
+    assert.match(
+      (await doctor(run)).output,
+      new RegExp(`\`pnpm gyblos setup --role seller --mint ${DEVNET_USDC}\``),
     );
     assert.doesNotMatch(result.output, /--pay-to/);
     assert.match(result.output, /NOT READY/);

@@ -72,7 +72,11 @@ export async function prepareModelTokenizer() {
       {
         signal: AbortSignal.timeout(TOKENIZER_DOWNLOAD_TIMEOUT_MS),
       },
-    );
+    ).catch((cause: unknown) => {
+      throw new NodeError(NODE_ERROR_CODES.TOKENIZER_DOWNLOAD_FAILED, {
+        cause,
+      });
+    });
     bodies.push(await boundedArtifactBody(response));
   }
   const tokenizer = bodies[0]!;
