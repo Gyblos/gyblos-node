@@ -5,14 +5,9 @@ import {
 
 export const CLI_E2E_SENDING = {
   LANDS: 'lands',
-  DROPPED: 'dropped',
-  REFUSED: 'refused',
-  EXPLAINED: 'explained',
   REFUSED_BUT_LANDS: 'refused-but-lands',
 } as const;
 type CliE2eSending = (typeof CLI_E2E_SENDING)[keyof typeof CLI_E2E_SENDING];
-
-export class CliE2eExplainedRefusal extends Error {}
 
 export function cliE2eLanding(land: (wire: string) => Promise<string>) {
   const sent: string[] = [];
@@ -34,18 +29,15 @@ export function cliE2eLanding(land: (wire: string) => Promise<string>) {
     sent: () => [...sent],
     failures: () => [...failures],
     after: (ms: number) => (landMs = ms),
+    delayed: () => landMs > 0,
     sending: (next: CliE2eSending) => (sending = next),
     async send(wire: string) {
-      if (sending === CLI_E2E_SENDING.REFUSED) throw new Error('refused');
-      if (sending === CLI_E2E_SENDING.EXPLAINED)
-        throw new CliE2eExplainedRefusal('refused');
       if (sending === CLI_E2E_SENDING.LANDS && landMs === 0) return now(wire);
       const id = String(
         getSignatureFromTransaction(
           getTransactionDecoder().decode(Buffer.from(wire, 'base64')),
         ),
       );
-      if (sending === CLI_E2E_SENDING.DROPPED) return id;
       const timer = setTimeout(() => {
         waiting.delete(timer);
         now(wire).catch(() => undefined);

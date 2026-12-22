@@ -5,6 +5,7 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   OPENING_STATUS,
   SESSION_CODES,
+  SESSION_STATES,
   sessionFail,
 } from '@gyblos/protocol/payment-session';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
@@ -16,6 +17,7 @@ import {
   observeOpening,
   openingProgress,
   UnsentOpeningError,
+  UnsentSessionPreflightError,
 } from './buyer-opening-retry';
 import type { Current, State } from './buyer-session';
 import { bounded } from './operation';
@@ -138,6 +140,8 @@ async function waitPreviousOpening<Remote extends BatchDestination>(
       error.code !== SESSION_CODES.OPENING_PENDING
     )
       throw error;
+    if (opened.financial.snapshot().state === SESSION_STATES.CLOSED)
+      throw new UnsentSessionPreflightError(SESSION_CODES.CLOSED);
   }
   const progress = openingProgress(
     openingSink(onOpeningProgress, offer.requestId),

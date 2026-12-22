@@ -33,7 +33,7 @@ for (const [name, entry, action] of [
   ],
   [
     'opening sent but never seen needs absence evidence even after expiry',
-    row('absent', { openingPending: true, expiresAt: 0 }),
+    row('absent', { openingPending: true, cumulative: '0', expiresAt: 0 }),
     CHANNEL_ACTIONS.PROBE,
   ],
   [
@@ -44,6 +44,11 @@ for (const [name, entry, action] of [
   [
     'used channel idle-closed by the seller needs a settlement read',
     row('idle'),
+    CHANNEL_ACTIONS.OBSERVE,
+  ],
+  [
+    'used channel whose last question left the opening marked needs the same read',
+    row('marked', { openingPending: true, cumulative: '1' }),
     CHANNEL_ACTIONS.OBSERVE,
   ],
   [

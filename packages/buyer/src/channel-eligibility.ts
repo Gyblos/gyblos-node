@@ -376,7 +376,7 @@ async function eligibleStored(
   const expired = now() >= terms.expiresAt;
   if (selection.retiredChannel?.(snapshot.channelId))
     return unavailable(expired ? SESSION_CODES.EXPIRED : SESSION_CODES.CLOSED);
-  if (stored.openingPending && !expired)
+  if (stored.openingPending && snapshot.cumulativeAtomic === '0' && !expired)
     return selectedChannel(stored, selection);
   const current = await bounded(
     observe(paths, terms, snapshot.channelId, signal),

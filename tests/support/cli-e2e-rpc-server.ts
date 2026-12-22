@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { LOCALHOST } from '@gyblos/config';
-import { FINALIZED_COMMITMENT } from '@gyblos/config/network';
-
-import { cliE2eRpcConditions, type CliE2eSide } from './cli-e2e-rpc-faults';
 
 const MAX_BODY_BYTES = 1_048_576;
 
@@ -20,7 +18,6 @@ export class RpcFailure extends Error {
   constructor(
     readonly code: number,
     message: string,
-    readonly data?: unknown,
   ) {
     super(message);
   }
@@ -67,21 +64,8 @@ export type CliE2eRpcMethods = Record<
 
 export function cliE2eRpcServer(methods: CliE2eRpcMethods, errors: string[]) {
   const calls = new Map<string, number>();
-  const rpc = cliE2eRpcConditions();
-  const methodOf = (value: unknown) => {
-    try {
-      return parseRequest(value).method;
-    } catch {
-      return '';
-    }
-  };
-  const older = (params: JsonRpcParams) =>
-    params.map((param) =>
-      typeof param === 'object' && param !== null && 'commitment' in param
-        ? { ...param, commitment: FINALIZED_COMMITMENT }
-        : param,
-    );
-  const handle = async (value: unknown, stale: boolean) => {
+  let replyMs = 0;
+  const handle = async (value: unknown) => {
     let id: unknown = null;
     try {
       const request = parseRequest(value);
@@ -92,7 +76,7 @@ export function cliE2eRpcServer(methods: CliE2eRpcMethods, errors: string[]) {
       return {
         jsonrpc: '2.0',
         id,
-        result: await method(stale ? older(request.params) : request.params),
+        result: await method(request.params),
       };
     } catch (error) {
       errors.push(
@@ -103,12 +87,12 @@ export function cliE2eRpcServer(methods: CliE2eRpcMethods, errors: string[]) {
         id,
         error:
           error instanceof RpcFailure
-            ? { code: error.code, message: error.message, data: error.data }
+            ? { code: error.code, message: error.message }
             : { code: -32603, message: 'Internal error' },
       };
     }
   };
-  const listen = async (side: CliE2eSide) => {
+  const listen = async () => {
     const server = createServer((incoming, outgoing) => {
       void (async () => {
         let size = 0;
@@ -121,17 +105,10 @@ export function cliE2eRpcServer(methods: CliE2eRpcMethods, errors: string[]) {
         }
         const body: unknown = JSON.parse(Buffer.concat(parts).toString('utf8'));
         const requests: unknown[] = Array.isArray(body) ? body : [body];
-        await rpc.reply(
-          outgoing,
-          side,
-          requests.map(methodOf),
-          async (stale) => {
-            const replies = await Promise.all(
-              requests.map((request) => handle(request, stale)),
-            );
-            return json(Array.isArray(body) ? replies : replies[0]);
-          },
-        );
+        if (replyMs > 0) await delay(replyMs);
+        const replies = await Promise.all(requests.map(handle));
+        outgoing.writeHead(200, { 'content-type': 'application/json' });
+        outgoing.end(json(Array.isArray(body) ? replies : replies[0]));
       })().catch(() => {
         if (!outgoing.headersSent) outgoing.writeHead(400);
         outgoing.end();
@@ -148,8 +125,6 @@ export function cliE2eRpcServer(methods: CliE2eRpcMethods, errors: string[]) {
   return {
     listen,
     calls: () => new Map(calls),
-    replyAfter: rpc.replyAfter,
-    failing: rpc.failing,
-    failed: rpc.failed,
+    replyAfter: (ms: number) => (replyMs = ms),
   };
 }
