@@ -32,7 +32,6 @@ export function prepareChosenSeller(
     !prepared.identity ||
     !prepared.discovery ||
     !config.session ||
-    choice.expiresAt <= Date.now() ||
     (config.pinnedNodeId && config.pinnedNodeId !== choice.nodeId)
   )
     throw new UnsentSellerChoiceError(SESSION_CODES.BINDING);
@@ -103,7 +102,6 @@ export function verifyChosenOffer(
 ) {
   const { offer } = winner.quote;
   if (
-    choice.expiresAt <= Date.now() ||
     winner.nodeId !== choice.nodeId ||
     offer.nodeId !== choice.nodeId ||
     offer.owner !== choice.owner ||

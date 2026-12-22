@@ -20,6 +20,7 @@ import {
   x402Policy,
 } from './x402-model';
 
+export type RenewSellerChoice = () => Promise<DesktopSellerChoice | undefined>;
 export type DesktopSellerChoice =
   BuyerSellerChoice | typeof OFFER_PRICING_KINDS.FREE | typeof BUYER_API.AUTO;
 export function policyForRoute(
@@ -158,7 +159,6 @@ export async function waitForPaidBuyer(
   },
   request: typeof fetch,
   external: AbortSignal,
-  expiresAt?: number,
 ) {
   if (!connection.preparesPaidChat || connection.policy.maxAtomic === '0')
     return;
@@ -169,13 +169,7 @@ export async function waitForPaidBuyer(
     AbortSignal.any([external, AbortSignal.timeout(DESKTOP_X402.REQUEST_MS)]),
   );
   external.throwIfAborted();
-  if (status === HTTP_STATUS.noContent) {
-    if (expiresAt !== undefined && expiresAt <= Date.now())
-      throw new StaleSellerOffer(
-        'The selected seller or terms changed. Refresh the listing before sending.',
-      );
-    return;
-  }
+  if (status === HTTP_STATUS.noContent) return;
   if (status === HTTP_STATUS.serviceUnavailable)
     throw desktopBuyerFailure(
       {
@@ -187,6 +181,22 @@ export async function waitForPaidBuyer(
   throw new PaidSellerLimitError(
     'The local buyer could not prepare this chat. Reconnect the buyer and select the seller again.',
   );
+}
+
+export async function currentChoice(
+  choice: DesktopSellerChoice | undefined,
+  renew: RenewSellerChoice | undefined,
+  signal: AbortSignal,
+) {
+  if (typeof choice !== 'object' || choice.expiresAt > Date.now())
+    return choice;
+  const renewed = await renew?.();
+  signal.throwIfAborted();
+  if (typeof renewed !== 'object' || renewed.expiresAt <= Date.now())
+    throw new StaleSellerOffer(
+      'The selected seller or terms changed. Refresh the listing before sending.',
+    );
+  return renewed;
 }
 
 export function buyerEndpoint(input: unknown) {

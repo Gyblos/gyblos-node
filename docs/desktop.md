@@ -491,8 +491,11 @@ is open. Each paid listing identifies its seller and shows input and output
 prices in the selected network's USDC per million tokens. Choose a seller and
 confirm the displayed channel terms. The buyer verifies the seller and quote
 before sending the first paid message, and it opens the seller's channel when
-you confirm the listing, if the wallet can fund it. An expired listing or a
-changed price requires a fresh selection.
+you confirm the listing, if the wallet can fund it. A listing that expires while
+the question waits for the buyer or for the channel does not refuse it: the app
+reads the listing again, and the buyer accepts a new quote only from the same
+seller, for the same model and at no more than the price shown. A listing its
+seller no longer publishes, or a higher price, requires a fresh selection.
 
 A zero maximum per response blocks paid chat. Raise `request.max_usdc` in the
 buyer profile and restart the buyer. If you set a chat budget in Billing, its
