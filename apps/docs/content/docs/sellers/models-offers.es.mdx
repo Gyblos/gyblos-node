@@ -139,10 +139,12 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   proveedor que acepte estos campos: el modo compatible de Alibaba Model Studio documenta `enable_thinking`
   para modelos híbridos, y un modelo solo de pensamiento no puede apagarlo. Una configuración que todavía
   ponga `disable_thinking` se rechaza.
-- Los compradores recuentan los tokens de la familia Qwen3 del catálogo y de `qwen3.6-35b-a3b`. Antes de
-  servir Qwen3.6, prepara sus artefactos fijados con `gyblos tokenizer --model qwen3.6-35b-a3b` (vendedor
-  Docker: `docker compose run --rm seller tokenizer --model qwen3.6-35b-a3b`). Su recuento es solo de texto en
-  esta versión, así que una solicitud que ofrece herramientas ejecutables o trae turnos de herramientas se rechaza. `gpt-oss-20b` y
+- Los compradores recuentan los tokens de la familia Qwen3 del catálogo, de `qwen3.6-35b-a3b` y de
+  `deepseek-v4.1-flash`. Antes de servir Qwen3.6 o DeepSeek V4.1, prepara sus artefactos fijados, por ejemplo
+  con `gyblos tokenizer --model qwen3.6-35b-a3b` o `gyblos tokenizer --model deepseek-v4.1-flash` (vendedor
+  Docker: `docker compose run --rm seller tokenizer --model deepseek-v4.1-flash`). Sus recuentos son solo de
+  texto en esta versión, así que una solicitud que ofrece herramientas ejecutables o trae turnos de herramientas
+  se rechaza. `gpt-oss-20b` y
   `gpt-oss-120b` del catálogo no pueden apagar el razonamiento, así que este motor todavía no los sirve. Para
   cualquier otro modelo, incluidos los demás IDs del catálogo, el uso lo declara el vendedor, con un tope por
   el tamaño del texto. Solo los compradores en 0.1.0-beta.13 o posterior aceptan esa oferta.

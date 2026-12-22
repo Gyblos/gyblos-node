@@ -78,6 +78,19 @@ const TOKENIZER_PROFILE_SPECS: Readonly<
       streamCounter: false,
     },
   }),
+  [TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT]: profileSpec({
+    renderer: TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT,
+    artifacts: {
+      layout: TOKENIZER_ARTIFACT_LAYOUTS.PROFILE,
+      chatTemplate: false,
+    },
+    input: { tools: false },
+    output: {
+      assistantTemplate: false,
+      certifiedPrefix: false,
+      streamCounter: false,
+    },
+  }),
 });
 
 export function tokenizerProfileSpec(
@@ -183,6 +196,14 @@ const QWEN3_6_TOKENIZER = {
   meteringProfile: TOKENIZER_PROFILES.QWEN3_6_TEXT,
 } as const;
 
+const DEEPSEEK_V41_TOKENIZER = {
+  sha256: 'c90dfa01249db1be4245780a052ede752e1361c612ac6d08e2bdada7d599476b',
+  configSha256:
+    '6ac8c8dc065ed118161d02dd532749ae3f52c243deac27872134fae2f50d8547',
+  chatTemplateSha256: null,
+  meteringProfile: TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT,
+} as const;
+
 export const MODEL_CATALOG: readonly Readonly<CatalogModel>[] = Object.freeze([
   entry(MODEL_IDS.QWEN3_30B_A3B, {
     aliases: ['qwen3:30b-a3b-q4_K_M'],
@@ -193,7 +214,13 @@ export const MODEL_CATALOG: readonly Readonly<CatalogModel>[] = Object.freeze([
     tokenizer: qwen3('235B-A22B', '8efa61729e24bd65b1d152b5ab5409052aa80e65'),
     reasoning: THINKING_SWITCH,
   }),
-  entry(MODEL_IDS.DEEPSEEK_V4_1_FLASH),
+  entry(MODEL_IDS.DEEPSEEK_V4_1_FLASH, {
+    tokenizer: {
+      repository: 'deepseek-ai/DeepSeek-V4.1-Flash',
+      revision: '314113f8a7dadb388215396ba5fbee2c610a04d6',
+      ...DEEPSEEK_V41_TOKENIZER,
+    },
+  }),
   entry(MODEL_IDS.KIMI_K3),
   entry(MODEL_IDS.GLM_5_3_FLASH),
   entry(MODEL_IDS.GPT_OSS_120B, { reasoning: GPT_OSS_EFFORT }),

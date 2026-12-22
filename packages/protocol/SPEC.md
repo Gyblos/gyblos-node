@@ -240,7 +240,11 @@ golden vector.
 this catalog. A nullable tokenizer similarly makes missing metadata explicit.
 The pinned Qwen3 hybrid entries share the `qwen3-v1` metering profile and one
 exact artifact set. `qwen3.6-35b-a3b` pins the `qwen36-text-v1` profile,
-including its separate chat-template hash. Metering-profile specifications own
+including its separate chat-template hash. `deepseek-v4.1-flash` pins the
+`deepseek-v41-text-v1` profile, whose renderer follows the model's reference
+`encoding.py` without pinning its Jinja port
+([ADR 0047](../../docs/adr/0047-deepseek-v41-encoding-renderer.md)).
+Metering-profile specifications own
 renderer identity, artifact layout, accepted input and certified output
 capabilities ([ADR 0046](../../docs/adr/0046-metering-profile-tokenizer-pins.md)).
 Node artifact preparation reads these pins and the inference adapter verifies

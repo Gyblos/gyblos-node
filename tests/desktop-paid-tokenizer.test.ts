@@ -50,7 +50,7 @@ void test('desktop does not warm a tokenizer for an unpinned default model', asy
         return validMeter;
       },
     },
-    MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+    MODEL_IDS.LLAMA_3_3_70B,
   );
   await Promise.resolve();
   assert.equal(calls, 0);
@@ -67,7 +67,12 @@ void test('meter preparation is shared within a profile and separate across prof
   await load(MODEL_IDS.QWEN3_0_6B);
   await load(MODEL_IDS.QWEN3_1_7B);
   await load(MODEL_IDS.QWEN3_6_35B_A3B);
-  assert.deepEqual(loaded, [MODEL_IDS.QWEN3_0_6B, MODEL_IDS.QWEN3_6_35B_A3B]);
+  await load(MODEL_IDS.DEEPSEEK_V4_1_FLASH);
+  assert.deepEqual(loaded, [
+    MODEL_IDS.QWEN3_0_6B,
+    MODEL_IDS.QWEN3_6_35B_A3B,
+    MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+  ]);
 });
 
 void test('desktop verifies cached artifacts offline and obtains both pinned files for a fresh home', async (t) => {

@@ -66,7 +66,7 @@ void test('a seller choice for an unpinned model does not load a tokenizer', asy
       return METER;
     },
     new AbortController().signal,
-    MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+    MODEL_IDS.LLAMA_3_3_70B,
   );
   assert.equal(meter, undefined);
   assert.equal(loads, 0);

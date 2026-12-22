@@ -69,14 +69,14 @@ void test('a declared execution does not load a tokenizer profile', async (t) =>
   declaredSeller(4)(f.offers);
   const selection = {
     ...f.offers.base.selection,
-    modelId: MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+    modelId: MODEL_IDS.LLAMA_3_3_70B,
   };
   const model = { ...f.offers.base.model, name: 'synthetic-declared' };
   f.offers.live.selection = selection;
   f.offers.live.model = model;
   f.offers.live.offer = {
     ...f.offers.live.offer,
-    modelId: MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+    modelId: MODEL_IDS.LLAMA_3_3_70B,
   };
   let loads = 0;
   const load = sessionMeter('10000', {

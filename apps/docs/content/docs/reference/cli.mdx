@@ -87,7 +87,8 @@ It accepts no arguments; extra ones are rejected with a usage error.
 public role. It keeps keys that already exist, and adds payment keys to a seller that lacks them. It
 contacts no RPC and funds nothing. `gyblos tokenizer` downloads and verifies the pinned public tokenizer
 for the catalog's Qwen3 family and prints `Pinned tokenizer verified.` The installer runs both for you.
-`gyblos tokenizer --model qwen3.6-35b-a3b` prepares that model's pinned artifacts instead. The command
+`gyblos tokenizer --model qwen3.6-35b-a3b` or `gyblos tokenizer --model deepseek-v4.1-flash` prepares the
+named model's pinned artifacts instead. The command
 accepts only `--model` and `--json`; extra arguments are rejected with a usage error.
 
 ### --version [#version]

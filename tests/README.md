@@ -152,6 +152,12 @@ job supplies the pinned single-slot revision
   decompressed bytes must match the catalog hash. Vector metadata records the
   Hugging Face revision, artifact hashes and generator settings needed to audit
   or regenerate it; public model artifacts only.
+- `tests/fixtures/deepseek-v41-*` and `tests/fixtures/DeepSeek-V41-LICENSE`:
+  pinned public DeepSeek V4.1 Flash tokenizer, authoritative encoding reference
+  and reference-count fixtures. The large tokenizer is zstd-compressed and its
+  decompressed bytes must match the catalog hash. Vector metadata records the
+  Hugging Face revision, artifact and reference hashes and generator settings
+  needed to audit or regenerate it; public model artifacts only.
 - `packages/protocol/vectors/public-discovery-v1.json`: synthetic keys and
   signatures only.
 - Raw evidence, measurements and private notes stay out of Git. Keep manual or

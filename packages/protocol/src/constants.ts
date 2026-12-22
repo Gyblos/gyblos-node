@@ -145,6 +145,7 @@ export type CatalogModelId = (typeof MODEL_IDS)[keyof typeof MODEL_IDS];
 export const TOKENIZER_PROFILES = {
   QWEN3: 'qwen3-v1',
   QWEN3_6_TEXT: 'qwen36-text-v1',
+  DEEPSEEK_V41_TEXT: 'deepseek-v41-text-v1',
 } as const;
 export type TokenizerProfile =
   (typeof TOKENIZER_PROFILES)[keyof typeof TOKENIZER_PROFILES];

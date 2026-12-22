@@ -20,8 +20,9 @@ Reusable channels support conversations with tools.
 - A registered seller ([Register and publish](/en/sellers/register-publish)).
 - An offer for any model your engine serves. For the catalog's Qwen3 models (`qwen3-0.6b`, `1.7b`, `4b`,
   `8b`, `14b`, `32b`, `30b-a3b`, `235b-a22b`), which share one public tokenizer, and for
-  `qwen3.6-35b-a3b`, which has its own pinned tokenizer, the buyer recounts the tokens. The Qwen3.6 recount
-  is text-only in this release, so a request that offers callable tools or carries tool turns is refused. For any other model you
+  `qwen3.6-35b-a3b` and `deepseek-v4.1-flash`, which have their own pinned tokenizers, the buyer recounts
+  the tokens. The Qwen3.6 and DeepSeek V4.1 recounts are text-only in this release, so a request that offers
+  callable tools or carries tool turns is refused. For any other model you
   are paid the usage your provider reports. Gyblos bounds that usage by the text's size:
   the input is at most the UTF-8 bytes of the conversation and tools plus 64 tokens per message, and the output is
   at most the answer's UTF-8 bytes plus 64 tokens per answer and per tool call, and also at most the request's
@@ -122,10 +123,10 @@ A request that offers callable tools does not use those parts: your seller gener
 approval, and the buyer signs only after verifying the complete result. Your seller does not start that buyer's
 next request on the channel while the answer waits for approval. If one ends without payment, that time counts
 toward the per-buyer budget below. Tool choice `none` can still use payment in parts. A model whose
-usage its provider reports, such as a hosted API, answers in one piece and is billed at the end. Qwen3.6
-has no certified output boundaries yet, so its recounted answers also use that whole-response path. Its pinned
-recount is new in this release, so mixed-version buyer and seller software rejects a paid Qwen3.6 request instead
-of changing metering modes; update both sides together.
+usage its provider reports, such as a hosted API, answers in one piece and is billed at the end. Qwen3.6 and
+DeepSeek V4.1 have no certified output boundaries yet, so their recounted answers also use that whole-response
+path. Their pinned recounts are new in this release, so mixed-version buyer and seller software rejects a paid
+request for either model instead of changing metering modes; update both sides together.
 
 Paying the last part first changed the protocol, and this version and earlier ones can't pay each other in parts.
 Update your seller before buyers update their apps.

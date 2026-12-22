@@ -21,6 +21,7 @@ import {
   type ToolDefinition,
 } from '@gyblos/protocol/tools';
 
+import { renderDeepSeekV41Conversation } from './deepseek-v41-encoding';
 import { renderChat } from './model';
 import { renderQwen36Conversation } from './qwen36-template';
 import { qwenStablePrefix } from './stable-prefix';
@@ -46,6 +47,19 @@ interface TokenizerRenderer {
 
 type RendererFactory = (count: (text: string) => number) => TokenizerRenderer;
 
+function textOnlyRenderer(
+  render: (messages: readonly ChatMessage[]) => string,
+): RendererFactory {
+  return () => ({
+    input: (prompt) => render([{ role: 'user', content: prompt }]),
+    chat: (messages) => {
+      if (!textOnly(messages))
+        throw new Error('Unsupported conversation for the chat template.');
+      return render(messages);
+    },
+  });
+}
+
 const RENDERERS: Readonly<Partial<Record<TokenizerProfile, RendererFactory>>> =
   Object.freeze({
     [TOKENIZER_PROFILES.QWEN3]: (count) => ({
@@ -57,15 +71,12 @@ const RENDERERS: Readonly<Partial<Record<TokenizerProfile, RendererFactory>>> =
         qwenStablePrefix(count, text, targetTokens),
       streamCounter: () => qwenStreamCounter(count),
     }),
-    [TOKENIZER_PROFILES.QWEN3_6_TEXT]: () => ({
-      input: (prompt) =>
-        renderQwen36Conversation([{ role: 'user', content: prompt }]),
-      chat: (messages) => {
-        if (!textOnly(messages))
-          throw new Error('Unsupported conversation for the chat template.');
-        return renderQwen36Conversation(messages);
-      },
-    }),
+    [TOKENIZER_PROFILES.QWEN3_6_TEXT]: textOnlyRenderer(
+      renderQwen36Conversation,
+    ),
+    [TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT]: textOnlyRenderer(
+      renderDeepSeekV41Conversation,
+    ),
   });
 
 function textOnly(

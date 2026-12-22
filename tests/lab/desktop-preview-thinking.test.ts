@@ -229,7 +229,7 @@ void test('outside the thinking answers the composer keeps its own model and sel
   assert.equal(plain.selection, null);
 });
 
-void test('the thinking demo is a paid declared GLM offer, and a recounted qwen3 offer can only be off', async () => {
+void test('the thinking demo is a paid declared GLM offer, and recounted offers can only be off', async () => {
   const { PREVIEW_THINKING_MODEL, previewReasoningSupport } =
     await import('../../lab/tools/desktop-preview/thinking');
   const { MODEL_IDS, REASONING_LEVELS } =
@@ -245,7 +245,10 @@ void test('the thinking demo is a paid declared GLM offer, and a recounted qwen3
     defaultReasoning: REASONING_LEVELS.OFF,
   });
   assert.equal(previewReasoningSupport(undefined), null);
-  assert.equal(previewReasoningSupport(MODEL_IDS.DEEPSEEK_V4_1_FLASH), null);
+  assert.deepEqual(previewReasoningSupport(MODEL_IDS.DEEPSEEK_V4_1_FLASH), {
+    levels: [REASONING_LEVELS.OFF],
+    defaultReasoning: REASONING_LEVELS.OFF,
+  });
 });
 
 void test('thinking turns carry a settled, non-zero cost in USDC', async () => {

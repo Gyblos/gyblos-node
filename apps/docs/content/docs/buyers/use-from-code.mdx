@@ -22,7 +22,8 @@ Auto lets your buyer pick a seller for you. By default it uses free offers only.
 - the most one answer may cost, in USDC (**Most per answer**);
 - the highest input price and the highest output price, in USDC per million tokens (**Highest input price** and **Highest output price**).
 
-Then choose **Save**. Saving restarts the buyer for a few seconds. While a paid chat session is open, the section is read-only: choose **Finish session** first. The switch works only when your buyer finds sellers on its own (open discovery); otherwise it stays off and explains why. You can change it only for the buyer the app manages: for a buyer you connected separately, the section is read-only and shows **Managed by your buyer**. In chat, open the model and select **Auto**. Paid Auto covers any model in the catalog: each answer is charged on the usage the buyer recounts for the Qwen3 family and Qwen3.6, or on the usage the seller declares for other models, within your limits. From the model menu you can pick a specific paid seller whether or not paid Auto is on.
+Then choose **Save**. Saving restarts the buyer for a few seconds. While a paid chat session is open, the section is read-only: choose **Finish session** first. The switch works only when your buyer finds sellers on its own (open discovery); otherwise it stays off and explains why. You can change it only for the buyer the app manages: for a buyer you connected separately, the section is read-only and shows **Managed by your buyer**. In chat, open the model and select **Auto**. Paid Auto covers any model in the catalog: each answer is charged on the usage the buyer recounts for the Qwen3 family, Qwen3.6 and DeepSeek V4.1, or on the usage the seller declares
+for other models, within your limits. From the model menu you can pick a specific paid seller whether or not paid Auto is on.
 When you select Auto in Chat, the app checks the listed input and output prices against your saved limits before counting a seller’s channel funds. If the catalog is partial, Chat checks more listings for that model. You can retry with your draft intact if it still cannot verify a seller within your limits.
 If a later page fails, the desktop app can write a local diagnostic code without the model, seller, or search details.
 
@@ -152,9 +153,9 @@ last part before receiving it only when the claimed increase over already certif
 bound; a larger uncertified ending fails before payment. Within that bound, it pays at the count the seller
 states, and then checks that count and the content. If they don't match, the request fails and that part stays
 paid, within the request's spending limit. For these models, your app and the seller need the same release to pay
-in parts. Qwen3.6 has no certified output boundaries yet, so its recounted answers arrive whole instead. Its pinned
-recount is new in this release, so mixed-version buyer and seller software rejects a paid Qwen3.6 request instead
-of changing metering modes; update both sides together.
+in parts. Qwen3.6 and DeepSeek V4.1 have no certified output boundaries yet, so their recounted answers arrive
+whole instead. Their pinned recounts are new in this release, so mixed-version buyer and seller software rejects
+a paid request for either model instead of changing metering modes; update both sides together.
 
 A priced request that offers callable tools instead runs as one whole answer: the seller generates it, your buyer
 verifies the complete result, and only then signs. For a recounted model, the buyer recounts that result; for
@@ -251,8 +252,8 @@ that require them don't work. In every client, turn off HTTP and stream retries.
 ## Tools [#tools]
 
 Priced tool requests are answered whole: the buyer verifies the complete result before paying. This includes
-long priced requests on a recounted Qwen3-family model. A Qwen3.6 request that offers callable tools or carries tool turns is
-refused in this release because its recount is text-only.
+long priced requests on a recounted Qwen3-family model. A Qwen3.6 or DeepSeek V4.1 request that offers callable
+tools or carries tool turns is refused in this release because those recounts are text-only.
 
 Send `tools` as each API defines them. When the model wants a tool, the answer ends with
 `finish_reason: "tool_calls"` (Anthropic: `stop_reason: "tool_use"`) and carries the call. Your program
