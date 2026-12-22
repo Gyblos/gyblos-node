@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./access": "./src/access.ts",
     "./challenge-set": "./src/challenge-set.ts",
     "./constants": "./src/constants.ts",
     "./scoring": "./src/scoring.ts",

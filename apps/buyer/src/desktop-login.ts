@@ -36,12 +36,9 @@ export async function runDesktopLogin(
   const publish = (state: LoginState) => port.postMessage(state);
   const role = P2P_ROLES.BUYER;
   const mint = solanaChain(desktopBuyerNetwork(process.env)).usdc;
-  const sibling = await otherProfile();
-  const linkedAccount = (await sibling?.read())?.accountId;
   function open(nodeId: string) {
     return desktopLogin({
-      linkedAccount,
-      sibling,
+      otherProfile,
       profile: buyerProfile(process.env, nodeId, BUYER_LOGIN_KEYS),
       nodeId,
       request: sessionRequest(BUYER_AUTH_ORIGIN, nodeId),

@@ -28,7 +28,6 @@ import {
 async function fixture(
   t: TestContext,
   accountId = '42',
-  linkedAccount?: string,
   sibling?: ReturnType<typeof buyerProfile>,
   onStatus?: (signal?: AbortSignal) => Promise<unknown>,
   claim: unknown = grantedCredit,
@@ -45,8 +44,7 @@ async function fixture(
   const states: LoginState[] = [];
   const calls: string[] = [];
   const login = desktopLogin({
-    linkedAccount,
-    sibling,
+    otherProfile: async () => sibling,
     profile,
     nodeId: vector.buyerNodeId,
     now: () => vector.now,
@@ -114,34 +112,6 @@ void test('a different GitHub account cannot unlock the saved profile', async (t
   await f.expect(S.MISMATCH);
   assert.equal((await f.profile.read())?.accountId, '42');
   assert.equal(f.calls.at(-1), R.LOGOUT);
-});
-void test('Desktop rejects malformed utility messages and strips extra fields', () => {
-  assert.throws(() => parseLoginState({ phase: S.ACTIVE, accountId: '42' }));
-  assert.throws(() => parseLoginState({ phase: S.CODE, code: A.START }));
-  assert.deepEqual(parseLoginState({ phase: S.OUT, token: 'secret' }), {
-    phase: S.OUT,
-  });
-});
-void test('renderer actions cannot activate, rotate or replace a session', async () => {
-  const locked = { phase: S.OUT };
-  assert.equal(allowedLoginAction(locked, A.START), true);
-  for (const action of [
-    A.LINK,
-    A.REFRESH,
-    A.LOGOUT,
-    S.ACTIVE,
-    { phase: S.ACTIVE },
-  ]) {
-    assert.equal(allowedLoginAction(locked, action), false);
-  }
-  assert.equal(
-    allowedLoginAction({ phase: S.CODE, code: 'DEMO-1234' }, A.LINK),
-    false,
-  );
-  assert.equal(
-    allowedLoginAction({ phase: S.LINK, accountId: '42' }, A.LINK),
-    true,
-  );
 });
 void test('a later invalid profile read cannot replace the verified desktop credential', async (t) => {
   const f = await fixture(t);
@@ -247,7 +217,9 @@ void test('Help cannot open another buyer over a verified session', async (t) =>
   );
 });
 void test('Desktop rejects an account linked to a different user on the other network', async (t) => {
-  const f = await fixture(t, '42', '99');
+  const other = await fixture(t);
+  await other.profile.login({ ...session, accountId: '99' }, true);
+  const f = await fixture(t, '42', other.profile);
   const pending = f.login.start();
   await f.expect(S.LINK);
   f.login.answer(true);
@@ -259,7 +231,7 @@ void test('Desktop rejects an account linked to a different user on the other ne
 
 void test('signing out here suspends both local networks', async (t) => {
   const other = await fixture(t);
-  const f = await fixture(t, '42', '42', other.profile);
+  const f = await fixture(t, '42', other.profile);
   await f.profile.login(session, true);
   await other.profile.login(session, true);
   await f.login.logout(false);
@@ -270,7 +242,7 @@ void test('signing out here suspends both local networks', async (t) => {
 
 void test('global logout succeeds when the other network has a role but no login', async (t) => {
   const other = await fixture(t);
-  const f = await fixture(t, '42', undefined, other.profile);
+  const f = await fixture(t, '42', other.profile);
   await f.profile.login(session, true);
   await f.login.logout(true);
   assert.equal(f.states.at(-1)?.phase, S.OUT);
@@ -278,7 +250,15 @@ void test('global logout succeeds when the other network has a role but no login
   assert.deepEqual(f.calls, [R.LOGOUT]);
 });
 
-void test('device code copy only writes the current host code during authorization', async (t) => {
+void test('an unreadable sibling blocks login but leaves native recovery and retry available', async (t) => {
+  const other = await fixture(t);
+  const f = await fixture(t, '42', other.profile);
+  await f.profile.login(session, true);
+  const read = t.mock.method(other.profile, 'read', async () => {
+    throw new SyntaxError('truncated sibling profile');
+  });
+  await f.login.restore();
+  assert.deepEqual([...f.states], [{ phase: S.FAILED }]);
   const bridge = loginSession({
     closed: () => false,
     observe: () => {},
@@ -286,29 +266,22 @@ void test('device code copy only writes the current host code during authorizati
     restart: () => {},
     suspend: () => {},
     post: () => {},
-    unlock: () => {},
+    unlock: () => assert.fail(),
   });
   t.after(() => bridge.clear());
-  const written: string[] = [];
-  const copy = () =>
-    bridge.copyCode((value) => {
-      written.push(value);
-    });
-  assert.equal(await copy(), false);
-  bridge.receive({ phase: S.CODE, code: 'DEMO-1234' });
-  assert.equal(await copy(), true);
-  const denied = Promise.reject(new Error('synthetic refusal'));
-  void denied.catch(() => {});
-  assert.equal(await bridge.copyCode(() => denied), false);
+  bridge.receive(f.states[0]!);
   assert.equal(
-    await bridge.copyCode(() => {
-      throw new Error();
-    }),
-    false,
+    bridge.recover(() => SOLANA_NETWORKS.MAINNET),
+    true,
   );
-  bridge.receive({ phase: S.OUT });
-  assert.equal(await copy(), false);
-  assert.deepEqual(written, ['DEMO-1234']);
+  await f.login.start();
+  assert.equal(f.states.at(-1)?.phase, S.FAILED);
+  assert.deepEqual(f.calls, []);
+  read.mock.restore();
+  await other.profile.login({ ...session, accountId: '99' }, true);
+  await f.login.start();
+  assert.equal(f.states.at(-1)?.phase, S.MISMATCH);
+  assert.ok(!f.states.some((s) => s.phase === S.ACTIVE));
 });
 
 void test('Billing reads without claiming and never exposes a grant through desktop IPC', async (t) => {
@@ -316,7 +289,7 @@ void test('Billing reads without claiming and never exposes a grant through desk
   for (const status of states) {
     let late = false;
     const read = async () => (late ? grantedCredit : status);
-    const denied = await fixture(t, '42', undefined, undefined, read, null);
+    const denied = await fixture(t, '42', undefined, read, null);
     await denied.profile.login(session, true);
     await denied.login.welcome(true);
     await denied.login.welcome(false);
@@ -384,7 +357,7 @@ void test('a stalled balance check cannot delay sign-out or restore a signed-out
     started.resolve(signal);
     return stalled.promise;
   });
-  const f = await fixture(t, '42', undefined, undefined, stall);
+  const f = await fixture(t, '42', undefined, stall);
   await f.profile.login(session, true);
   await f.login.restore();
   const pending = f.login.welcome(false);

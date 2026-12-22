@@ -9,6 +9,7 @@ export const MODEL_VERIFIER = {
   referenceAttempts: 3,
   referenceRetryMs: 3_000,
   referenceMaxResponseBytes: 1_048_576,
+  authTimeoutMs: 30_000,
   answerTimeoutMs: 180_000,
   directoryMode: 0o700,
   stagingPrefix: '.verification-',
@@ -36,7 +37,15 @@ export const MODEL_VERIFIER_OUTPUT_DIAGNOSTICS = {
   phases: { cleanup: 'cleanup' },
 } as const;
 
+export const MODEL_VERIFIER_AUTH_DIAGNOSTICS = {
+  component: MODEL_VERIFIER_OUTPUT_DIAGNOSTICS.component,
+  operation: 'seller-access',
+  phases: { access: 'access', logout: 'logout' },
+} as const;
+
 export const MODEL_VERIFIER_CODES = {
+  AUTH_REQUIRED: 'AUTH_REQUIRED',
+  LOGOUT_FAILED: 'LOGOUT_FAILED',
   USAGE: 'USAGE',
   UNSUPPORTED_MODEL: 'UNSUPPORTED_MODEL',
   REFERENCE_UNAVAILABLE: 'REFERENCE_UNAVAILABLE',

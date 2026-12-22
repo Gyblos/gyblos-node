@@ -178,3 +178,23 @@ void test('the beta.19 notes say a buyer process waits for its own held payment 
   ])
     assert.ok(changes.includes(bullet), bullet);
 });
+
+void test('release notes explain buyer-first upgrades, login, migration and automatic close costs', () => {
+  const publish = read('scripts/publish-installer.sh');
+  const changes = publish.slice(
+    publish.indexOf('## Changes\n'),
+    publish.indexOf('## Desktop app'),
+  );
+  for (const expected of [
+    'buyers before sellers',
+    'GitHub',
+    'buyer login',
+    'disable_thinking',
+    'ten minutes',
+    'SOL',
+    'grace period',
+    'Check status',
+    'free models',
+  ])
+    assert.ok(changes.includes(expected), expected);
+});
