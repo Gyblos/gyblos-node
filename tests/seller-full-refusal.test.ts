@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { BATCH_METHODS } from '@gyblos/protocol/batch-channel';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { blockProduct } from './support/batch-block-product';
 
@@ -45,7 +46,12 @@ for (const stage of [BATCH_METHODS.PREPARE, BATCH_METHODS.EXECUTE] as const)
       );
       t.after(f.close);
       assert.ok('code' in failure);
-      assert.equal(failure.code, PAID_EXECUTION_CODES.BUSY);
+      assert.equal(
+        failure.code,
+        stage === BATCH_METHODS.PREPARE
+          ? PAID_EXECUTION_CODES.BUSY
+          : SESSION_CODES.REQUEST_DECLINED,
+      );
       assert.equal(f.offers.generations(), generations);
       assert.deepEqual(f.f.seller().snapshot(), before);
       assert.equal(before.reservedAtomic, '0');

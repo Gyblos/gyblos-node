@@ -33,6 +33,7 @@ export interface NodeLimits {
 }
 
 export interface SellerLimits {
+  maxConcurrentRequests?: number;
   transport: TransportLimits;
   maxFreeBuyers: number;
   maxSessions: number;

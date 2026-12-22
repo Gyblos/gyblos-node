@@ -65,6 +65,7 @@ export async function parallelChannels(t: TestContext) {
     owner: terms.owner,
     nodeId: terms.sellerNodeId,
     now: rig.now,
+    maxOperations: 4,
     offers: () => [offers[0]!.live],
   });
   t.after(seller.close);

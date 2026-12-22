@@ -93,6 +93,7 @@ export function createSellerFreeOffers(
         engine: live.engine,
         meter: live.meter,
         readiness: live.readiness,
+        reserve: live.reserve,
       }),
     };
     services.set(live.index, created);

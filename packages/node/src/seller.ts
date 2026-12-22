@@ -11,6 +11,7 @@ import {
 } from '@gyblos/config';
 import type { SolanaNetwork } from '@gyblos/config/network';
 import { FreeSellerLedger } from '@gyblos/core/free-admission';
+import { GenerationSlots } from '@gyblos/core/generation-slots';
 import type { BuyerAuthKey } from '@gyblos/protocol/buyer-auth';
 import {
   CONTROL_CODES,
@@ -195,7 +196,12 @@ export async function startSeller(
     });
     await stage('private-engine-warmup');
     // The seller runs its engines; startup only warms each at its offer URL and never starts one.
+    const requests = settings.limits.maxConcurrentRequests ?? 1;
     const offerDependencies = {
+      capacity: {
+        perOffer: requests,
+        slots: new GenerationSlots(settings.limits.maxConcurrentRequests),
+      },
       create: options.createEngine,
       fetch: globalThis.fetch,
       environment: process.env,
@@ -222,7 +228,7 @@ export async function startSeller(
     // Free execution signs only with the owner key; it also fills the quote's unused payment roles.
     const owner = await roleSigner(P2P_ROLES.SELLER, 'owner');
     await stage('control-readiness');
-    const offers = new SellerOfferSet();
+    const offers = new SellerOfferSet(Date.now, requests > 1);
     for (const warmed of ready)
       offers.add(await liveSellerOffer(warmed, offerDependencies));
     const { payments } = options;
@@ -242,6 +248,8 @@ export async function startSeller(
           ...paid.sessions,
           requireBuyerAccess: options.buyerAuthKeys !== undefined,
           longRequests: settings.limits.longRequests,
+          maxOperations:
+            requests > 1 ? settings.limits.transport.maxConcurrent : 1,
           receipts: (index) => ({
             publisher: receipts.paidPublisher,
             engineKind: settings.offers[index]!.engine.engine.kind,
@@ -331,6 +339,7 @@ export async function startSeller(
       nodeId: config.nodeId,
       store: receiptStore,
       signer: nodeSigner,
+      slots: requests,
     });
     disposers.push(receipts.close);
     // Sends this seller's receipts to the metrics collector; failures only delay, never block serving.
@@ -397,6 +406,7 @@ export async function startSeller(
           ledger: new FreeSellerLedger(
             startedAt,
             settings.limits.maxFreeBuyers,
+            requests,
           ),
         }),
         batchSessions: sessions?.service,

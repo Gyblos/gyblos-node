@@ -201,6 +201,31 @@ async function executeObserved(
     await plan?.release();
   }
 }
+async function executeHeld(
+  request: BatchExecutionRequest,
+  peer: string,
+  signal: AbortSignal,
+  options: SellerBatchSessionOptions,
+  live: LiveSellerOffer,
+  transport: ExecutionTransport,
+) {
+  const hold = live.reserve();
+  if (!hold) return batchFail(SESSION_CODES.REQUEST_DECLINED);
+  const { engine, readiness } = hold;
+  const held = { ...live, engine, readiness };
+  try {
+    return await executeObserved(
+      request,
+      peer,
+      signal,
+      options,
+      held,
+      transport,
+    );
+  } finally {
+    hold.release();
+  }
+}
 async function exchange(
   request: BatchChannelRequest,
   peer: string,
@@ -239,7 +264,14 @@ async function exchange(
         throw batchError(error);
       }
     }
-    const live = batchLiveOffer(offer, options.offers(), options.now());
+    const live = batchLiveOffer(
+      offer,
+      options.offers(),
+      options.now(),
+      request.method === BATCH_METHODS.EXECUTE
+        ? SESSION_CODES.REQUEST_DECLINED
+        : PAID_EXECUTION_CODES.BUSY,
+    );
     if (
       (blockMode || blocks) &&
       (!live.meter.stablePrefix || !isBlockSeller(session))
@@ -252,7 +284,7 @@ async function exchange(
       return { snapshot: await session.open(request.params.payload) };
     if (request.params.channelId !== session.snapshot().channelId)
       return batchFail(SESSION_CODES.BINDING);
-    return executeObserved(request.params, peer, signal, options, live, {
+    return executeHeld(request.params, peer, signal, options, live, {
       onDelta,
       blocks,
       route,

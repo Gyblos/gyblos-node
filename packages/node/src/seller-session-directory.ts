@@ -1,4 +1,3 @@
-// Routes authenticated buyers to separate financial hosts while preserving one global foreground turn.
 import {
   batchSessionTerminal,
   type BatchSellerRegistry,
@@ -27,13 +26,14 @@ export interface SellerSessionComposition {
   registry: BatchSellerRegistry;
   longRequests?: boolean;
   requireBuyerAccess?: boolean;
+  maxOperations?: number;
 }
 type Common = Omit<SellerSessionOptions, 'buyerNodeId' | 'backend'>;
 type Options = Common & SellerSessionComposition;
 interface State {
   options: Options;
   hosts: Map<string, SellerSessionHost>;
-  active?: Promise<unknown>;
+  turns: Map<string, Promise<unknown>>;
   closed: boolean;
   long: ReturnType<typeof createLongRequestBudget>;
 }
@@ -60,33 +60,52 @@ async function admit(state: State, peer: string) {
       if (buyer !== peer && !retained.has(buyer)) retired.set(buyer, current);
     }
   });
-  for (const [buyer, current] of retired) {
-    await current.close();
-    state.hosts.delete(buyer);
-  }
+  await Promise.all(
+    [...retired]
+      .filter(
+        ([buyer, current]) =>
+          !state.turns.has(buyer) && state.hosts.get(buyer) === current,
+      )
+      .map(([buyer, current]) =>
+        turn(state, buyer, async () => {
+          await current.close();
+          state.hosts.delete(buyer);
+        }),
+      ),
+  );
   if (!allowed) return batchFail(SESSION_CODES.BUSY);
+}
+async function turn<T>(state: State, peer: string, execute: () => Promise<T>) {
+  const operation = Promise.resolve().then(execute);
+  state.turns.set(peer, operation);
+  try {
+    return await operation;
+  } finally {
+    state.turns.delete(peer);
+  }
 }
 async function run<T>(
   state: State,
+  peer: string,
   signal: AbortSignal,
   execute: () => Promise<T>,
 ) {
   if (state.closed) return batchFail(SESSION_CODES.UNAVAILABLE);
-  if (state.active) return batchFail(SESSION_CODES.BUSY);
+  if (
+    state.turns.has(peer) ||
+    state.turns.size >= (state.options.maxOperations ?? 1)
+  )
+    return batchFail(SESSION_CODES.BUSY);
   signal.throwIfAborted();
-  const operation = Promise.resolve().then(execute);
-  state.active = operation;
   try {
-    return await operation;
+    return await turn(state, peer, execute);
   } catch (error) {
     throw batchError(error);
-  } finally {
-    state.active = undefined;
   }
 }
 async function close(state: State) {
   state.closed = true;
-  await state.active?.catch(() => {});
+  await Promise.allSettled(state.turns.values());
   await Promise.allSettled(
     [...state.hosts.values()].map((current) => current.close()),
   );
@@ -124,7 +143,7 @@ function exchange(
   ...tail: BatchExchangeTail
 ) {
   const [onDelta, blocks, blockMode, route, onFragment] = tail;
-  return run(state, signal, async () => {
+  return run(state, peer, signal, async () => {
     signal.throwIfAborted();
     if (
       state.options.requireBuyerAccess &&
@@ -175,6 +194,7 @@ export async function startSellerSessionHost(
   const state: State = {
     options,
     hosts: new Map(),
+    turns: new Map(),
     closed: false,
     long: createLongRequestBudget(options.longRequests ?? true, options.now),
   };
@@ -192,7 +212,7 @@ export async function startSellerSessionHost(
       exchange: (request, peer, signal, ...tail) =>
         exchange(state, request, peer, signal, ...tail),
       resumeBlock: (approval, peer, signal) =>
-        run(state, signal, async () => {
+        run(state, peer, signal, async () => {
           if (
             !state.hosts.has(peer) &&
             !(await state.options.registry.backend(peer).inspect())?.recoverable

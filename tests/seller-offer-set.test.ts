@@ -43,6 +43,17 @@ void test('with one offer the catalog readiness is that offer’s, through gener
   }
 });
 
+void test('a seller of several requests keeps its catalog while it is full', () => {
+  const a = fakeLiveOffer(0, NOW);
+  const set = new SellerOfferSet(() => NOW, true);
+  set.add(a.live);
+  a.set({ busy: true });
+  assert.equal(set.readiness().busy, false);
+  assert.ok(set.readiness().validUntil > NOW);
+  a.set({ validUntil: 0 });
+  assert.equal(set.readiness().validUntil, 0);
+});
+
 void test('the catalog generation moves with membership or a new observation, not with generation activity', () => {
   const a = fakeLiveOffer(0, NOW);
   const b = fakeLiveOffer(1, NOW);

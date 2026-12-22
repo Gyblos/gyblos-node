@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createControlQuote } from '@gyblos/core/control-quotes';
+import { GenerationSlots } from '@gyblos/core/generation-slots';
 import { observeControlReadiness } from '@gyblos/node/control-readiness';
 import {
   ENGINE_DONE_REASONS,
@@ -48,16 +49,22 @@ function parallelSeller(start = 10_000) {
         failing.push(reject);
       }),
   };
-  const observed = observeControlReadiness(engine, now + 100, () => now, {
-    model,
-    renewBeforeMs: 20,
-    tickMs: 5,
-    timeoutMs: 1000,
-    check: async () => {
-      checks++;
-      return { model, offerExpiresAt: now + 100 };
+  const observed = observeControlReadiness(
+    engine,
+    now + 100,
+    () => now,
+    {
+      model,
+      renewBeforeMs: 20,
+      tickMs: 5,
+      timeoutMs: 1000,
+      check: async () => {
+        checks++;
+        return { model, offerExpiresAt: now + 100 };
+      },
     },
-  });
+    { perOffer: 5, slots: new GenerationSlots(5) },
+  );
   const generate = (signal?: AbortSignal) => {
     const work = observed.engine.generate({
       prompt: 'synthetic',

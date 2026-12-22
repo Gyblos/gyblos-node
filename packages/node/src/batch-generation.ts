@@ -28,9 +28,10 @@ import type { ExecutionResult } from '@gyblos/protocol/free-execution';
 import { InferenceError } from '@gyblos/protocol/inference';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
-import type {
-  SessionRequest,
-  SessionSeller,
+import {
+  SESSION_CODES,
+  type SessionRequest,
+  type SessionSeller,
 } from '@gyblos/protocol/payment-session';
 
 import { runBatchSellerExecution } from './batch-session';
@@ -42,6 +43,9 @@ export function batchLiveOffer(
   offer: InferenceOfferV2,
   offers: readonly LiveSellerOffer[],
   now: number,
+  full:
+    | typeof PAID_EXECUTION_CODES.BUSY
+    | typeof SESSION_CODES.REQUEST_DECLINED = PAID_EXECUTION_CODES.BUSY,
 ) {
   try {
     validateOfferV2Time(offer, now);
@@ -62,7 +66,7 @@ export function batchLiveOffer(
   )
     return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
   const readiness = live.readiness();
-  if (readiness.busy) return batchFail(PAID_EXECUTION_CODES.BUSY);
+  if (readiness.busy) return batchFail(full);
   if (readiness.observedAt > now || readiness.validUntil <= now)
     return batchFail(PAID_EXECUTION_CODES.ENGINE);
   return live;

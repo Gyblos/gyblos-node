@@ -838,7 +838,7 @@
   "packages/node/src/seller-registration-state.ts": 2,
   "packages/node/src/seller-registration.ts": 4,
   "packages/node/src/seller-session-chain.ts": 1,
-  "packages/node/src/seller-session-directory.ts": 5,
+  "packages/node/src/seller-session-directory.ts": 4,
   "packages/node/src/seller-sessions.ts": 6,
   "packages/node/src/seller-settings.ts": 24,
   "packages/node/src/seller-status.ts": 3,

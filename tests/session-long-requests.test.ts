@@ -175,6 +175,7 @@ void test('many quick unpaid cuts reach the budget and seller faults never count
     PAID_EXECUTION_CODES.INTERNAL,
     SESSION_CODES.UNAVAILABLE,
     SESSION_CODES.BUSY,
+    SESSION_CODES.REQUEST_DECLINED,
   ]) {
     const cut = budget.admit(long, BUYER);
     assert.ok(cut);

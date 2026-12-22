@@ -12,6 +12,7 @@ import {
 import type { Engine } from '@gyblos/protocol/engine';
 
 import type { ControlOffer, ControlOffers } from './control-offers';
+import type { GenerationHold } from './control-readiness';
 import type { FreeMeter } from './free-meter';
 import type { SellerCatalogOffer } from './seller-offer';
 
@@ -29,6 +30,7 @@ export interface LiveSellerOffer extends ControlOffer {
   engine: Engine;
   meter: FreeMeter;
   observation: SellerOfferObservation;
+  reserve: () => GenerationHold | undefined;
 }
 
 const valid = (state: QuoteReadiness, now: number) =>
@@ -41,7 +43,10 @@ export class SellerOfferSet implements ControlOffers {
   private stopped = false;
   private onAvailable: (() => Promise<unknown>) | undefined;
   private running = false;
-  constructor(private readonly now: () => number = Date.now) {}
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly parallel = false,
+  ) {}
 
   add(offer: LiveSellerOffer) {
     if (
@@ -73,7 +78,7 @@ export class SellerOfferSet implements ControlOffers {
     return {
       generation: this.generation,
       busy: members.length
-        ? members.every(({ state }) => state.busy)
+        ? !this.parallel && members.every(({ state }) => state.busy)
         : states.some(({ state }) => state.busy),
       observedAt: Math.max(
         0,

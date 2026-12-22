@@ -135,7 +135,20 @@ void test('two new buyers preparing at the same time never wait on each other', 
   const outcomes = await within(
     Promise.allSettled([prepare(0, 1), prepare(1, 1)]),
   );
-  assert.ok(outcomes.some((outcome) => outcome.status === 'fulfilled'));
+  assert.ok(outcomes.every((outcome) => outcome.status === 'fulfilled'));
   for (const buyer of [0, 1])
     assert.ok('terms' in (await within(prepare(buyer, 2))));
+});
+
+void test('two new buyers opening their channels at the same time both open and get their answer', async (t) => {
+  const f = await parallelChannels(t);
+  const answers = await within(
+    Promise.all([f.ask(0, 1, 'open'), f.ask(1, 1, 'open')]),
+  );
+  assert.deepEqual(
+    answers.map(({ value }) => value.text),
+    ['ok!', 'ok!'],
+  );
+  for (const buyer of [0, 1])
+    assert.equal((await f.saved(buyer)).cumulativeAtomic, String(OPENING));
 });

@@ -14,7 +14,10 @@ import type { MemorySnapshot } from '@gyblos/runtime/memory';
 
 import { NODE_ERROR_CODES } from './constants';
 import { checkedControlOffer } from './control-offers';
-import { observeControlReadiness } from './control-readiness';
+import {
+  observeControlReadiness,
+  type GenerationCapacity,
+} from './control-readiness';
 import type {
   EngineDependencies,
   OfferMetering,
@@ -38,6 +41,7 @@ export interface SellerOfferDependencies extends EngineDependencies {
   record: (index: number, record: ReadinessRecord) => Promise<void>;
   // The engine registry unless a test supplies its own plugins.
   create?: typeof createSellerEngine;
+  capacity?: GenerationCapacity;
   now?: () => number;
 }
 
@@ -127,11 +131,13 @@ export async function offerMeter(metering: OfferMetering): Promise<FreeMeter> {
 // The warmed offer as the seller serves it: its readiness renews in the background once started.
 export async function liveSellerOffer(
   warmed: WarmedSellerOffer,
-  dependencies: Pick<SellerOfferDependencies, 'snapshot' | 'now'>,
+  dependencies: Pick<SellerOfferDependencies, 'snapshot' | 'now' | 'capacity'>,
 ): Promise<LiveSellerOffer> {
   const { prepared, settings } = warmed;
+  // Every generation teaches the offer how fast it reads, so its quotes refuse what it cannot read in time.
+  const reading = readingSpeedEngine(prepared.engine);
   const observation = observeControlReadiness(
-    prepared.engine,
+    reading.engine,
     warmed.offerExpiresAt,
     dependencies.now ?? Date.now,
     {
@@ -142,9 +148,8 @@ export async function liveSellerOffer(
           snapshot: dependencies.snapshot,
         }),
     },
+    dependencies.capacity,
   );
-  // Every generation teaches the offer how fast it reads, so its quotes refuse what it cannot read in time.
-  const reading = readingSpeedEngine(observation.engine);
   const live: LiveSellerOffer = {
     index: settings.engine.index,
     selection: prepared.selection,
@@ -155,7 +160,8 @@ export async function liveSellerOffer(
     meteringMode: prepared.metering.mode,
     readiness: observation.readiness,
     readingTokensPerSecond: reading.tokensPerSecond,
-    engine: reading.engine,
+    engine: observation.engine,
+    reserve: observation.reserve,
     meter: await offerMeter(prepared.metering),
     observation,
   };

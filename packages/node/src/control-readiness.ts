@@ -3,6 +3,7 @@ import { addAbortListener } from 'node:events';
 
 import { SELLER_READINESS } from '@gyblos/config';
 import type { QuoteReadiness } from '@gyblos/core/control-quotes';
+import { GenerationSlots } from '@gyblos/core/generation-slots';
 import {
   ENGINE_ERROR_CODES,
   FREE_EXECUTION_CODES,
@@ -12,6 +13,7 @@ import {
   EngineError,
   type Engine,
   type EngineDescription,
+  type EngineInput,
 } from '@gyblos/protocol/engine';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
@@ -47,24 +49,41 @@ export interface SellerReadinessRenewal {
   renewBeforeMs?: number;
   timeoutMs?: number;
 }
+export interface GenerationHold {
+  engine: Engine;
+  readiness: () => QuoteReadiness;
+  release(): void;
+}
+export interface GenerationCapacity {
+  perOffer: number;
+  slots: GenerationSlots;
+}
 class SellerReadiness {
   readonly engine: Engine;
+  private held = 0;
   private active = 0;
   private draining = 0;
   private generation = 1;
   private observedAt: number;
   private validUntil: number;
+  private suspected = false;
+  private checkedAt = Number.NEGATIVE_INFINITY;
   private stopped = false;
   private running = false;
   private checking: AbortController | undefined;
   private loop: ReturnType<typeof setTimeout> | undefined;
   private wake: (() => void) | undefined;
   constructor(
-    engine: Engine,
+    private readonly source: Engine,
     validUntil: number,
     private readonly now: () => number,
     private readonly renewal?: SellerReadinessRenewal,
+    private readonly capacity: GenerationCapacity = {
+      perOffer: 1,
+      slots: new GenerationSlots(),
+    },
   ) {
+    controlInteger(capacity.perOffer, 1);
     if (renewal) {
       for (const milliseconds of [
         renewal.tickMs,
@@ -75,50 +94,123 @@ class SellerReadiness {
     }
     this.observedAt = now();
     this.validUntil = validUntil;
-    this.engine = {
-      describe: () => engine.describe(),
-      capabilities: () => engine.capabilities(),
-      ...(engine.supportsTools
-        ? { supportsTools: () => engine.supportsTools!() }
+    this.engine = this.observed((input) => this.generate(input));
+  }
+  private get parallel() {
+    return this.capacity.perOffer > 1;
+  }
+  private get occupied() {
+    return this.held + this.active + (this.checking ? 1 : 0);
+  }
+  private get stuck() {
+    return this.draining + (this.checking?.signal.aborted ? 1 : 0);
+  }
+  private observed(generate: Engine['generate']): Engine {
+    const { source } = this;
+    return {
+      describe: () => source.describe(),
+      capabilities: () => source.capabilities(),
+      ...(source.supportsTools
+        ? { supportsTools: () => source.supportsTools!() }
         : {}),
-      generate: async (input) => {
-        const { signal } = input;
-        signal?.throwIfAborted();
-        if (this.draining || this.checking?.signal.aborted)
-          throw new EngineError(ENGINE_ERROR_CODES.UNAVAILABLE);
-        this.active++;
-        this.generation++;
-        const abort = () => {
-          this.draining++;
-          if (isDeadline(signal?.reason)) this.validUntil = 0;
-          this.generation++;
-        };
-        const listener = signal && addAbortListener(signal, abort);
-        try {
-          this.checking?.abort();
-          signal?.throwIfAborted();
-          const result = await engine.generate(input);
-          signal?.throwIfAborted();
-          return result;
-        } catch (error) {
-          if (!signal?.aborted && !isTransportReset(error)) this.validUntil = 0;
-          throw error;
-        } finally {
-          listener?.[Symbol.dispose]();
-          if (signal?.aborted) this.draining--;
-          this.active--;
-          this.generation++;
-          if (this.active === 0 && this.validUntil === 0) this.wake?.();
-        }
-      },
+      generate,
     };
   }
+  private changed() {
+    if (!this.parallel) this.generation++;
+  }
+  private doubt() {
+    if (this.parallel) this.suspected = true;
+    else this.validUntil = 0;
+  }
+  private due(now: number) {
+    return (
+      this.suspected ||
+      now < this.observedAt ||
+      this.validUntil - now <=
+        (this.renewal?.renewBeforeMs ?? SELLER_READINESS.renewBeforeMs)
+    );
+  }
+  private settled() {
+    const now = this.now();
+    const tickMs = this.renewal?.tickMs ?? SELLER_READINESS.tickMs;
+    if (
+      this.parallel
+        ? this.due(now) && now - this.checkedAt >= tickMs
+        : this.occupied === 0 && this.validUntil === 0
+    )
+      this.wake?.();
+  }
+  private async generate(input: EngineInput) {
+    const { signal } = input;
+    signal?.throwIfAborted();
+    if (this.stuck >= this.capacity.perOffer)
+      throw new EngineError(ENGINE_ERROR_CODES.UNAVAILABLE);
+    this.active++;
+    this.changed();
+    const abort = () => {
+      this.draining++;
+      if (isDeadline(signal?.reason)) this.doubt();
+      this.changed();
+    };
+    const listener = signal && addAbortListener(signal, abort);
+    try {
+      if (this.occupied > this.capacity.perOffer) this.checking?.abort();
+      signal?.throwIfAborted();
+      const result = await this.source.generate(input);
+      signal?.throwIfAborted();
+      return result;
+    } catch (error) {
+      if (!signal?.aborted && !isTransportReset(error)) this.doubt();
+      throw error;
+    } finally {
+      listener?.[Symbol.dispose]();
+      if (signal?.aborted) this.draining--;
+      this.active--;
+      this.changed();
+      this.settled();
+    }
+  }
+  readonly reserve = (): GenerationHold | undefined => {
+    if (this.stopped || this.occupied >= this.capacity.perOffer)
+      return undefined;
+    const free = this.capacity.slots.take();
+    if (!free) return undefined;
+    this.held++;
+    let waiting = true;
+    const leave = () => {
+      if (!waiting) return false;
+      waiting = false;
+      this.held--;
+      return true;
+    };
+    return {
+      engine: this.observed(async (input) => {
+        if (!leave()) throw new EngineError(ENGINE_ERROR_CODES.UNAVAILABLE);
+        try {
+          return await this.generate(input);
+        } finally {
+          free();
+        }
+      }),
+      readiness: () => ({ ...this.readiness(), busy: false }),
+      release: () => {
+        if (!leave()) return;
+        free();
+        this.settled();
+      },
+    };
+  };
   readonly readiness = (): QuoteReadiness => ({
     generation: this.generation,
     busy:
-      this.active > this.draining || this.checking?.signal.aborted === false,
+      this.capacity.slots.full ||
+      (this.occupied > this.stuck && this.occupied >= this.capacity.perOffer),
     observedAt: this.observedAt,
-    validUntil: this.stopped || this.draining ? 0 : this.validUntil,
+    validUntil:
+      this.stopped || this.stuck >= this.capacity.perOffer
+        ? 0
+        : this.validUntil,
   });
   async tick(): Promise<boolean> {
     const renewal = this.renewal;
@@ -127,14 +219,14 @@ class SellerReadiness {
       !renewal ||
       this.stopped ||
       this.checking ||
-      this.active > 0 ||
-      (now >= this.observedAt &&
-        this.validUntil - now >
-          (renewal.renewBeforeMs ?? SELLER_READINESS.renewBeforeMs))
+      this.occupied >= this.capacity.perOffer ||
+      !this.due(now)
     )
       return false;
-    this.validUntil = 0;
-    const generation = ++this.generation;
+    if (!this.parallel) this.validUntil = 0;
+    this.suspected = false;
+    this.checkedAt = now;
+    this.changed();
     const controller = new AbortController();
     this.checking = controller;
     const cancelled = new Promise<false>((resolve) => {
@@ -142,10 +234,10 @@ class SellerReadiness {
         once: true,
       });
     });
-    const timer = setTimeout(
-      () => controller.abort(),
-      renewal.timeoutMs ?? SELLER_READINESS.timeoutMs,
-    );
+    const timer = setTimeout(() => {
+      this.validUntil = 0;
+      controller.abort();
+    }, renewal.timeoutMs ?? SELLER_READINESS.timeoutMs);
     const clearDeadline = () => clearTimeout(timer);
     controller.signal.addEventListener('abort', clearDeadline, { once: true });
     const operation = Promise.resolve()
@@ -154,9 +246,13 @@ class SellerReadiness {
         return renewal.check(controller.signal);
       })
       .then(
-        (result) => this.accept(result, generation, now, controller),
+        (result) => this.accept(result, now, controller),
         () => false,
       )
+      .then((accepted) => {
+        if (!accepted) this.validUntil = 0;
+        return accepted;
+      })
       .finally(() => {
         clearTimeout(timer);
         controller.signal.removeEventListener('abort', clearDeadline);
@@ -167,7 +263,6 @@ class SellerReadiness {
   }
   private accept(
     result: { model: EngineDescription; offerExpiresAt: number },
-    generation: number,
     startedAt: number,
     controller: AbortController,
   ) {
@@ -176,9 +271,7 @@ class SellerReadiness {
     if (
       this.stopped ||
       controller.signal.aborted ||
-      this.generation !== generation ||
       now < startedAt ||
-      this.active > 0 ||
       !Number.isSafeInteger(result.offerExpiresAt) ||
       result.offerExpiresAt <= now ||
       result.model.name !== expected.name ||
@@ -202,7 +295,7 @@ class SellerReadiness {
           const now = this.now();
           if (
             !this.stopped &&
-            !state.busy &&
+            (this.parallel || !state.busy) &&
             state.observedAt <= now &&
             state.validUntil > now
           )
@@ -243,6 +336,7 @@ export function observeControlReadiness(
   validUntil: number,
   now: () => number = Date.now,
   renewal?: SellerReadinessRenewal,
+  capacity?: GenerationCapacity,
 ) {
-  return new SellerReadiness(engine, validUntil, now, renewal);
+  return new SellerReadiness(engine, validUntil, now, renewal, capacity);
 }
