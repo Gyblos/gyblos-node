@@ -93,8 +93,12 @@ buyer through it changes who answers the trust root.
   method, or cannot be reached, the buyer sends the same request to the public
   mainnet URL, inside the remaining deadline of the original call. A
   `sendTransaction` resend carries the same signed bytes, so the same signature
-  cannot pay twice. A user-chosen URL has no fallback. A proxy answer that is
-  2xx, including an upstream JSON-RPC error, is final and is not retried.
+  cannot pay twice. A user-chosen URL has no fallback. A read waits at most one
+  second for the proxy, and after a proxy failure the buyer skips the proxy for
+  five minutes, then lets one call try it again ([details](../rpc-proxy.md)):
+  the first live run showed that the proxy saves rate limits, not time, and that
+  a slow provider delayed every read. A proxy answer that is 2xx, including an
+  upstream JSON-RPC error, is final and is not retried.
 - **Privacy.** The proxy sees each request body (addresses, signatures, signed
   transactions), the client IP, the buyer node ID and the GitHub account ID in
   the RPC token. It logs no bodies, no addresses and no keys: Worker invocation
