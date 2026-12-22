@@ -86,7 +86,9 @@ async function run(name: MoneyCase) {
   assert.ok(result && typeof result === 'object');
   assert.ok('frames' in result && Array.isArray(result.frames));
   assert.ok('delays' in result && Array.isArray(result.delays));
+  assert.ok('listsAfter' in result);
   return {
+    listsAfter: result.listsAfter,
     frames: result.frames.map(String),
     delays: result.delays.map(Number),
   };
@@ -107,7 +109,8 @@ void test('Total is unknown while the balance after a deposit cannot be read', a
 });
 
 void test('the chat bar notices by itself that an opening channel opened', async () => {
-  const { frames } = await run(MONEY_CASE.OPENS_LATER);
+  const { frames, listsAfter } = await run(MONEY_CASE.OPENS_LATER);
+  assert.equal(listsAfter, 0);
   assert.ok(frames.some((frame) => frame.includes('1.00 opening')));
   assert.doesNotMatch(frames.join('\n'), /2\.99/);
   assert.match(frames.at(-1)!, /Total · USDC 1\.99 /);
@@ -119,4 +122,32 @@ void test('screens that share a balance keep their own retry pace in an outage',
     delays.slice(0, 6),
     [5000, 5000, 15_000, 15_000, 60_000, 60_000],
   );
+});
+
+void test('one missed balance read after a deposit is retried until Total is known', async () => {
+  const { frames } = await run(MONEY_CASE.MISSED_READ);
+  assert.doesNotMatch(frames.join('\n'), /2\.99/);
+  assert.ok(frames.some((frame) => frame.includes('2.00 · last checked')));
+  assert.match(frames.at(-1)!, /^1\.00 USDC .*\| Total · USDC 1\.99 /);
+});
+
+void test('a balance read that joins an older one never counts a second deposit twice', async () => {
+  const { frames } = await run(MONEY_CASE.MERGED_READS);
+  assert.doesNotMatch(frames.join('\n'), /Total · USDC 2\.98/);
+  assert.match(frames.at(-1)!, /^0\.00 USDC .*\| Total · USDC 1\.98 /);
+});
+
+void test('a channel list slower than the poll still shows that the channel opened', async () => {
+  const { frames } = await run(MONEY_CASE.SLOW_LIST);
+  assert.match(frames.at(-1)!, /^1\.00 USDC .*\| Total · USDC 1\.99 /);
+});
+
+void test('another wallet never shows the channel money of the one before', async () => {
+  const { frames } = await run(MONEY_CASE.OTHER_WALLET);
+  assert.ok(frames.some((frame) => /Total · USDC 1\.99 /.test(frame)));
+  assert.doesNotMatch(
+    frames.join('\n'),
+    /Available · USDC 3\.00 In open channels · USDC 0\.99/,
+  );
+  assert.match(frames.at(-1)!, /^3\.00 USDC .*\| Total · USDC 3\.00 /);
 });

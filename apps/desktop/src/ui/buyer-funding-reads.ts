@@ -34,19 +34,36 @@ export function createBuyerFundingReads<T>() {
   };
 }
 
-type SharedBalance = { order: number; funding: BuyerFunding };
+type SharedBalance = { order: number; since: number; funding: BuyerFunding };
 
 export function createSharedBalance() {
   const listeners = new Set<() => void>();
+  const running = new Map<number, number>();
+  const waiting: (() => void)[] = [];
   let started = 0;
   let newest: SharedBalance | null = null;
   return {
-    begin: () => ++started,
+    begin() {
+      const order = ++started;
+      running.set(order, Math.min(order, ...running.values()));
+      return order;
+    },
+    end(order: number) {
+      const since = running.get(order) ?? order;
+      running.delete(order);
+      if (running.size === 0)
+        for (const resolve of waiting.splice(0)) resolve();
+      return since;
+    },
+    async whenIdle() {
+      while (running.size > 0)
+        await new Promise<void>((resolve) => waiting.push(resolve));
+    },
     started: () => started,
-    publish(order: number, funding: BuyerFunding) {
+    publish(order: number, funding: BuyerFunding, since = order) {
       if (funding.balanceAtomic === null) return;
       if (newest && order <= newest.order) return;
-      newest = { order, funding };
+      newest = { order, since, funding };
       for (const listener of [...listeners]) listener();
     },
     newest: () => newest,
@@ -59,7 +76,11 @@ export function createSharedBalance() {
   };
 }
 
-export type OrderedFunding = { order: number; funding: BuyerFunding | null };
+export type OrderedFunding = {
+  order: number;
+  since: number;
+  funding: BuyerFunding | null;
+};
 
 export function withSharedBalance<T extends OrderedFunding>(
   own: T,
@@ -77,6 +98,7 @@ export function withSharedBalance<T extends OrderedFunding>(
   return {
     ...own,
     order: shared.order,
+    since: shared.since,
     funding: {
       ...own.funding,
       balanceAtomic,

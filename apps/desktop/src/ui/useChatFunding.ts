@@ -1,12 +1,42 @@
-import { useCallback, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { MONEY_AGREEMENT, moneyAgreement } from './composer-funding';
+import { balanceRetryDelay } from './status-balance';
 import {
+  balanceReadsIdle,
   observeBuyerFunding,
-  useBalanceReread,
   useBuyerFunding,
 } from './useBuyerFunding';
 import { useOpenChannels } from './useOpenChannels';
+
+function useNewerBalance(
+  behind: boolean,
+  changedAfter: number,
+  payer: string | undefined,
+) {
+  const [failedAfter, setFailedAfter] = useState<number | null>(null);
+  useEffect(() => {
+    if (!behind) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = async (retries: number) => {
+      await balanceReadsIdle();
+      if (!live) return;
+      const { funding } = await observeBuyerFunding(payer);
+      if (!live) return;
+      if (funding?.balanceAtomic == null) setFailedAfter(changedAfter);
+      const delay = balanceRetryDelay(null, retries, payer);
+      if (delay !== null)
+        timer = setTimeout(() => void read(retries + 1), delay);
+    };
+    void read(0);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [behind, changedAfter, payer]);
+  return failedAfter;
+}
 
 export function useChatFunding({
   active,
@@ -19,26 +49,29 @@ export function useChatFunding({
   offerId?: string;
   busy: boolean;
 }) {
-  const { funding, order, loading, refresh, verify } = useBuyerFunding(
+  const { funding, since, loading, refresh, verify } = useBuyerFunding(
     payer,
     offerId,
     active && !!payer,
     { followRefresh: true },
   );
   const balanceAtomic = funding?.balanceAtomic ?? null;
-  const openChannels = useOpenChannels(active && !loading, busy, balanceAtomic);
-  const [failedOrder, setFailedOrder] = useState(0);
-  const reread = useCallback(async () => {
-    const observed = await observeBuyerFunding(payer);
-    if (observed.funding?.balanceAtomic == null) setFailedOrder(observed.order);
-  }, [payer]);
-  useBalanceReread(openChannels.moneyKey, () => void reread());
+  const openChannels = useOpenChannels(active && !loading, busy, {
+    payer,
+    balanceAtomic,
+  });
+  const { changedAfter } = openChannels;
+  const failedAfter = useNewerBalance(
+    active && balanceAtomic !== null && since <= changedAfter,
+    changedAfter,
+    payer,
+  );
   const agreement = moneyAgreement({
     balanceAtomic,
-    order,
-    failedOrder,
+    since,
+    failedAfter,
     listedWith: openChannels.balanceAtomic,
-    changedAfter: openChannels.changedAfter,
+    changedAfter,
   });
   return {
     funding,

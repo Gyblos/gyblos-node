@@ -15,11 +15,12 @@ type ReactPorts = {
     props: object | null,
     ...rest: unknown[]
   ): unknown;
-  useState(initial: boolean): [boolean, (next: boolean) => void];
+  useState<T>(initial: T): [T, (next: T) => void];
   createRoot(root: HTMLElement): { render(element: unknown): void };
 };
 
 const PAYER = 'BcCTMCyWh1GHxKTfavFh5tTJ1pRNwtkdiRnXH78MDEb';
+const OTHER_PAYER = 'So11111111111111111111111111111111111111112';
 const LIST_MS = 5;
 const READ_MS = 120;
 const LONG_TIMER_MS = 1000;
@@ -50,7 +51,30 @@ const wallet: {
   atomic: string | null;
   silent: boolean;
   channels: DesktopChannel[];
-} = { atomic: '2000000', silent: false, channels: [] };
+  readMs: number;
+  misses: number;
+  payer: string;
+  listMs: number;
+} = {
+  atomic: '2000000',
+  silent: false,
+  channels: [],
+  readMs: READ_MS,
+  misses: 0,
+  payer: PAYER,
+  listMs: LIST_MS,
+};
+let lists = 0;
+let underlying: Promise<string | null> | undefined;
+function walletRead() {
+  underlying ??= (async () => {
+    const { atomic, readMs } = wallet;
+    await sleep(readMs);
+    underlying = undefined;
+    return atomic;
+  })();
+  return underlying;
+}
 const delays: number[] = [];
 const nativeTimeout = window.setTimeout.bind(window);
 const nativeInterval = window.setInterval.bind(window);
@@ -72,12 +96,13 @@ function installHost() {
       nativeInterval(run, ms < LONG_TIMER_MS ? ms : SHORT_TIMER_MS),
     desktopFunding: {
       balance: async (): Promise<BuyerFunding | null> => {
-        const { atomic, silent } = wallet;
-        await sleep(READ_MS);
+        const silent = wallet.silent || wallet.misses > 0;
+        if (wallet.misses > 0) wallet.misses--;
+        const atomic = await walletRead();
         if (silent) return null;
         return {
           network: MAINNET,
-          payer: PAYER,
+          payer: wallet.payer,
           balanceAtomic: atomic,
           faucetAvailable: false,
           channelRemainingAtomic: null,
@@ -87,8 +112,9 @@ function installHost() {
     },
     desktopChannels: {
       list: async () => {
+        lists++;
         const channels = [...wallet.channels];
-        await sleep(LIST_MS);
+        await sleep(wallet.listMs);
         return { channels, solLamports: null };
       },
     },
@@ -96,12 +122,15 @@ function installHost() {
 }
 
 let setBusy: (busy: boolean) => void = () => {};
+let setPayer: (payer: string) => void = () => {};
 function page({ createElement, useState }: ReactPorts) {
   const [busy, change] = useState(false);
   setBusy = change;
+  const [payer, changePayer] = useState(wallet.payer);
+  setPayer = changePayer;
   const { shown, loading } = useChatFunding({
     active: true,
-    payer: PAYER,
+    payer,
     offerId: 'offer',
     busy,
   });
@@ -112,7 +141,7 @@ function page({ createElement, useState }: ReactPorts) {
       'section',
       { id: 'bar' },
       createElement(StatusBalance, {
-        payer: PAYER,
+        payer,
         buyerBusy: busy,
         refreshStatus: () => Promise.resolve(true),
         onPayments: () => {},
@@ -166,6 +195,58 @@ const cases: Record<string, () => Promise<void>> = {
     wallet.channels = [channel(false)];
     await sleep(SETTLE_MS);
   },
+  [MONEY_CASE.MISSED_READ]: async () => {
+    wallet.channels = [channel(true)];
+    setBusy(true);
+    await sleep(SHORT_TIMER_MS);
+    setBusy(false);
+    await sleep(SETTLE_MS);
+    wallet.misses = 1;
+    wallet.atomic = '1000000';
+    wallet.channels = [channel(false)];
+    await sleep(2 * SETTLE_MS);
+  },
+  [MONEY_CASE.MERGED_READS]: async () => {
+    wallet.readMs = SETTLE_MS;
+    wallet.channels = [channel(false)];
+    wallet.atomic = '1000000';
+    setBusy(true);
+    await sleep(SHORT_TIMER_MS);
+    setBusy(false);
+    await sleep(SHORT_TIMER_MS);
+    setBusy(true);
+    await sleep(SHORT_TIMER_MS);
+    wallet.channels = [channel(false), channel(false)];
+    wallet.atomic = '0';
+    wallet.readMs = READ_MS;
+    setBusy(false);
+    await sleep(2 * SETTLE_MS);
+  },
+  [MONEY_CASE.SLOW_LIST]: async () => {
+    wallet.channels = [channel(true)];
+    setBusy(true);
+    await sleep(SHORT_TIMER_MS);
+    setBusy(false);
+    await sleep(SETTLE_MS);
+    wallet.listMs = READ_MS;
+    wallet.atomic = '1000000';
+    wallet.channels = [channel(false)];
+    await sleep(2 * SETTLE_MS);
+  },
+  [MONEY_CASE.OTHER_WALLET]: async () => {
+    wallet.channels = [channel(false)];
+    wallet.atomic = '1000000';
+    setBusy(true);
+    await sleep(SHORT_TIMER_MS);
+    setBusy(false);
+    await sleep(SETTLE_MS);
+    wallet.listMs = READ_MS;
+    wallet.payer = OTHER_PAYER;
+    wallet.atomic = '3000000';
+    wallet.channels = [];
+    setPayer(OTHER_PAYER);
+    await sleep(2 * SETTLE_MS);
+  },
   [MONEY_CASE.OUTAGE]: async () => {
     await sleep(RETRY_MS);
   },
@@ -206,7 +287,13 @@ export async function startMoneyPage(react: ReactPorts) {
   const output = document.createElement('script');
   output.type = 'application/json';
   output.id = MONEY_PAGE.RESULT_ID;
-  output.textContent = JSON.stringify({ frames, delays });
+  const settledLists = lists;
+  await sleep(LONG_TIMER_MS / 4);
+  output.textContent = JSON.stringify({
+    frames,
+    delays,
+    listsAfter: lists - settledLists,
+  });
   document.body.append(output);
   document.documentElement.dataset.probePassed = 'done';
 }
