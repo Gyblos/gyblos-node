@@ -139,7 +139,17 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
     'buyer logout': ['tests/lab/cli-e2e-buyer-profile.test.ts'],
     'buyer whoami': ['tests/lab/cli-e2e-buyer-profile.test.ts'],
     'buyer max': ['tests/lab/cli-e2e-buyer-max-balance.test.ts'],
-    'buyer code': ['tests/lab/cli-e2e-buyer-causes.test.ts'],
+    'buyer code': [
+      'tests/lab/cli-e2e-promo-code.test.ts',
+      'tests/lab/cli-e2e-buyer-causes.test.ts',
+    ],
+    'seller promo mint': ['tests/lab/cli-e2e-promo-code.test.ts'],
+    'seller promo list': ['tests/lab/cli-e2e-promo-code.test.ts'],
+    'buyer free': ['tests/lab/cli-e2e-buyer-commands.test.ts'],
+    'buyer sellers': ['tests/lab/cli-e2e-buyer-commands.test.ts'],
+    'buyer auto': ['tests/lab/cli-e2e-buyer-commands.test.ts'],
+    'buyer max-channels': ['tests/lab/cli-e2e-buyer-commands.test.ts'],
+    logs: ['tests/lab/cli-e2e-buyer-commands.test.ts'],
     'buyer balance': ['tests/lab/cli-e2e-buyer-max-balance.test.ts'],
     'buyer doctor': ['tests/lab/cli-e2e-buyer-doctor.test.ts'],
     'buyer withdraw': ['tests/lab/cli-e2e-pool-restart.test.ts'],
@@ -202,25 +212,10 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
       reason:
         'Follow-up: an E2E case with a loopback gist, because the E2E child blocks external fetch.',
     },
-    'seller promo mint': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that mints a signed code and a buyer redeems it at quote time.',
-    },
-    'seller promo list': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that lists the codes a seller has minted.',
-    },
     'seller name': {
       kind: PENDING,
       reason:
         'Follow-up: an E2E case that sets, shows and clears the public seller name.',
-    },
-    logs: {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that prints the seller and buyer logs after a run.',
     },
     doctor: {
       kind: PENDING,
@@ -231,26 +226,6 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
       kind: PENDING,
       reason:
         'Follow-up: an E2E case for config validate; the lifecycle test covers the refusal inside seller start, not this command.',
-    },
-    'buyer free': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case for the free-only buyer endpoint; the paid cases start the buyer with buyer start.',
-    },
-    'buyer sellers': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that lists sellers with model, price and status.',
-    },
-    'buyer auto': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that sets and clears the automatic price limits.',
-    },
-    'buyer max-channels': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that sets how many seller channels open at once.',
     },
   },
 };

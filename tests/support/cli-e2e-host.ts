@@ -46,6 +46,7 @@ import {
   cliE2eStart,
   type CliE2eProcess,
 } from './cli-e2e-process';
+import { cliE2eRelay } from './cli-e2e-relay';
 import {
   CLI_E2E_MODEL,
   CLI_E2E_OFFERS,
@@ -85,6 +86,7 @@ export async function cliE2eHost(
   const clockHome = await createAcceptanceWorkspace();
   workspaces.push(clockHome);
   const clock = await cliE2eClock(clockHome.root);
+  const relay = cliE2eRelay(join(clockHome.root, 'relay-peers.json'));
   const chain = await cliE2eChain(clock.now);
   const index = await httpMultiIndex(SOLANA_NETWORKS.MAINNET, clock.now);
   const registry = await createAcceptanceRegistry(
@@ -195,6 +197,7 @@ export async function cliE2eHost(
     const lines = (await readFile(addresses, 'utf8')).trim().split('\n');
     const directAddresses: unknown = JSON.parse(lines.at(-1)!);
     assert.ok(Array.isArray(directAddresses));
+    await relay.add(role.nodeId, directAddresses.map(String));
     return {
       home,
       role,
@@ -229,6 +232,7 @@ export async function cliE2eHost(
       GYBLOS_RPC_URL: chain.buyerUrl,
       [CLI_E2E_ENV.issuer]: issuer.publicKey,
       [CLI_E2E_ENV.buyerPort]: String(buyerPort),
+      [CLI_E2E_ENV.relayPeers]: relay.path,
       [CLI_E2E_ENV.terminal]: '1',
       [CLI_E2E_ENV.clock]: clock.path,
       [CLI_E2E_ENV.readLog]: join(home.root, 'chain-reads.log'),
