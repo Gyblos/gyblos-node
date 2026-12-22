@@ -138,7 +138,7 @@ function refusedWithSimulation(error: unknown) {
     isSolanaError(
       error,
       SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
-    ) && !Object.hasOwn(error.context, '__serverMessage')
+    ) && isSolanaError(error.cause)
   );
 }
 

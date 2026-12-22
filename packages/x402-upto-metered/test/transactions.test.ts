@@ -134,7 +134,14 @@ void test('a preflight refusal with its simulation result is a chain rejection',
 });
 
 void test('a preflight refusal without a simulation result leaves the transaction uncertain', async () => {
-  for (const data of [undefined, null]) {
+  for (const data of [
+    undefined,
+    null,
+    'refused',
+    {},
+    { logs: [] },
+    { err: null },
+  ]) {
     const { outcome, sent } = await sendRefused(data);
     const result = await outcome;
     assert.equal(sent.length, 1);
