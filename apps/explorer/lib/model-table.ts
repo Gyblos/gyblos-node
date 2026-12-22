@@ -64,13 +64,21 @@ export function modelFigures({ paid, free }: Pick<ModelRow, 'paid' | 'free'>) {
 }
 
 export const offerPrice = (
-  now: Pick<ModelOffers, 'free' | 'minInput' | 'minOutput'> | null,
+  now: Pick<ModelOffers, 'free' | 'input' | 'output'> | null,
   side: 'input' | 'output',
 ) => {
-  const lowest = side === 'input' ? now?.minInput : now?.minOutput;
-  if (lowest != null) return usdPerMtok(lowest);
+  const paid = now?.[side];
+  if (paid) return usdPerMtok(paid.lowest);
   return now?.free ? 0 : null;
 };
+export const modelPrices = (now: ModelOffers | null) => ({
+  input: offerPrice(now, 'input'),
+  output: offerPrice(now, 'output'),
+  above: {
+    input: now?.input?.above ?? false,
+    output: now?.output?.above ?? false,
+  },
+});
 
 const finishedCount = (row: ModelRow) =>
   (row.free ? row.free.completed + row.free.failed + row.free.cancelled : 0) +

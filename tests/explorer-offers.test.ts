@@ -1,76 +1,70 @@
-// Protects the offer summary's network-wide fields: models with a free seller are counted once per model
-// (the same id with another quantization is another model), and the lowest paid input and output prices
-// are each the minimum over every model's paid offers, ignoring offers free on both sides, and null when
-// nothing is paid.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import type { OfferedModel, Seller } from '@gyblos/explorer/discovery';
-import { summarizeOffers } from '@gyblos/explorer/offers';
+import type { OfferedModel } from '@gyblos/explorer/discovery';
+import { modelOffers, offersByModel } from '@gyblos/explorer/offers';
 
 const offer = (
   modelId: string,
   input: string,
   output: string,
   quantization: string | null = null,
+  contextTokens = 4096,
 ): OfferedModel => ({
   modelId,
   variant: null,
   quantization,
-  contextTokens: 4096,
+  contextTokens,
   pricing: { inputAtomicPerMtok: input, outputAtomicPerMtok: output },
 });
-const seller = (nodeId: string, models: OfferedModel[]): Seller => ({
-  nodeId,
-  owner: 'o',
-  models,
-  uptime: null,
+
+void test('offers are counted per model, a quantization being its own model', () => {
+  const models = offersByModel([
+    { models: [offer('m1', '0', '0'), offer('m2', '0', '0')] },
+    { models: [offer('m1', '3', '4'), offer('m2', '0', '0', 'Q4')] },
+  ]);
+  assert.deepEqual(
+    [...models.values()].map((model) => [
+      model.modelId,
+      model.quantization,
+      model.sellers,
+      model.free,
+    ]),
+    [
+      ['m1', null, 2, 1],
+      ['m2', null, 1, 1],
+      ['m2', 'Q4', 1, 1],
+    ],
+  );
+  assert.equal(offersByModel([]).size, 0);
 });
-const summary = (sellers: Seller[]) =>
-  summarizeOffers({
-    generatedAt: 0,
-    network: null,
-    datedAt: null,
-    networkDatedAt: null,
-    models: {},
-    error: null,
-    sellers,
+
+void test('the lowest paid prices skip offers free on both sides and may come from different sellers', () => {
+  const now = modelOffers([
+    offer('m', '0', '0', null, 4096),
+    offer('m', '26000', '104000', null, 32768),
+    offer('m', '52000', '90000', null, 16384),
+  ]);
+  assert.deepEqual(now, {
+    modelId: 'm',
+    variant: null,
+    quantization: null,
+    sellers: 3,
+    free: 1,
+    input: { lowest: 26000n, above: true },
+    output: { lowest: 90000n, above: true },
+    context: 32768,
   });
-
-void test('models with a free seller are counted once each, a quantization being its own model', () => {
-  const result = summary([
-    // m1 free twice, m2 free under two quantizations, m3 paid only.
-    seller('a', [offer('m1', '0', '0'), offer('m2', '0', '0')]),
-    seller('b', [offer('m1', '0', '0'), offer('m2', '0', '0', 'Q4')]),
-    seller('c', [offer('m3', '1', '1')]),
-  ]);
-  // Not the free offers (4), not the sellers with one (2), not the model ids (2): m1, m2 and m2/Q4.
-  assert.equal(result.freeModels, 3);
-  assert.equal(result.offers, 5);
-  assert.equal(result.free, 4);
+  // Free input alone is still a paid offer.
+  assert.deepEqual(modelOffers([offer('m', '0', '80')])?.input, {
+    lowest: 0n,
+    above: false,
+  });
 });
 
-void test('the lowest paid prices are each taken over every model and skip offers free on both sides', () => {
-  const result = summary([
-    seller('a', [offer('m1', '0', '0'), offer('m1', '50', '30')]),
-    // Free input alone is still a paid offer.
-    seller('b', [offer('m2', '0', '80')]),
-    seller('c', [offer('m3', '12', '9')]),
-    seller('d', [offer('m4', '40', '60')]),
-  ]);
-  // Neither minimum comes from the first or the last model, and they come from different models.
-  assert.equal(result.minInput, 0n);
-  assert.equal(result.minOutput, 9n);
-  assert.equal(result.free, 1);
-});
-
-void test('without a paid offer the lowest prices are null, and an empty index has no free model', () => {
-  const free = summary([seller('a', [offer('m1', '0', '0')])]);
-  assert.equal(free.minInput, null);
-  assert.equal(free.minOutput, null);
-  assert.equal(free.freeModels, 1);
-  const empty = summary([]);
-  assert.equal(empty.freeModels, 0);
-  assert.equal(empty.minInput, null);
-  assert.equal(empty.minOutput, null);
+void test('without a paid offer the lowest prices are null', () => {
+  const free = modelOffers([offer('m', '0', '0')]);
+  assert.equal(free?.input, null);
+  assert.equal(free?.output, null);
+  assert.equal(modelOffers([]), null);
 });

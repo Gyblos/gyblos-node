@@ -191,12 +191,21 @@ export function Addr({ value }: { value: string | null }) {
 
 const priceText = (perMtok: number) => figureText(perMtok, 'price');
 
-export function Price({ value }: { value: number | null }) {
+export function Price({
+  value,
+  from = false,
+}: {
+  value: number | null;
+  from?: boolean;
+}) {
   if (value === null) return NONE;
   return value === 0 ? (
     <span className="text-free-ink">Free</span>
   ) : (
-    priceText(value)
+    <span className="whitespace-nowrap">
+      {from ? <span className="mr-0.5 text-xs text-dim">from </span> : null}
+      {priceText(value)}
+    </span>
   );
 }
 

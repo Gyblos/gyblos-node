@@ -35,6 +35,11 @@ export const highestValue = (points: readonly Measured[]) =>
     ...points.flatMap((point) => point.values.map((value) => value ?? 0)),
   );
 
+export const emptyChartText = (points: readonly Measured[]) =>
+  points.some((point) => point.values.some((value) => value !== null))
+    ? 'No activity in this range'
+    : 'No observations in this range';
+
 export function peakBar(
   points: readonly Measured[],
 ): readonly [number, number] | null {

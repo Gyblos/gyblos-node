@@ -34,33 +34,38 @@ export const isFreeOffer = (offer: Pricing) => {
   return input === 0 && output === 0;
 };
 
-export const priceCells = (prices: {
+interface ShownPrices {
   input: number | null;
   output: number | null;
-}): ReactNode[] => [
-  <Price key="input" value={prices.input} />,
-  <Price key="output" value={prices.output} />,
-];
+  above?: { input: boolean; output: boolean };
+}
 
-export function priceItem({
+export const priceCells = ({
   input,
   output,
-}: {
-  input: number | null;
-  output: number | null;
-}): { value: ReactNode; note?: ReactNode } {
+  above,
+}: ShownPrices): ReactNode[] => [
+  <Price key="input" value={input} from={above?.input} />,
+  <Price key="output" value={output} from={above?.output} />,
+];
+
+export function priceItem({ input, output, above }: ShownPrices): {
+  value: ReactNode;
+  note?: ReactNode;
+} {
   if (input === null && output === null)
     return { value: <Price value={null} /> };
   if (input === 0 && output === 0) return { value: <Price value={0} /> };
   return {
     value: (
       <>
-        <Price value={input} /> <span className="text-dim">in</span>
+        <Price value={input} from={above?.input} />{' '}
+        <span className="text-dim">in</span>
       </>
     ),
     note: (
       <>
-        <Price value={output} /> out
+        <Price value={output} from={above?.output} /> out
       </>
     ),
   };

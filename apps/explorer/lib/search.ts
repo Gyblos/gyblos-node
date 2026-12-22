@@ -1,10 +1,14 @@
+import { figureText } from '../components/board/figure-text';
 import { addressLookup } from './address-lookup';
 import { addressHref } from './config';
+import { NODE_STATE } from './constants';
 import type { DiscoverySnapshot } from './discovery';
-import { pricePerMtok, short } from './format';
+import { short } from './format';
 import { modelView, type ModelView } from './model-catalog';
-import { modelHref, modelKey } from './offers';
+import { modelPrices } from './model-table';
+import { modelHref, offersByModel } from './offers';
 import { sellerDisplayName, sellerHref } from './seller-identity';
+import { SELLER_STATUS_LABELS } from './seller-profile';
 
 export const SEARCH_LIMIT = 5;
 const EDGE = { head: 8, tail: 6 } as const;
@@ -38,13 +42,16 @@ const matches = (query: string, ...fields: (string | null | undefined)[]) =>
 
 type Snapshot = Pick<DiscoverySnapshot, 'models' | 'network' | 'sellers'>;
 
+function priceDetail({ input, output, above }: ReturnType<typeof modelPrices>) {
+  const text = (value: number | null, from = false) =>
+    `${from ? 'from ' : ''}${figureText(value, 'price')}`;
+  return input === 0 && output === 0
+    ? text(0)
+    : `${text(input, above.input)} in, ${text(output, above.output)} out`;
+}
+
 function modelItems(snapshot: Snapshot, query: string): SearchItem[] {
-  const offers = new Map(
-    snapshot.sellers
-      .flatMap((seller) => seller.models)
-      .map((offer) => [modelKey(offer), offer]),
-  );
-  return [...offers.values()]
+  return [...offersByModel(snapshot.sellers).values()]
     .map((offer) => ({
       offer,
       view: modelView(snapshot.models, offer.modelId),
@@ -55,63 +62,74 @@ function modelItems(snapshot: Snapshot, query: string): SearchItem[] {
     .sort((left, right) =>
       left.offer.modelId.localeCompare(right.offer.modelId),
     )
-    .map(({ offer, view }) => {
-      const input = pricePerMtok(offer.pricing.inputAtomicPerMtok);
-      const output = pricePerMtok(offer.pricing.outputAtomicPerMtok);
-      return {
-        title: offer.modelId,
-        detail: input === output ? input : `${input} in, ${output} out`,
-        href: modelHref(offer),
-        code: false,
-        mark: {
-          type: 'model',
-          modelId: offer.modelId,
-          family: view.family,
-        } as const,
-      };
-    });
+    .map(({ offer, view }) => ({
+      title: offer.modelId,
+      detail: priceDetail(modelPrices(offer)),
+      href: modelHref(offer),
+      code: false,
+      mark: { type: 'model', modelId: offer.modelId, family: view.family },
+    }));
+}
+
+function sellerItems(snapshot: Snapshot, query: string): SearchItem[] {
+  const nodes = snapshot.network?.nodes ?? [];
+  const models = new Map(
+    snapshot.sellers.map(({ nodeId, models: offers }) => [
+      nodeId,
+      offers.map((offer) => offer.modelId),
+    ]),
+  );
+  const byNode = new Map(nodes.map((node) => [node.nodeId, node]));
+  const gone = query
+    ? nodes.filter(
+        ({ nodeId, state }) =>
+          state !== NODE_STATE.online && !models.has(nodeId),
+      )
+    : [];
+  return [...models.keys(), ...gone.map(({ nodeId }) => nodeId)]
+    .filter((nodeId) => {
+      const node = byNode.get(nodeId);
+      return matches(
+        query,
+        nodeId,
+        node?.github?.account,
+        sellerDisplayName(node?.name ?? null),
+        ...(models.get(nodeId) ?? []),
+      );
+    })
+    .map((nodeId) => ({
+      title: searchText(nodeId),
+      detail:
+        models.get(nodeId)?.join(', ') ??
+        SELLER_STATUS_LABELS[byNode.get(nodeId)?.state ?? NODE_STATE.offline],
+      href: sellerHref(nodeId),
+      code: true,
+      mark: { type: 'seller', nodeId },
+    }));
+}
+
+function walletItems(snapshot: Snapshot, query: string): SearchItem[] {
+  const sellers = new Map<string, string[]>();
+  for (const { owner, nodeId } of query ? snapshot.sellers : [])
+    if (matches(query, owner))
+      sellers.set(owner, [...(sellers.get(owner) ?? []), nodeId]);
+  return [...sellers].map(([owner, [nodeId = '', ...others]]) => ({
+    title: searchText(owner),
+    detail: others.length
+      ? `Wallet of ${others.length + 1} sellers`
+      : `Wallet of seller ${short(nodeId)}`,
+    href: addressHref(owner),
+    code: true,
+    mark: { type: 'address' },
+  }));
 }
 
 export function searchSellers(snapshot: Snapshot, text: string): SearchGroup[] {
   const query = text.trim().toLowerCase();
-  const nodes = new Map(
-    snapshot.network?.nodes.map((node) => [node.nodeId, node]),
-  );
-  const sellers = snapshot.sellers.filter((seller) => {
-    const node = nodes.get(seller.nodeId);
-    return matches(
-      query,
-      seller.nodeId,
-      node?.github?.account,
-      sellerDisplayName(node?.name ?? null),
-      ...seller.models.map((offer) => offer.modelId),
-    );
-  });
-  const wallets = query
-    ? snapshot.sellers.filter((seller) => matches(query, seller.owner))
-    : [];
   return [
     ...group('Models', modelItems(snapshot, query)),
-    ...group(
-      'Sellers',
-      sellers.map((seller) => ({
-        title: searchText(seller.nodeId),
-        detail: seller.models.map((offer) => offer.modelId).join(', '),
-        href: sellerHref(seller.nodeId),
-        code: true,
-        mark: { type: 'seller', nodeId: seller.nodeId },
-      })),
-    ),
-    ...group(
-      'Addresses',
-      wallets.map((seller) => ({
-        title: searchText(seller.owner),
-        detail: `Wallet of seller ${short(seller.nodeId)}`,
-        href: addressHref(seller.owner),
-        code: true,
-        mark: { type: 'address' },
-      })),
-    ),
+    ...group('Sellers', sellerItems(snapshot, query)),
+    ...group('Addresses', walletItems(snapshot, query)),
   ];
 }
 

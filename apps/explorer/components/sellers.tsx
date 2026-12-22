@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { sellerOwners } from '../lib/chain-txs-shape';
 import { DISPLAY, IDENTITY } from '../lib/constants';
 import type { DiscoverySnapshot, OfferedModel, Seller } from '../lib/discovery';
-import { countFigure, sidesFigure } from '../lib/figures';
+import { requestsFigure } from '../lib/figures';
 import { count, type ZoneFormat } from '../lib/format';
 import { modelKey, uptimeRatio } from '../lib/offers';
 import { tablePager, type ExplorerQuery } from '../lib/paging';
@@ -22,6 +22,7 @@ import {
   verifiedOnly,
 } from '../lib/seller-identity';
 import { getSellerStats } from '../lib/seller-stats';
+import { requestsKnown } from '../lib/usage';
 import { Flow } from './board/animated-number';
 import { Sides } from './board/figure-strip';
 import { DataTable, type Column, type EntryRow } from './data-table';
@@ -86,21 +87,16 @@ async function OfferRequests({
     false,
     network,
   );
-  if (stats.error) return NONE;
   const served = stats.models.find(
     (item) => modelKey(item) === modelKey(model),
   );
-  const paid = served?.paid?.requests.headline ?? 0;
-  const free = served?.free?.requests.headline ?? 0;
-  const figure = (requests: number) =>
-    requests ? countFigure(requests) : null;
   return (
     <Sides
-      value={
-        sidesFigure(figure(paid), figure(free), true) ?? {
-          single: { value: 0, kind: 'count' },
-        }
-      }
+      value={requestsFigure(
+        served?.paid?.requests.headline ?? 0,
+        served?.free?.requests.headline ?? 0,
+        requestsKnown(stats.days),
+      )}
     />
   );
 }

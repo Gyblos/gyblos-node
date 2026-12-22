@@ -19,9 +19,9 @@ import {
 async function searchTransactions(
   query: string,
   network: ExplorerNetwork,
-): Promise<SearchGroup[]> {
-  if (!isAddressPart(query)) return [];
-  const { transactions } = await getChainTxs(
+): Promise<{ groups: SearchGroup[]; error: string | null }> {
+  if (!isAddressPart(query)) return { groups: [], error: null };
+  const { transactions, error } = await getChainTxs(
     null,
     null,
     SEARCH.recentTransactions,
@@ -33,7 +33,7 @@ async function searchTransactions(
       tx.signature.toLowerCase().includes(text) ||
       tx.channel.toLowerCase().includes(text),
   );
-  return found.length
+  const groups: SearchGroup[] = found.length
     ? [
         {
           title: 'Transactions',
@@ -50,6 +50,7 @@ async function searchTransactions(
         },
       ]
     : [];
+  return { groups, error };
 }
 
 export async function GET(request: NextRequest) {
@@ -61,13 +62,16 @@ export async function GET(request: NextRequest) {
     getDiscovery(),
     searchTransactions(query, network),
   ]);
-  const known = [...searchSellers(snapshot, query), ...transactions];
+  const known = [...searchSellers(snapshot, query), ...transactions.groups];
   const titles = new Set(known.map((group) => group.title));
   const links = searchLinks(query, (signature) =>
     explorerTxUrl(signature, network),
   );
   return Response.json(
-    { groups: [...known, ...links.filter(({ title }) => !titles.has(title))] },
+    {
+      groups: [...known, ...links.filter(({ title }) => !titles.has(title))],
+      complete: !snapshot.error && !transactions.error,
+    },
     { headers: { 'cache-control': 'no-store' } },
   );
 }

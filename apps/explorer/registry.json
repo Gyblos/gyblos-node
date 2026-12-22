@@ -186,6 +186,7 @@
       "title": "Bar chart card",
       "description": "A bar chart with one group of bars per period, paid and free side by side, and one readout that glides between them by pointer or arrow keys.",
       "registryDependencies": ["board-base", "figure-strip", "animated-number"],
+      "css": { "@keyframes bar-grow": { "from": { "height": "0" } } },
       "files": [
         {
           "path": "components/board/bar-chart-card.tsx",
@@ -219,6 +220,7 @@
       "title": "Rank list",
       "description": "Linked rows with a mark, a name, one bar per side and a value, longest first.",
       "registryDependencies": ["board-base"],
+      "css": { "@keyframes bar-reach": { "from": { "width": "0" } } },
       "files": [
         {
           "path": "components/board/rank-list.tsx",

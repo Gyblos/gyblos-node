@@ -7,6 +7,7 @@ import { getWindowModels } from '../lib/collector';
 import type { ModelStat } from '../lib/collector-shape';
 import { CHAIN_TXS, HOME } from '../lib/constants';
 import { getDiscovery } from '../lib/discovery-render';
+import { noPayoutsText } from '../lib/empty-text';
 import { countFigure, sidesFigure } from '../lib/figures';
 import { short } from '../lib/format';
 import { modelView, type CatalogModels } from '../lib/model-catalog';
@@ -127,7 +128,8 @@ export async function LatestPayouts() {
     .map((tx) => txRow(tx, context.owners, context.treasury))
     .filter((row) => row.money)
     .slice(0, HOME.rows);
-  if (!payouts.length) return <EmptyPanel>No payouts yet.</EmptyPanel>;
+  if (!payouts.length)
+    return <EmptyPanel>{noPayoutsText(page.next !== null)}</EmptyPanel>;
   return (
     <ul data-surface="" className={cx(SURFACE.panel, 'grow py-2')}>
       {payouts.map((row) => (

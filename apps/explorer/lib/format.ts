@@ -47,13 +47,6 @@ export function usdcDecimal(atomic: bigint): `${number}` {
   return `${sign}${whole}${decimals}` as `${number}`;
 }
 
-// Price per million tokens, from atomic units per million tokens.
-export function pricePerMtok(atomic: string): string {
-  if (!/^\d+$/.test(atomic)) return '—';
-  const value = BigInt(atomic);
-  return value === 0n ? 'Free' : usdc(value, UNITS.priceDecimals);
-}
-
 export function short(
   value: string | null,
   head: number = DISPLAY.addressHead,

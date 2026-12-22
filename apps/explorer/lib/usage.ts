@@ -117,6 +117,10 @@ export function dailyRequests(
   });
 }
 
+export const requestsKnown = (
+  days: readonly { coverage: CoverageState | null }[],
+) => days.some((day) => measured(day.coverage));
+
 export function observedSum(values: readonly (number | null)[]) {
   const observed = values.filter((value) => value !== null);
   return observed.length

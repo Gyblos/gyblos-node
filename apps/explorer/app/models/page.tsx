@@ -19,7 +19,7 @@ import {
 } from '../../lib/constants';
 import { getDiscovery } from '../../lib/discovery-render';
 import { count } from '../../lib/format';
-import { summarizeOffers } from '../../lib/offers';
+import { offersByModel } from '../../lib/offers';
 import { pageMetadata } from '../../lib/page-meta';
 import { canonicalPageHref, readQuery } from '../../lib/paging';
 
@@ -47,7 +47,7 @@ export default async function ModelsPage({
       note={
         snapshot.error ? null : (
           <>
-            {count(summarizeOffers(snapshot).models.size)} on offer
+            {count(offersByModel(snapshot.sellers).size)} on offer
             {snapshot.datedAt ? '. ' : null}
             <DatedNote snapshot={snapshot} />
           </>

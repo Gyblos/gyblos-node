@@ -6,13 +6,31 @@ import {
   dailyPayouts,
   parseChainStats,
 } from '@gyblos/explorer/chain-shape';
-import { pricePerMtok } from '@gyblos/explorer/format';
+import { listedSeller } from '@gyblos/explorer/discovery-shape';
 import { rollingWindow } from '@gyblos/explorer/range';
 
-void test('a malformed cached offer price stays unavailable', () => {
-  for (const raw of ['', '  ', '1.4', '-2', '0x10', 'unavailable'])
-    assert.equal(pricePerMtok(raw), '—');
-  assert.equal(pricePerMtok('0'), 'Free');
+void test('a malformed offer price is rejected where the index is read', () => {
+  const listed = (price: string) =>
+    listedSeller({
+      catalog: {
+        record: {
+          nodeId: 'n',
+          owner: 'o',
+          models: [
+            {
+              modelId: 'm',
+              variant: null,
+              quantization: null,
+              contextTokens: 1,
+              pricing: { inputAtomicPerMtok: price, outputAtomicPerMtok: '0' },
+            },
+          ],
+        },
+      },
+    });
+  for (const raw of ['', '  ', '1.4', '0x10', 'unavailable'])
+    assert.throws(() => listed(raw), { name: 'SourceShapeError' }, raw);
+  assert.equal(listed('0').models[0]?.pricing.inputAtomicPerMtok, '0');
 });
 
 void test('model labels name a recognized lab, else the id publisher or Unknown', async () => {
@@ -127,7 +145,7 @@ void test('lifetime activity begins at the first captured bucket', async () => {
     observed: null,
     demand: [],
   });
-  assert.equal(firstShown([row('unknown'), row('unknown')], []), 2);
+  assert.equal(firstShown([row('unknown'), row('unknown')], []), 0);
   assert.equal(
     firstShown([row('unknown'), row('final'), row('partial')], []),
     1,

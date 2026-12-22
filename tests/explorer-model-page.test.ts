@@ -1,52 +1,41 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { DISPLAY } from '@gyblos/explorer/constants';
-import { modelNow } from '@gyblos/explorer/model-page';
+import { modelRequestPoints } from '@gyblos/explorer/model-page';
 
-const offer = (input: string, output: string, contextTokens = 8192) => ({
-  modelId: 'qwen3-0.6b',
-  variant: null,
-  quantization: 'Q4_K_M',
-  contextTokens,
-  pricing: { inputAtomicPerMtok: input, outputAtomicPerMtok: output },
-});
-const seller = (nodeId: string, weekUptime: number | null) => ({
-  nodeId,
-  owner: 'owner',
-  uptime:
-    weekUptime === null
-      ? null
-      : {
-          firstSeenAt: 1,
-          readAt: 1,
-          windows: [{ days: DISPLAY.weekWindow, ratio: weekUptime }],
-        },
-  models: [],
+const slots = ['2026-12-20', '2026-12-21', '2026-12-22'].map((day, index) => ({
+  day,
+  tick: day,
+  start: index,
+  end: index + 1,
+}));
+const requests = (headline: number) => ({ requests: { headline } });
+const row = (
+  coverage: 'final' | 'pending',
+  paid: number | null = null,
+  free: number | null = null,
+) => ({
+  coverage,
+  paid: paid === null ? null : requests(paid),
+  free: free === null ? null : requests(free),
 });
 
-void test('the now summary counts sellers, free and paid offers, lowest prices, context and uptime', () => {
-  const now = modelNow([
-    { seller: seller('a', 1), offer: offer('0', '0', 4096) },
-    { seller: seller('b', 0.5), offer: offer('26000', '104000', 16384) },
-    { seller: seller('c', null), offer: offer('52000', '90000', 32768) },
-  ]);
-  assert.deepEqual(now, {
-    sellers: 3,
-    free: 1,
-    paid: 2,
-    minInput: 26000n,
-    minOutput: 90000n,
-    context: 32768,
-    weekUptime: 0.75,
-  });
-  assert.deepEqual(modelNow([]), {
-    sellers: 0,
-    free: 0,
-    paid: 0,
-    minInput: null,
-    minOutput: null,
-    context: 0,
-    weekUptime: null,
-  });
+void test("a model's request chart keeps an unmeasured period apart from zero", () => {
+  const identity = { modelId: 'm', variant: null, quantization: null };
+  const model = { ...identity, paid: requests(3), free: null };
+  const seller = {
+    models: [model],
+    days: [row('final', 3), row('final'), row('pending')],
+    error: null,
+  };
+  const points = modelRequestPoints(slots, model, [seller]);
+  assert.deepEqual(
+    points?.map(({ values }) => values),
+    [
+      [3, 0],
+      [0, 0],
+      [null, null],
+    ],
+  );
+  assert.equal(points?.at(-1)?.note, 'pending');
 });

@@ -2,10 +2,10 @@ import type { ModelStat } from '../lib/collector-shape';
 import { DETAIL, DISPLAY, PRICE_UNIT, WHOLE_DAYS_NOTE } from '../lib/constants';
 import type { DiscoverySnapshot, OfferedModel, Seller } from '../lib/discovery';
 import { count } from '../lib/format';
-import { modelNow, modelRequestPoints } from '../lib/model-page';
-import { modelFigures, offerPrice, servedSide } from '../lib/model-table';
+import { modelRequestPoints } from '../lib/model-page';
+import { modelFigures, modelPrices, servedSide } from '../lib/model-table';
 import { priceSince, type OfferPriceHistory } from '../lib/offer-price-history';
-import { modelHref, modelKey, uptimeRatio } from '../lib/offers';
+import { modelHref, modelKey, modelOffers, uptimeRatio } from '../lib/offers';
 import type { ExplorerQuery } from '../lib/paging';
 import { requestNetwork } from '../lib/request-network';
 import { requestTimeZone } from '../lib/request-time-zone';
@@ -20,6 +20,7 @@ import { DataTable } from './data-table';
 import { FirstTokenCard, RequestsCard } from './detail-charts';
 import {
   CONTEXT_COLUMN,
+  isFreeOffer,
   offerPrices,
   plainColumns,
   PRICE_COLUMNS,
@@ -88,19 +89,25 @@ export async function ModelUsage({
     paid: servedSide(stat?.paid ?? null),
     free: servedSide(stat?.free ?? null),
   });
-  const now = modelNow(offers);
-  const prices = {
-    input: offerPrice(now, 'input'),
-    output: offerPrice(now, 'output'),
-  };
+  const now = modelOffers(offers.map(({ offer }) => offer));
+  const prices = modelPrices(now);
+  const paid = offers
+    .filter(({ offer }) => !isFreeOffer(offer))
+    .map(({ offer }) => offerPrices(offer));
   const requests = await readRequestPoints(stat, offers, query);
   const none = { single: { value: 0, kind: 'count' as const } };
   return (
     <>
       <FigureStrip
         items={[
-          { label: 'Input /1M', value: <Price value={prices.input} /> },
-          { label: 'Output /1M', value: <Price value={prices.output} /> },
+          {
+            label: 'Input /1M',
+            value: <Price value={prices.input} from={prices.above.input} />,
+          },
+          {
+            label: 'Output /1M',
+            value: <Price value={prices.output} from={prices.above.output} />,
+          },
           {
             label: 'Requests',
             value: <Sides value={figures.requests ?? (known ? none : null)} />,
@@ -110,12 +117,8 @@ export async function ModelUsage({
           { label: 'Tokens/s', value: <Sides value={figures.speed} /> },
         ]}
       />
-      {prices.input !== null &&
-      prices.output !== null &&
-      prices.input + prices.output > 0 ? (
-        <CostCalculator
-          prices={{ input: prices.input, output: prices.output }}
-        />
+      {paid.length ? (
+        <CostCalculator prices={paid} free={Boolean(now?.free)} />
       ) : null}
       {known ? (
         <div className={`mt-3 lg:mt-4 ${requests ? PAIR : ''}`}>

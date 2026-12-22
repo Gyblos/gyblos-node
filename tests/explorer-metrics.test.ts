@@ -21,7 +21,7 @@ import {
   modelRows,
   offerPrice,
 } from '@gyblos/explorer/model-table';
-import { summarizeOffers } from '@gyblos/explorer/offers';
+import { offersByModel } from '@gyblos/explorer/offers';
 import { successRate, summarizeUsage } from '@gyblos/explorer/usage';
 
 const BUCKETS = [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 30000, 60000];
@@ -250,60 +250,34 @@ void test('offers of the same model with different variants are summarized apart
     contextTokens: 1,
     pricing: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
   });
-  const summary = summarizeOffers({
-    generatedAt: 0,
-    network: null,
-    datedAt: null,
-    networkDatedAt: null,
-    models: {},
-    error: null,
-    sellers: [
-      {
-        nodeId: 'n',
-        owner: 'o',
-        uptime: null,
-        models: [offer(null), offer('instruct')],
-      },
-    ],
-  });
+  const summary = offersByModel([{ models: [offer(null), offer('instruct')] }]);
   assert.deepEqual(
-    [...summary.models.values()].map((model) => model.variant),
+    [...summary.values()].map((model) => model.variant),
     [null, 'instruct'],
   );
 });
 
 void test('the models table joins offers now with receipts, keeps both kinds of rows and counts cancellations apart', () => {
-  const offers = summarizeOffers({
-    generatedAt: 0,
-    network: null,
-    datedAt: null,
-    networkDatedAt: null,
-    models: {},
-    error: null,
-    sellers: [
-      {
-        nodeId: 'n',
-        owner: 'o',
-        uptime: null,
-        models: [
-          {
-            modelId: 'new',
-            variant: null,
-            quantization: null,
-            contextTokens: 8,
-            pricing: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
-          },
-          {
-            modelId: 'served',
-            variant: null,
-            quantization: 'Q4',
-            contextTokens: 8,
-            pricing: { inputAtomicPerMtok: '5', outputAtomicPerMtok: '9' },
-          },
-        ],
-      },
-    ],
-  });
+  const offers = offersByModel([
+    {
+      models: [
+        {
+          modelId: 'new',
+          variant: null,
+          quantization: null,
+          contextTokens: 8,
+          pricing: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
+        },
+        {
+          modelId: 'served',
+          variant: null,
+          quantization: 'Q4',
+          contextTokens: 8,
+          pricing: { inputAtomicPerMtok: '5', outputAtomicPerMtok: '9' },
+        },
+      ],
+    },
+  ]);
   const withCancel = (completed: number, failed: number, cancelled: number) => {
     const base = side(completed + failed + cancelled, completed, failed, 0);
     return {
@@ -354,7 +328,7 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
       paid: withCancel(0, 0, 0),
     },
   ];
-  const rows = modelRows(offers.models, stats);
+  const rows = modelRows(offers, stats);
   assert.deepEqual(
     rows.map((row) => [row.modelId, row.variant]),
     [
@@ -365,7 +339,7 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
     ],
   );
   const [served, fresh, cancelledOnly, gone] = rows;
-  assert.equal(served?.now?.minOutput, 9n);
+  assert.equal(served?.now?.output?.lowest, 9n);
   assert.ok(served && cancelledOnly && gone);
   assert.deepEqual(modelFigures(served), {
     requests: { paid: { value: 23, kind: 'count' }, free: null },

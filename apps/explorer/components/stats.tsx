@@ -16,6 +16,8 @@ import {
 import {
   buyersFigure,
   countFigure,
+  figureLabel,
+  floorFigure,
   rateFigure,
   sidesFigure,
   usdcFigure,
@@ -119,11 +121,10 @@ function ChainCharts({ period }: { period: Period }) {
         value={
           <span className="text-money">
             <Flow
-              figure={
-                period.paid.total === null
-                  ? null
-                  : usdcFigure(period.paid.total)
-              }
+              figure={floorFigure(
+                usdcFigure(period.paid.total),
+                period.paid.complete,
+              )}
             />
           </span>
         }
@@ -139,7 +140,14 @@ function ChainCharts({ period }: { period: Period }) {
       </BarChartCard>
       <BarChartCard
         label="Channels opened"
-        value={<Flow figure={countFigure(chain.error ? null : totals.opens)} />}
+        value={
+          <Flow
+            figure={floorFigure(
+              countFigure(chain.error ? null : totals.opens),
+              period.paid.complete,
+            )}
+          />
+        }
       >
         <BarChart
           label="Channels opened"
@@ -164,7 +172,12 @@ async function Totals({ period, days }: { period: Period; days: RangeDays }) {
   const usage = summarizeUsage({ days: period.usage ?? [] });
   const { totals, feeShare } = summarizeChain(period.chain);
   const money = (atomic: bigint) => (
-    <Flow figure={period.chain.error ? null : usdcFigure(atomic)} />
+    <Flow
+      figure={floorFigure(
+        usdcFigure(period.chain.error ? null : atomic),
+        period.paid.complete,
+      )}
+    />
   );
   const lifetime = days === ALL_TIME;
   const buyers = (side: 'paid' | 'free') => {
@@ -197,7 +210,9 @@ async function Totals({ period, days }: { period: Period; days: RangeDays }) {
         {
           label: 'Fees',
           value: money(feesOf(totals)),
-          ...(feeShare ? { note: percent(feeShare) } : {}),
+          ...(feeShare && period.paid.complete
+            ? { note: percent(feeShare) }
+            : {}),
         },
         { label: 'Back to buyers', value: money(totals.refunded) },
       ]}
@@ -205,6 +220,7 @@ async function Totals({ period, days }: { period: Period; days: RangeDays }) {
   );
 }
 
+const sideText = (value: number | null) => figureLabel(countFigure(value));
 const plain = (value: number | null): ReactNode =>
   value === null ? NONE : count(value);
 
@@ -233,10 +249,9 @@ function Breakdown({ period }: { period: Period }) {
             item: {
               mark: <MarkTile icon={<CalendarDays aria-hidden />} />,
               title: row.label,
-              detail:
-                row.paid === null || row.free === null
-                  ? UNAVAILABLE
-                  : `${count(row.paid)} paid, ${count(row.free)} free`,
+              detail: period.usage
+                ? `${sideText(row.paid)} paid, ${sideText(row.free)} free`
+                : UNAVAILABLE,
               value: (
                 <span className="text-money">
                   <Amount value={row.paidOut} />

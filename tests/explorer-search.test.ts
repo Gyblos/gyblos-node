@@ -70,6 +70,67 @@ void test('only text that can be part of an address asks for transactions', () =
   assert.equal(isAddressPart('0OIl'), false);
 });
 
+void test('two sellers with one owner address give one result', () => {
+  const shared = {
+    ...snapshot,
+    sellers: snapshot.sellers.map((seller) => ({ ...seller, owner: OWNER })),
+  };
+  const [addresses] = searchSellers(shared, OWNER);
+  assert.deepEqual(
+    addresses?.items.map(({ href, detail }) => [href, detail]),
+    [[`/addresses/${OWNER}`, 'Wallet of 2 sellers']],
+  );
+});
+
+void test('a seller that is not online is found by its node ID or its GitHub account', () => {
+  const gone = 'c3'.repeat(32);
+  const network = {
+    counts: { total: 1, online: 0, offline: 1, unpublished: 0 },
+    truncated: false,
+    generatedAt: 0,
+    nodes: [
+      {
+        nodeId: gone,
+        state: 'offline' as const,
+        firstSeenAt: 1,
+        lastSeenAt: 2,
+        models: [],
+        name: null,
+        github: { account: 'octo-seller', gist: 'g' },
+      },
+    ],
+  };
+  for (const query of [gone, 'octo-sel'])
+    assert.deepEqual(
+      searchSellers({ ...snapshot, network }, query).map((group) => [
+        group.title,
+        group.items.map(({ href, detail }) => [href, detail]),
+      ]),
+      [['Sellers', [[`/sellers/${gone}`, 'Offline']]]],
+    );
+  assert.equal(
+    searchSellers({ ...snapshot, network }, '')
+      .flatMap((group) => group.items)
+      .some((item) => item.href.includes(gone)),
+    false,
+  );
+});
+
+void test("a model's price does not depend on the order of its sellers", () => {
+  const costly = {
+    ...offer('kimi-k3'),
+    pricing: { inputAtomicPerMtok: '900000', outputAtomicPerMtok: '900000' },
+  };
+  const sellers = [
+    { ...snapshot.sellers[0]!, models: [costly] },
+    snapshot.sellers[1]!,
+  ];
+  const detail = (list: typeof sellers) =>
+    searchSellers({ ...snapshot, sellers: list }, 'kimi')[0]?.items[0]?.detail;
+  assert.equal(detail(sellers), 'from $0.0500 in, from $0.2000 out');
+  assert.equal(detail([...sellers].reverse()), detail(sellers));
+});
+
 void test('each group is bounded', () => {
   const many = {
     ...snapshot,

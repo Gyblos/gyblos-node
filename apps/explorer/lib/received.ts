@@ -5,7 +5,7 @@ import { getChainTxs } from './chain-txs';
 import type { ChainTx } from './chain-txs-shape';
 import type { ExplorerNetwork } from './config';
 import { CHAIN_TXS } from './constants';
-import { countFigure, usdcFigure } from './figures';
+import { countFigure, floorFigure, usdcFigure } from './figures';
 import type { RangeDays } from './range';
 import { requestNetwork } from './request-network';
 import { requestWindow } from './request-window';
@@ -19,10 +19,11 @@ export function sumReceived(transactions: readonly Paying[], start: number) {
   const totals = new Map<string, bigint>();
   let exact = true;
   for (const tx of transactions) {
-    if (tx.kind !== 'distribute' || (tx.blockTime ?? 0) < start) continue;
+    if (tx.kind !== 'distribute' || (tx.blockTime ?? start) < start) continue;
     const owner = tx.recipients[0];
     const shared = tx.batched || (tx.split?.channels ?? 1) > 1;
-    if (!owner || shared || tx.amount === null) exact = false;
+    if (!owner || shared || tx.amount === null || tx.blockTime === null)
+      exact = false;
     else totals.set(owner, (totals.get(owner) ?? 0n) + tx.amount);
   }
   return { totals, exact };
@@ -51,7 +52,7 @@ export async function readTransactionsSince(
     const oldest = found.at(-1)?.blockTime ?? Infinity;
     if (!before || oldest < start)
       return {
-        transactions: found.filter((tx) => (tx.blockTime ?? 0) >= start),
+        transactions: found.filter((tx) => (tx.blockTime ?? start) >= start),
         treasury,
         complete: true,
         error: false,
@@ -83,9 +84,8 @@ export function receivedFigure(
   owner: string | null,
 ): Figure | null {
   const total = owner ? received.totals.get(owner) : undefined;
-  if (!owner || received.error || (!received.exact && !total)) return null;
-  const figure = usdcFigure(total ?? 0n);
-  return figure && !received.exact ? { ...figure, prefix: '≥ ' } : figure;
+  if (!owner || received.error) return null;
+  return floorFigure(usdcFigure(total ?? 0n), received.exact);
 }
 
 export function payoutsFigure(
@@ -99,7 +99,5 @@ export function payoutsFigure(
   const { length } = read.transactions.filter(
     (tx) => tx.kind === 'distribute' && tx.recipients[0] === owner,
   );
-  if (read.error || (!read.complete && !length)) return null;
-  const figure = countFigure(length);
-  return figure && !read.complete ? { ...figure, prefix: '≥ ' } : figure;
+  return read.error ? null : floorFigure(countFigure(length), read.complete);
 }

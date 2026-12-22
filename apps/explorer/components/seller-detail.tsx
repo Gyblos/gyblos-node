@@ -4,9 +4,9 @@ import { addressHref, gistUrl } from '../lib/config';
 import { DETAIL, PAGES, PRICE_UNIT, UNAVAILABLE } from '../lib/constants';
 import type { DiscoverySnapshot } from '../lib/discovery';
 import {
-  countFigure,
   latencyFigure,
   rateFigure,
+  requestsFigure,
   sidesFigure,
   speedFigure,
 } from '../lib/figures';
@@ -27,6 +27,7 @@ import {
   type SellerProfile,
 } from '../lib/seller-profile';
 import { getSellerStats } from '../lib/seller-stats';
+import { requestsKnown } from '../lib/usage';
 import { readPeriod } from './activity-report';
 import { Flow } from './board/animated-number';
 import { FigureStrip, Sides } from './board/figure-strip';
@@ -68,7 +69,7 @@ const readSeller = async (nodeId: string, days: RangeDays) => {
     true,
     network,
   );
-  return { period, stats, rows: stats.days.slice(-period.slots.length) };
+  return { period, stats };
 };
 
 async function Received({
@@ -93,20 +94,16 @@ export async function SellerUsage({
   profile: SellerProfile;
   query: ExplorerQuery;
 }) {
-  const { period, stats, rows } = await readSeller(profile.nodeId, query.days);
-  const { paid, free, active } = sellerTotals(rows);
+  const { period, stats } = await readSeller(profile.nodeId, query.days);
+  const { paid, free, active } = sellerTotals(stats.days);
   const figure = <Value,>(
     read: (side: typeof paid, name: 'paid' | 'free') => Value,
   ) => ({ paid: read(paid, 'paid'), free: read(free, 'free') });
-  const requests = figure((side) =>
-    side.requests ? countFigure(side.requests) : null,
-  );
   const success = figure((side) => rateFigure(side.successRate));
   const first = figure((side) => latencyFigure(side.firstToken));
   const speed = figure((_side, name) =>
     speedFigure(sellerSpeed(stats.models, name)),
   );
-  const none = { single: { value: 0, kind: 'count' as const } };
   const latency = (name: 'paid' | 'free') =>
     sumLatency(active.map((row) => row[name]?.sellerLatency.firstToken));
   return (
@@ -115,16 +112,22 @@ export async function SellerUsage({
         items={[
           {
             label: 'Received',
-            value: <Received owner={profile.owner} days={query.days} />,
+            value: (
+              <Received
+                owner={profile.ownerShared ? null : profile.owner}
+                days={query.days}
+              />
+            ),
           },
           {
             label: 'Requests',
             value: (
               <Sides
-                value={
-                  sidesFigure(requests.paid, requests.free, true) ??
-                  (stats.error ? null : none)
-                }
+                value={requestsFigure(
+                  paid.requests,
+                  free.requests,
+                  requestsKnown(stats.days),
+                )}
               />
             ),
           },
@@ -154,7 +157,7 @@ export async function SellerUsage({
           unit={period.window.unit}
           points={sidePoints(
             period.slots,
-            stats.error ? null : rows,
+            stats.error ? null : stats.days.slice(-period.slots.length),
             (side) => side.requests.headline,
           )}
           {...(stats.error ? { empty: UNAVAILABLE } : {})}
