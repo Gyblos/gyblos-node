@@ -97,14 +97,12 @@ void test('a seller that keeps the failed request leaves the buyer to release it
   assert.equal(f.f.buyer.pendingBlockRequest(), undefined);
   assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '0');
   configureBlockEngine(f.offers);
-  await assert.rejects(
-    f.buyer.execute(await f.offers.quote(2), f.offers.input),
-    { code: SESSION_CODES.BUSY },
-  );
-  assert.equal(await f.buyer.reconcile(), undefined);
-  assert.equal(f.f.buyer.snapshot().reservedAtomic, '0');
-  assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '0');
-  assert.equal(f.f.seller().snapshot().cumulativeAtomic, '0');
+  await f.buyer.execute(await f.offers.quote(2), f.offers.input);
+  const { cumulativeAtomic } = f.f.buyer.snapshot();
+  assert.notEqual(cumulativeAtomic, '0');
+  assert.equal(f.f.seller().snapshot().cumulativeAtomic, cumulativeAtomic);
+  assert.equal(f.f.seller().snapshot().reservedAtomic, '0');
+  assert.deepEqual(f.f.calls, ['deposit']);
 });
 
 void test('request reuse cannot approve away output published before an engine failure', async (t) => {

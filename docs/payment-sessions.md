@@ -544,9 +544,18 @@ total or state keeps the request and the pool blocked as
 `PAYMENT_SESSION_UNVERIFIED`, and nothing is released. If the seller stays
 silent, or answers for another channel, the retries end as
 `PAYMENT_SESSION_STATUS_UNKNOWN` instead of `PAYMENT_SESSION_UNVERIFIED`, and
-requests to other sellers also fail with that code. A seller keeps an unaccepted
-request until it finishes or closes idle, so its next request can fail busy
-until then.
+requests to other sellers also fail with that code.
+
+The seller keeps an unaccepted request until the same buyer sends its next one
+on that channel. A buyer can't start another request while it holds a signature
+the seller has not acknowledged, so that next request proves nothing signed is
+pending. If the earlier request has no accepted payment and its generation has
+ended, the seller drops it, with any bill the buyer never approved, and answers
+the new one on the same channel with no new deposit. This also frees a channel
+an earlier version left busy, after either side restarts. While the earlier
+answer is still being generated, or once a block of it was paid, the new request
+fails with `PAYMENT_SESSION_BUSY` as before. A dropped request can't run or be
+charged again and still counts toward the channel's request limit.
 
 ## Conversations and streaming
 
@@ -644,7 +653,8 @@ events are bounded, and every wait uses the request's original deadline.
 Cancelling before a verified terminal creates no new approval. It stops
 publication, aborts generation and keeps any pending financial intent. Once
 verified usage is durably approved, cancelling can't revoke it; recovery only
-resends that original approval.
+resends that original approval. The buyer's next question to that seller
+[releases the cancelled request](#multiple-sellers).
 
 ### Block checkpoints
 
@@ -1088,8 +1098,8 @@ downgrade.
   first, then buyers. Until both sides of an open block channel run version 6,
   it can't execute, close or recover cooperatively; the seller keeps its highest
   accepted voucher meanwhile.
-- A seller journal that released an unbilled failed request keeps that request's
-  identifier and digest in `releasedRequests`, so the identifier stays
+- A seller journal that released a failed or cancelled request keeps that
+  request's identifier and digest in `releasedRequests`, so the identifier stays
   single-use. Binaries without that field refuse the journal: don't downgrade
   after such a release.
 
