@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { MAINNET_USDC } from '@gyblos/config';
+import { FREE_OUTPUT_TOKENS, MAINNET_USDC } from '@gyblos/config';
+import { MODEL } from '@gyblos/engine-ollama/model';
 import { runCli } from '@gyblos/node-app/cli';
 import {
   INIT_ERRORS,
@@ -54,6 +55,8 @@ void test('docs: the vLLM guide configures an offer that the seller accepts', as
           .offers[0]?.offer.kind;
       });
       assert.deepEqual(kinds, ['free', 'paid', 'free'], page);
+      const longest = /max_output_tokens = (\d+)/.exec(text)?.[1];
+      assert.ok(Number(longest) >= FREE_OUTPUT_TOKENS.default, page);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -91,6 +94,7 @@ void test('docs: the vLLM guide quotes the commands, output and codes of the sel
     SERVICE_ERRORS.EPHEMERAL_INSTALL,
     SERVICE_ERRORS.ALREADY_INSTALLED,
     SERVICE_ERRORS.COMMAND_FAILED,
+    `Quantization [${MODEL.quantization}] (- to clear):`,
     `--mint ${MAINNET_USDC}`,
     `systemctl --user reset-failed ${SERVICE.unit.replace('.service', '')}`,
   ];

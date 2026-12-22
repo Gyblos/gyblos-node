@@ -28,16 +28,15 @@ curl http://127.0.0.1:8000/v1/models
 ```
 
 Keep the `id` it prints, for example `Qwen/Qwen3.6-35B-A3B`: you need it in step 3. If your server uses another
-port, change `8000` here and in step 3. If you started vLLM with `--api-key`, this command is refused without
-the key; that is expected.
+port, change `8000` here and in step 3. If you started vLLM with `--api-key`, this command is refused without the key; that is expected. The `id` is then the name you gave with `--served-model-name` or, without it, with `--model`.
 
 Three vLLM options matter to a seller:
 
-| vLLM option                                          | Why it matters                                                                                                   |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `--host 127.0.0.1`                                   | Keeps vLLM reachable only from this machine. Buyers reach the seller, never vLLM                                 |
-| `--max-model-len`                                    | The longest conversation plus answer, in tokens. The seller must not promise more                                |
-| `--enable-auto-tool-choice` and `--tool-call-parser` | Coding agents call tools. Without these options, vLLM can refuse those requests. The parser depends on the model |
+| vLLM option                                          | Why it matters                                                                                                                                                                     |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--host 127.0.0.1`                                   | Keeps vLLM reachable only from this machine. Buyers reach the seller, never vLLM. If vLLM runs in Docker, leave this option out and publish its port with `-p 127.0.0.1:8000:8000` |
+| `--max-model-len`                                    | The longest conversation plus answer, in tokens. The seller must not promise more                                                                                                  |
+| `--enable-auto-tool-choice` and `--tool-call-parser` | Coding agents call tools. Without these options, vLLM can refuse those requests. The parser depends on the model                                                                   |
 
 <Callout type="warn" title="Buyers' messages reach your machine">
   Your vLLM receives buyers' messages as plain text. Turn off any logging of
@@ -95,12 +94,12 @@ Change these values to match your server before you run it:
 Many recent models think before they answer. Buyers don't get that thinking with this offer, so tell vLLM to
 skip it. What to do depends on the model:
 
-| Your model                                                       | What to do                                                                          |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| A catalog Qwen3 model (`qwen3-0.6b` to `qwen3-235b-a22b`)        | Nothing here: the seller turns thinking off by itself. Install the tokenizer, below |
-| Another model with a thinking switch, such as Qwen3.6 or Qwen3.8 | Add `thinking = "chat_template"`, below                                             |
-| A model that doesn't think                                       | Nothing                                                                             |
-| `gpt-oss-20b` and `gpt-oss-120b`                                 | They can't turn thinking off, so you can't sell them yet                            |
+| Your model                                                                                     | What to do                                                                          |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| A catalog Qwen3 model (`qwen3-0.6b` to `qwen3-235b-a22b`)                                      | Nothing here: the seller turns thinking off by itself. Install the tokenizer, below |
+| Another model whose chat template has the `enable_thinking` switch, such as Qwen3.6 or Qwen3.8 | Add `thinking = "chat_template"`, below                                             |
+| A model that doesn't think                                                                     | Nothing                                                                             |
+| `gpt-oss-20b` and `gpt-oss-120b`                                                               | They can't turn thinking off, so you can't sell them yet                            |
 
 This command opens the settings in a text editor:
 
@@ -136,8 +135,7 @@ warning `REASONING_UNVERIFIED`, you can continue: Gyblos can't confirm the model
 
 ### If vLLM asks for a key [#api-key]
 
-Skip this if you didn't start vLLM with `--api-key`. Otherwise, run `gyblos seller init` with
-`--api-key-env VLLM_API_KEY` instead of `none`. That is the name of a variable; the key itself goes in a private file.
+Skip this if you didn't start vLLM with `--api-key`. Otherwise, open `~/.gyblos/config.toml` and add `api_key_env = "VLLM_API_KEY"` inside the braces of the `engine` line, after a comma. That is the name of a variable; the key itself goes in a private file.
 
 This command creates the private file:
 
@@ -348,11 +346,17 @@ program:
 npm install -g gyblos
 ```
 
-This command sets up a buyer; type your model's public name when it asks for the model:
+This command sets up a buyer and asks you several questions:
 
 ```sh
 gyblos buyer init --advanced
 ```
+
+Answer three of them, and press Enter at the others:
+
+- `Model ID`: your model's public name, the one you gave to `--model`.
+- `Quantization [Q4_K_M] (- to clear):`: type `-`. With the value it suggests, the buyer can't match a vLLM seller.
+- `Save these settings and prepare the local buyer identity? [y/N]:`: type `y`.
 
 This command signs the buyer in with GitHub:
 
@@ -427,12 +431,13 @@ vLLM's capacity, and your own use of the same vLLM competes with it.
 On a free offer, the limits in the `free` line decide how much you give away per UTC day:
 
 ```toml
-free = { daily_token_cap = 100000, per_buyer_cap = 20000, max_output_tokens = 2048 }
+free = { daily_token_cap = 100000, per_buyer_cap = 20000, max_output_tokens = 4096 }
 ```
 
 - `daily_token_cap` is the total for all buyers, and `per_buyer_cap` is the total for each one. Both count what
   the buyer sends plus the answer.
-- `max_output_tokens` is the longest answer one request can ask for.
+- `max_output_tokens` is the longest answer one request can ask for. Buyers ask for 4,096 unless they change it, and
+  your seller refuses anyone who asks for more than your limit, so a lower number turns most buyers away.
 - Except for catalog Qwen3 models, each request uses up the size of its text in bytes plus the longest answer it
   asked for, even if the real answer is short. The limits run out sooner than the real tokens.
 - The counts start again when the seller restarts. A person can use several buyer identities, so trust the daily
@@ -445,6 +450,13 @@ These limits don't apply to a priced offer. There, you can refuse long requests 
 To leave the public list and keep the seller running, set `publish = false` under `[discovery]` and restart it.
 Buyers stop finding it within about two minutes.
 
+<Callout type="warn" title="If you charge, let payments finish first">
+  Set `publish = false`, restart, and keep the seller running until the open
+  payment channels have settled; a channel can stay open for up to 24 hours. A
+  seller that is off when a channel closes can lose money it earned and hadn't
+  collected yet.
+</Callout>
+
 To stop completely, this command stops the seller and removes the background service; your keys and settings stay:
 
 ```sh
@@ -455,25 +467,25 @@ To start again later, run `gyblos seller service install`. Your registration is 
 
 ## 12. Common errors [#errors]
 
-| Code                                   | What it means and what to do                                                                                                                     |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `INIT_FILE_EXISTS`                     | The settings already exist. Edit them, or add `--force` to `gyblos seller init` to replace them                                                  |
-| `INIT_CONFIG_INVALID`                  | A value isn't accepted, and nothing was written. The line above it shows the reason, often one of the next three                                 |
-| `INSECURE_URL`                         | The vLLM address is on your network without encryption. Run the seller on the vLLM machine and use `http://127.0.0.1:8000/v1`                    |
-| `SELLER_OFFER_ENGINE_UNSUPPORTED`      | You probably wrote `localhost`. Write `127.0.0.1`                                                                                                |
-| `REASONING_NEEDS_THINKING`             | This model can't turn thinking off, so you can't sell it yet                                                                                     |
-| `ROLE_MISSING`                         | The keys don't exist yet. Do [step 4](#keys)                                                                                                     |
-| `TOKENIZER_UNAVAILABLE`                | A catalog Qwen3 model needs its tokenizer. Run `gyblos tokenizer`                                                                                |
-| `SELLER_OFFER_API_KEY_MISSING`         | The vLLM key isn't loaded. Check `seller.env`, and [load it](#api-key) before you run `gyblos doctor`                                            |
-| `ENGINE_UNAVAILABLE`                   | vLLM doesn't answer at that address, or doesn't have that model. Repeat the command in [step 1](#requirements) and compare the port and the `id` |
-| `ENGINE_INVALID_RESPONSE`              | vLLM's answer can't be used, often because it holds only hidden thinking. Check [Turn thinking off](#thinking)                                   |
-| `STOPPED` with `private-engine-warmup` | The seller started while vLLM wasn't ready and gave up. Follow [After a reboot](#after-a-reboot)                                                 |
-| `SERVICE_COMMAND_FAILED`               | The system couldn't start the service, often after several failed starts. Follow [After a reboot](#after-a-reboot)                               |
-| `SERVICE_ROOT_REFUSED`                 | You used `root` or `sudo`. Use your ordinary account                                                                                             |
-| `SERVICE_EPHEMERAL_INSTALL`            | You ran it with `npx`. Install it as in [step 2](#install)                                                                                       |
-| `SERVICE_ALREADY_INSTALLED`            | The service exists. To apply a change, run `gyblos seller service restart`                                                                       |
-| `DISCOVERY_PUBLISH_NOT_ALLOWED`        | The public list doesn't accept this seller. Check that `gyblos seller register` ended well                                                       |
-| `FEE_PAYER_UNFUNDED`, `FEE_PAYER_RENT` | The `fee payer` address doesn't have enough SOL. Send it about 0.05 SOL                                                                          |
+| Code                                   | What it means and what to do                                                                                                                                                                                                                                                                             |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INIT_FILE_EXISTS`                     | The settings already exist. Edit them, or add `--force` to `gyblos seller init` to replace them                                                                                                                                                                                                          |
+| `INIT_CONFIG_INVALID`                  | A value isn't accepted, and nothing was written. The line above it shows the reason, often one of the next three                                                                                                                                                                                         |
+| `INSECURE_URL`                         | The vLLM address is on your network without encryption. Run the seller on the vLLM machine and use `http://127.0.0.1:8000/v1`                                                                                                                                                                            |
+| `SELLER_OFFER_ENGINE_UNSUPPORTED`      | You probably wrote `localhost`. Write `127.0.0.1`                                                                                                                                                                                                                                                        |
+| `REASONING_NEEDS_THINKING`             | This model can't turn thinking off, so you can't sell it yet                                                                                                                                                                                                                                             |
+| `ROLE_MISSING`                         | The keys don't exist yet. Do [step 4](#keys)                                                                                                                                                                                                                                                             |
+| `TOKENIZER_UNAVAILABLE`                | A catalog Qwen3 model needs its tokenizer. Run `gyblos tokenizer`                                                                                                                                                                                                                                        |
+| `SELLER_OFFER_API_KEY_MISSING`         | The vLLM key isn't loaded. Check `seller.env`, and [load it](#api-key) before you run `gyblos doctor`                                                                                                                                                                                                    |
+| `ENGINE_UNAVAILABLE`                   | vLLM doesn't answer at that address, or doesn't have that model. Repeat the command in [step 1](#requirements) and compare the port and the `id`                                                                                                                                                         |
+| `ENGINE_INVALID_RESPONSE`              | vLLM's answer can't be used, often because it holds only hidden thinking. Check [Turn thinking off](#thinking)                                                                                                                                                                                           |
+| `STOPPED` with `private-engine-warmup` | The seller couldn't get a first answer from vLLM and gave up. Check three causes: vLLM was still loading, the model is [still thinking](#thinking), or less than 1.5 GiB of memory is free. Fix it, then follow [After a reboot](#after-a-reboot). `gyblos doctor` can say `READY` in the last two cases |
+| `SERVICE_COMMAND_FAILED`               | The system couldn't start the service, often after several failed starts. Follow [After a reboot](#after-a-reboot)                                                                                                                                                                                       |
+| `SERVICE_ROOT_REFUSED`                 | You used `root` or `sudo`. Use your ordinary account                                                                                                                                                                                                                                                     |
+| `SERVICE_EPHEMERAL_INSTALL`            | You ran it with `npx`. Install it as in [step 2](#install)                                                                                                                                                                                                                                               |
+| `SERVICE_ALREADY_INSTALLED`            | The service exists. To apply a change, run `gyblos seller service restart`                                                                                                                                                                                                                               |
+| `DISCOVERY_PUBLISH_NOT_ALLOWED`        | The public list doesn't accept this seller. Check that `gyblos seller register` ended well                                                                                                                                                                                                               |
+| `FEE_PAYER_UNFUNDED`, `FEE_PAYER_RENT` | The `fee payer` address doesn't have enough SOL. Send it about 0.05 SOL                                                                                                                                                                                                                                  |
 
 Other codes are in [Troubleshooting](/en/help/troubleshooting). If you ask for help in the
 [Gyblos Telegram](https://t.me/gyblos), send the code and the output of `gyblos seller status`, never your keys,
