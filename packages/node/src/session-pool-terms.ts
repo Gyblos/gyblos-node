@@ -33,14 +33,15 @@ export async function poolTerms<Remote extends BatchDestination>(
     const pool = await catalog(state);
     const existing = await sellerRow(pool, quote, state);
     const stored = existing?.stored;
+    const returnable = returnableSeller(existing);
     const retired =
+      !returnable &&
       state.options.retired?.(stored?.snapshot.channelId ?? '') === true;
     const fresh =
       !existing ||
       !!stored?.notCreated ||
       !!stored?.openingReturned ||
-      (!retired &&
-        returnableSeller(existing) &&
+      (returnable &&
         (await admitReturningSeller(state.options, quote, state.managers)));
     if (
       existing &&
