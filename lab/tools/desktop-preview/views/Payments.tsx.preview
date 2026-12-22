@@ -371,7 +371,7 @@ function BalanceSummary({ channels }: { channels: readonly PreviewChannel[] }) {
       </div>
       <StatGrid>
         <StatCard label="Available · USDC" help="USDC in your wallet that is not held in a channel. New channels are paid from here." value={usdcShort(balance)} detail={balance > 0n ? 'Ready to use' : PREVIEW_MONEY_COPY.noBalance} icon={Wallet} />
-        <StatCard label="In open channels · USDC" help="Deposits held for sellers you are using. What you do not use comes back when the channel closes." value={usdcShort(money.atomic)} detail={money.detail} icon={Vault} />
+        <StatCard label="In open channels · USDC" help="Deposits held for sellers you are using. What you do not use comes back when the channel closes." value={money.figure} detail={money.detail} icon={Vault} />
         <StatCard label="Spent · USDC" help="USDC paid for chat replies and API key requests. Free models cost nothing." value={unknownSpent ? null : usdcShort(spent)} detail={unknownSpent ? PREVIEW_MONEY_COPY.spent[unknownSpent] : 'Chat and API keys'} icon={Receipt} />
       </StatGrid>
     </section>

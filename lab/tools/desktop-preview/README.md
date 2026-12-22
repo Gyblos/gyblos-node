@@ -259,6 +259,15 @@ and `pool=closing` shows a closing, a returned and a no-answer channel. Combine
 with `exhausted=stop` for the Stop notice. Without `pool` the tab shows one open
 channel.
 
+Honest money messages (proposal, `money-messages.ts`): in chat,
+`review=channel-unconfirmed`, `question-repeated`, `payment-not-prepared`,
+`seller-model-down` and `no-answer` show a paid turn without an answer, saying
+what is known about the charge; `channel-check=failed` blocks sending with the
+composer notice, and `screen=models&channel=unknown` shows the same state in the
+seller dialog. In Billing, `pool=opening` has only channels that are opening,
+`pool=mixed` one open and one opening, and `spent=review` or `spent=unreadable`
+explain why Spent has no figure.
+
 In chat, `review=continued` shows the answer with the small note "Continued with
 a new 1.00 USDC channel with <seller>" (the deposit comes from settings).
 `review=continue-limit` stops and offers Raise limit (Settings) or Ask me;

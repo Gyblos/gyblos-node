@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -17,6 +17,7 @@ import {
   PREVIEW_SPENT,
 } from '../../lab/tools/desktop-preview/money-messages';
 import { render } from '../../lab/tools/desktop-preview/preview-render';
+import { probePreview } from '../../lab/tools/desktop-preview/probe-preview';
 
 const CLEANUP_RETRIES = 10;
 const CLEANUP_RETRY_MS = 100;
@@ -62,7 +63,7 @@ void test('Billing shows opening deposits as opening money, never as 0.00', asyn
     screen: 'payments',
     [PREVIEW_POOL.QUERY]: PREVIEW_POOL.OPENING,
   });
-  assert.match(opening, /1\.50 [^.]*Opening, not confirmed yet · 2 channels/);
+  assert.match(opening, /1\.50 opening [^.]*Not confirmed yet · 2 channels/);
   assert.match(opening, /2 channels · 1\.50 USDC opening, not confirmed yet/);
   const mixed = await text({
     screen: 'payments',
@@ -100,4 +101,22 @@ void test('a channel that could not be checked says so in the composer and the s
   const dialog = await text({ screen: 'models', channel: 'unknown' });
   assert.ok(dialog.includes(PREVIEW_MONEY_COPY.channelCheckLabel));
   assert.ok(dialog.includes(PREVIEW_MONEY_COPY.channelCheckDetail));
+});
+
+void test('Check channels opens the Channels tab in Billing', async () => {
+  const result = await probePreview({
+    root,
+    dist,
+    source: await readFile(
+      new URL(
+        '../../lab/tools/desktop-preview/check-money-messages.ts',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+    invoke: 'checkChannelsAction()',
+    params: { screen: 'chat', review: PREVIEW_MONEY_TURN.UNCONFIRMED },
+    width: DESKTOP.MIN_WIDTH,
+  });
+  assert.deepEqual(result, { passed: 'channels', error: undefined });
 });

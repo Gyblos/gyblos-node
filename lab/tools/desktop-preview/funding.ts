@@ -31,6 +31,7 @@ import {
   PREVIEW_SHORT_WALLET,
   type PreviewExhaustedChoice,
 } from './constants';
+import { PREVIEW_MONEY_TURN, previewMoneyTurn } from './money-messages';
 
 declare global {
   interface Window {
@@ -292,7 +293,10 @@ export function previewChannelList(
             previewChannel(BUYER_CHANNEL_STATES.OPENING),
             previewChannel(BUYER_CHANNEL_STATES.OPEN),
           ]
-        : [previewChannel(BUYER_CHANNEL_STATES.OPEN)];
+        : previewMoneyTurn(query) === PREVIEW_MONEY_TURN.UNCONFIRMED ||
+            previewMoneyTurn(query) === PREVIEW_MONEY_TURN.NOT_PREPARED
+          ? [previewChannel(BUYER_CHANNEL_STATES.OPENING)]
+          : [previewChannel(BUYER_CHANNEL_STATES.OPEN)];
   return {
     channels,
     solLamports: PREVIEW_CHANNEL_LIST.SOL_LAMPORTS,

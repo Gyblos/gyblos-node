@@ -919,7 +919,6 @@ const previewUnspent = (channels: readonly PreviewChannel[]) =>
   channels.reduce((sum, item) => sum + item.depositAtomic - item.usedAtomic, 0n);
 export const previewHeldAtomic = (channels: readonly PreviewChannel[]) =>
   previewUnspent(previewLiveChannels(channels).filter((item) => !previewIsOpening(item)));
-/** The one reading of channel money: deposits not confirmed on chain are opening money, never held money and never 0.00. */
 export function previewChannelMoney(channels: readonly PreviewChannel[]) {
   const live = previewLiveChannels(channels);
   const opening = live.filter(previewIsOpening);
@@ -927,11 +926,11 @@ export function previewChannelMoney(channels: readonly PreviewChannel[]) {
   const held = previewHeldAtomic(channels);
   const openingAtomic = previewUnspent(opening);
   if (!opening.length)
-    return { atomic: held, detail: count, summary: previewUsdcDigits(held) + ' USDC held for sellers' };
+    return { figure: previewUsdcDigits(held), detail: count, summary: previewUsdcDigits(held) + ' USDC held for sellers' };
   if (opening.length === live.length)
-    return { atomic: openingAtomic, detail: 'Opening, not confirmed yet · ' + count, summary: previewUsdcDigits(openingAtomic) + ' USDC opening, not confirmed yet' };
+    return { figure: previewUsdcDigits(openingAtomic) + ' opening', detail: 'Not confirmed yet · ' + count, summary: previewUsdcDigits(openingAtomic) + ' USDC opening, not confirmed yet' };
   return {
-    atomic: held,
+    figure: previewUsdcDigits(held),
     detail: count + ' · ' + previewUsdcDigits(openingAtomic) + ' more opening',
     summary: previewUsdcDigits(held) + ' USDC held for sellers · ' + previewUsdcDigits(openingAtomic) + ' opening',
   };
@@ -1357,7 +1356,6 @@ function openBillingChannels() {
   window.previewNavigate?.(UI_VIEW.PAYMENTS);
 }
 
-/** A paid turn with no answer: what happened, whether it was charged, and where the deposit may be. */
 export function PreviewMoneyTurnNotice({ turn, onSellers, onEdit, separateDraft }: { turn: PreviewMoneyTurn } & Pick<ComponentProps<typeof FailedTurn>, 'onSellers' | 'onEdit' | 'separateDraft'>) {
   const { text, actions } = PREVIEW_MONEY_TURNS[turn];
   const action: Record<PreviewMoneyAction, { label: string; run(): void }> = {
