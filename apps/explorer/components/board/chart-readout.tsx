@@ -6,11 +6,13 @@ export function ChartReadout({
   kind,
   value,
   badge,
+  comparison,
   detail,
 }: {
   kind: FlowKind;
   value: FlowValue;
   badge: ReactNode;
+  comparison?: string | null;
   detail: string;
 }) {
   return (
@@ -23,6 +25,11 @@ export function ChartReadout({
           <Flow kind={kind} value={value} />
         </span>
         {badge}
+        {comparison ? (
+          <span className="min-w-0 text-xs leading-4 text-muted">
+            {comparison}
+          </span>
+        ) : null}
       </div>
       <span className="truncate text-xs leading-5 text-muted" title={detail}>
         {detail}

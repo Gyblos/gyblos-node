@@ -23,6 +23,6 @@
     "drizzle-orm": "0.45.4"
   },
   "devDependencies": {
-    "wrangler": "4.172.1"
+    "wrangler": "4.176.0"
   }
 }

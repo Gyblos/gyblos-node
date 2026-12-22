@@ -153,3 +153,51 @@ void test('Usage and model changes are dropped while a baseline bucket is pendin
   assert.match(stats, /No baseline/);
   assert.doesNotMatch(model, /\+100%/);
 });
+
+void test('all-time totals carry no comparison and count one bar per week', async () => {
+  const { pages } = await explorer.render(sources('final'), [
+    '/',
+    '/stats',
+    '/stats?metric=tokens',
+    '/stats?metric=paidOut',
+  ]);
+  assert.equal(pages.length, 4);
+  for (const html of pages) {
+    assert.doesNotMatch(html, /\+100%/);
+    assert.doesNotMatch(html, /No baseline/);
+    assert.doesNotMatch(html, /vs previous/);
+  }
+  for (const html of pages.slice(1, 3))
+    assert.match(html, />\d+ bars, one per week</);
+});
+
+void test('a finite total names the period its change compares with', async () => {
+  const cases = [
+    ['/?range=7', 'vs previous 7 days'],
+    ['/stats?range=7', 'vs previous 7 days'],
+    ['/stats?range=7&metric=tokens', 'vs previous 7 days'],
+    ['/stats?range=30&metric=requests', 'vs previous 30 days'],
+  ] as const;
+  const { pages } = await explorer.render(
+    sources('final'),
+    cases.map(([path]) => path),
+  );
+  for (const [index, [path, comparison]] of cases.entries()) {
+    const html = pages[index] ?? '';
+    assert.match(html, /\+100%/, path);
+    assert.ok(html.includes(`>${comparison}<`), path);
+    assert.doesNotMatch(html, />\d+ days</, path);
+  }
+});
+
+void test('a total without a baseline names no compared period', async () => {
+  const { pages } = await explorer.render(sources('pending'), [
+    '/?range=7',
+    '/stats?range=7&metric=tokens',
+  ]);
+  assert.equal(pages.length, 2);
+  for (const html of pages) {
+    assert.match(html, /No baseline/);
+    assert.doesNotMatch(html, />vs previous/);
+  }
+});
