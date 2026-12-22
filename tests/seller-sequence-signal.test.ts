@@ -41,9 +41,13 @@ void test(
             stdio: ['ignore', 'pipe', 'inherit'],
           });
           const exited = once(child, 'exit');
-          await once(child.stdout, 'data');
-          child.kill(stop);
-          assert.deepEqual(await exited, [null, stop]);
+          try {
+            await once(child.stdout, 'data');
+            child.kill(stop);
+            assert.deepEqual(await exited, [null, stop]);
+          } finally {
+            child.kill('SIGKILL');
+          }
           assert.deepEqual(await inspectSellerSequence(options), {
             lockPresent: false,
           });

@@ -903,6 +903,7 @@
   "tests/session-startup-policy.test.ts": 559831500,
   "tests/session-uncertainty.test.ts": 686692500,
   "tests/session-vectors.test.ts": 240426000,
+  "tests/shutdown-hold.test.ts": 3000000000,
   "tests/shutdown-lifecycle.test.ts": 2974315500,
   "tests/slow-reader-quotes.test.ts": 969829500,
   "tests/stream-output-metering.test.ts": 304020500,

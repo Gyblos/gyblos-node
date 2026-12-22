@@ -33,18 +33,36 @@ export function onShutdown(handler: () => void) {
   };
 }
 
+let activeHolds = 0;
+let heldSignal: NodeJS.Signals | undefined;
+
+function hasOtherHandlers(signal: NodeJS.Signals) {
+  return process.listeners(signal).some((listener) => listener !== whileHeld);
+}
+
+function endBySignal(signal: NodeJS.Signals) {
+  process.removeListener(signal, whileHeld);
+  process.kill(process.pid, signal === 'SIGBREAK' ? 'SIGTERM' : signal);
+}
+
+function whileHeld(signal: NodeJS.Signals) {
+  if (hasOtherHandlers(signal)) return;
+  if (activeHolds > 0) heldSignal ??= signal;
+  else endBySignal(signal);
+}
+
 export function holdShutdown() {
-  const held = STOP_SIGNALS.filter(
-    (signal) => process.listenerCount(signal) === 0,
-  );
-  let received: NodeJS.Signals | undefined;
-  const handler = (signal: NodeJS.Signals) => {
-    received ??= signal;
-  };
-  for (const signal of held) process.on(signal, handler);
+  for (const signal of STOP_SIGNALS)
+    if (!process.listeners(signal).includes(whileHeld))
+      process.prependListener(signal, whileHeld);
+  activeHolds++;
   return () => {
-    for (const signal of held) process.removeListener(signal, handler);
-    if (received) process.kill(process.pid, received);
+    activeHolds--;
+    const signal = heldSignal;
+    if (activeHolds > 0 || !signal) return;
+    heldSignal = undefined;
+    if (hasOtherHandlers(signal)) process.emit(signal, signal);
+    else endBySignal(signal);
   };
 }
 
