@@ -187,6 +187,8 @@ void test('release notes explain buyer-first upgrades, login, migration and auto
   );
   for (const expected of [
     'buyers before sellers',
+    'beta.19 buyers cannot',
+    'vLLM',
     'GitHub',
     'buyer login',
     'disable_thinking',
