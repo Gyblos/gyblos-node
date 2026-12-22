@@ -132,14 +132,16 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   loaded (on Docker, `docker compose exec ollama ollama ps`). Keep `context_tokens` at or below it.
 - Keep reasoning `off` on this engine until a release both bills streamed reasoning and gives buyers support for it. Turn thinking off in the model if it has a switch.
   A non-`off` level makes the seller stream reasoning, which the product buyer refuses before it pays; a declared offer bills it as output tokens within the bill's cap; usage past
-  the cap is not paid. A recounted Qwen3 bill never includes hidden reasoning.
+  the cap is not paid. A recounted Qwen3 bill never includes hidden reasoning. On a declared offer under
+  `off`, the seller drops any reasoning the provider still sends, but the provider's count can include it, so the
+  buyer can pay for it within that cap.
 - For a hosted model that thinks by default, set `thinking = "enable_thinking"` on the engine. For `off` the
   seller sends `enable_thinking: false` at the top level of each request; a non-`off` level sends
   `enable_thinking: true` with a `thinking_budget` of 1024, 2048 or 3072 tokens. Use it only with a provider
   that accepts these fields: Alibaba Model Studio's compatible mode documents `enable_thinking` for hybrid
   models, and a thinking-only model cannot turn thinking off. A config that still sets `disable_thinking` is refused.
 - Buyers recount the tokens of catalog Qwen3 models only. The catalog's `gpt-oss-20b` and `gpt-oss-120b` cannot
-  turn reasoning off, so this engine cannot serve them yet. For every other model, including the other
+  turn reasoning off, so Gyblos buyers refuse them today. For every other model, including the other
   catalog IDs, the usage is declared by the seller and capped by the text's size. Only buyers on
   0.1.0-beta.13 or later accept such an offer.
 - Ollama's `qwen3:4b` and `qwen3:30b-a3b` tags are not catalog aliases: they can name builds with another

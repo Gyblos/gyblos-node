@@ -397,7 +397,9 @@ bodies, addresses or keys in its logs; it counts calls per IP address, node and 
 provider sees the requests and the proxy's address, not yours. To use the proxy, the buyer asks the sign-in service
 for a short-lived RPC token about every four minutes while it makes these reads.
 
-When the proxy refuses a request or cannot be reached, the buyer sends the same request to the public RPC. Transaction
+When the proxy refuses a request or cannot be reached, the buyer sends the same request to the public RPC. If the
+proxy fails, answers too slowly or limits the buyer, the buyer skips it for five minutes: the public RPC gets those
+reads and sees your IP address. Transaction
 reads, the reads that prove a deposit was lost, withdrawals and channel recovery always use the public RPC, so the
 proxy never supplies the proof of a payment. For up to 8 minutes after a paid answer, the buyer also checks its open
 channel about every 40 seconds, so your next question does not wait for that check. These checks go straight to your
