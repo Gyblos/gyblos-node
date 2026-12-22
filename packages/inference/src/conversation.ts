@@ -11,7 +11,7 @@ import {
   EngineError,
   type ChatTokenizer,
   type Engine,
-  type EngineInput,
+  type EngineResult,
 } from '@gyblos/protocol/engine';
 import { parseExecutionResult } from '@gyblos/protocol/execution-wire';
 import {
@@ -67,7 +67,7 @@ export function prepareInference(
     throw new InferenceError(INFERENCE_CODES.LIMIT);
   return tokens;
 }
-export async function generateInference(options: {
+interface GenerationOptions {
   engine: Engine;
   input: InferenceBuildInput;
   meter: InferenceMeter;
@@ -79,9 +79,12 @@ export async function generateInference(options: {
   reasoning?: ReasoningLevel;
   check?: () => void;
   generated?: (durationNs: number) => void;
-  onFinalUsage?: EngineInput['onFinalUsage'];
+  onFinalUsage?: (usage: InferenceResult['usage']) => void;
   onFragment?: () => Promise<void>;
-}): Promise<InferenceResult> {
+}
+export async function generateInference(
+  options: GenerationOptions,
+): Promise<InferenceResult> {
   options.signal.throwIfAborted();
   options.check?.();
   const level = options.reasoning ?? REASONING_LEVELS.OFF;
@@ -96,7 +99,17 @@ export async function generateInference(options: {
       : {}),
     signal: options.signal,
     ...(options.onFragment && { onFragment: options.onFragment }),
-    ...(options.onFinalUsage && { onFinalUsage: options.onFinalUsage }),
+    ...(options.onFinalUsage && {
+      onFinalResult(output: EngineResult) {
+        let verified: InferenceResult;
+        try {
+          verified = checkedResult(options, output, level);
+        } catch {
+          return;
+        }
+        options.onFinalUsage?.(verified.usage);
+      },
+    }),
     ...(options.onText ? { onText: options.onText } : {}),
     ...(options.onReasoning ? { onReasoning: options.onReasoning } : {}),
   });
@@ -107,6 +120,14 @@ export async function generateInference(options: {
   } catch {
     /* Observation never changes execution or charging. */
   }
+  return checkedResult(options, output, level);
+}
+
+function checkedResult(
+  options: GenerationOptions,
+  output: EngineResult,
+  level: ReasoningLevel,
+): InferenceResult {
   let result: InferenceResult;
   try {
     result = parseExecutionResult(

@@ -77,9 +77,7 @@ export type EngineInput = (
   tools?: readonly ToolDefinition[];
   toolChoice?: ToolChoice;
   signal?: AbortSignal;
-  onFinalUsage?: (
-    usage: Pick<EngineUsage, 'inputTokens' | 'outputTokens'>,
-  ) => void;
+  onFinalResult?: (result: EngineResult) => void;
   onFragment?: () => Promise<void>;
   // Text only: calls arrive whole in the result.
   onText?: (text: string) => Promise<void>;

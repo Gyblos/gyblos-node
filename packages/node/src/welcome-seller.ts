@@ -193,7 +193,10 @@ interface WelcomeStream {
   meter: FreeMeter;
 }
 
-export type WelcomeOutput = Pick<EngineInput, 'onText' | 'onFinalUsage'>;
+export interface WelcomeOutput {
+  onText?: EngineInput['onText'];
+  onFinalUsage?: (usage: InferenceUsage) => void;
+}
 
 function capture(stream: WelcomeStream) {
   let text = '';
@@ -232,17 +235,7 @@ async function reportCut(
   const { text, final, meter } = stream;
   const { maxTokens } = request.input;
   if (meter.mode === CONTROL_METERING_MODES.DECLARED) {
-    if (
-      !final ||
-      !Number.isSafeInteger(final.inputTokens) ||
-      final.inputTokens < 1 ||
-      !Number.isSafeInteger(final.outputTokens) ||
-      final.outputTokens < meter.streamed(text) ||
-      final.outputTokens > maxTokens ||
-      final.inputTokens + final.outputTokens >
-        request.quote.offer.model.contextTokens
-    )
-      return refused(seller, FREE_CREDIT.reportPath, undefined);
+    if (!final) return refused(seller, FREE_CREDIT.reportPath, undefined);
     return report(seller, use, final.inputTokens, final.outputTokens);
   }
   const output = text ? stream.meter.streamed(text) : 0;

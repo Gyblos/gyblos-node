@@ -143,11 +143,7 @@ interface Completion {
   text: string;
   reasoning: string;
   finish?: EngineDoneReason | typeof TOOL_CALLS_DONE;
-  usage?: {
-    inputTokens: number;
-    outputTokens: number;
-    reasoningTokens?: number;
-  };
+  usage?: ReturnType<typeof providerUsage>;
   toolProgress: boolean;
   calls: { id: string; name: string; arguments: string }[];
 }
@@ -216,7 +212,8 @@ async function readCompletion(
   input: EngineInput,
   signal: AbortSignal,
   attempt: EngineAttempt,
-): Promise<Required<Completion>> {
+  started: number,
+): Promise<EngineResult> {
   const completion: Completion = {
     text: '',
     reasoning: '',
@@ -232,8 +229,15 @@ async function readCompletion(
     completion.toolProgress = false;
     const fragments = applyEvent(event, completion, thinks);
     const final = completion.finish && isJsonFields(event.usage);
-    if (input.onFinalUsage && !final) completion.usage = undefined;
-    if (final && completion.usage) input.onFinalUsage?.(completion.usage);
+    if (input.onFinalResult && !final) completion.usage = undefined;
+    if (final && input.onFinalResult) {
+      const text = completion.text + fragments.text;
+      const reasoning = completion.reasoning + fragments.reasoning;
+      boundOutput(completion, fragments.text + fragments.reasoning);
+      input.onFinalResult(
+        resultOf({ ...completion, text, reasoning }, input, started),
+      );
+    }
     if (!fragments.text && !fragments.reasoning && completion.toolProgress)
       await providerProgress(input, attempt);
     if (thinks && fragments.reasoning) {
@@ -261,6 +265,14 @@ async function readCompletion(
     // answer, and an earlier running count is never taken for the final one.
     if (final) break;
   }
+  return resultOf(completion, input, started);
+}
+
+function resultOf(
+  completion: Completion,
+  input: EngineInput,
+  started: number,
+): EngineResult {
   const { text, reasoning, finish, usage, calls } = completion;
   if (!finish || (finish === TOOL_CALLS_DONE) !== calls.length > 0)
     throw new FrameFailure();
@@ -270,11 +282,18 @@ async function readCompletion(
     throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
   return {
     text,
-    reasoning,
-    finish,
-    usage,
-    calls,
-    toolProgress: completion.toolProgress,
+    ...(reasoning ? { reasoning } : {}),
+    finishReason: finish,
+    ...(calls.length
+      ? { toolCalls: finishedToolCalls(calls, input.tools) }
+      : {}),
+    usage: {
+      ...usage,
+      totalDurationNs: elapsedNanoseconds(started),
+      loadDurationNs: 0,
+      inputDurationNs: 0,
+      outputDurationNs: 0,
+    },
   };
 }
 
@@ -346,27 +365,7 @@ async function generate(
       },
     );
     if (!response.ok || !response.body) throw await refusal(response);
-    const { text, reasoning, finish, usage, calls } = await readCompletion(
-      response.body,
-      input,
-      signal,
-      attempt,
-    );
-    return {
-      text,
-      ...(reasoning ? { reasoning } : {}),
-      finishReason: finish,
-      ...(calls.length
-        ? { toolCalls: finishedToolCalls(calls, input.tools) }
-        : {}),
-      usage: {
-        ...usage,
-        totalDurationNs: elapsedNanoseconds(started),
-        loadDurationNs: 0,
-        inputDurationNs: 0,
-        outputDurationNs: 0,
-      },
-    };
+    return await readCompletion(response.body, input, signal, attempt, started);
   } catch (error) {
     throw engineFailure(error, attempt);
   } finally {

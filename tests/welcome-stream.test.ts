@@ -20,8 +20,8 @@ import {
 } from './support/free-credits-usage-helpers';
 import { welcomeFixture } from './support/welcome-spending';
 
-async function setup() {
-  const f = await welcomeFixture();
+async function setup(reasoning = false) {
+  const f = await welcomeFixture(false, false, reasoning);
   const { request, peer, live, calls, credit } = f;
   const { offer } = request.quote;
   const controller = new AbortController();
@@ -280,6 +280,7 @@ for (const scenario of [
   'missing',
   'oversize',
   'overbudget',
+  'reasoning',
 ] as const) {
   const finish = scenario === 'final';
   void test(
@@ -294,7 +295,7 @@ for (const scenario of [
         controller,
         calls,
         diagnostics,
-      } = await setup();
+      } = await setup(scenario === 'reasoning');
       live.meter = DECLARED_METER;
       const ending =
         scenario === 'missing'
@@ -307,7 +308,12 @@ for (const scenario of [
       const event = {
         choices: [
           {
-            delta: { content: 'answer' },
+            delta: {
+              content: 'answer',
+              ...(scenario === 'reasoning'
+                ? { reasoning_content: 'private'.repeat(32) }
+                : {}),
+            },
             finish_reason:
               scenario === 'running' || scenario === 'missing' ? null : 'stop',
           },
@@ -340,11 +346,13 @@ for (const scenario of [
         controller.signal,
         async (text) => {
           calls.push(text);
-          if (scenario !== 'missing') throw new Error('disconnected');
+          if (scenario !== 'missing' && scenario !== 'reasoning')
+            throw new Error('disconnected');
         },
       );
       assert.equal(calls[1], 'answer');
       if (scenario === 'missing') assert.equal(calls[2], '!');
+      assert.doesNotMatch(JSON.stringify(diagnostics), /privateprivate/u);
       if (!finish)
         assert.match(JSON.stringify(diagnostics), /CREDIT_REPORT_FAILED/u);
       assert.equal(remaining(credit), BUDGET - (finish ? 18 : 1000));
