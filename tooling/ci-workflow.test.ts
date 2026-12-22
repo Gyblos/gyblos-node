@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -202,6 +202,24 @@ void test('ci workflow: the Windows job runs the CLI tests together, including t
       return WINDOWS_CLI_TESTS.every((file) => files.includes(file));
     }),
     `the windows job must run ${WINDOWS_CLI_TESTS.join(' ')} in one command`,
+  );
+});
+
+void test('ci workflow: the build job runs every desktop preview test', () => {
+  const preview = globSync('lab/tools/desktop-preview/**/*.test.ts', {
+    cwd: ROOT,
+  });
+  assert.ok(preview.length > 0, 'the desktop preview has no tests');
+  const run = new Set(
+    commands('build', () => true)
+      .filter((command) => command.startsWith('node --import tsx --test '))
+      .flatMap((command) => command.split(/\s+/))
+      .flatMap((word) => globSync(word.replaceAll('"', ''), { cwd: ROOT })),
+  );
+  assert.deepEqual(
+    preview.filter((path) => !run.has(path)),
+    [],
+    'the build job must run every test under lab/tools/desktop-preview',
   );
 });
 
