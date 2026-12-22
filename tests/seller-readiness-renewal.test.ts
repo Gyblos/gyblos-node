@@ -235,6 +235,28 @@ void test('scheduled idle observation refreshes records after busy without anoth
   }
 });
 
+void test('records are refreshed as soon as an answer ends, without waiting a tick or checking the engine', async () => {
+  const source = fixture();
+  source.options.tickMs = 60000;
+  let updated = 0;
+  try {
+    source.observed.start(async () => {
+      updated++;
+    });
+    await source.observed.engine.generate({
+      prompt: 'synthetic',
+      maxTokens: 1,
+    });
+    const until = Date.now() + 1000;
+    while (!updated && Date.now() < until)
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(updated, 1);
+    assert.equal(source.checks(), 0);
+  } finally {
+    await source.observed.stop();
+  }
+});
+
 void test('failed inference invalidates the observation without retrying or changing the original error', async () => {
   const source = fixture();
   const failure = new Error('synthetic inference failure');

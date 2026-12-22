@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { SELLER_DISCOVERY } from '@gyblos/config/discovery';
+
 import { CLI_E2E_ENV } from '../support/cli-e2e-constants';
 import {
   answered,
@@ -39,6 +41,7 @@ void test(
       const stop = new AbortController();
       engine.stall(true);
       await stream(buyer, 'stopped', stop.signal);
+      await delay(SELLER_DISCOVERY.tickMs);
       engine.stall(false);
       const stoppedAt = performance.now();
       stop.abort();
