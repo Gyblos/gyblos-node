@@ -7,7 +7,12 @@ import {
 import type { Totals } from '../lib/collector-shape';
 import { ACTIVITY, CHAIN_NOTES, UNAVAILABLE } from '../lib/constants';
 import { getDiscovery } from '../lib/discovery-render';
-import { countFigure, sidesFigure, usdcFigure } from '../lib/figures';
+import {
+  countFigure,
+  floorFigure,
+  sidesFigure,
+  usdcFigure,
+} from '../lib/figures';
 import type { ExplorerQuery } from '../lib/paging';
 import { summarizeUsage } from '../lib/usage';
 import { readOnline, readPeriod, type Period } from './activity-report';
@@ -42,11 +47,12 @@ export function sideView(
 
 export function paidView(period: Period) {
   const points = amountPoints(period.slots, period.paid.points);
+  const total = floorFigure(
+    usdcFigure(period.paid.total),
+    period.paid.complete,
+  );
   return {
-    figure:
-      period.paid.total === null
-        ? null
-        : { single: usdcFigure(period.paid.total)! },
+    figure: total && { single: total },
     points: points.map((point) =>
       point.values[0] === null
         ? { ...point, note: CHAIN_NOTES.unindexed }

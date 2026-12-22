@@ -92,7 +92,7 @@ void test('Explorer keeps the unavailable panels when the sources fail', async (
       /<p>Source unavailable\.[^<]*(?:<!--.*?-->[^<]*)*<\/p><button[^>]*>Try again</g,
     )?.length ?? 0;
   assert.equal(panels(overview), 4);
-  assert.equal(panels(unavailable), 3);
+  assert.equal(panels(unavailable), 4);
   assert.doesNotMatch(overview + unavailable, /<table\b/);
 });
 

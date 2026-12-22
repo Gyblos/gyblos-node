@@ -1,51 +1,10 @@
 import { valuePoints } from './chart-points';
 import type { ModelStat, NetworkDay } from './collector-shape';
-import { DISPLAY } from './constants';
-import type { OfferedModel, Seller } from './discovery';
-import { modelEvidenced, modelKey, modelListed, uptimeRatio } from './offers';
+import type { CoverageState } from './constants';
+import { modelEvidenced, modelKey, modelListed } from './offers';
+import { measured } from './overview-activity';
 import type { Slot } from './range';
-
-export interface ModelNow {
-  sellers: number;
-  free: number;
-  paid: number;
-  minInput: bigint | null;
-  minOutput: bigint | null;
-  context: number;
-  weekUptime: number | null;
-}
-const isFree = (offer: OfferedModel) =>
-  offer.pricing.inputAtomicPerMtok === '0' &&
-  offer.pricing.outputAtomicPerMtok === '0';
-const lowest = (values: bigint[]) =>
-  values.length
-    ? values.reduce((low, value) => (value < low ? value : low))
-    : null;
-
-export function modelNow(
-  offers: readonly { seller: Seller; offer: OfferedModel }[],
-): ModelNow {
-  const paid = offers.filter(({ offer }) => !isFree(offer));
-  const uptimes = offers.flatMap(({ seller }) => {
-    const ratio = uptimeRatio(seller, DISPLAY.weekWindow);
-    return ratio === undefined ? [] : [ratio];
-  });
-  return {
-    sellers: new Set(offers.map(({ seller }) => seller.nodeId)).size,
-    free: offers.length - paid.length,
-    paid: paid.length,
-    minInput: lowest(
-      paid.map(({ offer }) => BigInt(offer.pricing.inputAtomicPerMtok)),
-    ),
-    minOutput: lowest(
-      paid.map(({ offer }) => BigInt(offer.pricing.outputAtomicPerMtok)),
-    ),
-    context: Math.max(0, ...offers.map(({ offer }) => offer.contextTokens)),
-    weekUptime: uptimes.length
-      ? uptimes.reduce((sum, ratio) => sum + ratio, 0) / uptimes.length
-      : null,
-  };
-}
+import { bucketNote } from './usage';
 
 export function modelEvidence({
   model,
@@ -92,7 +51,9 @@ type ModelRequests = Parameters<typeof modelKey>[0] & {
 };
 interface SellerRequests {
   models: readonly ModelRequests[];
-  days: readonly Pick<ModelRequests, 'paid' | 'free'>[];
+  days: readonly (Pick<ModelRequests, 'paid' | 'free'> & {
+    coverage: CoverageState | null;
+  })[];
   error: string | null;
 }
 
@@ -110,12 +71,12 @@ export function modelRequestPoints(
       !seller.error && seller.models.every((item) => modelKey(item) === key),
   );
   const daily = slots.map((_slot, index) =>
-    (['paid', 'free'] as const).map((side) =>
-      sellers.reduce(
-        (sum, seller) => sum + headline(seller.days[index]?.[side] ?? null),
-        0,
-      ),
-    ),
+    (['paid', 'free'] as const).map((side) => {
+      const rows = sellers.map((seller) => seller.days[index]);
+      return rows.every((row) => row?.[side] || measured(row?.coverage))
+        ? rows.reduce((sum, row) => sum + headline(row?.[side] ?? null), 0)
+        : null;
+    }),
   );
   const total = (series: number) =>
     daily.reduce((sum, values) => sum + (values[series] ?? 0), 0);
@@ -125,5 +86,9 @@ export function modelRequestPoints(
     total(1) !== headline(model.free)
   )
     return null;
-  return valuePoints(slots, (index) => ({ values: daily[index] ?? [] }));
+  return valuePoints(slots, (index) => {
+    const coverage = sellers[0]?.days[index]?.coverage ?? null;
+    const note = bucketNote(coverage, slots[index]?.note);
+    return { values: daily[index] ?? [], ...(note ? { note } : {}) };
+  });
 }

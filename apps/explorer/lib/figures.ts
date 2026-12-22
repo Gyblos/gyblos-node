@@ -12,6 +12,7 @@ import { mergedLatency, type Histogram, type LatencyBound } from './latency';
 
 const LAST_BOUND_MS = LATENCY_BUCKETS_MS.at(-1) ?? 0;
 const BELOW_COMPLETE = 0.999;
+const ABOVE_NONE = 0.001;
 const COMPACT_FROM = 1_000_000;
 
 export const countFigure = (value: number | null): Figure | null =>
@@ -34,7 +35,10 @@ export const rateFigure = (ratio: number | null): Figure | null =>
   ratio === null
     ? null
     : {
-        value: ratio < 1 ? Math.min(ratio, BELOW_COMPLETE) : ratio,
+        value:
+          ratio > 0 && ratio < 1
+            ? Math.max(ABOVE_NONE, Math.min(ratio, BELOW_COMPLETE))
+            : ratio,
         kind: 'percent',
       };
 
@@ -50,6 +54,16 @@ export function latencyFigure(bound: LatencyBound): Figure | null {
     suffix: inSeconds ? ' s' : ' ms',
   };
 }
+
+export const floorFigure = (
+  figure: Figure | null,
+  exact: boolean,
+): Figure | null =>
+  exact || !figure
+    ? figure
+    : Number(figure.value)
+      ? { ...figure, prefix: '≥ ' }
+      : null;
 
 export const speedFigure = (value: number | null): Figure | null =>
   value === null
@@ -74,6 +88,18 @@ export function sidesFigure(
     : { paid, free };
 }
 
+export const requestsFigure = (
+  paid: number,
+  free: number,
+  known: boolean,
+): SidesFigure | null => {
+  const some = (requests: number) => (requests ? countFigure(requests) : null);
+  return (
+    sidesFigure(some(paid), some(free), true) ??
+    (known ? { single: { value: 0, kind: 'count' } } : null)
+  );
+};
+
 export const uptimeFill = (ratio: number) =>
   Array.from({ length: DISPLAY.weekWindow }, (_, index) =>
     Math.min(1, Math.max(0, ratio * DISPLAY.weekWindow - index)),
@@ -93,10 +119,20 @@ export function p95Text(paid: Histogram | null, free: Histogram | null) {
 
 const typedTokens = (text: string) => Number(text.replaceAll(/\D/g, ''));
 
-export const requestCost = (
-  perMtok: { input: number; output: number },
+export function costFigure(
+  perMtok: readonly { input: number; output: number }[],
   input: string,
   output: string,
-) =>
-  (typedTokens(input) * perMtok.input + typedTokens(output) * perMtok.output) /
-  UNITS.tokensPerMtok;
+): Figure {
+  const cost = Math.min(
+    ...perMtok.map(
+      (price) =>
+        (typedTokens(input) * price.input +
+          typedTokens(output) * price.output) /
+        UNITS.tokensPerMtok,
+    ),
+  );
+  return cost > 0 && cost < UNITS.smallestUsdc
+    ? { value: UNITS.smallestUsdc, kind: 'usdc', prefix: '< ' }
+    : { value: cost, kind: 'usdc' };
+}

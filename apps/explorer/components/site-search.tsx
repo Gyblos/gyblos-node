@@ -19,7 +19,7 @@ import {
   SearchField,
 } from 'react-aria-components';
 
-import { SEARCH } from '../lib/constants';
+import { SEARCH, UNAVAILABLE } from '../lib/constants';
 import type { SearchGroup, SearchMark } from '../lib/search';
 import { Button } from './board/button';
 import { MarkTile } from './mark-tile';
@@ -42,8 +42,14 @@ function ItemMark({ mark }: { mark: SearchMark }) {
   return <MarkTile icon={<Icon aria-hidden />} />;
 }
 
+interface Found {
+  groups: SearchGroup[];
+  complete: boolean;
+}
+const UNREAD: Found = { groups: [], complete: false };
+
 function useResults(open: boolean, query: string) {
-  const [groups, setGroups] = useState<SearchGroup[] | null>(null);
+  const [found, setFound] = useState<Found | null>(null);
   useEffect(() => {
     if (!open) return;
     const abort = new AbortController();
@@ -53,12 +59,9 @@ function useResults(open: boolean, query: string) {
         const response = await fetch(`${SEARCH.path}?${params.toString()}`, {
           signal: abort.signal,
         });
-        if (!response.ok) return;
-        setGroups(
-          ((await response.json()) as { groups: SearchGroup[] }).groups,
-        );
+        setFound(response.ok ? ((await response.json()) as Found) : UNREAD);
       } catch {
-        if (!abort.signal.aborted) setGroups([]);
+        if (!abort.signal.aborted) setFound(UNREAD);
       }
     };
     const timer = window.setTimeout(
@@ -70,28 +73,30 @@ function useResults(open: boolean, query: string) {
       abort.abort();
     };
   }, [open, query]);
-  return groups;
+  return found;
 }
 
 function Results({
-  groups,
+  found,
   query,
   onPick,
 }: {
-  groups: SearchGroup[] | null;
+  found: Found | null;
   query: string;
   onPick: () => void;
 }) {
   return (
     <ListBox
       aria-label="Results"
-      items={groups ?? []}
+      items={found?.groups ?? []}
       selectionMode="none"
       onAction={onPick}
       className="max-h-[400px] overflow-auto p-1.5 outline-none max-md:max-h-[calc(100dvh-3rem)]"
       renderEmptyState={() =>
-        groups && query ? (
-          <p className="px-2 py-3 text-muted">No match for “{query}”</p>
+        found && query ? (
+          <p className="px-2 py-3 text-muted">
+            {found.complete ? `No match for “${query}”` : UNAVAILABLE}
+          </p>
         ) : null
       }
     >
@@ -182,7 +187,7 @@ function SearchDialog({
   change,
 }: Omit<ReturnType<typeof useSearchDialog>, 'field'>) {
   const text = query.trim();
-  const groups = useResults(open, text);
+  const found = useResults(open, text);
   return (
     <ModalOverlay
       isOpen={open}
@@ -217,11 +222,7 @@ function SearchDialog({
                 <X aria-hidden className="size-[15px]" />
               </AriaButton>
             </SearchField>
-            <Results
-              groups={groups}
-              query={text}
-              onPick={() => change(false)}
-            />
+            <Results found={found} query={text} onPick={() => change(false)} />
           </Autocomplete>
         </Dialog>
       </Modal>

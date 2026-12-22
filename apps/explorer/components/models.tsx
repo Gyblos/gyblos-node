@@ -3,6 +3,7 @@ import type { ModelStat } from '../lib/collector-shape';
 import { HOME } from '../lib/constants';
 import type { DiscoverySnapshot } from '../lib/discovery';
 import { getDiscovery } from '../lib/discovery-render';
+import { noUnservedText } from '../lib/empty-text';
 import { countFigure } from '../lib/figures';
 import { count } from '../lib/format';
 import {
@@ -12,11 +13,17 @@ import {
 } from '../lib/model-catalog';
 import {
   modelFigures,
+  modelPrices,
   modelRows,
   offerPrice,
   type ModelRow,
 } from '../lib/model-table';
-import { modelHref, modelKey, summarizeOffers } from '../lib/offers';
+import {
+  modelHref,
+  modelKey,
+  offersByModel,
+  type ModelOffers,
+} from '../lib/offers';
 import { tablePager, type ExplorerQuery } from '../lib/paging';
 import { requestNetwork } from '../lib/request-network';
 import { requestWindow } from '../lib/request-window';
@@ -49,8 +56,8 @@ const COLUMNS: readonly Column[] = [
   { label: 'Tokens/s', right: true },
 ];
 const SORTS = {
-  input: ({ now }: ModelRow) => now?.minInput,
-  output: ({ now }: ModelRow) => now?.minOutput,
+  input: ({ now }: ModelRow) => offerPrice(now, 'input') ?? undefined,
+  output: ({ now }: ModelRow) => offerPrice(now, 'output') ?? undefined,
   context: ({ now }: ModelRow) => now?.context,
 };
 
@@ -58,6 +65,8 @@ const NO_REQUESTS: SidesFigure = { single: { value: 0, kind: 'count' } };
 
 export const sellersText = (sellers: number) =>
   `${count(sellers)} ${sellers === 1 ? 'seller' : 'sellers'}`;
+const freeText = ({ free, sellers }: ModelOffers) =>
+  free && free < sellers ? `, ${count(free)} free` : '';
 
 const fullName = (model: ModelRow) =>
   [model.modelId, model.variant, model.quantization].filter(Boolean).join(' ');
@@ -70,16 +79,13 @@ function modelEntry(
 ): EntryRow {
   const { modelId, now } = row;
   const figures = modelFigures(row);
-  const prices = {
-    input: offerPrice(now, 'input'),
-    output: offerPrice(now, 'output'),
-  };
+  const prices = modelPrices(now);
   return {
     key: modelKey(row),
     href: modelHref(row, query.days),
     cells: [
       <ModelName key="model" {...row} days={query.days} models={models} />,
-      now ? count(now.sellers) : known.offers ? 0 : NONE,
+      now ? count(now.sellers) + freeText(now) : known.offers ? 0 : NONE,
       ...priceCells(prices),
       now ? count(now.context) : NONE,
       <Sides
@@ -100,7 +106,7 @@ function modelEntry(
       ),
       title: fullName(row),
       detail: now
-        ? `${sellersText(now.sellers)} · ${contextText(now.context)}`
+        ? `${sellersText(now.sellers)}${freeText(now)} · ${contextText(now.context)}`
         : known.offers
           ? 'No seller online'
           : 'Offers unknown',
@@ -114,7 +120,7 @@ const listedModels = (
   stats: { models: ModelStat[]; error: string | null },
 ) =>
   modelRows(
-    snapshot.error ? new Map() : summarizeOffers(snapshot).models,
+    snapshot.error ? new Map() : offersByModel(snapshot.sellers),
     stats.error ? [] : stats.models,
   );
 
@@ -188,7 +194,7 @@ export async function ModelTable({ query }: { query: ExplorerQuery }) {
 export async function OutputPrices({ query }: { query: ExplorerQuery }) {
   const snapshot = await getDiscovery();
   if (snapshot.error) return <Unavailable />;
-  const rows = [...summarizeOffers(snapshot).models.values()]
+  const rows = [...offersByModel(snapshot.sellers).values()]
     .map((offer) => ({ offer, price: offerPrice(offer, 'output') }))
     .filter(
       (row): row is { offer: typeof row.offer; price: number } =>
@@ -209,7 +215,7 @@ export async function OutputPrices({ query }: { query: ExplorerQuery }) {
         ),
         title: [modelId, variant, quantization].filter(Boolean).join(' '),
         bars: [{ value: price, tone: 'money' }],
-        value: <Price value={price} />,
+        value: <Price value={price} from={offer.output?.above} />,
       };
     });
   if (!rows.length) return <EmptyPanel>No models on offer.</EmptyPanel>;
@@ -242,6 +248,6 @@ export async function UnservedModels({ query }: { query: ExplorerQuery }) {
       value: <Flow figure={countFigure(requests)} />,
     }));
   if (!rows.length)
-    return <EmptyPanel>Every request found a seller.</EmptyPanel>;
+    return <EmptyPanel>{noUnservedText(complete.days)}</EmptyPanel>;
   return <RankList rows={rows} />;
 }

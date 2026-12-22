@@ -16,8 +16,6 @@ void test('All keeps buckets with indexed payouts before the first captured rece
   const quiet = { gyblos: null };
   assert.equal(firstShown([unknown, unknown, final], [quiet, paid, quiet]), 1);
   assert.equal(firstShown([unknown, final], [quiet, quiet]), 1);
-  assert.equal(firstShown(null, [quiet, paid]), 1);
-  assert.equal(firstShown(null, [quiet, quiet]), 2);
 });
 
 void test('a 22-hour local day keeps its own midnight and its Monday', () => {

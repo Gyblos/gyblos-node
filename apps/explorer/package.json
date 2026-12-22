@@ -21,6 +21,7 @@
     "./discovery": "./lib/discovery.ts",
     "./discovery-shape": "./lib/discovery-shape.ts",
     "./discovery-snapshot": "./lib/discovery-snapshot.ts",
+    "./empty-text": "./lib/empty-text.ts",
     "./fetch-json": "./lib/fetch-json.ts",
     "./figures": "./lib/figures.ts",
     "./format": "./lib/format.ts",

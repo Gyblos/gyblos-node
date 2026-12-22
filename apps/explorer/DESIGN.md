@@ -165,8 +165,11 @@ a page never restates them with its own markup.
   the same everywhere. A price is per million tokens and zero reads "Free"; the
   unit goes beside the section title, never in the column name. An unknown
   value is a dash (`NONE`), never a zero, and `≥` marks a lower bound.
-- `Sides` shows paid and free: when both exist, paid is the figure and free the
-  smaller one after it; when only one exists it is named.
+- `Sides` shows paid and free side by side at one size, paid first, each with the
+  mark of its side.
+- A lowest price among sellers is written "from" when another seller charges more.
+  A total with periods missing is a lower bound (`≥`) or, when it adds up to zero,
+  a dash (`floorFigure`).
 - One thing has one name: Deposit, Top-up, Settled, Close requested, Closed, Paid
   out, Rent returned, Fees, Back to buyer, Paid to sellers, Received, Success,
   First token, Tokens/s, Context, Node ID. Fees adds the Gyblos fee and the

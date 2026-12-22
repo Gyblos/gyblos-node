@@ -3,7 +3,7 @@
 import { useState } from 'react';
 
 import { TYPED_COST } from '../lib/constants';
-import { requestCost } from '../lib/figures';
+import { costFigure } from '../lib/figures';
 import { Flow } from './board/animated-number';
 import { cx } from './board/cx';
 import { SURFACE } from './board/styles';
@@ -15,13 +15,14 @@ const FIELDS = [
 
 export function CostCalculator({
   prices,
+  free,
 }: {
-  prices: { input: number; output: number };
+  prices: readonly { input: number; output: number }[];
+  free: boolean;
 }) {
   const [typed, setTyped] = useState<{ input: string; output: string }>(
     TYPED_COST,
   );
-  const cost = requestCost(prices, typed.input, typed.output);
   return (
     <div
       data-surface=""
@@ -46,10 +47,11 @@ export function CostCalculator({
         </label>
       ))}
       <output className="inline-flex items-baseline gap-2">
-        cost
+        {prices.length > 1 ? 'cost from' : 'cost'}
         <b className="text-base font-medium text-ink">
-          <Flow figure={{ value: cost, kind: 'usdc' }} />
+          <Flow figure={costFigure(prices, typed.input, typed.output)} />
         </b>
+        {free ? <span className="text-free-ink">or free</span> : null}
       </output>
     </div>
   );

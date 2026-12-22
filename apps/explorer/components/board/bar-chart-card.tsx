@@ -13,6 +13,7 @@ import {
 
 import {
   axisText,
+  emptyChartText,
   highestValue,
   peakBar,
   scaleTop,
@@ -287,7 +288,7 @@ export function BarChart({
   kind,
   height,
   ticks = tickSteps(points.length),
-  empty = 'No activity in this range',
+  empty = emptyChartText(points),
 }: {
   label: string;
   points: readonly ChartPoint[];

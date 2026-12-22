@@ -1,18 +1,26 @@
 import type { ChainFlow } from './chain-shape';
 import { chartSlots } from './chart-points';
+import type { CoverageState } from './constants';
+import { measured } from './overview-activity';
 import type { Slot } from './range';
 
 type Requests = { requests: { headline: number } } | null;
+interface Usage {
+  coverage: CoverageState | null;
+  paid: Requests;
+  free: Requests;
+}
 
 export function statsRows(
   slots: readonly Slot[],
-  usage: readonly { paid: Requests; free: Requests }[] | null,
+  usage: readonly Usage[] | null,
   chain: readonly ChainFlow[],
 ) {
   return chartSlots(slots)
     .map(({ id, label }, index) => {
+      const row = usage?.[index];
       const requests = (side: 'paid' | 'free') =>
-        usage && (usage[index]?.[side]?.requests.headline ?? 0);
+        row?.[side]?.requests.headline ?? (measured(row?.coverage) ? 0 : null);
       const flow = chain[index];
       return {
         id,

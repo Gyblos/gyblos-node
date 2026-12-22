@@ -5,6 +5,7 @@ import { periodText } from '../lib/chart-points';
 import { addressHref } from '../lib/config';
 import { HOME, INDEX_LIMIT_NOTE, PAGING } from '../lib/constants';
 import type { DiscoverySnapshot } from '../lib/discovery';
+import { noReceivedText } from '../lib/empty-text';
 import { short } from '../lib/format';
 import { notOnline } from '../lib/network-status';
 import { tablePager, type ExplorerQuery } from '../lib/paging';
@@ -89,7 +90,8 @@ export async function PaidToSellers({
         ),
       };
     });
-  if (!rows.length) return <EmptyPanel>No payouts in this range.</EmptyPanel>;
+  if (!rows.length)
+    return <EmptyPanel>{noReceivedText(received.exact)}</EmptyPanel>;
   return <RankList rows={rows} />;
 }
 
@@ -108,16 +110,22 @@ export async function NotOnline({
   query: ExplorerQuery;
 }) {
   const { network, networkDatedAt } = snapshot;
+  if (!network)
+    return (
+      <Section id={PAGING.anchors.offline} title="Not online">
+        <Unavailable />
+      </Section>
+    );
   const { format } = await requestTimeZone();
   const dated = networkDatedAt ? `, as of ${format.zoned(networkDatedAt)}` : '';
-  const nodes = network
-    ? notOnline(network).filter((node) => !query.verified || node.github)
-    : [];
-  const page = pagedRows(query, 'offline', nodes, network !== null, {
+  const nodes = notOnline(network).filter(
+    (node) => !query.verified || node.github,
+  );
+  const page = pagedRows(query, 'offline', nodes, true, {
     lastSeen: (node) => node.lastSeenAt,
     firstSeen: (node) => node.firstSeenAt,
   });
-  if (!network || !nodes.length) return null;
+  if (!nodes.length) return null;
   return (
     <Section
       id={PAGING.anchors.offline}

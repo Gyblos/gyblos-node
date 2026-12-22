@@ -6,7 +6,7 @@ import {
   latencyPoints,
   periodText,
 } from '@gyblos/explorer/chart-points';
-import { buyersFigure, p95Text, requestCost } from '@gyblos/explorer/figures';
+import { buyersFigure, costFigure, p95Text } from '@gyblos/explorer/figures';
 import { sumLatency } from '@gyblos/explorer/latency';
 import { modelRequestPoints } from '@gyblos/explorer/model-page';
 import { priceSince } from '@gyblos/explorer/offer-price-history';
@@ -299,10 +299,11 @@ void test('the slowest five percent is told apart for paid and free', () => {
 });
 
 void test('the cost of a request comes from both prices, and bad input counts as none', () => {
-  const prices = { input: 0.5, output: 2 };
-  assert.equal(requestCost(prices, '2000', '500'), 0.002);
-  assert.equal(requestCost(prices, '2,000', ''), 0.001);
-  assert.equal(requestCost(prices, 'abc', '-5'), 0.00001);
+  const cost = (input: string, output: string) =>
+    costFigure([{ input: 0.5, output: 2 }], input, output).value;
+  assert.equal(cost('2000', '500'), 0.002);
+  assert.equal(cost('2,000', ''), 0.001);
+  assert.equal(cost('abc', '-5'), 0.00001);
 });
 
 void test('the stats table lists only periods with activity, newest first', () => {
@@ -311,6 +312,7 @@ void test('the stats table lists only periods with activity, newest first', () =
   const requests = (count: number) => ({ requests: { headline: count } });
   const usage = slots.map((slot, index) => ({
     day: slot.day,
+    coverage: 'final' as const,
     paid: index === 0 ? requests(3) : null,
     free: index === 1 ? requests(4) : null,
   }));

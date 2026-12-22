@@ -45,6 +45,7 @@ export const DISCOVERY = {
 export const UNITS = {
   usdcDecimals: 6,
   centDecimals: 2,
+  smallestUsdc: 0.000001,
   priceDecimals: 4,
   tokensPerMtok: 1_000_000,
   msPerSecond: 1000,

@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { figureText } from '@gyblos/explorer/board-figure-text';
-import { pricePerMtok, usdc } from '@gyblos/explorer/format';
+import { usdPerMtok } from '@gyblos/explorer/figures';
+import { usdc } from '@gyblos/explorer/format';
+
+const pricePerMtok = (atomic: string) =>
+  figureText(usdPerMtok(atomic), 'price');
 
 void test('money on Solana is always dollars with six decimals', () => {
   assert.equal(usdc(3_210n), '$0.003210');

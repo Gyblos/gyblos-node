@@ -15,12 +15,12 @@ import {
 } from '../../lib/search';
 
 async function readTransactions(query: string, network: ExplorerNetwork) {
-  if (!isAddressPart(query)) return [];
-  const { transactions } = await getChainTxs(
-    { channel: addressLookup(query), limit: SEARCH.recentTransactions },
-    network,
-  );
-  return transactions;
+  return isAddressPart(query)
+    ? getChainTxs(
+        { channel: addressLookup(query), limit: SEARCH.recentTransactions },
+        network,
+      )
+    : { transactions: [], error: null };
 }
 
 export async function GET(request: NextRequest) {
@@ -28,20 +28,23 @@ export async function GET(request: NextRequest) {
     .trim()
     .slice(0, SEARCH.maxLength);
   const { network } = await requestNetwork();
-  const [snapshot, transactions] = await Promise.all([
+  const [snapshot, read] = await Promise.all([
     getDiscovery(),
     readTransactions(query, network),
   ]);
   const owners = sellerOwners(snapshot.sellers);
   const known = [
     ...searchSellers(snapshot, query),
-    ...searchTransactions(transactions, owners, query),
+    ...searchTransactions(read.transactions, owners, query),
   ];
   const links = known.length
     ? []
     : searchLinks(query, (signature) => explorerTxUrl(signature, network));
   return Response.json(
-    { groups: [...known, ...links] },
+    {
+      groups: [...known, ...links],
+      complete: !snapshot.error && !read.error,
+    },
     { headers: { 'cache-control': 'no-store' } },
   );
 }
