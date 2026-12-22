@@ -83,7 +83,7 @@ export async function unchangedStatus(
       },
     },
   });
-  return untouchedChannel(found) ? slot : undefined;
+  return untouchedChannel(found) && typeof slot === 'bigint' ? slot : undefined;
 }
 export function untouchedChannel(
   found: { status: number; settlement: { settled: bigint } } | undefined,

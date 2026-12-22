@@ -323,6 +323,17 @@ void test('the first refresh of a window that a full check replaced has no slot 
   assert.equal(buyer.reads.fresh('channel'), false);
 });
 
+void test('a refresh that breaks on a malformed slot closes the window instead of ending the process', async (t) => {
+  const buyer = rig(t);
+  await buyer.open();
+  buyer.chain.single = async () => JSON.parse('100.5');
+  await buyer.pass(refreshMs);
+  assert.equal(buyer.chain.refreshes, 1);
+  assert.equal(buyer.reads.fresh('channel'), false);
+  await buyer.pass(PAUSE_MS);
+  assert.equal(buyer.chain.refreshes, 1);
+});
+
 void test('one channel that closes does not stop the refresh of another', async (t) => {
   const buyer = rig(t);
   await buyer.open('first');

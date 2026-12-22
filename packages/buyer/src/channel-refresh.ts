@@ -61,7 +61,7 @@ export function createChannelRefresh(reads: Window) {
       return;
     }
     recent.timer = setTimeout(
-      () => void run(key, recent),
+      () => void run(key, recent).catch(() => reads.invalidate(key)),
       Math.max(least, wait),
     );
     recent.timer.unref();

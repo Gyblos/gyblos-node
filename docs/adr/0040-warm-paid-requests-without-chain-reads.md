@@ -95,14 +95,14 @@ whether any other instruction moves funds, are not verified.
     not shorten the window.
   - A read that does not move the start far enough is repeated a quarter of
     `refreshMs` (10 s) later while the window is fresh, so one answer from a
-    node that is behind does not end the refresh. Two reads of one channel are
-    never closer than that.
+    node that is behind does not end the refresh. Two refreshes of one channel
+    are never closer than that; the read after an answer is separate.
   - An answer can outlast the window: a long one may end more than 40 s after
     the last read. The buyer then first runs one full status read in the
     background, which restarts the window, and continues with the single reads.
     It does this only for a window that no failure closed.
-  - A read that fails, or finds the channel not open, changed or with a settled
-    amount, closes the window.
+  - A read that fails, has no integer slot, or finds the channel not open,
+    changed or with a settled amount, closes the window.
   - It does not count as a full read. The 15 s of the background status read run
     from the last full read, so a question after a pause still starts one.
   - It uses the configured RPC directly, never the Gyblos RPC proxy: nobody
@@ -198,11 +198,15 @@ whether any other instruction moves funds, are not verified.
 - A lagging RPC node: a refresh asks for no minimum slot, so a node that is
   behind but still advancing can hide a settle for as long as it is behind, as
   it can for the other reads. A node that stopped cannot extend the window past
-  60 s from its last slot, because of the slot rule. The rule covers the single
-  reads only: a full status read asks for no slot either, so a question asked
-  while the node is stopped still restarts the window, as before this amendment.
-  Either case can cost a refused or in-flight request, never funds, and the next
-  question's background read checks again.
+  60 s from its last slot, because of the slot rule, with two limits. The first
+  single read of a window is taken as current, so a node already behind at that
+  read is trusted for as long as it was behind. And slots faster than 440 ms add
+  the difference: with 200 ms slots, a node that stops halfway to a refresh
+  gains about 20 s. The rule covers the single reads only: a full status read
+  asks for no slot either, so a question asked while the node is stopped still
+  restarts the window, as before this amendment. Either case can cost a refused
+  or in-flight request, never funds, and the next question's background read
+  checks again.
 - A changed genesis hash: the RPC URL is fixed for the process and must be https
   or loopback (ADR 0021), and the window is keyed by it. The post-answer read
   and the refresh skip the genesis hash. The first can only close the window.
