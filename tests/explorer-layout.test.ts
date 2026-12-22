@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import test from 'node:test';
 
 import {
@@ -21,6 +23,15 @@ void test('the page menu names the page the path belongs to, and nothing for an 
   assert.equal(currentPage('/stats')?.label, 'Stats');
   assert.equal(currentPage('/transactions')?.label, 'Transactions');
   assert.equal(currentPage('/nowhere'), undefined);
+});
+
+void test('the error page asks the server again instead of drawing the same failure', () => {
+  const source = readFileSync(
+    resolve(import.meta.dirname, '../apps/explorer/app/error.tsx'),
+    'utf8',
+  );
+  assert.match(source, /onClick=\{retry\}/);
+  assert.doesNotMatch(source, /\breset\b/);
 });
 
 void test('overview cards never leave one alone in a row', () => {

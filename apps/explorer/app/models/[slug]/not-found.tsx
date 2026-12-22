@@ -7,7 +7,6 @@ export default function ModelNotFound() {
       title="Model not found"
       reason="This address does not name a model."
       list={{ href: PAGES.models, label: 'All models' }}
-      otherNetwork
     />
   );
 }

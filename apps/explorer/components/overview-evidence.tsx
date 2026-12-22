@@ -176,10 +176,9 @@ export async function OverviewOperations({ query }: { query: ExplorerQuery }) {
         meta="Newest first"
         all={{
           href: PAGES.transactions,
-          label:
-            page.total === null
-              ? 'All transactions'
-              : `All ${count(page.total)} transactions`,
+          label: page.total
+            ? `All ${count(page.total)} transactions`
+            : 'All transactions',
         }}
       />
       <Table
@@ -196,6 +195,11 @@ export async function OverviewOperations({ query }: { query: ExplorerQuery }) {
               </td>
               <td className={td}>
                 <OperationChip kind={row.kind} />
+                {row.detail.map((note) => (
+                  <div key={note} className="mt-1 text-xs text-dim">
+                    {note}
+                  </div>
+                ))}
               </td>
               <td className={row.muted ? numberCell : moneyCell}>
                 {row.amount}

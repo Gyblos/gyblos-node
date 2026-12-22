@@ -15,6 +15,7 @@ import {
 } from '@gyblos/explorer/network-status';
 import { sectionRangeHref } from '@gyblos/explorer/paging';
 import {
+  emptyOfflineMessage,
   emptySellersMessage,
   githubByNode,
   notOnlineMeta,
@@ -231,6 +232,21 @@ void test('a stored network status from before the GitHub field reads as unverif
   assert.equal(normalizeNetwork(old)?.nodes[0]?.github, null);
   assert.equal(normalizeNetwork(old)?.nodes[0]?.name, null);
   assert.equal(normalizeNetwork(null), null);
+});
+
+void test('an empty offline list claims everyone is online only when it knows someone', () => {
+  const none = 'No offline or unpublished sellers in this list.';
+  assert.equal(emptyOfflineMessage(0, true, true), none);
+  assert.equal(emptyOfflineMessage(0, false, true), none);
+  assert.equal(emptyOfflineMessage(3, false, false), none);
+  assert.equal(
+    emptyOfflineMessage(2, true, true),
+    'Every known verified seller is online.',
+  );
+  assert.equal(
+    emptyOfflineMessage(2, false, true),
+    'Every known seller is online.',
+  );
 });
 
 void test('the not-online counts follow the verified filter', () => {

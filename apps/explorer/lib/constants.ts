@@ -189,7 +189,7 @@ export const PAGE_LINKS = [
   {
     label: 'Transactions',
     href: PAGES.transactions,
-    description: 'Recent payment operations',
+    description: 'Every payment on chain',
   },
   {
     label: 'Stats',

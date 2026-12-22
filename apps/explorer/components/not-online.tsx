@@ -9,6 +9,7 @@ import {
 } from '../lib/network-status';
 import { tablePager, type ExplorerQuery } from '../lib/paging';
 import {
+  emptyOfflineMessage,
   notOnlineMeta,
   sellerDisplayName,
   sellerHref,
@@ -57,12 +58,20 @@ export function NotOnline({
   );
 }
 
-const emptyOffline = (verified: boolean, truncated: boolean) => {
-  if (truncated) return 'No offline or unpublished sellers in this list.';
-  return verified
-    ? 'Every known verified seller is online.'
-    : 'Every known seller is online.';
-};
+const listed = (
+  nodes: NetworkStatus['nodes'],
+  accounts: Map<string, GithubAccount> | null,
+) => nodes.filter((node) => !accounts || accounts.has(node.nodeId));
+
+const emptyText = (
+  network: NetworkStatus,
+  accounts: Map<string, GithubAccount> | null,
+) =>
+  emptyOfflineMessage(
+    listed(network.nodes, accounts).length,
+    accounts !== null,
+    !network.truncated,
+  );
 
 function NotOnlineTable({
   query,
@@ -75,9 +84,7 @@ function NotOnlineTable({
   accounts: Map<string, GithubAccount> | null;
   format: ZoneFormat;
 }) {
-  const nodes = notOnline(network).filter(
-    (node) => !accounts || accounts.has(node.nodeId),
-  );
+  const nodes = listed(notOnline(network), accounts);
   const page = pagedRows(query, 'offline', nodes, !network.truncated, {
     lastSeen: (node) => node.lastSeenAt,
     firstSeen: (node) => node.firstSeenAt,
@@ -92,11 +99,7 @@ function NotOnlineTable({
       <Table
         minWidth={DISPLAY.defaultTable}
         sorting={{ query, table: 'offline' }}
-        empty={
-          nodes.length
-            ? null
-            : emptyOffline(accounts !== null, network.truncated)
-        }
+        empty={nodes.length ? null : emptyText(network, accounts)}
         head={[
           prefixedColumn('Seller', 'seller'),
           prefixedColumn('Status', 'chip'),

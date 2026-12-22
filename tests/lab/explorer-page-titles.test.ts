@@ -94,20 +94,30 @@ void test('an unknown address answers 404 inside the page frame with a way back'
   assert.match(main, /<a\b[^>]*href="\/"[^>]*>Network<\/a>/);
 });
 
-void test('a missing seller, transaction or address answers 404 and names what is missing', async () => {
+void test('a missing seller, transaction, address or model answers 404 and names what is missing', async () => {
   const expected = [
-    ['/sellers/nobody', 'Seller not found', 'All sellers'],
-    ['/transactions/nothing', 'Transaction not found', 'All transactions'],
-    ['/addresses/x', 'Address not found', 'Network'],
+    ['/sellers/nobody', 'Seller not found', '/sellers', 'All sellers'],
+    [
+      '/transactions/nothing',
+      'Transaction not found',
+      '/transactions',
+      'All transactions',
+    ],
+    ['/addresses/x', 'Address not found', '/', 'Network'],
+    ['/models/nothing', 'Model not found', '/models', 'All models'],
   ] as const;
   const { pages } = await explorer.render(
     sources('populated'),
     expected.map(([path]) => path),
     404,
   );
-  for (const [index, [path, title, list]] of expected.entries()) {
+  for (const [index, [path, title, href, list]] of expected.entries()) {
     const html = pages[index] ?? '';
     assert.ok(html.includes(title), path);
-    assert.ok(html.includes(list), path);
+    const links = html
+      .replaceAll('\\"', '"')
+      .match(new RegExp(`"href":"${href}"[^}]*"children":"${list}"`, 'g'));
+    const siteMissingPage = href === '/' ? 1 : 0;
+    assert.equal(links?.length, 1 + siteMissingPage, path);
   }
 });

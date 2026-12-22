@@ -128,6 +128,18 @@ export function emptySellersMessage(
     : SELLERS_EMPTY.noVerified;
 }
 
+export function emptyOfflineMessage(
+  known: number,
+  verified: boolean,
+  complete: boolean,
+): string {
+  if (!known || !complete)
+    return 'No offline or unpublished sellers in this list.';
+  return verified
+    ? 'Every known verified seller is online.'
+    : 'Every known seller is online.';
+}
+
 export function notOnlineMeta(
   network: NetworkStatus,
   verifiedShown: number | null,

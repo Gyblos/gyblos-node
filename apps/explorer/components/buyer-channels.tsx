@@ -126,7 +126,7 @@ export async function BuyerChannels({
         empty={
           table.channels.length
             ? null
-            : 'This address has not opened a payment channel.'
+            : 'No Gyblos payment channels opened by this address.'
         }
         footer={<Pager label={TITLE} view={table.pager} />}
       >
