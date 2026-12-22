@@ -12,7 +12,11 @@ import { AmountField } from './AmountField';
 import { MaxChannelsSetting } from './MaxChannelsSetting';
 import { ChoiceCard, IconButton } from './UI';
 import type { X402View } from './useX402';
-import { continueLimitError, WHEN_EXHAUSTED_OPTIONS } from './when-exhausted';
+import {
+  continueLimitDraft,
+  continueLimitError,
+  WHEN_EXHAUSTED_OPTIONS,
+} from './when-exhausted';
 
 const ICONS = {
   [CHANNEL_WHEN_EXHAUSTED.CONTINUE]: ArrowsClockwise,
@@ -62,7 +66,7 @@ function ContinueLimitRow({
   const saved = setting.budgetAtomic;
   const [draft, setDraft] = useState<{ saved: string; value: string }>();
   const value =
-    draft?.saved === saved ? draft.value : atomicToUsdc(BigInt(saved));
+    draft?.saved === saved ? draft.value : continueLimitDraft(saved);
   const error = continueLimitError(value, setting.depositAtomic);
   const message = error || setting.failure;
   function commit() {

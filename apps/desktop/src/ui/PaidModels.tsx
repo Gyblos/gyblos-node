@@ -2,9 +2,11 @@ import { useState } from 'react';
 
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 
+import type { DesktopChannelList } from '../channels-model';
 import { paidChatSessionOpen } from '../x402-model';
 import { X402_ACTION } from '../x402/constants';
 import { AmountField } from './AmountField';
+import { channelHoldings } from './channel-rows';
 import { BUTTON_VARIANT, PAID_MODELS_STATUS } from './constants';
 import { Notice } from './Notice';
 import {
@@ -12,6 +14,7 @@ import {
   paidModelsEditable,
   paidModelsStatus,
   paidSaveInput,
+  paidTagText,
   parsePaidMaximum,
   parsePaidPrice,
   samePaidDraft,
@@ -40,9 +43,11 @@ const SWITCH_HELP = {
 
 export function PaidModels({
   buyer,
+  channels,
   notify,
 }: {
   buyer?: X402View;
+  channels: DesktopChannelList | null;
   notify(message: string): void;
 }) {
   const policy = buyer?.state.policy ?? null;
@@ -54,20 +59,27 @@ export function PaidModels({
   });
   const editor = usePaidModelsEditor({ buyer, notify, policy, status });
   const { saved, draft } = editor;
+  const tag = paidTagText(
+    status,
+    saved.enabled,
+    channelHoldings(channels?.channels ?? []).count > 0,
+  );
   return (
     <section className="ui-section" aria-label="Paid models">
       <div className="ui-section-title">
         <h2>Paid models</h2>
-        <Tag
-          tone={
-            saved.enabled && status !== PAID_MODELS_STATUS.EXTERNAL
-              ? TONE.SUCCESS
-              : TONE.NEUTRAL
-          }
-          dot
-        >
-          {paidTagText(status, saved.enabled)}
-        </Tag>
+        {tag && (
+          <Tag
+            tone={
+              saved.enabled && status !== PAID_MODELS_STATUS.EXTERNAL
+                ? TONE.SUCCESS
+                : TONE.NEUTRAL
+            }
+            dot
+          >
+            {tag}
+          </Tag>
+        )}
       </div>
       <div className="preview-settings-rows">
         <PaidSwitchRow
@@ -170,11 +182,6 @@ function usePaidModelsEditor({
     },
     save,
   };
-}
-function paidTagText(status: PaidModelsStatus, enabled: boolean) {
-  if (status === PAID_MODELS_STATUS.EXTERNAL) return 'Managed by your buyer';
-  if (status === PAID_MODELS_STATUS.UNAVAILABLE) return 'Buyer not started';
-  return enabled ? 'On' : 'Free models only';
 }
 function PaidSwitchRow({
   status,

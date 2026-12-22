@@ -128,16 +128,20 @@ function installHost() {
 
 let setBusy: (busy: boolean) => void = () => {};
 let setPayer: (payer: string) => void = () => {};
+let setPreparedAt: (at: number) => void = () => {};
 function page({ createElement, useState }: ReactPorts) {
   const [busy, change] = useState(false);
   setBusy = change;
   const [payer, changePayer] = useState(wallet.payer);
   setPayer = changePayer;
+  const [preparedAt, changePreparedAt] = useState(0);
+  setPreparedAt = changePreparedAt;
   const { shown, loading } = useChatFunding({
     active: true,
     payer,
     offerId: 'offer',
     busy,
+    preparedAt,
   });
   return createElement(
     'main',
@@ -270,6 +274,17 @@ const cases: Record<string, () => Promise<void>> = {
     await sleep(SHORT_TIMER_MS);
     wallet.channels = [channel(false, '20000')];
     setBusy(false);
+    await sleep(SETTLE_MS);
+  },
+  [MONEY_CASE.PICK]: async () => {
+    setPreparedAt(Date.now());
+    await sleep(READ_MS);
+    wallet.atomic = '1000000';
+    wallet.channels = [channel(false, '0')];
+    await sleep(2 * SETTLE_MS);
+  },
+  [MONEY_CASE.PICK_IDLE]: async () => {
+    setPreparedAt(Date.now() - LONG_TIMER_MS * LONG_TIMER_MS);
     await sleep(SETTLE_MS);
   },
   [MONEY_CASE.OUTAGE]: async () => {

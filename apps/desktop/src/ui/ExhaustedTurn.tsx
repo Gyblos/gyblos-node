@@ -2,9 +2,7 @@ import { ArrowsClockwise } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
-import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { X402_ACTION } from '../x402-model';
 import type { ChatMessage } from './chat-state';
@@ -22,6 +20,7 @@ import {
   EXHAUSTED_COPY,
   EXHAUSTED_VIEW,
   limitTurnFunding,
+  limitTurnView,
   replacementWalletShort,
   type ExhaustedView,
 } from './when-exhausted';
@@ -136,8 +135,10 @@ function LimitTurn({ message, buyer, onSettings, onSendAgain }: TurnProps) {
   const { funding } = useBuyerFunding(
     ...limitTurnFunding(message.model, policy),
   );
-  const limitAtomic =
-    buyer?.state.channels?.continueBudgetAtomic ?? policy?.renewalBudgetAtomic;
+  const view = limitTurnView(
+    buyer?.state.channels?.continueBudgetAtomic ?? policy?.renewalBudgetAtomic,
+    sellerOf(message),
+  );
   async function askMe() {
     if (!policy) return;
     setFailure('');
@@ -164,23 +165,21 @@ function LimitTurn({ message, buyer, onSettings, onSendAgain }: TurnProps) {
     return <ShortWalletTurn buyer={buyer} onSendAgain={onSendAgain} />;
   return (
     <>
-      <Notice tone={TONE.WARNING}>
-        {limitAtomic
-          ? EXHAUSTED_COPY.continueLimit(limitAtomic, sellerOf(message))
-          : channelBlockerMessage(SESSION_CODES.LIMIT)}
-      </Notice>
-      <div className="answer-actions">
-        <Button variant={BUTTON_VARIANT.PRIMARY} onClick={onSettings}>
-          Raise limit
-        </Button>
-        <Button
-          variant={BUTTON_VARIANT.SECONDARY}
-          disabled={!policy || buyer?.busy}
-          onClick={() => void askMe()}
-        >
-          Ask me
-        </Button>
-      </div>
+      <Notice tone={TONE.WARNING}>{view.text}</Notice>
+      {view.limited && (
+        <div className="answer-actions">
+          <Button variant={BUTTON_VARIANT.PRIMARY} onClick={onSettings}>
+            Raise limit
+          </Button>
+          <Button
+            variant={BUTTON_VARIANT.SECONDARY}
+            disabled={!policy || buyer?.busy}
+            onClick={() => void askMe()}
+          >
+            Ask me
+          </Button>
+        </div>
+      )}
       {failure && <p role="status">{failure}</p>}
     </>
   );

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
 import {
   parseChatArchive,
   projectChatArchive,
@@ -10,10 +11,12 @@ import { ChatController } from '@gyblos/desktop/chat-controller';
 import { responseDetailsAvailable } from '@gyblos/desktop/chat-state';
 import { CHAT_FAILURE } from '@gyblos/desktop/constants';
 import {
+  continueLimitDraft,
   continueLimitError,
   EXHAUSTED_COPY,
   EXHAUSTED_VIEW,
   exhaustedView,
+  limitTurnView,
   replacementResendable,
   whenExhaustedSummary,
 } from '@gyblos/desktop/when-exhausted';
@@ -52,6 +55,35 @@ void test('Limits summarizes the choice read-only and points to Settings', () =>
     'Stop: only use my open channels · Managed in Settings',
   );
   assert.equal(whenExhaustedSummary(undefined), undefined);
+});
+
+void test('no continue limit is never shown as an amount', () => {
+  const settings = {
+    whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+    continueBudgetAtomic: NO_SPENDING_CAP_ATOMIC,
+    maxChannels: 5,
+  };
+  assert.equal(
+    whenExhaustedSummary(settings),
+    'Continue with the same seller · Managed in Settings',
+  );
+  assert.equal(continueLimitDraft(NO_SPENDING_CAP_ATOMIC), '');
+  assert.equal(continueLimitDraft('5000000'), '5');
+});
+
+void test('a refused channel blames the continue limit only when there is one', () => {
+  assert.deepEqual(limitTurnView('5000000', 'abcd…ef01'), {
+    text: EXHAUSTED_COPY.continueLimit('5000000', 'abcd…ef01'),
+    limited: true,
+  });
+  assert.deepEqual(limitTurnView(NO_SPENDING_CAP_ATOMIC, 'abcd…ef01'), {
+    text: "A new channel can't open yet. Check again in a moment, or review your channels in Billing.",
+    limited: false,
+  });
+  assert.deepEqual(limitTurnView(undefined, 'abcd…ef01'), {
+    text: 'The continuation limit is reached. Raise it before authorizing another channel.',
+    limited: true,
+  });
 });
 
 void test('a continued answer and an exhausted-channel turn keep their seller across an archive round trip', () => {

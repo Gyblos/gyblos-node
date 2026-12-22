@@ -112,7 +112,11 @@ the screen that made it. The status bar reads it again when a request sent from
 the app ends, and Overview when a deposit enters, opens in or leaves a channel.
 Until the first list arrives both read "Checking channels…"; if the list call
 fails before any list has arrived, they read "Not available yet". An empty
-wallet reads "No USDC in your wallet". **Spent** shows no figure while a payment
+wallet reads "No USDC in your wallet". **Spent** adds the API keys' spending to
+what the chat paid (`chatSpentAtomic` in `spent-detail.ts`): the spending of the
+active chat budget or, without one, every answer paid from this wallet and
+network since the window opened, also after the buyer restarts with a new policy.
+**Spent** shows no figure while a payment
 is under review ("Can't be shown while a payment is being checked") or when the
 spending cannot be read ("Spending could not be read"); `spentDetail` in
 `spent-detail.ts` picks the text. In other cases, such as before the first read,
@@ -132,7 +136,10 @@ overlaps an older one counts as old, because the main process may answer both
 with the older result. If the new read fails, the balance is marked "· last
 checked" and the read is tried again at the pace below. Spending from an open
 channel moves no wallet money, so it needs no new balance read. While a channel
-is opening, the bar lists the channels again every ten seconds. When a wallet
+is opening, the bar lists the channels again every ten seconds. When the buyer
+accepts to prepare the channel of a seller you picked, the bar lists them at once
+and then every five seconds for one minute, so the deposit shows before you ask
+anything. When a wallet
 balance read fails, `composerFigures` keeps the last verified balance from the
 observation, marked "· last checked", and Total reads "Unknown", because that
 amount plus a deposit made since it would count the deposit twice.
@@ -359,7 +366,12 @@ channel shows the deposit and the seller label. A never-sent refusal follows the
 current choice: Stop offers **Change setting**; Ask me offers **Open a
 channel**, whose dialog resends the question with a one-time replacement
 confirmation for the seller of the stored channel; the continue limit offers
-**Raise limit** or **Ask me**. These turns have no response details.
+**Raise limit** or **Ask me**. Without a continue limit the app never shows an
+amount for it, and a refusal with that reason says that a new channel can't open
+yet. These turns have no response details.
+
+The chat model button keeps the price of the seller you picked while its listing
+is refreshed.
 
 The Chat model picker checks paid Auto listings against the saved input and
 output rates and response maximum before using their reported switching credit.

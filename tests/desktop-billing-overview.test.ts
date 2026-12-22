@@ -8,6 +8,7 @@ import {
   paidModelsEditable,
   paidModelsStatus,
   paidSaveInput,
+  paidTagText,
   type PaidPolicy,
 } from '@gyblos/desktop/paid-models';
 import { PAID_MODELS_STATUS } from '@gyblos/desktop/ui-constants';
@@ -359,4 +360,13 @@ void test('Help supplies a payer for unreachable seller recovery only after wall
     view,
     /<SellerRecovery\s+payer=\{ready && wallet.address \? wallet.address : undefined\}/,
   );
+});
+
+void test('Billing never says free models only while paid channels are open', () => {
+  const { EDITABLE, EXTERNAL, UNAVAILABLE } = PAID_MODELS_STATUS;
+  assert.equal(paidTagText(EDITABLE, false, false), 'Free models only');
+  assert.equal(paidTagText(EDITABLE, false, true), undefined);
+  assert.equal(paidTagText(EDITABLE, true, true), 'On');
+  assert.equal(paidTagText(EXTERNAL, false, true), 'Managed by your buyer');
+  assert.equal(paidTagText(UNAVAILABLE, false, true), 'Buyer not started');
 });
