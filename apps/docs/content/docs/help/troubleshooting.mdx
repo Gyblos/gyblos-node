@@ -108,6 +108,7 @@ refuses a file that validates, run doctor. Defaults and ranges are in the
 | `TOML_SYNTAX`, `UNKNOWN_KEY`, `WRONG_TYPE`                                                                | Fix the syntax, remove the unknown key or use the required type. Don't repeat `[discovery]` or a model's offer                                                                                                                               |
 | `INVALID_CAP`                                                                                             | Use positive integers; the per-buyer cap can't exceed the daily total                                                                                                                                                                        |
 | `INVALID_LIMIT`                                                                                           | Keep each capacity value in range, and connections × per-buyer rate within the global rate                                                                                                                                                   |
+| `INSECURE_URL`                                                                                            | The address isn't `https` and isn't this machine. Use `https`, or run the seller on the engine's machine with `http://127.0.0.1`                                                                                                             |
 | `INLINE_SECRET`                                                                                           | Remove the credential from TOML; name a variable and set it in `seller.env`. Rotate an exposed credential with its issuer                                                                                                                    |
 | `RELAY_ONLY_CONFLICT`                                                                                     | Remove the external address or turn relay-only off, including environment overrides                                                                                                                                                          |
 | `SELLER_SETTING_UNSUPPORTED`                                                                              | Remove `node.data_dir`, `node.rpc_url` or `node.payout_wallet` from the file                                                                                                                                                                 |
@@ -191,7 +192,38 @@ Check the RPC, or [change it](/en/sellers/beta-guide#change-rpc).
 
 Keep the volume or home folder as it is and ask for help. Don't delete a lock, journal, role file or key to
 make a check pass, don't run setup into another home, and never run `docker compose down -v`. See
-[Identity and backups](/en/sellers/identity).
+[Identity and backups](/en/sellers/identity). The one exception is the lock below.
+
+### `SEQUENCE_LOCK_PRESENT` [#leftover-sequence-lock]
+
+The seller was stopped at the exact moment it was writing its record counter, and it left behind a small file,
+`public-sequence-v2.lock`, that blocks every later start. The seller never removes it by itself, because another
+seller could be using it. You can remove this one file, with every seller stopped.
+
+First, stop the seller: `docker compose stop seller` on Docker, `gyblos seller service uninstall` if it runs in the
+background on macOS or Linux, or Ctrl+C in its terminal. Then remove the lock.
+
+On macOS or Linux:
+
+```sh
+rm ~/.gyblos/seller/public-sequence-v2.lock
+```
+
+On Windows, in PowerShell:
+
+```powershell
+Remove-Item "$env:USERPROFILE\.gyblos\seller\public-sequence-v2.lock"
+```
+
+On Docker:
+
+```sh
+cd ~/gyblos-seller
+docker compose run --rm --entrypoint rm seller /data/seller/public-sequence-v2.lock
+```
+
+Run `gyblos doctor` again: `SEQUENCE_LOCK_PRESENT` is gone, and you can start the seller. Never edit or delete
+`public-sequence-v2.json`, the counter itself, or any other lock.
 
 ## Desktop app and local buyer [#buyer-and-desktop]
 

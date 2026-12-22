@@ -41,14 +41,22 @@ export const BUYER_CHANNEL_CLOSE_DIAGNOSTICS = {
 export const BUYER_CHANNEL_CLOSE_DOCS =
   'https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel';
 
+export const GYBLOS_TELEGRAM = 'https://t.me/gyblos';
+
 export const SELLER_DOCS = {
   CONFIGURATION: 'https://docs.gyblos.com/en/reference/configuration',
   REJECTED:
     'https://docs.gyblos.com/en/help/troubleshooting#configuration-rejected',
-  LOCKS:
-    'https://docs.gyblos.com/en/help/troubleshooting#missing-keys-corrupt-state-or-locks',
-  API_KEY: 'https://docs.gyblos.com/en/sellers/vllm#api-key',
+  SEQUENCE_LOCK:
+    'https://docs.gyblos.com/en/help/troubleshooting#leftover-sequence-lock',
+  API_KEY: 'https://docs.gyblos.com/en/reference/configuration#api-key',
 } as const;
+
+export const PUBLIC_PAGES: ReadonlySet<string> = new Set([
+  ...Object.values(SELLER_DOCS),
+  BUYER_CHANNEL_CLOSE_DOCS,
+  GYBLOS_TELEGRAM,
+]);
 
 export const SELLER_PROMO = 'promo';
 export const SELLER_STATUS = 'status';

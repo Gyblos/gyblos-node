@@ -24,7 +24,7 @@ const HINTS: Readonly<Partial<Record<DoctorResultCode, string>>> = {
     'a key file is missing; rerun `gyblos setup` (keys are never replaced)',
   [DOCTOR_CODES.KEY_PERMISSIONS]:
     'key files must be regular single-link files owned by you, mode 0600 (on Windows: only your account may open the home, the seller folder and the keys; `gyblos setup` again restricts the seller folder and keys, and a GYBLOS_HOME others can open must be moved; this also shows when PowerShell is blocked and the permissions cannot be read)',
-  [DOCTOR_CODES.SEQUENCE_LOCK_PRESENT]: `a leftover public-sequence lock blocks publishing; stop other sellers and keep the file (${SELLER_DOCS.LOCKS})`,
+  [DOCTOR_CODES.SEQUENCE_LOCK_PRESENT]: `a leftover public-sequence lock blocks publishing; stop every seller that uses this home, then follow ${SELLER_DOCS.SEQUENCE_LOCK}`,
   [NODE_ERROR_CODES.PUBLIC_SEQUENCE_UNAVAILABLE]:
     'the seller directory must be mode 0700 and its public-sequence file valid',
   [DOCTOR_CODES.TOKENIZER_UNAVAILABLE]: 'run `gyblos tokenizer`',

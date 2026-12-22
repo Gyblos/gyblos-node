@@ -253,7 +253,9 @@ function nextSteps(answers: InitAnswers, platform: NodeJS.Platform) {
   const steps: string[] = [];
   if (answers.apiKeyEnv)
     steps.push(
-      `Put ${answers.apiKeyEnv}=<your API key> in seller.env (mode 600); ${SELLER_DOCS.API_KEY} shows how.`,
+      platform === 'win32'
+        ? `Set ${answers.apiKeyEnv} to your API key in the terminal that runs Gyblos; ${SELLER_DOCS.API_KEY} shows how.`
+        : `Put ${answers.apiKeyEnv}=<your API key> in seller.env (mode 600); ${SELLER_DOCS.API_KEY} shows how.`,
     );
   if (answers.engine === ENGINE_KINDS.OLLAMA)
     steps.push(

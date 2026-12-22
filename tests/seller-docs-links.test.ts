@@ -6,11 +6,20 @@ import test from 'node:test';
 
 import { runCli } from '@gyblos/node-app/cli';
 import { codeHint } from '@gyblos/node-app/cli-hints';
+import { redactText } from '@gyblos/node-app/cli-result';
+import {
+  BUYER_CHANNEL_CLOSE_DOCS,
+  GYBLOS_TELEGRAM,
+  SELLER_DOCS,
+} from '@gyblos/node-app/constants';
 import { DOCTOR_CODES, NODE_ERROR_CODES } from '@gyblos/node/constants';
+import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
+import { RELAY_CONFIGURATION_CODES } from '@gyblos/transport-iroh/constants';
 
 const REPOSITORY_FILE = /\b(?:docs|examples)\/[a-z-]+\.(?:md|toml)/;
 const PUBLIC_PAGE =
   /https:\/\/docs\.gyblos\.com\/en\/([a-z/-]+)(?:#([a-z-]+))?/g;
+const PATH_HIDDEN = '<path hidden>';
 const CONTENT = new URL('../apps/docs/content/docs/', import.meta.url);
 
 async function assertReadable(text: string) {
@@ -24,14 +33,45 @@ async function assertReadable(text: string) {
 }
 
 void test('seller hints send a person to public pages that exist, never to repository files', async () => {
-  let links = 0;
   for (const code of [
     ...Object.values(DOCTOR_CODES),
     ...Object.values(NODE_ERROR_CODES),
+    ...Object.values(ENGINE_ERROR_CODES),
+    ...Object.values(RELAY_CONFIGURATION_CODES),
   ])
     if (code !== NODE_ERROR_CODES.LEGACY_LOCAL_LAYOUT)
-      links += await assertReadable(codeHint(code));
-  assert.ok(links > 1);
+      await assertReadable(codeHint(code));
+  assert.ok(
+    codeHint(DOCTOR_CODES.SEQUENCE_LOCK_PRESENT).includes(
+      'https://docs.gyblos.com/en/help/troubleshooting#leftover-sequence-lock',
+    ),
+  );
+  for (const code of [
+    NODE_ERROR_CODES.SELLER_SETTING_UNSUPPORTED,
+    NODE_ERROR_CODES.SELLER_OFFER_MODEL_UNSUPPORTED,
+  ])
+    assert.equal(
+      codeHint(code),
+      'see https://docs.gyblos.com/en/help/troubleshooting#configuration-rejected',
+    );
+});
+
+void test('a JSON document keeps the address of our own pages whole and hides the path of any other', () => {
+  for (const page of [
+    ...Object.values(SELLER_DOCS),
+    BUYER_CHANNEL_CLOSE_DOCS,
+    GYBLOS_TELEGRAM,
+  ]) {
+    assert.equal(redactText(`see (${page}).`), `see (${page}).`);
+    for (const other of [
+      `${page}?key=secret`,
+      `${page}/secret`,
+      `${page}secret`,
+      page.replace('https://', 'https://user:secret@'),
+      page.replace('https:', 'http:'),
+    ])
+      assert.ok(redactText(other).endsWith(PATH_HIDDEN), other);
+  }
 });
 
 void test('seller init sends a person to public pages that exist, in its file, its next steps and its refusals', async () => {
@@ -51,17 +91,20 @@ void test('seller init sends a person to public pages that exist, in its file, i
   };
   const offer = ['--engine', 'openai', '--model', 'acme/chat'];
   try {
-    const refused = await init(
-      ...offer,
-      '--url',
-      'http://engine.example.com/v1',
-      '--context-tokens',
-      '8192',
-      '--api-key-env',
-      'none',
-    );
-    assert.equal(refused.code, 1, refused.output);
-    assert.equal(await assertReadable(refused.output), 1);
+    for (const format of [[], ['--json']]) {
+      const refused = await init(
+        ...offer,
+        '--url',
+        'http://engine.example.com/v1',
+        '--context-tokens',
+        '8192',
+        '--api-key-env',
+        'none',
+        ...format,
+      );
+      assert.equal(refused.code, 1, refused.output);
+      assert.equal(await assertReadable(refused.output), 1, refused.output);
+    }
     const written = await init(
       ...offer,
       '--url',
@@ -73,6 +116,8 @@ void test('seller init sends a person to public pages that exist, in its file, i
     );
     assert.equal(written.code, 0, written.output);
     assert.equal(await assertReadable(written.output), 1);
+    assert.ok(written.output.includes(SELLER_DOCS.API_KEY));
+    assert.ok(written.output.includes('ACME_KEY=<your API key> in seller.env'));
     assert.equal(
       await assertReadable(await readFile(join(root, 'config.toml'), 'utf8')),
       1,
