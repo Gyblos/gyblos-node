@@ -21,7 +21,8 @@ const NATIVE_CASE = {
   skip: NATIVE_CAPABILITY.transportSkip,
   timeout: CLI_E2E.caseMs,
 };
-const NOT_PREPARED = 'Channel not prepared: EXECUTION_INTERRUPTED_OR_UNKNOWN';
+const NOT_PREPARED =
+  'Channel not prepared: PINNED_SELLER_REJECTED. The pinned seller cannot serve this request.';
 const BELOW_ONE_TOKEN_PAIR = '200';
 
 async function preparation(buyer: Buyer, nodeId: string) {

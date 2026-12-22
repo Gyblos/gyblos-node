@@ -70,7 +70,10 @@ for (const configured of [true, false])
           'PAYMENT_SESSION_PRICE_CHANGED',
         ]);
         assert.equal((await buyer.current().stop()).code, 0);
-        assert.match(refused ?? '', /^Channel not prepared: /);
+        assert.match(
+          refused ?? '',
+          /^Channel not prepared: PAYMENT_SESSION_PRICE_CHANGED\. /,
+        );
         assert.equal(host.chain.sent().length, sent);
         assert.equal(await buyer.balance(), funded);
 

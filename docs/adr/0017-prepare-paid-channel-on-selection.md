@@ -26,7 +26,8 @@ opening that the first question would otherwise run, with no question attached.
   background on its own lifetime, so the opening keeps its full time budget and
   no HTTP deadline cuts it short. A failure is recorded as a content-free
   diagnostic (component `buyer-channel`, operation `prepare-channel`); the
-  command line prints only its code.
+  command line prints the code and fixed text of a question refused for the same
+  reason.
 - Before the pool is touched, the preparation passes the same channel check as a
   question: channel eligibility, the start check (ADR 0013), the credential
   gate, retired sellers and the sellers the buyer stopped paying. It is refused
@@ -65,7 +66,8 @@ opening that the first question would otherwise run, with no question attached.
 
 - The first paid question after a pick does not wait for the deposit when the
   wallet can fund it.
-- A preparation that fails shows its reason to the desktop and the command line
-  only as a reason code; the question path still reports its own errors.
+- A preparation that fails shows its reason to the desktop only as a reason
+  code, and to the command line as described above; the question path still
+  reports its own errors.
 - A channel that opens during a preparation and is not used stays open as an
   idle channel, as any channel opened by a question would.

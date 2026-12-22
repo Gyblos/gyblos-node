@@ -11,6 +11,7 @@ import {
   diagnosticCause,
 } from '@gyblos/runtime/diagnostics';
 
+import { chatErrorMessage, chatErrorView } from './chat-errors';
 import {
   guardConfirmedListing,
   listingGuardFor,
@@ -26,6 +27,7 @@ import { listingRenewal } from './listing-renewal';
 import { routedRequest } from './model-routes';
 import { BUYER_CHANNEL_PREPARATION_DIAGNOSTICS } from './preparation-constants';
 import { automaticPoolRoute } from './quote-selection';
+import { classifyPaidError } from './session-errors';
 import type { makeManager, SessionState } from './session-manager';
 import type { BuyerStartupOptions } from './session-requirements';
 import * as retiring from './session-retirement';
@@ -54,6 +56,13 @@ function preparationMaximum(perAnswer: string) {
   return perAnswer !== '0' && BigInt(perAnswer) < BigInt(minDepositAtomic)
     ? perAnswer
     : minDepositAtomic;
+}
+
+export function preparationRefusal(error: unknown) {
+  const view = chatErrorView(error, classifyPaidError);
+  if (view.code === FREE_BUYER_CODES.INTERNAL) return preparationReason(error);
+  const message = chatErrorMessage(view);
+  return message === view.code ? message : `${view.code}. ${message}`;
 }
 
 export async function prepareSellerChannel(
@@ -191,7 +200,7 @@ export function startChannelPreparation(
         outcome: DIAGNOSTIC_OUTCOMES.FAILURE,
         cause: diagnosticCause(error),
       });
-      options.onPreparationFailure?.(code);
+      options.onPreparationFailure?.(preparationRefusal(error));
     });
   };
   const pinned = context.prepared.config.pinnedNodeId;

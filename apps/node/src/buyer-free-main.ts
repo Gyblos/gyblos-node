@@ -207,8 +207,8 @@ export async function main(
       ...(parsed.values.prepare
         ? {
             prepareChannel: true,
-            onPreparationFailure: (code: string) =>
-              console.error(`Channel not prepared: ${code}`),
+            onPreparationFailure: (reason: string) =>
+              console.error(`Channel not prepared: ${reason}`),
           }
         : {}),
       ...(parsed.values['no-auto-channel'] ? { automaticChannels: false } : {}),
