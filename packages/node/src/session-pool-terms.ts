@@ -49,9 +49,7 @@ export async function poolTerms<Remote extends BatchDestination>(
       state.options.now() >= existing.terms.expiresAt
     )
       await manager(state, existing).checkOpening(signal);
-    const renewing =
-      (retired || stored?.settledPartial === true) &&
-      replacementConfigured(state.options.policy);
+    const renewing = retired && replacementConfigured(state.options.policy);
     const proposed =
       fresh && !renewing
         ? await openingWithRelease(state, pool, quote, signal, manager)

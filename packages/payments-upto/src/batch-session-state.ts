@@ -30,7 +30,6 @@ export interface BatchStoredSession {
   archivedProof?: true;
   settled?: true;
   settlementRefundAtomic?: string;
-  settledPartial?: true;
   interruptedQuestions?: string[];
   renewalLimitReached?: true;
   pendingRequestId?: string;
@@ -176,6 +175,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
   const notCreated = batchOpeningAbsent(record) !== undefined;
   const recoverable =
     !notCreated &&
+    !partial &&
     pending.some(
       (request) =>
         request.bill !== null ||
@@ -195,7 +195,6 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     }),
     ...(interrupted && { pendingRequestId: interrupted.requestId }),
     ...(approvedRequestId && { approvedRequestId }),
-    ...(partial && { settledPartial: true as const }),
     ...(interruptedQuestions.length && { interruptedQuestions }),
     ...(retiredSellerNodeIds.length && { retiredSellerNodeIds }),
     ...(returnedOpening(record) && { openingReturned: true as const }),

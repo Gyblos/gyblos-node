@@ -174,21 +174,15 @@ function sessionDestination(
 function inspectPool() {
   return inspectBatchPool(batchPoolPathsIn(process.env));
 }
-async function previousSeller(
-  policy: NonNullable<Context['prepared']['config']['session']>,
-  now: () => number,
-) {
+async function previousSeller(now: () => number) {
   const usable = (await inspectPool()).flatMap((row) => {
     const stored = row.stored;
     if (!stored || now() >= row.terms.expiresAt) return [];
-    const partial =
-      !!policy.renewalBudgetAtomic && stored.settledPartial === true;
-    return partial || !batchSessionTerminal(stored)
-      ? [{ nodeId: row.terms.sellerNodeId, partial, at: row.terms.expiresAt }]
-      : [];
+    return batchSessionTerminal(stored)
+      ? []
+      : [{ nodeId: row.terms.sellerNodeId, at: row.terms.expiresAt }];
   });
-  const latest = usable.sort((first, second) => second.at - first.at)[0];
-  return latest && { nodeId: latest.nodeId, partial: latest.partial };
+  return usable.sort((first, second) => second.at - first.at)[0]?.nodeId;
 }
 function pickerChannel(
   context: Context,
@@ -386,7 +380,7 @@ export function makeManager(
       !!policy.renewalBudgetAtomic && 'reconcile' in manager,
       manager.reconcile,
     ),
-    previousSeller: () => previousSeller(policy, Date.now),
+    previousSeller: () => previousSeller(Date.now),
     questionFor: questionBoundFor(loadMeter),
     preparePaidChat: () => loadMeter().then(() => undefined),
     prepareChoice: (signal: AbortSignal) =>

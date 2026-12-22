@@ -347,18 +347,6 @@ async function eligibleStored(
       ? remainingChannel(terms, snapshot)
       : unavailable(null);
   if (
-    !switching &&
-    stored.settledPartial &&
-    selection.renewalPolicy &&
-    replacementConfigured(selection.renewalPolicy)
-  )
-    return settledReplacement(
-      stored,
-      selection.renewalPolicy,
-      selection.replacementConfirmed === true,
-      await renewalFits(pool, selection),
-    );
-  if (
     (stored.pending || stored.recoverable) &&
     !settledLegacy(stored, matching)
   )

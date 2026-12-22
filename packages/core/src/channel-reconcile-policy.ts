@@ -27,7 +27,6 @@ interface ChannelRow {
     settlementRefundAtomic?: string;
     released?: boolean;
     empty?: boolean;
-    settledPartial?: boolean;
     lastActivity: number;
   };
 }
@@ -55,7 +54,6 @@ export function idleReleaseAllowed(row: ChannelRow, now: number) {
   return (
     !row.uncertain &&
     stored?.snapshot.state === SESSION_STATES.OPEN &&
-    !stored.settledPartial &&
     !stored.openingPending &&
     !stored.openingReturned &&
     now < row.terms.expiresAt
