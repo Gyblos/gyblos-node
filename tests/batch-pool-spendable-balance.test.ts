@@ -125,6 +125,12 @@ void test('a sent deposit stops being held once its seller refused to send it', 
   await buyer.openingRecovery?.claim();
   assert.equal(await pool.resolve(sellerNodeId, REQUEST_ID), true);
   assert.deepEqual(await held(), [signed]);
-  await pool.noteRefusedOpening?.(sellerNodeId);
+  await buyer.openingRecovery?.refused();
+  assert.equal(buyer.openingRecovery?.pending(), true);
+  assert.equal(await buyer.openingRecovery?.claim(), false);
   assert.deepEqual(await held(), []);
+
+  await pool.begin(sellerNodeId, 'ef'.repeat(16));
+  assert.deepEqual(await held(), []);
+  assert.equal(await pool.resolve(sellerNodeId), true);
 });

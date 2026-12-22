@@ -10,6 +10,7 @@ import {
   SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
 
+import { chatApprovals, chatQuestions } from '../support/cli-e2e-chat';
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import {
   CLI_E2E_CONTEXT_TOKENS,
@@ -253,6 +254,43 @@ for (const idle of [false, true])
       }
     },
   );
+
+void test(
+  'a new chat command pays the next seller after the last one was refused by its seller',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const first = await host.seller(
+        CLI_E2E_OFFERS.PAID,
+        CLI_E2E_PRICES.LOW,
+        FEE_PAYER_STARTS_BUT_CANNOT_PAY_RENT,
+      );
+      const second = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.LOW);
+      const buyer = await host.buyer([first, second], undefined, {
+        usdcAtomic: BigInt(ONE_USDC),
+      });
+      const chat = (seller: typeof first) =>
+        buyer.run(
+          ['buyer', 'chat', '--seller', seller.role.nodeId],
+          chatQuestions(QUESTION),
+        );
+      const refused = await chat(first);
+      assert.match(
+        refused.stdout + refused.stderr,
+        new RegExp(SESSION_CODES.FEE_PAYER_RENT),
+      );
+      const paid = await chat(second);
+      assert.equal(paid.code, 0, paid.stdout + paid.stderr);
+      assert.equal(chatApprovals(paid.stdout)[0]?.depositAtomic, ONE_USDC);
+      assert.equal(await buyer.balance(), 0n);
+      assert.deepEqual(host.chain.errors(), []);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);
 
 void test(
   'a prepared channel nobody has used yet leaves the rest of the wallet to a second seller',

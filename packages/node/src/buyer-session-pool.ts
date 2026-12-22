@@ -23,7 +23,6 @@ import {
   prepareOpening,
   verifyUnsentPoolQuote,
 } from './buyer-channel-prepare';
-import { noteRefusal } from './buyer-opening-retry';
 import {
   allocateFunded,
   checkPoolInterrupted,
@@ -220,7 +219,6 @@ async function run<Remote extends BatchDestination>(
         return await execute(state, quote, input, current, lease, onDelta);
       } catch (error) {
         lease.running = false;
-        await noteRefusal(() => catalog(state), id, error);
         if (lease.registered) {
           if (
             !lease.sent &&
@@ -315,7 +313,6 @@ async function prepare<Remote extends BatchDestination>(
           return sessionFail(SESSION_CODES.UNVERIFIED);
         return true;
       } catch (error) {
-        await noteRefusal(() => catalog(state), id, error);
         const settled = await state.admission
           .serial(async () =>
             (await catalog(state)).resolve(id, quote.offer.requestId),

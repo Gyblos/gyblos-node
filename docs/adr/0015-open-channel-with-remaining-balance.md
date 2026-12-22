@@ -35,8 +35,10 @@ A signed deposit the seller doesn't have, or refused to send, isn't held back:
 - The seller answered that its fee payer can't pay for the opening
   (`PAYMENT_SESSION_FEE_PAYER_RENT`). The buyer already tells the user that no
   funds moved and to choose another seller, so that seller must be payable from
-  the same balance. The refusal is kept in memory only: after a restart the
-  deposit is held back again until it is proven absent.
+  the same balance. The refusal is saved in the channel's journal, because
+  `gyblos buyer chat` ends on it and the next seller is asked by a new process.
+  It is a new value of the existing "sent" mark, so an older release reads it as
+  a sent opening and the buyer still never sends that opening twice.
 
 Renewals and replacements keep the configured deposit. The default stays 1 USDC,
 and the deposit a channel shows is the deposit it actually opened.
@@ -58,5 +60,8 @@ and the deposit a channel shows is the deposit it actually opened.
   deposit may then not fit the wallet, and its question waits for proof that the
   deposit never landed, as with any opening that doesn't arrive. No funds are
   lost.
+- A signed opening the buyer never sent stays usable. If another seller's
+  channel took that balance in the meantime, asking the first seller again sends
+  it without a new balance check, and the question waits in the same way.
 - Exhausted-channel replacements never shrink a deposit, as documented for the
   continue limit.

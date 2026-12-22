@@ -49,7 +49,6 @@ export interface BatchBuyerPool {
     expectedRequestId?: string | null,
     signal?: AbortSignal,
   ): Promise<boolean>;
-  noteRefusedOpening?(nodeId: string): Promise<void>;
   withdrawLegacy(nodeId: string): Promise<boolean>;
   retiredLegacy(nodeId: string): Promise<
     | {

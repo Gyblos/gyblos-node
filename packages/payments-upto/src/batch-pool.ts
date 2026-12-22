@@ -11,11 +11,14 @@ import {
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
-import { batchOpeningAbsent, replaceableOpening } from './batch-opening-proof';
+import {
+  batchOpeningAbsent,
+  openingClaimed,
+  replaceableOpening,
+} from './batch-opening-proof';
 import {
   admitRenewal,
   fundDeposit,
-  noteRefusedOpening,
   refreshLive,
   renewPoolEntry,
   replacePoolEntry,
@@ -207,10 +210,7 @@ async function resolve(
     Object.keys(record.requests).length === 0;
   // The marker precedes begin(), which persists this request before any prompt write.
   const checking =
-    unsentRequestId ??
-    (record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] === record.channelId
-      ? row.requestId
-      : undefined);
+    unsentRequestId ?? (openingClaimed(record) ? row.requestId : undefined);
   const declined =
     row.requestId !== null &&
     record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] ===
@@ -344,8 +344,6 @@ export async function openBatchBuyerPool(
       untilPublication(exclusive, signal, (begin) =>
         resolve(context, id, unsent, channel, request, signal, begin),
       ),
-    noteRefusedOpening: (id) =>
-      exclusive(() => noteRefusedOpening(context, id)),
     withdrawLegacy: (id) => exclusive(() => withdrawLegacy(context, id)),
     retiredLegacy: (id) => exclusive(() => retired(options.paths, store, id)),
     backend: (id) => exclusive(() => cachedBackend(context, id)),

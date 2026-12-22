@@ -9,6 +9,7 @@ import {
 
 import {
   batchOpeningAbsent,
+  openingRefused,
   replaceableOpening,
   unfundedOpening,
 } from './batch-opening-proof';
@@ -98,17 +99,12 @@ export async function replacePoolEntry(
   }
   return rowFor(checked.sellerNodeId);
 }
-export async function noteRefusedOpening(context: PoolContext, id: string) {
-  const row = context.rowFor(id);
-  const { channelId } = await poolChild(context.options.paths, row);
-  context.live.refusedOpenings.add(channelId);
-}
-function mayStillLand(context: PoolContext, row: PoolRow, record: BatchRecord) {
-  if (context.live.refusedOpenings.has(record.channelId)) return false;
+function mayStillLand(row: PoolRow, record: BatchRecord) {
   return (
-    row.requestId !== null ||
-    !!record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] ||
-    !!record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST]
+    !openingRefused(record) &&
+    (row.requestId !== null ||
+      !!record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] ||
+      !!record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST])
   );
 }
 async function depositsInFlight(context: PoolContext, sellerNodeId: string) {
@@ -130,7 +126,7 @@ async function depositsInFlight(context: PoolContext, sellerNodeId: string) {
     else if (
       record.hints &&
       unfundedOpening(record) &&
-      mayStillLand(context, row, record)
+      mayStillLand(row, record)
     )
       unconfirmed.push({
         channelId: record.channelId,

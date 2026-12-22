@@ -23,6 +23,7 @@ export const BATCH_BUYER_CHECKPOINTS = {
   WITHDRAWAL: 'gyblos:withdrawal',
   WITHDRAWAL_INTENT: 'gyblos:withdrawal:intent',
 } as const;
+export const OPENING_REFUSED_PREFIX = 'refused:';
 export const UPTO_BUYER_DISTINCT_PARTIES = 4;
 export const SESSION_NETWORKS = [
   SOLANA_DEVNET_CAIP2,

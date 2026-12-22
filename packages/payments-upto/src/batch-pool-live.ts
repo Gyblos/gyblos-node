@@ -12,15 +12,9 @@ export interface PoolLive {
   unfunded: Set<string>;
   closed: Map<string, { terms: string; refundedAtomic: string }>;
   retired: Map<string, bigint>;
-  refusedOpenings: Set<string>;
 }
 export function emptyLive(): PoolLive {
-  return {
-    unfunded: new Set(),
-    closed: new Map(),
-    retired: new Map(),
-    refusedOpenings: new Set(),
-  };
+  return { unfunded: new Set(), closed: new Map(), retired: new Map() };
 }
 export function holdsNoDeposit(record: BatchRecord) {
   return (
