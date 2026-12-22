@@ -42,10 +42,11 @@ import type { ChatResult } from './free-sse';
 import type { RoutedModel } from './model-routes';
 import { sessionRequest } from './profile-login';
 import { buyerProfile } from './profile-session';
+import { routedRpc } from './rpc-route';
 import type { SelectionOverrides } from './selection-overrides';
 import type { SellerFailureReporter } from './seller-failures';
 import { sessionAccess, startWithBuyerAccess } from './session-access';
-import type { BuyerStartupOptions } from './session-requirements';
+import type { BuyerRuntimePorts } from './session-requirements';
 import { withBuyerDiagnostics } from './startup-diagnostics';
 import {
   buyerNodeSecret,
@@ -58,7 +59,8 @@ import {
 
 // A host composition seam: transports, admission and quote verification remain in existing modules.
 export type BuyerExecutionFactory = (context: {
-  sessionAccess?: BuyerStartupOptions['sessionAccess'];
+  sessionAccess?: BuyerRuntimePorts['sessionAccess'];
+  rpcFetch?: BuyerRuntimePorts['rpcFetch'];
   prepared: Awaited<ReturnType<typeof buyerSelection>>;
   role: RoleConfig;
   endpoint: Awaited<ReturnType<typeof bindEndpoint>>;
@@ -165,7 +167,7 @@ function buyerHttp(
   {
     onRequestTiming,
     sessionAccess,
-  }: Pick<BuyerStartupOptions, 'onRequestTiming' | 'sessionAccess'> = {},
+  }: Pick<BuyerRuntimePorts, 'onRequestTiming' | 'sessionAccess'> = {},
 ) {
   const { request, models, session, discovery } = config;
   return listenOrRefuse(() =>
@@ -280,10 +282,7 @@ type StartOwnedOptions = {
   onSellerFailure?: SellerFailureReporter;
   execution?: BuyerExecutionFactory;
 } & SelectionOverrides &
-  Pick<
-    BuyerStartupOptions,
-    'onRequestTiming' | 'buyerAccessToken' | 'sessionAccess' | 'recoveryOnly'
-  >;
+  BuyerRuntimePorts;
 
 async function startOwnedFreeBuyer(
   options: StartOwnedOptions,
@@ -328,6 +327,7 @@ async function startOwnedFreeBuyer(
     });
     execution = await options.execution?.({
       sessionAccess: options.sessionAccess,
+      rpcFetch: options.rpcFetch,
       prepared,
       role,
       endpoint,
@@ -375,9 +375,8 @@ export async function startFreeBuyer(
     return refuse(FREE_BUYER_STARTUP.NOT_BUYER);
   return withBuyerRuntime(process.env, () =>
     withBuyerDiagnostics((diagnostics) => {
-      const start = (
-        ports: Pick<BuyerStartupOptions, 'sessionAccess' | 'buyerAccessToken'>,
-      ) => startOwnedFreeBuyer({ ...options, ...ports }, role, diagnostics);
+      const start = (ports: BuyerRuntimePorts) =>
+        startOwnedFreeBuyer({ ...options, ...ports }, role, diagnostics);
       if (options.recoveryOnly)
         return start({
           sessionAccess: {
@@ -393,7 +392,7 @@ export async function startFreeBuyer(
       const profile = buyerProfile(process.env, role.nodeId, BUYER_AUTH_KEYS);
       return startWithBuyerAccess(
         sessionAccess(profile, sessionRequest(BUYER_AUTH_ORIGIN, role.nodeId)),
-        start,
+        (ports) => start({ ...ports, rpcFetch: routedRpc(role, diagnostics) }),
       );
     }),
   );

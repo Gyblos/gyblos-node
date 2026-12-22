@@ -123,7 +123,8 @@ On Linux without GNOME Keyring or KWallet, setup shows that wallet storage is un
 The answer appears as the text arrives. The app finds a registered seller that offers the model for free,
 checks the seller's identity, and only then sends your message. The default model is `qwen3-0.6b`. The app
 needs to reach the discovery index, the Solana RPC of the selected network and the network; if no seller is available, you
-get an error, never a made-up reply.
+get an error, never a made-up reply. On Mainnet, while you are signed in, the app makes the Solana reads of paid questions through the
+[Gyblos RPC proxy](/en/reference/data-and-privacy#rpc-proxy) and falls back to the public RPC.
 
 When you stop a paid question while it is still waiting behind another request, for example one from a
 coding agent, Chat puts the question back in the composer unless you have already typed a new draft. If
@@ -156,6 +157,8 @@ To create a key and connect your tools, see [Connect your coding tools](/en/buye
 
 ## Welcome credit [#welcome-credit]
 
+During a limited pilot, only invited GitHub accounts can claim credit or check their balance.
+
 When the offer is available on Mainnet, open **Billing → View offer**. Select
 the node ID below a model to open the seller’s page in Gyblos Explorer.
 Choose **Claim** to request the credit. Signing in or
@@ -166,6 +169,14 @@ claim USD 10 once. The balance is shared across the four listed nodes for 30
 days from the claim. Another node serving the same model is excluded. The
 credit stays on the buyer node that claimed it. You cannot withdraw it. When
 the balance runs out or expires, the offer never switches to wallet charges.
+
+After you claim, select a listed seller in Chat. You can use your credit
+with an empty wallet. Eligible requests use welcome credit first. To pay from
+your wallet instead, choose **Billing → Switch to USDC… → Use USDC**.
+This saves your choice for future paid requests under your spending limits.
+It does not charge you or retry your last request. **Cancel** keeps the
+current choice. If Claim is interrupted, you can still choose **Switch to USDC…**
+when the offer reappears.
 
 ## Payments [#payments]
 

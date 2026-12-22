@@ -1,4 +1,4 @@
-# ADR 0045: Key recount tokenizers by metering profile
+# ADR 0046: Key recount tokenizers by metering profile
 
 - Status: Accepted
 - Date: 2026-12-21

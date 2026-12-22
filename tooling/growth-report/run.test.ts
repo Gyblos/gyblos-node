@@ -20,6 +20,7 @@ import {
   OFFER_PRICING_KINDS,
   RECEIPT_OUTCOMES,
 } from '@gyblos/protocol/constants';
+import { publicAddressFromHex } from '@gyblos/protocol/public-validation';
 import { verifyReceiptV2 } from '@gyblos/protocol/receipt-v2';
 import golden from '@gyblos/protocol/vectors/receipt-v2.json' with { type: 'json' };
 
@@ -32,6 +33,7 @@ import {
   SCENARIO_FREE_MODEL,
   SCENARIO_FREE_USES,
   SCENARIO_GEMMA,
+  SCENARIO_GRANTEES,
   SCENARIO_LINKS,
   SCENARIO_LLAMA,
   SCENARIO_NOW,
@@ -63,13 +65,21 @@ type Source = keyof typeof MIGRATION_DIRS;
 const sqlText = (value: string | null) =>
   value === null ? 'NULL' : `'${value.replaceAll("'", "''")}'`;
 
-function wrangler(
+function load(
   source: Source,
+  home: string,
   persistTo: string,
-  args: readonly string[],
-  configPath: string | undefined,
+  rows: readonly string[],
+  configPath?: string,
 ) {
   const db = GROWTH_SOURCES[source];
+  const dir = join(REPO, MIGRATION_DIRS[source]);
+  const migrations = readdirSync(dir)
+    .filter((name) => name.endsWith('.sql'))
+    .sort()
+    .map((name) => readFileSync(join(dir, name), 'utf8'));
+  const file = join(home, `${source}.sql`);
+  writeFileSync(file, [...migrations, ...rows].join('\n'));
   const launch = wranglerLaunch(process.platform, process.execPath, [
     'd1',
     'execute',
@@ -79,40 +89,15 @@ function wrangler(
     persistTo,
     ...('env' in db ? ['--env', db.env] : []),
     ...(configPath === undefined ? [] : ['--config', configPath]),
-    ...args,
+    '--file',
+    file,
   ]);
-  return execFileSync(launch.file, [...launch.args], {
+  execFileSync(launch.file, [...launch.args], {
     cwd: join(REPO, db.app),
     env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
     stdio: ['ignore', 'pipe', 'pipe'],
     encoding: 'utf8',
   });
-}
-
-function migrate(
-  source: Source,
-  home: string,
-  persistTo: string,
-  config: string | undefined,
-) {
-  const dir = join(REPO, MIGRATION_DIRS[source]);
-  const sql = readdirSync(dir)
-    .filter((name) => name.endsWith('.sql'))
-    .sort()
-    .map((name) => readFileSync(join(dir, name), 'utf8'))
-    .join('\n');
-  const file = join(home, `${source}-migrations.sql`);
-  writeFileSync(file, sql);
-  wrangler(source, persistTo, ['--file', file], config);
-}
-
-function execute(
-  source: Source,
-  persistTo: string,
-  sql: string,
-  config: string | undefined,
-) {
-  wrangler(source, persistTo, ['--command', sql], config);
 }
 
 function creditsConfig(home: string) {
@@ -228,42 +213,17 @@ function offerRows() {
 }
 
 async function seed(home: string, persistTo: string, creditsPath: string) {
-  migrate('collector', home, persistTo, undefined);
-  migrate('buyerAuth', home, persistTo, undefined);
-  migrate('credits', home, persistTo, creditsPath);
-  migrate('discovery', home, persistTo, undefined);
-
   const receipts = [...SCENARIO_RECEIPTS, ...SCENARIO_SQL_ONLY_RECEIPTS];
   const pricedRows = await Promise.all(
     SCENARIO_PRICED_RECEIPTS.map((row, index) => pricedReceiptRow(row, index)),
   );
-  execute(
-    'collector',
-    persistTo,
-    [
-      ...receipts.map((row, index) => receiptRow(row, index)),
-      ...pricedRows,
-    ].join('\n'),
-    undefined,
-  );
-
-  execute(
-    'buyerAuth',
-    persistTo,
-    SCENARIO_LINKS.map(
-      (link, index) =>
-        `INSERT INTO buyer_sessions (digest, node, account, expiry) VALUES ('digest-${index}', '${link.node}', '${link.account}', ${SCENARIO_NOW + DAY_MS});`,
-    ).join('\n'),
-    undefined,
-  );
-
   const uses = [...SCENARIO_FREE_USES, ...SCENARIO_SQL_ONLY_FREE_USES];
   const accounts = [...new Set(uses.map((row) => row.account))];
   const grant = (account: string) => `grant-${account}`;
   const credits = [
-    ...accounts.map(
-      (account) =>
-        `INSERT INTO credit_grants (id, buyer, budget_usd_micros, remaining_usd_micros, expires_at, created_at) VALUES ('${grant(account)}', 'SyntheticBuyer${account}', 1000, 1000, ${SCENARIO_NOW + DAY_MS}, ${weekAt(0)});`,
+    ...SCENARIO_GRANTEES.map(
+      ({ account, node }) =>
+        `INSERT INTO credit_grants (id, buyer, budget_usd_micros, remaining_usd_micros, expires_at, created_at) VALUES ('${grant(account)}', '${publicAddressFromHex(node)}', 1000, 1000, ${SCENARIO_NOW + DAY_MS}, ${weekAt(0)});`,
     ),
     ...accounts.map(
       (account) =>
@@ -272,24 +232,31 @@ async function seed(home: string, persistTo: string, creditsPath: string) {
     ...uses.map((row, index) => {
       const at = weekAt(row.week) + HOUR_MS;
       const state = row.state ?? 'reported';
-      const actual = state === 'reported' ? 10 : 'NULL';
+      const actual = state === 'reported' ? (row.refunded ? 0 : 10) : 'NULL';
       return `INSERT INTO credit_reservations (id, grant_id, seller, model_id, input_usd_micros_per_million, output_usd_micros_per_million, reserved_usd_micros, actual_usd_micros, state, created_at, updated_at) VALUES ('use-${index}', '${grant(row.account)}', '${SELLER_ONE}', 'kimi-k3', 1000000, 2000000, 10, ${actual}, '${state}', ${at}, ${at});`;
     }),
   ];
-  execute('credits', persistTo, credits.join('\n'), creditsPath);
-
-  execute(
-    'discovery',
+  load('collector', home, persistTo, [
+    ...receipts.map((row, index) => receiptRow(row, index)),
+    ...pricedRows,
+  ]);
+  load(
+    'buyerAuth',
+    home,
     persistTo,
-    [
-      ...SCENARIO_CLAIMS.map(
-        (claim) =>
-          `INSERT INTO discovery_github_claims (node_id, account, issued_at, state) VALUES ('${claim.node}', '${claim.login}', ${weekAt(0)}, '${claim.state ?? 'verified'}');`,
-      ),
-      ...offerRows(),
-    ].join('\n'),
-    undefined,
+    SCENARIO_LINKS.map(
+      (link, index) =>
+        `INSERT INTO buyer_sessions (digest, node, account, expiry) VALUES ('digest-${index}', '${link.node}', '${link.account}', ${SCENARIO_NOW + DAY_MS});`,
+    ),
   );
+  load('credits', home, persistTo, credits, creditsPath);
+  load('discovery', home, persistTo, [
+    ...SCENARIO_CLAIMS.map(
+      (claim) =>
+        `INSERT INTO discovery_github_claims (node_id, account, issued_at, state) VALUES ('${claim.node}', '${claim.login}', ${weekAt(0)}, '${claim.state ?? 'verified'}');`,
+    ),
+    ...offerRows(),
+  ]);
 }
 
 void test('the command reads the four local D1 databases and reports the scenario', async () => {

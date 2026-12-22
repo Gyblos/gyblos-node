@@ -16,7 +16,7 @@ import {
   type WindowDay,
 } from './collector-shape';
 import { type ExplorerNetwork } from './config';
-import { ALL_TIME, RANGE } from './constants';
+import { ALL_TIME } from './constants';
 import type { RangeDays, StatsWindow } from './range';
 import { requestNow } from './request-now';
 import { readCompleteDays, readWindow, windowBuckets } from './stats-window';
@@ -127,10 +127,10 @@ export async function getUnservedBaseline(
   days: RangeDays,
   network: ExplorerNetwork,
 ) {
-  const span = days === ALL_TIME ? RANGE.allComparisonDays : days;
+  if (days === ALL_TIME) return null;
   const [recent, before] = await Promise.all([
-    getCompleteDays(span, false, network),
-    getCompleteDays(span, true, network),
+    getCompleteDays(days, false, network),
+    getCompleteDays(days, true, network),
   ]);
   return unservedBaseline(recent, before);
 }

@@ -54,6 +54,7 @@ async function cleanup(environment: HomeEnvironment, phase: CleanupPhase) {
 }
 
 interface Profile {
+  useUsdc?: boolean;
   revision: string;
   accountId: string;
   session?: BuyerSession;
@@ -76,15 +77,19 @@ function parseProfile(input: unknown): Profile {
   )
     return refuse();
   const { accountId, revision } = input;
+  const useUsdc = 'useUsdc' in input ? input.useUsdc : undefined;
+  if (useUsdc !== undefined && typeof useUsdc !== 'boolean') return refuse();
+  const mode = useUsdc === undefined ? {} : { useUsdc };
   if ('session' in input) {
     const session = parseBuyerSession(input.session);
     if (session.accountId !== accountId || 'revokedAll' in input)
       return refuse();
-    return { accountId, session, revision };
+    return { accountId, session, revision, ...mode };
   }
   return {
     accountId,
     revision,
+    ...mode,
     revokedAll: 'revokedAll' in input && input.revokedAll === true,
   };
 }
@@ -116,7 +121,7 @@ async function verifySession(
   return session;
 }
 
-function profileStorage(environment: HomeEnvironment) {
+function profileStorage(environment: HomeEnvironment, now: () => number) {
   const reportCleanup = (phase: CleanupPhase) =>
     cleanup(environment, phase).catch(() => undefined);
   const role = P2P_ROLES.BUYER;
@@ -165,7 +170,25 @@ function profileStorage(environment: HomeEnvironment) {
       await lock.release().catch(() => reportCleanup(DIAG.phases.LOCK));
     }
   }
-  return { read, update, withRefresh, reportCleanup };
+  async function setWelcomeMode(
+    expected: string,
+    useUsdc: boolean,
+    signal: AbortSignal,
+    prior: Profile['useUsdc'],
+  ) {
+    await update((previous) => {
+      signal.throwIfAborted();
+      if (
+        previous?.session?.refreshToken !== expected ||
+        previous.session.expiresAt <= now() ||
+        previous.useUsdc !== prior ||
+        (useUsdc && prior !== false)
+      )
+        return refuse();
+      return { ...previous, useUsdc };
+    });
+  }
+  return { read, update, withRefresh, reportCleanup, setWelcomeMode };
 }
 
 export function buyerProfile(
@@ -174,8 +197,8 @@ export function buyerProfile(
   keys: readonly BuyerAuthKey[],
   now: () => number = Date.now,
 ) {
-  const { read, update, withRefresh, reportCleanup } =
-    profileStorage(environment);
+  const { read, update, withRefresh, reportCleanup, setWelcomeMode } =
+    profileStorage(environment, now);
   const checked = (value: BuyerSession) =>
     verifySession(value, nodeId, keys, now);
   return {
@@ -183,6 +206,7 @@ export function buyerProfile(
     withRefresh,
     reportCleanup,
     checked,
+    setWelcomeMode,
     async renewable(time: number) {
       const session = (await read())?.session;
       return (
@@ -205,6 +229,7 @@ export function buyerProfile(
         return {
           session,
           accountId: session.accountId,
+          useUsdc: previous?.useUsdc,
           revision: randomUUID(),
         };
       });
@@ -220,6 +245,7 @@ export function buyerProfile(
         return {
           session,
           accountId: session.accountId,
+          useUsdc: previous.useUsdc,
           revision: previous.revision,
         };
       });
@@ -230,6 +256,7 @@ export function buyerProfile(
         return {
           revision: randomUUID(),
           accountId: profile.accountId,
+          useUsdc: profile.useUsdc,
           revokedAll: all || profile.revokedAll === true,
         };
       });

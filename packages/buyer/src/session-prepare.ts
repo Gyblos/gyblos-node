@@ -57,6 +57,7 @@ export async function prepareSellerChannel(
   if (check && !(await check()))
     throw new FreeBuyerError(FREE_BUYER_CODES.CANCELLED);
   if (role.role !== P2P_ROLES.BUYER) return sessionFail(SESSION_CODES.BINDING);
+  if (await sessionAccess?.welcome?.required()) return;
   const { choice } = target;
   const chosen = choice ? prepareChosenSeller(prepared, choice) : undefined;
   const request = routedRequest(

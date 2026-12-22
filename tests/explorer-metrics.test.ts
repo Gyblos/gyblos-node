@@ -318,6 +318,11 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
       paid: {
         ...withCancel(18, 2, 3),
         observed: { buyerFirstToken: latency(1500, 1800), engineSpeed: speed },
+        decode: {
+          samples: 7,
+          tpot: { p50Ms: 5, p95Ms: 10, lastMs: 1000 },
+          tokensPerSecond: { p50Min: 200, p5Min: 100 },
+        },
       },
     },
     {
@@ -340,6 +345,16 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
       quantization: null,
       free: withCancel(0, 0, 0),
       paid: null,
+    },
+    {
+      modelId: 'engine-only',
+      variant: null,
+      quantization: null,
+      free: null,
+      paid: {
+        ...withCancel(0, 0, 0),
+        observed: { buyerFirstToken: latency(), engineSpeed: speed },
+      },
     },
   ];
   const rows = modelRows(offers.models, stats, stats);
@@ -366,10 +381,10 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
   assert.equal(served?.paid?.cancelled, 3);
   assert.equal(served?.paid?.firstToken, 200);
   assert.equal(served?.seen.paid?.buyerFirstToken, 2000);
-  assert.equal(served?.seen.paid?.engineSpeed, 20);
+  assert.equal(served?.paid?.tokensPerSecond, 200);
   // No observation on that side: no data, never zero.
   assert.equal(gone?.seen.free?.buyerFirstToken, undefined);
-  assert.equal(gone?.seen.free?.engineSpeed, undefined);
+  assert.equal(gone?.free?.tokensPerSecond, null);
   assert.equal(fresh?.free, null);
   assert.equal(gone?.now, null);
 });

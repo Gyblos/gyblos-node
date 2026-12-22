@@ -21,6 +21,7 @@ import { Button } from './UI';
 
 export function BillingCredit() {
   const [credit, setCredit] = useState<Welcome>();
+  const [wallet, setWallet] = useState<boolean>();
   const [pending, setPending] = useState(false);
   useEffect(() => {
     const login = window.desktopLogin;
@@ -31,8 +32,10 @@ export function BillingCredit() {
         setCredit(undefined);
         return;
       }
-      if (state.welcome) setCredit(state.welcome);
-      else login.send(A.CREDIT_STATUS);
+      if (state.welcome) {
+        setWallet(state.useUsdc);
+        setCredit(state.welcome);
+      } else login.send(A.CREDIT_STATUS);
     });
     login.send(A.CREDIT_STATUS);
     return unsubscribe;
@@ -41,6 +44,12 @@ export function BillingCredit() {
   return (
     <WelcomeCredit
       credit={credit}
+      wallet={wallet === true}
+      creditSelected={wallet === false}
+      useWallet={() => {
+        setPending(true);
+        window.desktopLogin?.send(A.CREDIT_USDC);
+      }}
       pending={pending}
       claim={() => {
         setPending(true);
@@ -50,18 +59,56 @@ export function BillingCredit() {
   );
 }
 
-export function WelcomeCredit({
-  credit,
-  claim,
-  pending = false,
-  initiallyOpen = false,
+function WalletDialog({
+  close,
+  useWallet,
 }: {
+  close(): void;
+  useWallet(): void;
+}) {
+  return (
+    <Modal title="Switch to USDC?" size="md" close={close}>
+      <div className="ui-form">
+        <p>
+          Future paid requests will use USDC from your wallet at the seller’s
+          price, within your spending limits.
+        </p>
+        <p className="ui-help-text">
+          Your last request won’t be retried. Nothing will be charged now.
+        </p>
+        <FormActions>
+          <Button onClick={close}>Cancel</Button>
+          <Button
+            variant={BUTTON_VARIANT.PRIMARY}
+            onClick={() => {
+              close();
+              useWallet();
+            }}
+          >
+            Use USDC
+          </Button>
+        </FormActions>
+      </div>
+    </Modal>
+  );
+}
+interface CreditProps {
   credit: Welcome;
   claim(): void;
   pending?: boolean;
   initiallyOpen?: boolean;
-}) {
-  const [open, setOpen] = useState(initiallyOpen);
+  wallet: boolean;
+  creditSelected?: boolean;
+  useWallet(): void;
+}
+export function WelcomeCredit(props: CreditProps) {
+  const { credit, claim, wallet, useWallet, pending = false } = props;
+  const [open, setOpen] = useState(props.initiallyOpen ?? false);
+  const [confirm, setConfirm] = useState(false);
+  const switchable =
+    props.creditSelected ||
+    credit.status === W.GRANTED ||
+    credit.status === W.EXPIRED;
   const close = () => setOpen(false);
   const { eligible, expiry, balance, unavailable } = presentation(credit);
   if (!eligible && !expiry && !unavailable) return null;
@@ -99,15 +146,28 @@ export function WelcomeCredit({
                 ))}
             </span>
           </div>
-          {!unavailable && (
-            <div className="preview-method-actions">
+          <div className="preview-method-actions">
+            {!unavailable && (
               <Button disabled={pending} onClick={() => setOpen(true)}>
                 {expiry ? 'View nodes' : 'View offer'}
               </Button>
-            </div>
-          )}
+            )}
+            {switchable &&
+              (wallet ? (
+                <Tag>Using USDC</Tag>
+              ) : (
+                <Button disabled={pending} onClick={() => setConfirm(true)}>
+                  Switch to USDC…
+                </Button>
+              ))}
+          </div>
         </li>
       </ul>
+      <MotionPresence>
+        {confirm && switchable && !wallet && (
+          <WalletDialog close={() => setConfirm(false)} useWallet={useWallet} />
+        )}
+      </MotionPresence>
       <MotionPresence>
         {open && !unavailable && (
           <CreditDialog

@@ -278,6 +278,8 @@ Los compradores y la app de escritorio leen el índice para encontrar vendedores
 
 ## Inicio de sesión del comprador con GitHub [#buyer-github]
 
+Durante la prueba limitada, solo las cuentas de GitHub invitadas pueden reclamar crédito o consultar su saldo.
+
 El servicio de sesión también guarda la fecha de creación de tu cuenta de
 GitHub. Durante la campaña, al abrir Billing se envía al servicio de créditos
 una consulta firmada con tu identificador numérico, la fecha de creación de
@@ -392,6 +394,24 @@ Los compradores y la app de escritorio también leen el registro de agentes 8004
 de Solana para comprobar la identidad de cada vendedor: por defecto `https://api.mainnet-beta.solana.com`
 para un comprador de mainnet, que lee el registro de mainnet, y `https://api.devnet.solana.com` en devnet. El proveedor del RPC ve esas consultas y tu dirección IP.
 
+### Proxy RPC de Gyblos [#proxy-rpc]
+
+Un comprador de mainnet que inició sesión con GitHub y usa el RPC por defecto (`https://api.mainnet-beta.solana.com`)
+envía las lecturas de Solana de sus solicitudes pagadas (abrir canales y comprobar su estado y su liquidación) a
+través del proxy RPC de Gyblos en `rpc.gyblos.com`, que las pasa sin cambios a un proveedor comercial de RPC de
+Solana. El proxy ve cada consulta (direcciones de cuentas, incluida la dirección de tu billetera, y firmas de
+transacciones), tu dirección IP, el ID de nodo de tu comprador y el ID de tu cuenta de GitHub, así que puede
+relacionar tu billetera con tu cuenta de GitHub. No guarda cuerpos de consultas, direcciones ni claves en sus
+registros; cuenta las llamadas por dirección IP, nodo y cuenta para aplicar sus límites. El proveedor ve las
+consultas y la dirección del proxy, no la tuya. Para usar el proxy, el comprador pide al servicio de inicio de sesión
+un token RPC de corta duración más o menos cada cuatro minutos mientras hace solicitudes pagadas.
+
+Cuando el proxy rechaza una consulta o no responde, el comprador envía la misma consulta al RPC público. Las
+lecturas de transacciones, las lecturas que prueban que un depósito se perdió, los retiros y la recuperación de
+canales siempre usan el RPC público, así que el proxy nunca aporta la prueba de un pago. Los compradores sin sesión
+iniciada, los de devnet y los que usan como RPC propio (`GYBLOS_RPC_URL` al configurar) otra URL nunca usan el proxy;
+si defines `GYBLOS_RPC_URL` con el RPC público por defecto de arriba, sí lo usan.
+
 Cada red tiene su propio recolector de métricas, que lee solo la cadena de esa red:
 `collector-mainnet.gyblos.com` para mainnet y `collector.gyblos.com` para devnet. El recolector de mainnet indexa y lista las
 transacciones de mainnet, con valor real, de los canales de Gyblos de la misma forma que se describe abajo,
@@ -483,8 +503,9 @@ escritorio (como con las observaciones), o en la terminal que ejecuta los comand
 Vendedores y compradores se conectan de par a par. Una conexión directa muestra la dirección IP de cada
 par al otro. Cuando no hay camino directo, un relay transporta el tráfico cifrado y ve ambas direcciones
 IP. El modo solo relay (`transport.relay_only`) oculta la dirección del vendedor a los compradores, pero
-no al relay. El índice de descubrimiento, el recolector de métricas y el RPC de Solana ven la dirección IP
-desde la que te conectas.
+no al relay. El índice de descubrimiento, el recolector de métricas, el RPC de Solana y, para un comprador
+de mainnet con sesión iniciada, el [proxy RPC de Gyblos](#proxy-rpc) ven la dirección IP desde la que te
+conectas.
 
 ## Dónde quedan los datos en tu equipo [#datos-locales]
 

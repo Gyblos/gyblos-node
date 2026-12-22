@@ -41,6 +41,7 @@ export type RoutedModel = Pick<ModelRoute, 'selection' | 'maxTokens'> & {
   replacementConfirmed?: true;
   freeOnly?: boolean;
   explicitFree?: boolean;
+  welcomeOnly?: boolean;
   sellerChoice?: import('@gyblos/protocol/buyer-api').BuyerSellerChoice;
   dispatch?: ChatRequestDispatch;
 };

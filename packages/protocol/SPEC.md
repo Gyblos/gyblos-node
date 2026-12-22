@@ -243,10 +243,10 @@ exact artifact set. `qwen3.6-35b-a3b` pins the `qwen36-text-v1` profile,
 including its separate chat-template hash. `deepseek-v4.1-flash` pins the
 `deepseek-v41-text-v1` profile, whose renderer follows the model's reference
 `encoding.py` without pinning its Jinja port
-([ADR 0046](../../docs/adr/0046-deepseek-v41-encoding-renderer.md)).
+([ADR 0047](../../docs/adr/0047-deepseek-v41-encoding-renderer.md)).
 Metering-profile specifications own
 renderer identity, artifact layout, accepted input and certified output
-capabilities ([ADR 0045](../../docs/adr/0045-metering-profile-tokenizer-pins.md)).
+capabilities ([ADR 0046](../../docs/adr/0046-metering-profile-tokenizer-pins.md)).
 Node artifact preparation reads these pins and the inference adapter verifies
 them; a pinned model is bought recounted, while an unpinned model uses
 provider-declared usage. In particular, marketing names copied from the

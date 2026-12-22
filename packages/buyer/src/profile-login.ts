@@ -117,7 +117,8 @@ export function sessionRequest(
       route === ROUTES.CREDIT_STATUS ||
       route === ROUTES.CREDIT_CLAIM ||
       route === ROUTES.COMPLETE ||
-      route === ROUTES.REFRESH
+      route === ROUTES.REFRESH ||
+      route === ROUTES.RPC
     ) {
       const token =
         body[route === ROUTES.COMPLETE ? 'deviceToken' : 'refreshToken'];

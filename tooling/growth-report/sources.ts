@@ -2,6 +2,10 @@ import { PUBLIC_RECEIPT_STATUSES } from '@gyblos/core/constants';
 import { GITHUB_CLAIM_STATES } from '@gyblos/discovery-index/constants';
 import { CREDIT_RESERVATION_STATES } from '@gyblos/free-credits/constants';
 import { CONTROL_LIMITS, RECEIPT_OUTCOMES } from '@gyblos/protocol/constants';
+import {
+  bytesHex,
+  publicAddressBytes,
+} from '@gyblos/protocol/public-validation';
 
 import { GROWTH_ERRORS, GROWTH_REPORT } from './constants';
 import { GrowthReportError } from './errors';
@@ -28,7 +32,17 @@ export const RECEIPT_SQL = `SELECT buyer_node_id AS buyerNodeId, seller_node_id 
 export const linkSql = (now: number) =>
   `SELECT DISTINCT node, account FROM buyer_sessions WHERE expiry > ${now}`;
 
-export const FREE_USE_SQL = `SELECT claims.github_user_id AS account, ${weekOf('reservations.updated_at')} AS week, COUNT(*) AS uses FROM credit_reservations AS reservations JOIN credit_claims AS claims ON claims.grant_id = reservations.grant_id WHERE reservations.state = '${CREDIT_RESERVATION_STATES.REPORTED}' GROUP BY account, week`;
+export const GRANTEE_SQL =
+  'SELECT claims.github_user_id AS account, grants.buyer AS buyer FROM credit_claims AS claims JOIN credit_grants AS grants ON grants.id = claims.grant_id';
+
+export function granteeLinks(rows: Row[]): BuyerLink[] {
+  return rows.map((row) => ({
+    node: bytesHex(publicAddressBytes(text(row, 'buyer'))),
+    account: String(integer(row, 'account')),
+  }));
+}
+
+export const FREE_USE_SQL = `SELECT claims.github_user_id AS account, ${weekOf('reservations.updated_at')} AS week, COUNT(*) AS uses FROM credit_reservations AS reservations JOIN credit_claims AS claims ON claims.grant_id = reservations.grant_id WHERE reservations.state = '${CREDIT_RESERVATION_STATES.REPORTED}' AND reservations.actual_usd_micros > 0 GROUP BY account, week`;
 
 export const CLAIM_SQL = `SELECT node_id AS nodeId, account AS login FROM discovery_github_claims WHERE state = '${GITHUB_CLAIM_STATES.VERIFIED}' AND account IS NOT NULL`;
 

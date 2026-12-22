@@ -257,6 +257,9 @@ export const completeDaysText = (days: RangeDays) =>
       ? 'Last complete UTC day'
       : `Last ${days} complete UTC days`;
 
+export const barsText = (bars: number, unit: BucketUnit) =>
+  `${bars} bar${bars === 1 ? '' : 's'}, one per ${unit}`;
+
 export const periodColumn = (unit: BucketUnit, zone?: string) =>
   `${unit.charAt(0).toUpperCase()}${unit.slice(1)}${zone ? ` (${zone})` : ''}`;
 

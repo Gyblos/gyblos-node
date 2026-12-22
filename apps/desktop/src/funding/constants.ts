@@ -42,3 +42,14 @@ export const CHANNEL_INSPECT_CODE_LEVELS: Record<
   [CODES.UNEXPECTED_STATUS]: DIAGNOSTIC_LEVELS.WARN,
   [CODES.INVALID_RESPONSE]: DIAGNOSTIC_LEVELS.ERROR,
 };
+
+export const OPTIONAL_FUNDING_FIELDS = [
+  'channelId',
+  'channelBlocker',
+  'poolLimited',
+  'poolRefusal',
+  'poolCommittedAtomic',
+  'renewalDepositAtomic',
+  'solLamports',
+  'welcome',
+];

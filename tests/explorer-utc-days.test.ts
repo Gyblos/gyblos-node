@@ -173,7 +173,7 @@ void test('the UTC-day tables page on their own and reset with the range', () =>
   assert.equal(next.searchParams.has(PAGING.params.chainUtcDaily), false);
 });
 
-void test('All compares unserved demand over the last 7 complete UTC days with the 7 before them', async () => {
+void test('unserved demand compares with the UTC days just before, and All with nothing', async () => {
   const urls = answer((url) => {
     const to = url.searchParams.get('to');
     return {
@@ -192,15 +192,16 @@ void test('All compares unserved demand over the last 7 complete UTC days with t
       ],
     };
   });
-  assert.deepEqual(
-    await collector.getUnservedBaseline('all', NETWORKS.devnet),
-    {
-      current: 30,
-      previous: 60,
-    },
-  );
+  assert.deepEqual(await collector.getUnservedBaseline(7, NETWORKS.devnet), {
+    current: 30,
+    previous: 60,
+  });
   const searches = urls.map((url) => url.search);
   assert.ok(searches.includes('?from=2026-11-11&to=2026-11-17'));
   assert.ok(searches.includes('?from=2026-11-04&to=2026-11-10'));
-  assert.ok(searches.every((search) => !search.includes('range=all')));
+  assert.equal(
+    await collector.getUnservedBaseline('all', NETWORKS.devnet),
+    null,
+  );
+  assert.equal(urls.length, searches.length);
 });

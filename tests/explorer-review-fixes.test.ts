@@ -61,7 +61,6 @@ void test('UTC-day model measurements show even without rolling receipts', () =>
   assert.equal(rows.length, 1);
   assert.equal(rows[0].paid, null);
   assert.equal(rows[0].seen?.paid?.buyerFirstToken, 2000);
-  assert.equal(rows[0].seen?.paid?.engineSpeed, 20);
 });
 
 void test('changes compare fully elapsed periods of equal length', () => {

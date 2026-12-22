@@ -266,6 +266,8 @@ addresses for rate limiting and stores none.
 
 ## Buyer sign-in with GitHub [#buyer-github]
 
+During a limited pilot, only invited GitHub accounts can claim credit or check their balance.
+
 The session service also stores your GitHub account creation date. Opening
 Billing during the campaign sends the credit service a signed eligibility
 check with your numeric account ID, account creation date and public buyer
@@ -379,6 +381,23 @@ check each seller's identity: by default `https://api.mainnet-beta.solana.com` f
 reads the mainnet registry, and `https://api.devnet.solana.com` on devnet. The RPC
 provider sees those requests and your IP address.
 
+### Gyblos RPC proxy [#rpc-proxy]
+
+A mainnet buyer that is signed in with GitHub and uses the default RPC (`https://api.mainnet-beta.solana.com`)
+sends the Solana reads of its paid requests (opening channels and checking their state and settlement) through the
+Gyblos RPC proxy at `rpc.gyblos.com`, which passes them unchanged to a commercial Solana RPC provider. The proxy sees
+each request (account addresses, including your wallet address, and transaction signatures), your IP address, your
+buyer node ID and your GitHub account ID, so it can link your wallet to your GitHub account. It keeps no request
+bodies, addresses or keys in its logs; it counts calls per IP address, node and account to apply its limits. The
+provider sees the requests and the proxy's address, not yours. To use the proxy, the buyer asks the sign-in service
+for a short-lived RPC token about every four minutes while it makes paid requests.
+
+When the proxy refuses a request or cannot be reached, the buyer sends the same request to the public RPC.
+Transaction reads, the reads that prove a deposit was lost, withdrawals and channel recovery always use the public
+RPC, so the proxy never supplies the proof of a payment. Buyers that are not signed in, devnet buyers and buyers
+whose own RPC (`GYBLOS_RPC_URL` at setup) is a different URL never use the proxy; setting `GYBLOS_RPC_URL` to the
+public default above still uses it.
+
 Each network has its own metrics collector, which reads only that network's chain:
 `collector-mainnet.gyblos.com` for mainnet and `collector.gyblos.com` for devnet. The mainnet collector indexes and lists the
 real-value mainnet transactions of Gyblos channels the same way as below, including the lookup of the
@@ -463,7 +482,8 @@ environment.
 Sellers and buyers connect peer to peer. A direct connection shows each peer's IP address to the other.
 A relay carries encrypted traffic when a direct path fails, and sees both IP addresses. Relay-only mode
 (`transport.relay_only`) keeps a seller's address from buyers, but not from the relay. The discovery
-index, the metrics collector and the Solana RPC see the IP address you connect from.
+index, the metrics collector, the Solana RPC and, for a signed-in mainnet buyer, the
+[Gyblos RPC proxy](#rpc-proxy) see the IP address you connect from.
 
 ## Where data stays on your machine [#local-data]
 

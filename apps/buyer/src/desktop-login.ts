@@ -68,10 +68,14 @@ export async function runDesktopLogin(
   }
   port.on('message', ({ data }: { data: unknown }) => {
     if (data === A.LINK || data === A.CANCEL) client?.answer(data === A.LINK);
-    else if (data === A.CREDIT_CLAIM || data === A.CREDIT_STATUS) {
+    else if (
+      data === A.CREDIT_USDC ||
+      data === A.CREDIT_CLAIM ||
+      data === A.CREDIT_STATUS
+    ) {
       if (desktopBuyerNetwork(process.env) === SOLANA_NETWORKS.MAINNET)
         void client
-          ?.welcome(data === A.CREDIT_CLAIM)
+          ?.welcome(data === A.CREDIT_CLAIM, data === A.CREDIT_USDC)
           .catch(() => publish({ phase: S.FAILED }));
     } else
       queue = queue

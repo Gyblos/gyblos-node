@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { NETWORKS } from '@gyblos/explorer/config';
 import { COOKIE, NETWORK, PAGES } from '@gyblos/explorer/constants';
 import {
+  publishedPath,
   requestedNetwork,
   urlNetwork,
   urlNetworkCookie,
@@ -61,4 +63,17 @@ void test('a network chosen in the header drops the network the address named', 
     href('/sellers/node', { [NETWORK.param]: 'devnet' }),
     networkSwitchHref('/sellers/node', new URLSearchParams()),
   );
+});
+
+void test('a published page address opens the same network without a cookie', () => {
+  assert.equal(publishedPath(ADDRESS, NETWORKS.mainnet), ADDRESS);
+  for (const network of Object.values(NETWORKS)) {
+    const { pathname, searchParams } = new URL(
+      publishedPath(ADDRESS, network),
+      'https://explorer.gyblos.com',
+    );
+    const cookie = urlNetworkCookie(searchParams, true);
+    assert.equal(pathname, ADDRESS);
+    assert.equal(requestedNetwork(cookie?.value, true).id, network.id);
+  }
 });

@@ -30,7 +30,7 @@ expect() {
 touch apps/docs/page.md
 git add .
 git commit -qm docs
-expect pull_request develop refs/pull/1/merge "$base" pull-request true false
+expect pull_request develop refs/pull/1/merge "$base" pull-request false false
 expect pull_request main refs/pull/1/merge "$base" full false true
 expect merge_group "" refs/heads/gh-readonly-queue/develop/pr-1-sha "$base" full false true
 touch tests/buyer-key-preflight.test.ts

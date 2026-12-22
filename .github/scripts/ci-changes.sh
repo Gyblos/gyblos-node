@@ -19,7 +19,6 @@ if [[ ${EVENT:-} == pull_request && ${TARGET:-} == develop ]]; then
   if git cat-file -e "$BASE^{commit}" 2>/dev/null; then
     if ! changed -- . ':(exclude)apps/docs/**'; then
       code=false
-      cli_e2e_only=true
     fi
   fi
 elif [[ ${EVENT:-} == push && ${REF:-} == refs/heads/develop ]]; then

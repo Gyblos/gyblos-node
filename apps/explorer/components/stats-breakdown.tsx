@@ -8,7 +8,7 @@ import {
   type ExplorerQuery,
   type StatsMetric,
 } from '../lib/paging';
-import { dailyRequests, periodColumn } from '../lib/usage';
+import { barsText, dailyRequests, periodColumn } from '../lib/usage';
 import type { readComparison } from './activity-report';
 import { BarChartCard } from './board/bar-chart-card';
 import { pagedRows, Pager } from './pager';
@@ -121,7 +121,8 @@ export function StatsBreakdown({
           change={data.change}
           points={chartPoints}
           countAxis={!payments}
-          comparison={data.comparison}
+          comparison={data.comparison ?? undefined}
+          summary={barsText(chartPoints.length, unit)}
         />
       </div>
       <BreakdownTable

@@ -150,7 +150,12 @@ function PlainCard({
         className={cx(
           '@container mt-1 min-w-0',
           selection
-            ? 'grid grid-rows-[2.25rem_1.75rem] items-center justify-items-start'
+            ? cx(
+                'grid items-center justify-items-start',
+                comparison
+                  ? 'grid-rows-[2.25rem_1.75rem]'
+                  : 'grid-rows-[2.25rem]',
+              )
             : 'flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1',
         )}
       >

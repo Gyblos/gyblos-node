@@ -106,9 +106,18 @@ export function registerLogin(
     },
     { once: true },
   );
-  return connectLogin(window, session, logout, showBrowser);
+  const finish = connectLogin(window, session, logout, showBrowser);
+  return Object.assign(finish, { welcome: () => welcomeMode(session.read()) });
 }
-
+function welcomeMode(
+  current: ReturnType<ReturnType<typeof loginSession>['read']>,
+) {
+  return (
+    current.phase === S.ACTIVE &&
+    current.useUsdc === false &&
+    current.expiresAt > Date.now()
+  );
+}
 function connectLogin(
   window: BrowserWindow,
   session: ReturnType<typeof loginSession>,
