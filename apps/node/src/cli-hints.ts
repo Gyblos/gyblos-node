@@ -13,8 +13,9 @@ import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
 import { RELAY_CONFIGURATION_CODES } from '@gyblos/transport-iroh/constants';
 
 import { commandsFor, solFunding } from './cli-next';
+import { SELLER_DOCS } from './constants';
 
-const SEE_STARTUP = 'see docs/configuration.md#seller-startup';
+const SEE_STARTUP = `see ${SELLER_DOCS.REJECTED}`;
 // Short operator hints by code; codes without one are explained in the docs.
 const HINTS: Readonly<Partial<Record<DoctorResultCode, string>>> = {
   [DOCTOR_CODES.ROLE_MISSING]: 'run `gyblos setup --role seller --mint MINT`',
@@ -23,8 +24,7 @@ const HINTS: Readonly<Partial<Record<DoctorResultCode, string>>> = {
     'a key file is missing; rerun `gyblos setup` (keys are never replaced)',
   [DOCTOR_CODES.KEY_PERMISSIONS]:
     'key files must be regular single-link files owned by you, mode 0600 (on Windows: only your account may open the home, the seller folder and the keys; `gyblos setup` again restricts the seller folder and keys, and a GYBLOS_HOME others can open must be moved; this also shows when PowerShell is blocked and the permissions cannot be read)',
-  [DOCTOR_CODES.SEQUENCE_LOCK_PRESENT]:
-    'a leftover public-sequence lock blocks publishing; stop other sellers, then inspect it (docs/discovery.md)',
+  [DOCTOR_CODES.SEQUENCE_LOCK_PRESENT]: `a leftover public-sequence lock blocks publishing; stop other sellers and keep the file (${SELLER_DOCS.LOCKS})`,
   [NODE_ERROR_CODES.PUBLIC_SEQUENCE_UNAVAILABLE]:
     'the seller directory must be mode 0700 and its public-sequence file valid',
   [DOCTOR_CODES.TOKENIZER_UNAVAILABLE]: 'run `gyblos tokenizer`',
@@ -54,7 +54,7 @@ const HINTS: Readonly<Partial<Record<DoctorResultCode, string>>> = {
   [NODE_ERROR_CODES.SELLER_OFFER_API_KEY_UNSAFE]:
     'api_key_env must name the provider key itself, never a GYBLOS_* or relay token variable',
   [NODE_ERROR_CODES.SELLER_OFFERS_MISSING]:
-    'add a free [[offers]] entry to config.toml (examples/seller-daemon.toml)',
+    'without a config.toml, run `gyblos seller init`; with one, add an [[offers]] entry to it',
   [NODE_ERROR_CODES.SELLER_PAID_EXECUTION_UNAVAILABLE]:
     'paid offers need the payment chain; list the offer as free',
   [NODE_ERROR_CODES.SELLER_PAYMENT_NETWORK_MISMATCH]:

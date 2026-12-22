@@ -15,6 +15,7 @@
     "./constants": "./src/constants.ts",
     "./cli-result": "./src/cli-result.ts",
     "./cli-failure": "./src/cli-failure.ts",
+    "./cli-hints": "./src/cli-hints.ts",
     "./daemon": "./src/daemon.ts",
     "./entry": "./src/entry.ts",
     "./service": "./src/service.ts",

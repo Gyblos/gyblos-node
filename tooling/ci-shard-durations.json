@@ -833,6 +833,7 @@
   "tests/seller-chain.test.ts": 804828500,
   "tests/seller-channel-diagnostics.test.ts": 711976500,
   "tests/seller-control-network.test.ts": 585985500,
+  "tests/seller-docs-links.test.ts": 1500000000,
   "tests/seller-engine-url.test.ts": 714303500,
   "tests/seller-limits.test.ts": 654585500,
   "tests/seller-offer-catalog.test.ts": 459345500,
