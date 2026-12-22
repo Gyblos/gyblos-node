@@ -91,11 +91,21 @@ async function servedModels(
   return ` Models served now: ${models.slice(0, SHOWN_MODELS).join(', ')}${more > 0 ? ` and ${more} more` : ''}.`;
 }
 
-function filterNote(model: string, found: boolean, chosen: boolean) {
-  if (!found) return `No seller serves ${model} right now.`;
+function filterNote(
+  model: string,
+  { found, configured }: { found: boolean; configured: boolean },
+  chosen: boolean,
+) {
+  if (found)
+    return chosen
+      ? undefined
+      : `These are the sellers of ${model}, the model in your settings. To see another model, run \`gyblos buyer sellers --model <id>\`.`;
+  const none = configured
+    ? `The discovery index lists no seller of ${model} right now.`
+    : `No seller serves ${model} right now.`;
   return chosen
-    ? undefined
-    : `These are the sellers of ${model}, the model in your settings. To see another model, run \`gyblos buyer sellers --model <id>\`.`;
+    ? none
+    : `${none} It is the model in your settings; to see another, run \`gyblos buyer sellers --model <id>\`.`;
 }
 
 function textRows(rows: SellerRow[]): string {
@@ -220,7 +230,10 @@ export async function main(
       );
       note = filterNote(
         model,
-        result.sellers.length > 0,
+        {
+          found: result.sellers.length > 0,
+          configured: config.sellers.length > 0,
+        },
         parsed.values.model !== undefined,
       );
     } catch (error) {

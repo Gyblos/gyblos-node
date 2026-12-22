@@ -109,9 +109,14 @@ void test('gyblos buyer sellers says how to see the served models when nobody se
     await run.wire.close();
     await home.close();
   });
-  const list = async (models: () => Response) => {
+  const { sellers } = run.config;
+  const model = run.config.request.selection.modelId;
+  const list = async (
+    models: () => Response,
+    args = ['--model', 'nobody/serves-this'],
+  ) => {
     const out: string[] = [];
-    const code = await sellersMain(['--model', 'nobody/serves-this'], {
+    const code = await sellersMain(args, {
       environment: home.environment,
       fetchImpl: async (url) =>
         String(url).endsWith('/models')
@@ -136,11 +141,30 @@ void test('gyblos buyer sellers says how to see the served models when nobody se
           }),
         ),
     ),
-    `No seller serves nobody/serves-this right now. Models served now: ${served.slice(0, 20).join(', ')} and 2 more.`,
+    `The discovery index lists no seller of nobody/serves-this right now. Models served now: ${served.slice(0, 20).join(', ')} and 2 more.`,
+  );
+  const unreadable = () => new Response(null, { status: 503 });
+  assert.equal(sellers.length, 1);
+  assert.equal(
+    await list(unreadable),
+    'The discovery index lists no seller of nobody/serves-this right now. The list of served models could not be read; try again later.',
+  );
+  await writeBuyerConfig(
+    join(homeLayout(home.environment).roles.buyer, 'config.toml'),
+    {
+      ...run.config,
+      sellers: [],
+      identity: { rpcUrl: 'https://rpc.example.org/' },
+      discovery: { ...run.config.discovery!, open: true },
+    },
   );
   assert.equal(
-    await list(() => new Response(null, { status: 503 })),
+    await list(unreadable),
     'No seller serves nobody/serves-this right now. The list of served models could not be read; try again later.',
+  );
+  assert.equal(
+    await list(unreadable, []),
+    `No seller serves ${model} right now. It is the model in your settings; to see another, run \`gyblos buyer sellers --model <id>\`. The list of served models could not be read; try again later.`,
   );
 });
 
