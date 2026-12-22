@@ -149,7 +149,7 @@
           "maximum": 16
         },
         "max_connections": {
-          "description": "Open buyer connections in total (default 8, or 4 per concurrent request when that is more). Never below max_concurrent_requests.",
+          "description": "Open buyer connections in total (default 8, or 4 per concurrent request when that is more). With max_concurrent_requests above 1, at least 2 per request.",
           "type": "integer",
           "minimum": 1,
           "maximum": 64

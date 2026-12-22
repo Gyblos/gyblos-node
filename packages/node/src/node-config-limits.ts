@@ -149,10 +149,11 @@ export function readLimits(
     issues,
   );
   if (!issues.cleanSince(mark)) return undefined;
+  const requests = read.maxConcurrentRequests ?? 1;
   if (
-    read.maxConcurrentRequests !== undefined &&
+    requests > 1 &&
     read.maxConnections !== undefined &&
-    read.maxConnections < read.maxConcurrentRequests
+    read.maxConnections < requests * OPERATIONS_PER_CONCURRENT_REQUEST
   )
     return issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_LIMIT, [
       ...path,

@@ -105,8 +105,8 @@ export const NUMBER_FIXTURES: readonly InvalidConfigFixture[] = [
     path: 'limits.max_concurrent_requests',
   },
   {
-    name: 'fewer connections than requests at once',
-    toml: `${BASE}[limits]\nmax_concurrent_requests = 5\nmax_connections = 4\n`,
+    name: 'fewer than two connections for each request at once',
+    toml: `${BASE}[limits]\nmax_concurrent_requests = 5\nmax_connections = 9\n`,
     code: 'INVALID_LIMIT',
     path: 'limits.max_connections',
     schemaAccepts: true,

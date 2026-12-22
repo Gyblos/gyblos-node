@@ -107,11 +107,14 @@ prints the effective limits. They are separate from the token caps of each offer
 engine must accept as many: see [Several requests at once](/en/sellers/models-offers#several-requests-at-once).
 Above 1, two defaults rise if you leave them out:
 
-- `max_connections` becomes 4 for each request, and at least 8. It can't be lower than `max_concurrent_requests`.
-- `global_requests_per_minute` becomes enough for all those connections, even above 1024.
+- `max_connections` becomes 4 for each request, and at least 8. If you set it, use at
+  least 2 for each request.
+- `global_requests_per_minute` becomes enough for all those connections, even above 1024. If you get
+  `INVALID_LIMIT` on this key, remove it from the file.
 
 Buyers that connect directly from the same IP address share about 32 free requests per minute. If many of yours
-do, for example from one office, raise `requests_per_minute` above 32.
+do, for example from one office, raise `requests_per_minute` above 32. If you set
+`global_requests_per_minute`, or don't use `max_concurrent_requests` above 1, raise the global limit too.
 
 `long_requests` is the one boolean key in `[limits]`, `true` by default. Set it to `false` to refuse paid
 requests above 128 output tokens or 64 KiB of input; buyers then send those requests to another seller.
