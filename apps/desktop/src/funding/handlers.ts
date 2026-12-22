@@ -52,14 +52,6 @@ interface FundingPorts {
   prepare?(seller: BuyerSellerChoice): Promise<boolean>;
   observed?(code: FundingBalanceCode | undefined): void;
 }
-function unavailable(
-  ports: FundingPorts,
-  event: Sender,
-  code: FundingBalanceCode,
-) {
-  if (ports.accepts(event) && ports.policy()) ports.observed?.(code);
-  return null;
-}
 function coalesceBalance(read: FundingPorts['balance']) {
   let observation:
     | {
@@ -177,12 +169,14 @@ export function fundingHandlers(ports: FundingPorts) {
       args: readonly unknown[],
     ): Promise<BuyerFunding | null> {
       if (args.length > 1) return null;
+      let code: FundingBalanceCode | undefined = CODES.SOURCE_UNAVAILABLE;
       try {
         const target = await fundingSource(ports, event);
-        if (!target) return unavailable(ports, event, CODES.SOURCE_UNAVAILABLE);
+        if (!target) return null;
+        code = CODES.SELLER_UNRESOLVED;
         const seller = await selected(ports, args);
-        if (args.length && !seller)
-          return unavailable(ports, event, CODES.SELLER_UNRESOLVED);
+        if (args.length && !seller) return null;
+        code = CODES.CHANNEL_UNAVAILABLE;
         const welcome = await welcomeListing(ports, target.policy, seller);
         const [[balanceAtomic, solLamports], channel] = await Promise.all([
           walletReads(ports, sharedBalance, target.policy, target.url),
@@ -196,8 +190,9 @@ export function fundingHandlers(ports: FundingPorts) {
           channel.channelRemainingAtomic === null
             ? await ports.switching?.(target.policy, seller)
             : null;
-        if (!target.current())
-          return unavailable(ports, event, CODES.BUYER_CHANGED);
+        code = CODES.BUYER_CHANGED;
+        if (!target.current()) return null;
+        code = unreadFigure(ports, balanceAtomic, solLamports);
         if (balanceAtomic !== null)
           last = {
             payer: target.policy.payer,
@@ -229,7 +224,9 @@ export function fundingHandlers(ports: FundingPorts) {
           ...switching,
         };
       } catch {
-        return unavailable(ports, event, CODES.SOURCE_UNAVAILABLE);
+        return null;
+      } finally {
+        if (ports.accepts(event) && ports.policy()) ports.observed?.(code);
       }
     },
     copy: (event: Sender, args: readonly unknown[]) =>
@@ -249,15 +246,15 @@ async function walletReads(
     sharedBalance(payer, url, mint).catch(() => null),
     ports.lamports?.(payer, url, mint).catch(() => null),
   ]);
-  const solFailed = ports.lamports && sol === null;
-  ports.observed?.(
-    usdc === null
-      ? CODES.USDC_UNAVAILABLE
-      : solFailed
-        ? CODES.SOL_UNAVAILABLE
-        : undefined,
-  );
   return [usdc, sol] as const;
+}
+function unreadFigure(
+  ports: FundingPorts,
+  usdc: string | null,
+  sol: string | null,
+) {
+  if (usdc === null) return CODES.USDC_UNAVAILABLE;
+  return ports.lamports && sol === null ? CODES.SOL_UNAVAILABLE : undefined;
 }
 async function selected(ports: FundingPorts, args: readonly unknown[]) {
   return args.length ? ports.resolveOffer(controlHex(args[0])) : undefined;

@@ -31,6 +31,7 @@ import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 const mainnet = solanaChain(SOLANA_NETWORKS.MAINNET);
 const OTHER = '11111111111111111111111111111111';
+const LISTED = 'cd'.repeat(32);
 const TOKEN = 'synthetic-owner-token-for-balance';
 const CODES = FUNDING_BALANCE_DIAGNOSTICS.codes;
 const PHASES = FUNDING_BALANCE_DIAGNOSTICS.phases;
@@ -138,18 +139,44 @@ async function desktop(
   );
   const policy = await client.connect(buyer.url, TOKEN, true);
   const state = { policy, payer: policy.payer };
+  const broken = { channel: false };
   const handlers = fundingHandlers({
     accepts: () => true,
     fundable: async () => true,
     policy: () => ({ ...state.policy, payer: state.payer }),
     ...fundingReads(environment, (payer) => client.walletBalance(payer)),
     observed: fundingBalanceReport(sink),
-    resolveOffer: async () => undefined,
+    resolveOffer: async (id) =>
+      id === LISTED
+        ? {
+            ...selection,
+            owner: OTHER,
+            nodeId: LISTED,
+            contextTokens: 4096,
+            expiresAt: Date.now() + 60_000,
+            inputAtomicPerMtok: '1',
+            outputAtomicPerMtok: '1',
+          }
+        : undefined,
     remaining: async () => ({ blocker: null, channelRemainingAtomic: null }),
+    switching: async () => {
+      if (broken.channel) throw new Error('synthetic journal failure');
+      return null;
+    },
     copy: () => {},
     open: async () => {},
   });
-  return { up, sent, state, handlers, buyer, client, environment, role };
+  return {
+    up,
+    sent,
+    state,
+    broken,
+    handlers,
+    buyer,
+    client,
+    environment,
+    role,
+  };
 }
 
 void test('the desktop balance goes through the RPC proxy, so a rate-limited public endpoint does not hide it', async (t) => {
@@ -220,6 +247,21 @@ void test('the buyer answers its balance only to its owner under the current pol
   assert.equal(await ask({ ...owner, ...current }, 'POST'), 400);
   assert.deepEqual(sent, []);
   assert.equal(await ask({ ...owner, ...current }), 200);
+});
+
+void test('a balance that fails after its chain read records the step that failed, once', async (t) => {
+  const records: DiagnosticRecord[] = [];
+  const { handlers, broken } = await desktop(
+    t,
+    (record) => void records.push(record),
+  );
+  broken.channel = true;
+  for (let i = 0; i < 3; i++)
+    assert.equal(await handlers.balance(event, [LISTED]), null);
+  assert.deepEqual(
+    records.map(({ phase, code }) => [phase, code]),
+    [[PHASES.CHANNEL, CODES.CHANNEL_UNAVAILABLE]],
+  );
 });
 
 void test('a failed desktop balance read leaves one content-free record until it recovers', async (t) => {

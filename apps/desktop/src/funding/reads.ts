@@ -18,27 +18,36 @@ import {
 } from './constants';
 
 const { codes: CODES, phases: PHASES } = FUNDING_BALANCE_DIAGNOSTICS;
+const CODE_PHASES = {
+  [CODES.SOURCE_UNAVAILABLE]: PHASES.SOURCE,
+  [CODES.SELLER_UNRESOLVED]: PHASES.SOURCE,
+  [CODES.CHANNEL_UNAVAILABLE]: PHASES.CHANNEL,
+  [CODES.BUYER_CHANGED]: PHASES.READ,
+  [CODES.USDC_UNAVAILABLE]: PHASES.READ,
+  [CODES.SOL_UNAVAILABLE]: PHASES.READ,
+} as const satisfies Record<FundingBalanceCode, string>;
 
 export function fundingReads(
   environment: HomeEnvironment,
   buyer: (payer: string) => Promise<BuyerWalletBalance | null>,
 ) {
   const pending = new Map<string, Promise<BuyerWalletBalance | null>>();
-  const throughBuyer = (payer: string) => {
+  const throughBuyer = (payer: string, url: string, mint: string) => {
+    const key = [payer, url, mint].join(' ');
     const read =
-      pending.get(payer) ?? buyer(payer).finally(() => pending.delete(payer));
-    pending.set(payer, read);
+      pending.get(key) ?? buyer(payer).finally(() => pending.delete(key));
+    pending.set(key, read);
     return read;
   };
   return {
     rpcUrl: async (policy: BuyerApiPolicy) =>
       (await localFundingRole(environment, policy))?.rpcUrl ?? null,
     async balance(payer: string, url: string, mint: string) {
-      const wallet = await throughBuyer(payer);
+      const wallet = await throughBuyer(payer, url, mint);
       return wallet ? wallet.balanceAtomic : buyerUsdcBalance(payer, url, mint);
     },
     async lamports(payer: string, url: string, mint: string) {
-      const wallet = await throughBuyer(payer);
+      const wallet = await throughBuyer(payer, url, mint);
       return wallet ? wallet.solLamports : buyerSolBalance(payer, url, mint);
     },
   };
@@ -54,13 +63,7 @@ export function fundingBalanceReport(sink: DiagnosticSink | undefined) {
   let last: FundingBalanceCode | undefined;
   return (code: FundingBalanceCode | undefined) => {
     if (code && code !== last)
-      report(
-        code === CODES.USDC_UNAVAILABLE || code === CODES.SOL_UNAVAILABLE
-          ? PHASES.READ
-          : PHASES.SOURCE,
-        code,
-        DIAGNOSTIC_LEVELS.WARN,
-      );
+      report(CODE_PHASES[code], code, DIAGNOSTIC_LEVELS.WARN);
     last = code;
   };
 }

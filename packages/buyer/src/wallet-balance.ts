@@ -3,6 +3,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { HTTP_STATUS } from '@gyblos/config';
 import type { RpcFetch } from '@gyblos/node/request-timing';
 import {
+  buyerSolBalance,
+  buyerUsdcBalance,
+} from '@gyblos/payments-upto/buyer-funding';
+import {
   BUYER_API,
   type BuyerApiPolicy,
   type BuyerWalletBalance,
@@ -18,8 +22,6 @@ export function walletBalanceReader(
   rpcFetch?: RpcFetch,
 ): ReadWalletBalance {
   return async () => {
-    const { buyerSolBalance, buyerUsdcBalance } =
-      await import('@gyblos/node/buyer-funding');
     const [balanceAtomic, solLamports] = await Promise.all([
       buyerUsdcBalance(buyer, rpcUrl, mint, rpcFetch),
       buyerSolBalance(buyer, rpcUrl, mint, rpcFetch),
