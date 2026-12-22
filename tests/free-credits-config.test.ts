@@ -40,7 +40,7 @@ void test('only the required vars are needed; every limit takes its documented d
 void test('model eligibility defaults to the four launch models and rejects malformed overrides', () => {
   assert.deepEqual(parseCreditConfig(REQUIRED)?.models, [
     'kimi-k3',
-    'glm-5.3',
+    'glm-5.2',
     'deepseek-v4.1-flash',
     'qwen4-35b-a3b',
   ]);
@@ -271,4 +271,17 @@ void test('mainnet maps each Billing model to its exact seller node key', async 
     WELCOME_NODES.map((entry) => publicAddressFromHex(entry.node)),
   );
   assert.equal(await creditOfferDigest(terms), WELCOME_OFFER_DIGEST);
+});
+
+void test('the credit service defaults and its guide name exactly the models Billing offers', async () => {
+  const models = WELCOME_NODES.map((entry) => entry.id);
+  assert.deepEqual(CREDIT_DEFAULTS.models, models);
+  const guide = await readFile(
+    new URL('../docs/free-credits.md', import.meta.url),
+    'utf8',
+  );
+  const row = guide
+    .split('\n')
+    .find((line) => line.startsWith('| `CREDIT_MODELS`'));
+  assert.ok(row?.includes(`\`${models.join(',')}\``), row);
 });

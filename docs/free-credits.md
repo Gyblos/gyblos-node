@@ -152,7 +152,7 @@ Worker variables. Integers must be plain decimal strings within the range.
 | `CREDIT_AUTH_PUBLIC_KEY`        | yes      | none                                                | Base58 public key of the trusted buyer authentication issuer. |
 | `CREDIT_GRANT_PUBLIC_KEY`       | yes      | none                                                | Base58 Ed25519 public key that verifies grants.               |
 | `CREDIT_DESIGNATED_SELLERS`     | no       | empty                                               | Base58 node keys paired by position with CREDIT_MODELS.       |
-| `CREDIT_MODELS`                 | no       | `kimi-k3,glm-5.3,deepseek-v4.1-flash,qwen4-35b-a3b` | Unique model identifiers, comma-separated.                    |
+| `CREDIT_MODELS`                 | no       | `kimi-k3,glm-5.2,deepseek-v4.1-flash,qwen4-35b-a3b` | Unique model identifiers, comma-separated.                    |
 | `CREDIT_GRANT_VALUE_USD_MICROS` | no       | `10000000`                                          | Positive grant value for new claims in millionths of USD.     |
 | `CREDIT_GRANT_TTL_DAYS`         | no       | `30`                                                | Days from the explicit claim, 1 to 365.                       |
 | `CREDIT_CLAIM_CAP`              | no       | `100`                                               | Positive campaign-wide account limit.                         |
@@ -256,6 +256,21 @@ These steps need the founder. None runs from a validation check.
    and verify its custom domain. Turn on "Always Use HTTPS" for the custom
    domain: the Worker refuses plain HTTP itself, but the redirect belongs to the
    zone.
+
+### Changing the model list
+
+A new list changes the campaign digest, which is compiled into the app and buyer
+auth and computed by the credit Worker. While they differ, status and Claim are
+refused and no welcome question starts, for any model. Each step needs approval:
+
+1. Update the seller whose model changed. A seller refuses credit for a pair its
+   own release does not list.
+2. Deploy the credit Worker and buyer auth, one right after the other.
+3. Publish the app. Builds with the earlier digest cannot use the credit until
+   they update.
+
+Issued grants name no model, so they keep their balance and expiry and cover the
+new list. Open reservations still settle while their seller stays designated.
 
 For a contributor check, `pnpm workers:check` runs a dry-run bundle of the
 Worker, and `pnpm credits:db:generate` regenerates the migration from
