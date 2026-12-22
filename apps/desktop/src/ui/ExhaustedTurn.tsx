@@ -73,6 +73,7 @@ type TurnProps = {
   message: ChatMessage;
   buyer?: X402View;
   onSettings(): void;
+  onCheckChannels?(): void;
   onConfirmed?(): void;
   onSendAgain?(): void;
 };
@@ -129,7 +130,13 @@ function AskTurn({ message, buyer, onSettings, onConfirmed }: TurnProps) {
     </>
   );
 }
-function LimitTurn({ message, buyer, onSettings, onSendAgain }: TurnProps) {
+function LimitTurn({
+  message,
+  buyer,
+  onSettings,
+  onCheckChannels,
+  onSendAgain,
+}: TurnProps) {
   const [failure, setFailure] = useState('');
   const policy = buyer?.state.policy;
   const { funding } = useBuyerFunding(
@@ -166,7 +173,7 @@ function LimitTurn({ message, buyer, onSettings, onSendAgain }: TurnProps) {
   return (
     <>
       <Notice tone={TONE.WARNING}>{view.text}</Notice>
-      {view.limited && (
+      {view.limited ? (
         <div className="answer-actions">
           <Button variant={BUTTON_VARIANT.PRIMARY} onClick={onSettings}>
             Raise limit
@@ -177,6 +184,12 @@ function LimitTurn({ message, buyer, onSettings, onSendAgain }: TurnProps) {
             onClick={() => void askMe()}
           >
             Ask me
+          </Button>
+        </div>
+      ) : (
+        <div className="answer-actions">
+          <Button variant={BUTTON_VARIANT.SECONDARY} onClick={onCheckChannels}>
+            Check channels
           </Button>
         </div>
       )}

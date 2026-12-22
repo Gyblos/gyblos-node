@@ -105,12 +105,12 @@ export function paidModelsStatus({
 export function paidTagText(
   status: PaidModelsStatus,
   enabled: boolean,
-  channelsOpen: boolean,
+  channelsOpen: number | null,
 ) {
   if (status === PAID_MODELS_STATUS.EXTERNAL) return 'Managed by your buyer';
   if (status === PAID_MODELS_STATUS.UNAVAILABLE) return 'Buyer not started';
   if (enabled) return 'On';
-  return channelsOpen ? undefined : 'Free models only';
+  return channelsOpen === 0 ? 'Free models only' : undefined;
 }
 export function paidModelsEditable({
   status,

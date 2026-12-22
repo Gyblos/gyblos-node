@@ -235,11 +235,11 @@ void test('Billing polls the channel list only on Overview and Channels, and a f
   const payments = await readFile('apps/desktop/src/ui/Payments.tsx', 'utf8');
   assert.match(
     payments,
-    /const CHANNEL_TABS: readonly Tab\[\] = \['overview', 'channels'\];/,
+    /const channelTab = \(tab: Tab\) => tab === 'overview' \|\| tab === 'channels';/,
   );
   assert.match(
     payments,
-    /const enabled = CHANNEL_TABS\.includes\(tab\);\s+const channels = useChannels\(props\.notify, enabled, props\.x402\)/,
+    /const channels = useChannels\(props\.notify, channelTab\(tab\), props\.x402\)/,
   );
   const hook = await readFile('apps/desktop/src/ui/useChannels.ts', 'utf8');
   assert.match(hook, /if \(!enabled\) return;/);
@@ -364,9 +364,14 @@ void test('Help supplies a payer for unreachable seller recovery only after wall
 
 void test('Billing never says free models only while paid channels are open', () => {
   const { EDITABLE, EXTERNAL, UNAVAILABLE } = PAID_MODELS_STATUS;
-  assert.equal(paidTagText(EDITABLE, false, false), 'Free models only');
-  assert.equal(paidTagText(EDITABLE, false, true), undefined);
-  assert.equal(paidTagText(EDITABLE, true, true), 'On');
-  assert.equal(paidTagText(EXTERNAL, false, true), 'Managed by your buyer');
-  assert.equal(paidTagText(UNAVAILABLE, false, true), 'Buyer not started');
+  assert.equal(paidTagText(EDITABLE, false, 0), 'Free models only');
+  assert.equal(paidTagText(EDITABLE, false, 1), undefined);
+  assert.equal(
+    paidTagText(EDITABLE, false, null),
+    undefined,
+    'the channels were not read',
+  );
+  assert.equal(paidTagText(EDITABLE, true, 1), 'On');
+  assert.equal(paidTagText(EXTERNAL, false, 1), 'Managed by your buyer');
+  assert.equal(paidTagText(UNAVAILABLE, false, null), 'Buyer not started');
 });

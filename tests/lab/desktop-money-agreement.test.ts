@@ -87,8 +87,10 @@ async function run(name: MoneyCase) {
   assert.ok('frames' in result && Array.isArray(result.frames));
   assert.ok('delays' in result && Array.isArray(result.delays));
   assert.ok('listsAfter' in result && 'reads' in result);
+  assert.ok('watched' in result);
   return {
     reads: result.reads,
+    watched: result.watched,
     listsAfter: result.listsAfter,
     frames: result.frames.map(String),
     delays: result.delays.map(Number),
@@ -173,6 +175,7 @@ void test('a channel opened by picking a seller reaches the balance without a qu
 });
 
 void test('the chat stops watching for a picked channel after a while', async () => {
-  const { listsAfter } = await run(MONEY_CASE.PICK_IDLE);
+  const { watched, listsAfter } = await run(MONEY_CASE.PICK_IDLE);
+  assert.ok(Number(watched) > 1, 'it watched before stopping');
   assert.equal(listsAfter, 0);
 });

@@ -62,7 +62,7 @@ export function PaidModels({
   const tag = paidTagText(
     status,
     saved.enabled,
-    channelHoldings(channels?.channels ?? []).count > 0,
+    channels && channelHoldings(channels.channels).count,
   );
   return (
     <section className="ui-section" aria-label="Paid models">

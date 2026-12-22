@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
@@ -243,5 +244,18 @@ void test('Open a channel resends only the latest refused question to the same m
       composerModel: { ...model, offerId: undefined, automatic: true },
     }),
     false,
+  );
+});
+
+void test('a refusal without a continue limit offers the channels instead of raising it', async () => {
+  const read = (file: string) =>
+    readFile('apps/desktop/src/ui/' + file, 'utf8');
+  assert.match(
+    await read('ExhaustedTurn.tsx'),
+    /\{view\.limited \? \([\s\S]*?Raise limit[\s\S]*?\) : \([\s\S]*?onClick=\{onCheckChannels\}>\s*Check channels/,
+  );
+  assert.match(
+    await read('FailedTurn.tsx'),
+    /<ExhaustedTurn[\s\S]*?onCheckChannels=\{props\.onCheckChannels\}/,
   );
 });
