@@ -1,0 +1,105 @@
+import { usdcAmount } from './desktop-journey-amount';
+import { JOURNEY_TIMES } from './desktop-journey-constants';
+import type { JourneyReport } from './desktop-journey-report';
+import type { JourneyScreen } from './desktop-journey-screen';
+
+const MAXIMUM = '18446744073709';
+const CHARGE = 8n;
+
+export type JourneyLedger = Map<string, number>;
+
+function rows(text: string) {
+  const table = /\tAction\n([\s\S]*?)\n(?:Scroll to see|See all channels)/.exec(
+    text,
+  )?.[1];
+  return (table ?? '').replace(/[\t\n]+/g, ' ').trim();
+}
+
+export function journeyBilling(screen: JourneyScreen, report: JourneyReport) {
+  async function overview(truth: { available: bigint; held: bigint }) {
+    await screen.open('Billing');
+    const value = (text: string, label: string) =>
+      new RegExp(`${label} · USDC\\n([^\\n]+)`).exec(text)?.[1] ?? 'absent';
+    const expected = [
+      usdcAmount(truth.available, true),
+      usdcAmount(truth.held),
+    ].join(' | ');
+    let shown = '';
+    const met = await screen.until(async () => {
+      const text = await screen.text();
+      shown = [value(text, 'Available'), value(text, 'In open channels')].join(
+        ' | ',
+      );
+      return shown === expected;
+    }, JOURNEY_TIMES.settleMs);
+    report.expect(
+      'Billing: Available | In open channels',
+      met,
+      shown,
+      expected,
+    );
+    return screen.text();
+  }
+  return {
+    async check(
+      name: string,
+      truth: { available: bigint; held: bigint },
+      ledger: JourneyLedger,
+    ) {
+      const billing = await overview(truth);
+      await report.capture(screen, `${name}-billing`);
+      const spent = /Spent · USDC\n([^\n]+)/.exec(billing)?.[1] ?? 'absent';
+      const charged = [...ledger.values()].reduce(
+        (sum, count) => sum + count,
+        0,
+      );
+      report.expect(
+        'Billing: Spent',
+        !charged || spent === usdcAmount(BigInt(charged) * CHARGE),
+        spent,
+        usdcAmount(BigInt(charged) * CHARGE),
+      );
+      report.expect(
+        'Billing: Paid models, with a paid channel open',
+        !ledger.size || !billing.includes('Free models only'),
+        'Free models only',
+        'On',
+      );
+      await screen.click('Channels');
+      const wanted = [...ledger].map(
+        ([model, count]) =>
+          `${count ? model : '—'} ${usdcAmount(BigInt(count) * CHARGE)} / 1.00 USDC`,
+      );
+      let shown = '';
+      const met = await screen.until(async () => {
+        shown = rows(await screen.text());
+        return (
+          wanted.every((row) => shown.includes(row)) &&
+          shown.split(' / 1.00 USDC').length - 1 === wanted.length &&
+          shown.split('Open Close').length - 1 === wanted.length
+        );
+      }, JOURNEY_TIMES.settleMs);
+      await report.capture(screen, `${name}-channels`);
+      report.expect(
+        'Channels: one open row per channel',
+        met,
+        shown || 'no rows',
+        wanted.join(' · ') || 'no rows',
+      );
+      report.expect(
+        'Channels: settings line',
+        !(await screen.has(MAXIMUM)),
+        `${MAXIMUM}.551615 USDC continue limit`,
+        'words, or a real limit',
+      );
+      await screen.open('Chat');
+    },
+    async close(model: string) {
+      await screen.open('Billing');
+      await screen.click('Channels');
+      await screen.click(await screen.rowAction(model));
+      await screen.click('Close channel', { selector: 'dialog[open] button' });
+    },
+  };
+}
+export type JourneyBilling = ReturnType<typeof journeyBilling>;

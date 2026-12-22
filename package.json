@@ -73,6 +73,7 @@
     "desktop:build": "pnpm --filter @gyblos/desktop build",
     "desktop:start": "pnpm desktop:build && pnpm --filter @gyblos/desktop start",
     "desktop:smoke": "pnpm desktop:build && pnpm --filter @gyblos/desktop smoke",
+    "desktop:journey": "GYBLOS_DESKTOP_JOURNEY=1 CLI_E2E_HOST_MS=1200000 node --import tsx --test tests/lab/desktop-journey.test.ts",
     "desktop:package": "pnpm desktop:build && pnpm --filter @gyblos/desktop package",
     "buyer": "node --import tsx apps/node/src/bin.ts buyer start",
     "buyer:chat": "node --import tsx apps/node/src/bin.ts buyer chat",

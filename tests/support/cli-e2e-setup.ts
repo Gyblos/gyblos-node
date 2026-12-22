@@ -28,7 +28,10 @@ export function cliE2eSellerConfig(
   engineUrl: string,
   offer: CliE2eOffer,
   price: CliE2ePrice,
-  options: { thinking?: 'enable_thinking' | 'chat_template' } = {},
+  options: {
+    thinking?: 'enable_thinking' | 'chat_template';
+    model?: string;
+  } = {},
 ) {
   return [
     'version = 1',
@@ -38,7 +41,7 @@ export function cliE2eSellerConfig(
     'publish = true',
     `url = "${indexUrl}"`,
     '[[offers]]',
-    `model = "${CLI_E2E_MODEL}"`,
+    `model = "${options.model ?? CLI_E2E_MODEL}"`,
     'reasoning = ["off"]',
     `engine = { kind = "openai", url = "${engineUrl}", upstream_model = "${FAKE_OPENAI_MODEL}", context_tokens = ${CLI_E2E_CONTEXT_TOKENS}${options.thinking ? `, thinking = "${options.thinking}"` : ''} }`,
     offer === CLI_E2E_OFFERS.FREE
