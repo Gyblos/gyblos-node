@@ -15,6 +15,7 @@ const { backgroundMs, idleMs, refreshMs, staleMs } = BUYER_CHANNEL_OBSERVATION;
 const STEP_MS = 1_000;
 const PAUSE_MS = 180_000;
 const SLOT_MS = 400;
+const RETRY_MS = refreshMs / 4;
 const signal = new AbortController().signal;
 const settled = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -154,8 +155,9 @@ void test('a node that keeps answering from the same or an older slot does not e
       assert.equal(buyer.reads.fresh('channel'), true);
       await buyer.pass(staleMs - refreshMs);
       assert.equal(buyer.reads.fresh('channel'), false);
+      assert.equal(buyer.chain.refreshes, 2);
       await buyer.pass(PAUSE_MS);
-      assert.equal(buyer.chain.refreshes, 1);
+      assert.equal(buyer.chain.refreshes, 2);
     });
   }
 });
@@ -167,7 +169,7 @@ void test('a node that stalls after a refresh stops extending the window', async
   const stalled = buyer.chain.slot();
   buyer.chain.slot = () => stalled;
   await buyer.pass(staleMs);
-  assert.equal(buyer.chain.refreshes, 2);
+  assert.equal(buyer.chain.refreshes, 3);
   assert.equal(buyer.reads.fresh('channel'), false);
 });
 
@@ -246,6 +248,79 @@ void test('a refresh that answers after a later full check does not shorten the 
   await settled();
   buyer.sleep(staleMs - STEP_MS);
   assert.equal(buyer.reads.fresh('channel'), true);
+});
+
+void test('a refresh that cannot extend a window still fresh is tried again ten seconds later, until the window expires', async (t) => {
+  const buyer = rig(t);
+  await buyer.open();
+  const live = buyer.chain.slot;
+  buyer.chain.slot = () => 1n;
+  await buyer.pass(refreshMs);
+  assert.equal(buyer.chain.refreshes, 1);
+  await buyer.pass(RETRY_MS - STEP_MS);
+  assert.equal(buyer.chain.refreshes, 1);
+  buyer.chain.slot = live;
+  await buyer.pass(STEP_MS);
+  assert.equal(buyer.chain.refreshes, 2);
+  await buyer.pass(staleMs - STEP_MS);
+  assert.equal(buyer.reads.fresh('channel'), true);
+});
+
+void test('a node that falls far behind and then advances again never makes the window look newer than the slots it served', async (t) => {
+  const buyer = rig(t);
+  await buyer.open();
+  const live = buyer.chain.slot;
+  const behindSlots = BigInt((staleMs - refreshMs) / SLOT_MS);
+  buyer.chain.slot = () => {
+    const slot = live() - behindSlots;
+    return slot > 1n ? slot : 1n;
+  };
+  await buyer.pass(refreshMs);
+  const lag = staleMs - refreshMs;
+  const started = buyer.reads.current('channel')!.started.monotonic;
+  assert.ok(started <= (refreshMs - lag) * 1.1 + STEP_MS, `${started}`);
+  assert.ok(started >= refreshMs - lag - STEP_MS, `${started}`);
+});
+
+void test('slots a little slower than their target do not shorten the window over a long conversation', async (t) => {
+  const buyer = rig(t);
+  let now = 0;
+  buyer.chain.slot = () => BigInt(Math.floor(now / 430)) + 1n;
+  await buyer.open();
+  for (; now < idleMs - refreshMs;) {
+    now += STEP_MS;
+    await buyer.pass(STEP_MS);
+    assert.equal(buyer.reads.fresh('channel'), true, `${now}`);
+  }
+  assert.equal(
+    buyer.chain.refreshes,
+    Math.floor((idleMs - refreshMs) / refreshMs),
+  );
+});
+
+void test('a node that stops between two reads keeps the window open for sixty seconds from the slot it stopped at, not from the read', async (t) => {
+  const buyer = rig(t);
+  await buyer.open();
+  const live = buyer.chain.slot;
+  await buyer.pass(STEP_MS);
+  const stopped = live();
+  buyer.chain.slot = () => stopped;
+  await buyer.pass(staleMs - STEP_MS);
+  assert.equal(buyer.reads.fresh('channel'), true);
+  await buyer.pass(STEP_MS);
+  assert.equal(buyer.reads.fresh('channel'), false);
+});
+
+void test('the first refresh of a window that a full check replaced has no slot to compare with, so it does not extend it', async (t) => {
+  const buyer = rig(t);
+  await buyer.open();
+  buyer.reads.settle('channel', buyer.reads.begin('channel'), true);
+  const stopped = buyer.chain.slot();
+  buyer.chain.slot = () => stopped;
+  await buyer.pass(refreshMs);
+  assert.equal(buyer.chain.refreshes, 1);
+  await buyer.pass(staleMs - refreshMs);
+  assert.equal(buyer.reads.fresh('channel'), false);
 });
 
 void test('one channel that closes does not stop the refresh of another', async (t) => {

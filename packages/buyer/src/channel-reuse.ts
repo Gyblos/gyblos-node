@@ -10,17 +10,26 @@ const SYSTEM_CLOCK = {
   monotonic: () => performance.now(),
   wall: () => Date.now(),
 };
-type Stamp = { monotonic: number; wall: number };
+const SLOT_ALLOWANCE_MS = 440;
+export type Stamp = { monotonic: number; wall: number };
 interface OpenRead {
   token: number;
   started: Stamp;
   full: Stamp;
   open: boolean;
-  slot?: bigint;
+  seen?: { slot: bigint; at: Stamp };
 }
 function within(started: number, now: number, limit: number) {
   const elapsed = now - started;
   return elapsed >= 0 && elapsed < limit;
+}
+function seenAt(prior: OpenRead['seen'], slot: bigint, started: Stamp) {
+  if (!prior) return started;
+  const later = Number(slot - prior.slot) * SLOT_ALLOWANCE_MS;
+  return {
+    monotonic: Math.min(started.monotonic, prior.at.monotonic + later),
+    wall: Math.min(started.wall, prior.at.wall + later),
+  };
 }
 export function openReuseWindow(
   clock: { monotonic: () => number; wall: () => number } = SYSTEM_CLOCK,
@@ -42,16 +51,20 @@ export function openReuseWindow(
     stamp,
     inside,
     current,
-    age: (started: Stamp) =>
-      Math.max(
-        clock.monotonic() - started.monotonic,
-        clock.wall() - started.wall,
-      ),
     fresh: (key: string) => current(key) !== undefined,
-    seen(key: string, slot: bigint) {
+    outlasted(key: string) {
       const read = reads.get(key);
-      if (read && (read.slot === undefined || slot > read.slot))
-        read.slot = slot;
+      return (
+        read?.open === true &&
+        !inside(read.started, BUYER_CHANNEL_OBSERVATION.refreshMs)
+      );
+    },
+    seen(key: string, slot: bigint, started: Stamp) {
+      const read = reads.get(key);
+      if (!read || (read.seen && slot <= read.seen.slot)) return undefined;
+      const known = read.seen !== undefined;
+      read.seen = { slot, at: seenAt(read.seen, slot, started) };
+      return known ? read.seen.at : undefined;
     },
     begin(key: string) {
       issued += 1;
@@ -73,10 +86,9 @@ export function openReuseWindow(
       if (read === undefined || read.token !== token) return;
       read.open = true;
     },
-    invalidate(key: string) {
-      reads.delete(key);
-    },
-    background(key: string, check: () => Promise<boolean>) {
+    invalidate: (key: string) => void reads.delete(key),
+    clear: () => reads.clear(),
+    async background(key: string, check: () => Promise<boolean>) {
       const read = reads.get(key);
       if (
         read === undefined ||
@@ -87,16 +99,13 @@ export function openReuseWindow(
         return;
       refreshing.add(key);
       const started = stamp();
-      void outsideRequestTimer(check)
-        .catch(() => false)
-        .then((open) => {
-          refreshing.delete(key);
-          if (reads.get(key) !== read) return;
-          if (open) {
-            read.started = started;
-            read.full = started;
-          } else reads.delete(key);
-        });
+      const open = await outsideRequestTimer(check).catch(() => false);
+      refreshing.delete(key);
+      if (reads.get(key) !== read) return;
+      if (open) {
+        read.started = started;
+        read.full = started;
+      } else reads.delete(key);
     },
   };
 }
@@ -115,7 +124,7 @@ export async function observeReusing(
     const reused = await observer.reused(channelId).catch(() => undefined);
     if (reused !== undefined && reads.fresh(key)) {
       if (reused === SESSION_STATES.OPEN)
-        reads.background(
+        void reads.background(
           key,
           async () =>
             (await observer.status(
@@ -139,9 +148,10 @@ export async function checkAfterAnswer(
   signal: AbortSignal,
 ) {
   if (!reads.fresh(key)) return;
+  const started = reads.stamp();
   const slot = await outsideRequestTimer(() =>
     observer.unchanged(channelId, signal),
   ).catch(() => undefined);
   if (slot === undefined) reads.invalidate(key);
-  else reads.seen(key, slot);
+  else reads.seen(key, slot, started);
 }

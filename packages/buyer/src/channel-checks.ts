@@ -3,11 +3,13 @@ import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import type { RpcFetch } from '@gyblos/node/request-timing';
 import type { BatchBuyerPool } from '@gyblos/payments-upto/batch-session';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 import { provingOpenings } from './channel-opening-proof';
 import { readChannelRow } from './channel-reconcile-journal';
 import {
   channelObserver,
+  channelObserversAt,
   observationKey,
   openReads,
 } from './channel-reconcile-observer';
@@ -35,18 +37,23 @@ function storedChannelAt(rpcUrl: string) {
 export function channelChecksAt(rpcUrl: string, fetcher?: RpcFetch) {
   const refresh = createChannelRefresh(openReads);
   const stored = storedChannelAt(rpcUrl);
+  const observerFor = channelObserversAt(rpcUrl, fetcher);
+  const bounded = () =>
+    AbortSignal.any([refresh.closing, AbortSignal.timeout(TIMEOUTS.rpc)]);
   const afterAnswer = async (nodeId: string) => {
-    const signal = AbortSignal.timeout(TIMEOUTS.rpc);
-    const found = await stored(nodeId, signal).catch(() => undefined);
+    const found = await stored(nodeId, bounded()).catch(() => undefined);
     if (!found) return;
     try {
-      await checkAfterAnswer(
-        openReads,
-        found.key,
-        channelObserver(rpcUrl, found.paths, found.terms, fetcher),
-        found.channelId,
-        signal,
-      );
+      const { key, paths, terms, channelId } = found;
+      const observer = observerFor(key, paths, terms);
+      if (openReads.outlasted(key))
+        await openReads.background(
+          key,
+          async () =>
+            (await observer.status(channelId, bounded())) ===
+            SESSION_STATES.OPEN,
+        );
+      await checkAfterAnswer(openReads, key, observer, channelId, bounded());
       if (openReads.fresh(found.key))
         refresh.used(found.key, async (closing) =>
           channelObserver(rpcUrl, found.paths, found.terms).unchanged(
@@ -65,11 +72,13 @@ export function channelChecksAt(rpcUrl: string, fetcher?: RpcFetch) {
     async (quote: SignedOfferV2, ...rest: Args) => {
       const result = await execute(quote, ...rest).catch(
         async (error: unknown) => {
-          const found = await stored(
+          await stored(
             quote.offer.nodeId,
             AbortSignal.timeout(TIMEOUTS.rpc),
-          ).catch(() => undefined);
-          if (found) openReads.invalidate(found.key);
+          ).then(
+            (found) => found && openReads.invalidate(found.key),
+            () => openReads.clear(),
+          );
           throw error;
         },
       );
@@ -83,7 +92,6 @@ export function channelChecksAt(rpcUrl: string, fetcher?: RpcFetch) {
       );
       return found !== undefined && openReads.fresh(found.key);
     },
-    answered,
     proving: (opened: Promise<BatchBuyerPool>) =>
       provingOpenings(openReads, stored, opened),
     managed<Args extends unknown[], Result>(manager: {

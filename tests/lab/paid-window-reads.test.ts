@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { BUYER_CHANNEL_OBSERVATION } from '@gyblos/buyer/constants';
+
 import { CLI_E2E, CLI_E2E_ENV } from '../support/cli-e2e-constants';
 import {
   CLI_E2E_OFFERS,
@@ -13,13 +15,14 @@ import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const SCALE = 10;
 const scaled = (ms: number) => ms / SCALE;
+const { backgroundMs, staleMs, refreshMs } = BUYER_CHANNEL_OBSERVATION;
 const WINDOW = {
-  backgroundMs: scaled(15_000),
-  staleMs: scaled(60_000),
-  refreshMs: scaled(40_000),
-  idleMs: scaled(240_000),
+  backgroundMs: scaled(backgroundMs),
+  staleMs: scaled(staleMs),
+  refreshMs: scaled(refreshMs),
+  idleMs: scaled(refreshMs * 6),
 } as const;
-const PAUSE_MS = scaled(180_000);
+const PAUSE_MS = WINDOW.staleMs * 3;
 const SLOT_MS = 400;
 const TIMED = 'timed ';
 const FULL_CHECK_READ = 'getEpochInfo';

@@ -8,8 +8,6 @@ import {
   observeChannelAt,
   openReads,
 } from '@gyblos/buyer/channel-observer';
-import { refreshIn } from '@gyblos/buyer/channel-refresh';
-import { BUYER_CHANNEL_OBSERVATION } from '@gyblos/buyer/constants';
 import * as retiring from '@gyblos/buyer/session-retirement';
 import {
   batchPoolChannelPaths,
@@ -37,16 +35,20 @@ async function warmWindow(t: TestContext, fetcher?: RpcFetch) {
     ...fixture.options,
     channelCurrent: checks.channelCurrent,
   });
+  const managed = checks.managed(pool);
   t.after(async () => {
-    await pool.close();
+    await managed.close();
     await fixture.close();
     if (home === undefined) delete process.env.GYBLOS_HOME;
     else process.env.GYBLOS_HOME = home;
   });
-  const execute = checks.answered(pool.execute.bind(pool));
   const offer = fixture.offers[0]!;
   const ask = async (index: number) =>
-    execute(await offer.quote(index), offer.input, AbortSignal.timeout(30_000));
+    managed.execute(
+      await offer.quote(index),
+      offer.input,
+      AbortSignal.timeout(30_000),
+    );
   await pool.execute(
     await offer.quote(1),
     offer.input,
@@ -157,22 +159,21 @@ async function openingWith(
       ),
     current: async () =>
       checks.channelCurrent(await offer.quote(2), AbortSignal.timeout(5_000)),
-    async refreshIn() {
+    async windowStart() {
       const pools = batchPoolPathsIn(process.env);
       const row = (await inspectBatchPool(pools)).find(
         (entry) => entry.terms.sellerNodeId === seller,
       );
       const channelId = row?.stored?.snapshot.channelId;
       assert.ok(row?.stored && channelId);
-      return refreshIn(
-        openReads,
+      return openReads.current(
         observationKey(
           RPC_URL,
           batchPoolChannelPaths(pools, seller),
           row.stored.terms,
           channelId,
         ),
-      );
+      )?.started.monotonic;
     },
   };
 }
@@ -189,9 +190,7 @@ void test('a proven opening opens the reuse window from the time its own check s
   await opening.ask();
   assert.equal(await opening.current(), true);
   assert.equal(started.length, 2);
-  const left = await opening.refreshIn();
-  const windowStart =
-    performance.now() - (BUYER_CHANNEL_OBSERVATION.refreshMs - left!);
+  const windowStart = (await opening.windowStart())!;
   const [first, proof] = started;
   assert.ok(windowStart >= first! + PROOF_MS, `${windowStart}, ${started}`);
   assert.ok(windowStart < proof! + PROOF_MS / 2, `${windowStart}, ${started}`);

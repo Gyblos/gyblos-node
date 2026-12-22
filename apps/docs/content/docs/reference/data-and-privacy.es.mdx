@@ -408,8 +408,7 @@ un token RPC de corta duración más o menos cada cuatro minutos mientras hace s
 Cuando el proxy rechaza una consulta o no responde, el comprador envía la misma consulta al RPC público. Las lecturas
 de transacciones, las lecturas que prueban que un depósito se perdió, los retiros y la recuperación de canales siempre
 usan el RPC público, así que el proxy nunca aporta la prueba de un pago. Durante un máximo de 10 minutos después de
-una respuesta pagada, el comprador también revisa su canal abierto en el RPC público cada 40 segundos aproximadamente,
-para que tu próxima pregunta no espere esa revisión. Los compradores sin sesión iniciada, los de devnet y los que usan
+una respuesta pagada, el comprador también revisa su canal abierto cada 40 segundos aproximadamente, para que tu próxima pregunta no espere esa revisión. Estas revisiones van directo al RPC que tengas configurado (el público por defecto), cuyo proveedor ve tu dirección IP y la dirección del canal. Los compradores sin sesión iniciada, los de devnet y los que usan
 como RPC propio (`GYBLOS_RPC_URL` al configurar) otra URL nunca usan el proxy; si defines `GYBLOS_RPC_URL` con el RPC
 público por defecto de arriba, sí lo usan.
 

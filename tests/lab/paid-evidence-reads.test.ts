@@ -36,34 +36,19 @@ void test(
   async (t) => {
     const host = await cliE2eHost();
     try {
-      const answer = contractCompletion('ok');
-      const engine: { reads: () => Promise<number>; reached?: number } = {
-        reads: async () => 0,
-      };
       const seller = await host.seller(
         CLI_E2E_OFFERS.PAID,
         CLI_E2E_PRICES.LOW,
         CLI_E2E.sellerLamports,
-        (response) => {
-          void engine.reads().then((reads) => {
-            engine.reached = reads;
-            answer(response);
-          });
-        },
+        contractCompletion('ok'),
       );
       const buyer = await host.buyer([seller]);
       const lines = async () =>
         (await buyer.chainLog()).split('\n').filter((line) => line !== '');
-      engine.reads = async () => (await lines()).length;
       const ask = async (question: string) => {
-        const from = await engine.reads();
-        engine.reached = undefined;
+        const from = (await lines()).length;
         const reply = await buyer.ask(`evidence ${question}`);
         assert.equal(reply.execution, 'paid', JSON.stringify(reply));
-        assert.ok(
-          engine.reached !== undefined,
-          `${question} never reached the engine`,
-        );
         await delay(AFTER_ANSWER_MS);
         const read = (await lines()).slice(from);
         t.diagnostic(JSON.stringify({ question, read }));
@@ -101,7 +86,7 @@ void test(
       });
 
       assert.equal((await buyer.current().stop()).code, 0);
-      const from = await engine.reads();
+      const from = (await lines()).length;
       const closed = await buyer.run([
         'buyer',
         'channels',
