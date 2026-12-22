@@ -147,16 +147,16 @@ uses a synthetic test key.
 
 Worker variables. Integers must be plain decimal strings within the range.
 
-| Variable                        | Required | Default                                             | Meaning                                                       |
-| ------------------------------- | -------- | --------------------------------------------------- | ------------------------------------------------------------- |
-| `CREDIT_AUTH_PUBLIC_KEY`        | yes      | none                                                | Base58 public key of the trusted buyer authentication issuer. |
-| `CREDIT_GRANT_PUBLIC_KEY`       | yes      | none                                                | Base58 Ed25519 public key that verifies grants.               |
-| `CREDIT_DESIGNATED_SELLERS`     | no       | empty                                               | Base58 node keys paired by position with CREDIT_MODELS.       |
-| `CREDIT_MODELS`                 | no       | `kimi-k3,glm-5.2,deepseek-v4.1-flash,qwen4-35b-a3b` | Unique model identifiers, comma-separated.                    |
-| `CREDIT_GRANT_VALUE_USD_MICROS` | no       | `10000000`                                          | Positive grant value for new claims in millionths of USD.     |
-| `CREDIT_GRANT_TTL_DAYS`         | no       | `30`                                                | Days from the explicit claim, 1 to 365.                       |
-| `CREDIT_CLAIM_CAP`              | no       | `100`                                               | Positive campaign-wide account limit.                         |
-| `CREDIT_MIN_ACCOUNT_AGE_MONTHS` | no       | `6`                                                 | Minimum GitHub account age in calendar months, from 1 to 120. |
+| Variable                        | Required | Default                                                   | Meaning                                                       |
+| ------------------------------- | -------- | --------------------------------------------------------- | ------------------------------------------------------------- |
+| `CREDIT_AUTH_PUBLIC_KEY`        | yes      | none                                                      | Base58 public key of the trusted buyer authentication issuer. |
+| `CREDIT_GRANT_PUBLIC_KEY`       | yes      | none                                                      | Base58 Ed25519 public key that verifies grants.               |
+| `CREDIT_DESIGNATED_SELLERS`     | no       | empty                                                     | Base58 node keys paired by position with CREDIT_MODELS.       |
+| `CREDIT_MODELS`                 | no       | `kimi-k3,qwen3.8-flash,deepseek-v4.1-flash,qwen4-35b-a3b` | Unique model identifiers, comma-separated.                    |
+| `CREDIT_GRANT_VALUE_USD_MICROS` | no       | `10000000`                                                | Positive grant value for new claims in millionths of USD.     |
+| `CREDIT_GRANT_TTL_DAYS`         | no       | `30`                                                      | Days from the explicit claim, 1 to 365.                       |
+| `CREDIT_CLAIM_CAP`              | no       | `100`                                                     | Positive campaign-wide account limit.                         |
+| `CREDIT_MIN_ACCOUNT_AGE_MONTHS` | no       | `6`                                                       | Minimum GitHub account age in calendar months, from 1 to 120. |
 
 The mainnet example in `apps/free-credits/wrangler.jsonc` maps each model to the
 Ed25519 node key at the same index. Convert the public hex ID to base58 without

@@ -65,7 +65,7 @@ void test('two designated sellers on different models compete for the same last 
   const second = await reserveBody(grant, {
     maxUsdMicros: amount,
     useId: USE_B,
-    modelId: CREDIT_MODELS.GLM_5_2,
+    modelId: CREDIT_MODELS.QWEN3_8_FLASH,
     seller: otherSeller,
     sellerKey: otherSeller,
   });
@@ -82,7 +82,7 @@ void test('changing the signed model or price cannot debit the balance', async (
   const { credit, grant } = await claimedFixture();
   const body = await reserveBody(grant);
   for (const edit of [
-    { modelId: CREDIT_MODELS.GLM_5_2 },
+    { modelId: CREDIT_MODELS.QWEN3_8_FLASH },
     { outputUsdMicrosPerMillion: 1 },
   ]) {
     const reply = await credit.post('/v1/grants/reserve', {
@@ -98,7 +98,7 @@ void test('a designated node cannot reserve another node’s model even with a v
   const { credit, grant } = await claimedFixture({
     config: config({
       designatedSellers: [seller.address, otherSeller.address],
-      models: [CREDIT_MODELS.KIMI_K3, CREDIT_MODELS.GLM_5_2],
+      models: [CREDIT_MODELS.KIMI_K3, CREDIT_MODELS.QWEN3_8_FLASH],
     }),
   });
   const reply = await credit.post(

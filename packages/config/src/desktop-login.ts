@@ -163,8 +163,8 @@ export const WELCOME_NODES = [
     node: '2392def8abc49f6b5eab05991d6f25cd978b1c0dc39b4645631611a7e8299dfe',
   },
   {
-    id: 'glm-5.2',
-    model: 'GLM 5.2',
+    id: 'qwen3.8-flash',
+    model: 'Qwen3.8 Flash',
     node: '3b3974a0d8eb07ef032b4b97f2b50ca3e7860e4bb8fc85270cfb0fbf848c19c9',
   },
   {

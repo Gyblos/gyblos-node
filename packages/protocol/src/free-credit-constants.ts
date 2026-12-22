@@ -14,4 +14,4 @@ export const CLAIM_ERRORS = {
 } as const;
 
 export const WELCOME_OFFER_DIGEST =
-  '81f917eac04114ed2f95612ed681ac65880bf6808ea329f0c56c6880d4cddbe7';
+  '8c8f6c4b4047a1202322e1b9f93a3ed4ba79262d4ca8841187cdec6546a4d1b6';

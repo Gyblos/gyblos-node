@@ -40,7 +40,7 @@ void test('only the required vars are needed; every limit takes its documented d
 void test('model eligibility defaults to the four launch models and rejects malformed overrides', () => {
   assert.deepEqual(parseCreditConfig(REQUIRED)?.models, [
     'kimi-k3',
-    'glm-5.2',
+    'qwen3.8-flash',
     'deepseek-v4.1-flash',
     'qwen4-35b-a3b',
   ]);
