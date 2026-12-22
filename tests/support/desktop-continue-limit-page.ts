@@ -102,6 +102,7 @@ async function step(value: string | undefined, commit: () => void) {
 
 export async function startContinueLimitPage(react: ReactPorts) {
   const root = document.createElement('div');
+  root.id = 'root';
   document.body.append(root);
   react.createRoot(root).render(react.createElement(() => page(react), null));
   await settle();

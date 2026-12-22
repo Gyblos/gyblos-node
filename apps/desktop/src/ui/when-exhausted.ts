@@ -82,21 +82,17 @@ export function replacementWalletShort(
   const refundable = BigInt(funding.channelRemainingAtomic ?? '0');
   return BigInt(funding.balanceAtomic) + refundable < BigInt(depositAtomic);
 }
+export function continueLimitAtomic(value: string) {
+  return value.trim()
+    ? channelDepositAtomic(value)
+    : BigInt(NO_SPENDING_CAP_ATOMIC);
+}
 export function continueLimitError(value: string, depositAtomic: string) {
-  const atomic = channelDepositAtomic(value);
+  const atomic = continueLimitAtomic(value);
   if (atomic === null) return 'Enter a valid USDC amount.';
   return atomic < BigInt(depositAtomic)
     ? 'Enter at least ' + fundingAmount(depositAtomic) + '.'
     : '';
-}
-export function continueLimitFieldError(
-  value: string,
-  savedAtomic: string,
-  depositAtomic: string,
-) {
-  return !value && !continueLimitShown(savedAtomic)
-    ? ''
-    : continueLimitError(value, depositAtomic);
 }
 export function continueLimitShown(budgetAtomic: string | null | undefined) {
   return budgetAtomic && budgetAtomic !== NO_SPENDING_CAP_ATOMIC
