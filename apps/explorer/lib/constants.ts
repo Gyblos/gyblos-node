@@ -290,6 +290,7 @@ export const SELLER_NAME = {
 
 export const CREW = { sellers: 5, blinkS: 1.3 } as const;
 export const HOME = { rows: 5 } as const;
+export const WHOLE_DAYS_NOTE = 'full UTC days';
 export const INDEX_LIMIT_NOTE =
   'The index reached one of its limits: these lists and their counts may be incomplete.';
 export const UNAVAILABLE = 'Source unavailable.';

@@ -17,7 +17,11 @@ import {
   type NetworkDay,
 } from '@gyblos/explorer/collector-shape';
 import { mergedLatency, type Latency } from '@gyblos/explorer/latency';
-import { completion, modelRows } from '@gyblos/explorer/model-table';
+import {
+  modelFigures,
+  modelRows,
+  offerPrice,
+} from '@gyblos/explorer/model-table';
 import { summarizeOffers } from '@gyblos/explorer/offers';
 import { successRate, summarizeUsage } from '@gyblos/explorer/usage';
 
@@ -357,7 +361,7 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
       },
     },
   ];
-  const rows = modelRows(offers.models, stats, stats);
+  const rows = modelRows(offers.models, stats);
   assert.deepEqual(
     rows.map((row) => [row.modelId, row.variant]),
     [
@@ -369,22 +373,20 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
   );
   const [served, fresh, cancelledOnly, gone] = rows;
   assert.equal(served?.now?.minOutput, 9n);
-  assert.ok(served?.paid);
-  assert.deepEqual(completion(served.paid), { done: 18, of: 20, ratio: 0.9 });
-  assert.equal(cancelledOnly?.now, null);
-  assert.ok(cancelledOnly?.free);
-  assert.deepEqual(completion(cancelledOnly.free), {
-    done: 0,
-    of: 0,
-    ratio: null,
+  assert.ok(served && cancelledOnly && gone);
+  assert.deepEqual(modelFigures(served), {
+    requests: { paid: { value: 23, kind: 'count' }, free: null },
+    success: { paid: { value: 0.9, kind: 'percent' }, free: null },
+    firstToken: {
+      paid: { value: 200, kind: 'count', prefix: '< ', suffix: ' ms' },
+      free: null,
+    },
+    speed: { paid: { value: 200, kind: 'count', prefix: '≥ ' }, free: null },
   });
-  assert.equal(served?.paid?.cancelled, 3);
-  assert.equal(served?.paid?.firstToken, 200);
-  assert.equal(served?.seen.paid?.buyerFirstToken, 2000);
-  assert.equal(served?.paid?.tokensPerSecond, 200);
-  // No observation on that side: no data, never zero.
-  assert.equal(gone?.seen.free?.buyerFirstToken, undefined);
-  assert.equal(gone?.free?.tokensPerSecond, null);
+  assert.equal(modelFigures(cancelledOnly).success, null);
+  assert.equal(modelFigures(gone).speed, null);
+  assert.equal(offerPrice(served.now, 'output'), 0.000009);
+  assert.equal(offerPrice(cancelledOnly.now, 'output'), null);
   assert.equal(fresh?.free, null);
   assert.equal(gone?.now, null);
 });
