@@ -10,12 +10,14 @@ export function ComposerFunding({
   funding,
   held,
   opening = null,
+  settling = false,
 }: {
   buyer: X402View;
   checking: boolean;
   funding: BuyerFunding | null;
   held: string | null;
   opening?: string | null;
+  settling?: boolean;
 }) {
   const { policy, summary, error } = buyer.state;
   const pending = checking || (!policy && !error && !buyer.settled);
@@ -42,7 +44,7 @@ export function ComposerFunding({
       <ComposerFigure
         label="Total · USDC"
         value={figures.total}
-        checking={pending}
+        checking={pending || settling}
         checkingText="Checking…"
       />
       <ComposerFigure

@@ -14,6 +14,7 @@ import {
   createBuyerFundingReads,
   createSharedBalance,
   withSharedBalance,
+  type OrderedFunding,
 } from './buyer-funding-reads';
 import { subscribeBuyerFundingRefresh } from './buyer-funding-refresh';
 import { balanceRetryDelay } from './status-balance';
@@ -33,40 +34,44 @@ function shared() {
   return sharedBalance;
 }
 
-type ObservedFunding = { order: number; funding: BuyerFunding | null };
-async function observeBuyerFunding(
+export const balanceReadsStarted = () => shared().started();
+
+export async function observeBuyerFunding(
   payer?: string,
   offerId?: string,
-): Promise<ObservedFunding> {
+): Promise<OrderedFunding> {
   const order = shared().begin();
   const funding = await loadBuyerFunding(payer, offerId);
   if (funding) shared().publish(order, funding);
   return { order, funding };
 }
 
-type BuyerFundingSnapshot = ObservedFunding & {
+type BuyerFundingSnapshot = OrderedFunding & {
   payer?: string;
   offerId?: string;
   attempt: number;
 };
-type FundingReads = ReturnType<typeof createBuyerFundingReads<ObservedFunding>>;
+type FundingReads = ReturnType<typeof createBuyerFundingReads<OrderedFunding>>;
 
 function useSharedSnapshot(snapshot: BuyerFundingSnapshot | undefined) {
   const { subscribe, newest } = shared();
   const latest = useSyncExternalStore(subscribe, newest, newest);
-  return useMemo(() => {
-    if (!snapshot) return undefined;
-    const funding = withSharedBalance(snapshot.funding, snapshot.order, latest);
-    return funding === snapshot.funding ? snapshot : { ...snapshot, funding };
-  }, [snapshot, latest]);
+  return useMemo(
+    () => snapshot && withSharedBalance(snapshot, latest),
+    [snapshot, latest],
+  );
 }
 
-function useBalanceReread(key: string | null | undefined, reread: () => void) {
-  const seen = useRef(key);
+export function useBalanceReread(
+  key: string | null | undefined,
+  reread: () => void,
+) {
+  const seen = useRef({ key, known: key != null });
   useEffect(() => {
-    if (seen.current === key) return;
-    seen.current = key;
-    if (key != null) reread();
+    if (seen.current.key === key) return;
+    const { known } = seen.current;
+    seen.current = { key, known: known || key != null };
+    if (known && key != null) reread();
   }, [key, reread]);
 }
 
@@ -176,6 +181,7 @@ export function useBuyerFunding(
   return {
     loading: enabled && !current,
     funding: current ? snapshot.funding : null,
+    order: current ? snapshot.order : 0,
     verify,
     refresh: () => setAttempt((n) => n + 1),
   };

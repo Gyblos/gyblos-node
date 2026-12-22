@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { composerFigures } from '@gyblos/desktop/composer-funding';
+import {
+  composerFigures,
+  MONEY_AGREEMENT,
+  moneyAgreement,
+} from '@gyblos/desktop/composer-funding';
 
 const CAP = { spentAtomic: '1000000', limitAtomic: '4000000' };
 
@@ -111,4 +115,33 @@ void test('a deposit that is opening is named as opening and leaves Total unknow
   });
   assert.equal(mixed.held, '0.75 + 1.00 opening');
   assert.equal(mixed.total, null);
+});
+
+void test('Total waits for a balance read that started after the channel money changed', () => {
+  const read = {
+    balanceAtomic: '2000000',
+    order: 3,
+    failedOrder: 0,
+    listedWith: '2000000',
+    changedAfter: 0,
+  };
+  assert.equal(moneyAgreement(read), MONEY_AGREEMENT.AGREED);
+  const changed = { ...read, changedAfter: 3 };
+  assert.equal(moneyAgreement(changed), MONEY_AGREEMENT.SETTLING);
+  assert.equal(
+    moneyAgreement({ ...changed, failedOrder: 4 }),
+    MONEY_AGREEMENT.UNREAD,
+  );
+  assert.equal(
+    moneyAgreement({ ...changed, order: 4 }),
+    MONEY_AGREEMENT.AGREED,
+  );
+  assert.equal(
+    moneyAgreement({ ...read, listedWith: '3000000' }),
+    MONEY_AGREEMENT.SETTLING,
+  );
+  assert.equal(
+    moneyAgreement({ ...changed, balanceAtomic: null }),
+    MONEY_AGREEMENT.AGREED,
+  );
 });

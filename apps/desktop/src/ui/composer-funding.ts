@@ -60,3 +60,32 @@ function composerLimit(
   const percent = (BigInt(cap.spentAtomic) * FULL_PERCENT) / limit;
   return { percent: Number(percent > FULL_PERCENT ? FULL_PERCENT : percent) };
 }
+
+export const MONEY_AGREEMENT = {
+  AGREED: 'agreed',
+  SETTLING: 'settling',
+  UNREAD: 'unread',
+} as const;
+
+export function moneyAgreement({
+  balanceAtomic,
+  order,
+  failedOrder,
+  listedWith,
+  changedAfter,
+}: {
+  balanceAtomic: string | null;
+  order: number;
+  failedOrder: number;
+  listedWith: string | null;
+  changedAfter: number;
+}) {
+  if (
+    balanceAtomic === null ||
+    (order > changedAfter && listedWith === balanceAtomic)
+  )
+    return MONEY_AGREEMENT.AGREED;
+  return order <= changedAfter && failedOrder > changedAfter
+    ? MONEY_AGREEMENT.UNREAD
+    : MONEY_AGREEMENT.SETTLING;
+}

@@ -255,7 +255,11 @@ export function channelsOverviewView(
   const row = channelsOverview(list.channels);
   if (!opening) return { held, detail: channels, row };
   return opening.only
-    ? { held: opening.digits, detail: channels + ' opening', row }
+    ? {
+        held: opening.digits + CHANNEL_COPY.openingFigure,
+        detail: channels,
+        row,
+      }
     : { held, detail: channels + ' · ' + opening.text, row };
 }
 

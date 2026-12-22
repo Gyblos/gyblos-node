@@ -44,8 +44,8 @@ void test('two channels whose deposits are not confirmed show that money as open
   ];
   const view = channelsOverviewView({ channels, solLamports: null }, false);
   assert.deepEqual(view, {
-    held: '1.50',
-    detail: '2 channels opening',
+    held: '1.50 opening',
+    detail: '2 channels',
     row: '2 channels · 1.50 USDC opening',
   });
   assert.equal(

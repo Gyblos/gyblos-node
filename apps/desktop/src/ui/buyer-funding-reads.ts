@@ -42,7 +42,9 @@ export function createSharedBalance() {
   let newest: SharedBalance | null = null;
   return {
     begin: () => ++started,
+    started: () => started,
     publish(order: number, funding: BuyerFunding) {
+      if (funding.balanceAtomic === null) return;
       if (newest && order <= newest.order) return;
       newest = { order, funding };
       for (const listener of [...listeners]) listener();
@@ -57,27 +59,29 @@ export function createSharedBalance() {
   };
 }
 
-export function withSharedBalance(
-  own: BuyerFunding | null,
-  order: number,
+export type OrderedFunding = { order: number; funding: BuyerFunding | null };
+
+export function withSharedBalance<T extends OrderedFunding>(
+  own: T,
   shared: SharedBalance | null,
-) {
+): T {
   if (
-    !own ||
+    !own.funding ||
     !shared ||
-    shared.order <= order ||
-    shared.funding.payer !== own.payer ||
-    shared.funding.network !== own.network
+    shared.order <= own.order ||
+    shared.funding.payer !== own.funding.payer ||
+    shared.funding.network !== own.funding.network
   )
     return own;
-  const { balanceAtomic, lastBalanceAtomic, lastBalanceAt, solLamports } =
-    shared.funding;
+  const { balanceAtomic, solLamports } = shared.funding;
   return {
     ...own,
-    balanceAtomic,
-    ...(lastBalanceAtomic !== undefined && { lastBalanceAtomic }),
-    ...(lastBalanceAt !== undefined && { lastBalanceAt }),
-    ...(solLamports !== undefined && { solLamports }),
+    order: shared.order,
+    funding: {
+      ...own.funding,
+      balanceAtomic,
+      ...(solLamports !== undefined && { solLamports }),
+    },
   };
 }
 

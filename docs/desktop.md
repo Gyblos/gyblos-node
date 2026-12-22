@@ -102,16 +102,16 @@ Channels is open). **In open channels** and the **Open channels** row sum
 deposit minus used over every channel that is not closed and whose deposit is
 not pending (`openChannelsAtomic` in `channel-rows.ts`). A deposit that is still
 pending is never added to that sum; it is named apart as money that is opening
-(`openingChannelsAtomic`), and it is the card's figure when every live channel
-is still opening. A released opening leaves the list. **Available** is the
-wallet's USDC balance as the status bar shows it, without subtracting that sum:
-a channel deposit has already left the wallet. Every screen shows the newest
-balance read for the same wallet and network, whichever screen read it
-(`createSharedBalance` in `buyer-funding-reads.ts`). The status bar reads it
-again when a buyer request ends, and Overview when the money held or opening in
-channels changes. Until the first list arrives both read "Checking channels…";
-if the list call fails before any list has arrived, they read "Not available
-yet".
+(`openingChannelsAtomic`), and the card's figure reads "1.50 opening" when every
+live channel is still opening. A released opening leaves the list. **Available**
+is the wallet's USDC balance as the status bar shows it, without subtracting
+that sum: a channel deposit has already left the wallet. Every screen shows the
+newest balance read for the same wallet and network, whichever screen read it
+(`createSharedBalance` in `buyer-funding-reads.ts`); a failed read stays with
+the screen that made it. The status bar reads it again when a request sent from
+the app ends, and Overview when the money held or opening in channels changes.
+Until the first list arrives both read "Checking channels…"; if the list call
+fails before any list has arrived, they read "Not available yet".
 
 **The Chat composer bar** shows **Total · USDC**, **Available · USDC** and **In
 open channels · USDC** from one calculation with Billing: `composerFigures` in
@@ -119,15 +119,19 @@ open channels · USDC** from one calculation with Billing: `composerFigures` in
 the open-channel sum from `useOpenChannels`, which reads `desktop:channels-list`
 and refreshes while paid chat is active and idle. Total is Available plus In
 open channels, and reads "Unknown" while a deposit is opening, because that
-deposit may still be in the wallet. When a wallet balance read fails,
-`composerFigures` keeps the last verified balance from the observation, marked
-"· last checked", and Total reads "Unknown", because that amount plus a deposit
-made since it would count the deposit twice. `balanceRetryDelay` in
-`status-balance.ts` retries the read in the background after 5 seconds, 15
-seconds, one minute and then every two minutes until the balance is known, also
-when no answer came at all, without clearing the figures shown (`BALANCE_RETRY`
-in `ui/constants.ts`). The main process asks the running buyer for the balance
-(`GET /v1/gyblos/balance`), so a signed-in mainnet buyer reads it through the
+deposit may still be in the wallet. When the money in channels changes, Total
+waits for a balance read that started after the change (`moneyAgreement`), so a
+new deposit is never counted twice; if that read fails, the balance is marked "·
+last checked". While a channel is opening, the bar lists the channels again
+every ten seconds. When a wallet balance read fails, `composerFigures` keeps the
+last verified balance from the observation, marked "· last checked", and Total
+reads "Unknown", because that amount plus a deposit made since it would count
+the deposit twice. `balanceRetryDelay` in `status-balance.ts` retries the read
+in the background after 5 seconds, 15 seconds, one minute and then every two
+minutes until the balance is known, also when no answer came at all, without
+clearing the figures shown (`BALANCE_RETRY` in `ui/constants.ts`). The main
+process asks the running buyer for the balance (`GET /v1/gyblos/balance`), so a
+signed-in mainnet buyer reads it through the
 [RPC proxy](rpc-proxy.md#buyer-routing); it reads the configured RPC itself only
 when the buyer does not answer. When the buyer starts paying from another
 wallet, for example after a restore, or stops while it switches, the main

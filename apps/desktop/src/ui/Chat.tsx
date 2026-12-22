@@ -28,13 +28,12 @@ import { FailedTurn } from './FailedTurn';
 import type { ModelOption } from './ModelDropdown';
 import type { ToolId } from './tools';
 import { Note } from './UI';
-import { useBuyerFunding } from './useBuyerFunding';
 import { chatArchiveLabel } from './useChatArchive';
 import { useChatBridge } from './useChatBridge';
 import { useChatComposer } from './useChatComposer';
+import { useChatFunding } from './useChatFunding';
 import { useChatNavigation } from './useChatNavigation';
 import { useChatScroller } from './useChatScroller';
-import { useOpenChannels } from './useOpenChannels';
 
 export type ChatHandle = {
   newChat: () => void;
@@ -102,16 +101,13 @@ export function Chat({
   const usingX402 = !!x402;
   const policy = x402?.state.policy;
   const payer = policy?.payer;
-  const { funding, loading, refresh, verify } = useBuyerFunding(
-    payer,
-    model.offerId,
-    active && usingX402 && !!payer,
-    { followRefresh: true },
-  );
-  const openChannels = useOpenChannels(
-    active && usingX402,
-    loading || !!x402?.busy,
-  );
+  const { funding, loading, refresh, verify, openChannels, shown } =
+    useChatFunding({
+      active: active && usingX402,
+      payer,
+      offerId: model.offerId,
+      busy: !!x402?.busy,
+    });
   const notice = session.noticeIsTurnFailure ? '' : session.notice;
   const run = session.run;
   const loadingHistory = storageState === CHAT_STORAGE_STATE.LOADING;
@@ -289,9 +285,7 @@ export function Chat({
           {active && usingX402 && x402 && (
             <ComposerFunding
               buyer={x402}
-              funding={funding}
-              held={openChannels.heldAtomic}
-              opening={openChannels.openingAtomic}
+              {...shown}
               checking={active && usingX402 && !!payer && loading}
             />
           )}

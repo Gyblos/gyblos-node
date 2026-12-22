@@ -68,9 +68,13 @@ void test('a newer balance read by one screen replaces the older balance another
   shared.publish(statusBar, old);
   const billing = shared.begin();
   shared.publish(billing, funding({ balanceAtomic: '0', solLamports: '4000' }));
-  const shown = withSharedBalance(old, statusBar, shared.newest());
-  assert.equal(shown?.balanceAtomic, '0');
-  assert.equal(shown?.solLamports, '4000');
+  const shown = withSharedBalance(
+    { order: statusBar, funding: old },
+    shared.newest(),
+  );
+  assert.equal(shown.order, billing);
+  assert.equal(shown.funding?.balanceAtomic, '0');
+  assert.equal(shown.funding?.solLamports, '4000');
 });
 
 void test('a slow read that started earlier never replaces a balance read later', () => {
@@ -82,38 +86,43 @@ void test('a slow read that started earlier never replaces a balance read later'
   shared.publish(slow, funding());
   assert.equal(shared.newest()?.funding.balanceAtomic, '0');
   assert.equal(
-    withSharedBalance(funding(), slow, shared.newest())?.balanceAtomic,
+    withSharedBalance({ order: slow, funding: funding() }, shared.newest())
+      .funding?.balanceAtomic,
     '0',
   );
-  assert.equal(withSharedBalance(current, fast, shared.newest()), current);
+  const own = { order: fast, funding: current };
+  assert.equal(withSharedBalance(own, shared.newest()), own);
 });
 
 void test('a balance is shared only for the same wallet on the same network and keeps the seller facts of its own read', () => {
   const shared = createSharedBalance();
   const order = shared.begin();
-  const own = funding({ channelId: 'channel', channelRemainingAtomic: '7' });
+  const own = {
+    order,
+    funding: funding({ channelId: 'channel', channelRemainingAtomic: '7' }),
+  };
   shared.publish(shared.begin(), funding({ balanceAtomic: '1' }));
-  assert.deepEqual(withSharedBalance(own, order, shared.newest()), {
-    ...own,
+  assert.deepEqual(withSharedBalance(own, shared.newest()).funding, {
+    ...own.funding,
     balanceAtomic: '1',
   });
   for (const other of [{ payer: 'payer-b' }, { network: DEVNET }] as const) {
     shared.publish(shared.begin(), funding({ ...other, balanceAtomic: '2' }));
-    assert.equal(withSharedBalance(own, order, shared.newest()), own);
+    assert.equal(withSharedBalance(own, shared.newest()), own);
   }
-  assert.equal(withSharedBalance(null, order, shared.newest()), null);
+  const unread = { order, funding: null };
+  assert.equal(withSharedBalance(unread, shared.newest()), unread);
 });
 
-void test('a newer read that could not get the balance is shared with the last known amount', () => {
+void test('a read that could not get the balance stays with its own screen', () => {
   const shared = createSharedBalance();
-  const order = shared.begin();
+  const own = { order: shared.begin(), funding: funding() };
   shared.publish(
     shared.begin(),
     funding({ balanceAtomic: null, lastBalanceAtomic: '990000' }),
   );
-  const shown = withSharedBalance(funding(), order, shared.newest());
-  assert.equal(shown?.balanceAtomic, null);
-  assert.equal(shown?.lastBalanceAtomic, '990000');
+  assert.equal(shared.newest(), null);
+  assert.equal(withSharedBalance(own, shared.newest()), own);
 });
 
 void test('screens hear about a shared balance until they unsubscribe', () => {

@@ -107,7 +107,7 @@ void test('only the long-lived balance readers follow a status bar refresh', asy
   assert.doesNotMatch(hook, /generation\.current !== id\)\s*return null/);
   assert.match(await read('Payments.tsx'), /followRefresh: true/);
   assert.match(await read('SellerRecovery.tsx'), /followRefresh: true/);
-  assert.match(await read('Chat.tsx'), /followRefresh: true/);
+  assert.match(await read('useChatFunding.ts'), /followRefresh: true/);
   for (const path of [
     'ExhaustedTurn.tsx',
     'ShortWalletTurn.tsx',
@@ -165,7 +165,7 @@ void test('the balance is read again after a paid request ends and when channel 
   );
   assert.match(
     await read('Chat.tsx'),
-    /useOpenChannels\(\s*active && usingX402,\s*loading \|\| !!x402\?\.busy,\s*\)/,
+    /useChatFunding\(\{\s*active: active && usingX402,\s*payer,\s*offerId: model\.offerId,\s*busy: !!x402\?\.busy,\s*\}\)/,
   );
   const hook = await read('useBuyerFunding.ts');
   assert.match(hook, /withSharedBalance\(/);
