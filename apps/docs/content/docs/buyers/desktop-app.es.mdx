@@ -343,13 +343,17 @@ Limits → Manage chat budget**. Después de su primer pago, sigue pagando desde
 pagar, mantenla activa. Si el comprador local se reinicia mientras otra billetera está activa, no puede
 pagar.
 
-Si usaste una versión anterior, su comprador guardaba una llave en un archivo sin protección dentro de
-`gyblos-desktop`. El primer desbloqueo que apruebes agrega esa llave, y los fondos de su dirección, a tus billeteras
-protegidas como otra billetera, y luego borra el archivo. Mientras el archivo pueda leerse, la billetera queda bloqueada al abrir la app. Esa llave pasa a ser tu billetera activa, así
-que el comprador local sigue pagando desde la misma dirección. Guarda un archivo de recuperación de ella
-antes de agregar fondos. Si la app no puede leer o trasladar el archivo, lo deja donde está y lo vuelve a intentar en
-el siguiente desbloqueo aprobado. Después de este traslado, una versión anterior de la app ya no puede pagar con
-esa llave.
+Si tu comprador dejó una llave en un archivo sin protección en `gyblos-desktop`, la billetera queda
+bloqueada al iniciar la app mientras esta pueda leer el archivo. En el primer desbloqueo que apruebes,
+la app agrega la llave a tus billeteras protegidas y borra el archivo. Si no puede leer o trasladar
+la llave, deja el archivo en su sitio y vuelve a intentarlo en el siguiente desbloqueo que apruebes.
+
+La dirección sigue siendo la misma. Si restauras otra billetera durante la configuración inicial,
+la billetera restaurada queda activa. Comprueba la dirección activa y guarda un archivo de
+recuperación antes de agregar fondos.
+
+Después del traslado, solo las versiones que dependen del archivo antiguo pierden acceso a esa llave.
+La beta.19 puede leerla en la misma biblioteca de billeteras protegidas.
 
 ### Muestra tu llave privada [#llave-privada]
 
