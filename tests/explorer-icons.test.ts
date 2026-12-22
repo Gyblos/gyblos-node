@@ -1,5 +1,3 @@
-// Protects the explorer's icons: they all come from Hugeicons, pages take them from one catalog
-// (components/icons.ts), and one drawing never stands for two things.
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

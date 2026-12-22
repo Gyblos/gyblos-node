@@ -133,6 +133,17 @@ renders the same compact controls as a wide one. Sized controls stay above the
 WCAG 24 px minimum; pure icon triggers may collapse to their glyph on precise
 pointers.
 
+Icons come from Hugeicons (free set, Stroke Rounded) and nowhere else, except the
+brand, the robots and the lab and network marks. `components/icons.ts` names
+each one for what it stands for in the Explorer, so a thing has one drawing on
+every page; `components/board/icon.tsx` draws it at the size and weight of the
+text beside it. An icon goes before the name of a page, a figure, a fact, a
+kind of transaction or an action, and never replaces that name except in the
+copy button, the phone search button and the GitHub and X links, which carry it
+as their accessible name. Section titles, table headers and running text have
+none. Figure strips, facts and filters drop theirs on narrow screens, where the
+name needs the room.
+
 The header carries, in order, the brand, the page links, one wide search field
 and the network. Below `md` the page links move to a bar fixed at the bottom,
 each with its icon and label, and the search field becomes an icon button that

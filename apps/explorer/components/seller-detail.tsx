@@ -33,6 +33,19 @@ import { Flow } from './board/animated-number';
 import { FigureStrip, Sides } from './board/figure-strip';
 import { DataTable } from './data-table';
 import { FirstTokenCard, RequestsCard } from './detail-charts';
+import {
+  AddressIcon,
+  DateIcon,
+  FirstTokenIcon,
+  GithubIcon,
+  NameIcon,
+  NodeIdIcon,
+  ReceivedIcon,
+  RequestsIcon,
+  SpeedIcon,
+  SuccessIcon,
+  UptimeIcon,
+} from './icons';
 import { ModelLogo } from './model-logo';
 import {
   CONTEXT_COLUMN,
@@ -112,6 +125,7 @@ export async function SellerUsage({
       <FigureStrip
         items={[
           {
+            icon: ReceivedIcon,
             label: 'Received',
             value: (
               <Received
@@ -121,6 +135,7 @@ export async function SellerUsage({
             ),
           },
           {
+            icon: RequestsIcon,
             label: 'Requests',
             value: (
               <Sides
@@ -133,18 +148,22 @@ export async function SellerUsage({
             ),
           },
           {
+            icon: SuccessIcon,
             label: 'Success',
             value: <Sides value={sidesFigure(success.paid, success.free)} />,
           },
           {
+            icon: FirstTokenIcon,
             label: 'First token',
             value: <Sides value={sidesFigure(first.paid, first.free)} />,
           },
           {
+            icon: SpeedIcon,
             label: 'Tokens/s',
             value: <Sides value={sidesFigure(speed.paid, speed.free)} />,
           },
           {
+            icon: UptimeIcon,
             label: 'Uptime, 7 days',
             value:
               profile.weekUptime === null
@@ -330,16 +349,19 @@ export function SellerRecord({
           ...(name
             ? [
                 {
+                  icon: NameIcon,
                   label: 'Name',
                   value: <bdi className="break-words">{name}</bdi>,
                 },
               ]
             : []),
           {
+            icon: NodeIdIcon,
             label: 'Node ID',
             value: <LongCode value={nodeId} label="node ID" />,
           },
           {
+            icon: AddressIcon,
             label: 'Owner address',
             value: owner ? (
               <>
@@ -360,15 +382,23 @@ export function SellerRecord({
             ),
           },
           {
+            icon: DateIcon,
             label: 'First seen',
             value: firstSeenAt ? format.zoned(firstSeenAt) : NONE,
           },
           ...(profile.status === 'online' || !lastSeenAt
             ? []
-            : [{ label: 'Last seen', value: format.zoned(lastSeenAt) }]),
+            : [
+                {
+                  icon: DateIcon,
+                  label: 'Last seen',
+                  value: format.zoned(lastSeenAt),
+                },
+              ]),
           ...(profile.github
             ? [
                 {
+                  icon: GithubIcon,
                   label: 'GitHub',
                   value: (
                     <a

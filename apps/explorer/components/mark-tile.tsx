@@ -1,6 +1,5 @@
-import type { ReactNode } from 'react';
-
 import { cx } from './board/cx';
+import { Icon, type Drawing } from './board/icon';
 
 const TONES = {
   neutral: 'bg-raised text-muted',
@@ -14,7 +13,7 @@ export function MarkTile({
   tone = 'neutral',
   size = 'sm',
 }: {
-  icon: ReactNode;
+  icon: Drawing;
   tone?: MarkTone;
   size?: 'sm' | 'lg';
 }) {
@@ -22,11 +21,11 @@ export function MarkTile({
     <span
       className={cx(
         'grid shrink-0 place-items-center rounded-[22%]',
-        size === 'lg' ? 'size-12 [&>svg]:size-5' : 'size-6 [&>svg]:size-3.5',
+        size === 'lg' ? 'size-12' : 'size-6',
         TONES[tone],
       )}
     >
-      {icon}
+      <Icon icon={icon} className={size === 'lg' ? 'size-5' : 'size-3.5'} />
     </span>
   );
 }

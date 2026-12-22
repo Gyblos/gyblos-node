@@ -1,10 +1,11 @@
 'use client';
 
-import { Check, Copy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { Button } from './board/button';
 import { cx } from './board/cx';
+import { Icon } from './board/icon';
+import { CopiedIcon, CopyIcon } from './icons';
 
 const SHOWN_MS = 1200;
 
@@ -15,7 +16,6 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
     const timer = window.setTimeout(() => setCopied(false), SHOWN_MS);
     return () => window.clearTimeout(timer);
   }, [copied]);
-  const Icon = copied ? Check : Copy;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(value);
@@ -36,7 +36,7 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
     >
       <Icon
         key={String(copied)}
-        aria-hidden
+        icon={copied ? CopiedIcon : CopyIcon}
         className="size-[13px] animate-[icon-swap_160ms_var(--ease-data)]"
       />
     </Button>

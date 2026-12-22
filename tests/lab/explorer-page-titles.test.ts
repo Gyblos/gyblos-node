@@ -182,7 +182,7 @@ void test('an unknown address answers 404 inside the page frame with a way back'
   assert.equal(text(heading(html)), 'Page not found');
   assert.match(html, /<nav\b[^>]*aria-label="Explorer"/);
   const main = /<main\b[^>]*>(.*?)<\/main>/s.exec(html)?.[1] ?? '';
-  assert.match(main, /<a\b[^>]*href="\/"[^>]*>Network<\/a>/);
+  assert.match(main, /<a\b[^>]*href="\/"[^>]*><svg\b.*?<\/svg>Network<\/a>/s);
 });
 
 void test('a missing seller, transaction, address or model answers 404 and names what is missing', async () => {
@@ -208,7 +208,12 @@ void test('a missing seller, transaction, address or model answers 404 and names
     assert.ok(html.includes(title), path);
     const links = html
       .replaceAll('\\"', '"')
-      .match(new RegExp(`"href":"${href}"[^}]*"children":"${list}"`, 'g'));
+      .match(
+        new RegExp(
+          `"href":"${href}"[^}]*"children":\\[(?:(?!"href").)*?,"${list}"\\]`,
+          'gs',
+        ),
+      );
     const siteMissingPage = href === '/' ? 1 : 0;
     assert.equal(links?.length, 1 + siteMissingPage, path);
   }

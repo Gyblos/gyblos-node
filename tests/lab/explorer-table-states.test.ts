@@ -134,7 +134,7 @@ void test('a range nobody measured shows no zero and no claim of inactivity', as
   };
   const paths = ['/?range=7', '/models?range=7', `${modelHref(model)}?range=7`];
   const requests = (html: string) =>
-    /Requests<\/dt><dd[^>]*>(.*?)<\/dd>/s
+    /Requests(?:<\/span>)*<\/dt><dd[^>]*>(.*?)<\/dd>/s
       .exec(html)?.[1]
       ?.replace(/<!--.*?-->|<[^>]+>/gs, '');
   const { pages } = await explorer.render(unmeasured, paths);
@@ -195,7 +195,9 @@ void test('the sellers list counts every request of a seller once, also for a mo
     ([, row = '']) =>
       figures([...row.matchAll(/<td\b[^>]*>(.*?)<\/td>/gs)][column]?.[1]),
   );
-  const own = figures(/Requests<\/dt><dd[^>]*>(.*?)<\/dd>/s.exec(detail)?.[1]);
+  const own = figures(
+    /Requests(?:<\/span>)*<\/dt><dd[^>]*>(.*?)<\/dd>/s.exec(detail)?.[1],
+  );
   assert.deepEqual(own, ['Paid 2', 'Free 7']);
   assert.deepEqual(counts, [own, []]);
 });
@@ -271,7 +273,7 @@ void test('Explorer keeps the unavailable panels when the sources fail', async (
   const { overview, html: unavailable } = await pageHtml('unavailable');
   const panels = (html: string) =>
     html.match(
-      /<p>Source unavailable\.[^<]*(?:<!--.*?-->[^<]*)*<\/p><button[^>]*>Try again</g,
+      /<span>Source unavailable\.[^<]*(?:<!--.*?-->[^<]*)*<\/span><\/p><button[^>]*><svg\b.*?<\/svg>Try again</gs,
     )?.length ?? 0;
   assert.equal(panels(overview), 4);
   assert.equal(panels(unavailable), 4);

@@ -1,4 +1,3 @@
-import { CalendarDays } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { feesOf, summarizeChain } from '../lib/chain-shape';
@@ -33,7 +32,20 @@ import { Flow } from './board/animated-number';
 import { BarChart, BarChartCard } from './board/bar-chart-card';
 import type { ChartPoint } from './board/constants';
 import { CardNote, FigureStrip, SideLegend, Sides } from './board/figure-strip';
+import { IconLabel } from './board/icon';
 import { DataTable, type Column } from './data-table';
+import {
+  BackToBuyerIcon,
+  BuyersIcon,
+  ChannelIcon,
+  DateIcon,
+  FeesIcon,
+  PaidOutIcon,
+  RequestsIcon,
+  SettledIcon,
+  SuccessIcon,
+  TokensIcon,
+} from './icons';
 import { MarkTile } from './mark-tile';
 import { payoutsRead } from './payouts-read';
 import { Amount } from './transactions';
@@ -66,6 +78,7 @@ function UsageCharts({ period }: { period: Period }) {
   const usage = summarizeUsage({ days: period.usage ?? [] });
   const cards = [
     {
+      icon: RequestsIcon,
       label: 'Requests',
       kind: 'count' as const,
       paid: usage.paid.requests,
@@ -77,6 +90,7 @@ function UsageCharts({ period }: { period: Period }) {
       ),
     },
     {
+      icon: TokensIcon,
       label: 'Output tokens',
       kind: 'compact' as const,
       paid: usage.paid.outputTokens,
@@ -88,10 +102,10 @@ function UsageCharts({ period }: { period: Period }) {
       ),
     },
   ];
-  return cards.map(({ label, kind, paid, free, points }) => (
+  return cards.map(({ icon, label, kind, paid, free, points }) => (
     <BarChartCard
       key={label}
-      label={label}
+      label={<IconLabel icon={icon}>{label}</IconLabel>}
       value={
         <Sides
           value={sidesFigure(countFigure(paid), countFigure(free), true)}
@@ -119,7 +133,7 @@ async function ChainCharts({ period }: { period: Period }) {
   return (
     <>
       <BarChartCard
-        label="Paid to sellers"
+        label={<IconLabel icon={PaidOutIcon}>Paid to sellers</IconLabel>}
         value={
           <span className="text-money">
             <Flow
@@ -142,7 +156,7 @@ async function ChainCharts({ period }: { period: Period }) {
         />
       </BarChartCard>
       <BarChartCard
-        label="Channels opened"
+        label={<IconLabel icon={ChannelIcon}>Channels opened</IconLabel>}
         value={
           <Flow
             figure={floorFigure(
@@ -193,6 +207,7 @@ async function Totals({ period, days }: { period: Period; days: RangeDays }) {
     <FigureStrip
       items={[
         {
+          icon: SuccessIcon,
           label: 'Success',
           value: (
             <Sides
@@ -204,20 +219,26 @@ async function Totals({ period, days }: { period: Period; days: RangeDays }) {
           ),
         },
         {
+          icon: BuyersIcon,
           label: `${lifetime ? 'Buyers' : 'New buyers'}, ${WHOLE_DAYS_NOTE}`,
           value: (
             <Sides value={sidesFigure(buyers('paid'), buyers('free'), true)} />
           ),
         },
-        { label: 'Settled', value: money(totals.settled) },
+        { icon: SettledIcon, label: 'Settled', value: money(totals.settled) },
         {
+          icon: FeesIcon,
           label: 'Fees',
           value: money(feesOf(totals)),
           ...(feeShare && period.paid.complete
             ? { note: percent(feeShare) }
             : {}),
         },
-        { label: 'Back to buyers', value: money(totals.refunded) },
+        {
+          icon: BackToBuyerIcon,
+          label: 'Back to buyers',
+          value: money(totals.refunded),
+        },
       ]}
     />
   );
@@ -250,7 +271,7 @@ function Breakdown({ period }: { period: Period }) {
               plain(row.opens),
             ],
             item: {
-              mark: <MarkTile icon={<CalendarDays aria-hidden />} />,
+              mark: <MarkTile icon={DateIcon} />,
               title: row.label,
               detail: period.usage
                 ? `${sideText(row.paid)} paid, ${sideText(row.free)} free`

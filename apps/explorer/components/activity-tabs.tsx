@@ -23,7 +23,9 @@ import {
   SideLegend,
   Sides,
 } from './board/figure-strip';
+import { IconLabel, type Drawing } from './board/icon';
 import { SLIDE_TRACK, SlideHighlight } from './board/slide-highlight';
+import { PaidOutIcon, RequestsIcon, SellersIcon, TokensIcon } from './icons';
 
 export interface ActivityView {
   metric: ActivityMetric;
@@ -37,6 +39,12 @@ export interface ActivityView {
 }
 
 const CHART_HEIGHT = 164;
+const ICONS: Record<ActivityMetric, Drawing> = {
+  tokens: TokensIcon,
+  requests: RequestsIcon,
+  paidOut: PaidOutIcon,
+  online: SellersIcon,
+};
 
 const tones = (view: ActivityView): Tone[] =>
   view.series.map((series) => series.tone);
@@ -70,8 +78,8 @@ function MetricTab({
         FACT_PAD,
       )}
     >
-      <span className="col-start-1 truncate text-muted transition-colors duration-150 group-hover/tab:text-ink">
-        {view.label}
+      <span className="col-start-1 min-w-0 text-muted transition-colors duration-150 group-hover/tab:text-ink">
+        <IconLabel icon={ICONS[view.metric]}>{view.label}</IconLabel>
       </span>
       <span className={cx('col-start-1', FACT_VALUE)}>
         <Sides value={view.figure} />

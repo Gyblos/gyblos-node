@@ -1,9 +1,9 @@
-import { LockKeyhole } from 'lucide-react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { ChannelJourney } from '../../../components/channel-journey';
 import { DepositSplit } from '../../../components/deposit-split';
+import { ChannelIcon, SellersIcon } from '../../../components/icons';
 import { MarkTile } from '../../../components/mark-tile';
 import { DetailFrame } from '../../../components/page-frame';
 import { programFact, recipientFacts } from '../../../components/payment-facts';
@@ -26,7 +26,7 @@ import { requestTimeZone } from '../../../lib/request-time-zone';
 export const dynamic = 'force-dynamic';
 
 const FRAME = {
-  mark: <MarkTile icon={<LockKeyhole aria-hidden />} size="lg" />,
+  mark: <MarkTile icon={ChannelIcon} size="lg" />,
   up: { label: 'Transactions', href: PAGES.transactions },
   kind: 'Channel',
 } as const;
@@ -89,10 +89,12 @@ export default async function ChannelPage({
         <FactList
           rows={[
             {
+              icon: SellersIcon,
               label: 'Seller',
               value: <TxSeller row={row} context={context} />,
             },
             {
+              icon: ChannelIcon,
               label: 'Channel',
               value: <LongCode value={address} label="channel address" />,
             },

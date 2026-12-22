@@ -1,5 +1,3 @@
-import { ArrowUpRight, LockKeyhole } from 'lucide-react';
-
 import type { getChannelTable } from '../lib/chain-channels';
 import { channelRow, type ChannelRow } from '../lib/chain-channels-shape';
 import { channelHref, type ExplorerNetwork } from '../lib/config';
@@ -7,7 +5,9 @@ import { PAGING } from '../lib/constants';
 import { short } from '../lib/format';
 import { sellerHref } from '../lib/seller-identity';
 import { cx } from './board/cx';
+import { Icon } from './board/icon';
 import { DataTable, type Column, type EntryRow } from './data-table';
+import { ChannelIcon, ExternalIcon } from './icons';
 import { MarkTile } from './mark-tile';
 import { Pager } from './pager';
 import { SellerCell } from './seller-cell';
@@ -56,7 +56,7 @@ function CloseLink({ close }: { close: ChannelRow['close'] }) {
       )}
     >
       {close.signature}
-      <ArrowUpRight aria-hidden className="size-3" />
+      <Icon icon={ExternalIcon} className="size-3" />
     </a>
   );
 }
@@ -91,7 +91,7 @@ function entry(row: ChannelRow, context: TxContext): EntryRow {
       </span>,
     ],
     item: {
-      mark: <MarkTile icon={<LockKeyhole aria-hidden />} />,
+      mark: <MarkTile icon={ChannelIcon} />,
       title: <span className="font-mono text-xs">{short(row.channel)}</span>,
       detail: `${row.label}, opened ${opened}`,
       value: <Amount value={row.spent} />,

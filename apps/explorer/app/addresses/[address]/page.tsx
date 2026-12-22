@@ -1,4 +1,3 @@
-import { Wallet } from 'lucide-react';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 
@@ -7,6 +6,13 @@ import { FigureStrip } from '../../../components/board/figure-strip';
 import { TextLink } from '../../../components/board/text-link';
 import { BuyerChannels } from '../../../components/channels';
 import { CopyButton } from '../../../components/copy-button';
+import {
+  AddressIcon,
+  ChannelIcon,
+  PaidOutIcon,
+  ReceivedIcon,
+  TransactionsIcon,
+} from '../../../components/icons';
 import { MarkTile } from '../../../components/mark-tile';
 import { DetailFrame } from '../../../components/page-frame';
 import { sellerLabel } from '../../../components/seller-cell';
@@ -141,7 +147,7 @@ export default async function AddressPage({
   const context = txContext(snapshot, table.treasury, format, query);
   const known = programRole(address, table);
   const head = {
-    mark: <MarkTile icon={<Wallet aria-hidden />} tone="payout" size="lg" />,
+    mark: <MarkTile icon={AddressIcon} tone="payout" size="lg" />,
     title: short(address, DISPLAY.signatureEdge, DISPLAY.signatureEdge),
     code: true,
     aside: <CopyButton value={address} label="address" />,
@@ -162,6 +168,7 @@ export default async function AddressPage({
       <FigureStrip
         items={[
           {
+            icon: ReceivedIcon,
             label: 'Received',
             value: (
               <span className="text-money">
@@ -170,14 +177,17 @@ export default async function AddressPage({
             ),
           },
           {
+            icon: PaidOutIcon,
             label: 'Payouts',
             value: <Flow figure={payoutsFigure(received, address)} />,
           },
           {
+            icon: TransactionsIcon,
             label: 'Transactions',
             value: <Flow figure={countFigure(table.total)} />,
           },
           {
+            icon: ChannelIcon,
             label: 'Channels as a buyer',
             value: <Flow figure={countFigure(channels.total)} />,
           },

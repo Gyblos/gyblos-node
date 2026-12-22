@@ -1,18 +1,28 @@
 import { SITE_LINKS } from '../lib/config';
 import { requestTimeZone } from '../lib/request-time-zone';
 import { zoneLabel } from '../lib/time-zone';
+import { Icon } from './board/icon';
+import { BrandMark } from './brand-mark';
+import { DocsIcon, GithubIcon, LlmsIcon, PaperIcon, XIcon } from './icons';
 import { LiveRefresh } from './live-refresh';
 import { WRAP } from './page-frame';
 import { TimeZoneControl } from './time-zone-control';
 
 const LINKS = [
-  { label: 'Gyblos', href: SITE_LINKS.site },
-  { label: 'Docs', href: SITE_LINKS.docs },
-  { label: 'Paper', href: SITE_LINKS.paper },
-  { label: 'GitHub', href: SITE_LINKS.github },
-  { label: 'X', href: SITE_LINKS.x },
-  { label: 'llms.txt', href: '/llms.txt' },
-] as const;
+  {
+    label: 'Gyblos',
+    href: SITE_LINKS.site,
+    mark: <BrandMark className="size-3.5 shrink-0" />,
+  },
+  { label: 'Docs', href: SITE_LINKS.docs, mark: <Icon icon={DocsIcon} /> },
+  { label: 'Paper', href: SITE_LINKS.paper, mark: <Icon icon={PaperIcon} /> },
+  { label: 'llms.txt', href: '/llms.txt', mark: <Icon icon={LlmsIcon} /> },
+];
+const PROFILES = [
+  { label: 'GitHub', href: SITE_LINKS.github, icon: GithubIcon },
+  { label: 'X', href: SITE_LINKS.x, icon: XIcon },
+];
+const LINK = 'transition-colors duration-150 hover:text-ink';
 
 export async function SiteFooter() {
   const { preference, format } = await requestTimeZone();
@@ -27,18 +37,37 @@ export async function SiteFooter() {
           preference={preference}
           label={zoneLabel(format, now)}
         />
-        <nav aria-label="Gyblos" className="flex flex-wrap gap-x-4 md:ml-auto">
+        <nav
+          aria-label="Gyblos"
+          className="flex flex-wrap items-center gap-x-4 md:ml-auto"
+        >
           {LINKS.map((link) => (
             <a
               key={link.href}
               href={link.href}
               target="_blank"
               rel="noopener noreferrer"
-              className="py-1 transition-colors duration-150 hover:text-ink"
+              className={`inline-flex items-center gap-1.5 py-1 ${LINK}`}
             >
+              {link.mark}
               {link.label}
             </a>
           ))}
+          <span className="-mr-1 inline-flex gap-1">
+            {PROFILES.map(({ label, href, icon }) => (
+              <a
+                key={href}
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={label}
+                title={label}
+                className={`grid size-6 place-items-center ${LINK}`}
+              >
+                <Icon icon={icon} className="size-4" />
+              </a>
+            ))}
+          </span>
         </nav>
       </div>
     </footer>

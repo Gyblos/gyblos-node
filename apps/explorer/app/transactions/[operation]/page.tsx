@@ -2,6 +2,14 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { DepositSplit } from '../../../components/deposit-split';
+import {
+  ChannelIcon,
+  NoteIcon,
+  SellersIcon,
+  SignatureIcon,
+  SlotIcon,
+  TimeIcon,
+} from '../../../components/icons';
 import { DetailFrame } from '../../../components/page-frame';
 import { programFact, recipientFacts } from '../../../components/payment-facts';
 import { SolanaLink } from '../../../components/solana-link';
@@ -90,10 +98,12 @@ export default async function OperationPage({
         <FactList
           rows={[
             {
+              icon: SellersIcon,
               label: 'Seller',
               value: <TxSeller row={row} context={context} />,
             },
             {
+              icon: ChannelIcon,
               label: 'Channel',
               value: (
                 <LongCode
@@ -103,16 +113,27 @@ export default async function OperationPage({
                 />
               ),
             },
-            { label: 'Time', value: row.at ? format.zoned(row.at) : NONE },
             {
+              icon: TimeIcon,
+              label: 'Time',
+              value: row.at ? format.zoned(row.at) : NONE,
+            },
+            {
+              icon: SignatureIcon,
               label: 'Signature',
               value: <LongCode value={tx.signature} label="signature" />,
             },
             ...recipientFacts(tx.recipients, page.treasury),
-            { label: 'Slot', value: count(tx.slot) },
+            { icon: SlotIcon, label: 'Slot', value: count(tx.slot) },
             programFact(page.programId),
             ...(row.detail.length
-              ? [{ label: 'Note', value: row.detail.join(', ') }]
+              ? [
+                  {
+                    icon: NoteIcon,
+                    label: 'Note',
+                    value: row.detail.join(', '),
+                  },
+                ]
               : []),
           ]}
         />

@@ -6,7 +6,9 @@ import { TYPED_COST } from '../lib/constants';
 import { costFigure, pricesDiffer } from '../lib/figures';
 import { Flow } from './board/animated-number';
 import { cx } from './board/cx';
+import { Icon } from './board/icon';
 import { SURFACE } from './board/styles';
+import { CostIcon } from './icons';
 
 const FIELDS = [
   { side: 'input', label: 'tokens in' },
@@ -31,6 +33,7 @@ export function CostCalculator({
         'mt-3 flex min-h-14 flex-wrap items-center gap-x-5 gap-y-2.5 px-3.5 py-3 text-muted md:px-5 lg:mt-4',
       )}
     >
+      <Icon icon={CostIcon} />
       {FIELDS.map(({ side, label }) => (
         <label key={side} className="inline-flex items-center gap-2">
           <input
