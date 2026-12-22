@@ -437,6 +437,9 @@ vendedores listados publica en el índice de descubrimiento, y enlaza a la pági
 compartido por varios canales dice "Several channels", y si no, dice "Unlisted seller". Esa dirección
 del dueño es autodeclarada, así que la columna es una ayuda visual, no una prueba de a quién se pagó. Sí
 vincula la dirección del dueño de un vendedor listado con los canales que le pagaron y con los montos.
+Cualquiera puede acotar esa lista pública a un canal de pago (`channel=<dirección>`), a un tipo de
+instrucción (`kind=deposit`, `kind=settled`, `kind=payout` o `kind=reclaim`) o a ambos. Estos filtros
+devuelven solo filas que la lista completa ya publica, con los mismos montos.
 
 Cada vendedor tiene además una página en el explorador, `explorer.gyblos.com/sellers/<NodeId>`, que reúne lo
 que ya es público sobre él: su nombre elegido por él mismo y su cuenta de GitHub verificada cuando los

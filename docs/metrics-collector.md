@@ -795,20 +795,36 @@ at most once and in this order:
   reads Gyblos instructions newest first until the page is full, so a rare
   recipient costs a scan of the history, which grows with it as the unfiltered
   page's does.
+- `channel`: a Solana address in the same form; only the rows of that payment
+  channel. It reads that channel's instructions through their index. A valid
+  address the list does not hold, a channel that is not Gyblos included, answers
+  an empty page.
+- `kind`: one group of instruction kinds (`CHAIN_TX_KIND_GROUPS` in
+  `src/stats-chain-txs-constants.ts`): `deposit` (`open`, `top_up`), `settled`
+  (`settle`, `settle_and_seal`), `payout` (`distribute`) or `reclaim`
+  (`reclaim`). `request_close` and `seal` belong to no group. It has no index of
+  its own: like `recipient`, it reads newest first until the page is full, and
+  its condition is written so that SQLite keeps that order instead of scanning
+  every instruction.
 - `page`: a one-based page number from 1 to 999999, mutually exclusive with
-  `before`. The answer adds `total` (matching instructions) and `page` (the page
-  returned). An empty feed or a page beyond the end returns page 1. The count
-  and the page come from one database snapshot. SQL applies the offset before
-  calculating amounts, so only the selected page and its one lookahead row
-  require amount calculations.
+  `before`. The answer adds `total` (instructions that match every filter) and
+  `page` (the page returned). An empty feed or a page beyond the end returns
+  page 1. The count and the page come from one database snapshot. SQL applies
+  the offset before calculating amounts, so only the selected page and its one
+  lookahead row require amount calculations.
+
+`recipient`, `channel` and `kind` combine with each other, with the cursor and
+with numbered pages, and publish nothing the unfiltered list does not. `channel`
+and `kind` only choose rows: each row keeps the `amountAtomic`, `split` and
+`batched` it has without them.
 
 Numbers are canonical (`0` or no leading zero). Any other parameter (an unnamed
 one included), a repeated one, another order, `limit=25` (the default is sent by
 omitting it), a percent-encoded character, a `limit` outside 1 to 50, a
-malformed cursor or a `recipient` that is not a canonical 32-byte base58 address
-answers `400 INVALID_QUERY`, so each page has one cache key. Caching, the read
-budget and `503 COLLECTOR_UNAVAILABLE` are as for the other stats routes. The
-answer:
+malformed cursor, a `recipient` or `channel` that is not a canonical 32-byte
+base58 address or a `kind` outside the groups above answers `400 INVALID_QUERY`,
+so each page has one cache key. Caching, the read budget and
+`503 COLLECTOR_UNAVAILABLE` are as for the other stats routes. The answer:
 
 ```json
 {

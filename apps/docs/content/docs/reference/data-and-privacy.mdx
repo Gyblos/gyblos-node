@@ -419,7 +419,10 @@ payout recipient (its first split recipient) equals the owner address that one, 
 seller publishes in the discovery index, and links to that seller's page; a payout shared by several
 channels says "Several channels", and otherwise it says "Unlisted seller". That owner address is
 self-declared, so the column is a display hint, not proof of who was paid. It does link a listed
-seller's owner address to the channels that paid it and to the amounts.
+seller's owner address to the channels that paid it and to the amounts. Anyone can narrow that public list
+to one payment channel (`channel=<address>`), to one kind of instruction (`kind=deposit`, `kind=settled`,
+`kind=payout` or `kind=reclaim`) or to both. These filters return only rows that the full list already
+publishes, with the same amounts.
 
 Each seller also has a page in the explorer, `explorer.gyblos.com/sellers/<NodeId>`, that gathers what is
 already public about it: its self-chosen name and verified GitHub account when it set them, its NodeId and
