@@ -77,11 +77,12 @@ export {
 export async function cliE2eHost(
   extra: Readonly<Record<string, string>> = {},
   initialSellerRoot?: string,
+  hostMs: number = CLI_E2E.hostMs,
 ) {
   const issuer = acceptanceIssuer();
   const buyers: CliE2eProcess[] = [];
   const renewals: ((now: number) => Promise<void>)[] = [];
-  const signal = AbortSignal.timeout(CLI_E2E.hostMs);
+  const signal = AbortSignal.timeout(hostMs);
   const workspaces: AcceptanceWorkspace[] = [];
   const processes: CliE2eProcess[] = [];
   const clockHome = await createAcceptanceWorkspace();

@@ -99,11 +99,19 @@ export async function runLoad(options: LoadOptions) {
   }
 }
 
+export function startLoadRig() {
+  return cliE2eHost(
+    {
+      [CLI_E2E_ENV.loopFile]: LOOP_FILE,
+      [CLI_E2E_ENV.loopMs]: String(LOAD.sampleMs),
+    },
+    undefined,
+    LOAD.rigMs,
+  );
+}
+
 async function loadThrough(options: LoadOptions, tap: EngineTap) {
-  const host = await cliE2eHost({
-    [CLI_E2E_ENV.loopFile]: LOOP_FILE,
-    [CLI_E2E_ENV.loopMs]: String(LOAD.sampleMs),
-  });
+  const host = await startLoadRig();
   const clock = keepRigCurrent(host);
   try {
     const seller = await host.seller(

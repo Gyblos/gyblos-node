@@ -16,6 +16,7 @@ export const LOAD_PAYMENTS = {
 export type LoadPayment = (typeof LOAD_PAYMENTS)[keyof typeof LOAD_PAYMENTS];
 
 export const LOAD = {
+  rigMs: 4 * 60 * 60 * 1000,
   requestMs: 170_000,
   sampleMs: 500,
   warmupTries: 12,

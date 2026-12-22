@@ -40,6 +40,9 @@ opens its channel at the same time. After the load each buyer asks once more,
 alone: `afterLoad` shows how long that took and what the buyer still had
 reserved. The result is JSON on standard output.
 
+One run may last up to four hours; after that the local identity registry stops
+and buyers lose the seller.
+
 ## Real engines
 
 The seller accepts a plain HTTP engine only on loopback. On Linux, run the
