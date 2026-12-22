@@ -225,7 +225,8 @@ function statusExpression() {
         document.readyState === 'complete' &&
         document.fonts.status !== 'loading' &&
         Boolean(document.getElementById('root')?.childElementCount) &&
-        !document.querySelector('.preview-new-chat[disabled]'),
+        !document.querySelector('.preview-new-chat[disabled]') &&
+        !document.querySelector(':active-view-transition'),
       mutations: window.__gyblosPreviewMutations || 0,
       probe: Boolean(document.querySelector('script[src*="probe"]')),
       probeDone: Boolean(probeValue && !probeValue.startsWith('awaiting')),
