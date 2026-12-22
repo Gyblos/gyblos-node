@@ -274,7 +274,9 @@ model. Each step needs approval:
    the `gyblos` npm package when enabled, so the services must already carry the
    new list.
 3. Update the seller whose model changed, after its running credit answers
-   finish. Until then it refuses credit for the new pair; the other models work.
+   finish. Until then it refuses credit for the new pair; the other models work,
+   provided their sellers already stream welcome answers
+   ([Seller execution](#seller-execution)).
 
 Do not update the seller first: the earlier app and services still agree, so an
 account could claim for a model that seller no longer covers.
@@ -282,8 +284,9 @@ account could claim for a model that seller no longer covers.
 A build with the earlier digest cannot use the credit until it updates. Its
 Billing page hides the credit section, including the switch to USDC, so a buyer
 who had chosen the credit can use only free sellers in that build. To pause
-claims during a rollout, restrict `CREDIT_CLAIM_ACCESS`; this also hides the
-balance from every account outside the list.
+claims during a rollout, restrict `CREDIT_CLAIM_ACCESS`. Until access is
+restored, every account outside the list also cannot see or spend credit it
+already claimed, on any model, and Billing hides the switch to USDC.
 
 Issued grants name no model, so they keep their balance and expiry and cover the
 new list. Open reservations still settle while their seller stays designated.
