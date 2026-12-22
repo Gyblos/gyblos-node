@@ -65,6 +65,9 @@ export async function batchPrepareFixture(
             pending = true;
             return first;
           },
+          landed: async () => {
+            pending = false;
+          },
           status: openingStatus,
         },
       }),

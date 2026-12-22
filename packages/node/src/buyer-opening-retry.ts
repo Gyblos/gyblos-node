@@ -3,6 +3,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BatchChannelError, batchError } from '@gyblos/protocol/batch-channel';
+import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   OPENING_STATUS,
   SESSION_CODES,
@@ -177,4 +179,52 @@ function unsentOpening(status: OpeningStatus) {
   if (status === OPENING_STATUS.FEE_PAYER_RENT)
     return new UnsentOpeningError(SESSION_CODES.FEE_PAYER_RENT);
   return undefined;
+}
+
+export interface SellerPreparation {
+  requestId: string;
+  outcome: Promise<{ failure?: unknown }>;
+}
+
+export async function preparedOutcome<T>(
+  preparing: Map<string, SellerPreparation>,
+  [id, requestId]: [string, string],
+  run: (started: () => void) => Promise<T>,
+): Promise<T> {
+  let settle!: (outcome: { failure?: unknown }) => void;
+  const outcome = new Promise<{ failure?: unknown }>((resolve) => {
+    settle = resolve;
+  });
+  const preparation = { requestId, outcome };
+  const finish = (result: { failure?: unknown }) => {
+    if (preparing.get(id) === preparation) preparing.delete(id);
+    settle(result);
+  };
+  try {
+    const value = await run(() => preparing.set(id, preparation));
+    finish({});
+    return value;
+  } catch (failure) {
+    finish({ failure });
+    throw failure;
+  }
+}
+
+export async function waitForPreparation(
+  { outcome }: SellerPreparation,
+  quote: SignedOfferV2,
+  options: {
+    now: () => number;
+    onOpeningProgress?: (progress: OpeningProgress) => void;
+  },
+  signal: AbortSignal,
+) {
+  const { requestId, expiresAt } = quote.offer;
+  const progress = openingProgress((step) =>
+    options.onOpeningProgress?.({ ...step, requestId }),
+  );
+  const ended = await progress.during(() => bounded(outcome, signal));
+  if (options.now() < expiresAt) return;
+  if ('failure' in ended) throw ended.failure;
+  throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
 }

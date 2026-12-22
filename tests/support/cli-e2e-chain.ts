@@ -9,14 +9,7 @@ import {
   getTokenSize,
   TOKEN_PROGRAM_ADDRESS,
 } from '@solana-program/token';
-import {
-  address,
-  getSignatureFromTransaction,
-  getTransactionDecoder,
-  lamports,
-  signature,
-  type Signature,
-} from '@solana/kit';
+import { address, lamports, signature, type Signature } from '@solana/kit';
 import { SOLANA_MAINNET_CAIP2 } from '@x402/svm';
 import { uptoTokenAccount } from 'x402-upto-metered';
 
@@ -26,6 +19,7 @@ import {
   MAINNET_GYBLOS_TREASURY,
 } from '@gyblos/config';
 
+import { cliE2eLanding } from './cli-e2e-landing';
 import { nativeVm } from './paid-native-vm';
 
 const RENT_BYTES_OVERHEAD = 128;
@@ -92,29 +86,14 @@ export async function cliE2eChain(now = Date.now) {
     { treasury: MAINNET_GYBLOS_TREASURY, usdc: true },
   );
   const calls = new Map<string, number>();
-  const sent: string[] = [];
-  const failures: string[] = [];
   const errors: string[] = [];
   const context = () => ({ slot: vm.slot() });
   const sync = () => vm.time(Math.floor(now() / 1000));
   let beforeSend = async () => {};
-  let landMs = 0;
-  const landing = new Set<ReturnType<typeof setTimeout>>();
-  const landLater = (wire: string) => {
-    const id = getSignatureFromTransaction(
-      getTransactionDecoder().decode(Buffer.from(wire, 'base64')),
-    );
-    const timer = setTimeout(() => {
-      landing.delete(timer);
-      sync();
-      vm.signer.sendTransaction(wire, vm.network).then(
-        (landed) => sent.push(String(landed)),
-        () => failures.push(wire),
-      );
-    }, landMs);
-    landing.add(timer);
-    return String(id);
-  };
+  const landing = cliE2eLanding(async (wire) => {
+    sync();
+    return String(await vm.signer.sendTransaction(wire, vm.network));
+  });
   const tokenParsed = (
     owner: string,
     data: string,
@@ -175,7 +154,7 @@ export async function cliE2eChain(now = Date.now) {
       epoch: 0,
       slotIndex: 0,
       slotsInEpoch: 432000,
-      transactionCount: sent.length,
+      transactionCount: landing.sent().length,
     }),
     getLatestBlockhash: () => ({
       context: context(),
@@ -316,15 +295,9 @@ export async function cliE2eChain(now = Date.now) {
     },
     sendTransaction: async (params) => {
       await beforeSend();
-      sync();
-      const wire = text(params[0]);
-      if (landMs > 0) return landLater(wire);
       try {
-        const id = await vm.signer.sendTransaction(wire, vm.network);
-        sent.push(String(id));
-        return String(id);
+        return await landing.send(text(params[0]));
       } catch {
-        failures.push(wire);
         throw new RpcFailure(-32002, 'Transaction simulation failed');
       }
     },
@@ -383,8 +356,8 @@ export async function cliE2eChain(now = Date.now) {
     url: `http://${LOCALHOST}:${location.port}`,
     vm,
     calls: () => new Map(calls),
-    sent: () => [...sent],
-    failures: () => [...failures],
+    sent: landing.sent,
+    failures: landing.failures,
     errors: () => [...errors],
     async fund(owner: string, solLamports: bigint, tokens: bigint) {
       await vm.send([
@@ -416,9 +389,9 @@ export async function cliE2eChain(now = Date.now) {
     balance: (owner: string) => vm.balance(owner),
     sync,
     beforeSend: (hook: () => Promise<void>) => (beforeSend = hook),
-    landAfter: (ms: number) => (landMs = ms),
+    landAfter: landing.after,
     close: async () => {
-      for (const timer of landing) clearTimeout(timer);
+      landing.clear();
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },

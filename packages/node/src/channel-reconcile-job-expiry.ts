@@ -253,13 +253,12 @@ function exclusivePass(
   ) => Promise<boolean>,
 ) {
   let running: Promise<void> | undefined;
-  let manual = false;
   return async (signal: AbortSignal, openingFor?: string, review?: Review) => {
     signal.throwIfAborted();
     if (running && !review) return false;
     const budget =
       openingFor === undefined && !review ? signal : reviewDeadline(signal);
-    if (running && !manual) {
+    while (running) {
       try {
         await bounded(running, budget);
       } catch {
@@ -268,8 +267,7 @@ function exclusivePass(
       }
       signal.throwIfAborted();
     }
-    if (running || budget.aborted) return sessionFail(SESSION_CODES.BUSY);
-    manual = !!review;
+    if (budget.aborted) return sessionFail(SESSION_CODES.BUSY);
     let release!: () => void;
     running = new Promise<void>((done) => {
       release = done;

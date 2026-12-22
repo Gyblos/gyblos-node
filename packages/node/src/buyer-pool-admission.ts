@@ -21,6 +21,7 @@ import {
 
 import { buyerQuestionDigest } from './batch-block-buyer';
 import { UnsentSellerChoiceError } from './buyer-channel-prepare';
+import { preparedOutcome, type SellerPreparation } from './buyer-opening-retry';
 import { UnsentSellerBusyError } from './buyer-paid-error';
 import { admitRetiredLegacy } from './buyer-pool-return';
 import { checkWalletBalance, walletRefusal } from './buyer-wallet-check';
@@ -106,7 +107,7 @@ function createSummaryGate(
   expiries: ReturnType<typeof createExpiries>,
   track: <T>(operation: Promise<T>) => Promise<T>,
   closing: () => boolean,
-  preparing: Map<string, string>,
+  preparing: ReadonlyMap<string, SellerPreparation>,
 ) {
   const touched = new Set<string>();
   let summarizing = false;
@@ -128,6 +129,7 @@ function createSummaryGate(
     !closing() && !summarizing && !leases.size && !preparing.size;
   return {
     idle,
+    preparing,
     touch,
     touching: (id: string) => touched.has(id) || expiries.has(id),
     summarizing: () => summarizing,
@@ -182,23 +184,21 @@ function createBlock(leases: Map<string, PoolLease>) {
 function prepareSeller<T>(
   touch: PoolTouch,
   expiries: ReturnType<typeof createExpiries>,
-  preparing: Map<string, string>,
+  preparing: Map<string, SellerPreparation>,
   [id, requestId]: [string, string],
   run: () => Promise<T>,
 ) {
   if (expiries.has(id)) throw new UnsentSellerBusyError(id, true);
-  return touch(id, async () => {
-    preparing.set(id, requestId);
-    try {
-      return await run();
-    } finally {
-      preparing.delete(id);
-    }
-  });
+  return preparedOutcome(preparing, [id, requestId], (started) =>
+    touch(id, () => {
+      started();
+      return run();
+    }),
+  );
 }
 export function createPoolAdmissions() {
   const leases = new Map<string, PoolLease>();
-  const preparing = new Map<string, string>();
+  const preparing = new Map<string, SellerPreparation>();
   const pending = new Set<Promise<unknown>>();
   const expiries = createExpiries();
   const blockState = createBlock(leases);
@@ -218,7 +218,7 @@ export function createPoolAdmissions() {
     ...gate,
     ownsRequest: (id: string | null, seller: string) =>
       ownsRequest(leases.get(seller), id) ||
-      (id !== null && preparing.get(seller) === id),
+      (id !== null && preparing.get(seller)?.requestId === id),
     prepare: <T>(id: string, requestId: string, run: () => Promise<T>) =>
       prepareSeller(gate.touch, expiries, preparing, [id, requestId], run),
     enter(id: string, requestId: string) {

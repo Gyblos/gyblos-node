@@ -23,6 +23,7 @@ import {
   prepareOpening,
   verifyUnsentPoolQuote,
 } from './buyer-channel-prepare';
+import { waitForPreparation } from './buyer-opening-retry';
 import {
   allocateFunded,
   checkPoolInterrupted,
@@ -43,6 +44,7 @@ import {
   catalog,
   maintained,
   manager,
+  resolveUnsent,
   type Options,
   type PoolState,
 } from './session-pool-state';
@@ -207,6 +209,14 @@ async function run<Remote extends BatchDestination>(
   onDelta?: (text: string) => Promise<void>,
 ) {
   const id = quote.offer.nodeId;
+  const { preparing } = state.admission;
+  for (let first = preparing.get(id); first; first = preparing.get(id))
+    await waitForPreparation(
+      first,
+      quote,
+      state.options,
+      AbortSignal.any([signal, state.lifetime.signal]),
+    );
   const lease = state.admission.enter(id, quote.offer.requestId);
   const current = AbortSignal.any([
     signal,
@@ -222,9 +232,7 @@ async function run<Remote extends BatchDestination>(
         if (lease.registered) {
           if (
             !lease.sent &&
-            (await state.admission.serial(async () =>
-              (await catalog(state)).resolve(id, lease.requestId),
-            ))
+            (await resolveUnsent(state, id, lease.requestId))
           ) {
             if (
               error instanceof BatchClientError &&
@@ -308,16 +316,18 @@ async function prepare<Remote extends BatchDestination>(
           await pool.begin(id, quote.offer.requestId);
           return allocated;
         });
-        await manager(state, entry, preparation).open(quote, signal);
+        const host = manager(state, entry, preparation);
+        await host.open(quote, signal);
         if (!(await (await catalog(state)).resolve(id, quote.offer.requestId)))
           return sessionFail(SESSION_CODES.UNVERIFIED);
+        await host.recordLanded();
         return true;
       } catch (error) {
-        const settled = await state.admission
-          .serial(async () =>
-            (await catalog(state)).resolve(id, quote.offer.requestId),
-          )
-          .catch(() => false);
+        const settled = await resolveUnsent(
+          state,
+          id,
+          quote.offer.requestId,
+        ).catch(() => false);
         if (!settled) state.admission.uncertain();
         throw error;
       }
@@ -359,7 +369,7 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
     },
     state.lifetime.signal,
   );
-  return withOpeningPorts(state.managers, resolve, {
+  return withOpeningPorts(state.managers, () => catalog(state), resolve, {
     returnExpired: state.reconciliation.run,
     reconcileNow: state.reconciliation.reconcileNow,
     checkBeforeExternalExecution: state.admission.check,

@@ -198,3 +198,80 @@ void test(
     }
   },
 );
+
+async function endedWhileOpening(
+  { host, first, buyer, deposits }: Awaited<ReturnType<typeof slowChain>>,
+  signal: NodeJS.Signals,
+) {
+  const sending = new Promise<void>((resolve) =>
+    host.chain.beforeSend(async () => resolve()),
+  );
+  await buyer.prepare(picked(first));
+  await sending;
+  await buyer.current().stop(signal);
+  assert.equal(deposits(), 0);
+  const left = await channelOf(buyer, first);
+  await cliE2eUntil(
+    async () => deposits() === 1 || undefined,
+    () => undefined,
+    'the deposit landed',
+  );
+  await buyer.start();
+  return left;
+}
+
+void test(
+  'a buyer closed while its channel opens lists it as open within seconds of starting again',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const rig = await slowChain();
+    const { host, first, second, buyer, deposits } = rig;
+    try {
+      const left = await endedWhileOpening(rig, 'SIGINT');
+      assert.equal(left?.uncertain, false);
+      assert.equal(left.stored?.openingPending, true);
+      await cliE2eUntil(
+        async () =>
+          buyerChannelRows(await buyer.pool(), Date.now()).every(
+            (row) => !row.depositPending,
+          ) || undefined,
+        () => buyer.current().finished()?.stderr,
+        'the deposit recorded as landed',
+        READY_MS,
+      );
+      const inspect = await inspector(buyer);
+      for (const seller of [first, second]) usable(await inspect(seller));
+      const reply = await buyer.ask('synthetic question', picked(first));
+      assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
+      assert.equal(deposits(), 1);
+      assert.deepEqual(host.chain.errors(), []);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'a buyer killed while its channel opens can use it once its seller is picked again',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const rig = await slowChain();
+    const { host, first, second, buyer, deposits } = rig;
+    try {
+      const left = await endedWhileOpening(rig, 'SIGKILL');
+      assert.equal(left?.uncertain, true);
+      assert.equal(left.stored?.openingPending, true);
+      const inspect = await inspector(buyer);
+      for (const seller of [first, second]) usable(await inspect(seller));
+      const healed = await channelOf(buyer, first);
+      assert.equal(healed?.uncertain, false);
+      assert.equal(healed.requestId, null);
+      assert.equal(deposits(), 1);
+      assert.deepEqual(host.chain.errors(), []);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);

@@ -96,6 +96,32 @@ void test(
 
 for (const kind of ['preparation', 'question'])
   void test(
+    `closing the buyer while a ${kind} opens its channel leaves no request on the row`,
+    { timeout: 60_000 },
+    async (t) => {
+      const { fixture, buyer, row, sent } = await openingPool(
+        t,
+        () => OPENING_STATUS.UNKNOWN,
+      );
+      const offer = fixture.offers[0]!;
+      const quote = await offer.quote(1);
+      const inFlight =
+        kind === 'question'
+          ? buyer.execute(quote, offer.input, t.signal)
+          : buyer.prepare(quote, t.signal);
+      inFlight.catch(() => undefined);
+      assert.notEqual((await sent()).requestId, null);
+      await buyer.close();
+      await assert.rejects(inFlight);
+      const left = await row();
+      assert.equal(left?.requestId, null);
+      assert.equal(left.uncertain, false);
+      assert.equal(left.stored?.openingPending, true);
+    },
+  );
+
+for (const kind of ['preparation', 'question'])
+  void test(
     `a live session keeps the marker of a deposit whose ${kind} is still in flight`,
     { timeout: 60_000 },
     async (t) => {

@@ -17,9 +17,20 @@ import { multisellerLoopback } from './support/multiseller-session';
 type Fixture = Awaited<ReturnType<typeof multisellerLoopback>>;
 type Connect = Fixture['options']['endpoint']['connect'];
 
-async function heldPreparation(t: { after(run: () => Promise<void>): void }) {
+async function heldPreparation(
+  t: { after(run: () => Promise<void>): void },
+  confirmMs = 0,
+) {
   const f = await multisellerLoopback(null, '10000');
   t.after(f.close);
+  const clock = { aheadMs: 0 };
+  Object.assign(f.a.buyerOptions, {
+    openingStatus: async () => {
+      clock.aheadMs = confirmMs;
+      confirmMs = 0;
+      return OPENING_STATUS.PRESENT;
+    },
+  });
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
@@ -37,7 +48,6 @@ async function heldPreparation(t: { after(run: () => Promise<void>): void }) {
     return f.options.endpoint.connect(destination, alpn);
   };
   const progress: OpeningProgress[] = [];
-  const clock = { aheadMs: 0 };
   const buyer = createBuyerSessionPool({
     ...f.options,
     now: () => f.options.now() + clock.aheadMs,
@@ -166,14 +176,8 @@ void test(
   'a question whose price expired while its channel opened asks for a new price, not a new channel',
   { timeout: 60_000 },
   async (t) => {
-    const held = await heldPreparation(t);
+    const held = await heldPreparation(t, CONTROL_LIMITS.quoteLifetimeMs);
     const { f, buyer, preparing, release, clock, signal } = held;
-    Object.assign(f.a.buyerOptions, {
-      openingStatus: async () => {
-        clock.aheadMs = CONTROL_LIMITS.quoteLifetimeMs;
-        return OPENING_STATUS.PRESENT;
-      },
-    });
     const asked = waitingQuestion(held);
     asked.catch(() => undefined);
     await delay(100);

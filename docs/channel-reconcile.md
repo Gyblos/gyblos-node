@@ -31,12 +31,12 @@ manual turn. With uncapped Continue, the picker can show a returnable seller
 after verified settlement. Sending still requires replacement authority and
 obeys the configured renewal limits.
 
-A manual check can wait for a background pass within its original deadline. If
-another manual check holds the turn or the wait times out, the job returns
-`BUSY`. Caller cancellation stops the wait. The budget check rereads the catalog
-within the same deadline. A pending bill or an uncertain request still blocks
-spending, even on a settled legacy channel. This read cannot recover an
-approval, sign a voucher or send a transaction.
+A manual check waits its turn, behind a background pass or another manual check,
+within its original deadline. If the wait times out, the job returns `BUSY`.
+Caller cancellation stops the wait. The budget check rereads the catalog within
+the same deadline. A pending bill or an uncertain request still blocks spending,
+even on a settled legacy channel. This read cannot recover an approval, sign a
+voucher or send a transaction.
 
 Each pass takes up to four seller slots, rotating the starting position. A busy
 or ineligible row takes no slot. A failed action or inconclusive observation
@@ -69,22 +69,22 @@ the full deposit.
 row, the evidence already stored in the journal and the supplied time. The first
 matching condition wins.
 
-| Condition                                                                                                     | Action                                                                                                                             |
-| ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Seller check for an opening with a pending intent and a verified full return                                  | Retry only the local release under the seller lock. A live request, partial refund or unverified settlement still blocks it.       |
-| Seller check for an abandoned opening with an outstanding intent and no charge or recoverable bill            | Under the seller lock, prove absence or retry release of an opening already proved absent. A live request keeps the lock.          |
-| Ready legacy opening sent, uncertain, OPENING or OPEN, no request, charge, reservation or pending delivery    | Only check for a missing deposit or a full refund. No withdrawal or idle release while uncertain.                                  |
-| Billing, one signed non-block bill awaiting confirmation for this request                                     | Observe under the seller lock. Credit only a verified close. Retry interrupted local credit.                                       |
-| Background, ready channel ten minutes past expiry, no live lease, sole pending request matches uncertainty    | Resume withdrawal on OPEN or CLOSING. Retry local credit on a proved settlement. Otherwise hold.                                   |
-| Missing or unready row, request, uncertainty, pending delivery, reserved amount or missing channel identifier | Hold. No automatic withdrawal or release.                                                                                          |
-| Opening proved absent                                                                                         | Hold. No deposit was made.                                                                                                         |
-| Closed with a stored settlement and an outstanding refund                                                     | Credit the pool once, including a returned prepared opening.                                                                       |
-| Other closed row                                                                                              | Hold.                                                                                                                              |
-| Close already requested, even with a sent opening marker                                                      | Continue the existing withdrawal, respecting the seller's grace.                                                                   |
-| Sent opening with no request                                                                                  | Check the original opening for absence or a full refund, even after expiry. An unresolved opening stays protected from idle close. |
-| Open at least ten minutes past expiry                                                                         | Observe settlement first. If still unsettled, run the existing withdrawal step.                                                    |
-| Open and expired or idle for at least ten minutes                                                             | Observe a seller settlement. A local clock alone cannot prove one.                                                                 |
-| Other row                                                                                                     | Hold.                                                                                                                              |
+| Condition                                                                                                     | Action                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Seller check for an opening with a pending intent and a verified full return                                  | Retry only the local release under the seller lock. A live request, partial refund or unverified settlement still blocks it.                                                                                                                           |
+| Seller check for an abandoned opening with an outstanding intent and no charge or recoverable bill            | Under the seller lock, prove absence, prove that the deposit landed, or retry release of an opening already proved absent. Either proof frees the row only when the abandoned request was never written to the channel. A live request keeps the lock. |
+| Ready legacy opening sent, uncertain, OPENING or OPEN, no request, charge, reservation or pending delivery    | Only check for a missing deposit or a full refund. No withdrawal or idle release while uncertain.                                                                                                                                                      |
+| Billing, one signed non-block bill awaiting confirmation for this request                                     | Observe under the seller lock. Credit only a verified close. Retry interrupted local credit.                                                                                                                                                           |
+| Background, ready channel ten minutes past expiry, no live lease, sole pending request matches uncertainty    | Resume withdrawal on OPEN or CLOSING. Retry local credit on a proved settlement. Otherwise hold.                                                                                                                                                       |
+| Missing or unready row, request, uncertainty, pending delivery, reserved amount or missing channel identifier | Hold. No automatic withdrawal or release.                                                                                                                                                                                                              |
+| Opening proved absent                                                                                         | Hold. No deposit was made.                                                                                                                                                                                                                             |
+| Closed with a stored settlement and an outstanding refund                                                     | Credit the pool once, including a returned prepared opening.                                                                                                                                                                                           |
+| Other closed row                                                                                              | Hold.                                                                                                                                                                                                                                                  |
+| Close already requested, even with a sent opening marker                                                      | Continue the existing withdrawal, respecting the seller's grace.                                                                                                                                                                                       |
+| Sent opening with no request                                                                                  | Check the original opening for absence, a landed deposit or a full refund, even after expiry. A landed deposit is recorded and the channel becomes usable. An unresolved opening stays protected from idle close.                                      |
+| Open at least ten minutes past expiry                                                                         | Observe settlement first. If still unsettled, run the existing withdrawal step.                                                                                                                                                                        |
+| Open and expired or idle for at least ten minutes                                                             | Observe a seller settlement. A local clock alone cannot prove one.                                                                                                                                                                                     |
+| Other row                                                                                                     | Hold.                                                                                                                                                                                                                                                  |
 
 A seller that changes keys or disappears supplies no evidence about the old
 channel. Its original terms and deadlines remain binding. An uncertain payment

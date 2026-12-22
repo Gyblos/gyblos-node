@@ -49,8 +49,12 @@ opening that the first question would otherwise run, with no question attached.
   it too, even for a first channel a question could open, because a preparation
   spends before the user has asked anything.
 - While a preparation runs, questions to other sellers and free questions go on;
-  a question to the seller being prepared waits as for any busy seller, and
-  closing the buyer stops the preparation.
+  a question to the seller being prepared waits for that preparation and is then
+  answered on its channel, without a second opening or deposit, and closing the
+  buyer stops the preparation.
+- Once the deposit is confirmed, the preparation records the channel as open. A
+  deposit that lands after its preparation gave up, or after the buyer closed,
+  is recorded by the [reconciliation job](../channel-reconcile.md).
 - The seller is an explicit choice, so an idle channel may be freed for it on
   the first attempt, under ADR 0016. Nothing is freed for a free model or when
   the policy refuses a new channel.

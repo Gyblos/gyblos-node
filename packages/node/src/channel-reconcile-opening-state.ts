@@ -114,22 +114,37 @@ export async function checkPreviousOpening<Remote extends BatchDestination>(
   }
   return false;
 }
+async function recordLanded<Remote extends BatchDestination>(
+  state: State<Remote>,
+) {
+  await (await state.current)?.financial.openingRecovery?.landed();
+}
 async function checkHeldOpening<Remote extends BatchDestination>(
   state: State<Remote>,
   signal: AbortSignal,
+  requested: () => Promise<boolean>,
 ): Promise<boolean> {
   if (!state.current) return false;
   const opened = await bounded(state.current, signal);
-  await checkPreviousOpening(state, opened, signal).catch((error: unknown) => {
-    if (!(error instanceof UnsentOpeningError)) throw error;
-  });
+  const landed = await checkPreviousOpening(state, opened, signal).catch(
+    (error: unknown) => {
+      if (!(error instanceof UnsentOpeningError)) throw error;
+      return false;
+    },
+  );
+  if (landed && !(await bounded(requested(), signal)))
+    await recordLanded(state);
   return true;
 }
 export function heldOpeningPorts<Remote extends BatchDestination>(
   state: State<Remote>,
 ) {
   return {
-    checkHeldOpening: (signal: AbortSignal) => checkHeldOpening(state, signal),
+    recordLanded: () => recordLanded(state),
+    checkHeldOpening: (
+      signal: AbortSignal,
+      requested: () => Promise<boolean>,
+    ) => checkHeldOpening(state, signal, requested),
     releaseHeldOpening: (signal: AbortSignal) => releaseHeld(state, signal),
   };
 }

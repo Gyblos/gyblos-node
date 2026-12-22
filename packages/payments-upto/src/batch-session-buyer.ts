@@ -28,6 +28,7 @@ import { atomic, billFor, termsFor } from './batch-session-checks';
 import {
   active,
   initialRecord,
+  recordLandedOpening,
   reserve,
   snapshot,
 } from './batch-session-common';
@@ -128,6 +129,7 @@ function openingRecovery(
             refusedOpeningMark(record.channelId);
         }),
       ),
+    landed: () => exclusive(() => recordLandedOpening(store)),
     status: (signal: AbortSignal) => exclusive(() => status(store, signal)),
   };
 }

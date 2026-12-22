@@ -120,16 +120,21 @@ deposits and consumed amounts remain committed. The common buyer startup guard
 recognizes this terminal outcome, and the original slot cannot reopen.
 
 The [reconciliation job](channel-reconcile.md) checks openings with no request
-at startup, on a timer and before releasing idle deposits. It can also prove
-that the original deposit landed and the seller returned it in full. A later
-escrow increase or a failed receipt read prevents a new settlement write.
+at startup, on a timer and before releasing idle deposits. When the chain proves
+that the original deposit landed, it records the channel as open, so the next
+question can use it without a restart or a second deposit. It can also prove
+that the seller returned that deposit in full. A later escrow increase or a
+failed receipt read prevents a new settlement write.
 
 The buyer's eligibility check runs the absence proof, without the command, for a
 sent opening that is still pending, or whose absence is already recorded but not
 yet released. The proof needs the finalized blockhash expiry, so the reservation
 stays blocked until then. A proven absence releases only that reservation,
-through the pool the buyer process already holds. A refused release is retried
-on the next check. Requests owned by a live local request, and sellers that are
+through the pool the buyer process already holds. If the buyer ended while a
+deposit was on its way, the same check frees the abandoned request once the
+chain proves the deposit landed and the journal shows that the request was never
+written; the funded channel is kept and used. A refused release is retried on
+the next check. Requests owned by a live local request, and sellers that are
 retired in this process, are not probed, so this check leaves a pending opening
 of such a seller unchanged. While the buyer's key ledger requires review, this
 check probes no opening: the key state is read again before each probe and

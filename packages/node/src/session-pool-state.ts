@@ -54,6 +54,15 @@ export function catalog<Remote extends BatchDestination>(
   }
   return bounded(state.pool, state.lifetime.signal);
 }
+export function resolveUnsent<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  id: string,
+  requestId: string,
+) {
+  return state.admission.serial(async () =>
+    (await (state.pool ?? catalog(state))).resolve(id, requestId),
+  );
+}
 export function manager<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   entry: BatchPoolEntry,

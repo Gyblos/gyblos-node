@@ -18,6 +18,7 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import {
   batchOpeningAbsent,
+  openingClaimed,
   openingDigest,
   openingMessage,
   unfundedOpening,
@@ -25,11 +26,12 @@ import {
   type BatchOpeningFailure,
 } from './batch-opening-proof';
 import type { BatchPoolEntry } from './batch-pool-types';
-import { initialRecord } from './batch-session-common';
+import { initialRecord, recordLandedOpening } from './batch-session-common';
 import { openBatchStore, type BatchStore } from './batch-session-store';
 import type { BatchPaths } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
+import { batchSessionObserver } from './channel-reconcile-evidence-observer';
 import { originalBatchOpening } from './channel-reconcile-evidence-original';
 import {
   evidenceReader,
@@ -56,7 +58,7 @@ export function proveUnsentBatchOpening(
     rpc?: ReturnType<typeof createSolanaRpc>;
     flights: UnsentOpeningFlights;
     reportRefundFailure?: () => void;
-    release: (channelId: string) => Promise<boolean>;
+    release: (channelId: string, landed: boolean) => Promise<boolean>;
   },
   signal: AbortSignal,
 ): Promise<boolean> {
@@ -71,10 +73,10 @@ export function proveUnsentBatchOpening(
       return proveUnsentBatchOpening(options, signal);
     });
   const proof = proveAt(options, paths, signal)
-    .then(async (channelId) => {
-      if (channelId === undefined) return false;
+    .then(async (proof) => {
+      if (proof === undefined) return false;
       signal.throwIfAborted();
-      return options.release(channelId);
+      return options.release(proof.channelId, proof.landed);
     })
     .finally(() => flights.delete(paths.state));
   flights.set(paths.state, { proof, owner: signal });
@@ -85,27 +87,62 @@ async function proveAt(
   options: Parameters<typeof proveUnsentBatchOpening>[0],
   paths: BatchPaths,
   signal: AbortSignal,
-): Promise<string | undefined> {
+): Promise<{ channelId: string; landed: boolean } | undefined> {
   const store = await openBatchStore(
     { terms: options.row.terms, paths, now: options.now },
     initialRecord(options.row.terms, options.now()),
     true,
   );
   let proven: boolean;
+  let landed = false;
   try {
-    proven =
-      (await resolveAbsentBatchOpening(
+    if (
+      await resolveAbsentBatchOpening(
         store,
         options.rpc ?? createBuyerObservationRpc(options.rpcUrl),
         signal,
-      )) || (await refundedOpeningProof(store, options, paths, signal));
+      )
+    )
+      proven = true;
+    else {
+      landed = await landedOpening(store, options, paths, signal);
+      proven = landed
+        ? options.row.requestId !== null
+        : await refundedOpeningProof(store, options, paths, signal);
+    }
   } catch (error) {
     await store.dispose().catch(() => undefined);
     throw error;
   }
   const channelId = store.read().channelId;
   await store.dispose();
-  return proven && typeof channelId === 'string' ? channelId : undefined;
+  return proven && typeof channelId === 'string'
+    ? { channelId, landed }
+    : undefined;
+}
+
+async function landedOpening(
+  store: BatchStore,
+  options: Parameters<typeof proveUnsentBatchOpening>[0],
+  paths: BatchPaths,
+  signal: AbortSignal,
+) {
+  const record = store.read();
+  if (!record.opening || !openingClaimed(record) || !unfundedOpening(record))
+    return false;
+  const { rpc, rpcUrl, row } = options;
+  const landed = await batchSessionObserver({
+    terms: record.terms,
+    paths,
+    rpcUrl,
+    rpc,
+  })
+    .opening(record.opening, signal)
+    .catch(() => false);
+  signal.throwIfAborted();
+  if (landed && row.requestId === null && !row.uncertain)
+    await recordLandedOpening(store);
+  return landed;
 }
 
 export async function resolveAbsentBatchOpening(

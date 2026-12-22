@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { test, type TestContext } from 'node:test';
 
 import { buyerChannelRows } from '@gyblos/node/buyer-channels';
@@ -123,7 +123,7 @@ void test('a deposit the chain does not show yet stays opening', async (t) => {
   assert.deepEqual(opening.released, []);
 });
 
-void test('a landed deposit whose row still owns a request keeps its marker for the row to be resolved', async (t) => {
+void test('a landed deposit whose request nobody runs frees its row first, then is recorded', async (t) => {
   const opening = await unsentRig(t, false);
   await land(opening);
   const before = await journalOf(opening);
@@ -135,13 +135,51 @@ void test('a landed deposit whose row still owns a request keeps its marker for 
     opening.release,
     opening.records,
   );
-  assert.equal(await reconcile(opening.pool, entries, {}, t.signal), false);
+  assert.equal(
+    await reconcile(
+      opening.pool,
+      entries,
+      { activeRequest: (id) => id === REQUEST_ID },
+      t.signal,
+    ),
+    false,
+  );
+  assert.deepEqual((await rowOf(opening)).row, row);
+  assert.equal(await reconcile(opening.pool, entries, {}, t.signal), true);
   assert.deepEqual(await journalOf(opening), before);
-  const { sellerNodeId } = opening.rig.terms;
-  assert.equal(await opening.held.resolve(sellerNodeId), true);
-  const cleared = await rowOf(opening);
-  await reconcile(opening.pool, cleared.entries, {}, t.signal);
-  await assertUsable(opening, before);
+  const freed = await rowOf(opening);
+  assert.equal(freed.row.requestId, null);
+  assert.equal(freed.row.uncertain, false);
+  assert.equal(
+    await reconcile(opening.pool, freed.entries, {}, t.signal),
+    false,
+  );
+  assert.deepEqual(await journalOf(opening), { ...before, pending: {} });
+  assert.deepEqual(opening.records, []);
+});
+
+void test('a landed deposit never frees a row whose question reached the seller', async (t) => {
+  const opening = await unsentRig(t, false);
+  await land(opening);
+  const paths = channelPaths(opening.rig);
+  const journal = await journalOf(opening);
+  journal.requests[REQUEST_ID] = {
+    requestId: REQUEST_ID,
+    requestDigest: '22'.repeat(32),
+    maxAtomic: '4',
+    bill: null,
+    accepted: false,
+  };
+  await writeFile(paths.state, JSON.stringify(journal));
+  const { entries, row } = await rowOf(opening);
+  const reconcile = reconciler(
+    opening.local.rpc,
+    opening.release,
+    opening.records,
+  );
+  assert.equal(await reconcile(opening.pool, entries, {}, t.signal), false);
+  assert.deepEqual((await rowOf(opening)).row, row);
+  assert.deepEqual(await journalOf(opening), journal);
 });
 
 void test('a landed deposit is not recorded when the chain read fails', async (t) => {
