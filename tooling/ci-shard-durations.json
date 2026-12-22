@@ -539,6 +539,7 @@
   "tests/lab/cli-e2e-chat-prices.test.ts": 15938598452,
   "tests/lab/cli-e2e-chat-reasons.test.ts": 15000000000,
   "tests/lab/cli-e2e-chat-shortfall.test.ts": 8064797608,
+  "tests/lab/cli-e2e-chosen-seller.test.ts": 26000000000,
   "tests/lab/cli-e2e-clock-transition.test.ts": 1876088104,
   "tests/lab/cli-e2e-clock.test.ts": 542095833,
   "tests/lab/cli-e2e-desktop-choice.test.ts": 17000000000,
