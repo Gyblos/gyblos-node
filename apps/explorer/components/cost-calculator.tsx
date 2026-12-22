@@ -33,7 +33,7 @@ export function CostCalculator({
         'mt-3 flex min-h-14 flex-wrap items-center gap-x-5 gap-y-2.5 px-3.5 py-3 text-muted md:px-5 lg:mt-4',
       )}
     >
-      <Icon icon={CostIcon} />
+      <Icon icon={CostIcon} className="size-[15px] shrink-0 max-md:hidden" />
       {FIELDS.map(({ side, label }) => (
         <label key={side} className="inline-flex items-center gap-2">
           <input
