@@ -434,9 +434,14 @@ comprador), firma, vendedor y canal, desde la ruta pública `GET /v1/stats/chain
 métricas. La columna de vendedor muestra un vendedor listado cuando el destinatario del pago del canal
 (su primer destinatario del reparto) coincide con la dirección del dueño que uno, y solo uno, de los
 vendedores listados publica en el índice de descubrimiento, y enlaza a la página de ese vendedor; un pago
-compartido por varios canales dice "Several channels", y si no, dice "Unlisted seller". Esa dirección
+compartido por varios canales dice "Several channels", y si no, muestra la dirección destinataria. Esa dirección
 del dueño es autodeclarada, así que la columna es una ayuda visual, no una prueba de a quién se pagó. Sí
-vincula la dirección del dueño de un vendedor listado con los canales que le pagaron y con los montos.
+vincula la dirección del dueño de un vendedor listado con los canales que le pagaron y con los montos. El
+explorador también suma esos pagos: la página de vendedores y la de cada vendedor y dirección muestran
+cuántos USDC recibió una dirección. Cualquiera puede acotar esa ruta pública a un canal de pago
+(`channel=<dirección>`), a un tipo de instrucción (`kind=deposit`, `kind=settled`, `kind=payout` o
+`kind=reclaim`), a las operaciones desde una hora dada (`start=<ms>`) o a cualquier combinación de ellos.
+Estos filtros devuelven solo filas que la lista completa ya publica, con los mismos montos.
 
 Cada vendedor tiene además una página en el explorador, `explorer.gyblos.com/sellers/<NodeId>`, que reúne lo
 que ya es público sobre él: su nombre elegido por él mismo y su cuenta de GitHub verificada cuando los
@@ -451,8 +456,11 @@ puede pedir al recolector los canales de cualquier dirección destinataria, y la
 siendo públicas en la cadena. Los canales de un comprador con un vendedor, con sus depósitos, pagos y
 reembolsos, aparecen en la página de ese vendedor.
 
-Cada dirección tiene además una página, `explorer.gyblos.com/addresses/<dirección>`. Su lista **Payment
-channels** muestra los canales de Gyblos que esa dirección abrió como comprador: cuándo se abrió y se cerró
+Cada canal de pago también tiene una página, `explorer.gyblos.com/channels/<dirección>`, que reúne las filas
+que la lista pública ya publica sobre él: sus depósitos, liquidaciones, pago, devolución y horas.
+
+Cada dirección tiene además una página, `explorer.gyblos.com/addresses/<dirección>`. Su lista **Channels
+as a buyer** muestra los canales de Gyblos que esa dirección abrió como comprador: cuándo se abrió y se cerró
 cada uno, su vendedor, su estado, el USDC depositado, gastado y devuelto, y la transacción que lo liquidó o
 lo retiró, desde la ruta pública `GET /v1/stats/chain/channels?payer=<dirección>` del recolector de
 métricas. Cualquiera puede pedir los canales de cualquier billetera. El pagador de cada canal es público en
@@ -460,6 +468,14 @@ la cadena, pero Gyblos marca estos canales como tráfico de Gyblos, los vincula 
 los sirve como una sola lista por billetera, así que cualquiera puede ver en un solo lugar a qué vendedores
 pagó una billetera compradora y cuánto. Los recibos siguen siendo privados como se describe arriba: esta
 lista sale solo de la cadena.
+
+## Buscador del explorador [#buscador-del-explorador]
+
+Lo que escribes en el buscador del explorador llega al servidor del explorador, que lo busca en los
+vendedores, modelos y transacciones públicos de arriba y responde con enlaces. El servidor no lo guarda.
+Cuando escribes una dirección completa de Solana, el servidor envía esa dirección al recolector para encontrar
+el canal de pago que haya en ella; no envía nada más de lo que escribes al recolector, y nada al índice de
+descubrimiento. No escribas ahí nada secreto.
 
 ## Zona horaria del explorador [#zona-horaria-del-explorador]
 

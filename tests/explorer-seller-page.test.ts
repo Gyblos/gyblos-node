@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { parseSellerWindow } from '@gyblos/explorer/collector-shape';
-import { DISPLAY, RANGE, SELLER_STATUS } from '@gyblos/explorer/constants';
+import { DISPLAY, SELLER_STATUS } from '@gyblos/explorer/constants';
 import type { DiscoverySnapshot, Seller } from '@gyblos/explorer/discovery';
 import {
   pageOf,
   queryHref,
+  rangeHref,
   readQuery,
-  sectionRangeHref,
   txPager,
 } from '@gyblos/explorer/paging';
 import {
@@ -18,7 +18,6 @@ import {
 } from '@gyblos/explorer/seller-page';
 import {
   SELLER_STATUS_LABELS,
-  sellerModelRows,
   sellerProfile,
   sellerTotals,
   unknownSeller,
@@ -59,24 +58,15 @@ void test('seller page links stay on the seller page and keep every other parame
   );
   assert.equal(query.path, PATH);
   assert.equal(
-    queryHref(query, { pages: { daily: 3 } }),
-    `${PATH}?range=7&verified=1&before=${CURSOR}&modelsPage=2&dailyPage=3&txPage=2`,
+    queryHref(query, { pages: { offline: 3 } }),
+    `${PATH}?range=7&verified=1&before=${CURSOR}&offlinePage=3&modelsPage=2&txPage=2`,
   );
   assert.equal(queryHref(readQuery({}, PATH)), PATH);
   assert.equal(
-    sectionRangeHref(
-      'modelsPage=2&dailyPage=2&verified=1',
-      'activity',
-      30,
-      PATH,
-    ),
-    `${PATH}?activityRange=30&verified=1`,
+    rangeHref('modelsPage=2&offlinePage=2&verified=1', 30, PATH),
+    `${PATH}?range=30&verified=1`,
   );
-  assert.equal(
-    sectionRangeHref('verified=1', 'overview', 7),
-    '/?overviewRange=7&verified=1',
-  );
-  const pager = txPager(query, pageOf([1, 2, 3, 4, 5, 6], 2));
+  const pager = txPager(query, pageOf(Array(21).fill(1), 2));
   assert.ok(
     Object.values(pager?.hrefs ?? {}).every((href) =>
       href.startsWith(`${PATH}?`),
@@ -107,7 +97,6 @@ const side = (requests: number) => ({
       bucketsMs: [],
       counts: [],
     },
-    total: { samples: 0, p50Ms: null, p95Ms: null, bucketsMs: [], counts: [] },
   },
 });
 const DAYS = [{ day: '2026-11-21' }, { day: '2026-11-22' }];
@@ -121,13 +110,12 @@ const statsAnswer = () => ({
   start: Date.parse('2026-11-21'),
   end: Date.parse('2026-11-23'),
   formulaVersion: 3,
-  aggregatedAt: 1_795_389_024_085,
   buckets: [
     { ...bucket('2026-11-21'), free: side(3), paid: null },
     {
       ...bucket('2026-11-22'),
       free: null,
-      paid: { ...side(6), authorizedAtomic: '12', feeAtomic: '1' },
+      paid: side(6),
     },
   ],
   models: [
@@ -153,7 +141,6 @@ const parseStats = (answer: ReturnType<typeof statsAnswer>) =>
 
 void test('a seller stats window is checked at the boundary and names each bucket', () => {
   const stats = parseStats(statsAnswer());
-  assert.equal(stats.aggregatedAt, 1_795_389_024_085);
   assert.equal(stats.days.length, 2);
   assert.deepEqual(dailyRequests(stats.days), [
     { day: '2026-11-21', free: 3, paid: 0 },
@@ -189,7 +176,7 @@ const listed = (nodeId: string, owner: string): Seller => ({
   uptime: {
     firstSeenAt: 1000,
     windows: [
-      { days: DISPLAY.dayWindow, ratio: 0.5 },
+      { days: 1, ratio: 0.5 },
       { days: DISPLAY.weekWindow, ratio: 0.25 },
     ],
   },
@@ -254,18 +241,17 @@ void test('a seller profile joins the listed offer, the network status and the i
     [
       online.firstSeenAt,
       online.lastSeenAt,
-      online.dayUptime,
       online.weekUptime,
       online.offers.length,
     ],
-    [900, 4000, 0.5, 0.25, 2],
+    [900, 4000, 0.25, 2],
   );
   const offline = sellerProfile(
     NODE,
     snapshot([], [{ nodeId: NODE, state: 'offline' }]),
   );
   assert.deepEqual(
-    [offline.status, offline.owner, offline.dayUptime, offline.offers],
+    [offline.status, offline.owner, offline.weekUptime, offline.offers],
     ['offline', null, null, []],
   );
   assert.equal(sellerProfile(OTHER, snapshot([], [])).status, 'unknown');
@@ -302,39 +288,18 @@ void test('a seller profile joins the listed offer, the network status and the i
   });
 });
 
-void test('the model table lists current offers first, then models served in the range only', () => {
-  const stats = parseStats(statsAnswer());
-  const rows = sellerModelRows(listed(NODE, OWNER).models, stats.models);
-  assert.deepEqual(
-    rows.map((row) => [
-      row.modelId,
-      row.quantization,
-      row.offer?.pricing.outputAtomicPerMtok ?? null,
-      row.free?.requests.headline ?? 0,
-      row.paid?.requests.headline ?? 0,
-    ]),
-    [
-      ['qwen3-0.6b', 'q8', '10', 0, 6],
-      ['offered-only', null, '0', 0, 0],
-      ['served-only', null, null, 3, 0],
-    ],
-  );
-});
-
-void test('seller totals sum each side and the paid authorized amount over the range', () => {
+void test('seller totals sum each side over the range', () => {
   const totals = sellerTotals(parseStats(statsAnswer()).days);
   assert.deepEqual(
     [totals.active.length, totals.free.requests, totals.paid.requests],
     [2, 3, 6],
   );
-  assert.equal(totals.authorized, 12n);
   assert.equal(totals.free.firstToken, null);
-  assert.equal(sellerTotals([]).authorized, 0n);
 });
 
 void test('a valid NodeId unknown to the index and without activity is not a seller page', () => {
   const stats = { ...parseStats(statsAnswer()), error: null };
-  const idle = { aggregatedAt: null, days: [], models: [], error: null };
+  const idle = { days: [], models: [], error: null };
   const nobody = snapshot([], []);
   assert.equal(unknownSeller(OTHER, nobody, idle), true);
   assert.equal(unknownSeller(OTHER, nobody, stats), false);
@@ -375,24 +340,13 @@ void test('a valid NodeId unknown to the index and without activity is not a sel
   assert.equal(unknownSeller(OTHER, nobody, { ...quiet, error: null }), true);
 });
 
-void test('seller absence requires a complete retained history even when the selected period is empty', async () => {
+void test('a seller is missing only when its complete history was read and is empty', () => {
   const empty = { hasPeriods: false, truncated: false, error: false };
-  const published = { ...empty, hasPeriods: true };
-  const truncated = { ...empty, truncated: true };
-  const unavailable = { ...empty, error: true };
-  for (const retained of [published, truncated, unavailable, empty]) {
-    let reads = 0;
-    const missing = await missingSellerHistory(empty, 7, async () => {
-      reads++;
-      return retained;
-    });
-    assert.equal(reads, 1);
-    assert.equal(missing, retained === empty);
-  }
-  const unexpected = async () =>
-    assert.fail('unnecessary retained history lookup');
-  for (const selected of [published, truncated, unavailable])
-    assert.equal(await missingSellerHistory(selected, 7, unexpected), false);
-  assert.equal(await missingSellerHistory(empty, 'all', unexpected), true);
-  assert.equal(await missingSellerHistory(published, 'all', unexpected), false);
+  assert.equal(missingSellerHistory(empty), true);
+  for (const known of [
+    { ...empty, hasPeriods: true },
+    { ...empty, truncated: true },
+    { ...empty, error: true },
+  ])
+    assert.equal(missingSellerHistory(known), false);
 });

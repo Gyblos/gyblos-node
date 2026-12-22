@@ -1,6 +1,5 @@
 'use client';
 
-import { Globe } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useTransition } from 'react';
 
@@ -66,19 +65,16 @@ export function TimeZoneControl({
 
   return (
     <span
-      className="inline-flex items-center gap-1 text-xs text-dim"
+      className="inline-flex items-center gap-1 whitespace-nowrap"
       aria-busy={pending}
-      title={`Times in ${label}`}
     >
-      <Globe aria-hidden className="size-3.5 shrink-0" />
-      <span className="hidden whitespace-nowrap xl:inline">{label}</span>
+      Times in {label}
       <Button
-        variant="header"
-        type="button"
+        variant="text"
         aria-label={switchLabel(current.label, other.label, label)}
         onClick={() => choose(other.value)}
       >
-        {current.label}
+        Use {other.label === 'UTC' ? 'UTC' : 'local time'}
       </Button>
     </span>
   );
