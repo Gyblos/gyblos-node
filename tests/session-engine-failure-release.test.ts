@@ -15,8 +15,10 @@ import {
 } from '@gyblos/protocol/batch-channel';
 import {
   ENGINE_DONE_REASONS,
+  ENGINE_ERROR_CODES,
   FREE_CHAT_ROLES,
 } from '@gyblos/protocol/constants';
+import { EngineError } from '@gyblos/protocol/engine';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
@@ -105,7 +107,7 @@ void test('a seller that keeps the failed request leaves the buyer to release it
   assert.deepEqual(f.f.calls, ['deposit']);
 });
 
-void test('request reuse cannot approve away output published before an engine failure', async (t) => {
+void test('request reuse cannot approve away output published before an invalid engine answer', async (t) => {
   const rig = await sessionRig({ depositAtomic: '10000' });
   t.after(rig.dispose);
   const offers = await batchOfferFixture(rig.terms, rig.owner, rig.now);
@@ -139,7 +141,7 @@ void test('request reuse cannot approve away output published before an engine f
     if (failures < 8) {
       failures++;
       await input.onText?.('x');
-      throw new Error('Synthetic engine failure');
+      throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
     }
     return {
       text: 'ok',

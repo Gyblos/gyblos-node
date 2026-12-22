@@ -40,6 +40,7 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 import { runBuyerBlocks } from './batch-block-buyer';
 import { isBlockBuyer } from './batch-block-ports';
 import { executeOpenedBatchBuyer } from './batch-buyer-opened';
+import { stoppableContext } from './batch-buyer-stop';
 import type { BuyerBatchContext, OpeningProgress } from './batch-buyer-types';
 import {
   publishBuyerSessionReceipt,
@@ -330,8 +331,9 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
     await (blockMode ? blockDigest : batchExecutionDigest)(request),
   );
   signal.throwIfAborted();
-  if (blockMode) return runBuyerBlocks(context, request, signal, onDelta);
-  return runBuyerSession(context, request, {
+  const stoppable = stoppableContext(context, request);
+  if (blockMode) return runBuyerBlocks(stoppable, request, signal, onDelta);
+  return runBuyerSession(stoppable, request, {
     started,
     verifyUsage: async (result) =>
       verifiedCharge(context, quote, input, result),

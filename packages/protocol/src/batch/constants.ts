@@ -14,6 +14,11 @@ export const BATCH_CHANNEL = {
   requestDomain: 'gyblos/session-request/v4\n',
   replyDomain: 'gyblos/session-rpc/v4\n',
 } as const;
+export const SESSION_STOP = {
+  alpn: 'gyblos/session-stop/1',
+  version: 1,
+  frameBytes: 512,
+} as const;
 export const LEGACY_SESSION_LIMITS = {
   inputBytes: 65536,
   maxOutputTokens: 128,

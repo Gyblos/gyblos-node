@@ -1,0 +1,45 @@
+import { SESSION_VERDICTS } from '@gyblos/node/constants';
+import type { SessionApproval } from '@gyblos/node/session-accounting';
+
+import type { ChatPayment } from './free-sse';
+import type { SessionState } from './session-manager';
+
+export function stoppableTurn(current: AbortSignal) {
+  const work = new AbortController();
+  const halt = new AbortController();
+  let dispatched = false;
+  const cancel = () => (dispatched ? halt : work).abort(current.reason);
+  current.addEventListener('abort', cancel, { once: true });
+  if (current.aborted) cancel();
+  return {
+    work: work.signal,
+    halt: halt.signal,
+    dispatched() {
+      dispatched = true;
+    },
+    close: () => current.removeEventListener('abort', cancel),
+  };
+}
+
+export const selectionPorts = ({
+  selections,
+}: Pick<SessionState, 'selections'>) => ({
+  unsentRelease: (id: string) => selections.get(id)?.permission?.releaseUnsent,
+  credentialId: (id: string) => selections.get(id)?.permission?.keyId,
+  stopSignal: (id: string) => selections.get(id)?.halt,
+});
+
+export const approvedPayment = (
+  maxAtomic: string,
+  approval: SessionApproval,
+): ChatPayment => ({
+  verdict: SESSION_VERDICTS.APPROVED,
+  maxAtomic,
+  expectedAtomic: approval.approvedAtomic,
+  chargedAtomic: null,
+  sellerAtomic: null,
+  feeAtomic: null,
+  refundedAtomic: null,
+  recorded: true,
+  session: approval,
+});

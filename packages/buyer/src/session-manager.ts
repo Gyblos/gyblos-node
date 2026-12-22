@@ -52,6 +52,7 @@ import {
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
 import { dispatchWrite, type ChatRequestDispatch } from './model-routes';
+import { selectionPorts } from './paid-stop';
 import { pinnedFallback } from './pinned-policy';
 import { pinnedConfirmation, retiredConfirmation } from './pinned-selection';
 import { channelRefusal, requotedChannel } from './requoted-channel';
@@ -78,6 +79,7 @@ type SelectionEntry = Awaited<ReturnType<typeof selectWinner>> & {
   replacementConfirmed?: boolean;
   progress?: () => void;
   dispatch?: ChatRequestDispatch;
+  halt?: AbortSignal;
 };
 
 export interface SessionState extends retiring.RetirementState {
@@ -331,7 +333,7 @@ export function makeManager(
   const common: BuyerSession = {
     policy,
     diagnostics: context.diagnostics,
-    unsentRelease: (id) => state.selections.get(id)?.permission?.releaseUnsent,
+    ...selectionPorts(state),
     onOpeningProgress: options.onOpeningProgress,
     ...desktopPermissions(state, prepared.config.discovery?.paidAuto === true),
     openingSupportsBlocks: options.pool === undefined ? true : undefined,
@@ -348,7 +350,6 @@ export function makeManager(
     ...retiring.undeliveredPort(state),
     ...retiring.overbilledPort(state),
     authorizeRequest: sessionAuthorization(state),
-    credentialId: (id) => state.selections.get(id)?.permission?.keyId,
     verify: trustedQuote(context, state),
     receipt: sessionReceipts(context, state),
   };

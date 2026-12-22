@@ -1,0 +1,95 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+
+import { BATCH_METHODS } from '@gyblos/protocol/batch-channel';
+import type { SessionStopTarget } from '@gyblos/protocol/session-stop';
+import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
+import { createSessionStopClient } from '@gyblos/transport-iroh/batch-stop-client';
+
+import type { BuyerBatchContext } from './batch-buyer-types';
+import { BUYER_STOP } from './constants';
+import { bounded } from './operation';
+
+type Emit = (text: string) => Promise<void>;
+
+function stopExecution<Remote extends BatchDestination>(
+  { options, terms }: BuyerBatchContext<Remote>,
+  target: SessionStopTarget,
+  halt: AbortSignal,
+) {
+  const cut = new AbortController();
+  let timer: NodeJS.Timeout | undefined;
+  let ended = false;
+  const notify = async () => {
+    const client = createSessionStopClient(
+      options.endpoint,
+      options.destination,
+      terms.sellerNodeId,
+      options.transport,
+    );
+    try {
+      while (
+        !ended &&
+        !(await bounded(
+          client.stop(target),
+          AbortSignal.timeout(BUYER_STOP.noticeMs),
+        ))
+      )
+        await sleep(BUYER_STOP.retryMs);
+    } catch {
+      if (!ended) cut.abort();
+    } finally {
+      client.close();
+    }
+  };
+  const stop = () => {
+    if (timer || ended) return;
+    timer = setTimeout(() => cut.abort(), BUYER_STOP.settleMs);
+    void notify();
+  };
+  halt.addEventListener('abort', stop, { once: true });
+  if (halt.aborted) stop();
+  return {
+    cut: cut.signal,
+    deliver:
+      (emit: Emit): Emit =>
+      async (text) => {
+        try {
+          await emit(text);
+        } catch {
+          stop();
+        }
+      },
+    close() {
+      ended = true;
+      clearTimeout(timer);
+      halt.removeEventListener('abort', stop);
+    },
+  };
+}
+
+export function stoppableContext<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  target: SessionStopTarget,
+): BuyerBatchContext<Remote> {
+  const halt = context.options.stopSignal?.(target.requestId);
+  if (!halt) return context;
+  return {
+    ...context,
+    rpc: async (method, params, signal, onDelta, ...rest) => {
+      if (method !== BATCH_METHODS.EXECUTE)
+        return context.rpc(method, params, signal, onDelta, ...rest);
+      const stop = stopExecution(context, target, halt);
+      try {
+        return await context.rpc(
+          method,
+          params,
+          signal ? AbortSignal.any([signal, stop.cut]) : stop.cut,
+          onDelta && stop.deliver(onDelta),
+          ...rest,
+        );
+      } finally {
+        stop.close();
+      }
+    },
+  };
+}

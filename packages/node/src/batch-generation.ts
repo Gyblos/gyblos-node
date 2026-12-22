@@ -39,6 +39,11 @@ import { createBatchStreamOutput } from './batch-stream-output';
 import { SELLER_ENGINE_FAILURE } from './constants';
 import { boundDeclaredUsage, declaredCharge } from './declared-usage';
 import type { LiveSellerOffer } from './seller-offer-set';
+import {
+  generateUntilStopped,
+  runningUsage,
+  stoppedResult,
+} from './stopped-generation';
 
 export function batchLiveOffer(
   offer: InferenceOfferV2,
@@ -69,6 +74,10 @@ export function batchLiveOffer(
     return batchFail(PAID_EXECUTION_CODES.ENGINE);
   return live;
 }
+export interface BatchStop {
+  halt?: AbortSignal;
+  delivered?: () => { text: string };
+}
 export async function generateBatch(
   request: BatchExecutionRequest,
   pending: SessionRequest,
@@ -84,6 +93,7 @@ export async function generateBatch(
   ) => Promise<void>,
   generated?: (duration: number) => void,
   onFragment?: () => Promise<void>,
+  stop: BatchStop = {},
 ) {
   const { input, inputTokens } = recountSessionInput(
     request.quote,
@@ -134,6 +144,7 @@ export async function generateBatch(
         onDelta,
         generated,
         onFragment,
+        stop,
       ),
   });
   if ('error' in run.generated) {
@@ -195,8 +206,13 @@ function batchGeneration(
       ) => Promise<void>)
     | undefined,
   onGenerated: ((duration: number) => void) | undefined,
-  onFragment?: () => Promise<void>,
+  onFragment: (() => Promise<void>) | undefined,
+  { halt, delivered }: BatchStop,
 ) {
+  const check = () => {
+    window.check();
+    halt?.throwIfAborted();
+  };
   const output = createBatchStreamOutput(
     live.meter,
     input.maxTokens,
@@ -204,7 +220,7 @@ function batchGeneration(
     onDelta
       ? (text) => onDelta(text, window.check, BATCH_STREAM.events.DELTA)
       : async () => {},
-    window.check,
+    check,
     onDelta
       ? (text) => onDelta(text, window.check, BATCH_STREAM.events.REASONING)
       : undefined,
@@ -212,37 +228,53 @@ function batchGeneration(
   let emitted = false;
   let emittedReasoning = false;
   const meter = boundedMeter(live, input);
+  const received = delivered ?? output.delivered;
+  const running = runningUsage(received);
+  const complete = async (
+    signal: AbortSignal,
+    deliver: (delivery: () => Promise<void>) => Promise<void>,
+  ) => {
+    window.check();
+    const generated = await generateInference({
+      engine: live.engine,
+      input,
+      inputTokens,
+      meter,
+      contextTokens: live.model.contextTokens,
+      reasoning: input.reasoning,
+      signal,
+      check: window.check,
+      generated: onGenerated,
+      onRunningUsage: running.onRunningUsage,
+      ...(onFragment ? { onFragment: () => deliver(onFragment) } : {}),
+      onText: async (text) => {
+        if (text) emitted = true;
+        await deliver(() => output.onText(text));
+      },
+      onReasoning: async (text) => {
+        if (text) emittedReasoning = true;
+        await deliver(() => output.onReasoning(text));
+      },
+    });
+    window.check();
+    if (!emitted && generated.text)
+      await deliver(() => output.onText(generated.text));
+    const { reasoning } = generated;
+    if (!emittedReasoning && reasoning)
+      await deliver(() => output.onReasoning(reasoning));
+    output.complete(generated.text, reasoning ?? '');
+    return generated;
+  };
   return {
     stop: output.stop,
-    generate: async () => {
-      window.check();
-      const generated = await generateInference({
-        engine: live.engine,
-        input,
-        inputTokens,
-        meter,
-        contextTokens: live.model.contextTokens,
-        reasoning: input.reasoning,
+    generate: () =>
+      generateUntilStopped({
         signal: window.signal,
-        check: window.check,
-        generated: onGenerated,
-        onFragment,
-        onText: async (text) => {
-          if (text) emitted = true;
-          await output.onText(text);
-        },
-        onReasoning: async (text) => {
-          if (text) emittedReasoning = true;
-          await output.onReasoning(text);
-        },
-      });
-      window.check();
-      if (!emitted && generated.text) await output.onText(generated.text);
-      if (!emittedReasoning && generated.reasoning)
-        await output.onReasoning(generated.reasoning);
-      output.complete(generated.text, generated.reasoning ?? '');
-      return generated;
-    },
+        halt,
+        stopped: () =>
+          stoppedResult(live, input, inputTokens, received(), running),
+        generate: complete,
+      }),
     measure: (
       generated: import('@gyblos/inference').Generated<ExecutionResult>,
     ) =>

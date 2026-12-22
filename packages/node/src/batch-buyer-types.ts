@@ -29,6 +29,7 @@ export interface BuyerBatchSessionOptions<Remote extends BatchDestination> {
   settleInterrupted?: boolean;
   diagnostics?: DiagnosticSink;
   credentialId?(requestId: string): string | undefined;
+  stopSignal?(requestId: string): AbortSignal | undefined;
   financialPermission?<T>(run: () => Promise<T>): Promise<T>;
   unsentRelease?(requestId: string): (() => Promise<void>) | undefined;
   onDeclined?(): Promise<void>;

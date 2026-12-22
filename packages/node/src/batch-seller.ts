@@ -89,18 +89,19 @@ interface ExecutionTransport {
   onDelta?: (text: string, event: BatchStreamTextEvent) => Promise<void>;
   blocks?: BatchBlockExchange;
   route?: RouteProbe;
+  halt?: AbortSignal;
 }
+const UNBILLED: readonly string[] = [
+  PAID_EXECUTION_CODES.ENGINE,
+  SESSION_CODES.REQUEST_DECLINED,
+];
 async function releaseFailed(
   session: SessionSeller,
   requestId: string | undefined,
   signal: AbortSignal,
   error: unknown,
 ) {
-  if (
-    requestId &&
-    !signal.aborted &&
-    batchError(error).code === PAID_EXECUTION_CODES.ENGINE
-  )
+  if (requestId && !signal.aborted && UNBILLED.includes(batchError(error).code))
     await session.releaseUnbilled?.(requestId).catch(() => {
       if (error && typeof error === 'object' && Object.isExtensible(error))
         Object.defineProperty(error, SELLER_UNBILLED_RELEASE_FAILED, {
@@ -143,6 +144,7 @@ async function executeObserved(
           peer,
           signal,
           blocks,
+          transport.halt,
         )
       : undefined;
     const pending = plan?.pending ?? (await batchSessionRequest(request));
@@ -166,6 +168,7 @@ async function executeObserved(
         : undefined,
       (duration) => observer?.generated(duration),
       transport.onFragment,
+      { halt: transport.halt, delivered: plan?.delivered },
     );
     const wire = { ...result, value: wireExecutionResult(result.value) };
     const completed = plan ? await plan.complete(wire.value) : wire;
@@ -211,6 +214,7 @@ async function exchange(
   blockMode?: boolean,
   route?: RouteProbe,
   onFragment?: () => Promise<void>,
+  halt?: AbortSignal,
 ) {
   signal.throwIfAborted();
   const session = options.session;
@@ -257,6 +261,7 @@ async function exchange(
       blocks,
       route,
       onFragment,
+      halt,
     });
   }
   const channel =
@@ -298,28 +303,9 @@ export function createSellerBatchSession(
     }
   };
   return {
-    exchange: (
-      request,
-      peer,
-      signal,
-      onDelta,
-      blocks,
-      blockMode,
-      route,
-      onFragment,
-    ) =>
+    exchange: (request, peer, signal, ...tail) =>
       run(peer, signal, () =>
-        exchange(
-          request,
-          peer,
-          signal,
-          options,
-          onDelta,
-          blocks,
-          blockMode,
-          route,
-          onFragment,
-        ),
+        exchange(request, peer, signal, options, ...tail),
       ),
     resumeBlock: (approval, peer, signal) =>
       run(peer, signal, async (): Promise<SessionBlockAck> => {

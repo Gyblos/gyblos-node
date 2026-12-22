@@ -64,6 +64,11 @@ export interface EngineResult {
   reasoning?: string;
 }
 
+export interface RunningUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+}
+
 export type EngineInput = (
   | { prompt: string; messages?: never }
   | { prompt?: never; messages: readonly ToolChatMessage[] }
@@ -78,6 +83,7 @@ export type EngineInput = (
   toolChoice?: ToolChoice;
   signal?: AbortSignal;
   onFinalMetering?: (generated: string, usage: EngineUsage) => void;
+  onRunningUsage?: (usage: RunningUsage) => void;
   onFragment?: () => Promise<void>;
   // Text only: calls arrive whole in the result.
   onText?: (text: string) => Promise<void>;

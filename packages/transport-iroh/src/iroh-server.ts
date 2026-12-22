@@ -18,6 +18,7 @@ import {
   RECEIPT_CHANNEL,
 } from '@gyblos/protocol/constants';
 import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
+import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 
 import {
   connectionFamily,
@@ -29,6 +30,7 @@ import {
   handleBatchChannelConnection,
   type BatchChannelService,
 } from './batch-server';
+import { handleStopConnection } from './batch-stop-server';
 import { HTTP_OVER_IROH, IROH_DEADLINES } from './constants';
 import { handleControlConnection, type ControlService } from './control-server';
 import { withDeadline } from './deadline';
@@ -206,7 +208,7 @@ export function serveIroh(
     const family = connectionFamily(alpn);
     const releasePeer = admission.established(peer, family);
     const releaseQuota = releasePeer
-      ? isBatchAlpn(alpn) && batchSessions
+      ? (isBatchAlpn(alpn) || alpn === SESSION_STOP.alpn) && batchSessions
         ? limiter.registerQuery(peer, family)
         : limiter.register(peer, family)
       : undefined;
@@ -257,6 +259,16 @@ export function serveIroh(
       }
       if (isBatchAlpn(alpn) && batchSessions) {
         await batchConnection(connection, controller.signal, peer);
+        return;
+      }
+      if (alpn === SESSION_STOP.alpn && batchSessions) {
+        await handleStopConnection(
+          connection,
+          batchSessions,
+          controller.signal,
+          () => closed,
+          () => routeAllowed(connection),
+        );
         return;
       }
       if (alpn !== GYBLOS_ALPN) {

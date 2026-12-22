@@ -14,8 +14,10 @@ import {
 } from '@gyblos/protocol/batch-channel';
 import {
   ENGINE_DONE_REASONS,
+  ENGINE_ERROR_CODES,
   FREE_CHAT_ROLES,
 } from '@gyblos/protocol/constants';
+import { EngineError } from '@gyblos/protocol/engine';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import {
@@ -114,7 +116,7 @@ void test('a model without certified prefixes still prepares long requests whole
   assert.ok('terms' in (await seller.exchange(true)));
 });
 
-void test('a long answer published before an engine failure counts toward the unpaid budget', async (t) => {
+void test('a long answer published before an invalid engine answer counts toward the unpaid budget', async (t) => {
   const rig = await sessionRig({ depositAtomic: '10000' });
   t.after(rig.dispose);
   const offers = await batchOfferFixture(rig.terms, rig.owner, rig.now);
@@ -146,7 +148,7 @@ void test('a long answer published before an engine failure counts toward the un
   offers.generate(async (input) => {
     await input.onText?.('x');
     rig.time(rig.now() + 20 * 60 * 1000 + 1000);
-    throw new Error('synthetic engine failure');
+    throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
   });
   const quote = await offers.quote(1);
   const execute = parseBatchChannelRequest({

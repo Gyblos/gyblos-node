@@ -78,6 +78,7 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   diagnostics?: BuyerBatchSessionOptions<Remote>['diagnostics'];
   credentialId?: BuyerBatchSessionOptions<Remote>['credentialId'];
   unsentRelease?: BuyerBatchSessionOptions<Remote>['unsentRelease'];
+  stopSignal?: BuyerBatchSessionOptions<Remote>['stopSignal'];
   onDeclined?: BuyerBatchSessionOptions<Remote>['onDeclined'];
   onOverbilled?: BuyerBatchSessionOptions<Remote>['onOverbilled'];
   onOpeningProgress?: BuyerBatchSessionOptions<Remote>['onOpeningProgress'];

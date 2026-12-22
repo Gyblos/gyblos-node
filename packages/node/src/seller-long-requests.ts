@@ -11,11 +11,9 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import type { LiveSellerOffer } from './seller-offer-set';
 
-const SELLER_FAULTS: readonly string[] = [
-  PAID_EXECUTION_CODES.ENGINE,
-  PAID_EXECUTION_CODES.INTERNAL,
-  SESSION_CODES.UNAVAILABLE,
-  SESSION_CODES.BUSY,
+const PAID_QUESTIONS: readonly string[] = [
+  BATCH_METHODS.PREPARE,
+  BATCH_METHODS.EXECUTE,
 ];
 
 interface Cut {
@@ -162,10 +160,7 @@ export function createLongRequestBudget(enabled: boolean, now: () => number) {
   return {
     admit(request: BatchChannelRequest, peer: string) {
       const long = isLongRequest(request);
-      const wholeTool =
-        request.method === BATCH_METHODS.EXECUTE &&
-        inferenceAllowsToolCalls(request.params.input);
-      if (!long && !wholeTool) return undefined;
+      if (!long && !PAID_QUESTIONS.includes(request.method)) return undefined;
       if (long && !enabled) return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
       pruneCuts(cuts, unapproved, now);
       const unpaid = (cuts.get(peer) ?? []).reduce(
@@ -177,10 +172,6 @@ export function createLongRequestBudget(enabled: boolean, now: () => number) {
       if (request.method !== BATCH_METHODS.EXECUTE) return undefined;
       const started = now();
       return {
-        failed(code: string, published = false) {
-          if (published || !SELLER_FAULTS.includes(code))
-            recordUnapproved(cuts, unapproved, peer, started, request, now);
-        },
         unpaid() {
           recordUnapproved(cuts, unapproved, peer, started, request, now);
         },
