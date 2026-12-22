@@ -274,22 +274,48 @@ void test('v4 transmits credit deltas during generation and a matching terminal 
   assert.equal(last.response.result?.text, 'answer');
 });
 
-for (const finish of [true, false]) {
+for (const scenario of [
+  'final',
+  'running',
+  'missing',
+  'oversize',
+  'overbudget',
+] as const) {
+  const finish = scenario === 'final';
   void test(
-    'a failed final write only settles OpenAI totals with a finish signal: ' +
-      finish,
+    'streaming credit settles only final OpenAI usage on ' + scenario,
     async () => {
-      const { serve, request, peer, live, credit, controller, calls } =
-        await setup();
+      const {
+        serve,
+        request,
+        peer,
+        live,
+        credit,
+        controller,
+        calls,
+        diagnostics,
+      } = await setup();
       live.meter = DECLARED_METER;
+      const ending =
+        scenario === 'missing'
+          ? 'data: ' +
+            JSON.stringify({
+              choices: [{ delta: { content: '!' }, finish_reason: 'stop' }],
+            }) +
+            '\n\n'
+          : '';
       const event = {
         choices: [
           {
             delta: { content: 'answer' },
-            finish_reason: finish ? 'stop' : null,
+            finish_reason:
+              scenario === 'running' || scenario === 'missing' ? null : 'stop',
           },
         ],
-        usage: { prompt_tokens: 5, completion_tokens: 6 },
+        usage: {
+          prompt_tokens: scenario === 'overbudget' ? 1000 : 5,
+          completion_tokens: scenario === 'oversize' ? 11 : 6,
+        },
       };
       live.engine = createOpenAiEngine(
         {
@@ -300,7 +326,11 @@ for (const finish of [true, false]) {
         },
         async () =>
           new Response(
-            'data: ' + JSON.stringify(event) + '\n\ndata: [DONE]\n\n',
+            'data: ' +
+              JSON.stringify(event) +
+              '\n\n' +
+              ending +
+              'data: [DONE]\n\n',
             { headers: { 'content-type': 'text/event-stream' } },
           ),
       );
@@ -310,16 +340,19 @@ for (const finish of [true, false]) {
         controller.signal,
         async (text) => {
           calls.push(text);
-          throw new Error('disconnected');
+          if (scenario !== 'missing') throw new Error('disconnected');
         },
       );
-      assert.ok(result.error);
       assert.equal(calls[1], 'answer');
+      if (scenario === 'missing') assert.equal(calls[2], '!');
+      if (!finish)
+        assert.match(JSON.stringify(diagnostics), /CREDIT_REPORT_FAILED/u);
       assert.equal(remaining(credit), BUDGET - (finish ? 18 : 1000));
       assert.equal(
         credit.dump('credit_reservations')[0]?.state,
         finish ? 'reported' : 'reserved',
       );
+      assert.ok(result.error);
     },
   );
 }

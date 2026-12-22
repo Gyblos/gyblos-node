@@ -232,6 +232,7 @@ async function readCompletion(
     completion.toolProgress = false;
     const fragments = applyEvent(event, completion, thinks);
     const final = completion.finish && isJsonFields(event.usage);
+    if (input.onFinalUsage && !final) completion.usage = undefined;
     if (final && completion.usage) input.onFinalUsage?.(completion.usage);
     if (!fragments.text && !fragments.reasoning && completion.toolProgress)
       await providerProgress(input, attempt);
