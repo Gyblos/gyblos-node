@@ -50,7 +50,7 @@ export interface BuyerDesktopOptions {
     | 'autoRoutes'
   >;
 }
-type ChannelPorts = Pick<
+type OwnerPorts = Pick<
   BuyerDesktopOptions,
   'inspectChannel' | 'prepareChannel' | 'readBalance'
 >;
@@ -221,12 +221,12 @@ async function prepareRequest(
       response.writeHead(HTTP_STATUS.serviceUnavailable).end();
   }
 }
-async function channelRequest(
+async function ownerRequest(
   request: IncomingMessage,
   response: ServerResponse,
   policy: BuyerApiPolicy | undefined,
   live: boolean,
-  { inspectChannel, prepareChannel, readBalance }: ChannelPorts,
+  { inspectChannel, prepareChannel, readBalance }: OwnerPorts,
 ): Promise<boolean> {
   if (request.url === BUYER_API.BALANCE_PATH) {
     await walletBalanceRequest(
@@ -265,7 +265,7 @@ export function createDesktopApi(
     prepareChannel,
     readBalance,
   }: Pick<BuyerDesktopOptions, 'preparePaidChat' | 'reconcilePool'> &
-    ChannelPorts = {},
+    OwnerPorts = {},
 ) {
   const pending: QueuedChats = new Map();
   return {
@@ -286,7 +286,7 @@ export function createDesktopApi(
       )
         return true;
       if (
-        await channelRequest(
+        await ownerRequest(
           request,
           response,
           policy,

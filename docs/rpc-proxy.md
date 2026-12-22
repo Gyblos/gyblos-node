@@ -93,12 +93,12 @@ fetch once at buyer startup:
   time. A `sendTransaction` neither opens nor follows this pause.
   `packages/buyer/src/rpc-proxy-breaker.ts` holds it, in memory only.
 - The fetch reaches the channel backend (`buyerSessionPoolChain`), the channel
-  observer and the channel checks through the `rpcFetch` startup option. The
-  opening absence proof and the hints that bound it (`absenceRpc`), the opening
-  reconciler, the channel refresh between questions (ADR 0040), withdrawal,
-  recovery and API key charge reads keep a direct client on the configured URL,
-  so no proxy answer becomes opening or settlement evidence (ADR 0032,
-  Consequences).
+  observer, the channel checks and the wallet balance reader through the
+  `rpcFetch` startup option. The opening absence proof and the hints that bound
+  it (`absenceRpc`), the opening reconciler, the channel refresh between
+  questions (ADR 0040), withdrawal, recovery and API key charge reads keep a
+  direct client on the configured URL, so no proxy answer becomes opening or
+  settlement evidence (ADR 0032, Consequences).
 - A failed token request and each fallback leave a content-free `debug`
   diagnostic (component `buyer-rpc-route`; see [diagnostics](diagnostics.md)).
 
