@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { latencyPoints, periodText } from '@gyblos/explorer/chart-points';
+import { sumLatency } from '@gyblos/explorer/latency';
 import { modelRequestPoints } from '@gyblos/explorer/model-page';
 import { priceSince } from '@gyblos/explorer/offer-price-history';
+import { sellerFilterHref } from '@gyblos/explorer/paging';
 import { rollingWindow, windowSlots } from '@gyblos/explorer/range';
-import { sumReceived } from '@gyblos/explorer/received';
+import { receivedFigure, sumReceived } from '@gyblos/explorer/received';
 
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 11, 22, 15, 30);
@@ -178,4 +180,42 @@ void test('a model gets a request chart only when its sellers account for every 
   assert.equal(modelRequestPoints(slots, total, [mixed]), null);
   assert.equal(modelRequestPoints(slots, total, []), null);
   assert.equal(modelRequestPoints(slots, undefined, [alone]), null);
+});
+
+void test('latency histograms are added bucket by bucket, and no samples is no histogram', () => {
+  assert.deepEqual(
+    sumLatency([latency([1, 0, 2, 0, 0]), null, latency([0, 0, 3, 1, 0])])
+      ?.counts,
+    [1, 0, 5, 1, 0],
+  );
+  assert.equal(sumLatency([null, undefined, latency([0, 0, 0, 0, 0])]), null);
+});
+
+void test('the seller filter keeps the range and the order, and goes back to the first page', () => {
+  const search = 'range=7&sellersPage=2&sellersSort=output&verified=1';
+  assert.equal(
+    sellerFilterHref(search, 'free'),
+    '/sellers?range=7&free=1&sellersSort=output',
+  );
+  assert.equal(
+    sellerFilterHref(search, 'all'),
+    '/sellers?range=7&sellersSort=output',
+  );
+  assert.equal(sellerFilterHref('free=1', 'verified'), '/sellers?verified=1');
+});
+
+void test('received amounts are a floor when a payout cannot be credited', () => {
+  const totals = new Map([['owner', 5n]]);
+  const figure = (over: object = {}, owner: string | null = 'owner') =>
+    receivedFigure({ totals, exact: true, error: false, ...over }, owner);
+  assert.deepEqual(figure(), { value: '0.000005', kind: 'usdc' });
+  assert.deepEqual(figure({ exact: false }), {
+    value: '0.000005',
+    kind: 'usdc',
+    prefix: '≥ ',
+  });
+  assert.deepEqual(figure({}, 'other'), { value: '0', kind: 'usdc' });
+  assert.equal(figure({ exact: false }, 'other'), null);
+  assert.equal(figure({}, null), null);
+  assert.equal(figure({ error: true }), null);
 });

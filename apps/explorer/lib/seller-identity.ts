@@ -108,7 +108,8 @@ export function sellerFace(nodeId: string) {
 
 export const SELLERS_EMPTY = {
   noOffers: 'No offers from online sellers.',
-  noVerified: 'No online seller has a verified GitHub account yet.',
+  noVerified: 'No online seller has linked a GitHub account yet.',
+  noFree: 'No free offers right now.',
   noVerifiedOffers: 'No offers from verified sellers.',
   unknown:
     "The index's network status could not be read in full: verified accounts are unknown.",
@@ -125,18 +126,6 @@ export function emptySellersMessage(
   return shown.length
     ? SELLERS_EMPTY.noVerifiedOffers
     : SELLERS_EMPTY.noVerified;
-}
-
-export function emptyOfflineMessage(
-  known: number,
-  verified: boolean,
-  complete: boolean,
-): string {
-  if (!known || !complete)
-    return 'No offline or unpublished sellers in this list.';
-  return verified
-    ? 'Every known verified seller is online.'
-    : 'Every known seller is online.';
 }
 
 export function notOnlineMeta(

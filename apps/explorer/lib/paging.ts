@@ -246,6 +246,14 @@ export const rangeHref = (search: string, days: RangeDays, path = '/') =>
 export const categoryHref = (search: string, category: ModelCategory | null) =>
   queryHref(firstPage(search, PAGES.models), { category });
 
+export type SellerFilter = (typeof IDENTITY.filters)[number];
+
+export const sellerFilterHref = (search: string, filter: SellerFilter) =>
+  queryHref(firstPage(search, PAGES.sellers), {
+    verified: filter === 'verified',
+    free: filter === 'free',
+  });
+
 export function tablePage<T>(
   query: ExplorerQuery,
   table: PagedTable,

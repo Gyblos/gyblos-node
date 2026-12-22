@@ -4,11 +4,13 @@ import type { ReactNode } from 'react';
 
 import { addressHref } from '../lib/config';
 import { UNAVAILABLE } from '../lib/constants';
+import type { DiscoverySnapshot } from '../lib/discovery';
 import { uptimeFill } from '../lib/figures';
 import { short } from '../lib/format';
 import { modelView, type CatalogModels } from '../lib/model-catalog';
 import { modelHref } from '../lib/offers';
 import type { RangeDays } from '../lib/range';
+import { requestTimeZone } from '../lib/request-time-zone';
 import { cx } from './board/cx';
 import { figureText } from './board/figure-text';
 import { SURFACE } from './board/styles';
@@ -121,6 +123,16 @@ export function Unavailable({ children }: { children?: ReactNode }) {
       <RetryButton />
     </div>
   );
+}
+
+export async function DatedNote({
+  snapshot,
+}: {
+  snapshot: Pick<DiscoverySnapshot, 'datedAt'>;
+}) {
+  if (!snapshot.datedAt) return null;
+  const { format } = await requestTimeZone();
+  return <>, as of {format.zoned(snapshot.datedAt)}</>;
 }
 
 export interface Fact {

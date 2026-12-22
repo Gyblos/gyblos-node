@@ -276,6 +276,7 @@ export const IDENTITY = {
   verifiedParam: 'verified',
   verifiedValue: '1',
   freeParam: 'free',
+  filters: ['all', 'verified', 'free'],
   bandsPerUnit: 100,
   cellPx: 4,
   hashOffset: 2_166_136_261,
@@ -289,6 +290,8 @@ export const SELLER_NAME = {
 
 export const CREW = { sellers: 5, blinkS: 1.3 } as const;
 export const HOME = { rows: 5 } as const;
+export const INDEX_LIMIT_NOTE =
+  'The index reached one of its limits: these lists and their counts may be incomplete.';
 export const UNAVAILABLE = 'Source unavailable.';
 
 export const SELLERS_ONLINE = {

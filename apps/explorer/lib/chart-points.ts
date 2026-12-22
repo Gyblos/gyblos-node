@@ -87,6 +87,7 @@ export const amountPoints = (
     return { values: [amount === null ? null : Number(usdcDecimal(amount))] };
   });
 
+type Histogram = Pick<Latency, 'samples' | 'bucketsMs' | 'counts'>;
 const LEAST_BUCKETS = 3;
 const seconds = (ms: number) => ms >= UNITS.msPerSecond;
 const duration = (ms: number, unit = true) => {
@@ -103,8 +104,8 @@ function bucketLabel(lower: number | undefined, upper: number | undefined) {
 }
 
 export function latencyPoints(
-  paid: Latency | null | undefined,
-  free: Latency | null | undefined,
+  paid: Histogram | null | undefined,
+  free: Histogram | null | undefined,
 ): ChartPoint[] {
   const bounds = (paid?.samples ? paid : free)?.bucketsMs ?? [];
   const bars = [...bounds, undefined].map((upper, index) => {

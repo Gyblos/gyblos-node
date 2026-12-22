@@ -11,10 +11,9 @@ export interface Latency {
 // without samples.
 export type LatencyBound = number | 'above' | null;
 
-export function mergedLatency(
-  parts: (Latency | null | undefined)[],
-  share: number,
-): LatencyBound {
+export function sumLatency(
+  parts: readonly (Latency | null | undefined)[],
+): Pick<Latency, 'samples' | 'bucketsMs' | 'counts'> | null {
   const present = parts.filter(
     (part): part is Latency => !!part && part.samples > 0,
   );
@@ -23,11 +22,24 @@ export function mergedLatency(
   const counts = first.counts.map((_, index) =>
     present.reduce((sum, part) => sum + (part.counts[index] ?? 0), 0),
   );
-  const samples = counts.reduce((sum, value) => sum + value, 0);
+  return {
+    samples: counts.reduce((sum, value) => sum + value, 0),
+    bucketsMs: first.bucketsMs,
+    counts,
+  };
+}
+
+export function mergedLatency(
+  parts: readonly (Latency | null | undefined)[],
+  share: number,
+): LatencyBound {
+  const merged = sumLatency(parts);
+  if (!merged) return null;
   let seen = 0;
-  for (const [index, value] of counts.entries()) {
+  for (const [index, value] of merged.counts.entries()) {
     seen += value;
-    if (seen >= samples * share) return first.bucketsMs[index] ?? 'above';
+    if (seen >= merged.samples * share)
+      return merged.bucketsMs[index] ?? 'above';
   }
   return 'above';
 }

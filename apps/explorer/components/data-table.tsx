@@ -67,7 +67,7 @@ function HeadLabel({ column, sorting }: { column: Column; sorting?: Sorting }) {
       )}
       scroll={false}
       className={cx(
-        'group/sort inline-flex items-center gap-1 transition-colors duration-150 hover:text-ink',
+        'group/sort inline-flex items-center gap-1 align-top transition-colors duration-150 hover:text-ink',
         column.right && 'flex-row-reverse',
         active && 'text-ink',
       )}

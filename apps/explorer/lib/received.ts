@@ -1,7 +1,14 @@
+import { cache } from 'react';
+
+import type { Figure } from '../components/board/constants';
 import { getChainTxs } from './chain-txs';
 import type { ChainTx } from './chain-txs-shape';
 import type { ExplorerNetwork } from './config';
 import { CHAIN_TXS } from './constants';
+import { usdcFigure } from './figures';
+import type { RangeDays } from './range';
+import { requestNetwork } from './request-network';
+import { requestWindow } from './request-window';
 
 type Paying = Pick<
   ChainTx,
@@ -51,4 +58,32 @@ export async function readTransactionsSince(
       };
   }
   return { transactions: found, treasury, complete: false, error: false };
+}
+
+export interface Received {
+  totals: ReadonlyMap<string, bigint>;
+  exact: boolean;
+  error: boolean;
+}
+
+export const readReceived = cache(
+  async (days: RangeDays, recipient: string | null = null) => {
+    const [{ window }, { network }] = await Promise.all([
+      requestWindow(days),
+      requestNetwork(),
+    ]);
+    const read = await readTransactionsSince(recipient, window.start, network);
+    const { totals, exact } = sumReceived(read.transactions, window.start);
+    return { ...read, totals, exact: exact && read.complete };
+  },
+);
+
+export function receivedFigure(
+  received: Received,
+  owner: string | null,
+): Figure | null {
+  const total = owner ? received.totals.get(owner) : undefined;
+  if (!owner || received.error || (!received.exact && !total)) return null;
+  const figure = usdcFigure(total ?? 0n);
+  return figure && !received.exact ? { ...figure, prefix: '≥ ' } : figure;
 }
