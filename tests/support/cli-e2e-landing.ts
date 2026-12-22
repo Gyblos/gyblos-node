@@ -3,12 +3,23 @@ import {
   getTransactionDecoder,
 } from '@solana/kit';
 
+export const CLI_E2E_SENDING = {
+  LANDS: 'lands',
+  DROPPED: 'dropped',
+  REFUSED: 'refused',
+  EXPLAINED: 'explained',
+  REFUSED_BUT_LANDS: 'refused-but-lands',
+} as const;
+type CliE2eSending = (typeof CLI_E2E_SENDING)[keyof typeof CLI_E2E_SENDING];
+
+export class CliE2eExplainedRefusal extends Error {}
+
 export function cliE2eLanding(land: (wire: string) => Promise<string>) {
   const sent: string[] = [];
   const failures: string[] = [];
   const waiting = new Set<ReturnType<typeof setTimeout>>();
+  let sending: CliE2eSending = CLI_E2E_SENDING.LANDS;
   let landMs = 0;
-  let refused = false;
   const now = async (wire: string) => {
     try {
       const id = await land(wire);
@@ -22,23 +33,27 @@ export function cliE2eLanding(land: (wire: string) => Promise<string>) {
   return {
     sent: () => [...sent],
     failures: () => [...failures],
-    after(ms: number, options: { refused?: boolean } = {}) {
-      landMs = ms;
-      refused = options.refused === true;
-    },
+    after: (ms: number) => (landMs = ms),
+    sending: (next: CliE2eSending) => (sending = next),
     async send(wire: string) {
-      if (landMs === 0) return now(wire);
+      if (sending === CLI_E2E_SENDING.REFUSED) throw new Error('refused');
+      if (sending === CLI_E2E_SENDING.EXPLAINED)
+        throw new CliE2eExplainedRefusal('refused');
+      if (sending === CLI_E2E_SENDING.LANDS && landMs === 0) return now(wire);
+      const id = String(
+        getSignatureFromTransaction(
+          getTransactionDecoder().decode(Buffer.from(wire, 'base64')),
+        ),
+      );
+      if (sending === CLI_E2E_SENDING.DROPPED) return id;
       const timer = setTimeout(() => {
         waiting.delete(timer);
         now(wire).catch(() => undefined);
       }, landMs);
       waiting.add(timer);
-      if (refused) throw new Error('refused without a reason');
-      return String(
-        getSignatureFromTransaction(
-          getTransactionDecoder().decode(Buffer.from(wire, 'base64')),
-        ),
-      );
+      if (sending === CLI_E2E_SENDING.REFUSED_BUT_LANDS)
+        throw new Error('refused');
+      return id;
     },
     clear() {
       for (const timer of waiting) clearTimeout(timer);

@@ -11,7 +11,11 @@ import {
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
-import { batchOpeningAbsent, replaceableOpening } from './batch-opening-proof';
+import {
+  batchOpeningAbsent,
+  openingClaimed,
+  replaceableOpening,
+} from './batch-opening-proof';
 import {
   admitRenewal,
   fundDeposit,
@@ -202,7 +206,9 @@ async function resolve(
     row.requestId !== null && record.requests[row.requestId]?.accepted === true;
   const unused = Object.keys(record.requests).length === 0;
   const pristine = record.hints === null && record.opening === null && unused;
-  const checking = unsentRequestId ?? (unused ? row.requestId : undefined);
+  const checking =
+    unsentRequestId ??
+    (unused || openingClaimed(record) ? row.requestId : undefined);
   const declined =
     row.requestId !== null &&
     record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] ===

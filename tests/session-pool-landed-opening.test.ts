@@ -240,7 +240,7 @@ type Opening = Awaited<ReturnType<typeof openingPool>>;
 async function killedWithRequest(
   { fixture, seller }: Opening,
   number: number,
-  written?: 'declined' | 'pending',
+  written?: 'claimed' | 'declined' | 'pending',
 ) {
   const request = {
     requestId: number.toString(16).repeat(32),
@@ -254,7 +254,8 @@ async function killedWithRequest(
       ...fixture.a.buyerOptions,
       paths: batchPoolChannelPaths(fixture.paths, seller),
     });
-    await channel.begin(request);
+    if (written === 'claimed') await channel.openingRecovery?.claim();
+    else await channel.begin(request);
     if (written === 'declined') {
       await channel.releaseDeclined?.(channel.snapshot().channelId, request);
       assert.equal(await pool.resolve(seller), true);
@@ -267,6 +268,7 @@ async function killedWithRequest(
 for (const [history, check] of [
   ['prepared', 'question'],
   ['declined', 'question'],
+  ['charged', 'question'],
   ['prepared', 'job'],
   ['declined', 'job'],
 ] as const)
@@ -279,10 +281,13 @@ for (const [history, check] of [
       const [first, second] = fixture.offers;
       assert.ok(first && second);
       await buyer.prepare(await first.quote(1), t.signal);
+      if (history === 'charged')
+        await buyer.execute(await first.quote(2), first.input, t.signal);
       await buyer.close();
       if (history === 'declined')
         await (await killedWithRequest(opening, 0xd, 'declined')).dispose();
-      await (await killedWithRequest(opening, 0xe)).dispose();
+      const sent = history === 'charged' ? 'claimed' : undefined;
+      await (await killedWithRequest(opening, 0xe, sent)).dispose();
       const killed = await row();
       assert.equal(killed?.uncertain, true);
 

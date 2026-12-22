@@ -44,6 +44,7 @@ import {
   catalog,
   maintained,
   manager,
+  previousLanded,
   resolveUnsent,
   resolveUnsentQuestion,
   type Options,
@@ -270,11 +271,7 @@ async function prepare<Remote extends BatchDestination>(
   return state.admission.prepare(id, quote.offer.requestId, async () => {
     try {
       await state.options.verify(quote, signal);
-      const existing = (await (await catalog(state)).list()).find(
-        (entry) => entry.terms.sellerNodeId === id,
-      );
-      if (existing?.stored?.openingPending)
-        await manager(state, existing).checkOpening(signal);
+      if (await previousLanded(state, quote, signal)) return false;
       const { terms, fresh, quoted } = await poolTerms(
         state,
         quote,

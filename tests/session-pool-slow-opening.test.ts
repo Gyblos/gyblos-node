@@ -1,0 +1,192 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+
+import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
+import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
+import { ExpiredFundedQuoteError } from '@gyblos/node/batch-buyer';
+import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import {
+  OPENING_STATUS,
+  SESSION_CODES,
+  SESSION_STATES,
+  type OpeningStatus,
+  type PaymentSessionTerms,
+} from '@gyblos/protocol/payment-session';
+
+import { multisellerLoopback } from './support/multiseller-session';
+import { until } from './support/rpc-route';
+
+async function leftOpening(t: TestContext) {
+  const fixture = await multisellerLoopback(null);
+  t.after(fixture.close);
+  let shown: OpeningStatus = OPENING_STATUS.UNKNOWN;
+  let checks = 0;
+  const [first, second] = fixture.offers;
+  assert.ok(first && second);
+  const seller = fixture.a.terms.sellerNodeId;
+  Object.assign(fixture.a.buyerOptions, {
+    openingStatus: async (store: {
+      read(): { terms: PaymentSessionTerms };
+    }) => {
+      if (store.read().terms.sellerNodeId !== seller)
+        return OPENING_STATUS.PRESENT;
+      checks++;
+      return shown;
+    },
+  });
+  const row = async () =>
+    (await inspectBatchPool(fixture.paths)).find(
+      (entry) => entry.terms.sellerNodeId === seller,
+    );
+  const closed = createBuyerSessionPool(fixture.options);
+  t.after(closed.close);
+  const preparing = closed.prepare(await first.quote(1), t.signal);
+  preparing.catch(() => undefined);
+  await until(async () => (await row())?.stored?.openingPending);
+  await closed.close();
+  await assert.rejects(preparing);
+  const left = await row();
+  assert.equal(left?.stored?.openingPending, true);
+  const released: string[] = [];
+  const buyer = createBuyerSessionPool({
+    ...fixture.options,
+    unsentRelease: (id) => async () => {
+      released.push(id);
+    },
+  });
+  t.after(buyer.close);
+  checks = 0;
+  return {
+    fixture,
+    first,
+    second,
+    buyer,
+    row,
+    released,
+    channelId: left.stored.snapshot.channelId,
+    waiting: () => until(() => checks > 1),
+    shows: (status: OpeningStatus) => (shown = status),
+  };
+}
+
+void test(
+  'a question waits for the deposit an earlier buyer left on its way, and other sellers keep answering',
+  { timeout: 60_000 },
+  async (t) => {
+    const f = await leftOpening(t);
+    const question = f.buyer.execute(
+      await f.first.quote(2),
+      f.first.input,
+      t.signal,
+    );
+    await f.waiting();
+    const other = await f.buyer.execute(
+      await f.second.quote(3),
+      f.second.input,
+      t.signal,
+    );
+    assert.equal(other.value.text, 'ok!');
+    assert.equal((await f.row())?.stored?.openingPending, true);
+    f.shows(OPENING_STATUS.PRESENT);
+    assert.equal((await question).value.text, 'ok!');
+    const opened = await f.row();
+    assert.equal(opened?.stored?.snapshot.channelId, f.channelId);
+    assert.equal(opened.stored.openingPending, undefined);
+    assert.deepEqual(f.fixture.a.calls, ['deposit']);
+    assert.deepEqual(f.released, []);
+  },
+);
+
+void test(
+  'a question whose quote expires during that wait frees its key amount and is asked again with a new quote',
+  { timeout: 60_000 },
+  async (t) => {
+    const f = await leftOpening(t);
+    const expired = await f.first.quote(2);
+    let requotes = 0;
+    const question = requotedPaidAttempt(
+      ({ quote }) => f.buyer.execute(quote, f.first.input, t.signal),
+      { nodeId: expired.offer.nodeId, quote: expired },
+      async (winner) => {
+        requotes++;
+        assert.deepEqual(f.released, [expired.offer.requestId]);
+        return { ...winner, quote: await f.first.quote(3) };
+      },
+    );
+    await f.waiting();
+    f.fixture.a.time(expired.offer.expiresAt + 1);
+    f.shows(OPENING_STATUS.PRESENT);
+    assert.equal((await question).value.text, 'ok!');
+    assert.equal(requotes, 1);
+    assert.deepEqual(f.fixture.a.calls, ['deposit']);
+  },
+);
+
+void test(
+  'a question whose earlier deposit never lands frees its key amount and leaves no request',
+  { timeout: 60_000 },
+  async (t) => {
+    const f = await leftOpening(t);
+    const quote = await f.first.quote(2);
+    const question = f.buyer.execute(quote, f.first.input, t.signal);
+    await f.waiting();
+    f.shows(OPENING_STATUS.ABSENT);
+    await assert.rejects(question, (error: unknown) => {
+      assert.ok(!(error instanceof ExpiredFundedQuoteError));
+      assert.ok(error instanceof Error && 'code' in error);
+      assert.equal(error.code, SESSION_CODES.OPENING_ABSENT);
+      return true;
+    });
+    assert.deepEqual(f.released, [quote.offer.requestId]);
+    assert.equal((await f.row())?.requestId ?? null, null);
+  },
+);
+
+void test(
+  'picking a seller whose deposit is on its way waits for it and opens nothing else',
+  { timeout: 60_000 },
+  async (t) => {
+    const f = await leftOpening(t);
+    const preparing = f.buyer.prepare(await f.first.quote(2), t.signal);
+    await f.waiting();
+    f.shows(OPENING_STATUS.PRESENT);
+    assert.equal(await preparing, false);
+    const opened = await f.row();
+    assert.equal(opened?.stored?.snapshot.state, SESSION_STATES.OPEN);
+    assert.equal(opened.stored.openingPending, undefined);
+    assert.equal(opened.stored.snapshot.channelId, f.channelId);
+    assert.deepEqual(f.fixture.a.calls, ['deposit']);
+  },
+);
+
+void test('a channel whose deposit is on its way is usable until it expires', async (t) => {
+  const f = await leftOpening(t);
+  const { terms, root } = f.fixture.a;
+  let observed = 0;
+  const eligible = (now: number) =>
+    paidChannelEligibility(
+      { GYBLOS_HOME: join(root, 'multi') },
+      {
+        payer: terms.buyer,
+        network: terms.network,
+        mint: terms.mint,
+        nodeId: terms.sellerNodeId,
+        owner: terms.owner,
+      },
+      () => now,
+      async () => {
+        observed++;
+        return undefined;
+      },
+      t.signal,
+    );
+  assert.deepEqual(await eligible(terms.expiresAt - 1), {
+    blocker: null,
+    channelRemainingAtomic: terms.depositAtomic,
+    channelId: f.channelId,
+  });
+  assert.equal(observed, 0);
+  assert.notEqual((await eligible(terms.expiresAt)).blocker, null);
+});

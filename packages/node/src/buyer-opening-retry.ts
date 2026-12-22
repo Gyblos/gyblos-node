@@ -150,7 +150,7 @@ export async function recoverBuyerOpening<T>(
     new UnsentOpeningError(SESSION_CODES.OPENING_PENDING)
   );
 }
-async function observeOpening(
+export async function observeOpening(
   evidence: OpeningRecovery,
   signal: AbortSignal,
   progress: ReturnType<typeof openingProgress>,

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
 
 import { getTransferSolInstruction } from '@solana-program/system';
 import {
@@ -13,71 +12,24 @@ import { address, lamports, signature, type Signature } from '@solana/kit';
 import { SOLANA_MAINNET_CAIP2 } from '@x402/svm';
 import { uptoTokenAccount } from 'x402-upto-metered';
 
-import {
-  LOCALHOST,
-  MAINNET_GENESIS,
-  MAINNET_GYBLOS_TREASURY,
-} from '@gyblos/config';
+import { MAINNET_GENESIS, MAINNET_GYBLOS_TREASURY } from '@gyblos/config';
 
-import { cliE2eLanding } from './cli-e2e-landing';
+import { cliE2eFinality } from './cli-e2e-finality';
+import { CliE2eExplainedRefusal, cliE2eLanding } from './cli-e2e-landing';
+import { CLI_E2E_SIDES } from './cli-e2e-rpc-faults';
+import {
+  cliE2eRpcServer,
+  option,
+  RpcFailure,
+  text,
+  type CliE2eRpcMethods,
+} from './cli-e2e-rpc-server';
 import { nativeVm } from './paid-native-vm';
 
 const RENT_BYTES_OVERHEAD = 128;
 const RENT_LAMPORTS_PER_BYTE_YEAR = 3480;
 const RENT_EXEMPTION_YEARS = 2;
 const SIGNATURE_FEE = 5000;
-const MAX_BODY_BYTES = 1_048_576;
-
-type JsonRpcParams = readonly unknown[];
-
-interface JsonRpcRequest {
-  id: unknown;
-  method: string;
-  params: JsonRpcParams;
-}
-
-class RpcFailure extends Error {
-  constructor(
-    readonly code: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
-function parseRequest(value: unknown): JsonRpcRequest {
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    !('method' in value) ||
-    typeof value.method !== 'string'
-  )
-    throw new RpcFailure(-32600, 'Invalid request');
-  const params = 'params' in value ? value.params : [];
-  return {
-    id: 'id' in value ? value.id : null,
-    method: value.method,
-    params: Array.isArray(params) ? params : [],
-  };
-}
-
-function option(params: JsonRpcParams, index: number) {
-  const value = params[index];
-  return typeof value === 'object' && value !== null
-    ? new Map(Object.entries(value))
-    : new Map<string, unknown>();
-}
-
-function text(value: unknown) {
-  assert.equal(typeof value, 'string');
-  return String(value);
-}
-
-function json(value: unknown) {
-  return JSON.stringify(value, (_key, item: unknown) =>
-    typeof item === 'bigint' ? Number(item) : item,
-  );
-}
 
 export async function cliE2eChain(now = Date.now) {
   const vm = await nativeVm(
@@ -85,14 +37,18 @@ export async function cliE2eChain(now = Date.now) {
     SOLANA_MAINNET_CAIP2,
     { treasury: MAINNET_GYBLOS_TREASURY, usdc: true },
   );
-  const calls = new Map<string, number>();
   const errors: string[] = [];
-  const context = () => ({ slot: vm.slot() });
+  const context = (commitment?: unknown) => ({
+    slot: finality.slot(commitment),
+  });
   const sync = () => vm.time(Math.floor(now() / 1000));
   let beforeSend = async () => {};
-  const landing = cliE2eLanding(async (wire) => {
+  const finality = cliE2eFinality(vm);
+  const landing = cliE2eLanding((wire) => {
     sync();
-    return String(await vm.signer.sendTransaction(wire, vm.network));
+    return finality.land(wire, async () =>
+      String(await vm.signer.sendTransaction(wire, vm.network)),
+    );
   });
   const tokenParsed = (
     owner: string,
@@ -122,8 +78,12 @@ export async function cliE2eChain(now = Date.now) {
       space: getTokenSize(),
     };
   };
-  const account = async (id: string, encoding: unknown) => {
-    const found = await vm.accountInfo(address(id), vm.network);
+  const account = async (
+    id: string,
+    encoding: unknown,
+    commitment: unknown,
+  ) => {
+    const found = await finality.account(id, commitment);
     if (!found) return null;
     const parsed =
       encoding === 'jsonParsed'
@@ -136,28 +96,25 @@ export async function cliE2eChain(now = Date.now) {
       rentEpoch: 0,
     };
   };
-  const methods: Record<
-    string,
-    (params: JsonRpcParams) => Promise<unknown> | unknown
-  > = {
+  const methods: CliE2eRpcMethods = {
     getGenesisHash: () => MAINNET_GENESIS,
     getHealth: () => 'ok',
     getVersion: () => ({ 'solana-core': '2.2.0', 'feature-set': 0 }),
-    getSlot: () => vm.slot(),
+    getSlot: (params) => finality.slot(option(params, 0).get('commitment')),
     getBlockHeight: () => vm.height(),
     getBlockTime: () => vm.blockTime(),
     minimumLedgerSlot: () => vm.history.oldestSlot,
     getFirstAvailableBlock: () => vm.history.oldestSlot,
-    getEpochInfo: () => ({
-      absoluteSlot: vm.slot(),
+    getEpochInfo: (params) => ({
+      absoluteSlot: finality.slot(option(params, 0).get('commitment')),
       blockHeight: vm.height(),
       epoch: 0,
       slotIndex: 0,
       slotsInEpoch: 432000,
       transactionCount: landing.sent().length,
     }),
-    getLatestBlockhash: () => ({
-      context: context(),
+    getLatestBlockhash: (params) => ({
+      context: context(option(params, 0).get('commitment')),
       value: {
         blockhash: vm.hints().recentBlockhash,
         lastValidBlockHeight: Number(vm.hints().lastValidBlockHeight),
@@ -172,40 +129,55 @@ export async function cliE2eChain(now = Date.now) {
       (Number(params[0]) + RENT_BYTES_OVERHEAD) *
       RENT_LAMPORTS_PER_BYTE_YEAR *
       RENT_EXEMPTION_YEARS,
-    getBalance: async (params) => ({
-      context: context(),
-      value:
-        (await vm.accountInfo(address(text(params[0])), vm.network))
-          ?.lamports ?? 0,
-    }),
-    getAccountInfo: async (params) => ({
-      context: context(),
-      value: await account(text(params[0]), option(params, 1).get('encoding')),
-    }),
+    getBalance: async (params) => {
+      const commitment = option(params, 1).get('commitment');
+      return {
+        context: context(commitment),
+        value:
+          (await finality.account(text(params[0]), commitment))?.lamports ?? 0,
+      };
+    },
+    getAccountInfo: async (params) => {
+      const config = option(params, 1);
+      const commitment = config.get('commitment');
+      return {
+        context: context(commitment),
+        value: await account(
+          text(params[0]),
+          config.get('encoding'),
+          commitment,
+        ),
+      };
+    },
     getProgramAccounts: () => [],
     getMultipleAccounts: async (params) => {
       assert.ok(Array.isArray(params[0]));
       const encoding = option(params, 1).get('encoding');
+      const commitment = option(params, 1).get('commitment');
       const ids: unknown[] = params[0];
       return {
-        context: context(),
-        value: await Promise.all(ids.map((id) => account(text(id), encoding))),
+        context: context(commitment),
+        value: await Promise.all(
+          ids.map((id) => account(text(id), encoding, commitment)),
+        ),
       };
     },
     getSignatureStatuses: (params) => {
       assert.ok(Array.isArray(params[0]));
       const ids: unknown[] = params[0];
       return {
-        context: context(),
+        context: { slot: vm.slot() },
         value: ids.map((id) => {
           const status = vm.history.status(signature(text(id)));
           return status
             ? {
                 slot: status.slot,
-                confirmations: null,
+                confirmations: finality.final(text(id)) ? null : 1,
                 err: status.err,
                 status: status.err ? { Err: status.err } : { Ok: null },
-                confirmationStatus: 'finalized',
+                confirmationStatus: finality.final(text(id))
+                  ? 'finalized'
+                  : 'confirmed',
               }
             : null;
         }),
@@ -221,6 +193,9 @@ export async function cliE2eChain(now = Date.now) {
           typeof before === 'string' ? before : undefined,
           typeof limit === 'number' ? limit : 1000,
         )
+        .filter((entry) =>
+          finality.visible(entry.signature, config.get('commitment')),
+        )
         .map((entry) => ({
           signature: entry.signature,
           slot: vm.history.status(entry.signature)?.slot ?? vm.slot(),
@@ -232,6 +207,8 @@ export async function cliE2eChain(now = Date.now) {
     },
     getTransaction: (params) => {
       const id: Signature = signature(text(params[0]));
+      if (!finality.visible(id, option(params, 1).get('commitment')))
+        return null;
       const found = vm.history.transaction(id);
       const status = vm.history.status(id);
       if (!found || !status) return null;
@@ -297,65 +274,25 @@ export async function cliE2eChain(now = Date.now) {
       await beforeSend();
       try {
         return await landing.send(text(params[0]));
-      } catch {
-        throw new RpcFailure(-32002, 'Transaction simulation failed');
+      } catch (error) {
+        throw new RpcFailure(
+          -32002,
+          'Transaction simulation failed',
+          error instanceof CliE2eExplainedRefusal
+            ? { err: 'BlockhashNotFound', logs: [] }
+            : undefined,
+        );
       }
     },
   };
-  const handle = async (value: unknown) => {
-    let id: unknown = null;
-    try {
-      const request = parseRequest(value);
-      id = request.id;
-      calls.set(request.method, (calls.get(request.method) ?? 0) + 1);
-      const method = methods[request.method];
-      if (!method) throw new RpcFailure(-32601, 'Method not found');
-      return { jsonrpc: '2.0', id, result: await method(request.params) };
-    } catch (error) {
-      errors.push(
-        (error instanceof Error ? error.message : 'failed').slice(0, 300),
-      );
-      return {
-        jsonrpc: '2.0',
-        id,
-        error:
-          error instanceof RpcFailure
-            ? { code: error.code, message: error.message }
-            : { code: -32603, message: 'Internal error' },
-      };
-    }
-  };
-  const server = createServer((incoming, outgoing) => {
-    void (async () => {
-      let size = 0;
-      const parts: Buffer[] = [];
-      for await (const part of incoming) {
-        assert.ok(Buffer.isBuffer(part));
-        size += part.length;
-        if (size > MAX_BODY_BYTES) throw new Error('RPC body too large');
-        parts.push(part);
-      }
-      const body: unknown = JSON.parse(Buffer.concat(parts).toString('utf8'));
-      const reply = Array.isArray(body)
-        ? await Promise.all(body.map(handle))
-        : await handle(body);
-      outgoing.writeHead(200, { 'content-type': 'application/json' });
-      outgoing.end(json(reply));
-    })().catch(() => {
-      if (!outgoing.headersSent) outgoing.writeHead(400);
-      outgoing.end();
-    });
-  });
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, LOCALHOST, resolve);
-  });
-  const location = server.address();
-  assert.ok(location && typeof location !== 'string');
+  const rpc = cliE2eRpcServer(methods, errors);
+  const seller = await rpc.listen(CLI_E2E_SIDES.SELLER);
+  const buyer = await rpc.listen(CLI_E2E_SIDES.BUYER);
   return {
-    url: `http://${LOCALHOST}:${location.port}`,
+    url: seller.url,
+    buyerUrl: buyer.url,
     vm,
-    calls: () => new Map(calls),
+    calls: rpc.calls,
     sent: landing.sent,
     failures: landing.failures,
     errors: () => [...errors],
@@ -390,10 +327,17 @@ export async function cliE2eChain(now = Date.now) {
     sync,
     beforeSend: (hook: () => Promise<void>) => (beforeSend = hook),
     landAfter: landing.after,
+    finalAfter: finality.after,
+    sending: landing.sending,
+    replyAfter: rpc.replyAfter,
+    failing: rpc.failing,
+    failed: rpc.failed,
     close: async () => {
       landing.clear();
-      server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      for (const { server } of [seller, buyer]) {
+        server.closeAllConnections();
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
     },
   };
 }

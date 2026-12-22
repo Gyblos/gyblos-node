@@ -1,6 +1,7 @@
 // Resolves the previous OPEN before considering renewal or closing an expired channel.
 import type { BatchStoredSession } from '@gyblos/payments-upto/batch-session';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   OPENING_STATUS,
   SESSION_CODES,
@@ -8,8 +9,14 @@ import {
 } from '@gyblos/protocol/payment-session';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
+import { openingSink } from './batch-buyer-execution';
 import { UnsentSellerChoiceError } from './buyer-channel-prepare';
-import { UnsentOpeningError } from './buyer-opening-retry';
+import {
+  ExpiredFundedQuoteError,
+  observeOpening,
+  openingProgress,
+  UnsentOpeningError,
+} from './buyer-opening-retry';
 import type { Current, State } from './buyer-session';
 import { bounded } from './operation';
 
@@ -114,6 +121,48 @@ export async function checkPreviousOpening<Remote extends BatchDestination>(
   }
   return false;
 }
+async function waitPreviousOpening<Remote extends BatchDestination>(
+  state: State<Remote>,
+  opened: Current<Remote>,
+  { offer }: SignedOfferV2,
+  signal: AbortSignal,
+) {
+  const { now, onOpeningProgress } = state.options;
+  const recovery = opened.financial.openingRecovery;
+  if (!recovery?.pending() || now() >= opened.terms.expiresAt) return false;
+  try {
+    return await checkPreviousOpening(state, opened, signal);
+  } catch (error) {
+    if (
+      !(error instanceof UnsentOpeningError) ||
+      error.code !== SESSION_CODES.OPENING_PENDING
+    )
+      throw error;
+  }
+  const progress = openingProgress(
+    openingSink(onOpeningProgress, offer.requestId),
+  );
+  await observeOpening(recovery, signal, progress);
+  signal.throwIfAborted();
+  return checkPreviousOpening(state, opened, signal);
+}
+export async function waitBeforeQuestion<Remote extends BatchDestination>(
+  state: State<Remote>,
+  opened: Current<Remote>,
+  quote: SignedOfferV2,
+  signal: AbortSignal,
+) {
+  const { now, unsentRelease } = state.options;
+  const { requestId, expiresAt } = quote.offer;
+  try {
+    const landed = await waitPreviousOpening(state, opened, quote, signal);
+    if (landed && now() >= expiresAt)
+      throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+  } catch (error) {
+    await unsentRelease?.(requestId)?.().catch(() => undefined);
+    throw error;
+  }
+}
 async function recordLanded<Remote extends BatchDestination>(
   state: State<Remote>,
 ) {
@@ -138,9 +187,12 @@ async function checkHeldOpening<Remote extends BatchDestination>(
 }
 export function heldOpeningPorts<Remote extends BatchDestination>(
   state: State<Remote>,
+  open: (signal: AbortSignal) => Promise<Current<Remote>>,
 ) {
   return {
     recordLanded: () => recordLanded(state),
+    waitOpening: async (quote: SignedOfferV2, signal: AbortSignal) =>
+      waitPreviousOpening(state, await open(signal), quote, signal),
     checkHeldOpening: (
       signal: AbortSignal,
       requested: () => Promise<boolean>,

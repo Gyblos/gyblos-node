@@ -373,10 +373,11 @@ async function eligibleStored(
     opensNoChannel(selection.renewalPolicy)
   )
     return unavailable(SESSION_CODES.REPLACEMENT_REQUIRED);
+  const expired = now() >= terms.expiresAt;
   if (selection.retiredChannel?.(snapshot.channelId))
-    return unavailable(
-      now() >= terms.expiresAt ? SESSION_CODES.EXPIRED : SESSION_CODES.CLOSED,
-    );
+    return unavailable(expired ? SESSION_CODES.EXPIRED : SESSION_CODES.CLOSED);
+  if (stored.openingPending && !expired)
+    return selectedChannel(stored, selection);
   const current = await bounded(
     observe(paths, terms, snapshot.channelId, signal),
     signal,

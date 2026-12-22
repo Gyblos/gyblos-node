@@ -344,6 +344,11 @@ export async function nativeVm(
       current.slot = blockHeight + 1n;
       svm.setClock(current);
     },
+    nextSlot() {
+      const current = svm.getClock();
+      current.slot += 1n;
+      svm.setClock(current);
+    },
     balance,
     setLamports: (owner: string, value: bigint) => {
       const found = svm.getAccount(address(owner));
