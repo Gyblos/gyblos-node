@@ -121,6 +121,7 @@ export function reportTurn(
   }
   if (result.code) write(`Error: ${result.code}\n`);
   if (result.wallet) write(walletShortfallText(result.wallet));
+  else if (result.code && result.reason) write(`${result.reason}\n`);
   if (result.usage)
     write(
       `Tokens: ${result.usage.input} input, ${result.usage.output} output\n`,
