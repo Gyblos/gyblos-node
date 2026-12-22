@@ -47,14 +47,12 @@ export function FirstTokenCard({
   return (
     <BarChartCard
       label={
-        <>
+        <span className="flex flex-wrap items-baseline gap-x-2">
           {title}
           {note ? (
-            <span className="ml-2 inline-block text-xs whitespace-nowrap text-dim">
-              {note}
-            </span>
+            <span className="text-xs whitespace-nowrap text-dim">{note}</span>
           ) : null}
-        </>
+        </span>
       }
       legend={<SideLegend />}
     >

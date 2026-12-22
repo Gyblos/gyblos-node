@@ -99,8 +99,8 @@ export async function ModelUsage({
     <>
       <FigureStrip
         items={[
-          { label: 'Input, per 1M', value: <Price value={prices.input} /> },
-          { label: 'Output, per 1M', value: <Price value={prices.output} /> },
+          { label: 'Input /1M', value: <Price value={prices.input} /> },
+          { label: 'Output /1M', value: <Price value={prices.output} /> },
           {
             label: 'Requests',
             value: <Sides value={figures.requests ?? (known ? none : null)} />,
