@@ -241,6 +241,7 @@ function syncPayingWallet(
   client: X402Client,
   post: (message: unknown) => boolean,
   rebind: (address: string) => Promise<void>,
+  window: BrowserWindow,
 ) {
   const sync = payerSync({
     active: () => wallet.active(),
@@ -255,6 +256,10 @@ function syncPayingWallet(
       }
     },
     rebind: (address) => rebindOutcome(() => rebind(address)),
+    bound: () => {
+      if (!window.isDestroyed())
+        window.webContents.mainFrame.send(DESKTOP_X402.PAYER_CHANNEL);
+    },
   });
   return { sync, unsubscribe: wallet.onChange(() => sync(true)) };
 }
@@ -324,6 +329,7 @@ export function registerDesktopX402(
     client,
     post,
     (address) => managed.rebindPayer(address),
+    window,
   );
   connected = () => void sync();
   const detach = resolveOffer

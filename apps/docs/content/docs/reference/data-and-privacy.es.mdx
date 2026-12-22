@@ -402,14 +402,14 @@ para un comprador de mainnet, que lee el registro de mainnet, y `https://api.dev
 ### Proxy RPC de Gyblos [#proxy-rpc]
 
 Un comprador de mainnet que inició sesión con GitHub y usa el RPC por defecto (`https://api.mainnet-beta.solana.com`)
-envía las lecturas de Solana de sus solicitudes pagadas (abrir canales y comprobar su estado y su liquidación) a
-través del proxy RPC de Gyblos en `rpc.gyblos.com`, que las pasa sin cambios a un proveedor comercial de RPC de
+envía las lecturas de Solana de sus solicitudes pagadas (abrir canales y comprobar su estado y su liquidación) y, en la
+app de escritorio, las del saldo de la billetera que muestra, aunque nunca pagues una solicitud, a través del proxy RPC de Gyblos en `rpc.gyblos.com`, que las pasa sin cambios a un proveedor comercial de RPC de
 Solana. El proxy ve cada consulta (direcciones de cuentas, incluida la dirección de tu billetera, y firmas de
 transacciones), tu dirección IP, el ID de nodo de tu comprador y el ID de tu cuenta de GitHub, así que puede
 relacionar tu billetera con tu cuenta de GitHub. No guarda cuerpos de consultas, direcciones ni claves en sus
 registros; cuenta las llamadas por dirección IP, nodo y cuenta para aplicar sus límites. El proveedor ve las
 consultas y la dirección del proxy, no la tuya. Para usar el proxy, el comprador pide al servicio de inicio de sesión
-un token RPC de corta duración más o menos cada cuatro minutos mientras hace solicitudes pagadas.
+un token RPC de corta duración más o menos cada cuatro minutos mientras hace estas lecturas.
 
 Cuando el proxy rechaza una consulta o no responde, el comprador envía la misma consulta al RPC público. Las lecturas
 de transacciones, las lecturas que prueban que un depósito se perdió, los retiros y la recuperación de canales siempre

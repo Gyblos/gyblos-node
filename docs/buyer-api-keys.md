@@ -331,6 +331,11 @@ again under uncapped Continue. Without this header the lookup still reports the
 used channel as closed. The header grants no authority to open a channel or
 spend funds.
 
+Desktop reads the balance it shows with an owner-authenticated, policy-bound GET
+to `/v1/gyblos/balance`, which answers `balanceAtomic` (USDC) and `solLamports`
+of the paying wallet, each `null` when it could not be read. A delegated key is
+refused.
+
 When the user confirms a paid listing, Desktop sends the same
 owner-authenticated, policy-bound POST, carrying that listing, to
 `/v1/gyblos/prepare-channel`. The buyer answers `202` once the request is valid

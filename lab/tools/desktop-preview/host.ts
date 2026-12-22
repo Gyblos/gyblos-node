@@ -269,6 +269,7 @@ export function createPreviewHost(search: string) {
   }
   const desktopX402 = {
     onProgress: () => () => {},
+    onPayer: () => () => {},
     run: async (input: unknown) => {
       const request = read(input);
       if (

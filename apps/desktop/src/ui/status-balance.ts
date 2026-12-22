@@ -27,9 +27,10 @@ function lastKnownAtomic(funding: Balance) {
 export function balanceRetryDelay(
   funding: Pick<BuyerFunding, 'balanceAtomic'> | null,
   retries: number,
+  payer: string | undefined,
 ) {
-  if (funding === null || funding.balanceAtomic !== null) return null;
-  return BALANCE_RETRY.delaysMs[retries] ?? null;
+  if (funding ? funding.balanceAtomic !== null : !payer) return null;
+  return BALANCE_RETRY.delaysMs[retries] ?? BALANCE_RETRY.steadyMs;
 }
 
 export function statusBalanceKnown(funding: Balance) {
