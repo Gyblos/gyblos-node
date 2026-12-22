@@ -112,11 +112,11 @@ class DesktopWalletSession {
         return WALLET_SETTINGS_RESULT.CANCELLED;
       if (!this.protection || !(await emptyRoot(this.root)))
         return WALLET_SETTINGS_RESULT.UNAVAILABLE;
-      await createWalletRestorer(this.root, this.protection).restore(
-        bytes,
-        password,
-        signal,
-      );
+      await createWalletRestorer(
+        this.root,
+        this.protection,
+        this.report,
+      ).restore(bytes, password, signal);
       if (
         this.paying.buyer &&
         !(await adoptBuyerKey(

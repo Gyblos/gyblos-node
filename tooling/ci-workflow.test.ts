@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -41,7 +41,7 @@ function jobSteps(name: string): { header: string; steps: Step[] } {
   const steps: Step[] = [];
   let current: Step | null = null;
   for (const line of block.slice(stepsAt).split('\n')) {
-    const start = /^ {6}- (?:if|run|uses): (.*)$/.exec(line);
+    const start = /^ {6}- (?:if|name|run|uses): (.*)$/.exec(line);
     if (start) {
       current = { condition: null, commands: [] };
       steps.push(current);
@@ -202,6 +202,16 @@ void test('ci workflow: the Windows job runs the CLI tests together, including t
       return WINDOWS_CLI_TESTS.every((file) => files.includes(file));
     }),
     `the windows job must run ${WINDOWS_CLI_TESTS.join(' ')} in one command`,
+  );
+});
+
+void test('ci workflow: the build job runs every desktop preview test', () => {
+  const pattern = 'lab/tools/desktop-preview/**/*.test.ts';
+  assert.ok(globSync(pattern, { cwd: ROOT }).length > 0, 'no preview tests');
+  const command = `node --import tsx --test "${pattern}"`;
+  assert.ok(
+    commands('build', (condition) => condition === null).includes(command),
+    `the build job must always run ${command}`,
   );
 });
 

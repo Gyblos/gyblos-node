@@ -357,6 +357,13 @@ unreadable file falls back to the defaults and never stops a withdraw.
   file holds the wallet locked, when the wallet has no onboarding marker, or
   when the app is closing. The record holds no key, path, address or error text.
 
+- **Desktop wallet restore.** Component `desktop-wallet`, operation `restore`.
+  When a restore installs the wallet but cannot record that its recovery file
+  was checked, one `WALLET_BACKUP_RECORD_FAILED` is recorded in phase `verify`
+  at warning level. The restore still succeeds and the **Billing** reminder
+  stays. Nothing is recorded when the app is closing. The record holds no key,
+  path, address or error text.
+
 - **Desktop catalog lookup.** If a signed search result has more pages and the
   next page fails, the main process writes one local warning to stderr. The code
   is `CATALOG_PAGE_FAILED`, operation `lookup`, phase `continuation`. The record

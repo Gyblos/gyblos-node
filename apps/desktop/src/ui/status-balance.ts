@@ -2,6 +2,7 @@ import { USDC_ATOMIC_UNITS_PER_USDC } from '@gyblos/node/constants';
 import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
 
 import type { BuyerFunding } from '../funding/model';
+import { MONEY_COPY } from '../money-copy';
 import { BALANCE_RETRY, USDC_DISPLAY } from './constants';
 
 const ATOMIC_DIGITS = /^\d+$/;
@@ -50,6 +51,13 @@ function centsDigits(atomic: string) {
 export function statusBalanceDigits(funding: Balance) {
   const atomic = knownAtomic(funding);
   return atomic === null ? null : centsDigits(atomic);
+}
+
+export function availableDetail(funding: Balance, loading: boolean) {
+  if (loading) return 'Checking balance…';
+  const atomic = knownAtomic(funding);
+  if (atomic === null) return 'Balance unavailable';
+  return BigInt(atomic) > 0n ? 'Ready to use' : MONEY_COPY.noBalance;
 }
 
 export function statusBalanceLabel(funding: Balance, loading: boolean) {

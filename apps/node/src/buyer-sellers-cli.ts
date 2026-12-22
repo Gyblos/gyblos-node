@@ -4,11 +4,14 @@ import { loadBuyerSelectionConfig } from '@gyblos/buyer/buyer-config-file';
 import { chainForCaip2 } from '@gyblos/config/chain';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import {
+  DISCOVERY_ERROR_CODES,
+  DiscoveryError,
   fetchSellers,
   type DiscoveredSeller,
   type DiscoveryFetch,
 } from '@gyblos/discovery-http';
 
+import { settingsFailure } from './buyer-home-failure';
 import { CLI_FAILURE_CODES } from './cli-constants';
 import { SELLERS_ERRORS } from './cli-failure';
 import { jsonFailure, jsonRequested, jsonSuccess } from './cli-json';
@@ -107,6 +110,23 @@ function parseSellersArgs(argv: readonly string[]) {
   }
 }
 
+function usageFailure(
+  output: { stdout: (text: string) => void },
+  err: (text: string) => void,
+  json: boolean,
+) {
+  if (json)
+    return jsonFailure(
+      output,
+      CLI_FAILURE_CODES.USAGE,
+      'the command line was not understood',
+      EXIT.failure,
+      { code: SELLERS_ERRORS.USAGE, usage: USAGE },
+    );
+  err(USAGE);
+  return EXIT.failure;
+}
+
 export async function main(
   argv: readonly string[] = [],
   deps: {
@@ -121,22 +141,22 @@ export async function main(
   const err = deps.err ?? ((text: string) => console.error(text));
   const output = { stdout: out };
   const parsed = parseSellersArgs(argv);
-  if (!parsed) {
-    if (jsonRequested(argv))
-      return jsonFailure(
-        output,
-        CLI_FAILURE_CODES.USAGE,
-        'the command line was not understood',
-        EXIT.failure,
-        { code: SELLERS_ERRORS.USAGE, usage: USAGE },
-      );
-    err(USAGE);
-    return 1;
-  }
+  if (!parsed) return usageFailure(output, err, jsonRequested(argv));
   const environment = deps.environment ?? process.env;
-  const config = await loadBuyerSelectionConfig(environment).catch(
-    () => undefined,
-  );
+  let config: Awaited<ReturnType<typeof loadBuyerSelectionConfig>>;
+  try {
+    config = await loadBuyerSelectionConfig(environment);
+  } catch (error) {
+    const invalid = await settingsFailure(error, environment);
+    if (invalid) {
+      if (parsed.values.json)
+        return jsonFailure(output, invalid.entry, invalid.cause, EXIT.failure, {
+          code: invalid.code,
+        });
+      err(invalid.cause);
+      return 1;
+    }
+  }
   if (!config) {
     if (parsed.values.json)
       return jsonFailure(
@@ -168,7 +188,13 @@ export async function main(
       rows.push(
         ...indexRows(result.sellers, parsed.values.model, config.pinnedNodeId),
       );
-    } catch {
+    } catch (error) {
+      if (
+        parsed.values.model !== undefined &&
+        error instanceof DiscoveryError &&
+        error.code === DISCOVERY_ERROR_CODES.INVALID_INPUT
+      )
+        return usageFailure(output, err, parsed.values.json);
       degraded = true;
       err(
         'the discovery index could not be read; showing configured sellers only\n',

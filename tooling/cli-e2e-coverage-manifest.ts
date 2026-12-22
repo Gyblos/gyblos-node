@@ -150,6 +150,7 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
     logs: ['tests/lab/cli-e2e-seller-logs.test.ts'],
     doctor: ['tests/lab/cli-e2e-seller-doctor.test.ts'],
     'config validate': ['tests/lab/cli-e2e-config-validate.test.ts'],
+    'buyer code': ['tests/lab/cli-e2e-buyer-causes.test.ts'],
     'buyer balance': ['tests/lab/cli-e2e-buyer-max-balance.test.ts'],
     'buyer doctor': ['tests/lab/cli-e2e-buyer-doctor.test.ts'],
     'buyer withdraw': ['tests/lab/cli-e2e-pool-restart.test.ts'],
@@ -206,11 +207,6 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
       kind: PENDING,
       reason:
         'Follow-up: an E2E case that sets how many seller channels open at once.',
-    },
-    'buyer code': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that saves a promo code and checks that a discounted quote uses it.',
     },
   },
 };

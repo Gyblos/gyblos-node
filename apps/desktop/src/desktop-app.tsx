@@ -81,6 +81,7 @@ import {
 import { PageBody } from './ui/PageBody';
 import { PaidSellerDialog } from './ui/PaidSellerDialog';
 import { Payments } from './ui/Payments';
+import type { Tab } from './ui/PaymentTabs';
 import { ReportBugButton } from './ui/ReportBug';
 import { Settings } from './ui/Settings';
 import { StatusBalance } from './ui/StatusBalance';
@@ -104,8 +105,10 @@ export function DesktopApp() {
   const [route, setRoute] = useState(createNavigation);
   const view = route.current;
   const navigation = MAIN_NAV;
-  function navigate(next: View) {
+  const [billingTab, setBillingTab] = useState<Tab>();
+  function navigate(next: View, tab?: Tab) {
     if (next === view) return;
+    setBillingTab(tab);
     const currentIndex = ROUTE_ORDER.findIndex((item) => item === view);
     const nextIndex = ROUTE_ORDER.findIndex((item) => item === next);
     animateChange(
@@ -493,6 +496,7 @@ export function DesktopApp() {
               paymentControl={paymentSelector()}
               x402={x402}
               onReviewX402={() => navigate(UI_VIEW.PAYMENTS)}
+              onCheckChannels={() => navigate(UI_VIEW.PAYMENTS, 'channels')}
               onBusyChange={setChatBusy}
               model={model}
               online={online}
@@ -553,6 +557,7 @@ export function DesktopApp() {
           )}
           {view === UI_VIEW.PAYMENTS && (
             <Payments
+              initialTab={billingTab}
               chat={chatController}
               onOpenChat={(id) => {
                 chatRef.current?.openChat(id);
