@@ -21,6 +21,7 @@ import {
   agentKeyShell,
   base,
   checked,
+  claudeCodeModels,
   claudeSettingsText,
   context,
   opencodeKey,
@@ -39,7 +40,11 @@ export {
   type AgentModel,
   type AgentTool,
 } from './agent-setup-constants';
-export { agentKeyCommand, agentKeyShell } from './agent-setup-endpoint';
+export {
+  agentKeyCommand,
+  agentKeyShell,
+  claudeCodeModels,
+} from './agent-setup-endpoint';
 export { codexProfileText, profileNames } from './agent-setup-profiles';
 export { AgentSetupError } from './agent-setup-metadata';
 
@@ -204,12 +209,9 @@ export function claudeCodeEnvironment(endpoint: AgentEndpoint) {
 export const claudeCodeSettings = (endpoint: AgentEndpoint) =>
   claudeSettingsText(checked(endpoint).keyFile, claudeCodeVariables(endpoint));
 function claudeCodeVariables(endpoint: AgentEndpoint): [string, string][] {
-  const served = checked(endpoint).models;
-  const usable = served.filter(
-    (model) => context(model) >= AGENT_SETUP.claudeContextTokens,
-  );
-  const models = usable.length ? usable : served;
+  const models = claudeCodeModels(checked(endpoint).models);
   const first = models[0]!;
+  const contextTokens = Math.min(...models.map(context));
   return [
     ['ANTHROPIC_BASE_URL', endpoint.origin],
     ['ANTHROPIC_MODEL', first.id],
@@ -221,11 +223,11 @@ function claudeCodeVariables(endpoint: AgentEndpoint): [string, string][] {
     ...(models[1]
       ? [['ANTHROPIC_CUSTOM_MODEL_OPTION', models[1].id] as [string, string]]
       : []),
+    ['CLAUDE_CODE_MAX_CONTEXT_TOKENS', String(contextTokens)],
     [
-      'CLAUDE_CODE_MAX_CONTEXT_TOKENS',
-      String(Math.min(...models.map(context))),
+      'CLAUDE_CODE_MAX_OUTPUT_TOKENS',
+      String(Math.min(first.maxOutputTokens, Math.floor(contextTokens / 2))),
     ],
-    ['CLAUDE_CODE_MAX_OUTPUT_TOKENS', String(first.maxOutputTokens)],
     ['CLAUDE_CODE_DISABLE_THINKING', '1'],
   ];
 }

@@ -203,7 +203,8 @@ Ejecuta el comando con el comprador en marcha: toma el tamaño de contexto de ca
 comprador puede usar. Si no puede, lo dice y usa 8.192 tokens; con `--context <tokens>` fijas tú el tamaño. Claude
 Code necesita un modelo con al menos 16.384 tokens de contexto: con menos responde "Prompt is too long" a todo.
 Si tu comprador sirve modelos por encima y por debajo de ese tamaño, los ajustes de Claude Code usan solo los
-más grandes.
+más grandes, y el comando nombra los que deja fuera. Un modelo de tamaño desconocido cuenta como 8.192 tokens.
+Con `--json`, un modelo sin `contextTokens` es uno cuyo tamaño no se conoce.
 
 Usa un archivo normal en una carpeta en la que solo tú puedas escribir. Gyblos rechaza archivos de
 configuración y perfiles enlazados. Si usas enlaces simbólicos, omite `--write` e integra manualmente

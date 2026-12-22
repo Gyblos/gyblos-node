@@ -204,7 +204,7 @@ void test(
       );
       assert.equal(
         stopped.stderr,
-        'The context size of the sellers is not known, so this uses 8192 tokens. Start the buyer with `gyblos buyer start` and run this command again, or pass --context <tokens>.\n' +
+        'The context size of the sellers is not known, so this uses 8192 tokens. Run this command again while the buyer is running (`gyblos buyer start`), or pass --context <tokens>.\n' +
           'Claude Code needs a model with at least 16384 tokens of context: with less it answers "Prompt is too long" to everything.\n',
       );
       assert.equal(seller.generations(), 0);

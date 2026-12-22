@@ -1047,7 +1047,8 @@ size for every model. When the buyer is not running or knows no size, the
 command says so and uses the same 8,192-token fallback as the desktop app. The
 Claude Code settings leave out models below 16,384 tokens when another model
 reaches it, because Claude Code answers "Prompt is too long" to everything with
-less.
+less; the command names the models it leaves out. A model of unknown size counts
+as 8,192 tokens. Claude Code's answer limit is at most half of its context.
 
 The automatic buyer can also issue bounded API keys
 ([buyer-api-keys.md](buyer-api-keys.md)) and keep reusable payment sessions

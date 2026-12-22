@@ -1,8 +1,10 @@
 import { CHAT_ROUTES, PAID_BUYER } from '@gyblos/buyer/constants';
 import { rolePathIn } from '@gyblos/config';
+import { boundedText } from '@gyblos/core/engine-http';
 import {
   AGENT_SETUP,
   AGENT_TOOLS,
+  claudeCodeModels,
   type AgentEndpoint,
   type AgentModel,
   type AgentTool,
@@ -10,7 +12,7 @@ import {
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { readPrivateFile } from '@gyblos/runtime/private-file';
 
-const MODELS_MS = 10_000;
+const MODELS = { timeoutMs: 10_000, maxBytes: 262_144 } as const;
 
 type Limits = Pick<AgentModel, 'maxOutputTokens'> & { contextTokens: number };
 
@@ -22,7 +24,11 @@ function limitsOf(row: unknown): [string, Limits][] {
   if (!Number.isSafeInteger(context) || !Number.isSafeInteger(output))
     return [];
   const contextTokens = Number(context);
-  if (contextTokens < 2 || contextTokens > AGENT_SETUP.maxContextTokens)
+  if (
+    Number(output) < 1 ||
+    contextTokens < 2 ||
+    contextTokens > AGENT_SETUP.maxContextTokens
+  )
     return [];
   const maxOutputTokens = Math.min(
     Number(output),
@@ -44,9 +50,12 @@ export async function runningBuyerLimits(
     const response = await fetch(origin + CHAT_ROUTES.models, {
       headers: { authorization: `${PAID_BUYER.authScheme} ${token.trimEnd()}` },
       redirect: 'error',
-      signal: AbortSignal.timeout(MODELS_MS),
+      signal: AbortSignal.timeout(MODELS.timeoutMs),
     });
-    const list: unknown = await response.json();
+    if (!response.ok) return new Map();
+    const list: unknown = JSON.parse(
+      await boundedText(response, MODELS.maxBytes),
+    );
     if (typeof list !== 'object' || list === null || !('data' in list))
       return new Map();
     return new Map(Array.isArray(list.data) ? list.data.flatMap(limitsOf) : []);
@@ -56,19 +65,31 @@ export async function runningBuyerLimits(
 }
 
 export function contextNotices(tool: AgentTool, { models }: AgentEndpoint) {
-  const known = models.flatMap(({ contextTokens }) => contextTokens ?? []);
   const { contextTokens, claudeContextTokens } = AGENT_SETUP;
+  const unknown = models.filter((model) => model.contextTokens === undefined);
+  const claude = claudeCodeModels(models);
+  const names = (list: readonly AgentModel[]) =>
+    list.map(({ id }) => id).join(', ');
+  const claudeNeeds = `Claude Code needs a model with at least ${claudeContextTokens} tokens of context`;
   return [
-    ...(known.length < models.length
+    ...(unknown.length
       ? [
-          `The context size of the sellers is not known, so this uses ${contextTokens} tokens. Start the buyer with \`gyblos buyer start\` and run this command again, or pass --context <tokens>.`,
+          `The context size of ${unknown.length < models.length ? names(unknown) : 'the sellers'} is not known, so this uses ${contextTokens} tokens. Run this command again while the buyer is running (\`gyblos buyer start\`), or pass --context <tokens>.`,
         ]
       : []),
-    ...(tool === AGENT_TOOLS.CLAUDE_CODE &&
-    !known.some((tokens) => tokens >= claudeContextTokens)
-      ? [
-          `Claude Code needs a model with at least ${claudeContextTokens} tokens of context: with less it answers "Prompt is too long" to everything.`,
-        ]
-      : []),
+    ...(tool !== AGENT_TOOLS.CLAUDE_CODE
+      ? []
+      : claude.length < models.length
+        ? [
+            `${claudeNeeds}, so these settings leave out ${names(models.filter((model) => !claude.includes(model)))}.`,
+          ]
+        : claude.some(
+              (model) =>
+                (model.contextTokens ?? contextTokens) >= claudeContextTokens,
+            )
+          ? []
+          : [
+              `${claudeNeeds}: with less it answers "Prompt is too long" to everything.`,
+            ]),
   ];
 }
