@@ -341,22 +341,25 @@ model with only a thinking on/off switch uses `off` and `high`.
 
 A paid offer runs with reasoning `off` in this release. A non-`off` level makes
 the seller stream the reasoning, and a paid declared offer bills that streamed
-reasoning as output tokens. Under `off`, reasoning the engine emits is refused,
-so the answer fails rather than being billed. Buyers that cannot show streamed
-reasoning refuse it, so keep `off` until a release both bills streamed reasoning
-and gives buyers support for it. The bill is at most the UTF-8 bytes of the
-delivered text, streamed reasoning and tool calls, plus 64 tokens for the answer
-and for each tool call, and at most the request's `maxTokens`. The charge never
-exceeds `maxAtomic`. A count above twice Gyblos's estimate of the answer is
-still paid, but the buyer then stops choosing that seller for later paid
-requests (see [limitations](limitations.md)). A recounted offer, the catalog's
-Qwen3 hybrids, bills the tokenizer's count of the delivered output, so hidden
-thinking it emits is never counted. Offer defaults keep thinking off where a
-model allows it, although the Qwen3 cards default to thinking on. gpt-oss always
-reasons; its vendor default is `medium`, and the offer default is `low`, though
-no engine serves it yet, because it cannot turn reasoning off. "Not verified"
-means the vendor's levels do not map one-to-one onto the closed set, so the
-catalog holds `null` for them.
+reasoning as output tokens. Under `off`, the seller ignores reasoning the
+provider sends anyway in its own field: it is never delivered and the visible
+answer is served. On a declared offer the provider's count still includes it, so
+it is billed within the limits below. An answer with only hidden reasoning
+fails. Buyers that cannot show streamed reasoning refuse it, so keep `off` until
+a release both bills streamed reasoning and gives buyers support for it. The
+bill is at most the UTF-8 bytes of the delivered text, streamed reasoning and
+tool calls, plus 64 tokens for the answer and for each tool call, and at most
+the request's `maxTokens`. The charge never exceeds `maxAtomic`. A count above
+twice Gyblos's estimate of the answer is still paid, but the buyer then stops
+choosing that seller for later paid requests (see
+[limitations](limitations.md)). A recounted offer, the catalog's Qwen3 hybrids,
+bills the tokenizer's count of the delivered output, so hidden thinking it emits
+is never counted. Offer defaults keep thinking off where a model allows it,
+although the Qwen3 cards default to thinking on. gpt-oss always reasons; its
+vendor default is `medium`, and the offer default is `low`, though no engine
+serves it yet, because it cannot turn reasoning off. "Not verified" means the
+vendor's levels do not map one-to-one onto the closed set, so the catalog holds
+`null` for them.
 
 The catalog alias for Qwen3 30B is the hybrid `qwen3:30b-a3b-q4_K_M`. Ollama's
 bare `qwen3:30b-a3b` tag points at a thinking-only build that cannot turn
@@ -398,17 +401,17 @@ entry its plugin cannot serve stops startup with that entry's code. Startup
 warms the offers one at a time and starts as soon as one is ready. While none is
 ready, `gyblos seller start` keeps waiting for an engine that may still be
 loading (`ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`, `ENGINE_INTERRUPTED`,
-`ENGINE_RATE_LIMITED`) or for memory (`SELLER_MEMORY_HEADROOM`): it tries again
-after 5 seconds, then at growing intervals of at most a minute, without a time
-limit. A wrong URL or model name looks the same as an engine that is loading, so
-the log and `gyblos seller status` (`WAITING`) show the code and what to check.
-The file is read once, so restart the seller after fixing it. With several
-offers, the seller waits while any of them may still load, and shows first a
-code that waiting cannot fix. When none may still load, startup stops. Once
-started, it warms the offers that were not ready again every minute in the
-background. The signed catalog lists only the offers that are ready: an offer
-leaves it while it renews or after a failed check, and returns with its next
-good observation.
+`ENGINE_RATE_LIMITED`, `ENGINE_REQUEST_REJECTED`) or for memory
+(`SELLER_MEMORY_HEADROOM`): it tries again after 5 seconds, then at growing
+intervals of at most a minute, without a time limit. A wrong URL or model name
+looks the same as an engine that is loading, so the log and
+`gyblos seller status` (`WAITING`) show the code and what to check. The file is
+read once, so restart the seller after fixing it. With several offers, the
+seller waits while any of them may still load, and shows first a code that
+waiting cannot fix. When none may still load, startup stops. Once started, it
+warms the offers that were not ready again every minute in the background. The
+signed catalog lists only the offers that are ready: an offer leaves it while it
+renews or after a failed check, and returns with its next good observation.
 
 The daemon prints a startup refusal as one line with its code, the `[[offers]]`
 entry it concerns and a hint. `gyblos seller status` shows the code until a

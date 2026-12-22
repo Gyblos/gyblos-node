@@ -256,6 +256,15 @@ unreadable file falls back to the defaults and never stops a withdraw.
   channel, and `SELLER_UNBILLED_RELEASE_FAILED` when an engine failure could not
   release its unbilled request (the buyer releases its side when it reconciles).
 
+  An engine failure on a paid request adds another `error` record the same way.
+  The first keeps `PAID_EXECUTION_ENGINE_UNAVAILABLE`, which is all the buyer
+  sees; the added one holds the engine's own code: `ENGINE_REQUEST_REJECTED`
+  (the provider refused the request, HTTP 400 or 422), `ENGINE_AUTH_FAILED` (the
+  key), `ENGINE_QUOTA_EXHAUSTED` (no credit), `ENGINE_RATE_LIMITED`,
+  `ENGINE_UNAVAILABLE` (no connection, a server error or any other refusal),
+  `ENGINE_INTERRUPTED`, `ENGINE_TIMEOUT` or `ENGINE_INVALID_RESPONSE`. The
+  provider's status, body and message are never recorded.
+
   `SELLER_CHAIN_STALE` (`error`) marks a paid request refused when it is
   reserved (plain or block mode) because the seller has not seen the channel
   open on chain for `BATCH_SESSION_DEFAULTS.chainStaleMs` (5 minutes): its RPC

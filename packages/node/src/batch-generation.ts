@@ -23,6 +23,7 @@ import {
   REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
 import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
+import { EngineError } from '@gyblos/protocol/engine';
 import { wireUsage } from '@gyblos/protocol/execution-wire';
 import type { ExecutionResult } from '@gyblos/protocol/free-execution';
 import { InferenceError } from '@gyblos/protocol/inference';
@@ -35,6 +36,7 @@ import type {
 
 import { runBatchSellerExecution } from './batch-session';
 import { createBatchStreamOutput } from './batch-stream-output';
+import { SELLER_ENGINE_FAILURE } from './constants';
 import { boundDeclaredUsage, declaredCharge } from './declared-usage';
 import type { LiveSellerOffer } from './seller-offer-set';
 
@@ -139,15 +141,20 @@ export async function generateBatch(
       throw batchError(run.generated.error);
     if (run.generated.error instanceof BatchChannelError)
       throw run.generated.error;
-    return batchFail(
-      signal.aborted
-        ? PAID_EXECUTION_CODES.CANCELLED
-        : PAID_EXECUTION_CODES.ENGINE,
-    );
+    if (signal.aborted) return batchFail(PAID_EXECUTION_CODES.CANCELLED);
+    throw engineRefusal(run.generated.error);
   }
   return { value: run.generated.value, bill: run.settlement };
 }
 
+function engineRefusal(error: unknown) {
+  const refusal = new BatchChannelError(PAID_EXECUTION_CODES.ENGINE);
+  return error instanceof EngineError
+    ? Object.defineProperty(refusal, SELLER_ENGINE_FAILURE, {
+        value: error.code,
+      })
+    : refusal;
+}
 function boundedMeter(
   live: LiveSellerOffer,
   input: BatchExecutionRequest['input'],

@@ -642,9 +642,10 @@ Shape rules, checked by `parseFreeExecutionResponse` without context:
   `FREE_EXECUTION_STOP_REASONS`: `quota_exhausted`, `rate_limited`,
   `engine_unavailable`, `engine_interrupted`, `engine_timeout`,
   `engine_invalid_response`. `ENGINE_ERROR_STOP_REASON` maps each uniform engine
-  error to one reason. An upstream authentication failure is reported as
-  `engine_unavailable`: the credential state of a seller's provider account is
-  not revealed to buyers. The seller keeps the exact engine code locally.
+  error to one reason. An upstream authentication failure and a request the
+  provider rejects are both reported as `engine_unavailable`: neither the
+  credential state of a seller's provider account nor the rejection is revealed
+  to buyers. The seller keeps the exact engine code locally.
 - `delivered`, when present, is exactly `{outputTokens}` with a safe integer
   from 1 to the public context bound (`PUBLIC_RECORD_LIMITS.maxContextTokens`),
   and appears only beside `FREE_EXECUTION_SELLER_CANNOT_CONTINUE`.

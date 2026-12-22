@@ -65,8 +65,10 @@ change. New vectors are added as `batch-stream-reasoning-v4.json`.
 - Until the buyer surfaces reasoning (the buyer part of the umbrella issue), the
   product buyer refuses a non-`off` level before it pays
   (`checkPaidSellerRequest`), and the stream client refuses a `reasoning` frame
-  with `PAID_EXECUTION_UNSUPPORTED` instead of dropping it. The seller refuses
-  reasoning on an `off` quote with `PAID_EXECUTION_ENGINE_UNAVAILABLE`.
+  with `PAID_EXECUTION_UNSUPPORTED` instead of dropping it. The engine adapters
+  drop reasoning a provider sends at level `off`; if an engine still delivers
+  it, the seller refuses it on an `off` quote with
+  `PAID_EXECUTION_ENGINE_UNAVAILABLE`.
 
 ## References
 
