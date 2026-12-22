@@ -19,6 +19,7 @@ import type { BuyerExecutionFactory } from './free-startup';
 import { listingRenewal } from './listing-renewal';
 import { routedRequest } from './model-routes';
 import { BUYER_CHANNEL_PREPARATION_DIAGNOSTICS } from './preparation-constants';
+import { automaticPoolRoute } from './quote-selection';
 import type { makeManager, SessionState } from './session-manager';
 import type { BuyerStartupOptions } from './session-requirements';
 import * as retiring from './session-retirement';
@@ -40,6 +41,13 @@ export function preparationReason(error: unknown) {
       (known) => known === code,
     ) ?? errorDiagnostic(error)
   );
+}
+
+function preparationMaximum(perAnswer: string) {
+  const { minDepositAtomic } = BATCH_SESSION_DEFAULTS;
+  return perAnswer !== '0' && BigInt(perAnswer) < BigInt(minDepositAtomic)
+    ? perAnswer
+    : minDepositAtomic;
 }
 
 export async function prepareSellerChannel(
@@ -69,6 +77,7 @@ export async function prepareSellerChannel(
       maxTokens: prepared.config.request.maxTokens,
     },
   );
+  const route = { pinnedNodeId: target.nodeId };
   const renewal = listingRenewal();
   const winner = await renewal.run(signal, () =>
     selectWinner(
@@ -84,12 +93,12 @@ export async function prepareSellerChannel(
       signal,
       {
         ...request,
-        maxAtomic: BATCH_SESSION_DEFAULTS.minDepositAtomic,
+        maxAtomic: preparationMaximum(request.maxAtomic),
         priceCeilings: choice
           ? choiceLimits(options, choice, request, request)
           : request.priceCeilings,
       },
-      { pinnedNodeId: target.nodeId },
+      choice ? route : automaticPoolRoute(prepared.config, route),
     ),
   );
   if (choice) verifyChosenOffer(choice, winner);

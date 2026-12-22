@@ -32,9 +32,10 @@ opening that the first question would otherwise run, with no question attached.
   gate, retired sellers and the sellers the buyer stopped paying. It is refused
   when paid answers are off.
 - The preparation quotes the chosen seller with its minimum deposit as the
-  maximum. The channel itself opens with the saved deposit, or the remaining
-  balance below it (ADR 0015). The first question then uses the open channel
-  without another deposit.
+  maximum, or the buyer's maximum per answer when that is lower, so a seller
+  that cannot answer within it gets no deposit. The channel itself opens with
+  the saved deposit, or the remaining balance below it (ADR 0015). The first
+  question then uses the open channel without another deposit.
 - It runs through the same pool, budget, intent and opening path as a question:
   the opening intent is recorded before the deposit is built, and the deposit is
   sent once, on the seller's OPEN request. The intent is cleared only when the
