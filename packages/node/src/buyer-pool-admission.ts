@@ -137,6 +137,7 @@ function createSummaryGate(
     preparing,
     touch,
     touching: (id: string) => touched.has(id) || expiries.has(id),
+    expired: expiries.ended,
     summarizing: () => summarizing,
     async maintain<T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> {
       if (!idle()) return forbid();
@@ -239,7 +240,6 @@ export function createPoolAdmissions() {
       if (leases.get(id) === lease) leases.delete(id);
     },
     resolving: expiries.resolving,
-    expired: expiries.ended,
     expire: (id: string, run: () => Promise<void>) =>
       closing ||
       gate.summarizing() ||
