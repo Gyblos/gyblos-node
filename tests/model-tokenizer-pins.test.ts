@@ -1,14 +1,18 @@
-// The Qwen3 hybrid family shares one public tokenizer and chat template: every member's tokenizer.json and
-// tokenizer_config.json hash to the pinned pair the recount uses, so each is recountable. A model without
-// that pin is not. Pure.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { MODEL } from '@gyblos/engine-ollama/constants';
-import { MODEL_CLASSIFICATIONS, MODEL_IDS } from '@gyblos/protocol/constants';
+import {
+  MODEL_CLASSIFICATIONS,
+  MODEL_IDS,
+  TOKENIZER_ARTIFACT_LAYOUTS,
+  TOKENIZER_PROFILES,
+} from '@gyblos/protocol/constants';
 import {
   MODEL_CATALOG,
   resolveModel,
+  tokenizerProfileSpec,
+  usesCertifiedOutputPrefixes,
   usesPinnedTokenizer,
 } from '@gyblos/protocol/models';
 
@@ -29,9 +33,12 @@ void test('every Qwen3 hybrid model pins the recount tokenizer and is recountabl
     assert.ok(entry?.tokenizer, id);
     assert.equal(entry.tokenizer.sha256, MODEL.tokenizerSha256, id);
     assert.equal(entry.tokenizer.configSha256, MODEL.configSha256, id);
+    assert.equal(entry.tokenizer.chatTemplateSha256, null, id);
+    assert.equal(entry.tokenizer.meteringProfile, TOKENIZER_PROFILES.QWEN3, id);
     assert.match(entry.tokenizer.repository, /^Qwen\/Qwen3-/, id);
     assert.match(entry.tokenizer.revision, /^[0-9a-f]{40}$/, id);
     assert.equal(usesPinnedTokenizer(id), true, id);
+    assert.equal(usesCertifiedOutputPrefixes(id), true, id);
   }
 });
 
@@ -51,7 +58,69 @@ void test('Ollama tags resolve to the catalog models', () => {
   }
 });
 
+void test('Qwen3.6 pins its own tokenizer profile and is recountable', () => {
+  const entry = MODEL_CATALOG.find(
+    (model) => model.id === MODEL_IDS.QWEN3_6_35B_A3B,
+  );
+  assert.ok(entry?.tokenizer);
+  assert.equal(
+    entry.tokenizer.meteringProfile,
+    TOKENIZER_PROFILES.QWEN3_6_TEXT,
+  );
+  assert.match(entry.tokenizer.chatTemplateSha256 ?? '', /^[0-9a-f]{64}$/);
+  assert.equal(usesPinnedTokenizer(MODEL_IDS.QWEN3_6_35B_A3B), true);
+  assert.equal(usesCertifiedOutputPrefixes(MODEL_IDS.QWEN3_6_35B_A3B), false);
+});
+
+void test('models sharing a metering profile pin exactly the same artifacts', () => {
+  const profiles = new Map<string, string>();
+  for (const model of MODEL_CATALOG) {
+    if (!model.tokenizer) continue;
+    const artifacts = [
+      model.tokenizer.sha256,
+      model.tokenizer.configSha256,
+      model.tokenizer.chatTemplateSha256,
+    ].join(':');
+    const key = model.tokenizer.meteringProfile;
+    assert.equal(profiles.get(key) ?? artifacts, artifacts, model.id);
+    assert.equal(
+      model.tokenizer.chatTemplateSha256 !== null,
+      tokenizerProfileSpec(key).artifacts.chatTemplate,
+      model.id,
+    );
+    profiles.set(key, artifacts);
+  }
+});
+
+void test('metering profiles specify artifact layout, input and output capabilities', () => {
+  const qwen3Spec = tokenizerProfileSpec(TOKENIZER_PROFILES.QWEN3);
+  assert.equal(qwen3Spec.renderer, TOKENIZER_PROFILES.QWEN3);
+  assert.equal(
+    qwen3Spec.artifacts.layout,
+    TOKENIZER_ARTIFACT_LAYOUTS.LEGACY_SHARED,
+  );
+  assert.equal(qwen3Spec.artifacts.chatTemplate, false);
+  assert.equal(qwen3Spec.input.tools, true);
+  assert.deepEqual(qwen3Spec.output, {
+    assistantTemplate: true,
+    certifiedPrefix: true,
+    streamCounter: true,
+  });
+
+  const qwen36Spec = tokenizerProfileSpec(TOKENIZER_PROFILES.QWEN3_6_TEXT);
+  assert.equal(qwen36Spec.renderer, TOKENIZER_PROFILES.QWEN3_6_TEXT);
+  assert.equal(qwen36Spec.artifacts.layout, TOKENIZER_ARTIFACT_LAYOUTS.PROFILE);
+  assert.equal(qwen36Spec.artifacts.chatTemplate, true);
+  assert.equal(qwen36Spec.input.tools, false);
+  assert.deepEqual(qwen36Spec.output, {
+    assistantTemplate: false,
+    certifiedPrefix: false,
+    streamCounter: false,
+  });
+});
+
 void test('a model without the pinned tokenizer is not recountable', () => {
   assert.equal(usesPinnedTokenizer(MODEL_IDS.GPT_OSS_20B), false);
   assert.equal(usesPinnedTokenizer('acme/chat-small'), false);
+  assert.equal(usesCertifiedOutputPrefixes(MODEL_IDS.GPT_OSS_20B), false);
 });

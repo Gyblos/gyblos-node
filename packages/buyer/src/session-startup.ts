@@ -46,9 +46,10 @@ function sessionExecutor(
     const only = model?.welcomeOnly;
     const { credit, request } = await welcomeBudget(base, access, only);
     if (credit) return welcome(input, signal, onDelta, model, permission);
-    if (model?.sellerChoice && !permission && request.maxAtomic !== '0') {
-      await manager.prepareChoice(model.sellerChoice.expiresAt, signal);
-      recordChosenListing(options.recordListing, model.sellerChoice);
+    const choice = model?.sellerChoice;
+    if (choice && !permission && request.maxAtomic !== '0') {
+      await manager.prepareChoice(choice.expiresAt, signal, choice.modelId);
+      recordChosenListing(options.recordListing, choice);
     }
     const retries = delegatedFreeResends(
       Boolean(permission && context.dependencies.resendAfterSend),
@@ -88,9 +89,7 @@ function sessionExecutor(
       permission,
       onDelta,
       model,
-      onUnfit: () => {
-        unfit = true;
-      },
+      onUnfit: () => (unfit = true),
       retries,
       long,
       select,

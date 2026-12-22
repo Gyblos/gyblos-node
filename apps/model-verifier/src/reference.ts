@@ -4,7 +4,10 @@ import { ROUTES } from '@gyblos/config';
 import { boundedText } from '@gyblos/core/engine-http';
 import { jsonFields } from '@gyblos/core/engine-provider';
 import { MODEL_CLASSIFICATIONS } from '@gyblos/protocol/constants';
-import { resolveModel, usesPinnedTokenizer } from '@gyblos/protocol/models';
+import {
+  resolveModel,
+  usesCertifiedOutputPrefixes,
+} from '@gyblos/protocol/models';
 
 import {
   MODEL_VERIFIER,
@@ -34,7 +37,7 @@ function catalogModel(modelId: string) {
   if (
     resolved.kind !== MODEL_CLASSIFICATIONS.CATALOG ||
     !resolved.model.aliases[0] ||
-    !usesPinnedTokenizer(modelId)
+    !usesCertifiedOutputPrefixes(modelId)
   )
     throw new ModelVerifierError(MODEL_VERIFIER_CODES.UNSUPPORTED_MODEL);
   return { id: resolved.model.id, tag: resolved.model.aliases[0] };

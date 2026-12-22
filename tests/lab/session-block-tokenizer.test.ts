@@ -24,13 +24,15 @@ void test(
   options,
   async () => {
     const meter = await tokenizer();
+    const stablePrefix = meter.stablePrefix;
+    assert.ok(stablePrefix);
     assert.equal(meter.count('internationa'), 3);
     assert.equal(meter.count('internationalization'), 2);
-    assert.deepEqual(meter.stablePrefix('internationa'), {
+    assert.deepEqual(stablePrefix('internationa'), {
       characters: 0,
       tokens: 0,
     });
-    assert.deepEqual(meter.stablePrefix('internationalization '), {
+    assert.deepEqual(stablePrefix('internationalization '), {
       characters: 20,
       tokens: 2,
     });
@@ -41,6 +43,8 @@ void test(
   options,
   async () => {
     const meter = await tokenizer();
+    const stablePrefix = meter.stablePrefix;
+    assert.ok(stablePrefix);
     for (const text of [
       'a ',
       'hello world ',
@@ -48,7 +52,7 @@ void test(
       'a\u0301 b ',
       '\u1100\u1161 a ',
     ]) {
-      const stable = meter.stablePrefix(text);
+      const stable = stablePrefix(text);
       assert.equal(stable.characters, text.length - 1);
       assert.equal(
         stable.tokens,
@@ -72,6 +76,8 @@ void test(
   options,
   async () => {
     const meter = await tokenizer();
+    const stablePrefix = meter.stablePrefix;
+    assert.ok(stablePrefix);
     assert.equal(meter.count('<|im_start'), 4);
     assert.equal(meter.count('<|im_start|>'), 1);
     for (const text of [
@@ -79,7 +85,7 @@ void test(
       'abcdefghijklmnopqrstuvwxyz'.repeat(30),
       '你好世界',
     ]) {
-      assert.deepEqual(meter.stablePrefix(text), { characters: 0, tokens: 0 });
+      assert.deepEqual(stablePrefix(text), { characters: 0, tokens: 0 });
     }
   },
 );
@@ -88,8 +94,10 @@ void test(
   options,
   async () => {
     const meter = await tokenizer();
+    const stablePrefix = meter.stablePrefix;
+    assert.ok(stablePrefix);
     const text = 'one two three four five six seven eight nine ten ';
-    const frontier = meter.stablePrefix(text, 3);
+    const frontier = stablePrefix(text, 3);
     assert.ok(frontier.characters > 0 && frontier.characters < text.length - 1);
     assert.ok(frontier.tokens >= 3);
     assert.equal(text[frontier.characters], ' ');

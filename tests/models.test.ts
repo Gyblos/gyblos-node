@@ -6,6 +6,7 @@ import {
   MODEL_CLASSIFICATIONS,
   MODEL_IDS,
   REASONING_LEVELS,
+  TOKENIZER_PROFILES,
 } from '@gyblos/protocol/constants';
 import { MODEL_CATALOG, resolveModel } from '@gyblos/protocol/models';
 
@@ -71,9 +72,10 @@ void test('model alias matching is explicit, preserves variants and accepts cust
     });
 });
 
-void test('unknown tokenizer metadata stays explicit; the Qwen3 family pins its shared tokenizer without a verification badge', () => {
+void test('unknown tokenizer metadata stays explicit; pinned models carry their artifact pins', () => {
   for (const model of MODEL_CATALOG.filter(
-    (model) => !model.id.startsWith('qwen3-'),
+    (model) =>
+      !model.id.startsWith('qwen3-') && model.id !== MODEL_IDS.QWEN3_6_35B_A3B,
   ))
     assert.equal(model.tokenizer, null);
   const tiny = resolveModel(MODEL_IDS.QWEN3_0_6B);
@@ -85,6 +87,8 @@ void test('unknown tokenizer metadata stays explicit; the Qwen3 family pins its 
     sha256: 'aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4',
     configSha256:
       'd5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101',
+    chatTemplateSha256: null,
+    meteringProfile: TOKENIZER_PROFILES.QWEN3,
   });
   assert.ok(Object.isFrozen(tiny.model.tokenizer));
 });

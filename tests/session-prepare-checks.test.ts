@@ -5,6 +5,9 @@ import { FREE_BUYER_CODES } from '@gyblos/buyer/constants';
 import type { SessionState } from '@gyblos/buyer/session-manager';
 import { prepareWinner } from '@gyblos/buyer/session-prepare';
 import { RetiredSellerChannel } from '@gyblos/buyer/session-retirement';
+import { CONTROL_METERING_MODES, MODEL_IDS } from '@gyblos/protocol/constants';
+import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   PaymentSessionError,
   SESSION_CODES,
@@ -15,16 +18,22 @@ import { batchConversation } from './support/batch-conversation';
 async function preparing(
   t: { after(run: () => Promise<void>): void },
   check: () => Promise<unknown> = async () => false,
+  patch: Partial<InferenceOfferV2> = {},
 ) {
   const f = await batchConversation();
   t.after(f.close);
-  const quote = await f.quote(1);
+  const quote = await f.quote(1, patch);
   const calls: string[] = [];
+  const models: Array<string | undefined> = [];
   const state: SessionState = { selections: new Map(), sending: new Map() };
   const manager: Parameters<typeof prepareWinner>[0] = {
     checkChannel: async () => {
       calls.push('check');
       return check();
+    },
+    prepareChoice: async (_expiresAt, _signal, model) => {
+      calls.push('meter');
+      models.push(model);
     },
     prepare: async () => {
       calls.push('prepare');
@@ -40,13 +49,33 @@ async function preparing(
       new AbortController().signal,
       checkSession,
     );
-  return { quote, calls, state, run };
+  return { quote, calls, models, state, run };
 }
 
 void test('a preparation passes the same channel check as a question before it deposits', async (t) => {
-  const { calls, run } = await preparing(t);
+  const { quote, calls, models, run } = await preparing(t);
   assert.equal(await run(), true);
-  assert.deepEqual(calls, ['check', 'prepare']);
+  assert.deepEqual(calls, ['check', 'meter', 'prepare']);
+  assert.deepEqual(models, [quote.offer.selection.modelId]);
+});
+
+void test('a declared quote for a recountable model is never prepared', async (t) => {
+  const { calls, models, run } = await preparing(t, undefined, {
+    meteringMode: CONTROL_METERING_MODES.DECLARED,
+    selection: {
+      modelId: MODEL_IDS.QWEN3_6_35B_A3B,
+      variant: null,
+      quantization: null,
+    },
+    model: {
+      name: 'synthetic-qwen36',
+      digest: 'sha256:synthetic',
+      contextTokens: 2048,
+    },
+  });
+  await assert.rejects(run(), { code: PAID_EXECUTION_CODES.UNSUPPORTED });
+  assert.deepEqual(calls, []);
+  assert.deepEqual(models, []);
 });
 
 void test('a channel check refusal stops the preparation before any deposit', async (t) => {

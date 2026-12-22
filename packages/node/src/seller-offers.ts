@@ -111,18 +111,21 @@ export async function liveSellerOffer(
   );
   // Every generation teaches the offer how fast it reads, so its quotes refuse what it cannot read in time.
   const reading = readingSpeedEngine(observation.engine);
+  const meter = await offerMeter(prepared.metering);
   const live: LiveSellerOffer = {
     index: settings.engine.index,
     selection: prepared.selection,
     offer: settings.offer,
     model: warmed.model,
     capabilities: prepared.engine.capabilities(),
-    tools: prepared.engine.supportsTools?.() ?? false,
+    tools:
+      (prepared.engine.supportsTools?.() ?? false) &&
+      meter.supportsToolCalls === true,
     meteringMode: prepared.metering.mode,
     readiness: observation.readiness,
     readingTokensPerSecond: reading.tokensPerSecond,
     engine: reading.engine,
-    meter: await offerMeter(prepared.metering),
+    meter,
     observation,
   };
   checkedControlOffer(live);

@@ -105,7 +105,10 @@ export function packagedReleaseLink(environment: HomeEnvironment) {
 export const TOKENIZER_FILENAMES = {
   tokenizer: 'tokenizer.json',
   config: 'tokenizer_config.json',
+  chatTemplate: 'chat_template.jinja',
 } as const;
+
+const TOKENIZER_PROFILE_DIRECTORY = /^[a-z0-9][a-z0-9-]*$/;
 
 // Former cwd-relative locations. Only existence is ever checked; nothing reads or moves them.
 export const LEGACY_LOCAL_PATHS = {
@@ -159,6 +162,23 @@ export function homeLayout(environment: HomeEnvironment) {
         config: join(tokenizer, TOKENIZER_FILENAMES.config),
       },
       ollamaModels: join(artifacts, ARTIFACT_DIRECTORIES.ollamaModels),
+    },
+  } as const;
+}
+
+export function tokenizerProfileLayout(
+  environment: HomeEnvironment,
+  profile: string,
+) {
+  if (!TOKENIZER_PROFILE_DIRECTORY.test(profile))
+    throw new Error('Invalid tokenizer metering profile.');
+  const directory = join(homeLayout(environment).artifacts.tokenizer, profile);
+  return {
+    directory,
+    files: {
+      tokenizer: join(directory, TOKENIZER_FILENAMES.tokenizer),
+      config: join(directory, TOKENIZER_FILENAMES.config),
+      chatTemplate: join(directory, TOKENIZER_FILENAMES.chatTemplate),
     },
   } as const;
 }

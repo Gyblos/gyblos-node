@@ -1,0 +1,247 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { sessionMeter } from '@gyblos/buyer/session-requirements';
+import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
+import { recountedMeter } from '@gyblos/node/free-meter';
+import { MODEL_IDS } from '@gyblos/protocol/constants';
+import type { ChatTokenizer } from '@gyblos/protocol/engine';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+
+import {
+  BLOCK_TEXT,
+  blockProduct,
+  blockTestMeter,
+} from './support/batch-block-product';
+import { batchConversation } from './support/batch-conversation';
+import {
+  DECLARED,
+  declaredSeller,
+  input,
+} from './support/batch-declared-seller';
+
+void test('a paid execution recounts with the meter selected for its quote model', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const wrong = {
+    input: () => 999999,
+    chat: () => 999999,
+    count: () => 999999,
+  };
+  const models: string[] = [];
+  const buyer = createBuyerSessionManager({
+    ...f.wire,
+    policy: {
+      depositAtomic: f.rig.terms.depositAtomic,
+      lifetimeMs: 3600000,
+      withdrawDelaySeconds: f.rig.terms.withdrawDelaySeconds,
+    },
+    inspect: f.inspect,
+    backend: async () => ({
+      inspect: f.inspect,
+      create: async () => f.rig.buyer,
+      observe: f.rig.sellerOptions.observe,
+    }),
+    destination: () => f.wire.destination,
+    meter: wrong,
+    meterFor: (modelId) => {
+      models.push(modelId);
+      return f.meter;
+    },
+    now: f.rig.now,
+    unresolved: async () => false,
+    verify: async () => undefined,
+  });
+  t.after(() => buyer.close());
+  const result = await buyer.execute(
+    await f.quote(1),
+    f.offers.input,
+    AbortSignal.timeout(3000),
+  );
+  assert.equal(result.value.text, 'ok!');
+  assert.ok(models.length > 0);
+  assert.deepEqual([...new Set(models)], [MODEL_IDS.QWEN3_0_6B]);
+});
+
+void test('a declared execution does not load a tokenizer profile', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  declaredSeller(4)(f.offers);
+  const selection = {
+    ...f.offers.base.selection,
+    modelId: MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+  };
+  const model = { ...f.offers.base.model, name: 'synthetic-declared' };
+  f.offers.live.selection = selection;
+  f.offers.live.model = model;
+  f.offers.live.offer = {
+    ...f.offers.live.offer,
+    modelId: MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+  };
+  let loads = 0;
+  const load = sessionMeter('10000', {
+    meter: async () => {
+      loads++;
+      return f.meter;
+    },
+  });
+  const buyer = createBuyerSessionManager({
+    ...f.wire,
+    policy: {
+      depositAtomic: f.rig.terms.depositAtomic,
+      lifetimeMs: 3600000,
+      withdrawDelaySeconds: f.rig.terms.withdrawDelaySeconds,
+    },
+    inspect: f.inspect,
+    backend: async () => ({
+      inspect: f.inspect,
+      create: async () => f.rig.buyer,
+      observe: f.rig.sellerOptions.observe,
+    }),
+    destination: () => f.wire.destination,
+    meterFor: load.meterFor,
+    now: f.rig.now,
+    unresolved: async () => false,
+    verify: async () => undefined,
+  });
+  t.after(() => buyer.close());
+  const quote = await f.quote(1, { ...DECLARED, selection, model });
+  const result = await buyer.execute(
+    quote,
+    input(f.offers),
+    AbortSignal.timeout(3000),
+  );
+  assert.equal(result.value.text, 'hola mundo');
+  assert.equal(loads, 0);
+});
+
+void test('an unprepared recount profile fails before the paid request', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const selection = {
+    ...f.offers.base.selection,
+    modelId: MODEL_IDS.QWEN3_6_35B_A3B,
+  };
+  const model = { ...f.offers.base.model, name: 'synthetic-qwen36' };
+  f.offers.live.selection = selection;
+  f.offers.live.model = model;
+  f.offers.live.offer = {
+    ...f.offers.live.offer,
+    modelId: MODEL_IDS.QWEN3_6_35B_A3B,
+  };
+  let loads = 0;
+  const load = sessionMeter('10000', {
+    meter: async () => {
+      loads++;
+      return f.meter;
+    },
+  });
+  const buyer = createBuyerSessionManager({
+    ...f.wire,
+    policy: {
+      depositAtomic: f.rig.terms.depositAtomic,
+      lifetimeMs: 3600000,
+      withdrawDelaySeconds: f.rig.terms.withdrawDelaySeconds,
+    },
+    inspect: f.inspect,
+    backend: async () => ({
+      inspect: f.inspect,
+      create: async () => f.rig.buyer,
+      observe: f.rig.sellerOptions.observe,
+    }),
+    destination: () => f.wire.destination,
+    meterFor: load.meterFor,
+    now: f.rig.now,
+    unresolved: async () => false,
+    verify: async () => undefined,
+  });
+  t.after(() => buyer.close());
+  const quote = await f.quote(1, { selection, model });
+  await assert.rejects(
+    buyer.execute(quote, f.offers.input, AbortSignal.timeout(3000)),
+    { code: PAID_EXECUTION_CODES.UNSUPPORTED },
+  );
+  assert.equal(loads, 0);
+  assert.equal(f.rig.buyer.snapshot().cumulativeAtomic, '0');
+});
+
+void test('a first recount profile without certified prefixes opens a whole-response channel', async (t) => {
+  const qwen36Meter: ChatTokenizer = {
+    input: () => 3,
+    chat: () => 3,
+    count: (text) => text.length + 1,
+  };
+  const f = await batchConversation(qwen36Meter, undefined, true);
+  t.after(f.close);
+  const selection = {
+    ...f.offers.base.selection,
+    modelId: MODEL_IDS.QWEN3_6_35B_A3B,
+  };
+  const model = { ...f.offers.base.model, name: 'synthetic-qwen36' };
+  f.offers.live.selection = selection;
+  f.offers.live.model = model;
+  f.offers.live.offer = {
+    ...f.offers.live.offer,
+    modelId: MODEL_IDS.QWEN3_6_35B_A3B,
+  };
+  const buyer = createBuyerSessionManager({
+    ...f.wire,
+    policy: {
+      depositAtomic: f.rig.terms.depositAtomic,
+      lifetimeMs: 3600000,
+      withdrawDelaySeconds: f.rig.terms.withdrawDelaySeconds,
+    },
+    inspect: f.inspect,
+    backend: async () => ({
+      inspect: f.inspect,
+      create: async () => f.rig.buyer,
+      observe: f.rig.sellerOptions.observe,
+    }),
+    destination: () => f.wire.destination,
+    meter: blockTestMeter,
+    meterFor: (modelId) =>
+      modelId === MODEL_IDS.QWEN3_6_35B_A3B ? qwen36Meter : blockTestMeter,
+    now: f.rig.now,
+    unresolved: async () => false,
+    verify: async () => undefined,
+  });
+  t.after(() => buyer.close());
+  const quote = await f.quote(1, { selection, model });
+  const result = await buyer.execute(
+    quote,
+    f.offers.input,
+    AbortSignal.timeout(3000),
+  );
+  assert.equal(result.value.text, 'ok!');
+});
+
+void test('a recount profile without certified prefixes uses whole responses on a checkpointing channel', async (t) => {
+  const qwen36Meter: ChatTokenizer = {
+    input: () => 3,
+    chat: () => 3,
+    count: (text) => text.length + 1,
+  };
+  const f = await blockProduct({
+    perConnection: true,
+    meterFor: (modelId) =>
+      modelId === MODEL_IDS.QWEN3_6_35B_A3B ? qwen36Meter : blockTestMeter,
+  });
+  t.after(f.close);
+  const signal = AbortSignal.timeout(3000);
+  await f.buyer.execute(await f.offers.quote(1), f.offers.input, signal);
+  const selection = {
+    ...f.offers.base.selection,
+    modelId: MODEL_IDS.QWEN3_6_35B_A3B,
+  };
+  const model = { ...f.offers.base.model, name: 'synthetic-qwen36' };
+  f.offers.live.selection = selection;
+  f.offers.live.model = model;
+  f.offers.live.offer = {
+    ...f.offers.live.offer,
+    modelId: MODEL_IDS.QWEN3_6_35B_A3B,
+  };
+  f.offers.live.meter = recountedMeter(qwen36Meter);
+  const quote = await f.offers.quote(2, { selection, model });
+  const value = await f.buyer.execute(quote, f.offers.input, signal);
+  assert.equal(value.text, BLOCK_TEXT);
+});

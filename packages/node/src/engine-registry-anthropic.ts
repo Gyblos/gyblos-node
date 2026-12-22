@@ -1,9 +1,3 @@
-// The Anthropic engine plugin: serves any model through the Messages API at its root URL (https anywhere,
-// or a literal loopback proxy), with an API key and reasoning off. Claude models have no public
-// tokenizer, so usage is declared by the provider; a catalog model with the pinned tokenizer (the Qwen3
-// family) is recounted, as with any engine. Every Anthropic-compatible URL is treated as paid per
-// call: readiness only describes the model, never generating. The key is read from the variable the
-// offer names and reaches only the engine.
 import { ANTHROPIC_VERSION_SEGMENT } from '@gyblos/engine-anthropic/constants';
 import { createAnthropicEngine } from '@gyblos/engine-anthropic/engine';
 import {
@@ -66,7 +60,7 @@ export const ANTHROPIC_ENGINE_FACTORY: EngineFactory = {
       metering: recounted
         ? {
             mode: CONTROL_METERING_MODES.RECOUNTED,
-            tokenizer: () => modelTokenizer(environment),
+            tokenizer: () => modelTokenizer(environment, offer.model.id),
           }
         : { mode: CONTROL_METERING_MODES.DECLARED },
       readiness: REMOTE_READINESS,

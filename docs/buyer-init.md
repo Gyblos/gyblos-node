@@ -121,11 +121,13 @@ ceiling does not force payment: the buyer still chooses free or paid execution
 from each verified signed quote. Paid execution needs USDC of the buyer's
 network in the buyer wallet; the seller pays the channel fees. In the CLI, only
 recounted quotes need the pinned tokenizer. `pnpm buyer:init` neither funds the
-wallet nor downloads the tokenizer; run `pnpm buyer:setup` to prepare the
-tokenizer for the CLI. Before sending any paid chat through the buyer it
-manages, the desktop app waits for that buyer to verify its local tokenizer,
-downloading both pinned files automatically if the copy is missing or fails
-verification. See [Paid endpoint](running-a-node.md#paid-v2-buyer-endpoint).
+wallet nor downloads the tokenizer; run `pnpm buyer:setup` to prepare the shared
+Qwen3 tokenizer for the CLI. For a non-default pinned metering profile, run
+`pnpm gyblos tokenizer --model <model>`. Before sending any paid chat through
+the buyer it manages, the desktop app waits for that buyer to verify its local
+tokenizer, downloading the pinned artifacts automatically if the copy is missing
+or fails verification. See
+[Paid endpoint](running-a-node.md#paid-v2-buyer-endpoint).
 
 Stopping a paid desktop chat during tokenizer preparation leaves its budget
 available. The app checks readiness with an authenticated, empty request to the

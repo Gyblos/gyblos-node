@@ -4,7 +4,6 @@ import { recountSessionInput } from '@gyblos/core/session-input';
 import { verifyInferenceUsage } from '@gyblos/inference/conversation';
 import {
   BATCH_METHODS,
-  BatchChannelError,
   batchError,
   batchExecutionDigest,
   batchFail,
@@ -17,11 +16,11 @@ import {
 } from '@gyblos/protocol/batch-channel';
 import { CONTROL_METERING_MODES } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import type { ChatTokenizer } from '@gyblos/protocol/engine';
 import type {
   FreeExecutionBuildInput,
   FreeExecutionResult,
 } from '@gyblos/protocol/free-execution';
-import { inferenceAllowsToolCalls } from '@gyblos/protocol/inference';
 import {
   parseOfferSignatureV2,
   parseOfferV2,
@@ -46,11 +45,12 @@ import {
   sessionReceiptPayment,
 } from './batch-receipts';
 import {
+  meterForModel,
   RefusedChannelPreparation,
   refusedLongRequest,
   remotePreparationBusy,
+  routedBuyerContext,
   UnsentChannelRequestError,
-  UnsentLongRequestError,
 } from './buyer-channel-prepare';
 import { verifyDecline } from './buyer-declined-request';
 import {
@@ -101,13 +101,14 @@ function verifiedCharge<Remote extends BatchDestination>(
   quote: SignedOfferV2,
   input: FreeExecutionBuildInput,
   result: FreeExecutionResult,
+  meter: ChatTokenizer,
 ) {
   let usage;
   try {
     usage =
       quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED
         ? verifyDeclaredUsage(input, result)
-        : verifyInferenceUsage(input, result, context.options.meter);
+        : verifyInferenceUsage(input, result, meter);
   } catch {
     return batchFail(SESSION_CODES.UNVERIFIED);
   }
@@ -235,31 +236,20 @@ function rejectExpiredFunded(error: unknown): never {
   throw error;
 }
 
-function routedBuyerContext<Remote extends BatchDestination>(
+function recountBuyerInput<Remote extends BatchDestination>(
   channel: BuyerBatchContext<Remote>,
-  quote: SignedOfferV2,
-  input: ReturnType<typeof recountSessionInput>['input'],
+  value: SignedOfferV2,
+  data: FreeExecutionBuildInput,
 ) {
-  const callable = inferenceAllowsToolCalls(input);
-  const whole =
-    quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED || callable;
-  const context = whole ? channel.wholeResponse() : channel;
-  const { options, terms, blockMode } = context;
-  if (blockMode && typeof options.meter.stablePrefix !== 'function')
-    return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
-  if (
-    quote.offer.meteringMode !== CONTROL_METERING_MODES.DECLARED &&
-    requiresAgentLimits(input) &&
-    !blockMode &&
-    !callable &&
-    typeof options.meter.stablePrefix === 'function'
-  )
-    throw new UnsentLongRequestError(
-      terms.sellerNodeId,
-      new BatchChannelError(PAID_EXECUTION_CODES.UNSUPPORTED),
-    );
-  return context;
+  const quote = {
+    offer: parseOfferV2(value.offer),
+    signature: parseOfferSignatureV2(value.signature),
+  };
+  const meter = meterForModel(channel.options, quote.offer.selection.modelId);
+  const { input } = recountSessionInput(quote, data, meter);
+  return { quote, meter, input };
 }
+
 export async function runBuyerBatch<Remote extends BatchDestination>(
   channel: BuyerBatchContext<Remote>,
   value: SignedOfferV2,
@@ -267,12 +257,8 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
   signal: AbortSignal,
   onDelta?: (text: string) => Promise<void>,
 ) {
-  const quote = {
-    offer: parseOfferV2(value.offer),
-    signature: parseOfferSignatureV2(value.signature),
-  };
-  const { input } = recountSessionInput(quote, data, channel.options.meter);
-  const context = routedBuyerContext(channel, quote, input);
+  const { quote, meter, input } = recountBuyerInput(channel, value, data);
+  const context = routedBuyerContext(channel, quote, input, meter);
   const { options, terms, blockMode } = context;
   const verify = (current: AbortSignal) =>
     verifyBuyerQuote(context, quote, current);
@@ -330,11 +316,12 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
     await (blockMode ? blockDigest : batchExecutionDigest)(request),
   );
   signal.throwIfAborted();
-  if (blockMode) return runBuyerBlocks(context, request, signal, onDelta);
+  if (blockMode)
+    return runBuyerBlocks(context, request, signal, meter, onDelta);
   return runBuyerSession(context, request, {
     started,
     verifyUsage: async (result) =>
-      verifiedCharge(context, quote, input, result),
+      verifiedCharge(context, quote, input, result, meter),
     signal,
     onDelta,
   });
