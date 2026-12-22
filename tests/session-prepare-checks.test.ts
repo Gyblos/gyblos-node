@@ -151,6 +151,21 @@ void test('a missing token counter stops the preparation of a recounted quote be
   assert.deepEqual(calls, []);
 });
 
+void test('a free quote needs no token counter to be told apart from a paid one', async (t) => {
+  const { quote, calls, run } = await preparing(t, undefined, async () =>
+    assert.fail('a free quote loads no token counter'),
+  );
+  const free = {
+    ...quote,
+    offer: {
+      ...quote.offer,
+      prices: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
+    },
+  };
+  await run('1000', undefined, undefined, free);
+  assert.deepEqual(calls, ['check', 'prepare']);
+});
+
 void test('paid answers switched off prepare nothing', async (t) => {
   const { calls, run } = await preparing(t);
   await assert.rejects(

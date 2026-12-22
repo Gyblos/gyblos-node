@@ -164,7 +164,10 @@ export async function prepareWinner(
       throw new retiring.RetiredSellerChannel(winner.nodeId);
   };
   stopped();
-  if (winner.quote.offer.meteringMode === CONTROL_METERING_MODES.RECOUNTED)
+  if (
+    paid &&
+    winner.quote.offer.meteringMode === CONTROL_METERING_MODES.RECOUNTED
+  )
     await bounded(manager.preparePaidChat(), signal);
   await manager.checkChannel(winner.quote, signal, undefined, false, false);
   if (checkSession && !(await checkSession()))
