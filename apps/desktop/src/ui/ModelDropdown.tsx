@@ -7,7 +7,7 @@ import { AddFundsDialog } from './BuyerFunding';
 import { MENU_GEOMETRY, MODEL_SOURCE } from './constants';
 import { Dropdown } from './Dropdown';
 import { chatModelFamily } from './model-mark';
-import { priceRange, usdPerMtok } from './model-price';
+import { pickedPriceKnown, priceRange, usdPerMtok } from './model-price';
 import type { ModelOption } from './model-types';
 import { ModelMark } from './ModelMark';
 import { NetworkSellerMenu } from './NetworkSellerMenu';
@@ -258,8 +258,7 @@ function PickerTrigger({
       {model.name}
       {model.automatic ? (
         <Badge>Auto</Badge>
-      ) : network &&
-        !models.some((item) => item.id === model.id) ? null : model.free ? (
+      ) : !pickedPriceKnown(model, models, network) ? null : model.free ? (
         <Badge>Free</Badge>
       ) : (
         <span className="model-trigger-price" title={priceLabel(model)}>

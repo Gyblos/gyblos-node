@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 
+import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
 import {
   CHANNEL_COPY,
   channelCloseMessage,
@@ -283,6 +284,14 @@ void test('the channel settings line names the limit, the choice and the continu
       maxChannels: 5,
     }),
     'Up to 5 at once · Continue with the same seller · 2.00 USDC continue limit · Managed in Settings',
+  );
+  assert.equal(
+    channelSettingsSummary({
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+      continueBudgetAtomic: NO_SPENDING_CAP_ATOMIC,
+      maxChannels: 5,
+    }),
+    'Up to 5 at once · Continue with the same seller · Managed in Settings',
   );
   assert.equal(
     channelSettingsSummary({
