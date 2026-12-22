@@ -29,6 +29,7 @@ import {
   budget,
   covers,
   holdsNoDeposit,
+  markUnprovenOpenings,
   noteLive,
   poolLive,
   returnedRow,
@@ -249,11 +250,12 @@ async function resolve(
   return true;
 }
 async function liveRows(
-  paths: BatchPoolOptions['paths'],
+  options: BatchPoolOptions,
   store: PoolContext['store'],
 ) {
   try {
-    return await poolLive(paths, store.read().entries);
+    await markUnprovenOpenings(options, store.read().entries);
+    return await poolLive(options.paths, store.read().entries);
   } catch (error) {
     await store.dispose();
     throw error;
@@ -281,7 +283,7 @@ export async function openBatchBuyerPool(
     if (!row) return sessionFail(SESSION_CODES.BINDING);
     return row;
   };
-  const live = await liveRows(options.paths, store);
+  const live = await liveRows(options, store);
   const context: PoolContext = {
     hints: new Map(),
     options,
