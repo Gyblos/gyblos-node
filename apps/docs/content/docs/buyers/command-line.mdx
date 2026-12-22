@@ -44,7 +44,8 @@ It sets up a buyer on Solana [mainnet](#mainnet); to test without real funds, se
 [devnet](#devnet) instead. It needs an interactive terminal. Press Enter at the first question to use any seller registered on the
 network. Setup creates the buyer's identity and settings, then shows a summary and asks before saving. It
 starts with a zero maximum per response, so the buyer uses free offers only. It sends no payment and changes
-nothing that already exists. `gyblos buyer init --json` asks nothing: it saves the default answers for the
+nothing that already exists. When it finishes, it lists what you would still need to pay for answers and names the
+next commands: `gyblos buyer login`, which chat requires, then `gyblos buyer chat`. `gyblos buyer init --json` asks nothing: it saves the default answers for the
 network and writes [one result document](#json-output).
 
 ## List sellers [#sellers]
@@ -56,8 +57,11 @@ gyblos buyer sellers [--model <id>] [--json]
 Lists the sellers your buyer can use: the sellers configured during setup and, when your setup uses network
 discovery, the ones the discovery index currently lists for your model. Index rows show NodeId, owner, state,
 prices and whether the offer is free or paid; configured rows show the NodeId, owner and whether the seller is
-pinned. `--model <id>` filters the list to one model, and `--json` writes the same listing as one
-[result document](#json-output), with `data.degraded` set to `true` when your setup uses discovery and the
+pinned. Prices are in USDC per million tokens. Without `--model`, a last line names the model from your settings
+and the models served now; `--model <id>` lists another one. When no seller serves the model, the command says
+so, names the models that are served and exits 0. `--json` writes the same listing as one
+[result document](#json-output), with exact prices in atomic units (1 USDC is 1,000,000) and with
+`data.degraded` set to `true` when your setup uses discovery and the
 index could not be read. `data.sellers` then holds only the configured sellers and the exit code stays 0.
 Use a NodeId from this list with `--seller` below. A listing is not identity proof: to pin a seller, verify its
 NodeId and owner wallet from an independent, trusted source.
@@ -108,10 +112,10 @@ succeed, or `{"ok": false, "version": 1, "code": ..., "message": ..., "remediati
 command's own reason, so a script can branch without reading the message. The exit code is the same as
 without `--json`: `buyer withdraw` and `channels close` still exit 2 when another run is needed.
 `buyer chat --json` writes one document for each turn instead, with `data.text`, `data.usage` and
-`data.payment` when the turn completed. Standard output carries only these documents: the chat header, the streamed answer, the `You:` prompt and the status lines go to standard error, so a script reads the answer from `data.text`. A question rejected before it is sent writes a failure document with code `CLI_USAGE`, `detail.code` `BUYER_CHAT_REJECTED` and `gyblos_never_sent` set to `true`. With `--timing`, the document also has `data.timing`, and a failure's `detail` has `timing`. A turn that did
+`data.payment` when the turn completed. Standard output carries only these documents: the chat header, the streamed answer, the `You:` prompt and the status lines go to standard error, so a script reads the answer from `data.text`. A question rejected before it is sent writes a failure document with code `CLI_USAGE`, `detail.code` `BUYER_CHAT_REJECTED` and `gyblos_never_sent` set to `true`. When the chat cannot start, it writes one failure document and exits 1: `detail.reason` names the cause, such as `BUYER_LOGIN_REQUIRED`, or `BUYER_PAYMENT_JOURNAL_UNAVAILABLE` when another buyer is already running with the same home or a lock left there cannot be taken. With `--timing`, the document also has `data.timing`, and a failure's `detail` has `timing`. A turn that did
 not complete is a failure document whose `detail` names its `code` (`null` when the seller gave none)
 and carries `gyblos_never_sent`, the wallet shortfall fields when there are any, and `payment` when the
-seller reported one. An unknown or missing buyer command with `--json` writes one failure document, with
+seller reported one. Before `gyblos buyer init`, every command that needs a buyer answers with the same sentence, exits 1 and, with `--json`, writes `code` `CLI_CONFIG_MISSING`; `doctor` reports it in its own document. An unknown or missing buyer command with `--json` writes one failure document, with
 `code` `CLI_USAGE` and the usage in `detail.usage`, as an unknown seller command does; without `--json` the
 usage prints as text.
 

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { spentDetail } from '@gyblos/desktop/spent-detail';
+import { DEVNET_USDC, MAINNET } from '@gyblos/config/network';
+import { chatSpentAtomic, spentDetail } from '@gyblos/desktop/spent-detail';
 import { availableDetail } from '@gyblos/desktop/status-balance';
 import { emptyUsdcApi } from '@gyblos/desktop/usdc-api-model';
 import { emptyX402 } from '@gyblos/desktop/x402-model';
@@ -79,4 +80,72 @@ void test('Spent does not claim a failed read when the records were read', () =>
     detail({ buyer: { policy, summary: { ...summary, policy: previous } } }),
     NORMAL,
   );
+});
+
+const paid = (at: number, chargeAtomic: string, patch: object = {}) => ({
+  id: String(at),
+  sessionId: String(at),
+  at,
+  chargeAtomic,
+  transaction: null,
+  free: false,
+  policy: { ...policy, mint: DEVNET_USDC, ...patch },
+});
+const single = {
+  ...emptyX402(),
+  policy: { ...policy, policyId: policy.payer },
+  spentAtomic: '4000',
+};
+
+void test('Spent adds every answer paid since the app opened, also after the buyer restarts', () => {
+  const summary = {
+    ...single,
+    records: [
+      paid(10, '9000'),
+      paid(20, '1000', { policyId: 'an-older-policy' }),
+      paid(30, '4000', { policyId: policy.payer }),
+    ],
+  };
+  assert.equal(chatSpentAtomic({ policy, summary }, 15), 5000n);
+  assert.equal(
+    chatSpentAtomic({ policy, summary: emptyX402() }, 15),
+    0n,
+    'nothing was paid yet',
+  );
+});
+
+void test('Spent never adds what another wallet or network paid', () => {
+  const summary = {
+    ...single,
+    records: [
+      paid(20, '1000', { payer: 'another wallet' }),
+      paid(21, '2000', { network: MAINNET }),
+      paid(22, '4000'),
+    ],
+  };
+  assert.equal(chatSpentAtomic({ policy, summary }, 15), 4000n);
+});
+
+void test('Spent follows the chat budget while one is active and stays unknown under review', () => {
+  const budget = {
+    ...emptyX402(),
+    active: true,
+    policy,
+    spentAtomic: '3000',
+    records: [paid(20, '1000'), paid(30, '3000')],
+  };
+  assert.equal(chatSpentAtomic({ policy, summary: budget }, 15), 3000n);
+  assert.equal(
+    chatSpentAtomic(
+      { policy: { ...policy, policyId: policy.payer }, summary: budget },
+      15,
+    ),
+    null,
+  );
+  for (const summary of [
+    { ...single, blocked: true },
+    { ...single, available: false },
+  ])
+    assert.equal(chatSpentAtomic({ policy, summary }, 15), null);
+  assert.equal(chatSpentAtomic({ policy: null, summary: single }, 15), null);
 });

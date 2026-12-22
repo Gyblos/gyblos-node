@@ -21,6 +21,7 @@ import {
   SELLERS_EMPTY,
   verifiedOnly,
 } from '../lib/seller-identity';
+import { sellerTotals } from '../lib/seller-profile';
 import { getSellerStats } from '../lib/seller-stats';
 import { requestsKnown } from '../lib/usage';
 import { Flow } from './board/animated-number';
@@ -69,11 +70,11 @@ const SORTS = {
   since: ({ seller }: Offer) => since(seller) ?? undefined,
 };
 
-async function OfferRequests({
-  offer: { seller, model },
+async function SellerRequests({
+  nodeId,
   days,
 }: {
-  offer: Offer;
+  nodeId: string;
   days: RangeDays;
 }) {
   const [{ window }, { network }] = await Promise.all([
@@ -81,20 +82,18 @@ async function OfferRequests({
     requestNetwork(),
   ]);
   const stats = await getSellerStats(
-    seller.nodeId,
+    nodeId,
     window,
     WHOLE_RANGE,
     false,
     network,
   );
-  const served = stats.models.find(
-    (item) => modelKey(item) === modelKey(model),
-  );
+  const { paid, free } = sellerTotals(stats.days);
   return (
     <Sides
       value={requestsFigure(
-        served?.paid?.requests.headline ?? 0,
-        served?.free?.requests.headline ?? 0,
+        paid.requests,
+        free.requests,
         requestsKnown(stats.days),
       )}
     />
@@ -156,9 +155,11 @@ function offerRow({
       />,
       ...priceCells(offerPrices(model)),
       count(model.contextTokens),
-      <Suspense key="requests" fallback={null}>
-        <OfferRequests offer={offer} days={query.days} />
-      </Suspense>,
+      first ? (
+        <Suspense key="requests" fallback={null}>
+          <SellerRequests nodeId={nodeId} days={query.days} />
+        </Suspense>
+      ) : null,
       first ? (
         <Suspense key="received" fallback={null}>
           <SellerReceived owner={owner} days={query.days} />
