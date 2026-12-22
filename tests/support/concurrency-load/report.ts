@@ -35,6 +35,7 @@ export interface LoadEvidence {
   answers: readonly LoadAnswer[];
   calls: readonly EngineCall[];
   enginePeak: number;
+  limit: number | undefined;
   buyerNodeIds: readonly string[];
   receipts: readonly ReceiptUsage[];
   samples: readonly LoopSample[];
@@ -73,20 +74,19 @@ function comparisons(evidence: LoadEvidence) {
     evidence.calls.find((call) => call.tag === answer.tag && !call.cut);
   const pairOf = (answer: LoadAnswer) =>
     [answer.inputTokens ?? -1, answer.outputTokens ?? -1] as const;
-  const receiptGaps = evidence.buyerNodeIds.flatMap((nodeId, buyer) =>
-    missing(
-      tokenPairs(
-        [...evidence.warmup, ...good]
-          .filter((row) => row.buyer === buyer)
-          .map(pairOf),
-      ),
-      tokenPairs(
-        evidence.receipts
-          .filter((row) => row.buyerNodeId === nodeId)
-          .map((row) => [row.inputTokens, row.outputTokens] as const),
-      ),
-    ).map((tokens) => `buyer ${buyer}: ${tokens}`),
-  );
+  const receiptRows = evidence.buyerNodeIds.map((nodeId, buyer) => ({
+    buyer,
+    answered: tokenPairs(
+      [...evidence.warmup, ...good]
+        .filter((row) => row.buyer === buyer)
+        .map(pairOf),
+    ),
+    stored: tokenPairs(
+      evidence.receipts
+        .filter((row) => row.buyerNodeId === nodeId)
+        .map((row) => [row.inputTokens, row.outputTokens] as const),
+    ),
+  }));
   const paid = good.filter((answer) => answer.approvedAtomic !== null);
   const channelGaps = [...new Set(paid.map((answer) => answer.buyer))].filter(
     (buyer) => {
@@ -119,7 +119,13 @@ function comparisons(evidence: LoadEvidence) {
     tokenDifferences: good
       .map(usageOf)
       .filter((row) => row.input !== 0 || row.output !== 0),
-    receiptsMissing: receiptGaps,
+    receiptsMissing: receiptRows.flatMap(({ buyer, answered, stored }) =>
+      missing(answered, stored).map((tokens) => `buyer ${buyer}: ${tokens}`),
+    ),
+    receiptsWithoutAnswer: receiptRows.flatMap(({ buyer, answered, stored }) =>
+      missing(stored, answered).map((tokens) => `buyer ${buyer}: ${tokens}`),
+    ),
+    limitExceeded: evidence.enginePeak > (evidence.limit ?? Infinity),
     paidAnswers: paid.length,
     channelTotalsWrong: channelGaps.length,
   };
@@ -191,4 +197,21 @@ export function loadReport(evidence: LoadEvidence) {
     },
     checks: comparisons(evidence),
   };
+}
+
+const INFORMATIVE: readonly string[] = ['paidAnswers', 'tokenDifferences'];
+
+export function loadProblems(
+  report: Pick<ReturnType<typeof loadReport>, 'answered' | 'checks'>,
+  charges: Record<string, readonly string[]>,
+) {
+  const found = Object.entries({ ...report.checks, ...charges }).filter(
+    ([name, value]) =>
+      !INFORMATIVE.includes(name) &&
+      (Array.isArray(value) ? value.length > 0 : Boolean(value)),
+  );
+  return [
+    ...(report.answered ? [] : ['nothingAnswered']),
+    ...found.map(([name]) => name),
+  ];
 }

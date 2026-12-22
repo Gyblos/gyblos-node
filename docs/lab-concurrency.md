@@ -63,15 +63,21 @@ at least the limit being measured.
 
 ## Read the result
 
+- `problems`: the names of the checks below that found something, or
+  `nothingAnswered`. It must be empty; otherwise the command exits with 1.
+- `errors`, `warmupErrors`: refusals and failures of the measured questions and
+  of the first question of each buyer, by code.
 - `enginePeak`: the most requests the engine had at the same time.
 - `firstTextMs`, `tokensPerSecond`: as seen by the buyers.
 - `seller`: peak memory and the longest event loop delay during the load.
 - `checks.textMismatches`: answers whose text is not the engine's text for that
   request. Any entry means answers were crossed or altered.
 - `checks.tokenDifferences`: requests whose token counts differ from the
-  engine's.
-- `checks.receiptsMissing`: answers without a seller receipt for that buyer with
-  the same counts.
+  engine's. It is not a problem by itself: the seller recounts some models with
+  its own tokenizer.
+- `checks.limitExceeded`: the engine had more requests at once than `--limit`.
+- `checks.receiptsMissing`, `checks.receiptsWithoutAnswer`: answers without a
+  seller receipt for that buyer with the same counts.
 - `checks.channelTotalsWrong`: buyers whose channel total is not the sum of
   their charges.
 - `charges`: compares every question, including the one before and the one after

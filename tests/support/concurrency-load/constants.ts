@@ -1,13 +1,16 @@
+import { ROUTES } from '@gyblos/config';
+import { ENGINE_KINDS, OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
+
 export const LOAD_ENGINES = {
-  OPENAI: 'openai',
-  OLLAMA: 'ollama',
+  OPENAI: ENGINE_KINDS.OPENAI,
+  OLLAMA: ENGINE_KINDS.OLLAMA,
   PACED: 'paced',
 } as const;
 export type LoadEngine = (typeof LOAD_ENGINES)[keyof typeof LOAD_ENGINES];
 
 export const LOAD_PAYMENTS = {
-  FREE: 'free',
-  PAID: 'paid',
+  FREE: OFFER_PRICING_KINDS.FREE,
+  PAID: OFFER_PRICING_KINDS.PAID,
   MIXED: 'mixed',
 } as const;
 export type LoadPayment = (typeof LOAD_PAYMENTS)[keyof typeof LOAD_PAYMENTS];
@@ -25,11 +28,11 @@ export const LOAD = {
   recoveryRetryMs: 3_000,
   settleMs: 2_000,
   receiptTries: 10,
-  tag: /\[load-b\d+-r\d+\]/,
+  tag: /\[load-b(\d+)-r\d+\]/,
   freeCap: 10_000_000,
   buyerCap: 1_000_000,
   pacedModel: 'paced/model',
-  generationPaths: ['/v1/chat/completions', '/api/generate'],
+  generationPaths: [ROUTES.inference, ROUTES.ollamaGenerate],
 } as const;
 
 export const LOAD_DEFAULTS = {

@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 
 import { PAID_BUYER } from '@gyblos/buyer/constants';
+import { LOOPBACK_HOST_NAMES } from '@gyblos/config';
 import { MODEL } from '@gyblos/engine-ollama/model';
 import { listReceipts } from '@gyblos/node/receipts';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
@@ -15,11 +16,12 @@ import { cliE2eListed } from '../cli-e2e-listed';
 import { chargeChecks, sellerCharges } from './charges';
 import { LOAD, LOAD_DEFAULTS, LOAD_ENGINES, LOAD_PAYMENTS } from './constants';
 import { diagnosticCodes } from './diagnostic-codes';
-import { startEngineTap } from './engine-tap';
+import { startEngineTap, type EngineTap } from './engine-tap';
 import { loopSamples } from './loop-sampler';
 import { startPacedEngine } from './paced-engine';
 import { askAfterLoad } from './recovery';
-import { completedUsage, loadReport } from './report';
+import { completedUsage, loadProblems, loadReport } from './report';
+import { keepRigCurrent } from './rig-clock';
 import {
   copyTokenizer,
   isPaidBuyer,
@@ -32,6 +34,7 @@ import { askStreaming, type LoadAnswer } from './stream-ask';
 
 type Buyer = Awaited<ReturnType<CliE2eHost['buyer']>>;
 
+const LOOPBACK_NAMES: readonly string[] = LOOPBACK_HOST_NAMES;
 const LOOP_FILE = 'event-loop.jsonl';
 
 function question(options: LoadOptions, buyer: number, round: number) {
@@ -81,20 +84,26 @@ export async function runLoad(options: LoadOptions) {
     options.engine === LOAD_ENGINES.PACED
       ? await startPacedEngine(options.pacedMs)
       : undefined;
-  const upstream = options.engineUrl ?? paced?.base;
-  if (!upstream) throw new Error('A real engine needs --engine-url.');
-  const tap = await startEngineTap(upstream, upstreamPath(options.engine));
+  try {
+    const upstream = options.engineUrl ?? paced?.base;
+    if (!upstream) throw new Error('A real engine needs --engine-url.');
+    const tap = await startEngineTap(upstream, upstreamPath(options.engine));
+    try {
+      return await loadThrough(options, tap);
+    } finally {
+      await tap.close();
+    }
+  } finally {
+    await paced?.close();
+  }
+}
+
+async function loadThrough(options: LoadOptions, tap: EngineTap) {
   const host = await cliE2eHost({
     [CLI_E2E_ENV.loopFile]: LOOP_FILE,
     [CLI_E2E_ENV.loopMs]: String(LOAD.sampleMs),
   });
-  const timers = [
-    setInterval(() => void host.renewLogins(), LOAD.loginRenewMs),
-    setInterval(() => {
-      host.chain.sync();
-      host.chain.vm.advance(LOAD.slotsPerTick);
-    }, LOAD.chainTickMs),
-  ];
+  const clock = keepRigCurrent(host);
   try {
     const seller = await host.seller(
       undefined,
@@ -111,8 +120,14 @@ export async function runLoad(options: LoadOptions) {
         },
       },
     );
-    const listed = await cliE2eListed(host, seller, loadModel(options, 0));
-    if (!listed) throw new Error('The seller is not listed.');
+    const models = new Set(
+      Array.from({ length: options.buyers }, (_, index) =>
+        loadModel(options, index),
+      ),
+    );
+    for (const model of models)
+      if (!(await cliE2eListed(host, seller, model)))
+        throw new Error('The seller is not listed.');
     const buyers = await startBuyers(host, seller, options);
     const ask = async (index: number, round: number) => {
       const buyer = buyers[index]!;
@@ -183,25 +198,30 @@ export async function runLoad(options: LoadOptions) {
     const allReceipts = await receiptsAfter(
       expected + recovered.filter((answer) => !answer.error).length,
     );
+    const charges = chargeChecks({
+      answers: [...warmup, ...answers, ...recovered],
+      calls: tap.calls,
+      buyerNodeIds: buyers.map((buyer) => buyer.role.nodeId),
+      paid: (buyer) => isPaidBuyer(options, buyer),
+      charges: sellerCharges(allReceipts),
+    });
+    const report = loadReport({
+      warmup,
+      answers,
+      calls,
+      enginePeak,
+      limit: options.limit,
+      buyerNodeIds: buyers.map((buyer) => buyer.role.nodeId),
+      receipts,
+      samples: await loopSamples(join(seller.home.root, LOOP_FILE), from, to),
+    });
     return {
+      problems: loadProblems(report, charges),
       hostLoad: { before: hostLoadBefore, after: hostLoadAfter },
-      charges: chargeChecks({
-        answers: [...warmup, ...answers, ...recovered],
-        calls: tap.calls,
-        buyerNodeIds: buyers.map((buyer) => buyer.role.nodeId),
-        paid: (buyer) => isPaidBuyer(options, buyer),
-        charges: sellerCharges(allReceipts),
-      }),
+      charges,
       options: { ...options, engineUrl: undefined, tokenizer: undefined },
-      report: loadReport({
-        warmup,
-        answers,
-        calls,
-        enginePeak,
-        buyerNodeIds: buyers.map((buyer) => buyer.role.nodeId),
-        receipts,
-        samples: await loopSamples(join(seller.home.root, LOOP_FILE), from, to),
-      }),
+      report,
+      loginRenewalFailures: clock.failures(),
       warmupErrors,
       receipts: { expected, stored: receipts.length },
       diagnostics: await diagnosticCodes([
@@ -226,9 +246,8 @@ export async function runLoad(options: LoadOptions) {
       })),
     };
   } finally {
-    for (const timer of timers) clearInterval(timer);
+    await clock.stop();
     await host.close();
-    await paced?.close();
   }
 }
 
@@ -265,11 +284,21 @@ export function loadOptions(argv: readonly string[]): LoadOptions {
       'requests-per-minute': text,
     },
   });
+  const engine = member(LOAD_ENGINES, values.engine ?? LOAD_DEFAULTS.engine);
+  const payment = member(
+    LOAD_PAYMENTS,
+    values.payment ?? LOAD_DEFAULTS.payment,
+  );
+  if (engine === LOAD_ENGINES.OLLAMA && payment === LOAD_PAYMENTS.MIXED)
+    throw new Error('Ollama serves one offer, so it cannot be mixed.');
+  const engineUrl = values['engine-url'];
+  if (engineUrl && !LOOPBACK_NAMES.includes(new URL(engineUrl).hostname))
+    throw new Error('The engine must be on loopback.');
   return {
-    engine: member(LOAD_ENGINES, values.engine ?? LOAD_DEFAULTS.engine),
-    engineUrl: values['engine-url'],
+    engine,
+    engineUrl,
     tokenizer: values.tokenizer,
-    payment: member(LOAD_PAYMENTS, values.payment ?? LOAD_DEFAULTS.payment),
+    payment,
     buyers: integer(values.buyers, LOAD_DEFAULTS.buyers),
     rounds: integer(values.rounds, LOAD_DEFAULTS.rounds),
     maxTokens: integer(values['max-tokens'], LOAD_DEFAULTS.maxTokens),
@@ -288,8 +317,8 @@ export function loadOptions(argv: readonly string[]): LoadOptions {
   };
 }
 
-if (isMain(import.meta.url, process.argv[1]))
-  process.stdout.write(
-    JSON.stringify(await runLoad(loadOptions(process.argv.slice(2))), null, 2) +
-      '\n',
-  );
+if (isMain(import.meta.url, process.argv[1])) {
+  const result = await runLoad(loadOptions(process.argv.slice(2)));
+  process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+  if (result.problems.length) process.exitCode = 1;
+}

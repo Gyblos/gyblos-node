@@ -56,6 +56,14 @@ function chainBroken(charges: readonly SellerCharge[]) {
   });
 }
 
+const chargeRow = (charge: SellerCharge) =>
+  [
+    charge.inputTokens,
+    charge.outputTokens,
+    charge.amountAtomic,
+    charge.cumulativeAtomic,
+  ].join('/');
+
 export function chargeChecks(evidence: ChargeEvidence) {
   const good = evidence.answers.filter((answer) => answer.error === null);
   const goodTags = new Set(good.map((answer) => answer.tag));
@@ -65,18 +73,14 @@ export function chargeChecks(evidence: ChargeEvidence) {
       .map((answer) => answer.tag)
       .filter((tag) => !goodTags.has(tag)),
   );
+  const strangers = evidence.charges.filter(
+    (charge) => !evidence.buyerNodeIds.includes(charge.buyerNodeId),
+  );
   const buyers = evidence.buyerNodeIds.map((nodeId, buyer) => {
     const charges = evidence.charges.filter(
       (charge) => charge.buyerNodeId === nodeId,
     );
-    const charged = charges.map((charge) =>
-      [
-        charge.inputTokens,
-        charge.outputTokens,
-        charge.amountAtomic,
-        charge.cumulativeAtomic,
-      ].join('/'),
-    );
+    const charged = charges.map(chargeRow);
     const answered = good
       .filter((answer) => answer.buyer === buyer && evidence.paid(buyer))
       .map((answer) =>
@@ -103,7 +107,10 @@ export function chargeChecks(evidence: ChargeEvidence) {
       ),
     ],
     chargesLost: buyers.flatMap((row) => row.lost),
-    chargesWithoutAnswer: buyers.flatMap((row) => row.extra),
+    chargesWithoutAnswer: [
+      ...buyers.flatMap((row) => row.extra),
+      ...strangers.map((charge) => `unknown buyer: ${chargeRow(charge)}`),
+    ],
     brokenChannels: buyers.flatMap((row) => row.broken),
   };
 }

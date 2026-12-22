@@ -6,9 +6,14 @@ import type { LoadAnswer } from './stream-ask';
 
 type Buyer = Awaited<ReturnType<CliE2eHost['buyer']>>;
 
-async function heldBy(buyer: Buyer) {
-  const channels = await buyer.pool();
+type Channel = Pick<
+  Awaited<ReturnType<Buyer['pool']>>[number],
+  'ready' | 'uncertain' | 'stored'
+>;
+
+export function heldIn(channels: readonly Channel[]) {
   return {
+    channels: channels.length,
     reservedAtomic: String(
       channels.reduce(
         (total, { stored }) =>
@@ -18,12 +23,15 @@ async function heldBy(buyer: Buyer) {
     ),
     unresolved: channels.filter(
       (channel) =>
+        !channel.ready ||
         channel.uncertain ||
         channel.stored?.pending ||
         channel.stored?.openingPending,
     ).length,
   };
 }
+
+const heldBy = async (buyer: Buyer) => heldIn(await buyer.pool());
 
 export async function askAfterLoad(
   buyers: readonly Buyer[],

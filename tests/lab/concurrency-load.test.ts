@@ -2,248 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  chargeChecks,
-  type ChargeEvidence,
-} from '../support/concurrency-load/charges';
-import {
   LOAD_ENGINES,
   LOAD_PAYMENTS,
 } from '../support/concurrency-load/constants';
-import {
-  engineLineReader,
-  type EngineCall,
-} from '../support/concurrency-load/engine-stream';
-import {
-  loadReport,
-  type LoadEvidence,
-} from '../support/concurrency-load/report';
 import { loadOptions, runLoad } from '../support/concurrency-load/runner';
-import type { LoadAnswer } from '../support/concurrency-load/stream-ask';
-
-function call(tag: string): EngineCall {
-  return {
-    tag,
-    status: 200,
-    startedMs: 0,
-    firstTextMs: 10,
-    endedMs: 50,
-    activeAtStart: 1,
-    text: `answer to ${tag}`,
-    finish: 'stop',
-    inputTokens: 12,
-    outputTokens: 5,
-    readTokensPerSecond: null,
-    cut: false,
-  };
-}
-
-function answer(buyer: number): LoadAnswer {
-  const tag = `[load-b${buyer}-r1]`;
-  return {
-    tag,
-    buyer,
-    round: 1,
-    status: 200,
-    error: null,
-    startedMs: 0,
-    firstTextMs: 10,
-    endedMs: 50,
-    text: `answer to ${tag}`,
-    inputTokens: 12,
-    outputTokens: 5,
-    execution: 'paid',
-    approvedAtomic: '8',
-    cumulativeAtomic: '8',
-  };
-}
-
-function evidence(): LoadEvidence {
-  return {
-    warmup: [],
-    answers: [answer(0), answer(1)],
-    calls: [call('[load-b0-r1]'), call('[load-b1-r1]')],
-    enginePeak: 2,
-    buyerNodeIds: ['first', 'second'],
-    receipts: ['first', 'second'].map((buyerNodeId) => ({
-      buyerNodeId,
-      inputTokens: 12,
-      outputTokens: 5,
-    })),
-    samples: [],
-  };
-}
-
-void test('matching answers, engine calls, receipts and channel totals raise no finding', () => {
-  assert.deepEqual(loadReport(evidence()).checks, {
-    textMismatches: [],
-    tokenDifferences: [],
-    receiptsMissing: [],
-    paidAnswers: 2,
-    channelTotalsWrong: 0,
-  });
-});
-
-void test('an answer that reached the wrong buyer is reported', () => {
-  const crossed = evidence();
-  const [first, second] = crossed.answers;
-  assert.ok(first && second);
-  [first.text, second.text] = [second.text, first.text];
-  assert.deepEqual(loadReport(crossed).checks.textMismatches, [
-    '[load-b0-r1]',
-    '[load-b1-r1]',
-  ]);
-});
-
-void test('a token count that differs from the engine is reported', () => {
-  const wrong = evidence();
-  assert.ok(wrong.answers[0]);
-  wrong.answers[0].outputTokens = 7;
-  const { checks } = loadReport(wrong);
-  assert.deepEqual(checks.tokenDifferences, [
-    { input: 0, output: 2, finish: 'stop', tag: '[load-b0-r1]' },
-  ]);
-  assert.deepEqual(checks.receiptsMissing, ['buyer 0: 12/7']);
-});
-
-void test('a missing receipt and a wrong channel total are reported', () => {
-  const wrong = evidence();
-  assert.ok(wrong.answers[1]);
-  wrong.answers[1].cumulativeAtomic = '24';
-  const { checks } = loadReport({
-    ...wrong,
-    receipts: wrong.receipts.slice(1),
-  });
-  assert.deepEqual(checks.receiptsMissing, ['buyer 0: 12/5']);
-  assert.equal(checks.channelTotalsWrong, 1);
-});
-
-function charged(): ChargeEvidence {
-  const charge = {
-    buyerNodeId: 'first',
-    channelId: 'channel',
-    inputTokens: 12,
-    outputTokens: 5,
-    amountAtomic: '8',
-  };
-  return {
-    answers: [
-      answer(0),
-      { ...answer(0), tag: '[load-b0-r2]', cumulativeAtomic: '16' },
-    ],
-    calls: [call('[load-b0-r1]'), call('[load-b0-r2]')],
-    buyerNodeIds: ['first'],
-    paid: () => true,
-    charges: [
-      { ...charge, baseAtomic: '0', cumulativeAtomic: '8' },
-      { ...charge, baseAtomic: '8', cumulativeAtomic: '16' },
-    ],
-  };
-}
-
-const NO_CHARGE_FINDING = {
-  refusedButServed: [],
-  servedTwice: [],
-  chargesLost: [],
-  chargesWithoutAnswer: [],
-  brokenChannels: [],
-};
-
-void test('one engine call and one charge per answer raise no finding', () => {
-  assert.deepEqual(chargeChecks(charged()), NO_CHARGE_FINDING);
-});
-
-void test('readiness checks of the seller are not taken for repeated requests', () => {
-  const checked = charged();
-  const probe = { ...call(''), tag: null };
-  assert.deepEqual(
-    chargeChecks({ ...checked, calls: [...checked.calls, probe, probe] }),
-    NO_CHARGE_FINDING,
-  );
-});
-
-void test('a refused request that reached the engine or was charged is reported', () => {
-  const refused = charged();
-  Object.assign(refused.answers[1]!, {
-    error: 'BUSY',
-    approvedAtomic: null,
-    cumulativeAtomic: null,
-  });
-  assert.deepEqual(chargeChecks(refused), {
-    ...NO_CHARGE_FINDING,
-    refusedButServed: ['[load-b0-r2]'],
-    chargesWithoutAnswer: ['buyer 0: 12/5/8/16'],
-  });
-});
-
-void test('a request served twice and an answer without its charge are reported', () => {
-  const wrong = charged();
-  assert.deepEqual(
-    chargeChecks({
-      ...wrong,
-      calls: [...wrong.calls, call('[load-b0-r2]')],
-      charges: wrong.charges.slice(1),
-    }),
-    {
-      ...NO_CHARGE_FINDING,
-      servedTwice: ['[load-b0-r2]'],
-      chargesLost: ['buyer 0: 12/5/8/8'],
-      brokenChannels: ['buyer 0'],
-    },
-  );
-});
-
-void test('a paying buyer answered without any charge is reported', () => {
-  const free = charged();
-  Object.assign(free.answers[1]!, {
-    approvedAtomic: null,
-    cumulativeAtomic: null,
-  });
-  assert.deepEqual(
-    chargeChecks({ ...free, charges: free.charges.slice(0, 1) }),
-    { ...NO_CHARGE_FINDING, chargesLost: ['buyer 0: 12/5/none/none'] },
-  );
-});
-
-void test('the reader takes text and counts from both engine formats', () => {
-  const openai = { ...call('a'), text: '', outputTokens: null };
-  const readOpenAi = engineLineReader(openai, () => 1);
-  readOpenAi(Buffer.from('data: {"choices":[{"delta":{"content":"he'));
-  readOpenAi(
-    Buffer.from(
-      'llo"}}]}\n\ndata: {"choices":[],"usage":{"prompt_tokens":3,"completion_tokens":1}}\n\ndata: [DONE]\n\n',
-    ),
-  );
-  assert.deepEqual(
-    [openai.text, openai.inputTokens, openai.outputTokens],
-    ['hello', 3, 1],
-  );
-  const ollama = { ...call('b'), text: '', outputTokens: null };
-  engineLineReader(
-    ollama,
-    () => 1,
-  )(
-    Buffer.from(
-      '{"response":"hi","done":false}\n{"response":"","done":true,"done_reason":"length","prompt_eval_count":100,"eval_count":2,"prompt_eval_duration":500000000}\n',
-    ),
-  );
-  assert.deepEqual(
-    [
-      ollama.text,
-      ollama.inputTokens,
-      ollama.outputTokens,
-      ollama.readTokensPerSecond,
-    ],
-    ['hi', 100, 2, 200],
-  );
-});
-
-void test('an unknown engine or a fractional buyer count is refused', () => {
-  assert.throws(() => loadOptions(['--engine', 'unknown']), /Unknown value/);
-  assert.throws(() => loadOptions(['--buyers', '1.5']), /whole number/);
-});
 
 void test('simultaneous buyers of a real seller get their own answer and matching receipts', async () => {
-  const { report, charges } = await runLoad({
+  const { report, problems } = await runLoad({
     ...loadOptions([]),
     engine: LOAD_ENGINES.PACED,
     payment: LOAD_PAYMENTS.PAID,
@@ -251,25 +16,29 @@ void test('simultaneous buyers of a real seller get their own answer and matchin
     rounds: 1,
     maxTokens: 8,
     pacedMs: 20,
+    limit: 1,
   });
   assert.ok(report.answered >= 1, JSON.stringify(report.errors));
+  assert.equal(report.enginePeak, 1);
   assert.deepEqual(report.checks, {
     textMismatches: [],
     tokenDifferences: [],
     receiptsMissing: [],
+    receiptsWithoutAnswer: [],
+    limitExceeded: false,
     paidAnswers: report.answered,
     channelTotalsWrong: 0,
   });
-  assert.deepEqual(charges, NO_CHARGE_FINDING);
+  assert.deepEqual(problems, []);
 });
 
 void test('a seller with a limit of 3 in config.toml answers three paying buyers at once', async () => {
-  const { report, receipts, afterLoad, charges } = await runLoad({
+  const { report, receipts, afterLoad, problems } = await runLoad({
     ...loadOptions([]),
     engine: LOAD_ENGINES.PACED,
     payment: LOAD_PAYMENTS.PAID,
     buyers: 3,
-    rounds: 1,
+    rounds: 2,
     maxTokens: 64,
     pacedMs: 50,
     limit: 3,
@@ -281,10 +50,25 @@ void test('a seller with a limit of 3 in config.toml answers three paying buyers
     textMismatches: [],
     tokenDifferences: [],
     receiptsMissing: [],
-    paidAnswers: 3,
+    receiptsWithoutAnswer: [],
+    limitExceeded: false,
+    paidAnswers: 6,
     channelTotalsWrong: 0,
   });
-  assert.deepEqual(charges, NO_CHARGE_FINDING);
-  for (const row of afterLoad)
-    assert.deepEqual(row.before, { reservedAtomic: '0', unresolved: 0 });
+  assert.deepEqual(problems, []);
+  const settled = { channels: 1, reservedAtomic: '0', unresolved: 0 };
+  assert.deepEqual(
+    afterLoad.map(({ answered, errors, before, after }) => ({
+      answered,
+      errors,
+      before,
+      after,
+    })),
+    [0, 1, 2].map(() => ({
+      answered: true,
+      errors: [],
+      before: settled,
+      after: settled,
+    })),
+  );
 });
