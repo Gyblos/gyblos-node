@@ -24,6 +24,7 @@ import { openLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { settingsFailure } from './buyer-home-failure';
+import { missingBuyer } from './buyer-home-state';
 import { AGENT_ERRORS, failureEntry } from './cli-failure';
 import {
   jsonArguments,
@@ -198,14 +199,15 @@ export async function main(argv = process.argv.slice(2)) {
       });
   } catch (error) {
     const invalid = await settingsFailure(error, process.env);
+    const home = invalid ?? (await missingBuyer(process.env));
     const code =
       invalid?.code ??
       (error instanceof AgentSetupError ? error.code : AGENT_ERRORS.WRITE);
-    const message = invalid?.cause ?? failure(error);
+    const message = home?.cause ?? failure(error);
     if (json) {
       process.exitCode = jsonFailure(
         output,
-        invalid?.entry ?? failureEntry(code),
+        home?.entry ?? failureEntry(code),
         message,
         EXIT.failure,
         { code },

@@ -1248,18 +1248,20 @@ Set `request.reasoning` to `"off"`, leave `request.lowest_reasoning` unset, and
 set `request.max_tokens` to at most 32768 (default 4096, the sellers' default
 answer limit; a seller refuses to quote above its own `free.max_output_tokens`).
 
-If startup fails, it prints `FREE_BUYER_CONFIGURATION_REQUIRED` with a reason
-and a next step, for example `BUYER_ROLE_MISSING` (run `gyblos buyer init`, or
+If startup fails, it prints one sentence with what happened and the next step,
+without a code. `gyblos buyer chat --json` also carries the reason in
+`detail.reason` (`detail.code` is `FREE_BUYER_CONFIGURATION_REQUIRED`), for
+example `BUYER_ROLE_MISSING` (run `gyblos buyer init`, or
 `gyblos setup --role buyer` when the buyer settings already exist),
-`SELECTION_CONFIG_MISSING` or `SELECTION_CONFIG_INVALID`,
-`SELECTION_STATS_INVALID`, `DISCOVERY_STATE_UNAVAILABLE`,
-`IDENTITY_STATE_UNAVAILABLE`, `SELECTION_MAX_TOKENS_TOO_HIGH`,
-`SELECTION_REASONING_UNSUPPORTED`, `BUYER_NODE_KEY_MISMATCH`, a relay code such
-as `INVALID_RELAY_TOKEN_LENGTH`, `BUYER_PORT_IN_USE` or
-`BUYER_API_TOKEN_INVALID`. The latter means `api-token` is invalid or unsafe. It
-must be a private 0600 regular file with one link, owned by you and holding a
-valid token. The buyer never repairs that file because the token might have been
-exposed. No path or file content is printed.
+`BUYER_LOGIN_REQUIRED`, `SELECTION_CONFIG_MISSING` or
+`SELECTION_CONFIG_INVALID`, `SELECTION_STATS_INVALID`,
+`DISCOVERY_STATE_UNAVAILABLE`, `IDENTITY_STATE_UNAVAILABLE`,
+`SELECTION_MAX_TOKENS_TOO_HIGH`, `SELECTION_REASONING_UNSUPPORTED`,
+`BUYER_NODE_KEY_MISMATCH`, a relay code such as `INVALID_RELAY_TOKEN_LENGTH`,
+`BUYER_PORT_IN_USE` or `BUYER_API_TOKEN_INVALID`. The latter means `api-token`
+is invalid or unsafe. It must be a private 0600 regular file with one link,
+owned by you and holding a valid token. The buyer never repairs that file
+because the token might have been exposed. No path or file content is printed.
 
 #### Endpoint behavior
 
@@ -1473,8 +1475,11 @@ network or asset not the role's network and mint),
 family, or a declared quote for one; declared quotes buy any other model),
 `BUYER_PAID_MODELS_UNSUPPORTED` (the explicit paid entry `startPaidBuyer` serves
 only `request.selection`; the automatic buyer serves the `models` list),
-`BUYER_WALLET_KEY_INVALID`, `BUYER_TOKENIZER_UNAVAILABLE` and
-`BUYER_PAYMENT_JOURNAL_UNAVAILABLE`.
+`BUYER_WALLET_KEY_INVALID`, `BUYER_TOKENIZER_UNAVAILABLE`,
+`BUYER_PAYMENT_JOURNAL_UNAVAILABLE` (another buyer is running with this home, or
+the lock an earlier one left there cannot be taken; the message says which) and
+`PRIVATE_FILE_UNAVAILABLE` (the payment records cannot be read; never delete
+them).
 
 ## Control queries
 

@@ -115,10 +115,10 @@ salen bien, o `{"ok": false, "version": 1, "code": ..., "message": ..., "remedia
 motivo propio del comando, así que un script puede ramificar sin leer el mensaje. El código de salida es el
 mismo que sin `--json`: `buyer withdraw` y `channels close` siguen saliendo con 2 cuando hace falta otra
 ejecución. `buyer chat --json` escribe un documento por turno, con `data.text`, `data.usage` y
-`data.payment` cuando el turno se completó. La salida estándar lleva solo esos documentos: el encabezado del chat, la respuesta en streaming, el indicador `You:` y las líneas de estado van a la salida de error estándar, así que un script lee la respuesta en `data.text`. Una pregunta rechazada antes de enviarse escribe un documento de fallo con código `CLI_USAGE`, `detail.code` `BUYER_CHAT_REJECTED` y `gyblos_never_sent` en `true`. Con `--timing`, el documento también tiene `data.timing`, y el `detail` de un fallo tiene `timing`. Un
+`data.payment` cuando el turno se completó. La salida estándar lleva solo esos documentos: el encabezado del chat, la respuesta en streaming, el indicador `You:` y las líneas de estado van a la salida de error estándar, así que un script lee la respuesta en `data.text`. Una pregunta rechazada antes de enviarse escribe un documento de fallo con código `CLI_USAGE`, `detail.code` `BUYER_CHAT_REJECTED` y `gyblos_never_sent` en `true`. Cuando el chat no puede arrancar, escribe un documento de fallo y sale con 1: `detail.reason` nombra la causa, como `BUYER_LOGIN_REQUIRED`, o `BUYER_PAYMENT_JOURNAL_UNAVAILABLE` cuando ya hay otro comprador en marcha con la misma carpeta o no se puede tomar un bloqueo que quedó en ella. Con `--timing`, el documento también tiene `data.timing`, y el `detail` de un fallo tiene `timing`. Un
 turno que no se completó es un documento de fallo cuyo `detail` nombra su `code` (`null` cuando el
 vendedor no dio ninguno) y lleva `gyblos_never_sent`, los campos del faltante de la billetera cuando los
-haya, y `payment` cuando el vendedor lo reportó. Un comando de comprador desconocido o ausente con `--json`
+haya, y `payment` cuando el vendedor lo reportó. Antes de `gyblos buyer init`, todos los comandos que necesitan un comprador responden con la misma frase, salen con 1 y, con `--json`, escriben `code` `CLI_CONFIG_MISSING`; `doctor` lo informa en su propio documento. Un comando de comprador desconocido o ausente con `--json`
 escribe un documento de fallo, con `code` `CLI_USAGE` y el uso en `detail.usage`, como un comando de vendedor
 desconocido; sin `--json` el uso se imprime como texto.
 
