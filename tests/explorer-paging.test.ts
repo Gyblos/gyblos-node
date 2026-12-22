@@ -9,6 +9,7 @@ import {
   CHAIN_TXS,
   PAGES,
   PAGING,
+  TX_TYPE,
 } from '@gyblos/explorer/constants';
 import {
   canonicalPageHref,
@@ -25,6 +26,7 @@ import {
   tablePage,
   tablePager,
   txPager,
+  typeHref,
 } from '@gyblos/explorer/paging';
 import { sellerHref } from '@gyblos/explorer/seller-identity';
 import { CHAIN_TX_PAGE } from '@gyblos/metrics-collector/constants';
@@ -324,7 +326,7 @@ void test('a cold deep link reads one operation page and its recipient-scoped to
   });
   const table = await getTransactionTable(
     readQuery({ txPage: '5001' }),
-    'recipient',
+    { recipient: 'recipient' },
     NETWORKS.devnet,
   );
   assert.equal(urls.length, 1);
@@ -350,12 +352,56 @@ void test('saved operation links retain their cursor when newer rows shift numbe
   });
   await getTransactionTable(
     readQuery({ before: CURSOR, txPage: '2' }),
-    null,
+    {},
     NETWORKS.devnet,
   );
   assert.equal(urls.length, 1);
   assert.equal(urls[0]?.searchParams.get('before'), CURSOR);
   assert.equal(urls[0]?.searchParams.has('page'), false);
+});
+
+void test('the transaction type is read on its page only, kept by the pager and reset by a new choice', () => {
+  const at = PAGES.transactions;
+  const query = readQuery({ type: 'payout', range: '7', txPage: '3' }, at);
+  assert.equal(query.type, 'payout');
+  assert.equal(queryHref(query), `${at}?type=payout&range=7&txPage=3`);
+  for (const value of ['distribute', '', ['payout', 'deposit'], undefined])
+    assert.equal(readQuery({ type: value }, at).type, undefined);
+  assert.equal(readQuery({ type: 'payout' }, PAGES.models).type, undefined);
+  const search = `type=payout&range=7&txPage=3&before=${CURSOR}`;
+  assert.equal(typeHref(search, 'deposit'), `${at}?type=deposit&range=7`);
+  assert.equal(typeHref(search, null), `${at}?range=7`);
+  assert.equal(rangeHref(search, 30, at), `${at}?type=payout&range=30`);
+  assert.equal(canonicalPageHref({ type: 'other' }, at), at);
+  assert.equal(canonicalPageHref({ type: 'payout' }, at), null);
+  assert.equal(TX_TYPE.param, 'type');
+});
+
+void test('a filtered list asks the collector for the type and the start of the range', async (t) => {
+  const urls: URL[] = [];
+  t.mock.method(globalThis, 'fetch', async (input: string) => {
+    urls.push(new URL(input));
+    return urls.length === 1
+      ? Response.json({}, { status: 503 })
+      : Response.json({
+          programId: 'program',
+          treasury: 'treasury',
+          transactions: [],
+          next: null,
+        });
+  });
+  const start = Date.UTC(2026, 11, 1);
+  const table = await getTransactionTable(
+    readQuery({}, PAGES.transactions),
+    { kind: 'payout', start },
+    NETWORKS.devnet,
+  );
+  assert.equal(table.error, null);
+  assert.equal(urls.length, 2);
+  for (const { searchParams } of urls) {
+    assert.equal(searchParams.get('kind'), 'payout');
+    assert.equal(searchParams.get('start'), String(start));
+  }
 });
 
 void test('the models category is read from the URL, kept by table links and reset to page 1 when it changes', () => {

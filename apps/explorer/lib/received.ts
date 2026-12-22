@@ -38,9 +38,7 @@ export async function readTransactionsSince(
   let treasury = '';
   for (let page = 0; page < CHAIN_TXS.sumPages; page++) {
     const batch = await getChainTxs(
-      before,
-      recipient,
-      CHAIN_TXS.sumRows,
+      { before, recipient, limit: CHAIN_TXS.sumRows },
       network,
     );
     if (batch.error)

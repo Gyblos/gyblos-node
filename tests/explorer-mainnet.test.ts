@@ -178,7 +178,7 @@ void test('mainnet reads go to the mainnet collector and index, and keep only ma
   }) as typeof fetch;
 
   await getCompleteDays(7, NETWORKS.mainnet);
-  await getTransactionTable(readQuery({}), null, NETWORKS.mainnet);
+  await getTransactionTable(readQuery({}), {}, NETWORKS.mainnet);
   await getSellersOnlineHistory(
     windowSlots(rollingWindow(7, now, 'UTC'), 'UTC', now),
     NETWORKS.mainnet,
@@ -233,6 +233,7 @@ void test('mainnet reads go to the mainnet collector and index, and keep only ma
 
 void test('a network switch on a transaction, seller or model page goes to its list; other pages stay', () => {
   assert.equal(networkSwitchPath('/transactions/abc'), PAGES.transactions);
+  assert.equal(networkSwitchPath('/channels/abc'), PAGES.transactions);
   assert.equal(networkSwitchPath('/sellers/node'), PAGES.sellers);
   assert.equal(networkSwitchPath('/models/model-slug'), PAGES.models);
   for (const path of [

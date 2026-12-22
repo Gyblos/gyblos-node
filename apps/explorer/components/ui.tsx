@@ -180,10 +180,10 @@ export function LongCode({
   );
 }
 
-export function Addr({ value }: { value: string | null }) {
+export function Addr({ value, href }: { value: string | null; href?: string }) {
   if (!value) return NONE;
   return (
-    <TextLink href={addressHref(value)} title={value} className={CODE}>
+    <TextLink href={href ?? addressHref(value)} title={value} className={CODE}>
       {short(value)}
     </TextLink>
   );

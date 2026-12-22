@@ -2,7 +2,7 @@ import { ArrowUpRight, LockKeyhole } from 'lucide-react';
 
 import type { getChannelTable } from '../lib/chain-channels';
 import { channelRow, type ChannelRow } from '../lib/chain-channels-shape';
-import { addressHref, type ExplorerNetwork } from '../lib/config';
+import { channelHref, type ExplorerNetwork } from '../lib/config';
 import { PAGING } from '../lib/constants';
 import { short } from '../lib/format';
 import { sellerHref } from '../lib/seller-identity';
@@ -65,9 +65,13 @@ function entry(row: ChannelRow, context: TxContext): EntryRow {
   const opened = dateText(context.format, row.openedAt);
   return {
     key: row.key,
-    href: addressHref(row.channel),
+    href: channelHref(row.channel),
     cells: [
-      <Addr key="channel" value={row.channel} />,
+      <Addr
+        key="channel"
+        value={row.channel}
+        href={channelHref(row.channel)}
+      />,
       <ChannelSeller key="seller" row={row} context={context} />,
       <span key="state" className="text-muted">
         {row.label}

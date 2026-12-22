@@ -44,11 +44,13 @@ export const DISCOVERY = {
 
 export const UNITS = {
   usdcDecimals: 6,
+  centDecimals: 2,
   priceDecimals: 4,
   tokensPerMtok: 1_000_000,
   msPerSecond: 1000,
   msPerDay: 24 * 60 * 60 * 1000,
   msPerHour: 60 * 60 * 1000,
+  msPerMinute: 60 * 1000,
   percent: 100,
   // Fixed-point scale for ratios of bigint amounts.
   ratioScale: 1_000_000,
@@ -82,11 +84,22 @@ export const CHAIN_TXS = {
   param: 'before',
   limitParam: 'limit',
   recipientParam: 'recipient',
+  channelParam: 'channel',
+  kindParam: 'kind',
+  startParam: 'start',
   pageRows: 20,
+  channelRows: 50,
   pageParam: 'page',
   sumRows: 50,
   sumPages: 6,
 } as const;
+
+export const TX_TYPE = {
+  param: 'type',
+  all: 'all',
+  values: ['deposit', 'settled', 'payout', 'reclaim'],
+} as const;
+export type TxType = (typeof TX_TYPE.values)[number];
 
 export const CHAIN_CHANNELS = {
   path: '/stats/chain/channels',
@@ -137,6 +150,8 @@ export const PAGES = {
   transactions: '/transactions',
   stats: '/stats',
 } as const;
+
+export const CHANNEL_PATH = '/channels';
 
 export const PAGE_LINKS = [
   { label: 'Network', href: PAGES.network },

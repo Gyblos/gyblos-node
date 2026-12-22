@@ -7,6 +7,7 @@
     "./address-lookup": "./lib/address-lookup.ts",
     "./board-bar-scale": "./components/board/bar-scale.ts",
     "./board-figure-text": "./components/board/figure-text.ts",
+    "./channel-page": "./lib/channel-page.ts",
     "./chain-channels": "./lib/chain-channels.ts",
     "./chain-channels-shape": "./lib/chain-channels-shape.ts",
     "./chain-shape": "./lib/chain-shape.ts",

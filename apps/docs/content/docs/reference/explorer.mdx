@@ -13,11 +13,12 @@ network. This page explains what its marks and amounts mean.
 | Network (`/`)   | Sellers online now, activity over the range, the most used models and the latest payouts.                              |
 | `/sellers`      | Every offer from a seller online now, sellers online over the range, USDC paid per seller, and the sellers not online. |
 | `/models`       | Each model on offer or served over the range, output prices, and the models buyers asked for with no seller online.    |
-| `/transactions` | Every Gyblos channel transaction, newest first.                                                                        |
+| `/transactions` | Gyblos channel transactions of the range, newest first, all or one type.                                               |
 | `/stats`        | Usage and payments over the range, with one table row per bar.                                                         |
 
-Select a seller, a model, a transaction or an address to open its own page. The search field in the header
-finds any of them: type part of a model name, a node ID, an address or a signature.
+Select a seller, a model, a transaction, a channel or an address to open its own page. The search field in the header
+finds any of them: type part of a model name, a node ID, an address or a signature. Channels and
+transactions are searched among the latest 50 transactions; a complete channel address finds any channel.
 
 On narrow screens the page links move to a bar at the bottom, and each table becomes a list with its main figures; open a row to see the rest.
 
@@ -33,7 +34,7 @@ In a chart, a bar can carry a note: "so far" for the period in progress, "pendin
 
 ## Networks [#networks]
 
-The **Network** selector in the header chooses which Solana network every page shows, mainnet or devnet. Each network has its own sellers, models, usage and payments, read from its own discovery index and metrics collector, and Solana Explorer links open on that network. Changing the network on a transaction, seller or model page opens that list on the new network, with the page's range, because the record may exist only on the other one. On any other page, the page stays but starts again at the first page of its transactions and tables. The explorer opens on mainnet and remembers a devnet choice in a cookie (see [data and privacy](/en/reference/data-and-privacy#explorer-network)). A link can name the network with `?network=devnet` or `?network=mainnet`: it opens on that network and the explorer remembers it as your choice. Any other value is ignored.
+The **Network** selector in the header chooses which Solana network every page shows, mainnet or devnet. Each network has its own sellers, models, usage and payments, read from its own discovery index and metrics collector, and Solana Explorer links open on that network. Changing the network on a transaction, channel, seller or model page opens that list on the new network (a channel page opens the transactions), with the page's range, because the record may exist only on the other one. On any other page, the page stays but starts again at the first page of its transactions and tables. The explorer opens on mainnet and remembers a devnet choice in a cookie (see [data and privacy](/en/reference/data-and-privacy#explorer-network)). A link can name the network with `?network=devnet` or `?network=mainnet`: it opens on that network and the explorer remembers it as your choice. Any other value is ignored.
 
 ## Figures [#figures]
 
@@ -85,8 +86,9 @@ below 5, zero included, is shown as "< 5". See
 
 ## Channel transactions [#channel-transactions]
 
-Each row is one change to a Gyblos payment channel, all time and newest first, 20 per page. The amount
-depends on the type:
+Each row is one change to a Gyblos payment channel, newest first, 20 per page. Choose a range, and one type or
+all of them: **Deposit** includes top-ups, and close requests and closings show only under **All**. The number next to
+the title counts the transactions that match. The amount depends on the type:
 
 | Type            | Amount                                                                                                    |
 | --------------- | --------------------------------------------------------------------------------------------------------- |
@@ -112,6 +114,13 @@ same USDC more than once.
 
 The seller shows when the channel's payout recipient is the owner address of exactly one listed seller.
 Otherwise the row shows that address.
+
+## A payment channel [#channel]
+
+A channel's page tells its story from the deposit to the payout: each transaction with its amount and time, and
+how long passed between them. Its title says how much of the deposit was spent. While the channel is open,
+it says only what was deposited and what was already settled, because the seller settles what the buyer spent later. Once the
+channel is paid out, the page shows how the deposit was split, as on the page of the payout.
 
 ## A seller's payments [#seller-transactions]
 

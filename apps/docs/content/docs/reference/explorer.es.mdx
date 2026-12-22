@@ -13,11 +13,13 @@ red. Esta página explica qué significan sus marcas y montos.
 | Network (`/`)   | Los vendedores en línea ahora, la actividad del rango, los modelos más usados y los últimos pagos.                                                         |
 | `/sellers`      | Cada oferta de un vendedor en línea ahora, los vendedores en línea durante el rango, los USDC pagados por vendedor y los vendedores que no están en línea. |
 | `/models`       | Cada modelo ofrecido o servido en el rango, los precios de salida y los modelos que pidieron los compradores sin que hubiera un vendedor en línea.         |
-| `/transactions` | Cada transacción de canal de Gyblos, de la más nueva a la más vieja.                                                                                       |
+| `/transactions` | Las transacciones de canales de Gyblos del rango, de la más nueva a la más vieja, todas o de un tipo.                                                      |
 | `/stats`        | El uso y los pagos del rango, con una fila de tabla por barra.                                                                                             |
 
-Elige un vendedor, un modelo, una transacción o una dirección para abrir su propia página. El buscador del
+Elige un vendedor, un modelo, una transacción, un canal o una dirección para abrir su propia página. El buscador del
 encabezado encuentra cualquiera de ellos: escribe parte del nombre de un modelo, un node ID, una dirección o una firma.
+Los canales y las transacciones se buscan entre las últimas 50 transacciones; la dirección completa de un canal
+encuentra cualquier canal.
 
 En pantallas estrechas, los enlaces de las páginas pasan a una barra inferior y cada tabla se convierte en una lista con sus cifras principales; abre una fila para ver el resto.
 
@@ -33,7 +35,7 @@ En un gráfico, una barra puede llevar una nota: "so far" para el período en cu
 
 ## Redes [#redes]
 
-El selector **Network** del encabezado elige qué red de Solana muestran todas las páginas, mainnet o devnet. Cada red tiene sus propios vendedores, modelos, uso y pagos, leídos de su propio índice de descubrimiento y su propio recolector de métricas, y los enlaces a Solana Explorer se abren en esa red. Cambiar la red en la página de una transacción, un vendedor o un modelo abre esa lista en la nueva red, con el rango de la página, porque el registro puede existir solo en la otra. En cualquier otra página, la página se mantiene pero vuelve a la primera página de sus transacciones y tablas. El explorador se abre en mainnet y recuerda en una cookie si eliges devnet (consulta [datos y privacidad](/es/reference/data-and-privacy#red-del-explorador)). Un enlace puede indicar la red con `?network=devnet` o `?network=mainnet`: se abre en esa red y el explorador la recuerda como tu elección. Cualquier otro valor se ignora.
+El selector **Network** del encabezado elige qué red de Solana muestran todas las páginas, mainnet o devnet. Cada red tiene sus propios vendedores, modelos, uso y pagos, leídos de su propio índice de descubrimiento y su propio recolector de métricas, y los enlaces a Solana Explorer se abren en esa red. Cambiar la red en la página de una transacción, un canal, un vendedor o un modelo abre esa lista en la nueva red (la de un canal abre las transacciones), con el rango de la página, porque el registro puede existir solo en la otra. En cualquier otra página, la página se mantiene pero vuelve a la primera página de sus transacciones y tablas. El explorador se abre en mainnet y recuerda en una cookie si eliges devnet (consulta [datos y privacidad](/es/reference/data-and-privacy#red-del-explorador)). Un enlace puede indicar la red con `?network=devnet` o `?network=mainnet`: se abre en esa red y el explorador la recuerda como tu elección. Cualquier otro valor se ignora.
 
 ## Cifras [#cifras]
 
@@ -88,8 +90,9 @@ estos conteos.
 
 ## Transacciones de canales [#transacciones-de-canales]
 
-Cada fila es un cambio en un canal de pago de Gyblos, de todo el historial, de la más nueva a la más vieja
-y 20 por página. El monto depende del tipo:
+Cada fila es un cambio en un canal de pago de Gyblos, de la más nueva a la más vieja y 20 por página. Elige un
+rango, y un tipo o todos: **Deposit** incluye los Top-up, y las solicitudes de cierre y los cierres aparecen
+solo en **All**. El número junto al título cuenta las transacciones que coinciden. El monto depende del tipo:
 
 | Tipo            | Monto                                                                                                          |
 | --------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -115,6 +118,13 @@ de una vez.
 
 El vendedor aparece cuando el destinatario del pago del canal es la dirección de dueño de exactamente un
 vendedor listado. Si no, la fila muestra esa dirección.
+
+## Un canal de pago [#canal]
+
+La página de un canal cuenta su historia desde el depósito hasta el pago: cada transacción con su monto y su hora,
+y cuánto tiempo pasó entre ellas. Su título dice cuánto del depósito se gastó. Mientras el canal está abierto, dice
+solo lo que se depositó y lo que ya se liquidó, porque el vendedor liquida después lo que gastó el comprador.
+Cuando el canal se paga, la página muestra cómo se repartió el depósito, igual que la página de ese pago.
 
 ## Pagos de un vendedor [#transacciones-del-vendedor]
 

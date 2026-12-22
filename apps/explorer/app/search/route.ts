@@ -1,55 +1,26 @@
 import type { NextRequest } from 'next/server';
 
+import { addressLookup } from '../../lib/address-lookup';
 import { getChainTxs } from '../../lib/chain-txs';
-import { CHAIN_TX_LABELS, operationHref } from '../../lib/chain-txs-shape';
+import { sellerOwners } from '../../lib/chain-txs-shape';
 import { explorerTxUrl, type ExplorerNetwork } from '../../lib/config';
 import { SEARCH } from '../../lib/constants';
 import { getDiscovery } from '../../lib/discovery-render';
-import { usdc } from '../../lib/format';
 import { requestNetwork } from '../../lib/request-network';
 import {
   isAddressPart,
-  SEARCH_LIMIT,
   searchLinks,
   searchSellers,
-  searchText,
-  type SearchGroup,
+  searchTransactions,
 } from '../../lib/search';
 
-async function searchTransactions(
-  query: string,
-  network: ExplorerNetwork,
-): Promise<SearchGroup[]> {
+async function readTransactions(query: string, network: ExplorerNetwork) {
   if (!isAddressPart(query)) return [];
   const { transactions } = await getChainTxs(
-    null,
-    null,
-    SEARCH.recentTransactions,
+    { channel: addressLookup(query), limit: SEARCH.recentTransactions },
     network,
   );
-  const text = query.toLowerCase();
-  const found = transactions.filter(
-    (tx) =>
-      tx.signature.toLowerCase().includes(text) ||
-      tx.channel.toLowerCase().includes(text),
-  );
-  return found.length
-    ? [
-        {
-          title: 'Transactions',
-          items: found.slice(0, SEARCH_LIMIT).map((tx) => ({
-            title: searchText(tx.signature),
-            detail: [
-              CHAIN_TX_LABELS[tx.kind],
-              ...(tx.amount ? [usdc(tx.amount)] : []),
-            ].join(', '),
-            href: operationHref(tx),
-            code: true,
-            mark: { type: 'transaction' },
-          })),
-        },
-      ]
-    : [];
+  return transactions;
 }
 
 export async function GET(request: NextRequest) {
@@ -59,15 +30,18 @@ export async function GET(request: NextRequest) {
   const { network } = await requestNetwork();
   const [snapshot, transactions] = await Promise.all([
     getDiscovery(),
-    searchTransactions(query, network),
+    readTransactions(query, network),
   ]);
-  const known = [...searchSellers(snapshot, query), ...transactions];
-  const titles = new Set(known.map((group) => group.title));
-  const links = searchLinks(query, (signature) =>
-    explorerTxUrl(signature, network),
-  );
+  const owners = sellerOwners(snapshot.sellers);
+  const known = [
+    ...searchSellers(snapshot, query),
+    ...searchTransactions(transactions, owners, query),
+  ];
+  const links = known.length
+    ? []
+    : searchLinks(query, (signature) => explorerTxUrl(signature, network));
   return Response.json(
-    { groups: [...known, ...links.filter(({ title }) => !titles.has(title))] },
+    { groups: [...known, ...links] },
     { headers: { 'cache-control': 'no-store' } },
   );
 }

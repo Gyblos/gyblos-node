@@ -12,7 +12,8 @@ void test('a page link is current on its page and on the pages under it, never b
   assert.equal(isCurrentPage(`/sellers/${'a'.repeat(64)}`, '/sellers'), true);
   assert.equal(isCurrentPage('/models/qwen', '/models'), true);
   assert.equal(
-    isCurrentPage('/transactions/95-signature-1', '/transactions'),
+    isCurrentPage('/transactions/95-signature-1', '/transactions') &&
+      isCurrentPage('/channels/address', '/transactions'),
     true,
   );
   assert.equal(isCurrentPage('/stats/unknown', '/stats'), false);

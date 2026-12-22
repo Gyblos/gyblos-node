@@ -12,7 +12,9 @@ import {
   PAGES,
   PAGING,
   RANGE,
+  TX_TYPE,
   type ActivityMetric,
+  type TxType,
 } from './constants';
 import { numberedPager } from './pager-view';
 import { pageOf, type Page, type TableSort } from './paging-rows';
@@ -38,6 +40,7 @@ export type TableSorts = Partial<Record<SortedTable, TableSort>>;
 export interface ExplorerQuery {
   metric?: ActivityMetric;
   category?: ModelCategory;
+  type?: TxType;
   path: string;
   days: RangeDays;
   sorts: TableSorts;
@@ -51,6 +54,7 @@ export interface QueryChange {
   days?: RangeDays;
   metric?: ActivityMetric;
   category?: ModelCategory | null;
+  type?: TxType | null;
   sorts?: Partial<Record<SortedTable, TableSort | null>>;
   verified?: boolean;
   free?: boolean;
@@ -135,11 +139,16 @@ export function readQuery(source: SearchSource, path = '/'): ExplorerQuery {
       : undefined;
   const category =
     path === PAGES.models ? read(CATEGORY_FILTER.param) : undefined;
+  const type =
+    path === PAGES.transactions
+      ? TX_TYPE.values.find((value) => value === read(TX_TYPE.param))
+      : undefined;
   const on = (param: string) => read(param) === IDENTITY.verifiedValue;
   const verified = on(IDENTITY.verifiedParam);
   return {
     ...(metric ? { metric } : {}),
     ...(isModelCategory(category) ? { category } : {}),
+    ...(type ? { type } : {}),
     path,
     days: readRange(read),
     sorts,
@@ -178,6 +187,7 @@ export function queryHref(
   if (next.metric && next.metric !== ACTIVITY.metrics[0])
     params.set(ACTIVITY.metricParam, next.metric);
   if (next.category) params.set(CATEGORY_FILTER.param, next.category);
+  if (next.type) params.set(TX_TYPE.param, next.type);
   if (next.days !== RANGE.defaultDays)
     params.set(RANGE.param, rangeValue(next.days));
   if (next.verified) params.set(IDENTITY.verifiedParam, IDENTITY.verifiedValue);
@@ -199,6 +209,9 @@ export function canonicalPageHref(
     (path === PAGES.models &&
       present(CATEGORY_FILTER.param) &&
       query.category === undefined) ||
+    (path === PAGES.transactions &&
+      present(TX_TYPE.param) &&
+      query.type === undefined) ||
     PAGED_TABLES.some(
       (table) =>
         present(PAGING.params[table]) && query.pages[table] === undefined,
@@ -244,6 +257,9 @@ export const rangeHref = (search: string, days: RangeDays, path = '/') =>
 
 export const categoryHref = (search: string, category: ModelCategory | null) =>
   queryHref(firstPage(search, PAGES.models), { category });
+
+export const typeHref = (search: string, type: TxType | null) =>
+  queryHref(firstPage(search, PAGES.transactions), { type });
 
 export type SellerFilter = (typeof IDENTITY.filters)[number];
 

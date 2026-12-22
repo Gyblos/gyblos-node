@@ -20,6 +20,8 @@ import {
   type TxRow,
 } from '../lib/chain-txs-shape';
 import { dayText } from '../lib/chart-points';
+import { channelHref } from '../lib/config';
+import { ALL_TIME } from '../lib/constants';
 import type { DiscoverySnapshot } from '../lib/discovery';
 import { short, type ZoneFormat } from '../lib/format';
 import type { ExplorerQuery } from '../lib/paging';
@@ -199,7 +201,11 @@ function entry(tx: ChainTx, context: TxContext, seller: boolean): EntryRow {
       ...(seller
         ? [<TxSeller key="seller" row={row} context={context} />]
         : []),
-      <Addr key="channel" value={row.channel} />,
+      <Addr
+        key="channel"
+        value={row.channel}
+        href={channelHref(row.channel)}
+      />,
       <TextLink key="tx" href={row.href} title={tx.signature} className={CODE}>
         {row.signature}
       </TextLink>,
@@ -247,6 +253,12 @@ export function txRows(
   });
 }
 
+function emptyText(query?: ExplorerQuery) {
+  if (query?.before) return 'No older transactions.';
+  if (query && query.days !== ALL_TIME) return 'No transactions in this range.';
+  return query?.type ? 'No transactions of this type.' : 'No transactions yet.';
+}
+
 export function TransactionList({
   table,
   context,
@@ -258,13 +270,7 @@ export function TransactionList({
 }) {
   if (table.error) return <Unavailable />;
   if (!table.transactions.length)
-    return (
-      <EmptyPanel>
-        {context.query?.before
-          ? 'No older transactions.'
-          : 'No transactions yet.'}
-      </EmptyPanel>
-    );
+    return <EmptyPanel>{emptyText(context.query)}</EmptyPanel>;
   return (
     <>
       <DataTable

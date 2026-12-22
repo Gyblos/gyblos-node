@@ -117,7 +117,7 @@ function Payout({
 export async function LatestPayouts() {
   const { network } = await requestNetwork();
   const [page, snapshot, { format }] = await Promise.all([
-    getChainTxs(null, null, CHAIN_TXS.sumRows, network),
+    getChainTxs({ limit: CHAIN_TXS.sumRows }, network),
     getDiscovery(),
     requestTimeZone(),
   ]);

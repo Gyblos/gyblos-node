@@ -1,4 +1,11 @@
-import { CHAIN_TXS, DISPLAY, PAGES, TX_TEXT, UNITS } from './constants';
+import {
+  CHAIN_TXS,
+  DISPLAY,
+  PAGES,
+  TX_TEXT,
+  UNITS,
+  type TxType,
+} from './constants';
 import { short, usdc } from './format';
 import {
   flag,
@@ -32,6 +39,13 @@ export const CHAIN_TX_LABELS: Record<ChainTxKind, string> = {
   seal: 'Closed',
   distribute: 'Paid out',
   reclaim: 'Rent returned',
+};
+
+export const TX_TYPE_LABELS: Record<TxType, string> = {
+  deposit: CHAIN_TX_LABELS.open,
+  settled: CHAIN_TX_LABELS.settle,
+  payout: CHAIN_TX_LABELS.distribute,
+  reclaim: CHAIN_TX_LABELS.reclaim,
 };
 
 export interface ChainTx {
@@ -150,27 +164,37 @@ export function parseChainTxs(value: unknown): Omit<ChainTxPage, 'error'> {
   };
 }
 
-export function chainTxsQuery(
-  before: string | null,
-  recipient: string | null = null,
-  limit: number = CHAIN_TXS.pageRows,
-) {
+export interface TxFilters {
+  recipient?: string | null;
+  channel?: string | null;
+  kind?: TxType | null;
+  start?: number | null;
+}
+export interface TxRead extends TxFilters {
+  before?: string | null;
+  limit?: number;
+}
+
+export function chainTxsQuery({
+  before,
+  limit = CHAIN_TXS.pageRows,
+  recipient,
+  channel,
+  kind,
+  start,
+}: TxRead) {
   const params = new URLSearchParams();
   if (before) params.set(CHAIN_TXS.param, before);
   params.set(CHAIN_TXS.limitParam, String(limit));
   if (recipient) params.set(CHAIN_TXS.recipientParam, recipient);
+  if (channel) params.set(CHAIN_TXS.channelParam, channel);
+  if (kind) params.set(CHAIN_TXS.kindParam, kind);
+  if (start) params.set(CHAIN_TXS.startParam, String(start));
   return params.toString();
 }
 
-export function chainTxsUrl(
-  collector: string,
-  before: string | null,
-  recipient: string | null = null,
-  limit: number = CHAIN_TXS.pageRows,
-) {
-  const query = chainTxsQuery(before, recipient, limit);
-  return `${collector}/stats/chain/txs?${query}`;
-}
+export const chainTxsUrl = (collector: string, read: TxRead = {}) =>
+  `${collector}/stats/chain/txs?${chainTxsQuery(read)}`;
 
 export interface ListedOwner {
   nodeId: string;

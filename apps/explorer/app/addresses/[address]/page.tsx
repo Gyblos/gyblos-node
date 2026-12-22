@@ -1,6 +1,6 @@
 import { Wallet } from 'lucide-react';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 
 import { Flow } from '../../../components/board/animated-number';
 import { FigureStrip } from '../../../components/board/figure-strip';
@@ -15,8 +15,13 @@ import { TransactionList, txContext } from '../../../components/transactions';
 import { EmptyPanel, Section } from '../../../components/ui';
 import { addressLookup } from '../../../lib/address-lookup';
 import { getChannelTable } from '../../../lib/chain-channels';
-import { getTransactionTable } from '../../../lib/chain-txs';
-import { addressHref, explorerAddressUrl } from '../../../lib/config';
+import { getChainTxs, getTransactionTable } from '../../../lib/chain-txs';
+import {
+  addressHref,
+  channelHref,
+  explorerAddressUrl,
+  type ExplorerNetwork,
+} from '../../../lib/config';
 import { ALL_TIME, DISPLAY, PAGING } from '../../../lib/constants';
 import type { DiscoverySnapshot } from '../../../lib/discovery';
 import { getDiscovery } from '../../../lib/discovery-render';
@@ -101,6 +106,14 @@ function AddressRole({
   );
 }
 
+async function isChannel(address: string, network: ExplorerNetwork) {
+  const { transactions } = await getChainTxs(
+    { channel: address, limit: 1 },
+    network,
+  );
+  return transactions.length > 0;
+}
+
 export default async function AddressPage({
   params,
   searchParams,
@@ -114,11 +127,17 @@ export default async function AddressPage({
   const { network } = await requestNetwork();
   const [snapshot, table, channels, received, { format }] = await Promise.all([
     getDiscovery(),
-    getTransactionTable(query, address, network),
+    getTransactionTable(query, { recipient: address }, network),
     getChannelTable(query, address, network),
     readReceived(ALL_TIME, address),
     requestTimeZone(),
   ]);
+  if (
+    table.total === 0 &&
+    channels.total === 0 &&
+    (await isChannel(address, network))
+  )
+    redirect(channelHref(address));
   const context = txContext(snapshot, table.treasury, format, query);
   const known = programRole(address, table);
   const head = {

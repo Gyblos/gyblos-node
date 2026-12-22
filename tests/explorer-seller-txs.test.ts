@@ -17,17 +17,17 @@ const CURSOR = `140-${'5'.repeat(87)}-1`;
 void test('the explorer asks the collector for one seller owner with the canonical query', () => {
   assert.equal(CHAIN_TXS.recipientParam, CHAIN_TX_PAGE.params.RECIPIENT);
   for (const before of [null, CURSOR]) {
-    const query = chainTxsQuery(before, OWNER);
+    const query = chainTxsQuery({ before, recipient: OWNER });
     const parsed = parseChainTxQuery(new URLSearchParams(query));
     assert.deepEqual(parsed?.recipient, OWNER, query);
     assert.equal(new URLSearchParams(query).get('before'), before);
   }
   assert.equal(
-    chainTxsUrl('https://c.test/v1', null, OWNER),
+    chainTxsUrl('https://c.test/v1', { recipient: OWNER }),
     `https://c.test/v1/stats/chain/txs?limit=20&recipient=${OWNER}`,
   );
   assert.equal(
-    chainTxsUrl('https://c.test/v1', null),
+    chainTxsUrl('https://c.test/v1'),
     'https://c.test/v1/stats/chain/txs?limit=20',
   );
 });

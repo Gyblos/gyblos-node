@@ -3,19 +3,14 @@ import { notFound } from 'next/navigation';
 
 import { DepositSplit } from '../../../components/deposit-split';
 import { DetailFrame } from '../../../components/page-frame';
+import { programFact, recipientFacts } from '../../../components/payment-facts';
 import { SolanaLink } from '../../../components/solana-link';
 import {
   KindTile,
   txContext,
   TxSeller,
 } from '../../../components/transactions';
-import {
-  FactList,
-  LongCode,
-  NONE,
-  Unavailable,
-  type Fact,
-} from '../../../components/ui';
+import { FactList, LongCode, NONE, Unavailable } from '../../../components/ui';
 import { getChainTxs } from '../../../lib/chain-txs';
 import {
   CHAIN_TX_LABELS,
@@ -24,10 +19,9 @@ import {
   operationId,
   txRow,
   txTitle,
-  type ChainTx,
 } from '../../../lib/chain-txs-shape';
-import { addressHref, explorerTxUrl } from '../../../lib/config';
-import { CHAIN_TXS, PAGES } from '../../../lib/constants';
+import { channelHref, explorerTxUrl } from '../../../lib/config';
+import { PAGES } from '../../../lib/constants';
 import { getDiscovery } from '../../../lib/discovery-render';
 import { count, short } from '../../../lib/format';
 import { publishedPath } from '../../../lib/network';
@@ -58,35 +52,6 @@ export async function generateMetadata({
   };
 }
 
-const recipientFacts = ({ recipients }: ChainTx, treasury: string): Fact[] =>
-  [
-    {
-      label: 'Paid to address',
-      addresses: recipients.filter((address) => address !== treasury),
-    },
-    {
-      label: 'Gyblos fee address',
-      addresses: recipients.filter((address) => address === treasury),
-    },
-  ].flatMap(({ label, addresses }) =>
-    addresses.length
-      ? [
-          {
-            label,
-            value: addresses.map((address) => (
-              <div key={address}>
-                <LongCode
-                  value={address}
-                  label="address"
-                  href={addressHref(address)}
-                />
-              </div>
-            )),
-          },
-        ]
-      : [],
-  );
-
 export default async function OperationPage({
   params,
 }: {
@@ -97,7 +62,7 @@ export default async function OperationPage({
   if (!before) notFound();
   const { network } = await requestNetwork();
   const [page, snapshot, { format }] = await Promise.all([
-    getChainTxs(before, null, CHAIN_TXS.pageRows, network),
+    getChainTxs({ before }, network),
     getDiscovery(),
     requestTimeZone(),
   ]);
@@ -134,7 +99,7 @@ export default async function OperationPage({
                 <LongCode
                   value={tx.channel}
                   label="channel address"
-                  href={addressHref(tx.channel)}
+                  href={channelHref(tx.channel)}
                 />
               ),
             },
@@ -143,18 +108,9 @@ export default async function OperationPage({
               label: 'Signature',
               value: <LongCode value={tx.signature} label="signature" />,
             },
-            ...recipientFacts(tx, page.treasury),
+            ...recipientFacts(tx.recipients, page.treasury),
             { label: 'Slot', value: count(tx.slot) },
-            {
-              label: 'Payments program',
-              value: (
-                <LongCode
-                  value={page.programId}
-                  label="program address"
-                  href={addressHref(page.programId)}
-                />
-              ),
-            },
+            programFact(page.programId),
             ...(row.detail.length
               ? [{ label: 'Note', value: row.detail.join(', ') }]
               : []),

@@ -15,18 +15,23 @@ import {
   txTitle,
   type ChainTx,
 } from '@gyblos/explorer/chain-txs-shape';
-import { CHAIN_TXS, RANGE } from '@gyblos/explorer/constants';
+import { CHAIN_TXS, RANGE, TX_TYPE } from '@gyblos/explorer/constants';
 import { queryHref, rangeHref, readQuery } from '@gyblos/explorer/paging';
 import {
   CHAIN_INSTRUCTIONS,
   CHAIN_TX_PAGE,
 } from '@gyblos/metrics-collector/constants';
 import { parseChainTxQuery } from '@gyblos/metrics-collector/stats-chain-txs';
+import {
+  CHAIN_TX_KIND_GROUPS,
+  CHAIN_TX_PARAMS,
+} from '@gyblos/metrics-collector/stats-chain-txs-constants';
 
 const SIGNATURE =
   '5'.repeat(30) + 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ';
 const CURSOR = `140-${SIGNATURE}-1`;
 const TREASURY = 'Treasury1111';
+const ADDRESS = 'CQ3znZDWsSH6unNaov2aizowCueQPFozRUyRrMuyuJde';
 const SELLER = { nodeId: 'a'.repeat(64), owner: 'SellerOwner' };
 
 function answer() {
@@ -90,11 +95,34 @@ void test('the explorer knows exactly the collector instruction kinds and page b
 
 void test('the collector query the explorer sends is the canonical one the collector accepts', () => {
   for (const before of [null, CURSOR]) {
-    const query = chainTxsQuery(before);
+    const query = chainTxsQuery({ before });
     const params = new URLSearchParams(query);
     assert.ok(parseChainTxQuery(params), query);
     assert.equal(params.get('limit'), '20');
     assert.equal(params.get('before'), before);
+  }
+});
+
+void test('the channel, type and time filters are the ones the collector accepts, in its order', () => {
+  assert.deepEqual(Object.keys(CHAIN_TX_KIND_GROUPS), [...TX_TYPE.values]);
+  assert.deepEqual(
+    [CHAIN_TXS.channelParam, CHAIN_TXS.kindParam, CHAIN_TXS.startParam],
+    [CHAIN_TX_PARAMS.CHANNEL, CHAIN_TX_PARAMS.KIND, CHAIN_TX_PARAMS.START],
+  );
+  const start = Date.UTC(2026, 11, 1);
+  for (const kind of TX_TYPE.values) {
+    const query = chainTxsQuery({
+      recipient: ADDRESS,
+      channel: ADDRESS,
+      kind,
+      start,
+    });
+    const read = parseChainTxQuery(new URLSearchParams(query));
+    assert.deepEqual(
+      [read?.recipient, read?.channel, read?.kind, read?.start],
+      [ADDRESS, ADDRESS, kind, start],
+      query,
+    );
   }
 });
 
@@ -260,11 +288,11 @@ void test('pager links keep the range and carry the cursor', () => {
 
 void test('every page URL asks for a 20-row page in canonical order', () => {
   assert.equal(
-    chainTxsUrl('https://c.test/v1', null),
+    chainTxsUrl('https://c.test/v1'),
     'https://c.test/v1/stats/chain/txs?limit=20',
   );
   assert.equal(
-    chainTxsUrl('https://c.test/v1', CURSOR),
+    chainTxsUrl('https://c.test/v1', { before: CURSOR }),
     `https://c.test/v1/stats/chain/txs?before=${CURSOR}&limit=20`,
   );
 });

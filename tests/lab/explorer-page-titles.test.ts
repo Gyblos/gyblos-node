@@ -56,6 +56,12 @@ void test('a detail page names its list above its title, as the only link back t
       'Transactions',
       '/transactions',
     ],
+    [
+      `/channels/${ADDRESS}`,
+      'Payment channel',
+      'Transactions',
+      '/transactions',
+    ],
     [`/addresses/${ADDRESS}`, '111111…111111', null, null],
   ] as const;
   const { pages } = await explorer.render(
@@ -109,6 +115,7 @@ void test('a missing seller, transaction, address or model answers 404 and names
       '/transactions',
       'All transactions',
     ],
+    ['/channels/x', 'Channel not found', '/transactions', 'All transactions'],
     ['/addresses/x', 'Address not found', '/', 'Network'],
     ['/models/nothing', 'Model not found', '/models', 'All models'],
   ] as const;

@@ -1,4 +1,4 @@
-import { PAGES } from './constants';
+import { CHANNEL_PATH, PAGES } from './constants';
 
 const detailSections = new Set<string>([
   PAGES.sellers,
@@ -7,4 +7,5 @@ const detailSections = new Set<string>([
 ]);
 export const isCurrentPage = (pathname: string, href: string) =>
   pathname === href ||
-  (detailSections.has(href) && pathname.startsWith(`${href}/`));
+  (detailSections.has(href) && pathname.startsWith(`${href}/`)) ||
+  (href === PAGES.transactions && pathname.startsWith(`${CHANNEL_PATH}/`));

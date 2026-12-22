@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { sellerOwners, type ChainTx } from '@gyblos/explorer/chain-txs-shape';
 import {
   isAddressPart,
   SEARCH_LIMIT,
   searchLinks,
   searchSellers,
+  searchTransactions,
 } from '@gyblos/explorer/search';
 
 const NODE = 'a1'.repeat(32);
@@ -68,6 +70,52 @@ void test('only text that can be part of an address asks for transactions', () =
   assert.equal(isAddressPart('33'), false);
   assert.equal(isAddressPart('kimi-k3'), false);
   assert.equal(isAddressPart('0OIl'), false);
+});
+
+const CHANNEL = 'CQ3znZDWsSH6unNaov2aizowCueQPFozRUyRrMuyuJde';
+const PAID = '33aAs3jXyxesWKUQjDYEPLuuczff8Wg3T4bvcEBayuYw';
+const tx = (extra: Partial<ChainTx>): ChainTx => ({
+  signature: '4'.repeat(87),
+  instructionIndex: 0,
+  slot: 9,
+  blockTime: null,
+  kind: 'open',
+  channel: CHANNEL,
+  recipients: [OWNER],
+  amount: 1_000_000n,
+  split: null,
+  batched: false,
+  ...extra,
+});
+
+void test('a search by channel lists the channel once, then its transactions', () => {
+  const transactions = [
+    tx({ kind: 'settle_and_seal', amount: 222n }),
+    tx({ signature: '3'.repeat(87) }),
+    tx({ channel: PAID, recipients: [OWNER_B] }),
+    tx({ channel: '1'.repeat(43), recipients: [] }),
+  ];
+  const owners = sellerOwners(snapshot.sellers);
+  const found = (query: string) =>
+    searchTransactions(transactions, owners, query).map(({ title, items }) => [
+      title,
+      items.map(({ detail, href }) => [detail, href]),
+    ]);
+  assert.deepEqual(found('cq3zn'), [
+    ['Channels', [['Seller a1a1…a1a1', `/channels/${CHANNEL}`]]],
+    [
+      'Transactions',
+      [
+        ['Settled, $0.000222', `/transactions/9-${'4'.repeat(87)}-0`],
+        ['Deposit, $1.000000', `/transactions/9-${'3'.repeat(87)}-0`],
+      ],
+    ],
+  ]);
+  assert.deepEqual(found('3333')[0]?.[0], 'Transactions');
+  assert.deepEqual(found('1111')[0]?.[1], [
+    ['Payment channel', `/channels/${'1'.repeat(43)}`],
+  ]);
+  assert.deepEqual(found('zzzz'), []);
 });
 
 void test('each group is bounded', () => {

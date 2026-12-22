@@ -171,6 +171,9 @@ a page never restates them with its own markup.
   out, Rent returned, Fees, Back to buyer, Paid to sellers, Received, Success,
   First token, Tokens/s, Context, Node ID. Fees adds the Gyblos fee and the
   program fee; only the split of one payout shows them apart.
+- `ChannelJourney` draws a payment channel as its transactions in order, with the
+  time between them on the line: side by side from `lg` with up to four steps, one
+  under the other below it or with more steps.
 - The 95th percentile appears only on a seller or model page.
 - Tables are `DataTable` with 20 rows per page. A table with no rows is
   `EmptyPanel`: one sentence, without header or pager. A table that fits one

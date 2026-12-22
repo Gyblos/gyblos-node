@@ -9,7 +9,7 @@ import {
   SOLANA_NETWORKS,
 } from '@gyblos/config/network';
 
-import { DISCOVERY } from './constants';
+import { CHANNEL_PATH, DISCOVERY } from './constants';
 
 const SOLANA_LOGO = '/tokens/solana.svg';
 
@@ -51,6 +51,9 @@ const SOLANA_EXPLORER = 'https://explorer.solana.com';
 
 export const addressHref = (address: string) =>
   `/addresses/${encodeURIComponent(address)}`;
+
+export const channelHref = (channel: string) =>
+  `${CHANNEL_PATH}/${encodeURIComponent(channel)}`;
 
 export const explorerAddressUrl = (address: string, network: ExplorerNetwork) =>
   `${SOLANA_EXPLORER}/address/${address}${network.clusterQuery}`;

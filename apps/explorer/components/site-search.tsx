@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRightLeft, Search, Wallet, X } from 'lucide-react';
+import { ArrowRightLeft, LockKeyhole, Search, Wallet, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -28,11 +28,17 @@ import { Robot } from './robot';
 
 const LABEL = 'Search sellers, models, addresses, transactions';
 
+const ICONS = {
+  address: Wallet,
+  channel: LockKeyhole,
+  transaction: ArrowRightLeft,
+} as const;
+
 function ItemMark({ mark }: { mark: SearchMark }) {
   if (mark.type === 'seller') return <Robot nodeId={mark.nodeId} />;
   if (mark.type === 'model')
     return <ModelLogo modelId={mark.modelId} view={{ family: mark.family }} />;
-  const Icon = mark.type === 'address' ? Wallet : ArrowRightLeft;
+  const Icon = ICONS[mark.type];
   return <MarkTile icon={<Icon aria-hidden />} />;
 }
 

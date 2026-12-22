@@ -260,7 +260,11 @@ export async function SellerPayments({
     );
   const { network } = await requestNetwork();
   const [page, { format }] = await Promise.all([
-    getTransactionTable(readQuery({}, PAGES.transactions), owner, network),
+    getTransactionTable(
+      readQuery({}, PAGES.transactions),
+      { recipient: owner },
+      network,
+    ),
     requestTimeZone(),
   ]);
   const shown = page.transactions.slice(0, DETAIL.payments);

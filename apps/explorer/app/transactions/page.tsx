@@ -1,16 +1,20 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 
+import { Flow } from '../../components/board/animated-number';
 import { PageFrame } from '../../components/page-frame';
+import { RangeControl } from '../../components/range-control';
 import { TransactionList, txContext } from '../../components/transactions';
+import { TypeControl } from '../../components/type-control';
 import { getTransactionTable } from '../../lib/chain-txs';
-import { PAGES, PAGING } from '../../lib/constants';
+import { ALL_TIME, PAGES, PAGING } from '../../lib/constants';
 import { getDiscovery } from '../../lib/discovery-render';
-import { count } from '../../lib/format';
+import { countFigure } from '../../lib/figures';
 import { pageMetadata } from '../../lib/page-meta';
 import { canonicalPageHref, readQuery } from '../../lib/paging';
 import { requestNetwork } from '../../lib/request-network';
 import { requestTimeZone } from '../../lib/request-time-zone';
+import { requestWindow } from '../../lib/request-window';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,16 +33,34 @@ export default async function TransactionsPage({
   const canonical = canonicalPageHref(params, PAGES.transactions);
   if (canonical) redirect(canonical);
   const query = readQuery(params, PAGES.transactions);
-  const { network } = await requestNetwork();
+  const [{ network }, { window }] = await Promise.all([
+    requestNetwork(),
+    requestWindow(query.days),
+  ]);
   const [table, snapshot, { format }] = await Promise.all([
-    getTransactionTable(query, null, network),
+    getTransactionTable(
+      query,
+      {
+        kind: query.type ?? null,
+        start: query.days === ALL_TIME ? null : window.start,
+      },
+      network,
+    ),
     getDiscovery(),
     requestTimeZone(),
   ]);
   return (
     <PageFrame
       title="Transactions"
-      note={table.total === null ? null : count(table.total)}
+      note={
+        table.total === null ? null : <Flow figure={countFigure(table.total)} />
+      }
+      actions={
+        <>
+          <TypeControl selected={query.type ?? null} />
+          <RangeControl days={query.days} />
+        </>
+      }
     >
       <div id={PAGING.anchors.transactions} className="scroll-mt-4">
         <TransactionList

@@ -421,7 +421,7 @@ channels says "Several channels", and otherwise it shows the recipient address. 
 self-declared, so the column is a display hint, not proof of who was paid. It does link a listed
 seller's owner address to the channels that paid it and to the amounts. The explorer also adds up those
 payouts: the sellers page and each seller and address page show how much USDC an address received. Anyone
-can narrow that public list to one payment channel (`channel=<address>`), to one kind of instruction
+can narrow that public route to one payment channel (`channel=<address>`), to one kind of instruction
 (`kind=deposit`, `kind=settled`, `kind=payout` or `kind=reclaim`), to the operations since a given hour
 (`start=<ms>`) or to any combination of them. These filters return only rows that the full list already
 publishes, with the same amounts.
@@ -436,6 +436,9 @@ online, and other sellers may publish the same one, so the listed transactions m
 Going offline only hides the transactions from that page: anyone can ask the collector for the channels
 of any recipient address, and the transactions stay public on chain. A buyer's channels with a seller,
 with their deposits, payouts and refunds, are listed on that seller's page.
+
+Each payment channel has a page too, `explorer.gyblos.com/channels/<address>`, which puts together the
+rows that the public list already publishes for it: its deposits, settlements, payout, refund and times.
 
 Every address also has a page, `explorer.gyblos.com/addresses/<address>`. Its **Channels as a buyer**
 list shows the Gyblos channels that address opened as the buyer: when each opened and closed, its seller, its

@@ -1,7 +1,13 @@
 import { addressLookup } from './address-lookup';
-import { addressHref } from './config';
+import {
+  CHAIN_TX_LABELS,
+  operationHref,
+  type ChainTx,
+  type ListedOwner,
+} from './chain-txs-shape';
+import { addressHref, channelHref } from './config';
 import type { DiscoverySnapshot } from './discovery';
-import { pricePerMtok, short } from './format';
+import { pricePerMtok, short, usdc } from './format';
 import { modelView, type ModelView } from './model-catalog';
 import { modelHref, modelKey } from './offers';
 import { sellerDisplayName, sellerHref } from './seller-identity';
@@ -15,6 +21,7 @@ export type SearchMark =
   | { type: 'seller'; nodeId: string }
   | { type: 'model'; modelId: string; family: ModelView['family'] }
   | { type: 'address' }
+  | { type: 'channel' }
   | { type: 'transaction' };
 export interface SearchItem {
   title: string;
@@ -111,6 +118,49 @@ export function searchSellers(snapshot: Snapshot, text: string): SearchGroup[] {
         code: true,
         mark: { type: 'address' },
       })),
+    ),
+  ];
+}
+
+export function searchTransactions(
+  transactions: readonly ChainTx[],
+  owners: ReadonlyMap<string, ListedOwner>,
+  text: string,
+): SearchGroup[] {
+  const query = text.trim().toLowerCase();
+  const channels = new Map(
+    transactions
+      .filter(({ channel }) => matches(query, channel))
+      .map(({ channel, recipients }) => [channel, recipients[0] ?? '']),
+  );
+  return [
+    ...group(
+      'Channels',
+      [...channels].map(([channel, owner]) => {
+        const seller = owners.get(owner);
+        return {
+          title: searchText(channel),
+          detail: seller ? `Seller ${short(seller.nodeId)}` : 'Payment channel',
+          href: channelHref(channel),
+          code: true,
+          mark: { type: 'channel' },
+        };
+      }),
+    ),
+    ...group(
+      'Transactions',
+      transactions
+        .filter(({ signature, channel }) => matches(query, signature, channel))
+        .map((tx) => ({
+          title: searchText(tx.signature),
+          detail: [
+            CHAIN_TX_LABELS[tx.kind],
+            ...(tx.amount ? [usdc(tx.amount)] : []),
+          ].join(', '),
+          href: operationHref(tx),
+          code: true,
+          mark: { type: 'transaction' },
+        })),
     ),
   ];
 }
