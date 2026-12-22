@@ -46,9 +46,10 @@ void test('gyblos buyer sellers lists index sellers with model, price, free/paid
   });
   assert.deepEqual(err, []);
   assert.equal(code, undefined);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
   assert.match(calls[0]!.url, /\/sellers\?/);
   assert.match(calls[0]!.url, /model=/);
+  assert.match(calls[1]!.url, /\/models$/);
   const text = out.join('');
   assert.match(text, new RegExp(run.known.catalog.nodeId.slice(0, 8)));
   assert.match(text, /alive/);
@@ -100,6 +101,47 @@ void test('gyblos buyer sellers --json prints the structured listing and --model
   assert.equal(row.state, 'alive');
   assert.equal(row.models[0]!.modelId, run.config.request.selection.modelId);
   assert.equal(row.models[0]!.free, false);
+});
+
+void test('gyblos buyer sellers says how to see the served models when nobody serves the one asked for', async (t) => {
+  const { home, run } = await sellersHome();
+  t.after(async () => {
+    await run.wire.close();
+    await home.close();
+  });
+  const list = async (models: () => Response) => {
+    const out: string[] = [];
+    const code = await sellersMain(['--model', 'nobody/serves-this'], {
+      environment: home.environment,
+      fetchImpl: async (url) =>
+        String(url).endsWith('/models')
+          ? models()
+          : new Response(
+              JSON.stringify({ sellers: [], next: null, generatedAt: 0 }),
+            ),
+      now: run.context.now,
+      out: (text) => out.push(text),
+    });
+    assert.equal(code, undefined);
+    return out.join('').trimEnd().split('\n').at(-1);
+  };
+  const served = Array.from({ length: 22 }, (_unused, at) => `model-${at}`);
+  assert.equal(
+    await list(
+      () =>
+        new Response(
+          JSON.stringify({
+            models: served.map((id) => ({ id, sellers: 1 })),
+            generatedAt: 0,
+          }),
+        ),
+    ),
+    `No seller serves nobody/serves-this right now. Models served now: ${served.slice(0, 20).join(', ')} and 2 more.`,
+  );
+  assert.equal(
+    await list(() => new Response(null, { status: 503 })),
+    'No seller serves nobody/serves-this right now. The list of served models could not be read; try again later.',
+  );
 });
 
 void test('an unknown --seller id is refused with BUYER_SELLER_UNKNOWN', async (t) => {

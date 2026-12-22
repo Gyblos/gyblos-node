@@ -6,10 +6,12 @@ import type { HomeEnvironment } from '@gyblos/config/home';
 import {
   DISCOVERY_ERROR_CODES,
   DiscoveryError,
+  fetchModels,
   fetchSellers,
   type DiscoveredSeller,
   type DiscoveryFetch,
 } from '@gyblos/discovery-http';
+import { atomicToUsdc } from '@gyblos/node/node-config-price';
 
 import { settingsFailure } from './buyer-home-failure';
 import { CLI_FAILURE_CODES } from './cli-constants';
@@ -18,6 +20,7 @@ import { jsonFailure, jsonRequested, jsonSuccess } from './cli-json';
 import { EXIT, ID_PREFIX_CHARS } from './constants';
 
 const USAGE = 'Usage: gyblos buyer sellers [--model <id>] [--json]\n';
+const SHOWN_MODELS = 20;
 
 interface SellerRow {
   nodeId: string;
@@ -75,9 +78,29 @@ function configRows(
   }));
 }
 
+const usdc = (atomic: string) => atomicToUsdc(BigInt(atomic));
+
+async function servedModels(
+  index: Parameters<typeof fetchModels>[0],
+): Promise<string> {
+  const models = await fetchModels(index).catch(() => undefined);
+  if (!models)
+    return ' The list of served models could not be read; try again later.';
+  if (models.length === 0) return '';
+  const more = models.length - SHOWN_MODELS;
+  return ` Models served now: ${models.slice(0, SHOWN_MODELS).join(', ')}${more > 0 ? ` and ${more} more` : ''}.`;
+}
+
+function filterNote(model: string, found: boolean, chosen: boolean) {
+  if (!found) return `No seller serves ${model} right now.`;
+  return chosen
+    ? undefined
+    : `These are the sellers of ${model}, the model in your settings. To see another model, run \`gyblos buyer sellers --model <id>\`.`;
+}
+
 function textRows(rows: SellerRow[]): string {
   const lines = [
-    'nodeId    owner     state  source  pinned  model  in/Mtok  out/Mtok  price',
+    'nodeId    owner     state  source  pinned  model  in USDC/Mtok  out USDC/Mtok  price',
   ];
   for (const row of rows) {
     if (row.models.length === 0) {
@@ -88,7 +111,7 @@ function textRows(rows: SellerRow[]): string {
     }
     for (const model of row.models) {
       lines.push(
-        `${row.nodeId.slice(0, ID_PREFIX_CHARS)}  ${row.owner.slice(0, ID_PREFIX_CHARS)}  ${row.state}  ${row.source}  ${row.pinned ? 'yes' : '-'}  ${model.modelId}  ${model.inputAtomic}  ${model.outputAtomic}  ${model.free ? 'free' : 'paid'}`,
+        `${row.nodeId.slice(0, ID_PREFIX_CHARS)}  ${row.owner.slice(0, ID_PREFIX_CHARS)}  ${row.state}  ${row.source}  ${row.pinned ? 'yes' : '-'}  ${model.modelId}  ${usdc(model.inputAtomic)}  ${usdc(model.outputAtomic)}  ${model.free ? 'free' : 'paid'}`,
       );
     }
   }
@@ -127,6 +150,25 @@ function usageFailure(
   return EXIT.failure;
 }
 
+function missingConfig(
+  output: { stdout: (text: string) => void },
+  err: (text: string) => void,
+  json: boolean,
+) {
+  const cause =
+    'the buyer config.toml is missing or unreadable; run `gyblos buyer init` first.';
+  if (json)
+    return jsonFailure(
+      output,
+      CLI_FAILURE_CODES.CONFIG_MISSING,
+      cause,
+      EXIT.failure,
+      { code: SELLERS_ERRORS.CONFIG },
+    );
+  err(cause + '\n');
+  return EXIT.failure;
+}
+
 export async function main(
   argv: readonly string[] = [],
   deps: {
@@ -157,36 +199,29 @@ export async function main(
       return 1;
     }
   }
-  if (!config) {
-    if (parsed.values.json)
-      return jsonFailure(
-        output,
-        CLI_FAILURE_CODES.CONFIG_MISSING,
-        'the buyer config.toml is missing or unreadable; run `gyblos buyer init` first.',
-        EXIT.failure,
-        { code: SELLERS_ERRORS.CONFIG },
-      );
-    err(
-      'the buyer config.toml is missing or unreadable; run `gyblos buyer init` first.\n',
-    );
-    return 1;
-  }
+  if (!config) return missingConfig(output, err, parsed.values.json);
   const model = parsed.values.model ?? config.request.selection.modelId;
   const rows = [...configRows(config)];
   let degraded = false;
+  let note: string | undefined;
   const baseUrl =
     config.discovery?.baseUrl ??
     chainForCaip2(config.request.network)?.discoveryUrl;
   if (config.discovery && baseUrl) {
+    const index = { baseUrl, fetch: deps.fetchImpl ?? fetch };
     try {
       const result = await fetchSellers({
-        baseUrl,
+        ...index,
         model,
-        fetch: deps.fetchImpl ?? fetch,
         now: deps.now ?? Date.now,
       });
       rows.push(
         ...indexRows(result.sellers, parsed.values.model, config.pinnedNodeId),
+      );
+      note = filterNote(
+        model,
+        result.sellers.length > 0,
+        parsed.values.model !== undefined,
       );
     } catch (error) {
       if (
@@ -200,9 +235,13 @@ export async function main(
         'the discovery index could not be read; showing configured sellers only\n',
       );
     }
+    if (note && !parsed.values.json) note += await servedModels(index);
   }
   if (parsed.values.json)
     return jsonSuccess(output, { model, sellers: rows, degraded });
-  out(textRows(rows));
+  out(
+    (rows.length > 0 || !note ? textRows(rows) : '') +
+      (note ? note + '\n' : ''),
+  );
   return undefined;
 }
