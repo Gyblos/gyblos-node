@@ -119,9 +119,9 @@ const unsentOpeningDetails: Partial<Record<ChatErrorView['code'], string>> = {
   [SESSION_CODES.FEE_PAYER_RENT]:
     'The seller cannot open payment channels right now: its fee payer cannot pay the network rent, so the channel deposit failed. No funds moved. Choose another seller, or ask the seller to add SOL to its fee payer.',
   [SESSION_CODES.OPENING_ABSENT]:
-    'The channel deposit did not go through, so no funds moved. Ask again to open a channel.',
+    'The channel did not open and holds no deposit. Ask again to open a new one.',
   [SESSION_CODES.OPENING_PENDING]:
-    'The network has not confirmed the channel deposit yet. Wait a minute and ask the same seller again to use that deposit.',
+    'The channel is not ready yet. Wait a minute and ask the same seller again to use that deposit.',
   [SESSION_CODES.OPENING_RETURNED]:
     'The channel deposit was returned to the wallet. Ask again to open a channel.',
 };

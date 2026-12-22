@@ -72,7 +72,11 @@ void test('what a seller answers never becomes a statement about the deposit or 
 void test('the buyer explains its own check of the deposit', () => {
   const detail = (code: ConstructorParameters<typeof UnsentOpeningError>[0]) =>
     classifyPaidError(new UnsentOpeningError(code))?.detail ?? '';
-  assert.match(detail(SESSION_CODES.OPENING_ABSENT), /no funds moved/);
+  assert.match(detail(SESSION_CODES.OPENING_ABSENT), /holds no deposit/);
+  assert.doesNotMatch(
+    detail(SESSION_CODES.OPENING_PENDING),
+    /has not confirmed/,
+  );
   assert.match(detail(SESSION_CODES.OPENING_PENDING), /ask the same seller/);
   assert.match(
     detail(SESSION_CODES.OPENING_RETURNED),
