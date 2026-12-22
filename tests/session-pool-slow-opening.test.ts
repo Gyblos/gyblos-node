@@ -178,7 +178,7 @@ void test('a channel whose deposit is on its way is usable until it expires', as
       () => now,
       async () => {
         observed++;
-        return undefined;
+        return SESSION_STATES.CLOSED;
       },
       t.signal,
     );
@@ -189,4 +189,5 @@ void test('a channel whose deposit is on its way is usable until it expires', as
   });
   assert.equal(observed, 0);
   assert.notEqual((await eligible(terms.expiresAt)).blocker, null);
+  assert.equal(observed, 1);
 });
