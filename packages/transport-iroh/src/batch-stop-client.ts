@@ -61,10 +61,7 @@ export function createSessionStopClient<Remote extends BatchDestination>(
     return connection;
   };
   return {
-    async stop({
-      channelId,
-      requestId,
-    }: SessionStopTarget): Promise<boolean> {
+    async stop({ channelId, requestId }: SessionStopTarget): Promise<boolean> {
       const request = parseSessionStopRequest({
         version: SESSION_STOP.version,
         channelId,

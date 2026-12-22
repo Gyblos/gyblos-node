@@ -192,6 +192,64 @@ function boundedMeter(
       }
     : live.meter;
 }
+interface AnswerSteps {
+  live: LiveSellerOffer;
+  input: BatchExecutionRequest['input'];
+  inputTokens: number;
+  check: () => void;
+  output: ReturnType<typeof createBatchStreamOutput>;
+  running: ReturnType<typeof runningUsage>;
+  onGenerated?: (duration: number) => void;
+  onFragment?: () => Promise<void>;
+}
+function completeAnswer({
+  live,
+  input,
+  inputTokens,
+  check,
+  output,
+  running,
+  onGenerated,
+  onFragment,
+}: AnswerSteps) {
+  let emitted = false;
+  let emittedReasoning = false;
+  return async (
+    signal: AbortSignal,
+    deliver: (delivery: () => Promise<void>) => Promise<void>,
+  ) => {
+    check();
+    const generated = await generateInference({
+      engine: live.engine,
+      input,
+      inputTokens,
+      meter: boundedMeter(live, input),
+      contextTokens: live.model.contextTokens,
+      reasoning: input.reasoning,
+      signal,
+      check,
+      generated: onGenerated,
+      onRunningUsage: running.onRunningUsage,
+      ...(onFragment ? { onFragment: () => deliver(onFragment) } : {}),
+      onText: async (text) => {
+        if (text) emitted = true;
+        await deliver(() => output.onText(text));
+      },
+      onReasoning: async (text) => {
+        if (text) emittedReasoning = true;
+        await deliver(() => output.onReasoning(text));
+      },
+    });
+    check();
+    if (!emitted && generated.text)
+      await deliver(() => output.onText(generated.text));
+    const { reasoning } = generated;
+    if (!emittedReasoning && reasoning)
+      await deliver(() => output.onReasoning(reasoning));
+    output.complete(generated.text, reasoning ?? '');
+    return generated;
+  };
+}
 // Reuses the paid delivered-prefix tracker; session billing stays in runBatchSellerExecution.
 function batchGeneration(
   live: LiveSellerOffer,
@@ -225,46 +283,8 @@ function batchGeneration(
       ? (text) => onDelta(text, window.check, BATCH_STREAM.events.REASONING)
       : undefined,
   );
-  let emitted = false;
-  let emittedReasoning = false;
-  const meter = boundedMeter(live, input);
   const received = delivered ?? output.delivered;
   const running = runningUsage(received);
-  const complete = async (
-    signal: AbortSignal,
-    deliver: (delivery: () => Promise<void>) => Promise<void>,
-  ) => {
-    window.check();
-    const generated = await generateInference({
-      engine: live.engine,
-      input,
-      inputTokens,
-      meter,
-      contextTokens: live.model.contextTokens,
-      reasoning: input.reasoning,
-      signal,
-      check: window.check,
-      generated: onGenerated,
-      onRunningUsage: running.onRunningUsage,
-      ...(onFragment ? { onFragment: () => deliver(onFragment) } : {}),
-      onText: async (text) => {
-        if (text) emitted = true;
-        await deliver(() => output.onText(text));
-      },
-      onReasoning: async (text) => {
-        if (text) emittedReasoning = true;
-        await deliver(() => output.onReasoning(text));
-      },
-    });
-    window.check();
-    if (!emitted && generated.text)
-      await deliver(() => output.onText(generated.text));
-    const { reasoning } = generated;
-    if (!emittedReasoning && reasoning)
-      await deliver(() => output.onReasoning(reasoning));
-    output.complete(generated.text, reasoning ?? '');
-    return generated;
-  };
   return {
     stop: output.stop,
     generate: () =>
@@ -273,7 +293,16 @@ function batchGeneration(
         halt,
         stopped: () =>
           stoppedResult(live, input, inputTokens, received(), running),
-        generate: complete,
+        generate: completeAnswer({
+          live,
+          input,
+          inputTokens,
+          check: window.check,
+          output,
+          running,
+          onGenerated,
+          onFragment,
+        }),
       }),
     measure: (
       generated: import('@gyblos/inference').Generated<ExecutionResult>,

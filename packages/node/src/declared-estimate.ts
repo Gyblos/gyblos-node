@@ -13,26 +13,30 @@ export type Delivered = Pick<
 type Conversation = Pick<EngineInput, 'tools'> &
   Pick<InferenceBuildInput, 'messages'>;
 
-const letterOrDigit = (code: number) =>
-  (code >= 48 && code <= 57) ||
-  (code >= 65 && code <= 90) ||
-  (code >= 97 && code <= 122);
-const blank = (code: number) => code === 32 || (code >= 9 && code <= 13);
+const LETTER_OR_DIGIT = /[a-z0-9]/iu;
+const BLANK = /\s/u;
 
-function repeats(code: number, previous: number) {
-  if (code > DECLARED_LEARNING.lastAsciiCode || letterOrDigit(code))
+function repeats(character: string, previous: string) {
+  if (
+    (character.codePointAt(0) ?? 0) > DECLARED_LEARNING.lastAsciiCode ||
+    LETTER_OR_DIGIT.test(character)
+  )
     return false;
-  return code === previous || (blank(code) && blank(previous));
+  return (
+    character === previous || (BLANK.test(character) && BLANK.test(previous))
+  );
 }
 
 export function textUnits(text: string) {
   let units = 0;
-  let previous = -1;
+  let previous = '';
   for (const character of text) {
-    const code = character.codePointAt(0) ?? 0;
-    if (!repeats(code, previous))
-      units += code >= DECLARED_LEARNING.firstWideCode ? 2 : 1;
-    previous = code;
+    if (!repeats(character, previous))
+      units +=
+        (character.codePointAt(0) ?? 0) >= DECLARED_LEARNING.firstWideCode
+          ? 2
+          : 1;
+    previous = character;
   }
   return units;
 }

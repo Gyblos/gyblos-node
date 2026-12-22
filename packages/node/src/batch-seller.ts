@@ -21,11 +21,13 @@ import {
 } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { wireExecutionResult } from '@gyblos/protocol/execution-wire';
+import type { ExecutionResult } from '@gyblos/protocol/free-execution';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
   type PaymentSessionTerms,
+  type SessionBill,
   type SessionSeller,
 } from '@gyblos/protocol/payment-session';
 import {
@@ -119,6 +121,38 @@ function refuseReasoning(
     return batchFail(PAID_EXECUTION_CODES.ENGINE);
   if (plan) return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
 }
+function publishExecution(
+  request: BatchExecutionRequest,
+  options: SellerBatchSessionOptions,
+  live: LiveSellerOffer,
+  done: {
+    requestDigest: string;
+    value: ExecutionResult;
+    bill: SessionBill;
+    base: string;
+    receivedAt: number;
+    first: number | null;
+    started: number;
+  },
+) {
+  // Every paid session request is attested, with or without blocks: the bill is the same signed
+  // recount either way, and its digest is the one both halves of the receipt bind.
+  if (!options.receipts) return;
+  try {
+    publishSessionReceipt(
+      options.receipts(live.index),
+      request,
+      done.requestDigest,
+      done.value,
+      sessionReceiptPayment(request, options.terms, done.base, done.bill),
+      done.receivedAt,
+      done.first,
+      Math.floor(performance.now() - done.started),
+    );
+  } catch {
+    /* Optional attestations never change the signed approval or repeat generation. */
+  }
+}
 async function executeObserved(
   request: BatchExecutionRequest,
   peer: string,
@@ -172,24 +206,15 @@ async function executeObserved(
     );
     const wire = { ...result, value: wireExecutionResult(result.value) };
     const completed = plan ? await plan.complete(wire.value) : wire;
-    // Every paid session request is attested, with or without blocks: the bill is the same signed
-    // recount either way, and its digest is the one both halves of the receipt bind.
-    if (options.receipts) {
-      try {
-        publishSessionReceipt(
-          options.receipts(live.index),
-          request,
-          pending.requestDigest,
-          result.value,
-          sessionReceiptPayment(request, options.terms, base, completed.bill),
-          receivedAt,
-          first,
-          Math.floor(performance.now() - started),
-        );
-      } catch {
-        /* Optional attestations never change the signed approval or repeat generation. */
-      }
-    }
+    publishExecution(request, options, live, {
+      requestDigest: pending.requestDigest,
+      value: result.value,
+      bill: completed.bill,
+      base,
+      receivedAt,
+      first,
+      started,
+    });
     completeInferenceTelemetry(observer, request.input, result.value);
     return completed;
   } catch (error) {

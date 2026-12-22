@@ -54,6 +54,9 @@ function isBatchAlpn(alpn: string) {
   return alpn === BATCH_CHANNEL.alpn || alpn === SESSION_BLOCKS.alpn;
 }
 
+const paidAlpn = (alpn: string) =>
+  isBatchAlpn(alpn) || alpn === SESSION_STOP.alpn;
+
 export function serveIroh(
   endpoint: Endpoint,
   origin: string,
@@ -172,8 +175,16 @@ export function serveIroh(
     peer: string,
   ) {
     if (!batchSessions) return;
-    const blocks =
-      Buffer.from(connection.alpn()).toString() === SESSION_BLOCKS.alpn;
+    const alpn = Buffer.from(connection.alpn()).toString();
+    if (alpn === SESSION_STOP.alpn)
+      return handleStopConnection(
+        connection,
+        batchSessions,
+        signal,
+        () => closed,
+        () => routeAllowed(connection),
+      );
+    const blocks = alpn === SESSION_BLOCKS.alpn;
     await handleBatchChannelConnection(
       connection,
       batchSessions,
@@ -208,7 +219,7 @@ export function serveIroh(
     const family = connectionFamily(alpn);
     const releasePeer = admission.established(peer, family);
     const releaseQuota = releasePeer
-      ? (isBatchAlpn(alpn) || alpn === SESSION_STOP.alpn) && batchSessions
+      ? paidAlpn(alpn) && batchSessions
         ? limiter.registerQuery(peer, family)
         : limiter.register(peer, family)
       : undefined;
@@ -257,18 +268,8 @@ export function serveIroh(
         );
         return;
       }
-      if (isBatchAlpn(alpn) && batchSessions) {
+      if (paidAlpn(alpn) && batchSessions) {
         await batchConnection(connection, controller.signal, peer);
-        return;
-      }
-      if (alpn === SESSION_STOP.alpn && batchSessions) {
-        await handleStopConnection(
-          connection,
-          batchSessions,
-          controller.signal,
-          () => closed,
-          () => routeAllowed(connection),
-        );
         return;
       }
       if (alpn !== GYBLOS_ALPN) {

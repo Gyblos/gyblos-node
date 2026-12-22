@@ -248,11 +248,7 @@ async function respond(
               inputTokens,
               window,
               run,
-              onDelta && {
-                deliver: onDelta,
-                meter: options.meter,
-                estimate: options.estimate,
-              },
+              onDelta && { ...options, deliver: onDelta },
               remainingMs,
             )
           : await run();
