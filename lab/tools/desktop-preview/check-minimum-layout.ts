@@ -72,8 +72,9 @@ export async function checkMinimumLayout() {
   for (const action of Array.from(actions.querySelectorAll('.dropdown-footer')))
     fits(action, menu);
   if (!release) throw new Error('Missing balance release');
-  release({ ...settled, balanceAtomic: '1234567890123456789' });
-  funding.balance = read;
+  const long = { ...settled, balanceAtomic: '1234567890123456789' };
+  release(long);
+  funding.balance = async () => long;
   const balance = await visible(
     '.pk-composer-tab .pk-tab-item[aria-live="polite"][aria-busy="false"]',
   );
@@ -210,8 +211,9 @@ export async function checkMinimumLayout() {
   )
     throw new Error('Missing revalidation checking state');
   if (!releaseReturn) throw new Error('Missing revalidation release');
-  releaseReturn({ ...settled, balanceAtomic: '3000000' });
-  funding.balance = read;
+  const returned = { ...settled, balanceAtomic: '3000000' };
+  releaseReturn(returned);
+  funding.balance = async () => returned;
   const refreshed = await visible(
     '.pk-composer-tab .pk-tab-item[aria-live="polite"][aria-busy="false"]',
   );
@@ -224,6 +226,7 @@ export async function checkMinimumLayout() {
     atomic: 4_000_000,
     open: false,
   };
+  funding.balance = read;
   (await visible('.ui-model-trigger')).click();
   let toppedUp: HTMLElement | undefined;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
