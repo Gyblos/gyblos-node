@@ -69,23 +69,23 @@ export const MONEY_AGREEMENT = {
 
 export function moneyAgreement({
   balanceAtomic,
-  order,
-  failedOrder,
+  since,
+  failedAfter,
   listedWith,
   changedAfter,
 }: {
   balanceAtomic: string | null;
-  order: number;
-  failedOrder: number;
+  since: number;
+  failedAfter: number | null;
   listedWith: string | null;
   changedAfter: number;
 }) {
   if (
     balanceAtomic === null ||
-    (order > changedAfter && listedWith === balanceAtomic)
+    (since > changedAfter && listedWith === balanceAtomic)
   )
     return MONEY_AGREEMENT.AGREED;
-  return order <= changedAfter && failedOrder > changedAfter
+  return since <= changedAfter && failedAfter === changedAfter
     ? MONEY_AGREEMENT.UNREAD
     : MONEY_AGREEMENT.SETTLING;
 }

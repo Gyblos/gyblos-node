@@ -120,8 +120,8 @@ void test('a deposit that is opening is named as opening and leaves Total unknow
 void test('Total waits for a balance read that started after the channel money changed', () => {
   const read = {
     balanceAtomic: '2000000',
-    order: 3,
-    failedOrder: 0,
+    since: 3,
+    failedAfter: null,
     listedWith: '2000000',
     changedAfter: 0,
   };
@@ -129,11 +129,11 @@ void test('Total waits for a balance read that started after the channel money c
   const changed = { ...read, changedAfter: 3 };
   assert.equal(moneyAgreement(changed), MONEY_AGREEMENT.SETTLING);
   assert.equal(
-    moneyAgreement({ ...changed, failedOrder: 4 }),
+    moneyAgreement({ ...changed, failedAfter: 3 }),
     MONEY_AGREEMENT.UNREAD,
   );
   assert.equal(
-    moneyAgreement({ ...changed, order: 4 }),
+    moneyAgreement({ ...changed, since: 4 }),
     MONEY_AGREEMENT.AGREED,
   );
   assert.equal(

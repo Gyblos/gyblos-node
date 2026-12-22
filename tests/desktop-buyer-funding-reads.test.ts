@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readdir, readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { DEVNET, MAINNET } from '@gyblos/config/network';
@@ -69,7 +70,7 @@ void test('a newer balance read by one screen replaces the older balance another
   const billing = shared.begin();
   shared.publish(billing, funding({ balanceAtomic: '0', solLamports: '4000' }));
   const shown = withSharedBalance(
-    { order: statusBar, funding: old },
+    { order: statusBar, since: statusBar, funding: old },
     shared.newest(),
   );
   assert.equal(shown.order, billing);
@@ -86,11 +87,13 @@ void test('a slow read that started earlier never replaces a balance read later'
   shared.publish(slow, funding());
   assert.equal(shared.newest()?.funding.balanceAtomic, '0');
   assert.equal(
-    withSharedBalance({ order: slow, funding: funding() }, shared.newest())
-      .funding?.balanceAtomic,
+    withSharedBalance(
+      { order: slow, since: slow, funding: funding() },
+      shared.newest(),
+    ).funding?.balanceAtomic,
     '0',
   );
-  const own = { order: fast, funding: current };
+  const own = { order: fast, since: fast, funding: current };
   assert.equal(withSharedBalance(own, shared.newest()), own);
 });
 
@@ -99,6 +102,7 @@ void test('a balance is shared only for the same wallet on the same network and 
   const order = shared.begin();
   const own = {
     order,
+    since: order,
     funding: funding({ channelId: 'channel', channelRemainingAtomic: '7' }),
   };
   shared.publish(shared.begin(), funding({ balanceAtomic: '1' }));
@@ -110,13 +114,14 @@ void test('a balance is shared only for the same wallet on the same network and 
     shared.publish(shared.begin(), funding({ ...other, balanceAtomic: '2' }));
     assert.equal(withSharedBalance(own, shared.newest()), own);
   }
-  const unread = { order, funding: null };
+  const unread = { order, since: order, funding: null };
   assert.equal(withSharedBalance(unread, shared.newest()), unread);
 });
 
 void test('a read that could not get the balance stays with its own screen', () => {
   const shared = createSharedBalance();
-  const own = { order: shared.begin(), funding: funding() };
+  const order = shared.begin();
+  const own = { order, since: order, funding: funding() };
   shared.publish(
     shared.begin(),
     funding({ balanceAtomic: null, lastBalanceAtomic: '990000' }),
@@ -138,4 +143,38 @@ void test('screens hear about a shared balance until they unsubscribe', () => {
   stop();
   shared.publish(shared.begin(), funding());
   assert.equal(heard, 1);
+});
+
+void test('a read that overlaps an older one is only as new as that older read', async () => {
+  const shared = createSharedBalance();
+  const older = shared.begin();
+  const joined = shared.begin();
+  let idle = false;
+  const settled = shared.whenIdle().then(() => {
+    idle = true;
+  });
+  assert.equal(shared.end(older), older);
+  await Promise.resolve();
+  assert.equal(idle, false);
+  const chained = shared.begin();
+  assert.equal(shared.end(joined), older);
+  assert.equal(shared.end(chained), older);
+  await settled;
+  const alone = shared.begin();
+  assert.equal(shared.end(alone), alone);
+  shared.publish(joined, funding(), older);
+  assert.equal(shared.newest()?.since, older);
+});
+
+void test('every balance read of the window goes through the shared balance', async () => {
+  const src = new URL('../apps/desktop/src/', import.meta.url);
+  const files = await readdir(src, { recursive: true });
+  const readers = [];
+  for (const file of files) {
+    if (!/\.tsx?$/.test(file)) continue;
+    const text = await readFile(new URL(file, src), 'utf8');
+    if (/desktopFunding\s*\??\.\s*balance\(/.test(text))
+      readers.push(file.replaceAll('\\', '/'));
+  }
+  assert.deepEqual(readers, ['ui/useBuyerFunding.ts']);
 });

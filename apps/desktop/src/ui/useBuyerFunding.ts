@@ -35,6 +35,7 @@ function shared() {
 }
 
 export const balanceReadsStarted = () => shared().started();
+export const balanceReadsIdle = () => shared().whenIdle();
 
 export async function observeBuyerFunding(
   payer?: string,
@@ -42,8 +43,9 @@ export async function observeBuyerFunding(
 ): Promise<OrderedFunding> {
   const order = shared().begin();
   const funding = await loadBuyerFunding(payer, offerId);
-  if (funding) shared().publish(order, funding);
-  return { order, funding };
+  const since = shared().end(order);
+  if (funding) shared().publish(order, funding, since);
+  return { order, since, funding };
 }
 
 type BuyerFundingSnapshot = OrderedFunding & {
@@ -62,10 +64,7 @@ function useSharedSnapshot(snapshot: BuyerFundingSnapshot | undefined) {
   );
 }
 
-export function useBalanceReread(
-  key: string | null | undefined,
-  reread: () => void,
-) {
+function useBalanceReread(key: string | null | undefined, reread: () => void) {
   const seen = useRef({ key, known: key != null });
   useEffect(() => {
     if (seen.current.key === key) return;
@@ -181,7 +180,7 @@ export function useBuyerFunding(
   return {
     loading: enabled && !current,
     funding: current ? snapshot.funding : null,
-    order: current ? snapshot.order : 0,
+    since: current ? snapshot.since : 0,
     verify,
     refresh: () => setAttempt((n) => n + 1),
   };
