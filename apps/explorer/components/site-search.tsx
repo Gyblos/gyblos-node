@@ -200,12 +200,10 @@ function SearchDialog({
   const text = query.trim();
   const found = useResults(open, text);
   const openFirst = ({ key, currentTarget }: InputKeyEvent) => {
-    const picked = currentTarget.getAttribute('aria-activedescendant');
-    if (key !== 'Enter' || picked || !text || found?.query !== text) return;
-    currentTarget
-      .closest('[role="dialog"]')
-      ?.querySelector<HTMLElement>('[role="option"]')
-      ?.click();
+    if (key !== 'Enter' || !text || found?.query !== text) return;
+    const dialog = currentTarget.closest('[role="dialog"]');
+    if (dialog?.querySelector('[role="option"][data-focused]')) return;
+    dialog?.querySelector<HTMLElement>('[role="option"]')?.click();
   };
   return (
     <ModalOverlay
