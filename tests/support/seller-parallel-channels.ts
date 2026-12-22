@@ -111,7 +111,7 @@ export async function parallelChannels(t: TestContext) {
     seller,
     offers,
     ask,
-    peer: (buyer: number) => rows[buyer]!.terms.buyerNodeId,
+    terms: (buyer: number) => rows[buyer]!.terms,
     hold(text: string) {
       const gate = {
         entered: batchDeferred<void>(),

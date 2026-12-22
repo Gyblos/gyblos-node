@@ -121,3 +121,21 @@ void test('a second request on a busy channel is refused without reserving or ge
     String(2 * OPENING + chargeOf('slow')),
   );
 });
+
+void test('two new buyers preparing at the same time never wait on each other', async (t) => {
+  const f = await parallelChannels(t);
+  const prepare = async (buyer: number, sequence: number) =>
+    f.exchange(buyer, {
+      method: BATCH_METHODS.PREPARE,
+      params: {
+        terms: f.terms(buyer),
+        quote: await f.offers[buyer]!.quote(sequence),
+      },
+    });
+  const outcomes = await within(
+    Promise.allSettled([prepare(0, 1), prepare(1, 1)]),
+  );
+  assert.ok(outcomes.some((outcome) => outcome.status === 'fulfilled'));
+  for (const buyer of [0, 1])
+    assert.ok('terms' in (await within(prepare(buyer, 2))));
+});
