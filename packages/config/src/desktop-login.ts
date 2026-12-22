@@ -1,5 +1,7 @@
 import { SOLANA_NETWORKS, type SolanaNetwork } from './network';
 
+export const LOGIN_REFRESH_EARLY_MS = 45_000;
+
 export const LOGIN_ACTION = {
   CREDIT_USDC: 'credit-usdc',
   CREDIT_STATUS: 'credit-status',
