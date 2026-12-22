@@ -11,16 +11,13 @@ import {
 
 import { DISCOVERY } from './constants';
 
-export const TOKEN_LOGOS = {
-  USDC: '/tokens/usdc.svg',
-  SOLANA: '/tokens/solana.svg',
-} as const;
+const SOLANA_LOGO = '/tokens/solana.svg';
 
 export const NETWORKS = {
   [SOLANA_NETWORKS.DEVNET]: {
     id: SOLANA_NETWORKS.DEVNET,
     label: 'Solana devnet',
-    icon: TOKEN_LOGOS.SOLANA,
+    icon: SOLANA_LOGO,
     caip2: DEVNET,
     usdc: DEVNET_USDC,
     discoveryUrl:
@@ -35,7 +32,7 @@ export const NETWORKS = {
   [SOLANA_NETWORKS.MAINNET]: {
     id: SOLANA_NETWORKS.MAINNET,
     label: 'Solana mainnet',
-    icon: TOKEN_LOGOS.SOLANA,
+    icon: SOLANA_LOGO,
     caip2: MAINNET,
     usdc: MAINNET_USDC,
     discoveryUrl:
