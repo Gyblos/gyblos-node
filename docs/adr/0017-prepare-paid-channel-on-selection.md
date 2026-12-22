@@ -33,8 +33,11 @@ opening that the first question would otherwise run, with no question attached.
   when paid answers are off.
 - The preparation quotes the chosen seller with its minimum deposit as the
   maximum, or the buyer's maximum per answer when that is lower, so a seller
-  that cannot answer within it gets no deposit. The channel itself opens with
-  the saved deposit, or the remaining balance below it (ADR 0015). The first
+  whose price for one input and one output token is above it gets no deposit. A
+  real question costs more and can still be refused. It also makes the
+  confirmed-price check of a question, twice as a question does: a price the
+  buyer has not accepted gets no deposit. The channel itself opens with the
+  saved deposit, or the remaining balance below it (ADR 0015). The first
   question then uses the open channel without another deposit.
 - It runs through the same pool, budget, intent and opening path as a question:
   the opening intent is recorded before the deposit is built, and the deposit is

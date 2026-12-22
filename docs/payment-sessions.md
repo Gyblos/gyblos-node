@@ -134,9 +134,11 @@ accept `--seller` and `--no-auto-channel` too.
 `start --seller <nodeId> --prepare` opens that seller's channel before the first
 question ([ADR 0017](adr/0017-prepare-paid-channel-on-selection.md)); it
 deposits nothing when the seller does not serve the model within the price
-limits and the maximum per answer. `chat` and `start` also accept
-`--accept-price-change`, which accepts a seller's higher price for a model and
-replaces the confirmed price, but only after the paid question is sent.
+limits, when one input and one output token cost more than the maximum per
+answer, or when a question would be refused because the price changed. `chat`
+and `start` also accept `--accept-price-change`, which accepts a seller's higher
+price for a model and replaces the confirmed price, but only after the paid
+question is sent.
 
 The CLI applies one of the following policies for the current process. The
 existing behavior stays in effect when neither new option is given.

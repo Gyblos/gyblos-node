@@ -130,6 +130,12 @@ void test(
       );
       assert.equal(host.chain.sent().length, sent);
       assert.equal(costly.generations(), answered);
+      const able = await host.buyer([costly], (config) => {
+        cliE2eAnySeller(host)(config);
+        roomy(config);
+      });
+      const opened = await preparation(able, costly.role.nodeId);
+      assert.equal(typeof opened, 'object', String(opened));
       assert.equal(host.externalBlocked(), false);
     } finally {
       await host.close();

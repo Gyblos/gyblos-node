@@ -11,6 +11,12 @@ import {
   diagnosticCause,
 } from '@gyblos/runtime/diagnostics';
 
+import {
+  guardConfirmedListing,
+  listingGuardFor,
+  recheckListing,
+  type ListingGuard,
+} from './confirmed-listing';
 import { FREE_BUYER_CODES } from './constants';
 import { errorDiagnostic } from './diagnostics';
 import { FreeBuyerError } from './free-chat-error';
@@ -102,6 +108,13 @@ export async function prepareSellerChannel(
     ),
   );
   if (choice) verifyChosenOffer(choice, winner);
+  const guard = listingGuardFor(
+    options,
+    target.nodeId,
+    prepared.config.request.maxAtomic,
+    choice,
+  );
+  if (guard) await guardConfirmedListing(guard, winner);
   return prepareWinner(
     manager,
     state,
@@ -109,6 +122,7 @@ export async function prepareSellerChannel(
     prepared.config.request.maxAtomic,
     signal,
     check,
+    guard,
   );
 }
 
@@ -119,6 +133,7 @@ export async function prepareWinner(
   maxAtomic: string,
   signal: AbortSignal,
   checkSession?: () => Promise<boolean>,
+  guard?: ListingGuard,
 ) {
   if (maxAtomic === '0') return sessionFail(SESSION_CODES.LIMIT);
   const stopped = () => {
@@ -129,6 +144,7 @@ export async function prepareWinner(
   await manager.checkChannel(winner.quote, signal, undefined, false, false);
   if (checkSession && !(await checkSession()))
     throw new FreeBuyerError(FREE_BUYER_CODES.CANCELLED);
+  if (guard) await recheckListing(guard, winner);
   signal.throwIfAborted();
   stopped();
   const id = winner.quote.offer.requestId;
