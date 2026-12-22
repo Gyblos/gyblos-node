@@ -66,12 +66,14 @@ settle/distribute shape stays unrecovered with `PAYMENT_SESSION_UNVERIFIED` at
 the observation boundary. Missing evidence keeps the channel blocked. While the
 channel is open, an unanswered request is released only after the seller's
 snapshot shows the channel open with the buyer's total, so the seller has
-charged nothing the buyer does not know about. A failed attempt to reconnect to
-an unreachable seller reports `PAYMENT_SESSION_STATUS_UNKNOWN`. Expiry recovery
-skips reconnection for a matching interrupted request. Its default block is
-`PAYMENT_SESSION_UNVERIFIED` until settlement is verified. A crash between
-settling a retired generation and crediting it in the catalog leaves the buyer
-blocked until `gyblos buyer withdraw` runs again.
+charged nothing the buyer does not know about. If the seller still holds that
+request, the buyer closes the channel with the total both agree on instead of
+waiting. A failed attempt to reconnect to an unreachable seller reports
+`PAYMENT_SESSION_STATUS_UNKNOWN`. Expiry recovery skips reconnection for a
+matching interrupted request. Its default block is `PAYMENT_SESSION_UNVERIFIED`
+until settlement is verified. A crash between settling a retired generation and
+crediting it in the catalog leaves that seller blocked until
+`gyblos buyer withdraw` runs again.
 
 Local journals and the catalog are hints, not prerequisites. When the catalog or
 a channel journal refuses to open — rejected by local validation or unreadable
@@ -146,21 +148,24 @@ frees it once the chain proves the deposit landed. Each paid question also marks
 the channel before it contacts the seller, and writing the request to the
 journal removes that mark. On a channel that already paid for an answer, the
 mark is the proof that the last question was never sent, and the next question
-frees it. Without the mark, and with a request in its journal, the channel stays
-blocked until `gyblos buyer withdraw` closes it and returns the unspent deposit.
-A refused release is retried on the next check. Requests owned by a live local
-request, and sellers that are retired in this process, are not probed, so this
-check leaves a pending opening of such a seller unchanged. While the buyer's key
-ledger requires review, this check probes no opening: the key state is read
-again before each probe and before the eligibility result, so a ledger that
-turns to review during a check stops the next probe. If this process still holds
-the opening's journal open, its own session runs the same status check on that
-journal and closes it only after a proven absence, then the probe runs again.
-All probes of one check share one budget of five seconds, so a slow RPC cannot
-hold a spend decision longer. Any uncertain result keeps spending blocked. The
-check never signs or broadcasts a transaction; it writes the absence checkpoint
-to the buyer's journal before it releases, or records a deposit that finalized
-history proves landed.
+frees it. If the buyer ended after the pool recorded a question and before the
+channel was marked, the channel's journal holds neither: that question was never
+sent either, and it is freed the same way. A request written to the journal
+stays until its seller or the chain proves its outcome; if neither does,
+`gyblos buyer withdraw` closes the channel and returns the unspent deposit.
+Meanwhile only that seller is blocked. A refused release is retried on the next
+check. Requests owned by a live local request, and sellers that are retired in
+this process, are not probed, so this check leaves a pending opening of such a
+seller unchanged. While the buyer's key ledger requires review, this check
+probes no opening: the key state is read again before each probe and before the
+eligibility result, so a ledger that turns to review during a check stops the
+next probe. If this process still holds the opening's journal open, its own
+session runs the same status check on that journal and closes it only after a
+proven absence, then the probe runs again. All probes of one check share one
+budget of five seconds, so a slow RPC cannot hold a spend decision longer. Any
+uncertain result keeps that seller blocked. The check never signs or broadcasts
+a transaction; it writes the absence checkpoint to the buyer's journal before it
+releases, or records a deposit that finalized history proves landed.
 
 A buyer that starts again while its deposit is on its way can ask every seller.
 A question to the seller being opened, or a new preparation of it, waits up to

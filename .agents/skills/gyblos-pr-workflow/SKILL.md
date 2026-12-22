@@ -119,7 +119,7 @@ Focus lines, one per reviewer:
   journals and paths are unchanged. For behavior changes, check the red/green
   test covers the change and nothing else changed."
 - **Security:** "Check input validation at boundaries, payment and journal
-  safety (no retry after authorization, uncertain payments block), secrets and
+  safety (no retry after authorization, an uncertain payment blocks its seller), secrets and
   private data in the diff, loopback-only listeners, import-time side effects,
   and anything that would touch real keys, `.local/`, funds or devnet."
 

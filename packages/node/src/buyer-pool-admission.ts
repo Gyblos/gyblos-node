@@ -20,13 +20,13 @@ import {
 import { buyerQuestionDigest } from './batch-block-buyer';
 import { UnsentSellerChoiceError } from './buyer-channel-prepare';
 import { UnsentSellerBusyError } from './buyer-paid-error';
-import { createBlock, createRecoveries } from './buyer-pool-doubt-state';
 import { admitRetiredLegacy } from './buyer-pool-return';
 import { checkWalletBalance, walletRefusal } from './buyer-wallet-check';
 import { preparedOutcome, type SellerPreparation } from './opening-preparation';
 import { bounded } from './operation';
 import type { BuyerSessionBackend } from './session-backend';
 import { poolDepositLimit, type BuyerSessionPolicy } from './session-policy';
+import { createBlock, createRecoveries } from './session-pool-block';
 
 export interface PoolLease {
   requestId: string;

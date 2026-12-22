@@ -87,7 +87,7 @@ None needs a funded wallet, engine or Docker. `gate:*`, funding, identity devnet
 - Test diagnostic privacy and failure isolation with synthetic canaries and temporary homes. Keep captures ignored and report the failing phase and evidence limits when investigating a flaky test. The shared procedure is [gyblos-diagnostics](.agents/skills/gyblos-diagnostics/SKILL.md).
 
 - Never read or write a real `.local/` (keys, journals, offers, measurements); never access existing keys, make payments, touch funded wallets, use devnet, deploy, access a VPS or send messages without explicit authorization for that action.
-- Uncertain payments block further calls until reconciled; never retry or clear a journal or lock to make something pass.
+- An uncertain payment blocks further calls to its seller until reconciled, never to other sellers, and its deposit stays committed ([ADR 0050](docs/adr/0050-payment-in-doubt-blocks-one-seller.md)); never retry or clear a journal or lock to make something pass.
 - Never commit private keys, salts, prompts/responses, raw logs, endpoint addresses, signed payment payloads, RPC credentials, role volumes or journals. `.local/`, env secrets, evidence and captures stay ignored; the curated `lab/evidence/` reports and the finalized public fixture are deliberate exceptions. Synthetic fixtures and ephemeral unfunded signers are fine. Review the staged diff before publishing.
 
 ## Desktop visual changes
