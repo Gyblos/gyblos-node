@@ -126,6 +126,15 @@ void test('payouts are read up to the oldest poll of a channel that can still pa
   assert.equal(await readTo(database), OPENED);
 });
 
+void test('no time is given while part of the history is not read yet', async () => {
+  const database = indexed();
+  followed(database, 'late', { readTo: LATE });
+  database.raw.exec('UPDATE collector_chain_cursor SET backfill_done = 0');
+  assert.equal(await readTo(database), null);
+  database.raw.exec('UPDATE collector_chain_cursor SET backfill_done = 1');
+  assert.equal(await readTo(database), LATE);
+});
+
 void test('a channel whose last payout is read no longer holds the time back', async () => {
   for (const status of [CHAIN_CHANNEL_DISTRIBUTED, CHAIN_CHANNEL_CLOSED]) {
     const database = indexed();
