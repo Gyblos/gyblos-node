@@ -255,6 +255,32 @@ for (const moment of ['at once', 'while its deposit is on its way'])
     },
   );
 
+void test(
+  'a deposit whose send is refused without a simulation result but lands is used once',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const { host, first, buyer, deposits } = await slowChain();
+    try {
+      host.chain.landAfter(LAND_MS, { refused: true });
+      await buyer.prepare(picked(first));
+      const reply = await buyer.ask('synthetic question', picked(first));
+      assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
+      const refusal = 'Transaction simulation failed';
+      const refusals = host.chain.errors();
+      assert.ok(refusals.length > 0);
+      assert.deepEqual([...new Set(refusals)], [refusal]);
+      const [channel, ...others] = await buyer.pool();
+      assert.deepEqual(others, []);
+      assert.equal(channel?.stored?.snapshot.state, SESSION_STATES.OPEN);
+      await new Promise((resolve) => setTimeout(resolve, LAND_MS));
+      assert.equal(deposits(), 1);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
 async function endedWhileOpening(
   { host, first, buyer, deposits }: Awaited<ReturnType<typeof slowChain>>,
   signal: NodeJS.Signals,

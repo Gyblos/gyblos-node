@@ -115,7 +115,7 @@ async function unresolved<Remote extends BatchDestination>(
       const action = channelAction(entry, state.options.now());
       if (action === CHANNEL_ACTIONS.RELEASE)
         await bounded(
-          state.admission.expired(entry.terms.sellerNodeId),
+          state.admission.releaseEnded(entry.terms.sellerNodeId),
           signal,
         );
       if (

@@ -68,8 +68,12 @@ export async function resolveUnsentQuestion<Remote extends BatchDestination>(
   id: string,
   requestId: string,
 ) {
-  if (state.lifetime.signal.aborted) await state.managers.get(id)?.close();
-  return resolveUnsent(state, id, requestId);
+  try {
+    if (state.lifetime.signal.aborted) await state.managers.get(id)?.close();
+    return await resolveUnsent(state, id, requestId);
+  } catch {
+    return false;
+  }
 }
 export function manager<Remote extends BatchDestination>(
   state: PoolState<Remote>,

@@ -8,6 +8,7 @@ import {
   createBatchBuyer,
   inspectBatchPool,
 } from '@gyblos/payments-upto/batch-session';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   OPENING_STATUS,
   SESSION_STATES,
@@ -151,6 +152,40 @@ for (const kind of ['preparation', 'question'])
       await assert.rejects(inFlight);
     },
   );
+
+void test(
+  'a question that fails before it is sent reports its own error when its request cannot be freed',
+  { timeout: 60_000 },
+  async (t) => {
+    const { fixture, sent } = await openingPool(
+      t,
+      () => OPENING_STATUS.UNKNOWN,
+    );
+    const stop = new AbortController();
+    const cleanup = new Error('the row cannot be read');
+    const buyer = createBuyerSessionPool({
+      ...fixture.options,
+      pool: async () => {
+        const pool = await fixture.options.pool();
+        return {
+          ...pool,
+          resolve: (...input: Parameters<typeof pool.resolve>) =>
+            stop.signal.aborted
+              ? Promise.reject(cleanup)
+              : pool.resolve(...input),
+        };
+      },
+    });
+    t.after(buyer.close);
+    const offer = fixture.offers[0]!;
+    const asked = buyer.execute(await offer.quote(1), offer.input, stop.signal);
+    asked.catch(() => undefined);
+    await sent();
+    stop.abort();
+    await assert.rejects(asked, { code: PAID_EXECUTION_CODES.CANCELLED });
+    assert.throws(() => buyer.checkBeforeExternalExecution());
+  },
+);
 
 void test(
   'closing the buyer while a question is being written keeps that question on the row',
