@@ -216,10 +216,8 @@ export function channelHoldings(rows: readonly DesktopChannel[]) {
 function openingHoldings(rows: readonly DesktopChannel[]) {
   const atomic = openingChannelsAtomic(rows);
   if (atomic === 0n) return null;
-  const digits = usdcDigits(String(atomic));
   return {
-    digits,
-    text: digits + CHANNEL_COPY.opening,
+    digits: usdcDigits(String(atomic)),
     only: liveChannels(rows).every((row) => row.depositPending),
   };
 }
@@ -228,7 +226,9 @@ function channelMoney(rows: readonly DesktopChannel[]) {
   const held = channelHoldings(rows).held + CHANNEL_COPY.heldForSellers;
   const opening = openingHoldings(rows);
   if (!opening) return held;
-  return opening.only ? opening.text : held + ' · ' + opening.text;
+  return opening.only
+    ? opening.digits + CHANNEL_COPY.openingOnly
+    : held + ' · ' + opening.digits + CHANNEL_COPY.openingFigure;
 }
 
 export function channelSummary(rows: readonly DesktopChannel[], max: number) {
@@ -258,10 +258,14 @@ export function channelsOverviewView(
   return opening.only
     ? {
         held: opening.digits + CHANNEL_COPY.openingFigure,
-        detail: channels,
+        detail: CHANNEL_COPY.openingOnlyDetail + channels,
         row,
       }
-    : { held, detail: channels + ' · ' + opening.text, row };
+    : {
+        held,
+        detail: channels + ' · ' + opening.digits + CHANNEL_COPY.openingMore,
+        row,
+      };
 }
 
 export async function sellerFingerprintHex(nodeId: string) {

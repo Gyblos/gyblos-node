@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { CHAT_ROUTES, PAID_BUYER } from '@gyblos/buyer/constants';
+import { FREE_BUYER_CODES, PAID_BUYER } from '@gyblos/buyer/constants';
+import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { ROUTES } from '@gyblos/config';
+import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
+import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { CLI_E2E } from '../support/cli-e2e-constants';
@@ -46,8 +50,8 @@ void test(
         assert.deepEqual(
           await cliE2eAskFree(buyer, running, QUESTION),
           answered
-            ? [200, CONTRACT_TEXT.join(''), undefined]
-            : [503, undefined, true],
+            ? [200, CONTRACT_TEXT.join(''), undefined, undefined]
+            : [503, undefined, true, SELLER_SELECTION_CODES.NO_CANDIDATES],
         );
         assert.deepEqual(await buyer.pool(), []);
         assert.equal(await buyer.balance(), balance);
@@ -55,6 +59,9 @@ void test(
       assert.equal(free.generations(), 1);
       assert.equal(paid.generations(), paidBefore);
       assert.equal(host.chain.sent().length, sent);
+      const paying = await host.buyer([paid]);
+      await paying.start();
+      assert.equal((await paying.ask(QUESTION)).execution, 'paid');
     } finally {
       await host.close();
     }
@@ -85,6 +92,7 @@ void test(
           reply.neverSent,
           seller.generations() - before,
           (await buyer.pool()).length,
+          reply.payment?.approvedAtomic,
         ];
       };
       assert.deepEqual(await outcome(['4.15', '8.32']), [
@@ -92,14 +100,24 @@ void test(
         true,
         0,
         0,
+        undefined,
       ]);
       assert.deepEqual(await outcome(['4.16', '8.32']), [
         'paid',
         undefined,
         1,
         1,
+        '30',
       ]);
       const json = await buyer.run(['buyer', 'auto', '0.5', '1.25', '--json']);
+      assert.deepEqual([json.code, json.stderr], [0, '']);
+      const { request } = parseBuyerSelectionConfig(
+        parseBuyerConfigToml(await readFile(buyer.configPath, 'utf8')),
+      );
+      assert.deepEqual(request.priceCeilings, {
+        inputAtomicPerMtok: '500000',
+        outputAtomicPerMtok: '1250000',
+      });
       assert.deepEqual(JSON.parse(json.stdout), {
         ok: true,
         version: 1,
@@ -215,7 +233,7 @@ void test(
 );
 
 void test(
-  'logs of the buyer print one record per refused request, without the question or the token',
+  'logs --role buyer prints one record per refused request, without the question or the token',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
     const host = await cliE2eHost();
@@ -246,10 +264,24 @@ void test(
       const records = json.stdout.trimEnd().split('\n');
       assert.deepEqual([json.code, json.stderr], [0, '']);
       assert.equal(records.length, 2, json.stdout);
-      for (const record of records)
-        assert.equal(typeof JSON.parse(record), 'object');
+      for (const record of records) {
+        const { ok, data } = JSON.parse(record) as {
+          ok: boolean;
+          data: Record<string, unknown>;
+        };
+        assert.deepEqual(
+          [ok, data.component, data.operation, data.code],
+          [true, 'buyer-http', 'chat', FREE_BUYER_CODES.INVALID],
+        );
+      }
       const text = await buyer.run(['logs', '--role', 'buyer']);
-      assert.equal(text.stdout.trimEnd().split('\n').length, records.length);
+      const lines = text.stdout.trimEnd().split('\n');
+      assert.equal(lines.length, records.length);
+      for (const line of lines)
+        assert.match(
+          line,
+          /^\S+Z error buyer-http\/chat input FREE_BUYER_INVALID_REQUEST failure /,
+        );
       const last = await buyer.run([
         'logs',
         '--role',

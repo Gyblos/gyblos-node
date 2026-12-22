@@ -111,11 +111,13 @@ export async function checkChannelLimit(scenario: string) {
     const noticeDeposits = /Deposits in channels\D*([\d.]+)\s*USDC/.exec(
       dialogText(),
     )?.[1];
-    const composer =
-      document.querySelector('.pk-composer-tab')?.textContent ?? '';
-    const composerHeld = /In open channels · USDC\s*([\d.]+)/.exec(
-      composer,
-    )?.[1];
+    const composerHeld = await waitFor(
+      () =>
+        /In open channels · USDC\s*([\d.]+)/.exec(
+          document.querySelector('.pk-composer-tab')?.textContent ?? '',
+        )?.[1],
+      'The composer never shows its open-channel amount',
+    );
     if (noticeDeposits !== '2.00' || composerHeld !== '1.60')
       throw new Error(
         'The notice shows ' +

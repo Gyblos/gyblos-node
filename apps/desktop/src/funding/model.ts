@@ -24,6 +24,7 @@ import {
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import type { ChannelSettings } from '../channel-settings';
+import { MONEY_COPY } from '../money-copy';
 import { networkLabel } from '../network-view';
 import { OPTIONAL_FUNDING_FIELDS } from './constants';
 import { refusedInChat, welcomeCovered } from './exhausted';
@@ -128,6 +129,8 @@ export function pilotFunding(balanceAtomic: string) {
     channels: Number(balance / cap),
   };
 }
+export const channelUnchecked = (funding: BuyerFunding | null) =>
+  !funding || funding.channelBlocker === SESSION_CODES.STATUS_UNKNOWN;
 export function sellerChannelStatus(funding: BuyerFunding | null) {
   const blocker = funding?.channelBlocker;
   if (blocker === SESSION_CODES.CLOSED)
@@ -144,8 +147,8 @@ export function sellerChannelStatus(funding: BuyerFunding | null) {
     };
   if (!funding || blocker === SESSION_CODES.STATUS_UNKNOWN)
     return {
-      label: 'Needs review',
-      description: 'Spending is paused until the buyer can verify the channel.',
+      label: MONEY_COPY.channelCheckLabel,
+      description: MONEY_COPY.channelCheckDetail,
     };
   if (blocker)
     return {

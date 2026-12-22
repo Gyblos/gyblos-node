@@ -224,7 +224,7 @@ void test('preview Available is the wallet balance, never reduced by open channe
   assert.doesNotMatch(kit, /usePreviewBalance\(\)\s*-/);
   assert.match(
     payments,
-    /value=\{usdcShort\(balance\)\} detail="Ready to use"/,
+    /value=\{usdcShort\(balance\)\} detail=\{balance > 0n \? 'Ready to use' : PREVIEW_MONEY_COPY\.noBalance\}/,
   );
   assert.doesNotMatch(payments, /balance\s*-\s*locked\b/);
 });

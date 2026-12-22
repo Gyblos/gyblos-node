@@ -119,7 +119,10 @@ Para restaurar una copia, elige **Restore from file…** o **I have a recovery f
 **Choose recovery file…**. Comprueba el nombre, escribe la contraseña que elegiste al guardar
 ese archivo y pulsa **Restore wallet**. **Change file** permite elegir otro archivo. La configuración
 inicial activa la billetera restaurada y conserva las anteriores. En un equipo vacío solo instala
-la billetera restaurada. El aviso en **Billing** sigue hasta que guardes su archivo de recuperación.
+la billetera restaurada. El archivo con el que restauraste cuenta como comprobado, así que **Billing**
+no muestra el aviso para esa billetera; conserva el archivo y su contraseña. Una billetera que
+restauraste con una versión anterior mantiene el aviso hasta que compruebes su archivo o guardes uno
+nuevo.
 
 En Linux sin GNOME Keyring ni KWallet, la configuración muestra que el almacenamiento de la billetera no
 está disponible. Cuando actives uno, elige **Try again**.
@@ -148,6 +151,9 @@ como completa.
 Si el vendedor rechaza la pregunta antes de cobrarte, elige **Edit question**. Si ya escribiste otro
 borrador, **Edit in new chat** conserva ambos textos. Si el comprador verifica que detuvo la pregunta antes de enviarla, Chat confirma que no hubo un cobro por ese turno y explica el motivo con el siguiente paso, por ejemplo elegir otro vendedor. Si el vendedor no tiene SOL suficiente para abrir un canal de pago, elige **Review sellers**. Un motivo que Chat no reconoce muestra la referencia `BUYER_NOT_SENT_UNMAPPED`; repórtala. Una respuesta de pago interrumpida indica si el
 importe final sigue sin conocerse. Usa **Check status** o **Review in Billing** para revisar el presupuesto.
+
+Si no llegó ninguna respuesta, Chat dice que aún no sabe si la pregunta se cobró. Si la app no pudo confirmar tu canal o preparar el pago, Chat dice que ese intento no se envió ni se cobró y que tu depósito puede estar ya en un canal. En estos casos elige **Check channels** para abrir **Billing → Channels** antes de volver a enviar la pregunta. Cuando no se puede confirmar el canal con un vendedor, también puedes elegir **Choose another seller**.
+
 Una reserva anterior de una API key puede pausar el escritorio y las herramientas conectadas antes de enviar tu pregunta. En ese caso, Chat indica que este turno no tuvo ningún cargo y permite consultar si el registro de API keys permite nuevas solicitudes. El comprador pide a las herramientas conectadas que suspendan los reintentos automáticos mientras el registro requiere revisión. Cada herramienta controla sus propios reintentos.
 Si el canal impide el envío, abre **Billing → Limits → Manage chat budget** para revisar su estado o **Review sellers** para comprobar un cambio de condiciones o un reemplazo.
 
@@ -237,7 +243,7 @@ Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede 
 
 **Billing → Overview** muestra tu saldo en USDC: **Available** es lo que tu billetera tiene fuera de
 cualquier canal, **In open channels** es el depósito que tus canales abiertos aún guardan para los vendedores (un depósito que todavía no está confirmado se muestra aparte, como **opening**), y
-**Spent** es lo que pagaron la sesión de chat actual y tus claves de API. Debajo de **Paid models**, **Open
+**Spent** es lo que pagaron la sesión de chat actual y tus claves de API. Si todavía se está revisando un pago o no se pudo leer el gasto, **Spent** no muestra una cifra y la línea de abajo lo dice. Debajo de **Paid models**, **Open
 channels** cuenta tus canales abiertos y lo que guardan; **View channels** abre **Billing → Channels**.
 
 En **Billing → Channels**, elige **Check status** en la fila que muestra
@@ -351,8 +357,8 @@ la app agrega la llave a tus billeteras protegidas y borra el archivo. Si no pue
 la llave, deja el archivo en su sitio y vuelve a intentarlo en el siguiente desbloqueo que apruebes.
 
 La dirección sigue siendo la misma. Si restauras otra billetera durante la configuración inicial,
-la billetera restaurada queda activa. Comprueba la dirección activa y guarda un archivo de
-recuperación antes de agregar fondos.
+la billetera restaurada queda activa. Comprueba la dirección activa antes de agregar
+fondos y guarda un archivo de recuperación de cualquier otra billetera que tenga fondos.
 
 Después del traslado, solo las versiones que dependen del archivo antiguo pierden acceso a esa llave.
 La beta.19 puede leerla en la misma biblioteca de billeteras protegidas.

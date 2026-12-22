@@ -5,10 +5,12 @@ import { chatErrorReason } from '@gyblos/buyer/chat-error-reason';
 import { FREE_BUYER_CODES, PAID_BUYER_CODES } from '@gyblos/buyer/constants';
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
+import { dispatchSent } from '@gyblos/buyer/model-routes';
 import {
   BUYER_ROUTING_CODES,
   SELLER_SELECTION_CODES,
 } from '@gyblos/core/constants';
+import { DISCOVERY_ERROR_CODES, DiscoveryError } from '@gyblos/discovery-http';
 import {
   FREE_EXECUTION_CODES,
   FREE_EXECUTION_STOP_REASONS,
@@ -186,5 +188,37 @@ void test('a request without the bearer token gets the unauthorized reason', asy
     assert.notEqual(body.error.message, PAID_BUYER_CODES.UNAUTHORIZED);
   } finally {
     await server.close();
+  }
+});
+
+void test('an unreadable index is a request never sent, unless the question already left', async () => {
+  for (const sent of [false, true]) {
+    const server = await startFreeBuyerHttp(
+      async (_input, _signal, _onDelta, model) => {
+        if (sent) dispatchSent(model?.dispatch);
+        throw new DiscoveryError(DISCOVERY_ERROR_CODES.UNAVAILABLE);
+      },
+      { selection: SELECTION, maxTokens: 10 },
+      { port: 0, token: OPERATOR_TOKEN },
+    );
+    try {
+      const response = await operatorFetch(server.url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: CHAT,
+      });
+      const { error } = await response.json();
+      assert.deepEqual(
+        [response.status, error.code, error.gyblos_never_sent, error.message],
+        [
+          503,
+          FREE_BUYER_CODES.UNAVAILABLE,
+          !sent,
+          chatErrorReason(FREE_BUYER_CODES.UNAVAILABLE),
+        ],
+      );
+    } finally {
+      await server.close();
+    }
   }
 });

@@ -5,6 +5,7 @@ import type { ServerResponse } from 'node:http';
 
 import { HTTP_STATUS, UNITS } from '@gyblos/config';
 import type { PriceGuardResult } from '@gyblos/core/price-guard';
+import { DiscoveryError } from '@gyblos/discovery-http';
 import type { WalletBalanceShortfall } from '@gyblos/node/buyer-paid-error';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
@@ -108,6 +109,16 @@ export function freeErrorView(error: unknown): ChatErrorView {
           : undefined,
   };
 }
+function indexErrorView(
+  error: unknown,
+  dispatch: ChatRequestDispatch | undefined,
+): ChatErrorView | undefined {
+  if (!(error instanceof DiscoveryError)) return undefined;
+  return {
+    ...freeErrorView(new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE)),
+    neverSent: dispatch?.dispatched === false,
+  };
+}
 // Seconds until a cooling seller may be tried again, for Retry-After, which SDKs honor when retrying.
 const secondsUntil = (time: number) =>
   Math.max(1, Math.ceil((time - Date.now()) / UNITS.millisecondsPerSecond));
@@ -126,7 +137,10 @@ export function replyError(
     error.code === FREE_BUYER_CODES.TOO_LARGE
   )
     response.shouldKeepAlive = false;
-  const view = classify?.(error, dispatch) ?? freeErrorView(error);
+  const view =
+    classify?.(error, dispatch) ??
+    indexErrorView(error, dispatch) ??
+    freeErrorView(error);
   const { code, stop } = view;
   if (response.headersSent) {
     if (stream) replyFreeSseError(response, stream, code, stop, view.payment);

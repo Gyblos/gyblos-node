@@ -139,7 +139,10 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
     'buyer logout': ['tests/lab/cli-e2e-buyer-profile.test.ts'],
     'buyer whoami': ['tests/lab/cli-e2e-buyer-profile.test.ts'],
     'buyer max': ['tests/lab/cli-e2e-buyer-max-balance.test.ts'],
-    'buyer code': ['tests/lab/cli-e2e-promo-code.test.ts'],
+    'buyer code': [
+      'tests/lab/cli-e2e-promo-code.test.ts',
+      'tests/lab/cli-e2e-buyer-causes.test.ts',
+    ],
     'seller promo mint': ['tests/lab/cli-e2e-promo-code.test.ts'],
     'seller promo list': ['tests/lab/cli-e2e-promo-code.test.ts'],
     'buyer free': ['tests/lab/cli-e2e-buyer-commands.test.ts'],

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { CHAT_ROUTES, PAID_BUYER } from '@gyblos/buyer/constants';
 import { ROUTES } from '@gyblos/config';
 
+import { CLI_E2E } from './cli-e2e-constants';
 import type { CliE2eHost } from './cli-e2e-host';
 import type { CliE2eProcess } from './cli-e2e-process';
 import { CLI_E2E_MODEL } from './cli-e2e-setup';
@@ -22,6 +23,7 @@ export async function cliE2eAskFree(
       async () =>
         (await fetch(buyer.url + CHAT_ROUTES.models, {
           headers: await headers(),
+          signal: AbortSignal.timeout(CLI_E2E.stepMs),
         }).then(
           (response) => response.ok,
           () => false,
@@ -31,6 +33,7 @@ export async function cliE2eAskFree(
     );
     const response = await fetch(buyer.url + ROUTES.inference, {
       method: 'POST',
+      signal: AbortSignal.timeout(CLI_E2E.stepMs),
       headers: await headers(),
       body: JSON.stringify({
         model: CLI_E2E_MODEL,
@@ -40,12 +43,13 @@ export async function cliE2eAskFree(
     });
     const body = (await response.json()) as {
       choices?: { message: { content: string } }[];
-      error?: { gyblos_never_sent: boolean };
+      error?: { gyblos_never_sent: boolean; code: string };
     };
     return [
       response.status,
       body.choices?.[0]?.message.content,
       body.error?.gyblos_never_sent,
+      body.error?.code,
     ];
   } finally {
     const stopped = await running.stop();
