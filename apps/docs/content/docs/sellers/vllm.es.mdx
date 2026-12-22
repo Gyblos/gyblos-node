@@ -89,7 +89,7 @@ Antes de ejecutarlo, cambia estos valores por los de tu servidor:
 | `--model`                        | El nombre que ven los compradores. Usa el [ID del catálogo](/es/sellers/models-offers#vender-cualquier-modelo) si tu modelo tiene uno; si no, elige un nombre claro, e `init` marca la oferta como `custom` |
 | `--upstream-model`               | El `id` exacto del paso 1                                                                                                                                                                                   |
 | `--context-tokens`               | Tu `--max-model-len`, o menos                                                                                                                                                                               |
-| `--api-key-env`                  | `none`, salvo que [vLLM pida una clave](#clave-de-api)                                                                                                                                                      |
+| `--api-key-env`                  | Siempre `none` aquí. Si [vLLM pide una clave](#clave-de-api), la agregas después                                                                                                                            |
 | `--daily-cap`, `--per-buyer-cap` | Los tokens gratis que das por día, en total y a cada comprador                                                                                                                                              |
 
 ### Desactiva el razonamiento [#razonamiento]
@@ -461,8 +461,8 @@ Los compradores dejan de encontrarlo en unos dos minutos.
 <Callout type="warn" title="Si cobras, deja que terminen los pagos">
   Pon `publish = false`, reinicia y mantén el vendedor en marcha hasta que se
   liquiden los canales de pago abiertos; un canal puede seguir abierto hasta 24
-  horas. Un vendedor apagado cuando se cierra un canal puede perder dinero que
-  ganó y aún no había cobrado.
+  horas, así que espera un poco más que eso. Un vendedor apagado cuando se
+  cierra un canal puede perder dinero que ganó y aún no había cobrado.
 </Callout>
 
 Para detenerlo por completo, este comando para el vendedor y quita el servicio en segundo plano; tus llaves y tus

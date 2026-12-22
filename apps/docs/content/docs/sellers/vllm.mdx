@@ -86,7 +86,7 @@ Change these values to match your server before you run it:
 | `--model`                        | The name buyers see. Use the [catalog ID](/en/sellers/models-offers#sell-any-model) if your model has one; otherwise choose a clear name, and `init` marks the offer as custom |
 | `--upstream-model`               | The exact `id` from step 1                                                                                                                                                     |
 | `--context-tokens`               | Your `--max-model-len`, or less                                                                                                                                                |
-| `--api-key-env`                  | `none`, unless [vLLM asks for a key](#api-key)                                                                                                                                 |
+| `--api-key-env`                  | Always `none` here. If [vLLM asks for a key](#api-key), you add it afterwards                                                                                                  |
 | `--daily-cap`, `--per-buyer-cap` | The free tokens you give per day, in total and to each buyer                                                                                                                   |
 
 ### Turn thinking off [#thinking]
@@ -452,9 +452,9 @@ Buyers stop finding it within about two minutes.
 
 <Callout type="warn" title="If you charge, let payments finish first">
   Set `publish = false`, restart, and keep the seller running until the open
-  payment channels have settled; a channel can stay open for up to 24 hours. A
-  seller that is off when a channel closes can lose money it earned and hadn't
-  collected yet.
+  payment channels have settled; a channel can stay open for up to 24 hours, so
+  wait a little longer than that. A seller that is off when a channel closes can
+  lose money it earned and hadn't collected yet.
 </Callout>
 
 To stop completely, this command stops the seller and removes the background service; your keys and settings stay:
