@@ -115,11 +115,7 @@ const SERVICE_MANAGER =
 
 export const CLI_E2E_COVERAGE: CliE2eCoverage = {
   tests: {
-    setup: [
-      'tests/support/cli-e2e-host.ts',
-      'tests/lab/cli-e2e-help.test.ts',
-      'tests/lab/cli-e2e-seller-setup.test.ts',
-    ],
+    setup: ['tests/support/cli-e2e-host.ts', 'tests/lab/cli-e2e-help.test.ts'],
     'buyer setup': ['tests/lab/cli-e2e-help.test.ts'],
     'seller start': [
       'tests/lab/cli-e2e-lifecycle.test.ts',
