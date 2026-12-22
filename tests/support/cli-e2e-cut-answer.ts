@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { PROTOCOL_FEE } from '@gyblos/config';
+import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import { usdcToAtomic } from '@gyblos/node/node-config-price';
+import { openBatchBuyerPool } from '@gyblos/payments-upto/batch-session';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { grossAtomicPerMtok } from '@gyblos/protocol/payment-binding';
+import {
+  PAYMENT_SESSION,
+  SESSION_CODES,
+  sessionFail,
+} from '@gyblos/protocol/payment-session';
 
 import {
   CLI_E2E_CONTEXT_TOKENS,
@@ -119,5 +127,26 @@ export async function answeredBy(
     if (reply.status === 200 || Date.now() > deadline) return reply;
     assert.equal(reply.neverSent, true, JSON.stringify(reply));
     await delay(RETRY_MS);
+  }
+}
+
+export async function killBeforeChannelRecord(
+  buyer: Buyer,
+  seller: Pick<Seller, 'role'>,
+) {
+  const killed = await buyer.current().stop('SIGKILL');
+  assert.equal(killed.signal, 'SIGKILL');
+  const pool = await openBatchBuyerPool({
+    paths: batchPoolPathsIn(buyer.home.environment),
+    now: Date.now,
+    backend: async () => sessionFail(SESSION_CODES.UNAVAILABLE),
+  });
+  try {
+    await pool.begin(
+      seller.role.nodeId,
+      randomBytes(PAYMENT_SESSION.requestIdBytes).toString('hex'),
+    );
+  } finally {
+    await pool.dispose();
   }
 }

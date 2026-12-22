@@ -6,6 +6,7 @@ import {
   answeredBy,
   CUT_MOMENTS,
   cuttingSeller,
+  killBeforeChannelRecord,
   killDuringAnswer,
   sellerChoice,
   sellerRow,
@@ -156,3 +157,46 @@ void test(
     }
   },
 );
+
+for (const withdrawn of [false, true])
+  void test(
+    `a buyer killed before its used channel records the question${withdrawn ? ', then withdrawn,' : ''} asks other sellers at once and the same seller within a minute and a half`,
+    OPTIONS,
+    async () => {
+      const host = await cliE2eHost();
+      try {
+        const first = await cuttingSeller(host);
+        const second = await host.seller();
+        const free = await host.seller(CLI_E2E_OFFERS.FREE);
+        const buyer = await host.buyer(
+          [first, second, free],
+          () => {},
+          DESKTOP,
+        );
+        await buyer.start();
+        const before = await buyer.ask('synthetic before', sellerChoice(first));
+        assert.equal(before.execution, 'paid', JSON.stringify(before));
+        await killBeforeChannelRecord(buyer, first);
+        assert.equal((await sellerRow(buyer, first))?.uncertain, true);
+        if (withdrawn) {
+          const withdraw = await buyer.run(['buyer', 'withdraw', '--yes']);
+          assert.ok([0, 2].includes(withdraw.code ?? -1), withdraw.stderr);
+        }
+
+        await buyer.start();
+        const [paid, unpaid] = await Promise.all([
+          buyer.ask('synthetic other paid', sellerChoice(second)),
+          buyer.ask('synthetic other free'),
+        ]);
+        assert.equal(paid.execution, 'paid', JSON.stringify(paid));
+        assert.equal(unpaid.execution, 'free', JSON.stringify(unpaid));
+        const again = await answeredBy(buyer, first, 'synthetic again');
+        assert.equal(again.execution, 'paid', JSON.stringify(again));
+        assert.equal((await sellerRow(buyer, first))?.uncertain, false);
+        assert.equal(first.generations(), 2);
+        assert.equal(host.externalBlocked(), false);
+      } finally {
+        await host.close();
+      }
+    },
+  );
