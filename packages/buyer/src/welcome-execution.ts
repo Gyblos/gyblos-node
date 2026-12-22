@@ -80,6 +80,7 @@ export function welcomeAccess(
 }
 
 interface Spend {
+  onDelta?: (text: string) => Promise<void>;
   signal: AbortSignal;
   input: FreeExecutionBuildInput;
   modelId: string;
@@ -130,7 +131,7 @@ export async function executeWelcome(options: Spend) {
         winner,
         body,
         signal,
-        undefined,
+        options.onDelta,
         (path) => {
           options.beforeExecute();
           markRequestDispatch(path);
@@ -186,7 +187,8 @@ export function welcomeRoute(
     await manager.checkInterruptedQuestion(input, permission?.keyId, signal);
     manager.checkBeforeExternalExecution();
     const chosen = choice ? prepareChosenSeller(prepared, choice) : undefined;
-    const answer = await executeWelcome({
+    return executeWelcome({
+      onDelta,
       signal,
       input,
       permission,
@@ -226,7 +228,5 @@ export function welcomeRoute(
         dispatchSent(model?.dispatch);
       },
     });
-    if (answer.text) await onDelta?.(answer.text);
-    return answer;
   };
 }

@@ -2,11 +2,13 @@ import { MAINNET, MAINNET_USDC } from '@gyblos/config';
 import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { boundedText } from '@gyblos/core/engine-http';
 import {
+  CONTROL_METERING_MODES,
   FREE_CREDIT,
   FREE_EXECUTION_CODES,
   V2_PRICING,
 } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
+import type { EngineInput } from '@gyblos/protocol/engine';
 import {
   signFreeCreditMessage,
   type FreeCreditUsePayload,
@@ -17,12 +19,15 @@ import {
   type FreeExecutionRequest,
   type FreeExecutionResponse,
 } from '@gyblos/protocol/free-execution';
+import type { InferenceUsage } from '@gyblos/protocol/inference';
 import type { Signer } from '@gyblos/protocol/signing';
 import {
   createDiagnostics,
   diagnosticCause,
   type DiagnosticSink,
 } from '@gyblos/runtime/diagnostics';
+
+import type { FreeMeter } from './free-meter';
 
 const WELCOME_DIAGNOSTICS = {
   component: 'seller-credit',
@@ -182,14 +187,73 @@ async function report(
   );
 }
 
-export async function serveWelcome(
+type Deliver = (text: string) => Promise<void>;
+interface WelcomeStream {
+  deliver: Deliver;
+  meter: FreeMeter;
+}
+
+export interface WelcomeOutput {
+  onText?: EngineInput['onText'];
+  onFinalUsage?: (usage: InferenceUsage) => void;
+}
+
+function capture(stream: WelcomeStream) {
+  let text = '';
+  let final: InferenceUsage | undefined;
+  const output: WelcomeOutput = {
+    async onText(delta) {
+      text += delta;
+      await stream.deliver(delta);
+    },
+    onFinalUsage(usage) {
+      final = usage;
+    },
+  };
+  return {
+    output,
+    meter: stream.meter,
+    get text() {
+      return text;
+    },
+    get final() {
+      return final;
+    },
+  };
+}
+
+async function reportCut(
+  seller: WelcomeSeller,
+  use: FreeCreditUsePayload,
+  stream: ReturnType<typeof capture> | undefined,
+  inputTokens: number,
+  request: FreeExecutionRequest,
+  disconnected: boolean,
+) {
+  if (!stream || (!stream.text && !disconnected))
+    return report(seller, use, 0, 0);
+  const { text, final, meter } = stream;
+  const { maxTokens } = request.input;
+  if (meter.mode === CONTROL_METERING_MODES.DECLARED) {
+    if (!final) return refused(seller, FREE_CREDIT.reportPath, undefined);
+    return report(seller, use, final.inputTokens, final.outputTokens);
+  }
+  const output = text ? stream.meter.streamed(text) : 0;
+  if (
+    !Number.isSafeInteger(output) ||
+    output < (text ? 1 : 0) ||
+    output > maxTokens
+  )
+    return refused(seller, FREE_CREDIT.reportPath, undefined);
+  await report(seller, use, inputTokens, output);
+}
+
+async function reserveWelcome(
   seller: WelcomeSeller,
   prices: TokenPricesV2,
   request: FreeExecutionRequest,
   inputTokens: number,
   signal: AbortSignal,
-  run: (generation: AbortSignal) => Promise<FreeExecutionResponse>,
-  remainingMs?: () => number,
 ) {
   const { credit, quote } = request;
   const offer = quote.offer;
@@ -223,26 +287,53 @@ export async function serveWelcome(
     use.useId,
     use.maxUsdMicros,
   );
+  return use;
+}
+
+const REPORT_MS = POST_MS * 2;
+function generationWindow(signal: AbortSignal, remainingMs?: () => number) {
+  signal.throwIfAborted();
+  if (!remainingMs) return signal;
+  const budget = Math.floor(remainingMs() - REPORT_MS);
+  if (budget <= 0) return fail(FREE_EXECUTION_CODES.TIMEOUT);
+  return AbortSignal.any([signal, AbortSignal.timeout(budget)]);
+}
+
+export async function serveWelcome(
+  { seller, prices }: { seller: WelcomeSeller; prices: TokenPricesV2 },
+  request: FreeExecutionRequest,
+  inputTokens: number,
+  signal: AbortSignal,
+  run: (
+    generation: AbortSignal,
+    output?: WelcomeOutput,
+  ) => Promise<FreeExecutionResponse>,
+  stream?: WelcomeStream,
+  remainingMs?: () => number,
+) {
+  const use = await reserveWelcome(
+    seller,
+    prices,
+    request,
+    inputTokens,
+    signal,
+  );
+  let started = false;
+  const progress = stream && capture(stream);
   let response: FreeExecutionResponse;
   try {
-    signal.throwIfAborted();
-    const reserveMs = POST_MS * 2;
-    const budget = remainingMs
-      ? Math.floor(remainingMs() - reserveMs)
-      : undefined;
-    if (budget !== undefined && budget <= 0)
-      return fail(FREE_EXECUTION_CODES.TIMEOUT);
-    const generation =
-      budget === undefined
-        ? signal
-        : AbortSignal.any([signal, AbortSignal.timeout(budget)]);
-    response = await run(generation).catch((error: unknown) => {
+    const generation = generationWindow(signal, remainingMs);
+    const pending = run(generation, progress?.output);
+    started = true;
+    response = await pending.catch((error: unknown) => {
       if (!signal.aborted && generation.aborted)
         return fail(FREE_EXECUTION_CODES.TIMEOUT);
       throw error;
     });
-    signal.throwIfAborted();
-    if (generation.aborted || (remainingMs && remainingMs() <= reserveMs))
+    if (
+      !stream &&
+      (generation.aborted || (remainingMs && remainingMs() <= REPORT_MS))
+    )
       return fail(FREE_EXECUTION_CODES.TIMEOUT);
     const usage = response.result?.usage;
     if (
@@ -252,12 +343,25 @@ export async function serveWelcome(
     )
       return fail(FREE_EXECUTION_CODES.LIMIT);
   } catch (error) {
-    await report(seller, use, 0, 0).catch((failure: unknown) =>
+    await reportCut(
+      seller,
+      use,
+      progress,
+      inputTokens,
+      request,
+      started && signal.aborted,
+    ).catch((failure: unknown) =>
       refused(seller, FREE_CREDIT.reportPath, failure),
     );
     throw error;
   }
-  const usage = response.result?.usage;
-  await report(seller, use, usage?.inputTokens ?? 0, usage?.outputTokens ?? 0);
+  const usage = response.result!.usage;
+  try {
+    await report(seller, use, usage.inputTokens, usage.outputTokens);
+  } catch (error) {
+    if (!progress?.text) throw error;
+    refused(seller, FREE_CREDIT.reportPath, error);
+  }
+  signal.throwIfAborted();
   return response;
 }
