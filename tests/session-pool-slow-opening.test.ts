@@ -165,6 +165,20 @@ void test(
   },
 );
 
+void test(
+  'picking a seller does not wait for the deposit of a channel that already expired',
+  { timeout: 60_000 },
+  async (t) => {
+    const f = await leftOpening(t);
+    f.fixture.a.time(f.fixture.a.terms.expiresAt);
+    const signal = AbortSignal.any([t.signal, AbortSignal.timeout(10_000)]);
+    await assert.rejects(f.buyer.prepare(await f.first.quote(2), signal), {
+      code: SESSION_CODES.OPENING_PENDING,
+    });
+    assert.equal(signal.aborted, false);
+  },
+);
+
 void test('a channel whose deposit is on its way is usable until it expires', async (t) => {
   const f = await leftOpening(t);
   const { terms, root } = f.fixture.a;
