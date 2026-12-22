@@ -150,6 +150,15 @@ void test('the footer puts balance and Refresh before the update control and the
   );
 });
 
+void test('a picked seller whose channel is being prepared is watched by the chat', async () => {
+  const app = await readFile('apps/desktop/src/desktop-app.tsx', 'utf8');
+  assert.match(
+    app,
+    /\.prepareChannel\(offerId\)\s*\.then\(\(accepted\) => \{\s*if \(accepted\) setPreparedAt\(Date\.now\(\)\);/,
+  );
+  assert.match(app, /preparedAt=\{preparedAt\}/);
+});
+
 void test('the balance is read again after a paid request ends and when channel money changes', async () => {
   const read = (path: string) =>
     readFile(`apps/desktop/src/ui/${path}`, 'utf8');
@@ -165,7 +174,7 @@ void test('the balance is read again after a paid request ends and when channel 
   );
   assert.match(
     await read('Chat.tsx'),
-    /useChatFunding\(\{\s*active: active && usingX402,\s*payer,\s*offerId: model\.offerId,\s*busy: !!x402\?\.busy,\s*\}\)/,
+    /useChatFunding\(\{\s*active: active && usingX402,\s*payer,\s*offerId: model\.offerId,\s*busy: !!x402\?\.busy,\s*preparedAt,\s*\}\)/,
   );
   const hook = await read('useBuyerFunding.ts');
   assert.match(hook, /withSharedBalance\(/);

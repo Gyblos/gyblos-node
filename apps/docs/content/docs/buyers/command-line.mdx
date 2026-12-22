@@ -44,7 +44,8 @@ It sets up a buyer on Solana [mainnet](#mainnet); to test without real funds, se
 [devnet](#devnet) instead. It needs an interactive terminal. Press Enter at the first question to use any seller registered on the
 network. Setup creates the buyer's identity and settings, then shows a summary and asks before saving. It
 starts with a zero maximum per response, so the buyer uses free offers only. It sends no payment and changes
-nothing that already exists. `gyblos buyer init --json` asks nothing: it saves the default answers for the
+nothing that already exists. When it finishes, it lists what you would still need to pay for answers and names the
+next commands: `gyblos buyer login`, which chat requires, then `gyblos buyer chat`. `gyblos buyer init --json` asks nothing: it saves the default answers for the
 network and writes [one result document](#json-output).
 
 ## List sellers [#sellers]
@@ -56,8 +57,11 @@ gyblos buyer sellers [--model <id>] [--json]
 Lists the sellers your buyer can use: the sellers configured during setup and, when your setup uses network
 discovery, the ones the discovery index currently lists for your model. Index rows show NodeId, owner, state,
 prices and whether the offer is free or paid; configured rows show the NodeId, owner and whether the seller is
-pinned. `--model <id>` filters the list to one model, and `--json` writes the same listing as one
-[result document](#json-output), with `data.degraded` set to `true` when your setup uses discovery and the
+pinned. Prices are in USDC per million tokens. Without `--model`, a last line names the model from your settings
+and the models served now; `--model <id>` lists another one. When no seller serves the model, the command says
+so, names the models that are served and exits 0. `--json` writes the same listing as one
+[result document](#json-output), with exact prices in atomic units (1 USDC is 1,000,000) and with
+`data.degraded` set to `true` when your setup uses discovery and the
 index could not be read. `data.sellers` then holds only the configured sellers and the exit code stays 0.
 Use a NodeId from this list with `--seller` below. A listing is not identity proof: to pin a seller, verify its
 NodeId and owner wallet from an independent, trusted source.

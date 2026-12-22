@@ -122,6 +122,7 @@ export function FailedTurn(props: FailedTurnProps) {
         message={props.message}
         buyer={props.buyer}
         onSettings={props.onSettings}
+        onCheckChannels={props.onCheckChannels}
         onConfirmed={props.onConfirmedReplacement}
         onSendAgain={props.onSendAgain}
       />
