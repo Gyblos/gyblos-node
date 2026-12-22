@@ -1,5 +1,8 @@
 // Product buyer/seller fixture uses a deterministic synthetic engine and actual SDK/private journals over TCP.
-import { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
+import {
+  createBuyerBatchSession,
+  type BuyerStopping,
+} from '@gyblos/node/batch-buyer';
 import {
   createSellerBatchSession,
   type SellerBatchSessionOptions,
@@ -75,7 +78,7 @@ export async function blockProduct(
     depositAtomic?: string;
     onUndelivered?: (nodeId: string) => void;
     onOverbilled?: (nodeId: string) => void;
-    stopSignal?: (requestId: string) => AbortSignal | undefined;
+    stopping?: (requestId: string) => BuyerStopping | undefined;
     olderSeller?: boolean;
   } = {},
 ) {
@@ -151,7 +154,7 @@ export async function blockProduct(
     diagnostics: options.diagnostics,
     onUndelivered: options.onUndelivered,
     onOverbilled: options.onOverbilled,
-    stopSignal: options.stopSignal,
+    stopping: options.stopping,
   });
   return {
     f,

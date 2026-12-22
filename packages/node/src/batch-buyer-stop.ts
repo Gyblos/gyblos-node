@@ -5,7 +5,7 @@ import type { SessionStopTarget } from '@gyblos/protocol/session-stop';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 import { createSessionStopClient } from '@gyblos/transport-iroh/batch-stop-client';
 
-import type { BuyerBatchContext } from './batch-buyer-types';
+import type { BuyerBatchContext, BuyerStopping } from './batch-buyer-types';
 import { BUYER_STOP } from './constants';
 import { bounded } from './operation';
 
@@ -45,9 +45,13 @@ export async function stopAbandoned<Remote extends BatchDestination>(
 function stopExecution<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   target: SessionStopTarget,
-  halt: AbortSignal,
+  { halt, cut: cancel }: BuyerStopping,
 ) {
   const cut = new AbortController();
+  const fail = () => {
+    cut.abort();
+    cancel?.();
+  };
   let timer: NodeJS.Timeout | undefined;
   let ended = false;
   const notify = async () => {
@@ -62,14 +66,14 @@ function stopExecution<Remote extends BatchDestination>(
       )
         await sleep(BUYER_STOP.retryMs);
     } catch {
-      if (!ended) cut.abort();
+      if (!ended) fail();
     } finally {
       client.close();
     }
   };
   const stop = () => {
     if (timer || ended) return;
-    timer = setTimeout(() => cut.abort(), BUYER_STOP.settleMs);
+    timer = setTimeout(fail, BUYER_STOP.settleMs);
     void notify();
   };
   halt.addEventListener('abort', stop, { once: true });
@@ -97,14 +101,14 @@ export function stoppableContext<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   target: SessionStopTarget,
 ): BuyerBatchContext<Remote> {
-  const halt = context.options.stopSignal?.(target.requestId);
-  if (!halt) return context;
+  const stopping = context.options.stopping?.(target.requestId);
+  if (!stopping) return context;
   return {
     ...context,
     rpc: async (method, params, signal, onDelta, ...rest) => {
       if (method !== BATCH_METHODS.EXECUTE)
         return context.rpc(method, params, signal, onDelta, ...rest);
-      const stop = stopExecution(context, target, halt);
+      const stop = stopExecution(context, target, stopping);
       try {
         return await context.rpc(
           method,

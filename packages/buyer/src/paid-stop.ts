@@ -1,3 +1,4 @@
+import type { BuyerStopping } from '@gyblos/node/batch-buyer';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import type { SessionApproval } from '@gyblos/node/session-accounting';
 
@@ -7,7 +8,7 @@ import type { SessionState } from './session-manager';
 
 export interface TurnPorts {
   dispatch?: ChatRequestDispatch;
-  halt?: AbortSignal;
+  stopping?: BuyerStopping;
   stop?: () => boolean;
 }
 
@@ -20,7 +21,10 @@ export function stoppableTurn(current: AbortSignal) {
   if (current.aborted) cancel();
   return {
     work: work.signal,
-    halt: halt.signal,
+    stopping: {
+      halt: halt.signal,
+      cut: () => work.abort(halt.signal.reason),
+    },
     stop() {
       if (dispatched) halt.abort();
       return dispatched;
@@ -42,7 +46,7 @@ export const selectionPorts = ({
 }: Pick<SessionState, 'selections'>) => ({
   unsentRelease: (id: string) => selections.get(id)?.permission?.releaseUnsent,
   credentialId: (id: string) => selections.get(id)?.permission?.keyId,
-  stopSignal: (id: string) => selections.get(id)?.halt,
+  stopping: (id: string) => selections.get(id)?.stopping,
 });
 
 export const approvedPayment = (

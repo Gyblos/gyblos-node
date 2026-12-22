@@ -22,6 +22,10 @@ export interface OpeningProgress {
   readonly elapsedMs: number;
 }
 
+export interface BuyerStopping {
+  halt: AbortSignal;
+  cut?(): void;
+}
 export interface BuyerBatchSessionOptions<Remote extends BatchDestination> {
   // The first quote declares usage: blocks need the model's tokenizer, so a channel it opens runs without
   // them. A channel that already checkpoints keeps doing so.
@@ -29,7 +33,7 @@ export interface BuyerBatchSessionOptions<Remote extends BatchDestination> {
   settleInterrupted?: boolean;
   diagnostics?: DiagnosticSink;
   credentialId?(requestId: string): string | undefined;
-  stopSignal?(requestId: string): AbortSignal | undefined;
+  stopping?(requestId: string): BuyerStopping | undefined;
   financialPermission?<T>(run: () => Promise<T>): Promise<T>;
   unsentRelease?(requestId: string): (() => Promise<void>) | undefined;
   onDeclined?(): Promise<void>;

@@ -36,16 +36,21 @@ function until(signal: AbortSignal | undefined) {
 async function stopping(
   options: Omit<
     NonNullable<Parameters<typeof blockProduct>[0]>,
-    'stopSignal'
+    'stopping'
   > = {},
 ) {
   const halts = new Map<string, AbortController>();
+  const cuts: string[] = [];
   const f = await blockProduct({
     ...options,
-    stopSignal: (id) => halts.get(id)?.signal,
+    stopping: (id) => {
+      const halt = halts.get(id)?.signal;
+      return halt && { halt, cut: () => cuts.push(id) };
+    },
   });
   return {
     f,
+    cuts,
     async ask(
       index: number,
       onDelta?: (text: string) => Promise<void>,
@@ -106,7 +111,7 @@ const declaredOffer = (f: Parameters<typeof blockProduct>[0]) => ({
 });
 
 void test('a stopped answer pays the input and the delivered text, and the same channel takes the next question', async (t) => {
-  const { f, ask } = await stopping({ blocks: false });
+  const { f, cuts, ask } = await stopping({ blocks: false });
   t.after(f.close);
   f.offers.generate(speak(['aa', 'bb']));
   let received = '';
@@ -125,6 +130,7 @@ void test('a stopped answer pays the input and the delivered text, and the same 
   });
   assert.equal((await (await ask(2)).answer).text, 'ok!');
   settled(f, '88');
+  assert.equal(cuts.length, 0);
 });
 
 void test('a stop before any text charges nothing and releases both sides', async (t) => {
@@ -194,7 +200,7 @@ void test('text that failed to reach the screen stops the answer instead of losi
 });
 
 void test('an older seller without the notice is cut in under a second, as before', async (t) => {
-  const { f, ask } = await stopping({ blocks: false, olderSeller: true });
+  const { f, cuts, ask } = await stopping({ blocks: false, olderSeller: true });
   t.after(f.close);
   f.offers.generate(speak(['aa']));
   let stopped = 0;
@@ -206,6 +212,7 @@ void test('an older seller without the notice is cut in under a second, as befor
   assert.ok(performance.now() - stopped < 1000);
   assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '0');
   assert.notEqual(f.f.buyer.snapshot().reservedAtomic, '0');
+  assert.equal(cuts.length, 1);
 });
 
 void test('a stopped block answer pays only the blocks that arrived', async (t) => {

@@ -204,7 +204,7 @@ export async function executePaidSession(
   const turn = stoppableTurn(current);
   state.selections.set(id, {
     ...winner,
-    halt: turn.halt,
+    stopping: turn.stopping,
     stop: turn.stop,
     permission,
     progress,
