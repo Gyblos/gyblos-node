@@ -81,8 +81,9 @@ unreadable file falls back to the defaults and never stops a withdraw.
   records `BUYER_RPC_TOKEN_UNAVAILABLE` in phase `token`. A read that falls back
   to the public RPC records `BUYER_RPC_PROXY_REFUSED` (a non-2xx answer) or
   `BUYER_RPC_PROXY_UNREACHABLE` (a network failure or no answer in time) in
-  phase `proxy`. The records omit the token, the request, the status and the
-  URL.
+  phase `proxy`. After a proxy failure the buyer skips the proxy for five
+  minutes; those reads record nothing. The records omit the token, the request,
+  the status and the URL.
 - **Buyer listing record.** Component `buyer-listing`, operation `record`. When
   the confirmed-listing store cannot be read, it records
   `BUYER_LISTING_READ_FAILED` in phase `read`. When a chosen listing cannot be
