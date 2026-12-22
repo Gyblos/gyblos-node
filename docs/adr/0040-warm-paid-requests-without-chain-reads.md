@@ -85,10 +85,11 @@ whether any other instruction moves funds, are not verified.
   stops `BUYER_CHANNEL_OBSERVATION.idleMs` (8 minutes) after the last paid
   answer. The seller closes a channel after 10 idle minutes
   (`BATCH_SESSION_DEFAULTS.idleMs`), so the window, which can outlive the last
-  refresh by 60 s, ends a minute before that: a question that returns later
-  checks the channel first instead of going to one that is closing. 40 s is the
-  60 s bound less the 20 s RPC timeout, so a read that uses its whole timeout
-  still ends inside the window.
+  refresh by 60 s, normally ends about a minute before that (slow reads after
+  the answer use up part of it): a question that returns later checks the
+  channel first instead of going to one that is closing. 40 s is the 60 s bound
+  less the 20 s RPC timeout, so a read that uses its whole timeout still ends
+  inside the window.
   - It extends the window only while it is still fresh. It never opens one.
   - It extends only if the response's context slot is higher than the slot of
     the last single read, and only as far as the slots allow: the new start is
