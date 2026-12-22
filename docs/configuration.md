@@ -357,8 +357,8 @@ then stops choosing that seller for later paid requests (see
 bills the tokenizer's count of the delivered output, so hidden thinking it emits
 is never counted. Offer defaults keep thinking off where a model allows it,
 although the Qwen3 cards default to thinking on. gpt-oss always reasons; its
-vendor default is `medium`, and the offer default is `low`, though Gyblos
-buyers refuse it today, because it cannot turn reasoning off. "Not verified" means the
+vendor default is `medium`, and the offer default is `low`, though Gyblos buyers
+refuse it today, because it cannot turn reasoning off. "Not verified" means the
 vendor's levels do not map one-to-one onto the closed set, so the catalog holds
 `null` for them.
 
