@@ -35,8 +35,8 @@ import { approvedPayment, stoppableTurn } from './paid-stop';
 import { pinnedSelection } from './pinned-selection';
 import {
   automaticPoolRoute,
+  automaticRequest,
   delegatedFreeResends,
-  openDiscoveryRequest,
 } from './quote-selection';
 import {
   fittingSelect,
@@ -153,9 +153,7 @@ export function sessionSelection(
       });
     }
     return select(
-      prepared.config.discovery?.paidAuto
-        ? openDiscoveryRequest(policy, true)
-        : policy,
+      automaticRequest(prepared.config, policy),
       automaticPoolRoute(prepared.config, route),
     );
   };

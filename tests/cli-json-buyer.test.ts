@@ -123,7 +123,9 @@ void test('buyer agent keeps its usage, printed configuration and written files'
       'Run `codex --profile gyblos-<model>` with the model you want.\n',
     ),
   );
-  assert.equal(printed.stderr, '');
+  const unknown =
+    'The context size of the sellers is not known, so this uses 8192 tokens. Run this command again while the buyer is running (`gyblos buyer start`), or pass --context <tokens>.\n';
+  assert.equal(printed.stderr, unknown);
   const written = buyer(fixture.environment, ['agent', 'codex', '--write'], {
     HOME: fakeHome,
   });
@@ -132,6 +134,7 @@ void test('buyer agent keeps its usage, printed configuration and written files'
     written.stdout,
     `Updated ${fakeHome}/.codex/config.toml.\nWrote ${fakeHome}/.codex/gyblos-qwen3-0-6b.config.toml.\nRun \`codex --profile gyblos-<model>\` with the model you want.\n`,
   );
+  assert.equal(written.stderr, unknown);
 });
 
 void test('buyer withdraw keeps its usage and role lines', async (t) => {

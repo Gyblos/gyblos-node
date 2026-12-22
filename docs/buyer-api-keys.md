@@ -166,8 +166,9 @@ and writes a copy for each tool you connect, pointing that tool at it:
   app users, to press **Connect again** in the app. The same text reaches
   `gyblos buyer` callers, so it names the app only conditionally.
 
-The `gyblos buyer agent` command is unchanged: its configuration still names an
-environment variable (`--token-env`).
+The `gyblos buyer agent` command names an environment variable in its
+configuration (`--token-env`) and reads the context sizes from the running
+buyer.
 
 No extra inference server starts. Switching models uses the same buyer, key and
 limits.
