@@ -1,15 +1,18 @@
 // Isolates native receipt checks with synthetic engines and temporary homes.
 // Success cases wait for seller publication; explicit concurrent cases retain best-effort ordering.
+import assert from 'node:assert/strict';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { mock } from 'node:test';
 
 import type { Endpoint } from '@number0/iroh';
 
 import { executeBuyerFree } from '@gyblos/buyer/free-execution';
 import { freeBuyerDependencies } from '@gyblos/buyer/free-selection';
 import type { PreparedBuyerSelection } from '@gyblos/buyer/selection-runtime';
-import { SELLER_BADGES } from '@gyblos/core/constants';
+import { CONTROL_CAPACITY, SELLER_BADGES } from '@gyblos/core/constants';
+import { RECEIPT_WORK } from '@gyblos/node/constants';
 import { createSellerFreeExecution } from '@gyblos/node/free-execution';
 import {
   createBuyerReceiptRuntime,
@@ -64,12 +67,34 @@ async function nativeReceiptSeller(seller: Endpoint, buyer: Endpoint) {
   };
   return { ...f, engine };
 }
+function withoutBudget<Args extends unknown[]>(
+  budgetMs: number,
+  start: (...args: Args) => void,
+) {
+  return (...args: Args) => {
+    const timers = mock.method(globalThis, 'setTimeout', () => undefined);
+    try {
+      start(...args);
+    } finally {
+      timers.mock.restore();
+    }
+    assert.deepEqual(
+      timers.mock.calls.map((call) => (call.arguments as unknown[])[1]),
+      [budgetMs],
+    );
+  };
+}
 export async function nativeFreeReceiptFixture(
   receiptEnabled = true,
   {
     awaitPublication = true,
-    queryMs = 500,
-  }: { awaitPublication?: boolean; queryMs?: number } = {},
+    holdBudgets = awaitPublication,
+    queryMs = receiptEnabled && holdBudgets ? CONTROL_CAPACITY.queryMs : 500,
+  }: {
+    awaitPublication?: boolean;
+    holdBudgets?: boolean;
+    queryMs?: number;
+  } = {},
 ) {
   const directory = await realpath(
     await mkdtemp(join(tmpdir(), 'gyblos-free-receipts-native-')),
@@ -106,6 +131,14 @@ export async function nativeFreeReceiptFixture(
     signer: nodeSigner(buyer),
     transport: { queryMs },
   });
+  if (holdBudgets) {
+    const { publisher } = sellerReceipts;
+    publisher.publish = withoutBudget(RECEIPT_WORK.sellerMs, publisher.publish);
+    buyerReceipts.exchange = withoutBudget(
+      RECEIPT_WORK.buyerMs,
+      buyerReceipts.exchange,
+    );
+  }
   const service = createSellerFreeExecution({
     ...f.options,
     engine: f.engine,

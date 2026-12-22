@@ -39,6 +39,7 @@ function storeOnLookup(f: Fixture, onLookup: () => void = () => {}) {
 async function lookupDuringStore(holdMs: number) {
   const f = await nativeFreeReceiptFixture(true, {
     awaitPublication: false,
+    holdBudgets: true,
     queryMs: CONTROL_CAPACITY.queryMs,
   });
   let arrived = () => {};
