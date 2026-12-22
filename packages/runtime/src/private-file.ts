@@ -22,7 +22,11 @@ import { basename, dirname, join, parse, resolve, sep } from 'node:path';
 
 import { FILE_MODES } from '@gyblos/config';
 
-import { PRIVATE_FILE_CODES, PROCESS_LOCK } from './constants';
+import {
+  PRIVATE_FILE_CODES,
+  PRIVATE_FILE_READ,
+  PROCESS_LOCK,
+} from './constants';
 import { hasPrivateMode, WINDOWS } from './private-mode';
 import {
   createWindowsPaymentDirectory,
@@ -124,31 +128,23 @@ export async function ensureOwnerControlledDirectory(path: string) {
 export async function ensurePrivateDirectory(path: string): Promise<void> {
   await privateDirectory(path, true);
 }
-// Only newly created payment folders are restricted. Existing exposed evidence is refused.
-export async function ensurePrivatePaymentPaths(paths: {
+type PaymentPaths = {
   directory: string;
   paymentRoot?: string;
   state?: string;
   lock: string;
   scan?: string;
-}) {
-  if (!WINDOWS) return ensurePrivateDirectory(paths.directory);
-  const ancestors: string[] = [];
-  if (paths.paymentRoot) {
-    const container = dirname(paths.directory);
-    if (resolve(paths.paymentRoot) !== dirname(container)) fail();
-    ancestors.push(paths.paymentRoot, container);
-  }
-  if (!(await privateDirectory(paths.directory, false))) {
-    // Check each parent before creating anything inside it.
-    for (const parent of ancestors) {
-      await privateDirectory(parent, true, true);
-      if (!(await paymentPathsArePrivate([parent]))) fail();
-    }
-    // A crash may leave an empty staging folder. Keep it outside the enumerated buyer/seller IDs.
-    await privateDirectory(paths.directory, true, true, paths.paymentRoot);
-  }
-  // Restored directories and their existing journal and lock share one ACL read.
+};
+function paymentAncestors(paths: PaymentPaths): string[] {
+  if (!paths.paymentRoot) return [];
+  const container = dirname(paths.directory);
+  if (resolve(paths.paymentRoot) !== dirname(container)) fail();
+  return [paths.paymentRoot, container];
+}
+async function refuseExposedPaymentPaths(
+  paths: PaymentPaths,
+  ancestors: string[],
+): Promise<void> {
   const existing = [...ancestors, paths.directory];
   for (const path of [paths.state, paths.lock, paths.scan]) {
     if (!path) continue;
@@ -167,19 +163,52 @@ export async function ensurePrivatePaymentPaths(paths: {
   }
   if (!(await paymentPathsArePrivate(existing))) fail();
 }
+// Only newly created payment folders are restricted. Existing exposed evidence is refused.
+export async function ensurePrivatePaymentPaths(paths: PaymentPaths) {
+  if (!WINDOWS) return ensurePrivateDirectory(paths.directory);
+  const ancestors = paymentAncestors(paths);
+  if (!(await privateDirectory(paths.directory, false))) {
+    // Check each parent before creating anything inside it.
+    for (const parent of ancestors) {
+      await privateDirectory(parent, true, true);
+      if (!(await paymentPathsArePrivate([parent]))) fail();
+    }
+    // A crash may leave an empty staging folder. Keep it outside the enumerated buyer/seller IDs.
+    await privateDirectory(paths.directory, true, true, paths.paymentRoot);
+  }
+  // Restored directories and their existing journal and lock share one ACL read.
+  await refuseExposedPaymentPaths(paths, ancestors);
+}
+export async function checkPrivatePaymentPaths(
+  paths: PaymentPaths,
+): Promise<boolean> {
+  const ancestors = WINDOWS ? paymentAncestors(paths) : [];
+  if (!(await privateDirectory(paths.directory, false))) return false;
+  if (WINDOWS) await refuseExposedPaymentPaths(paths, ancestors);
+  return true;
+}
 // Read-only validation; a missing directory is clear, unsafe existing components are refused.
 export function checkPrivateDirectory(path: string): Promise<boolean> {
   return privateDirectory(path, false);
 }
 
+interface Named {
+  opened: Stats;
+  named: Stats;
+}
+const inspected = async (file: FileHandle, path: string): Promise<Named> => ({
+  opened: await file.stat(),
+  named: await lstat(path),
+});
+const replaced = ({ opened, named }: Named) =>
+  opened.dev !== named.dev || opened.ino !== named.ino;
+
 // The handle still names `path` (same device and inode), is a single-link regular file and is owned.
-async function sameFile(file: FileHandle, path: string, maxBytes: number) {
-  const opened = await file.stat();
-  const named = await lstat(path);
+function checkedFile(seen: Named, maxBytes: number) {
+  const { opened, named } = seen;
   if (
     named.isSymbolicLink() ||
-    opened.dev !== named.dev ||
-    opened.ino !== named.ino ||
+    replaced(seen) ||
     !opened.isFile() ||
     opened.nlink !== 1 ||
     opened.size > maxBytes
@@ -189,11 +218,15 @@ async function sameFile(file: FileHandle, path: string, maxBytes: number) {
   return opened;
 }
 
+async function sameFile(file: FileHandle, path: string, maxBytes: number) {
+  return checkedFile(await inspected(file, path), maxBytes);
+}
+
 export function readPrivateFile(
   path: string,
   maxBytes: number,
 ): Promise<string | undefined> {
-  return guarded(async () => {
+  const read = async (attempts: number): Promise<string | undefined> => {
     let file: FileHandle;
     try {
       file = await open(
@@ -205,7 +238,10 @@ export function readPrivateFile(
       throw error;
     }
     try {
-      const info = await sameFile(file, path, maxBytes);
+      const seen = await inspected(file, path);
+      if (attempts > 1 && seen.named.isFile() && replaced(seen))
+        return await read(attempts - 1);
+      const info = checkedFile(seen, maxBytes);
       // One byte of room past the size seen, so a file that grew is caught rather than cut.
       const bytes = Buffer.alloc(info.size + 1);
       let total = 0;
@@ -226,7 +262,8 @@ export function readPrivateFile(
     } finally {
       await file.close();
     }
-  });
+  };
+  return guarded(() => read(PRIVATE_FILE_READ.attempts));
 }
 
 export const PRIVATE_TEMPORARY_SUFFIX = /\.[\da-f-]{36}\.tmp$/;

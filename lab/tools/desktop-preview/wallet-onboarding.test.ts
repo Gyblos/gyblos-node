@@ -101,7 +101,7 @@ void test('each step says in one line where the key stays and what the recovery 
 });
 
 void test('the save step shows where the recovery file goes and the ready screen shows where it went', async () => {
-  const steps = await walk();
+  const steps = await walk({ 'slow-presence': '1' });
   const save = steps[1];
   assert.equal(save?.facts['Save to'], HOME_FOLDER);
   assert.ok(save?.buttons.includes('Change…'));
@@ -150,4 +150,22 @@ void test('every setup step links to the wallet setup guide through the host act
       [{ text: 'Learn more', href: WALLET.GUIDE_URL, target: '' }],
       item.title,
     );
+});
+
+void test('sign-in copy fallback and existing-wallet access put the recovery file first', async () => {
+  assert.equal(
+    await probe('checkWalletAccess()', {
+      access: 'github',
+      cancel: '1',
+      'copy-failed': '1',
+    }),
+    true,
+  );
+});
+
+void test('locked backup setup returns to Billing after declined unlock', async () => {
+  assert.equal(
+    await probe('checkBillingReturn()', { access: 'billing', cancel: '1' }),
+    true,
+  );
 });

@@ -23,20 +23,23 @@ export const BATCH_BUYER_CHECKPOINTS = {
   WITHDRAWAL: 'gyblos:withdrawal',
   WITHDRAWAL_INTENT: 'gyblos:withdrawal:intent',
 } as const;
+export const OPENING_REFUSED_PREFIX = 'refused:';
 export const UPTO_BUYER_DISTINCT_PARTIES = 4;
 export const SESSION_NETWORKS = [
   SOLANA_DEVNET_CAIP2,
   SOLANA_TESTNET_CAIP2,
   SOLANA_MAINNET_CAIP2,
 ] as const;
+export const BUYER_TRANSACTION_READ = 'getTransaction' as const;
 export const BUYER_OBSERVATION_RPC_METHODS = [
   'getLatestBlockhash',
   'getSlot',
   'getGenesisHash',
   'getEpochInfo',
   'getSignaturesForAddress',
-  'getTransaction',
+  BUYER_TRANSACTION_READ,
   'getAccountInfo',
+  'getMultipleAccounts',
   'minimumLedgerSlot',
   'getFirstAvailableBlock',
   'isBlockhashValid',
@@ -166,6 +169,7 @@ export const BATCH_POOL_DIAGNOSTICS = {
 export const OPENING_RELEASE_FAILED = Symbol.for(
   'gyblos.batch.openingReleaseFailed',
 );
+export const SELLER_CHAIN_STALE = Symbol.for('gyblos.batch.sellerChainStale');
 export const COMPUTE_BUDGET_INSTRUCTIONS = {
   setComputeUnitLimit: 2,
   setComputeUnitPrice: 3,

@@ -1,4 +1,8 @@
-import { pinnedFundingNotice, type BuyerFunding } from '../funding/model';
+import {
+  pinnedFundingNotice,
+  welcomeCovered,
+  type BuyerFunding,
+} from '../funding/model';
 import { chatBudgetReady, paidSellerLimitNotice } from '../x402-model';
 import { chatReasoningChoice, type ReasoningSelection } from './chat-reasoning';
 import { MODEL_SOURCE } from './constants';
@@ -16,6 +20,7 @@ type Props = {
 };
 
 type Listing = {
+  credit: boolean;
   x402?: X402View;
   model: ModelOption;
   confirmedPolicy?: string;
@@ -48,6 +53,7 @@ function budgetReady(
 }
 
 function listingNotice({
+  credit,
   x402,
   model,
   confirmedPolicy,
@@ -74,7 +80,11 @@ function listingNotice({
         : freeListingMismatch
           ? 'Select the free model served by this buyer.'
           : usingX402 && x402 && model.offerId
-            ? paidSellerLimitNotice(x402.state.policy, x402.state.summary)
+            ? paidSellerLimitNotice(
+                x402.state.policy,
+                x402.state.summary,
+                credit,
+              )
             : undefined;
 }
 
@@ -120,6 +130,9 @@ export function chatSendState(props: Props) {
     freeListingMismatch,
     unsupportedListing,
     limitNotice: listingNotice({
+      credit:
+        !!welcomeCovered(funding) &&
+        funding?.payer === x402?.state.policy?.payer,
       x402,
       model,
       confirmedPolicy,

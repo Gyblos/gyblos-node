@@ -13,27 +13,41 @@
   "ratelimits": [
     {
       "name": "CREDITS_IP_LIMITER",
-      "namespace_id": "42621030",
+      "namespace_id": "42621039",
       "simple": { "limit": 20, "period": 60 },
     },
     {
       "name": "CREDITS_GRANT_LIMITER",
-      "namespace_id": "42621031",
+      "namespace_id": "42621040",
       "simple": { "limit": 30, "period": 60 },
     },
   ],
   "env": {
     "mainnet": {
       "name": "gyblos-credits-mainnet",
+      "routes": [{ "pattern": "credits.gyblos.com", "custom_domain": true }],
+      "d1_databases": [
+        {
+          "binding": "CREDITS_DB",
+          "database_name": "gyblos-credits-mainnet",
+          "database_id": "a24af1fc-93fa-4898-8539-d7392f765b96",
+        },
+      ],
+      "vars": {
+        "CREDIT_AUTH_PUBLIC_KEY": "5Kdan61HgBTPvYszQhbSYv6616JYJZJr2VHQ4cWpBAC3",
+        "CREDIT_GRANT_PUBLIC_KEY": "BNTpwPzpFZAPg6d7Z7qefYBDfszjRLR9wunoynr7aac6",
+        "CREDIT_MODELS": "kimi-k3,glm-5.3,deepseek-v4.1-flash,qwen4-35b-a3b",
+        "CREDIT_DESIGNATED_SELLERS": "3PsASsSvZbcvMM1w4vPFhNFX3ZwznULkwUMjxa8hu5jj,4zBsMY5RDLUC9bmrsceDdHgYiqKhHsYGxmAoKruYUvVN,YrwPpho5L8MVEpbuT3rDuFR4EBYLb5o9byvTFts1NTg,9XYmgjcATGJg5BSzC4m7U1nin7NQAQASLdFtVjkRWb4e",
+      },
       "ratelimits": [
         {
           "name": "CREDITS_IP_LIMITER",
-          "namespace_id": "42621032",
+          "namespace_id": "42621041",
           "simple": { "limit": 20, "period": 60 },
         },
         {
           "name": "CREDITS_GRANT_LIMITER",
-          "namespace_id": "42621033",
+          "namespace_id": "42621042",
           "simple": { "limit": 30, "period": 60 },
         },
       ],

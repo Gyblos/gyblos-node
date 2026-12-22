@@ -37,6 +37,7 @@ import {
   requireBuyerIdentity,
   verifyBuyerIdentity,
 } from './identity';
+import { listingRenewal, type ListingRenewal } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
 import type { SellerBackoffMemory } from './selection-backoff';
 import { selectBusyAwareBuyerQuote } from './selection-busy';
@@ -46,6 +47,10 @@ import {
   type BuyerSelectionConfig,
   type StaticControlSeller,
 } from './selection-config';
+import {
+  closeSelectionRefresh,
+  selectionRefreshFor,
+} from './selection-refresh';
 import type { prepareBuyerSelection } from './selection-runtime';
 import { mergeSelectionStats } from './selection-stats';
 import { relayAllowed, sellerAddress } from './seller-address';
@@ -83,6 +88,7 @@ export function freeBuyerDependencies(
             options.receipts!.exchange(address(seller), evidence, signal);
         }
       : undefined,
+    renewal: listingRenewal,
     enter: () => admission.enter(),
     done: (winner) => admission.done(winner.nodeId),
     select: (excluded, signal, needs) =>
@@ -174,6 +180,7 @@ export interface FreeSelectionOptions {
   snapshots?: SnapshotCache;
   // Repeated failures of each seller, for longer cooldowns; the free buyer keeps one for its lifetime.
   backoff?: SellerBackoffMemory;
+  renewal?: ListingRenewal;
 }
 export { restoredSellerAddress, sellerAddress } from './seller-address';
 export { relayAllowed } from './seller-address';
@@ -192,6 +199,16 @@ export async function permitsWinner(
     )
   );
 }
+export async function admitsWinner(
+  prepared: PreparedSelection,
+  winner: Pick<FreeWinner, 'nodeId' | 'quote'>,
+  now: number,
+) {
+  return (
+    !prepared.discovery ||
+    prepared.discovery.admits(winner.quote.offer.owner, winner.nodeId, now)
+  );
+}
 // Quotes ask for the tools and the input size the request needs; when every seller asked refused for
 // those reasons alone, the buyer says so plainly (refusedDetail).
 async function selectFreeWinner(
@@ -205,18 +222,21 @@ async function selectFreeWinner(
     model,
     previousSeller,
     warmSeller,
+    renewal,
   }: {
     tools?: boolean;
     inputTokens?: number;
     model?: RoutedModel;
     previousSeller?: string;
     warmSeller?: string;
+    renewal?: ListingRenewal;
   } = {},
 ) {
   // The last refusal of each seller asked.
   const refused = new Map<string, string>();
   const watched: FreeSelectionOptions = {
     ...options,
+    ...(renewal ? { renewal } : {}),
     ...(prepared.config.promoCode === undefined
       ? {}
       : { promoCode: prepared.config.promoCode }),
@@ -273,12 +293,11 @@ export async function selectWinner(
       fetch: options.fetch ?? globalThis.fetch,
       now,
       signal,
-      verifyIdentity: verification.verifyIdentity,
-      verifyIdentities: verification.verifyIdentities,
-      verified: indexed.verified,
-      indexRead: indexed.indexRead,
+      ...verification,
+      ...indexed,
     },
     route?.open ? excluded : undefined,
+    options.renewal,
   );
   const unsaved = unsavedStats(prepared);
   const before = new Map([...prepared.stats.rows, ...unsaved]);
@@ -292,7 +311,8 @@ export async function selectWinner(
     config,
     {
       buyer: options.buyer,
-      verifyIdentity: verification.verifyIdentity,
+      ...verification,
+      refresh: selectionRefreshFor(options.endpoint),
       now,
       stats,
       observeVerified: prepared.discovery
@@ -364,4 +384,12 @@ function coolingUntil(
     .map((seller) => stats.get(seller.nodeId)?.cooldownUntil ?? null)
     .filter((end): end is number => end !== null && end > now);
   return ends.length > 0 ? Math.min(...ends) : undefined;
+}
+
+export async function closeBuyerEndpoint(endpoint: { close(): Promise<void> }) {
+  try {
+    await closeSelectionRefresh(endpoint);
+  } finally {
+    await endpoint.close();
+  }
 }

@@ -328,6 +328,13 @@ void test('activation IPC accepts only the current main frame, no arguments, and
     backup: async () => BACKUP_RESULT.FAILED,
     copy: async () => false,
     privateKey: async () => null,
+    hasStoredWallet: async () => {
+      return true;
+    },
+    chooseRecovery: async () => {
+      return null;
+    },
+    discardRecovery: () => {},
     activate: async () => {
       calls++;
       await pending;
@@ -357,4 +364,16 @@ void test('activation IPC accepts only the current main frame, no arguments, and
   current = {};
   release();
   assert.equal((await result).wallet.status, WALLET_STATUS.UNAVAILABLE);
+});
+
+void test('an interrupted empty directory allows setup only after approval', async (context) => {
+  const f = await fixture(context);
+  const directory = join(f.root, WALLET.DIRECTORY);
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  const session = f.open();
+  assert.equal(await session.hasStoredWallet(), false);
+  await access(directory);
+  assert.equal(f.calls.explain, 0);
+  assert.equal((await session.activate()).wallet.status, WALLET_STATUS.READY);
+  assert.equal(await session.hasStoredWallet(), true);
 });

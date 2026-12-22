@@ -1,18 +1,40 @@
+import { appendFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
+import { setTimeout as delay } from 'node:timers/promises';
 
-import { PORTS } from '@gyblos/config';
+import { Connection } from '@number0/iroh';
+
+import { BUYER_CHANNEL_OBSERVATION } from '@gyblos/buyer/constants';
+import { BUYER_SELECTION_REFRESH } from '@gyblos/buyer/selection-refresh-constants';
+import { PORTS, SELLER_READINESS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { BUYER_AUTH_ORIGIN } from '@gyblos/config/buyer-auth';
 import { trustAcceptanceIssuer } from '@gyblos/lab-harness/acceptance/buyer-session';
+import { SELLER_PUBLIC_RECORDS } from '@gyblos/node/constants';
 import { isMain } from '@gyblos/runtime';
+import { currentRequestTimer } from '@gyblos/runtime/request-timing';
 
 import { cliE2eNow } from './cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
+import { chainReadMethods } from './cli-e2e-latency';
 
 const LOOPBACK_HOSTS: readonly string[] = ['127.0.0.1', 'localhost', '[::1]'];
 
 function requestUrl(input: Parameters<typeof fetch>[0]) {
   if (input instanceof Request) return new URL(input.url);
   return new URL(String(input));
+}
+
+function delayStreamOpens(ms: number) {
+  const open = Connection.prototype.openBi;
+  Object.defineProperty(Connection.prototype, 'openBi', {
+    configurable: true,
+    writable: true,
+    value: async function openDelayed(this: Connection) {
+      await delay(ms);
+      return open.call(this);
+    },
+  });
 }
 
 export function installCliE2eHooks() {
@@ -30,13 +52,32 @@ export function installCliE2eHooks() {
     },
   });
   const original = globalThis.fetch;
+  const readLog = process.env[CLI_E2E_ENV.readLog];
+  const chainReadMs = Number(process.env[CLI_E2E_ENV.chainReadMs] ?? 0);
   globalThis.fetch = async (input, init) => {
+    const buyerAuth = process.env[CLI_E2E_ENV.buyerAuth];
+    if (buyerAuth && requestUrl(input).origin === BUYER_AUTH_ORIGIN)
+      return original(new URL(requestUrl(input).pathname, buyerAuth), init);
     if (!LOOPBACK_HOSTS.includes(requestUrl(input).hostname)) {
       process.stderr.write(CLI_E2E.externalBlocked + '\n');
       throw new Error('External fetch forbidden in the CLI E2E.');
     }
+    const methods =
+      requestUrl(input).origin === process.env.GYBLOS_RPC_URL
+        ? chainReadMethods(init?.body)
+        : undefined;
+    if (methods !== undefined) {
+      if (readLog)
+        appendFileSync(
+          readLog,
+          (currentRequestTimer() ? 'timed ' : 'untimed ') + methods + '\n',
+        );
+      if (chainReadMs > 0) await delay(chainReadMs);
+    }
     return original(input, init);
   };
+  const messageMs = Number(process.env[CLI_E2E_ENV.sellerMessageMs] ?? 0);
+  if (messageMs > 0) delayStreamOpens(messageMs);
   const port = process.env[CLI_E2E_ENV.buyerPort];
   if (port)
     Object.defineProperty(PORTS, 'buyerProxy', {
@@ -45,14 +86,43 @@ export function installCliE2eHooks() {
     });
   const clock = process.env[CLI_E2E_ENV.clock];
   if (clock) Date.now = cliE2eNow(clock);
+  const pollMs = process.env[CLI_E2E_ENV.pollMs];
+  if (pollMs)
+    Object.defineProperty(BATCH_SESSION_DEFAULTS, 'pollMs', {
+      value: Number(pollMs),
+      enumerable: true,
+    });
+  const catalogMs = process.env[CLI_E2E_ENV.catalogMs];
+  if (catalogMs)
+    Object.defineProperty(SELLER_PUBLIC_RECORDS, 'catalogMs', {
+      value: Number(catalogMs),
+      enumerable: true,
+    });
+  const channelWindow = process.env[CLI_E2E_ENV.channelWindow];
+  if (channelWindow)
+    Object.assign(BUYER_CHANNEL_OBSERVATION, JSON.parse(channelWindow));
+  const selectionRefreshMs = process.env[CLI_E2E_ENV.selectionRefreshMs];
+  if (selectionRefreshMs)
+    Object.defineProperty(BUYER_SELECTION_REFRESH, 'intervalMs', {
+      value: Number(selectionRefreshMs),
+      enumerable: true,
+    });
   const expiredCheckMs = process.env[CLI_E2E_ENV.expiredCheckMs];
   if (expiredCheckMs)
     Object.defineProperty(BATCH_SESSION_DEFAULTS, 'expiredCheckMs', {
       value: Number(expiredCheckMs),
       enumerable: true,
     });
+  const readinessTickMs = process.env[CLI_E2E_ENV.readinessTickMs];
+  if (readinessTickMs)
+    Object.defineProperty(SELLER_READINESS, 'tickMs', {
+      value: Number(readinessTickMs),
+      enumerable: true,
+    });
   if (process.env[CLI_E2E_ENV.terminal] === '1')
     Object.defineProperty(process.stdin, 'isTTY', { value: true });
+  if (process.env[CLI_E2E_ENV.stderrTerminal] === '1')
+    Object.defineProperty(process.stderr, 'isTTY', { value: true });
 }
 
 async function main() {

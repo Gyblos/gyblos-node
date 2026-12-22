@@ -40,6 +40,7 @@ import {
 import { distinctWhere, histogramSum, total } from './sql-primitives';
 import { coverageQueries, demandRequests } from './stats-coverage-read';
 import { firstPublicDay } from './stats-history';
+import { decodeModels, sellerTimings, timingsOf } from './stats-speed-read';
 import type { ModelIdentity, StatsDayReader } from './stats-store';
 
 export type SellerTable = typeof aggSellerDaily | typeof aggSellerHourly;
@@ -261,6 +262,7 @@ function models(
         ),
       )
       .groupBy(seen.modelId, seen.variant, seen.quantization, seen.paid),
+    decodeModels(orm, range, exact),
   ]);
 }
 export function modelTotals(
@@ -319,6 +321,7 @@ function seller(orm: CollectorDatabase, nodeId: string, range: DayRange) {
         ),
       )
       .orderBy(asc(buyersTable.day), asc(buyersTable.paid)),
+    ...sellerTimings(orm, nodeId, range),
   ]);
 }
 
@@ -374,12 +377,12 @@ export function dayStatsReader(orm: CollectorDatabase): StatsDayReader {
       };
     },
     async models(range, exact) {
-      const [rows, observed] = await models(orm, range, exact);
-      return { models: rows, observed };
+      const [rows, observed, decode] = await models(orm, range, exact);
+      return { models: rows, observed, decode };
     },
     async seller(nodeId, range) {
-      const [days, sellerModels, buyers] = await seller(orm, nodeId, range);
-      return { days, models: sellerModels, buyers };
+      const [days, rows, buyers, ...speed] = await seller(orm, nodeId, range);
+      return { days, models: rows, buyers, ...timingsOf(speed) };
     },
     async chain(range) {
       const [days, [cursor]] = await chain(orm, range);

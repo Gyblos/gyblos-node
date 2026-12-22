@@ -29,6 +29,7 @@ function declinedCode(code: string): DeclinedCode | undefined {
   if (code === PAID_EXECUTION_CODES.ENGINE) return code;
   if (
     code === SESSION_CODES.UNVERIFIED ||
+    code === SESSION_CODES.UNAVAILABLE ||
     code === SESSION_CODES.REQUEST_DECLINED
   )
     return SESSION_CODES.REQUEST_DECLINED;

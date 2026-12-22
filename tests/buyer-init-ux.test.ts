@@ -56,13 +56,13 @@ void test('shared field validation accepts the same exact values as the complete
     variant: '',
     quantization: '',
     maxTokens: '1',
-    maxUsdc: '18446744073709.551615',
+    maxUsdc: '1.000000',
     inputUsdcPerMtok: '0.10',
     outputUsdcPerMtok: '0.000001',
   };
   for (const field of Object.values(BUYER_INIT_FIELDS))
     assert.equal(validateBuyerInitField(field, valid[field]), valid[field]);
-  assert.equal(buildBuyerInit(valid).request.maxAtomic, '18446744073709551615');
+  assert.equal(buildBuyerInit(valid).request.maxAtomic, '1000000');
 });
 
 void test('wizard retries only invalid fields and retains accepted answers', async () => {

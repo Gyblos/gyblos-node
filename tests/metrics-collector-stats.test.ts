@@ -223,10 +223,10 @@ void test('the default range is the last days up to today, each endpoint one bat
 
   database.log.length = 0;
   await get(app, `/v1/stats/sellers/${SELLER_A}`);
-  assert.equal(database.log.length, 3);
+  assert.equal(database.log.length, 6);
   database.log.length = 0;
   await get(app, '/v1/stats/models');
-  assert.equal(database.log.length, 2);
+  assert.equal(database.log.length, 3);
   assert.equal(new Set(database.log.map((entry) => entry.batch)).size, 1);
 });
 

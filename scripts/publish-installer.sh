@@ -105,13 +105,18 @@ Gyblos $version: the desktop app for buyers and the seller node.
 
 ## Changes
 
-- Upgrade buyers before sellers. Wait for the matching desktop files or npm package before updating a seller. Older buyers cannot get new quotes from an updated seller.
-- Sign in with GitHub in Desktop or run \`gyblos buyer login\` after initialization. Free and paid requests, including API key use, require sign-in. Channel recovery and withdrawals remain available without signing in.
-- Run the model verifier in an interactive terminal. When a seller requires sign-in, approve the GitHub code for that run.
-- A new CLI buyer can discover free models without configured sellers. A busy catalog or presence read gets one short retry. An engine that ignores cancellation can still require operator intervention.
-- Billing now offers Check status on an Opening row. This check never submits a withdrawal. Sellers keep an unused prepared channel for one hour by default.
-- The buyer can automatically request closure for a matching interrupted payment ten minutes after expiry. This uses the buyer's SOL for network fees. The seller keeps the full grace period. New spending remains blocked until the buyer verifies settlement.
-- Sellers must remove \`disable_thinking\` before upgrading. Set \`engine.thinking\` to \`"enable_thinking"\` for a compatible hosted engine or \`"chat_template"\` for a compatible local engine, and keep offer \`reasoning = ["off"]\` for this release. See the [seller configuration](https://docs.gyblos.com/en/reference/configuration).
+Upgrade buyers before sellers. Sellers running beta.20 require a buyer signed in with GitHub. This means beta.19 buyers cannot buy from them or use their free offers.
+
+### For buyers
+
+- Install the new desktop app and sign in with GitHub. In the CLI, update with \`npm install -g gyblos@$version\` and run \`gyblos buyer login\` in your existing profile. Free and paid requests, including those made with API keys, need a session. Keep your profile and wallet. You can still recover funds from Help without signing in.
+- A new CLI buyer can find free models without a seller list. Paid chats reuse recent channel checks to reduce the wait between messages. Use \`gyblos buyer chat --timing\` to see how long it takes to get the first text.
+- In Billing, choose Check status on an opening channel to see whether it is ready. This does not withdraw funds. If a channel is still open ten minutes after expiry, a running buyer can start a withdrawal and spend SOL on network fees. The seller keeps the full grace period. Wait for settlement before spending again on an unresolved payment.
+
+### For sellers
+
+- Wait until the new desktop downloads and CLI are available before updating your node. Keep the seller running while it settles pending work. By default it closes a funded channel after one hour if no request has ever been reserved on it.
+- The seller rejects \`disable_thinking\`. Remove it from each engine. For OpenAI-compatible engines that need a switch, use \`thinking = "chat_template"\` with a compatible local server or \`thinking = "enable_thinking"\` with a compatible hosted provider. Keep \`reasoning = ["off"]\` on the offer. See the [vLLM guide](https://docs.gyblos.com/en/sellers/vllm) and [seller configuration](https://docs.gyblos.com/en/reference/configuration).
 
 ### Also relevant when upgrading from before beta.19
 

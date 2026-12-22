@@ -66,6 +66,8 @@ export const NODE_ERROR_CODES = {
   SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE: 'SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE',
   // The Iroh endpoint did not come online (no relay within 30 s): a refused relay token or no network.
   SELLER_RELAY_OFFLINE: 'SELLER_RELAY_OFFLINE',
+  SELLER_MEMORY_HEADROOM: 'SELLER_MEMORY_HEADROOM',
+  SELLER_ENGINE_WARMUP_FAILED: 'SELLER_ENGINE_WARMUP_FAILED',
   // The buyer role's RPC does not serve devnet, so paid buying refuses to start.
   BUYER_PAYMENT_NETWORK_MISMATCH: 'BUYER_PAYMENT_NETWORK_MISMATCH',
   // The buyer wallet key is missing, unreadable or not the one role.json names.
@@ -183,6 +185,7 @@ export const NODE_CONFIG_FILENAME = 'config.toml';
 // The `status` values the seller daemon writes to its status.json; `gyblos seller status` reads them.
 export const SELLER_DAEMON_STATES = {
   STARTING: 'starting',
+  WAITING: 'waiting',
   READY: 'ready',
   // Startup threw; status.json keeps the phase and, for a NodeError, its static code.
   FAILED: 'failed',
@@ -344,6 +347,7 @@ export const NODE_CONFIG_FLAGS = {
 export const BUYER_IDENTITY = {
   freshLookupMs: 300_000,
   maxFreshLookupMs: 3_600_000,
+  refreshLeadMs: 60_000,
 } as const;
 
 // Durable identity floors are never evicted; full stores fail closed.
@@ -420,6 +424,10 @@ export const GENESIS_READ_MS = 10000;
 export const BUYER_PAYMENT_REVIEW = {
   offsetsMs: [0, 2000, 6000],
   deadlineMs: 10000,
+  followUpMs: 15000,
+  followUpReadFailures: 3,
+  followUpFastForMs: 300000,
+  followUpMaxMs: 300000,
   concurrency: 4,
 } as const;
 export const BUYER_PAID_TIMEOUTS = {
@@ -636,6 +644,7 @@ export const SELLER_CHANNEL_DIAGNOSTICS = {
   // A failed opening could not release its never-funded channel, so the buyer stays blocked.
   releaseFailedCode: 'SELLER_OPENING_RELEASE_FAILED',
   unbilledReleaseFailedCode: 'SELLER_UNBILLED_RELEASE_FAILED',
+  chainStaleCode: 'SELLER_CHAIN_STALE',
 } as const;
 export const SELLER_UNBILLED_RELEASE_FAILED = Symbol.for(
   'gyblos.seller.unbilledReleaseFailed',

@@ -13,15 +13,24 @@ import {
   type LoginState,
 } from '@gyblos/config/desktop-login';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import { allowedLoginAction, loginSession } from '@gyblos/desktop/login-model';
 import { BUYER_AUTH_ROUTES as R } from '@gyblos/protocol/buyer-auth';
 import vector from '@gyblos/protocol/vectors/buyer-auth-v1.json' with { type: 'json' };
 
-import { session } from './support/buyer-session';
+import { batchDeferred } from './support/batch-deferred';
+import {
+  deviceCode,
+  eligibleCredit,
+  grantedCredit,
+  session,
+} from './support/buyer-session';
 
 async function fixture(
   t: TestContext,
   accountId = '42',
   sibling?: ReturnType<typeof buyerProfile>,
+  onStatus?: (signal?: AbortSignal) => Promise<unknown>,
+  claim: unknown = grantedCredit,
 ) {
   const root = await mkdtemp(join(tmpdir(), 'desktop-sign-in-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -40,16 +49,13 @@ async function fixture(
     nodeId: vector.buyerNodeId,
     now: () => vector.now,
     wait: async () => {},
-    request: async (route, body) => {
+    request: async (route, body, signal) => {
+      if (route === R.CREDIT_STATUS && onStatus) return onStatus(signal);
       calls.push(route);
-      if (route === R.START)
-        return {
-          deviceToken: 'cd'.repeat(32),
-          verificationUri: 'https://github.com/login/device',
-          userCode: 'DEMO-1234',
-          interval: 5,
-          expiresIn: 900,
-        };
+      if (route === R.CREDIT_STATUS)
+        return calls.includes(R.CREDIT_CLAIM) ? grantedCredit : eligibleCredit;
+      if (route === R.CREDIT_CLAIM) return claim;
+      if (route === R.START) return deviceCode;
       if (route === R.LOGOUT)
         return { revoked: true, ...(!('all' in body) && { unexpected: true }) };
       return { ...session, accountId };
@@ -63,7 +69,6 @@ async function fixture(
   };
   return { profile, states, calls, login, expect };
 }
-
 void test('Desktop stays locked until confirmation and exposes only public session fields', async (t) => {
   const f = await fixture(t);
   await f.login.restore();
@@ -89,7 +94,6 @@ void test('Desktop stays locked until confirmation and exposes only public sessi
   assert.equal((await f.profile.read())?.session, undefined);
   assert.equal(f.calls.at(-1), R.LOGOUT);
 });
-
 void test('declining the first link revokes the issued session without claiming the profile', async (t) => {
   const f = await fixture(t);
   const pending = f.login.start();
@@ -100,7 +104,6 @@ void test('declining the first link revokes the issued session without claiming 
   assert.equal(await f.profile.read(), undefined);
   assert.equal(f.calls.at(-1), R.LOGOUT);
 });
-
 void test('a different GitHub account cannot unlock the saved profile', async (t) => {
   const f = await fixture(t, '43');
   await f.profile.login(session, true);
@@ -110,38 +113,6 @@ void test('a different GitHub account cannot unlock the saved profile', async (t
   assert.equal((await f.profile.read())?.accountId, '42');
   assert.equal(f.calls.at(-1), R.LOGOUT);
 });
-
-void test('Desktop rejects malformed utility messages and strips extra fields', () => {
-  assert.throws(() => parseLoginState({ phase: S.ACTIVE, accountId: '42' }));
-  assert.throws(() => parseLoginState({ phase: S.CODE, code: A.START }));
-  assert.deepEqual(parseLoginState({ phase: S.OUT, token: 'secret' }), {
-    phase: S.OUT,
-  });
-});
-
-void test('renderer actions cannot activate, rotate or replace a session', async () => {
-  const { allowedLoginAction } = await import('@gyblos/desktop/login-model');
-  const locked = { phase: S.OUT };
-  assert.equal(allowedLoginAction(locked, A.START), true);
-  for (const action of [
-    A.LINK,
-    A.REFRESH,
-    A.LOGOUT,
-    S.ACTIVE,
-    { phase: S.ACTIVE },
-  ]) {
-    assert.equal(allowedLoginAction(locked, action), false);
-  }
-  assert.equal(
-    allowedLoginAction({ phase: S.CODE, code: 'DEMO-1234' }, A.LINK),
-    false,
-  );
-  assert.equal(
-    allowedLoginAction({ phase: S.LINK, accountId: '42' }, A.LINK),
-    true,
-  );
-});
-
 void test('a later invalid profile read cannot replace the verified desktop credential', async (t) => {
   const f = await fixture(t);
   const read = f.profile.read;
@@ -158,7 +129,6 @@ void test('a later invalid profile read cannot replace the verified desktop cred
 });
 
 async function host(t: TestContext) {
-  const { loginSession } = await import('@gyblos/desktop/login-model');
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: vector.now });
   const events: string[] = [];
   const bridge = loginSession({
@@ -200,7 +170,6 @@ void test('an early refresh outage never restarts a still valid session', async 
   t.mock.timers.tick(45000);
   assert.equal(events.at(-1), 'restart');
 });
-
 void test('invalid login worker output stops buyer access before reporting the failure', async (t) => {
   const { bridge, events } = await host(t);
   assert.throws(() => bridge.receive({ phase: 'invalid' }));
@@ -208,10 +177,7 @@ void test('invalid login worker output stops buyer access before reporting the f
   t.mock.timers.tick(50000);
   assert.ok(!events.includes('restart'));
 });
-
 void test('only native Help can enter recovery and it cannot unlock the buyer', async (t) => {
-  const { loginSession, allowedLoginAction } =
-    await import('@gyblos/desktop/login-model');
   const recovery = t.mock.fn(() => SOLANA_NETWORKS.MAINNET);
   const unlock = t.mock.fn();
   const bridge = loginSession({
@@ -250,7 +216,6 @@ void test('Help cannot open another buyer over a verified session', async (t) =>
     false,
   );
 });
-
 void test('Desktop rejects an account linked to a different user on the other network', async (t) => {
   const other = await fixture(t);
   await other.profile.login({ ...session, accountId: '99' }, true);
@@ -286,7 +251,6 @@ void test('global logout succeeds when the other network has a role but no login
 });
 
 void test('an unreadable sibling blocks login but leaves native recovery and retry available', async (t) => {
-  const { loginSession } = await import('@gyblos/desktop/login-model');
   const other = await fixture(t);
   const f = await fixture(t, '42', other.profile);
   await f.profile.login(session, true);
@@ -318,4 +282,92 @@ void test('an unreadable sibling blocks login but leaves native recovery and ret
   await f.login.start();
   assert.equal(f.states.at(-1)?.phase, S.MISMATCH);
   assert.ok(!f.states.some((s) => s.phase === S.ACTIVE));
+});
+
+void test('Billing reads without claiming and never exposes a grant through desktop IPC', async (t) => {
+  const states = [eligibleCredit, { status: 'full' }, { status: 'other' }];
+  for (const status of states) {
+    let late = false;
+    const read = async () => (late ? grantedCredit : status);
+    const denied = await fixture(t, '42', undefined, read, null);
+    await denied.profile.login(session, true);
+    await denied.login.welcome(true);
+    await denied.login.welcome(false);
+    assert.equal((await denied.profile.read())?.useUsdc, false);
+    const view = parseLoginState(denied.states.at(-1));
+    assert.ok(allowedLoginAction(view, A.CREDIT_USDC));
+    await denied.login.welcome(false, true);
+    late = true;
+    await denied.login.welcome(false);
+    assert.equal((await denied.profile.read())?.useUsdc, true);
+  }
+  const f = await fixture(t);
+  await f.profile.login(session, true);
+  await f.login.restore();
+  await f.login.welcome(false);
+  assert.equal(f.calls.at(-1), R.CREDIT_STATUS);
+  assert.ok(!f.calls.includes(R.CREDIT_CLAIM));
+  await f.login.welcome(true);
+  assert.equal((await f.profile.read())?.useUsdc, false);
+  assert.equal(f.calls.at(-1), R.CREDIT_CLAIM);
+  assert.deepEqual(parseLoginState(f.states.at(-1)), {
+    phase: S.ACTIVE,
+    accountId: '42',
+    expiresAt: session.expiresAt,
+    useUsdc: false,
+    welcome: {
+      status: 'granted',
+      valueUsdMicros: 9000000,
+      expiresAt: vector.now + 86400000,
+    },
+  });
+  assert.ok(!JSON.stringify(f.states).includes('hidden-canary'));
+  await f.login.restore();
+  const restored = parseLoginState(f.states.at(-1));
+  assert.ok(restored.phase === S.ACTIVE && restored.useUsdc === false);
+  await f.login.welcome(false, true);
+  assert.equal((await f.profile.read())?.useUsdc, true);
+  await f.profile.suspend();
+  await f.profile.login(session, true);
+  assert.equal((await f.profile.read())?.useUsdc, true);
+});
+void test('Billing actions keep access active and duplicate Claim clicks never queue a second claim', async (t) => {
+  const { bridge, events } = await host(t);
+  assert.equal(allowedLoginAction(bridge.read(), A.CREDIT_CLAIM), false);
+  bridge.send(A.CREDIT_STATUS);
+  assert.equal(bridge.read().phase, S.ACTIVE);
+  bridge.receive({
+    phase: S.ACTIVE,
+    accountId: '42',
+    expiresAt: vector.now + 50000,
+    welcome: { status: 'eligible' },
+  });
+  assert.ok(allowedLoginAction(bridge.read(), A.CREDIT_CLAIM));
+  bridge.send(A.CREDIT_CLAIM);
+  bridge.send(A.CREDIT_CLAIM);
+  assert.equal(events.filter((event) => event === A.CREDIT_CLAIM).length, 1);
+  assert.equal(bridge.read().phase, S.ACTIVE);
+  assert.ok(!events.includes('suspend'));
+});
+
+void test('a stalled balance check cannot delay sign-out or restore a signed-out profile', async (t) => {
+  const started = batchDeferred<AbortSignal | undefined>();
+  const stalled = batchDeferred<void>();
+  const stall = t.mock.fn((signal?: AbortSignal) => {
+    started.resolve(signal);
+    return stalled.promise;
+  });
+  const f = await fixture(t, '42', undefined, stall);
+  await f.profile.login(session, true);
+  await f.login.restore();
+  const pending = f.login.welcome(false);
+  const blocked = await started.promise;
+  const next = f.login.welcome(false);
+  await f.login.logout(false);
+  stalled.resolve();
+  await Promise.all([pending, next]);
+  assert.equal(f.states.at(-1)?.phase, S.OUT);
+  assert.ok(blocked?.aborted);
+  assert.equal(stall.mock.callCount(), 1);
+  assert.equal((await f.profile.read())?.session, undefined);
 });

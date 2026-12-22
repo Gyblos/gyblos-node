@@ -2,6 +2,7 @@ import { join } from 'node:path';
 
 import {
   app,
+  clipboard,
   dialog,
   ipcMain,
   shell,
@@ -12,6 +13,7 @@ import {
 } from 'electron';
 
 import {
+  LOGIN_ACTION as A,
   LOGIN_WORKER,
   LOGIN_STATE as S,
   type LoginState,
@@ -59,6 +61,7 @@ export function registerLogin(
       failed();
     }
   });
+  const showBrowser = openBrowser(report);
   const session = loginSession({
     closed: () => signal.aborted || window.isDestroyed(),
     restart() {
@@ -103,24 +106,49 @@ export function registerLogin(
     },
     { once: true },
   );
-  return connectLogin(window, session, logout);
+  const finish = connectLogin(window, session, logout, showBrowser);
+  return Object.assign(finish, { welcome: () => welcomeMode(session.read()) });
 }
-
+function welcomeMode(
+  current: ReturnType<ReturnType<typeof loginSession>['read']>,
+) {
+  return (
+    current.phase === S.ACTIVE &&
+    current.useUsdc === false &&
+    current.expiresAt > Date.now()
+  );
+}
 function connectLogin(
   window: BrowserWindow,
   session: ReturnType<typeof loginSession>,
   logout: ReturnType<typeof logoutCompletion>,
+  showBrowser: () => Promise<boolean>,
 ) {
   const accepts = (event: IpcMainEvent | IpcMainInvokeEvent) =>
     !session.stopped() &&
     event.sender === window.webContents &&
     event.senderFrame === window.webContents.mainFrame;
+  ipcMain.handle(
+    IPC.COPY,
+    (event, ...args: unknown[]) =>
+      accepts(event) &&
+      !args.length &&
+      session.copyCode((code) => clipboard.writeText(code)),
+  );
+  ipcMain.handle(
+    IPC.OPEN,
+    (event, ...args: unknown[]) =>
+      accepts(event) &&
+      !args.length &&
+      session.read().phase === S.CODE &&
+      showBrowser(),
+  );
   ipcMain.handle(IPC.READ, (event) =>
     accepts(event) ? session.read() : { phase: S.FAILED },
   );
   ipcMain.on(IPC.ACTION, (event, action: unknown) => {
     if (!accepts(event) || !allowedLoginAction(session.read(), action)) return;
-    if (session.read().phase === S.ACTIVE) logout.begin();
+    if (action === A.LOGOUT || action === A.ALL) logout.begin();
     session.send(action);
   });
   return logout.wait;
@@ -143,10 +171,18 @@ function observeLogin(
         'Gyblos could not confirm sign-out. Check your session when the app reopens.',
       );
     }
-    if (next.phase === S.CODE)
-      void shell
-        .openExternal(BUYER_AUTH_LIMITS.verificationUri)
-        .catch(() => report(D.phases.BROWSER, D.code, DIAGNOSTIC_LEVELS.WARN));
+  };
+}
+
+function openBrowser(report: Parameters<typeof observeLogin>[0]) {
+  return async () => {
+    try {
+      await shell.openExternal(BUYER_AUTH_LIMITS.verificationUri);
+      return true;
+    } catch {
+      report(D.phases.BROWSER, D.code, DIAGNOSTIC_LEVELS.WARN);
+      return false;
+    }
   };
 }
 

@@ -3,6 +3,7 @@
 export const CONFIG_ASSET_LABELS = {
   DEVNET_USDC: 'devnet-usdc',
   TEST_TOKEN: 'devnet-test-token',
+  MAINNET_USDC: 'mainnet-usdc',
 } as const;
 
 export type ConfigAssetLabel =

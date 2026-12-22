@@ -17,6 +17,7 @@ const JOURNEY = [
   'getting-started/sol-and-fees',
   'getting-started/glossary',
   'sellers/beta-guide',
+  'sellers/vllm',
   'sellers/manual-install',
   'sellers/register-publish',
   'sellers/models-offers',

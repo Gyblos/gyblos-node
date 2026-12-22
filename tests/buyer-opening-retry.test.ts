@@ -56,6 +56,7 @@ for (const status of Object.values(OPENING_STATUS)) {
       assert.equal(f.offers.generations(), 0);
     }
     assert.ok(observations >= (status === OPENING_STATUS.UNKNOWN ? 2 : 1));
+    assert.equal(f.refusedOpenings(), 0);
   });
 }
 
@@ -269,6 +270,7 @@ void test('a remote refusal for the fee payer is final: the opening is neither r
   );
   assert.equal(opens, 1);
   assert.equal(polled, 0);
+  assert.equal(f.refusedOpenings(), 1);
   assert.equal(f.offers.generations(), 0);
 });
 
@@ -297,3 +299,31 @@ void test('a deposit that is still unseen after three checks is awaited, not rep
   assert.equal(f.offers.generations(), 1);
   assert.deepEqual(f.rig.calls, ['deposit']);
 });
+
+for (const status of [OPENING_STATUS.PRESENT, OPENING_STATUS.ABSENT]) {
+  void test(`a closed refusal of an unproven opening still checks the deposit: ${status}`, async (t) => {
+    const f = await batchPrepareFixture(async () => status);
+    t.after(f.close);
+    let opens = 0;
+    f.intercept(async (...args) => {
+      const [request] = args;
+      if (request.method === BATCH_METHODS.OPEN && ++opens === 1) {
+        if (status === OPENING_STATUS.PRESENT)
+          await f.service.exchange(...args);
+        throw new BatchChannelError(SESSION_CODES.CLOSED);
+      }
+      return f.service.exchange(...args);
+    });
+    const run = f.buyer.execute(await f.offers.quote(1), f.offers.input);
+    if (status === OPENING_STATUS.PRESENT) {
+      assert.equal((await run).text, 'ok!');
+      assert.equal(opens, 2);
+      assert.equal(f.offers.generations(), 1);
+      assert.deepEqual(f.rig.calls, ['deposit']);
+    } else {
+      await assert.rejects(run, { code: SESSION_CODES.OPENING_ABSENT });
+      assert.equal(opens, 1);
+      assert.equal(f.offers.generations(), 0);
+    }
+  });
+}

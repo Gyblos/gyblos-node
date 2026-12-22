@@ -131,7 +131,12 @@ The same network, model and per-seller totals (requests, outcomes, tokens, selle
 authorized amounts and fees of paid requests) are also published per UTC hour, including the hour in
 progress, updated about every 10 minutes. In an hour with a single request, that request's token count
 and latency can be inferred, and on a seller's totals they belong to that seller. Buyer counts, new
-buyers, observations, unserved demand, buyer applications and failures stay daily, as described below.
+buyers, observations, unserved demand, buyer applications and failures stay daily, as described below,
+except the end-to-end time to first token.
+
+Decode speed is published per seller and model, per UTC day and per UTC hour: the time per output token and the tokens per second of each streamed answer, as histograms of counts per bucket, never an average. It comes from the seller's own timings of completed answers that streamed more than one output token, measured from the first token to the end of the answer on the seller's clock; buyer-side timings are not used. In an hour with a single such answer, its speed can be inferred the same way.
+
+The end-to-end time to first token is also published per seller and model, per UTC day and per UTC hour, as a histogram of counts per bucket, never an average. It comes from buyers: release builds of the desktop app and `gyblos buyer` add to their completion and failure observations the time from their local endpoint receiving a request to the first answer text, which includes choosing the seller, opening the payment channel and the seller's own first token. Only streamed answers with a receipt from that seller that names that buyer count. Nobody verifies this time: the seller does not sign it, a buyer can report any value for its own requests, a seller can add samples for itself through buyer keys it controls (a receipt the seller reports alone is its own claim), and anyone making many requests to a seller, including from many NodeIds, can move that seller's figure. In an hour with a single such answer, its time can be inferred, and with it something about that buyer's machine and network and whether it opened a payment channel for that request.
 
 The network totals also count distinct buyers: free buyers by NodeId and paid buyers by wallet (or by
 NodeId when a paid receipt names no wallet), never added together. Each count is published for all
@@ -155,7 +160,8 @@ Each event names the buyer's NodeId and, once one is chosen, the seller's NodeId
 model, the timing and, when known, token counts, sizes and any amount charged. Observations therefore
 show which sellers a buyer tried and when, including attempts that produced no receipt.
 
-The collector publishes only daily totals of these events. For unserved demand it lists up to 20 models a
+The collector publishes only daily totals of these events, except the end-to-end time to first token described
+above, which is also published per UTC hour. For unserved demand it lists up to 20 models a
 day, the most requested first, and also the number of models and requests behind that list. A day with
 20 models or fewer lists every one of them, even a model asked for once; beyond 20, the rest count only
 in the day's totals, without their names. Each day also says whether its totals are final,
@@ -197,6 +203,20 @@ Receipts are still uploaded with observations off.
 
 `[telemetry] file = true` in `config.toml` is a separate, local option: it writes private telemetry
 files under the role's `telemetry/` folder and sends nothing. It is off by default.
+
+## Gyblos probe of free offers [#probe]
+
+Gyblos probes free offers with its own buyer: it asks each seller and model at most one short
+question an hour, which is not published, limited to about 64 output tokens, and uploads its receipts and observations like any
+buyer. The probe's figures are kept apart from real use and labeled as probe figures: its requests never
+count in a seller's requests, buyers, tokens, success, latency or speed. The collector counts neither the
+receipts of probe requests nor the seller's observations about them; they stay only in the private signed
+upload, as every upload does. Which NodeIds probe is not published.
+
+Per seller and model, per UTC hour and per UTC day, the collector publishes the probe's completed and
+failed requests, its end-to-end time to first text and its decode speed (time per output token and
+tokens per second), as histograms of counts per bucket. The probe measures these times itself, from one
+machine and network, so they include that network.
 
 ## Discovery index and registration [#discovery]
 
@@ -245,6 +265,21 @@ addresses for rate limiting and stores none.
 
 ## Buyer sign-in with GitHub [#buyer-github]
 
+During a limited pilot, only invited GitHub accounts can claim credit or check their balance.
+
+The session service also stores your GitHub account creation date. Opening
+Billing during the campaign sends the credit service a signed eligibility
+check with your numeric account ID, account creation date and public buyer
+node key. Only **Claim** reserves a place. The service keeps the claim against
+your account to prevent duplicate grants and records your balance and expiry.
+The designated seller receives your signed credit grant and a one-use
+authorization tied to its quote. The grant includes your buyer node address,
+grant ID, initial amount and issue time. The seller reports input and output token counts. Usage records include the seller node,
+model, rates, reservation and final cost. The
+credit service does not receive prompts or GitHub access tokens.
+
+The buyer signs each authorization poll and renewal with the local node key. The service verifies the signature without storing the proof. Your private key stays on your device. The service limits requests by IP, verified node ID and numeric GitHub account ID.
+
 Desktop and the CLI require sign-in for free and paid models, including API key requests. Wallet recovery and channel closure are available from Help without GitHub. They can contact the discovery index and Solana on the selected network. The app keeps its own profile, separate from the CLI.
 
 Signing in stores your numeric GitHub account ID and Gyblos access and refresh credentials in a private local buyer profile. Signing out removes the active credentials but keeps the account ID to prevent another account from taking over the profile. A different GitHub account requires a separate profile.
@@ -259,6 +294,13 @@ A seller can verify a five-minute credential for your node without receiving
 your GitHub ID, username or OAuth token. Ending all sessions blocks renewal.
 A previously issued credential can remain valid for up to five minutes.
 Signing in does not claim a credit or move funds.
+
+Gyblos's operators may join the stored link between your buyer node and the GitHub account that signed
+in with it, for an aggregate growth report. That report prints only counts: how many accounts, nodes, paying wallets and
+sellers were active each week. It prints no account ID, node ID, wallet or endpoint. A link counts only
+while its session is still valid, which is 30 days after your last sign-in or refresh. While it counts,
+it applies to every completed answer from your node, including answers from before you signed in. Free-credit uses
+count against the GitHub account that claimed the credit.
 
 The model verifier uses a separate sign-in when a seller requests proof. It
 displays the GitHub device code in your terminal and keeps the session in memory.
@@ -344,6 +386,25 @@ check each seller's identity: by default `https://api.mainnet-beta.solana.com` f
 reads the mainnet registry, and `https://api.devnet.solana.com` on devnet. The RPC
 provider sees those requests and your IP address.
 
+### Gyblos RPC proxy [#rpc-proxy]
+
+A mainnet buyer that is signed in with GitHub and uses the default RPC (`https://api.mainnet-beta.solana.com`)
+sends the Solana reads of its paid requests (opening channels and checking their state and settlement) through the
+Gyblos RPC proxy at `rpc.gyblos.com`, which passes them unchanged to a commercial Solana RPC provider. The proxy sees
+each request (account addresses, including your wallet address, and transaction signatures), your IP address, your
+buyer node ID and your GitHub account ID, so it can link your wallet to your GitHub account. It keeps no request
+bodies, addresses or keys in its logs; it counts calls per IP address, node and account to apply its limits. The
+provider sees the requests and the proxy's address, not yours. To use the proxy, the buyer asks the sign-in service
+for a short-lived RPC token about every four minutes while it makes paid requests.
+
+When the proxy refuses a request or cannot be reached, the buyer sends the same request to the public RPC. Transaction
+reads, the reads that prove a deposit was lost, withdrawals and channel recovery always use the public RPC, so the
+proxy never supplies the proof of a payment. For up to 8 minutes after a paid answer, the buyer also checks its open
+channel about every 40 seconds, so your next question does not wait for that check. These checks go straight to your
+configured RPC (the public RPC by default), whose provider sees your IP address and the channel's address. Buyers that
+are not signed in, devnet buyers and buyers whose own RPC (`GYBLOS_RPC_URL` at setup) is a different URL never use the
+proxy; setting `GYBLOS_RPC_URL` to the public default above still uses it.
+
 Each network has its own metrics collector, which reads only that network's chain:
 `collector-mainnet.gyblos.com` for mainnet and `collector.gyblos.com` for devnet. The mainnet collector indexes and lists the
 real-value mainnet transactions of Gyblos channels the same way as below, including the lookup of the
@@ -428,7 +489,8 @@ environment.
 Sellers and buyers connect peer to peer. A direct connection shows each peer's IP address to the other.
 A relay carries encrypted traffic when a direct path fails, and sees both IP addresses. Relay-only mode
 (`transport.relay_only`) keeps a seller's address from buyers, but not from the relay. The discovery
-index, the metrics collector and the Solana RPC see the IP address you connect from.
+index, the metrics collector, the Solana RPC and, for a signed-in mainnet buyer, the
+[Gyblos RPC proxy](#rpc-proxy) see the IP address you connect from.
 
 ## Where data stays on your machine [#local-data]
 

@@ -45,6 +45,7 @@ export async function batchPrepareFixture(
   let verified = 0;
   let verification: (() => Promise<void>) | undefined;
   let pending = false;
+  let refused = 0;
   const buyer = createBuyerBatchSession({
     ...wire,
     financialPermission,
@@ -56,6 +57,9 @@ export async function batchPrepareFixture(
       ...(openingStatus && {
         openingRecovery: {
           pending: () => pending,
+          refused: async () => {
+            refused++;
+          },
           claim: async () => {
             const first = !pending;
             pending = true;
@@ -82,6 +86,7 @@ export async function batchPrepareFixture(
     buyer,
     verified: () => verified,
     pendingOpening: () => pending,
+    refusedOpenings: () => refused,
     verification: (next: typeof verification) => {
       verification = next;
     },

@@ -91,6 +91,42 @@ void test('router redirects a locally busy winner before execution and preserves
     await first;
   }
 });
+void test('a refused request waits for its listing outside the selection queue', async (t) => {
+  const host = await fixture();
+  t.after(host.close);
+  const waiting = batchDeferred<void>();
+  const listed = batchDeferred<void>();
+  t.after(() => listed.resolve());
+  const refusal = new Error('synthetic refusal');
+  let selections = 0;
+  let relists = 0;
+  const first = host.router.execute(
+    {
+      ...host.ports,
+      select: async (...args) => {
+        if (++selections === 1) throw refusal;
+        return host.ports.select(...args);
+      },
+      relist: async (error) => {
+        assert.equal(error, refusal);
+        relists++;
+        waiting.resolve();
+        await listed.promise;
+        return true;
+      },
+    },
+    AbortSignal.timeout(3000),
+  );
+  await Promise.race([waiting.promise, first]);
+  const second = await host.router.execute(
+    host.ports,
+    AbortSignal.timeout(3000),
+  );
+  assert.equal(second.result, host.quotes[0]!.offer.nodeId);
+  listed.resolve();
+  assert.equal((await first).result, host.quotes[0]!.offer.nodeId);
+  assert.deepEqual({ selections, relists }, { selections: 2, relists: 1 });
+});
 void test('reject and a protected pin refuse a busy winner instead of selecting another seller', async (t) => {
   for (const policy of [{ onBusy: BUYER_BUSY_POLICIES.REJECT }, {}]) {
     const host = await fixture(policy, true);

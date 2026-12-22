@@ -16,6 +16,7 @@ export const BUYER_API = {
   AUTO: 'auto',
   EXPLICIT_FREE_HEADER: 'gyblos-explicit-free',
   AUTO_FIELD: 'gyblos_auto',
+  WELCOME_ONLY_FIELD: 'gyblos_welcome_only',
   FREE_ONLY_FIELD: 'gyblos_free_only',
   OPENING_INTENT_FIELD: 'gyblos_opening_intent',
   REPLACEMENT_CONFIRMED_FIELD: 'gyblos_replacement_confirmed',

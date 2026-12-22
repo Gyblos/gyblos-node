@@ -45,6 +45,31 @@ export interface ModelObservedRow {
   buyerFirstTokenHist: string;
   engineTpsHist: string;
 }
+export interface DecodeRow {
+  modelId: string;
+  variant: string;
+  quantization: string;
+  paid: number;
+  tpotHist: string;
+  tokensPerSecondHist: string;
+}
+export interface FirstTextRow {
+  modelId: string;
+  variant: string;
+  quantization: string;
+  paid: number;
+  firstTextHist: string;
+}
+export interface ProbeRow {
+  modelId: string;
+  variant: string;
+  quantization: string;
+  completed: number;
+  failed: number;
+  firstTextHist: string;
+  tpotHist: string;
+  tokensPerSecondHist: string;
+}
 export type SellerDayRow = TotalsRow & { day: string };
 export type SellerModelRow = TotalsRow & {
   modelId: string;
@@ -116,13 +141,19 @@ export interface StatsWindowReader {
     totals: InBucket<TotalsRow>[];
     coverage: WindowCoverageRows;
   }>;
-  modelsWindow(window: StatsWindow): Promise<ModelRow[]>;
+  modelsWindow(window: StatsWindow): Promise<{
+    models: ModelRow[];
+    decode: DecodeRow[];
+  }>;
   sellerWindow(
     nodeId: string,
     window: StatsWindow,
   ): Promise<{
     totals: InBucket<TotalsRow>[];
     models: SellerModelRow[];
+    decode: DecodeRow[];
+    firstText: FirstTextRow[];
+    probe: ProbeRow[];
     coverage: WindowCoverageRows;
   }>;
   chainWindow(window: StatsWindow): Promise<{
@@ -165,7 +196,11 @@ export interface StatsDayReader {
   models(
     range: DayRange,
     exact?: ModelIdentity,
-  ): Promise<{ models: ModelRow[]; observed: ModelObservedRow[] }>;
+  ): Promise<{
+    models: ModelRow[];
+    observed: ModelObservedRow[];
+    decode: DecodeRow[];
+  }>;
   seller(
     nodeId: string,
     range: DayRange,
@@ -173,6 +208,9 @@ export interface StatsDayReader {
     days: SellerDayRow[];
     models: SellerModelRow[];
     buyers: SellerBuyersRow[];
+    decode: DecodeRow[];
+    firstText: FirstTextRow[];
+    probe: ProbeRow[];
   }>;
   // Chain rows per day and scope, and the index state.
   chain(

@@ -14,6 +14,7 @@ export const BATCH_SESSION_DEFAULTS = {
   unusedIdleMs: 60 * 60 * 1000,
   minSettlementAtomic: '10000',
   pollMs: 15 * 1000,
+  chainStaleMs: 5 * 60 * 1000,
   expiredCheckMs: 60 * 1000,
   reconciliationRows: 4,
   openingProbeMs: 5_000,
@@ -27,6 +28,7 @@ export const BATCH_SESSION_DEFAULTS = {
   // shown yet, and how often, before answering unavailable.
   openingConfirmMs: OPENING_CONFIRM_MS,
   openingConfirmPollMs: 2 * 1000,
+  openingConfirmFirstPollMs: 300,
   openingProgressMs: 5 * 1000,
   // How long a buyer waits for OPEN: the seller's whole opening window and a margin for the transport.
   // Dropping the connection earlier loses the reply to an opening the seller still completes.

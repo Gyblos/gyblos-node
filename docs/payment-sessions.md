@@ -219,14 +219,19 @@ Limits of the confirmed-price store:
 The header shows the session limits, similar to the following:
 
 ```text
-Session deposit limit: 1000000 atomic units
-Maximum per question: 10000 atomic units
+Session deposit limit: 1 USDC
+Maximum per question: 0.01 USDC
 Type /settle to close all seller channels, or /exit to leave settlement to the seller.
 ```
 
 After each answer the chat prints the **approved** usage, for example
-`Approved this question: 42; cumulative: 42 of 1000000 atomic units; settlement pending.`
-An approval is a signed voucher, not a finalized on-chain charge.
+`Approved this question: 0.000042 USDC; cumulative: 0.000042 of 1 USDC; settlement pending.`
+An approval is a signed voucher, not a finalized on-chain charge. For the known
+devnet and mainnet USDC mints the chat shows exact USDC amounts (up to six
+decimals, trailing zeros dropped); for any other mint it shows atomic units (the
+wallet shortfall message still names USDC). The per-answer `--json` documents
+keep the integer atomic values. The header, the `/settle` line and the line
+printed when the chat closes are text in both modes.
 
 - `/settle` asks the seller to close and prints the charge and refund only from
   finalized chain evidence. If the channel is already closed, it reads that
@@ -274,11 +279,15 @@ pool.
   limit across restarts. Continuation is automatic within that limit. When it
   happens, the turn result carries non-blocking continuation metadata with the
   replacement deposit and seller; the terminal chat prints it after the answer.
-  A replacement that doesn't fit is refused with `PAYMENT_SESSION_LIMIT` before
-  any close, deposit or journal change; the deposit is never reduced to fit.
-  With `automatic = false`, a continuation needs the same explicit authorization
-  as `"ask"`. An owner-approved switch to another seller is not a continuation:
-  it skips the same-seller checks and needs no replacement confirmation, but its
+  If the request that renewed the channel gets no answer, for example because
+  its quote expired while the replacement opened, the next paid answer on that
+  channel carries the metadata instead, even if another client that shares the
+  channel asked for it. Restarting the buyer drops it. A replacement that
+  doesn't fit is refused with `PAYMENT_SESSION_LIMIT` before any close, deposit
+  or journal change; the deposit is never reduced to fit. With
+  `automatic = false`, a continuation needs the same explicit authorization as
+  `"ask"`. An owner-approved switch to another seller is not a continuation: it
+  skips the same-seller checks and needs no replacement confirmation, but its
   deposit counts against this limit.
 - `"ask"` stores no budget or channel identifier. A replacement stops before a
   deposit with `PAYMENT_SESSION_REPLACEMENT_REQUIRED`, a typed content-free
@@ -405,8 +414,10 @@ catalog row, so the row is never freed for another seller.
 Every buyer keeps one channel per seller in a pool. `deposit_usdc` is the
 deposit for each new seller channel. Three limits bound the deposits, and the
 first one reached wins: the wallet balance (each new deposit must fit the
-balance minus deposits still in flight), the continue limit
-(`continue_budget_usdc`, which counts the live amount across sellers) and
+balance minus deposits still in flight; a signed deposit is in flight until its
+channel account appears on chain or can no longer appear, unless the buyer never
+sent it or the seller refused it because its fee payer is short), the continue
+limit (`continue_budget_usdc`, which counts the live amount across sellers) and
 `max_channels`. For example, a deposit of `"0.1"` and a continue limit of
 `"0.2"` can fund two sellers at once; once one of those channels is closed and
 its refund credited, a third seller can open.
@@ -737,10 +748,11 @@ Selection errors:
 
 - `SELLER_PRICE_ABOVE_BUDGET`: a seller offers the model at an acceptable
   reasoning level, but every listing costs more than `request.max_usdc` or
-  `price_ceilings`. Raise those limits in `config.toml`. A `max_usdc` of `"0"`
-  admits only free listings. The free buyer (`pnpm buyer:free`) always uses a
-  zero budget, so it reports this case as `NO_SELLER_CANDIDATES` (no free seller
-  is available now), with `Retry-After` when a free seller is cooling down.
+  `price_ceilings`. Raise `max_usdc` with `gyblos buyer max <USDC>` and the
+  price ceilings with `gyblos buyer auto`. A `max_usdc` of `"0"` admits only
+  free listings. The free buyer (`pnpm buyer:free`) always uses a zero budget,
+  so it reports this case as `NO_SELLER_CANDIDATES` (no free seller is available
+  now), with `Retry-After` when a free seller is cooling down.
 - `PAYMENT_SESSION_PRICE_CHANGED`: a request that names a listing
   (`gyblos_seller_choice`, the desktop's confirmed listing) finds the seller
   quoting a higher input or output price than that listing. Nothing is sent or
@@ -765,6 +777,14 @@ turn yet, and no other configured seller can serve. The answer carries
 retryable for that seller: retrying against it keeps failing until its
 replacement channel settles. When another configured seller is available, the
 same failure stays the retryable `503 NO_SELLER_CANDIDATES` instead.
+
+A request on a channel the buyer still reuses as open (ADR 0040) can reach a
+seller that has just closed it. The seller refuses the opening exchange before
+generating; the buyer reports `PAYMENT_SESSION_CLOSED` with
+`gyblos_never_sent: true` at once, charges nothing, and does not wait for an
+opening proof: the buyer already held the channel as open before this request,
+and the refusal came before any generation. The next request reads the channel,
+finds it closed and opens a new one.
 
 Free execution loads no payment signer, paid tokenizer or payment RPC and
 creates no journal, deposit or settlement. It still reads payment state: an

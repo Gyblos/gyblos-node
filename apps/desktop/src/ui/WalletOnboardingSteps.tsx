@@ -160,50 +160,6 @@ export function BackupStep({
   );
 }
 
-export function Restore({ flow }: { flow: Onboarding }) {
-  const [password, setPassword] = useState('');
-  const feedback = backupPasswordFeedback(BACKUP_ACTION.VERIFY, password, '');
-  return (
-    <form
-      className="wallet-onboarding-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (flow.busy || !feedback.canSubmit) return;
-        const value = password;
-        setPassword('');
-        void flow.restore(value);
-      }}
-    >
-      <PasswordField
-        label="Recovery password"
-        value={password}
-        change={setPassword}
-        busy={flow.busy}
-        creating={false}
-        autoFocus
-        hint={feedback.passwordHint}
-        invalid={feedback.passwordInvalid}
-      />
-      {flow.error && <Notice tone={TONE.DANGER}>{flow.error}</Notice>}
-      <div className="wallet-onboarding-actions">
-        <Button
-          type="submit"
-          variant={BUTTON_VARIANT.PRIMARY}
-          disabled={flow.busy || !feedback.canSubmit}
-        >
-          {flow.busy ? 'Restoring…' : 'Open recovery file and restore…'}
-        </Button>
-        <Button
-          disabled={flow.busy}
-          onClick={() => flow.go(ONBOARDING_PROGRESS.NONE)}
-        >
-          Back
-        </Button>
-      </div>
-    </form>
-  );
-}
-
 export function AddressField({ address }: { address: string }) {
   const id = useId();
   const [notice, setNotice] = useState('');

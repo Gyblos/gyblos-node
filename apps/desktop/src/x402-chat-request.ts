@@ -17,6 +17,7 @@ import {
 } from './x402-http';
 
 export class DesktopChatRequest extends AbortController {
+  welcomeOnly = false;
   private cancelQueued?: () => Promise<boolean>;
   confirmed?: Promise<boolean>;
   constructor(private readonly replacementConfirmed = false) {
@@ -74,6 +75,7 @@ export class DesktopChatRequest extends AbortController {
         },
         body: JSON.stringify({
           ...sellerFields(choice),
+          ...(this.welcomeOnly && { [BUYER_API.WELCOME_ONLY_FIELD]: true }),
           ...(intent && { [BUYER_API.OPENING_INTENT_FIELD]: intent }),
           ...(intent &&
             this.replacementConfirmed && {

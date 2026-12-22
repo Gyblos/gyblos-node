@@ -4,7 +4,7 @@ import {
   type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
 import { bounded } from '@gyblos/node/operation';
-import { timedRpcFetch } from '@gyblos/node/request-timing';
+import { timedRpcFetch, type RpcFetch } from '@gyblos/node/request-timing';
 import { REQUEST_TIMING } from '@gyblos/node/request-timing-constants';
 import { createBuyerObservationRpc } from '@gyblos/payments-upto';
 import {
@@ -320,28 +320,61 @@ export type ObserveChannel = (
   | typeof SESSION_STATES.CLOSED
   | typeof BATCH_CHANNEL_STATUS.ADVANCED
 >;
-const openReads = openReuseWindow();
-export { observeReusing, openReuseWindow } from './channel-reuse';
-export function observeChannelAt(rpcUrl: string): ObserveChannel {
+export const openReads = openReuseWindow();
+export {
+  checkAfterAnswer,
+  observeReusing,
+  openReuseWindow,
+} from './channel-reuse';
+export function observationKey(
+  rpcUrl: string,
+  paths: BatchPoolPaths['legacy'],
+  terms: PaymentSessionTerms,
+  channelId: string,
+) {
+  return [rpcUrl, paths.state, channelId, canonicalJson(terms)].join('\0');
+}
+export function channelObserver(
+  rpcUrl: string,
+  paths: BatchPoolPaths['legacy'],
+  terms: PaymentSessionTerms,
+  fetcher: RpcFetch = globalThis.fetch,
+) {
+  return batchSessionObserver({
+    paths,
+    terms,
+    rpcUrl,
+    rpc: createBuyerObservationRpc(rpcUrl, timedRpcFetch(fetcher)),
+  });
+}
+export function channelObserversAt(rpcUrl: string, fetcher?: RpcFetch) {
   const observers = new Map<string, ReturnType<typeof batchSessionObserver>>();
-  return async (paths, terms, channelId, signal) => {
-    const key = [rpcUrl, paths.state, channelId, canonicalJson(terms)].join(
-      '\0',
-    );
+  return (
+    key: string,
+    paths: BatchPoolPaths['legacy'],
+    terms: PaymentSessionTerms,
+  ) => {
     let observer = observers.get(key);
     if (!observer) {
       if (observers.size >= BATCH_SESSION_DEFAULTS.maxSessions) {
         const oldest = observers.keys().next();
         if (!oldest.done) observers.delete(oldest.value);
       }
-      observer = batchSessionObserver({
-        paths,
-        terms,
-        rpcUrl,
-        rpc: createBuyerObservationRpc(rpcUrl, timedRpcFetch(globalThis.fetch)),
-      });
+      observer = channelObserver(rpcUrl, paths, terms, fetcher);
       observers.set(key, observer);
     }
+    return observer;
+  };
+}
+
+export function observeChannelAt(
+  rpcUrl: string,
+  fetcher?: RpcFetch,
+): ObserveChannel {
+  const observerFor = channelObserversAt(rpcUrl, fetcher);
+  return async (paths, terms, channelId, signal) => {
+    const key = observationKey(rpcUrl, paths, terms, channelId);
+    const observer = observerFor(key, paths, terms);
     return timedStep({ phase: REQUEST_TIMING.phases.CHANNEL_CHECK }, () =>
       observeReusing(openReads, key, observer, channelId, signal),
     );

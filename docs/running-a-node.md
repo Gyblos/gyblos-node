@@ -8,6 +8,7 @@ sections name it where behavior or setup differs.
 If you install a seller with the installer, Docker image or npm package, follow
 the public handbook instead:
 [install a seller](https://docs.gyblos.com/en/sellers/beta-guide),
+[sell from your own vLLM server](https://docs.gyblos.com/en/sellers/vllm),
 [register and publish](https://docs.gyblos.com/en/sellers/register-publish),
 [operate it](https://docs.gyblos.com/en/sellers/operate), the
 [CLI reference](https://docs.gyblos.com/en/reference/cli) and the
@@ -337,12 +338,12 @@ pnpm gyblos seller service uninstall
 
 On Linux the unit stops the seller with SIGINT and waits 120 s for withdrawal.
 It restarts the seller on failure but gives up after 5 failed starts in 10
-minutes; `systemctl --user reset-failed gyblos-seller` clears that once you fix
-the cause. A user unit stops when you log out and does not start at boot unless
-lingering is on (`sudo loginctl enable-linger ACCOUNT`, once). On a server where
-the seller has its own account, enable lingering, then run the commands in a
-login shell of that account (`sudo -iu ACCOUNT`). Replace `ACCOUNT` with that
-account's name.
+minutes; `gyblos seller service restart` clears that once you fix the cause. An
+engine that is still loading is not a failure: the seller waits for it. A user
+unit stops when you log out and does not start at boot unless lingering is on
+(`sudo loginctl enable-linger ACCOUNT`, once). On a server where the seller has
+its own account, enable lingering, then run the commands in a login shell of
+that account (`sudo -iu ACCOUNT`). Replace `ACCOUNT` with that account's name.
 
 On Windows there is no background service: `gyblos seller service` (install,
 uninstall and restart) reports `SERVICE_PLATFORM_UNSUPPORTED`. Run the seller in
@@ -430,12 +431,13 @@ output is described in the
 [CLI reference](https://docs.gyblos.com/en/reference/cli#status-and-registration).
 
 `Result: RUNNING` (exit 0) needs an active service and a ready daemon.
-`STARTING`, `FAILING`, `STOPPED` and `NOT_CONFIRMED` (no service to confirm the
-process) exit 1. `FAILING` names the failed phase, its static code and a hint,
-such as `SELLER_RELAY_OFFLINE` when no Gyblos relay answered (check HTTPS and
-UDP 7842). Receipt counts cover at most 256 records over 7 days, so a busy
-seller sees a lower bound. It writes nothing and prints no buyer, prompt, key or
-home location.
+`STARTING`, `WAITING`, `FAILING`, `STOPPED` and `NOT_CONFIRMED` (no service to
+confirm the process) exit 1. `WAITING` means that the service runs and no engine
+is ready yet: it names the code, and the seller keeps trying. `FAILING` names
+the failed phase, its static code and a hint, such as `SELLER_RELAY_OFFLINE`
+when no Gyblos relay answered (check HTTPS and UDP 7842). Receipt counts cover
+at most 256 records over 7 days, so a busy seller sees a lower bound. It writes
+nothing and prints no buyer, prompt, key or home location.
 
 From a checkout, `gyblos seller status` service detection covers the systemd
 unit or launch agent that `seller service install` wrote. Inside the seller
@@ -1024,14 +1026,15 @@ with a subcommand. Its subcommands are `start`, `free`, `chat`, `init`, `setup`,
 `auto`, `budget`, `agent`, `withdraw` and `sellers`; `budget` has no script of
 its own. `sellers` lists the configured and discovered sellers (`--model`,
 `--json`), and `chat`, `start` and `free` accept `--seller <nodeId>` and
-`--no-auto-channel` (`chat` also `--json`, one result document per turn;
-`start --seller <nodeId> --prepare` opens that seller's channel before the first
-question; with `chat` and `start` also take `--accept-price-change` to accept a
-seller's price rise, see [payment sessions](payment-sessions.md)). The packaged
-release runs the same commands as `gyblos buyer <command>`, with its home in
-`~/.gyblos`. `pnpm gyblos buyer --help` lists them; `pnpm buyer --help` does
-not, because that script already passes `start`. Client setup, formats, tools,
-coding agents and errors are in
+`--no-auto-channel` (`chat` also `--json`, one result document per turn on
+stdout and the conversation on stderr; `start --seller <nodeId> --prepare` opens
+that seller's channel before the first question; with `chat` and `start` also
+take `--accept-price-change` to accept a seller's price rise, see
+[payment sessions](payment-sessions.md)). The packaged release runs the same
+commands as `gyblos buyer <command>`, with its home in `~/.gyblos`.
+`pnpm gyblos buyer --help` lists them; `pnpm buyer --help` does not, because
+that script already passes `start`. Client setup, formats, tools, coding agents
+and errors are in
 [Connect your coding tools](https://docs.gyblos.com/en/buyers/use-from-code).
 `pnpm buyer:agent <opencode|pi|codex|claude>` prints (or with `--write` updates)
 a coding agent's configuration for every model the buyer serves;
@@ -1370,6 +1373,18 @@ details matter when you change or debug the endpoint:
   256 conversations, in memory only). That seller stays a candidate while
   competitive, and another seller's quote waits up to 500 ms for it. A seller
   that fails while executing weighs less in later selections.
+- **Background refresh.** While the buyer runs, it keeps the last 8 sellers that
+  won a selection in the last 10 minutes warm, one at a time, starts none while
+  a selection is quoting, and cancels a catalog and presence read in flight when
+  a selection starts, so the seller's single control connection is free for the
+  quote. It reads a seller's registry binding again in the last minute of the
+  identity reuse window, then, while the seller is still admitted, its catalog
+  and presence about 60 seconds into a 90-second presence (before the 15-second
+  margin). These are the same reads and checks a request makes; no reuse window
+  gets longer. A failed background read costs the seller nothing: no cooldown,
+  no failure count, and a kept identity binding stays usable for the rest of its
+  window. The seller is dropped from the refresh, and the next request reads
+  inline once a reuse ends.
 - **Identity.** The buyer checks each seller's 8004 registration again after
   quoting, before admitting the winner; no earlier identity decision is reused.
 - **Privacy.** No prompt or response is written to logs, journals or selection
@@ -1390,12 +1405,13 @@ set up with mainnet USDC (the `buyer:init` default), devnet otherwise
 (`buyer:init --network devnet`). It needs:
 
 - a buyer role whose `rpcUrl` serves that network (checked by its genesis hash)
-  and whose wallet holds its SOL and USDC. On devnet, get them from the
-  [Solana devnet faucet](https://faucet.solana.com) and
-  [Circle's devnet faucet](https://faucet.circle.com); on mainnet they are real
-  funds. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the
-  maximum for now; the buyer can lower it to 0.01 USDC. Choosing a higher amount
-  is planned. No Gyblos command funds a role;
+  and whose wallet holds its USDC, plus a little SOL for the transactions it
+  signs itself (withdraw, recover, or a close the seller does not settle). On
+  devnet, get them from the [Solana devnet faucet](https://faucet.solana.com)
+  and [Circle's devnet faucet](https://faucet.circle.com); on mainnet they are
+  real funds. Each payment channel opens with 1 USDC. For safety, 1 USDC is also
+  the maximum for now; the buyer can lower it to 0.01 USDC. Choosing a higher
+  amount is planned. No Gyblos command funds a role;
 - `request.selection.model_id` matching an eligible seller offer, reasoning
   `off`, `request.network` the role's network and `request.asset` the role's
   mint, with `request.max_usdc` the maximum charge for one response and

@@ -22,13 +22,14 @@ For the native seller:
 gyblos seller status
 ```
 
-| Result          | What to do                                                                              |
-| --------------- | --------------------------------------------------------------------------------------- |
-| `RUNNING`       | The seller is serving. This doesn't prove that it is listed or that a buyer reached it  |
-| `STARTING`      | Wait a moment and check again                                                           |
-| `FAILING`       | Read the phase, code and hint, then find the code on this page                          |
-| `STOPPED`       | Docker: `docker compose up -d --force-recreate seller`. Native: run the installer again |
-| `NOT_CONFIRMED` | Status couldn't confirm the process: check that the container or service is actually up |
+| Result          | What to do                                                                                                                                                                                    |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RUNNING`       | The seller is serving. This doesn't prove that it is listed or that a buyer reached it                                                                                                        |
+| `STARTING`      | Wait a moment and check again                                                                                                                                                                 |
+| `WAITING`       | The engine isn't ready, often because the model is still loading. The seller keeps trying by itself; if the engine already runs, find the code below, fix the settings and restart the seller |
+| `FAILING`       | Read the phase, code and hint, then find the code on this page                                                                                                                                |
+| `STOPPED`       | Docker: `docker compose up -d --force-recreate seller`. Native: run the installer again                                                                                                       |
+| `NOT_CONFIRMED` | Status couldn't confirm the process: check that the container or service is actually up                                                                                                       |
 
 On Linux and macOS, status can say the service was installed by an older release. If
 `gyblos seller service restart` stops with `SERVICE_OUTDATED` — the service still starts the seller with a
@@ -124,10 +125,13 @@ refuses a file that validates, run doctor. Defaults and ranges are in the
 
 ### Engine [#engine]
 
-| Code or symptom                            | Remedy                                                                                                                          |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`     | Check that Ollama runs and that `qwen3:0.6b` is downloaded. Read Ollama's logs privately. Keep the engine URL the installer set |
-| Docker seller fails after Ollama restarted | Run `docker compose restart seller`, then check status: both share one network namespace                                        |
+| Code or symptom                            | Remedy                                                                                                                                   |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`     | Check that Ollama runs and that `qwen3:0.6b` is downloaded. Read Ollama's logs privately. Keep the engine URL the installer set          |
+| `SELLER_MEMORY_HEADROOM`                   | Less than 1.5 GiB of memory is free. Free some; the seller tries again by itself                                                         |
+| `ENGINE_INVALID_RESPONSE`                  | The engine answered without usable text. If the model thinks before it answers, turn thinking off for the offer, then restart the seller |
+| `SELLER_ENGINE_WARMUP_FAILED`              | The check of the engine and this machine failed. The reason is in `engine-readiness.json`, in the seller folder                          |
+| Docker seller fails after Ollama restarted | Run `docker compose restart seller`, then check status: both share one network namespace                                                 |
 
 ### Relay [#relay]
 
@@ -176,6 +180,12 @@ even when some daily or per-buyer allowance remains. Capacity and distinct-buyer
 requests. Review [Change models and limits](/en/sellers/models-offers); don't restart to get around a
 limit. A listing alone doesn't bring buyers.
 
+A seller whose RPC has not shown a channel open for 5 minutes, because it doesn't answer, is stuck or doesn't find the
+channel, refuses paid requests on it, and its logs show `SELLER_CHAIN_STALE`. Buyers see the request
+declined and aren't charged for it. The seller serves paid requests again after an RPC read that shows the
+channel open.
+Check the RPC, or [change it](/en/sellers/beta-guide#change-rpc).
+
 ## Missing keys, corrupt state or locks [#missing-keys-corrupt-state-or-locks]
 
 Keep the volume or home folder as it is and ask for help. Don't delete a lock, journal, role file or key to
@@ -218,6 +228,13 @@ settled a turn yet, the request is refused with `PAYMENT_SESSION_CLOSED` and
 `gyblos_never_sent: true`, nothing charged, and retrying that seller keeps
 failing until its replacement settles. If another seller is available, the
 answer stays the retryable `BUYER_ROUTING_BUSY`.
+
+A seller can close a channel just before your next question reaches it, for
+example when it was idle. The seller refuses it without generating, and the
+request fails at once with `PAYMENT_SESSION_CLOSED` and
+`gyblos_never_sent: true`, with nothing charged. Unlike the early settlement
+above, one retry is enough: the buyer reads the channel first and opens a new
+one.
 
 ## Ask for help safely [#ask-for-help-safely]
 

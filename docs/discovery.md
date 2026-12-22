@@ -130,6 +130,27 @@ selection; it never switches the buyer to a different payment path. The rest of
 `config.toml` is described in
 [running-a-node.md](running-a-node.md#optional-buyer-config-toml-and-discovery).
 
+While a seller renews its catalog, the index lists it again only when the
+matching presence arrives. A request that meets this gap waits one second and
+selects once more before it is refused. It does so only when both are true:
+
+- the request is about to be refused because no seller can be used, or because
+  the pinned seller has no listed price and the buyer never confirmed one. This
+  includes Paid Auto after it skipped every listed seller, and the new quote a
+  paid question needs when its first one expired; and
+- during this request, a complete index read did not list the pinned seller, or
+  one of the configured sellers when none is pinned.
+
+A request that finds a seller, or that waits for one that is busy with another
+request, never waits for the index. The wait happens once per request. It does
+not hold up other questions, with two exceptions: a buyer without a channel
+policy serves one question at a time, and a paid question waiting for its new
+quote keeps its seller reserved. The second read is best effort: each index read
+then has 3 seconds and asks for 199 entries per page, because the index keeps
+each distinct answer for 10 seconds and could otherwise return the same gap. If
+another buyer already asked for that page during the gap, it can still return
+the gap. If the second read fails, the first refusal stands.
+
 The index only supplies candidate NodeIds. The `[[sellers]]` list in
 `config.toml` stays an independent NodeId/endpoint list with expected owners.
 With `identity` configured, the buyer checks each owner in the 8004 agent
@@ -221,10 +242,12 @@ Open discovery has its own bounds:
   a random order, so which sellers get a lookup never depends on the index's
   order.
 - Each selection makes at most 16 identity lookups of index-only sellers.
-  Configured sellers are checked on every selection besides. A failed check of
-  an index-only seller (a registry refusal, an RPC failure, or a full identity
-  history) skips that NodeId and owner for five minutes in this process, for at
-  most 1,024 pairs.
+  Registry reads run up to four at a time, in draw order, never past the room
+  left in the candidate list. Decisions are applied in draw order, and one
+  already made is kept when a later read is cancelled. Configured sellers are
+  checked on every selection besides. A failed check of an index-only seller (a
+  registry refusal, an RPC failure, or a full identity history) skips that
+  NodeId and owner for five minutes in this process, for at most 1,024 pairs.
 - Every looked-up seller with a verified identity and live signed records is
   eligible; there is no cap on how many. Expiry, withdrawal or conflict ends
   eligibility without deleting any replay floor. Ranking among eligible sellers

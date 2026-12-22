@@ -41,6 +41,7 @@ export function testCollector(
     now?: () => number;
     chain?: CollectorChain;
     probe?: (request: Request) => Promise<Response | undefined>;
+    sellerProbes?: readonly string[];
   } = {},
 ) {
   const ip = fakeLimiter(options.ip ?? true);
@@ -58,6 +59,7 @@ export function testCollector(
     now: options.now ?? (() => T0),
     chain: options.chain ?? DEVNET_CHAIN,
     ...(options.probe ? { probe: options.probe } : {}),
+    ...(options.sellerProbes ? { sellerProbes: options.sellerProbes } : {}),
   });
   const post = (
     body: unknown,

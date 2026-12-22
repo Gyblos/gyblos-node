@@ -1,23 +1,30 @@
-export const DAY_MS = 86_400_000;
+import { FREE_CREDIT, MODEL_IDS } from '@gyblos/protocol/constants';
+import { CLAIM_ERRORS } from '@gyblos/protocol/free-credit';
+
+export const CREDIT_MODELS = {
+  KIMI_K3: MODEL_IDS.KIMI_K3,
+  GLM_5_3: 'glm-5.3',
+  DEEPSEEK_V4_1_FLASH: MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+  QWEN4_35B_A3B: 'qwen4-35b-a3b',
+} as const;
 
 export const CREDIT_DEFAULTS = {
+  models: Object.values(CREDIT_MODELS),
   grantValueUsdMicros: 10_000_000,
   grantTtlDays: 30,
-  dailyClaimCap: 50,
+  claimCap: 100,
   minAccountAgeMonths: 6,
 } as const;
 
 export const CREDIT_LIMITS = {
+  dayMs: 86400000,
+  maxDays: 365,
   maxBodyBytes: 4096,
   maxJsonDepth: 8,
   maxSignatureCharacters: 512,
-  maxGrantTtlDays: 365,
   maxMinAccountAgeMonths: 120,
   maxConfigIntegerDigits: 15,
-  minBudgetTokens: 1,
   utcDayCharacters: 10,
-  githubPollIntervalSeconds: 5,
-  githubSlowDownSeconds: 5,
 } as const;
 
 export const HEX_RADIX = 16;
@@ -28,7 +35,6 @@ export const CREDIT_STATUS = {
   FORBIDDEN: 403,
   NOT_FOUND: 404,
   CONFLICT: 409,
-  GONE: 410,
   PAYLOAD_TOO_LARGE: 413,
   UNSUPPORTED_MEDIA_TYPE: 415,
   UNPROCESSABLE_CONTENT: 422,
@@ -45,22 +51,17 @@ export const CREDIT_CODES = {
   UNSUPPORTED_MEDIA_TYPE: 'UNSUPPORTED_MEDIA_TYPE',
   RATE_LIMITED: 'RATE_LIMITED',
   INVALID_CLAIM: 'INVALID_CLAIM',
-  ACCOUNT_TOO_NEW: 'ACCOUNT_TOO_NEW',
-  ALREADY_CLAIMED: 'ALREADY_CLAIMED',
-  DAILY_LIMIT_REACHED: 'DAILY_LIMIT_REACHED',
-  ACCESS_DENIED: 'ACCESS_DENIED',
-  DEVICE_CODE_EXPIRED: 'DEVICE_CODE_EXPIRED',
-  GITHUB_UNAVAILABLE: 'GITHUB_UNAVAILABLE',
+  ...CLAIM_ERRORS,
   INVALID_GRANT: 'INVALID_GRANT',
-  GRANT_EXPIRED: 'GRANT_EXPIRED',
   BUYER_SIGNATURE_INVALID: 'BUYER_SIGNATURE_INVALID',
+  MODEL_NOT_ELIGIBLE: 'MODEL_NOT_ELIGIBLE',
   SELLER_NOT_DESIGNATED: 'SELLER_NOT_DESIGNATED',
   SELLER_SIGNATURE_INVALID: 'SELLER_SIGNATURE_INVALID',
   UNKNOWN_GRANT: 'UNKNOWN_GRANT',
   BUDGET_EXHAUSTED: 'BUDGET_EXHAUSTED',
   USE_ALREADY_RECORDED: 'USE_ALREADY_RECORDED',
   USE_NOT_FOUND: 'USE_NOT_FOUND',
-  USE_ALREADY_REPORTED: 'USE_ALREADY_REPORTED',
+  USE_ALREADY_REPORTED: FREE_CREDIT.alreadyReported,
   SELLER_MISMATCH: 'SELLER_MISMATCH',
   USAGE_EXCEEDS_RESERVATION: 'USAGE_EXCEEDS_RESERVATION',
 } as const;
@@ -71,26 +72,10 @@ export const CREDIT_RESERVATION_STATES = {
   REPORTED: 'reported',
 } as const;
 
-export const DEVICE_POLL_STATUS = {
-  PENDING: 'pending',
-  AUTHORIZED: 'authorized',
-  DENIED: 'denied',
-  EXPIRED: 'expired',
-} as const;
-
-export const CLAIM_STATUS = {
-  PENDING: DEVICE_POLL_STATUS.PENDING,
-  GRANTED: 'granted',
-} as const;
-
-export const GITHUB_DEVICE_ERRORS = {
-  AUTHORIZATION_PENDING: 'authorization_pending',
-  SLOW_DOWN: 'slow_down',
-  ACCESS_DENIED: 'access_denied',
-  EXPIRED_TOKEN: 'expired_token',
-} as const;
+export const PUBLIC_CLAIMS = 'public';
 
 export const CREDIT_BINDINGS = {
+  CLAIM_ACCESS: 'CREDIT_CLAIM_ACCESS',
   DATABASE: 'CREDITS_DB',
   IP_LIMITER: 'CREDITS_IP_LIMITER',
   GRANT_LIMITER: 'CREDITS_GRANT_LIMITER',
@@ -98,28 +83,17 @@ export const CREDIT_BINDINGS = {
 } as const;
 
 export const CREDIT_VARS = {
-  GITHUB_CLIENT_ID: 'CREDIT_GITHUB_CLIENT_ID',
+  AUTH_PUBLIC_KEY: 'CREDIT_AUTH_PUBLIC_KEY',
   GRANT_PUBLIC_KEY: 'CREDIT_GRANT_PUBLIC_KEY',
   DESIGNATED_SELLERS: 'CREDIT_DESIGNATED_SELLERS',
-  TOKEN_PRICE_USD_MICROS_PER_MILLION:
-    'CREDIT_TOKEN_PRICE_USD_MICROS_PER_MILLION',
+  MODELS: 'CREDIT_MODELS',
   GRANT_VALUE_USD_MICROS: 'CREDIT_GRANT_VALUE_USD_MICROS',
   GRANT_TTL_DAYS: 'CREDIT_GRANT_TTL_DAYS',
-  DAILY_CLAIM_CAP: 'CREDIT_DAILY_CLAIM_CAP',
+  CLAIM_CAP: 'CREDIT_CLAIM_CAP',
   MIN_ACCOUNT_AGE_MONTHS: 'CREDIT_MIN_ACCOUNT_AGE_MONTHS',
 } as const;
 
-export const GITHUB = {
-  DEVICE_CODE_URL: 'https://github.com/login/device/code',
-  ACCESS_TOKEN_URL: 'https://github.com/login/oauth/access_token',
-  USER_URL: 'https://api.github.com/user',
-  DEVICE_GRANT_TYPE: 'urn:ietf:params:oauth:grant-type:device_code',
-  USER_AGENT: 'gyblos-free-credits',
-} as const;
-
 export const CREDIT_PATHS = {
-  CLAIM_START: '/v1/claims/start',
-  CLAIM_COMPLETE: '/v1/claims/complete',
-  RESERVE: '/v1/grants/reserve',
-  REPORT: '/v1/grants/report',
+  RESERVE: FREE_CREDIT.reservePath,
+  REPORT: FREE_CREDIT.reportPath,
 } as const;

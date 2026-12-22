@@ -75,6 +75,15 @@ unreadable file falls back to the defaults and never stops a withdraw.
 - **Buyer key ledger.** A failed durable write emits
   `BUYER_KEY_LEDGER_WRITE_FAILED` with component `buyer-key-ledger`, operation
   `persist` and phase `write`. The record omits key and request identifiers.
+- **Buyer RPC routing.** Component `buyer-rpc-route`, operation `route`, level
+  `debug`, for a signed-in mainnet buyer whose reads go through the Gyblos RPC
+  proxy ([rpc-proxy.md](rpc-proxy.md)). A failed or invalid RPC token request
+  records `BUYER_RPC_TOKEN_UNAVAILABLE` in phase `token`. A read that falls back
+  to the public RPC records `BUYER_RPC_PROXY_REFUSED` (a non-2xx answer) or
+  `BUYER_RPC_PROXY_UNREACHABLE` (a network failure or no answer in time) in
+  phase `proxy`. After a proxy failure the buyer skips the proxy for five
+  minutes; those reads record nothing. The records omit the token, the request,
+  the status and the URL.
 - **Buyer listing record.** Component `buyer-listing`, operation `record`. When
   the confirmed-listing store cannot be read, it records
   `BUYER_LISTING_READ_FAILED` in phase `read`. When a chosen listing cannot be
@@ -89,6 +98,12 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `catalog_models`) emits one `BUYER_CATALOG_REFRESH_FAILED` warning with
   component `buyer-catalog`, operation `routes` and phase `refresh`. The record
   omits model names, seller identifiers, URLs and error text.
+- **Buyer auth Worker.** Component `buyer-auth` in the Worker's own logs, not
+  the local home. Each `UNAVAILABLE` response emits `BUYER_AUTH_UNAVAILABLE`
+  with its phase and a status class, network, timeout or allowlisted GitHub
+  code. A failed delete of a closed challenge emits `BUYER_AUTH_CLEANUP` with
+  phase `d1`. See [buyer-auth.md](buyer-auth.md#session-api). The record holds
+  no token, code, ID or upstream body.
 - **Lab tool acceptance workers.** Validated phase frames while starting,
   requesting, verifying, cancelling and closing resources. On failure the parent
   adds the child's exit code, signal and stdout/stderr byte counts, never raw
@@ -241,6 +256,13 @@ unreadable file falls back to the defaults and never stops a withdraw.
   channel, and `SELLER_UNBILLED_RELEASE_FAILED` when an engine failure could not
   release its unbilled request (the buyer releases its side when it reconciles).
 
+  `SELLER_CHAIN_STALE` (`error`) marks a paid request refused when it is
+  reserved (plain or block mode) because the seller has not seen the channel
+  open on chain for `BATCH_SESSION_DEFAULTS.chainStaleMs` (5 minutes): its RPC
+  failed, stopped advancing or did not find the channel. The buyer reports the
+  request as declined (`PAYMENT_SESSION_REQUEST_DECLINED`): it is not charged,
+  and the prompt is not resent automatically.
+
   Refusals a buyer can cause (`PAYMENT_SESSION_INVALID`, `_BINDING`, `_BUSY`,
   `_CLOSED`, `_LIMIT`) are `warn`; the rest are `error`. The error text is never
   kept: it can hold transactions, addresses or RPC URLs. A failed attempt does
@@ -332,6 +354,13 @@ unreadable file falls back to the defaults and never stops a withdraw.
   category. The one-shot verifier command emits the content-free record as JSON
   on stderr before its separate `ok:false` result; it is not stored in buyer,
   seller or lab diagnostic logs.
+
+- **Seller probe cleanup.** Component `seller-probe`, operation `run`, phase
+  `cleanup`: failure to close the session, the receipt uploader, the endpoint or
+  telemetry after a `pnpm seller-probe --once` run. The only code is
+  `CLEANUP_FAILED`, with outcome `cleanup_failure` and a fixed cause category.
+  The one-shot command emits the content-free record as JSON on stderr before
+  its result; a run that already failed keeps its own code.
 
 - **Agent setup.** Component `agent-setup`, operation `write`, from
   `gyblos buyer agent <tool> --write` (buyer records in

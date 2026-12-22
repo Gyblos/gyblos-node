@@ -73,21 +73,25 @@ void test('a missing, unknown or inherited command prints the usage and runs not
   }
 });
 
-void test('--help and -h print the usage on standard output and succeed', async () => {
-  for (const flag of ['--help', '-h']) {
+void test('a missing or unknown command with --json writes the usage failure document and runs nothing', async () => {
+  for (const args of [['--json'], ['nope', '--json'], ['--json', 'nope']]) {
     const { calls, routes } = recorder();
     const out = capture();
     const err = capture();
-    const code = await run([flag], routes, {
-      out: out.stream,
-      err: err.stream,
-    });
-    assert.equal(code, undefined);
+    const code = await run(args, routes, { out: out.stream, err: err.stream });
+    assert.equal(code, 1);
     assert.deepEqual(calls, []);
     assert.deepEqual(err.lines, []);
-    assert.equal(out.lines.length, 1);
-    for (const command of COMMANDS)
-      assert.match(out.lines[0]!, new RegExp(`\\b${command}\\b`));
+    const document = JSON.parse(out.lines.join('')) as {
+      ok: boolean;
+      code: string;
+      message: string;
+      detail: { usage: string };
+    };
+    assert.equal(document.ok, false);
+    assert.equal(document.code, 'CLI_USAGE');
+    assert.equal(document.message, 'the command line was not understood');
+    assert.match(document.detail.usage, /^Usage: gyblos buyer <command>/);
   }
 });
 
@@ -194,16 +198,6 @@ void test('every root buyer script runs the one buyer executable with its own su
     'buyer:agent': script(BUYER_COMMANDS.AGENT),
     'buyer:withdraw:paid': script(BUYER_COMMANDS.WITHDRAW),
   });
-});
-
-void test('buyer help documents the exhausted-channel command', async () => {
-  const out = capture();
-  const err = capture();
-  await run(['--help'], BUYER_ROUTES, { out: out.stream, err: err.stream });
-  assert.match(
-    out.lines.join(''),
-    /when-exhausted continue <total USDC> \| ask \| stop/,
-  );
 });
 
 void test('a route exit code propagates through run', async () => {

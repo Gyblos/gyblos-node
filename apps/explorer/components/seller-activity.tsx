@@ -25,13 +25,18 @@ import {
 } from '../lib/seller-profile';
 import { getSellerStats, getSellerUtcDays } from '../lib/seller-stats';
 import {
+  barsText,
   countText,
   dailyRequests,
+  firstTextPair,
+  firstTokenPair,
   latencyText,
   observedSum,
   periodColumn,
   rateText,
   sideFigures,
+  tokensPerSecondPair,
+  tokenTimePair,
   usageMeta,
 } from '../lib/usage';
 import { Flow } from './board/animated-number';
@@ -54,12 +59,11 @@ import {
 import { UtcBuyersTable } from './utc-days-table';
 
 type Section = Parameters<typeof sideFigures>[0][number];
-type Figure = 'requests' | 'successRate' | 'outputTokens' | 'firstToken';
+type Figure = 'requests' | 'successRate' | 'outputTokens';
 const FIGURE_TEXT: Record<Figure, (value: never) => string> = {
   requests: countText,
   successRate: rateText,
   outputTokens: countText,
-  firstToken: latencyText,
 };
 function FigureCells({
   free,
@@ -106,16 +110,25 @@ function RequestCharts({
         kind="count"
         total={total('free')}
         points={chart('free')}
+        summary={barsText(series.length, unit)}
       />
       <BarChartCard
         title={`Paid requests per ${unit}`}
         kind="count"
         total={total('paid')}
         points={chart('paid')}
+        summary={barsText(series.length, unit)}
       />
     </div>
   );
 }
+
+const PAIR_COLUMNS = [
+  firstTextPair,
+  firstTokenPair,
+  tokenTimePair,
+  tokensPerSecondPair,
+];
 
 const MODELS_HEAD = [
   prefixedColumn('Model', 'model'),
@@ -124,7 +137,10 @@ const MODELS_HEAD = [
   { label: 'Output / 1M', right: true },
   ...sideColumns('Requests'),
   ...sideColumns('Success'),
-  ...sideColumns('Seller first token p50'),
+  ...sideColumns('End-to-end first token p50 / p95'),
+  ...sideColumns('Seller first token p50 / p95'),
+  ...sideColumns('Time per token p50 / p95'),
+  ...sideColumns('Tokens per second p50 / p5'),
 ];
 
 function ModelsTable({
@@ -193,7 +209,14 @@ function ModelsTable({
             </td>
             {figure(row, 'requests')}
             {figure(row, 'successRate')}
-            {figure(row, 'firstToken')}
+            {PAIR_COLUMNS.map((pair) => (
+              <SideCells
+                key={pair.name}
+                free={served ? pair(row.free) : '—'}
+                paid={served ? pair(row.paid) : '—'}
+                show={(text) => text}
+              />
+            ))}
           </tr>
         ))}
       </Table>

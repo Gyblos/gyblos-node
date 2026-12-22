@@ -304,9 +304,10 @@ export function registerDesktopX402(
   wallet: PayingWallet,
   network: SolanaNetwork,
   sink: import('@gyblos/runtime/diagnostics').DiagnosticSink | undefined,
+  welcome: () => Promise<boolean>,
 ) {
   const { budget, release } = ownedBudget(profile);
-  const client = new X402Client(budget, fetch, network, sink);
+  const client = new X402Client(budget, fetch, network, sink, welcome);
   let connected = () => {};
   const { environment, managed, fork, post, listen } = managedBuyer(
     profile,

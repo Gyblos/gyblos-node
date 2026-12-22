@@ -81,7 +81,7 @@ export async function openSeller(
   });
   const exchange: QuoteExchange = async (query, frame = query) =>
     matchControlResponse(await transport.exchange(frame), query);
-  const access = verifierAccess(transport.localNodeId);
+  const access = verifierAccess(endpoint);
   const quoter = createFreeQuoter(
     exchange,
     trust,

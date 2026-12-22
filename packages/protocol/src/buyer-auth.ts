@@ -1,19 +1,26 @@
 import {
+  BUYER_ACCOUNT_ID,
   BUYER_AUTH_ERRORS,
+  BUYER_AUTH_ROUTES,
   BUYER_AUTH_STATUS,
   BUYER_AUTH_TOKEN,
+  BUYER_NODE_PROOF_DOMAIN,
+  BUYER_RPC_TOKEN,
   BUYER_AUTH_LIMITS as LIMIT,
   type BuyerAuthError,
 } from './buyer-auth-constants';
 import { canonicalJson } from './canonical';
-import { publicObject } from './public-validation';
-import type { Signer } from './signing';
+import { WELCOME_OFFER_DIGEST } from './free-credit-constants';
+import { bytesHex, publicObject } from './public-validation';
+import { signingBytes, type Signer } from './signing';
 
 export {
   BUYER_AUTH_STATUS,
   BUYER_AUTH_ERRORS,
   BUYER_AUTH_ROUTES,
   BUYER_AUTH_LIMITS,
+  BUYER_ACCOUNT_ID,
+  BUYER_RPC_TOKEN,
   type BuyerAuthError,
 } from './buyer-auth-constants';
 
@@ -105,7 +112,7 @@ export function parseBuyerSession(value: unknown): BuyerSession {
     return invalid();
   return {
     status: data.status,
-    accountId: text(data.accountId, /^[1-9][0-9]{0,19}$/u),
+    accountId: text(data.accountId, BUYER_ACCOUNT_ID),
     accessToken: text(
       data.accessToken,
       /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{86}$/u,
@@ -161,14 +168,16 @@ function decode(part: string) {
 function segment(value: unknown) {
   return encode(encoder.encode(canonicalJson(value)));
 }
-function unsigned(kid: string, sub: string, iat: number) {
-  const { alg, typ, aud, iss } = BUYER_AUTH_TOKEN;
+type TokenKind = typeof BUYER_AUTH_TOKEN | typeof BUYER_RPC_TOKEN;
+type Subject = { sub: string } | { sub: string; acct: string };
+function unsigned(kind: TokenKind, kid: string, subject: Subject, iat: number) {
+  const { alg, typ, aud, iss } = kind;
   const exp = positive(iat + LIMIT.accessMs / LIMIT.msPerSecond);
   return {
     input:
       segment({ alg, typ, kid: parseBuyerAuthKeyId(kid) }) +
       '.' +
-      segment({ aud, iss, iat, exp, sub: hex(sub) }),
+      segment({ aud, iss, iat, exp, ...subject }),
     expiresAt: positive(exp * LIMIT.msPerSecond),
   };
 }
@@ -179,8 +188,9 @@ export async function issueBuyerAccess(
   signer: Signer,
 ) {
   const { input, expiresAt } = unsigned(
+    BUYER_AUTH_TOKEN,
     kid,
-    buyerNodeId,
+    { sub: hex(buyerNodeId) },
     Math.floor(positive(nowMs) / LIMIT.msPerSecond),
   );
   const signature = await signer(encoder.encode(input));
@@ -192,12 +202,14 @@ function jsonPart(part: string): unknown {
     new TextDecoder('utf-8', { fatal: true }).decode(decode(part)),
   );
 }
-export async function verifiedBuyerAccessExpiry(
+async function verifiedToken(
+  kind: TokenKind,
+  claimKeys: readonly string[],
   token: unknown,
-  buyerNodeId: string,
+  subjectOf: (claims: Record<string, unknown>) => Subject,
   keys: readonly BuyerAuthKey[],
   nowMs: number,
-): Promise<number | undefined> {
+): Promise<{ subject: Subject; expiresAt: number } | undefined> {
   if (
     typeof token !== 'string' ||
     token.length > LIMIT.maxAccessChars ||
@@ -215,7 +227,8 @@ export async function verifiedBuyerAccessExpiry(
     )
       return undefined;
     const { kid } = fields(jsonPart(head), ['alg', 'kid', 'typ']);
-    const { iat } = fields(jsonPart(body), ['aud', 'iss', 'iat', 'exp', 'sub']);
+    const claims = fields(jsonPart(body), claimKeys);
+    const iat = claims.iat;
     const key = keys.find((candidate) => candidate.kid === kid);
     if (
       !key ||
@@ -225,7 +238,8 @@ export async function verifiedBuyerAccessExpiry(
       iat * LIMIT.msPerSecond > nowMs
     )
       return undefined;
-    const { input, expiresAt } = unsigned(key.kid, buyerNodeId, iat);
+    const subject = subjectOf(claims);
+    const { input, expiresAt } = unsigned(kind, key.kid, subject, iat);
     if (nowMs >= expiresAt || input !== head + '.' + body) return undefined;
     const raw = Uint8Array.from(hex(key.publicKey).match(/../gu)!, (pair) =>
       Number.parseInt(pair, 16),
@@ -243,11 +257,28 @@ export async function verifiedBuyerAccessExpiry(
       decode(signature),
       encoder.encode(input),
     ))
-      ? expiresAt
+      ? { subject, expiresAt }
       : undefined;
   } catch {
     return undefined;
   }
+}
+export async function verifiedBuyerAccessExpiry(
+  token: unknown,
+  buyerNodeId: string,
+  keys: readonly BuyerAuthKey[],
+  nowMs: number,
+): Promise<number | undefined> {
+  return (
+    await verifiedToken(
+      BUYER_AUTH_TOKEN,
+      ['aud', 'iss', 'iat', 'exp', 'sub'],
+      token,
+      () => ({ sub: hex(buyerNodeId) }),
+      keys,
+      nowMs,
+    )
+  )?.expiresAt;
 }
 export async function verifyBuyerAccess(
   token: unknown,
@@ -259,4 +290,96 @@ export async function verifyBuyerAccess(
     (await verifiedBuyerAccessExpiry(token, buyerNodeId, keys, nowMs)) !==
     undefined
   );
+}
+
+export type BuyerProofRoute =
+  | typeof BUYER_AUTH_ROUTES.CREDIT_STATUS
+  | typeof BUYER_AUTH_ROUTES.CREDIT_CLAIM
+  | typeof BUYER_AUTH_ROUTES.COMPLETE
+  | typeof BUYER_AUTH_ROUTES.REFRESH
+  | typeof BUYER_AUTH_ROUTES.RPC;
+
+export function buyerProofBytes(
+  route: BuyerProofRoute,
+  buyerNodeId: string,
+  token: string,
+) {
+  if (
+    route !== BUYER_AUTH_ROUTES.CREDIT_STATUS &&
+    route !== BUYER_AUTH_ROUTES.CREDIT_CLAIM &&
+    route !== BUYER_AUTH_ROUTES.COMPLETE &&
+    route !== BUYER_AUTH_ROUTES.REFRESH &&
+    route !== BUYER_AUTH_ROUTES.RPC
+  )
+    return invalid();
+  return signingBytes(BUYER_NODE_PROOF_DOMAIN, {
+    buyerNodeId: hex(buyerNodeId),
+    route,
+    token: hex(token),
+    ...((route === BUYER_AUTH_ROUTES.CREDIT_CLAIM ||
+      route === BUYER_AUTH_ROUTES.CREDIT_STATUS) && {
+      offerDigest: WELCOME_OFFER_DIGEST,
+    }),
+  });
+}
+
+export async function signBuyerProof(
+  route: BuyerProofRoute,
+  buyerNodeId: string,
+  token: string,
+  signer: Signer,
+) {
+  const proof = await signer(buyerProofBytes(route, buyerNodeId, token));
+  if (proof.length !== LIMIT.signatureBytes) return invalid();
+  return bytesHex(proof);
+}
+
+export interface BuyerRpcAccess {
+  rpcToken: string;
+  expiresAt: number;
+}
+export interface VerifiedBuyerRpcAccess {
+  buyerNodeId: string;
+  accountId: string;
+  expiresAt: number;
+}
+export async function issueBuyerRpcAccess(
+  kid: string,
+  buyerNodeId: string,
+  accountId: string,
+  nowMs: number,
+  signer: Signer,
+): Promise<BuyerRpcAccess> {
+  const { input, expiresAt } = unsigned(
+    BUYER_RPC_TOKEN,
+    kid,
+    { sub: hex(buyerNodeId), acct: text(accountId, BUYER_ACCOUNT_ID) },
+    Math.floor(positive(nowMs) / LIMIT.msPerSecond),
+  );
+  const signature = await signer(encoder.encode(input));
+  if (signature.length !== LIMIT.signatureBytes) return invalid();
+  return { rpcToken: input + '.' + encode(signature), expiresAt };
+}
+export async function verifyBuyerRpcAccess(
+  token: unknown,
+  keys: readonly BuyerAuthKey[],
+  nowMs: number,
+): Promise<VerifiedBuyerRpcAccess | undefined> {
+  const verified = await verifiedToken(
+    BUYER_RPC_TOKEN,
+    ['acct', 'aud', 'iss', 'iat', 'exp', 'sub'],
+    token,
+    (claims) => ({
+      sub: hex(claims.sub),
+      acct: text(claims.acct, BUYER_ACCOUNT_ID),
+    }),
+    keys,
+    nowMs,
+  );
+  if (!verified || !('acct' in verified.subject)) return undefined;
+  return {
+    buyerNodeId: verified.subject.sub,
+    accountId: verified.subject.acct,
+    expiresAt: verified.expiresAt,
+  };
 }

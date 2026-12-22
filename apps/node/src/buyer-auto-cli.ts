@@ -1,7 +1,9 @@
 import {
   AutoSettingsError,
   MAX_CHANNELS_USAGE,
+  maxSpendAtomic,
   setBuyerMaxChannels,
+  setBuyerMaxSpend,
   setBuyerWhenExhausted,
   withAutoPrices,
 } from '@gyblos/buyer/auto-settings';
@@ -17,6 +19,7 @@ import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { NodeError } from '@gyblos/node/errors';
 import {
+  atomicToUsdc,
   pricePerMtokToAtomicPerMtok,
   usdcToAtomic,
 } from '@gyblos/node/node-config-price';
@@ -78,17 +81,32 @@ async function maxChannelsUpdate(args: string[]) {
     removed: await setBuyerMaxChannels(process.env, Number(args[0])),
   };
 }
+async function maxSpendUpdate(args: string[]) {
+  const maxAtomic = maxSpendAtomic(args.length === 1 ? args[0] : undefined);
+  return { maxAtomic, removed: await setBuyerMaxSpend(process.env, maxAtomic) };
+}
 type SettingsCommand =
   | typeof BUYER_COMMANDS.AUTO
   | typeof BUYER_COMMANDS.WHEN_EXHAUSTED
-  | typeof BUYER_COMMANDS.MAX_CHANNELS;
+  | typeof BUYER_COMMANDS.MAX_CHANNELS
+  | typeof BUYER_COMMANDS.MAX;
 const FAILURES: Record<SettingsCommand, string> = {
   [BUYER_COMMANDS.AUTO]: 'Could not configure Auto.',
   [BUYER_COMMANDS.WHEN_EXHAUSTED]:
     'Could not configure exhausted-channel behavior.',
   [BUYER_COMMANDS.MAX_CHANNELS]: 'Could not limit open channels.',
+  [BUYER_COMMANDS.MAX]: 'Could not set the spending maximum.',
 };
 async function configure(args: string[], mode: SettingsCommand, json: boolean) {
+  if (mode === BUYER_COMMANDS.MAX) {
+    const { maxAtomic, removed } = await maxSpendUpdate(args);
+    if (json) return { command: mode, maxAtomic, removed };
+    reportRetiredSettings(removed);
+    console.log(
+      `Spending maximum per answer saved: ${atomicToUsdc(BigInt(maxAtomic))} USDC.`,
+    );
+    return undefined;
+  }
   if (mode === BUYER_COMMANDS.MAX_CHANNELS) {
     const { maxChannels, removed } = await maxChannelsUpdate(args);
     if (json) return { command: mode, maxChannels, removed };

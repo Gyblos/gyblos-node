@@ -10,6 +10,7 @@ import { SecretKey } from '@number0/iroh';
 import {
   address,
   createKeyPairSignerFromBytes,
+  generateKeyPairSigner,
   getAddressEncoder,
 } from '@solana/kit';
 
@@ -91,6 +92,7 @@ export interface SetupOptions {
   role: P2PRole;
   mint: string;
   checkRpc?: (rpcUrl: string) => Promise<void>;
+  walletFree?: true;
 }
 
 function file(
@@ -333,7 +335,10 @@ export async function setupRole(options: SetupOptions) {
     config = {
       ...common,
       role: P2P_ROLES.BUYER,
-      buyer: (await wallet(role, 'buyer')).address,
+      buyer: (options.walletFree
+        ? await generateKeyPairSigner()
+        : await wallet(role, 'buyer')
+      ).address,
     };
   else {
     const owner = (await wallet(role, 'owner')).address;
@@ -403,7 +408,10 @@ export async function publicRole(
     role: config.role,
     nodeId: config.nodeId,
     mint: config.mint,
-    assetLabel: config.assetLabel,
+    assetLabel:
+      chainForMint(config.mint).network === SOLANA_NETWORKS.MAINNET
+        ? CONFIG_ASSET_LABELS.MAINNET_USDC
+        : config.assetLabel,
     keys,
   };
   if (config.role === P2P_ROLES.BUYER)

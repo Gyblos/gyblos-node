@@ -5,7 +5,7 @@ import { AGGREGATES } from './constants';
 import type { ReceiptTotals } from './schema-aggregates';
 
 const BUCKETS = AGGREGATES.latencyBucketsMs;
-const PERCENTILES = { p50: 0.5, p95: 0.95 } as const;
+const PERCENTILES = { p5: 0.05, p50: 0.5, p95: 0.95 } as const;
 
 export interface Latency {
   samples: number;
@@ -76,13 +76,14 @@ export interface Speed {
 function lowerPercentile(
   values: readonly number[],
   share: number,
+  edges: readonly number[] = SPEED_BUCKETS,
 ): number | null {
   const samples = values.reduce((sum, value) => sum + value, 0);
   if (!samples) return null;
   let seen = 0;
   for (const [index, value] of values.entries()) {
     seen += value;
-    if (seen >= samples * share) return index ? SPEED_BUCKETS[index - 1]! : 0;
+    if (seen >= samples * share) return index ? edges[index - 1]! : 0;
   }
   return null;
 }
@@ -93,6 +94,47 @@ export function speed(text: string): Speed {
     p50MinTokensPerSecond: lowerPercentile(values, PERCENTILES.p50),
     bucketsTokensPerSecond: SPEED_BUCKETS,
     counts: values,
+  };
+}
+
+const TPOT_BUCKETS = AGGREGATES.tpotBucketsMs;
+export interface DecodeSpeed {
+  samples: number;
+  tpot: {
+    p50Ms: number | null;
+    p95Ms: number | null;
+    bucketsMs: readonly number[];
+    counts: number[];
+  };
+  tokensPerSecond: {
+    p50Min: number | null;
+    p5Min: number | null;
+    bucketsTokensPerSecond: readonly number[];
+    counts: number[];
+  };
+}
+export function decodeSpeed(
+  tpotText: string,
+  tokensPerSecondText: string,
+): DecodeSpeed | null {
+  const tpot = counts(tpotText, TPOT_BUCKETS);
+  const samples = tpot.reduce((sum, value) => sum + value, 0);
+  if (!samples) return null;
+  const tokensPerSecond = counts(tokensPerSecondText, SPEED_BUCKETS);
+  return {
+    samples,
+    tpot: {
+      p50Ms: percentile(tpot, PERCENTILES.p50, TPOT_BUCKETS),
+      p95Ms: percentile(tpot, PERCENTILES.p95, TPOT_BUCKETS),
+      bucketsMs: TPOT_BUCKETS,
+      counts: tpot,
+    },
+    tokensPerSecond: {
+      p50Min: lowerPercentile(tokensPerSecond, PERCENTILES.p50),
+      p5Min: lowerPercentile(tokensPerSecond, PERCENTILES.p5),
+      bucketsTokensPerSecond: SPEED_BUCKETS,
+      counts: tokensPerSecond,
+    },
   };
 }
 

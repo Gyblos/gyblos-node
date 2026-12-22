@@ -10,6 +10,7 @@ import {
   depositShortfall,
   fundingAmount,
   pinnedFundingNotice,
+  welcomeCovered,
   type BuyerFunding,
 } from '../funding/model';
 import { X402_ACTION } from '../x402-model';
@@ -46,10 +47,8 @@ export function PaidSellerDialog(
   const check = useBuyerFunding(policy?.payer, props.model.offerId, configured);
   const { funding, loading, refresh } = check;
   const pool = useOpenChannels(true, loading);
-  if (
-    paidPickStep({ configured, maxAtomic: policy?.maxAtomic ?? '0' }) ===
-    PAID_PICK_STEP.CONFIGURE
-  )
+  const terms = { configured, maxAtomic: policy?.maxAtomic ?? '0' };
+  if (paidPickStep(terms) === PAID_PICK_STEP.CONFIGURE)
     return (
       <SavePaidTerms
         policy={policy}
@@ -59,6 +58,8 @@ export function PaidSellerDialog(
       />
     );
   if (!policy) return null;
+  if (!loading && funding?.payer === policy.payer && welcomeCovered(funding))
+    return <PaidPickReady policyId={policy.policyId} confirm={props.confirm} />;
   if (
     funding?.channelBlocker &&
     funding.channelBlocker !== SESSION_CODES.REPLACEMENT_REQUIRED
@@ -75,8 +76,7 @@ export function PaidSellerDialog(
       />
     );
   const step = paidPickStep({
-    configured,
-    maxAtomic: policy.maxAtomic,
+    ...terms,
     poolLimited: funding?.poolLimited,
     opening: pool.opening,
     covered: funding ? channelCovered(funding) : false,

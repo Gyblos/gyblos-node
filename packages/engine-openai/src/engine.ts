@@ -15,7 +15,6 @@ import { boundedText, serverSentData } from '@gyblos/core/engine-http';
 import {
   deliverText,
   doneReasonFrom,
-  elapsedNanoseconds,
   errorFields,
   generationAttempt,
   isJsonFields,
@@ -57,7 +56,7 @@ import {
   type OpenAiThinkingSwitch,
 } from './constants';
 import { applyToolDeltas, openAiMessages, openAiTools } from './tools';
-import { providerUsage } from './usage';
+import { providerUsage, usageOf } from './usage';
 
 export interface OpenAiEngineSettings {
   // The API base, ending in its version (https://api.example.com/v1).
@@ -143,11 +142,7 @@ interface Completion {
   text: string;
   reasoning: string;
   finish?: EngineDoneReason | typeof TOOL_CALLS_DONE;
-  usage?: {
-    inputTokens: number;
-    outputTokens: number;
-    reasoningTokens?: number;
-  };
+  usage?: ReturnType<typeof providerUsage>;
   toolProgress: boolean;
   calls: { id: string; name: string; arguments: string }[];
 }
@@ -216,7 +211,8 @@ async function readCompletion(
   input: EngineInput,
   signal: AbortSignal,
   attempt: EngineAttempt,
-): Promise<Required<Completion>> {
+  started: number,
+): Promise<EngineResult> {
   const completion: Completion = {
     text: '',
     reasoning: '',
@@ -231,6 +227,20 @@ async function readCompletion(
     const event = jsonFields(data);
     completion.toolProgress = false;
     const fragments = applyEvent(event, completion, thinks);
+    const final = completion.finish && isJsonFields(event.usage);
+    if (input.onFinalMetering && !final) completion.usage = undefined;
+    if (final && completion.usage && input.onFinalMetering) {
+      const text = completion.text + fragments.text;
+      const reasoning = completion.reasoning + fragments.reasoning;
+      const tools = completion.calls
+        .map((call) => call.name + call.arguments)
+        .join('');
+      boundOutput(completion, fragments.text + fragments.reasoning);
+      input.onFinalMetering(
+        reasoning + text + tools,
+        usageOf(completion.usage, started),
+      );
+    }
     if (!fragments.text && !fragments.reasoning && completion.toolProgress)
       await providerProgress(input, attempt);
     if (thinks && fragments.reasoning) {
@@ -256,8 +266,16 @@ async function readCompletion(
     }
     // Finished, then counted by this event: a proxy that keeps the stream open cannot hold a complete
     // answer, and an earlier running count is never taken for the final one.
-    if (completion.finish && isJsonFields(event.usage)) break;
+    if (final) break;
   }
+  return resultOf(completion, input, started);
+}
+
+function resultOf(
+  completion: Completion,
+  input: EngineInput,
+  started: number,
+): EngineResult {
   const { text, reasoning, finish, usage, calls } = completion;
   if (!finish || (finish === TOOL_CALLS_DONE) !== calls.length > 0)
     throw new FrameFailure();
@@ -267,11 +285,12 @@ async function readCompletion(
     throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
   return {
     text,
-    reasoning,
-    finish,
-    usage,
-    calls,
-    toolProgress: completion.toolProgress,
+    ...(reasoning ? { reasoning } : {}),
+    finishReason: finish,
+    ...(calls.length
+      ? { toolCalls: finishedToolCalls(calls, input.tools) }
+      : {}),
+    usage: usageOf(usage, started),
   };
 }
 
@@ -343,27 +362,7 @@ async function generate(
       },
     );
     if (!response.ok || !response.body) throw await refusal(response);
-    const { text, reasoning, finish, usage, calls } = await readCompletion(
-      response.body,
-      input,
-      signal,
-      attempt,
-    );
-    return {
-      text,
-      ...(reasoning ? { reasoning } : {}),
-      finishReason: finish,
-      ...(calls.length
-        ? { toolCalls: finishedToolCalls(calls, input.tools) }
-        : {}),
-      usage: {
-        ...usage,
-        totalDurationNs: elapsedNanoseconds(started),
-        loadDurationNs: 0,
-        inputDurationNs: 0,
-        outputDurationNs: 0,
-      },
-    };
+    return await readCompletion(response.body, input, signal, attempt, started);
   } catch (error) {
     throw engineFailure(error, attempt);
   } finally {

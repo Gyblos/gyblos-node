@@ -6,6 +6,7 @@ import { BatchChannelError, batchError } from '@gyblos/protocol/batch-channel';
 import {
   OPENING_STATUS,
   SESSION_CODES,
+  SESSION_STATES,
   type OpeningStatus,
   type SessionBuyer,
 } from '@gyblos/protocol/payment-session';
@@ -98,6 +99,7 @@ export async function recoverBuyerOpening<T>(
   const progress = openingProgress(onProgress);
   const first = await permit(async () => {
     const awaitingFirstCharge = buyer.snapshot().cumulativeAtomic === '0';
+    const knownOpen = buyer.snapshot().state === SESSION_STATES.OPEN;
     const open = refusedForFunds(await prepare());
     const send = awaitingFirstCharge ? () => progress.during(open) : open;
     if (!evidence) return { value: await send() };
@@ -108,8 +110,12 @@ export async function recoverBuyerOpening<T>(
         if (
           error instanceof UnsentOpeningError &&
           error.code === SESSION_CODES.FEE_PAYER_RENT
-        )
+        ) {
+          await evidence.refused().catch(() => undefined);
           throw error;
+        }
+        if (knownOpen && batchError(error).code === SESSION_CODES.CLOSED)
+          throw new UnsentSessionPreflightError(SESSION_CODES.CLOSED);
         signal.throwIfAborted();
       }
     }
@@ -153,15 +159,15 @@ async function observeOpening(
     signal,
     AbortSignal.timeout(BATCH_SESSION_DEFAULTS.maxOpeningConfirmMs),
   ]);
+  let waitMs: number = BATCH_SESSION_DEFAULTS.openingConfirmFirstPollMs;
   while (!window.aborted) {
     const status = await bounded(evidence.status(window), window).catch(
       () => OPENING_STATUS.UNKNOWN,
     );
     if (status !== OPENING_STATUS.UNKNOWN) return status;
     progress.tick();
-    await delay(BATCH_SESSION_DEFAULTS.openingConfirmPollMs, undefined, {
-      signal: window,
-    }).catch(() => undefined);
+    await delay(waitMs, undefined, { signal: window }).catch(() => undefined);
+    waitMs = Math.min(waitMs * 2, BATCH_SESSION_DEFAULTS.openingConfirmPollMs);
   }
   return OPENING_STATUS.UNKNOWN;
 }

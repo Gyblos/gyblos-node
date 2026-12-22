@@ -24,6 +24,7 @@ export interface ExecutionTelemetryOptions {
   sink: TelemetrySink;
   now: () => number;
   route?: RouteProbe;
+  firstText?: () => number | undefined;
   context: {
     role: TelemetryEvent['role'];
     buyerNodeId: string;
@@ -124,13 +125,27 @@ function executionContext(
     },
   };
 }
+function firstTextOf(read: ExecutionTelemetryOptions['firstText']) {
+  try {
+    const firstTextMs = read?.();
+    return firstTextMs === undefined ? {} : { firstTextMs };
+  } catch {
+    return {};
+  }
+}
 // The optional route and engine-timing observations of one execution; absent ones add no fields.
-function observations(probe: RouteProbe | undefined) {
+function observations(
+  probe: RouteProbe | undefined,
+  firstText: ExecutionTelemetryOptions['firstText'],
+) {
   const tracker = probe && createRouteTracker(probe);
   let generationMs: number | undefined;
   return {
     sample: () => tracker?.sample(),
-    path: () => (tracker ? { path: tracker.path() } : {}),
+    terminal: () => ({
+      ...(tracker ? { path: tracker.path() } : {}),
+      ...firstTextOf(firstText),
+    }),
     // The engine's own generation time, reported once its result is in; kept for the completion.
     generated(nanoseconds: number) {
       generationMs = generationMilliseconds(nanoseconds);
@@ -142,7 +157,7 @@ export function createExecutionTelemetry(options: ExecutionTelemetryOptions) {
   let received = false;
   let first = false;
   let terminal = false;
-  const observed = observations(options.route);
+  const observed = observations(options.route, options.firstText);
   const publish = executionPublisher(options, observed.sample);
   const common = (at: number) => executionContext(options.context, at);
   return {
@@ -187,7 +202,7 @@ export function createExecutionTelemetry(options: ExecutionTelemetryOptions) {
         },
         totalMs: elapsed,
         finishReason: finish,
-        ...observed.path(),
+        ...observed.terminal(),
         ...observed.generation(),
       }));
     },
@@ -203,7 +218,7 @@ export function createExecutionTelemetry(options: ExecutionTelemetryOptions) {
         ...(stop.delivered
           ? { delivered: { outputTokens: stop.delivered.outputTokens } }
           : {}),
-        ...observed.path(),
+        ...observed.terminal(),
       }));
     },
     refused(refusal: TelemetryRefusal) {

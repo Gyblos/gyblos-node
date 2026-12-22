@@ -10,6 +10,7 @@ import { withQuestion } from './free-route';
 import type { BuyerExecutionFactory } from './free-startup';
 import { requireBuyerIdentity } from './identity';
 import { recordChosenListing } from './listing-record';
+import { listingRenewal } from './listing-renewal';
 import { routedRequest } from './model-routes';
 import { withOpeningActivity } from './opening-activity';
 import { delegatedFreeResends } from './quote-selection';
@@ -25,6 +26,7 @@ import * as retiring from './session-retirement';
 import { routeScope, sessionRouter } from './session-routing';
 import { choiceCeilings } from './session-seller-choice';
 import { sessionPorts, sessionSelection } from './session-startup-ports';
+import { welcomeBudget, welcomeRoute } from './welcome-execution';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
 
@@ -36,9 +38,15 @@ function sessionExecutor(
   buyer: string,
   router: ReturnType<typeof sessionRouter>,
 ): Awaited<ReturnType<BuyerExecutionFactory>>['execute'] {
+  const access = context.sessionAccess?.welcome;
+  const prices = options.desktopChosenPrices;
+  const welcome = welcomeRoute(context, manager, buyer, prices);
   return async (input, signal, onDelta, model, permission) => {
     const config = context.prepared.config;
-    const request = routedRequest(config.request, model);
+    const base = routedRequest(config.request, model);
+    const only = model?.welcomeOnly;
+    const { credit, request } = await welcomeBudget(base, access, only);
+    if (credit) return welcome(input, signal, onDelta, model, permission);
     if (model?.sellerChoice && !permission && request.maxAtomic !== '0') {
       await manager.prepareChoice(model.sellerChoice.expiresAt, signal);
       recordChosenListing(options.recordListing, model.sellerChoice);
@@ -53,6 +61,7 @@ function sessionExecutor(
       model?.sellerChoice,
       config.discovery?.paidAuto ? request.priceCeilings : undefined,
     );
+    const renewal = listingRenewal();
     const sessionPort = sessionSelection(
       context,
       options,
@@ -62,6 +71,7 @@ function sessionExecutor(
       permission,
       manager.previousSeller,
       model?.sellerChoice,
+      renewal,
     );
     const select = withQuestion(
       sessionPort,
@@ -88,15 +98,13 @@ function sessionExecutor(
       long,
       select,
       listingGuard,
+      renewal,
     });
     const routed = await router
       .execute(
         ports,
         signal,
-        routeScope(
-          request,
-          choiceCeilings(options.desktopChosenPrices, model?.sellerChoice),
-        ),
+        routeScope(request, choiceCeilings(prices, model?.sellerChoice)),
       )
       .catch(long.fail((error) => retries.selectionError(error, unfit)));
     return { ...routed.result, execution: routed.kind };
@@ -186,6 +194,7 @@ export async function startSessionQuoteRuntime(
   );
   return {
     confirmKeyCharge: manager.confirmKeyCharge,
+    keyFollowUp: manager.keyFollowUp,
     bindKeysBlocked: keyGate.bind,
     inspectChannel: manager.inspectChannel,
     sellerChoice: true,

@@ -75,6 +75,7 @@ export const REQUEST_TIMING_MARKS = {
   WINNER: 'winner',
   DISPATCH: REQUEST_TIMING_PHASES.DISPATCH,
   FIRST_BYTE: REQUEST_TIMING_PHASES.FIRST_BYTE,
+  FIRST_TEXT: 'first-text',
   LAST_BYTE: 'last-byte',
 } as const;
 export const REQUEST_TIMING_RELAYS = {
@@ -120,6 +121,7 @@ export type PrivateLogCode =
 export const PRIVATE_FILE_CODES = {
   UNAVAILABLE: 'PRIVATE_FILE_UNAVAILABLE',
 } as const;
+export const PRIVATE_FILE_READ = { attempts: 5 } as const;
 // A process lock file holds only its owner record; the guard beside it serializes takeovers.
 export const PROCESS_LOCK = {
   maxBytes: 1024,

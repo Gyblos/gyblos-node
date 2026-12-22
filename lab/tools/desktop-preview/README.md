@@ -51,6 +51,17 @@ preview screens, manage real sessions or change any wallet or keys.
 Run `node --import tsx --test lab/tools/desktop-preview/buyer-session.test.ts`
 with `CHROME_BIN` set to the Chrome executable to exercise the proposal.
 
+## Sign-in and wallet access proposal
+
+Use `?access=github` to copy a demo device code. Add `&copy-failed=1` to
+exercise manual copying. **Open GitHub** simulates approval locally and shows
+`?access=unlock`. Add `&cancel=1` to simulate declining the system prompt. Use
+`?access=unknown` for a failed local wallet check.
+
+**Restore from file** shows the file picker action. Choosing the example file
+shows a password field. Use a synthetic password only. These screens never open
+a file or access GitHub, a wallet or the keychain.
+
 ## Wallet onboarding
 
 The desktop app opens on the first-run wallet onboarding until the wallet backup
@@ -340,3 +351,33 @@ Open `?screen=payments&tab=channels&pool=several`. Use **Check status** on the
 default synthetic result returns the deposit. Add `&opening=open` to confirm the
 channel or `&opening=unknown` to leave it opening and try again. This
 interaction is confined to the preview.
+
+## Welcome credit preview
+
+Open `?screen=payments&funding=ready&welcome=eligible` and choose **View
+offer**. Only **Claim** starts the 30 days. Cancel and sign-in grant nothing.
+The first 100 eligible GitHub accounts (at least six months old) can each claim
+one USD 10 balance shared across Kimi K3, GLM 5.3, DeepSeek V4.1 Flash and Qwen4
+35B A3B. Only the listed model and node pairs qualify. Select a node ID to open
+its seller page in Gyblos Explorer before or after claiming. Other nodes serving
+the same model are excluded. The credit never refills or automatically charges
+the wallet. A grant does not count as a paying buyer in growth reporting.
+
+Use `welcome=offer`, `active`, `full`, `young`, `spent` or `expired` to inspect
+each state. This synthetic preview resets on reload and contacts no service.
+
+### Vista previa del crédito de bienvenida
+
+Abre `?screen=payments&funding=ready&welcome=eligible` y elige **View offer**.
+Solo **Claim** inicia los 30 días. Cancelar o iniciar sesión no asigna crédito.
+Las primeras 100 cuentas de GitHub con al menos seis meses de antigüedad que lo
+soliciten recibirán un saldo único de 10 USD compartido entre Kimi K3, GLM 5.3,
+DeepSeek V4.1 Flash y Qwen4 35B A3B. Solo se admiten las combinaciones de modelo
+y nodo indicadas. Selecciona el ID del nodo para abrir la ficha del vendedor en
+Gyblos Explorer antes o después de reclamar el crédito. Otros nodos quedan
+excluidos aunque ofrezcan el mismo modelo. El saldo no se renueva ni genera
+cargos automáticos en la billetera. Recibirlo no cuenta como comprador de pago
+en el informe de crecimiento.
+
+Usa `welcome=offer`, `active`, `full`, `young`, `spent` o `expired` para ver
+cada estado. Es una simulación local que se reinicia al recargar la página.

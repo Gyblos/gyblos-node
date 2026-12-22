@@ -15,3 +15,22 @@ export const session = {
   expiresAt: vector.now + 300000,
   refreshExpiresAt: vector.now + 2592000000,
 };
+
+export const eligibleCredit = {
+  status: 'eligible',
+  valueUsdMicros: 10000000,
+  grantTtlDays: 30,
+};
+export const grantedCredit = {
+  status: 'granted',
+  valueUsdMicros: 9000000,
+  expiresAt: vector.now + 86400000,
+  grant: 'hidden-canary',
+};
+export const deviceCode = {
+  deviceToken: 'cd'.repeat(32),
+  verificationUri: 'https://github.com/login/device',
+  userCode: 'DEMO-1234',
+  interval: 5,
+  expiresIn: 900,
+};

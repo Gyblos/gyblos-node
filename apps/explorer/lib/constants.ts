@@ -80,6 +80,7 @@ export const DISPLAY = {
   defaultTable: 640,
   // Median latency.
   median: 0.5,
+  p95: 0.95,
   // Decimal places of a displayed percentage.
   percentDigits: 1,
   // Unique buyer counts below this are withheld by the collector.
@@ -177,7 +178,7 @@ export const PAGE_LINKS = [
   {
     label: 'Sellers',
     href: PAGES.sellers,
-    description: 'Seller nodes and their earnings',
+    description: 'Who sells, what and at what price',
   },
   {
     label: 'Models',
@@ -242,7 +243,6 @@ export const RANGE = {
   },
   dayParam: '24h',
   presets: [1, 7, 30, ALL_TIME],
-  allComparisonDays: 7,
   defaultDays: ALL_TIME,
   legacyRange: '90',
   // "YYYY-MM-DD" from an ISO timestamp.

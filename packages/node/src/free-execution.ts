@@ -21,6 +21,7 @@ import {
 import type {
   ModelSelection,
   SignedPublicV2,
+  TokenPricesV2,
 } from '@gyblos/protocol/control-types';
 import {
   EngineError,
@@ -44,6 +45,7 @@ import { INFERENCE_CODES, InferenceError } from '@gyblos/protocol/inference';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import type { ToolChatMessage } from '@gyblos/protocol/tools';
 import type { RouteProbe } from '@gyblos/transport-iroh';
+import type { FreeExecutionService } from '@gyblos/transport-iroh/free-server';
 
 import { runFreeAdmitted } from './free-admitted';
 import { freeInputTokens, supportedInput } from './free-execution-input';
@@ -60,8 +62,14 @@ import {
   type SellerReceiptOptions,
 } from './receipt-seller';
 import type { FreeSellerOffer, SellerCatalogOffer } from './seller-offer';
+import {
+  serveWelcome,
+  type WelcomeOutput,
+  type WelcomeSeller,
+} from './welcome-seller';
 
 export interface SellerFreeExecutionOptions {
+  welcome?: { seller: WelcomeSeller; prices: TokenPricesV2 };
   receipts?: SellerReceiptOptions;
   telemetry?: {
     sink: TelemetrySink;
@@ -92,25 +100,18 @@ function ready(options: SellerFreeExecutionOptions) {
   if (state.observedAt > now || state.validUntil <= now)
     return fail(FREE_EXECUTION_CODES.ENGINE);
 }
-export function createSellerFreeExecution(options: SellerFreeExecutionOptions) {
+export function createSellerFreeExecution(
+  options: SellerFreeExecutionOptions,
+): Required<FreeExecutionService> {
   const policy = createFreePolicy(
     new FreeExecutionAdmission(options.offer.caps, options.ledger),
     options.meter,
   );
   return {
-    respond: (
-      value: unknown,
-      peer: string,
-      signal: AbortSignal,
-      probe?: RouteProbe,
-    ) => respond(value, peer, signal, options, policy, undefined, probe),
-    stream: (
-      value: unknown,
-      peer: string,
-      signal: AbortSignal,
-      onDelta: (text: string) => Promise<void>,
-      probe?: RouteProbe,
-    ) => respond(value, peer, signal, options, policy, onDelta, probe),
+    respond: (value, peer, signal, ...rest) =>
+      respond(value, peer, signal, options, policy, undefined, ...rest),
+    stream: (value, peer, signal, ...rest) =>
+      respond(value, peer, signal, options, policy, ...rest),
   };
 }
 function observedOutput(
@@ -140,6 +141,52 @@ function executionFailure(error: unknown, signal: AbortSignal) {
     };
   return { code: FREE_EXECUTION_CODES.ENGINE };
 }
+function observeReceipt(
+  options: SellerFreeExecutionOptions,
+  request: FreeExecutionRequest,
+  header: ResponseHeader,
+  streaming: boolean,
+  verifiedAt: number,
+) {
+  return request.credit
+    ? undefined
+    : sellerReceiptObservation(
+        request,
+        header.requestDigest,
+        options.meter,
+        options.receipts,
+        streaming,
+        verifiedAt,
+      );
+}
+async function verifyRequest(
+  request: FreeExecutionRequest,
+  options: SellerFreeExecutionOptions,
+  peer: string,
+  signal: AbortSignal,
+  verifiedAt: number,
+) {
+  await verifyFreeExecutionRequest(request, {
+    owner: options.owner,
+    nodeId: options.nodeId,
+    remoteNodeId: peer,
+    now: verifiedAt,
+  });
+  checkSignal(signal);
+  if (Boolean(request.credit) !== Boolean(options.welcome))
+    return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
+}
+function checkWelcomeStart(
+  options: SellerFreeExecutionOptions,
+  request: FreeExecutionRequest,
+  confirm: () => void,
+) {
+  if (!request.credit) return;
+  if (options.now() >= request.quote.offer.expiresAt)
+    return fail(FREE_EXECUTION_CODES.EXPIRED);
+  ready(options);
+  confirm();
+}
 async function respond(
   value: unknown,
   peer: string,
@@ -148,6 +195,7 @@ async function respond(
   policy: FreePolicy,
   onDelta?: (text: string) => Promise<void>,
   probe?: RouteProbe,
+  remainingMs?: () => number,
 ): Promise<FreeExecutionResponse> {
   const request = parseFreeExecutionRequest(value);
   const header = {
@@ -162,23 +210,10 @@ async function respond(
   try {
     checkSignal(signal);
     const verifiedAt = options.now();
-    await verifyFreeExecutionRequest(request, {
-      owner: options.owner,
-      nodeId: options.nodeId,
-      remoteNodeId: peer,
-      now: verifiedAt,
-    });
-    checkSignal(signal);
+    await verifyRequest(request, options, peer, signal, verifiedAt);
     observer = sellerExecutionTelemetry(request, options, streaming, probe);
     const messages = supportedInput(request, options);
-    receipt = sellerReceiptObservation(
-      request,
-      header.requestDigest,
-      options.meter,
-      options.receipts,
-      streaming,
-      verifiedAt,
-    );
+    receipt = observeReceipt(options, request, header, streaming, verifiedAt);
     ready(options);
     const inputTokens = freeInputTokens(request, messages, options);
     const response = await runFreeAdmitted(
@@ -187,20 +222,34 @@ async function respond(
       inputTokens,
       options.now,
       signal,
-      async (window) => {
-        started = true;
-        receipt?.started(inputTokens);
-        const response = await generateResponse(
-          request,
-          messages,
-          inputTokens,
-          header,
-          options,
-          window,
-          observedOutput(onDelta, receipt, observer, window),
-          observer,
-          receipt,
-        );
+      async (window, confirm) => {
+        const run = (generation = window, out?: WelcomeOutput) => {
+          checkWelcomeStart(options, request, confirm);
+          started = true;
+          receipt?.started(inputTokens);
+          return generateResponse(
+            request,
+            messages,
+            inputTokens,
+            header,
+            options,
+            generation,
+            out ?? { onText: onDelta },
+            observer,
+            receipt,
+          );
+        };
+        const response = options.welcome
+          ? await serveWelcome(
+              options.welcome,
+              request,
+              inputTokens,
+              window,
+              run,
+              onDelta && { deliver: onDelta, meter: options.meter },
+              remainingMs,
+            )
+          : await run();
         if (!response.result) return fail(FREE_EXECUTION_CODES.INTERNAL);
         // Before the policy finishes, so a sale is reported before its tokens return to the caps.
         finishSellerTelemetry(observer, request, response, started);
@@ -288,10 +337,11 @@ async function generateResponse(
   header: ResponseHeader,
   options: SellerFreeExecutionOptions,
   signal: AbortSignal,
-  onDelta: ((text: string) => Promise<void>) | undefined,
+  { onText, onFinalUsage }: WelcomeOutput,
   observer: ReturnType<typeof sellerExecutionTelemetry>,
   receipt: ReturnType<typeof sellerReceiptObservation>,
 ): Promise<FreeExecutionResponse> {
+  const onDelta = observedOutput(onText, receipt, observer, signal);
   const streaming = onDelta
     ? createFreeStreamOutput(
         request,
@@ -305,20 +355,24 @@ async function generateResponse(
   try {
     const result = await generateInference({
       engine: options.engine,
+      ...(request.credit ? { reasoning: request.quote.offer.reasoning } : {}),
       input: { ...request.input, messages },
       inputTokens,
       meter: options.meter,
       contextTokens: options.model.contextTokens,
       signal,
-      ...(streaming ? { onText: streaming.onText } : {}),
+      ...(streaming ? { onText: streaming.onText, onFinalUsage } : {}),
       generated: (duration) => observer?.generated(duration),
     });
     checkSignal(signal);
     streaming?.complete(result.text);
     receipt?.reasoning(result.usage.reasoningTokens);
+    if (request.credit && !result.text.trim() && !result.toolCalls?.length)
+      return fail(FREE_EXECUTION_CODES.ENGINE);
+    const { reasoning: _private, ...answer } = result;
     return parseFreeExecutionResponse({
       ...header,
-      result: wireExecutionResult(result),
+      result: wireExecutionResult(answer),
     });
   } catch (error) {
     if (error instanceof EngineError && !signal.aborted)

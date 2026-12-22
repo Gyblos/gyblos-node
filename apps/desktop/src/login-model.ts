@@ -2,6 +2,7 @@ import {
   LOGIN_ACTION as A,
   parseLoginState,
   LOGIN_STATE as S,
+  WELCOME_STATUS,
   type LoginAction,
   type LoginState,
 } from '@gyblos/config/desktop-login';
@@ -26,7 +27,18 @@ export function allowedLoginAction(
     case S.RECOVERY:
       return action === A.RETURN;
     case S.ACTIVE:
-      return action === A.LOGOUT || action === A.ALL;
+      return (
+        action === A.CREDIT_STATUS ||
+        (action === A.CREDIT_USDC &&
+          !state.useUsdc &&
+          (state.useUsdc === false ||
+            state.welcome?.status === WELCOME_STATUS.GRANTED ||
+            state.welcome?.status === WELCOME_STATUS.EXPIRED)) ||
+        (action === A.CREDIT_CLAIM &&
+          state.welcome?.status === WELCOME_STATUS.ELIGIBLE) ||
+        action === A.LOGOUT ||
+        action === A.ALL
+      );
     default:
       return false;
   }
@@ -35,6 +47,8 @@ export function allowedLoginAction(
 declare global {
   interface Window {
     desktopLogin?: {
+      copyCode(): Promise<boolean>;
+      openGitHub(): Promise<boolean>;
       read(): Promise<LoginState>;
       send(action: LoginAction): void;
       subscribe(listener: (state: LoginState) => void): () => void;
@@ -51,6 +65,19 @@ interface LoginPorts {
   observe(state: LoginState): void;
   post(action: LoginAction): void;
 }
+async function copyDeviceCode(
+  state: LoginState,
+  write: (code: string) => void | Promise<void>,
+) {
+  if (state.phase !== S.CODE) return false;
+  try {
+    await write(state.code);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function loginSession(ports: LoginPorts) {
   let state: LoginState = { phase: S.CHECK };
   let opened = false;
@@ -97,15 +124,7 @@ export function loginSession(ports: LoginPorts) {
     if (opened && next.phase !== S.ENDING) return restart();
     display(next);
   }
-  function send(action: LoginAction) {
-    if (action === A.RETURN) return restart();
-    if (action === A.ALL || action === A.LOGOUT) {
-      clear();
-      ports.suspend();
-      display({ phase: S.ENDING });
-    } else display({ phase: S.WAIT });
-    ports.post(action);
-  }
+  const send = loginSender(ports, () => state, clear, restart, display);
   function disconnect() {
     clear();
     if (opened) ports.suspend();
@@ -118,6 +137,9 @@ export function loginSession(ports: LoginPorts) {
     return true;
   }
   return {
+    async copyCode(write: (text: string) => void | Promise<void>) {
+      return !stopped() && copyDeviceCode(state, write);
+    },
     stopped,
     receive: checkedMessage(accept, disconnect),
     clear,
@@ -154,5 +176,34 @@ function checkedMessage(
       disconnect();
       throw error;
     }
+  };
+}
+
+function loginSender(
+  ports: LoginPorts,
+  read: () => LoginState,
+  clear: () => void,
+  restart: () => void,
+  display: (state: LoginState) => void,
+) {
+  let claimed: LoginState | undefined;
+  return (action: LoginAction) => {
+    if (action === A.CREDIT_CLAIM || action === A.CREDIT_USDC) {
+      const current = read();
+      if (current === claimed || !allowedLoginAction(current, action)) return;
+      claimed = current;
+    }
+    if (action === A.RETURN) return restart();
+    if (action === A.ALL || action === A.LOGOUT) {
+      clear();
+      ports.suspend();
+      display({ phase: S.ENDING });
+    } else if (
+      action !== A.CREDIT_USDC &&
+      action !== A.CREDIT_CLAIM &&
+      action !== A.CREDIT_STATUS
+    )
+      display({ phase: S.WAIT });
+    ports.post(action);
   };
 }

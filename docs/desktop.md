@@ -22,11 +22,13 @@ suspends both network sessions. The CLI keeps its own profile. The renderer
 receives a device code and numeric account ID but never the device token, access
 token or refresh token.
 
-Choose **Continue with GitHub**, enter the code on GitHub and confirm the first
-profile link. Cancel to stay signed out. Settings supports signing out here or
-everywhere. Desktop restarts to shut down the local services after sign-out or
-loss of access. Signing in does not claim signup credits. This controls Desktop
-startup independently of seller enforcement.
+Choose **Continue with GitHub**, then **Copy** and **Open GitHub**. The host
+copies only its current device code and opens the fixed GitHub device page on
+request. Enter the code on GitHub and confirm the first profile link. Cancel to
+stay signed out. Settings supports signing out here or everywhere. Desktop
+restarts to shut down the local services after sign-out or loss of access.
+Signing in does not claim signup credits. This controls Desktop startup
+independently of seller enforcement.
 
 When signed out, choose **Help → Recover funds and close channels** and select
 Mainnet or Testnet. This mode keeps local wallet protection in place and allows
@@ -563,8 +565,11 @@ full-window wallet setup instead of the app
 has two steps, **Set up wallet** (or **I have a recovery file**) and **Save
 recovery file…**, shown as **Step 1 of 2** and **Step 2 of 2**. Saving writes
 the recovery file and opens it again in the same host call, so there is no
-second file picker or password. The renderer cannot tell a new profile from a
-locked existing wallet, so the first step covers both. The gate ends when:
+second file picker or password. When the profile marker is missing, the host
+checks for an existing wallet without decrypting it. **Unlock wallet** opens
+existing storage only. If detection fails, **Try again** checks storage without
+creating a wallet. **Restore from file…** asks for the file before its password.
+The gate ends when:
 
 - the saved recovery file is checked (marker `verified`);
 - a restore adds and selects the restored wallet (marker `restored`); or
@@ -647,18 +652,20 @@ key, one address and one backup.
   startup until an approved unlock moves it. A plaintext key never becomes the
   original wallet. When the buyer's `role.json` names that key, as it does in
   every home an earlier version created, the moved key becomes the active
-  wallet, so the paying address and its funds do not change. `buyer.json` is
-  deleted only after the protected copy reads back with the same address and,
-  when `role.json` names it, after it becomes the active wallet. A key file or
-  `role.json` that cannot be read, a failed import, a failed selection or a
-  failed deletion leaves the file in place and writes no diagnostic record.
-  While the file remains readable, the wallet stays locked at startup, and each
-  approved unlock of a locked wallet tries the move again. A key file that
-  cannot be read does not hold startup: the wallet unlocks and the key is not
-  moved. While the file exists, the buyer cannot be rebound to the active
-  wallet, so paid requests from the address in `role.json` fail unless that
-  address is the active wallet. Free chat keeps working. An address already in
-  the library is not imported twice.
+  wallet, so the paying address and its funds do not change. The exception is an
+  approved first restore into an empty wallet home. The restored wallet stays
+  selected while the host protects the previous payer. The normal restrictions
+  on rebinding still apply. The host deletes `buyer.json` only after the
+  protected copy reads back with the same address and any required selection
+  succeeds. A key file or `role.json` that cannot be read, a failed import, a
+  failed selection or a failed deletion leaves the file in place and writes no
+  diagnostic record. While the file remains readable, the wallet stays locked at
+  startup, and each approved unlock of a locked wallet tries the move again. A
+  key file that cannot be read does not hold startup: the wallet unlocks and the
+  key is not moved. While the file exists, the buyer cannot be rebound to the
+  active wallet, so paid requests from the address in `role.json` fail unless
+  that address is the active wallet. Free chat keeps working. An address already
+  in the library is not imported twice.
 - **Binding.** The buyer pays from the address in its `role.json`. When that is
   not the active address, the host runs the buyer utility with
   `set-payer <address>` while the managed buyer is stopped, then restarts it.
@@ -721,9 +728,12 @@ replacement for missing, partial or inaccessible custody.
 
 A private directory lock serializes instances; a remaining lock reports busy and
 is never stolen. Failed writes and incomplete destinations stay for inspection.
-Missing or corrupt selection metadata, while the library directory exists, fails
-closed instead of selecting another wallet. Deleting or rolling back the whole
-library is not detected.
+The first import stages the protected selection in a private sibling directory
+and publishes both together by rename. If interrupted before publication, the
+original wallet remains accessible and an incomplete staging directory may
+remain. Missing or corrupt selection metadata, while the library directory
+exists, fails closed instead of selecting another wallet. Deleting or rolling
+back the whole library is not detected.
 
 ## Check and package
 
@@ -790,6 +800,19 @@ pnpm desktop:package                       # this machine's target```
   `stapler`.
 - `scripts/sign.ts` fails without a platform's signing settings, and a partial
   configuration fails instead of producing an unsigned package.
+- The dependency audit rejects `plist` before 5.0.1, and 5.0.1 itself leaves a
+  denial of service in the binary parser that 5.1.2 fixes. The current packaging
+  chain (`@electron/packager` 20.3.1, `@electron/osx-sign` 2.7.2 and
+  `@electron/universal` 3.0.6) still asks for `plist` 3 and imports its old
+  default-export shape. Gyblos overrides `plist@<5.2.2` to 5.2.2 and applies
+  `patches/plist@5.2.2.patch`, which only restores a default-export object over
+  the named parse and build exports. `plist` 5 itself differs from 3: `<data>`
+  returns a `Uint8Array`, invalid base64 throws, null and undefined values are
+  omitted, and binary and OpenStep text is detected. The packaging tools use none
+  of these. Upstream status: Electron has open pull requests that update `plist`
+  in `packager` and `universal` but keep the default imports; none is known for
+  `osx-sign`. Remove the override and patch when the Electron packaging chain
+  supports a fixed `plist` release natively.
 - The `.deb` installs to `/opt/Gyblos` and makes `chrome-sandbox` setuid root,
   which Electron's sandbox needs where unprivileged user namespaces are
   restricted (Ubuntu 24.04).

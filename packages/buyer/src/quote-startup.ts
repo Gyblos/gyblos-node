@@ -15,6 +15,7 @@ import { selectWinner, type FreeSelectionOptions } from './free-selection';
 import type { ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
+import { listingRenewal } from './listing-renewal';
 import { dispatchSent, routedRequest } from './model-routes';
 import {
   delegatedFreeResends,
@@ -98,35 +99,41 @@ function quoteExecutor(
       Boolean(permission && context.dependencies.resendAfterSend),
     );
     const request = routedRequest(context.prepared.config.request, model);
+    const renewal = listingRenewal();
     const routed = await executeBuyerQuote<ChatResult>(
       {
         enter: state.enter,
         unresolved: () => buyerPaymentsUnresolved(),
         select: (excluded, selectionSignal) =>
-          selectQuoted(
-            context,
-            {
-              endpoint: context.endpoint,
-              buyer,
-              relayOnly: context.relayOnly,
-              onSellerFailure: options.onSellerFailure,
-            },
-            excluded,
-            selectionSignal,
-            retries.request({
-              ...request,
-              maxAtomic:
-                permission?.ceiling(request.maxAtomic) ?? request.maxAtomic,
-              ...(inferenceNeedsTools(input) ? { tools: true } : {}),
-            }),
-          ).catch(
-            onBuyerSelectionFailure(
-              selectionSignal,
-              context.dependencies,
-              Boolean(onDelta),
-              model?.selection,
+          renewal
+            .run(selectionSignal, () =>
+              selectQuoted(
+                context,
+                {
+                  endpoint: context.endpoint,
+                  buyer,
+                  relayOnly: context.relayOnly,
+                  onSellerFailure: options.onSellerFailure,
+                  renewal,
+                },
+                excluded,
+                selectionSignal,
+                retries.request({
+                  ...request,
+                  maxAtomic:
+                    permission?.ceiling(request.maxAtomic) ?? request.maxAtomic,
+                  ...(inferenceNeedsTools(input) ? { tools: true } : {}),
+                }),
+              ),
+            )
+            .catch(
+              onBuyerSelectionFailure(
+                selectionSignal,
+                context.dependencies,
+                Boolean(onDelta),
+                model?.selection,
+              ),
             ),
-          ),
         free: (winner, executionSignal) =>
           executeApiKeyFree(permission, winner.quote, executionSignal, () =>
             executeSelectedBuyerFree(
@@ -189,5 +196,11 @@ async function startQuoteRuntime(
 }
 export function quoteBuyerExecution(options: Options): BuyerExecutionFactory {
   return async (context) =>
-    withBuyerApiKeys(await startQuoteRuntime(context, options), context);
+    withBuyerApiKeys(
+      await startQuoteRuntime(context, {
+        ...options,
+        rpcFetch: context.rpcFetch,
+      }),
+      context,
+    );
 }

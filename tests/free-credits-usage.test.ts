@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { CREDIT_CODES } from '@gyblos/free-credits/constants';
+import { CREDIT_CODES, CREDIT_MODELS } from '@gyblos/free-credits/constants';
+import { FREE_CREDIT } from '@gyblos/protocol/constants';
 import {
   signFreeCreditGrant,
   signFreeCreditMessage,
@@ -36,27 +37,28 @@ void test('a reserve debits the grant and records the use as reserved', async ()
     await reserveBody(grant),
   );
   assert.equal(reply.status, 200);
-  assert.equal(reply.body.reservedTokens, 4096);
+  assert.equal(reply.body.reservedUsdMicros, 4096);
   assert.equal(remaining(credit), BUDGET - 4096);
   const [reservation] = credit.dump('credit_reservations');
   assert.equal(reservation?.state, 'reserved');
-  assert.equal(reservation?.reserved_tokens, 4096);
-  assert.equal(reservation?.actual_tokens, null);
+  assert.equal(reservation?.reserved_usd_micros, 4096);
+  assert.equal(reservation?.actual_usd_micros, null);
 });
 
-void test('a report refunds the unused part of the reservation exactly once', async () => {
+void test('a report refunds the unused part exactly once even after claims close', async () => {
   const { credit, grant } = await claimedFixture();
   await credit.post('/v1/grants/reserve', await reserveBody(grant));
+  credit.terms.allowsClaim = () => false;
   const reported = await credit.post(
     '/v1/grants/report',
     await reportBody(USE_A, 1000),
   );
   assert.equal(reported.status, 200);
-  assert.equal(reported.body.refundedTokens, 3096);
+  assert.equal(reported.body.refundedUsdMicros, 3096);
   assert.equal(remaining(credit), BUDGET - 1000);
   const [reservation] = credit.dump('credit_reservations');
   assert.equal(reservation?.state, 'reported');
-  assert.equal(reservation?.actual_tokens, 1000);
+  assert.equal(reservation?.actual_usd_micros, 1000);
   const again = await credit.post(
     '/v1/grants/report',
     await reportBody(USE_A, 1000),
@@ -115,11 +117,14 @@ void test('replaying the same signed reserve is refused and debits only once', a
 
 void test('a replay of a recorded reserve is refused as already recorded even when the budget is spent', async () => {
   const { credit, grant } = await claimedFixture();
-  const first = await reserveBody(grant, { useId: USE_A, tokens: 1_000_000 });
+  const first = await reserveBody(grant, {
+    useId: USE_A,
+    maxUsdMicros: 5_000_000,
+  });
   assert.equal((await credit.post('/v1/grants/reserve', first)).status, 200);
   const second = await reserveBody(grant, {
     useId: USE_B,
-    tokens: 1_000_000,
+    maxUsdMicros: 5_000_000,
   });
   assert.equal((await credit.post('/v1/grants/reserve', second)).status, 200);
   assert.equal(remaining(credit), 0);
@@ -131,15 +136,15 @@ void test('a replay of a recorded reserve is refused as already recorded even wh
 
 void test('a reserve larger than the remaining budget is refused with no reservation row', async () => {
   const { credit, grant } = await claimedFixture();
-  for (const [useId, tokens] of [
-    [USE_A, 1_000_000],
-    [USE_B, 1_000_000],
+  for (const [useId, maxUsdMicros] of [
+    [USE_A, 5_000_000],
+    [USE_B, 5_000_000],
   ] as const) {
     assert.equal(
       (
         await credit.post(
           '/v1/grants/reserve',
-          await reserveBody(grant, { useId, tokens }),
+          await reserveBody(grant, { useId, maxUsdMicros }),
         )
       ).status,
       200,
@@ -147,7 +152,7 @@ void test('a reserve larger than the remaining budget is refused with no reserva
   }
   const refused = await credit.post(
     '/v1/grants/reserve',
-    await reserveBody(grant, { useId: USE_C, tokens: 1 }),
+    await reserveBody(grant, { useId: USE_C, maxUsdMicros: 1 }),
   );
   assert.equal(refused.status, 402);
   assert.equal(refused.body.error, CREDIT_CODES.BUDGET_EXHAUSTED);
@@ -155,30 +160,25 @@ void test('a reserve larger than the remaining budget is refused with no reserva
   assert.equal(credit.dump('credit_reservations').length, 2);
 });
 
-void test('a grant past its expiry cannot be reserved', async () => {
+void test('an ineligible model cannot reserve any credit', async () => {
   const { credit, grant } = await claimedFixture();
-  credit.clock.now += 30 * DAY_MS;
   const reply = await credit.post(
     '/v1/grants/reserve',
-    await reserveBody(grant),
+    await reserveBody(grant, { modelId: 'qwen3-0.6b' }),
   );
   assert.equal(reply.status, 403);
-  assert.equal(reply.body.error, CREDIT_CODES.GRANT_EXPIRED);
+  assert.equal(reply.body.error, CREDIT_CODES.MODEL_NOT_ELIGIBLE);
   assert.equal(remaining(credit), BUDGET);
 });
-
 void test('a grant signed by another key is refused as invalid', async () => {
   const { credit } = await claimedFixture();
   const forged = await signFreeCreditGrant(
     {
-      version: 1,
+      version: FREE_CREDIT.version,
       grantId: '0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f',
       buyer: buyer.address,
-      budgetTokens: 9_000_000,
       valueUsdMicros: 10_000_000,
-      priceUsdMicrosPerMillionTokens: 1_000_000,
       issuedAt: credit.clock.now,
-      expiresAt: credit.clock.now + DAY_MS,
     },
     stranger.signer,
     stranger.address,
@@ -257,8 +257,8 @@ void test('a refund that fails in storage leaves the use reserved so a retry ref
   const { credit, grant } = await claimedFixture();
   await credit.post('/v1/grants/reserve', await reserveBody(grant));
   credit.sqlite.raw.exec(`
-    CREATE TRIGGER fail_refund BEFORE UPDATE OF remaining_tokens ON credit_grants
-    WHEN NEW.remaining_tokens > OLD.remaining_tokens
+    CREATE TRIGGER fail_refund BEFORE UPDATE OF remaining_usd_micros ON credit_grants
+    WHEN NEW.remaining_usd_micros > OLD.remaining_usd_micros
     BEGIN SELECT RAISE(ABORT, 'injected refund failure'); END;
   `);
   const failed = await credit.post(
@@ -281,8 +281,8 @@ void test('a report whose refund fails leaves the reservation open, and a retry 
   const { credit, grant } = await claimedFixture();
   await credit.post('/v1/grants/reserve', await reserveBody(grant));
   credit.sqlite.raw.exec(`
-    CREATE TRIGGER fail_refund BEFORE UPDATE OF remaining_tokens ON credit_grants
-    WHEN NEW.remaining_tokens > OLD.remaining_tokens
+    CREATE TRIGGER fail_refund BEFORE UPDATE OF remaining_usd_micros ON credit_grants
+    WHEN NEW.remaining_usd_micros > OLD.remaining_usd_micros
     BEGIN SELECT RAISE(ABORT, 'injected refund failure'); END;
   `);
   const failed = await credit.post(
@@ -306,7 +306,7 @@ void test('a malformed reserve body is refused as an invalid request', async () 
   const body = await reserveBody(grant);
   const reply = await credit.post('/v1/grants/reserve', {
     ...body,
-    use: { ...body.use, tokens: 0 },
+    use: { ...body.use, maxUsdMicros: 0 },
   });
   assert.equal(reply.status, 400);
   assert.equal(reply.body.error, CREDIT_CODES.INVALID_REQUEST);
@@ -331,4 +331,39 @@ void test('a reserve whose batch commits but whose response is lost is refused a
   );
   assert.equal(reported.status, 200);
   assert.equal(remaining(credit), BUDGET);
+});
+
+void test('welcome credit is one time-limited USD balance across four models at distinct offer prices', async () => {
+  const { credit, grant } = await claimedFixture();
+  credit.clock.now += 29 * DAY_MS;
+  let balance = 10_000_000;
+  for (const [index, [modelId, input, output]] of (
+    [
+      [CREDIT_MODELS.KIMI_K3, 3744000, 18720000],
+      [CREDIT_MODELS.GLM_5_3, 1768000, 5512000],
+      [CREDIT_MODELS.DEEPSEEK_V4_1_FLASH, 374400, 1508000],
+      [CREDIT_MODELS.QWEN4_35B_A3B, 83200, 468000],
+    ] as const
+  ).entries()) {
+    const useId = String(index + 1).padStart(32, '0');
+    const request = await reserveBody(grant, {
+      useId,
+      modelId,
+      input,
+      output,
+      maxUsdMicros: 50000,
+    });
+    assert.equal(
+      (await credit.post('/v1/grants/reserve', request)).status,
+      200,
+    );
+    assert.equal(remaining(credit), balance - 50000);
+    const reply = await credit.post(
+      '/v1/grants/report',
+      await reportBody(useId, 1000, seller, seller.address, 100),
+    );
+    assert.equal(reply.status, 200);
+    balance -= Math.ceil((1000 * input + 100 * output) / 1_000_000);
+    assert.equal(remaining(credit), balance);
+  }
 });

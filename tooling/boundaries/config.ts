@@ -112,12 +112,17 @@ function workerRules(): IRegularForbiddenRuleType[] {
     rule(
       'only-apps-import-the-worker',
       {
-        path: '^(?:packages/(?!worker/)|apps/(?!(?:discovery-index|metrics-collector|buyer-auth|free-credits)/)|lab/|tests/|tooling/)',
+        path: '^(?:packages/(?!worker/)|apps/(?!(?:discovery-index|metrics-collector|buyer-auth|free-credits|rpc-proxy)/)|lab/|tests/|tooling/)',
       },
       { path: '^packages/worker/' },
     ),
   ];
 }
+
+const SELLER_PROBE_MODULES = [
+  '^packages/buyer/src/(?:constants|free-execution|free-receipt-runtime|free-selection|free-startup|profile-login|profile-session|selection-config|seller-failures|session-access)[.]ts$',
+  '^packages/node/src/(?:buyer-init|buyer-runtime|receipt-uploader-startup|roles|telemetry-startup)[.]ts$',
+];
 
 function rule(
   name: string,
@@ -234,8 +239,16 @@ export function boundaryConfig(
       ),
       rule(
         'only-buyer-executables-import-the-buyer-package',
-        { path: '^apps/(?!buyer/|node/src/buyer-)' },
+        { path: '^apps/(?!buyer/|seller-probe/|node/src/buyer-)' },
         { path: '^packages/buyer/' },
+      ),
+      rule(
+        'seller-probe-imports-no-paid-modules',
+        { path: '^apps/seller-probe/' },
+        {
+          path: '^packages/(?:buyer|node|payments-[^/]+)/',
+          pathNot: SELLER_PROBE_MODULES,
+        },
       ),
       rule(
         'product-does-not-import-lab',

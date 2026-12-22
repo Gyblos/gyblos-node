@@ -1,114 +1,32 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
-import test, { type TestContext } from 'node:test';
+import test from 'node:test';
 
-import { createAuthWorker } from '@gyblos/buyer-auth/worker';
 import {
   BUYER_AUTH_ERRORS as ERROR,
   BUYER_AUTH_LIMITS as LIMIT,
   parseBuyerAuthError,
-  parseBuyerDeviceStart,
   parseBuyerLogout,
   parseBuyerSession,
   parseBuyerSessionResult,
   BUYER_AUTH_ROUTES as PATH,
   verifyBuyerAccess,
 } from '@gyblos/protocol/buyer-auth';
+import {
+  verifyFreeCreditClaim,
+  WELCOME_OFFER_DIGEST,
+} from '@gyblos/protocol/free-credit';
+import { publicAddressFromHex } from '@gyblos/protocol/public-validation';
 
-import { createSqliteCreditsD1 } from './support/free-credits-d1';
+import { assertUnavailable } from './support/buyer-auth-diagnostics-fixture';
+import {
+  fixture,
+  nodeId,
+  proof,
+  rotation,
+  sessionCount,
+} from './support/buyer-auth-worker';
 
-const nodeId = 'de'.repeat(32);
-const clock = 1_800_000_000_000;
-const fixture = (t: TestContext) => {
-  const database = createSqliteCreditsD1(
-    new URL('../apps/buyer-auth/migrations/', import.meta.url),
-  );
-  t.after(() => database.raw.close());
-  const state = {
-    now: clock,
-    id: 42,
-    calls: 0,
-    error: '',
-    rate: true,
-    tokenStatus: 200,
-    onProfile: async (): Promise<void> => undefined,
-  };
-  const keys = generateKeyPairSync('ed25519');
-  const key = {
-    kid: 'test',
-    publicKey: Buffer.from(
-      keys.publicKey.export({ format: 'jwk' }).x!,
-      'base64url',
-    ).toString('hex'),
-  };
-  const bindings = {
-    AUTH_DB: database,
-    AUTH_IP_LIMITER: { limit: async () => ({ success: state.rate }) },
-    AUTH_GITHUB_CLIENT_ID: 'test',
-    AUTH_KEY_ID: key.kid,
-    AUTH_SIGNING_KEY: keys.privateKey
-      .export({ type: 'pkcs8', format: 'der' })
-      .toString('base64'),
-  };
-  const worker = createAuthWorker(
-    () => state.now,
-    async (url, init) => {
-      state.calls++;
-      assert.equal(init.redirect, 'manual');
-      if (url === 'https://github.com/login/device/code') {
-        assert.equal(String(init.body), 'client_id=test');
-        return Response.json({
-          device_code: 'synthetic-device-code',
-          user_code: 'BCDF-1234',
-          verification_uri: LIMIT.verificationUri,
-          expires_in: 900,
-          interval: 5,
-        });
-      }
-      if (url === 'https://github.com/login/oauth/access_token') {
-        if (state.error) return Response.json({ error: state.error });
-        return Response.json(
-          { access_token: 'synthetic-oauth-token' },
-          { status: state.tokenStatus },
-        );
-      }
-      assert.equal(url, 'https://api.github.com/user');
-      assert.equal(
-        new Headers(init.headers).get('authorization'),
-        'Bearer synthetic-oauth-token',
-      );
-      await state.onProfile();
-      return Response.json({
-        id: state.id,
-        login: 'synthetic-account',
-        created_at: new Date(state.now).toISOString(),
-      });
-    },
-  );
-  const post = (path: string, body: unknown, env: unknown = bindings) =>
-    worker.fetch(
-      new Request('https://auth.example' + path, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      }),
-      env,
-    );
-  async function begin() {
-    const response = await post(PATH.START, { buyerNodeId: nodeId });
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get('cache-control'), 'no-store');
-    const device = parseBuyerDeviceStart(await response.json());
-    state.now += device.interval * 1000;
-    return { deviceToken: device.deviceToken };
-  }
-  async function login() {
-    const response = await post(PATH.COMPLETE, await begin());
-    assert.equal(response.status, 200);
-    return parseBuyerSession(await response.json());
-  }
-  return { state, key, database, post, login, begin, worker, bindings };
-};
 void test('an account created today may sign in once with one device code and receive a node-only credential', async (t) => {
   const { begin, post, state, key, database } = fixture(t);
   const device = await begin();
@@ -157,8 +75,8 @@ void test('two concurrent renewals have one winner and neither contacts GitHub',
   const calls = state.calls;
   state.now += LIMIT.accessMs;
   const responses = await Promise.all([
-    post(PATH.REFRESH, { refreshToken }),
-    post(PATH.REFRESH, { refreshToken }),
+    post(PATH.REFRESH, rotation(refreshToken)),
+    post(PATH.REFRESH, rotation(refreshToken)),
   ]);
   assert.deepEqual(
     responses.map((response) => response.status).sort(),
@@ -171,7 +89,7 @@ void test('two concurrent renewals have one winner and neither contacts GitHub',
   assert.equal(state.calls, calls);
   state.now = session.refreshExpiresAt;
   assert.equal(
-    (await post(PATH.REFRESH, { refreshToken: session.refreshToken })).status,
+    (await post(PATH.REFRESH, rotation(session.refreshToken))).status,
     401,
   );
 });
@@ -192,7 +110,7 @@ void test('local logout only revokes one device and global logout affects the ac
     { revoked: true },
   );
   assert.equal(
-    (await post(PATH.REFRESH, { refreshToken: first.refreshToken })).status,
+    (await post(PATH.REFRESH, rotation(first.refreshToken))).status,
     401,
   );
   const third = await login();
@@ -200,19 +118,16 @@ void test('local logout only revokes one device and global logout affects the ac
   const other = await login();
   const [revoked, renewed] = await Promise.all([
     post(PATH.LOGOUT, { refreshToken: second.refreshToken, all: true }),
-    post(PATH.REFRESH, { refreshToken: third.refreshToken }),
+    post(PATH.REFRESH, rotation(third.refreshToken)),
   ]);
   assert.equal(revoked.status, 200);
   const refreshToken = renewed.ok
     ? parseBuyerSession(await renewed.json()).refreshToken
     : third.refreshToken;
   for (const token of [refreshToken, second.refreshToken])
-    assert.equal(
-      (await post(PATH.REFRESH, { refreshToken: token })).status,
-      401,
-    );
+    assert.equal((await post(PATH.REFRESH, rotation(token))).status, 401);
   assert.equal(
-    (await post(PATH.REFRESH, { refreshToken: other.refreshToken })).status,
+    (await post(PATH.REFRESH, rotation(other.refreshToken))).status,
     200,
   );
 });
@@ -296,10 +211,7 @@ void test('an HTTP error carrying an OAuth token never authorizes a session', as
   assert.equal(response.status, 503);
   assert.equal(parseBuyerAuthError(await response.json()), ERROR.UNAVAILABLE);
   assert.equal(state.calls, 2);
-  assert.equal(
-    database.raw.prepare('select * from buyer_sessions').all().length,
-    0,
-  );
+  assert.equal(sessionCount(database), 0);
 });
 
 void test('a slow profile request retains the poll lease across both GitHub exchanges', async (t) => {
@@ -318,4 +230,159 @@ void test('a slow profile request retains the poll lease across both GitHub exch
     duplicate && typeof duplicate === 'object' && 'interval' in duplicate,
   );
   assert.equal(state.calls, 3);
+});
+
+void test('a device token alone cannot authorize a node or poll GitHub', async (t) => {
+  const { begin, post, state, database } = fixture(t);
+  const { deviceToken } = await begin();
+  const calls = state.calls;
+  assert.equal((await post(PATH.COMPLETE, { deviceToken })).status, 400);
+  assert.equal(state.calls, calls);
+  assert.equal(sessionCount(database), 0);
+});
+void test('a refresh token alone cannot rotate a session', async (t) => {
+  const { login, post, bindings } = fixture(t);
+  const { refreshToken } = await login();
+  assert.equal((await post(PATH.REFRESH, { refreshToken })).status, 400);
+  const noLimit = { ...bindings, AUTH_ACCOUNT_LIMITER: undefined };
+  assert.equal(
+    (await post(PATH.REFRESH, rotation(refreshToken), noLimit)).status,
+    503,
+  );
+  assert.equal(
+    (await post(PATH.LOGOUT, { refreshToken, all: false }, noLimit)).status,
+    200,
+  );
+});
+void test('node and account limits separately deny session issuance', async (t) => {
+  for (const scope of ['AUTH_NODE_LIMITER', 'AUTH_ACCOUNT_LIMITER']) {
+    const { begin, post, bindings, database } = fixture(t);
+    const response = await post(PATH.COMPLETE, await begin(), {
+      ...bindings,
+      [scope]: { limit: async () => ({ success: false }) },
+    });
+    assert.equal(response.status, 429);
+    assert.equal(sessionCount(database), 0);
+  }
+});
+
+void test('wrong node, route and challenge fail before poll or rotation and leave the real proof usable', async (t) => {
+  const { post, begin, state } = fixture(t);
+  const first = await begin();
+  const second = await begin();
+  const calls = state.calls;
+  const other = generateKeyPairSync('ed25519').privateKey;
+  for (const nodeProof of [
+    second.nodeProof,
+    proof(PATH.REFRESH, first.deviceToken),
+    proof(PATH.COMPLETE, first.deviceToken, other),
+  ]) {
+    assert.equal(
+      (await post(PATH.COMPLETE, { ...first, nodeProof })).status,
+      401,
+    );
+  }
+  assert.equal(state.calls, calls);
+  const { refreshToken } = parseBuyerSession(
+    await (await post(PATH.COMPLETE, first)).json(),
+  );
+  assert.equal(
+    (await post(PATH.REFRESH, { refreshToken, nodeProof: first.nodeProof }))
+      .status,
+    401,
+  );
+  assert.equal((await post(PATH.REFRESH, rotation(refreshToken))).status, 200);
+});
+
+void test('sign-in never claims credit and a status proof cannot authorize Claim', async (t) => {
+  const { begin, post, bindings, key } = fixture(t);
+  const calls: string[] = [];
+  const env = {
+    ...bindings,
+    AUTH_CREDITS: {
+      async fetch(request: Request) {
+        assert.equal(request.redirect, 'manual');
+        const value: unknown = await request.json();
+        assert.ok(value && typeof value === 'object' && 'claimToken' in value);
+        const payload = await verifyFreeCreditClaim(
+          value.claimToken,
+          publicAddressFromHex(key.publicKey),
+        );
+        assert.equal(payload.offerDigest, WELCOME_OFFER_DIGEST);
+        assert.equal(payload.buyer, publicAddressFromHex(nodeId));
+        calls.push(payload.claim ? 'claim' : 'status');
+        return payload.claim
+          ? Response.json({ error: 'CAMPAIGN_FULL' }, { status: 429 })
+          : Response.json({
+              status: 'eligible',
+              valueUsdMicros: 10000000,
+              grantTtlDays: 30,
+              privateField: 'canary',
+            });
+      },
+    },
+  };
+  const result = await post(PATH.COMPLETE, await begin(), env);
+  const { refreshToken } = parseBuyerSession(await result.json());
+  assert.deepEqual(calls, []);
+  const read = {
+    refreshToken,
+    nodeProof: proof(PATH.CREDIT_STATUS, refreshToken),
+  };
+  assert.deepEqual(await (await post(PATH.CREDIT_STATUS, read, env)).json(), {
+    status: 'eligible',
+    valueUsdMicros: 10000000,
+    grantTtlDays: 30,
+  });
+  assert.equal((await post(PATH.CREDIT_CLAIM, read, env)).status, 401);
+  assert.deepEqual(calls, ['status']);
+  const full = await post(
+    PATH.CREDIT_CLAIM,
+    { refreshToken, nodeProof: proof(PATH.CREDIT_CLAIM, refreshToken) },
+    env,
+  );
+  assert.deepEqual(await full.json(), { status: 'full' });
+  assert.deepEqual(calls, ['status', 'claim']);
+});
+
+void test('credit failure phases never log buyer credentials or service response details', async (t) => {
+  const { login, post, bindings } = fixture(t);
+  const { refreshToken } = await login();
+  const nodeProof = proof(PATH.CREDIT_STATUS, refreshToken);
+  const body = { refreshToken, nodeProof };
+  const warnings = t.mock.method(console, 'warn', () => undefined);
+  const detail = 'synthetic-credit-detail';
+  const canaries = [refreshToken, nodeProof, detail];
+  await assertUnavailable(
+    await post(PATH.CREDIT_STATUS, body),
+    warnings,
+    ['config', 'invalid'],
+    canaries,
+  );
+  for (const [cause, fetch] of [
+    ['body', async () => Response.json({ detail })],
+    [
+      'network',
+      async () => {
+        throw new Error(detail);
+      },
+    ],
+    [
+      'timeout',
+      async () => {
+        throw new DOMException(detail, 'TimeoutError');
+      },
+    ],
+    ['429', async () => Response.json({ detail }, { status: 429 })],
+    ['5xx', async () => new Response(detail, { status: 503 })],
+  ] as const) {
+    warnings.mock.resetCalls();
+    const env = { ...bindings, AUTH_CREDITS: { fetch } };
+    await assertUnavailable(
+      await post(PATH.CREDIT_STATUS, body, env),
+      warnings,
+      ['credits', cause],
+      canaries,
+    );
+  }
 });

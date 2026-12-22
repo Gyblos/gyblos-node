@@ -1,17 +1,21 @@
 // Freezes the highest buyer voucher before autonomous seller close; retries never change that total.
 import { signCloseAuthorization } from '@x402/svm';
+import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
+  PaymentSessionError,
   SESSION_CODES,
   SESSION_STATES,
   sessionFail,
 } from '@gyblos/protocol/payment-session';
 
 import { requireSettlementResponse } from './batch-sdk-diagnostics';
+import type { serial } from './batch-session-store';
 import type { BatchSellerContext } from './batch-session-types';
 import { waitBatch } from './batch-session-wait';
 import { acceptClosedSettlement } from './channel-reconcile-settlement';
+import { SELLER_CHAIN_STALE } from './constants';
 
 async function prepareClose(context: BatchSellerContext) {
   const { options, store, requirements } = context;
@@ -24,10 +28,11 @@ async function prepareClose(context: BatchSellerContext) {
   const seconds = Math.floor(
     options.now() / BATCH_SESSION_DEFAULTS.millisecondsPerSecond,
   );
-  const closing = await waitBatch(
-    options.closing(previous.channelId),
+  const found = await waitBatch(
+    options.chainStatus(previous.channelId),
     options.operationMs,
   );
+  const closing = found?.status === UPTO_CHANNEL_ACCOUNT.statuses.CLOSING;
   if (
     previous.closing &&
     previous.closing.type === (closing ? 'seal' : 'refund') &&
@@ -104,7 +109,63 @@ export async function closeBatch(context: BatchSellerContext) {
   requireSettlementResponse(response, requirements.network);
   return sessionFail(SESSION_CODES.UNVERIFIED);
 }
-export async function tickBatch(context: BatchSellerContext) {
+export function requireRecentChainRead(context: BatchSellerContext) {
+  if (
+    context.options.now() - context.chainReadAt >
+    BATCH_SESSION_DEFAULTS.chainStaleMs
+  )
+    throw Object.defineProperty(
+      new PaymentSessionError(SESSION_CODES.UNAVAILABLE),
+      SELLER_CHAIN_STALE,
+      { value: true },
+    );
+}
+export function sellerPolls(
+  context: BatchSellerContext,
+  exclusive: ReturnType<typeof serial>,
+  failed: () => void,
+) {
+  const polls = new Set<Promise<unknown>>();
+  const tick = async () => {
+    const ended = await readEnded(context);
+    return exclusive(() => tickBatch(context, ended));
+  };
+  const timer = setInterval(() => {
+    const poll = tick().catch(failed);
+    polls.add(poll);
+    void poll.finally(() => polls.delete(poll));
+  }, context.options.pollMs ?? BATCH_SESSION_DEFAULTS.pollMs);
+  timer.unref();
+  return {
+    tick,
+    async stop() {
+      clearInterval(timer);
+      await Promise.all(polls);
+    },
+  };
+}
+async function readEnded(context: BatchSellerContext) {
+  const { options, store } = context;
+  const state = store.read();
+  if (!state.opening || state.state === SESSION_STATES.CLOSED) return undefined;
+  const readAt = options.now();
+  const found = await waitBatch(
+    options.chainStatus(state.channelId),
+    options.operationMs,
+  );
+  if (!found) return undefined;
+  if (found.status !== UPTO_CHANNEL_ACCOUNT.statuses.OPEN)
+    return state.channelId;
+  if (context.chainSlot !== undefined && found.slot <= context.chainSlot)
+    return undefined;
+  context.chainSlot = found.slot;
+  context.chainReadAt = readAt;
+  return undefined;
+}
+async function tickBatch(
+  context: BatchSellerContext,
+  endedChannel: string | undefined,
+) {
   const { options, store } = context;
   const state = store.read();
   if (!state.opening || state.state === SESSION_STATES.CLOSED) return undefined;
@@ -143,7 +204,7 @@ export async function tickBatch(context: BatchSellerContext) {
     (retained >= BATCH_SESSION_DEFAULTS.maxRequests &&
       !generating &&
       !unsigned) ||
-    (await waitBatch(options.closing(state.channelId), options.operationMs)) ||
+    endedChannel === state.channelId ||
     (unusedOpen
       ? unusedIdle
       : idle &&

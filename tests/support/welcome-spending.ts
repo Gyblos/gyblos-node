@@ -1,0 +1,186 @@
+import assert from 'node:assert/strict';
+
+import { MAINNET, MAINNET_USDC } from '@gyblos/config';
+import { createControlQuote } from '@gyblos/core/control-quotes';
+import { FreeSellerLedger } from '@gyblos/core/free-admission';
+import { CREDIT_MODELS } from '@gyblos/free-credits/constants';
+import { createSellerFreeOffers } from '@gyblos/node/free-offers';
+import { listedPrices } from '@gyblos/node/seller-offer';
+import {
+  FREE_CHAT_ROLES,
+  FREE_CREDIT,
+  OFFER_PRICING_KINDS,
+  REASONING_LEVELS,
+} from '@gyblos/protocol/constants';
+import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import { signFreeCreditMessage } from '@gyblos/protocol/free-credit';
+import {
+  buildFreeExecutionRequest,
+  welcomeUse,
+} from '@gyblos/protocol/free-execution';
+import { signOfferV2 } from '@gyblos/protocol/offer-v2';
+import {
+  bytesHex,
+  publicAddressBytes,
+} from '@gyblos/protocol/public-validation';
+import type { Signer } from '@gyblos/protocol/signing';
+
+import { controlFixture } from './control-fixture';
+import { buyer, ORIGIN, seller } from './free-credits-fixture';
+import {
+  BUDGET,
+  claimedFixture,
+  remaining,
+} from './free-credits-usage-helpers';
+import { fakeLiveOffer } from './seller-offers';
+
+export async function authorizeWelcome(
+  quote: SignedOfferV2,
+  grant: string,
+  sign: Signer,
+) {
+  return {
+    grant,
+    useSignature: await signFreeCreditMessage(
+      'use',
+      welcomeUse(quote, grant),
+      sign,
+    ),
+  };
+}
+export async function welcomeFixture(
+  refuse = false,
+  loseReport: boolean | 'body' | 'conflict' = false,
+  reasoning = false,
+) {
+  const { credit, grant } = await claimedFixture();
+  const id = CREDIT_MODELS.KIMI_K3;
+  const node = bytesHex(publicAddressBytes(seller.address));
+  const peer = bytesHex(publicAddressBytes(buyer.address));
+  const source = await controlFixture();
+  const signed = await createControlQuote(
+    source.request,
+    source.context,
+    source.ownerSigner,
+  );
+  let now = signed.offer.issuedAt;
+  const { live } = fakeLiveOffer(0, now, {}, id);
+  live.offer = {
+    kind: OFFER_PRICING_KINDS.PAID,
+    modelId: id,
+    reasoning: reasoning ? [REASONING_LEVELS.LOW] : live.offer.reasoning,
+    prices: { inputAtomicPerMtok: '1000000', outputAtomicPerMtok: '2000000' },
+  };
+  const prices = listedPrices(live.offer);
+  const quote = await signOfferV2(
+    {
+      ...signed.offer,
+      network: MAINNET,
+      mint: MAINNET_USDC,
+      model: live.model,
+      selection: live.selection,
+      reasoning: reasoning ? REASONING_LEVELS.LOW : signed.offer.reasoning,
+      prices,
+      nodeId: node,
+      buyerNodeId: peer,
+    },
+    source.ownerSigner,
+  );
+  const auth = await authorizeWelcome(quote, grant, buyer.signer);
+  const request = buildFreeExecutionRequest(
+    quote,
+    {
+      messages: [{ role: FREE_CHAT_ROLES.USER, content: 'hello' }],
+      maxTokens: 10,
+    },
+    auth,
+  );
+  const calls: string[] = [];
+  const generate = live.engine.generate.bind(live.engine);
+  live.engine.generate = async (...args) => {
+    calls.push('generate');
+    assert.equal(remaining(credit), BUDGET - 1000);
+    return generate(...args);
+  };
+  let outage = false;
+  let rejected = false;
+  let afterPost: ((path: string) => void) | undefined;
+  const send: typeof fetch = async (url, init) => {
+    const path = new URL(String(url)).pathname;
+    calls.push(path);
+    const data: unknown = JSON.parse(String(init?.body));
+    assert.doesNotMatch(JSON.stringify(data), /hello|answer/u);
+    if (outage && path === FREE_CREDIT.reportPath)
+      throw new Error('synthetic-secret');
+    if (refuse) return new Response(null, { status: 403 });
+    if (rejected && path === FREE_CREDIT.reportPath)
+      return Response.json(
+        { error: FREE_CREDIT.alreadyReported },
+        { status: 409 },
+      );
+    const response = await credit.post(path, data);
+    afterPost?.(path);
+    if (loseReport && path === FREE_CREDIT.reportPath) {
+      const interrupted = typeof loseReport === 'string';
+      const status = loseReport === 'conflict' ? 409 : 200;
+      loseReport = false;
+      if (interrupted)
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new Error('disconnected'));
+            },
+          }),
+          { status },
+        );
+      throw new Error('synthetic lost response');
+    }
+    return Response.json(response.body, { status: response.status });
+  };
+  const ledger = new FreeSellerLedger(now - 1, 1);
+  const diagnostics: unknown[] = [];
+  const serve = (allowed = node) =>
+    createSellerFreeOffers(() => [live], {
+      owner: quote.offer.owner,
+      nodeId: node,
+      now: () => now,
+      ledger,
+      welcome: {
+        origin: ORIGIN,
+        diagnostics: (record) => {
+          diagnostics.push(record);
+        },
+        sign: seller.signer,
+        nodes: [{ node: allowed, id }],
+        send,
+      },
+    });
+  return {
+    calls,
+    credit,
+    request,
+    serve,
+    peer,
+    prices,
+    live,
+    ledger,
+    diagnostics,
+    dropReports() {
+      outage = true;
+    },
+    reject() {
+      rejected = true;
+    },
+    failReports() {
+      afterPost = (path) => {
+        if (path === FREE_CREDIT.reportPath)
+          throw new Error('synthetic secret');
+      };
+    },
+    expire() {
+      afterPost = () => {
+        now = quote.offer.expiresAt;
+      };
+    },
+  };
+}

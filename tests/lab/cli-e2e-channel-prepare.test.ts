@@ -9,6 +9,8 @@ import {
   CLI_E2E_PRICES,
   cliE2eHost,
 } from '../support/cli-e2e-host';
+import { cliE2eListed } from '../support/cli-e2e-listed';
+import { paidReply } from '../support/cli-e2e-seller-failures';
 import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
@@ -64,7 +66,11 @@ void test(
   'after the seller idle-closes a prepared channel the next question opens one new channel',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
-    const host = await cliE2eHost({ [CLI_E2E_ENV.expiredCheckMs]: '500' });
+    const host = await cliE2eHost({
+      [CLI_E2E_ENV.expiredCheckMs]: '500',
+      [CLI_E2E_ENV.pollMs]: '500',
+      [CLI_E2E_ENV.readinessTickMs]: '30000',
+    });
     try {
       const seller = await host.seller();
       const buyer = await host.buyer([seller]);
@@ -96,9 +102,10 @@ void test(
         'the idle close and full refund before expiry',
       );
       assert.equal(await buyer.balance(), funded);
+      await cliE2eListed(host, seller);
       const sent = host.chain.sent().length;
       const reply = await buyer.ask('short question after the idle close');
-      assert.equal(reply.execution, 'paid', reply.error);
+      assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
       const [next] = await buyer.pool();
       assert.ok(next?.stored);
       assert.notEqual(next.stored.snapshot.channelId, prepared);

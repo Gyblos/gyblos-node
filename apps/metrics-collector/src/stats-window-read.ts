@@ -3,7 +3,15 @@ import { and, asc, between, eq, type SQL } from 'drizzle-orm';
 import { AGG_STATE_ID, type CollectorChain } from './constants';
 import type { CollectorDatabase } from './d1-client';
 import { dayOfTime } from './days';
-import { aggDays, aggDirtyDays, aggSellerHourly, aggState } from './schema';
+import {
+  aggDays,
+  aggDirtyDays,
+  aggProbeHourly,
+  aggSellerFirstTextHourly,
+  aggSellerHourly,
+  aggSellerSpeedHourly,
+  aggState,
+} from './schema';
 import { inRange } from './sql-primitives';
 import { captureStartQueries } from './stats-coverage-read';
 import {
@@ -13,6 +21,7 @@ import {
   topModels,
   totals,
 } from './stats-read';
+import { decodeRows, firstTextRows, probeRows } from './stats-speed-read';
 import type { StatsWindowReader } from './stats-store';
 import { chainWindow } from './stats-window-chain-read';
 import { bucketOf, inHours, type StatsWindow } from './windows';
@@ -94,16 +103,50 @@ export function windowReader(
       ]);
       return { totals: rows, coverage: coverageOf(...coverage) };
     },
-    modelsWindow: (window) =>
-      modelTotals(orm, inRange(hourly.hour, inHours(window)), hourly),
+    async modelsWindow(window) {
+      const hours = inHours(window);
+      const speed = aggSellerSpeedHourly;
+      const [models, decode] = await orm.batch([
+        modelTotals(orm, inRange(hourly.hour, hours), hourly),
+        decodeRows(orm, speed, inRange(speed.hour, hours)),
+      ]);
+      return { models, decode };
+    },
     async sellerWindow(nodeId, window) {
       const mine = eq(hourly.sellerNodeId, nodeId);
-      const [rows, models, ...coverage] = await orm.batch([
-        bucketTotals(orm, window, mine),
-        sellerModels(orm, and(mine, inRange(hourly.hour, inHours(window)))),
-        ...bucketCoverageQueries(orm, window),
-      ]);
-      return { totals: rows, models, coverage: coverageOf(...coverage) };
+      const speed = aggSellerSpeedHourly;
+      const hours = inHours(window);
+      const first = aggSellerFirstTextHourly;
+      const probe = aggProbeHourly;
+      const [rows, models, decode, firstText, probed, ...coverage] =
+        await orm.batch([
+          bucketTotals(orm, window, mine),
+          sellerModels(orm, and(mine, inRange(hourly.hour, hours))),
+          decodeRows(
+            orm,
+            speed,
+            and(eq(speed.sellerNodeId, nodeId), inRange(speed.hour, hours)),
+          ),
+          firstTextRows(
+            orm,
+            first,
+            and(eq(first.sellerNodeId, nodeId), inRange(first.hour, hours)),
+          ),
+          probeRows(
+            orm,
+            probe,
+            and(eq(probe.sellerNodeId, nodeId), inRange(probe.hour, hours)),
+          ),
+          ...bucketCoverageQueries(orm, window),
+        ]);
+      return {
+        totals: rows,
+        models,
+        decode,
+        firstText,
+        probe: probed,
+        coverage: coverageOf(...coverage),
+      };
     },
     chainWindow: (window) => chainWindow(orm, window, chain),
   };

@@ -115,8 +115,10 @@ const SERVICE_MANAGER =
 
 export const CLI_E2E_COVERAGE: CliE2eCoverage = {
   tests: {
-    setup: ['tests/support/cli-e2e-host.ts'],
+    setup: ['tests/support/cli-e2e-host.ts', 'tests/lab/cli-e2e-help.test.ts'],
+    'buyer setup': ['tests/lab/cli-e2e-help.test.ts'],
     'seller start': ['tests/lab/cli-e2e-lifecycle.test.ts'],
+    'seller status': ['tests/lab/cli-e2e-engine-loading.test.ts'],
     'buyer init': [
       'tests/support/cli-e2e-host.ts',
       'tests/lab/cli-e2e-network-choice.test.ts',
@@ -130,11 +132,15 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
       'tests/lab/cli-e2e-chat-prices.test.ts',
       'tests/lab/cli-e2e-chat-shortfall.test.ts',
       'tests/lab/cli-e2e-request-timing.test.ts',
+      'tests/lab/cli-e2e-chat-json.test.ts',
     ],
     'buyer when-exhausted': ['tests/lab/cli-e2e-pool-exhausted.test.ts'],
     'buyer login': ['tests/lab/cli-e2e-buyer-profile.test.ts'],
     'buyer logout': ['tests/lab/cli-e2e-buyer-profile.test.ts'],
     'buyer whoami': ['tests/lab/cli-e2e-buyer-profile.test.ts'],
+    'buyer max': ['tests/lab/cli-e2e-buyer-max-balance.test.ts'],
+    'buyer balance': ['tests/lab/cli-e2e-buyer-max-balance.test.ts'],
+    'buyer doctor': ['tests/lab/cli-e2e-buyer-doctor.test.ts'],
     'buyer withdraw': ['tests/lab/cli-e2e-pool-restart.test.ts'],
     'buyer channels': ['tests/lab/cli-e2e-channel-close.test.ts'],
     'buyer channels close': ['tests/lab/cli-e2e-channel-close.test.ts'],
@@ -169,16 +175,6 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
       kind: OUT_OF_HARNESS,
       reason:
         'Downloads the pinned tokenizer over the network, which the E2E child forbids; tests/node-tokenizer.test.ts covers it.',
-    },
-    'buyer setup': {
-      kind: OUT_OF_HARNESS,
-      reason:
-        'Prepares the pinned tokenizer for the buyer over the network, which the E2E child forbids; tests/buyer-setup.test.ts covers it.',
-    },
-    'seller status': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that runs seller status; the harness reads the status file directly instead.',
     },
     'seller register': {
       kind: PENDING,
