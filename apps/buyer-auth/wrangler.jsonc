@@ -11,6 +11,9 @@
       "database_id": "71ed1a14-36f0-43f5-8876-6a4cb720fd36",
     },
   ],
+  "services": [
+    { "binding": "AUTH_CREDITS", "service": "gyblos-credits-mainnet" },
+  ],
   "main": "./src/worker.ts",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
