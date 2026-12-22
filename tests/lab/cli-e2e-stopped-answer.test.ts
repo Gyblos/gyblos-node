@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
 
 import { CLI_E2E_ENV } from '../support/cli-e2e-constants';
 import {
@@ -9,9 +8,9 @@ import {
   delegatedKey,
   STOP_OPTIONS as OPTIONS,
   prepared,
-  READ_MS,
   ROUND_TRIP_MS,
   stream,
+  type Buyer,
 } from '../support/cli-e2e-stop';
 import { cliE2eUntil } from '../support/cli-e2e-wait';
 
@@ -60,39 +59,45 @@ void test(
   },
 );
 
+async function together(buyer: Buyer) {
+  const asked = ['one', 'two'].map((name) => {
+    const stop = new AbortController();
+    const reply = stream(buyer, name, stop.signal);
+    void reply.catch(() => undefined);
+    return { stop, reply };
+  });
+  const [first, second] = asked;
+  const running = await Promise.race(
+    asked.map((question) => question.reply.then(() => question)),
+  );
+  return { running, waiting: running === first ? second! : first! };
+}
+
 void test(
   'stopping one of two questions to the same seller leaves the other alone',
   OPTIONS,
   async () => {
-    const { host, engine, buyer, paid } = await prepared();
+    const { host, engine, buyer, paid } = await prepared({
+      [CLI_E2E_ENV.sellerMessageMs]: String(ROUND_TRIP_MS),
+    });
     try {
       await buyer.start();
       answered(await buyer.ask('before'));
       const start = await paid();
       engine.stall(true);
-      const first = await stream(buyer, 'first', AbortSignal.timeout(READ_MS));
-      const queued = new AbortController();
-      const second = stream(buyer, 'second', queued.signal).catch(
-        (error: unknown) => error,
-      );
-      await delay(ROUND_TRIP_MS);
-      queued.abort();
-      assert.ok((await second) instanceof Error);
+      const queued = await together(buyer);
+      queued.waiting.stop.abort();
+      await assert.rejects(queued.waiting.reply, { name: 'AbortError' });
       assert.equal(await paid(), start);
-      engine.stall(false);
-      const third = buyer.ask('third');
       engine.finish();
-      assert.ok((await first.rest()).includes('"finish_reason":"stop"'));
-      answered(await third);
+      const whole = await (await queued.running.reply).rest();
+      assert.ok(whole.includes('"finish_reason":"stop"'));
 
-      engine.stall(true);
-      const stop = new AbortController();
-      await stream(buyer, 'fourth', stop.signal);
-      const waiting = buyer.ask('fifth');
-      await delay(ROUND_TRIP_MS);
+      const stopped = await together(buyer);
       engine.stall(false);
-      stop.abort();
-      answered(await waiting);
+      stopped.running.stop.abort();
+      const other = await (await stopped.waiting.reply).rest();
+      assert.ok(other.includes('"finish_reason":"stop"'));
       assert.equal((await buyer.pool()).length, 1);
     } finally {
       await host.close();

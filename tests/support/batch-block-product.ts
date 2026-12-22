@@ -9,7 +9,7 @@ import {
 } from '@gyblos/node/batch-seller';
 import { recountedMeter } from '@gyblos/node/free-meter';
 import type { BuyerReceiptEvidence } from '@gyblos/node/receipts';
-import { createSellerStops } from '@gyblos/node/seller-stops';
+import { createSellerStops } from '@gyblos/node/stopped-generation';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';

@@ -12,14 +12,13 @@ import {
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { BatchExchangeTail } from '@gyblos/transport-iroh/batch-server';
 
-import { createLongRequestBudget } from './seller-long-requests';
+import { createLongRequestBudget, observeOutput } from './seller-long-requests';
 import {
   startSellerSessions,
   type SellerSessionHost,
   type SellerSessionOptions,
 } from './seller-sessions';
-import { createSellerStops } from './seller-stops';
-import { observeOutput } from './seller-unpaid-output';
+import { createSellerStops } from './stopped-generation';
 
 export interface SellerSessionComposition {
   registry: BatchSellerRegistry;

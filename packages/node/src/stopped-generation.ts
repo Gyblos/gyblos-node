@@ -1,4 +1,9 @@
-import { batchFail } from '@gyblos/protocol/batch-channel';
+import { canonicalJson } from '@gyblos/protocol';
+import {
+  BATCH_METHODS,
+  batchFail,
+  type BatchChannelRequest,
+} from '@gyblos/protocol/batch-channel';
 import {
   CONTROL_METERING_MODES,
   ENGINE_DONE_REASONS,
@@ -9,6 +14,7 @@ import type {
   InferenceResult,
 } from '@gyblos/protocol/inference';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import type { SessionStopTarget } from '@gyblos/protocol/session-stop';
 
 import { STOPPED_ENGINE_GRACE_MS } from './constants';
 import {
@@ -146,5 +152,34 @@ export function stoppedResult(
     ...(delivered.reasoning ? { reasoning: delivered.reasoning } : {}),
     usage,
     finishReason: ENGINE_DONE_REASONS.STOP,
+  };
+}
+
+const keyOf = (peer: string, { channelId, requestId }: SessionStopTarget) =>
+  canonicalJson([peer, channelId, requestId]);
+
+export function createSellerStops() {
+  const running = new Map<string, AbortController>();
+  return {
+    stop(target: SessionStopTarget, peer: string) {
+      const current = running.get(keyOf(peer, target));
+      current?.abort();
+      return current !== undefined;
+    },
+    async run<T>(
+      request: BatchChannelRequest,
+      peer: string,
+      work: (halt?: AbortSignal) => Promise<T>,
+    ) {
+      if (request.method !== BATCH_METHODS.EXECUTE) return work();
+      const key = keyOf(peer, request.params);
+      const controller = new AbortController();
+      running.set(key, controller);
+      try {
+        return await work(controller.signal);
+      } finally {
+        running.delete(key);
+      }
+    },
   };
 }
