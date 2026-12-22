@@ -654,11 +654,30 @@ publishing fragments. The terminal's text must equal all fragments, and EOF is
 required before the buyer approves usage. Frames, total bytes and the number of
 events are bounded, and every wait uses the request's original deadline.
 
-Cancelling before a verified terminal creates no new approval. It stops
-publication, aborts generation and keeps any pending financial intent. Once
-verified usage is durably approved, cancelling can't revoke it; recovery only
-resends that original approval. The buyer's next question to that seller
-[releases the cancelled request](#multiple-sellers).
+### Stopping an answer
+
+Stopping a paid answer ends it early; it doesn't cancel the payment
+([ADR 0047](adr/0047-stopped-answer-pays-delivered.md)). The buyer sends a stop
+notice on `gyblos/session-stop/1`, the seller stops the engine and bills the
+input plus the text it delivered, and the buyer verifies and signs that bill
+like any other. The same channel then takes the next question. Ctrl+C in
+`gyblos buyer chat` and a client that disconnects from the local API both stop
+the answer.
+
+- Without delivered text the request is released on both sides and costs
+  nothing. A question still waiting for its turn is never sent.
+- An answer that ended before the notice arrived keeps its full bill.
+- With checkpoints, the approved blocks are paid and the stopped answer ends as
+  a complete one, so the question can be asked again.
+- The buyer waits up to one second for each reply to the notice and up to five
+  for the bill. If the seller doesn't know the notice or doesn't answer, the
+  buyer cuts the connection and pays nothing.
+
+If the connection or the buyer's program ends before a bill is signed, nothing
+new is approved. The buyer sends the notice for that request when it returns,
+and its next question to that seller [releases it](#multiple-sellers). Once
+verified usage is durably approved, stopping can't revoke it; recovery only
+resends that original approval.
 
 ### Block checkpoints
 
@@ -1112,12 +1131,13 @@ downgrade.
 - Wire: the session channel is ALPN `gyblos/session/4`, and block checkpoints
   use `gyblos/session/6`. One bidirectional stream carries one request and
   reply; the operations are `prepare`, `open`, `execute`, `approve`, `snapshot`
-  and `close`. The [wire specification](../packages/protocol/SPEC.md) owns the
-  formats.
+  and `close`. The stop notice uses `gyblos/session-stop/1`. The
+  [wire specification](../packages/protocol/SPEC.md) owns the formats.
 - Admission: endpoint connection and rate limits and request quotas apply before
-  the session's own one-call budget. The seller's worker belongs to the
-  financial service, not the connection, so closing the buyer's connection
-  doesn't stop settlement.
+  the session's own one-call budget. A new paid connection replaces the same
+  buyer's earlier one when that one has no request in progress. The seller's
+  worker belongs to the financial service, not the connection, so closing the
+  buyer's connection doesn't stop settlement.
 - Trust: hosts supply identity, catalog, request and budget verification and
   finalized-chain observers as trusted ports, never as callbacks from discovery.
   They verify the RPC genesis before providing chain signers. Mainnet terms are

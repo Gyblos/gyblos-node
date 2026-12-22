@@ -385,6 +385,8 @@ Once streaming starts, the HTTP status stays 200. Chat Completions sends a final
 
 If the buyer confirms a cancellation before payment preparation and dispatch, the reserved allowance becomes available again.
 
+When your tool closes the connection during a paid answer, the answer stops there. You pay for your question and the text your buyer had already received, and the key is charged that amount instead of the maximum. If no text had arrived, nothing is charged. This needs an updated seller; an older one is not paid for a cut answer.
+
 Errors use each API's own shape, so SDKs raise their usual exceptions. For other problems, see
 [Troubleshooting](/en/help/troubleshooting#buyer-and-desktop).
 

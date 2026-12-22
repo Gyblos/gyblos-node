@@ -1,0 +1,82 @@
+# ADR 0047: A stopped answer is a shorter answer, billed for what arrived
+
+- Status: Accepted
+- Date: 2026-12-22
+- Owners: Gyblos maintainers
+
+## Context
+
+A buyer that stopped a paid answer closed its connection, so it paid nothing for
+the text it had read, and the seller had already paid its engine. The channel
+stayed busy until the next request released it
+([ADR 0046](0046-next-request-releases-unsigned.md)). Paying nothing is unfair
+to the seller, and paying the reserved maximum is unfair to the buyer.
+
+## Decision
+
+Stopping means "the answer ends here". The buyer keeps the paid connection open
+and sends a stop notice on a separate one, `gyblos/session-stop/1`, naming the
+channel and the request. The seller takes the buyer's identity from that
+connection and stops only that buyer's own running request; any other notice has
+no effect. It then stops the engine, saves one bill for the delivered text and
+ends the answer the usual way. The buyer verifies the bill, signs it, and the
+seller confirms. No transaction or deposit is involved.
+
+The seller declares the bill and the buyer verifies it, as in a complete answer:
+
+- An offer recounted with a tokenizer recounts the delivered text.
+- A declared offer uses the counts the provider gave during the answer (vLLM's
+  `continuous_usage_stats`, and the input count at the start of an Anthropic
+  Messages stream). For text without a count, it estimates tokens from the
+  characters and token counts of complete answers of the same offer, kept in
+  memory with input and output apart. Before the first complete answer it
+  assumes five characters per token.
+- The bill never exceeds the requested or quoted maximum, and passes the same
+  declared-usage limits and overbilling check as any declared answer.
+- Reasoning counts as delivered text. An unfinished tool call does not.
+- Without delivered text the charge is zero.
+
+A seller's saved bill decides every race. If the answer ended before the notice
+arrived, the full bill stands. A signature is never undone: if it could not be
+sent, it is sent again before another question.
+
+Welcome credit has no notice. The seller reports a cut answer by the same rule.
+
+## Measured estimate
+
+The estimate was compared with 12 public tokenizers on documentation, code and
+JSON in English and Spanish, and on one text in German, Chinese, Japanese,
+Korean, Russian, Arabic, Hindi and Vietnamese.
+
+| Answer                                      | Mean error | 5th to 95th percentile | Extremes      |
+| ------------------------------------------- | ---------- | ---------------------- | ------------- |
+| Stopped half way, learned from similar text | 0 %        | −14 % to +15 %         | −65 % / +29 % |
+| Stopped half way, learned from mixed text   | −4 %       | −40 % to +34 %         | −71 % / +58 % |
+
+An answer stopped at 99 % costs about 1 % less on average than the whole answer
+in every language, with extremes of −46 % and +22 %, so stopping just before the
+end is no discount.
+
+## Consequences
+
+- Both sides are paid and charged for what was delivered, and the next question
+  runs on the same channel.
+- An earlier seller refuses the notice protocol. The buyer then cuts the
+  connection as before, within a second, without paying.
+- An earlier buyer that cuts the connection pays nothing, as before.
+- When the buyer's program or connection dies, nothing is signed or charged. A
+  returning buyer sends the notice for that request before asking the seller for
+  proof, and its new connection replaces its own quiet one, so it does not wait
+  for the old connection to time out.
+- Text already on its way when the user stops is delivered and paid.
+- A client that disconnects from the local API stops the answer. It pays for the
+  text its buyer received, even if the client asked for a complete response and
+  read none of it.
+
+## Alternatives considered
+
+- A fixed discount on characters, computed alike on both sides. It charged 20 to
+  45 % too little, so stopping just before the end was always cheaper.
+- Charging the reserved maximum. It charges for text nobody received.
+- Paying while reading. It needs more signatures per answer; a later change can
+  use the same billing rule.
