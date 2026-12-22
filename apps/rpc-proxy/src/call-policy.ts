@@ -9,12 +9,12 @@ import {
   RPC_PROXY_LIMITS as LIMIT,
   RPC_PROXY_PAYMENT_PROGRAMS as PROGRAM,
   RPC_PROXY_METHODS,
+  RPC_PROXY_SEND,
 } from '@gyblos/config/rpc-proxy';
 
 const ALLOWED = new Set<string>(Object.values(PROGRAM));
 const METHODS = new Set<string>(RPC_PROXY_METHODS);
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/u;
-const SEND_TRANSACTION = 'sendTransaction';
 
 function wireBytes(params: unknown): Uint8Array | undefined {
   if (!Array.isArray(params) || params.length !== 2) return undefined;
@@ -68,7 +68,7 @@ function isPaymentTransaction(bytes: Uint8Array): boolean {
 
 export function allowedCall(method: string, params: unknown): boolean {
   if (!METHODS.has(method)) return false;
-  if (method !== SEND_TRANSACTION) return true;
+  if (method !== RPC_PROXY_SEND) return true;
   try {
     const bytes = wireBytes(params);
     return bytes !== undefined && isPaymentTransaction(bytes);
