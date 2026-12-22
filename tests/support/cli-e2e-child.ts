@@ -10,6 +10,7 @@ import { PORTS, SELLER_READINESS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BUYER_AUTH_ORIGIN } from '@gyblos/config/buyer-auth';
 import { trustAcceptanceIssuer } from '@gyblos/lab-harness/acceptance/buyer-session';
+import { VERIFY_GITHUB } from '@gyblos/node-app/constants';
 import { SELLER_PUBLIC_RECORDS } from '@gyblos/node/constants';
 import { isMain } from '@gyblos/runtime';
 import { currentRequestTimer } from '@gyblos/runtime/request-timing';
@@ -58,6 +59,9 @@ export function installCliE2eHooks() {
     const buyerAuth = process.env[CLI_E2E_ENV.buyerAuth];
     if (buyerAuth && requestUrl(input).origin === BUYER_AUTH_ORIGIN)
       return original(new URL(requestUrl(input).pathname, buyerAuth), init);
+    const gists = process.env[CLI_E2E_ENV.gists];
+    if (gists && requestUrl(input).origin === VERIFY_GITHUB.gistRawOrigin)
+      return original(new URL(requestUrl(input).pathname, gists), init);
     if (!LOOPBACK_HOSTS.includes(requestUrl(input).hostname)) {
       process.stderr.write(CLI_E2E.externalBlocked + '\n');
       throw new Error('External fetch forbidden in the CLI E2E.');
