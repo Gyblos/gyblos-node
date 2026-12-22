@@ -107,7 +107,8 @@ export function sessionSelection(
   renewal?: ListingRenewal,
 ): BuyerRoutePorts<ChatResult>['select'] {
   const { prepared, endpoint, relayOnly } = context;
-  const shared = { endpoint, buyer, relayOnly, renewal };
+  const { discovery, promoCode } = prepared.config;
+  const shared = { endpoint, buyer, relayOnly, renewal, promoCode };
   return (
     excluded: Set<string>,
     current: AbortSignal,
@@ -142,7 +143,7 @@ export function sessionSelection(
       const ceilings = choiceLimits(options, choice, policy, request);
       return selectWinner(
         chosen.prepared,
-        { ...shared, promoCode: prepared.config.promoCode },
+        shared,
         excluded,
         current,
         { ...policy, priceCeilings: ceilings },
@@ -153,9 +154,7 @@ export function sessionSelection(
       });
     }
     return select(
-      prepared.config.discovery?.paidAuto
-        ? openDiscoveryRequest(policy, true)
-        : policy,
+      discovery?.paidAuto ? openDiscoveryRequest(policy, true) : policy,
       automaticPoolRoute(prepared.config, route),
     );
   };

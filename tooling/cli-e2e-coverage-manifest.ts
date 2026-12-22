@@ -143,6 +143,7 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
     'buyer whoami': ['tests/lab/cli-e2e-buyer-profile.test.ts'],
     'buyer max': ['tests/lab/cli-e2e-buyer-max-balance.test.ts'],
     'buyer code': [
+      'tests/lab/cli-e2e-promo-paid.test.ts',
       'tests/lab/cli-e2e-promo-code.test.ts',
       'tests/lab/cli-e2e-buyer-causes.test.ts',
     ],
