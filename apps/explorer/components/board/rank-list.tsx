@@ -5,6 +5,8 @@ import { TONE_CLASS, type Tone } from './constants';
 import { cx } from './cx';
 import { SURFACE } from './styles';
 
+const ROW = 'col-span-full grid grid-cols-subgrid';
+
 export interface RankRow {
   key: string;
   href: string;
@@ -21,12 +23,21 @@ export function RankList({ rows }: { rows: readonly RankRow[] }) {
     ...rows.flatMap((row) => row.bars.map((bar) => bar.value)),
   );
   return (
-    <ol data-surface="" className={cx(SURFACE.panel, 'grow py-2')}>
+    <ol
+      data-surface=""
+      className={cx(
+        SURFACE.panel,
+        'grid grow grid-cols-[38px_minmax(0,1.2fr)_minmax(0,1fr)_auto] content-start gap-x-3 py-2 md:grid-cols-[44px_minmax(0,130px)_minmax(0,1fr)_auto] lg:grid-cols-[44px_minmax(0,150px)_minmax(0,1fr)_auto]',
+      )}
+    >
       {rows.map((row) => (
-        <li key={row.key} data-key={row.key}>
+        <li key={row.key} data-key={row.key} className={ROW}>
           <Link
             href={row.href}
-            className="grid h-10 grid-cols-[24px_minmax(0,1.2fr)_minmax(0,1fr)_auto] items-center gap-3 px-3.5 transition-colors duration-120 hover:bg-ink/4 md:grid-cols-[24px_minmax(0,130px)_minmax(0,1fr)_auto] md:px-5 lg:grid-cols-[24px_minmax(0,150px)_minmax(0,1fr)_auto]"
+            className={cx(
+              ROW,
+              'h-10 items-center px-3.5 transition-colors duration-120 hover:bg-ink/4 md:px-5',
+            )}
           >
             {row.mark}
             <span

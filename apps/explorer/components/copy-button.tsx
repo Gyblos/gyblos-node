@@ -29,7 +29,10 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
       variant="icon"
       aria-label={copied ? 'Copied' : `Copy ${label}`}
       onClick={() => void copy()}
-      className={cx('align-middle', copied && 'text-money hover:text-money')}
+      className={cx(
+        '-my-1.5 align-middle',
+        copied && 'text-money hover:text-money',
+      )}
     >
       <Icon
         key={String(copied)}

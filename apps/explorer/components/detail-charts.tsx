@@ -49,7 +49,11 @@ export function FirstTokenCard({
       label={
         <>
           {title}
-          {note ? <span className="ml-2 text-xs text-dim">{note}</span> : null}
+          {note ? (
+            <span className="ml-2 inline-block text-xs whitespace-nowrap text-dim">
+              {note}
+            </span>
+          ) : null}
         </>
       }
       legend={<SideLegend />}
