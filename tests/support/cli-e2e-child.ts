@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { Connection } from '@number0/iroh';
 
+import { BUYER_SELECTION_REFRESH } from '@gyblos/buyer/selection-refresh-constants';
 import { PORTS, SELLER_READINESS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BUYER_AUTH_ORIGIN } from '@gyblos/config/buyer-auth';
@@ -94,6 +95,12 @@ export function installCliE2eHooks() {
   if (catalogMs)
     Object.defineProperty(SELLER_PUBLIC_RECORDS, 'catalogMs', {
       value: Number(catalogMs),
+      enumerable: true,
+    });
+  const selectionRefreshMs = process.env[CLI_E2E_ENV.selectionRefreshMs];
+  if (selectionRefreshMs)
+    Object.defineProperty(BUYER_SELECTION_REFRESH, 'intervalMs', {
+      value: Number(selectionRefreshMs),
       enumerable: true,
     });
   const expiredCheckMs = process.env[CLI_E2E_ENV.expiredCheckMs];
