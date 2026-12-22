@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import type { KeyPairSigner } from '@solana/kit';
 import { isBatchFacilitatorPayload, isBatchPayload } from '@x402/svm';
 import { signBatchVoucher } from '@x402/svm/batch-settlement/client';
+import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
 
 import {
   batchPoolPathsIn,
@@ -250,7 +251,7 @@ export async function httpMultiSellerPayments(
             transaction: String(value.transaction),
           });
         },
-        closing: async () => false,
+        chainStatus: async () => UPTO_CHANNEL_ACCOUNT.statuses.OPEN,
         facilitator: async () => ({
           verify: async (payment) => {
             const value = controlObject(

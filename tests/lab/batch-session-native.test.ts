@@ -151,7 +151,8 @@ for (const scenario of [
         };
       },
       observe,
-      closing: async () => forcedClose,
+      chainStatus: async () =>
+        UPTO_CHANNEL_ACCOUNT.statuses[forcedClose ? 'CLOSING' : 'OPEN'],
       observeOpening: async (opening) => {
         const channel = await channelState(opening.voucher!.channelId);
         if (

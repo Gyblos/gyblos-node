@@ -125,9 +125,7 @@ export async function batchNativeFinancial(
     paths: batchSessionPathsIn({ GYBLOS_HOME: root }, 'seller'),
     facilitator: batchFacilitatorFor(vm.signer, terms),
     observe,
-    closing: async (id) =>
-      (await channelState(id))?.status ===
-      UPTO_CHANNEL_ACCOUNT.statuses.CLOSING,
+    chainStatus: async (id) => (await channelState(id))?.status,
     observeOpening: async (opening) => {
       const channel = await channelState(opening.voucher!.channelId);
       if (

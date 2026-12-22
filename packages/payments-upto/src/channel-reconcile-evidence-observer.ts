@@ -356,15 +356,12 @@ export function batchSessionObserver(options: BatchObserverOptions) {
         return sessionFail(SESSION_CODES.UNVERIFIED);
       return originalLanded(state, current);
     },
-    async closing(channelId: string) {
+    async chainStatus(channelId: string) {
       const current = await context(state);
       await current.signatures();
       if (channelId !== current.record.channelId)
         return sessionFail(SESSION_CODES.BINDING);
-      return (
-        (await channel(state, current))?.status ===
-        UPTO_CHANNEL_ACCOUNT.statuses.CLOSING
-      );
+      return (await channel(state, current))?.status;
     },
     settlement: readSettlement(state, { forWrite: true }),
   };

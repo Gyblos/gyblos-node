@@ -24,7 +24,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { nativeVm } from '../support/paid-native-vm';
-import { sessionNativeRpc } from '../support/session-native-rpc';
+import { CHANNEL_OPEN, sessionNativeRpc } from '../support/session-native-rpc';
 
 void test(
   'startup backends prove original native opening, cumulative usage and actual finalized refund independently',
@@ -129,9 +129,9 @@ void test(
       assert.equal(local.calls.includes('getAccountInfo'), true);
       local.calls.length = 0;
     }
-    assert.equal(await observer.closing(opened.channelId), false);
+    assert.equal(await observer.chainStatus(opened.channelId), CHANNEL_OPEN);
     local.incomplete(true);
-    await assert.rejects(observer.closing(opened.channelId), {
+    await assert.rejects(observer.chainStatus(opened.channelId), {
       code: SESSION_CODES.UNVERIFIED,
     });
     const mismatched = JSON.parse(payload);

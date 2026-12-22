@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { generateKeyPairSigner } from '@solana/kit';
 import { SOLANA_DEVNET_CAIP2 } from '@x402/svm';
 import { signBatchVoucher } from '@x402/svm/batch-settlement/client';
+import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
 
 import { PROTOCOL_FEE } from '@gyblos/config';
 import { batchSessionPathsIn } from '@gyblos/config/home-payments';
@@ -21,6 +22,8 @@ import type {
 } from '@gyblos/protocol/payment-session';
 
 import { observedSettlement } from './settlement-observation';
+
+const { OPEN, CLOSING } = UPTO_CHANNEL_ACCOUNT.statuses;
 
 export async function sessionRig(nodes?: {
   buyerNodeId?: string;
@@ -72,8 +75,9 @@ export async function sessionRig(nodes?: {
   };
   const calls: string[] = [];
   let confirmed = true;
-  let closing = false;
+  let chainStatus: number | undefined = OPEN;
   let outage = false;
+  let duringRead = async () => {};
   let opened = false;
   let chainSettlement: SessionSettlement | undefined;
   const observeAt = (paths: BatchSellerOptions['paths'], id: string) =>
@@ -93,9 +97,11 @@ export async function sessionRig(nodes?: {
       ? {}
       : { idleMs: 1000, unusedIdleMs: 1000 }),
     openingFunds: nodes?.openingFunds,
-    closing: async () => {
+    chainStatus: async () => {
+      const status = chainStatus;
+      await duringRead();
       if (outage) throw new Error('synthetic RPC outage');
-      return closing;
+      return status;
     },
     observeOpening: async () => opened,
     observe: (id) => observeAt(sellerOptions.paths, id),
@@ -190,7 +196,13 @@ export async function sessionRig(nodes?: {
       confirmed = value;
     },
     closing: (value: boolean) => {
-      closing = value;
+      chainStatus = value ? CLOSING : OPEN;
+    },
+    missingAccount: () => {
+      chainStatus = undefined;
+    },
+    duringChainRead: (work: () => Promise<void>) => {
+      duringRead = work;
     },
     outage: (value: boolean) => {
       outage = value;

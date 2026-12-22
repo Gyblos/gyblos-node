@@ -251,10 +251,10 @@ export function openBatchSellerBackend(
         observe: observer.settlement,
         observeOpening: (opening) => observer.opening(opening),
         openingFunds: openingFunds(terms),
-        closing: async (channelId) => {
-          const closing = await observer.closing(channelId);
+        chainStatus: async (channelId) => {
+          const status = await observer.chainStatus(channelId);
           void accounts.refresh().catch(() => {});
-          return closing;
+          return status;
         },
         operationMs: options.operationMs,
         openingConfirmMs: options.openingConfirmMs,
