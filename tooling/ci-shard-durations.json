@@ -609,6 +609,7 @@
   "tests/lab/paid-receipt-startup.test.ts": 9030605000,
   "tests/lab/paid-session-streaming.test.ts": 9407299500,
   "tests/lab/paid-warm-rpc-budget.test.ts": 23354424396,
+  "tests/lab/paid-window-reads.test.ts": 82655322292,
   "tests/lab/payment-fee-beta-native.test.ts": 1378211000,
   "tests/lab/receipt-acceptance.test.ts": 6639671500,
   "tests/lab/receipt-fetch-cancellation.test.ts": 1179333500,

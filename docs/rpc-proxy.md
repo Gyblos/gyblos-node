@@ -91,9 +91,10 @@ channel, the channel checks and settlement observation. `routedRpc` in
 - The fetch reaches the channel backend (`buyerSessionPoolChain`), the channel
   observer and the channel checks through the `rpcFetch` startup option. The
   opening absence proof and the hints that bound it (`absenceRpc`), the opening
-  reconciler, withdrawal, recovery and API key charge reads keep a direct client
-  on the configured URL, so no proxy answer becomes opening or settlement
-  evidence (ADR 0032, Consequences).
+  reconciler, the channel refresh between questions (ADR 0040), withdrawal,
+  recovery and API key charge reads keep a direct client on the configured URL,
+  so no proxy answer becomes opening or settlement evidence (ADR 0032,
+  Consequences).
 - A failed token request and each fallback leave a content-free `debug`
   diagnostic (component `buyer-rpc-route`; see [diagnostics](diagnostics.md)).
 
@@ -108,35 +109,46 @@ hints that bound that proof (`getLatestBlockhash`, `getSlot`). Each one made
 before the answer costs one public RPC round trip that the proxy cannot shorten.
 
 `tests/lab/paid-evidence-reads.test.ts` runs the real CLI and pins these counts.
-"Before" means before the seller's engine received the question, so before any
-answer text:
+The second column counts the reads the question waits for; a background read
+that happens to finish before the text is in the third:
 
-| Case                                                                                                 | Evidence reads before the first text       | After the answer or in the background |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------- |
-| Warm question, last full channel check under 60 s old                                                | 0                                          | 0                                     |
-| Question that opens the channel                                                                      | 3: the two hints, then the opening's proof | 0                                     |
-| First question after the opening                                                                     | 2: the opening's proof, the settle scan    | 0                                     |
-| First question of a new process on an open channel: after a restart, or each `gyblos buyer chat` run | 1, or 2 until a scan checkpoint is saved   | 0                                     |
-| `gyblos buyer channels close`                                                                        | No question waits for it                   | 3, all during the command             |
+| Case                                                                                                 | Evidence reads the question waits for      | After the answer or in the background   |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------------- |
+| Warm question: the last answer was under 8 minutes ago in the same process                           | 0                                          | 0                                       |
+| Question that opens the channel                                                                      | 3: the two hints, then the opening's proof | 0                                       |
+| First question 15 s or more after the opening's proof                                                | 0                                          | 2: the opening's proof, the settle scan |
+| First question of a new process on an open channel: after a restart, or each `gyblos buyer chat` run | 1, or 2 until a scan checkpoint is saved   | 0                                       |
+| `gyblos buyer channels close`                                                                        | No question waits for it                   | 3, all during the command               |
 
 The settle scan reads each channel transaction newer than its checkpoint, so the
 counts above are for a channel whose only transaction is its opening. The reads
 of one question run one after another. A running buyer that already made a full
-check and then stays idle for over 60 s repeats the check with routed reads
-only: it keeps the opening's proof in memory, so it adds no evidence read. The
-one account read after each answer and the background refresh (at most one per
-15 s) are routed and are not evidence.
+check and then stays idle for over 9 minutes repeats the check with routed reads
+only: it keeps the opening's proof in memory, so it adds no evidence read. If no
+full check ran since the opening, that repeated check makes the 2 evidence
+reads. A full check after a long answer does not count here: it keeps its own
+proof, so the next full check for a question proves the opening once more. An
+answer that ends more than 40 s after the last read gets one full check in the
+background, also routed except for its evidence reads. The one account read
+after each answer and the background check (at most one per 15 s) are routed and
+are not evidence. The account read that keeps the channel check fresh between
+questions, at most one per 40 s until 8 minutes after the last answer, goes
+straight to the public RPC and is not evidence either. On a node that lags it
+can repeat every 10 s.
 
 These cases also read evidence. They are listed from the code, not counted by
 that test:
 
-- **Before the first text:** a question that renews a closed channel first
-  proves the old channel's opening and settlement, and then opens the new
-  channel as above. If a deposit does not appear on chain, the same question
-  also runs the absence proof. Choosing a seller runs the absence proof when an
-  earlier opening with it is still unresolved. A full check that finds a settled
-  amount or a closing channel reads its settlement. A question that follows a
-  paid request still unresolved first looks for that channel's settlement.
+- **Before the first text:** the first question on a channel opened ahead
+  (`gyblos buyer start --prepare`, or a seller picked in the desktop app) proves
+  the pending opening again, so it makes four transaction reads. A question that
+  renews a closed channel first proves the old channel's opening and settlement,
+  and then opens the new channel as above. If a deposit does not appear on
+  chain, the same question also runs the absence proof. Choosing a seller runs
+  the absence proof when an earlier opening with it is still unresolved. A full
+  check that finds a settled amount or a closing channel reads its settlement. A
+  question that follows a paid request still unresolved first looks for that
+  channel's settlement.
 - **Outside any question:** withdrawal, recovery, expired channels and API key
   charge reviews.
 

@@ -82,13 +82,15 @@ buyer through it changes who answers the trust root.
   wallet check before a deposit, opening a channel, the channel checks and
   settlement observation. Even there, a transaction read (`getTransaction`) and
   a batch always go to the configured URL. The opening absence proof and the
-  hints that bound it, the opening reconciler, withdrawal and recovery read the
-  configured URL directly, so they never use the proxy. The buyer composes this
-  once at startup (`routedRpc` in `packages/buyer/src/rpc-route.ts`) and passes
-  the fetch down; the channel backend takes it beside a separate direct client
-  for the absence proof and its hints (`absenceRpc` in `openBatchBuyerBackend`).
-  Asking for an RPC token never delays a call: until one is ready, and while a
-  refused token backs off, calls use the configured URL.
+  hints that bound it, the opening reconciler, the channel refresh between
+  questions ([ADR 0040](0040-warm-paid-requests-without-chain-reads.md)),
+  withdrawal and recovery read the configured URL directly, so they never use
+  the proxy. The buyer composes this once at startup (`routedRpc` in
+  `packages/buyer/src/rpc-route.ts`) and passes the fetch down; the channel
+  backend takes it beside a separate direct client for the absence proof and its
+  hints (`absenceRpc` in `openBatchBuyerBackend`). Asking for an RPC token never
+  delays a call: until one is ready, and while a refused token backs off, calls
+  use the configured URL.
 - **Fallback.** When the proxy answers with a non-2xx status, refuses the
   method, or cannot be reached, the buyer sends the same request to the public
   mainnet URL, inside the remaining deadline of the original call. A

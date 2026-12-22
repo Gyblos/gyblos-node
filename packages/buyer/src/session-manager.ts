@@ -357,7 +357,7 @@ export function makeManager(
       ...common,
       inspect: inspectPool,
       ...poolOpeningProbe(reconcile, credentialGateFor(state)),
-      pool: () => chains.pool(role, poolDepositLimit(policy)),
+      pool: () => checks.proving(chains.pool(role, poolDepositLimit(policy))),
       retiredTotals: () => retiredLegacyTotal(batchPoolPathsIn(process.env)),
       withdrawExpired: chains.withdraw(role),
     }),
@@ -376,7 +376,7 @@ export function makeManager(
   return {
     ...manager,
     checkChannel: retiring.check(state, checkChannel),
-    execute: checks.answered(manager.execute),
+    ...checks.managed(manager),
     inspectChannel: pickerChannel(context, options, state, manager),
     pinned: pinnedConfirmation(context, options, state),
     retired: retiredConfirmation(context, options, state),
