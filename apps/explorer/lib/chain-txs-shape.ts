@@ -243,13 +243,15 @@ function splitNotes(tx: ChainTx): string[] {
 export const txAmountText = (atomic: bigint) =>
   atomic === 0n ? '$0' : usdc(atomic);
 
+export const sharedAmount = (tx: ChainTx) => (tx.split?.channels ?? 1) > 1;
+
 export function txRow(
   tx: ChainTx,
   owners: ReadonlyMap<string, ListedOwner>,
   treasury: string,
 ) {
   const payTo = tx.recipients[0] ?? null;
-  const shared = (tx.split?.channels ?? 1) > 1;
+  const shared = sharedAmount(tx);
   return {
     key: `${tx.signature}:${tx.instructionIndex}`,
     at: tx.blockTime,

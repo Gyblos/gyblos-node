@@ -122,6 +122,12 @@ void test('a payout shared with other channels shows no amount on this one', () 
   assert.equal(story.split, null);
 });
 
+void test('rent returned in one transaction with other channels keeps its unknown amount', () => {
+  const rent = tx('reclaim', 9, null, { batched: true });
+  const [step] = channelStory(newestFirst(rent)).steps;
+  assert.deepEqual([step?.amount, step?.several], [null, false]);
+});
+
 void test('a payout that covers only part of the deposit draws no split', () => {
   const part = tx('distribute', 9, 96n, { split: split(96n, 4n, 0n) });
   assert.equal(channelStory(newestFirst(open, part)).split, null);

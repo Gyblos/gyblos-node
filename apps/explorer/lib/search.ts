@@ -3,11 +3,12 @@ import { addressLookup } from './address-lookup';
 import {
   CHAIN_TX_LABELS,
   operationHref,
+  sharedAmount,
   type ChainTx,
   type ListedOwner,
 } from './chain-txs-shape';
 import { addressHref, channelHref } from './config';
-import { NODE_STATE } from './constants';
+import { NODE_STATE, TX_TEXT } from './constants';
 import type { DiscoverySnapshot } from './discovery';
 import { short, usdc } from './format';
 import { modelView, type ModelView } from './model-catalog';
@@ -173,8 +174,10 @@ export function searchTransactions(
           title: searchText(tx.signature),
           detail: [
             CHAIN_TX_LABELS[tx.kind],
-            ...(tx.amount ? [usdc(tx.amount)] : []),
-          ].join(', '),
+            sharedAmount(tx) ? TX_TEXT.several : tx.amount && usdc(tx.amount),
+          ]
+            .filter(Boolean)
+            .join(', '),
           href: operationHref(tx),
           code: true,
           mark: { type: 'transaction' },

@@ -82,6 +82,7 @@ void test('a detail page names its list above its title, as the only link back t
 void test('a channel address opens the channel page, from its address page and from the search', async () => {
   const PAYEE = '1'.repeat(31) + '2';
   const SHARED = '3'.repeat(87);
+  const LONG = '1'.repeat(31) + '3';
   const row = {
     slot: 7,
     instructionIndex: 0,
@@ -124,10 +125,15 @@ void test('a channel address opens the channel page, from its address page and f
     return {
       programId: PAYEE,
       treasury: PAYEE,
-      transactions: channel === ADDRESS ? transactions : [],
+      transactions:
+        channel === ADDRESS
+          ? transactions
+          : channel === LONG
+            ? [{ ...transactions[1], channel: LONG }]
+            : [],
       total: 0,
       page: 1,
-      next: null,
+      next: channel === LONG ? `7-${SHARED}-0` : null,
     };
   };
   const { pages } = await explorer.render(answer, [
@@ -135,8 +141,9 @@ void test('a channel address opens the channel page, from its address page and f
     `/addresses/${ADDRESS}`,
     `/search?q=${ADDRESS}`,
     '/search?q=1111',
+    `/channels/${LONG}`,
   ]);
-  const [channel = '', address = '', found = '', part = ''] = pages;
+  const [channel = '', address = '', found = '', part = '', long = ''] = pages;
   for (const html of [channel, address]) {
     assert.equal(text(heading(html)), '$1.00 deposited');
     const main = /<main\b[^>]*>(.*?)<\/main>/s.exec(html)?.[1] ?? '';
@@ -146,7 +153,9 @@ void test('a channel address opens the channel page, from its address page and f
   }
   assert.match(found, new RegExp(`"href":"/channels/${ADDRESS}"`));
   assert.doesNotMatch(part, /\/channels\//);
-  assert.deepEqual(asked.slice(-2), [ADDRESS, null]);
+  assert.deepEqual(asked.slice(-3), [ADDRESS, null, LONG]);
+  assert.doesNotMatch(channel, /The latest/);
+  assert.match(text(long), /The latest 1 transactions of this channel/);
 });
 
 void test('Network sections link once to their full list', async () => {

@@ -1,5 +1,6 @@
 import {
   depositSplit,
+  sharedAmount,
   type ChainTx,
   type ChainTxKind,
 } from './chain-txs-shape';
@@ -30,7 +31,8 @@ export function channelStory(newestFirst: readonly ChainTx[]) {
   return {
     steps: steps.map((tx, index) => {
       const before = steps[index - 1]?.blockTime ?? null;
-      const several = tx.batched || (tx.split?.channels ?? 1) > 1;
+      const several =
+        sharedAmount(tx) || (tx.batched && tx.kind === 'distribute');
       return {
         tx,
         several,

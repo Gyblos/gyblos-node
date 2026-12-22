@@ -118,6 +118,26 @@ void test('a search by channel lists the channel once, then its transactions', (
   assert.deepEqual(found('zzzz'), []);
 });
 
+void test('a payout shared by several channels is found without its amount', () => {
+  const split = {
+    paidOut: 3_840_096n,
+    gyblosFees: 0n,
+    programTreasury: 0n,
+    refunded: 0n,
+    channels: 2,
+    unclassified: 0n,
+  };
+  const payout = tx({ kind: 'distribute', amount: 3_840_096n, split });
+  const details = (channels: number) =>
+    searchTransactions(
+      [{ ...payout, split: { ...split, channels } }],
+      new Map(),
+      CHANNEL,
+    )[1]?.items.map(({ detail }) => detail);
+  assert.deepEqual(details(1), ['Paid out, $3.840096']);
+  assert.deepEqual(details(2), ['Paid out, Several channels']);
+});
+
 void test('two sellers with one owner address give one result', () => {
   const shared = {
     ...snapshot,
