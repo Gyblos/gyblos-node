@@ -141,6 +141,7 @@ export async function cliE2eSellerAccount(options: CliE2eAccountOptions = {}) {
       await writeFile(path, script);
       await chmod(path, FILE_MODES.privateDirectory);
     },
+    file: (name: string) => readFile(join(home.root, name), 'utf8'),
     unreachable: `http://${LOCALHOST}:9`,
     async close() {
       for (const close of [
@@ -157,3 +158,15 @@ export async function cliE2eSellerAccount(options: CliE2eAccountOptions = {}) {
 export type CliE2eSellerAccount = Awaited<
   ReturnType<typeof cliE2eSellerAccount>
 >;
+
+export async function withCliE2eSellerAccount(
+  use: (seller: CliE2eSellerAccount) => Promise<void>,
+  options?: CliE2eAccountOptions,
+) {
+  const seller = await cliE2eSellerAccount(options);
+  try {
+    await use(seller);
+  } finally {
+    await seller.close();
+  }
+}

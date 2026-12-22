@@ -10,28 +10,12 @@ import {
   cliE2eOneLine,
   cliE2eRefused,
 } from '../support/cli-e2e-document';
-import {
-  cliE2eSellerAccount,
-  type CliE2eAccountOptions,
-  type CliE2eSellerAccount,
-} from '../support/cli-e2e-seller-account';
+import { withCliE2eSellerAccount as account } from '../support/cli-e2e-seller-account';
 import { until } from '../support/rpc-route';
 
 const CASE = { timeout: CLI_E2E.caseMs };
 const YES = { answers: ['yes'] };
 const COST = '0.012544640';
-
-async function account(
-  use: (seller: CliE2eSellerAccount) => Promise<void>,
-  options?: CliE2eAccountOptions,
-) {
-  const seller = await cliE2eSellerAccount(options);
-  try {
-    await use(seller);
-  } finally {
-    await seller.close();
-  }
-}
 
 void test(
   'seller register pays once after a yes, and running it again pays nothing',
