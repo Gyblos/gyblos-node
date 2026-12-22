@@ -33,19 +33,7 @@ import { Flow } from './board/animated-number';
 import { FigureStrip, Sides } from './board/figure-strip';
 import { DataTable } from './data-table';
 import { FirstTokenCard, RequestsCard } from './detail-charts';
-import {
-  AddressIcon,
-  DateIcon,
-  FirstTokenIcon,
-  GithubIcon,
-  NameIcon,
-  NodeIdIcon,
-  ReceivedIcon,
-  RequestsIcon,
-  SpeedIcon,
-  SuccessIcon,
-  UptimeIcon,
-} from './icons';
+import { FACTS } from './facts';
 import { ModelLogo } from './model-logo';
 import {
   CONTEXT_COLUMN,
@@ -125,8 +113,7 @@ export async function SellerUsage({
       <FigureStrip
         items={[
           {
-            icon: ReceivedIcon,
-            label: 'Received',
+            ...FACTS.received,
             value: (
               <Received
                 owner={profile.ownerShared ? null : profile.owner}
@@ -135,8 +122,7 @@ export async function SellerUsage({
             ),
           },
           {
-            icon: RequestsIcon,
-            label: 'Requests',
+            ...FACTS.requests,
             value: (
               <Sides
                 value={requestsFigure(
@@ -148,23 +134,19 @@ export async function SellerUsage({
             ),
           },
           {
-            icon: SuccessIcon,
-            label: 'Success',
+            ...FACTS.success,
             value: <Sides value={sidesFigure(success.paid, success.free)} />,
           },
           {
-            icon: FirstTokenIcon,
-            label: 'First token',
+            ...FACTS.firstToken,
             value: <Sides value={sidesFigure(first.paid, first.free)} />,
           },
           {
-            icon: SpeedIcon,
-            label: 'Tokens/s',
+            ...FACTS.speed,
             value: <Sides value={sidesFigure(speed.paid, speed.free)} />,
           },
           {
-            icon: UptimeIcon,
-            label: 'Uptime, 7 days',
+            ...FACTS.uptime,
             value:
               profile.weekUptime === null
                 ? NONE
@@ -348,20 +330,17 @@ export function SellerRecord({
           ...(name
             ? [
                 {
-                  icon: NameIcon,
-                  label: 'Name',
+                  ...FACTS.name,
                   value: <bdi className="break-words">{name}</bdi>,
                 },
               ]
             : []),
           {
-            icon: NodeIdIcon,
-            label: 'Node ID',
+            ...FACTS.nodeId,
             value: <LongCode value={nodeId} label="node ID" />,
           },
           {
-            icon: AddressIcon,
-            label: 'Owner address',
+            ...FACTS.owner,
             value: owner ? (
               <>
                 <LongCode
@@ -381,24 +360,21 @@ export function SellerRecord({
             ),
           },
           {
-            icon: DateIcon,
-            label: 'First seen',
+            ...FACTS.firstSeen,
             value: firstSeenAt ? format.zoned(firstSeenAt) : NONE,
           },
           ...(profile.status === 'online' || !lastSeenAt
             ? []
             : [
                 {
-                  icon: DateIcon,
-                  label: 'Last seen',
+                  ...FACTS.lastSeen,
                   value: format.zoned(lastSeenAt),
                 },
               ]),
           ...(profile.github
             ? [
                 {
-                  icon: GithubIcon,
-                  label: 'GitHub',
+                  ...FACTS.github,
                   value: (
                     <a
                       href={gistUrl(profile.github)}

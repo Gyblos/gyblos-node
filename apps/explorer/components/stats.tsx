@@ -34,18 +34,8 @@ import type { ChartPoint } from './board/constants';
 import { CardNote, FigureStrip, SideLegend, Sides } from './board/figure-strip';
 import { IconLabel } from './board/icon';
 import { DataTable, type Column } from './data-table';
-import {
-  BackToBuyerIcon,
-  BuyersIcon,
-  ChannelIcon,
-  DateIcon,
-  FeesIcon,
-  PaidOutIcon,
-  RequestsIcon,
-  SettledIcon,
-  SuccessIcon,
-  TokensIcon,
-} from './icons';
+import { FACTS } from './facts';
+import { BuyersIcon, ChannelIcon, DateIcon, PaidOutIcon } from './icons';
 import { MarkTile } from './mark-tile';
 import { payoutsRead } from './payouts-read';
 import { Amount } from './transactions';
@@ -78,8 +68,7 @@ function UsageCharts({ period }: { period: Period }) {
   const usage = summarizeUsage({ days: period.usage ?? [] });
   const cards = [
     {
-      icon: RequestsIcon,
-      label: 'Requests',
+      ...FACTS.requests,
       kind: 'count' as const,
       paid: usage.paid.requests,
       free: usage.free.requests,
@@ -90,8 +79,7 @@ function UsageCharts({ period }: { period: Period }) {
       ),
     },
     {
-      icon: TokensIcon,
-      label: 'Output tokens',
+      ...FACTS.outputTokens,
       kind: 'compact' as const,
       paid: usage.paid.outputTokens,
       free: usage.free.outputTokens,
@@ -207,8 +195,7 @@ async function Totals({ period, days }: { period: Period; days: RangeDays }) {
     <FigureStrip
       items={[
         {
-          icon: SuccessIcon,
-          label: 'Success',
+          ...FACTS.success,
           value: (
             <Sides
               value={sidesFigure(
@@ -225,18 +212,16 @@ async function Totals({ period, days }: { period: Period; days: RangeDays }) {
             <Sides value={sidesFigure(buyers('paid'), buyers('free'), true)} />
           ),
         },
-        { icon: SettledIcon, label: 'Settled', value: money(totals.settled) },
+        { ...FACTS.settled, value: money(totals.settled) },
         {
-          icon: FeesIcon,
-          label: 'Fees',
+          ...FACTS.fees,
           value: money(feesOf(totals)),
           ...(feeShare && period.paid.complete
             ? { note: percent(feeShare) }
             : {}),
         },
         {
-          icon: BackToBuyerIcon,
-          label: 'Back to buyers',
+          ...FACTS.backToBuyers,
           value: money(totals.refunded),
         },
       ]}

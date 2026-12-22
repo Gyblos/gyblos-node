@@ -2,14 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { DepositSplit } from '../../../components/deposit-split';
-import {
-  ChannelIcon,
-  NoteIcon,
-  SellersIcon,
-  SignatureIcon,
-  SlotIcon,
-  TimeIcon,
-} from '../../../components/icons';
+import { FACTS } from '../../../components/facts';
 import { DetailFrame } from '../../../components/page-frame';
 import { programFact, recipientFacts } from '../../../components/payment-facts';
 import { SolanaLink } from '../../../components/solana-link';
@@ -98,13 +91,11 @@ export default async function OperationPage({
         <FactList
           rows={[
             {
-              icon: SellersIcon,
-              label: 'Seller',
+              ...FACTS.seller,
               value: <TxSeller row={row} context={context} />,
             },
             {
-              icon: ChannelIcon,
-              label: 'Channel',
+              ...FACTS.channel,
               value: (
                 <LongCode
                   value={tx.channel}
@@ -114,23 +105,20 @@ export default async function OperationPage({
               ),
             },
             {
-              icon: TimeIcon,
-              label: 'Time',
+              ...FACTS.time,
               value: row.at ? format.zoned(row.at) : NONE,
             },
             {
-              icon: SignatureIcon,
-              label: 'Signature',
+              ...FACTS.signature,
               value: <LongCode value={tx.signature} label="signature" />,
             },
             ...recipientFacts(tx.recipients, page.treasury),
-            { icon: SlotIcon, label: 'Slot', value: count(tx.slot) },
+            { ...FACTS.slot, value: count(tx.slot) },
             programFact(page.programId),
             ...(row.detail.length
               ? [
                   {
-                    icon: NoteIcon,
-                    label: 'Note',
+                    ...FACTS.note,
                     value: row.detail.join(', '),
                   },
                 ]

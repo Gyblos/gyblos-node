@@ -18,14 +18,7 @@ import { TextLink } from './board/text-link';
 import { CostCalculator } from './cost-calculator';
 import { DataTable } from './data-table';
 import { FirstTokenCard, RequestsCard } from './detail-charts';
-import {
-  FirstTokenIcon,
-  InputIcon,
-  OutputIcon,
-  RequestsIcon,
-  SpeedIcon,
-  SuccessIcon,
-} from './icons';
+import { FACTS } from './facts';
 import {
   CONTEXT_COLUMN,
   isFreeOffer,
@@ -112,18 +105,15 @@ export async function ModelUsage({
       <FigureStrip
         items={[
           {
-            icon: InputIcon,
-            label: 'Input /1M',
+            ...FACTS.input,
             value: <Price value={prices.input} from={prices.above.input} />,
           },
           {
-            icon: OutputIcon,
-            label: 'Output /1M',
+            ...FACTS.output,
             value: <Price value={prices.output} from={prices.above.output} />,
           },
           {
-            icon: RequestsIcon,
-            label: 'Requests',
+            ...FACTS.requests,
             value: (
               <Sides
                 value={figures.requests ?? (known && measured ? none : null)}
@@ -131,18 +121,15 @@ export async function ModelUsage({
             ),
           },
           {
-            icon: SuccessIcon,
-            label: 'Success',
+            ...FACTS.success,
             value: <Sides value={figures.success} />,
           },
           {
-            icon: FirstTokenIcon,
-            label: 'First token',
+            ...FACTS.firstToken,
             value: <Sides value={figures.firstToken} />,
           },
           {
-            icon: SpeedIcon,
-            label: 'Tokens/s',
+            ...FACTS.speed,
             value: <Sides value={figures.speed} />,
           },
         ]}

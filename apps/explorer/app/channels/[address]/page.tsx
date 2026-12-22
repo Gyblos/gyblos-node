@@ -3,7 +3,8 @@ import { notFound } from 'next/navigation';
 
 import { ChannelJourney } from '../../../components/channel-journey';
 import { DepositSplit } from '../../../components/deposit-split';
-import { ChannelIcon, SellersIcon } from '../../../components/icons';
+import { FACTS } from '../../../components/facts';
+import { ChannelIcon } from '../../../components/icons';
 import { MarkTile } from '../../../components/mark-tile';
 import { DetailFrame } from '../../../components/page-frame';
 import { programFact, recipientFacts } from '../../../components/payment-facts';
@@ -89,13 +90,11 @@ export default async function ChannelPage({
         <FactList
           rows={[
             {
-              icon: SellersIcon,
-              label: 'Seller',
+              ...FACTS.seller,
               value: <TxSeller row={row} context={context} />,
             },
             {
-              icon: ChannelIcon,
-              label: 'Channel',
+              ...FACTS.channel,
               value: <LongCode value={address} label="channel address" />,
             },
             ...recipientFacts(first.tx.recipients, page.treasury),

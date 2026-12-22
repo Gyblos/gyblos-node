@@ -6,13 +6,8 @@ import { FigureStrip } from '../../../components/board/figure-strip';
 import { TextLink } from '../../../components/board/text-link';
 import { BuyerChannels } from '../../../components/channels';
 import { CopyButton } from '../../../components/copy-button';
-import {
-  AddressIcon,
-  ChannelIcon,
-  PaidOutIcon,
-  ReceivedIcon,
-  TransactionsIcon,
-} from '../../../components/icons';
+import { FACTS } from '../../../components/facts';
+import { AddressIcon } from '../../../components/icons';
 import { MarkTile } from '../../../components/mark-tile';
 import { DetailFrame } from '../../../components/page-frame';
 import { sellerLabel } from '../../../components/seller-cell';
@@ -168,8 +163,7 @@ export default async function AddressPage({
       <FigureStrip
         items={[
           {
-            icon: ReceivedIcon,
-            label: 'Received',
+            ...FACTS.received,
             value: (
               <span className="text-money">
                 <Flow figure={receivedFigure(received, address)} />
@@ -177,18 +171,15 @@ export default async function AddressPage({
             ),
           },
           {
-            icon: PaidOutIcon,
-            label: 'Payouts',
+            ...FACTS.payouts,
             value: <Flow figure={payoutsFigure(received, address)} />,
           },
           {
-            icon: TransactionsIcon,
-            label: 'Transactions',
+            ...FACTS.transactions,
             value: <Flow figure={countFigure(table.total)} />,
           },
           {
-            icon: ChannelIcon,
-            label: 'Channels as a buyer',
+            ...FACTS.buyerChannels,
             value: <Flow figure={countFigure(channels.total)} />,
           },
         ]}
