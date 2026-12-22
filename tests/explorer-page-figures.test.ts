@@ -22,12 +22,17 @@ void test('a chart says how its bars are cut and since when', () => {
 
 const latency = (counts: number[]) => ({
   samples: counts.reduce((sum, count) => sum + count, 0),
+  p50Ms: null,
+  p95Ms: null,
   bucketsMs: [100, 200, 500, 1000],
   counts,
 });
 
 void test('first-token bars cover the filled buckets of both sides, three at least', () => {
-  const points = latencyPoints(latency([0, 2, 0, 0, 0]), latency([0, 5, 1, 0, 0]));
+  const points = latencyPoints(
+    latency([0, 2, 0, 0, 0]),
+    latency([0, 5, 1, 0, 0]),
+  );
   assert.deepEqual(
     points.map(({ tick, values }) => [tick, values]),
     [
@@ -36,11 +41,14 @@ void test('first-token bars cover the filled buckets of both sides, three at lea
       ['500 ms–1 s', [0, 0]],
     ],
   );
-  assert.deepEqual(latencyPoints(null, latency([0, 0, 0, 0, 3])).map(({ values }) => values), [
-    [0, 0],
-    [0, 0],
-    [0, 3],
-  ]);
+  assert.deepEqual(
+    latencyPoints(null, latency([0, 0, 0, 0, 3])).map(({ values }) => values),
+    [
+      [0, 0],
+      [0, 0],
+      [0, 3],
+    ],
+  );
   assert.deepEqual(latencyPoints(null, null), []);
 });
 
@@ -60,7 +68,13 @@ const history = (points: ReturnType<typeof period>[], extra = {}) => ({
   error: false,
   truncated: false,
   series: [
-    { modelId: 'qwen3', variant: null, quantization: null, nodeId: 'a', points },
+    {
+      modelId: 'qwen3',
+      variant: null,
+      quantization: null,
+      nodeId: 'a',
+      points,
+    },
   ],
   ...extra,
 });
@@ -74,7 +88,10 @@ void test('the same price since the last change, across periods that repeat it',
     priceSince(history([period(1, 5), period(5, 8, 30n)]), 'a', OFFER),
     null,
   );
-  assert.equal(priceSince(history(points, { truncated: true }), 'a', OFFER), null);
+  assert.equal(
+    priceSince(history(points, { truncated: true }), 'a', OFFER),
+    null,
+  );
   assert.equal(priceSince(history(points, { error: true }), 'a', OFFER), null);
 });
 
@@ -107,10 +124,13 @@ void test('what a seller received is the sum of its own payouts in the range', (
     ],
     NOW - 24 * HOUR,
   );
-  assert.deepEqual([...totals], [
-    ['owner', 123n],
-    ['other', 5n],
-  ]);
+  assert.deepEqual(
+    [...totals],
+    [
+      ['owner', 123n],
+      ['other', 5n],
+    ],
+  );
   assert.equal(exact, true);
   assert.equal(sumReceived([payout({ split: batch })], 0).exact, false);
   assert.equal(sumReceived([payout({ amount: null })], 0).exact, false);
@@ -133,7 +153,10 @@ const day = (paid: number, free: number) => ({
 
 void test('a model gets a request chart only when its sellers account for every request', () => {
   const slots = slotsOf(7).slice(-2);
-  const seller = (models: ReturnType<typeof stat>[], days: ReturnType<typeof day>[]) => ({
+  const seller = (
+    models: ReturnType<typeof stat>[],
+    days: ReturnType<typeof day>[],
+  ) => ({
     models,
     days,
     error: null,

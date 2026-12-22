@@ -11,6 +11,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+
 import { moveRows, rowOffsets, type Offsets } from './row-motion';
 
 const ScrollIntent = createContext<RefObject<string | null> | null>(null);
@@ -45,6 +46,15 @@ export function QueryRegion({ children }: { children: ReactNode }) {
     destination.current = new URL(href, location.href).href;
     start(() => router.push(href, { scroll: false }));
   };
+  function openRow(event: MouseEvent<HTMLDivElement>) {
+    if (event.defaultPrevented || !(event.target instanceof Element)) return;
+    const row = event.target.closest<HTMLElement>('tr[data-href]');
+    const href = row?.dataset.href;
+    const selecting = !getSelection()?.isCollapsed;
+    if (!href || selecting || event.target.closest('a, button')) return;
+    if (event.metaKey || event.ctrlKey) window.open(href, '_blank', 'noopener');
+    else router.push(href);
+  }
   function capture(event: MouseEvent<HTMLDivElement>) {
     if (
       event.button ||
@@ -79,6 +89,7 @@ export function QueryRegion({ children }: { children: ReactNode }) {
           aria-busy={pending}
           ref={root}
           onClickCapture={capture}
+          onClick={openRow}
         >
           {children}
         </div>

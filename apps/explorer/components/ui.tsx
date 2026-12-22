@@ -3,8 +3,9 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { addressHref } from '../lib/config';
-import { short } from '../lib/format';
+import { UNAVAILABLE } from '../lib/constants';
 import { uptimeFill } from '../lib/figures';
+import { short } from '../lib/format';
 import { modelView, type CatalogModels } from '../lib/model-catalog';
 import { modelHref } from '../lib/offers';
 import type { RangeDays } from '../lib/range';
@@ -91,6 +92,21 @@ export function EmptyPanel({ children }: { children: ReactNode }) {
   );
 }
 
+export function Waiting({ className }: { className?: string }) {
+  return (
+    <div
+      aria-busy="true"
+      className={cx(
+        SURFACE.panel,
+        'h-40 animate-pulse motion-reduce:animate-none',
+        className,
+      )}
+    >
+      <span className="sr-only">Loading</span>
+    </div>
+  );
+}
+
 export function Unavailable({ children }: { children?: ReactNode }) {
   return (
     <div
@@ -99,7 +115,9 @@ export function Unavailable({ children }: { children?: ReactNode }) {
         'flex flex-wrap items-center justify-between gap-3 px-3.5 py-4 text-muted md:px-5',
       )}
     >
-      <p>Source unavailable. {children}</p>
+      <p>
+        {UNAVAILABLE} {children}
+      </p>
       <RetryButton />
     </div>
   );

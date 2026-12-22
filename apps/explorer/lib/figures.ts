@@ -1,6 +1,11 @@
 import type { Figure, SidesFigure } from '../components/board/constants';
 import { figureText } from '../components/board/figure-text';
-import { DISPLAY, FIRST_SPEED_BOUND, LATENCY_BUCKETS_MS, UNITS } from './constants';
+import {
+  DISPLAY,
+  FIRST_SPEED_BOUND,
+  LATENCY_BUCKETS_MS,
+  UNITS,
+} from './constants';
 import { usdcDecimal } from './format';
 import type { LatencyBound } from './latency';
 
@@ -12,6 +17,9 @@ export const countFigure = (value: number | null): Figure | null =>
   value === null
     ? null
     : { value, kind: value >= COMPACT_FROM ? 'compact' : 'count' };
+
+export const usdPerMtok = (atomic: string | bigint) =>
+  Number(usdcDecimal(BigInt(atomic)));
 
 export const usdcFigure = (atomic: bigint | null): Figure | null =>
   atomic === null ? null : { value: usdcDecimal(atomic), kind: 'usdc' };

@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server';
 
-import { CHAIN_TX_LABELS, operationHref } from '../../lib/chain-txs-shape';
 import { getChainTxs } from '../../lib/chain-txs';
+import { CHAIN_TX_LABELS, operationHref } from '../../lib/chain-txs-shape';
 import { explorerTxUrl, type ExplorerNetwork } from '../../lib/config';
 import { SEARCH } from '../../lib/constants';
 import { getDiscovery } from '../../lib/discovery-render';
@@ -9,10 +9,10 @@ import { usdc } from '../../lib/format';
 import { requestNetwork } from '../../lib/request-network';
 import {
   isAddressPart,
+  SEARCH_LIMIT,
   searchLinks,
   searchSellers,
   searchText,
-  SEARCH_LIMIT,
   type SearchGroup,
 } from '../../lib/search';
 

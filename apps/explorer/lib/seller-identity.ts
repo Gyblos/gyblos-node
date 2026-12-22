@@ -1,6 +1,5 @@
 import { DISPLAY, IDENTITY, PAGES, SELLER_NAME, UNITS } from './constants';
 import type { Seller } from './discovery-shape';
-import { count } from './format';
 import type { GithubAccount, NetworkStatus } from './network-status';
 import { uptimeRatio } from './offers';
 import { queryHref, type ExplorerQuery } from './paging';
@@ -158,15 +157,7 @@ export function sellerHref(nodeId: string, query?: ExplorerQuery): string {
         path,
         before: null,
         pages: {},
-        ranges: {},
         sorts: {},
       })
     : path;
-}
-
-const plural = (value: number, word: string) =>
-  `${count(value)} ${word}${value === 1 ? '' : 's'}`;
-
-export function offersCaption(offers: number, sellers: number): string {
-  return `${plural(offers, 'offer')} from ${plural(sellers, 'seller')}`;
 }

@@ -17,8 +17,8 @@ import {
   type Tone,
 } from './constants';
 import { cx } from './cx';
-import { figureText } from './figure-text';
 import { FACT_VALUE, ToneDot } from './figure-strip';
+import { figureText } from './figure-text';
 import { SURFACE } from './styles';
 
 const GRID_LINES = [0, 0.5, 1];
@@ -187,9 +187,7 @@ export function BarChart({
   useLayoutEffect(() => {
     const element = tipRef.current;
     const plot = plotRef.current;
-    const column = plot?.querySelector<HTMLElement>(
-      `[data-column="${index}"]`,
-    );
+    const column = plot?.querySelector<HTMLElement>(`[data-column="${index}"]`);
     if (!element || !plot || !column || !open) {
       shown.current = false;
       return;

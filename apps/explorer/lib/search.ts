@@ -28,8 +28,7 @@ export interface SearchGroup {
   items: SearchItem[];
 }
 
-export const searchText = (value: string) =>
-  short(value, EDGE.head, EDGE.tail);
+export const searchText = (value: string) => short(value, EDGE.head, EDGE.tail);
 export const isAddressPart = (query: string) => ADDRESS_PART.test(query);
 
 const group = (title: string, items: SearchItem[]): SearchGroup[] =>
@@ -46,7 +45,10 @@ function modelItems(snapshot: Snapshot, query: string): SearchItem[] {
       .map((offer) => [modelKey(offer), offer]),
   );
   return [...offers.values()]
-    .map((offer) => ({ offer, view: modelView(snapshot.models, offer.modelId) }))
+    .map((offer) => ({
+      offer,
+      view: modelView(snapshot.models, offer.modelId),
+    }))
     .filter(({ offer, view }) =>
       matches(query, offer.modelId, view.lab, view.familyName),
     )
@@ -70,10 +72,7 @@ function modelItems(snapshot: Snapshot, query: string): SearchItem[] {
     });
 }
 
-export function searchSellers(
-  snapshot: Snapshot,
-  text: string,
-): SearchGroup[] {
+export function searchSellers(snapshot: Snapshot, text: string): SearchGroup[] {
   const query = text.trim().toLowerCase();
   const nodes = new Map(
     snapshot.network?.nodes.map((node) => [node.nodeId, node]),

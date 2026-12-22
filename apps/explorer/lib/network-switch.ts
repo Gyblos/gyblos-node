@@ -14,10 +14,8 @@ export const networkSwitchPath = (pathname: string) =>
 
 export function networkSwitchHref(pathname: string, search: URLSearchParams) {
   const list = networkSwitchPath(pathname);
-  if (list === PAGES.models)
-    return directoryHref(list, readQuery(search, pathname), 'models');
-  if (list === PAGES.sellers)
-    return directoryHref(list, readQuery(search, pathname), 'activity');
+  if (list === PAGES.models || list === PAGES.sellers)
+    return directoryHref(list, readQuery(search, pathname));
   if (list) return list;
   const kept = new URLSearchParams(search);
   for (const name of NETWORK_CURSORS) kept.delete(name);

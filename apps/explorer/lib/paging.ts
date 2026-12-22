@@ -16,12 +16,7 @@ import {
 } from './constants';
 import { numberedPager } from './pager-view';
 import { pageOf, type Page, type TableSort } from './paging-rows';
-import {
-  hasRangeAlias,
-  rangeValue,
-  readRange,
-  type RangeDays,
-} from './range';
+import { hasRangeAlias, rangeValue, readRange, type RangeDays } from './range';
 
 export {
   pageOf,
@@ -186,8 +181,7 @@ export function queryHref(
   if (next.category) params.set(CATEGORY_FILTER.param, next.category);
   if (next.days !== RANGE.defaultDays)
     params.set(RANGE.param, rangeValue(next.days));
-  if (next.verified)
-    params.set(IDENTITY.verifiedParam, IDENTITY.verifiedValue);
+  if (next.verified) params.set(IDENTITY.verifiedParam, IDENTITY.verifiedValue);
   else if (next.free) params.set(IDENTITY.freeParam, IDENTITY.verifiedValue);
   if (before) params.set(CHAIN_TXS.param, before);
   setTables(params, pages, { ...query.sorts, ...change.sorts });

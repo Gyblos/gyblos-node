@@ -23,7 +23,11 @@ export function TextLink({
   children: ReactNode;
 }) {
   return (
-    <Link href={href} title={title} className={cx(VARIANTS[variant], className)}>
+    <Link
+      href={href}
+      title={title}
+      className={cx(VARIANTS[variant], className)}
+    >
       {children}
     </Link>
   );

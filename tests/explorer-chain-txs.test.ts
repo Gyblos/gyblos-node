@@ -8,17 +8,13 @@ import {
   chainTxsUrl,
   parseChainTxs,
   sellerOwners,
-  txCursor,
   txAmountText,
+  txCursor,
   txRow,
   type ChainTx,
 } from '@gyblos/explorer/chain-txs-shape';
 import { CHAIN_TXS, RANGE } from '@gyblos/explorer/constants';
-import {
-  queryHref,
-  readQuery,
-  rangeHref,
-} from '@gyblos/explorer/paging';
+import { queryHref, rangeHref, readQuery } from '@gyblos/explorer/paging';
 import {
   CHAIN_INSTRUCTIONS,
   CHAIN_TX_PAGE,
@@ -380,7 +376,10 @@ void test('the split is parsed strictly, and an older collector payout amount is
   const legacy = parseChainTxs(older).transactions[0]!;
   assert.deepEqual([legacy.split, legacy.amount], [null, null]);
   const unread = txRow(legacy, new Map(), TREASURY);
-  assert.deepEqual([unread.amount, unread.fees, unread.back], [null, null, null]);
+  assert.deepEqual(
+    [unread.amount, unread.fees, unread.back],
+    [null, null, null],
+  );
   const kept = parseChainTxs(answer()).transactions[1]!;
   assert.equal(kept.kind, 'seal');
   const settle: Body = answer();

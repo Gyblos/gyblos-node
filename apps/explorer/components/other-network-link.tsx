@@ -9,10 +9,7 @@ import { CONTROL_BUTTON } from './board/button';
 export function OtherNetworkLink({ id }: { id: ExplorerNetwork['id'] }) {
   const pathname = usePathname();
   return (
-    <a
-      className={CONTROL_BUTTON}
-      href={`${pathname}?${NETWORK.param}=${id}`}
-    >
+    <a className={CONTROL_BUTTON} href={`${pathname}?${NETWORK.param}=${id}`}>
       Open on {id}
     </a>
   );

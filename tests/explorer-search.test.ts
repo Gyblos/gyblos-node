@@ -3,9 +3,9 @@ import test from 'node:test';
 
 import {
   isAddressPart,
+  SEARCH_LIMIT,
   searchLinks,
   searchSellers,
-  SEARCH_LIMIT,
 } from '@gyblos/explorer/search';
 
 const NODE = 'a1'.repeat(32);

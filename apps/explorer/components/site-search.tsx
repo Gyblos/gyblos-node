@@ -4,8 +4,8 @@ import { ArrowRightLeft, Search, Wallet, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
-  Autocomplete,
   Button as AriaButton,
+  Autocomplete,
   Collection,
   Dialog,
   Header,
@@ -48,7 +48,9 @@ function useResults(open: boolean, query: string) {
           signal: abort.signal,
         });
         if (!response.ok) return;
-        setGroups(((await response.json()) as { groups: SearchGroup[] }).groups);
+        setGroups(
+          ((await response.json()) as { groups: SearchGroup[] }).groups,
+        );
       } catch {
         if (!abort.signal.aborted) setGroups([]);
       }

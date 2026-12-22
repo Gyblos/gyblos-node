@@ -106,7 +106,13 @@ function Head({
 
 const colorOf = (face: Face) => COLORS[face.color] ?? COLORS[0];
 
-export function Robot({ nodeId, size = 24 }: { nodeId: string; size?: number }) {
+export function Robot({
+  nodeId,
+  size = 24,
+}: {
+  nodeId: string;
+  size?: number;
+}) {
   const face = sellerFace(nodeId);
   const color = colorOf(face);
   return (

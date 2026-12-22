@@ -9,7 +9,11 @@ export const WRAP = 'mx-auto w-full max-w-[1168px] min-w-0 px-4 md:px-6';
 
 function Body({ children }: { children: ReactNode }) {
   return (
-    <main id="main-content" tabIndex={-1} className="pb-11 outline-none md:pb-20">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="pb-11 outline-none md:pb-20"
+    >
       <div className={WRAP}>
         <QueryRegion>
           {children}
@@ -95,9 +99,7 @@ export function DetailFrame({
             <h1
               className={cx(
                 'min-w-0 font-medium break-words',
-                code
-                  ? 'font-mono text-lg leading-7 tracking-tight'
-                  : 'text-xl',
+                code ? 'font-mono text-lg leading-7 tracking-tight' : 'text-xl',
               )}
             >
               {title}

@@ -174,4 +174,3 @@ export const buyersText = (side: BuyerCount | null) =>
     : side.withheld
       ? `< ${DISPLAY.minPublicBuyers}`
       : count(side.buyers ?? 0);
-

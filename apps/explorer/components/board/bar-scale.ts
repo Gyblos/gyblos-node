@@ -12,9 +12,7 @@ export function scaleTop(value: number): number {
   const power = 10 ** Math.floor(Math.log10(value));
   const top = STEPS.map((step) =>
     Number((step * power).toPrecision(AXIS_DIGITS)),
-  ).find(
-    (step) => step >= value * HEADROOM && (value < 1 || step % 2 === 0),
-  );
+  ).find((step) => step >= value * HEADROOM && (value < 1 || step % 2 === 0));
   return top ?? value;
 }
 

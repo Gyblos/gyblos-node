@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import {
@@ -12,7 +13,6 @@ import {
 } from '../lib/paging';
 import { CONTROL_BUTTON } from './board/button';
 import { cx } from './board/cx';
-import Link from 'next/link';
 
 export function pagedRows<T>(
   query: ExplorerQuery,

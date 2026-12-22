@@ -41,8 +41,7 @@ export interface Figure {
 }
 
 export type SidesFigure =
-  | { single: Figure }
-  | { paid: Figure | null; free: Figure | null };
+  { single: Figure } | { paid: Figure | null; free: Figure | null };
 
 export interface ChartPoint {
   id: string;

@@ -40,7 +40,10 @@ void test('changing the range keeps the filters and returns to the first page', 
     '/?metric=requests',
   );
   assert.equal(
-    directoryHref(PAGES.models, readQuery({ range: '7', free: '1' }, '/sellers')),
+    directoryHref(
+      PAGES.models,
+      readQuery({ range: '7', free: '1' }, '/sellers'),
+    ),
     '/models?range=7',
   );
 });

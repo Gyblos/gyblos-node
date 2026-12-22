@@ -33,7 +33,8 @@ interface Sorting {
   table: SortedTable;
 }
 
-const DAY = 'bg-[color-mix(in_srgb,var(--bg)_45%,var(--panel))] text-xs text-dim';
+const DAY =
+  'bg-[color-mix(in_srgb,var(--bg)_45%,var(--panel))] text-xs text-dim';
 
 const cellClass = (columns: readonly Column[], index: number) => {
   const column = columns[index]!;
@@ -50,7 +51,11 @@ function HeadLabel({ column, sorting }: { column: Column; sorting?: Sorting }) {
   if (!column.sort || !sorting) return column.label;
   const current = sorting.query.sorts[sorting.table];
   const active = current?.key === column.sort;
-  const Icon = !active ? ChevronsUpDown : current.desc ? ChevronDown : ChevronUp;
+  const Icon = !active
+    ? ChevronsUpDown
+    : current.desc
+      ? ChevronDown
+      : ChevronUp;
   return (
     <Link
       data-query-control=""

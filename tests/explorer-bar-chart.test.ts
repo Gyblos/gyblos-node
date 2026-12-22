@@ -50,7 +50,16 @@ void test('a figure of zero USDC is short and other amounts keep every decimal',
 void test('only a clear peak carries its value', () => {
   const points = (values: (number | null)[][]) =>
     values.map((row) => ({ values: row }));
-  assert.deepEqual(peakBar(points([[1, 0], [3, 9], [2, null]])), [1, 1]);
+  assert.deepEqual(
+    peakBar(
+      points([
+        [1, 0],
+        [3, 9],
+        [2, null],
+      ]),
+    ),
+    [1, 1],
+  );
   assert.equal(peakBar(points([[0], [null]])), null);
   assert.equal(peakBar(points([[5], [5], [5], [5]])), null);
 });

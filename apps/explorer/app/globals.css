@@ -1,7 +1,6 @@
 @import 'tailwindcss';
 @import '../boardui/styles/typography.css';
 @import '../boardui/styles/tokens.css';
-@import '../boardui/styles/boardui.css' layer(components);
 
 :root {
   --brand-blue: #0a28f0;
@@ -98,7 +97,10 @@
 body {
   background: var(--bg);
   color: var(--ink);
-  font: 13px/20px var(--font-instrument), system-ui, sans-serif;
+  font:
+    13px/20px var(--font-instrument),
+    system-ui,
+    sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
