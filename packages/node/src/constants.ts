@@ -237,10 +237,8 @@ export const NODE_CONFIG_LIMITS = {
   tokenRunCharacters: 16,
 } as const;
 
-// Hard ceilings for config.toml [limits], so a typo cannot let one seller exhaust its machine. Every
-// value must be at least 1; omitted keys keep TRANSPORT_LIMITS and FREE_EXECUTION_ADMISSION.
 export const SELLER_LIMIT_CEILINGS = {
-  maxConcurrentRequests: 16,
+  maxConcurrentRequests: BATCH_SESSION_DEFAULTS.maxSessions,
   maxConnections: 64,
   requestsPerMinute: 120,
   globalRequestsPerMinute: 1024,
@@ -248,8 +246,8 @@ export const SELLER_LIMIT_CEILINGS = {
   maxSessions: BATCH_SESSION_DEFAULTS.maxSessions,
 } as const;
 
-export const CONNECTIONS_PER_CONCURRENT_REQUEST = 4;
-export const OPERATIONS_PER_CONCURRENT_REQUEST = 2;
+export const POOL_CONNECTIONS_PER_SLOT = 4;
+export const OPERATIONS_PER_SLOT = 2;
 
 // config.toml prices are USDC per million tokens; protocol v2 will charge atomic units (10^-6 USDC) per
 // million tokens, so the conversion is exact.

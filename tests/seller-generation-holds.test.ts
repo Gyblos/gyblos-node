@@ -311,6 +311,26 @@ void test('a slot freed while an offer refreshes the catalog starts its due chec
   await work[1];
 });
 
+void test('an offer full of its own requests checks right after the catalog refresh in which one ends', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = seller(t, 2);
+  const refresh = deferred<void>();
+  f.observed.start(() => refresh.promise);
+  t.mock.timers.tick(TICK_MS);
+  await settle();
+  const work = [f.hold(), f.hold()].map((hold) => generate(hold));
+  f.pass(VALID_MS - 50);
+  f.calls[0]!.resolve(RESULT);
+  await work[0];
+  await settle();
+  assert.equal(f.checks.length, 0);
+  refresh.resolve();
+  await settle();
+  assert.equal(f.checks.length, 1);
+  f.calls[1]!.resolve(RESULT);
+  await work[1];
+});
+
 void test('with a limit of one an idle offer keeps the catalog fresh while another answers', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const slots = new GenerationSlots(1);

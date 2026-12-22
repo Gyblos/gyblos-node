@@ -8,9 +8,9 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { FREE_EXECUTION_ADMISSION } from '@gyblos/core/constants';
 
 import {
-  CONNECTIONS_PER_CONCURRENT_REQUEST,
   NODE_CONFIG_ISSUE_CODES,
-  OPERATIONS_PER_CONCURRENT_REQUEST,
+  OPERATIONS_PER_SLOT,
+  POOL_CONNECTIONS_PER_SLOT,
   SELLER_LIMIT_CEILINGS,
 } from './constants';
 import {
@@ -82,7 +82,7 @@ export function sellerLimits(limits: NodeLimits = {}): SellerLimits {
     limits.maxConnections ??
     Math.max(
       TRANSPORT_LIMITS.maxConnections,
-      requests * CONNECTIONS_PER_CONCURRENT_REQUEST,
+      requests * POOL_CONNECTIONS_PER_SLOT,
     );
   const globalRequestsPerWindow =
     limits.globalRequestsPerMinute ??
@@ -96,7 +96,7 @@ export function sellerLimits(limits: NodeLimits = {}): SellerLimits {
       ...TRANSPORT_LIMITS,
       maxConcurrent: Math.max(
         TRANSPORT_LIMITS.maxConcurrent,
-        requests * OPERATIONS_PER_CONCURRENT_REQUEST,
+        requests * OPERATIONS_PER_SLOT,
       ),
       maxConnections,
       requestsPerWindow,
@@ -153,7 +153,7 @@ export function readLimits(
   if (
     requests > 1 &&
     read.maxConnections !== undefined &&
-    read.maxConnections < requests * OPERATIONS_PER_CONCURRENT_REQUEST
+    read.maxConnections < requests * OPERATIONS_PER_SLOT
   )
     return issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_LIMIT, [
       ...path,

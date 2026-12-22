@@ -264,10 +264,11 @@ unreadable file falls back to the defaults and never stops a withdraw.
   and the prompt is not resent automatically.
 
   Refusals a buyer can cause (`PAYMENT_SESSION_INVALID`, `_BINDING`, `_BUSY`,
-  `_CLOSED`, `_LIMIT`) are `warn`; the rest are `error`. The error text is never
-  kept: it can hold transactions, addresses or RPC URLs. A failed attempt does
-  not establish the outcome of earlier attempts. Check confirmed chain state and
-  local recovery status before considering a retry.
+  `_CLOSED`, `_LIMIT`, `_REQUEST_DECLINED`) are `warn`; the rest, with
+  `SELLER_CHAIN_STALE`, are `error`. The error text is never kept: it can hold
+  transactions, addresses or RPC URLs. A failed attempt does not establish the
+  outcome of earlier attempts. Check confirmed chain state and local recovery
+  status before considering a retry.
 
 - **Seller rent sweeps.** Component `seller-rent`, operation `reclaim`: one
   record per failed step of the sweep that returns the rent of finished channel
