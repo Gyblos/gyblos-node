@@ -32,9 +32,10 @@ import { readPeriod, type Period } from './activity-report';
 import { Flow } from './board/animated-number';
 import { BarChart, BarChartCard } from './board/bar-chart-card';
 import type { ChartPoint } from './board/constants';
-import { FigureStrip, SideLegend, Sides } from './board/figure-strip';
+import { CardNote, FigureStrip, SideLegend, Sides } from './board/figure-strip';
 import { DataTable, type Column } from './data-table';
 import { MarkTile } from './mark-tile';
+import { payoutsRead } from './payouts-read';
 import { Amount } from './transactions';
 import { EmptyPanel, NONE, PAIR, Section, Unavailable } from './ui';
 
@@ -110,8 +111,9 @@ function UsageCharts({ period }: { period: Period }) {
   ));
 }
 
-function ChainCharts({ period }: { period: Period }) {
+async function ChainCharts({ period }: { period: Period }) {
   const { chain, slots } = period;
+  const note = await payoutsRead(chain);
   const { totals } = summarizeChain(chain);
   const empty = chain.error ? { empty: UNAVAILABLE } : {};
   return (
@@ -128,6 +130,7 @@ function ChainCharts({ period }: { period: Period }) {
             />
           </span>
         }
+        legend={note ? <CardNote>{note}</CardNote> : null}
       >
         <BarChart
           label="Paid to sellers"

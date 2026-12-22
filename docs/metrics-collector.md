@@ -771,7 +771,12 @@ answer:
 - the settlements and payouts of a followed channel are read when the channel is
   polled, at most every 30 minutes and later when many channels wait
   ([chain index](#chain-index)), so they can reach `gyblosClaimed` after
-  `updatedAt` has passed them.
+  `updatedAt` has passed them. `payoutsReadTo` (epoch milliseconds) says up to
+  when they are all read: the oldest poll among the followed USDC channels that
+  can still pay, or the open of one never polled. It is `null` when there is no
+  such channel. A channel whose account is distributed or closed counts only
+  until a payout of it is indexed, and one dropped for flooding its list never
+  counts.
 
 `days` lists every day of the range with `program` and `gyblosClaimed`, each
 `null` without activity that day:

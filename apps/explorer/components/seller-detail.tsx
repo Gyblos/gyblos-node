@@ -43,6 +43,7 @@ import {
   priceCells,
   priceItem,
 } from './offer-cells';
+import { payoutsRead } from './payouts-read';
 import { PriceSince, txColumns, txContext, txRows } from './transactions';
 import {
   EmptyPanel,
@@ -242,9 +243,11 @@ export async function SellerOffersSection({
 export async function SellerPayments({
   owner,
   snapshot,
+  days,
 }: {
   owner: string | null;
   snapshot: DiscoverySnapshot;
+  days: RangeDays;
 }) {
   if (snapshot.error)
     return (
@@ -262,23 +265,34 @@ export async function SellerPayments({
       </Section>
     );
   const { network } = await requestNetwork();
-  const [page, { format }] = await Promise.all([
+  const [page, { format }, { chain }] = await Promise.all([
     getTransactionTable(
       readQuery({}, PAGES.transactions),
       { recipient: owner },
       network,
     ),
     requestTimeZone(),
+    readPeriod(days),
   ]);
   const shown = page.transactions.slice(0, DETAIL.payments);
   const { total } = page;
+  const part =
+    total !== null && total > shown.length
+      ? `${count(shown.length)} of ${count(total)}`
+      : null;
+  const readTo = await payoutsRead(chain);
   return (
     <Section
       title="Payments"
       note={
-        total !== null && total > shown.length
-          ? `${count(shown.length)} of ${count(total)}`
-          : null
+        part && readTo ? (
+          <>
+            <span className="max-md:hidden">{`${part} · `}</span>
+            {readTo}
+          </>
+        ) : (
+          (part ?? readTo)
+        )
       }
       more={{ href: addressHref(owner), label: 'All payments' }}
     >

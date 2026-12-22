@@ -16,7 +16,13 @@ import type {
   Tone,
 } from './board/constants';
 import { cx } from './board/cx';
-import { FACT_PAD, FACT_VALUE, SideLegend, Sides } from './board/figure-strip';
+import {
+  CardNote,
+  FACT_PAD,
+  FACT_VALUE,
+  SideLegend,
+  Sides,
+} from './board/figure-strip';
 import { SLIDE_TRACK, SlideHighlight } from './board/slide-highlight';
 
 export interface ActivityView {
@@ -27,6 +33,7 @@ export interface ActivityView {
   series: readonly ChartSeries[];
   kind: FlowKind;
   empty?: string;
+  note?: string | null;
 }
 
 const CHART_HEIGHT = 164;
@@ -114,7 +121,13 @@ export function ActivityTabs({
       </div>
       <BarChartCard
         note={period}
-        legend={view.series.length > 1 ? <SideLegend /> : null}
+        legend={
+          view.series.length > 1 ? (
+            <SideLegend />
+          ) : view.note ? (
+            <CardNote>{view.note}</CardNote>
+          ) : null
+        }
         className="md:rounded-t-none"
       >
         <BarChart

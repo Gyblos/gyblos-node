@@ -172,6 +172,9 @@ a page never restates them with its own markup.
   (`≥`) or, when it adds up to zero, a dash (`floorFigure`). Requests and tokens
   count what the receipts captured; the periods nobody measured are a dash in the
   chart and the table.
+- A total of payouts says up to when they were read ("Payouts read up to 20:31")
+  while a payment channel can still pay: `CardNote` in the legend's place of the
+  card, or the note of a `Section`. With every channel paid there is no note.
 - One thing has one name: Deposit, Top-up, Settled, Close requested, Closed, Paid
   out, Rent returned, Fees, Back to buyer, Paid to sellers, Received, Success,
   First token, Tokens/s, Context, Node ID. Fees adds the Gyblos fee and the

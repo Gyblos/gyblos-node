@@ -2,14 +2,20 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { DEVNET_USDC } from '@gyblos/config/network';
+import { runChainIndex } from '@gyblos/metrics-collector/chain/indexer';
+import { CHAIN_INDEX } from '@gyblos/metrics-collector/constants';
 import type {
   ChainStats,
   ChainWindowStats,
 } from '@gyblos/metrics-collector/stats-chain';
 
+import { DEVNET_CHAIN } from './support/metrics-collector';
+import { endpoints, fakeChainRpc } from './support/metrics-collector-chain';
+import { CHANNEL, openAccount } from './support/metrics-collector-chain-index';
 import {
   channel,
   instruction,
+  lifecycle,
   OTHER_MINT,
   tx,
 } from './support/metrics-collector-chain-rows';
@@ -115,5 +121,25 @@ void test('only followed Gyblos channels in USDC hold the time back', async () =
   followed(database, 'left', { following: 0 });
   followed(database, 'foreign', { gyblos: 0 });
   followed(database, 'token', { mint: OTHER_MINT });
+  assert.equal(await readTo(database), null);
+});
+
+void test('each chain run moves the time, and the run that reads the payout clears it', async () => {
+  const database = createCollectorD1();
+  const [, payout, open] = lifecycle(DEVNET_USDC);
+  assert.ok(payout && open);
+  const history = [open];
+  const { rpc } = fakeChainRpc(history, { [CHANNEL]: openAccount });
+  const run = (now: number) =>
+    runChainIndex(database, endpoints(rpc), now, DEVNET_CHAIN);
+  await run(EARLY);
+  assert.equal(await readTo(database), EARLY);
+  history.unshift(payout);
+  const soon = EARLY + CHAIN_INDEX.followIntervalMs / 2;
+  await run(soon);
+  assert.equal(await readTo(database), EARLY);
+  const later = EARLY + CHAIN_INDEX.followIntervalMs;
+  const gone = fakeChainRpc(history, { [CHANNEL]: null });
+  await runChainIndex(database, endpoints(gone.rpc), later, DEVNET_CHAIN);
   assert.equal(await readTo(database), null);
 });

@@ -40,6 +40,10 @@ export function SideLegend() {
   );
 }
 
+export function CardNote({ children }: { children: ReactNode }) {
+  return <span className="shrink-0 text-xs text-muted">{children}</span>;
+}
+
 export function Sides({ value }: { value: SidesFigure | null }) {
   if (!value) return <Flow figure={null} />;
   if ('single' in value) return <Flow figure={value.single} />;
