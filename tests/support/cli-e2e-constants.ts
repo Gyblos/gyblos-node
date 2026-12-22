@@ -2,6 +2,7 @@ export const CLI_E2E_ENV = {
   issuer: 'CLI_E2E_PUBLIC_ISSUER',
   addresses: 'CLI_E2E_ADDRESSES_FILE',
   buyerPort: 'CLI_E2E_BUYER_PORT',
+  relayPeers: 'CLI_E2E_RELAY_PEERS_FILE',
   terminal: 'CLI_E2E_TERMINAL',
   stderrTerminal: 'CLI_E2E_STDERR_TERMINAL',
   buyerAuth: 'CLI_E2E_BUYER_AUTH_URL',

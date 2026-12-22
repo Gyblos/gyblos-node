@@ -18,7 +18,7 @@ import {
   type CliTableOwner,
 } from './cli-literal-words';
 
-const { OUT_OF_HARNESS, PENDING } = CLI_E2E_EXCEPTION_KINDS;
+const { OUT_OF_HARNESS } = CLI_E2E_EXCEPTION_KINDS;
 
 const CLI_TABLE_OWNERS: Readonly<
   Record<keyof CliCommandTables, CliTableOwner>
@@ -144,13 +144,29 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
     'seller rpc set': ['tests/lab/cli-e2e-seller-rpc.test.ts'],
     'seller rpc reset': ['tests/lab/cli-e2e-seller-rpc.test.ts'],
     'seller verify github': ['tests/lab/cli-e2e-seller-verify.test.ts'],
-    'seller promo mint': ['tests/lab/cli-e2e-seller-promo.test.ts'],
-    'seller promo list': ['tests/lab/cli-e2e-seller-promo.test.ts'],
     'seller name': ['tests/lab/cli-e2e-seller-name.test.ts'],
-    logs: ['tests/lab/cli-e2e-seller-logs.test.ts'],
     doctor: ['tests/lab/cli-e2e-seller-doctor.test.ts'],
     'config validate': ['tests/lab/cli-e2e-config-validate.test.ts'],
-    'buyer code': ['tests/lab/cli-e2e-buyer-causes.test.ts'],
+    'buyer code': [
+      'tests/lab/cli-e2e-promo-code.test.ts',
+      'tests/lab/cli-e2e-buyer-causes.test.ts',
+    ],
+    'seller promo mint': [
+      'tests/lab/cli-e2e-seller-promo.test.ts',
+      'tests/lab/cli-e2e-promo-code.test.ts',
+    ],
+    'seller promo list': [
+      'tests/lab/cli-e2e-seller-promo.test.ts',
+      'tests/lab/cli-e2e-promo-code.test.ts',
+    ],
+    'buyer free': ['tests/lab/cli-e2e-buyer-commands.test.ts'],
+    'buyer sellers': ['tests/lab/cli-e2e-buyer-commands.test.ts'],
+    'buyer auto': ['tests/lab/cli-e2e-buyer-commands.test.ts'],
+    'buyer max-channels': ['tests/lab/cli-e2e-buyer-commands.test.ts'],
+    logs: [
+      'tests/lab/cli-e2e-seller-logs.test.ts',
+      'tests/lab/cli-e2e-buyer-commands.test.ts',
+    ],
     'buyer balance': ['tests/lab/cli-e2e-buyer-max-balance.test.ts'],
     'buyer doctor': ['tests/lab/cli-e2e-buyer-doctor.test.ts'],
     'buyer withdraw': ['tests/lab/cli-e2e-pool-restart.test.ts'],
@@ -187,26 +203,6 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
       kind: OUT_OF_HARNESS,
       reason:
         'Downloads the pinned tokenizer over the network, which the E2E child forbids; tests/node-tokenizer.test.ts covers it.',
-    },
-    'buyer free': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case for the free-only buyer endpoint; the paid cases start the buyer with buyer start.',
-    },
-    'buyer sellers': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that lists sellers with model, price and status.',
-    },
-    'buyer auto': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that sets and clears the automatic price limits.',
-    },
-    'buyer max-channels': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that sets how many seller channels open at once.',
     },
   },
 };
