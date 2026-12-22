@@ -121,6 +121,17 @@ async function boundedArtifactBody(response: Response) {
   }
 }
 
+function remoteArtifactDirectory(pin: Readonly<PublicTokenizer>) {
+  if (pin.artifactDirectory === null) return '';
+  if (
+    !/^([A-Za-z0-9][A-Za-z0-9._-]*\/)*[A-Za-z0-9][A-Za-z0-9._-]*$/.test(
+      pin.artifactDirectory,
+    )
+  )
+    throw new Error('Pinned tokenizer artifact directory is invalid.');
+  return `${pin.artifactDirectory}/`;
+}
+
 export async function prepareModelTokenizer(
   environment: HomeEnvironment = process.env,
   modelId: string = DEFAULT_TOKENIZER_MODEL,
@@ -130,11 +141,12 @@ export async function prepareModelTokenizer(
   const { directory, files } = artifactLayout(environment, pin);
   const names = artifactNames(pin);
   const bodies = new Map<ArtifactName, string>();
+  const artifactDirectory = remoteArtifactDirectory(pin);
   for (const name of names) {
     const path = files[name];
     if (!path) throw new Error('Pinned tokenizer artifact has no path.');
     const response = await fetch(
-      `${TOKENIZER_ORIGIN}/${pin.repository}/resolve/${pin.revision}/${basename(path)}`,
+      `${TOKENIZER_ORIGIN}/${pin.repository}/resolve/${pin.revision}/${artifactDirectory}${basename(path)}`,
       {
         signal: AbortSignal.timeout(TOKENIZER_DOWNLOAD_TIMEOUT_MS),
       },

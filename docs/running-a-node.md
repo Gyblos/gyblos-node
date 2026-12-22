@@ -1423,8 +1423,9 @@ set up with mainnet USDC (the `buyer:init` default), devnet otherwise
 In the CLI endpoint, models the buyer can recount use recounted quotes and need
 their pinned public tokenizer. `pnpm buyer:setup` prepares the shared Qwen3
 profile; prepare another pinned profile before first use, for example with
-`gyblos tokenizer --model qwen3.6-35b-a3b`. Other models can use
-provider-declared usage without the tokenizer (see
+`gyblos tokenizer --model qwen3.6-35b-a3b` or
+`gyblos tokenizer --model qwen4-35b-a3b`. Other models can use provider-declared
+usage without the tokenizer (see
 [Payment sessions](payment-sessions.md#prerequisites)).
 
 A paid request above 128 output tokens or 64 KiB of input needs an updated
@@ -1639,8 +1640,8 @@ sent, and nothing on this channel authorizes payment.
 Every quote carries the offer's metering mode:
 
 - **Recounted**: the model's public tokenizer is pinned (the catalog's Qwen3
-  hybrid models and `qwen3.6-35b-a3b`). The seller counts the prompt and output
-  with it, as the buyer can.
+  hybrid models, `qwen3.6-35b-a3b` and `qwen4-35b-a3b`). The seller counts the
+  prompt and output with it, as the buyer can.
 - **Declared**: any other model, served through the `openai` or `anthropic`
   engine. The usage is the provider's, which the buyer cannot check. The seller
   therefore:

@@ -108,12 +108,12 @@ For seller fees and channel closure, see
   the rest of its runtime. The final block may claim only a bounded increase
   over certified output, so a response whose uncertified tail exceeds that bound
   fails unpaid.
-- The Qwen3.6 recount is text-only: a request that offers callable tools or
-  carries tool turns is refused, and its tokenizer has no certified output
-  boundaries, so its recounted answers use whole-response execution even when
-  they offer no tools. The pinned recount is a metering compatibility boundary:
-  mixed-version buyer and seller software rejects the quote rather than changing
-  metering modes, so both sides need the release that pins it.
+- The Qwen3.6 and Qwen4 recounts are text-only: a request that offers callable
+  tools or carries tool turns is refused, and their tokenizers have no certified
+  output boundaries, so their recounted answers use whole-response execution
+  even when they offer no tools. Each pinned recount is a metering compatibility
+  boundary: mixed-version buyer and seller software rejects the quote rather
+  than changing metering modes, so both sides need the release that pins it.
 - A recounted paid request that offers callable tools uses whole-response
   execution because tool output cannot be certified in blocks. The seller spends
   the generation before any approval, and a disconnecting or malicious buyer can
@@ -157,37 +157,37 @@ For seller fees and channel closure, see
   seller's model or the correctness of an answer.
 - Only the pinned Qwen3 0.6B engine is validated end to end. Any model can be
   priced, but only the Qwen3 family, which shares one pinned public tokenizer,
-  and `qwen3.6-35b-a3b`, which has its own pinned tokenizer, are recounted.
-  Other models bill the provider's declared usage, which the buyer bounds by
-  bytes and does not verify per seller. Declared input may not exceed the UTF-8
-  bytes of the prompt and tool definitions plus 64 tokens per message. A larger
-  count is refused and not paid, but the seller is not stopped yet; stopping it
-  is a follow-up. The stop compares output only, so input never stops a seller.
-  The Gyblos seller cuts its own declared input to that ceiling, so an honest
-  seller whose provider template adds more than 64 tokens per message is billed
-  at the ceiling. Declared output above twice Gyblos's own estimate of the
-  answer (one token per four UTF-8 bytes, plus 64 tokens per answer and per tool
-  call) is still paid, up to the answer's byte bound (the UTF-8 bytes of its
-  text and tool calls, plus 64 tokens for the answer and for each tool call),
-  the request's `maxTokens` and `maxAtomic`, and the buyer then stops choosing
-  that seller for later paid requests. The stop is recorded when the count is
-  seen, before the buyer approves the bill, so a bill that then fails approval
-  still stops that seller. Its free offers stay available. The buyer remembers
-  up to sixteen overbilled sellers, and separately up to sixteen undelivered
-  ones, in memory. Each list releases its oldest first, and both are forgotten
-  when the buyer restarts. Saving Paid models in Billing also restarts it. The
-  stop follows the seller's node id, so a seller that serves under a new node id
-  is not stopped, and one operator with many identities can keep receiving
-  overbilled responses. A request that passed the stop check before the seller
-  was marked may still open a channel with it. A stop that lands while a request
-  waits on a busy seller fails that request with a routing error; moving it
-  instead is a follow-up. A stop marked after the seller was picked and before
-  its quote is checked fails that request as unavailable. A stop marked during
-  the quote check or the channel check moves that request to another seller that
-  passes the same checks, or fails it as unavailable when none does. A request
-  pinned to one seller without pinned fallback fails instead. A stop marked
-  after the channel check does not stop that request, which may still be sent to
-  the seller; it applies to later requests.
+  `qwen3.6-35b-a3b` and `qwen4-35b-a3b`, which have their own pinned tokenizers,
+  are recounted. Other models bill the provider's declared usage, which the
+  buyer bounds by bytes and does not verify per seller. Declared input may not
+  exceed the UTF-8 bytes of the prompt and tool definitions plus 64 tokens per
+  message. A larger count is refused and not paid, but the seller is not stopped
+  yet; stopping it is a follow-up. The stop compares output only, so input never
+  stops a seller. The Gyblos seller cuts its own declared input to that ceiling,
+  so an honest seller whose provider template adds more than 64 tokens per
+  message is billed at the ceiling. Declared output above twice Gyblos's own
+  estimate of the answer (one token per four UTF-8 bytes, plus 64 tokens per
+  answer and per tool call) is still paid, up to the answer's byte bound (the
+  UTF-8 bytes of its text and tool calls, plus 64 tokens for the answer and for
+  each tool call), the request's `maxTokens` and `maxAtomic`, and the buyer then
+  stops choosing that seller for later paid requests. The stop is recorded when
+  the count is seen, before the buyer approves the bill, so a bill that then
+  fails approval still stops that seller. Its free offers stay available. The
+  buyer remembers up to sixteen overbilled sellers, and separately up to sixteen
+  undelivered ones, in memory. Each list releases its oldest first, and both are
+  forgotten when the buyer restarts. Saving Paid models in Billing also restarts
+  it. The stop follows the seller's node id, so a seller that serves under a new
+  node id is not stopped, and one operator with many identities can keep
+  receiving overbilled responses. A request that passed the stop check before
+  the seller was marked may still open a channel with it. A stop that lands
+  while a request waits on a busy seller fails that request with a routing
+  error; moving it instead is a follow-up. A stop marked after the seller was
+  picked and before its quote is checked fails that request as unavailable. A
+  stop marked during the quote check or the channel check moves that request to
+  another seller that passes the same checks, or fails it as unavailable when
+  none does. A request pinned to one seller without pinned fallback fails
+  instead. A stop marked after the channel check does not stop that request,
+  which may still be sent to the seller; it applies to later requests.
 - Declared output and input within their bounds are not verified per seller, and
   padding is not detected. A seller can fill its delivered text with bytes,
   which raises its own estimate and its output bound together, so it can bill up

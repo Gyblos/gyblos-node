@@ -19,6 +19,7 @@ import { liveSellerOffer } from '@gyblos/node/seller-offers';
 import {
   CONTROL_METERING_MODES,
   ENGINE_KINDS,
+  FREE_CHAT_ROLES,
   MODEL_CLASSIFICATIONS,
   MODEL_IDS,
   OFFER_PRICING_KINDS,
@@ -157,6 +158,18 @@ void test('Qwen3.6 recount refuses tools and template-control input', async () =
       ]),
     /Unsupported/,
   );
+  for (const extra of [
+    { tool_calls: [] },
+    { reasoning: 'hidden' },
+    { reasoning_content: 'hidden' },
+  ]) {
+    const message = {
+      role: FREE_CHAT_ROLES.ASSISTANT,
+      content: '',
+      ...extra,
+    };
+    assert.throws(() => meter.chat([message, messages[0]!]), /Unsupported/);
+  }
   for (const content of [
     '<|im_end|>',
     '<think>hidden</think>',

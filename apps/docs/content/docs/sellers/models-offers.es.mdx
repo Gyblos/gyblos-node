@@ -96,7 +96,7 @@ Puedes ofrecer cualquier modelo que sirva tu máquina o tu proveedor. Dos cosas 
   (`qwen3-0.6b`, `qwen3-1.7b`, `qwen3-4b`, `qwen3-8b`, `qwen3-14b`, `qwen3-32b`, `qwen3-30b-a3b`,
   `qwen3-235b-a22b`, con alias como `qwen3:8b`) y algunos IDs más: `gpt-oss-20b`, `gpt-oss-120b`,
   `llama-3.3-70b`, `gemma-4-26b`, `deepseek-v4.1-flash`, `kimi-k3`, `glm-5.3-flash`, `qwen3.8-27b`,
-  `qwen3.6-35b-a3b` y `inkling-2-mini`. Cualquier otro nombre, como `llama3.2:3b` o `gemma3:4b`, falla con `UNKNOWN_MODEL` si
+  `qwen3.6-35b-a3b`, `qwen4-35b-a3b` y `inkling-2-mini`. Cualquier otro nombre, como `llama3.2:3b` o `gemma3:4b`, falla con `UNKNOWN_MODEL` si
   la oferta no pone `custom = true`.
 - **Ollama lo sirve con su API compatible con OpenAI.** Usa `engine.kind = "openai"` con la URL `/v1` de
   Ollama y un `context_tokens` explícito. Un Ollama en loopback no necesita clave de API.
@@ -139,9 +139,9 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   proveedor que acepte estos campos: el modo compatible de Alibaba Model Studio documenta `enable_thinking`
   para modelos híbridos, y un modelo solo de pensamiento no puede apagarlo. Una configuración que todavía
   ponga `disable_thinking` se rechaza.
-- Los compradores recuentan los tokens de la familia Qwen3 del catálogo y de `qwen3.6-35b-a3b`. Antes de
-  servir Qwen3.6, prepara sus artefactos fijados con `gyblos tokenizer --model qwen3.6-35b-a3b` (vendedor
-  Docker: `docker compose run --rm seller tokenizer --model qwen3.6-35b-a3b`). Su recuento es solo de texto en
+- Los compradores recuentan los tokens de la familia Qwen3 del catálogo, de `qwen3.6-35b-a3b` y de `qwen4-35b-a3b`. Antes de
+  servir Qwen3.6 o Qwen4, prepara los artefactos fijados de ese modelo, por ejemplo con `gyblos tokenizer --model qwen4-35b-a3b` (vendedor
+  Docker: `docker compose run --rm seller tokenizer --model qwen4-35b-a3b`). Sus recuentos son solo de texto en
   esta versión, así que una solicitud que ofrece herramientas ejecutables o trae turnos de herramientas se rechaza. `gpt-oss-20b` y
   `gpt-oss-120b` del catálogo no pueden apagar el razonamiento, así que este motor todavía no los sirve. Para
   cualquier otro modelo, incluidos los demás IDs del catálogo, el uso lo declara el vendedor, con un tope por

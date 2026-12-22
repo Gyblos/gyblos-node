@@ -152,6 +152,12 @@ job supplies the pinned single-slot revision
   decompressed bytes must match the catalog hash. Vector metadata records the
   Hugging Face revision, artifact hashes and generator settings needed to audit
   or regenerate it; public model artifacts only.
+- `tests/fixtures/qwen4-*`: pinned public Qwen4 compatibility tokenizer,
+  chat-template, reference-count and license fixtures. The large tokenizer is
+  zstd-compressed and its decompressed bytes must match the catalog hash. Vector
+  metadata records the Hugging Face revision, artifact hashes, upstream
+  reference implementation hashes and generator settings needed to audit or
+  regenerate it; public model artifacts only.
 - `packages/protocol/vectors/public-discovery-v1.json`: synthetic keys and
   signatures only.
 - Raw evidence, measurements and private notes stay out of Git. Keep manual or
