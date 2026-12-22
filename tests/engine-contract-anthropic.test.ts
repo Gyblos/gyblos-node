@@ -370,8 +370,8 @@ void test('engine-anthropic: the usual low-credit 400 is quota exhaustion, other
       ENGINE_ERROR_CODES.QUOTA_EXHAUSTED,
     ],
     // Matched only near the start of the message.
-    [`${'x'.repeat(512)} credit balance`, ENGINE_ERROR_CODES.UNAVAILABLE],
-    ['UPSTREAM-SECRET-MARKER', ENGINE_ERROR_CODES.UNAVAILABLE],
+    [`${'x'.repeat(512)} credit balance`, ENGINE_ERROR_CODES.REJECTED],
+    ['UPSTREAM-SECRET-MARKER', ENGINE_ERROR_CODES.REJECTED],
   ] as const)
     await withServer(invalid(message), async (server) => {
       assert.equal(await code(engineAt(server.base)), expected);

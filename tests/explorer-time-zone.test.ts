@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { pointName } from '@gyblos/explorer/board-hovered';
 import { TIME_ZONE } from '@gyblos/explorer/constants';
 import { zoneFormat } from '@gyblos/explorer/format';
 import {
@@ -143,13 +142,6 @@ void test('the header names the active zone with its current offset, or UTC', ()
     'America/Santiago · UTC−3',
   );
   assert.equal(zoneLabel(zoneFormat('UTC'), AT), 'UTC');
-});
-
-void test('a bar with a zoned label reads that label instead of its UTC day', () => {
-  const day = '2026-11-28T06:10:00.000Z';
-  const label = '2026-11-28 03:10 UTC−3';
-  assert.equal(pointName({ day, label }), label);
-  assert.equal(pointName({ day }), day);
 });
 
 void test('the switch name starts with its visible mode text', () => {

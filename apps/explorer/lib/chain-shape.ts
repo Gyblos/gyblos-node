@@ -6,11 +6,9 @@ import { UNITS, WINDOW } from './constants';
 import {
   flag,
   integerText,
-  list,
   nullable,
   num,
   record,
-  text,
   type JsonRecord,
 } from './validate';
 
@@ -110,11 +108,13 @@ export function parseChainStats(
 
 export interface ChainSummary {
   totals: ChainSection;
-  // Gyblos fees over what the payouts carried (fees plus paid to sellers); null without payouts.
   feeShare: number | null;
   // Days with Gyblos activity, oldest first.
   days: (ChainDay & { gyblos: ChainSection })[];
 }
+
+export const feesOf = (section: ChainSection) =>
+  section.gyblosFees + section.programTreasury;
 
 const empty = (): ChainSection => ({
   transactions: 0,
@@ -160,12 +160,12 @@ export function summarizeChain(snapshot: ChainSnapshot): ChainSummary {
     ] as const)
       totals[key] += gyblos[key];
   }
-  const charged = totals.gyblosFees + totals.paidOut;
+  const fees = feesOf(totals);
+  const charged = fees + totals.paidOut;
   return {
     totals,
     feeShare: charged
-      ? Number((totals.gyblosFees * BigInt(UNITS.ratioScale)) / charged) /
-        UNITS.ratioScale
+      ? Number((fees * BigInt(UNITS.ratioScale)) / charged) / UNITS.ratioScale
       : null,
     days,
   };
@@ -183,28 +183,29 @@ function indexedDay(chain: ChainSnapshot, row: ChainDay | undefined) {
   );
 }
 
-export function dailySettled(
+export interface ChainFlow {
+  day: string;
+  settled: bigint | null;
+  paidOut: bigint | null;
+  fees: bigint | null;
+  opens: number | null;
+}
+const NO_FLOW = { settled: 0n, paidOut: 0n, fees: 0n, opens: 0 };
+const UNKNOWN_FLOW = { settled: null, paidOut: null, fees: null, opens: null };
+
+export function dailyChain(
   snapshot: ChainSnapshot,
   dates = snapshot.days.map((row) => row.day),
-) {
+): ChainFlow[] {
   const rows = new Map(snapshot.days.map((row) => [row.day, row]));
   return dates.map((day) => {
     const row = rows.get(day);
-    const covered = indexedDay(snapshot, row);
-    return {
-      day,
-      settled: row?.gyblos?.settled ?? (covered ? 0n : null),
-      settles: row?.gyblos?.settles ?? (covered ? 0 : null),
-    };
+    if (!row?.gyblos)
+      return { day, ...(indexedDay(snapshot, row) ? NO_FLOW : UNKNOWN_FLOW) };
+    const { settled, paidOut, opens } = row.gyblos;
+    return { day, settled, paidOut, fees: feesOf(row.gyblos), opens };
   });
 }
-
-export const chainHistoryNote = (backfillDone: boolean | null) =>
-  backfillDone === null
-    ? 'chain index starting'
-    : backfillDone
-      ? null
-      : 'reading chain history';
 
 export function dailyPayouts(dates: string[], chain: ChainSnapshot) {
   const rows = new Map(chain.days.map((day) => [day.day, day]));
@@ -223,24 +224,4 @@ export function dailyPayouts(dates: string[], chain: ChainSnapshot) {
       : null,
     complete,
   };
-}
-
-export interface ProgramDay {
-  day: string;
-  program: { transactions: number; failed: number } | null;
-}
-export function parseProgramDays(value: unknown): ProgramDay[] {
-  return list(record(value, 'chain').days, 'chain.days').map((entry) => {
-    const day = record(entry, 'chain.day');
-    return {
-      day: text(day.day, 'chain.day.day'),
-      program: nullable(day.program, (present) => {
-        const program = record(present, 'chain.program');
-        return {
-          transactions: num(program.transactions, 'chain.program.transactions'),
-          failed: num(program.failed, 'chain.program.failed'),
-        };
-      }),
-    };
-  });
 }

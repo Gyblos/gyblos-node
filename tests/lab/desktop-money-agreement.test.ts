@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { build } from 'esbuild';
+
+import { render } from '../../lab/tools/desktop-preview/preview-render';
+import {
+  MONEY_CASE,
+  MONEY_PAGE,
+  type MoneyCase,
+} from '../support/desktop-money-case';
+
+const PAGE_WIDTH = 1024;
+const CLEANUP_RETRIES = 10;
+const CLEANUP_RETRY_MS = 100;
+const page = fileURLToPath(
+  new URL('../support/desktop-money-page.ts', import.meta.url),
+);
+const desktop = fileURLToPath(new URL('../../apps/desktop/', import.meta.url));
+
+let root = '';
+before(async () => {
+  root = await mkdtemp(join(tmpdir(), 'gyblos-money-agreement-'));
+  const bundle = await build({
+    stdin: {
+      contents: [
+        "import { createElement, useState } from 'react';",
+        "import { createRoot } from 'react-dom/client';",
+        'import { startMoneyPage } from ' + JSON.stringify(page) + ';',
+        'void startMoneyPage({ createElement, useState, createRoot });',
+      ].join('\n'),
+      resolveDir: desktop,
+    },
+    bundle: true,
+    write: false,
+    format: 'iife',
+    jsx: 'automatic',
+    platform: 'browser',
+    define: { 'process.env.NODE_ENV': '"production"' },
+    plugins: [
+      {
+        name: 'browser-node',
+        setup(plugin) {
+          plugin.onResolve({ filter: /^node:/ }, ({ path }) => ({
+            path,
+            namespace: 'browser-node',
+          }));
+          plugin.onLoad({ filter: /.*/, namespace: 'browser-node' }, () => ({
+            contents: 'module.exports = {}',
+          }));
+        },
+      },
+    ],
+    logLevel: 'error',
+  });
+  await writeFile(join(root, 'probe.js'), bundle.outputFiles[0]!.contents);
+  await writeFile(
+    join(root, 'probe.html'),
+    '<!doctype html><meta charset="utf-8"><body><script src="./probe.js"></script></body>',
+  );
+});
+after(async () => {
+  if (root)
+    await rm(root, {
+      recursive: true,
+      force: true,
+      maxRetries: CLEANUP_RETRIES,
+      retryDelay: CLEANUP_RETRY_MS,
+    });
+});
+
+async function run(name: MoneyCase) {
+  const url = pathToFileURL(join(root, 'probe.html'));
+  url.hash = name;
+  const html = await render(join(root, 'browser-' + name), url, PAGE_WIDTH);
+  const match = new RegExp(
+    'id="' + MONEY_PAGE.RESULT_ID + '">(.*?)</script>',
+    's',
+  ).exec(html);
+  assert.ok(match?.[1], 'the page finished');
+  const result: unknown = JSON.parse(match[1]);
+  assert.ok(result && typeof result === 'object');
+  assert.ok('frames' in result && Array.isArray(result.frames));
+  assert.ok('delays' in result && Array.isArray(result.delays));
+  assert.ok('listsAfter' in result && 'reads' in result);
+  return {
+    reads: result.reads,
+    listsAfter: result.listsAfter,
+    frames: result.frames.map(String),
+    delays: result.delays.map(Number),
+  };
+}
+
+void test('a deposit made by a request is never counted twice in Total', async () => {
+  const { frames } = await run(MONEY_CASE.DEPOSIT);
+  assert.doesNotMatch(frames.join('\n'), /2\.99/);
+  assert.match(frames.at(-1)!, /^1\.00 USDC .*\| Total · USDC 1\.99 /);
+  assert.match(frames.at(-1)!, /Available · USDC 1\.00 /);
+});
+
+void test('Total is unknown while the balance after a deposit cannot be read', async () => {
+  const { frames } = await run(MONEY_CASE.DEPOSIT_UNREAD);
+  assert.doesNotMatch(frames.join('\n'), /2\.99/);
+  assert.match(frames.at(-1)!, /Total · USDC Unknown /);
+  assert.match(frames.at(-1)!, /Available · USDC 2\.00 · last checked /);
+});
+
+void test('the chat bar notices by itself that an opening channel opened', async () => {
+  const { frames, listsAfter } = await run(MONEY_CASE.OPENS_LATER);
+  assert.equal(listsAfter, 0);
+  assert.ok(frames.some((frame) => frame.includes('1.00 opening')));
+  assert.doesNotMatch(frames.join('\n'), /2\.99/);
+  assert.match(frames.at(-1)!, /Total · USDC 1\.99 /);
+});
+
+void test('screens that share a balance keep their own retry pace in an outage', async () => {
+  const { delays } = await run(MONEY_CASE.OUTAGE);
+  assert.deepEqual(
+    delays.slice(0, 6),
+    [5000, 5000, 15_000, 15_000, 60_000, 60_000],
+  );
+});
+
+void test('one missed balance read after a deposit is retried until Total is known', async () => {
+  const { frames } = await run(MONEY_CASE.MISSED_READ);
+  assert.doesNotMatch(frames.join('\n'), /2\.99/);
+  assert.ok(frames.some((frame) => frame.includes('2.00 · last checked')));
+  assert.match(frames.at(-1)!, /^1\.00 USDC .*\| Total · USDC 1\.99 /);
+});
+
+void test('a balance read that joins an older one never counts a second deposit twice', async () => {
+  const { frames } = await run(MONEY_CASE.MERGED_READS);
+  assert.doesNotMatch(frames.join('\n'), /Total · USDC 2\.98/);
+  assert.match(frames.at(-1)!, /^0\.00 USDC .*\| Total · USDC 1\.98 /);
+});
+
+void test('a channel list slower than the poll still shows that the channel opened', async () => {
+  const { frames } = await run(MONEY_CASE.SLOW_LIST);
+  assert.match(frames.at(-1)!, /^1\.00 USDC .*\| Total · USDC 1\.99 /);
+});
+
+void test('another wallet never shows the channel money of the one before', async () => {
+  const { frames } = await run(MONEY_CASE.OTHER_WALLET);
+  assert.ok(frames.some((frame) => /Total · USDC 1\.99 /.test(frame)));
+  assert.doesNotMatch(
+    frames.join('\n'),
+    /Available · USDC 3\.00 In open channels · USDC 0\.99/,
+  );
+  assert.match(frames.at(-1)!, /^3\.00 USDC .*\| Total · USDC 3\.00 /);
+});
+
+void test('a deposit made during the first balance read is never counted twice', async () => {
+  const { frames } = await run(MONEY_CASE.SLOW_START);
+  assert.doesNotMatch(frames.join('\n'), /2\.99/);
+  assert.match(frames.at(-1)!, /^1\.00 USDC .*\| Total · USDC 1\.99 /);
+});
+
+void test('an answer paid from an open channel reads the wallet once', async () => {
+  const { frames, reads } = await run(MONEY_CASE.SPEND);
+  assert.equal(reads, 1);
+  assert.match(frames.at(-1)!, /Total · USDC 1\.98 /);
+});

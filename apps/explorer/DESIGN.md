@@ -15,12 +15,15 @@ entertain.
 
 ### Color ownership
 
-Gyblos base tokens live in `app/globals.css`: `brand-blue`, `signal`, `chart`,
-neutral surfaces (`bg`, `panel`, `raised`, `line`), text (`ink`, `muted`,
-`dim`) and result tones (`money`, `good`, `bad`). BoardUI semantic tokens in
-`boardui/styles/tokens.css` map upstream component roles onto those values.
-Published registry items must keep both mappings complete, including the font
-families needed to reproduce the design.
+Gyblos base tokens live in `app/globals.css`: `brand-blue`, `mark` (the brand
+symbol), `signal`, `chart`, `free`, neutral surfaces (`bg`, `panel`, `raised`,
+`line`, `edge`, `shade`), text (`ink`, `muted`, `dim`) and result tones
+(`money`, `good`, `bad`). `signal-ink` and `free-ink` are the readable text
+steps of their tone, and `signal-soft` and `money-soft` the quiet fills behind
+an icon. BoardUI semantic tokens in `boardui/styles/tokens.css` map upstream
+component roles onto those values. Published registry items must keep both
+mappings complete, including the type scale and the font families needed to
+reproduce the design; `tests/explorer-public-copy.test.ts` compares them.
 
 Use semantic tokens only. Component source must not introduce raw palette
 classes, hex or OKLCH literals, or `dark:` color overrides. Dark mode is owned
@@ -33,53 +36,60 @@ affordances. It is not body text, heading text or a general-purpose link
 color. Chart marks use `chart`, even when the chart token intentionally
 resolves to the same blue.
 
+Usage has two sides with one color each everywhere: paid is `chart` (blue) and
+free is `free` (violet). `free` marks nothing else. A legend or a word always
+names the side, so color is never the only cue.
+
 The token layer may map a component border role onto a text tone such as
 `dim`; component source still references only the semantic border token.
 
 `money`, `good` and `bad` are semantic result tones, not decorative accents.
-Money amounts use `money`; positive and negative operational states use `good`
+Only what a seller earns (Paid out, Paid to sellers, Received) and the output
+price rank use `money`;
+every other amount uses the text color. Positive and negative operational states use `good`
 and `bad` only when the direction of the outcome is clear.
 
 ### Typography
 
-Use the composite utilities from `boardui/styles/typography.css`; do not rebuild
-them by stacking size, weight, line-height and tracking utilities. The Explorer
-keeps a compact hierarchy:
+The Explorer has one type scale of five sizes, defined in the `@theme` block of
+`app/globals.css`. Component source uses these utilities and no other size, and
+sets weight to regular or `font-medium` only.
 
-| Role                               | Utility                                             |
-| ---------------------------------- | --------------------------------------------------- |
-| Page title                         | `text-title-2-medium`                               |
-| Section heading                    | `text-title-3-medium`                               |
-| Card or chart title                | `text-body-medium`                                  |
-| Emphasized card heading            | `text-headline-medium`                              |
-| Body and control text              | `text-body-regular` or `text-body-medium`           |
-| Dense body and table text          | `text-body-2-regular` or `text-body-2-medium`       |
-| Labels, metadata and table headers | `text-caption-1-medium`                             |
-| Small annotations                  | `text-caption-2-regular` or `text-caption-2-medium` |
+| Role                                            | Utility     | Size and line |
+| ----------------------------------------------- | ----------- | ------------- |
+| Page title, figures of a strip                  | `text-xl`   | 20/28         |
+| Address or node ID as a title, strip on phones  | `text-lg`   | 17/24         |
+| Section title, brand name, calculated cost      | `text-base` | 15/22         |
+| Everything else: tables, controls, labels, text | `text-sm`   | 13/20         |
+| Table headers, chart axes, small notes, footer  | `text-xs`   | 12/16         |
 
-Numeric evidence uses the monospace font and tabular figures where the existing
-component provides them. Exact values outrank visual approximation: a chart may
-simplify an axis, but its headline, readout, detail or table must carry the
-exact value.
+`text-sm` is the body size, so a component normally sets no size at all. Two
+sizes fall outside the scale: the 16 px search field on phones, which stops iOS
+from zooming the page, and the smallest letters and labels of a chart or the bottom bar. The
+upstream composite utilities of `boardui/styles/typography.css` stay inside the
+vendored BoardUI source.
+
+Figures use Instrument Sans with tabular numbers. The monospace font is only for
+what people compare character by character: addresses, node IDs and signatures.
+Exact values outrank visual approximation: a chart may simplify an axis, but its
+headline, readout or table must carry the exact value.
 
 ### Surfaces
 
 The Explorer uses compact `rounded-lg` surfaces rather than upstream marketing
-cards. Shared surface roles are centralized in `components/board/styles.ts`:
+cards, and a panel never sits inside another panel. Shared surface roles are centralized in `components/board/styles.ts`:
 
-- `card`: a borderless KPI or chart card on `panel`.
-- `panel`: a borderless evidence surface for heroes, detail panels, tables and
+- `panel`: a borderless surface for charts, figure strips, tables, lists and
   unavailable states, separated from the page by tone alone.
-- `inset`: a recessed track or tile inside a card or panel.
 - `control`: a compact bordered input-like control.
 
 Do not invent one-off combinations for these roles in new product code. If an
 existing component needs a different emphasis, adjust the named surface role or
 document the exception here.
 
-Radius follows the same role scale everywhere: surfaces — including large
-tiles such as the model hero mark — are `rounded-lg`; interactive controls
-and floating chrome (select popovers, tooltips) are `rounded-md`; and
+Radius follows the same role scale everywhere: surfaces are `rounded-lg`;
+interactive controls, large marks and floating chrome (select popovers, the
+search results, tooltips) are `rounded-md`; and
 elements nested inside a control (the options of a segmented control, menu
 items) plus small non-interactive tokens (chips, pills, small logo marks) are
 `rounded-sm`. A button never drops below the control radius no matter how
@@ -112,41 +122,77 @@ every utility and double the indicator. Never combine `outline-none` with
 outline style variable stays `none` and the focus outline never paints.
 
 Controls share one coarse-pointer height: every interactive control —
-selects, segmented options, pagination, month chevrons, inspection triggers,
-select option rows and the wayfinding elements (site navigation) — is
-32 px (`h-8`, `size-8` or `min-h-8`) on coarse pointers, so a
-filter, a navbar select, a pager and a menu item never read as
-different-sized controls. Composite tracks carry no extra coarse padding,
-so a segmented control's outer box sits level with the 32 px controls
-around it instead of reading a step taller. Precise pointers keep their
-compact sizes through the `pointer-fine:` pattern at any window width —
-density follows the pointer, so a narrow desktop window renders the same
-compact controls as a wide one and nothing enlarges on small screens.
-Sized controls stay above the WCAG 24 px minimum; pure icon triggers may
-collapse to their glyph on precise pointers.
+selects, segmented options, pagination, sort headers, the search field, select
+option rows and text buttons — is 32 px (`h-8`, `size-8` or `min-h-8`) on
+coarse pointers, so a filter, a navbar select and a pager never read as
+different-sized controls. Composite tracks carry no extra coarse padding, so a
+segmented control's outer box sits level with the 32 px controls around it.
+Precise pointers keep their compact sizes through the `pointer-fine:` pattern
+at any window width: density follows the pointer, so a narrow desktop window
+renders the same compact controls as a wide one. Sized controls stay above the
+WCAG 24 px minimum; pure icon triggers may collapse to their glyph on precise
+pointers.
 
-Site navigation reads as a navigation menu: page links run inline once the
-whole bar fits (md and up), and below that a menu-icon trigger at the far
-right of the utility cluster opens a floating popover — the same menu
-surface as selects — whose rows pair each page label with a one-line
-description and mark the current page, growing from the corner it is
-anchored to. Header controls read flat (no box)
-until hover, and the brand mark collapses below 22 rem so the smallest
-screens keep only the utility cluster. The brand is the official Gyblos
-mark only — the `g>` glyph in the theme's ink color over the `brand-blue`
-bar (`components/brand-mark.tsx`, from the approved brand kit) — with no
-wordmark.
+The header carries, in order, the brand, the page links, one wide search field
+and the network. Below `md` the page links move to a bar fixed at the bottom,
+each with its icon and label, and the search field becomes an icon button that
+opens the same search over the page. There is one search in the whole
+Explorer; Command-K or Ctrl-K opens it. The brand is the official Gyblos symbol
+(`components/brand-mark.tsx`, from the approved brand kit) beside the name: brand
+blue on light, white on dark, never under 16 px, with no effect or distortion.
 
-Selected surfaces signal with a softened accent — a `ring-signal/50` inset
-ring — rather than a full-strength signal outline, so selection reads without
-shouting over the evidence.
-
-Delta badges scale by context: inside stat cards and chart readouts they use
-the `md` pill size (~14 px) so they hold their own next to headline values;
-inside tables and dense rows they stay at the compact `sm` size.
+One soft highlight marks the selected option of a segmented control, a metric tab
+or a page link, and slides to the next one (`SlideHighlight`). Selection never
+changes the size or weight of a label.
 
 React Aria keyboard, focus and screen-reader behavior is part of the design.
 Do not replace it with native-only shortcuts or hand-built popups.
+
+## Titles, figures and states
+
+These rules make every page read as one product. Shared components apply them;
+a page never restates them with its own markup.
+
+- A list page is titled exactly like its menu entry (`PAGE_LINKS`), with the main
+  count beside it. The home page keeps its title for screen readers only. A detail page uses
+  `DetailFrame`: a large mark, then the name of its list as the only link back,
+  then the title. A section title never repeats the page title, and a section
+  links to its full list through `Section`'s `more`.
+- One range drives the whole page, in the page title or beside the first section
+  it changes. A section never has its own range.
+- Money, prices, counts, percentages, times and speeds are written by the
+  functions in `lib/figures.ts` and by `Price` and `Amount`, so one figure reads
+  the same everywhere. A price is per million tokens and zero reads "Free"; the
+  unit goes beside the section title, never in the column name. An unknown
+  value is a dash (`NONE`), never a zero, and `≥` marks a lower bound.
+- `Sides` shows paid and free side by side at one size, paid first, each with the
+  mark of its side.
+- A lowest price among sellers is written "from" when another seller charges more.
+  A total of on-chain money or channels with periods missing is a lower bound
+  (`≥`) or, when it adds up to zero, a dash (`floorFigure`). Requests and tokens
+  count what the receipts captured; the periods nobody measured are a dash in the
+  chart and the table.
+- One thing has one name: Deposit, Top-up, Settled, Close requested, Closed, Paid
+  out, Rent returned, Fees, Back to buyer, Paid to sellers, Received, Success,
+  First token, Tokens/s, Context, Node ID. Fees adds the Gyblos fee and the
+  program fee; only the split of one payout shows them apart.
+- `ChannelJourney` draws a payment channel as its transactions in order, with the
+  time between them on the line: side by side from `lg` with up to four steps, one
+  under the other below it or with more steps.
+- The 95th percentile appears only on a seller or model page.
+- Tables are `DataTable` with 20 rows per page. A table with no rows is
+  `EmptyPanel`: one sentence, without header or pager. A table that fits one
+  page has no pager.
+- An offer price is a value and the day it started ("Same price since"), not a
+  chart.
+- No help buttons and no explaining paragraphs: a figure that needs a paragraph
+  gets a better label, and the public guide explains the rest.
+- A source that cannot be read renders `Unavailable`: "Source unavailable." and a
+  Try again button. A catalog that could not be refreshed renders `DatedNote`
+  ("Sellers and models as of"). The uptime monitors look for both texts
+  (`docs/public-service-alerts.md`), so they stay.
+- A page that does not exist uses `MissingPage`: the page frame, the reason, its
+  list and, where the item may live there, the other network.
 
 ## Motion and loading
 
@@ -157,11 +203,16 @@ exits are faster than entrances. Press feedback is a color step, never scale.
 Every keyframe animation and transition introduced for the Explorer must be
 disabled or reduced under `prefers-reduced-motion: reduce`.
 
-Loading uses the existing `Skeleton` and `QueryRegion` system. Do not create a
-parallel spinner or skeleton system. Skeletons should appear without a harsh
-flash on fast navigations, preserve layout size where the current system does,
-and hand back to content with a short fade. The top loader remains thin and
-spinnerless.
+Each section streams on its own. The first time, `Waiting` holds its place: one
+quiet panel of about the final height, without fake rows. When a filter, a
+range or a page changes, `QueryRegion` keeps the old content in place, dimmed
+and marked `aria-busy`, until the new one arrives. Do not add spinners or
+skeletons. The top loader remains thin and spinnerless.
+
+Figures roll to their new value with `Flow` (NumberFlow) and bars grow from the
+base line or change height. Movement always answers something the reader did or a
+value that changed; the only idle movement is the occasional blink of the seller
+robots.
 
 Range, metric and other query controls should acknowledge input immediately
 while navigation is pending. This optimistic selection is only control feedback:
@@ -173,9 +224,12 @@ deep links and back/forward navigation must continue to restore state.
 Charts are evidence visualizations. They must answer a product question and
 preserve the public data contract.
 
-- Free and paid sides are never silently summed or stacked. When two charts are
-  meant to be compared, use small multiples with a shared scale unless the UI
-  explicitly says the scales are independent.
+- Free and paid sides are never summed. One chart shows both side by side for
+  each period on one scale. The short bars inside a metric tab are the only
+  stacked ones: they carry no scale and no figure.
+- A chart is a `BarChartCard` with a `BarChart`: thin bars, at most three grid
+  lines, the highest bar labeled, and one readout that follows the pointer, a tap
+  or the arrow keys.
 - `null` means no observation, pending coverage, truncated source coverage or
   unavailable data according to the point's detail. Zero means an observed zero
   on a final covered day. They must be visually distinct.
@@ -186,35 +240,26 @@ preserve the public data contract.
   full precision.
 - A change in visual scale must not change the exact headline, hover/focus
   readout, detail text or table value.
-- Public success rate follows the metrics collector formula: completed divided
-  by completed plus failed plus cancelled. Copy must not describe a different
-  formula.
-- Demand totals use the collector's pre-truncation `demandTotal`. Model rankings
-  built from the published per-day top-model entries must say that they are
-  limited by that publication boundary.
-- Time axes must be honest. Daily series start each day at midnight in the chosen zone (the whole UTC hour holding local midnight in off-hour zones), except the first day of a rolling window, which starts with the window and says from when; figures published only per complete UTC day use UTC days and say so. Irregular offer periods
-  may be shown as a categorical sequence with exact start and end in the point
-  detail, but must not pretend to be evenly spaced continuous time.
+- Success is completed divided by completed plus failed: a request the buyer
+  cancelled says nothing about the seller. The metrics collector's own
+  `successRate` also counts cancelled ones, so the Explorer computes its own.
+- A ranking shows at most five rows and is never presented as a total.
+- Time axes must be honest. Daily series start each day at midnight in the chosen
+  zone (the whole UTC hour holding local midnight in off-hour zones), except the
+  first day of a rolling window, which starts with the window and says from when;
+  figures published only per complete UTC day use UTC days and say so.
 
 ## Responsive and review requirements
 
-Mobile keeps the desktop's compact density: grids stay multi-column instead of
-collapsing to loose full-width stacks, and card internals adapt to narrow
-containers rather than overflowing or wasting the row. The activity metric
-selector keeps two columns on small phones and three above 420px, never a
-single loose column; the baseline chip is unwrappable and just under a hundred
-pixels wide, so three columns only appear where the card interior still
-contains it along with growing values. Inside plain stat cards the label row is
-the container-query context, never the card frame: a size container establishes
-an independent formatting context, which would destroy the subgrid row sharing
-the cards exist for. Below a 7rem label-row width the icon tile drops and the
-label steps down to caption size, so adaptation keys off the space the row
-actually has rather than the viewport.
+Below `md` a table becomes a list: each row keeps its mark, its name, one line
+of detail and its main figure, and links to the page with the rest. No table
+scrolls sideways. Between `md` and `lg` a table hides its `wide` columns. Figure
+strips show two columns on phones, metric tabs are two by two, and paired
+sections stack below `lg`.
 
-The Explorer must fit without global horizontal scrolling at mobile widths;
-wide tables scroll inside their own containers and preserve their pinned
-identity columns. Touch targets, keyboard inspection of charts, Escape behavior
-and browser history are part of visual acceptance.
+The Explorer must fit without global horizontal scrolling from 320 px. Touch
+targets, keyboard inspection of charts, Escape behavior and browser history are
+part of visual acceptance.
 
 Visual review covers light and dark themes, desktop and mobile widths (at least
 390, 768 and 1440 CSS pixels, plus 320 when navigation or tables change),

@@ -47,13 +47,7 @@ void test('an all-time complete-days read follows before cursors and reassembles
   for (let at = start; at <= end; at += DAY_MS) allDays.push(dayOf(at));
   assert.ok(allDays.length > 92);
   servePaginated(allDays);
-  const body = await readCompleteDays(
-    'network',
-    'all',
-    NOW,
-    false,
-    NETWORKS.devnet,
-  );
+  const body = await readCompleteDays('network', 'all', NOW, NETWORKS.devnet);
   const days = (body.days as { day: string }[]).map((row) => row.day);
   assert.deepEqual(days, allDays);
 });
@@ -68,13 +62,7 @@ void test('an unpaginated answer without a cursor passes through complete', asyn
       status: 200,
       headers: { 'content-type': 'application/json' },
     })) as typeof fetch;
-  const body = await readCompleteDays(
-    'network',
-    'all',
-    NOW,
-    false,
-    NETWORKS.devnet,
-  );
+  const body = await readCompleteDays('network', 'all', NOW, NETWORKS.devnet);
   assert.equal((body.days as unknown[]).length, allDays.length);
 });
 
@@ -88,7 +76,7 @@ void test('a non-decreasing cursor is rejected rather than looping forever', asy
       },
     )) as typeof fetch;
   await assert.rejects(
-    readCompleteDays('network', 'all', NOW, false, NETWORKS.devnet),
+    readCompleteDays('network', 'all', NOW, NETWORKS.devnet),
   );
 });
 
@@ -106,7 +94,7 @@ void test('a creeping cursor that never terminates is rejected after the page ca
     );
   }) as typeof fetch;
   await assert.rejects(
-    readCompleteDays('network', 'all', NOW, false, NETWORKS.devnet),
+    readCompleteDays('network', 'all', NOW, NETWORKS.devnet),
   );
 });
 
@@ -122,6 +110,6 @@ void test('a cursor not after the history start is rejected as impossible', asyn
       },
     )) as typeof fetch;
   await assert.rejects(
-    readCompleteDays('network', 'all', NOW, false, NETWORKS.devnet),
+    readCompleteDays('network', 'all', NOW, NETWORKS.devnet),
   );
 });

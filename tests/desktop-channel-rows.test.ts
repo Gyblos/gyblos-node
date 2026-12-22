@@ -19,6 +19,7 @@ import {
   channelView,
   hasOpeningChannel,
   openChannelsAtomic,
+  openingChannelsAtomic,
   sellerFingerprintHex,
   visibleChannels,
 } from '@gyblos/desktop/channel-rows';
@@ -343,15 +344,9 @@ void test('an opening whose deposit is not confirmed on chain stays listed but i
   const open = row({ depositAtomic: '1000000', usedAtomic: '250000' });
   assert.equal(openChannelsAtomic([opening]), 0n);
   assert.equal(openChannelsAtomic([open, opening]), 750000n);
-  assert.deepEqual(channelHoldings([opening]), {
-    count: 1,
-    held: '0.00',
-    channels: '1 channel',
-  });
-  assert.equal(
-    channelsOverview([opening]),
-    '1 channel · 0.00 USDC held for sellers',
-  );
+  assert.equal(openingChannelsAtomic([opening]), 1000000n);
+  assert.equal(openingChannelsAtomic([open, opening]), 1000000n);
+  assert.equal(openingChannelsAtomic([open]), 0n);
 });
 
 void test('an uncertain request whose first payment is not recorded is not held, while a channel whose first payment is recorded still is', () => {

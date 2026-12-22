@@ -9,7 +9,7 @@ import {
   modelHref,
   modelListed,
 } from '@gyblos/explorer/offers';
-import { directoryHref, rangeOf, readQuery } from '@gyblos/explorer/paging';
+import { directoryHref, readQuery } from '@gyblos/explorer/paging';
 import { sellerFace, sellerHref } from '@gyblos/explorer/seller-identity';
 import { pagePath } from '@gyblos/explorer/seller-page';
 
@@ -42,11 +42,11 @@ void test('a model drilldown keeps the same window on seller profiles', () => {
     'https://explorer.example',
   );
   const query = readQuery(url.searchParams, url.pathname);
-  assert.equal(rangeOf(query, 'models'), 7);
+  assert.equal(query.days, 7);
   const sellerUrl = new URL(sellerHref('a'.repeat(64), query), url);
   const seller = readQuery(sellerUrl.searchParams, sellerUrl.pathname);
   assert.equal(sellerUrl.searchParams.has('closed'), false);
-  assert.equal(rangeOf(seller, 'activity'), 7);
+  assert.equal(seller.days, 7);
 });
 
 void test('address lookup accepts canonical Solana keys even outside the latest transactions', () => {
@@ -64,7 +64,7 @@ void test('entity directory links retain the viewed activity window and discard 
       '/models/example',
     );
     const target = new URL(
-      directoryHref(path, detail, 'models'),
+      directoryHref(path, detail),
       'https://explorer.example',
     );
     assert.equal(target.pathname, path);

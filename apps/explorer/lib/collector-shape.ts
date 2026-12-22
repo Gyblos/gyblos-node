@@ -1,17 +1,15 @@
 // Owns the shape of the metrics collector's public stats answers (gyblos-node docs/metrics-collector.md,
 // Public stats API) and their checks at the boundary. Pure, no I/O.
-import { COVERAGE_STATES, UNITS, type CoverageState } from './constants';
+import { COVERAGE_STATES, type CoverageState } from './constants';
 import type { Latency } from './latency';
 import {
   flag,
-  integerText,
   list,
   nullable,
   num,
   record,
   SourceShapeError,
   text,
-  timestamp,
   type JsonRecord,
 } from './validate';
 
@@ -30,9 +28,7 @@ export interface Totals {
     reasoning: number;
     reasoningUnknown: number;
   };
-  sellerLatency: { firstToken: Latency; total: Latency };
-  // Paid only: usage both sides signed for, USDC atomic units.
-  authorizedAtomic: string | null;
+  sellerLatency: { firstToken: Latency };
 }
 export type NetworkSide = Totals & {
   activeSellers: number;
@@ -47,39 +43,16 @@ export interface WindowDay {
   coverage: CoverageState | null;
   free: Totals | null;
   paid: Totals | null;
-  note?: string;
 }
 export type SellerDay = WindowDay;
 export interface NetworkDay extends WindowDay {
-  observed: {
-    routes: { direct: number; relay: number; unknown: number };
-  } | null;
   demand: { modelId: string; requests: number }[];
-  demandTotal?: number | null;
-}
-// Output tokens per second of generation, from engines that report their generation time: the lower
-// bound of the bucket holding the median, null without samples. The explorer reads the median only.
-export interface Speed {
-  samples: number;
-  p50MinTokensPerSecond: number | null;
-}
-// Per-model observations joined to their receipts: the first token as the buyer saw it (streaming
-// requests only) and the engine's generation speed.
-export interface ModelObserved {
-  buyerFirstToken: Latency;
-  engineSpeed: Speed;
 }
 export interface Decode {
-  samples: number;
-  tpot: { p50Ms: number | null; p95Ms: number | null; lastMs: number };
-  tokensPerSecond: { p50Min: number | null; p5Min: number | null };
+  tokensPerSecond: { p50Min: number | null };
 }
 export type ModelSide = Totals & {
-  sellers: number | null;
-  // null without any observation joined to a receipt on that side: no data, never zero.
-  observed: ModelObserved | null;
   decode: Decode | null;
-  firstText: Latency | null;
 };
 export interface ModelStat {
   modelId: string;
@@ -112,40 +85,13 @@ function latency(value: unknown, where: string): Latency {
     ),
   };
 }
-function speed(value: unknown, where: string): Speed {
-  const source = record(value, where);
-  return {
-    samples: num(source.samples, `${where}.samples`),
-    p50MinTokensPerSecond: nullable(source.p50MinTokensPerSecond, (present) =>
-      num(present, `${where}.p50MinTokensPerSecond`),
-    ),
-  };
-}
 function decode(value: unknown, where: string): Decode {
   const source = record(value, where);
-  const tpot = record(source.tpot, `${where}.tpot`);
   const tps = record(source.tokensPerSecond, `${where}.tokensPerSecond`);
-  const lastMs = num(
-    list(tpot.bucketsMs, `${where}.tpot.bucketsMs`).at(-1),
-    `${where}.tpot.bucketsMs`,
-  );
   return {
-    samples: num(source.samples, `${where}.samples`),
-    tpot: {
-      p50Ms: nullable(tpot.p50Ms, (present) =>
-        num(present, `${where}.tpot.p50Ms`),
-      ),
-      p95Ms: nullable(tpot.p95Ms, (present) =>
-        num(present, `${where}.tpot.p95Ms`),
-      ),
-      lastMs,
-    },
     tokensPerSecond: {
       p50Min: nullable(tps.p50Min, (present) =>
         num(present, `${where}.tokensPerSecond.p50Min`),
-      ),
-      p5Min: nullable(tps.p5Min, (present) =>
-        num(present, `${where}.tokensPerSecond.p5Min`),
       ),
     },
   };
@@ -183,11 +129,7 @@ function totals(source: JsonRecord, where: string): Totals {
     ),
     sellerLatency: {
       firstToken: latency(sellerLatency.firstToken, `${where}.firstToken`),
-      total: latency(sellerLatency.total, `${where}.total`),
     },
-    authorizedAtomic: nullable(source.authorizedAtomic, (present) =>
-      integerText(present, `${where}.authorizedAtomic`),
-    ),
   };
 }
 function sellerSide(value: unknown, where: string): SellerSide {
@@ -277,36 +219,13 @@ export type UtcNetworkDay = NetworkDay & {
   free: NetworkSide | null;
   paid: NetworkSide | null;
 };
-export interface UtcSellerDay {
-  day: string;
-  free: SellerSide | null;
-  paid: SellerSide | null;
-}
 export function parseNetworkDay(value: unknown): UtcNetworkDay {
   const source = record(value, 'day');
-  const observed = nullable(source.observed, (present) =>
-    record(present, 'observed'),
-  );
   return {
     day: text(source.day, 'day.day'),
     coverage: coverageState(source.coverage),
     free: nullable(source.free, (present) => networkSide(present, 'free')),
     paid: nullable(source.paid, (present) => networkSide(present, 'paid')),
-    observed: observed
-      ? {
-          routes: counts(
-            observed.routes,
-            ['direct', 'relay', 'unknown'],
-            'routes',
-          ),
-        }
-      : null,
-    demandTotal: nullable(source.demandTotal, (present) => {
-      const total = num(present, 'day.demandTotal');
-      if (!Number.isSafeInteger(total) || total < 0)
-        throw new SourceShapeError('day.demandTotal');
-      return total;
-    }),
     demand: list(source.demand, 'demand').map((entry) => {
       const model = counts(
         entry,
@@ -325,24 +244,9 @@ function modelSide(value: unknown, where: string): ModelSide {
   const source = record(value, where);
   return {
     ...totals(source, where),
-    sellers: nullable(source.sellers, (present) =>
-      num(present, `${where}.sellers`),
-    ),
-    observed: nullable(source.observed, (present) => {
-      const at = `${where}.observed`;
-      const observed = record(present, at);
-      return {
-        buyerFirstToken: latency(
-          observed.buyerFirstToken,
-          `${at}.buyerFirstToken`,
-        ),
-        engineSpeed: speed(observed.engineSpeed, `${at}.engineSpeed`),
-      };
-    }),
     decode: nullable(source.decode, (present) =>
       decode(present, `${where}.decode`),
     ),
-    firstText: nullable(source.firstText, (at) => latency(at, 'firstText')),
   };
 }
 export function parseModel(value: unknown): ModelStat {
@@ -357,11 +261,6 @@ export function parseModel(value: unknown): ModelStat {
     paid: nullable(source.paid, (present) => modelSide(present, 'model.paid')),
   };
 }
-export const aggregatedAt = (source: JsonRecord) =>
-  nullable(source.aggregatedAt, (present) =>
-    timestamp(present, 'aggregatedAt'),
-  ) ?? 0;
-
 export function parseSellerWindow(
   value: unknown,
   buckets: readonly JsonRecord[],
@@ -369,32 +268,7 @@ export function parseSellerWindow(
 ) {
   const source = record(value, 'seller');
   return {
-    aggregatedAt: aggregatedAt(source) || null,
     days: parseWindowRows(buckets, days),
     models: list(source.models, 'seller.models').map(parseModel),
   };
-}
-
-export function parseSellerDays(value: unknown): UtcSellerDay[] {
-  const source = record(value, 'seller');
-  return list(source.days, 'seller.days').map((entry) => {
-    const day = record(entry, 'seller.day');
-    return {
-      day: text(day.day, 'seller.day.day'),
-      free: nullable(day.free, (present) => sellerSide(present, 'free')),
-      paid: nullable(day.paid, (present) => sellerSide(present, 'paid')),
-    };
-  });
-}
-
-export function parseHistoryStart(value: unknown): number | null {
-  if (value === undefined || value === null) return null;
-  if (
-    typeof value !== 'number' ||
-    !Number.isSafeInteger(value) ||
-    value < 0 ||
-    value % UNITS.msPerDay !== 0
-  )
-    throw new SourceShapeError('network.historyStart');
-  return value;
 }

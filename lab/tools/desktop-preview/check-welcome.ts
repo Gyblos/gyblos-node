@@ -35,7 +35,7 @@ async function checkWelcome() {
           '2392def8abc49f6b5eab05991d6f25cd978b1c0dc39b4645631611a7e8299dfe',
         ],
         [
-          'GLM 5.3',
+          'Qwen3.8 Flash',
           '3b3974a0d8eb07ef032b4b97f2b50ca3e7860e4bb8fc85270cfb0fbf848c19c9',
         ],
         [
