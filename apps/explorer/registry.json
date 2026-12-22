@@ -208,6 +208,11 @@
           "path": "components/board/day-bars.tsx",
           "type": "registry:component",
           "target": "components/board/day-bars.tsx"
+        },
+        {
+          "path": "components/board/figure-text.ts",
+          "type": "registry:component",
+          "target": "components/board/figure-text.ts"
         }
       ]
     },

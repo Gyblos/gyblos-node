@@ -8,7 +8,7 @@ import { SectionTitle, Unavailable } from './ui';
 
 const TITLE = 'Sellers online';
 const HELP =
-  'NodeIds with an accepted presence in each 5-minute slot, averaged over the day. Close to, but not the same as, the sellers online now.';
+  'Node IDs with an accepted presence in each 5-minute slot, averaged over the day. Close to, but not the same as, the sellers online now.';
 
 export async function SellersOnlineHistory() {
   const { format } = await requestTimeZone();

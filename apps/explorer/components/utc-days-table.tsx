@@ -11,7 +11,6 @@ import {
 } from '../lib/usage';
 import { pagedRows, Pager } from './pager';
 import {
-  EmptyRow,
   numberCell,
   SectionTitle,
   SideCells,
@@ -57,6 +56,7 @@ export function UtcBuyersTable({
       <Table
         minWidth={DISPLAY.narrowTable}
         head={head}
+        empty={active.length ? null : 'No buyers in these UTC days.'}
         footer={
           <Pager
             label="By complete UTC day"
@@ -64,11 +64,6 @@ export function UtcBuyersTable({
           />
         }
       >
-        {active.length ? null : (
-          <EmptyRow columns={head.length}>
-            No buyers in these UTC days.
-          </EmptyRow>
-        )}
         {page.rows.map((row) => (
           <tr key={row.day} className="border-t border-line">
             <td className={timeCell}>
@@ -120,6 +115,9 @@ export function ProgramDaysTable({
         }
         minWidth={DISPLAY.narrowTable}
         head={head}
+        empty={
+          active.length ? null : 'No program transactions in these UTC days.'
+        }
         footer={
           <Pager
             label="Payments program by complete UTC day"
@@ -127,11 +125,6 @@ export function ProgramDaysTable({
           />
         }
       >
-        {active.length ? null : (
-          <EmptyRow columns={head.length}>
-            No program transactions in these UTC days.
-          </EmptyRow>
-        )}
         {page.rows.map((row) => (
           <tr key={row.day} className="border-t border-line">
             <td className={timeCell}>

@@ -2,7 +2,7 @@ import { addressLookup } from './address-lookup';
 import type { ListedOwner } from './chain-txs-shape';
 import { explorerTxUrl, type ExplorerNetwork } from './config';
 import { CHAIN_CHANNELS, CHAIN_TXS, DISPLAY } from './constants';
-import { short, usdcFixed } from './format';
+import { short, usdc } from './format';
 import {
   integerText,
   list,
@@ -21,8 +21,8 @@ export const CHANNEL_STATE_LABELS = {
 } as const;
 export type ChannelState = keyof typeof CHANNEL_STATE_LABELS;
 export const CHANNEL_CLOSE_LABELS = {
-  settle_and_seal: 'Settle',
-  seal: 'Withdraw',
+  settle_and_seal: 'Settled',
+  seal: 'Withdrawn',
 } as const;
 export type ChannelCloseKind = keyof typeof CHANNEL_CLOSE_LABELS;
 
@@ -154,10 +154,9 @@ export function channelRow(
     label: CHANNEL_STATE_LABELS[channel.state],
     openedAt: channel.openedAt,
     closedAt: channel.closedAt,
-    deposit: usdcFixed(channel.depositAtomic),
-    spent: usdcFixed(channel.spentAtomic),
-    refund:
-      channel.refundAtomic === null ? '—' : usdcFixed(channel.refundAtomic),
+    deposit: usdc(channel.depositAtomic),
+    spent: usdc(channel.spentAtomic),
+    refund: channel.refundAtomic === null ? '—' : usdc(channel.refundAtomic),
     close:
       signature && channel.closeKind
         ? {

@@ -144,21 +144,6 @@ body {
   transition: box-shadow 80ms ease-out;
 }
 
-.explorer-table td.explorer-table-empty {
-  padding: 0;
-  text-align: center;
-  color: var(--dim);
-  white-space: normal;
-}
-
-.explorer-table-empty > span {
-  position: sticky;
-  inset-inline-start: 0;
-  display: block;
-  inline-size: min(100%, 100cqi);
-  padding: 1.5rem 1rem;
-}
-
 .explorer-table [data-cross] {
   box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--ink) 6%, transparent);
 }

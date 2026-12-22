@@ -27,7 +27,7 @@ export default async function ModelsPage({
   if (canonical) redirect(canonical);
   const query = readQuery(params, PAGES.models);
   return (
-    <PageFrame title="Gyblos models">
+    <PageFrame title="Models">
       <Suspense fallback={<Loading />}>
         <ModelsSection query={query} />
       </Suspense>

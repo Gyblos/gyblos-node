@@ -6,7 +6,6 @@ import type { RangeDays } from '../lib/range';
 import { completeDaysText } from '../lib/usage';
 import { pagedRows, Pager } from './pager';
 import {
-  EmptyRow,
   ModelName,
   numberCell,
   prefixedColumn,
@@ -39,8 +38,11 @@ export function DemandTable({
       <Table
         minWidth={DISPLAY.narrowTable}
         sorting={{ query, table: 'demand' }}
+        empty={
+          page.total ? null : 'No published unserved demand in this period.'
+        }
         head={[
-          prefixedColumn('Requested model', 'model'),
+          prefixedColumn('Model', 'model'),
           {
             label: 'Requests',
             right: true,
@@ -55,11 +57,6 @@ export function DemandTable({
           />
         }
       >
-        {!page.total && (
-          <EmptyRow columns={2}>
-            No published unserved demand in this period.
-          </EmptyRow>
-        )}
         {page.rows.map(([model, requests]) => (
           <tr key={model} className="border-t border-line">
             <td className={td}>

@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 
-import { TextLink } from '../../../components/board/text-link';
 import { OfferPriceHistory } from '../../../components/offer-price-history';
 import { PageFrame } from '../../../components/page-frame';
 import { QueryRegion } from '../../../components/query-region';
@@ -86,21 +85,14 @@ export default async function SellerPage({ params, searchParams }: Props) {
     notFound();
   return (
     <PageFrame
-      title={`Seller ${short(nodeId)}`}
-      crumb={`Seller ${short(nodeId)}`}
+      title={short(nodeId)}
+      list={{
+        label: 'Sellers',
+        href: directoryHref(PAGES.sellers, query, 'activity'),
+      }}
     >
       <Suspense fallback={<Loading />}>
-        <SellerProfileSection
-          nodeId={nodeId}
-          directory={
-            <TextLink
-              variant="quiet"
-              href={directoryHref(PAGES.sellers, query, 'activity')}
-            >
-              All sellers →
-            </TextLink>
-          }
-        />
+        <SellerProfileSection nodeId={nodeId} />
       </Suspense>
       <QueryRegion>
         <Suspense fallback={<Loading cards />}>

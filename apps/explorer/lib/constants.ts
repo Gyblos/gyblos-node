@@ -44,6 +44,7 @@ export const DISCOVERY = {
 
 export const UNITS = {
   usdcDecimals: 6,
+  priceDecimals: 4,
   atomicPerUsdc: 1_000_000,
   msPerSecond: 1000,
   msPerDay: 24 * 60 * 60 * 1000,
@@ -201,7 +202,15 @@ export const HASH_SCROLL = {
   maxWaitMs: 15 * 1000,
 } as const;
 
+export const FIRST_TOKEN_HINT = 'Measured by the seller.';
+
+export const PRICE_GROUPS = {
+  offer: 'USDC / 1M tokens',
+  lowest: 'Lowest paid, USDC / 1M tokens',
+} as const;
+
 export const TX_TEXT = {
+  closes: 'closes the channel',
   batched: 'part of a payout of several channels; see the transaction',
   batchTotal: 'batch total',
 } as const;

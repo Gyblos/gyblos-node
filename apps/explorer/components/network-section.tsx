@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { HELP_TEXT } from '../lib/config';
-import { DISPLAY, PAGES, PAGING } from '../lib/constants';
+import { DISPLAY, PAGING, PRICE_GROUPS } from '../lib/constants';
 import type { DiscoverySnapshot, Seller } from '../lib/discovery';
 import { getDiscovery } from '../lib/discovery-render';
 import { count, percent, pricePerMtok, type ZoneFormat } from '../lib/format';
@@ -27,10 +27,8 @@ import { pagedRows, Pager } from './pager';
 import { SellerCell } from './seller-cell';
 import {
   Addr,
-  EmptyRow,
   ModelName,
   moneyCell,
-  MoreLink,
   numberCell,
   prefixedColumn,
   SectionTitle,
@@ -40,16 +38,11 @@ import {
   Unavailable,
 } from './ui';
 
+const TITLE = 'Sellers online';
 const ratioText = (ratio: number | undefined | null) =>
   ratio === undefined || ratio === null ? '—' : percent(ratio);
 
-export async function NetworkSection({
-  query,
-  preview = false,
-}: {
-  query: ExplorerQuery;
-  preview?: boolean;
-}) {
+export async function NetworkSection({ query }: { query: ExplorerQuery }) {
   const { verified } = query;
   const [snapshot, { format }] = await Promise.all([
     getDiscovery(),
@@ -58,7 +51,7 @@ export async function NetworkSection({
   if (snapshot.error)
     return (
       <Unavailable
-        title="Network"
+        title={TITLE}
         anchors={[PAGING.anchors.sellers, PAGING.anchors.offline]}
       />
     );
@@ -87,16 +80,12 @@ export async function NetworkSection({
         models={snapshot.models}
         format={format}
       />
-      {preview ? (
-        <MoreLink href={PAGES.sellers} label="All sellers" />
-      ) : (
-        <NotOnline
-          query={query}
-          network={snapshot.network}
-          accounts={verified ? accounts : null}
-          format={format}
-        />
-      )}
+      <NotOnline
+        query={query}
+        network={snapshot.network}
+        accounts={verified ? accounts : null}
+        format={format}
+      />
     </>
   );
 }
@@ -122,7 +111,7 @@ function SellersBlock({
     <>
       <SectionTitle
         id={PAGING.anchors.sellers}
-        title="Sellers"
+        title={TITLE}
         help={HELP_TEXT.verified}
         meta={<VerifiedFilter query={query} />}
       />
@@ -170,8 +159,18 @@ const SELLERS_HEAD = [
   prefixedColumn('Status', 'online'),
   prefixedColumn('Model', 'model'),
   { label: 'Context', right: true, sort: 'context' },
-  { label: 'Input / 1M', right: true, sort: 'input' },
-  { label: 'Output / 1M', right: true, sort: 'output' },
+  {
+    label: 'Input',
+    right: true,
+    group: PRICE_GROUPS.offer,
+    sort: 'input',
+  },
+  {
+    label: 'Output',
+    right: true,
+    group: PRICE_GROUPS.offer,
+    sort: 'output',
+  },
   { label: '24 h', right: true, group: 'Uptime', sort: 'uptimeDay' },
   { label: '7 d', right: true, group: 'Uptime', sort: 'uptimeWeek' },
   { label: 'First seen', sort: 'since' },
@@ -206,9 +205,10 @@ function OfferRow({
   models: CatalogModels;
   format: ZoneFormat;
 }) {
+  const firstSeenAt = seller.uptime?.firstSeenAt ?? null;
   return (
     <tr className="border-t border-line">
-      <td className={`${td} font-mono`} title={`Node ${seller.nodeId}`}>
+      <td className={`${td} font-mono`} title={`Node ID ${seller.nodeId}`}>
         {cell}
       </td>
       <td className={td}>
@@ -239,8 +239,8 @@ function OfferRow({
       <td className={numberCell}>
         {ratioText(uptimeRatio(seller, DISPLAY.weekWindow))}
       </td>
-      <td className={timeCell}>
-        {format.zoned(seller.uptime?.firstSeenAt ?? null)}
+      <td className={timeCell} title={format.zoned(firstSeenAt)}>
+        {format.minute(firstSeenAt)}
       </td>
     </tr>
   );
@@ -277,14 +277,12 @@ function SellersTable({
       <Table
         minWidth={DISPLAY.wideTable}
         head={SELLERS_HEAD}
+        empty={empty}
         sorting={{ query, table: 'sellers' }}
         footer={
-          <Pager label="Sellers" view={tablePager(query, 'sellers', page)} />
+          <Pager label={TITLE} view={tablePager(query, 'sellers', page)} />
         }
       >
-        {empty ? (
-          <EmptyRow columns={SELLERS_HEAD.length}>{empty}</EmptyRow>
-        ) : null}
         {page.rows.map(({ seller, model }) => (
           <OfferRow
             days={query.days}

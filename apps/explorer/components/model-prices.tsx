@@ -1,3 +1,4 @@
+import { PRICE_GROUPS } from '../lib/constants';
 import { pricePerMtok, usdcDecimal } from '../lib/format';
 import { priceDays, type PriceSpread } from '../lib/model-page';
 import type { OfferPriceHistory } from '../lib/offer-price-history';
@@ -35,8 +36,8 @@ export function ModelPrices({
       {SIDES.map((side) => (
         <BarChartCard
           key={side}
-          title={`Median ${side} · USDC / 1M`}
-          kind="usdc"
+          title={`Median ${side} · ${PRICE_GROUPS.offer}`}
+          kind="price"
           countAxis={false}
           total={latest?.[side] ? usdcDecimal(latest[side].median) : null}
           summary={`Across sellers · latest ${latest?.day ?? 'day'}`}

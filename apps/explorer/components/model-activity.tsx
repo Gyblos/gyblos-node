@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 
 import type { ModelSide, ModelStat, NetworkDay } from '../lib/collector-shape';
-import { DISPLAY } from '../lib/constants';
+import { DISPLAY, FIRST_TOKEN_HINT } from '../lib/constants';
 import {
   count,
   latencyMs,
@@ -79,7 +79,7 @@ const measures: {
       ),
   },
   {
-    label: 'Seller first token p50 / p95',
+    label: 'First token p50 / p95',
     value: (side) =>
       sampled(firstTokenPair(side), side.sellerLatency.firstToken.samples),
   },
@@ -88,7 +88,7 @@ const measures: {
     value: (side) => sampled(tokenTimePair(side), side.decode?.samples),
   },
   {
-    label: 'Tokens per second p50 / p5',
+    label: 'Speed p50 / p5',
     value: (side) => sampled(tokensPerSecondPair(side), side.decode?.samples),
   },
   {
@@ -165,7 +165,8 @@ function Kpis({
       />
       <StatCard
         icon={Timer}
-        label="Seller first token p50"
+        label="First token p50"
+        hint={FIRST_TOKEN_HINT}
         sides={sides(stat, (side) => latencyMs(firstToken(side)))}
       />
       <StatCard
@@ -178,7 +179,6 @@ function Kpis({
           />
         }
         caption="Usage both sides signed for, not settled USDC"
-        money
       />
       <StatCard
         icon={Server}

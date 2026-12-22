@@ -7,9 +7,9 @@ import {
   type ReactNode,
 } from 'react';
 
-import type { FlowKind, FlowValue } from './animated-number';
-import { CHART, DELTA } from './constants';
+import { CHART, DELTA, type FlowKind, type FlowValue } from './constants';
 import { cx } from './cx';
+import { figureText } from './figure-text';
 import { pointName } from './hovered';
 
 export interface BarPoint {
@@ -35,13 +35,6 @@ function moveDay(event: KeyboardEvent<HTMLButtonElement>) {
     event.preventDefault();
     next.focus();
   }
-}
-
-export function dayLabel(value: FlowValue, kind: FlowKind) {
-  if (value === null) return 'No observation';
-  return kind === 'usdc'
-    ? `${value} USDC`
-    : Number(value).toLocaleString('en-US');
 }
 
 function axisBands(points: BarPoint[]) {
@@ -87,7 +80,7 @@ function barLabel(row: BarPoint, label: string, kind: FlowKind) {
   return [
     pointName(row),
     label,
-    row.outside ? 'Outside selected period' : dayLabel(row.amount, kind),
+    row.outside ? 'Outside selected period' : figureText(row.amount, kind),
     row.outside ? null : row.detail,
   ]
     .filter(Boolean)

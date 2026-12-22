@@ -2,14 +2,14 @@
 // paid prices, context) next to what was served over the range (completed requests, cancellations, the
 // first token as the seller and the buyer measured it, and the engine's speed), free and paid apart.
 import { getCompleteDays, getWindowModels } from '../lib/collector';
-import { DISPLAY, PAGING } from '../lib/constants';
+import { DISPLAY, PAGING, PRICE_GROUPS } from '../lib/constants';
 import { getDiscovery } from '../lib/discovery-render';
 import {
   count,
   latencyMs,
   percent,
+  pricePerMtok,
   tokensPerSecond,
-  usdc,
 } from '../lib/format';
 import {
   categoryFilter,
@@ -31,7 +31,6 @@ import { CategoryControl } from './category-control';
 import { ModelCategories } from './model-categories';
 import { pagedRows, Pager } from './pager';
 import {
-  EmptyRow,
   ModelName,
   moneyCell,
   numberCell,
@@ -56,19 +55,20 @@ function completedText(side: Served | null) {
 // The lowest paid input and output prices per million tokens (money), or "Free" when only free
 // sellers offer it now.
 function PriceCells({ now }: { now: ModelRow['now'] }) {
-  if (!now || now.minInput === null || now.minOutput === null)
-    return (
-      <td className={`${numberCell} text-center`} colSpan={2}>
-        {now?.free ? 'Free' : '—'}
-      </td>
-    );
+  const free = now?.free ? 'Free' : '—';
+  const price = (atomic: bigint | number | null | undefined) =>
+    typeof atomic === 'bigint' || typeof atomic === 'number'
+      ? pricePerMtok(String(atomic))
+      : free;
   return (
     <>
-      <td className={moneyCell}>{usdc(now.minInput)}</td>
-      <td className={moneyCell}>{usdc(now.minOutput)}</td>
+      <td className={moneyCell}>{price(now?.minInput)}</td>
+      <td className={moneyCell}>{price(now?.minOutput)}</td>
     </>
   );
 }
+
+const TITLE = 'All models';
 const orDash = (show: (value: number) => string) => (value: number | null) =>
   value === null ? '—' : show(value);
 
@@ -78,21 +78,21 @@ const MODELS_HEAD: Column[] = [
   {
     label: 'Input',
     right: true,
-    group: 'Lowest paid / 1M',
+    group: PRICE_GROUPS.lowest,
     sort: 'input',
   },
   {
     label: 'Output',
     right: true,
-    group: 'Lowest paid / 1M',
+    group: PRICE_GROUPS.lowest,
     sort: 'output',
   },
-  { label: 'Max context', right: true, sort: 'context' },
-  ...sideColumns('Completed'),
+  { label: 'Context', right: true, sort: 'context' },
+  ...sideColumns('Success'),
   ...sideColumns('Cancelled'),
-  ...sideColumns('Seller first token p50'),
+  ...sideColumns('First token p50'),
   ...sideColumns('Buyer first token p50'),
-  ...sideColumns('Tokens per second p50'),
+  ...sideColumns('Speed p50'),
 ];
 const MODEL_SORTS = {
   input: (row: ModelRow) => row.now?.minInput,
@@ -110,7 +110,7 @@ export async function ModelsSection({ query }: { query: ExplorerQuery }) {
   ]);
   const collector = await getWindowModels(range.window, network);
   if (discovery.error && collector.error)
-    return <Unavailable title="Models" anchors={[PAGING.anchors.models]} />;
+    return <Unavailable title={TITLE} anchors={[PAGING.anchors.models]} />;
   const offersKnown = !discovery.error;
   const listed = modelRows(
     offersKnown ? summarizeOffers(discovery).models : new Map(),
@@ -130,7 +130,7 @@ export async function ModelsSection({ query }: { query: ExplorerQuery }) {
     <>
       <SectionTitle
         id={PAGING.anchors.models}
-        title="Models"
+        title={TITLE}
         meta="Offered now · Recorded activity"
         range={{ section: 'models', days }}
       />
@@ -139,16 +139,15 @@ export async function ModelsSection({ query }: { query: ExplorerQuery }) {
         minWidth={DISPLAY.modelsTable}
         sorting={{ query, table: 'models' }}
         head={MODELS_HEAD}
+        empty={
+          rows.length
+            ? null
+            : `No model ${filter.choices.selected ? 'in this category ' : ''}offered now or served in the range.`
+        }
         footer={
-          <Pager label="Models" view={tablePager(query, 'models', page)} />
+          <Pager label={TITLE} view={tablePager(query, 'models', page)} />
         }
       >
-        {rows.length ? null : (
-          <EmptyRow columns={16}>
-            No model {filter.choices.selected ? 'in this category ' : ''}offered
-            now or served in the range.
-          </EmptyRow>
-        )}
         {page.rows.map((row) => (
           <ModelRowView
             days={days}
@@ -160,7 +159,8 @@ export async function ModelsSection({ query }: { query: ExplorerQuery }) {
         ))}
       </Table>
       <p className="mt-1 text-xs text-dim">
-        Buyer first token: {completeDaysText(days)}.
+        First token is measured by the seller. Buyer first token:{' '}
+        {completeDaysText(days)}.
       </p>
       {discovery.datedAt ? (
         <p className="mt-1 text-xs text-dim">

@@ -10,21 +10,23 @@ import { compact } from '../lib/overview-activity';
 import { readQuery } from '../lib/paging';
 import { barNote, type PeriodBar } from '../lib/period-bars';
 import type { RangeDays } from '../lib/range';
-import { Flow, type FlowValue } from './board/animated-number';
+import { Flow } from './board/animated-number';
 import { ChartReadout } from './board/chart-readout';
 import { Chip } from './board/chip';
+import type { FlowValue } from './board/constants';
 import { cx } from './board/cx';
-import { DayBars, dayLabel } from './board/day-bars';
+import { DayBars } from './board/day-bars';
 import type { Delta } from './board/delta';
 import { DeltaChip } from './board/delta-chip';
+import { figureText } from './board/figure-text';
 import { StatCard } from './board/stat-card';
 import { SURFACE } from './board/styles';
 import { ChartRange } from './chart-range';
 import { QueryRegion } from './query-region';
 
 const METRICS = {
-  tokens: { label: 'Tokens processed', kind: 'count', icon: Hash },
-  requests: { label: 'Recorded requests', kind: 'count', icon: MessagesSquare },
+  tokens: { label: 'Tokens', kind: 'count', icon: Hash },
+  requests: { label: 'Requests', kind: 'count', icon: MessagesSquare },
   paidOut: { label: 'Paid to sellers', kind: 'usdc', icon: Coins },
 } as const;
 type Metric = keyof typeof METRICS;
@@ -244,7 +246,7 @@ function ChartScale({
         <span>
           Peak ·{' '}
           {money
-            ? dayLabel(
+            ? figureText(
                 points.find((row) => Number(row[selected]) === maximum)?.[
                   selected
                 ] ?? null,

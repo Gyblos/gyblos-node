@@ -38,9 +38,7 @@ import { Pager } from './pager';
 import { SellerCell } from './seller-cell';
 import {
   Addr,
-  EmptyRow,
   moneyCell,
-  MoreLink,
   numberCell,
   prefixedColumn,
   SectionTitle,
@@ -50,14 +48,14 @@ import {
   Unavailable,
 } from './ui';
 
-const TITLE = 'Channel transactions';
+const TITLE = 'All transactions';
 const link =
   'inline-flex items-center gap-1 hover:text-ink hover:underline underline-offset-2';
 export const TX_AMOUNT_HEAD = [
   { label: 'Amount', right: true, group: 'USDC' },
   { label: 'Gyblos fee', right: true, group: 'USDC' },
-  { label: 'Program', right: true, group: 'USDC' },
-  { label: 'To buyer', right: true, group: 'USDC' },
+  { label: 'Program fee', right: true, group: 'USDC' },
+  { label: 'Back to buyer', right: true, group: 'USDC' },
 ];
 
 const HEAD = [
@@ -205,13 +203,7 @@ export function TxLine({
   );
 }
 
-export async function ChannelTxs({
-  query,
-  preview = false,
-}: {
-  query: ExplorerQuery;
-  preview?: boolean;
-}) {
+export async function ChannelTxs({ query }: { query: ExplorerQuery }) {
   const { before } = query;
   const { network } = await requestNetwork();
   const [page, discovery, { format }] = await Promise.all([
@@ -238,15 +230,15 @@ export async function ChannelTxs({
       <Table
         minWidth={DISPLAY.txTable}
         head={HEAD}
+        empty={
+          page.transactions.length
+            ? null
+            : before
+              ? 'No older transactions.'
+              : 'No Gyblos channel transactions.'
+        }
         footer={<Pager label={TITLE} view={page.pager} />}
       >
-        {page.transactions.length ? null : (
-          <EmptyRow columns={HEAD.length}>
-            {before
-              ? 'No older transactions.'
-              : 'No Gyblos channel transactions.'}
-          </EmptyRow>
-        )}
         {page.transactions.map((tx) => {
           const row = txRow(tx, owners, page.treasury);
           return (
@@ -267,9 +259,6 @@ export async function ChannelTxs({
           );
         })}
       </Table>
-      {preview ? (
-        <MoreLink href={PAGES.transactions} label="All transactions" />
-      ) : null}
     </>
   );
 }

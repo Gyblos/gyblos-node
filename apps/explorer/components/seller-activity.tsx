@@ -8,7 +8,13 @@ import {
 } from 'lucide-react';
 
 import type { SellerDay } from '../lib/collector-shape';
-import { DISPLAY, PAGING, type BucketUnit } from '../lib/constants';
+import {
+  DISPLAY,
+  FIRST_TOKEN_HINT,
+  PAGING,
+  PRICE_GROUPS,
+  type BucketUnit,
+} from '../lib/constants';
 import { getDiscovery } from '../lib/discovery-render';
 import { count, pricePerMtok, usdcDecimal } from '../lib/format';
 import type { CatalogModels } from '../lib/model-catalog';
@@ -44,7 +50,6 @@ import { BarChartCard } from './board/bar-chart-card';
 import { StatCard } from './board/stat-card';
 import { pagedRows, Pager } from './pager';
 import {
-  EmptyRow,
   ModelName,
   moneyCell,
   numberCell,
@@ -133,14 +138,14 @@ const PAIR_COLUMNS = [
 const MODELS_HEAD = [
   prefixedColumn('Model', 'model'),
   { label: 'Context', right: true },
-  { label: 'Input / 1M', right: true },
-  { label: 'Output / 1M', right: true },
+  { label: 'Input', right: true, group: PRICE_GROUPS.offer },
+  { label: 'Output', right: true, group: PRICE_GROUPS.offer },
   ...sideColumns('Requests'),
   ...sideColumns('Success'),
   ...sideColumns('End-to-end first token p50 / p95'),
-  ...sideColumns('Seller first token p50 / p95'),
+  ...sideColumns('First token p50 / p95'),
   ...sideColumns('Time per token p50 / p95'),
-  ...sideColumns('Tokens per second p50 / p5'),
+  ...sideColumns('Speed p50 / p5'),
 ];
 
 function ModelsTable({
@@ -174,15 +179,13 @@ function ModelsTable({
       <Table
         minWidth={DISPLAY.modelsTable}
         head={MODELS_HEAD}
+        empty={
+          rows.length ? null : 'No models offered now or served in this range.'
+        }
         footer={
           <Pager label="Models" view={tablePager(query, 'models', shown)} />
         }
       >
-        {rows.length ? null : (
-          <EmptyRow columns={MODELS_HEAD.length}>
-            No models offered now or served in this range.
-          </EmptyRow>
-        )}
         {shown.rows.map((row) => (
           <tr key={row.key} className="border-t border-line">
             <td className={td}>
@@ -247,6 +250,7 @@ function DailyTable({
       <Table
         minWidth={DISPLAY.dailyTable}
         head={head}
+        empty={active.length ? null : 'No activity in this range.'}
         footer={
           <Pager
             label={`By ${unit}`}
@@ -254,9 +258,6 @@ function DailyTable({
           />
         }
       >
-        {active.length ? null : (
-          <EmptyRow columns={head.length}>No activity in this range.</EmptyRow>
-        )}
         {shown.rows.map((day) => (
           <tr key={day.day} className="border-t border-line">
             <td className={`${td} font-mono`}>{day.day}</td>
@@ -311,7 +312,8 @@ function Figures({
       />
       <StatCard
         icon={Timer}
-        label="Seller first token p50"
+        label="First token p50"
+        hint={FIRST_TOKEN_HINT}
         sides={{
           free: latencyText(free.firstToken),
           paid: latencyText(paid.firstToken),
@@ -322,7 +324,6 @@ function Figures({
         label="Authorized (paid)"
         value={<Flow value={usdcDecimal(totals.authorized)} kind="usdc" />}
         caption="Usage both sides signed for, not settled USDC"
-        money
       />
       <StatCard
         icon={Boxes}

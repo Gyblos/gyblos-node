@@ -28,20 +28,18 @@ export function refreshAgeParts(elapsed: number) {
     : ({ n: hours, unit: 'h' } as const);
 }
 
-// A USDC amount's sign, whole dollars and fraction (at most `digits` digits, trailing zeros dropped).
-function usdcParts(atomic: bigint, digits: number = UNITS.usdcDecimals) {
+function usdcParts(atomic: bigint, digits: number) {
   const negative = atomic < 0n;
   const magnitude = negative ? -atomic : atomic;
   const base = DECIMAL_BASE ** BigInt(UNITS.usdcDecimals);
   const fraction = (magnitude % base)
     .toString()
-    .padStart(UNITS.usdcDecimals, '0')
-    .slice(0, digits)
-    .replace(/0+$/, '');
+    .padStart(UNITS.usdcDecimals, '0');
+  const kept = fraction.replace(/0+$/, '').padEnd(digits, '0');
   return {
     sign: negative ? '-' : '',
     whole: magnitude / base,
-    decimals: fraction ? `.${fraction}` : '',
+    decimals: kept ? `.${kept}` : '',
   };
 }
 
@@ -53,19 +51,9 @@ export function usdc(
   return `${sign}$${whole.toLocaleString(LOCALE)}${decimals}`;
 }
 
-export function usdcFixed(atomic: bigint): string {
-  const negative = atomic < 0n;
-  const magnitude = negative ? -atomic : atomic;
-  const base = DECIMAL_BASE ** BigInt(UNITS.usdcDecimals);
-  const fraction = (magnitude % base)
-    .toString()
-    .padStart(UNITS.usdcDecimals, '0');
-  return `${negative ? '-' : ''}${(magnitude / base).toLocaleString(LOCALE)}.${fraction}`;
-}
-
 // An exact USDC decimal string ("0.000032") from atomic units, for animated figures.
 export function usdcDecimal(atomic: bigint): `${number}` {
-  const { sign, whole, decimals } = usdcParts(atomic);
+  const { sign, whole, decimals } = usdcParts(atomic, 0);
   return `${sign}${whole}${decimals}` as `${number}`;
 }
 
@@ -73,7 +61,7 @@ export function usdcDecimal(atomic: bigint): `${number}` {
 export function pricePerMtok(atomic: string): string {
   if (!/^\d+$/.test(atomic)) return '—';
   const value = BigInt(atomic);
-  return value === 0n ? 'Free' : usdc(value);
+  return value === 0n ? 'Free' : usdc(value, UNITS.priceDecimals);
 }
 
 export function short(

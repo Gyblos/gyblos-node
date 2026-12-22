@@ -27,7 +27,7 @@ export default async function TransactionsPage({
   if (canonical) redirect(canonical);
   const query = readQuery(params, PAGES.transactions);
   return (
-    <PageFrame title="Gyblos channel transactions">
+    <PageFrame title="Transactions">
       <Suspense fallback={<Loading />}>
         <ChannelTxs query={query} />
       </Suspense>

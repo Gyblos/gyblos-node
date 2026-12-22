@@ -22,9 +22,7 @@ export function numberedPager(
   for (const target of targets)
     if (target >= 1 && target <= page.pages) hrefs[target] = href(target);
   return {
-    rows: page.total
-      ? `${rowSpan(page.first, page.last)} of ${count(page.total)}`
-      : '0 rows',
+    rows: `${rowSpan(page.first, page.last)} of ${count(page.total)}`,
     page: page.page,
     pages: page.pages,
     hrefs,

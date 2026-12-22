@@ -2,10 +2,10 @@
 
 import { useState } from 'react';
 
-import type { FlowKind, FlowValue } from './animated-number';
 import { barAxis } from './bar-axis';
 import { ChartReadout } from './chart-readout';
 import { Chip } from './chip';
+import type { FlowKind, FlowValue } from './constants';
 import { cx } from './cx';
 import { DayBars, type BarPoint } from './day-bars';
 import type { Delta } from './delta';

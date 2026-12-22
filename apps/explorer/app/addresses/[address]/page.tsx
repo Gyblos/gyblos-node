@@ -1,13 +1,14 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
+import { cx } from '../../../components/board/cx';
+import { SURFACE } from '../../../components/board/styles';
 import { BuyerChannels } from '../../../components/buyer-channels';
 import { TX_AMOUNT_HEAD, TxLine } from '../../../components/channel-txs';
 import { PageFrame } from '../../../components/page-frame';
 import { pagedRows, Pager } from '../../../components/pager';
 import { SellerCell } from '../../../components/seller-cell';
 import {
-  EmptyRow,
   prefixedColumn,
   SectionTitle,
   Table,
@@ -52,6 +53,8 @@ export async function generateMetadata({
   };
 }
 
+const RECEIVED = 'Received as seller';
+
 function RecipientTable({
   page,
   query,
@@ -65,7 +68,7 @@ function RecipientTable({
     <>
       <SectionTitle
         id={PAGING.anchors.transactions}
-        title="First-recipient transactions"
+        title={RECEIVED}
         meta="Newest first · All time"
       />
       <Table
@@ -77,9 +80,12 @@ function RecipientTable({
           { label: 'Transaction' },
           { label: 'Channel' },
         ]}
-        footer={
-          <Pager label="First-recipient transactions" view={page.pager} />
+        empty={
+          page.transactions.length
+            ? null
+            : 'No Gyblos channel names this address as its first recipient.'
         }
+        footer={<Pager label={RECEIVED} view={page.pager} />}
       >
         {page.transactions.map((tx) => (
           <TxLine
@@ -88,12 +94,6 @@ function RecipientTable({
             format={format}
           />
         ))}
-        {!page.transactions.length && (
-          <EmptyRow columns={8}>
-            No indexed channel operations listing this address as the first
-            recipient.
-          </EmptyRow>
-        )}
       </Table>
     </>
   );
@@ -108,26 +108,40 @@ function AddressHeading({
   page: { programId: string; treasury: string };
   network: ExplorerNetwork;
 }) {
+  const role =
+    address === page.programId
+      ? 'Payments program'
+      : address === page.treasury
+        ? 'Program treasury'
+        : null;
   return (
-    <>
-      <SectionTitle
-        title={
-          address === page.programId
-            ? 'Payments program'
-            : address === page.treasury
-              ? 'Program treasury'
-              : 'Address'
-        }
-        meta={network.label}
-      />
-      <p className="font-mono break-all">{address}</p>
+    <section
+      aria-label="Address summary"
+      className={cx('mt-4 grid justify-items-start gap-4 p-5', SURFACE.panel)}
+    >
+      <dl className="grid gap-4 text-sm">
+        <div>
+          <dt className="text-muted">Address</dt>
+          <dd className="font-mono break-all">{address}</dd>
+        </div>
+        <div>
+          <dt className="text-muted">Network</dt>
+          <dd>{network.label}</dd>
+        </div>
+        {role ? (
+          <div>
+            <dt className="text-muted">Role</dt>
+            <dd>{role}</dd>
+          </div>
+        ) : null}
+      </dl>
       <a
         href={explorerAddressUrl(address, network)}
-        className="mt-2 inline-block text-sm text-muted underline underline-offset-2"
+        className="text-sm underline decoration-line underline-offset-2"
       >
         View on Solana Explorer ↗
       </a>
-    </>
+    </section>
   );
 }
 
@@ -156,7 +170,7 @@ export default async function AddressPage({
   const names = namesByNode(discovery.network);
   const accounts = githubByNode(discovery.network);
   return (
-    <PageFrame title={`Gyblos address ${short(address)}`} crumb="Address">
+    <PageFrame title={short(address)} list={{ label: 'Addresses' }}>
       <AddressHeading address={address} page={page} network={network} />
       <BuyerChannels
         address={address}
@@ -166,13 +180,13 @@ export default async function AddressPage({
       />
       {sellers.total > 0 && (
         <>
-          <SectionTitle id={PAGING.anchors.sellers} title="Listed sellers" />
+          <SectionTitle id={PAGING.anchors.sellers} title="Sellers owned" />
           <Table
             minWidth={DISPLAY.narrowTable}
             head={[prefixedColumn('Seller', 'seller')]}
             footer={
               <Pager
-                label="Listed sellers"
+                label="Sellers owned"
                 view={tablePager(query, 'sellers', sellers)}
               />
             }
@@ -195,7 +209,7 @@ export default async function AddressPage({
         <p className="mt-4 text-sm text-muted">Seller lookup unavailable.</p>
       )}
       {page.error ? (
-        <Unavailable title="First-recipient transactions" />
+        <Unavailable title={RECEIVED} />
       ) : (
         <RecipientTable page={page} query={query} format={format} />
       )}

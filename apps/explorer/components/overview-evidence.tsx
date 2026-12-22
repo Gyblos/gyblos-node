@@ -2,7 +2,7 @@ import Link from 'next/link';
 
 import { getTransactionTable } from '../lib/chain-txs';
 import { operationHref, txRow } from '../lib/chain-txs-shape';
-import { PAGES, PAGING } from '../lib/constants';
+import { PAGES, PAGING, PRICE_GROUPS } from '../lib/constants';
 import type { OfferedModel } from '../lib/discovery';
 import { getDiscovery } from '../lib/discovery-render';
 import { count, pricePerMtok, type ZoneFormat } from '../lib/format';
@@ -22,7 +22,6 @@ import { pagedRows, Pager } from './pager';
 import { SellerCell } from './seller-cell';
 import {
   Addr,
-  EmptyRow,
   ModelName,
   moneyCell,
   numberCell,
@@ -35,21 +34,21 @@ import {
 } from './ui';
 
 const OFFERS = 'Current offers';
-const OPERATIONS = 'Latest operations';
+const LATEST = 'Latest transactions';
 const OFFERS_HEAD = [
-  prefixedColumn('Model / variant', 'model'),
+  prefixedColumn('Model', 'model'),
   prefixedColumn('Seller', 'seller'),
   { label: 'Context', right: true, sort: 'context' },
   {
     label: 'Input',
-    group: 'USDC / 1M tokens',
+    group: PRICE_GROUPS.offer,
     right: true,
     sort: 'input',
     ascendingFirst: true,
   },
   {
     label: 'Output',
-    group: 'USDC / 1M tokens',
+    group: PRICE_GROUPS.offer,
     right: true,
     sort: 'output',
     ascendingFirst: true,
@@ -62,36 +61,12 @@ const sortOffers = {
   output: ({ model }: { model: OfferedModel }) =>
     BigInt(model.pricing.outputAtomicPerMtok),
 };
-const OPERATION_HEAD = [
+const LATEST_HEAD = [
   { label: 'Time' },
   prefixedColumn('Type', 'operation'),
-  { label: 'USDC', right: true },
-  { label: 'Signature' },
+  { label: 'Amount', right: true },
+  { label: 'Transaction' },
 ];
-
-function TableTitle({
-  id,
-  title,
-  href,
-  label,
-}: {
-  id: string;
-  title: string;
-  href: string;
-  label: string;
-}) {
-  return (
-    <SectionTitle
-      id={id}
-      title={title}
-      meta={
-        <Link className="hover:text-ink" href={href}>
-          {label} →
-        </Link>
-      }
-    />
-  );
-}
 
 function OfferTerms({ model }: { model: OfferedModel }) {
   return (
@@ -133,11 +108,10 @@ export async function OverviewOffers({ query }: { query: ExplorerQuery }) {
   const days = rangeOf(query, 'overview');
   return (
     <section>
-      <TableTitle
+      <SectionTitle
         id={PAGING.anchors.sellers}
         title={OFFERS}
-        href={PAGES.models}
-        label="All models"
+        all={{ href: PAGES.models, label: 'All models' }}
       />
       <p className="text-sm text-muted">
         {count(models)} {models === 1 ? 'model' : 'models'} ·{' '}
@@ -147,6 +121,12 @@ export async function OverviewOffers({ query }: { query: ExplorerQuery }) {
       </p>
       <Table
         head={OFFERS_HEAD}
+        empty={
+          rows.length
+            ? null
+            : (emptySellersMessage(sellers, query.verified, known) ??
+              'No current offers.')
+        }
         sorting={{ query, table: 'sellers' }}
         footer={
           <Pager label={OFFERS} view={tablePager(query, 'sellers', page)} />
@@ -173,12 +153,6 @@ export async function OverviewOffers({ query }: { query: ExplorerQuery }) {
             <OfferTerms model={model} />
           </tr>
         ))}
-        {!rows.length && (
-          <EmptyRow columns={OFFERS_HEAD.length}>
-            {emptySellersMessage(sellers, query.verified, known) ??
-              'No current offers.'}
-          </EmptyRow>
-        )}
       </Table>
     </section>
   );
@@ -192,19 +166,26 @@ export async function OverviewOperations({ query }: { query: ExplorerQuery }) {
   ]);
   if (page.error)
     return (
-      <Unavailable title={OPERATIONS} anchors={[PAGING.anchors.transactions]} />
+      <Unavailable title={LATEST} anchors={[PAGING.anchors.transactions]} />
     );
   return (
     <section>
-      <TableTitle
+      <SectionTitle
         id={PAGING.anchors.transactions}
-        title={OPERATIONS}
-        href={PAGES.transactions}
-        label="All transactions"
+        title={LATEST}
+        meta="Newest first"
+        all={{
+          href: PAGES.transactions,
+          label:
+            page.total === null
+              ? 'All transactions'
+              : `All ${count(page.total)} transactions`,
+        }}
       />
       <Table
-        head={OPERATION_HEAD}
-        footer={<Pager label={OPERATIONS} view={page.pager} />}
+        head={LATEST_HEAD}
+        empty={page.transactions.length ? null : 'No channel transactions.'}
+        footer={<Pager label={LATEST} view={page.pager} />}
       >
         {page.transactions.map((tx) => {
           const row = txRow(tx, new Map(), page.treasury);
@@ -231,11 +212,6 @@ export async function OverviewOperations({ query }: { query: ExplorerQuery }) {
             </tr>
           );
         })}
-        {!page.transactions.length && (
-          <EmptyRow columns={OPERATION_HEAD.length}>
-            No channel transactions.
-          </EmptyRow>
-        )}
       </Table>
     </section>
   );

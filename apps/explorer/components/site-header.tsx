@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import type { ReactNode } from 'react';
 
 import { requestNetwork } from '../lib/request-network';
 import { requestTimeZone } from '../lib/request-time-zone';
@@ -10,7 +9,7 @@ import { NavLinks, NavMenu } from './nav-links';
 import { NetworkSelect } from './network-select';
 import { TimeZoneControl } from './time-zone-control';
 
-export async function SiteHeader({ crumb }: { crumb?: ReactNode }) {
+export async function SiteHeader() {
   const { preference, format } = await requestTimeZone();
   const { network, mainnetOpen } = await requestNetwork();
   const now = Date.now();
@@ -25,19 +24,6 @@ export async function SiteHeader({ crumb }: { crumb?: ReactNode }) {
           >
             <BrandMark className="size-[22px] text-ink" />
           </Link>
-          {crumb ? (
-            <>
-              <span aria-hidden className="text-dim max-[22rem]:hidden">
-                /
-              </span>
-              <span
-                aria-current="page"
-                className="font-mono text-sm text-muted"
-              >
-                {crumb}
-              </span>
-            </>
-          ) : null}
         </div>
         <nav
           aria-label="Explorer"

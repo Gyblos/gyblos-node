@@ -15,7 +15,7 @@ import { StatCard } from './board/stat-card';
 import { StatusDot } from './board/status-dot';
 import { SURFACE } from './board/styles';
 import { SellerCell } from './seller-cell';
-import { Addr, SectionTitle, Unavailable } from './ui';
+import { Addr, Unavailable } from './ui';
 
 const ratioText = (ratio: number | null) =>
   ratio === null ? '—' : percent(ratio);
@@ -76,7 +76,7 @@ function ProfileFields({ profile }: { profile: SellerProfile }) {
     <div className={cx(SURFACE.panel, 'p-4 text-sm sm:p-5')}>
       <Identity profile={profile} />
       <dl className="mt-4 grid gap-3 sm:grid-cols-2">
-        <Field label="NodeId">
+        <Field label="Node ID">
           <span className="font-mono text-xs break-all">{profile.nodeId}</span>
         </Field>
         <Field label="Owner address (self-declared)">
@@ -87,18 +87,12 @@ function ProfileFields({ profile }: { profile: SellerProfile }) {
   );
 }
 
-export async function SellerProfileSection({
-  nodeId,
-  directory,
-}: {
-  nodeId: string;
-  directory: ReactNode;
-}) {
+export async function SellerProfileSection({ nodeId }: { nodeId: string }) {
   const [snapshot, { format }] = await Promise.all([
     getDiscovery(),
     requestTimeZone(),
   ]);
-  if (snapshot.error) return <Unavailable title="Seller" />;
+  if (snapshot.error) return <Unavailable title="Seller profile" />;
   const dated = [
     snapshot.datedAt
       ? `Sellers and models as of ${format.zoned(snapshot.datedAt)}.`
@@ -110,18 +104,11 @@ export async function SellerProfileSection({
   const profile = sellerProfile(nodeId, snapshot);
   return (
     <>
-      <SectionTitle
-        title="Seller"
-        meta={
-          <span className="flex flex-wrap gap-3">
-            <span>Index read {format.zoned(snapshot.generatedAt)}</span>
-            {directory}
-          </span>
-        }
-      />
-      {dated.length ? (
-        <p className="-mt-2 mb-3 text-xs text-dim">{dated.join(' ')}</p>
-      ) : null}
+      <p className="mt-2 mb-3 text-xs text-dim">
+        {[`Index read ${format.zoned(snapshot.generatedAt)}.`, ...dated].join(
+          ' ',
+        )}
+      </p>
       <ProfileFields profile={profile} />
       <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard

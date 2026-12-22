@@ -118,8 +118,8 @@ export function ModelCharts({
       />
       <div className="grid gap-3 xl:grid-cols-2">
         <SideCard
-          title="Seller first token"
-          caption="Share of requests by time to the first token"
+          title="First token"
+          caption="Measured by the seller: share of requests by time to the first token"
           rows={{
             free: latencyBars(stat?.free?.sellerLatency.firstToken),
             paid: latencyBars(stat?.paid?.sellerLatency.firstToken),

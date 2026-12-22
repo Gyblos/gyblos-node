@@ -17,14 +17,7 @@ import { SELLER_STATUS_LABELS } from '../lib/seller-profile';
 import { Chip } from './board/chip';
 import { pagedRows, Pager } from './pager';
 import { SellerCell } from './seller-cell';
-import {
-  EmptyRow,
-  prefixedColumn,
-  SectionTitle,
-  Table,
-  td,
-  timeCell,
-} from './ui';
+import { prefixedColumn, SectionTitle, Table, td, timeCell } from './ui';
 
 export function NotOnline({
   query,
@@ -64,6 +57,13 @@ export function NotOnline({
   );
 }
 
+const emptyOffline = (verified: boolean, truncated: boolean) => {
+  if (truncated) return 'No offline or unpublished sellers in this list.';
+  return verified
+    ? 'Every known verified seller is online.'
+    : 'Every known seller is online.';
+};
+
 function NotOnlineTable({
   query,
   network,
@@ -92,8 +92,13 @@ function NotOnlineTable({
       <Table
         minWidth={DISPLAY.defaultTable}
         sorting={{ query, table: 'offline' }}
+        empty={
+          nodes.length
+            ? null
+            : emptyOffline(accounts !== null, network.truncated)
+        }
         head={[
-          prefixedColumn('Node', 'seller'),
+          prefixedColumn('Seller', 'seller'),
           prefixedColumn('Status', 'chip'),
           { label: 'Last seen', sort: 'lastSeen' },
           { label: 'First seen', sort: 'firstSeen' },
@@ -102,14 +107,9 @@ function NotOnlineTable({
           <Pager label="Not online" view={tablePager(query, 'offline', page)} />
         }
       >
-        {!nodes.length && (
-          <EmptyRow columns={4}>
-            No offline or unpublished sellers in this list.
-          </EmptyRow>
-        )}
         {page.rows.map((node) => (
           <tr key={node.nodeId} className="border-t border-line">
-            <td className={`${td} font-mono`} title={`Node ${node.nodeId}`}>
+            <td className={`${td} font-mono`} title={`Node ID ${node.nodeId}`}>
               <SellerCell
                 nodeId={node.nodeId}
                 github={node.github}
@@ -129,8 +129,12 @@ function NotOnlineTable({
             <td className={td}>
               <Chip>{SELLER_STATUS_LABELS[node.state]}</Chip>
             </td>
-            <td className={timeCell}>{format.zoned(node.lastSeenAt)}</td>
-            <td className={timeCell}>{format.zoned(node.firstSeenAt)}</td>
+            <td className={timeCell} title={format.zoned(node.lastSeenAt)}>
+              {format.minute(node.lastSeenAt)}
+            </td>
+            <td className={timeCell} title={format.zoned(node.firstSeenAt)}>
+              {format.minute(node.firstSeenAt)}
+            </td>
           </tr>
         ))}
       </Table>

@@ -37,7 +37,8 @@ The token layer may map a component border role onto a text tone such as
 `dim`; component source still references only the semantic border token.
 
 `money`, `good` and `bad` are semantic result tones, not decorative accents.
-Money amounts use `money`; positive and negative operational states use `good`
+Only a price and what a seller earns (Paid out, Paid to sellers) use `money`;
+every other amount uses the text color. Positive and negative operational states use `good`
 and `bad` only when the direction of the outcome is clear.
 
 ### Typography
@@ -147,6 +148,31 @@ inside tables and dense rows they stay at the compact `sm` size.
 
 React Aria keyboard, focus and screen-reader behavior is part of the design.
 Do not replace it with native-only shortcuts or hand-built popups.
+
+## Titles, figures and states
+
+These rules make every page read as one product. Shared components apply them;
+a page never restates them with its own markup.
+
+- A list page is titled exactly like its menu entry (`PAGE_LINKS`). A detail
+  page passes `list` to `PageFrame`, which writes `Sellers / 0829…6b7f` with the
+  list name as the only link back. A section title never repeats the page title,
+  and a section links to its full list through `SectionTitle`'s `all`.
+- Table money is dollars with six decimals (`usdc`); a price per million tokens
+  has at least four (`pricePerMtok`), and zero reads "Free". A chart or card uses
+  the matching `FLOW_FORMATS` kind (`usdc`, `price`, `average`, `percent`,
+  `count`), so one figure is written the same way everywhere. The unit of a
+  price goes in the column group or the caption, never in the column name.
+- One thing has one name: Settled, Paid out, Refund, Back to buyer, Paid to
+  sellers, Transaction, Success, First token (measured by the seller), Buyer
+  first token, Speed, Context, Node ID.
+- A table with no rows passes `empty`: one sentence in a panel, without header or
+  pager. A table that fits one page has no pager.
+- A source that cannot be read renders `Unavailable`: "Source unavailable.", what
+  could not be read and a Try again button. The uptime monitor looks for that
+  text (`docs/public-service-alerts.md`), so it stays.
+- A page that does not exist uses `MissingPage`: the page frame, the reason, its
+  list and, where the item may live there, the other network.
 
 ## Motion and loading
 

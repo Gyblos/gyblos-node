@@ -20,12 +20,13 @@ import { Skeleton } from './board/skeleton';
 import { SURFACE } from './board/styles';
 import { TextLink } from './board/text-link';
 import { ModelLogo } from './model-logo';
+import { RetryButton } from './retry-button';
 import { SectionTitle } from './section-title';
 import { HeaderText, type Column } from './table-cells';
 import { TableScroll } from './table-scroll';
 import { isToken, TokenLogo } from './token-logo';
 
-export { EmptyRow, prefixedColumn, type Column } from './table-cells';
+export { prefixedColumn, type Column } from './table-cells';
 export { SectionTitle };
 
 export const th = 'px-3 py-2 text-caption-1-medium text-muted';
@@ -109,8 +110,11 @@ export function Unavailable({
         <span key={anchor} id={anchor} className="block scroll-mt-4" />
       ))}
       <SectionTitle id={first} title={title} />
-      <div className={`${SURFACE.panel} p-5 text-sm text-muted`}>
-        Source unavailable.
+      <div
+        className={`${SURFACE.panel} grid justify-items-start gap-4 p-5 text-sm text-muted`}
+      >
+        <p>{`Source unavailable. “${title}” could not be read just now.`}</p>
+        <RetryButton />
       </div>
     </>
   );
@@ -248,6 +252,21 @@ function TableHead({ head, sorting }: { head: Column[]; sorting?: Sorting }) {
   );
 }
 
+export function EmptyPanel({
+  children,
+  footer,
+}: {
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
+  return (
+    <div className={SURFACE.panel}>
+      <div className="p-5 text-sm text-muted">{children}</div>
+      {footer}
+    </div>
+  );
+}
+
 export function Table({
   head,
   children,
@@ -255,8 +274,10 @@ export function Table({
   sorting,
   compactLabel,
   heading,
+  empty,
   minWidth = DISPLAY.defaultTable,
 }: {
+  empty?: ReactNode;
   head: Column[];
   children: ReactNode;
   footer: ReactElement;
@@ -265,6 +286,13 @@ export function Table({
   heading?: ReactNode;
   minWidth?: number;
 }) {
+  if (empty)
+    return (
+      <>
+        {heading ? <div className="mb-3">{heading}</div> : null}
+        <EmptyPanel footer={footer}>{empty}</EmptyPanel>
+      </>
+    );
   return (
     <TableScroll
       heading={heading}
@@ -300,14 +328,6 @@ export function SideCells<T>({
       <td className={numberCell}>{show(free)}</td>
       <td className={numberCell}>{show(paid)}</td>
     </>
-  );
-}
-
-export function MoreLink({ href, label }: { href: string; label: string }) {
-  return (
-    <div className="mt-2 flex justify-end">
-      <TextLink href={href}>{label} →</TextLink>
-    </div>
   );
 }
 

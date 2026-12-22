@@ -37,7 +37,7 @@ export function SellersOnlineChart({
       </div>
       <BarChartCard
         title="Average sellers online per day"
-        kind="count"
+        kind="average"
         total={average}
         points={sellersOnlinePoints(shown)}
         startAtEnd

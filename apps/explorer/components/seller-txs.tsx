@@ -7,19 +7,17 @@ import { type ExplorerQuery } from '../lib/paging';
 import { requestNetwork } from '../lib/request-network';
 import { requestTimeZone } from '../lib/request-time-zone';
 import { sellerProfile } from '../lib/seller-profile';
-import { cx } from './board/cx';
-import { SURFACE } from './board/styles';
 import { TX_AMOUNT_HEAD, TxLine } from './channel-txs';
 import { Pager } from './pager';
 import {
-  EmptyRow,
+  EmptyPanel,
   prefixedColumn,
   SectionTitle,
   Table,
   Unavailable,
 } from './ui';
 
-const TITLE = 'Channel transactions';
+const TITLE = 'Transactions';
 const ANCHORS = [PAGING.anchors.transactions];
 const NO_OWNERS = new Map<string, never>();
 const HEAD = [
@@ -34,9 +32,7 @@ function Note({ children }: { children: string }) {
   return (
     <>
       <SectionTitle id={PAGING.anchors.transactions} title={TITLE} />
-      <div className={cx(SURFACE.panel, 'p-5 text-sm text-muted')}>
-        {children}
-      </div>
+      <EmptyPanel>{children}</EmptyPanel>
     </>
   );
 }
@@ -54,8 +50,8 @@ export async function SellerTxs({
   if (!profile.owner)
     return (
       <Note>
-        Channel transactions are found by the seller&apos;s owner address, which
-        the discovery index publishes only while the seller is online.
+        Transactions are found by the seller&apos;s owner address, which the
+        discovery index publishes only while the seller is online.
       </Note>
     );
   const { network } = await requestNetwork();
@@ -81,15 +77,15 @@ export async function SellerTxs({
       <Table
         minWidth={DISPLAY.txTable}
         head={HEAD}
+        empty={
+          page.transactions.length
+            ? null
+            : query.before
+              ? 'No older transactions.'
+              : 'No Gyblos channel transactions pay this owner address.'
+        }
         footer={<Pager label={TITLE} view={page.pager} />}
       >
-        {page.transactions.length ? null : (
-          <EmptyRow columns={HEAD.length}>
-            {query.before
-              ? 'No older transactions.'
-              : 'No Gyblos channel transactions pay this owner address.'}
-          </EmptyRow>
-        )}
         {page.transactions.map((tx) => {
           const row = txRow(tx, NO_OWNERS, page.treasury);
           return <TxLine key={row.key} row={row} format={format} />;

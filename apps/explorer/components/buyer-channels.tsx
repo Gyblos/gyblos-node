@@ -15,8 +15,6 @@ import { Seller } from './channel-txs';
 import { Pager } from './pager';
 import {
   Addr,
-  EmptyRow,
-  moneyCell,
   numberCell,
   prefixedColumn,
   SectionTitle,
@@ -26,14 +24,14 @@ import {
   Unavailable,
 } from './ui';
 
-const TITLE = 'Payment channels';
+const TITLE = 'Channels opened as buyer';
 const HEAD = [
   { label: 'Opened' },
   prefixedColumn('Seller', 'seller'),
   { label: 'State' },
   { label: 'Deposit', right: true, group: 'USDC' },
   { label: 'Spent', right: true, group: 'USDC' },
-  { label: 'Refund', right: true, group: 'USDC' },
+  { label: 'Back to buyer', right: true, group: 'USDC' },
   { label: 'Closed' },
   { label: 'Transaction' },
   { label: 'Channel' },
@@ -68,7 +66,7 @@ function ChannelLine({
           {row.label}
         </Chip>
       </td>
-      <td className={moneyCell}>{row.deposit}</td>
+      <td className={numberCell}>{row.deposit}</td>
       <td className={numberCell}>{row.spent}</td>
       <td className={`${numberCell} text-muted`}>{row.refund}</td>
       {time(row.closedAt)}
@@ -120,18 +118,18 @@ export async function BuyerChannels({
         id={PAGING.anchors.channels}
         title={TITLE}
         help={HELP_TEXT.buyerChannels}
-        meta="Opened by this address · Newest first · All time"
+        meta="Newest first · All time"
       />
       <Table
         minWidth={DISPLAY.txTable}
         head={HEAD}
+        empty={
+          table.channels.length
+            ? null
+            : 'This address has not opened a payment channel.'
+        }
         footer={<Pager label={TITLE} view={table.pager} />}
       >
-        {table.channels.length ? null : (
-          <EmptyRow columns={HEAD.length}>
-            No Gyblos payment channels opened by this address.
-          </EmptyRow>
-        )}
         {table.channels.map((channel) => {
           const row = channelRow(channel, owners, network);
           return (

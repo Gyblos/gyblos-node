@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { cx } from '../../../components/board/cx';
@@ -7,7 +6,7 @@ import { SURFACE } from '../../../components/board/styles';
 import { OperationChip } from '../../../components/channel-txs';
 import { PageFrame } from '../../../components/page-frame';
 import { SellerCell } from '../../../components/seller-cell';
-import { Addr, SectionTitle, Unavailable } from '../../../components/ui';
+import { Addr, Unavailable } from '../../../components/ui';
 import { getChainTxs } from '../../../lib/chain-txs';
 import {
   operationBefore,
@@ -17,7 +16,7 @@ import {
   type ChainTx,
 } from '../../../lib/chain-txs-shape';
 import { explorerTxUrl } from '../../../lib/config';
-import { CHAIN_TXS, PAGES } from '../../../lib/constants';
+import { CHAIN_TXS, DISPLAY, PAGES } from '../../../lib/constants';
 import { getDiscovery } from '../../../lib/discovery-render';
 import { count, short, type ZoneFormat } from '../../../lib/format';
 import { publishedPath } from '../../../lib/network';
@@ -32,6 +31,8 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+const LIST = { label: 'Transactions', href: PAGES.transactions };
+
 export async function generateMetadata({
   params,
 }: {
@@ -43,9 +44,9 @@ export async function generateMetadata({
   const { network } = await requestNetwork();
   return {
     ...pageMetadata(
-      `Operation ${short(signature)}`,
+      `Transaction ${short(signature)}`,
       publishedPath(`${PAGES.transactions}/${id}`, network),
-      `Amount, fees, channel and recipients of the Gyblos payment operation ${signature} on Solana.`,
+      `Amount, fees, channel and recipients of the Gyblos payment transaction ${signature} on Solana.`,
     ),
     robots: { index: false, follow: true },
   };
@@ -64,10 +65,10 @@ function OperationFields({
     ['Time', format.zoned(row.at)],
     ['Slot', count(tx.slot)],
     ['Instruction', count(tx.instructionIndex)],
-    ['Amount (USDC)', row.amount],
-    ['Gyblos fee (USDC)', row.parts.gyblosFees],
-    ['Program (USDC)', row.parts.programTreasury],
-    ['To buyer (USDC)', row.parts.refunded],
+    ['Amount', row.amount],
+    ['Gyblos fee', row.parts.gyblosFees],
+    ['Program fee', row.parts.programTreasury],
+    ['Back to buyer', row.parts.refunded],
   ];
   return (
     <>
@@ -95,6 +96,17 @@ function Recipients({ addresses }: { addresses: string[] }) {
   );
 }
 
+function SolanaLink({ href }: { href: string }) {
+  return (
+    <a
+      className="text-sm underline decoration-line underline-offset-2"
+      href={href}
+    >
+      View transaction on Solana Explorer ↗
+    </a>
+  );
+}
+
 export default async function OperationPage({
   params,
 }: {
@@ -109,10 +121,15 @@ export default async function OperationPage({
     getDiscovery(),
     requestTimeZone(),
   ]);
+  const title = short(
+    id.split('-')[1] ?? null,
+    DISPLAY.signatureEdge,
+    DISPLAY.signatureEdge,
+  );
   if (page.error)
     return (
-      <PageFrame title="Gyblos operation" crumb="Operation">
-        <Unavailable title="Operation" />
+      <PageFrame title={title} list={LIST}>
+        <Unavailable title="Transaction" />
       </PageFrame>
     );
   const tx = page.transactions.find((item) => operationId(item) === id);
@@ -120,12 +137,11 @@ export default async function OperationPage({
   const row = txRow(tx, sellerOwners(snapshot.sellers), page.treasury);
   const seller = row.seller;
   return (
-    <PageFrame title="Gyblos operation" crumb={row.label}>
-      <SectionTitle
-        title="Operation"
-        meta={<Link href={PAGES.transactions}>All transactions →</Link>}
-      />
-      <section className={cx('space-y-5 p-5', SURFACE.panel)}>
+    <PageFrame title={title} list={LIST}>
+      <section
+        aria-label="Transaction summary"
+        className={cx('mt-4 space-y-5 p-5', SURFACE.panel)}
+      >
         <OperationChip kind={row.kind} />
         <p className="break-all font-mono text-sm">{tx.signature}</p>
         <dl className="grid grid-cols-2 gap-5 md:grid-cols-4">
@@ -164,12 +180,7 @@ export default async function OperationPage({
             {note}
           </p>
         ))}
-        <a
-          className="text-sm underline decoration-line underline-offset-2"
-          href={explorerTxUrl(tx.signature, network)}
-        >
-          View transaction on Solana Explorer ↗
-        </a>
+        <SolanaLink href={explorerTxUrl(tx.signature, network)} />
       </section>
     </PageFrame>
   );

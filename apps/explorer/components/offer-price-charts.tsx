@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 
+import { PRICE_GROUPS } from '../lib/constants';
 import { count, short, usdcDecimal, zoneFormat } from '../lib/format';
 import type { CatalogModels } from '../lib/model-catalog';
 import type { GithubAccount } from '../lib/network-status';
@@ -86,9 +87,10 @@ export function OfferPriceCharts({
           <BarChartCard
             key={selected.key + side}
             title={
-              (side === 'input' ? 'Input' : 'Output') + ' · USDC / 1M tokens'
+              (side === 'input' ? 'Input' : 'Output') +
+              ` · ${PRICE_GROUPS.offer}`
             }
-            kind="usdc"
+            kind="price"
             countAxis={false}
             total={usdcDecimal(latest[side])}
             summary={`Latest quoted rate · ${selected.points.length} offer ${selected.points.length === 1 ? 'period' : 'periods'}`}

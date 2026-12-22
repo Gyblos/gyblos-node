@@ -1,5 +1,5 @@
 import { CHAIN_TXS, DISPLAY, PAGES, TX_TEXT } from './constants';
-import { short, usdcFixed } from './format';
+import { short, usdc } from './format';
 import {
   flag,
   integerText,
@@ -26,12 +26,12 @@ export type ChainTxKind = (typeof CHAIN_TX_KINDS)[number];
 export const CHAIN_TX_LABELS: Record<ChainTxKind, string> = {
   open: 'Deposit',
   top_up: 'Top-up',
-  settle: 'Settle',
-  settle_and_seal: 'Settle and close',
+  settle: 'Settled',
+  settle_and_seal: 'Settled',
   request_close: 'Close requested',
   seal: 'Closed',
   distribute: 'Paid out',
-  reclaim: 'Refunded',
+  reclaim: 'Refund',
 };
 const SETTLING: readonly ChainTxKind[] = ['settle', 'settle_and_seal'];
 const NO_CHANGE = 'no change';
@@ -199,7 +199,7 @@ function splitParts(tx: ChainTx): Record<SplitColumn, string | null> {
   const main = MAIN_PART[tx.kind];
   const part = (key: SplitColumn) => {
     const value = tx.split?.[key];
-    return !tx.batched && key !== main && value ? usdcFixed(value) : null;
+    return !tx.batched && key !== main && value ? usdc(value) : null;
   };
   return {
     gyblosFees: part('gyblosFees'),
@@ -210,22 +210,25 @@ function splitParts(tx: ChainTx): Record<SplitColumn, string | null> {
 
 function splitNotes(tx: ChainTx): string[] {
   if (tx.batched) return [TX_TEXT.batched];
-  if (!tx.split) return [];
+  const closing = tx.kind === 'settle_and_seal' ? [TX_TEXT.closes] : [];
+  if (!tx.split) return closing;
   const notes =
-    tx.split.channels > 1 ? [`total of ${tx.split.channels} channels`] : [];
+    tx.split.channels > 1
+      ? [...closing, `total of ${tx.split.channels} channels`]
+      : closing;
   if (MAIN_PART[tx.kind] !== 'paidOut' && tx.split.paidOut)
-    notes.push(`to sellers ${usdcFixed(tx.split.paidOut)}`);
+    notes.push(`to sellers ${usdc(tx.split.paidOut)}`);
   return tx.split.unclassified
-    ? [...notes, `unclassified ${usdcFixed(tx.split.unclassified)}`]
+    ? [...notes, `unclassified ${usdc(tx.split.unclassified)}`]
     : notes;
 }
 
 function amountText(tx: ChainTx) {
   if (tx.amount === null) return '—';
   if ((tx.split?.channels ?? 1) > 1)
-    return `${TX_TEXT.batchTotal} ${usdcFixed(tx.amount)}`;
+    return `${TX_TEXT.batchTotal} ${usdc(tx.amount)}`;
   if (tx.amount === 0n && SETTLING.includes(tx.kind)) return NO_CHANGE;
-  return usdcFixed(tx.amount);
+  return usdc(tx.amount);
 }
 
 export function txRow(

@@ -13,7 +13,12 @@ import {
   type NetworkBuyers,
   type WindowDay,
 } from '../lib/collector';
-import { DISPLAY, PAGING, type BucketUnit } from '../lib/constants';
+import {
+  DISPLAY,
+  FIRST_TOKEN_HINT,
+  PAGING,
+  type BucketUnit,
+} from '../lib/constants';
 import { getDiscovery } from '../lib/discovery-render';
 import { usdcDecimal } from '../lib/format';
 import { tablePager, type ExplorerQuery } from '../lib/paging';
@@ -43,7 +48,7 @@ import { BuyersCard } from './buyers-card';
 import { DemandTable } from './demand-table';
 import { pagedRows, Pager } from './pager';
 import { StatsBreakdown } from './stats-breakdown';
-import { EmptyRow, SideCells, sideColumns, Table, td, Unavailable } from './ui';
+import { SideCells, sideColumns, Table, td, Unavailable } from './ui';
 import { NetworkUtcDays } from './utc-days-table';
 
 function FigureCells({ free, paid }: { free: SideFigures; paid: SideFigures }) {
@@ -160,7 +165,8 @@ function UsageCards({
       />
       <StatCard
         icon={Timer}
-        label="Seller first token p50"
+        label="First token p50"
+        hint={FIRST_TOKEN_HINT}
         deltas={deltas('firstToken')}
         sides={{
           free: latencyText(free.firstToken),
@@ -173,7 +179,6 @@ function UsageCards({
         hint="Paid usage that buyer and seller both signed for in receipts. It is not settled USDC: that is under Payments."
         value={<Flow value={authorized} kind="usdc" />}
         deltas={deltas('authorized')}
-        money
       />
       <StatCard
         icon={CircleOff}
@@ -359,7 +364,7 @@ function DailyTable({
     ...sideColumns('Requests'),
     ...sideColumns('Success'),
     ...sideColumns('Output tokens'),
-    ...sideColumns('Seller first token p50'),
+    ...sideColumns('First token p50'),
     ...sideColumns('Input tokens'),
   ];
   return (
@@ -369,14 +374,12 @@ function DailyTable({
         compactLabel={`Usage metrics by ${unit}`}
         minWidth={DISPLAY.dailyTable}
         head={head}
+        empty={days.length ? null : 'No activity in this range.'}
         sorting={{ query, table: 'daily' }}
         footer={
           <Pager label={`By ${unit}`} view={tablePager(query, 'daily', page)} />
         }
       >
-        {days.length ? null : (
-          <EmptyRow columns={head.length}>No activity in this range.</EmptyRow>
-        )}
         {page.rows.map((day) => (
           <tr key={day.day} className="border-t border-line">
             <td className={`${td} font-mono`}>{day.day}</td>

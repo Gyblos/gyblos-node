@@ -29,7 +29,7 @@ import { delta, type Delta } from './board/delta';
 import { StatCard } from './board/stat-card';
 import { pagedRows, Pager } from './pager';
 import { StatsBreakdown } from './stats-breakdown';
-import { EmptyRow, numberCell, Table, timeCell, Unavailable } from './ui';
+import { moneyCell, numberCell, Table, timeCell, Unavailable } from './ui';
 import { ProgramDaysTable } from './utc-days-table';
 
 const money = (atomic: bigint) => (
@@ -174,7 +174,6 @@ function PaymentStats({
         label="Settled"
         value={money(totals.settled)}
         deltas={deltas('settled')}
-        money
       />
       <StatCard
         icon={ArrowUpRight}
@@ -188,7 +187,6 @@ function PaymentStats({
         label="Gyblos fees"
         value={money(totals.gyblosFees)}
         deltas={deltas('gyblosFees')}
-        money
       />
       <StatCard
         icon={Percent}
@@ -208,11 +206,10 @@ function PaymentStats({
         label="Deposited"
         value={money(totals.deposited)}
         deltas={deltas('deposited')}
-        money
       />
       <StatCard
         icon={Undo2}
-        label="Refunded"
+        label="Back to buyers"
         value={money(totals.refunded)}
         deltas={deltas('refunded')}
       />
@@ -270,9 +267,9 @@ function SettledChart({
 const chainHead = (period: string) => [
   { label: period, sort: 'day', ascendingFirst: true },
   { label: 'Settled', right: true, group: 'USDC', sort: 'settled' },
-  { label: 'To sellers', right: true, group: 'USDC', sort: 'paidOut' },
+  { label: 'Paid to sellers', right: true, group: 'USDC', sort: 'paidOut' },
   { label: 'Gyblos fees', right: true, group: 'USDC' },
-  { label: 'Refunded', right: true, group: 'USDC' },
+  { label: 'Back to buyers', right: true, group: 'USDC' },
   { label: 'Channels opened', right: true, group: 'Activity' },
   { label: 'Settlements', right: true, group: 'Activity' },
 ];
@@ -313,6 +310,9 @@ function ChainHistory({
           </h3>
         }
         head={head}
+        empty={
+          page.total ? null : 'No indexed channel activity in this period.'
+        }
         sorting={{ query, table: 'chainDaily' }}
         compactLabel="On-chain columns"
         footer={
@@ -328,18 +328,13 @@ function ChainHistory({
               <time dateTime={new Date(start).toISOString()}>{day}</time>
             </td>
             <td className={numberCell}>{usdc(gyblos.settled)}</td>
-            <td className={numberCell}>{usdc(gyblos.paidOut)}</td>
+            <td className={moneyCell}>{usdc(gyblos.paidOut)}</td>
             <td className={numberCell}>{usdc(gyblos.gyblosFees)}</td>
             <td className={numberCell}>{usdc(gyblos.refunded)}</td>
             <td className={numberCell}>{count(gyblos.opens)}</td>
             <td className={numberCell}>{count(gyblos.settles)}</td>
           </tr>
         ))}
-        {!page.total && (
-          <EmptyRow columns={head.length}>
-            No indexed channel activity in this period.
-          </EmptyRow>
-        )}
       </Table>
     </section>
   );

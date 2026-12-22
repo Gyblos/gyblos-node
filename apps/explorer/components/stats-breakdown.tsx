@@ -1,7 +1,7 @@
 import Link from 'next/link';
 
 import { PAGING, STATS, type BucketUnit } from '../lib/constants';
-import { count, usdcDecimal } from '../lib/format';
+import { count, usdc, usdcDecimal } from '../lib/format';
 import {
   queryHref,
   tablePager,
@@ -13,7 +13,7 @@ import type { readComparison } from './activity-report';
 import { BarChartCard } from './board/bar-chart-card';
 import { pagedRows, Pager } from './pager';
 import {
-  EmptyRow,
+  moneyCell,
   numberCell,
   SectionTitle,
   Table,
@@ -22,8 +22,8 @@ import {
 } from './ui';
 
 const LABELS = {
-  tokens: 'Tokens processed',
-  requests: 'Recorded requests',
+  tokens: 'Tokens',
+  requests: 'Requests',
   paidOut: 'Paid to sellers',
 } as const;
 
@@ -62,7 +62,7 @@ function breakdownHead(
           },
         ]),
     {
-      label: payments ? 'Paid to sellers (USDC)' : 'Total',
+      label: payments ? 'Paid to sellers' : 'Total',
       right: true,
       ...(payments ? { sort: 'paidOut' } : {}),
     },
@@ -159,6 +159,7 @@ function BreakdownTable({
     <Table
       minWidth={0}
       head={head}
+      empty={page.total ? null : 'No observations in this period.'}
       sorting={{ query, table }}
       footer={<Pager label={label} view={tablePager(query, table, page)} />}
     >
@@ -175,20 +176,15 @@ function BreakdownTable({
               </td>
             </>
           )}
-          <td className={numberCell}>
+          <td className={payments ? moneyCell : numberCell}>
             {row.value === null
               ? 'No observation'
               : typeof row.value === 'bigint'
-                ? usdcDecimal(row.value)
+                ? usdc(row.value)
                 : count(row.value)}
           </td>
         </tr>
       ))}
-      {!page.total && (
-        <EmptyRow columns={head.length}>
-          No observations in this period.
-        </EmptyRow>
-      )}
     </Table>
   );
 }

@@ -1,6 +1,7 @@
 import { ArrowDownToLine, ArrowUpFromLine, Ruler, Server } from 'lucide-react';
 import Link from 'next/link';
 
+import { PRICE_GROUPS } from '../lib/constants';
 import { count, percent, pricePerMtok } from '../lib/format';
 import { modelMaker, type ModelView } from '../lib/model-catalog';
 import type { ModelNow } from '../lib/model-page';
@@ -48,23 +49,23 @@ function NowCards({ now, known }: { now: ModelNow; known: boolean }) {
       />
       <StatCard
         icon={ArrowDownToLine}
-        label="Lowest paid input / 1M"
+        label="Lowest paid input"
         value={shown(price(now.minInput, now.free))}
-        caption={known ? 'USDC per million input tokens' : UNAVAILABLE}
+        caption={known ? PRICE_GROUPS.offer : UNAVAILABLE}
         money={known && now.minInput !== null}
       />
       <StatCard
         icon={ArrowUpFromLine}
-        label="Lowest paid output / 1M"
+        label="Lowest paid output"
         value={shown(price(now.minOutput, now.free))}
-        caption={known ? 'USDC per million output tokens' : UNAVAILABLE}
+        caption={known ? PRICE_GROUPS.offer : UNAVAILABLE}
         money={known && now.minOutput !== null}
       />
       <StatCard
         icon={Ruler}
-        label="Largest context"
+        label="Context"
         value={shown(now.context ? count(now.context) : '—')}
-        caption={known ? 'Tokens' : UNAVAILABLE}
+        caption={known ? 'Largest offered, in tokens' : UNAVAILABLE}
       />
     </div>
   );
@@ -78,7 +79,7 @@ export function ModelTitle({
   view: ModelView;
 }) {
   return (
-    <span className="flex items-center gap-4">
+    <span className="inline-flex items-center gap-3 align-middle">
       <ModelLogo modelId={modelId} view={view} size="lg" />
       <span className="min-w-0 break-all">{modelId}</span>
     </span>
@@ -91,7 +92,6 @@ export function ModelHero({
   now,
   known,
   variants,
-  directory,
   days,
 }: {
   model: Variant;
@@ -99,7 +99,6 @@ export function ModelHero({
   now: ModelNow;
   known: boolean;
   variants: Variant[];
-  directory: string;
   days: RangeDays;
 }) {
   const link = cx('rounded-full', SURFACE.focus);
@@ -141,12 +140,6 @@ export function ModelHero({
               {variantText(item)}
             </Link>
           ))}
-          <Link
-            href={directory}
-            className={cx(link, 'px-2 py-1.5 text-muted hover:text-ink')}
-          >
-            All models →
-          </Link>
         </nav>
       </div>
       <NowCards now={now} known={known} />

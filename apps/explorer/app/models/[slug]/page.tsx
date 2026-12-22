@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
+import { MissingPage } from '../../../components/missing-page';
 import { ModelActivity } from '../../../components/model-activity';
 import { ModelHero, ModelTitle } from '../../../components/model-hero';
 import { ModelPrices } from '../../../components/model-prices';
@@ -10,7 +11,6 @@ import { pagedRows, Pager } from '../../../components/pager';
 import { SellerCell } from '../../../components/seller-cell';
 import {
   Addr,
-  EmptyRow,
   moneyCell,
   numberCell,
   prefixedColumn,
@@ -30,6 +30,7 @@ import {
   DISPLAY,
   PAGES,
   PAGING,
+  PRICE_GROUPS,
   TIME_ZONE,
 } from '../../../lib/constants';
 import type {
@@ -118,16 +119,16 @@ const OFFER_HEAD = [
   { label: 'Context', right: true, sort: 'context' },
   { label: 'Uptime 7 d', right: true, sort: 'uptimeWeek' },
   {
-    label: 'Input / 1M',
+    label: 'Input',
     right: true,
-    group: 'USDC',
+    group: PRICE_GROUPS.offer,
     sort: 'input',
     ascendingFirst: true,
   },
   {
-    label: 'Output / 1M',
+    label: 'Output',
     right: true,
-    group: 'USDC',
+    group: PRICE_GROUPS.offer,
     sort: 'output',
     ascendingFirst: true,
   },
@@ -164,6 +165,7 @@ async function OffersTable({
         minWidth={DISPLAY.defaultTable}
         sorting={{ query, table: 'sellers' }}
         head={OFFER_HEAD}
+        empty={offers.length ? null : 'No current offers for this variant.'}
         footer={
           <Pager
             label="Current offers"
@@ -198,11 +200,6 @@ async function OffersTable({
             </tr>
           );
         })}
-        {!offers.length && (
-          <EmptyRow columns={OFFER_HEAD.length}>
-            No current offers for this variant.
-          </EmptyRow>
-        )}
       </Table>
     </>
   );
@@ -299,11 +296,12 @@ async function readModel(
 
 function UnlistedModel() {
   return (
-    <PageFrame title="Model" crumb="Model">
-      <p className="text-sm text-muted">
-        Model not currently listed on the Gyblos network.
-      </p>
-    </PageFrame>
+    <MissingPage
+      title="Model not listed"
+      reason="Model not currently listed on the Gyblos network."
+      list={{ href: PAGES.models, label: 'All models' }}
+      otherNetwork
+    />
   );
 }
 
@@ -336,7 +334,10 @@ export default async function ModelPage({
   return (
     <PageFrame
       title={<ModelTitle modelId={model.modelId} view={view} />}
-      crumb="Model"
+      list={{
+        label: 'Models',
+        href: directoryHref(PAGES.models, query, 'models'),
+      }}
     >
       <ModelHero
         model={model}
@@ -347,7 +348,6 @@ export default async function ModelPage({
           ...discovery.sellers.flatMap((seller) => seller.models),
           ...collector.models,
         ])}
-        directory={directoryHref(PAGES.models, query, 'models')}
         days={days}
       />
       <SectionTitle

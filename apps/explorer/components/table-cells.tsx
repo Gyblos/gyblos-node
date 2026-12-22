@@ -1,5 +1,3 @@
-import type { ReactNode } from 'react';
-
 export interface Column {
   label: string;
   right?: boolean;
@@ -23,22 +21,6 @@ export function prefixedColumn(
   prefix: keyof typeof prefixInset,
 ): Column {
   return { label, prefix };
-}
-
-export function EmptyRow({
-  columns,
-  children,
-}: {
-  columns: number;
-  children: ReactNode;
-}) {
-  return (
-    <tr>
-      <td className="explorer-table-empty" colSpan={columns}>
-        <span>{children}</span>
-      </td>
-    </tr>
-  );
 }
 
 export function HeaderText({ column }: { column: Column }) {

@@ -28,6 +28,7 @@ export function pagedRows<T>(
 }
 
 export function Pager({ label, view }: { label: string; view: PagerView }) {
+  if (view.pages <= 1) return null;
   return (
     <div
       data-query-control=""

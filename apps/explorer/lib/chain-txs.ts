@@ -95,7 +95,7 @@ export async function getTransactionTable(
         first: start + 1,
         last: start + batch.transactions.length,
       };
-      return { ...batch, error: null, pager: txPager(query, page) };
+      return { ...batch, error: null, total, pager: txPager(query, page) };
     } catch {
       return getCursorTable(query, recipient, network);
     }
@@ -114,5 +114,5 @@ async function getCursorTable(
     CHAIN_TXS.pageRows,
     network,
   );
-  return { ...batch, pager: cursorPager(query, batch) };
+  return { ...batch, total: null, pager: cursorPager(query, batch) };
 }

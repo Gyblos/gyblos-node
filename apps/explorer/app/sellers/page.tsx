@@ -27,7 +27,7 @@ export default async function SellersPage({
   if (canonical) redirect(canonical);
   const query = readQuery(params, PAGES.sellers);
   return (
-    <PageFrame title="Gyblos sellers">
+    <PageFrame title="Sellers">
       <Suspense fallback={<Loading />}>
         <NetworkSection query={query} />
       </Suspense>

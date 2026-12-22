@@ -23,7 +23,7 @@ import {
 } from '../lib/range';
 import { requestNetwork } from '../lib/request-network';
 import { requestWindow } from '../lib/request-window';
-import type { FlowValue } from './board/animated-number';
+import type { FlowValue } from './board/constants';
 import { delta } from './board/delta';
 
 type PeriodKind = 'current' | 'elapsed' | 'previous';

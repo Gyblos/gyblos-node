@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
-import { Flow, type FlowKind, type FlowValue } from './animated-number';
+import { Flow } from './animated-number';
+import type { FlowKind, FlowValue } from './constants';
 
 export function ChartReadout({
   kind,
