@@ -3,6 +3,7 @@
 // pins is recounted; any other is declared by its provider. A loopback server runs on this machine and is
 // warmed like Ollama; a remote API is only described for readiness, so readiness never spends the
 // seller's credit. The API key is read from the variable the offer names and reaches only the engine.
+import { DIAGNOSTICS } from '@gyblos/config';
 import {
   OPENAI_LOCAL_READINESS,
   OPENAI_THINKING_SWITCHES,
@@ -32,6 +33,7 @@ export const OPENAI_READINESS = {
   },
   residencyMs: OPENAI_LOCAL_READINESS.residencyMs,
   localResources: true,
+  minimumFreeBytes: DIAGNOSTICS.loadedEngineHeadroomBytes,
 } as const satisfies EngineReadinessPolicy;
 
 function switchable(offer: SellerEngineOffer) {

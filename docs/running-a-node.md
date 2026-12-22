@@ -195,8 +195,9 @@ Prerequisites:
   dependencies installed (`pnpm install --frozen-lockfile`).
 - [Ollama](https://ollama.com) installed (`ollama --version`), or an OpenAI- or
   Anthropic-compatible engine URL.
-- About 1.5 GiB of free memory for the engine above the seller itself; startup
-  checks it.
+- About 1.5 GiB of free memory for the engine above the seller itself, or 0.5
+  GiB when a loopback `openai` engine such as vLLM already holds the model;
+  startup checks it.
 
 Run a dedicated Ollama, used only for selling, on loopback. Leave it running in
 its own terminal:

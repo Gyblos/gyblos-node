@@ -42,6 +42,7 @@ export type EngineReadinessPolicy =
       warmup: { prompt: string; maxTokens: number };
       residencyMs: number;
       localResources: boolean;
+      minimumFreeBytes?: number;
     }
   | { warmup: null; localResources: false };
 

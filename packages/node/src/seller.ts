@@ -21,7 +21,7 @@ import { ControlError } from '@gyblos/protocol/control-validation';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import { saveJson } from '@gyblos/runtime';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
-import { assertMemoryHeadroom, memorySnapshot } from '@gyblos/runtime/memory';
+import { memorySnapshot } from '@gyblos/runtime/memory';
 import { withDeadline } from '@gyblos/transport-iroh/deadline';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
@@ -61,6 +61,7 @@ import {
 } from './roles';
 import { SellerOfferSet } from './seller-offer-set';
 import {
+  assertOffersHeadroom,
   liveSellerOffer,
   prepareSellerOffers,
   retrySellerOffers,
@@ -308,8 +309,7 @@ export async function startSeller(
       throw new NodeError(NODE_ERROR_CODES.SELLER_RELAY_OFFLINE, { cause });
     }
     const endpointAddress = endpoint.addr();
-    if (ready.some((warmed) => warmed.prepared.readiness.localResources))
-      assertMemoryHeadroom(await memorySnapshot());
+    await assertOffersHeadroom(ready, memorySnapshot);
     assertReadinessCurrent(offers.readiness().validUntil, Date.now());
     const endpointInfo = {
       relayUrl: endpointAddress.relayUrl(),

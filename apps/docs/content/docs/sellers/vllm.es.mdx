@@ -13,7 +13,7 @@ No necesitas experiencia con Solana. Hay dos pasos que gastan dinero real, y los
 ## 1. Revisa lo que necesitas [#requisitos]
 
 - **El equipo Linux donde corre vLLM**, x64 o arm64, con glibc (Ubuntu, Debian, Fedora y similares; no Alpine).
-  Deben quedar libres al menos 1,5 GiB de memoria con tu modelo cargado.
+  Deben quedar libres al menos 0,5 GiB de memoria con tu modelo cargado.
 - **Una cuenta de usuario normal** en ese equipo, no `root`. Usa la misma cuenta para todos los comandos.
 - **Node.js con npm**, solo para instalar el comando. El vendedor trae su propio entorno de ejecución.
 - **Salida a internet** por HTTPS y por el puerto UDP 7842. El vendedor no abre ningún puerto de entrada, así que
@@ -487,7 +487,7 @@ Para volver a empezar, ejecuta `gyblos seller service install`. Tu registro sigu
 | `SELLER_OFFER_API_KEY_MISSING`         | La clave de vLLM no está cargada. Revisa `seller.env` y [cárgalo](#clave-de-api) antes de ejecutar `gyblos doctor`                                                                                                                                             |
 | `ENGINE_UNAVAILABLE`                   | Con `WAITING`, lo más probable es que vLLM aún esté cargando: espera. Si ya responde, la dirección o el nombre del modelo está mal. Repite el comando del [paso 1](#requisitos) y compara el puerto y el `id`; después ejecuta `gyblos seller service restart` |
 | `ENGINE_INVALID_RESPONSE`              | La respuesta de vLLM no sirve, a menudo porque solo trae razonamiento oculto, y `gyblos doctor` aun así puede decir `READY`. Revisa [Desactiva el razonamiento](#razonamiento) y ejecuta `gyblos seller service restart`                                       |
-| `SELLER_MEMORY_HEADROOM`               | Hay menos de 1,5 GiB de memoria libre. Libera memoria; el vendedor vuelve a intentarlo solo. `gyblos doctor` no comprueba esto                                                                                                                                 |
+| `SELLER_MEMORY_HEADROOM`               | Hay menos de 0,5 GiB de memoria libre. Libera memoria; el vendedor vuelve a intentarlo solo. `gyblos doctor` no comprueba esto                                                                                                                                 |
 | `SERVICE_COMMAND_FAILED`               | El sistema no pudo iniciar el servicio. La línea anterior al código muestra el comando que falló                                                                                                                                                               |
 | `SERVICE_ROOT_REFUSED`                 | Usaste `root` o `sudo`. Usa tu cuenta normal                                                                                                                                                                                                                   |
 | `SERVICE_EPHEMERAL_INSTALL`            | Lo ejecutaste con `npx`. Instálalo como en el [paso 2](#instala)                                                                                                                                                                                               |
