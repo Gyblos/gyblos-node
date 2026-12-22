@@ -62,7 +62,7 @@ void test('a list without rows is one sentence in a panel, with no header and no
   const { overview, html: empty } = await pageHtml('empty');
   assert.match(overview, /<p[^>]*>No offers from online sellers\.<\/p>/);
   assert.match(empty, /<p[^>]*>No offers from online sellers\.<\/p>/);
-  assert.match(empty, /<p[^>]*>No activity in this range\.<\/p>/);
+  assert.match(empty, /<p[^>]*>No activity recorded in this range\.<\/p>/);
   assert.doesNotMatch(overview + empty, /<table\b|0 rows/);
   assert.doesNotMatch(overview + empty, /aria-label="[^"]* pages"/);
 });
@@ -83,6 +83,58 @@ void test('Explorer shows offers and active days, as tables and as phone lists',
     assert.ok(populated.includes(`>${name}</caption>`), name);
     assert.match(populated, new RegExp(`<ul\\b[^>]*aria-label="${name}"`));
   }
+});
+
+void test('a range nobody measured shows no zero and no claim of inactivity', async () => {
+  const others = sources('populated');
+  const unmeasured = (url: URL) => {
+    const payload = others?.(url);
+    const answer = payload as { buckets?: object[] } | undefined;
+    return answer?.buckets
+      ? {
+          ...answer,
+          buckets: answer.buckets.map((bucket) => ({
+            ...bucket,
+            coverage: 'unknown',
+            free: null,
+          })),
+        }
+      : payload;
+  };
+  const model = {
+    modelId: 'qwen3-fixture-model',
+    variant: null,
+    quantization: null,
+  };
+  const paths = ['/?range=7', '/models?range=7', `${modelHref(model)}?range=7`];
+  const requests = (html: string) =>
+    /Requests<\/dt><dd[^>]*>(.*?)<\/dd>/s
+      .exec(html)?.[1]
+      ?.replace(/<!--.*?-->|<[^>]+>/gs, '');
+  const { pages } = await explorer.render(unmeasured, paths);
+  const [home = '', models = '', detail = ''] = pages;
+  assert.match(home, /No requests recorded in this range\./);
+  const { body } = tableFor(models, 'Requests');
+  assert.doesNotMatch(body, />0</);
+  assert.equal(requests(detail), '–');
+  const measured = await explorer.render(others, paths.slice(1));
+  assert.match(tableFor(measured.pages[0] ?? '', 'Requests').body, />0</);
+  assert.doesNotMatch(requests(measured.pages[1] ?? '') ?? '–', /–/);
+});
+
+void test('a search never says "no match" while the network status cannot be read', async () => {
+  const others = sources('populated');
+  const without = (url: URL) =>
+    url.pathname === '/network' ? undefined : others?.(url);
+  const read = async (answer: (url: URL) => unknown) => {
+    const { pages } = await explorer.render(answer, ['/search?q=offline']);
+    return JSON.parse(pages[0] ?? '') as unknown;
+  };
+  assert.deepEqual(await read(without), { groups: [], complete: false });
+  assert.deepEqual(await read((url) => others?.(url)), {
+    groups: [],
+    complete: true,
+  });
 });
 
 void test('Explorer keeps the unavailable panels when the sources fail', async () => {

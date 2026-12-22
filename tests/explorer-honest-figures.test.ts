@@ -11,6 +11,7 @@ import {
   costFigure,
   figureLabel,
   floorFigure,
+  pricesDiffer,
   rateFigure,
   requestsFigure,
   usdcFigure,
@@ -111,6 +112,16 @@ void test('the cost of a request is what one seller charges, never a mix of two'
   );
 });
 
+void test('a cost reads "from" only when the sellers charge different prices', () => {
+  const [one, other] = [
+    { input: 1, output: 10 },
+    { input: 1, output: 2 },
+  ];
+  assert.equal(pricesDiffer([one]), false);
+  assert.equal(pricesDiffer([one, { ...one }]), false);
+  assert.equal(pricesDiffer([one, other]), true);
+});
+
 void test('a lowest price says when other sellers charge more', () => {
   const prices = modelPrices(
     modelOffers([
@@ -183,6 +194,6 @@ void test('a chart without observations does not claim there was no activity', (
   );
   assert.equal(
     emptyChartText([{ values: [null] }, { values: [0] }]),
-    'No activity in this range',
+    'No activity recorded in this range',
   );
 });

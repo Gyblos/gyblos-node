@@ -9,12 +9,24 @@ import { firstShown } from '../lib/overview-activity';
 import type { RangeDays } from '../lib/range';
 import { requestNetwork } from '../lib/request-network';
 import { requestWindow } from '../lib/request-window';
+import { requestsKnown } from '../lib/usage';
+
+const readUsage = cache(async (days: RangeDays) => {
+  const { window, slots } = await requestWindow(days);
+  const { network } = await requestNetwork();
+  return getWindowNetwork(window, slots, true, network);
+});
+
+export async function requestsMeasured(days: RangeDays) {
+  const source = await readUsage(days);
+  return source !== null && requestsKnown(source.days);
+}
 
 export const readPeriod = cache(async (days: RangeDays) => {
   const range = await requestWindow(days);
   const { network } = await requestNetwork();
   const [source, chain] = await Promise.all([
-    getWindowNetwork(range.window, range.slots, true, network),
+    readUsage(days),
     getChainStats(range.window, range.slots, true, network),
   ]);
   const first =

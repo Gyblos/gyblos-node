@@ -70,7 +70,8 @@ export async function GET(request: NextRequest) {
   return Response.json(
     {
       groups: [...known, ...links.filter(({ title }) => !titles.has(title))],
-      complete: !snapshot.error && !transactions.error,
+      complete:
+        !snapshot.error && snapshot.network !== null && !transactions.error,
     },
     { headers: { 'cache-control': 'no-store' } },
   );

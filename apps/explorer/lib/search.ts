@@ -44,7 +44,7 @@ type Snapshot = Pick<DiscoverySnapshot, 'models' | 'network' | 'sellers'>;
 
 function priceDetail({ input, output, above }: ReturnType<typeof modelPrices>) {
   const text = (value: number | null, from = false) =>
-    `${from ? 'from ' : ''}${figureText(value, 'price')}`;
+    `${from && value ? 'from ' : ''}${figureText(value, 'price')}`;
   return input === 0 && output === 0
     ? text(0)
     : `${text(input, above.input)} in, ${text(output, above.output)} out`;

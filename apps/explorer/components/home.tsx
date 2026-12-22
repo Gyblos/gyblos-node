@@ -71,7 +71,8 @@ export async function MostUsedModels({ query }: { query: ExplorerQuery }) {
     .filter((model) => uses(model) > 0)
     .sort((left, right) => uses(right) - uses(left))
     .slice(0, HOME.rows);
-  if (!used.length) return <EmptyPanel>No requests in this range.</EmptyPanel>;
+  if (!used.length)
+    return <EmptyPanel>No requests recorded in this range.</EmptyPanel>;
   return (
     <RankList
       rows={used.map((model) => usedRow(model, snapshot.models, query))}
