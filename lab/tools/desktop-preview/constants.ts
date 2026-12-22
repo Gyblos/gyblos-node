@@ -129,6 +129,8 @@ export const PREVIEW_POOL = {
   RETURNING: 'returning',
   ACTION: 'action',
   CLOSING: 'closing',
+  OPENING: 'opening',
+  MIXED: 'mixed',
   MAX_QUERY: 'max-channels',
   MAX_DEFAULT: 5,
   MAX_LIMIT: 16,

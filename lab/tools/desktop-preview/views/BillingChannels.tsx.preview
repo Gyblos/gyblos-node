@@ -21,7 +21,7 @@ import {
   previewChannelEnds,
   PreviewChannelTag,
   PreviewEmptyLine,
-  previewHeldAtomic,
+  previewChannelMoney,
   previewLiveChannels,
   previewVisibleChannels,
   previewUsdcDigits,
@@ -45,7 +45,7 @@ const SOL_FEE = (PREVIEW_POOL.FEE_LAMPORTS / 1_000_000_000).toFixed(5) + ' SOL';
 function channelSummary(channels: readonly PreviewChannel[], max: number) {
   const live = previewLiveChannels(channels);
   if (!live.length) return 'No open channels · up to ' + max + ' at once';
-  return live.length + ' of ' + max + ' channels in use · ' + previewUsdcDigits(previewHeldAtomic(channels)) + ' USDC held for sellers';
+  return live.length + ' of ' + max + ' channels in use · ' + previewChannelMoney(channels).summary;
 }
 
 function SettingsSummary() {

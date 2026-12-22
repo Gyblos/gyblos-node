@@ -11,6 +11,7 @@ import { MODEL_IDS } from '@gyblos/protocol/constants';
 import { CHAT_FILTER, CHAT_STATE, PREVIEW_ACCOUNT, PREVIEW_CHANNEL_LIMIT, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CHANNEL_STATE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW, PREVIEW_FOOTER, PREVIEW_INSTALL, PREVIEW_ONBOARDING, PREVIEW_POOL, PREVIEW_PROMPT, PREVIEW_QUERY, PREVIEW_REPORT_BUG, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewChannelState, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
 import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic, previewMaxChannels } from '../../../../lab/tools/desktop-preview/funding';
 import { applicationsPromptCopy, parseInstallSource, parseInstalledCopy } from '../../../../lab/tools/desktop-preview/install-location';
+import { PREVIEW_MONEY_ACTION, PREVIEW_MONEY_TURNS, previewChannelCheck, previewMoneyTurn, type PreviewMoneyAction, type PreviewMoneyTurn } from '../../../../lab/tools/desktop-preview/money-messages';
 import { previewSellerLabel } from '../../../../lab/tools/desktop-preview/seller-listings';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
@@ -865,6 +866,14 @@ const PREVIEW_POOL_FIXTURES: Record<string, readonly PreviewChannel[]> = {
     previewChannel('c3', 'b3c9…0e12', 'gemma-3-4b', 40_000n, 58, PREVIEW_CHANNEL_STATE.OPEN),
     previewChannel('c4', '4f2d…9a7c', 'mistral-7b', 0n, 60, PREVIEW_CHANNEL_STATE.OPENING),
   ],
+  [PREVIEW_POOL.OPENING]: [
+    previewChannel('c14', '7ab1…61f0', 'llama-3.2-3b', 0n, 1430, PREVIEW_CHANNEL_STATE.OPENING),
+    { ...previewChannel('c15', '4f2d…9a7c', 'mistral-7b', 0n, 1430, PREVIEW_CHANNEL_STATE.OPENING), depositAtomic: 500_000n },
+  ],
+  [PREVIEW_POOL.MIXED]: [
+    OPEN_CHANNEL,
+    previewChannel('c16', '4f2d…9a7c', 'mistral-7b', 0n, 1430, PREVIEW_CHANNEL_STATE.OPENING),
+  ],
   [PREVIEW_POOL.RETURNING]: [
     OPEN_CHANNEL,
     previewChannel('c5', '7ab1…61f0', 'llama-3.2-3b', 580_000n, -3, PREVIEW_CHANNEL_STATE.EXPIRED),
@@ -905,8 +914,28 @@ export const previewVisibleChannels = (channels: readonly PreviewChannel[]) =>
   channels.filter((item) => item.state !== PREVIEW_CHANNEL_STATE.CLOSED || -item.endsInMinutes <= PREVIEW_POOL.RETURNED_VISIBLE_MINUTES);
 export const previewLiveChannels = (channels: readonly PreviewChannel[]) =>
   channels.filter((item) => item.state !== PREVIEW_CHANNEL_STATE.CLOSED);
+const previewIsOpening = (item: PreviewChannel) => item.state === PREVIEW_CHANNEL_STATE.OPENING;
+const previewUnspent = (channels: readonly PreviewChannel[]) =>
+  channels.reduce((sum, item) => sum + item.depositAtomic - item.usedAtomic, 0n);
 export const previewHeldAtomic = (channels: readonly PreviewChannel[]) =>
-  previewLiveChannels(channels).reduce((sum, item) => sum + item.depositAtomic - item.usedAtomic, 0n);
+  previewUnspent(previewLiveChannels(channels).filter((item) => !previewIsOpening(item)));
+/** The one reading of channel money: deposits not confirmed on chain are opening money, never held money and never 0.00. */
+export function previewChannelMoney(channels: readonly PreviewChannel[]) {
+  const live = previewLiveChannels(channels);
+  const opening = live.filter(previewIsOpening);
+  const count = live.length === 1 ? '1 channel' : live.length + ' channels';
+  const held = previewHeldAtomic(channels);
+  const openingAtomic = previewUnspent(opening);
+  if (!opening.length)
+    return { atomic: held, detail: count, summary: previewUsdcDigits(held) + ' USDC held for sellers' };
+  if (opening.length === live.length)
+    return { atomic: openingAtomic, detail: 'Opening, not confirmed yet · ' + count, summary: previewUsdcDigits(openingAtomic) + ' USDC opening, not confirmed yet' };
+  return {
+    atomic: held,
+    detail: count + ' · ' + previewUsdcDigits(openingAtomic) + ' more opening',
+    summary: previewUsdcDigits(held) + ' USDC held for sellers · ' + previewUsdcDigits(openingAtomic) + ' opening',
+  };
+}
 export function previewChannelEnds({ endsInMinutes: minutes, state }: PreviewChannel) {
   const span = (value: number) => (value >= 60 ? Math.floor(value / 60) + ' h' : value + ' min');
   if (state === PREVIEW_CHANNEL_STATE.CLOSED) return minutes < 0 ? 'Closed ' + span(-minutes) + ' ago' : 'Closed just now';
@@ -1319,7 +1348,41 @@ export function PreviewExhaustedTurn({ onResendDraft }: { onResendDraft?(): void
   );
 }
 
+export const previewChannelNotice = () => previewChannelCheck(new URLSearchParams(location.search));
+
+function openBillingChannels() {
+  const url = new URL(location.href);
+  url.searchParams.set('tab', 'channels');
+  history.replaceState(history.state, '', url);
+  window.previewNavigate?.(UI_VIEW.PAYMENTS);
+}
+
+/** A paid turn with no answer: what happened, whether it was charged, and where the deposit may be. */
+export function PreviewMoneyTurnNotice({ turn, onSellers, onEdit, separateDraft }: { turn: PreviewMoneyTurn } & Pick<ComponentProps<typeof FailedTurn>, 'onSellers' | 'onEdit' | 'separateDraft'>) {
+  const { text, actions } = PREVIEW_MONEY_TURNS[turn];
+  const action: Record<PreviewMoneyAction, { label: string; run(): void }> = {
+    [PREVIEW_MONEY_ACTION.CHANNELS]: { label: 'Check channels', run: openBillingChannels },
+    [PREVIEW_MONEY_ACTION.SELLERS]: { label: 'Choose another seller', run: onSellers },
+    [PREVIEW_MONEY_ACTION.EDIT]: { label: separateDraft ? 'Edit in new chat' : 'Edit question', run: onEdit },
+  };
+  return (
+    <>
+      <Notice>{text}</Notice>
+      <div className="answer-actions">
+        {actions.map((id) => (
+          <Button key={id} variant={BUTTON_VARIANT.SECONDARY} onClick={action[id].run}>
+            {action[id].label}
+          </Button>
+        ))}
+      </div>
+    </>
+  );
+}
+
 export function PreviewFailedTurn(props: ComponentProps<typeof FailedTurn> & { onResendDraft?(): void; onRefreshBalance?(): void }) {
+  const turn = previewMoneyTurn(new URLSearchParams(location.search));
+  if (turn)
+    return <PreviewMoneyTurnNotice turn={turn} onSellers={props.onSellers} onEdit={props.onEdit} separateDraft={props.separateDraft} />;
   if (window.previewExhausted)
     return <PreviewExhaustedTurn onResendDraft={props.onResendDraft} />;
   if (window.previewShortWallet && props.message.failureReason)

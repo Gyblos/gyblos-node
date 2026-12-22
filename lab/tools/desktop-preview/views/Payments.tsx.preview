@@ -10,8 +10,9 @@ import { X402_ACTION, x402Amount, x402Asset, x402BudgetInput } from '../x402-mod
 import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { WALLET_STATUS } from '../wallet/model';
 import { PREVIEW_EXHAUSTED } from '../../../../lab/tools/desktop-preview/constants';
+import { PREVIEW_MONEY_COPY, previewSpentState } from '../../../../lab/tools/desktop-preview/money-messages';
 import { BUTTON_VARIANT, UI_VIEW } from './constants';
-import { CompactAmount, FUNDS_HOST, Notice, openPreviewFunds, previewHeldAtomic, previewLiveChannels, usePreviewChannels, type PreviewChannel, PreviewInlineSpinner, PREVIEW_EXHAUSTED_OPTIONS, PreviewCopyButton, PreviewFundsDialog, previewUsdcDigits, SegmentedBar, showPreviewToast, Switch, Tag, TONE, usePreviewBalance, usePreviewSetting, useSpending } from './PreviewKit';
+import { CompactAmount, FUNDS_HOST, Notice, openPreviewFunds, previewChannelMoney, previewLiveChannels, usePreviewChannels, type PreviewChannel, PreviewInlineSpinner, PREVIEW_EXHAUSTED_OPTIONS, PreviewCopyButton, PreviewFundsDialog, previewUsdcDigits, SegmentedBar, showPreviewToast, Switch, Tag, TONE, usePreviewBalance, usePreviewSetting, useSpending } from './PreviewKit';
 import { FormActions, ValueField } from './Form';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
@@ -357,8 +358,8 @@ function usdcAtomic(value: string) {
 function BalanceSummary({ channels }: { channels: readonly PreviewChannel[] }) {
   const balance = BigInt(usePreviewBalance());
   const { spent } = useSpending();
-  const locked = previewHeldAtomic(channels);
-  const live = previewLiveChannels(channels).length;
+  const money = previewChannelMoney(channels);
+  const unknownSpent = previewSpentState(new URLSearchParams(location.search));
   return (
     <section className="ui-section preview-spending" aria-label="Balance">
       <div className="ui-section-title">
@@ -369,9 +370,9 @@ function BalanceSummary({ channels }: { channels: readonly PreviewChannel[] }) {
         </span>
       </div>
       <StatGrid>
-        <StatCard label="Available · USDC" help="USDC in your wallet that is not held in a channel. New channels are paid from here." value={usdcShort(balance)} detail="Ready to use" icon={Wallet} />
-        <StatCard label="In open channels · USDC" help="Deposits held for sellers you are using. What you do not use comes back when the channel closes." value={usdcShort(locked)} detail={live === 1 ? '1 channel' : live + ' channels'} icon={Vault} />
-        <StatCard label="Spent · USDC" help="USDC paid for chat replies and API key requests. Free models cost nothing." value={usdcShort(spent)} detail="Chat and API keys" icon={Receipt} />
+        <StatCard label="Available · USDC" help="USDC in your wallet that is not held in a channel. New channels are paid from here." value={usdcShort(balance)} detail={balance > 0n ? 'Ready to use' : PREVIEW_MONEY_COPY.noBalance} icon={Wallet} />
+        <StatCard label="In open channels · USDC" help="Deposits held for sellers you are using. What you do not use comes back when the channel closes." value={usdcShort(money.atomic)} detail={money.detail} icon={Vault} />
+        <StatCard label="Spent · USDC" help="USDC paid for chat replies and API key requests. Free models cost nothing." value={unknownSpent ? null : usdcShort(spent)} detail={unknownSpent ? PREVIEW_MONEY_COPY.spent[unknownSpent] : 'Chat and API keys'} icon={Receipt} />
       </StatGrid>
     </section>
   );
@@ -472,7 +473,6 @@ function PaidModels() {
   );
 }
 function ChannelsSummary({ channels, onOpen }: { channels: readonly PreviewChannel[]; onOpen(): void }) {
-  const held = previewHeldAtomic(channels);
   const live = previewLiveChannels(channels).length;
   return (
     <section className="ui-section" aria-label="Channels summary">
@@ -480,9 +480,7 @@ function ChannelsSummary({ channels, onOpen }: { channels: readonly PreviewChann
         <div>
           <span>
             Open channels
-            <small className="ui-help-text">{live
-              ? (live === 1 ? '1 channel' : live + ' channels') + ' · ' + usdcShort(held) + ' USDC held for sellers'
-              : 'No open channels.'}</small>
+            <small className="ui-help-text">{live ? (live === 1 ? '1 channel' : live + ' channels') + ' · ' + previewChannelMoney(channels).summary : 'No open channels.'}</small>
           </span>
           <Button onClick={onOpen}>View channels</Button>
         </div>
