@@ -27,6 +27,32 @@ function tableFor(html: string, column: string) {
   assert.fail('Table missing: ' + column);
 }
 
+function assembled(html: string) {
+  const parts = new Map<string, string>();
+  const page = html.replace(
+    /(?:<div hidden id="|<table hidden><t(?:r|body) id=")(S:\w+)">(.*?)(?:<\/div>|<\/t(?:r|body)><\/table>)(?=<script\b|<div hidden id="S:|<table hidden>)/gs,
+    (_match, id: string, content: string) => {
+      parts.set(id, content);
+      return '';
+    },
+  );
+  const places = new Map(
+    [...html.matchAll(/\$R[CS]\("([^"]+)","([^"]+)"/g)].map(
+      ([, first = '', second = '']) =>
+        parts.has(first) ? [second, first] : [first, second],
+    ),
+  );
+  const filled = (text: string): string =>
+    text.replace(
+      /<template id="([^"]+)"><\/template>/g,
+      (template, place: string) => {
+        const part = parts.get(places.get(place) ?? '');
+        return part === undefined ? template : filled(part);
+      },
+    );
+  return filled(page);
+}
+
 let explorer: Explorer;
 before(async () => {
   explorer = await startExplorer();
@@ -120,6 +146,58 @@ void test('a range nobody measured shows no zero and no claim of inactivity', as
   const measured = await explorer.render(others, paths.slice(1));
   assert.match(tableFor(measured.pages[0] ?? '', 'Requests').body, />0</);
   assert.doesNotMatch(requests(measured.pages[1] ?? '') ?? '–', /–/);
+});
+
+void test('the sellers list counts every request of a seller once, also for a model it no longer offers', async () => {
+  const nodeId = 'ab'.repeat(32);
+  const others = sources('populated');
+  const offer = (modelId: string) => ({
+    modelId,
+    contextTokens: 4096,
+    pricing: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
+  });
+  const models = [offer('qwen3-fixture-new'), offer('qwen3-fixture-other')];
+  const record = { nodeId, owner: 'fixture-owner', models };
+  const answer = (url: URL) => {
+    if (url.pathname === '/sellers')
+      return { next: null, sellers: [{ catalog: { record } }] };
+    if (url.pathname !== `/stats/sellers/${nodeId}`) return others?.(url);
+    const stats = others?.(new URL('/stats/network' + url.search, url)) as {
+      buckets: { free: { requests: object } | null }[];
+    };
+    return {
+      ...stats,
+      buckets: stats.buckets.map((bucket) => ({
+        ...bucket,
+        paid: bucket.free && {
+          ...bucket.free,
+          requests: { ...bucket.free.requests, headline: 2 },
+        },
+      })),
+    };
+  };
+  const { pages } = await explorer.render(answer, [
+    '/sellers?range=7',
+    `/sellers/${nodeId}?range=7`,
+  ]);
+  const [list = '', detail = ''] = pages;
+  const figures = (html = '') =>
+    [
+      ...html.matchAll(
+        /title="(Paid|Free)".*?role="img" aria-label="([^"]*)"/gs,
+      ),
+    ].map(([, side, value]) => `${side} ${value}`);
+  const { head, body } = tableFor(assembled(list), 'Received');
+  const column = [...head.matchAll(/<th\b[^>]*>(.*?)<\/th>/gs)].findIndex(
+    ([, label = '']) => label.includes('Requests'),
+  );
+  const counts = [...body.matchAll(/<tr\b[^>]*>(.*?)<\/tr>/gs)].map(
+    ([, row = '']) =>
+      figures([...row.matchAll(/<td\b[^>]*>(.*?)<\/td>/gs)][column]?.[1]),
+  );
+  const own = figures(/Requests<\/dt><dd[^>]*>(.*?)<\/dd>/s.exec(detail)?.[1]);
+  assert.deepEqual(own, ['Paid 2', 'Free 7']);
+  assert.deepEqual(counts, [own, []]);
 });
 
 void test('a search never says "no match" while the network status cannot be read', async () => {

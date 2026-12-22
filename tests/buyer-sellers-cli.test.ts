@@ -46,9 +46,10 @@ void test('gyblos buyer sellers lists index sellers with model, price, free/paid
   });
   assert.deepEqual(err, []);
   assert.equal(code, undefined);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
   assert.match(calls[0]!.url, /\/sellers\?/);
   assert.match(calls[0]!.url, /model=/);
+  assert.match(calls[1]!.url, /\/models$/);
   const text = out.join('');
   assert.match(text, new RegExp(run.known.catalog.nodeId.slice(0, 8)));
   assert.match(text, /alive/);
@@ -100,6 +101,71 @@ void test('gyblos buyer sellers --json prints the structured listing and --model
   assert.equal(row.state, 'alive');
   assert.equal(row.models[0]!.modelId, run.config.request.selection.modelId);
   assert.equal(row.models[0]!.free, false);
+});
+
+void test('gyblos buyer sellers says how to see the served models when nobody serves the one asked for', async (t) => {
+  const { home, run } = await sellersHome();
+  t.after(async () => {
+    await run.wire.close();
+    await home.close();
+  });
+  const { sellers } = run.config;
+  const model = run.config.request.selection.modelId;
+  const list = async (
+    models: () => Response,
+    args = ['--model', 'nobody/serves-this'],
+  ) => {
+    const out: string[] = [];
+    const code = await sellersMain(args, {
+      environment: home.environment,
+      fetchImpl: async (url) =>
+        String(url).endsWith('/models')
+          ? models()
+          : new Response(
+              JSON.stringify({ sellers: [], next: null, generatedAt: 0 }),
+            ),
+      now: run.context.now,
+      out: (text) => out.push(text),
+    });
+    assert.equal(code, undefined);
+    return out.join('').trimEnd().split('\n').at(-1);
+  };
+  const served = Array.from({ length: 22 }, (_unused, at) => `model-${at}`);
+  assert.equal(
+    await list(
+      () =>
+        new Response(
+          JSON.stringify({
+            models: served.map((id) => ({ id, sellers: 1 })),
+            generatedAt: 0,
+          }),
+        ),
+    ),
+    `The discovery index lists no seller of nobody/serves-this right now. Models served now: ${served.slice(0, 20).join(', ')} and 2 more.`,
+  );
+  const unreadable = () => new Response(null, { status: 503 });
+  assert.equal(sellers.length, 1);
+  assert.equal(
+    await list(unreadable),
+    'The discovery index lists no seller of nobody/serves-this right now. The list of served models could not be read; try again later.',
+  );
+  await writeBuyerConfig(
+    join(homeLayout(home.environment).roles.buyer, 'config.toml'),
+    {
+      ...run.config,
+      sellers: [],
+      identity: { rpcUrl: 'https://rpc.example.org/' },
+      discovery: { ...run.config.discovery!, open: true },
+    },
+  );
+  assert.equal(
+    await list(unreadable),
+    'No seller serves nobody/serves-this right now. The list of served models could not be read; try again later.',
+  );
+  assert.equal(
+    await list(unreadable, []),
+    `No seller serves ${model} right now. It is the model in your settings; to see another, run \`gyblos buyer sellers --model <id>\`. The list of served models could not be read; try again later.`,
+  );
 });
 
 void test('an unknown --seller id is refused with BUYER_SELLER_UNKNOWN', async (t) => {
