@@ -69,7 +69,7 @@ async function stalled(
 
 export function cliE2eQuestions(buyer: CliE2eBuyer) {
   return {
-    async ask(content: string, choice?: BuyerSellerChoice) {
+    async ask(content: string, choice?: BuyerSellerChoice, maxTokens = 16) {
       const headers = await authorized(buyer);
       try {
         const response = await fetch(
@@ -85,7 +85,7 @@ export function cliE2eQuestions(buyer: CliE2eBuyer) {
               ...(choice && { [BUYER_API.SELLER_CHOICE_FIELD]: choice }),
               model: CLI_E2E_MODEL,
               messages: [{ role: 'user', content }],
-              max_tokens: 16,
+              max_tokens: maxTokens,
               stream: false,
             }),
           },

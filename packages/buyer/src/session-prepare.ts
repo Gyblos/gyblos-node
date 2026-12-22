@@ -1,5 +1,5 @@
-import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { ClosedChannelQuoteError } from '@gyblos/node/batch-buyer';
+import { withBatchOutputLimit } from '@gyblos/protocol/batch-channel';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
@@ -96,12 +96,18 @@ async function prepareQuotedChannel(
       signal,
       {
         ...request,
-        maxAtomic: BATCH_SESSION_DEFAULTS.minDepositAtomic,
         priceCeilings: choice
           ? choiceLimits(options, choice, request, request)
           : request.priceCeilings,
       },
-      { pinnedNodeId: target.nodeId },
+      {
+        pinnedNodeId: target.nodeId,
+        question: {
+          maxTokens: withBatchOutputLimit({ maxTokens: request.maxTokens })
+            .maxTokens,
+          inputTokens: async () => 0,
+        },
+      },
     ),
   );
   if (choice) verifyChosenOffer(choice, winner);
