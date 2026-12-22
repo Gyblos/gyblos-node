@@ -359,8 +359,11 @@ with the same seller** (default, with no **Continue limit**: your wallet balance
 is the limit), **Ask me** or **Stop: only use my open channels** (needs an open
 channel). The buyer utility process writes it with `set-when-exhausted` and the
 app reads it back with `channel-settings` after each managed connect; **Billing
-→ Limits** shows it read-only. Below it, **Most channels open at once** (1 to
-16, default 5) is written with `set-max-channels` into `max_channels` and
+→ Limits** shows it read-only. Without a limit the **Continue limit** field is
+empty and reads "No limit"; clearing a saved limit and leaving the field or
+pressing Enter saves `NO_SPENDING_CAP_ATOMIC` through the same
+`configure-when-exhausted` action. Below it, **Most channels open at once** (1
+to 16, default 5) is written with `set-max-channels` into `max_channels` and
 restarts the idle buyer the same way. In Chat, an answer that continued on a new
 channel shows the deposit and the seller label. A never-sent refusal follows the
 current choice: Stop offers **Change setting**; Ask me offers **Open a
