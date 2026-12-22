@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import {
   chmod,
+  link,
   mkdir,
   mkdtemp,
   readdir,
@@ -84,6 +85,35 @@ void test(
         await assert.rejects(readPrivateFile(file, MAX), refused);
       } finally {
         restore();
+      }
+    }),
+);
+
+void test(
+  'a replacement met during a read passes the same checks as the first file',
+  { skip: process.platform === 'win32' },
+  () =>
+    withRoot(async (root) => {
+      const other = join(root, 'other.json');
+      const spoils = [
+        (next: string) => chmod(next, 0o644),
+        (next: string) => link(next, other),
+        (next: string) => writeFile(next, 'x'.repeat(MAX + 1)),
+        async (next: string) => {
+          await rename(next, other);
+          await symlink(other, next);
+        },
+      ];
+      for (const [index, spoil] of spoils.entries()) {
+        const file = join(root, `state-${index}.json`);
+        await writePrivateFile(file, '{"v":1}', MAX);
+        const restore = await replaceDuringReads(file, '{"v":2}', 1, spoil);
+        try {
+          await assert.rejects(readPrivateFile(file, MAX), refused);
+        } finally {
+          restore();
+        }
+        await rm(other, { force: true });
       }
     }),
 );

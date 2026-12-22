@@ -7,6 +7,7 @@ export async function replaceDuringReads(
   path: string,
   text: string,
   replacements = Infinity,
+  spoil?: (next: string) => Promise<unknown>,
 ) {
   const probe = await open(path);
   const prototype: unknown = Object.getPrototypeOf(probe);
@@ -23,6 +24,7 @@ export async function replaceDuringReads(
         left -= 1;
         const next = path + '.next';
         await writeFile(next, text, { mode: FILE_MODES.privateFile });
+        await spoil?.(next);
         await rename(next, path);
       }
       return Reflect.apply(inspect, this, input);
