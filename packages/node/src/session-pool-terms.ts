@@ -35,6 +35,8 @@ export function poolTerms<Remote extends BatchDestination>(
       !existing ||
       !!stored?.notCreated ||
       !!stored?.openingReturned ||
+      (stored?.empty === true &&
+        state.options.now() >= existing.terms.expiresAt) ||
       (!retired &&
         returnableSeller(existing) &&
         (await admitReturningSeller(state.options, quote, state.managers)));
