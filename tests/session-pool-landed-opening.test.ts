@@ -183,7 +183,9 @@ void test(
     await sent();
     stop.abort();
     await assert.rejects(asked, { code: PAID_EXECUTION_CODES.CANCELLED });
-    assert.throws(() => buyer.checkBeforeExternalExecution());
+    assert.throws(() =>
+      buyer.checkBeforeExternalExecution(offer.seller.nodeId),
+    );
   },
 );
 
@@ -308,7 +310,7 @@ for (const [history, check] of [
   );
 
 void test(
-  'a buyer killed before sending the next question on a used channel stays blocked until its payment is checked',
+  'a buyer killed before sending the next question on a used channel is freed once its journal shows no such question',
   { timeout: 60_000 },
   async (t) => {
     const opening = await openingPool(t, () => OPENING_STATUS.PRESENT);
@@ -323,9 +325,11 @@ void test(
     const restarted = createBuyerSessionPool(fixture.options);
     t.after(restarted.close);
     await restarted.returnExpired(t.signal);
-    assert.equal(await restarted.unresolved(), true);
     assert.equal((await row())?.requestId, 'e'.repeat(32));
     assert.equal((await row())?.uncertain, true);
+    assert.equal(await restarted.unresolved(), false);
+    assert.equal((await row())?.requestId, null);
+    assert.equal((await row())?.uncertain, false);
   },
 );
 

@@ -42,6 +42,7 @@ export interface PoolState<Remote extends BatchDestination> {
   closing?: Promise<void>;
   operationMs: number;
   reconciliation?: ReturnType<typeof startChannelReconciliation>;
+  doubts?: { add(sellerNodeId: string): void };
 }
 export function catalog<Remote extends BatchDestination>(
   state: PoolState<Remote>,

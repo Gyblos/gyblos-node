@@ -57,7 +57,7 @@ import { untilPublication } from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
 import { inspectBatchSession, storedBatchSession } from './batch-session-state';
 import { serial } from './batch-session-store';
-import type { UnconfirmedDeposit } from './batch-session-types';
+import type { BatchRecord, UnconfirmedDeposit } from './batch-session-types';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
 export async function inspectBatchPool(
@@ -182,6 +182,28 @@ async function allocate(context: PoolContext, terms: PaymentSessionTerms) {
   return { ...rowFor(checked.sellerNodeId), stored };
 }
 
+const WITHDRAWAL_CHECKPOINTS: ReadonlySet<string> = new Set([
+  BATCH_BUYER_CHECKPOINTS.WITHDRAWAL,
+  BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT,
+]);
+function neverRecorded(record: BatchRecord, requestId: string | null) {
+  if (requestId === null || Object.hasOwn(record.requests, requestId))
+    return false;
+  const closing = record.state === SESSION_STATES.CLOSING;
+  const expected = Object.keys(record.pending).every(
+    (key) =>
+      key === BATCH_BUYER_CHECKPOINTS.OPENING_SENT ||
+      (key === BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST &&
+        record.pending[key] !== requestId) ||
+      (closing && WITHDRAWAL_CHECKPOINTS.has(key)),
+  );
+  return (
+    expected &&
+    (emptyPreparation(record) ||
+      ((closing || record.state === SESSION_STATES.OPEN) &&
+        Object.values(record.requests).every((request) => request.accepted)))
+  );
+}
 async function resolve(
   context: PoolContext,
   id: string,
@@ -214,19 +236,7 @@ async function resolve(
     record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] ===
       row.requestId &&
     !Object.hasOwn(record.requests, row.requestId);
-  const unsent =
-    checking === row.requestId &&
-    typeof checking === 'string' &&
-    !Object.hasOwn(record.requests, checking) &&
-    Object.keys(record.pending).every(
-      (key) =>
-        key === BATCH_BUYER_CHECKPOINTS.OPENING_SENT ||
-        (key === BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST &&
-          record.pending[key] !== checking),
-    ) &&
-    (pristine ||
-      (record.state === SESSION_STATES.OPEN &&
-        Object.values(record.requests).every((request) => request.accepted)));
+  const unsent = checking === row.requestId && neverRecorded(record, checking);
   if (
     batchOpeningAbsent(record) === undefined &&
     !closed &&

@@ -83,6 +83,27 @@ async function hangThirdRequest(
   };
 }
 
+async function onlyItsSellerWaits(
+  { fixture, buyer }: Rig,
+  code: (typeof SESSION_CODES)[keyof typeof SESSION_CODES],
+) {
+  const [same, other] = fixture.offers;
+  await assert.rejects(
+    buyer.execute(
+      await same!.quote(4),
+      same!.input,
+      AbortSignal.timeout(WAIT_MS),
+    ),
+    { code },
+  );
+  await buyer.execute(
+    await other!.quote(5),
+    other!.input,
+    AbortSignal.timeout(WAIT_MS),
+  );
+  assert.equal(other!.generations(), 1);
+}
+
 void test('the seller confirms an unanswered request before the pool releases it, and the next request routes to another seller', async (t) => {
   const rig = await setup(t);
   const hung = await hangThirdRequest(t, rig);
@@ -106,7 +127,7 @@ void test('the seller confirms an unanswered request before the pool releases it
   assert.equal(other.generations(), 1);
 });
 
-void test('an unreachable seller keeps the pool blocked with a distinct status and clears once it answers', async (t) => {
+void test('an unreachable seller keeps only itself blocked with a distinct status and clears once it answers', async (t) => {
   const rig = await setup(t);
   const hung = await hangThirdRequest(t, rig);
   const snapshot = hung.seller.snapshot.bind(hung.seller);
@@ -117,23 +138,9 @@ void test('an unreachable seller keeps the pool blocked with a distinct status a
   });
   await hung.release();
   assert.equal(await bounded(rig.buyer.unresolved()), true);
-  const other = rig.fixture.offers[1]!;
-  await assert.rejects(
-    rig.buyer.execute(
-      await other.quote(4),
-      other.input,
-      AbortSignal.timeout(WAIT_MS),
-    ),
-    { code: SESSION_CODES.STATUS_UNKNOWN },
-  );
+  await onlyItsSellerWaits(rig, SESSION_CODES.STATUS_UNKNOWN);
   answering = true;
   assert.equal(await bounded(rig.buyer.unresolved()), false);
-  await rig.buyer.execute(
-    await other.quote(5),
-    other.input,
-    AbortSignal.timeout(WAIT_MS),
-  );
-  assert.equal(other.generations(), 1);
 });
 void test('an unreachable seller is reported as a seller-proof diagnostic without the reply', async (t) => {
   const records: DiagnosticRecord[] = [];
@@ -160,12 +167,12 @@ void test('a caller with a deadline stops waiting for a seller proof that is sti
   t.mock.method(hung.seller, 'snapshot', () => {
     throw new Error('seller unreachable');
   });
-  const other = rig.fixture.offers[1]!;
+  const same = rig.fixture.offers[0]!;
   const started = Date.now();
   await assert.rejects(
     rig.buyer.execute(
-      await other.quote(4),
-      other.input,
+      await same.quote(4),
+      same.input,
       AbortSignal.timeout(1000),
     ),
   );
@@ -191,7 +198,7 @@ void test('a silent seller does not stop the buyer from observing its chain befo
   );
 });
 
-void test('a seller with a different total keeps the unanswered request and the pool blocked as unverified', async (t) => {
+void test('a seller with a different total keeps the unanswered request and only itself blocked as unverified', async (t) => {
   const rig = await setup(t);
   const hung = await hangThirdRequest(t, rig);
   const snapshot = hung.seller.snapshot.bind(hung.seller);
@@ -204,15 +211,7 @@ void test('a seller with a different total keeps the unanswered request and the 
   });
   await hung.release();
   assert.equal(await bounded(rig.buyer.unresolved()), true);
-  const other = rig.fixture.offers[1]!;
-  await assert.rejects(
-    rig.buyer.execute(
-      await other.quote(4),
-      other.input,
-      AbortSignal.timeout(WAIT_MS),
-    ),
-    { code: SESSION_CODES.UNVERIFIED },
-  );
+  await onlyItsSellerWaits(rig, SESSION_CODES.UNVERIFIED);
 });
 
 void test('a finalized refund on the chain clears the unanswered request even when the seller stays silent', async (t) => {
@@ -263,15 +262,7 @@ void test('a seller that reports the channel closed does not release the unanswe
   }));
   await hung.release();
   assert.equal(await bounded(rig.buyer.unresolved()), true);
-  const other = rig.fixture.offers[1]!;
-  await assert.rejects(
-    rig.buyer.execute(
-      await other.quote(4),
-      other.input,
-      AbortSignal.timeout(WAIT_MS),
-    ),
-    { code: SESSION_CODES.UNVERIFIED },
-  );
+  await onlyItsSellerWaits(rig, SESSION_CODES.UNVERIFIED);
 });
 
 void test('a seller that answers for another channel does not release the unanswered request', async (t) => {
@@ -284,15 +275,7 @@ void test('a seller that answers for another channel does not release the unansw
   }));
   await hung.release();
   assert.equal(await bounded(rig.buyer.unresolved()), true);
-  const other = rig.fixture.offers[1]!;
-  await assert.rejects(
-    rig.buyer.execute(
-      await other.quote(4),
-      other.input,
-      AbortSignal.timeout(WAIT_MS),
-    ),
-    { code: SESSION_CODES.STATUS_UNKNOWN },
-  );
+  await onlyItsSellerWaits(rig, SESSION_CODES.STATUS_UNKNOWN);
 });
 
 void test('a seller that does not confirm an unanswered request blocks settlement, so the channel is not closed', async (t) => {
@@ -334,13 +317,5 @@ void test('a diagnostics sink that throws does not change the unreachable-seller
   await hung.release();
   assert.equal(await bounded(rig.buyer.unresolved()), true);
   assert.equal(attempts, BATCH_SESSION_DEFAULTS.sellerProofAttempts);
-  const other = rig.fixture.offers[1]!;
-  await assert.rejects(
-    rig.buyer.execute(
-      await other.quote(4),
-      other.input,
-      AbortSignal.timeout(WAIT_MS),
-    ),
-    { code: SESSION_CODES.STATUS_UNKNOWN },
-  );
+  await onlyItsSellerWaits(rig, SESSION_CODES.STATUS_UNKNOWN);
 });
