@@ -113,7 +113,9 @@ To restore a backup, choose **Restore from file…** or **I have a recovery file
 **Choose recovery file…**. Check the name, enter the password you chose when saving that file and
 select **Restore wallet**. Use **Change file** to choose a different file. During initial setup
 Gyblos selects the restored wallet and keeps any existing wallets. On an empty computer it installs
-only the restored wallet. The **Billing** reminder stays until you save its recovery file.
+only the restored wallet. The file you restored from counts as checked, so **Billing** shows no
+reminder for that wallet; keep the file and its password. A wallet you restored with an earlier
+version keeps the reminder until you check its file or save a new one.
 
 On Linux without GNOME Keyring or KWallet, setup shows that wallet storage is unavailable. Once you enable one, choose **Try again**.
 
@@ -330,7 +332,8 @@ your protected wallets and deletes the file. If it can't read or move the key, i
 place and tries again at the next unlock you approve.
 
 The address stays the same. If you restore another wallet during initial setup, the restored wallet
-stays active. Check the active address and save a recovery file before adding funds.
+stays active. Check the active address before adding funds, and save a recovery file for any other
+wallet that holds funds.
 
 After the move, only versions that rely on the old file lose access to that key. Beta.19 can read
 the key from the same protected wallet library.

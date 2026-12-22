@@ -612,13 +612,13 @@ session directory is temporary and removed on quit. The marker holds no address,
 key or password and only decides whether the gate shows, so a later launch never
 needs device approval to open the app. Funding follows `fundingAllowed`, which
 needs only an unlocked active wallet that the local buyer pays from. After a
-skip or restore, and whenever the unlocked active wallet has no checked recovery
-file, **Billing** shows a reminder whose **Save recovery file** reopens the
-gate. Funding, paid sellers, paid Auto and API keys are not locked. A reopened
-gate offers **Back to Gyblos** instead of **Skip for now**. When the wallet
-later reports a verified backup, the marker becomes `verified`. On first run,
-secure storage that is unavailable or needs recovery keeps the gate open with
-**Try again**.
+skip, and whenever the unlocked active wallet has no checked recovery file,
+**Billing** shows a reminder whose **Save recovery file** reopens the gate.
+Funding, paid sellers, paid Auto and API keys are not locked. A reopened gate
+offers **Back to Gyblos** instead of **Skip for now**. When the wallet later
+reports a verified backup, the marker becomes `verified`. On first run, secure
+storage that is unavailable or needs recovery keeps the gate open with **Try
+again**.
 
 Backup, verification and restore are described in
 [Desktop wallet backup and restore](desktop-backup.md).
@@ -743,7 +743,8 @@ replacement for missing, partial or inaccessible custody.
 - `select(address)` publishes an authenticated, OS-protected selection by atomic
   rename; that rename is the commit point.
 - `verifyBackup(address, bytes, password)` reuses the identity-bound
-  verification record. Restoring alone does not mark a backup verified.
+  verification record. A completed `restore` writes the same record for the
+  wallet it installed.
 - `adopt(secret)` adds a raw key, the migrated buyer key, through the same
   protected publication as a restore, without changing the selection. An address
   already present is skipped.
