@@ -83,7 +83,7 @@ void test(
 );
 
 void test(
-  'the help of chat, start, free and logs lists every option the command takes',
+  'the help of chat, start, free and logs lists the options that change what the command does',
   { timeout: CLI_E2E.caseMs },
   async () => {
     const workspace = await createAcceptanceWorkspace();

@@ -23,7 +23,7 @@ import { agentText, writeAgentFile } from '@gyblos/node/agent-setup-host';
 import { openLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
-import { invalidBuyerConfig } from './buyer-home-failure';
+import { settingsFailure } from './buyer-home-failure';
 import { AGENT_ERRORS, failureEntry } from './cli-failure';
 import {
   jsonArguments,
@@ -197,7 +197,7 @@ export async function main(argv = process.argv.slice(2)) {
         ...result,
       });
   } catch (error) {
-    const invalid = invalidBuyerConfig(error);
+    const invalid = await settingsFailure(error, process.env);
     const code =
       invalid?.code ??
       (error instanceof AgentSetupError ? error.code : AGENT_ERRORS.WRITE);

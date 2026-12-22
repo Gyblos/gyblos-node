@@ -82,7 +82,7 @@ export const BUYER_ROUTES: BuyerRoutes = {
   [BUYER_COMMANDS.INIT]: async (args) =>
     (await import('./buyer-init')).main([...args]),
   [BUYER_COMMANDS.SETUP]: async (args) =>
-    (await import('./buyer-setup')).main([...args]),
+    (await import('./buyer-setup')).setupCommand(args),
   [BUYER_COMMANDS.AUTO]: async (args) =>
     (await import('./buyer-auto-cli')).main([...args]),
   [BUYER_COMMANDS.WHEN_EXHAUSTED]: async (args) =>

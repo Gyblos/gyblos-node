@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
-import { chmod, readFile, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 
 import { FILE_MODES } from '@gyblos/config';
+import {
+  LEGACY_LOCAL_PATHS,
+  ROLE_FILES,
+  rolePathIn,
+} from '@gyblos/config/home';
+import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import { createAcceptanceWorkspace } from '@gyblos/lab-harness/acceptance/workspace';
 
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import {
@@ -11,6 +18,7 @@ import {
   cliE2eHost,
   type CliE2eHost,
 } from '../support/cli-e2e-host';
+import { cliE2eEnvironment, cliE2eRun } from '../support/cli-e2e-process';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 type Buyer = Awaited<ReturnType<CliE2eHost['buyer']>>;
@@ -132,6 +140,93 @@ void test(
       assert.equal(await readFile(buyer.configPath, 'utf8'), before);
     } finally {
       await host.close();
+    }
+  },
+);
+
+void test(
+  'buyer commands blame another buyer, the settings or the folder only when that is the cause',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const buyer = await host.buyer([await host.seller(CLI_E2E_OFFERS.FREE)]);
+      const valid = await readFile(buyer.configPath, 'utf8');
+      const unreadable = {
+        text: /Check that the home directory belongs to this account\.$/m,
+        code: 'CLI_PRIVATE_FILE_UNREADABLE',
+      };
+
+      await chmod(buyer.configPath, 0o644);
+      await refuses(
+        buyer,
+        [
+          ['max-channels', '2'],
+          ['code', 'off'],
+          ['sellers'],
+          ['agent', 'codex'],
+        ],
+        unreadable,
+      );
+      await chmod(buyer.configPath, FILE_MODES.privateFile);
+
+      const { directory } = batchPoolPathsIn(buyer.env);
+      await mkdir(directory, {
+        recursive: true,
+        mode: FILE_MODES.privateDirectory,
+      });
+      await chmod(directory, 0o755);
+      await refuses(buyer, [['max-channels', '2']], unreadable);
+      await chmod(directory, FILE_MODES.privateDirectory);
+
+      const lock = rolePathIn(buyer.env, 'buyer', ROLE_FILES.buyerInitLock);
+      await writeFile(
+        lock,
+        JSON.stringify({ pid: 1, host: 'another-host.invalid' }),
+        { mode: FILE_MODES.privateFile },
+      );
+      await refuses(buyer, [['auto', 'off']], unreadable);
+      await rm(lock);
+
+      const channels = /^\[channels\]\n/m;
+      await writeFile(
+        buyer.configPath,
+        channels.test(valid)
+          ? valid.replace(channels, '[channels]\nchannel_id = "synthetic"\n')
+          : `${valid}\n[channels]\nchannel_id = "synthetic"\n`,
+      );
+      await refuses(buyer, [['sellers'], ['agent', 'codex']], {
+        text: /remove channel_id from \[channels\] in the buyer config\.toml/,
+        code: 'CLI_CONFIG_INVALID',
+      });
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'old data in the working directory never makes a missing buyer folder look unsafe',
+  { timeout: CLI_E2E.caseMs },
+  async () => {
+    for (const words of [['start'], ['chat'], ['balance'], ['code', 'off']]) {
+      const workspace = await createAcceptanceWorkspace();
+      try {
+        await mkdir(join(workspace.root, LEGACY_LOCAL_PATHS.roles), {
+          recursive: true,
+        });
+        const refused = await cliE2eRun(['buyer', ...words], {
+          cwd: workspace.root,
+          env: cliE2eEnvironment({
+            ...workspace.environment,
+            GYBLOS_HOME: join(workspace.root, 'missing'),
+          }),
+        });
+        assert.equal(refused.code, 1);
+        assert.doesNotMatch(refused.stderr, UNSAFE, words.join(' '));
+      } finally {
+        await workspace.close();
+      }
     }
   },
 );

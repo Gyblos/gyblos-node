@@ -1,5 +1,8 @@
 // Prepares only the buyer's pinned public tokenizer; never starts an engine or reads role keys.
 import { prepareModelTokenizer } from '@gyblos/node/artifacts';
+import { NODE_ERROR_CODES } from '@gyblos/node/constants';
+import { NodeError } from '@gyblos/node/errors';
+import { LegacyLayoutError } from '@gyblos/node/home';
 
 import { CLI_FAILURE_CODES } from './cli-constants';
 import { EXIT } from './constants';
@@ -11,17 +14,31 @@ export async function main(args: readonly string[] = []) {
     process.stderr.write(USAGE);
     return EXIT.failure;
   }
-  try {
-    await prepareModelTokenizer();
-  } catch (error) {
-    const { path } = error as NodeJS.ErrnoException;
-    const { remediation } =
-      path === undefined
-        ? CLI_FAILURE_CODES.REMOTE_FAILED
-        : CLI_FAILURE_CODES.PRIVATE_FILE_UNREADABLE;
-    console.error(`Could not prepare the buyer tokenizer. ${remediation}`);
-    return EXIT.failure;
-  }
+  await prepareModelTokenizer();
   console.log('Pinned buyer tokenizer verified.');
   return undefined;
+}
+
+function setupFailure(error: unknown) {
+  if (error instanceof LegacyLayoutError) return error.message;
+  const message = 'Could not prepare the buyer tokenizer.';
+  if ((error as NodeJS.ErrnoException).path !== undefined)
+    return `${message} ${CLI_FAILURE_CODES.PRIVATE_FILE_UNREADABLE.remediation}`;
+  const unreachable =
+    error instanceof TypeError ||
+    error instanceof DOMException ||
+    (error instanceof NodeError &&
+      error.code === NODE_ERROR_CODES.TOKENIZER_DOWNLOAD_FAILED);
+  return unreachable
+    ? `${message} ${CLI_FAILURE_CODES.REMOTE_FAILED.remediation}`
+    : message;
+}
+
+export async function setupCommand(args: readonly string[]) {
+  try {
+    return await main(args);
+  } catch (error) {
+    console.error(setupFailure(error));
+    return EXIT.failure;
+  }
 }

@@ -11,7 +11,7 @@ import {
   type DiscoveryFetch,
 } from '@gyblos/discovery-http';
 
-import { invalidBuyerConfig } from './buyer-home-failure';
+import { settingsFailure } from './buyer-home-failure';
 import { CLI_FAILURE_CODES } from './cli-constants';
 import { SELLERS_ERRORS } from './cli-failure';
 import { jsonFailure, jsonRequested, jsonSuccess } from './cli-json';
@@ -147,7 +147,7 @@ export async function main(
   try {
     config = await loadBuyerSelectionConfig(environment);
   } catch (error) {
-    const invalid = invalidBuyerConfig(error);
+    const invalid = await settingsFailure(error, environment);
     if (invalid) {
       if (parsed.values.json)
         return jsonFailure(output, invalid.entry, invalid.cause, EXIT.failure, {
