@@ -1,8 +1,8 @@
 // Starts the isolated free buyer using local role identity and selection policy, without paid bootstrap.
 import {
+  BUYER_LIMITS,
   BUYER_RELAY_ONLY_ENV,
   FREE_OUTPUT_TOKENS,
-  TRANSPORT_LIMITS,
 } from '@gyblos/config';
 import {
   BUYER_AUTH_KEYS,
@@ -176,7 +176,7 @@ function buyerHttp(
         run(input, signal, undefined, model, permission),
       {
         sellerChoice: execution?.sellerChoice,
-        parallel: TRANSPORT_LIMITS.maxConcurrent,
+        parallel: BUYER_LIMITS.maxConcurrent,
         paidAuto: discovery?.paidAuto,
         selection: request.selection,
         maxTokens: request.maxTokens,
@@ -323,7 +323,7 @@ async function startOwnedFreeBuyer(
       buyer: role.buyer,
       relayOnly,
       // Free-only requests may run side by side, each on its own seller; paid modes admit their own.
-      parallel: options.execution ? 1 : TRANSPORT_LIMITS.maxConcurrent,
+      parallel: options.execution ? 1 : BUYER_LIMITS.maxConcurrent,
     });
     execution = await options.execution?.({
       sessionAccess: options.sessionAccess,

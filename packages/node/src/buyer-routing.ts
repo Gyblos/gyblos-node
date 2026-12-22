@@ -1,5 +1,5 @@
 // Shared per-request routing over trusted selection/execution ports; no payment SDK or persistence.
-import { TRANSPORT_LIMITS } from '@gyblos/config';
+import { BUYER_LIMITS } from '@gyblos/config';
 import {
   BuyerRoutingError,
   fallbackPriceCeilings,
@@ -331,8 +331,7 @@ function run<T>(
     {
       enter: () => {
         signal.throwIfAborted();
-        if (state.requests.size >= TRANSPORT_LIMITS.maxConcurrent)
-          return busy();
+        if (state.requests.size >= BUYER_LIMITS.maxConcurrent) return busy();
         state.requests.add(request.owner);
         return () => state.requests.delete(request.owner);
       },

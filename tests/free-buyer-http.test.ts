@@ -82,7 +82,7 @@ void test('free HTTP returns a complete completion and refuses unsupported input
 
 void test('free HTTP cancellation reaches execution and admission rejects excess active requests', async () => {
   const api = await import('@gyblos/buyer/free-http');
-  const { TRANSPORT_LIMITS } = await import('@gyblos/config');
+  const { BUYER_LIMITS } = await import('@gyblos/config');
   const { FreeClientError } =
     await import('@gyblos/transport-iroh/free-client');
   const { FREE_EXECUTION_CODES } = await import('@gyblos/protocol/constants');
@@ -122,7 +122,7 @@ void test('free HTTP cancellation reaches execution and admission rejects excess
     },
   );
   const controllers = Array.from(
-    { length: TRANSPORT_LIMITS.maxConcurrent },
+    { length: BUYER_LIMITS.maxConcurrent },
     () => new AbortController(),
   );
   const body = JSON.stringify({
