@@ -116,7 +116,7 @@ ready offers are published.
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `model`                  | Catalog ID or alias, such as `qwen3:0.6b`; an ID outside the catalog needs `custom = true`                                                                                                                                                                                                        |
 | `custom`                 | Boolean; on a catalog model it is ignored, with the warning `CUSTOM_MODEL_NOW_IN_CATALOG`                                                                                                                                                                                                         |
-| `reasoning`              | Distinct levels from `off`, `low`, `medium`, `high`; defaults to the catalog's, or `off`. The seller serves `["off"]` only                                                                                                                                                                        |
+| `reasoning`              | Distinct levels from `off`, `low`, `medium`, `high`; defaults to the catalog's, or `off`. Ollama and Anthropic engines serve only `off`; an `openai` engine needs `engine.thinking` for another level, and Gyblos buyers accept only `off` today                                                  |
 | `engine.kind`            | Required: `ollama`, `openai` or `anthropic`                                                                                                                                                                                                                                                       |
 | `engine.url`             | Required base URL; HTTPS, or HTTP for loopback or `host.docker.internal`; see [Engines](#engine-compatibility-at-startup)                                                                                                                                                                         |
 | `engine.upstream_model`  | Optional provider model name, up to 256 characters; defaults to `model` as written                                                                                                                                                                                                                |
@@ -153,8 +153,9 @@ provider reports within byte limits the buyer checks. See [Get paid](/en/sellers
   - the pinned Qwen3 0.6B model, reasoning `off`, and no API key variable;
   - a literal loopback root URL. The installers use `http://127.0.0.1:11434/`;
   - `localhost` or `host.docker.internal` pass the schema check but fail at startup.
-- **OpenAI-compatible:** reasoning `off`, an explicit context size, and an HTTPS or literal loopback URL,
-  usually ending in `/v1`. Turn reasoning off on the provider side. A named API key must be set and not
+- **OpenAI-compatible:** reasoning `off` (another level needs `engine.thinking`), an explicit context size, and an HTTPS or literal loopback URL,
+  usually ending in `/v1`. To serve `off` with a model that thinks by default, set
+  `engine.thinking` or turn thinking off on the provider side. A named API key must be set and not
   empty.
 - **Anthropic-compatible:** reasoning `off`, a context size and a non-empty API key. Use the API root
   without `/v1`; the provider must support model lookup and Messages.

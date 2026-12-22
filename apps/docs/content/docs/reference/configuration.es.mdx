@@ -117,7 +117,7 @@ el vendedor arranque, y solo se publican las ofertas listas.
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `model`                  | ID o alias del catálogo, como `qwen3:0.6b`; un ID fuera del catálogo necesita `custom = true`                                                                                                                                                                                                                            |
 | `custom`                 | Booleano; en un modelo del catálogo se ignora, con la advertencia `CUSTOM_MODEL_NOW_IN_CATALOG`                                                                                                                                                                                                                          |
-| `reasoning`              | Niveles distintos entre `off`, `low`, `medium`, `high`; por defecto los del catálogo, o `off`. El vendedor solo sirve `["off"]`                                                                                                                                                                                          |
+| `reasoning`              | Niveles distintos entre `off`, `low`, `medium`, `high`; por defecto los del catálogo, o `off`. Los motores Ollama y Anthropic solo sirven `off`; un motor `openai` necesita `engine.thinking` para otro nivel, y los compradores de Gyblos hoy solo aceptan `off`                                                        |
 | `engine.kind`            | Obligatorio: `ollama`, `openai` o `anthropic`                                                                                                                                                                                                                                                                            |
 | `engine.url`             | URL base obligatoria; HTTPS, o HTTP para loopback o `host.docker.internal`; consulta [Motores](#compatibilidad-de-motores-al-iniciar)                                                                                                                                                                                    |
 | `engine.upstream_model`  | Nombre opcional del modelo en el proveedor, hasta 256 caracteres; por defecto `model` tal como está escrito                                                                                                                                                                                                              |
@@ -157,8 +157,9 @@ ponerle precio a una oferta.
   - el modelo fijado Qwen3 0.6B, reasoning `off` y ninguna variable de API key;
   - una URL raíz de loopback literal. Los instaladores usan `http://127.0.0.1:11434/`;
   - `localhost` o `host.docker.internal` pasan la revisión del esquema pero fallan al arrancar.
-- **Compatible con OpenAI:** reasoning `off`, un tamaño de contexto explícito y una URL HTTPS o de loopback
-  literal, normalmente terminada en `/v1`. Desactiva el razonamiento en el proveedor. Una API key con nombre
+- **Compatible con OpenAI:** reasoning `off` (otro nivel necesita `engine.thinking`), un tamaño de contexto explícito y una URL HTTPS o de loopback
+  literal, normalmente terminada en `/v1`. Para servir `off` con un modelo que piensa por
+  defecto, define `engine.thinking` o apaga el pensamiento en el proveedor. Una API key con nombre
   debe estar definida y no vacía.
 - **Compatible con Anthropic:** reasoning `off`, un tamaño de contexto y una API key no vacía. Usa la raíz de
   la API sin `/v1`; el proveedor debe admitir la consulta de modelos y Messages.

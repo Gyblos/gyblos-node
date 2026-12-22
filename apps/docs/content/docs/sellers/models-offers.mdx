@@ -132,7 +132,9 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   loaded (on Docker, `docker compose exec ollama ollama ps`). Keep `context_tokens` at or below it.
 - Keep reasoning `off` on this engine until a release both bills streamed reasoning and gives buyers support for it. Turn thinking off in the model if it has a switch.
   A non-`off` level makes the seller stream reasoning, which the product buyer refuses before it pays; a declared offer bills it as output tokens within the bill's cap; usage past
-  the cap is not paid. A recounted Qwen3 bill never includes hidden reasoning.
+  the cap is not paid. A recounted Qwen3 bill never includes hidden reasoning. On a declared offer under
+  `off`, the seller drops any reasoning the provider still sends, but the provider's count can include it, so the
+  buyer can pay for it within that cap.
 - For a hosted model that thinks by default, set `thinking = "enable_thinking"` on the engine. For `off` the
   seller sends `enable_thinking: false` at the top level of each request; a non-`off` level sends
   `enable_thinking: true` with a `thinking_budget` of 1024, 2048 or 3072 tokens. Use it only with a provider
