@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -32,8 +32,9 @@ let serial = 0;
 async function rawPage(
   params: Record<string, string>,
   width: number = DESKTOP.MIN_WIDTH,
+  file = 'index.html',
 ) {
-  const url = pathToFileURL(join(dist, 'index.html'));
+  const url = pathToFileURL(join(dist, file));
   url.search = new URLSearchParams(params).toString();
   return render(join(root, 'browser-' + serial++), url, width);
 }
@@ -179,6 +180,34 @@ void test('the edited deposit shows its value and an out-of-range deposit shows 
     /id="channel-deposit-error" class="preview-field-error" role="alert"[^>]*>Enter an amount from 0\.01 to 1 USDC\./,
   );
   assert.match(outOfRange, /Each new channel opens with this deposit\./);
+});
+
+void test('a screen the browser is slow to switch to is captured after the switch', async () => {
+  const heldMs = 600;
+  await writeFile(
+    join(dist, 'held-switch.js'),
+    `const start = document.startViewTransition.bind(document);
+document.startViewTransition = (update) =>
+  start(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ${heldMs}));
+    update();
+  });`,
+  );
+  const html = await readFile(join(dist, 'index.html'), 'utf8');
+  await writeFile(
+    join(dist, 'held-switch.html'),
+    html.replace(
+      '<script type="module"',
+      '<script src="./held-switch.js"></script><script type="module"',
+    ),
+  );
+  const held = await rawPage(
+    { screen: 'settings', [PREVIEW_CHANNELS.DEPOSIT]: '2' },
+    DESKTOP.MIN_WIDTH,
+    'held-switch.html',
+  );
+  assert.equal(/data-route="([^"]+)"/.exec(held)?.[1], 'Settings');
+  assert.match(held, /id="channel-deposit"[^>]*aria-invalid="true"/);
 });
 
 void test('the design-system screen shows the short-wallet turn component', async () => {
