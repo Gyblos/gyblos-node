@@ -1,10 +1,19 @@
-import { CHAIN_TXS, type CoverageState } from './constants';
+import { ALL_TIME, CHAIN_TXS, type CoverageState } from './constants';
 import { measured } from './overview-activity';
+import type { ExplorerQuery } from './paging';
 
 export const noPayoutsText = (older: boolean) =>
   older
     ? `No payouts in the latest ${CHAIN_TXS.sumRows} transactions.`
     : 'No payouts yet.';
+
+export function noTransactionsText(
+  query?: Pick<ExplorerQuery, 'days' | 'type' | 'before'>,
+) {
+  if (query?.before) return 'No older transactions.';
+  if (query && query.days !== ALL_TIME) return 'No transactions in this range.';
+  return query?.type ? 'No transactions of this type.' : 'No transactions yet.';
+}
 
 export const noReceivedText = (exact: boolean) =>
   exact

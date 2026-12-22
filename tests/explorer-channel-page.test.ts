@@ -98,6 +98,30 @@ void test('unknown amounts stay unknown', () => {
   assert.equal(undated.steps[1]?.elapsed, null);
 });
 
+void test('a payout shared with other channels shows no amount on this one', () => {
+  const shared = tx('distribute', 9, 2_900_000n, {
+    split: { ...split(2_900_000n, 0n, 100_000n), channels: 3 },
+  });
+  const batched = tx('distribute', 9, null, { batched: true });
+  const rent = tx('reclaim', 9, 7n, {
+    split: { ...split(0n, 0n, 0n), channels: 2 },
+  });
+  for (const step of [shared, batched, rent])
+    assert.deepEqual(
+      channelStory(newestFirst(open, settle, step)).steps.map(
+        ({ tx: { kind }, amount, several }) => [kind, amount, several],
+      ),
+      [
+        ['open', 1_000_000n, false],
+        ['settle_and_seal', 222n, false],
+        [step.kind, null, true],
+      ],
+    );
+  const story = channelStory(newestFirst(open, settle, shared));
+  assert.equal(channelTitle(story), '$0.000222 spent of $1.00');
+  assert.equal(story.split, null);
+});
+
 void test('a payout that covers only part of the deposit draws no split', () => {
   const part = tx('distribute', 9, 96n, { split: split(96n, 4n, 0n) });
   assert.equal(channelStory(newestFirst(open, part)).split, null);

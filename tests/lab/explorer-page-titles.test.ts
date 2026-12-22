@@ -79,6 +79,76 @@ void test('a detail page names its list above its title, as the only link back t
   }
 });
 
+void test('a channel address opens the channel page, from its address page and from the search', async () => {
+  const PAYEE = '1'.repeat(31) + '2';
+  const SHARED = '3'.repeat(87);
+  const row = {
+    slot: 7,
+    instructionIndex: 0,
+    blockTime: Date.UTC(2026, 11, 20),
+    channel: ADDRESS,
+    recipients: [PAYEE],
+    split: null,
+    batched: false,
+  };
+  const transactions = [
+    {
+      ...row,
+      signature: SHARED,
+      kind: 'distribute',
+      amountAtomic: '2900000',
+      split: {
+        paidOut: '2900000',
+        gyblosFees: '0',
+        programTreasury: '0',
+        refunded: '100000',
+        channels: 3,
+        unclassified: '0',
+      },
+    },
+    {
+      ...row,
+      signature: '4'.repeat(87),
+      kind: 'open',
+      amountAtomic: '1000000',
+    },
+  ];
+  const others = sources('populated');
+  const asked: (string | null)[] = [];
+  const answer = (url: URL) => {
+    if (url.pathname === '/stats/chain/channels')
+      return { payer: ADDRESS, total: 0, page: 1, channels: [] };
+    if (url.pathname !== '/stats/chain/txs') return others?.(url);
+    const channel = url.searchParams.get('channel');
+    asked.push(channel);
+    return {
+      programId: PAYEE,
+      treasury: PAYEE,
+      transactions: channel === ADDRESS ? transactions : [],
+      total: 0,
+      page: 1,
+      next: null,
+    };
+  };
+  const { pages } = await explorer.render(answer, [
+    `/channels/${ADDRESS}`,
+    `/addresses/${ADDRESS}`,
+    `/search?q=${ADDRESS}`,
+    '/search?q=1111',
+  ]);
+  const [channel = '', address = '', found = '', part = ''] = pages;
+  for (const html of [channel, address]) {
+    assert.equal(text(heading(html)), '$1.00 deposited');
+    const main = /<main\b[^>]*>(.*?)<\/main>/s.exec(html)?.[1] ?? '';
+    assert.match(main, /Several channels/);
+    assert.doesNotMatch(main, /\$2\.9/);
+    assert.match(main, /sr-only">Paid out/);
+  }
+  assert.match(found, new RegExp(`"href":"/channels/${ADDRESS}"`));
+  assert.doesNotMatch(part, /\/channels\//);
+  assert.deepEqual(asked.slice(-2), [ADDRESS, null]);
+});
+
 void test('Network sections link once to their full list', async () => {
   const { pages } = await explorer.render(sources('populated'), ['/']);
   const [html = ''] = pages;

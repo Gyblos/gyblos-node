@@ -21,8 +21,9 @@ import {
 } from '../lib/chain-txs-shape';
 import { dayText } from '../lib/chart-points';
 import { channelHref } from '../lib/config';
-import { ALL_TIME } from '../lib/constants';
+import { TX_TEXT } from '../lib/constants';
 import type { DiscoverySnapshot } from '../lib/discovery';
+import { noTransactionsText } from '../lib/empty-text';
 import { short, type ZoneFormat } from '../lib/format';
 import type { ExplorerQuery } from '../lib/paging';
 import { githubByNode, namesByNode, sellerHref } from '../lib/seller-identity';
@@ -157,7 +158,7 @@ export const txContext = (
 });
 
 export function TxSeller({ row, context }: { row: TxRow; context: TxContext }) {
-  if (row.shared) return <span className="text-dim">Several channels</span>;
+  if (row.shared) return <span className="text-dim">{TX_TEXT.several}</span>;
   if (!row.seller) return <Addr value={row.payTo} />;
   const { nodeId } = row.seller;
   return (
@@ -183,7 +184,7 @@ export const txColumns = (seller: boolean): Column[] => [
 ];
 
 const sellerText = (row: TxRow, context: TxContext) => {
-  if (row.shared) return 'Several channels';
+  if (row.shared) return TX_TEXT.several;
   const nodeId = row.seller?.nodeId;
   return nodeId
     ? sellerLabel(nodeId, context.accounts.get(nodeId) ?? null)
@@ -253,12 +254,6 @@ export function txRows(
   });
 }
 
-function emptyText(query?: ExplorerQuery) {
-  if (query?.before) return 'No older transactions.';
-  if (query && query.days !== ALL_TIME) return 'No transactions in this range.';
-  return query?.type ? 'No transactions of this type.' : 'No transactions yet.';
-}
-
 export function TransactionList({
   table,
   context,
@@ -270,7 +265,7 @@ export function TransactionList({
 }) {
   if (table.error) return <Unavailable />;
   if (!table.transactions.length)
-    return <EmptyPanel>{emptyText(context.query)}</EmptyPanel>;
+    return <EmptyPanel>{noTransactionsText(context.query)}</EmptyPanel>;
   return (
     <>
       <DataTable

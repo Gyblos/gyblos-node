@@ -5,6 +5,7 @@ import { emptyChartText } from '@gyblos/explorer/board-bar-scale';
 import {
   noPayoutsText,
   noReceivedText,
+  noTransactionsText,
   noUnservedText,
 } from '@gyblos/explorer/empty-text';
 import {
@@ -174,6 +175,17 @@ void test('an empty list only says what was read', () => {
     noUnservedText([row('unknown')]),
     'No complete day measured yet.',
   );
+});
+
+void test('an empty transaction list names the filter that emptied it', () => {
+  const lists = [
+    [{ days: 'all' }, 'No transactions yet.'],
+    [{ days: 'all', type: 'payout' }, 'No transactions of this type.'],
+    [{ days: 7, type: 'payout' }, 'No transactions in this range.'],
+    [{ days: 7, before: '7-signature-0' }, 'No older transactions.'],
+  ] as const;
+  for (const [query, text] of lists)
+    assert.equal(noTransactionsText({ before: null, ...query }), text);
 });
 
 void test('a chart without observations does not claim there was no activity', () => {

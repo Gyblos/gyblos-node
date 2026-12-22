@@ -182,6 +182,7 @@ export const PRICE_UNIT = 'USDC per 1M tokens';
 export const TX_TEXT = {
   closes: 'closes the channel',
   batched: 'part of a payout of several channels; see the transaction',
+  several: 'Several channels',
 } as const;
 
 export const NODE_STATE = {

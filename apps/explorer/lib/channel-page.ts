@@ -30,8 +30,11 @@ export function channelStory(newestFirst: readonly ChainTx[]) {
   return {
     steps: steps.map((tx, index) => {
       const before = steps[index - 1]?.blockTime ?? null;
+      const several = tx.batched || (tx.split?.channels ?? 1) > 1;
       return {
         tx,
+        several,
+        amount: several ? null : tx.amount,
         elapsed:
           before === null || tx.blockTime === null
             ? null

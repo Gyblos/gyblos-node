@@ -17,20 +17,15 @@ export function TypeControl({ selected }: { selected: TxType | null }) {
   const navigate = useQueryNavigation();
   const searchParams = useSearchParams();
   return (
-    <div className="max-w-full overflow-x-auto">
-      <SegmentedControl
-        label="Transaction type"
-        options={OPTIONS}
-        selected={selected ?? TX_TYPE.all}
-        onChange={(next) =>
-          navigate(
-            typeHref(
-              searchParams.toString(),
-              next === TX_TYPE.all ? null : next,
-            ),
-          )
-        }
-      />
-    </div>
+    <SegmentedControl
+      label="Transaction type"
+      options={OPTIONS}
+      selected={selected ?? TX_TYPE.all}
+      onChange={(next) =>
+        navigate(
+          typeHref(searchParams.toString(), next === TX_TYPE.all ? null : next),
+        )
+      }
+    />
   );
 }

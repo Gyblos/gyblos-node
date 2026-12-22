@@ -452,8 +452,10 @@ from the chain only.
 ## Explorer search [#explorer-search]
 
 What you type in the explorer's search field goes to the explorer server, which looks for it in the public
-sellers, models and transactions above and answers with links. The server does not keep it, and it does not
-send it to the collector or the discovery index. Do not type anything secret there.
+sellers, models and transactions above and answers with links. The server does not keep it. When you type a
+complete Solana address, the server sends that address to the collector, to find the payment channel at it;
+it sends nothing else you type to the collector, and none of it to the discovery index. Do not type anything
+secret there.
 
 ## Explorer time zone [#explorer-time-zone]
 
