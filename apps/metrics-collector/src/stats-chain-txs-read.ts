@@ -4,6 +4,7 @@ import {
   desc,
   eq,
   gt,
+  gte,
   inArray,
   isNotNull,
   lte,
@@ -56,7 +57,7 @@ const firstRecipient = (owner: string) =>
 const earlierThan = (cursor: ChainTxCursor) =>
   sql`(${chainTxs.slot}, ${ins.signature}, ${ins.instructionIndex}) < (${cursor.slot}, ${cursor.signature}, ${cursor.instructionIndex})`;
 
-const inFeed = ({ recipient, channel, kind }: ChainTxFilters) =>
+const inFeed = ({ recipient, channel, kind, start }: ChainTxFilters) =>
   and(
     eq(chainChannels.gyblos, 1),
     eq(chainTxs.failed, 0),
@@ -65,6 +66,7 @@ const inFeed = ({ recipient, channel, kind }: ChainTxFilters) =>
     kind
       ? sql`+${ins.kind} in ${kinds(CHAIN_TX_KIND_GROUPS[kind])}`
       : undefined,
+    start === null ? undefined : gte(chainTxs.blockTime, start),
   );
 
 function pageKeys(
@@ -307,8 +309,8 @@ export function chainTxReader(
 ): ChainTxReader {
   const orm = createD1Orm(database);
   const numbered = async (query: ChainTxQuery, page: number) => {
-    const { recipient, channel, kind, limit } = query;
-    const filters = { recipient, channel, kind };
+    const { recipient, channel, kind, start, limit } = query;
+    const filters = { recipient, channel, kind, start };
     const read = (position: number) =>
       orm.batch([
         orm

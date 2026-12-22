@@ -10,6 +10,7 @@ import {
   CHAIN_TX_PARAMS as PARAMS,
   type ChainTxKindGroup,
 } from './stats-chain-txs-constants';
+import { hourInstant } from './windows';
 
 export interface ChainTxCursor {
   slot: number;
@@ -56,6 +57,7 @@ export interface ChainTxFilters {
   recipient: string | null;
   channel: string | null;
   kind: ChainTxKindGroup | null;
+  start: number | null;
 }
 
 export interface ChainTxReader {
@@ -102,6 +104,7 @@ const PARAM_ORDER: readonly string[] = [
   PARAMS.RECIPIENT,
   PARAMS.CHANNEL,
   PARAMS.KIND,
+  PARAMS.START,
   PARAMS.PAGE,
 ];
 
@@ -145,9 +148,12 @@ function parseFilters(params: URLSearchParams): ChainTxFilters | undefined {
   const recipient = parseRecipient(params.get(PARAMS.RECIPIENT));
   const channel = parseRecipient(params.get(PARAMS.CHANNEL));
   const kind = params.get(PARAMS.KIND);
-  if (recipient === undefined || channel === undefined) return undefined;
-  if (kind === null) return { recipient, channel, kind };
-  return isKindGroup(kind) ? { recipient, channel, kind } : undefined;
+  const text = params.get(PARAMS.START);
+  const start = text === null ? null : hourInstant(text);
+  if (recipient === undefined || channel === undefined || start === undefined)
+    return undefined;
+  if (kind === null) return { recipient, channel, kind, start };
+  return isKindGroup(kind) ? { recipient, channel, kind, start } : undefined;
 }
 
 export function parseChainTxQuery(
@@ -240,6 +246,7 @@ export async function chainTransactions(
       recipient: query.recipient,
       channel: query.channel,
       kind: query.kind,
+      start: query.start,
     }));
   const page = rows.slice(0, query.limit);
   const last = page.at(-1);
