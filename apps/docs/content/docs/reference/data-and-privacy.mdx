@@ -391,11 +391,12 @@ bodies, addresses or keys in its logs; it counts calls per IP address, node and 
 provider sees the requests and the proxy's address, not yours. To use the proxy, the buyer asks the sign-in service
 for a short-lived RPC token about every four minutes while it makes paid requests.
 
-When the proxy refuses a request or cannot be reached, the buyer sends the same request to the public RPC.
-Transaction reads, the reads that prove a deposit was lost, withdrawals and channel recovery always use the public
-RPC, so the proxy never supplies the proof of a payment. Buyers that are not signed in, devnet buyers and buyers
-whose own RPC (`GYBLOS_RPC_URL` at setup) is a different URL never use the proxy; setting `GYBLOS_RPC_URL` to the
-public default above still uses it.
+When the proxy refuses a request or cannot be reached, the buyer sends the same request to the public RPC. Transaction
+reads, the reads that prove a deposit was lost, withdrawals and channel recovery always use the public RPC, so the
+proxy never supplies the proof of a payment. For up to 10 minutes after a paid answer, the buyer also checks its open
+channel on the public RPC about every 40 seconds, so your next question does not wait for that check. Buyers that are
+not signed in, devnet buyers and buyers whose own RPC (`GYBLOS_RPC_URL` at setup) is a different URL never use the
+proxy; setting `GYBLOS_RPC_URL` to the public default above still uses it.
 
 Each network has its own metrics collector, which reads only that network's chain:
 `collector-mainnet.gyblos.com` for mainnet and `collector.gyblos.com` for devnet. The mainnet collector indexes and lists the

@@ -21,6 +21,7 @@ const EVIDENCE: readonly string[] = [
   ...HINTS,
 ];
 const REFRESH_READ = 'getEpochInfo';
+const TIMED = 'timed ';
 const NODE_PREFIX = 8;
 const AFTER_ANSWER_MS = 1_500;
 
@@ -58,51 +59,45 @@ void test(
         const from = await engine.reads();
         engine.reached = undefined;
         const reply = await buyer.ask(`evidence ${question}`);
-        const reached = engine.reached;
         assert.equal(reply.execution, 'paid', JSON.stringify(reply));
         assert.ok(
-          reached !== undefined,
+          engine.reached !== undefined,
           `${question} never reached the engine`,
         );
         await delay(AFTER_ANSWER_MS);
-        const all = await lines();
-        const before = all.slice(from, reached);
-        const after = all.slice(reached);
-        t.diagnostic(JSON.stringify({ question, before, after }));
-        return { before, after };
+        const read = (await lines()).slice(from);
+        t.diagnostic(JSON.stringify({ question, read }));
+        return read;
       };
       const evidence = (asked: Awaited<ReturnType<typeof ask>>) => ({
-        beforeText: evidenceIn(asked.before),
-        after: evidenceIn(asked.after),
+        waited: evidenceIn(asked.filter((line) => line.startsWith(TIMED))),
+        background: evidenceIn(asked.filter((line) => !line.startsWith(TIMED))),
       });
 
       await buyer.start(['--seller', seller.role.nodeId]);
       assert.deepEqual(evidence(await ask('cold')), {
-        beforeText: [...HINTS, BUYER_TRANSACTION_READ],
-        after: [],
+        waited: [...HINTS, BUYER_TRANSACTION_READ],
+        background: [],
       });
       assert.deepEqual(evidence(await ask('first after the opening')), {
-        beforeText: [BUYER_TRANSACTION_READ, BUYER_TRANSACTION_READ],
-        after: [],
+        waited: [],
+        background: [],
       });
-      assert.deepEqual(evidence(await ask('warm')), {
-        beforeText: [],
-        after: [],
-      });
-      await delay(BATCH_SESSION_DEFAULTS.pollMs);
-      const refreshed = await ask('warm with a background refresh');
-      assert.deepEqual(evidence(refreshed), { beforeText: [], after: [] });
-      assert.ok(
-        methodsIn([...refreshed.before, ...refreshed.after]).includes(
-          REFRESH_READ,
-        ),
-      );
+      for (const background of [
+        [BUYER_TRANSACTION_READ, BUYER_TRANSACTION_READ],
+        [],
+      ]) {
+        await delay(BATCH_SESSION_DEFAULTS.pollMs);
+        const refreshed = await ask('warm with a background check');
+        assert.deepEqual(evidence(refreshed), { waited: [], background });
+        assert.ok(methodsIn(refreshed).includes(REFRESH_READ));
+      }
 
       assert.equal((await buyer.current().stop()).code, 0);
       await buyer.start(['--seller', seller.role.nodeId]);
       assert.deepEqual(evidence(await ask('first after a restart')), {
-        beforeText: [BUYER_TRANSACTION_READ],
-        after: [],
+        waited: [BUYER_TRANSACTION_READ],
+        background: [],
       });
 
       assert.equal((await buyer.current().stop()).code, 0);

@@ -1,7 +1,7 @@
 # ADR 0040: Keep chain reads off the warm paid request path
 
 - Status: Accepted
-- Date: 2026-12-20
+- Date: 2026-12-20, amended 2026-12-21
 - Owners: Gyblos maintainers
 - Supersedes: [ADR 0022](0022-paid-warm-chain-read-budget.md)
 - Amended by: [ADR 0043](0043-seller-opening-verified-once.md), for the seller's
@@ -60,13 +60,40 @@ whether any other instruction moves funds, are not verified.
   is fresh. The decision uses the local journal, written by a single writer
   under the runtime lock, and the latest accepted voucher. The reused status
   reads no genesis hash: the window is keyed by RPC URL, journal path, terms and
-  channel, and only a full status read, which checks the genesis hash, opens it.
+  channel, and only a full status read or the proof of the opening, which both
+  check the genesis hash, opens it.
 - A full status read that finds the channel open opens the window for
   `BUYER_CHANNEL_OBSERVATION.staleMs` (60 s). A reuse that finds the window
   older than `BUYER_CHANNEL_OBSERVATION.backgroundMs` (15 s, the seller's poll
   interval) starts one background status read and does not wait for it. A
   background read that fails or finds the channel not open closes the window;
   one that finds it open restarts the window from the time the read started.
+- A proven opening opens the window too. Before the buyer uses a new channel it
+  waits until the opening is proven at finalized commitment: that check reads
+  the genesis hash, the tip, the account and the opening transaction, and
+  compares the account with the signed terms. The window starts when the check
+  that answered `PRESENT` started, not when the wait began. It opens only while
+  the buyer has signed no charge on the channel, because the check does not
+  compare the settled amount and a settle needs a signed voucher. Any other
+  answer opens nothing.
+- After each paid answer the buyer keeps a fresh window fresh in the background.
+  It reads the channel account once, `BUYER_CHANNEL_OBSERVATION.refreshMs` (40
+  s) after the start of the last read that started or extended the window, and
+  stops `BUYER_CHANNEL_OBSERVATION.idleMs` (10 minutes) after the last paid
+  answer. 40 s is the 60 s bound less the 20 s RPC timeout, so a read that uses
+  its whole timeout still ends inside the window.
+  - It extends the window from the time the read started, and only if the window
+    is still fresh. It never opens one.
+  - It extends only if the response's context slot is higher than the slot of
+    the last single read. A node that stopped at an old slot therefore cannot
+    keep a window open: the window expires as if there were no refresh.
+  - A read that fails, or finds the channel not open, changed or with a settled
+    amount, closes the window.
+  - It does not count as a full read. The 15 s of the background status read run
+    from the last full read, so a question after a pause still starts one.
+  - It uses the configured RPC directly, never the Gyblos RPC proxy: nobody
+    waits for it, and it spends none of the proxy's budget.
+  - Closing the buyer stops it and cancels a read in flight.
 - While the window is fresh the pre-request settlement reconcile is skipped
   (`channelCurrent` in `packages/node/src/buyer-session.ts`).
 - After the answer the buyer makes one account read of the channel. A channel
@@ -75,13 +102,14 @@ whether any other instruction moves funds, are not verified.
   settle or close before it is journaled.
 - A paid request that fails closes the window, so a channel the seller closed or
   refused is read in full before the next request.
-- The background and post-answer reads run outside the request timer, so they
-  are never counted as reads of the request.
+- The background, refresh and post-answer reads run outside the request timer,
+  so they are never counted as reads of the request.
 - The buyer runs today's full pre-request check when:
   - the process has restarted (no window in memory);
-  - the window was closed by a background or post-answer read, or by a failed
-    request; or
-  - the window is older than 60 s.
+  - the window was closed by a background, refresh or post-answer read, or by a
+    failed request; or
+  - the window is older than 60 s: after the idle stop, after the computer slept
+    for longer than that, or when the RPC node stopped advancing.
 
 ### Seller
 
@@ -133,14 +161,15 @@ whether any other instruction moves funds, are not verified.
   worst case the last read lands just before `request_close`, and the seller
   still has about 600 s after it stops serving to recover and settle.
 - Seller early settle (a modified seller): the buyer detects it in the account
-  read after the answer, or at the next background read. The in-flight request
-  is delivered and billed at its price, and no later request goes to that
-  channel without a full status read. The buyer loses nothing beyond the
-  delivered work it signed for: the rest is refunded by `distribute`, and
-  vouchers signed after a seal cannot be settled. A missed post-answer read
-  leaves the window open for at most 60 s, which costs availability and can
-  leave the journal's spend figure too high, but it costs no funds. The
-  retirement rules for such a seller are unchanged.
+  read after the answer, at the next background read, or during a pause at the
+  next refresh, normally within about 40 s. The in-flight request is delivered
+  and billed at its price, and no later request goes to that channel without a
+  full status read. The buyer loses nothing beyond the delivered work it signed
+  for: the rest is refunded by `distribute`, and vouchers signed after a seal
+  cannot be settled. A missed post-answer read leaves the window open for at
+  most 60 s, which costs availability and can leave the journal's spend figure
+  too high, but it costs no funds. The retirement rules for such a seller are
+  unchanged.
 - Seller RPC outage: after 300 s without a successful read, the seller refuses
   new paid requests. Its cached state can be at most that old when it refuses. A
   seller whose RPC is down cannot submit its own settle either, so the outage
@@ -148,11 +177,19 @@ whether any other instruction moves funds, are not verified.
   of work it served but could not settle.
 - Buyer RPC outage: a failed background or post-answer read closes the window,
   and the buyer runs the full pre-request check, as today.
+- A lagging RPC node: a refresh asks for no minimum slot, so a node that is
+  behind but still advancing can hide a settle for as long as it is behind, as
+  it can for the other reads. A node that stopped cannot extend the window past
+  60 s, because of the slot rule. Either case can cost a refused or in-flight
+  request, never funds, and the next question's background read checks again.
 - A changed genesis hash: the RPC URL is fixed for the process and must be https
-  or loopback (ADR 0021), and the window is keyed by it. Only reads that can
-  close the window skip the genesis hash; every read that journals a channel as
-  closed or settled is a full read that checks it. A lying https endpoint
-  remains ADR 0011's residual risk.
+  or loopback (ADR 0021), and the window is keyed by it. The post-answer read
+  and the refresh skip the genesis hash. The first can only close the window.
+  The second can also extend one that a full read or a proven opening started,
+  and it compares the account's payer, mint, salt, open slot, grace period and
+  splits with the signed terms. Every read that journals a channel as closed or
+  settled is a full read that checks it. A lying https endpoint remains ADR
+  0011's residual risk.
 
 ## Consequences
 
@@ -162,20 +199,31 @@ whether any other instruction moves funds, are not verified.
   ask. It now asserts that each warm ask waits on 0 chain reads (the reads made
   inside the buyer's request timer), so any new read on the request path fails
   it. The buyer's other reads, counted until they settle after each answer, stay
-  within 1 per answer plus one background refresh per 15 s; the run pauses 15 s
-  before its last ask so that refresh always happens and is checked. Seller
-  background polls are not counted there. The seller side is
-  `tests/lab/seller-warm-reads-native.test.ts`: over the native program, a warm
-  seller reserves, bills and accepts paid requests with 0 account reads and 0
-  RPC calls, so removing its account cache fails it.
+  within 1 per answer plus one background status read per 15 s; the run pauses
+  15 s before its last ask so that read always happens and is checked. The first
+  one after an opening costs 6 reads instead of 3: it scans the channel's
+  transactions and proves the opening again for the observer that later reads
+  reuse. Before the opening started the window, the second question waited for
+  those 6 reads. Seller background polls are not counted there. The seller side
+  is `tests/lab/seller-warm-reads-native.test.ts`: over the native program, a
+  warm seller reserves, bills and accepts paid requests with 0 account reads and
+  0 RPC calls, so removing its account cache fails it.
 - A buyer process that serves one request, such as each `gyblos buyer chat`
   call, has no window and runs the full pre-request check. The CLI latency lab
   test records its warm budget at 7 chain reads inside the request and 8 for
   every process, with seller polls kept out of the measured chat.
 - A seller's settle or close is seen after the answer, or up to one background
   interval (15 s) later than a fresh read would show it.
-- The background read adds RPC reads only while paid requests use the channel.
-  Idle buyers make none.
+- `tests/lab/paid-window-reads.test.ts` runs the real CLI with the window ten
+  times shorter. The question after an opening and the one after a pause three
+  times the window wait for 0 chain reads. The one after the idle stop, and the
+  one after a pause on a node that stopped, run the full check.
+- The background status read runs only when a paid request uses the channel. The
+  refresh adds at most 90 single account reads per hour and channel while the
+  buyer keeps asking, and at most 15 after the last answer; then an idle buyer
+  makes none. Someone who asks every 3 minutes makes about 160 calls per hour,
+  80 of them refreshes. Sixteen channels in use at once, the maximum, make 4
+  calls per 10 s, against the public RPC's limit of 100 per IP.
 - A seller that loses its RPC for more than 5 minutes stops serving paid work.
   This is a new refusal, reported with the diagnostic code `SELLER_CHAIN_STALE`.
   The buyer shows the refused request as declined, charges nothing and does not
