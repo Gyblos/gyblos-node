@@ -14,7 +14,6 @@ import { CHAT_FAILURE } from '@gyblos/desktop/constants';
 import {
   continueLimitDraft,
   continueLimitError,
-  continueLimitFieldError,
   EXHAUSTED_COPY,
   EXHAUSTED_VIEW,
   exhaustedView,
@@ -71,11 +70,6 @@ void test('no continue limit is never shown as an amount', () => {
   );
   assert.equal(continueLimitDraft(NO_SPENDING_CAP_ATOMIC), '');
   assert.equal(continueLimitDraft('5000000'), '5');
-  const error = (value: string, savedAtomic: string) =>
-    continueLimitFieldError(value, savedAtomic, '1000000');
-  assert.equal(error('', NO_SPENDING_CAP_ATOMIC), '');
-  assert.equal(error('', '5000000'), 'Enter a valid USDC amount.');
-  assert.equal(error('0.5', NO_SPENDING_CAP_ATOMIC), 'Enter at least 1 USDC.');
 });
 
 void test('a refused channel blames the continue limit only when there is one', () => {
@@ -205,12 +199,13 @@ void test('the exhausted-channel turns have no response details to open', () => 
     assert.equal(responseDetailsAvailable({ failureReason }), false);
 });
 
-void test('the continue limit must be a USDC amount that covers one channel deposit', () => {
+void test('the continue limit is empty or a USDC amount that covers one channel deposit', () => {
   assert.equal(continueLimitError('5', '1000000'), '');
   assert.equal(continueLimitError('1', '1000000'), '');
   assert.equal(continueLimitError('0.5', '1000000'), 'Enter at least 1 USDC.');
   assert.equal(continueLimitError('0', '250000'), 'Enter at least 0.25 USDC.');
-  for (const value of ['', 'abc', '-1'])
+  assert.equal(continueLimitError('', '1000000'), '');
+  for (const value of ['abc', '-1'])
     assert.equal(
       continueLimitError(value, '1000000'),
       'Enter a valid USDC amount.',
