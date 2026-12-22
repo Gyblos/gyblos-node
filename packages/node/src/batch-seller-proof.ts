@@ -11,6 +11,7 @@ import {
 import { createDiagnostics } from '@gyblos/runtime/diagnostics';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
+import { stopAbandoned } from './batch-buyer-stop';
 import type {
   BuyerBatchContext,
   BuyerBatchSessionOptions,
@@ -23,6 +24,7 @@ export function sellerProof<Remote extends BatchDestination>(
   signal: AbortSignal,
 ) {
   return async (proof: SellerProof) => {
+    await stopAbandoned(context, proof, signal);
     for (
       let attempt = 0;
       attempt < BATCH_SESSION_DEFAULTS.sellerProofAttempts;

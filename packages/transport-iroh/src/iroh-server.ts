@@ -42,6 +42,7 @@ import { handleIrohConnection } from './iroh-connection';
 import { createPeerLimiter } from './limiter';
 import { loopbackRequest } from './loopback';
 import { relayOnlyAllows } from './paths';
+import { createQuietConnections } from './quiet-connections';
 import { createReceiptServer } from './receipt-server';
 import type { ReceiptService } from './receipt-service';
 import { decodeRequest, encodeResponse } from './wire';
@@ -72,6 +73,7 @@ export function serveIroh(
   const admission = createConnectionAdmission(undefined, limits);
   const sessionQueries = new ControlAdmission(() => performance.now());
   const connections = new Set<Connection>();
+  const quiet = createQuietConnections();
   const streamPeers = new Set<string>();
   let streamsActive = 0;
   let closed = false;
@@ -217,9 +219,12 @@ export function serveIroh(
     const peer = connection.remoteId().toString();
     const alpn = Buffer.from(connection.alpn()).toString();
     const family = connectionFamily(alpn);
+    const paid = paidAlpn(alpn) && batchSessions !== undefined;
+    const slot = `${family}:${peer}`;
+    if (paid) quiet.replace(slot);
     const releasePeer = admission.established(peer, family);
     const releaseQuota = releasePeer
-      ? paidAlpn(alpn) && batchSessions
+      ? paid
         ? limiter.registerQuery(peer, family)
         : limiter.register(peer, family)
       : undefined;
@@ -229,6 +234,13 @@ export function serveIroh(
       return;
     }
     connections.add(connection);
+    const releaseLeases = () => {
+      releaseQuota();
+      releasePeer();
+    };
+    const release = paid
+      ? quiet.hold(slot, connection, releaseLeases)
+      : releaseLeases;
     const controller = new AbortController();
     void connection.closed().then(
       () => controller.abort(),
@@ -268,7 +280,7 @@ export function serveIroh(
         );
         return;
       }
-      if (paidAlpn(alpn) && batchSessions) {
+      if (paid) {
         await batchConnection(connection, controller.signal, peer);
         return;
       }
@@ -284,8 +296,7 @@ export function serveIroh(
     } finally {
       controller.abort();
       connections.delete(connection);
-      releaseQuota();
-      releasePeer();
+      release();
     }
   }
 

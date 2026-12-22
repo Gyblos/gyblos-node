@@ -316,6 +316,7 @@ async function releaseAbandoned(
   if (
     !(await confirm({
       channelId: state.channelId,
+      requestId: abandoned.requestId,
       cumulativeAtomic: state.cumulativeAtomic,
     }))
   )

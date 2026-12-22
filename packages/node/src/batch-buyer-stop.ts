@@ -11,8 +11,39 @@ import { bounded } from './operation';
 
 type Emit = (text: string) => Promise<void>;
 
+const stopClient = <Remote extends BatchDestination>({
+  options,
+  terms,
+}: BuyerBatchContext<Remote>) =>
+  createSessionStopClient(
+    options.endpoint,
+    options.destination,
+    terms.sellerNodeId,
+    options.transport,
+  );
+
+export async function stopAbandoned<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  { channelId, requestId }: SessionStopTarget,
+  signal: AbortSignal,
+) {
+  const client = stopClient(context);
+  const limit = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(BUYER_STOP.noticeMs),
+  ]);
+  try {
+    while (await bounded(client.stop({ channelId, requestId }), limit))
+      await sleep(BUYER_STOP.retryMs, undefined, { signal: limit });
+  } catch {
+    signal.throwIfAborted();
+  } finally {
+    client.close();
+  }
+}
+
 function stopExecution<Remote extends BatchDestination>(
-  { options, terms }: BuyerBatchContext<Remote>,
+  context: BuyerBatchContext<Remote>,
   target: SessionStopTarget,
   halt: AbortSignal,
 ) {
@@ -20,12 +51,7 @@ function stopExecution<Remote extends BatchDestination>(
   let timer: NodeJS.Timeout | undefined;
   let ended = false;
   const notify = async () => {
-    const client = createSessionStopClient(
-      options.endpoint,
-      options.destination,
-      terms.sellerNodeId,
-      options.transport,
-    );
+    const client = stopClient(context);
     try {
       while (
         !ended &&

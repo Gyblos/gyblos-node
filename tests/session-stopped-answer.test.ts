@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { DeclinedChannelRequest } from '@gyblos/node/batch-buyer';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
+import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import {
   CONTROL_METERING_MODES,
   ENGINE_DONE_REASONS,
@@ -219,6 +220,12 @@ void test('a stopped block answer pays only the blocks that arrived', async (t) 
   assert.equal(result.text, received);
   assert.equal(result.usage.outputTokens, received.length);
   settled(f, String((2 + received.length) * 8));
+  const stored = await inspectBatchSession(f.f.buyerOptions.paths);
+  assert.equal(stored?.interruptedQuestions, undefined);
+  f.offers.generate(async () => answer(received));
+  const again = await ask(2);
+  assert.equal((await again.answer).text, received);
+  assert.deepEqual(f.f.calls, ['deposit']);
 });
 
 void test('a block answer stopped before its first block charges nothing', async (t) => {
