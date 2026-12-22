@@ -338,12 +338,12 @@ pnpm gyblos seller service uninstall
 
 On Linux the unit stops the seller with SIGINT and waits 120 s for withdrawal.
 It restarts the seller on failure but gives up after 5 failed starts in 10
-minutes; `systemctl --user reset-failed gyblos-seller` clears that once you fix
-the cause. A user unit stops when you log out and does not start at boot unless
-lingering is on (`sudo loginctl enable-linger ACCOUNT`, once). On a server where
-the seller has its own account, enable lingering, then run the commands in a
-login shell of that account (`sudo -iu ACCOUNT`). Replace `ACCOUNT` with that
-account's name.
+minutes; `gyblos seller service restart` clears that once you fix the cause. An
+engine that is still loading is not a failure: the seller waits for it. A user
+unit stops when you log out and does not start at boot unless lingering is on
+(`sudo loginctl enable-linger ACCOUNT`, once). On a server where the seller has
+its own account, enable lingering, then run the commands in a login shell of
+that account (`sudo -iu ACCOUNT`). Replace `ACCOUNT` with that account's name.
 
 On Windows there is no background service: `gyblos seller service` (install,
 uninstall and restart) reports `SERVICE_PLATFORM_UNSUPPORTED`. Run the seller in
@@ -431,12 +431,13 @@ output is described in the
 [CLI reference](https://docs.gyblos.com/en/reference/cli#status-and-registration).
 
 `Result: RUNNING` (exit 0) needs an active service and a ready daemon.
-`STARTING`, `FAILING`, `STOPPED` and `NOT_CONFIRMED` (no service to confirm the
-process) exit 1. `FAILING` names the failed phase, its static code and a hint,
-such as `SELLER_RELAY_OFFLINE` when no Gyblos relay answered (check HTTPS and
-UDP 7842). Receipt counts cover at most 256 records over 7 days, so a busy
-seller sees a lower bound. It writes nothing and prints no buyer, prompt, key or
-home location.
+`STARTING`, `WAITING`, `FAILING`, `STOPPED` and `NOT_CONFIRMED` (no service to
+confirm the process) exit 1. `WAITING` means that no engine is ready yet: it
+names the code, and the seller keeps trying. `FAILING` names the failed phase,
+its static code and a hint, such as `SELLER_RELAY_OFFLINE` when no Gyblos relay
+answered (check HTTPS and UDP 7842). Receipt counts cover at most 256 records
+over 7 days, so a busy seller sees a lower bound. It writes nothing and prints
+no buyer, prompt, key or home location.
 
 From a checkout, `gyblos seller status` service detection covers the systemd
 unit or launch agent that `seller service install` wrote. Inside the seller

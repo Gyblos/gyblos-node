@@ -66,6 +66,8 @@ export const NODE_ERROR_CODES = {
   SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE: 'SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE',
   // The Iroh endpoint did not come online (no relay within 30 s): a refused relay token or no network.
   SELLER_RELAY_OFFLINE: 'SELLER_RELAY_OFFLINE',
+  SELLER_MEMORY_HEADROOM: 'SELLER_MEMORY_HEADROOM',
+  SELLER_ENGINE_WARMUP_FAILED: 'SELLER_ENGINE_WARMUP_FAILED',
   // The buyer role's RPC does not serve devnet, so paid buying refuses to start.
   BUYER_PAYMENT_NETWORK_MISMATCH: 'BUYER_PAYMENT_NETWORK_MISMATCH',
   // The buyer wallet key is missing, unreadable or not the one role.json names.
@@ -183,6 +185,7 @@ export const NODE_CONFIG_FILENAME = 'config.toml';
 // The `status` values the seller daemon writes to its status.json; `gyblos seller status` reads them.
 export const SELLER_DAEMON_STATES = {
   STARTING: 'starting',
+  WAITING: 'waiting',
   READY: 'ready',
   // Startup threw; status.json keeps the phase and, for a NodeError, its static code.
   FAILED: 'failed',

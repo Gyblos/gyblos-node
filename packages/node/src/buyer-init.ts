@@ -27,6 +27,7 @@ export {
   buyerInitDefaults,
   buyerInitFields,
   buyerInitModelNeedsConfirmation,
+  buyerInitQuantization,
   BuyerInitError,
   validateBuyerInitField,
   type BuyerInitAnswers,

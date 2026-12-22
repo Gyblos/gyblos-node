@@ -102,6 +102,10 @@ void test('seller status: a stopped service is STOPPED even after a failed start
     const stopped = system(home, { daemonInContainer: async () => false });
     const result = await status(home, stopped, [], CONTAINER);
     assert.match(result.stdout, /^Result: STOPPED$/m);
+    assert.match(
+      result.stdout,
+      /^ {2}The last start failed at iroh-endpoint: SELLER_RELAY_OFFLINE \(.*\)$/m,
+    );
   }));
 
 void test('the daemon entry prints a startup NodeError as one line with its hint, and leaves other errors alone', () => {
@@ -158,6 +162,8 @@ void test('a start carries the previous failure: its own failed status, or one a
       phase: 'iroh-endpoint',
     });
     await write({ status: 'starting', phase: 'configuration' });
+    assert.equal(await previousFailure(path), undefined);
+    await write({ status: 'waiting', code: 'ENGINE_UNAVAILABLE' });
     assert.equal(await previousFailure(path), undefined);
     await write({ status: 'ready', lastFailure: { code: 'X' } });
     assert.equal(await previousFailure(path), undefined);

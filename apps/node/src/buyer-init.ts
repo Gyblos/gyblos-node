@@ -19,6 +19,7 @@ import {
   BuyerInitError,
   buyerInitFields,
   buyerInitModelNeedsConfirmation,
+  buyerInitQuantization,
   checkBuyerHome,
   checkBuyerRpc,
   initializeBuyer,
@@ -200,6 +201,8 @@ export async function runBuyerInit(
       return;
     }
     answers[field.key] = value;
+    if (field.key === BUYER_INIT_FIELDS.MODEL_ID)
+      answers.quantization = buyerInitQuantization(value);
   }
   const plan = buildBuyerInit(answers, network);
   terminal.write(

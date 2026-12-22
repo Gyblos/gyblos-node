@@ -243,7 +243,10 @@ export function serviceLocation(
     ),
     disable: [['systemctl', '--user', 'disable', '--now', SERVICE.unit]],
     reload: [['systemctl', '--user', 'daemon-reload']],
-    restart: [['systemctl', '--user', 'restart', SERVICE.unit]],
+    restart: [
+      ['systemctl', '--user', 'reset-failed', SERVICE.unit],
+      ['systemctl', '--user', 'restart', SERVICE.unit],
+    ],
   };
 }
 

@@ -279,10 +279,10 @@ async function restart(
       commands: location.restart.map((command) => command.join(' ')),
     };
   }
+  // bootout fails when the agent is not loaded; what counts is that it is gone before bootstrap.
+  const [clear, ...start] = location.restart;
+  await system.run(clear!, quietOf(output));
   if (kind === SERVICE_KINDS.LAUNCHD) {
-    // bootout fails when the agent is not loaded; what counts is that it is gone before bootstrap.
-    const [stop, ...start] = location.restart;
-    await system.run(stop!, quietOf(output));
     try {
       await waitForAgentUnload(system, `gui/${uid}/${SERVICE.label}`);
       await runAll(start, system, output);
@@ -291,7 +291,7 @@ async function restart(
       output.stderr(`launchctl bootstrap gui/${uid} '${location.path}'\n`);
       throw new ServiceError(SERVICE_ERRORS.RESTART_INCOMPLETE);
     }
-  } else await runAll(location.restart, system, output);
+  } else await runAll(start, system, output);
   output.stdout(`Restarted: ${location.path}\n`);
   return {
     command: SERVICE_COMMANDS.RESTART,

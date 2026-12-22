@@ -23,13 +23,14 @@ Para el vendedor nativo:
 gyblos seller status
 ```
 
-| Resultado       | Qué hacer                                                                                               |
-| --------------- | ------------------------------------------------------------------------------------------------------- |
-| `RUNNING`       | El vendedor está atendiendo. Eso no prueba que esté listado ni que un comprador haya llegado a él       |
-| `STARTING`      | Espera un momento y vuelve a revisar                                                                    |
-| `FAILING`       | Lee la fase, el código y la pista, y busca el código en esta página                                     |
-| `STOPPED`       | Docker: `docker compose up -d --force-recreate seller`. Nativo: vuelve a ejecutar el instalador         |
-| `NOT_CONFIRMED` | Status no pudo confirmar el proceso: comprueba que el contenedor o el servicio esté realmente en marcha |
+| Resultado       | Qué hacer                                                                                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RUNNING`       | El vendedor está atendiendo. Eso no prueba que esté listado ni que un comprador haya llegado a él                                                             |
+| `STARTING`      | Espera un momento y vuelve a revisar                                                                                                                          |
+| `WAITING`       | El motor no está listo, a menudo porque el modelo aún está cargando. El vendedor vuelve a intentarlo solo; si el motor ya funciona, busca el código más abajo |
+| `FAILING`       | Lee la fase, el código y la pista, y busca el código en esta página                                                                                           |
+| `STOPPED`       | Docker: `docker compose up -d --force-recreate seller`. Nativo: vuelve a ejecutar el instalador                                                               |
+| `NOT_CONFIRMED` | Status no pudo confirmar el proceso: comprueba que el contenedor o el servicio esté realmente en marcha                                                       |
 
 En Linux y macOS, status puede decir que el servicio lo instaló una versión anterior. Si
 `gyblos seller service restart` se detiene con `SERVICE_OUTDATED` — el servicio todavía arranca el vendedor con
@@ -130,6 +131,9 @@ sigue rechazando un archivo que valida, ejecuta doctor. Los valores por defecto 
 | Código o síntoma                                 | Solución                                                                                                                                              |
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`           | Comprueba que Ollama funcione y que `qwen3:0.6b` esté descargado. Lee los logs de Ollama en privado. Conserva la URL del motor que puso el instalador |
+| `SELLER_MEMORY_HEADROOM`                         | Hay menos de 1,5 GiB de memoria libre. Libera memoria; el vendedor vuelve a intentarlo solo                                                           |
+| `ENGINE_INVALID_RESPONSE`                        | El motor respondió sin texto utilizable. Si el modelo razona antes de responder, desactiva el razonamiento en la oferta y reinicia el vendedor        |
+| `SELLER_ENGINE_WARMUP_FAILED`                    | Falló la comprobación del motor y de este equipo. El motivo está en `engine-readiness.json`, en la carpeta del vendedor                               |
 | El vendedor Docker falla tras reiniciarse Ollama | Ejecuta `docker compose restart seller` y revisa el estado: ambos comparten un mismo espacio de red                                                   |
 
 ### Relay [#relay]

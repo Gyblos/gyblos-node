@@ -10,8 +10,8 @@ import { runCli } from '@gyblos/node-app/cli';
 import {
   INIT_ERRORS,
   REGISTER_ERRORS,
-  SERVICE,
   SERVICE_ERRORS,
+  STATUS_RESULTS,
 } from '@gyblos/node-app/constants';
 import { parseNodeConfig } from '@gyblos/node/node-config';
 import { sellerSettings } from '@gyblos/node/seller-settings';
@@ -69,7 +69,7 @@ void test('docs: the vLLM guide quotes the commands, output and codes of the sel
       'on Solana mainnet, paying real SOL? (yes/no): ',
       'apps/node/src/cli-register-identity.ts',
     ],
-    ['private-engine-warmup', 'packages/node/src/seller.ts'],
+    ['SELLER_MEMORY_HEADROOM', 'packages/node/src/constants.ts'],
     ['TOKENIZER_UNAVAILABLE', 'packages/node/src/constants.ts'],
     ['ROLE_MISSING', 'packages/node/src/constants.ts'],
     ['INSECURE_URL', 'packages/node/src/constants.ts'],
@@ -96,7 +96,7 @@ void test('docs: the vLLM guide quotes the commands, output and codes of the sel
     SERVICE_ERRORS.COMMAND_FAILED,
     `Quantization [${MODEL.quantization}] (- to clear):`,
     `--mint ${MAINNET_USDC}`,
-    `systemctl --user reset-failed ${SERVICE.unit.replace('.service', '')}`,
+    STATUS_RESULTS.WAITING,
   ];
   for (const [text, source] of owners)
     assert.match(
