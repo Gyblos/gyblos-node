@@ -67,30 +67,35 @@ function abortUnsent(leases: Map<string, PoolLease>, code: SessionCode) {
     if (!lease.sent) lease.controller.abort(new PaymentSessionError(code));
 }
 function createExpiries() {
-  const expiring = new Map<string, Set<Promise<unknown>>>();
+  const expiring = new Map<
+    string,
+    { resolutions: Set<Promise<unknown>>; ended: Promise<void> }
+  >();
   const pending = new Set<Promise<unknown>>();
   return {
     has: (id: string) => expiring.has(id),
+    ended: async (id: string) => expiring.get(id)?.ended,
     resolving(id: string, operation: Promise<boolean>) {
-      const resolutions = expiring.get(id);
-      return resolutions ? trackOperation(resolutions, operation) : operation;
+      const current = expiring.get(id);
+      return current
+        ? trackOperation(current.resolutions, operation)
+        : operation;
     },
     async run(id: string, run: () => Promise<void>) {
       if (expiring.has(id)) return;
       const resolutions = new Set<Promise<unknown>>();
-      expiring.set(id, resolutions);
-      try {
-        await trackOperation(
-          pending,
-          Promise.resolve()
-            .then(run)
-            .finally(async () => {
-              while (resolutions.size) await Promise.allSettled(resolutions);
-            }),
-        );
-      } finally {
-        expiring.delete(id);
-      }
+      const task = trackOperation(
+        pending,
+        Promise.resolve()
+          .then(run)
+          .finally(async () => {
+            while (resolutions.size) await Promise.allSettled(resolutions);
+            expiring.delete(id);
+          }),
+      );
+      const ended = task.catch(() => undefined);
+      expiring.set(id, { resolutions, ended });
+      await task;
     },
     async settled() {
       while (pending.size) await Promise.allSettled([...pending]);
@@ -234,6 +239,7 @@ export function createPoolAdmissions() {
       if (leases.get(id) === lease) leases.delete(id);
     },
     resolving: expiries.resolving,
+    expired: expiries.ended,
     expire: (id: string, run: () => Promise<void>) =>
       closing ||
       gate.summarizing() ||

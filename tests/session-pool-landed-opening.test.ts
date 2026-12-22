@@ -231,10 +231,8 @@ async function killedWithRequest(
 
 for (const [history, check] of [
   ['prepared', 'question'],
-  ['used', 'question'],
   ['declined', 'question'],
   ['prepared', 'job'],
-  ['used', 'job'],
   ['declined', 'job'],
 ] as const)
   void test(
@@ -246,8 +244,6 @@ for (const [history, check] of [
       const [first, second] = fixture.offers;
       assert.ok(first && second);
       await buyer.prepare(await first.quote(1), t.signal);
-      if (history === 'used')
-        await buyer.execute(await first.quote(2), first.input, t.signal);
       await buyer.close();
       if (history === 'declined')
         await (await killedWithRequest(opening, 0xd, 'declined')).dispose();
@@ -270,6 +266,74 @@ for (const [history, check] of [
       assert.equal((await inspectBatchPool(fixture.paths)).length, 2);
     },
   );
+
+void test(
+  'a buyer killed before sending the next question on a used channel stays blocked until its payment is checked',
+  { timeout: 60_000 },
+  async (t) => {
+    const opening = await openingPool(t, () => OPENING_STATUS.PRESENT);
+    const { fixture, buyer, row } = opening;
+    const [first] = fixture.offers;
+    assert.ok(first);
+    await buyer.prepare(await first.quote(1), t.signal);
+    await buyer.execute(await first.quote(2), first.input, t.signal);
+    await buyer.close();
+    await (await killedWithRequest(opening, 0xe)).dispose();
+
+    const restarted = createBuyerSessionPool(fixture.options);
+    t.after(restarted.close);
+    await restarted.returnExpired(t.signal);
+    assert.equal(await restarted.unresolved(), true);
+    assert.equal((await row())?.requestId, 'e'.repeat(32));
+    assert.equal((await row())?.uncertain, true);
+  },
+);
+
+void test(
+  'a question that arrives while the job frees an unsent request waits for it',
+  { timeout: 60_000 },
+  async (t) => {
+    const opening = await openingPool(t, () => OPENING_STATUS.PRESENT);
+    const { fixture, buyer, row } = opening;
+    const [first] = fixture.offers;
+    assert.ok(first);
+    await buyer.prepare(await first.quote(1), t.signal);
+    await buyer.close();
+    await (await killedWithRequest(opening, 0xe)).dispose();
+
+    let reached = () => {};
+    const arrived = new Promise<void>((done) => (reached = done));
+    let release = () => {};
+    const released = new Promise<void>((done) => (release = done));
+    let held = false;
+    const restarted = createBuyerSessionPool({
+      ...fixture.options,
+      pool: async () => {
+        const pool = await fixture.options.pool();
+        return {
+          ...pool,
+          resolve: async (...input: Parameters<typeof pool.resolve>) => {
+            if (!held) {
+              held = true;
+              reached();
+              await released;
+            }
+            return pool.resolve(...input);
+          },
+        };
+      },
+    });
+    t.after(restarted.close);
+    const job = restarted.returnExpired(t.signal);
+    await arrived;
+    const question = restarted.unresolved();
+    setTimeout(release, 100);
+    assert.equal(await question, false);
+    await job;
+    assert.equal((await row())?.uncertain, false);
+    await restarted.execute(await first.quote(4), first.input, t.signal);
+  },
+);
 
 void test(
   'a request the channel journal holds stays on the row of a killed buyer',

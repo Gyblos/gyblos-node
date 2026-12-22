@@ -112,10 +112,15 @@ async function unresolved<Remote extends BatchDestination>(
       continue;
     }
     if (entry.uncertain || entry.requestId !== null || entry.stored?.pending) {
+      const action = channelAction(entry, state.options.now());
+      if (action === CHANNEL_ACTIONS.RELEASE)
+        await bounded(
+          state.admission.expired(entry.terms.sellerNodeId),
+          signal,
+        );
       if (
         state.admission.touching(entry.terms.sellerNodeId) ||
-        (entry.uncertain &&
-          channelAction(entry, state.options.now()) === CHANNEL_ACTIONS.RECOVER)
+        (entry.uncertain && action === CHANNEL_ACTIONS.RECOVER)
       )
         return state.admission.block(true);
       await state.admission.recover(async () => {

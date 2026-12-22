@@ -200,11 +200,9 @@ async function resolve(
     record.state === SESSION_STATES.CLOSED && record.settlement !== null;
   const accepted =
     row.requestId !== null && record.requests[row.requestId]?.accepted === true;
-  const pristine =
-    record.hints === null &&
-    record.opening === null &&
-    Object.keys(record.requests).length === 0;
-  const checking = unsentRequestId ?? row.requestId;
+  const unused = Object.keys(record.requests).length === 0;
+  const pristine = record.hints === null && record.opening === null && unused;
+  const checking = unsentRequestId ?? (unused ? row.requestId : undefined);
   const declined =
     row.requestId !== null &&
     record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] ===

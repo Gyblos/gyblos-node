@@ -334,14 +334,16 @@ void test('uncertain close waits for expiry and courtesy, never from manual revi
   assert.equal(channelAction(entry, due), CHANNEL_ACTIONS.CREDIT);
 });
 
-void test('a request its channel journal does not hold is released, never one still pending there', () => {
+void test('a request an unused channel does not hold is released, never one still pending there or one on a used channel', () => {
   const entry = row('abandoned', { uncertain: true, requestId: 'a' });
   assert.ok(entry.stored);
+  entry.stored.snapshot.cumulativeAtomic = '0';
   for (const review of [undefined, {}, { seller: 'abandoned' }]) {
     assert.equal(channelAction(entry, NOW, review), CHANNEL_ACTIONS.RELEASE);
     for (const change of [
       { pending: true, pendingRequestId: 'a' },
       { snapshot: { ...entry.stored.snapshot, state: SESSION_STATES.OPENING } },
+      { snapshot: { ...entry.stored.snapshot, cumulativeAtomic: '1' } },
     ])
       assert.equal(
         channelAction(

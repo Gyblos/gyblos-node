@@ -112,6 +112,7 @@ function unwrittenRequest(row: ChannelRow) {
     row.uncertain &&
     row.requestId !== null &&
     stored?.snapshot.state === SESSION_STATES.OPEN &&
+    stored.snapshot.cumulativeAtomic === '0' &&
     !stored.pending
   );
 }
