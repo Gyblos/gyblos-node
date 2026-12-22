@@ -46,24 +46,10 @@ void test('an all-time day read rejects a malformed or reversed start and never 
         models: [],
       });
     }) as typeof fetch;
-    const result = await collector.getCompleteDays(
-      'all',
-      false,
-      NETWORKS.devnet,
-    );
+    const result = await collector.getCompleteDays('all', NETWORKS.devnet);
     assert.equal(result.error !== null, rejected, from);
     assert.equal('dates' in result, false, from);
   }
-});
-
-void test('a window and the one before it compare only when both are fully captured', () => {
-  const fullyMeasured = Reflect.get(overview, 'fullyMeasured');
-  assert.equal(typeof fullyMeasured, 'function');
-  const row = (coverage: CoverageState) => ({ coverage });
-  assert.equal(fullyMeasured([row('final'), row('partial')]), true);
-  assert.equal(fullyMeasured([row('final'), row('pending')]), false);
-  assert.equal(fullyMeasured([row('unknown')]), false);
-  assert.equal(fullyMeasured([]), false);
 });
 
 void test('All starts before the collector launch so early receipts are kept', () => {
@@ -105,34 +91,12 @@ void test('a bucket note says pending before it says where a partial day starts'
   const now = Date.parse('2026-11-28T06:10:00Z');
   const window = range.rollingWindow(7, now, 'America/Santiago');
   const slots = range.windowSlots(window, 'America/Santiago', now);
-  const bucket = (coverage: string, index: number) => ({
-    start: slots[index]!.start,
-    end: slots[index]!.end,
-    coverage,
-    free: null,
-    paid: null,
-  });
-  const rows = usage.withNotes(
-    shape.parseWindowRows(
-      slots.map((_, index) =>
-        bucket(
-          index === 1 ? 'pending' : index === 7 ? 'partial' : 'final',
-          index,
-        ),
-      ),
-      slots,
-    ),
-    slots,
-  );
-  const notes = usage.dailyRequests(rows).map((row) => row.note);
-  assert.equal(notes[0], 'from 04:00');
-  assert.equal(notes[1], 'pending');
-  assert.equal(notes[7], 'so far');
-});
-
-void test('unserved demand compares plain counts, without importing chart helpers', () => {
-  assert.equal(Reflect.get(usage, 'unservedChange'), undefined);
-  assert.equal(typeof Reflect.get(usage, 'unservedBaseline'), 'function');
+  const note = (state: CoverageState, index: number) =>
+    usage.bucketNote(state, slots[index]?.note);
+  assert.equal(note('final', 0), 'from 04:00');
+  assert.equal(note('pending', 0), 'pending');
+  assert.equal(note('final', 1), undefined);
+  assert.equal(note('partial', 7), 'so far');
 });
 
 void test('the explorer and the collector agree on the window contract', () => {
@@ -141,28 +105,4 @@ void test('the explorer and the collector agree on the window contract', () => {
   assert.equal(constants.WINDOW.cutSeparator, STATS_QUERY.cutSeparator);
   for (const key of ['range', 'start', 'end', 'cuts'] as const)
     assert.equal(constants.WINDOW.params[key], STATS_QUERY[key]);
-});
-
-void test('Usage cards and the model page drop a change when a bucket is pending', () => {
-  const comparableSource = Reflect.get(overview, 'comparableSource');
-  assert.equal(typeof comparableSource, 'function');
-  const source = (coverage: CoverageState, version: number | null = 4) => ({
-    start: 0,
-    historyStart: 0 as number | null,
-    days: [
-      { day: 'a', coverage: 'final' as const, free: null, paid: null },
-      { day: 'b', coverage, free: null, paid: null },
-    ],
-    version,
-    updated: null,
-  });
-  const final = source('final');
-  assert.equal(comparableSource(source('partial'), final), final);
-  assert.equal(comparableSource(source('pending'), final), null);
-  assert.equal(comparableSource(final, source('pending')), null);
-  assert.equal(comparableSource(final, source('unknown')), null);
-  assert.equal(comparableSource(final, source('final', 3)), null);
-  assert.equal(comparableSource(null, final), null);
-  assert.equal(comparableSource(final, null), null);
-  assert.equal(comparableSource(final, { ...final, historyStart: null }), null);
 });

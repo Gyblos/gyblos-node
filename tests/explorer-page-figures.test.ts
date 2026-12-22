@@ -99,6 +99,9 @@ const period = (at: number, end: number, output = 20n) => ({
 const history = (points: ReturnType<typeof period>[], extra = {}) => ({
   error: false,
   truncated: false,
+  hasPeriods: true,
+  from: 0,
+  to: 12,
   series: [
     {
       modelId: 'qwen3',

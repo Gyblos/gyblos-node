@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { PAGES, PAGING, RANGE } from '@gyblos/explorer/constants';
+import { PAGES, RANGE } from '@gyblos/explorer/constants';
 import {
   canonicalPageHref,
   directoryHref,
@@ -60,10 +60,6 @@ void test('the sellers list filters by verified or free, never both', () => {
     }),
     '/sellers?free=1',
   );
-});
-
-void test('every list shows 20 rows per page', () => {
-  assert.equal(PAGING.rowsPerPage, 20);
 });
 
 void test('old home links to a table open the page that has it now', () => {

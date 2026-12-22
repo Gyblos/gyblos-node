@@ -68,7 +68,6 @@ export const DISPLAY = {
   // Digits of a short transaction signature on each side of the ellipsis.
   signatureEdge: 6,
   // Uptime windows shown, in days.
-  dayWindow: 1,
   weekWindow: 7,
   // Median latency.
   median: 0.5,

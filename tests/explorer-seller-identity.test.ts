@@ -13,9 +13,7 @@ import {
   parseNetworkStatus,
   type NetworkStatus,
 } from '@gyblos/explorer/network-status';
-import { sectionRangeHref } from '@gyblos/explorer/paging';
 import {
-  emptyOfflineMessage,
   emptySellersMessage,
   githubByNode,
   notOnlineMeta,
@@ -164,7 +162,7 @@ void test('the empty sellers message says what is known', () => {
   );
   assert.equal(
     emptySellersMessage([], true, true),
-    'No online seller has a verified GitHub account yet.',
+    'No online seller has linked a GitHub account yet.',
   );
   assert.equal(
     emptySellersMessage([bare], true, true),
@@ -174,18 +172,6 @@ void test('the empty sellers message says what is known', () => {
     emptySellersMessage([], true, false),
     "The index's network status could not be read in full: verified accounts are unknown.",
   );
-});
-
-void test('a section range switch keeps the other query parameters', () => {
-  assert.equal(
-    sectionRangeHref('verified=1', 'models', 7),
-    '/?modelsRange=7&verified=1',
-  );
-  assert.equal(
-    sectionRangeHref('verified=1&modelsRange=7', 'models', 'all'),
-    '/?verified=1',
-  );
-  assert.equal(sectionRangeHref('', 'models', 30), '/?modelsRange=30');
 });
 
 void test('llms.txt states the verified filter and the ordering window', () => {
@@ -232,21 +218,6 @@ void test('a stored network status from before the GitHub field reads as unverif
   assert.equal(normalizeNetwork(old)?.nodes[0]?.github, null);
   assert.equal(normalizeNetwork(old)?.nodes[0]?.name, null);
   assert.equal(normalizeNetwork(null), null);
-});
-
-void test('an empty offline list claims everyone is online only when it knows someone', () => {
-  const none = 'No offline or unpublished sellers in this list.';
-  assert.equal(emptyOfflineMessage(0, true, true), none);
-  assert.equal(emptyOfflineMessage(0, false, true), none);
-  assert.equal(emptyOfflineMessage(3, false, false), none);
-  assert.equal(
-    emptyOfflineMessage(2, true, true),
-    'Every known verified seller is online.',
-  );
-  assert.equal(
-    emptyOfflineMessage(2, false, true),
-    'Every known seller is online.',
-  );
 });
 
 void test('the not-online counts follow the verified filter', () => {

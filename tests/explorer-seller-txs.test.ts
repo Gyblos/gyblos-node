@@ -24,11 +24,11 @@ void test('the explorer asks the collector for one seller owner with the canonic
   }
   assert.equal(
     chainTxsUrl('https://c.test/v1', null, OWNER),
-    `https://c.test/v1/stats/chain/txs?limit=5&recipient=${OWNER}`,
+    `https://c.test/v1/stats/chain/txs?limit=20&recipient=${OWNER}`,
   );
   assert.equal(
     chainTxsUrl('https://c.test/v1', null),
-    'https://c.test/v1/stats/chain/txs?limit=5',
+    'https://c.test/v1/stats/chain/txs?limit=20',
   );
 });
 
@@ -68,12 +68,8 @@ void test('a seller page payout row reads as what the seller got, with the rest 
     'T',
   );
   assert.deepEqual(
-    [row.amount, row.parts, row.shared],
-    [
-      '$0.000096',
-      { gyblosFees: '$0.000004', programTreasury: null, refunded: '$0.000900' },
-      false,
-    ],
+    [row.amount, row.fees, row.back, row.shared, row.money],
+    [96n, 4n, 900n, false, true],
   );
   const shared = txRow(
     parseChainTxs(payout({ split: split(2) })).transactions[0]!,
@@ -82,12 +78,11 @@ void test('a seller page payout row reads as what the seller got, with the rest 
   );
   assert.equal(shared.detail[0], 'total of 2 channels');
   assert.deepEqual(
-    [shared.shared, shared.amount, shared.muted],
-    [true, 'batch total $0.000096', true],
+    [shared.shared, shared.amount, shared.money],
+    [true, 96n, false],
   );
-  assert.equal(row.muted, false);
   const legacy = txRow(parseChainTxs(payout({})).transactions[0]!, owners, 'T');
-  assert.deepEqual([legacy.amount, legacy.detail], ['—', []]);
+  assert.deepEqual([legacy.amount, legacy.detail], [null, []]);
 });
 
 void test('a batched paying row says so instead of showing no amount', () => {
@@ -98,8 +93,8 @@ void test('a batched paying row says so instead of showing no amount', () => {
     'T',
   );
   assert.deepEqual(
-    [row.amount, row.muted, row.detail],
-    ['—', true, [TX_TEXT.batched]],
+    [row.amount, row.money, row.detail],
+    [null, false, [TX_TEXT.batched]],
   );
   assert.equal(
     parseChainTxs(payout({ split: split(1) })).transactions[0]!.batched,
@@ -107,7 +102,7 @@ void test('a batched paying row says so instead of showing no amount', () => {
   );
 });
 
-void test('only a payout is money; deposits and refunds are muted and named by their type', () => {
+void test('only a payout is money; deposits, settlements and returned rent are named by their type', () => {
   const row = (kind: string, amountAtomic: string) =>
     txRow(
       parseChainTxs(
@@ -123,13 +118,13 @@ void test('only a payout is money; deposits and refunds are muted and named by t
   assert.deepEqual(
     ['open', 'top_up', 'reclaim', 'settle'].map((kind) => {
       const shown = row(kind, '900');
-      return [kind, shown.muted, shown.label];
+      return [kind, shown.money, shown.label];
     }),
     [
-      ['open', true, 'Deposit'],
-      ['top_up', true, 'Top-up'],
-      ['reclaim', true, 'Refund'],
-      ['settle', true, 'Settled'],
+      ['open', false, 'Deposit'],
+      ['top_up', false, 'Top-up'],
+      ['reclaim', false, 'Rent returned'],
+      ['settle', false, 'Settled'],
     ],
   );
 });

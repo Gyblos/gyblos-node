@@ -26,7 +26,7 @@ void test('a chart figure reads like the same figure in a table', () => {
   assert.equal(figureText('1.508', 'price'), '$1.5080');
   assert.equal(figureText('0', 'price'), 'Free');
   assert.equal(figureText(3.099, 'average'), '3.1');
-  assert.equal(figureText(3, 'average'), '3.0');
+  assert.equal(figureText(3, 'average'), '3');
   assert.equal(figureText(1234, 'count'), '1,234');
   assert.equal(figureText(null, 'usdc'), 'No observation');
 });

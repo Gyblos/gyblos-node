@@ -55,7 +55,6 @@ export interface Slot {
   end: number;
   day: string;
   tick: string;
-  band: string;
   note?: string;
 }
 
@@ -209,12 +208,6 @@ export function windowSlots(
           : unit === UNIT.MONTH || unit === UNIT.YEAR
             ? label
             : day.slice(MONTH_DAY_START),
-      band:
-        unit === UNIT.HOUR
-          ? day
-          : unit === UNIT.DAY
-            ? day.slice(0, MONTH_LENGTH)
-            : day.slice(0, YEAR_LENGTH),
       ...(note ? { note } : {}),
     };
   });

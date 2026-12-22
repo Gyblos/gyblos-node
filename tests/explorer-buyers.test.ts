@@ -7,7 +7,7 @@ import {
   type NetworkBuyers,
 } from '@gyblos/explorer/collector-shape';
 import { NETWORKS } from '@gyblos/explorer/config';
-import { buyersText, newBuyersText } from '@gyblos/explorer/usage';
+import { buyersFigure, figureLabel } from '@gyblos/explorer/figures';
 import { runAggregation } from '@gyblos/metrics-collector/aggregate';
 import { createMetricsCollector } from '@gyblos/metrics-collector/app';
 import {
@@ -59,20 +59,13 @@ void test('network buyers are checked at the boundary, and an older collector ha
     });
 });
 
-void test('withheld buyer counts read as "< 5", never zero, and new buyers keep free and paid apart', () => {
-  assert.equal(buyersText(hidden), `< ${AGGREGATES.minPublicBuyers}`);
-  assert.equal(buyersText(shown(1234)), '1,234');
+void test('withheld buyer counts read as "< 5", never zero, and an unknown count as no data', () => {
   assert.equal(
-    newBuyersText(
-      {
-        free: { allTime: shown(9), newInRange: shown(6) },
-        paid: { allTime: hidden, newInRange: hidden },
-      },
-      30,
-    ),
-    'New in the last 30 complete UTC days: 6 free · < 5 paid',
+    figureLabel(buyersFigure(hidden)),
+    `< ${AGGREGATES.minPublicBuyers}`,
   );
-  assert.equal(newBuyersText(null, 7), undefined);
+  assert.equal(figureLabel(buyersFigure(shown(1234))), '1,234');
+  assert.equal(figureLabel(buyersFigure(null)), '–');
 });
 
 void test('the explorer reads the buyers the collector publishes', async () => {
@@ -106,7 +99,7 @@ void test('the explorer reads the buyers the collector publishes', async () => {
   });
 });
 
-void test('a malformed buyerTotals empties only the Buyers card, not the collector read', async () => {
+void test('a malformed buyerTotals empties only the buyer counts, not the collector read', async () => {
   const network = {
     aggregatedAt: 1,
     days: [{ day: DAY, free: null, paid: null, observed: null, demand: [] }],
@@ -126,7 +119,7 @@ void test('a malformed buyerTotals empties only the Buyers card, not the collect
       ),
     );
   }) as typeof fetch;
-  const snapshot = await getCompleteDays(7, false, NETWORKS.devnet);
+  const snapshot = await getCompleteDays(7, NETWORKS.devnet);
   assert.equal(snapshot.error, null);
   assert.equal(snapshot.days.length, 1);
   assert.equal(snapshot.buyerTotals, null);
@@ -142,7 +135,7 @@ void test('All rejects collector responses that silently default to a bounded wi
       models: [],
     }),
   );
-  const result = await getCompleteDays('all', false, NETWORKS.devnet);
+  const result = await getCompleteDays('all', NETWORKS.devnet);
   assert.ok(result.error);
 });
 
@@ -161,7 +154,7 @@ void test('All requests the entire published history without a fixed start date'
       models: [],
     });
   });
-  const result = await getCompleteDays('all', false, NETWORKS.devnet);
+  const result = await getCompleteDays('all', NETWORKS.devnet);
   assert.equal(result.error, null);
   assert.equal(urls.length, 2);
   assert.ok(

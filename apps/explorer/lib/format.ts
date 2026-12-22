@@ -87,7 +87,6 @@ export interface ZoneFormat {
   minute: (ms: number | null) => string;
   offset: (at: number) => string;
   zoned: (ms: number | null) => string;
-  stamp: (ms: number | null) => string;
   day: (at: number) => string;
 }
 
@@ -136,7 +135,6 @@ export function zoneFormat(requested: string): ZoneFormat {
     minute,
     offset,
     zoned,
-    stamp: built.zone === TIME_ZONE.utc ? minute : zoned,
     day: (at) => built.day.format(at),
   };
 }

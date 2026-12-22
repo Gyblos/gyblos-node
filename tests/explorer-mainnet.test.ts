@@ -45,6 +45,7 @@ import {
 } from '@gyblos/explorer/network-switch';
 import { getOfferPriceHistory } from '@gyblos/explorer/offer-price-history';
 import { directoryHref, readQuery } from '@gyblos/explorer/paging';
+import { rollingWindow, windowSlots } from '@gyblos/explorer/range';
 import { scheduled } from '@gyblos/explorer/scheduled';
 import { V2_PRICING } from '@gyblos/protocol/constants';
 
@@ -176,9 +177,12 @@ void test('mainnet reads go to the mainnet collector and index, and keep only ma
     return Promise.resolve(Response.json(answer));
   }) as typeof fetch;
 
-  await getCompleteDays(7, false, NETWORKS.mainnet);
+  await getCompleteDays(7, NETWORKS.mainnet);
   await getTransactionTable(readQuery({}), null, NETWORKS.mainnet);
-  await getSellersOnlineHistory(now, 'UTC', NETWORKS.mainnet);
+  await getSellersOnlineHistory(
+    windowSlots(rollingWindow(7, now, 'UTC'), 'UTC', now),
+    NETWORKS.mainnet,
+  );
   assert.deepEqual(
     [...new Set(hosts)],
     [host(NETWORKS.mainnet.collectorUrl), host(NETWORKS.mainnet.discoveryUrl)],
@@ -200,8 +204,8 @@ void test('mainnet reads go to the mainnet collector and index, and keep only ma
   answer = {
     model: model.modelId,
     generatedAt: now,
-    from: now - 7 * day,
-    days: 7,
+    from: now - 92 * day,
+    days: 92,
     truncated: false,
     periods: [
       {
@@ -218,10 +222,7 @@ void test('mainnet reads go to the mainnet collector and index, and keep only ma
     ],
   };
   hosts.length = 0;
-  const history = await getOfferPriceHistory(
-    { model, days: 7 },
-    NETWORKS.mainnet,
-  );
+  const history = await getOfferPriceHistory({ model }, NETWORKS.mainnet);
   assert.deepEqual(hosts, [host(NETWORKS.mainnet.discoveryUrl)]);
   assert.equal(history.error, false);
   assert.deepEqual(
@@ -246,26 +247,18 @@ void test('a network switch on a transaction, seller or model page goes to its l
 });
 
 void test('a network switch from a model or seller page keeps the range its list link carries', () => {
-  const models = new URLSearchParams({ [RANGE.sections.models.param]: '30' });
+  const models = new URLSearchParams({ [RANGE.param]: '30' });
   const modelList = networkSwitchHref('/models/model-slug', models);
   assert.equal(
     modelList,
-    directoryHref(
-      PAGES.models,
-      readQuery(models, '/models/model-slug'),
-      'models',
-    ),
+    directoryHref(PAGES.models, readQuery(models, '/models/model-slug')),
   );
   assert.notEqual(modelList, PAGES.models);
-  const sellers = new URLSearchParams({ [RANGE.sections.activity.param]: '7' });
+  const sellers = new URLSearchParams({ [RANGE.param]: '7' });
   const sellerList = networkSwitchHref('/sellers/node', sellers);
   assert.equal(
     sellerList,
-    directoryHref(
-      PAGES.sellers,
-      readQuery(sellers, '/sellers/node'),
-      'activity',
-    ),
+    directoryHref(PAGES.sellers, readQuery(sellers, '/sellers/node')),
   );
   assert.notEqual(sellerList, PAGES.sellers);
   assert.equal(

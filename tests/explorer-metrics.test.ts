@@ -76,9 +76,8 @@ void test('free and paid figures are never added up', () => {
       {
         day: '2026-11-16',
         coverage: 'final',
-        free: { ...side(10_000, 9_900, 100, 50_000), authorizedAtomic: null },
-        paid: { ...side(50, 30, 20, 400), authorizedAtomic: '1000' },
-        observed: null,
+        free: side(10_000, 9_900, 100, 50_000),
+        paid: side(50, 30, 20, 400),
         demand: [{ modelId: 'wanted/model', requests: 3 }],
       },
     ],
@@ -93,8 +92,6 @@ void test('free and paid figures are never added up', () => {
     [usage.paid.requests, usage.paid.successRate, usage.paid.outputTokens],
     [50, 0.6, 400],
   );
-  assert.equal(usage.authorized, 1000n);
-  assert.equal(usage.unserved, 3);
 });
 
 void test('a collector day is checked at the boundary', () => {
@@ -313,14 +310,9 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
     return {
       ...base,
       outcomes: { completed, failed, cancelled },
-      authorizedAtomic: null,
-      sellers: null,
-      observed: null,
       decode: null,
-      firstText: null,
     };
   };
-  const speed = { samples: 3, p50MinTokensPerSecond: 20 };
   const stats: ModelStat[] = [
     {
       modelId: 'served',
@@ -329,11 +321,8 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
       free: null,
       paid: {
         ...withCancel(18, 2, 3),
-        observed: { buyerFirstToken: latency(1500, 1800), engineSpeed: speed },
         decode: {
-          samples: 7,
-          tpot: { p50Ms: 5, p95Ms: 10, lastMs: 1000 },
-          tokensPerSecond: { p50Min: 200, p5Min: 100 },
+          tokensPerSecond: { p50Min: 200 },
         },
       },
     },
@@ -359,14 +348,11 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
       paid: null,
     },
     {
-      modelId: 'engine-only',
+      modelId: 'idle',
       variant: null,
       quantization: null,
       free: null,
-      paid: {
-        ...withCancel(0, 0, 0),
-        observed: { buyerFirstToken: latency(), engineSpeed: speed },
-      },
+      paid: withCancel(0, 0, 0),
     },
   ];
   const rows = modelRows(offers.models, stats);
@@ -403,41 +389,8 @@ void test('cancellations stay out of the success rate', () => {
   const day = (cancelled: number) => ({
     ...side(30, 18, 2, 0),
     outcomes: { completed: 18, failed: 2, cancelled },
-    authorizedAtomic: null,
   });
   assert.equal(successRate([day(10)]), 0.9);
-});
-
-void test('a model side reads its observations, and their absence as no data', () => {
-  const totals = {
-    ...side(2, 2, 0, 0),
-    authorizedAtomic: null,
-  };
-  const model = parseModel({
-    modelId: 'm',
-    variant: null,
-    quantization: null,
-    free: { ...totals, observed: null },
-    paid: {
-      ...totals,
-      authorizedAtomic: '7',
-      observed: {
-        buyerFirstToken: latency(1200),
-        engineSpeed: { samples: 1, p50MinTokensPerSecond: 50 },
-      },
-    },
-  });
-  assert.equal(model.free?.observed, null);
-  assert.equal(model.paid?.observed?.buyerFirstToken.samples, 1);
-  assert.equal(model.paid?.observed?.engineSpeed.p50MinTokensPerSecond, 50);
-  assert.throws(
-    () =>
-      parseModel({
-        modelId: 'm',
-        free: { ...totals, observed: { buyerFirstToken: latency(1) } },
-      }),
-    /observed\.engineSpeed/,
-  );
 });
 
 void test('the current period stays known while the index waits for its next run', () => {

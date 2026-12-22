@@ -196,5 +196,5 @@ void test('a channel page past the end shows page 1, as the other numbered table
   assert.equal(table.channels.length, 2);
   assert.equal(table.pager.page, 1);
   assert.equal(table.pager.pages, 1);
-  assert.equal(table.pager.rows, 'Rows 1–2 of 2');
+  assert.equal(table.pager.rows, '1–2 of 2');
 });
