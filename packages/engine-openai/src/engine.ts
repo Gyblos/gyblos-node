@@ -15,7 +15,6 @@ import { boundedText, serverSentData } from '@gyblos/core/engine-http';
 import {
   deliverText,
   doneReasonFrom,
-  elapsedNanoseconds,
   errorFields,
   generationAttempt,
   isJsonFields,
@@ -57,7 +56,7 @@ import {
   type OpenAiThinkingSwitch,
 } from './constants';
 import { applyToolDeltas, openAiMessages, openAiTools } from './tools';
-import { providerUsage } from './usage';
+import { providerUsage, usageOf } from './usage';
 
 export interface OpenAiEngineSettings {
   // The API base, ending in its version (https://api.example.com/v1).
@@ -229,13 +228,17 @@ async function readCompletion(
     completion.toolProgress = false;
     const fragments = applyEvent(event, completion, thinks);
     const final = completion.finish && isJsonFields(event.usage);
-    if (input.onFinalResult && !final) completion.usage = undefined;
-    if (final && input.onFinalResult) {
+    if (input.onFinalMetering && !final) completion.usage = undefined;
+    if (final && completion.usage && input.onFinalMetering) {
       const text = completion.text + fragments.text;
       const reasoning = completion.reasoning + fragments.reasoning;
+      const tools = completion.calls
+        .map((call) => call.name + call.arguments)
+        .join('');
       boundOutput(completion, fragments.text + fragments.reasoning);
-      input.onFinalResult(
-        resultOf({ ...completion, text, reasoning }, input, started),
+      input.onFinalMetering(
+        reasoning + text + tools,
+        usageOf(completion.usage, started),
       );
     }
     if (!fragments.text && !fragments.reasoning && completion.toolProgress)
@@ -287,13 +290,7 @@ function resultOf(
     ...(calls.length
       ? { toolCalls: finishedToolCalls(calls, input.tools) }
       : {}),
-    usage: {
-      ...usage,
-      totalDurationNs: elapsedNanoseconds(started),
-      loadDurationNs: 0,
-      inputDurationNs: 0,
-      outputDurationNs: 0,
-    },
+    usage: usageOf(usage, started),
   };
 }
 
