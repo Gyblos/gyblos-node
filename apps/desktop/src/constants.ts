@@ -286,6 +286,7 @@ export const DESKTOP_LOGIN = {
   STATE: 'desktop:login-state',
   READ: 'desktop:login-read',
   LOGOUT_MS: 70000,
+  REFRESH_RETRY_MS: 10000,
   HELP: 'Recover funds and close channels',
   DIAGNOSTICS: {
     component: 'desktop-login',

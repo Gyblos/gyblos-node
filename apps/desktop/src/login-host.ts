@@ -5,6 +5,7 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  powerMonitor,
   shell,
   utilityProcess,
   type BrowserWindow,
@@ -88,6 +89,7 @@ export function registerLogin(
     );
     app.quit();
   }
+  powerMonitor.on('resume', session.resume);
   child.on('message', (input: unknown) => {
     try {
       session.receive(input);
@@ -101,13 +103,17 @@ export function registerLogin(
   signal.addEventListener(
     'abort',
     () => {
+      powerMonitor.off('resume', session.resume);
       session.clear();
       child.kill();
     },
     { once: true },
   );
   const finish = connectLogin(window, session, logout, showBrowser);
-  return Object.assign(finish, { welcome: () => welcomeMode(session.read()) });
+  return Object.assign(finish, {
+    authorized: session.authorized,
+    welcome: () => welcomeMode(session.read()),
+  });
 }
 function welcomeMode(
   current: ReturnType<ReturnType<typeof loginSession>['read']>,

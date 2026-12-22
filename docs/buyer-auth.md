@@ -47,8 +47,10 @@ timestamps are UTC epoch milliseconds. Bind the local profile to the confirmed
 account and never reassign a wallet on account mismatch. Use one refresh at a
 time and save the rotated token atomically. The buyer checks for renewal with 60
 seconds remaining. At 45 seconds the desktop reuses a fresh saved session or
-waits for an ongoing rotation of the same profile. A lost rotation can require
-another sign-in.
+waits for an ongoing rotation of the same profile. After a temporary failure,
+the desktop retries after ten seconds. On resume it checks the wall clock and
+renews overdue access before allowing new paid actions. An issuer rejection
+requires another sign-in. A lost rotation can also require another sign-in.
 
 The access token is a compact EdDSA JWT. Its canonical header fixes `typ` to
 `gyblos-buyer+jwt` and carries the configured `kid`. The claims bind issuer

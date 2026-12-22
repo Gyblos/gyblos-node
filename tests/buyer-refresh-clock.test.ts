@@ -14,6 +14,7 @@ import {
 } from '@gyblos/config/desktop-login';
 import { loginSession } from '@gyblos/desktop/login-model';
 import {
+  BUYER_AUTH_ERRORS,
   issueBuyerAccess,
   BUYER_AUTH_LIMITS as LIMIT,
 } from '@gyblos/protocol/buyer-auth';
@@ -22,7 +23,7 @@ import { batchDeferred } from './support/batch-deferred';
 import { session } from './support/buyer-session';
 import { PUBLIC_TEST_NOW, publicFixture } from './support/public-records';
 
-async function setup(t: TestContext, lag = 0) {
+async function setup(t: TestContext, lag = 0, refusal?: string) {
   const root = await mkdtemp(join(tmpdir(), 'refresh-clock-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'buyer'), { mode: 0o700 });
@@ -59,12 +60,13 @@ async function setup(t: TestContext, lag = 0) {
     publish: (state) => states.push(state),
     request: async (route) => {
       calls.push(route);
+      if (refusal && calls.length === 1) throw new Error(refusal);
       return next;
     },
   });
   await login.restore();
   assert.equal(states.at(-1)?.phase, S.ACTIVE);
-  return { login, states, profile, desktop, open, prior, next, calls };
+  return { login, states, profile, desktop, open, prior, next, calls, issue };
 }
 
 void test('a lagging profile persists a rotation without relaxing either refresh bound', async (t) => {
@@ -163,4 +165,102 @@ void test('desktop cannot adopt a replacement login as a competing rotation', as
     states.map((s) => s.phase),
     [S.ACTIVE, S.FAILED],
   );
+});
+
+for (const code of [
+  BUYER_AUTH_ERRORS.UNAUTHORIZED,
+  BUYER_AUTH_ERRORS.UNAVAILABLE,
+]) {
+  void test('desktop distinguishes refresh response ' + code, async (t) => {
+    const { login, states, calls } = await setup(t, 0, code);
+    t.mock.timers.tick(14000);
+    await login.restore(true);
+    assert.equal(calls.length, 1);
+    assert.equal(
+      states.at(-1)?.phase,
+      code === BUYER_AUTH_ERRORS.UNAUTHORIZED ? S.OUT : S.FAILED,
+    );
+  });
+}
+
+void test('a profile keeps the unspent refresh token across an outage and renews after sleep', async (t) => {
+  const { login, states, profile, next, prior, issue, calls } = await setup(
+    t,
+    0,
+    BUYER_AUTH_ERRORS.UNAVAILABLE,
+  );
+  t.mock.timers.tick(14000);
+  await login.restore(true);
+  assert.equal(states.at(-1)?.phase, S.FAILED);
+  assert.equal(
+    (await profile.read())?.session?.refreshToken,
+    prior.refreshToken,
+  );
+  t.mock.timers.tick(LIMIT.accessMs + 60000);
+  await assert.rejects(profile.checked(prior));
+  Object.assign(next, await issue(Date.now()), {
+    refreshExpiresAt: Date.now() + LIMIT.refreshMs,
+  });
+  await login.restore(true);
+  assert.equal(states.at(-1)?.phase, S.ACTIVE);
+  assert.deepEqual((await profile.read())?.session, next);
+  assert.equal(calls.length, 2);
+});
+
+void test('a rejected early refresh cannot unlock the next desktop process', async (t) => {
+  const { login, open, prior } = await setup(
+    t,
+    0,
+    BUYER_AUTH_ERRORS.UNAUTHORIZED,
+  );
+  t.mock.timers.tick(14000);
+  assert.ok(prior.expiresAt > Date.now());
+  await login.restore(true);
+  const states: LoginState[] = [];
+  const other = desktopLogin({
+    profile: open(),
+    nodeId: 'ab'.repeat(32),
+    now: Date.now,
+    wait: async () => {},
+    publish: (state) => states.push(state),
+    request: async () => assert.fail(),
+  });
+  await other.restore();
+  assert.deepEqual(
+    states.map((s) => s.phase),
+    [S.OUT],
+  );
+  assert.equal((await open().read())?.accountId, prior.accountId);
+});
+
+void test('rejection of a stale session cannot suspend a newer rotation', async (t) => {
+  const { profile, desktop, login, prior, next, states } = await setup(t);
+  t.mock.timers.tick(14000);
+  t.mock.method(desktop, 'withRefresh', async () => {
+    await profile.rotate(prior.refreshToken, next);
+    throw new Error(BUYER_AUTH_ERRORS.UNAUTHORIZED);
+  });
+  await login.restore(true);
+  assert.equal(states.at(-1)?.phase, S.ACTIVE);
+  assert.deepEqual((await profile.read())?.session, next);
+});
+
+void test('a rotation between refusal and local suspension wins under the profile lock', async (t) => {
+  const { profile, desktop, login, prior, next } = await setup(
+    t,
+    0,
+    BUYER_AUTH_ERRORS.UNAUTHORIZED,
+  );
+  t.mock.timers.tick(14000);
+  const suspend = desktop.suspend;
+  t.mock.method(
+    desktop,
+    'suspend',
+    async (...args: Parameters<typeof suspend>) => {
+      await profile.rotate(prior.refreshToken, next);
+      return suspend(...args);
+    },
+  );
+  await login.restore(true);
+  assert.deepEqual((await profile.read())?.session, next);
 });
