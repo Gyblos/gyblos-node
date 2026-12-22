@@ -120,7 +120,9 @@ export async function selectAffordableAutoQuote<
     } catch (error) {
       signal.throwIfAborted();
       if (preflightFailure && error instanceof FreeSelectionFailure)
-        throw terminalFailure(preflightFailure);
+        throw Object.assign(terminalFailure(preflightFailure), {
+          cause: error,
+        });
       throw error;
     }
     signal.throwIfAborted();

@@ -60,8 +60,15 @@ size, because the index caches each distinct answer for 10 seconds, and has a
 3-second deadline. If it fails, the first refusal stands and the request reads
 the index no more.
 
-A new quote for a paid attempt whose first quote expired does not wait: it runs
-inside the attempt, so its refusal is counted at once.
+Two refusals reach the request in another form, and both wait the same way:
+
+- A paid attempt whose first quote expired asks the same seller for a new one
+  after the channel is funded. That selection runs inside the attempt, so the
+  wait does too. The quote is still sent at most once, to that seller only.
+- Paid Auto reports why the last listed seller was skipped (the question does
+  not fit its context or the budget) instead of the empty selection that
+  followed. That error carries the empty selection as its cause, and only then
+  does it wait. If nobody appears, the buyer gets the same error as before.
 
 ## Consequences
 

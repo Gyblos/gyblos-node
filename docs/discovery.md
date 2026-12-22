@@ -135,7 +135,9 @@ matching presence arrives. A request that meets this gap waits one second and
 selects once more before it is refused. It does so only when both are true:
 
 - the request is about to be refused because no seller can be used, or because
-  the pinned seller has no listed price and the buyer never confirmed one; and
+  the pinned seller has no listed price and the buyer never confirmed one. This
+  includes Paid Auto after it skipped every listed seller, and the new quote a
+  paid question needs when its first one expired; and
 - during this request, a complete index read did not list the pinned seller, or
   one of the configured sellers when none is pinned.
 

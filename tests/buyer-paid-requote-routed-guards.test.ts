@@ -20,6 +20,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { TELEMETRY_EVENTS } from '@gyblos/protocol/telemetry';
 
 import { localTelemetry } from './support/local-telemetry';
+import { WAIT_MS } from './support/renewal-rig';
 import {
   portsFor,
   routeSetup,
@@ -159,7 +160,7 @@ void test('routePorts: a wallet shortfall on the re-quote is not rerouted to ano
 
 for (const unlisted of [false, true])
   void test(`routePorts: a price re-read that fails after a refused re-quote records one unserved request, not two${unlisted ? ', while another seller is unlisted' : ''}`, async (t) => {
-    const renewal = listingRenewal();
+    const renewal = listingRenewal(WAIT_MS);
     if (unlisted) renewal.reading().unlisted();
     const setup = await routeSetup(t, {
       maxAtomic: PUBLIC_RECORD_LIMITS.maxAtomic,

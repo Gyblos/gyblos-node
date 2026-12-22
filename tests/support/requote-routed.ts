@@ -101,7 +101,7 @@ function refuseAboveQuery(
 export function portsFor(
   setup: Setup,
   manager: RoutedPorts['manager'],
-  model: NonNullable<RoutedPorts['model']>,
+  model: RoutedPorts['model'],
   state: SessionState,
   routes: { pinnedNodeId?: string; waitingFor?: string }[],
   options: {
@@ -110,13 +110,16 @@ export function portsFor(
     sellers?: { nodeId: string; quote: Setup['second'] }[];
     telemetry?: TelemetrySink;
     rereadFails?: boolean;
+    gapReads?: number;
     renewal?: ListingRenewal;
   } = {},
 ) {
   const { run, second, nodeId, request, role, dependencies } = setup;
   const rawSelect: RoutedPorts['select'] = async (excluded, _signal, route) => {
     routes.push(route);
-    if (options.rereadFails && routes.length > 1)
+    const gap = routes.length <= (options.gapReads ?? 0);
+    if (gap) options.renewal?.reading().unlisted();
+    if (gap || (options.rereadFails && routes.length > 1))
       throw new FreeSelectionFailure({
         ok: false,
         code: SELLER_SELECTION_CODES.NO_CANDIDATES,

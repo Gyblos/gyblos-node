@@ -24,7 +24,7 @@ import { selectWinner } from './free-selection';
 import type { ChatPayment, ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
-import type { ListingRenewal } from './listing-renewal';
+import { relisting, type ListingRenewal } from './listing-renewal';
 import {
   attemptRouteStarted,
   dispatchSent,
@@ -338,8 +338,8 @@ function paidRoute(
   select: BuyerRoutePorts<ChatResult>['select'],
 ): BuyerRoutePorts<ChatResult>['paid'] {
   const { context, manager, state, request, permission } = dependencies;
-  const { onDelta, model, retries, long, listingGuard } = dependencies;
-  const guarded = guardedSelect(select, listingGuard);
+  const { onDelta, model, retries, long, listingGuard, renewal } = dependencies;
+  const guarded = relisting(renewal, guardedSelect(select, listingGuard));
   return (
     winner,
     current,

@@ -5,11 +5,13 @@ import { FreeBuyerError } from './free-chat-error';
 import { FreeSelectionFailure } from './free-execution';
 import { UnpricedSellerError } from './listing-record';
 
-const unserved = (error: unknown) =>
+const refused = (error: unknown) =>
   error instanceof FreeSelectionFailure ||
   error instanceof UnpricedSellerError ||
   (error instanceof FreeBuyerError &&
     error.code === FREE_BUYER_CODES.UNAVAILABLE);
+const unserved = (error: unknown) =>
+  refused(error) || (error instanceof Error && refused(error.cause));
 
 export function listingRenewal(waitMs: number = BUYER_DISCOVERY.renewalWaitMs) {
   let unlisted = false;
@@ -57,3 +59,17 @@ export function listingRenewal(waitMs: number = BUYER_DISCOVERY.renewalWaitMs) {
   };
 }
 export type ListingRenewal = ReturnType<typeof listingRenewal>;
+
+export function relisting<Route, Winner>(
+  renewal: ListingRenewal | undefined,
+  select: (
+    excluded: ReadonlySet<string>,
+    signal: AbortSignal,
+    route: Route,
+  ) => Promise<Winner>,
+): typeof select {
+  return (excluded, signal, route) => {
+    const attempt = () => select(excluded, signal, route);
+    return renewal ? renewal.run(signal, attempt) : attempt();
+  };
+}
