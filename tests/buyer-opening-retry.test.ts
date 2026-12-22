@@ -56,6 +56,7 @@ for (const status of Object.values(OPENING_STATUS)) {
       assert.equal(f.offers.generations(), 0);
     }
     assert.ok(observations >= (status === OPENING_STATUS.UNKNOWN ? 2 : 1));
+    assert.equal(f.refusedOpenings(), 0);
   });
 }
 
@@ -269,6 +270,7 @@ void test('a remote refusal for the fee payer is final: the opening is neither r
   );
   assert.equal(opens, 1);
   assert.equal(polled, 0);
+  assert.equal(f.refusedOpenings(), 1);
   assert.equal(f.offers.generations(), 0);
 });
 

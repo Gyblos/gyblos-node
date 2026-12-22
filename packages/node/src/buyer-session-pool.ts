@@ -304,6 +304,7 @@ async function prepare<Remote extends BatchDestination>(
             true,
           );
           const allocated = await allocateFunded(pool, terms);
+          state.admission.reserved.delete(id);
           await pool.begin(id, quote.offer.requestId);
           return allocated;
         });

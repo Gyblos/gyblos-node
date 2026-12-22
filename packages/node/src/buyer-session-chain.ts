@@ -54,8 +54,8 @@ export async function buyerSessionPoolChain(
     }),
     now: Date.now,
     fund: poolWalletFunding(
-      async (terms, signal) =>
-        (await open(paths.legacy)).availableBalance?.(terms, signal) ?? null,
+      async (...read) =>
+        (await open(paths.legacy)).availableBalance?.(...read) ?? null,
     ),
     backend: open,
   });

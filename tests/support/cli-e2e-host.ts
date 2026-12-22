@@ -30,10 +30,10 @@ import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serializ
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { nodeKeySigner, parseRoleConfig } from '@gyblos/node/roles';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
-import { BUYER_API, type BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
-import { cliE2eAsk } from './cli-e2e-ask';
+import { cliE2eQuestions } from './cli-e2e-ask';
 import { cliE2eChain } from './cli-e2e-chain';
 import { cliE2eClock } from './cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
@@ -326,14 +326,7 @@ export async function cliE2eHost(
       );
       return started;
     };
-    const ask = async (content: string, choice?: BuyerSellerChoice) =>
-      cliE2eAsk(
-        url,
-        `${PAID_BUYER.authScheme} ${await token()}`,
-        CLI_E2E_MODEL,
-        content,
-        choice,
-      );
+    const pool = () => inspectBatchPool(batchPoolPathsIn(home.environment));
     return {
       home,
       role,
@@ -342,14 +335,14 @@ export async function cliE2eHost(
       configText,
       configPath,
       start,
-      ask,
+      ...cliE2eQuestions({ url, token, pool }),
       url,
       token,
       current: () => {
         assert.ok(running);
         return running;
       },
-      pool: () => inspectBatchPool(batchPoolPathsIn(home.environment)),
+      pool,
       balance: () => chain.balance(role.buyer),
       run: (
         args: readonly string[],
