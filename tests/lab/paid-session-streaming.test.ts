@@ -104,7 +104,7 @@ for (const pooled of [false, true]) {
   );
 }
 void test(
-  'HTTP disconnect after paid content aborts native generation without another prompt or deposit',
+  'HTTP disconnect after paid content aborts native generation, and the next prompt needs no other deposit',
   { skip: NATIVE_CAPABILITY.transportSkip },
   async (t) => {
     const host = await sessionProductHost();
@@ -131,7 +131,10 @@ void test(
     }
     assert.equal(host.engine.attempts(), 1);
     assert.deepEqual(host.finance.calls, ['deposit']);
-    assert.equal((await request(host)).status, 503);
-    assert.equal(host.engine.attempts(), 1);
+    const next = await request(host);
+    assert.equal(next.status, 200);
+    assert.ok((await next.text()).includes('[DONE]'));
+    assert.equal(host.engine.attempts(), 2);
+    assert.deepEqual(host.finance.calls, ['deposit']);
   },
 );
