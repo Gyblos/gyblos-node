@@ -39,6 +39,11 @@ that batches requests, such as vLLM, sat mostly idle (#1103).
 - With a limit configured, a full seller stays in the catalog and in the index
   and refuses at the quote. Withdrawing it at each busy moment would also make
   the catalog of every other buyer stale.
+- `[limits] max_concurrent_requests` sets the limit, from 1 to 16, the most
+  payment sessions a seller keeps open. Above one, the seller gets two transport
+  operations and, unless the file sets it, four connections per request, the
+  same proportions as before. The derived global request budget covers those
+  connections even above its file ceiling, which guards against typing errors.
 - The catalog lists the offers whose own observation is valid now. Its
   generation moves only when that list or one of its observations changes, so an
   answer on one offer never makes a signed catalog stale.

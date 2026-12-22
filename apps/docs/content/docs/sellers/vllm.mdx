@@ -425,8 +425,35 @@ going back to free, is in [Get paid](/en/sellers/get-paid).
 
 ## 11. Protect your GPU [#protect]
 
-The seller sends vLLM **one request at a time**, whatever the number of buyers. It doesn't use the rest of
-vLLM's capacity, and your own use of the same vLLM competes with it.
+### Serve several buyers at once [#several-requests]
+
+At first the seller sends vLLM **one request at a time**. vLLM can work on several, so you can raise it. This
+example allows 5, for free and paid requests together:
+
+```toml
+[limits]
+max_concurrent_requests = 5
+```
+
+To choose the number, look for this line in vLLM's startup log:
+
+```text
+Maximum concurrency for 65,536 tokens per request: 2.40x
+```
+
+It means that 2 requests fit if both fill the whole context. That is the safe number. Real requests are usually
+shorter, so you can start there and go up, to 16 at most, while the speed is still good. If vLLM's log shows
+`Preempt` warnings, the number is too high: answers get slower, but they don't fail.
+
+A shorter context leaves room for more requests: half the `--max-model-len` doubles the safe number. If you
+change it, `context_tokens` in `config.toml` must not be higher.
+
+You don't need to change vLLM's own limit, `--max-num-seqs`, unless you set it below your number. Your own use of
+the same vLLM shares its capacity, so leave room for it.
+
+After `gyblos seller service restart`, `gyblos seller status` shows `at once` with your number.
+
+### Limit what you give away [#free-limits]
 
 On a free offer, the limits in the `free` line decide how much you give away per UTC day:
 

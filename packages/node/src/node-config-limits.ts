@@ -1,7 +1,3 @@
-// config.toml [limits]: the seller capacity values an operator may tune, each between 1 and a hard
-// ceiling, and together within the global request budget. Request concurrency and per-buyer
-// connections stay fixed: the managed engine runs one generation at a time, so each buyer has one
-// request in flight and the seller at most two (one running, one queued).
 import {
   ATTEMPTS_PER_REQUEST,
   CONNECTIONS_PER_REQUEST,
@@ -11,7 +7,12 @@ import {
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { FREE_EXECUTION_ADMISSION } from '@gyblos/core/constants';
 
-import { NODE_CONFIG_ISSUE_CODES, SELLER_LIMIT_CEILINGS } from './constants';
+import {
+  CONNECTIONS_PER_CONCURRENT_REQUEST,
+  NODE_CONFIG_ISSUE_CODES,
+  OPERATIONS_PER_CONCURRENT_REQUEST,
+  SELLER_LIMIT_CEILINGS,
+} from './constants';
 import {
   flag,
   integer,
@@ -24,6 +25,7 @@ import {
 } from './node-config-fields';
 
 export interface NodeLimits {
+  maxConcurrentRequests?: number;
   maxConnections?: number;
   requestsPerMinute?: number;
   globalRequestsPerMinute?: number;
@@ -42,6 +44,7 @@ export interface SellerLimits {
 const LONG_REQUESTS_KEY = 'long_requests';
 
 const LIMIT_KEYS = {
+  max_concurrent_requests: 'maxConcurrentRequests',
   max_connections: 'maxConnections',
   requests_per_minute: 'requestsPerMinute',
   global_requests_per_minute: 'globalRequestsPerMinute',
@@ -71,14 +74,31 @@ function limit(
 // The values the seller serves with: the file's [limits] over the built-in defaults. "Per minute" holds
 // because the rate window (TRANSPORT_LIMITS.rateWindowMs) is fixed at one minute.
 export function sellerLimits(limits: NodeLimits = {}): SellerLimits {
+  const { maxConcurrentRequests } = limits;
+  const requests = maxConcurrentRequests ?? 1;
   const requestsPerWindow =
     limits.requestsPerMinute ?? TRANSPORT_LIMITS.requestsPerWindow;
+  const maxConnections =
+    limits.maxConnections ??
+    Math.max(
+      TRANSPORT_LIMITS.maxConnections,
+      requests * CONNECTIONS_PER_CONCURRENT_REQUEST,
+    );
   const globalRequestsPerWindow =
-    limits.globalRequestsPerMinute ?? TRANSPORT_LIMITS.globalRequestsPerWindow;
+    limits.globalRequestsPerMinute ??
+    Math.max(
+      TRANSPORT_LIMITS.globalRequestsPerWindow,
+      requests > 1 ? maxConnections * requestsPerWindow : 0,
+    );
   return {
+    ...(maxConcurrentRequests === undefined ? {} : { maxConcurrentRequests }),
     transport: {
       ...TRANSPORT_LIMITS,
-      maxConnections: limits.maxConnections ?? TRANSPORT_LIMITS.maxConnections,
+      maxConcurrent: Math.max(
+        TRANSPORT_LIMITS.maxConcurrent,
+        requests * OPERATIONS_PER_CONCURRENT_REQUEST,
+      ),
+      maxConnections,
       requestsPerWindow,
       globalRequestsPerWindow,
       // Connection attempts scale with what one request costs (see CONNECTIONS_PER_REQUEST), so they
@@ -129,6 +149,15 @@ export function readLimits(
     issues,
   );
   if (!issues.cleanSince(mark)) return undefined;
+  if (
+    read.maxConcurrentRequests !== undefined &&
+    read.maxConnections !== undefined &&
+    read.maxConnections < read.maxConcurrentRequests
+  )
+    return issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_LIMIT, [
+      ...path,
+      'max_connections',
+    ]);
   // Every connected buyer reserves its per-minute requests from the global budget, so the budget must
   // cover a full pool; otherwise later buyers are refused and one buyer can hold the whole budget.
   const effective = sellerLimits(read).transport;

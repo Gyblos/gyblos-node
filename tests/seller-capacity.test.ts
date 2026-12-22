@@ -36,3 +36,13 @@ void test('a higher limit gives every offer that many places and the transport i
     assert.ok(capacity.slots?.take(), String(index));
   assert.equal(capacity.slots?.full, true);
 });
+
+void test('the configured limit gives the paid turns and the transport the same number of operations', () => {
+  for (const requests of [2, 5, 16]) {
+    const limits = sellerLimits({ maxConcurrentRequests: requests });
+    const { perOffer, operations } = sellerCapacity(limits);
+    assert.equal(perOffer, requests);
+    assert.equal(operations, 2 * requests);
+    assert.equal(limits.transport.maxConcurrent, operations);
+  }
+});

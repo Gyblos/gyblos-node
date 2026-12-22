@@ -60,6 +60,7 @@ void test('doctor: a ready free seller exits 0, prints its public identity and c
     assert.match(result.output, new RegExp(`owner\\s+${run.owner}`));
     assert.match(result.output, /offer\[1\] free qwen3-0\.6b/);
     assert.match(result.output, /publish\s+off/);
+    assert.match(result.output, /at once\s+1 answer per offer$/m);
     assert.match(result.output, /connections 8 total/);
     assert.match(result.output, /requests\s+30\/min per buyer, 256\/min total/);
     assert.match(result.output, /free buyers 1024\/day across all offers/);
@@ -84,6 +85,25 @@ void test('doctor: prints the [limits] the seller will serve with', () =>
     assert.equal(invalid.code, 1);
     assert.match(invalid.output, /INVALID_LIMIT\s+limits\.requests_per_minute/);
     assert.doesNotMatch(invalid.output, /Limits/);
+  }));
+
+void test('doctor: shows how many requests the seller answers at once, and that the engine must match', () =>
+  scenario({}, async (run) => {
+    await withOllama(run);
+    await writeFile(
+      join(run.root, 'config.toml'),
+      `${freeToml(run)}\n[limits]\nmax_concurrent_requests = 5\n`,
+    );
+    const several = await doctor(run);
+    assert.equal(several.code, 0, several.output);
+    assert.match(several.output, /at once\s+5 answers in total; .*engine/);
+    assert.match(several.output, /connections 20 total/);
+    await writeFile(
+      join(run.root, 'config.toml'),
+      `${freeToml(run)}\n[limits]\nmax_concurrent_requests = 1\n`,
+    );
+    const one = await doctor(run);
+    assert.match(one.output, /at once\s+1 answer in total$/m);
   }));
 
 void test('doctor: an empty home fails the role check with a setup hint and exits 1', () =>

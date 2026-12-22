@@ -466,6 +466,7 @@ export async function startSeller(
         nodeId: config.nodeId,
         relayOnly,
         offers: offerStatus(settings, offers),
+        maxConcurrentRequests: settings.limits.maxConcurrentRequests,
         offerTicket,
         ...(publication
           ? { publication: { lastError: publicationError } }

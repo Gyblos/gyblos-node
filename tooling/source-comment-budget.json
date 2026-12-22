@@ -795,7 +795,7 @@
   "packages/node/src/node-config-engine.ts": 8,
   "packages/node/src/node-config-fields.ts": 20,
   "packages/node/src/node-config-file.ts": 4,
-  "packages/node/src/node-config-limits.ts": 11,
+  "packages/node/src/node-config-limits.ts": 7,
   "packages/node/src/node-config-offers.ts": 17,
   "packages/node/src/node-config-price.ts": 6,
   "packages/node/src/node-config-resolve.ts": 4,

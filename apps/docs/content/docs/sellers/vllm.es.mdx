@@ -432,8 +432,36 @@ antes de volver a la oferta gratuita, está en [Cobrar](/es/sellers/get-paid).
 
 ## 11. Protege tu GPU [#protege]
 
-El vendedor le envía a vLLM **una solicitud a la vez**, sin importar cuántos compradores haya. No usa el resto de la
-capacidad de vLLM, y tu propio uso del mismo vLLM compite con él.
+### Atiende a varios compradores a la vez [#varias-solicitudes]
+
+Al principio, el vendedor le envía a vLLM **una solicitud a la vez**. vLLM puede trabajar en varias, así que puedes
+subir el número. Este ejemplo permite 5, entre gratuitas y pagadas:
+
+```toml
+[limits]
+max_concurrent_requests = 5
+```
+
+Para elegir el número, busca esta línea en el registro de inicio de vLLM:
+
+```text
+Maximum concurrency for 65,536 tokens per request: 2.40x
+```
+
+Significa que caben 2 solicitudes si las dos llenan todo el contexto. Ese es el número seguro. Las solicitudes
+reales suelen ser más cortas, así que puedes empezar ahí y subir, hasta 16 como máximo, mientras la velocidad siga
+siendo buena. Si el registro de vLLM muestra avisos `Preempt`, el número es demasiado alto: las respuestas se
+vuelven más lentas, pero no fallan.
+
+Un contexto más corto deja lugar para más solicitudes: con la mitad de `--max-model-len`, el número seguro se
+duplica. Si lo cambias, `context_tokens` en `config.toml` no puede ser mayor.
+
+No necesitas cambiar el límite propio de vLLM, `--max-num-seqs`, salvo que lo hayas puesto por debajo de tu número.
+Tu propio uso del mismo vLLM comparte su capacidad, así que déjale lugar.
+
+Después de `gyblos seller service restart`, `gyblos seller status` muestra tu número en `at once`.
+
+### Limita lo que regalas [#limites-gratuitos]
 
 En una oferta gratuita, los límites de la línea `free` deciden cuánto regalas por día UTC:
 

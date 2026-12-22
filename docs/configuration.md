@@ -595,13 +595,31 @@ key keeps the built-in value. Each count is an integer from 1 to a hard ceiling,
 so a typo cannot let one seller exhaust its machine. A value out of range is
 `INVALID_LIMIT`, and startup stops with `NODE_CONFIG_INVALID`.
 
-| Key                          | Default | Ceiling | Meaning                                                                              |
-| ---------------------------- | ------- | ------- | ------------------------------------------------------------------------------------ |
-| `max_connections`            | 8       | 64      | Open buyer connections in total                                                      |
-| `requests_per_minute`        | 30      | 120     | Requests per buyer NodeId per minute                                                 |
-| `global_requests_per_minute` | 256     | 1024    | Requests per minute across all buyers                                                |
-| `max_free_buyers_per_day`    | 1024    | 65536   | Distinct buyers served free per UTC day, across all free offers                      |
-| `max_sessions`               | 16      | 16      | Open reusable payment sessions; see [payment sessions](payment-sessions.md#capacity) |
+| Key                          | Default | Ceiling | Meaning                                                                               |
+| ---------------------------- | ------- | ------- | ------------------------------------------------------------------------------------- |
+| `max_concurrent_requests`    | unset   | 16      | Requests answered at the same time, free and paid together; unset means one per offer |
+| `max_connections`            | 8       | 64      | Open buyer connections in total                                                       |
+| `requests_per_minute`        | 30      | 120     | Requests per buyer NodeId per minute                                                  |
+| `global_requests_per_minute` | 256     | 1024    | Requests per minute across all buyers                                                 |
+| `max_free_buyers_per_day`    | 1024    | 65536   | Distinct buyers served free per UTC day, across all free offers                       |
+| `max_sessions`               | 16      | 16      | Open reusable payment sessions; see [payment sessions](payment-sessions.md#capacity)  |
+
+`max_concurrent_requests` is one number for the whole seller: free, paid and
+welcome-credit requests share it, and a buyer still has one request at a time. A
+request that finds the seller full is refused before anything is reserved, and
+the seller stays listed. `1` means one request in total, even with several
+offers. The engine must accept at least as many requests, for example with
+`OLLAMA_NUM_PARALLEL`. Above 1, omitted keys are derived from it:
+
+- `max_connections` is 4 per request, and at least 8. An explicit value below
+  `max_concurrent_requests` is `INVALID_LIMIT`.
+- `global_requests_per_minute` covers that pool, so it can exceed the 1,024
+  ceiling, which applies only to a value in the file.
+- The transport runs two operations per request, so approvals have room while
+  answers run. Channel openings run one after another and use at most half of
+  the operations.
+
+The reasons are in [ADR 0049](adr/0049-seller-generation-slots.md).
 
 `long_requests` is the one boolean key: `true` by default. `false` refuses paid
 requests above 128 output tokens or 64 KiB of input before any deposit, so
@@ -635,14 +653,16 @@ receipt calls), and each is attempted twice before its handshake (QUIC address
 validation). So the connection-attempt limits are four times the request rate
 per buyer (120 by default) and eight times before the handshake (256 per source
 and 2048 in total by default). They rise with a raised rate and never fall below
-their built-in values. Up to 8 handshakes are pending at once, whatever
+their built-in values. They do not rise with `max_concurrent_requests`: buyers
+connected directly from one address share about 32 free requests per minute, so
+raise `requests_per_minute` above 32 when many of yours do. Relayed buyers are
+counted one by one. Up to 8 handshakes are pending at once, whatever
 `max_connections` is, so a large pool fills gradually.
 
 Fixed values, not configurable:
 
-- The seller runs one generation at a time. Each buyer has one request in
-  flight, and the seller at most two (one running, one queued; one for a free
-  offer).
+- Each buyer has one request in flight. Without `max_concurrent_requests`, each
+  offer runs one generation at a time and all paid calls take one turn.
 - Each buyer keeps one control and one data connection. A buyer that switches a
   channel between checkpointed and whole-response requests closes one data
   connection before it opens the other.

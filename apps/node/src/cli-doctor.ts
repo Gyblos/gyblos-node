@@ -33,6 +33,12 @@ const identityHeading = (
     'Seller identity (public; `gyblos seller register` enrolls it in discovery):\n',
   );
 
+function atOnce(requests: number | undefined) {
+  if (requests === undefined) return '1 answer per offer';
+  if (requests === 1) return '1 answer in total';
+  return `${requests} answers in total; set the engine to serve at least ${requests} too (Ollama: OLLAMA_NUM_PARALLEL)`;
+}
+
 function writeLimits(
   write: (text: string) => void,
   limits: NonNullable<Awaited<ReturnType<typeof sellerDoctor>>['limits']>,
@@ -40,6 +46,7 @@ function writeLimits(
 ) {
   const { transport, maxFreeBuyers } = limits;
   write('Limits (effective; config.toml [limits] over the defaults):\n');
+  write(`  at once     ${atOnce(limits.maxConcurrentRequests)}\n`);
   write(`  connections ${transport.maxConnections} total\n`);
   write(
     `  requests    ${transport.requestsPerWindow}/min per buyer, ${transport.globalRequestsPerWindow}/min total\n`,
