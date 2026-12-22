@@ -130,6 +130,7 @@ export async function checkComposerFunding(scenario: string) {
       () => labels.every((label) => value(label) !== null),
       'The composer never loads its balances',
     );
+    await document.fonts.ready;
     const loaded = layout();
     const funding = window.desktopFunding;
     if (!funding) throw new Error('Missing funding bridge');

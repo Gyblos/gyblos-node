@@ -41,7 +41,7 @@ function jobSteps(name: string): { header: string; steps: Step[] } {
   const steps: Step[] = [];
   let current: Step | null = null;
   for (const line of block.slice(stepsAt).split('\n')) {
-    const start = /^ {6}- (?:if|run|uses): (.*)$/.exec(line);
+    const start = /^ {6}- (?:if|name|run|uses): (.*)$/.exec(line);
     if (start) {
       current = { condition: null, commands: [] };
       steps.push(current);
