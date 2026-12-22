@@ -22,7 +22,11 @@ import { basename, dirname, join, parse, resolve, sep } from 'node:path';
 
 import { FILE_MODES } from '@gyblos/config';
 
-import { PRIVATE_FILE_CODES, PROCESS_LOCK } from './constants';
+import {
+  PRIVATE_FILE_CODES,
+  PRIVATE_FILE_READ,
+  PROCESS_LOCK,
+} from './constants';
 import { hasPrivateMode, WINDOWS } from './private-mode';
 import {
   createWindowsPaymentDirectory,
@@ -188,14 +192,23 @@ export function checkPrivateDirectory(path: string): Promise<boolean> {
   return privateDirectory(path, false);
 }
 
+interface Named {
+  opened: Stats;
+  named: Stats;
+}
+const inspected = async (file: FileHandle, path: string): Promise<Named> => ({
+  opened: await file.stat(),
+  named: await lstat(path),
+});
+const replaced = ({ opened, named }: Named) =>
+  opened.dev !== named.dev || opened.ino !== named.ino;
+
 // The handle still names `path` (same device and inode), is a single-link regular file and is owned.
-async function sameFile(file: FileHandle, path: string, maxBytes: number) {
-  const opened = await file.stat();
-  const named = await lstat(path);
+function checkedFile(seen: Named, maxBytes: number) {
+  const { opened, named } = seen;
   if (
     named.isSymbolicLink() ||
-    opened.dev !== named.dev ||
-    opened.ino !== named.ino ||
+    replaced(seen) ||
     !opened.isFile() ||
     opened.nlink !== 1 ||
     opened.size > maxBytes
@@ -205,11 +218,15 @@ async function sameFile(file: FileHandle, path: string, maxBytes: number) {
   return opened;
 }
 
+async function sameFile(file: FileHandle, path: string, maxBytes: number) {
+  return checkedFile(await inspected(file, path), maxBytes);
+}
+
 export function readPrivateFile(
   path: string,
   maxBytes: number,
 ): Promise<string | undefined> {
-  return guarded(async () => {
+  const read = async (attempts: number): Promise<string | undefined> => {
     let file: FileHandle;
     try {
       file = await open(
@@ -221,7 +238,10 @@ export function readPrivateFile(
       throw error;
     }
     try {
-      const info = await sameFile(file, path, maxBytes);
+      const seen = await inspected(file, path);
+      if (attempts > 1 && seen.named.isFile() && replaced(seen))
+        return await read(attempts - 1);
+      const info = checkedFile(seen, maxBytes);
       // One byte of room past the size seen, so a file that grew is caught rather than cut.
       const bytes = Buffer.alloc(info.size + 1);
       let total = 0;
@@ -242,7 +262,8 @@ export function readPrivateFile(
     } finally {
       await file.close();
     }
-  });
+  };
+  return guarded(() => read(PRIVATE_FILE_READ.attempts));
 }
 
 export const PRIVATE_TEMPORARY_SUFFIX = /\.[\da-f-]{36}\.tmp$/;
