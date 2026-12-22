@@ -126,7 +126,8 @@ void test(
       const shown = await Promise.all(
         [first, second].flatMap((buyer) =>
           BUYER_READS.map(async (args) => {
-            const { stdout, stderr } = await buyer.run(args);
+            const { code, stdout, stderr } = await buyer.run(args);
+            assert.equal(code, args[0] === 'doctor' ? 1 : 0, stderr);
             return stdout + stderr;
           }),
         ),
