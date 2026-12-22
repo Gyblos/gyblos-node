@@ -114,7 +114,7 @@ that happens to finish before the text is in the third:
 
 | Case                                                                                                 | Evidence reads the question waits for      | After the answer or in the background   |
 | ---------------------------------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------------- |
-| Warm question: the last answer was under 10 minutes ago in the same process                          | 0                                          | 0                                       |
+| Warm question: the last answer was under 8 minutes ago in the same process                           | 0                                          | 0                                       |
 | Question that opens the channel                                                                      | 3: the two hints, then the opening's proof | 0                                       |
 | First question 15 s or more after the opening's proof                                                | 0                                          | 2: the opening's proof, the settle scan |
 | First question of a new process on an open channel: after a restart, or each `gyblos buyer chat` run | 1, or 2 until a scan checkpoint is saved   | 0                                       |
@@ -123,16 +123,16 @@ that happens to finish before the text is in the third:
 The settle scan reads each channel transaction newer than its checkpoint, so the
 counts above are for a channel whose only transaction is its opening. The reads
 of one question run one after another. A running buyer that already made a full
-check and then stays idle for over 10 minutes repeats the check with routed
-reads only: it keeps the opening's proof in memory, so it adds no evidence read.
-If no full check ran since the opening, that repeated check makes the 2 evidence
+check and then stays idle for over 9 minutes repeats the check with routed reads
+only: it keeps the opening's proof in memory, so it adds no evidence read. If no
+full check ran since the opening, that repeated check makes the 2 evidence
 reads. A full check after a long answer does not count here: it keeps its own
 proof, so the next full check for a question proves the opening once more. An
 answer that ends more than 40 s after the last read gets one full check in the
 background, also routed except for its evidence reads. The one account read
 after each answer and the background check (at most one per 15 s) are routed and
 are not evidence. The account read that keeps the channel check fresh between
-questions, at most one per 40 s until 10 minutes after the last answer, goes
+questions, at most one per 40 s until 8 minutes after the last answer, goes
 straight to the public RPC and is not evidence either. On a node that lags it
 can repeat every 10 s.
 

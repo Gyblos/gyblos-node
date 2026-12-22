@@ -82,17 +82,22 @@ whether any other instruction moves funds, are not verified.
 - After each paid answer the buyer keeps a fresh window fresh in the background.
   It reads the channel account once, `BUYER_CHANNEL_OBSERVATION.refreshMs` (40
   s) after the start of the last read that started or extended the window, and
-  stops `BUYER_CHANNEL_OBSERVATION.idleMs` (10 minutes) after the last paid
-  answer. 40 s is the 60 s bound less the 20 s RPC timeout, so a read that uses
-  its whole timeout still ends inside the window.
+  stops `BUYER_CHANNEL_OBSERVATION.idleMs` (8 minutes) after the last paid
+  answer. The seller closes a channel after 10 idle minutes
+  (`BATCH_SESSION_DEFAULTS.idleMs`), so the window, which can outlive the last
+  refresh by 60 s, ends a minute before that: a question that returns later
+  checks the channel first instead of going to one that is closing. 40 s is the
+  60 s bound less the 20 s RPC timeout, so a read that uses its whole timeout
+  still ends inside the window.
   - It extends the window only while it is still fresh. It never opens one.
   - It extends only if the response's context slot is higher than the slot of
     the last single read, and only as far as the slots allow: the new start is
     the earlier of the time the read started and the time of the last single
     read plus 440 ms per slot since then. A node that stopped, even just after a
     read, therefore cannot keep a window open past 60 s from the slot it stopped
-    at. 440 ms is Solana's 400 ms target plus a tenth, so slots a little slow do
-    not shorten the window.
+    at, with the two limits given under the safety argument. 440 ms is Solana's
+    400 ms target plus a tenth, so slots a little slow do not shorten the
+    window.
   - A read that does not move the start far enough is repeated a quarter of
     `refreshMs` (10 s) later while the window is fresh, so one answer from a
     node that is behind does not end the refresh. Two refreshes of one channel
@@ -246,7 +251,7 @@ whether any other instruction moves funds, are not verified.
   check.
 - The background status read runs only when a paid request uses the channel. On
   a healthy node the refresh adds at most 90 single account reads per hour and
-  channel while the buyer keeps asking, and at most 15 after the last answer;
+  channel while the buyer keeps asking, and at most 12 after the last answer;
   then an idle buyer makes none. A node that lags by most of the window can
   raise that to one read per 10 s. An answer that ends over 40 s after the last
   read adds one full status read. Someone who asks every 3 minutes makes about

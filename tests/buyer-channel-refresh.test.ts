@@ -9,6 +9,7 @@ import {
 import { createChannelRefresh } from '@gyblos/buyer/channel-refresh';
 import { BUYER_CHANNEL_OBSERVATION } from '@gyblos/buyer/constants';
 import { TIMEOUTS } from '@gyblos/config';
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 const { backgroundMs, idleMs, refreshMs, staleMs } = BUYER_CHANNEL_OBSERVATION;
@@ -113,6 +114,16 @@ void test('a question after the idle stop runs the full check first, and nothing
   assert.ok(refreshes <= idleMs / refreshMs);
   await buyer.pass(idleMs);
   assert.equal(buyer.chain.refreshes, refreshes);
+  assert.deepEqual(await buyer.ask(), { waited: 1, background: 0 });
+});
+
+void test('the window ends well before the seller closes a channel for inactivity, so a returning question checks the channel first', async (t) => {
+  const sellerIdleMs = BATCH_SESSION_DEFAULTS.idleMs;
+  const buyer = rig(t);
+  await buyer.open();
+  await buyer.pass(sellerIdleMs - staleMs);
+  assert.equal(buyer.reads.fresh('channel'), false);
+  await buyer.pass(staleMs);
   assert.deepEqual(await buyer.ask(), { waited: 1, background: 0 });
 });
 
