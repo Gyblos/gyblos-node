@@ -93,14 +93,16 @@ void test('every script the build and windows jobs run selects its job', () => {
   for (const job of ['build', 'windows'] as const) {
     const block =
       workflow.split(`\n  ${job}:\n`)[1]?.split(/\n {2}[a-z]/)[0] ?? '';
-    const files = [...block.matchAll(/pnpm ([\w:-]+)/g)].flatMap((match) => {
-      const script = isRecord(manifest.scripts)
-        ? manifest.scripts[match[1] ?? '']
-        : undefined;
-      return typeof script === 'string'
-        ? [...script.matchAll(/tooling\/[\w-]+\.ts/g)].map(([path]) => path)
-        : [];
-    });
+    const files: string[] = [...block.matchAll(/pnpm ([\w:-]+)/g)].flatMap(
+      (match) => {
+        const script = isRecord(manifest.scripts)
+          ? manifest.scripts[match[1] ?? '']
+          : undefined;
+        return typeof script === 'string'
+          ? [...script.matchAll(/tooling\/[\w-]+\.ts/g)].map(([path]) => path)
+          : [];
+      },
+    );
     assert.ok(files.length > 0, `${job} runs no tooling script`);
     for (const path of files)
       assert.ok(
