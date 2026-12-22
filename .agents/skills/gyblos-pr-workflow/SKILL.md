@@ -106,6 +106,11 @@ commands, or read a real .local/. Read AGENTS.md first. Report findings as
 P1 (must fix: wrong behavior, security, broken rule), P2 (should fix before
 merge), P3 (optional), each with file:line, evidence and a suggested fix.
 End with one verdict: READY, READY AFTER P2, or NOT READY.
+Work offline. In every shell, before running product code, set
+NODE_USE_ENV_PROXY=1 HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9
+NO_PROXY=127.0.0.1,localhost and a temporary HOME and GYBLOS_HOME, so a request
+to a real service (sign-in, index, RPC) fails on a closed local port. Never run
+`gyblos buyer login`. Unset the proxies only for read-only gh and git.
 ```
 
 Focus lines, one per reviewer:
