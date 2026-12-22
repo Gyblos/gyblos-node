@@ -755,16 +755,26 @@ USDC) and `index`. The index reports its configured history start
 (`historyFloorMs`, epoch milliseconds), whether it finished reading back to that
 start (`backfillDone`), and when the chain was last read (`updatedAt`): the
 scheduled time of the last run that stored part of the program's signature list
-or found nothing new in it, so it keeps moving on a quiet chain. A run that is
-skipped, or that fails or runs out of calls before storing anything, leaves it
-alone. Two things can still be on their way when it is recent: the rest of a
-burst of signatures too large for one run, and the later transactions of a
-followed channel, which is polled at most every 30 minutes
-([chain index](#chain-index)), so a settlement or a payout can reach
-`gyblosClaimed` after `updatedAt` has passed it. The index is `null` before its
-first run. Until `backfillDone`, older days may still be missing. `days` lists
-every day of the range with `program` and `gyblosClaimed`, each `null` without
-activity that day:
+or found nothing new in it, so it keeps moving on a quiet chain. After the first
+run, a run that is skipped, or whose list read fails or gets no calls before
+storing anything, leaves it alone. The index is `null` before its first run.
+Until `backfillDone`, older days may still be missing.
+
+A recent `updatedAt` does not mean that everything before it is already in the
+answer:
+
+- a transaction not finalized yet when the run read the list, and the rest of a
+  burst too large for one run, come with later runs;
+- `days` comes from the aggregates, and each scheduled run aggregates before it
+  reads the chain, so what a run stores reaches `days` with the next run (the
+  window form reads the index tables and does not wait);
+- the settlements and payouts of a followed channel are read when the channel is
+  polled, at most every 30 minutes and later when many channels wait
+  ([chain index](#chain-index)), so they can reach `gyblosClaimed` after
+  `updatedAt` has passed them.
+
+`days` lists every day of the range with `program` and `gyblosClaimed`, each
+`null` without activity that day:
 
 - `program` (anyone's traffic, from the signature list only): `transactions`
   (successful and failed) and `failed`;

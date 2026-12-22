@@ -672,7 +672,7 @@ void test('an empty read that lost its lease never moves the time the chain was 
       return rpc.signatures(address, range);
     },
   };
-  await runChainIndex(
+  const lost = await runChainIndex(
     database,
     endpoints(takeover),
     1000 + CHAIN_INDEX.followIntervalMs,
@@ -682,5 +682,5 @@ void test('an empty read that lost its lease never moves the time the chain was 
     ...before,
     lease_until: foreignLease,
   });
-  assert.equal(calls.accounts, accountsRead);
+  assert.deepEqual([lost.followed, calls.accounts], [0, accountsRead]);
 });
