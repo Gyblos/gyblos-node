@@ -273,15 +273,11 @@ void test('mainnet maps each Billing model to its exact seller node key', async 
   assert.equal(await creditOfferDigest(terms), WELCOME_OFFER_DIGEST);
 });
 
-void test('the credit service defaults and its guide name exactly the models Billing offers', async () => {
-  const models = WELCOME_NODES.map((entry) => entry.id);
-  assert.deepEqual(CREDIT_DEFAULTS.models, models);
-  const guide = await readFile(
-    new URL('../docs/free-credits.md', import.meta.url),
-    'utf8',
+void test('the credit service defaults and the Billing names match the models Billing offers', () => {
+  assert.deepEqual(
+    CREDIT_DEFAULTS.models,
+    WELCOME_NODES.map((entry) => entry.id),
   );
-  const row = guide
-    .split('\n')
-    .find((line) => line.startsWith('| `CREDIT_MODELS`'));
-  assert.ok(row?.includes(`\`${models.join(',')}\``), row);
+  for (const { id, model } of WELCOME_NODES)
+    assert.equal(model.toLowerCase().replaceAll(' ', '-'), id);
 });

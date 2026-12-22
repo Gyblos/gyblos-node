@@ -257,24 +257,36 @@ These steps need the founder. None runs from a validation check.
    domain: the Worker refuses plain HTTP itself, but the redirect belongs to the
    zone.
 
-### Changing the model list
-
-A new list changes the campaign digest, which is compiled into the app and buyer
-auth and computed by the credit Worker. While they differ, status and Claim are
-refused and no welcome question starts, for any model. Each step needs approval:
-
-1. Update the seller whose model changed. A seller refuses credit for a pair its
-   own release does not list.
-2. Deploy the credit Worker and buyer auth, one right after the other.
-3. Publish the app. Builds with the earlier digest cannot use the credit until
-   they update.
-
-Issued grants name no model, so they keep their balance and expiry and cover the
-new list. Open reservations still settle while their seller stays designated.
-
 For a contributor check, `pnpm workers:check` runs a dry-run bundle of the
 Worker, and `pnpm credits:db:generate` regenerates the migration from
 `schema.ts` (see [code standards](code-standards.md#d1-migrations)).
+
+### Changing the model list
+
+A new list changes the campaign digest, which is compiled into the app, the
+`gyblos` CLI and buyer auth, and computed by the credit Worker. While they
+differ, status and Claim are refused and no welcome question starts, for any
+model. Each step needs approval:
+
+1. Deploy the credit Worker and buyer auth, one right after the other. From then
+   on, builds with the earlier digest cannot claim against the earlier list.
+2. Push the release tag. One workflow publishes the seller image, the app and
+   the `gyblos` npm package when enabled, so the services must already carry the
+   new list.
+3. Update the seller whose model changed, after its running credit answers
+   finish. Until then it refuses credit for the new pair; the other models work.
+
+Do not update the seller first: the earlier app and services still agree, so an
+account could claim for a model that seller no longer covers.
+
+A build with the earlier digest cannot use the credit until it updates. Its
+Billing page hides the credit section, including the switch to USDC, so a buyer
+who had chosen the credit can use only free sellers in that build. To pause
+claims during a rollout, restrict `CREDIT_CLAIM_ACCESS`; this also hides the
+balance from every account outside the list.
+
+Issued grants name no model, so they keep their balance and expiry and cover the
+new list. Open reservations still settle while their seller stays designated.
 
 ## Known limits
 
