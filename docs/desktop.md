@@ -109,7 +109,7 @@ that sum: a channel deposit has already left the wallet. Every screen shows the
 newest balance read for the same wallet and network, whichever screen read it
 (`createSharedBalance` in `buyer-funding-reads.ts`); a failed read stays with
 the screen that made it. The status bar reads it again when a request sent from
-the app ends, and Overview when the money held or opening in channels changes.
+the app ends, and Overview when a deposit enters, opens in or leaves a channel.
 Until the first list arrives both read "Checking channels…"; if the list call
 fails before any list has arrived, they read "Not available yet".
 
@@ -119,13 +119,15 @@ open channels · USDC** from one calculation with Billing: `composerFigures` in
 the open-channel sum from `useOpenChannels`, which reads `desktop:channels-list`
 and is read again when a request starts or ends and when the wallet balance
 changes. Total is Available plus In open channels, and reads "Unknown" while a
-deposit is opening, because that deposit may still be in the wallet. When the
-money in channels changes, Total waits for a balance read that started after the
-change (`moneyAgreement`), so a new deposit is never counted twice. A read that
+deposit is opening, because that deposit may still be in the wallet. When a
+deposit enters, opens in or leaves a channel, and when the first list names a
+live channel, Total waits for a balance read that started after the change
+(`moneyAgreement`), so a new deposit is never counted twice. A read that
 overlaps an older one counts as old, because the main process may answer both
 with the older result. If the new read fails, the balance is marked "· last
-checked" and the read is tried again at the pace below. While a channel is
-opening, the bar lists the channels again every ten seconds. When a wallet
+checked" and the read is tried again at the pace below. Spending from an open
+channel moves no wallet money, so it needs no new balance read. While a channel
+is opening, the bar lists the channels again every ten seconds. When a wallet
 balance read fails, `composerFigures` keeps the last verified balance from the
 observation, marked "· last checked", and Total reads "Unknown", because that
 amount plus a deposit made since it would count the deposit twice.

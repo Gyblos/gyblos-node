@@ -86,8 +86,9 @@ async function run(name: MoneyCase) {
   assert.ok(result && typeof result === 'object');
   assert.ok('frames' in result && Array.isArray(result.frames));
   assert.ok('delays' in result && Array.isArray(result.delays));
-  assert.ok('listsAfter' in result);
+  assert.ok('listsAfter' in result && 'reads' in result);
   return {
+    reads: result.reads,
     listsAfter: result.listsAfter,
     frames: result.frames.map(String),
     delays: result.delays.map(Number),
@@ -150,4 +151,16 @@ void test('another wallet never shows the channel money of the one before', asyn
     /Available · USDC 3\.00 In open channels · USDC 0\.99/,
   );
   assert.match(frames.at(-1)!, /^3\.00 USDC .*\| Total · USDC 3\.00 /);
+});
+
+void test('a deposit made during the first balance read is never counted twice', async () => {
+  const { frames } = await run(MONEY_CASE.SLOW_START);
+  assert.doesNotMatch(frames.join('\n'), /2\.99/);
+  assert.match(frames.at(-1)!, /^1\.00 USDC .*\| Total · USDC 1\.99 /);
+});
+
+void test('an answer paid from an open channel reads the wallet once', async () => {
+  const { frames, reads } = await run(MONEY_CASE.SPEND);
+  assert.equal(reads, 1);
+  assert.match(frames.at(-1)!, /Total · USDC 1\.98 /);
 });

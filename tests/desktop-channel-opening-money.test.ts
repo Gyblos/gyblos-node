@@ -85,7 +85,7 @@ void test('money that is opening is named apart from money held in open channels
   );
 });
 
-void test('the channel money key changes only when held or opening money changes', () => {
+void test('the channel money key changes only when money enters or leaves a channel', () => {
   const list = (channels: DesktopChannel[]) => ({
     channels,
     solLamports: null,
@@ -100,5 +100,9 @@ void test('the channel money key changes only when held or opening money changes
   assert.equal(channelMoneyKey(null), null);
   assert.equal(channelMoneyKey(list([{ ...opening }])), key);
   assert.notEqual(channelMoneyKey(list([opened])), key);
+  assert.equal(
+    channelMoneyKey(list([{ ...opened, usedAtomic: '10000' }])),
+    channelMoneyKey(list([opened])),
+  );
   assert.notEqual(channelMoneyKey(list([])), key);
 });

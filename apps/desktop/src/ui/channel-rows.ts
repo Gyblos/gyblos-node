@@ -192,11 +192,12 @@ export function openingChannelsAtomic(rows: readonly DesktopChannel[]) {
 
 export function channelMoneyKey(list: DesktopChannelList | null) {
   if (!list) return null;
-  return (
-    openChannelsAtomic(list.channels) +
-    ':' +
-    openingChannelsAtomic(list.channels)
-  );
+  return liveChannels(list.channels)
+    .map((row) =>
+      [row.channelId, row.depositAtomic, row.depositPending].join(':'),
+    )
+    .sort()
+    .join(' ');
 }
 
 export function hasOpeningChannel(rows: readonly DesktopChannel[]) {

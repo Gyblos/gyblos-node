@@ -28,14 +28,17 @@ const SHORT_TIMER_MS = 40;
 const SETTLE_MS = 600;
 const RETRY_MS = 1200;
 
-const channel = (depositPending: boolean): DesktopChannel => ({
+const channel = (
+  depositPending: boolean,
+  usedAtomic = depositPending ? '0' : '10000',
+): DesktopChannel => ({
   sellerNodeId: 'ab'.repeat(32),
   seller: PAYER,
   channelId: PAYER,
   state: depositPending
     ? BUYER_CHANNEL_STATES.OPENING
     : BUYER_CHANNEL_STATES.OPEN,
-  usedAtomic: depositPending ? '0' : '10000',
+  usedAtomic,
   depositAtomic: '1000000',
   depositPending,
   expiresAt: Number.MAX_SAFE_INTEGER,
@@ -65,8 +68,10 @@ const wallet: {
   listMs: LIST_MS,
 };
 let lists = 0;
+let reads = 0;
 let underlying: Promise<string | null> | undefined;
 function walletRead() {
+  reads++;
   underlying ??= (async () => {
     const { atomic, readMs } = wallet;
     await sleep(readMs);
@@ -247,6 +252,26 @@ const cases: Record<string, () => Promise<void>> = {
     setPayer(OTHER_PAYER);
     await sleep(2 * SETTLE_MS);
   },
+  [MONEY_CASE.SLOW_START]: async () => {
+    wallet.atomic = '1000000';
+    wallet.channels = [channel(false)];
+    wallet.readMs = READ_MS;
+    await sleep(2 * SETTLE_MS);
+  },
+  [MONEY_CASE.SPEND]: async () => {
+    wallet.channels = [channel(false)];
+    wallet.atomic = '1000000';
+    setBusy(true);
+    await sleep(SHORT_TIMER_MS);
+    setBusy(false);
+    await sleep(SETTLE_MS);
+    reads = 0;
+    setBusy(true);
+    await sleep(SHORT_TIMER_MS);
+    wallet.channels = [channel(false, '20000')];
+    setBusy(false);
+    await sleep(SETTLE_MS);
+  },
   [MONEY_CASE.OUTAGE]: async () => {
     await sleep(RETRY_MS);
   },
@@ -264,7 +289,9 @@ function text(id: string) {
 export async function startMoneyPage(react: ReactPorts) {
   const name = location.hash.slice(1);
   const outage = name === MONEY_CASE.OUTAGE;
+  const slowStart = name === MONEY_CASE.SLOW_START;
   if (outage) wallet.atomic = null;
+  if (slowStart) wallet.readMs = SETTLE_MS;
   installHost();
   const root = document.createElement('div');
   root.id = 'root';
@@ -280,7 +307,8 @@ export async function startMoneyPage(react: ReactPorts) {
     characterData: true,
   });
   react.createRoot(root).render(react.createElement(() => page(react), null));
-  if (!outage) await sleep(SETTLE_MS);
+  if (slowStart) await sleep(SHORT_TIMER_MS);
+  else if (!outage) await sleep(SETTLE_MS);
   frames.length = 0;
   note();
   await cases[name]?.();
@@ -292,6 +320,7 @@ export async function startMoneyPage(react: ReactPorts) {
   output.textContent = JSON.stringify({
     frames,
     delays,
+    reads,
     listsAfter: lists - settledLists,
   });
   document.body.append(output);

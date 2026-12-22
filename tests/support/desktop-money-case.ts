@@ -7,6 +7,8 @@ export const MONEY_CASE = {
   MERGED_READS: 'merged-reads',
   SLOW_LIST: 'slow-list',
   OTHER_WALLET: 'other-wallet',
+  SLOW_START: 'slow-start',
+  SPEND: 'spend',
 } as const;
 export type MoneyCase = (typeof MONEY_CASE)[keyof typeof MONEY_CASE];
 export const MONEY_PAGE = {

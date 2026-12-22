@@ -89,6 +89,7 @@ import type { ToolId } from './ui/tools';
 import { Button, IconButton } from './ui/UI';
 import { UpdateNotice, useDesktopUpdate } from './ui/UpdateNotice';
 import { UsdcApiKeys } from './ui/UsdcApiKeys';
+import { observeBuyerFunding } from './ui/useBuyerFunding';
 import { useChatArchive } from './ui/useChatArchive';
 import { useDesktopVersion } from './ui/useDesktopVersion';
 import { useX402 } from './ui/useX402';
@@ -359,7 +360,7 @@ export function DesktopApp() {
       setToast('Checking channel funds…');
       const funding = await readAutoFunding(
         eligible,
-        async (id) => (await window.desktopFunding?.balance(id)) ?? null,
+        async (id) => (await observeBuyerFunding(undefined, id)).funding,
         () => attempt === autoAttempt.current,
       );
       if (attempt !== autoAttempt.current) return;

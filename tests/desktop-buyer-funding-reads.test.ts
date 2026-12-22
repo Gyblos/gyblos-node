@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readdir, readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { DEVNET, MAINNET } from '@gyblos/config/network';
@@ -163,4 +164,17 @@ void test('a read that overlaps an older one is only as new as that older read',
   assert.equal(shared.end(alone), alone);
   shared.publish(joined, funding(), older);
   assert.equal(shared.newest()?.since, older);
+});
+
+void test('every balance read of the window goes through the shared balance', async () => {
+  const src = new URL('../apps/desktop/src/', import.meta.url);
+  const files = await readdir(src, { recursive: true });
+  const readers = [];
+  for (const file of files) {
+    if (!/\.tsx?$/.test(file)) continue;
+    const text = await readFile(new URL(file, src), 'utf8');
+    if (/desktopFunding\s*\??\.\s*balance\(/.test(text))
+      readers.push(file.replaceAll('\\', '/'));
+  }
+  assert.deepEqual(readers, ['ui/useBuyerFunding.ts']);
 });

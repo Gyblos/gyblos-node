@@ -13,13 +13,13 @@ import { balanceReadsStarted } from './useBuyerFunding';
 type OpenChannels = {
   list: DesktopChannelList | null;
   balanceAtomic: string | null;
-  moneyKey: string | null;
+  moneyKey: string;
   changedAfter: number;
 };
 const NONE_READ: OpenChannels = {
   list: null,
   balanceAtomic: null,
-  moneyKey: null,
+  moneyKey: '',
   changedAfter: 0,
 };
 
@@ -51,10 +51,7 @@ export function useOpenChannels(
       list,
       balanceAtomic,
       moneyKey: key ?? moneyKey,
-      changedAfter:
-        key !== null && moneyKey !== null && key !== moneyKey
-          ? started
-          : changedAfter,
+      changedAfter: key !== null && key !== moneyKey ? started : changedAfter,
     }));
   }, [balanceAtomic]);
   useEffect(
