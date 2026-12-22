@@ -846,6 +846,8 @@ Rerouting rules:
   selection. It rests for 30 seconds, longer after repeated failures while
   another seller can serve, and with no other seller the request fails with
   `NO_ACCEPTABLE_CONTROL_OFFER`.
+- A seller chosen by hand in the app is never replaced. After a busy `PREPARE`
+  it is asked again, but a quote refused as busy ends the request.
 - Every alternative passes fresh identity, replay, model, reasoning, network,
   asset and quote checks.
 - A possible paid dispatch ends rerouting. A remote refusal or any visible

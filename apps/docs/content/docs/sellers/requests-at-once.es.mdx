@@ -28,15 +28,16 @@ Si el archivo ya tiene una sección `[limits]`, agrégale solo la segunda línea
 ## Qué ve un comprador cuando no quedan lugares [#sin-lugares]
 
 Cuando todos los lugares están ocupados, tu vendedor no da un precio. El comprador todavía no envió su pregunta y no paga
-nada. La app y la línea de comandos de Gyblos prueban con otro vendedor del mismo modelo. Si no hay otro, la solicitud
-termina con un error, y pueden saltarse a tu vendedor unos 30 segundos antes de volver a probarlo. Tu vendedor sigue en
-la lista pública.
+nada. La app y la línea de comandos de Gyblos prueban con otro vendedor del mismo modelo, salvo que el comprador haya
+elegido el tuyo a mano en la app. Si ningún otro puede responder, la solicitud termina con un error, y pueden saltarse a
+tu vendedor unos 30 segundos antes de volver a probarlo. Tu vendedor sigue en la lista pública.
 
 Hay dos casos distintos:
 
-- **El comprador te espera.** Si el comprador puso tu vendedor en `pinned_node_id`, o si una solicitud de pago ya tenía
-  tu precio cuando se ocupó tu último lugar, vuelve a preguntarle a tu vendedor cada 2 segundos hasta que la solicitud
-  llega a su límite de tiempo.
+- **El comprador te espera.** Si el comprador puso tu vendedor en `pinned_node_id`, vuelve a preguntarle cada
+  2 segundos hasta que la solicitud llega a su límite de tiempo. Lo mismo pasa si una solicitud de pago ya tenía tu
+  precio cuando se ocupó tu último lugar y ningún otro vendedor puede responderla. Si el comprador eligió tu vendedor a
+  mano en la app, puede que le pregunte solo una vez más.
 - **El rechazo llega más tarde.** Tu último lugar también puede ocuparse justo antes de que empiece la respuesta o, en
   una pregunta de pago, mientras se abre el canal del comprador. Esa pregunta termina con un error y no se cobra. Un
   canal que ya estaba abierto conserva su depósito.
