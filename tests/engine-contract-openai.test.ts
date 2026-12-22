@@ -234,6 +234,28 @@ void test('engine-openai: a 429 for insufficient quota is quota exhaustion, neve
     },
   ));
 
+void test('engine-openai: a request the provider refuses to run is a rejection, not an unavailable engine', async () => {
+  for (const [status, code] of [
+    [400, ENGINE_ERROR_CODES.REJECTED],
+    [422, ENGINE_ERROR_CODES.REJECTED],
+    [404, ENGINE_ERROR_CODES.UNAVAILABLE],
+    [503, ENGINE_ERROR_CODES.UNAVAILABLE],
+  ] as const)
+    await withServer(
+      (response) => {
+        response
+          .writeHead(status, HEADERS)
+          .end('{"error":{"message":"UPSTREAM-SECRET-MARKER"}}');
+      },
+      async (server) => {
+        const error = await failure(engineAt(server.base));
+        assert.ok(error instanceof EngineError);
+        assert.equal(error.code, code, String(status));
+        assertPrivate(error);
+      },
+    );
+});
+
 void test('engine-openai follows no redirect, so the key never reaches another location', () =>
   withServer(
     (response) => {
