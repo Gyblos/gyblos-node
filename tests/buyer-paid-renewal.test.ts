@@ -40,7 +40,12 @@ function buyer(
   };
 }
 
-async function requoteInGap(t: test.TestContext, gapReads: number) {
+async function requoteInGap(
+  t: test.TestContext,
+  gapReads: number,
+  renewal = listingRenewal(WAIT_MS),
+  readError?: Error,
+) {
   const setup = await routeSetup(t);
   const { first, nodeId, request } = setup;
   const state: SessionState = { selections: new Map(), sending: new Map() };
@@ -68,8 +73,9 @@ async function requoteInGap(t: test.TestContext, gapReads: number) {
     routes,
     {
       telemetry: telemetry.sink,
-      renewal: listingRenewal(WAIT_MS),
+      renewal,
       gapReads,
+      readError,
     },
   );
   const signal = new AbortController().signal;
@@ -100,6 +106,32 @@ void test('a funded attempt whose seller stays unlisted ends as expired, sent on
   const { error, ...seen } = await requoteInGap(t, 2);
   assert.ok(error instanceof ExpiredFundedQuoteError);
   assert.deepEqual(seen, { pins: [true, true], executed: 1, unserved: 1 });
+});
+
+void test('a new quote whose index read fails never reports the seller refused before the wait', async (t) => {
+  const renewal = listingRenewal(WAIT_MS);
+  renewal.reading().unlisted();
+  const other = Object.assign(
+    new UnsentSellerChoiceError(SESSION_CODES.PRICE_CHANGED, LATE),
+    { cause: refusal },
+  );
+  assert.equal(await renewal.relist(other, new AbortController().signal), true);
+  const outage = new Error('synthetic index outage');
+  const { error, ...seen } = await requoteInGap(t, 0, renewal, outage);
+  assert.ok(error instanceof ExpiredFundedQuoteError);
+  assert.deepEqual(seen, { pins: [true], executed: 1, unserved: 1 });
+});
+
+void test('a request that already waited once does not wait again for its new quote', async (t) => {
+  const renewal = listingRenewal(WAIT_MS);
+  renewal.reading().unlisted();
+  assert.equal(
+    await renewal.relist(refusal, new AbortController().signal),
+    true,
+  );
+  const { error, ...seen } = await requoteInGap(t, 1, renewal);
+  assert.ok(error instanceof ExpiredFundedQuoteError);
+  assert.deepEqual(seen, { pins: [true], executed: 1, unserved: 1 });
 });
 
 void test('a new quote for a listed seller asks once', async (t) => {

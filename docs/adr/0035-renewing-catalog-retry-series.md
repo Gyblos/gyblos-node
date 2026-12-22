@@ -64,7 +64,8 @@ Two refusals reach the request in another form, and both wait the same way:
 
 - A paid attempt whose first quote expired asks the same seller for a new one
   after the channel is funded. That selection runs inside the attempt, so the
-  wait does too. The question is still sent at most once, to that seller only.
+  wait does too, and the seller stays reserved for that question meanwhile. The
+  question is still sent at most once, to that seller only.
 - Paid Auto reports why the last listed seller was skipped (the question does
   not fit its context or the budget) instead of the empty selection that
   followed. That error carries the empty selection as its cause, and only then
@@ -76,9 +77,9 @@ Two refusals reach the request in another form, and both wait the same way:
   the index once and never waits for the index gap. The same holds for a request
   that waits for a busy seller while another configured seller is missing.
 - A request for a seller that is really offline is refused about one second
-  later than before, plus the second read, which takes at most 3 seconds. The
-  missing seller does not have to be new to the buyer: one it last saw too long
-  ago is in the same position.
+  later than before, plus the second selection, whose index reads take at most 3
+  seconds each. The missing seller does not have to be new to the buyer: one it
+  last saw too long ago is in the same position.
 - A read that missed a seller counts for the whole request. A later refusal for
   another reason, such as price, can still wait the second once.
 - The second read is best effort. Its answer is cached too, so a buyer whose

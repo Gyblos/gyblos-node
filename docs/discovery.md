@@ -143,12 +143,13 @@ selects once more before it is refused. It does so only when both are true:
 
 A request that finds a seller, or that waits for one that is busy with another
 request, never waits for the index. The wait happens once per request. It does
-not hold up other questions, except on a buyer without a channel policy, which
-serves one question at a time. The second read is best effort: it has 3 seconds
-and asks for 199 entries per page, because the index keeps each distinct answer
-for 10 seconds and could otherwise return the same gap. If another buyer already
-asked for that page during the gap, it can still return the gap. If the second
-read fails, the first refusal stands.
+not hold up other questions, with two exceptions: a buyer without a channel
+policy serves one question at a time, and a paid question waiting for its new
+quote keeps its seller reserved. The second read is best effort: each index read
+then has 3 seconds and asks for 199 entries per page, because the index keeps
+each distinct answer for 10 seconds and could otherwise return the same gap. If
+another buyer already asked for that page during the gap, it can still return
+the gap. If the second read fails, the first refusal stands.
 
 The index only supplies candidate NodeIds. The `[[sellers]]` list in
 `config.toml` stays an independent NodeId/endpoint list with expected owners.

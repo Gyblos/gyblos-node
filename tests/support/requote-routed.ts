@@ -111,12 +111,14 @@ export function portsFor(
     telemetry?: TelemetrySink;
     rereadFails?: boolean;
     gapReads?: number;
+    readError?: Error;
     renewal?: ListingRenewal;
   } = {},
 ) {
   const { run, second, nodeId, request, role, dependencies } = setup;
   const rawSelect: RoutedPorts['select'] = async (excluded, _signal, route) => {
     routes.push(route);
+    if (options.readError) options.renewal?.failed(options.readError);
     const gap = routes.length <= (options.gapReads ?? 0);
     if (gap) options.renewal?.reading().unlisted();
     if (gap || (options.rereadFails && routes.length > 1))

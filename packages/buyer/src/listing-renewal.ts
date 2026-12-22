@@ -15,11 +15,13 @@ const unserved = (error: unknown) =>
 
 export function listingRenewal(waitMs: number = BUYER_DISCOVERY.renewalWaitMs) {
   let unlisted = false;
+  let waited = false;
   let refusal: { error: unknown } | undefined;
   let broken = false;
-  const defers = (error: unknown) => !refusal && unlisted && unserved(error);
+  const defers = (error: unknown) => !waited && unlisted && unserved(error);
   const relist = async (error: unknown, signal: AbortSignal) => {
     if (!defers(error)) return false;
+    waited = true;
     refusal = { error };
     await delay(waitMs, undefined, { signal }).catch(() =>
       signal.throwIfAborted(),
@@ -39,7 +41,7 @@ export function listingRenewal(waitMs: number = BUYER_DISCOVERY.renewalWaitMs) {
         unlisted: () => {
           unlisted = true;
         },
-        ...(refusal
+        ...(waited
           ? {
               pageSize: BUYER_DISCOVERY.rereadPageSize,
               timeoutMs: BUYER_DISCOVERY.rereadTimeoutMs,
@@ -48,6 +50,10 @@ export function listingRenewal(waitMs: number = BUYER_DISCOVERY.renewalWaitMs) {
       };
     },
     failed,
+    served() {
+      refusal = undefined;
+      broken = false;
+    },
     async run<T>(signal: AbortSignal, select: () => Promise<T>) {
       try {
         return await select();
@@ -69,6 +75,7 @@ export function relisting<Route, Winner>(
   ) => Promise<Winner>,
 ): typeof select {
   return (excluded, signal, route) => {
+    renewal?.served();
     const attempt = () => select(excluded, signal, route);
     return renewal ? renewal.run(signal, attempt) : attempt();
   };
