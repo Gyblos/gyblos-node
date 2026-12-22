@@ -297,6 +297,7 @@ export const DETAIL = {
   payments: 10,
   sellerReads: 5,
 } as const;
+export const STATS = { chartHeight: 120 } as const;
 export const TYPED_COST = { input: '2000', output: '500' } as const;
 export const INDEX_LIMIT_NOTE =
   'The index reached one of its limits: these lists and their counts may be incomplete.';

@@ -123,9 +123,9 @@ void test('a channel row names its listed seller, amounts in USDC and how it clo
     label: 'Closed',
     openedAt: closed.openedAt,
     closedAt: closed.closedAt,
-    deposit: '$1.000000',
-    spent: '$0.000213',
-    refund: '$0.999787',
+    deposit: 1_000_000n,
+    spent: 213n,
+    refund: 999_787n,
     close: {
       label: 'Settled',
       signature: '555555…555555',
@@ -134,7 +134,7 @@ void test('a channel row names its listed seller, amounts in USDC and how it clo
   });
   assert.deepEqual(
     [running!.seller, running!.label, running!.refund, running!.close],
-    [null, 'Open', '—', null],
+    [null, 'Open', null, null],
   );
   const withdrawn = channelRow(
     parseChainChannels(answer([{ ...closed, closeKind: 'seal' }])).channels[0]!,

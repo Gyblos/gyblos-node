@@ -1,7 +1,7 @@
 import { latencyPoints } from '../lib/chart-points';
 import { DETAIL } from '../lib/constants';
 import { p95Text } from '../lib/figures';
-import type { Latency } from '../lib/latency';
+import type { Histogram } from '../lib/latency';
 import type { StatsWindow } from '../lib/range';
 import { SIDE_SERIES } from './activity';
 import { BarChart, BarChartCard } from './board/bar-chart-card';
@@ -38,20 +38,24 @@ export function FirstTokenCard({
   paid,
   free,
 }: {
-  paid: Latency | null;
-  free: Latency | null;
+  paid: Histogram | null;
+  free: Histogram | null;
 }) {
-  const label = 'Requests by time to first token';
+  const title = 'Requests by time to first token';
   const points = latencyPoints(paid, free);
   const note = p95Text(paid, free);
   return (
     <BarChartCard
-      label={label}
+      label={
+        <>
+          {title}
+          {note ? <span className="ml-2 text-xs text-dim">{note}</span> : null}
+        </>
+      }
       legend={<SideLegend />}
-      {...(note ? { note } : {})}
     >
       <BarChart
-        label={label}
+        label={title}
         points={points}
         series={SIDE_SERIES}
         kind="count"

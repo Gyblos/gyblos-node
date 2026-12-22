@@ -28,7 +28,7 @@ import {
 } from './offer-cells';
 import { Robot } from './robot';
 import { SellerCell, sellerLabel } from './seller-cell';
-import { dateText } from './transactions';
+import { PriceSince } from './transactions';
 import {
   EmptyPanel,
   PAIR,
@@ -185,9 +185,11 @@ export async function ModelSellers({
                 />,
                 ...priceCells(prices),
                 count(offer.contextTokens),
-                <span key="since" className="text-dim">
-                  {dateText(format, priceSince(history, nodeId, offer))}
-                </span>,
+                <PriceSince
+                  key="since"
+                  since={priceSince(history, nodeId, offer)}
+                  format={format}
+                />,
                 <UptimeMeter key="uptime" ratio={uptime} />,
               ],
               item: {

@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
@@ -38,7 +39,7 @@ export function BarChartCard({
   children,
   className,
 }: {
-  label?: string;
+  label?: ReactNode;
   value?: ReactNode;
   note?: string;
   legend?: ReactNode;
@@ -224,6 +225,10 @@ export function BarChart({
     show(next);
   };
 
+  const plotStyle: CSSProperties & Record<'--plot-height', string> = {
+    '--plot-height': `${height}px`,
+  };
+
   return (
     <>
       <div
@@ -241,7 +246,7 @@ export function BarChart({
           if (event.pointerType === 'mouse') hide();
         }}
         className="relative mr-9 flex h-30 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-signal md:mr-11 md:h-(--plot-height)"
-        style={{ '--plot-height': `${height}px` }}
+        style={plotStyle}
       >
         {GRID_LINES.map((share) => (
           <span

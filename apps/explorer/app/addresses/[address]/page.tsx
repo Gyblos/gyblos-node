@@ -1,37 +1,40 @@
+import { Wallet } from 'lucide-react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-import { cx } from '../../../components/board/cx';
-import { SURFACE } from '../../../components/board/styles';
-import { BuyerChannels } from '../../../components/buyer-channels';
-import { TX_AMOUNT_HEAD, TxLine } from '../../../components/channel-txs';
-import { PageFrame } from '../../../components/page-frame';
-import { pagedRows, Pager } from '../../../components/pager';
-import { SellerCell } from '../../../components/seller-cell';
-import {
-  prefixedColumn,
-  SectionTitle,
-  Table,
-  td,
-  Unavailable,
-} from '../../../components/ui';
+import { Flow } from '../../../components/board/animated-number';
+import { FigureStrip } from '../../../components/board/figure-strip';
+import { TextLink } from '../../../components/board/text-link';
+import { BuyerChannels } from '../../../components/channels';
+import { CopyButton } from '../../../components/copy-button';
+import { DataTable } from '../../../components/data-table';
+import { MarkTile } from '../../../components/mark-tile';
+import { DetailFrame } from '../../../components/page-frame';
+import { Pager } from '../../../components/pager';
+import { sellerLabel } from '../../../components/seller-cell';
+import { SolanaLink } from '../../../components/solana-link';
+import { txColumns, txContext, txRows } from '../../../components/transactions';
+import { EmptyPanel, Section, Unavailable } from '../../../components/ui';
 import { addressLookup } from '../../../lib/address-lookup';
+import { getChannelTable } from '../../../lib/chain-channels';
 import { getTransactionTable } from '../../../lib/chain-txs';
-import { txRow } from '../../../lib/chain-txs-shape';
-import {
-  addressHref,
-  explorerAddressUrl,
-  type ExplorerNetwork,
-} from '../../../lib/config';
-import { DISPLAY, PAGING } from '../../../lib/constants';
+import { addressHref, explorerAddressUrl } from '../../../lib/config';
+import { ALL_TIME, DISPLAY, PAGING } from '../../../lib/constants';
+import type { DiscoverySnapshot } from '../../../lib/discovery';
 import { getDiscovery } from '../../../lib/discovery-render';
-import { short, type ZoneFormat } from '../../../lib/format';
+import { countFigure } from '../../../lib/figures';
+import { short } from '../../../lib/format';
 import { publishedPath } from '../../../lib/network';
 import { pageMetadata } from '../../../lib/page-meta';
-import { readQuery, tablePager, type ExplorerQuery } from '../../../lib/paging';
+import { readQuery } from '../../../lib/paging';
+import {
+  payoutsFigure,
+  readReceived,
+  receivedFigure,
+} from '../../../lib/received';
 import { requestNetwork } from '../../../lib/request-network';
 import { requestTimeZone } from '../../../lib/request-time-zone';
-import { githubByNode, namesByNode } from '../../../lib/seller-identity';
+import { githubByNode, sellerHref } from '../../../lib/seller-identity';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,95 +56,35 @@ export async function generateMetadata({
   };
 }
 
-const RECEIVED = 'Received as seller';
-
-function RecipientTable({
-  page,
-  query,
-  format,
-}: {
-  page: Awaited<ReturnType<typeof getTransactionTable>>;
-  query: ExplorerQuery;
-  format: ZoneFormat;
-}) {
-  return (
-    <>
-      <SectionTitle
-        id={PAGING.anchors.transactions}
-        title={RECEIVED}
-        meta="Newest first · All time"
-      />
-      <Table
-        minWidth={DISPLAY.txTable}
-        head={[
-          { label: 'Time' },
-          prefixedColumn('Type', 'operation'),
-          ...TX_AMOUNT_HEAD,
-          { label: 'Transaction' },
-          { label: 'Channel' },
-        ]}
-        empty={
-          page.transactions.length
-            ? null
-            : 'No Gyblos channel names this address as its first recipient.'
-        }
-        footer={<Pager label={RECEIVED} view={page.pager} />}
-      >
-        {page.transactions.map((tx) => (
-          <TxLine
-            key={`${tx.signature}:${tx.instructionIndex}`}
-            row={txRow(tx, new Map(), page.treasury)}
-            format={format}
-          />
-        ))}
-      </Table>
-    </>
-  );
-}
-
-function AddressHeading({
+function AddressRole({
   address,
-  page,
-  network,
+  program,
+  snapshot,
 }: {
   address: string;
-  page: { programId: string; treasury: string };
-  network: ExplorerNetwork;
+  program: { programId: string; treasury: string };
+  snapshot: DiscoverySnapshot;
 }) {
-  const role =
-    address === page.programId
-      ? 'Payments program'
-      : address === page.treasury
-        ? 'Program treasury'
-        : null;
+  if (address === program.programId) return 'Payments program';
+  if (address === program.treasury) return 'Program treasury';
+  const owned = snapshot.sellers.filter((seller) => seller.owner === address);
+  if (!owned.length)
+    return snapshot.error ? 'Address, sellers unavailable' : 'Address';
+  const accounts = githubByNode(snapshot.network);
   return (
-    <section
-      aria-label="Address summary"
-      className={cx('mt-4 grid justify-items-start gap-4 p-5', SURFACE.panel)}
-    >
-      <dl className="grid gap-4 text-sm">
-        <div>
-          <dt className="text-muted">Address</dt>
-          <dd className="font-mono break-all">{address}</dd>
-        </div>
-        <div>
-          <dt className="text-muted">Network</dt>
-          <dd>{network.label}</dd>
-        </div>
-        {role ? (
-          <div>
-            <dt className="text-muted">Role</dt>
-            <dd>{role}</dd>
-          </div>
-        ) : null}
-      </dl>
-      <a
-        href={explorerAddressUrl(address, network)}
-        className="text-sm underline decoration-line underline-offset-2"
-      >
-        View on Solana Explorer ↗
-      </a>
-    </section>
+    <span className="flex flex-wrap gap-x-1.5">
+      {owned.length === 1 ? 'Wallet of seller' : 'Wallet of sellers'}
+      {owned.map(({ nodeId }) => (
+        <TextLink
+          key={nodeId}
+          variant="quiet"
+          href={sellerHref(nodeId)}
+          className="font-mono text-xs leading-5 text-muted"
+        >
+          {sellerLabel(nodeId, accounts.get(nodeId) ?? null)}
+        </TextLink>
+      ))}
+    </span>
   );
 }
 
@@ -156,63 +99,66 @@ export default async function AddressPage({
   if (!addressLookup(address)) notFound();
   const query = readQuery(await searchParams, addressHref(address));
   const { network } = await requestNetwork();
-  const [discovery, page, { format }] = await Promise.all([
+  const [snapshot, table, channels, received, { format }] = await Promise.all([
     getDiscovery(),
     getTransactionTable(query, address, network),
+    getChannelTable(query, address, network),
+    readReceived(ALL_TIME, address),
     requestTimeZone(),
   ]);
-  const sellers = pagedRows(
-    query,
-    'sellers',
-    discovery.sellers.filter((seller) => seller.owner === address),
-    !discovery.error,
-  );
-  const names = namesByNode(discovery.network);
-  const accounts = githubByNode(discovery.network);
+  const context = txContext(snapshot, table.treasury, format, query);
   return (
-    <PageFrame title={short(address)} list={{ label: 'Addresses' }}>
-      <AddressHeading address={address} page={page} network={network} />
-      <BuyerChannels
-        address={address}
-        query={query}
-        network={network}
-        format={format}
+    <DetailFrame
+      mark={<MarkTile icon={<Wallet aria-hidden />} tone="payout" size="lg" />}
+      up={<AddressRole address={address} program={table} snapshot={snapshot} />}
+      title={short(address, DISPLAY.signatureEdge, DISPLAY.signatureEdge)}
+      code
+      aside={<CopyButton value={address} label="address" />}
+      actions={<SolanaLink href={explorerAddressUrl(address, network)} />}
+    >
+      <FigureStrip
+        items={[
+          {
+            label: 'Received',
+            value: (
+              <span className="text-money">
+                <Flow figure={receivedFigure(received, address)} />
+              </span>
+            ),
+          },
+          {
+            label: 'Payouts',
+            value: <Flow figure={payoutsFigure(received, address)} />,
+          },
+          {
+            label: 'Transactions',
+            value: <Flow figure={countFigure(table.total)} />,
+          },
+          {
+            label: 'Channels as a buyer',
+            value: <Flow figure={countFigure(channels.total)} />,
+          },
+        ]}
       />
-      {sellers.total > 0 && (
-        <>
-          <SectionTitle id={PAGING.anchors.sellers} title="Sellers owned" />
-          <Table
-            minWidth={DISPLAY.narrowTable}
-            head={[prefixedColumn('Seller', 'seller')]}
-            footer={
-              <Pager
-                label="Sellers owned"
-                view={tablePager(query, 'sellers', sellers)}
-              />
-            }
-          >
-            {sellers.rows.map((seller) => (
-              <tr key={seller.nodeId} className="border-t border-line">
-                <td className={td}>
-                  <SellerCell
-                    nodeId={seller.nodeId}
-                    github={accounts.get(seller.nodeId) ?? null}
-                    name={names.get(seller.nodeId)}
-                  />
-                </td>
-              </tr>
-            ))}
-          </Table>
-        </>
-      )}
-      {discovery.error && (
-        <p className="mt-4 text-sm text-muted">Seller lookup unavailable.</p>
-      )}
-      {page.error ? (
-        <Unavailable title={RECEIVED} />
-      ) : (
-        <RecipientTable page={page} query={query} format={format} />
-      )}
-    </PageFrame>
+      <Section id={PAGING.anchors.transactions} title="Transactions">
+        {table.error ? (
+          <Unavailable />
+        ) : table.transactions.length ? (
+          <>
+            <DataTable
+              label="Transactions"
+              columns={txColumns(false)}
+              rows={txRows(table.transactions, context, false)}
+            />
+            <Pager label="Transactions" view={table.pager} />
+          </>
+        ) : (
+          <EmptyPanel>
+            {query.before ? 'No older transactions.' : 'No transactions yet.'}
+          </EmptyPanel>
+        )}
+      </Section>
+      <BuyerChannels table={channels} context={context} network={network} />
+    </DetailFrame>
   );
 }

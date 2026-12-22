@@ -72,7 +72,7 @@ export function KindLabel({
   const { icon: Icon, tone } = KINDS[row.kind];
   return (
     <span
-      className="inline-flex items-center gap-2"
+      className="inline-flex items-center gap-2 align-top"
       title={row.detail.join(', ') || undefined}
     >
       <Icon
@@ -107,6 +107,22 @@ export const timeText = (format: ZoneFormat, at: number | null) =>
   at ? format.minute(at).slice(TIME_START) : '–';
 export const dateText = (format: ZoneFormat, at: number | null) =>
   at ? dayText(format.day(at)) : '–';
+
+export function PriceSince({
+  since,
+  format,
+}: {
+  since: { at: number; exact: boolean } | null;
+  format: ZoneFormat;
+}) {
+  if (!since) return NONE;
+  return (
+    <span className="text-dim">
+      {dateText(format, since.at)}
+      {since.exact ? '' : ' or before'}
+    </span>
+  );
+}
 
 export interface TxContext {
   owners: ReturnType<typeof sellerOwners>;

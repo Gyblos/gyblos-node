@@ -167,10 +167,3 @@ export function observedSum(values: readonly (number | null)[]) {
     ? observed.reduce((sum, value) => sum + value, 0)
     : null;
 }
-
-export const buyersText = (side: BuyerCount | null) =>
-  !side
-    ? '—'
-    : side.withheld
-      ? `< ${DISPLAY.minPublicBuyers}`
-      : count(side.buyers ?? 0);

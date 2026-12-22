@@ -1,5 +1,6 @@
 import type { Figure, SidesFigure } from '../components/board/constants';
 import { figureText } from '../components/board/figure-text';
+import type { BuyerCount } from './collector-shape';
 import {
   DISPLAY,
   FIRST_SPEED_BOUND,
@@ -7,7 +8,7 @@ import {
   UNITS,
 } from './constants';
 import { usdcDecimal } from './format';
-import { mergedLatency, type Latency, type LatencyBound } from './latency';
+import { mergedLatency, type Histogram, type LatencyBound } from './latency';
 
 const LAST_BOUND_MS = LATENCY_BUCKETS_MS.at(-1) ?? 0;
 const BELOW_COMPLETE = 0.999;
@@ -17,6 +18,11 @@ export const countFigure = (value: number | null): Figure | null =>
   value === null
     ? null
     : { value, kind: value >= COMPACT_FROM ? 'compact' : 'count' };
+
+export const buyersFigure = (side: BuyerCount | null): Figure | null =>
+  side?.withheld
+    ? { value: DISPLAY.minPublicBuyers, kind: 'count', prefix: '< ' }
+    : countFigure(side?.buyers ?? null);
 
 export const usdPerMtok = (atomic: string | bigint) =>
   Number(usdcDecimal(BigInt(atomic)));
@@ -73,8 +79,8 @@ export const uptimeFill = (ratio: number) =>
     Math.min(1, Math.max(0, ratio * DISPLAY.weekWindow - index)),
   );
 
-export function p95Text(paid: Latency | null, free: Latency | null) {
-  const read = (latency: Latency | null) => {
+export function p95Text(paid: Histogram | null, free: Histogram | null) {
+  const read = (latency: Histogram | null) => {
     const bound = mergedLatency([latency], DISPLAY.p95);
     return bound === null ? null : figureLabel(latencyFigure(bound));
   };

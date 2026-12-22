@@ -42,7 +42,7 @@ import {
   priceCells,
   priceItem,
 } from './offer-cells';
-import { dateText, txColumns, txContext, txRows } from './transactions';
+import { PriceSince, txColumns, txContext, txRows } from './transactions';
 import {
   EmptyPanel,
   FactList,
@@ -206,9 +206,11 @@ export async function SellerOffersSection({
                 />,
                 ...priceCells(prices),
                 count(offer.contextTokens),
-                <span key="since" className="text-dim">
-                  {dateText(format, priceSince(history, profile.nodeId, offer))}
-                </span>,
+                <PriceSince
+                  key="since"
+                  since={priceSince(history, profile.nodeId, offer)}
+                  format={format}
+                />,
               ],
               item: {
                 mark: (

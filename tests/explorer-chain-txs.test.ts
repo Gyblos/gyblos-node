@@ -6,11 +6,13 @@ import {
   CHAIN_TX_LABELS,
   chainTxsQuery,
   chainTxsUrl,
+  depositSplit,
   parseChainTxs,
   sellerOwners,
   txAmountText,
   txCursor,
   txRow,
+  txTitle,
   type ChainTx,
 } from '@gyblos/explorer/chain-txs-shape';
 import { CHAIN_TXS, RANGE } from '@gyblos/explorer/constants';
@@ -397,4 +399,50 @@ void test('a payout that accounts for less than the vault outflow shows the uncl
     TREASURY,
   );
   assert.equal(row.detail.at(-1), 'unclassified $0.000040');
+});
+
+void test('a transaction page says in one line what happened', () => {
+  const title = (kind: ChainTx['kind'], amount: bigint | null) =>
+    txTitle({ kind, amount, label: CHAIN_TX_LABELS[kind] });
+  assert.equal(title('open', 1_000_000n), '$1.000000 deposited');
+  assert.equal(title('top_up', 1_000_000n), '$1.000000 deposited');
+  assert.equal(title('settle', 42n), '$0.000042 settled');
+  assert.equal(title('settle_and_seal', 0n), 'Closed without spending');
+  assert.equal(title('distribute', 9n), '$0.000009 paid out');
+  assert.equal(title('distribute', 0n), 'All back to the buyer');
+  assert.equal(title('reclaim', 9n), 'Channel rent returned');
+  assert.equal(title('request_close', null), 'Close requested');
+  assert.equal(title('distribute', null), 'Paid out');
+});
+
+void test('where a deposit went adds up to the deposit, and only for one known payout', () => {
+  const split = {
+    ...SPLIT,
+    paidOut: '900',
+    gyblosFees: '50',
+    programTreasury: '50',
+    refunded: '9000',
+    unclassified: '0',
+  };
+  const parts = depositSplit(payout('distribute', '900', split));
+  assert.equal(parts?.deposited, 10_000n);
+  assert.equal(parts?.spent, 1_000n);
+  assert.deepEqual(
+    parts?.parts.map(({ label, value, share }) => [label, value, share]),
+    [
+      ['Seller', 900n, 0.09],
+      ['Gyblos fee', 50n, 0.005],
+      ['Program fee', 50n, 0.005],
+      ['Back to buyer', 9000n, 0.9],
+    ],
+  );
+  const none = (over: object) =>
+    depositSplit({ ...payout('distribute', '900', split), ...over });
+  assert.equal(none({ batched: true }), null);
+  assert.equal(none({ split: null }), null);
+  assert.equal(none({ kind: 'reclaim' }), null);
+  const channels = { ...split, channels: 2 };
+  assert.equal(depositSplit(payout('distribute', '900', channels)), null);
+  const odd = { ...split, unclassified: '3' };
+  assert.equal(depositSplit(payout('distribute', '900', odd)), null);
 });

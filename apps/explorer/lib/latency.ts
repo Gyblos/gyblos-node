@@ -9,13 +9,14 @@ export interface Latency {
 }
 // The upper bound (ms) of the bucket holding the percentile; 'above' past the last bound; null
 // without samples.
+export type Histogram = Pick<Latency, 'samples' | 'bucketsMs' | 'counts'>;
 export type LatencyBound = number | 'above' | null;
 
 export function sumLatency(
-  parts: readonly (Latency | null | undefined)[],
-): Pick<Latency, 'samples' | 'bucketsMs' | 'counts'> | null {
+  parts: readonly (Histogram | null | undefined)[],
+): Histogram | null {
   const present = parts.filter(
-    (part): part is Latency => !!part && part.samples > 0,
+    (part): part is Histogram => !!part && part.samples > 0,
   );
   const first = present[0];
   if (!first) return null;
@@ -30,7 +31,7 @@ export function sumLatency(
 }
 
 export function mergedLatency(
-  parts: readonly (Latency | null | undefined)[],
+  parts: readonly (Histogram | null | undefined)[],
   share: number,
 ): LatencyBound {
   const merged = sumLatency(parts);

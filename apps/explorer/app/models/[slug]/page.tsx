@@ -86,7 +86,7 @@ async function readModel(model: Model, days: RangeDays) {
     getDiscovery(),
     getWindowModels(window, network),
     getCompleteDays(days, false, network),
-    getOfferPriceHistory({ model, days }, network),
+    getOfferPriceHistory({ model }, network),
   ]);
   return { discovery, collector, complete, history };
 }

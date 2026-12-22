@@ -2,14 +2,19 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { latencyPoints, periodText } from '@gyblos/explorer/chart-points';
-import { p95Text, requestCost } from '@gyblos/explorer/figures';
+import { buyersFigure, p95Text, requestCost } from '@gyblos/explorer/figures';
 import { sumLatency } from '@gyblos/explorer/latency';
 import { modelRequestPoints } from '@gyblos/explorer/model-page';
 import { priceSince } from '@gyblos/explorer/offer-price-history';
 import { sellerFilterHref } from '@gyblos/explorer/paging';
 import { rollingWindow, windowSlots } from '@gyblos/explorer/range';
+import {
+  payoutsFigure,
+  receivedFigure,
+  sumReceived,
+} from '@gyblos/explorer/received';
 import { sellerSpeed } from '@gyblos/explorer/seller-profile';
-import { receivedFigure, sumReceived } from '@gyblos/explorer/received';
+import { statsRows } from '@gyblos/explorer/stats-rows';
 
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 11, 22, 15, 30);
@@ -85,18 +90,22 @@ const history = (points: ReturnType<typeof period>[], extra = {}) => ({
 
 void test('the same price since the last change, across periods that repeat it', () => {
   const points = [period(1, 5, 30n), period(5, 8), period(8, 12)];
-  assert.equal(priceSince(history(points), 'a', OFFER), 5);
-  assert.equal(priceSince(history([...points].reverse()), 'a', OFFER), 5);
-  assert.equal(priceSince(history(points), 'b', OFFER), null);
-  assert.equal(
-    priceSince(history([period(1, 5), period(5, 8, 30n)]), 'a', OFFER),
-    null,
-  );
-  assert.equal(
-    priceSince(history(points, { truncated: true }), 'a', OFFER),
-    null,
-  );
-  assert.equal(priceSince(history(points, { error: true }), 'a', OFFER), null);
+  const since = (
+    given: Parameters<typeof history>[0],
+    extra: object = {},
+    node = 'a',
+  ) => priceSince(history(given, { from: 0, ...extra }), node, OFFER);
+  const changed = { at: 5, exact: true };
+  assert.deepEqual(since(points), changed);
+  assert.deepEqual(since([...points].reverse()), changed);
+  assert.equal(since(points, {}, 'b'), null);
+  assert.equal(since([period(1, 5), period(5, 8, 30n)]), null);
+  assert.equal(since(points, { error: true }), null);
+  assert.deepEqual(since(points, { truncated: true }), changed);
+  assert.deepEqual(since(points.slice(1)), changed);
+  const earlier = { at: 5, exact: false };
+  assert.deepEqual(since(points.slice(1), { truncated: true }), earlier);
+  assert.deepEqual(since(points.slice(1), { from: 5 }), earlier);
 });
 
 const payout = (over: object = {}) => ({
@@ -222,6 +231,28 @@ void test('received amounts are a floor when a payout cannot be credited', () =>
   assert.equal(figure({ error: true }), null);
 });
 
+void test('the payouts of an address are counted, and are a minimum when the list was cut', () => {
+  const tx = (kind: 'distribute' | 'open', recipients: string[]) => ({
+    kind,
+    recipients,
+  });
+  const transactions = [
+    tx('distribute', ['owner', 'treasury']),
+    tx('distribute', ['other', 'owner']),
+    tx('open', ['owner']),
+  ];
+  const read = { transactions, complete: true, error: false };
+  assert.deepEqual(payoutsFigure(read, 'owner'), { value: 1, kind: 'count' });
+  assert.deepEqual(payoutsFigure({ ...read, complete: false }, 'owner'), {
+    value: 1,
+    kind: 'count',
+    prefix: '≥ ',
+  });
+  assert.deepEqual(payoutsFigure(read, 'nobody'), { value: 0, kind: 'count' });
+  assert.equal(payoutsFigure({ ...read, complete: false }, 'nobody'), null);
+  assert.equal(payoutsFigure({ ...read, error: true }, 'owner'), null);
+});
+
 void test("a seller's speed is shown only when one model accounts for it", () => {
   const served = (p50Min: number | null) => ({
     paid: { decode: { tokensPerSecond: { p50Min } } },
@@ -246,4 +277,58 @@ void test('the cost of a request comes from both prices, and bad input counts as
   assert.equal(requestCost(prices, '2000', '500'), 0.002);
   assert.equal(requestCost(prices, '2,000', ''), 0.001);
   assert.equal(requestCost(prices, 'abc', '-5'), 0.00001);
+});
+
+void test('the stats table lists only periods with activity, newest first', () => {
+  const slots = slotsOf(7).slice(0, 4);
+  const day = (index: number) => slots[index]!.day;
+  const requests = (count: number) => ({ requests: { headline: count } });
+  const usage = slots.map((slot, index) => ({
+    day: slot.day,
+    paid: index === 0 ? requests(3) : null,
+    free: index === 1 ? requests(4) : null,
+  }));
+  const money = (index: number, amounts: Partial<Record<string, unknown>>) => ({
+    day: day(index),
+    settled: 0n,
+    paidOut: 0n,
+    fees: 0n,
+    opens: 0,
+    ...amounts,
+  });
+  const chain = [
+    money(0, { settled: 100n, paidOut: 90n, fees: 10n, opens: 1 }),
+    money(1, { settled: null, paidOut: null, fees: null, opens: null }),
+    money(2, {}),
+    money(3, { opens: 2 }),
+  ];
+  assert.deepEqual(
+    statsRows(slots, usage, chain).map(({ label, ...row }) => [
+      label,
+      row.paid,
+      row.free,
+      row.settled,
+      row.fees,
+      row.opens,
+    ]),
+    [
+      ['Dec 18', 0, 0, 0n, 0n, 2],
+      ['Dec 16', 0, 4, null, null, null],
+      ['Dec 15', 3, 0, 100n, 10n, 1],
+    ],
+  );
+  assert.equal(statsRows(slots, null, chain)[0]?.paid, null);
+});
+
+void test('a small number of buyers stays a bound', () => {
+  assert.deepEqual(buyersFigure({ buyers: null, withheld: true }), {
+    value: 5,
+    kind: 'count',
+    prefix: '< ',
+  });
+  assert.deepEqual(buyersFigure({ buyers: 7, withheld: false }), {
+    value: 7,
+    kind: 'count',
+  });
+  assert.equal(buyersFigure(null), null);
 });

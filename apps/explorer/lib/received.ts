@@ -5,7 +5,7 @@ import { getChainTxs } from './chain-txs';
 import type { ChainTx } from './chain-txs-shape';
 import type { ExplorerNetwork } from './config';
 import { CHAIN_TXS } from './constants';
-import { usdcFigure } from './figures';
+import { countFigure, usdcFigure } from './figures';
 import type { RangeDays } from './range';
 import { requestNetwork } from './request-network';
 import { requestWindow } from './request-window';
@@ -86,4 +86,20 @@ export function receivedFigure(
   if (!owner || received.error || (!received.exact && !total)) return null;
   const figure = usdcFigure(total ?? 0n);
   return figure && !received.exact ? { ...figure, prefix: '≥ ' } : figure;
+}
+
+export function payoutsFigure(
+  read: {
+    transactions: readonly Pick<ChainTx, 'kind' | 'recipients'>[];
+    complete: boolean;
+    error: boolean;
+  },
+  owner: string,
+): Figure | null {
+  const { length } = read.transactions.filter(
+    (tx) => tx.kind === 'distribute' && tx.recipients[0] === owner,
+  );
+  if (read.error || (!read.complete && !length)) return null;
+  const figure = countFigure(length);
+  return figure && !read.complete ? { ...figure, prefix: '≥ ' } : figure;
 }

@@ -2,7 +2,7 @@ import type { ChartPoint } from '../components/board/constants';
 import type { Totals, WindowDay } from './collector-shape';
 import { TIME_ZONE, UNITS, WINDOW, type BucketUnit } from './constants';
 import { usdcDecimal } from './format';
-import type { Latency } from './latency';
+import type { Histogram, Latency } from './latency';
 import { measured } from './overview-activity';
 import type { Slot } from './range';
 import { bucketNote } from './usage';
@@ -87,7 +87,6 @@ export const amountPoints = (
     return { values: [amount === null ? null : Number(usdcDecimal(amount))] };
   });
 
-type Histogram = Pick<Latency, 'samples' | 'bucketsMs' | 'counts'>;
 const LEAST_BUCKETS = 3;
 const seconds = (ms: number) => ms >= UNITS.msPerSecond;
 const duration = (ms: number, unit = true) => {

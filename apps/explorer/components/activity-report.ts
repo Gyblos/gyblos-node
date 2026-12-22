@@ -1,9 +1,9 @@
 import { cache } from 'react';
 
-import { dailyPayouts } from '../lib/chain-shape';
+import { dailyChain, dailyPayouts } from '../lib/chain-shape';
 import { getChainStats } from '../lib/chain-stats';
 import { getWindowNetwork } from '../lib/collector';
-import { ALL_TIME, CHAIN_NOTES } from '../lib/constants';
+import { ALL_TIME } from '../lib/constants';
 import { getSellersOnlineHistory } from '../lib/network-history';
 import { firstShown } from '../lib/overview-activity';
 import type { RangeDays } from '../lib/range';
@@ -21,15 +21,14 @@ export const readPeriod = cache(async (days: RangeDays) => {
     days === ALL_TIME ? firstShown(source?.days ?? null, chain.days) : 0;
   const slots = range.slots.slice(first);
   const onChain = { ...chain, days: chain.days.slice(first) };
+  const dates = slots.map((slot) => slot.day);
   return {
     ...range,
     slots,
     usage: source ? source.days.slice(first) : null,
     chain: onChain,
-    paid: dailyPayouts(
-      slots.map((slot) => slot.day),
-      onChain,
-    ),
+    paid: dailyPayouts(dates, onChain),
+    flows: dailyChain(onChain, dates),
   };
 });
 export type Period = Awaited<ReturnType<typeof readPeriod>>;
@@ -41,6 +40,3 @@ export const readOnline = cache(async (days: RangeDays) => {
   ]);
   return getSellersOnlineHistory(slots, network);
 });
-
-export const gapNote = (amount: bigint | null) =>
-  amount === null ? { note: CHAIN_NOTES.unindexed } : {};

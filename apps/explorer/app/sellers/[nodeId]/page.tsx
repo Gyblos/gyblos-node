@@ -16,7 +16,6 @@ import {
 } from '../../../components/seller-detail';
 import { DatedNote, Waiting } from '../../../components/ui';
 import {
-  ALL_TIME,
   NODE_STATE,
   PAGES,
   SELLER_STATUS,
@@ -86,14 +85,9 @@ export default async function SellerPage({ params, searchParams }: Props) {
       false,
       network,
     ),
-    getOfferPriceHistory({ nodeId, days }, network),
+    getOfferPriceHistory({ nodeId }, network),
   ]);
-  if (
-    unknownSeller(nodeId, snapshot, stats) &&
-    (await missingSellerHistory(history, days, () =>
-      getOfferPriceHistory({ nodeId, days: ALL_TIME }, network),
-    ))
-  )
+  if (unknownSeller(nodeId, snapshot, stats) && missingSellerHistory(history))
     notFound();
   const profile = sellerProfile(nodeId, snapshot);
   const { format } = await requestTimeZone();

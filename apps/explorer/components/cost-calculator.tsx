@@ -12,7 +12,6 @@ const FIELDS = [
   { side: 'input', label: 'tokens in' },
   { side: 'output', label: 'tokens out' },
 ] as const;
-const DECIMALS = 6;
 
 export function CostCalculator({
   prices,
@@ -49,7 +48,7 @@ export function CostCalculator({
       <output className="inline-flex items-baseline gap-2">
         cost
         <b className="text-base font-medium text-ink">
-          <Flow figure={{ value: cost.toFixed(DECIMALS), kind: 'usdc' }} />
+          <Flow figure={{ value: cost, kind: 'usdc' }} />
         </b>
       </output>
     </div>

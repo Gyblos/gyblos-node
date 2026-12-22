@@ -1,4 +1,4 @@
-import { CHAIN_TXS, DISPLAY, PAGES, TX_TEXT } from './constants';
+import { CHAIN_TXS, DISPLAY, PAGES, TX_TEXT, UNITS } from './constants';
 import { short, usdc } from './format';
 import {
   flag,
@@ -251,3 +251,62 @@ export function txRow(
   };
 }
 export type TxRow = ReturnType<typeof txRow>;
+
+export function txTitle({
+  kind,
+  amount,
+  label,
+}: Pick<TxRow, 'kind' | 'amount' | 'label'>) {
+  if (kind === 'reclaim') return 'Channel rent returned';
+  if (amount === null) return label;
+  if (kind === 'open' || kind === 'top_up')
+    return `${txAmountText(amount)} deposited`;
+  if (kind === 'distribute')
+    return amount
+      ? `${txAmountText(amount)} paid out`
+      : 'All back to the buyer';
+  if (kind === 'settle' || kind === 'settle_and_seal')
+    return amount
+      ? `${txAmountText(amount)} settled`
+      : 'Closed without spending';
+  return label;
+}
+
+const SPLIT_PARTS = [
+  { part: 'paidOut', label: 'Seller', tone: 'money' },
+  { part: 'gyblosFees', label: 'Gyblos fee', tone: 'chart' },
+  { part: 'programTreasury', label: 'Program fee', tone: 'dim' },
+  { part: 'refunded', label: 'Back to buyer', tone: 'edge' },
+] as const;
+
+export function depositSplit({
+  kind,
+  split,
+  batched,
+}: Pick<ChainTx, 'kind' | 'split' | 'batched'>) {
+  if (
+    kind !== 'distribute' ||
+    !split ||
+    batched ||
+    split.channels > 1 ||
+    split.unclassified
+  )
+    return null;
+  const deposited = SPLIT_PARTS.reduce(
+    (sum, { part }) => sum + split[part],
+    0n,
+  );
+  if (!deposited) return null;
+  return {
+    deposited,
+    spent: deposited - split.refunded,
+    parts: SPLIT_PARTS.map(({ part, ...rest }) => ({
+      ...rest,
+      value: split[part],
+      share:
+        Number((split[part] * BigInt(UNITS.ratioScale)) / deposited) /
+        UNITS.ratioScale,
+    })),
+  };
+}
+export type DepositSplit = NonNullable<ReturnType<typeof depositSplit>>;

@@ -2,7 +2,7 @@ import { addressLookup } from './address-lookup';
 import type { ListedOwner } from './chain-txs-shape';
 import { explorerTxUrl, type ExplorerNetwork } from './config';
 import { CHAIN_CHANNELS, CHAIN_TXS, DISPLAY } from './constants';
-import { short, usdc } from './format';
+import { short } from './format';
 import {
   integerText,
   list,
@@ -154,9 +154,9 @@ export function channelRow(
     label: CHANNEL_STATE_LABELS[channel.state],
     openedAt: channel.openedAt,
     closedAt: channel.closedAt,
-    deposit: usdc(channel.depositAtomic),
-    spent: usdc(channel.spentAtomic),
-    refund: channel.refundAtomic === null ? '—' : usdc(channel.refundAtomic),
+    deposit: channel.depositAtomic,
+    spent: channel.spentAtomic,
+    refund: channel.refundAtomic,
     close:
       signature && channel.closeKind
         ? {
@@ -171,3 +171,4 @@ export function channelRow(
         : null,
   };
 }
+export type ChannelRow = ReturnType<typeof channelRow>;
