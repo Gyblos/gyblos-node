@@ -119,8 +119,9 @@ clears and the app discards the unsaved key. Unless a tool still holds its key f
 it, so create a new key. Any other switch of buyer only hides the notice.
 
 OpenCode's automatic conversation titles are disabled in the generated configuration; otherwise every new
-session would make an extra charged request. Claude Code's settings use the smallest served context size so
-compaction starts in time for every configured model.
+session would make an extra charged request. Claude Code needs a model with at least 16,384 tokens of
+context. Its settings leave out smaller models when a larger one is served, and use the smallest context size of
+the rest so compaction starts in time for each of them.
 
 When the app can't learn a model's context size, the configuration uses 8,192 context tokens and caps the
 output at 4,096 tokens or the buyer's answer limit, whichever is lower. This fallback is not a verified

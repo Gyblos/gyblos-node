@@ -125,8 +125,9 @@ así que crea una key nueva. Cualquier otro cambio de
 comprador solo oculta el aviso.
 
 La generación automática de títulos de OpenCode queda desactivada en la configuración generada; de lo
-contrario, cada sesión nueva haría una petición cobrada extra. La configuración de Claude Code usa el menor
-contexto servido para que la compactación empiece a tiempo con cada modelo configurado.
+contrario, cada sesión nueva haría una petición cobrada extra. Claude Code necesita un modelo con al menos 16.384
+tokens de contexto. Su configuración deja fuera los modelos más pequeños cuando se sirve uno más grande, y usa el
+menor contexto de los demás para que la compactación empiece a tiempo con cada uno de ellos.
 
 Cuando la app no puede saber el tamaño de contexto de un modelo, la configuración usa 8.192 tokens de
 contexto y limita la salida a 4.096 tokens o al límite de respuesta del comprador, el que sea menor.

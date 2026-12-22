@@ -3,6 +3,7 @@ import { readdir, readFile, rename, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { CHAT_ROUTES, PAID_BUYER } from '@gyblos/buyer/constants';
 import {
   AGENT_TOOLS,
   agentFilePath,
@@ -11,7 +12,12 @@ import {
 import { AGENT_SETUP } from '@gyblos/node/agent-setup-constants';
 
 import { CLI_E2E } from '../support/cli-e2e-constants';
-import { CLI_E2E_MODEL, cliE2eHost } from '../support/cli-e2e-host';
+import {
+  CLI_E2E_CONTEXT_TOKENS,
+  CLI_E2E_MODEL,
+  cliE2eHost,
+} from '../support/cli-e2e-host';
+import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 void test(
@@ -135,6 +141,73 @@ void test(
       >;
       assert.equal(config.model, undefined);
       assert.match(result.stdout, /pick a gyblos model with \/models\.\n$/);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'buyer agent claude takes the context size of the seller from the running buyer, and says what is missing when it is stopped',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const seller = await host.seller();
+      const buyer = await host.buyer([seller]);
+      const command = ['buyer', 'agent', AGENT_TOOLS.CLAUDE_CODE];
+      await buyer.start();
+      await cliE2eUntil(
+        async () => {
+          const response = await fetch(buyer.url + CHAT_ROUTES.models, {
+            headers: {
+              authorization: `${PAID_BUYER.authScheme} ${await buyer.token()}`,
+            },
+          });
+          return (
+            (await response.text()).includes('"context_length"') || undefined
+          );
+        },
+        () => buyer.current().finished()?.stderr,
+        'the context size of the seller',
+      );
+      const running = await buyer.run(command);
+      const json = await buyer.run([...command, '--json']);
+      const chosen = await buyer.run([...command, '--context', '20000']);
+      assert.equal((await buyer.current().stop()).code, 0);
+      assert.deepEqual([running.code, running.stderr], [0, '']);
+      assert.match(
+        running.stdout,
+        new RegExp(
+          `^export CLAUDE_CODE_MAX_CONTEXT_TOKENS=${CLI_E2E_CONTEXT_TOKENS}$`,
+          'm',
+        ),
+      );
+      const { data } = JSON.parse(json.stdout) as {
+        data: { models: { id: string; contextTokens?: number }[] };
+      };
+      assert.deepEqual(
+        data.models.map(({ id, contextTokens }) => [id, contextTokens]),
+        [[CLI_E2E_MODEL, CLI_E2E_CONTEXT_TOKENS]],
+      );
+      assert.match(
+        chosen.stdout,
+        /^export CLAUDE_CODE_MAX_CONTEXT_TOKENS=20000$/m,
+      );
+      assert.equal(chosen.stderr, '');
+
+      const stopped = await buyer.run(command);
+      assert.equal(stopped.code, 0);
+      assert.match(
+        stopped.stdout,
+        /^export CLAUDE_CODE_MAX_CONTEXT_TOKENS=8192$/m,
+      );
+      assert.equal(
+        stopped.stderr,
+        'The context size of the sellers is not known, so this uses 8192 tokens. Start the buyer with `gyblos buyer start` and run this command again, or pass --context <tokens>.\n' +
+          'Claude Code needs a model with at least 16384 tokens of context: with less it answers "Prompt is too long" to everything.\n',
+      );
+      assert.equal(seller.generations(), 0);
     } finally {
       await host.close();
     }

@@ -204,7 +204,11 @@ export function claudeCodeEnvironment(endpoint: AgentEndpoint) {
 export const claudeCodeSettings = (endpoint: AgentEndpoint) =>
   claudeSettingsText(checked(endpoint).keyFile, claudeCodeVariables(endpoint));
 function claudeCodeVariables(endpoint: AgentEndpoint): [string, string][] {
-  const { models } = checked(endpoint);
+  const served = checked(endpoint).models;
+  const usable = served.filter(
+    (model) => context(model) >= AGENT_SETUP.claudeContextTokens,
+  );
+  const models = usable.length ? usable : served;
   const first = models[0]!;
   return [
     ['ANTHROPIC_BASE_URL', endpoint.origin],

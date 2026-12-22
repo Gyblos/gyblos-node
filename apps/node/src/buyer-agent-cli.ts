@@ -23,6 +23,7 @@ import { agentText, writeAgentFile } from '@gyblos/node/agent-setup-host';
 import { openLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import { contextNotices, runningBuyerLimits } from './buyer-agent-limits';
 import { settingsFailure } from './buyer-home-failure';
 import { missingBuyer } from './buyer-home-state';
 import { AGENT_ERRORS, failureEntry } from './cli-failure';
@@ -62,12 +63,18 @@ export async function agentEndpoint(
           maxTokens: config.request.maxTokens,
           ...(config.models ? { models: config.models } : {}),
         });
+  const origin = `http://${LOCALHOST}:${PORTS.buyerProxy}`;
+  const limits = options.context
+    ? undefined
+    : await runningBuyerLimits(origin, environment);
   return {
-    origin: `http://${LOCALHOST}:${PORTS.buyerProxy}`,
+    origin,
     models: routes.map((route) => ({
       id: route.id,
       maxOutputTokens: route.maxTokens,
-      ...(options.context ? { contextTokens: options.context } : {}),
+      ...(options.context
+        ? { contextTokens: options.context }
+        : limits?.get(route.id)),
     })),
     ...(options.tokenEnv ? { tokenEnv: options.tokenEnv } : {}),
   };
@@ -187,7 +194,7 @@ export async function main(argv = process.argv.slice(2)) {
         ? await writtenFiles(tool, endpoint, json)
         : { files: [], removed: [] };
     if (!written && !json) console.log(agentText(tool, endpoint));
-    if (!json) console.log(NEXT[tool]);
+    if (!json) nextSteps(tool, endpoint);
     if (json)
       process.exitCode = jsonSuccess(output, {
         command: BUYER_COMMANDS.AGENT,
@@ -217,6 +224,11 @@ export async function main(argv = process.argv.slice(2)) {
     console.error(message);
     process.exitCode = EXIT.failure;
   }
+}
+
+function nextSteps(tool: AgentTool, endpoint: AgentEndpoint) {
+  console.log(NEXT[tool]);
+  for (const notice of contextNotices(tool, endpoint)) console.error(notice);
 }
 
 async function writeWithDiagnostics(
