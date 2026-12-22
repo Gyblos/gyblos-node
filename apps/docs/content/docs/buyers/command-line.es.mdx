@@ -307,7 +307,10 @@ ejecución o detenido y nunca cambia un canal; la primera vez que ve un canal ce
 canal. `--json` escribe el mismo listado como un documento de resultado, con las filas en `data.channels`,
 los importes en unidades atómicas (millonésimas de USDC) y las horas en milisegundos. Cada fila también
 muestra `models`, los modelos que usaron tus peticiones de pago en el canal, del más reciente al más antiguo,
-`closedAt`, cuándo se vio cerrado por primera vez (`null` hasta entonces), y `depositPending`, que es `true` mientras el depósito está pendiente (no se cuenta como retenido).
+`closedAt`, cuándo se vio cerrado por primera vez (`null` hasta entonces), `depositPending`, que es `true` mientras
+el depósito está pendiente (no se cuenta como retenido), y `refundSettled`, que es `true` cuando el vendedor ya cerró
+el canal y su reembolso está en tu billetera, mientras el comprador espera que la red haga definitivo ese cierre
+(tampoco se cuenta como retenido).
 
 | Estado      | Significado                                                                                                                            |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |

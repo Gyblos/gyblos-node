@@ -10,6 +10,7 @@ interface ShownChannel {
   usedAtomic: string;
   depositAtomic: string;
   depositPending: boolean;
+  refundSettled: boolean;
   returnsAtomic: string | null;
 }
 
@@ -60,5 +61,9 @@ export function assertCliE2eMoney(
   assert.equal(money.used, expected.charged, `charged ${seen}`);
   for (const row of money.rows)
     if (row.state !== 'closed' && !row.depositPending)
-      assert.equal(row.heldAtomic, BigInt(row.depositAtomic), `held ${seen}`);
+      assert.equal(
+        row.heldAtomic,
+        row.refundSettled ? 0n : BigInt(row.depositAtomic),
+        `held ${seen}`,
+      );
 }

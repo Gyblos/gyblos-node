@@ -88,6 +88,7 @@ void test('an open channel well before its end is open and returns its unused de
     usedAtomic: '250000',
     depositAtomic: '1000000',
     depositPending: false,
+    refundSettled: false,
     expiresAt: EXPIRES_AT,
     returnsAtomic: '750000',
     withdrawDelaySeconds: 900,
@@ -149,6 +150,21 @@ void test('a re-sent opening on a channel that already recorded a payment keeps 
   );
   assert.equal(row.state, BUYER_CHANNEL_STATES.UNCERTAIN);
   assert.equal(row.depositPending, false);
+});
+
+void test('a channel its seller already settled is returning and says its refund is out of the channel', () => {
+  const settled = entry(SESSION_STATES.CLOSING);
+  const waiting = only(buyerChannelRows([settled], 0));
+  assert.equal(waiting.refundSettled, false);
+  const row = only(
+    buyerChannelRows(
+      [{ ...settled, stored: { ...settled.stored!, settling: true } }],
+      0,
+    ),
+  );
+  assert.equal(row.state, BUYER_CHANNEL_STATES.RETURNING);
+  assert.equal(row.returnsAtomic, '750000');
+  assert.equal(row.refundSettled, true);
 });
 
 void test('an open channel inside the expiring window is expiring', () => {

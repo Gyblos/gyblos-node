@@ -298,7 +298,9 @@ stopped and never changes a channel; the first time it sees a channel closed, it
 channel. `--json` writes the same listing as one result document, with the rows in `data.channels`, amounts
 in atomic units (millionths of a USDC) and times in milliseconds. Each row also lists `models`, the models your
 paid requests used on the channel, most recent first, `closedAt`, when the channel was first seen closed
-(`null` until then), and `depositPending`, which is `true` while the deposit is pending (not counted as held).
+(`null` until then), `depositPending`, which is `true` while the deposit is pending (not counted as held), and
+`refundSettled`, which is `true` when the seller already closed the channel and its refund is in your wallet, while
+the buyer waits for the network to make that close final (not counted as held either).
 
 | State       | Meaning                                                                                                      |
 | ----------- | ------------------------------------------------------------------------------------------------------------ |

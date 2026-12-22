@@ -43,6 +43,7 @@ const row = (patch: Partial<DesktopChannel> = {}): DesktopChannel => ({
   usedAtomic: '250000',
   depositAtomic: '1000000',
   depositPending: false,
+  refundSettled: false,
   expiresAt: NOW + 42 * MINUTE,
   returnsAtomic: '750000',
   withdrawDelaySeconds: 900,
