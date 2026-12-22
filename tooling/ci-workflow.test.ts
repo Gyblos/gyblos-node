@@ -206,20 +206,12 @@ void test('ci workflow: the Windows job runs the CLI tests together, including t
 });
 
 void test('ci workflow: the build job runs every desktop preview test', () => {
-  const preview = globSync('lab/tools/desktop-preview/**/*.test.ts', {
-    cwd: ROOT,
-  });
-  assert.ok(preview.length > 0, 'the desktop preview has no tests');
-  const run = new Set(
-    commands('build', () => true)
-      .filter((command) => command.startsWith('node --import tsx --test '))
-      .flatMap((command) => command.split(/\s+/))
-      .flatMap((word) => globSync(word.replaceAll('"', ''), { cwd: ROOT })),
-  );
-  assert.deepEqual(
-    preview.filter((path) => !run.has(path)),
-    [],
-    'the build job must run every test under lab/tools/desktop-preview',
+  const pattern = 'lab/tools/desktop-preview/**/*.test.ts';
+  assert.ok(globSync(pattern, { cwd: ROOT }).length > 0, 'no preview tests');
+  const command = `node --import tsx --test "${pattern}"`;
+  assert.ok(
+    commands('build', (condition) => condition === null).includes(command),
+    `the build job must always run ${command}`,
   );
 });
 

@@ -21,6 +21,8 @@ export async function checkComposerFunding(scenario: string) {
     ).find((el) => el.textContent.includes(label));
   const value = (label: string) =>
     figure(label)?.querySelector('[data-value]')?.textContent?.trim() ?? null;
+  const shownValue = (label: string) =>
+    waitFor(() => value(label), label + ' never settles');
 
   await waitFor(() => bar() && barText().includes('USDC'), 'No composer bar');
   if (/Testnet|Mainnet/.test(barText()))
@@ -34,7 +36,7 @@ export async function checkComposerFunding(scenario: string) {
     ])
       if (!figure(label)) throw new Error('The composer lacks ' + label);
     await waitFor(
-      () => value('In open channels · USDC') !== 'Unknown',
+      () => (value('In open channels · USDC') ?? 'Unknown') !== 'Unknown',
       'The composer keeps open channels Unknown',
     );
     if (value('Available · USDC') !== '2.00')
@@ -43,8 +45,8 @@ export async function checkComposerFunding(scenario: string) {
       throw new Error(
         'In open channels is not 1.00: ' + value('In open channels · USDC'),
       );
-    if (value('Total · USDC') !== '3.00')
-      throw new Error('Total is not 3.00: ' + value('Total · USDC'));
+    const total = await shownValue('Total · USDC');
+    if (total !== '3.00') throw new Error('Total is not 3.00: ' + total);
     if (barText().includes('Unknown'))
       throw new Error('Known figures show Unknown');
     if (barText().includes('No limit') || barText().includes('Chat limit'))
@@ -69,8 +71,7 @@ export async function checkComposerFunding(scenario: string) {
       'Available · USDC',
       'In open channels · USDC',
     ]) {
-      await waitFor(() => value(label) !== null, label + ' never settles');
-      if (value(label) !== 'Unknown')
+      if ((await shownValue(label)) !== 'Unknown')
         throw new Error(label + ' is not shown as Unknown');
     }
     if (/\b0\.00\b/.test(barText()))
@@ -87,8 +88,8 @@ export async function checkComposerFunding(scenario: string) {
       () => value('Available · USDC') === '3.50',
       'The composer ignores a refreshed buyer balance',
     );
-    if (value('Total · USDC') !== '4.50')
-      throw new Error('Total is not 4.50: ' + value('Total · USDC'));
+    const total = await shownValue('Total · USDC');
+    if (total !== '4.50') throw new Error('Total is not 4.50: ' + total);
     funding.balance = read;
     document.querySelector<HTMLElement>('.ui-model-trigger')?.click();
   } else if (scenario === 'stable') {
