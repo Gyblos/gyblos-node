@@ -141,6 +141,7 @@ export function batchOpeningAbsent(
   return proof;
 }
 
+export const unsentOpenings = new Set<string>();
 export const refusedOpeningMark = (channelId: string) =>
   OPENING_REFUSED_PREFIX + channelId;
 export function openingRefused({ pending, channelId }: BatchRecord) {

@@ -205,7 +205,7 @@ async function resolve(
   const accepted =
     row.requestId !== null && record.requests[row.requestId]?.accepted === true;
   const unused = Object.keys(record.requests).length === 0;
-  const pristine = record.hints === null && record.opening === null && unused;
+  const pristine = emptyPreparation(record);
   const checking =
     unsentRequestId ??
     (unused || openingClaimed(record) ? row.requestId : undefined);

@@ -70,6 +70,25 @@ void test('the minimum-width probe measures the live pane while a slide snapshot
   assert.ok(Number(skipped) > 0);
 });
 
+for (const [description, args] of [
+  [
+    'the first channel list settles in Billing',
+    ['channels', '#preview-tab-limits', 0],
+  ],
+  [
+    'the buyer status settles after the balance release',
+    ['status', '.preview-menu-actions', 200],
+  ],
+] as const)
+  void test(`the minimum-width probe keeps its balances when ${description}`, async () => {
+    const { passed } = await minimumLayout(
+      '',
+      'check-minimum-layout.ts',
+      'settleAfter(...' + JSON.stringify(args) + ');checkMinimumLayout()',
+    );
+    assert.equal(passed, String(DESKTOP.MIN_WIDTH));
+  });
+
 void test('a sidebar route change with motion on runs inside one native view transition', async () => {
   const result = await minimumLayout(
     '',
