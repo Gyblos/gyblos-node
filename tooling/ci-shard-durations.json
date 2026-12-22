@@ -580,7 +580,6 @@
   "tests/lab/desktop-screenshots.test.ts": 6200000000,
   "tests/lab/desktop-signal-face.test.ts": 299597000,
   "tests/lab/entrypoint-inertness.test.ts": 2005358000,
-  "tests/lab/explorer-comparisons.test.ts": 16696840000,
   "tests/lab/explorer-page-titles.test.ts": 16400000000,
   "tests/lab/explorer-table-states.test.ts": 16135330500,
   "tests/lab/free-acceptance-review.test.ts": 1984797500,

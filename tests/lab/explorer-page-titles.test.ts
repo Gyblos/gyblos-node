@@ -46,27 +46,29 @@ void test('a list page is titled like its menu entry and no section repeats it',
   }
 });
 
-void test('a detail title names its list, which is the only link back to it', async () => {
+void test('a detail page names its list above its title, as the only link back to it', async () => {
   const cases = [
-    [`/sellers/${NODE}`, 'Sellers / aaaa…aaaa', '/sellers'],
-    [modelHref(MODEL), 'Models / qwen3-fixture-model', '/models'],
+    [`/sellers/${NODE}`, 'aaaa…aaaa', 'Sellers', '/sellers'],
+    [modelHref(MODEL), 'qwen3-fixture-model', 'Models', '/models'],
     [
       `/transactions/7-${SIGNATURE}-0`,
-      'Transactions / 555555…555555',
+      'Transaction',
+      'Transactions',
       '/transactions',
     ],
-    [`/addresses/${ADDRESS}`, 'Addresses / 1111…1111', null],
+    [`/addresses/${ADDRESS}`, '111111…111111', null, null],
   ] as const;
   const { pages } = await explorer.render(
     sources('populated'),
     cases.map(([path]) => path),
   );
-  for (const [index, [path, name, list]] of cases.entries()) {
+  for (const [index, [path, name, label, list]] of cases.entries()) {
     const html = pages[index] ?? '';
-    const title = heading(html);
-    assert.equal(text(title), name, path);
-    const link = /<a\b[^>]*href="([^"?]+)/.exec(title)?.[1] ?? null;
-    assert.equal(link, list, path);
+    assert.equal(text(heading(html)), name, path);
+    const before = /<main\b[^>]*>(.*?)<h1\b/s.exec(html)?.[1] ?? '';
+    const [link] = before.match(/<a\b[^>]*>.*?<\/a>/gs) ?? [];
+    assert.equal(link ? text(link) : null, label, path);
+    assert.equal(/href="([^"?]+)/.exec(link ?? '')?.[1] ?? null, list, path);
     assert.doesNotMatch(html, /All (?:sellers|models|transactions) →/, path);
   }
 });
@@ -74,8 +76,12 @@ void test('a detail title names its list, which is the only link back to it', as
 void test('Network sections link once to their full list', async () => {
   const { pages } = await explorer.render(sources('populated'), ['/']);
   const [html = ''] = pages;
-  assert.equal(html.match(/>All models</g)?.length, 1);
-  assert.doesNotMatch(html, /All models →|Latest operations/);
+  for (const list of ['sellers', 'models', 'transactions'])
+    assert.equal(
+      html.match(new RegExp(`<a\\b[^>]*>All ${list}`, 'g'))?.length,
+      1,
+      list,
+    );
 });
 
 void test('a table that fits one page has no pager', async () => {

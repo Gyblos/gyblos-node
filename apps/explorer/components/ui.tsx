@@ -3,7 +3,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { addressHref } from '../lib/config';
-import { UNAVAILABLE } from '../lib/constants';
+import { DATED_NOTE, UNAVAILABLE } from '../lib/constants';
 import type { DiscoverySnapshot } from '../lib/discovery';
 import { uptimeFill } from '../lib/figures';
 import { short } from '../lib/format';
@@ -132,7 +132,11 @@ export async function DatedNote({
 }) {
   if (!snapshot.datedAt) return null;
   const { format } = await requestTimeZone();
-  return <>as of {format.zoned(snapshot.datedAt)}</>;
+  return (
+    <>
+      {DATED_NOTE} {format.zoned(snapshot.datedAt)}
+    </>
+  );
 }
 
 export interface Fact {

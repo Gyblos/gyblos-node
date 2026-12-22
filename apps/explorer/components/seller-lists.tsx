@@ -107,7 +107,7 @@ export async function NotOnline({
   snapshot: DiscoverySnapshot;
   query: ExplorerQuery;
 }) {
-  const { network } = snapshot;
+  const { network, networkDatedAt } = snapshot;
   const { format } = await requestTimeZone();
   const nodes = network
     ? notOnline(network).filter((node) => !query.verified || node.github)
@@ -121,7 +121,12 @@ export async function NotOnline({
     <Section
       id={PAGING.anchors.offline}
       title="Not online"
-      note={notOnlineMeta(network, query.verified ? nodes.length : null)}
+      note={[
+        notOnlineMeta(network, query.verified ? nodes.length : null),
+        networkDatedAt && `as of ${format.zoned(networkDatedAt)}`,
+      ]
+        .filter(Boolean)
+        .join(', ')}
     >
       <DataTable
         label="Sellers not online"

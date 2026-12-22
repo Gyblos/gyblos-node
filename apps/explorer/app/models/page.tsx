@@ -47,7 +47,8 @@ export default async function ModelsPage({
       note={
         snapshot.error ? null : (
           <>
-            {count(summarizeOffers(snapshot).models.size)} on offer{' '}
+            {count(summarizeOffers(snapshot).models.size)} on offer
+            {snapshot.datedAt ? '. ' : null}
             <DatedNote snapshot={snapshot} />
           </>
         )

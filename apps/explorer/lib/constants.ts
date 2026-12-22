@@ -289,6 +289,7 @@ export const TYPED_COST = { input: '2000', output: '500' } as const;
 export const INDEX_LIMIT_NOTE =
   'The index reached one of its limits: these lists and their counts may be incomplete.';
 export const UNAVAILABLE = 'Source unavailable.';
+export const DATED_NOTE = 'Sellers and models as of';
 
 export const SELLERS_ONLINE = {
   path: '/network/history',

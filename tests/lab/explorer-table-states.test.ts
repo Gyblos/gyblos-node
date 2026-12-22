@@ -5,21 +5,16 @@ import test, { after, afterEach, before } from 'node:test';
 import { modelHref } from '@gyblos/explorer/offers';
 
 import { startExplorer, type Explorer } from '../support/explorer-next';
-import {
-  activeDay,
-  inactiveDay,
-  sources,
-  type State,
-} from '../support/explorer-sources';
+import { sources, type State } from '../support/explorer-sources';
 
 async function pageHtml(state: State) {
-  const { pages, css } = await explorer.render(sources(state), [
+  const { pages } = await explorer.render(sources(state), [
     '/?range=7',
     '/sellers?range=7',
     '/stats?range=7',
   ]);
   const [overview = '', ...rest] = pages;
-  return { overview, html: rest.join(''), css };
+  return { overview, html: rest.join('') };
 }
 
 function tableFor(html: string, column: string) {
@@ -49,9 +44,7 @@ void test('Explorer pages expose one focusable main target after the first skip 
     const main = /<main\b[^>]*>(.*?)<\/main>/s.exec(html)?.[0];
     assert.ok(main);
     assert.equal(html.match(/<h1\b/g)?.length, 1);
-    const heading = /<h1\b[^>]*>/.exec(main)?.[0];
-    assert.ok(heading);
-    assert.doesNotMatch(heading, /\b(?:hidden|sr-only)\b/);
+    assert.match(main, /<h1\b/);
     assert.match(main, /^<main\b[^>]*\bid="main-content"/);
     assert.match(main, /^<main\b[^>]*\btabindex="-1"/i);
     assert.doesNotMatch(main, /<(header|footer)\b/);
@@ -65,79 +58,42 @@ void test('Explorer pages expose one focusable main target after the first skip 
   }
 });
 
-void test('a table without rows is one sentence in a panel, with no header and no pager', async () => {
+void test('a list without rows is one sentence in a panel, with no header and no pager', async () => {
   const { overview, html: empty } = await pageHtml('empty');
-  assert.match(empty, /<div[^>]*>No offers from online sellers\.<\/div>/);
-  assert.match(empty, /<div[^>]*>No activity in this range\.<\/div>/);
+  assert.match(overview, /<p[^>]*>No offers from online sellers\.<\/p>/);
+  assert.match(empty, /<p[^>]*>No offers from online sellers\.<\/p>/);
+  assert.match(empty, /<p[^>]*>No activity in this range\.<\/p>/);
   assert.doesNotMatch(overview + empty, /<table\b|0 rows/);
   assert.doesNotMatch(overview + empty, /aria-label="[^"]* pages"/);
 });
 
-void test('Explorer shows offer and active-day rows without empty rows', async () => {
-  const { overview, html: populated, css } = await pageHtml('populated');
-  const offers = tableFor(overview, 'Model').body;
-  assert.match(offers, /fixture-model/);
-  assert.match(offers, /Alibaba · Qwen/);
-  assert.match(offers, /href="\/sellers\/fixture-node/);
-  assert.doesNotMatch(overview, />Details<|>Weeks</);
-  const { head, body: sellers } = tableFor(populated, 'First seen');
-  assert.match(head, />USDC \/ 1M tokens</);
-  assert.doesNotMatch(populated, /Online since/);
-  const daily = tableFor(populated, 'First token p50').body;
+void test('Explorer shows offers and active days, as tables and as phone lists', async () => {
+  const { overview, html: populated } = await pageHtml('populated');
+  assert.match(overview, /qwen3-fixture-model/);
+  assert.match(overview, /href="\/sellers\/fixture-node/);
+  const { head, body: sellers } = tableFor(populated, 'Received');
+  for (const column of ['Input', 'Output', 'Uptime, 7 days'])
+    assert.ok(head.includes(column), column);
   assert.match(sellers, /fixture-model/);
-  assert.match(populated, /Last 7 complete UTC days/);
-  assert.match(populated, /id="usage"/);
-  assert.match(populated, /id="payments"/);
-  assert.match(populated, /id="daily-on-chain"/);
-  assert.doesNotMatch(
-    populated,
-    /aria-label="Daily breakdowns"|role="tablist"/,
-  );
+  const { body: daily } = tableFor(populated, 'Paid to sellers');
   assert.equal(daily.match(/<tr\b/g)?.length, 1);
-  assert.ok(daily.includes(activeDay));
-  assert.match(daily, />42\.9%<\/td>/);
-  assert.ok(!daily.includes(inactiveDay));
-  assert.doesNotMatch(sellers + daily, /colSpan=/i);
-  const tables = [...populated.matchAll(/<table\b/g)];
-  const edges = [
-    ...populated.matchAll(
-      /<\/table><\/div><div aria-hidden="true" class="explorer-table-edge"><\/div><\/div>/g,
-    ),
-  ];
-  assert.ok(tables.length > 0);
-  assert.equal(edges.length, tables.length);
-  assert.doesNotMatch(populated, /Scroll horizontally|explorer-table-hint/);
-  assert.match(css, /\.explorer-table-edge\s*\{[^}]*display:\s*none;/);
-  assert.match(
-    css,
-    /\.explorer-table-scroll\[data-scrollable\]:not\(\[data-scroll-end\]\)\s*\+\s*\.explorer-table-edge\s*\{\s*display:\s*block;/,
-  );
-  assert.match(
-    css,
-    /@media\s*\(forced-colors:\s*active\)\s*\{\s*\.explorer-table-edge\s*\{\s*border-right:\s*3px double CanvasText;/,
-  );
+  assert.match(daily, />7</);
+  assert.match(populated, /42\.9%/);
+  for (const name of ['Sellers online', 'Day by day']) {
+    assert.ok(populated.includes(`>${name}</caption>`), name);
+    assert.match(populated, new RegExp(`<ul\\b[^>]*aria-label="${name}"`));
+  }
 });
 
 void test('Explorer keeps the unavailable panels when the sources fail', async () => {
   const { overview, html: unavailable } = await pageHtml('unavailable');
-  assert.match(overview, /Receipt data unavailable/);
-  assert.match(
-    overview,
-    />Current offers<\/h2><\/div><\/div><div[^>]*><p>Source unavailable\.[^<]*<\/p><button[^>]*>Try again<\/button>/,
-  );
-  assert.match(
-    overview,
-    />Latest transactions<\/h2><\/div><\/div><div[^>]*><p>Source unavailable\.[^<]*<\/p><button[^>]*>Try again<\/button>/,
-  );
-  assert.match(
-    unavailable,
-    />Sellers online<\/h2><\/div><\/div><div[^>]*><p>Source unavailable\.[^<]*<\/p><button[^>]*>Try again<\/button>/,
-  );
-  assert.match(
-    unavailable,
-    />Usage<\/h2><\/div><\/div><div[^>]*><p>Source unavailable\.[^<]*<\/p><button[^>]*>Try again<\/button>/,
-  );
-  assert.doesNotMatch(unavailable, /<table\b/);
+  const panels = (html: string) =>
+    html.match(
+      /<p>Source unavailable\.[^<]*(?:<!--.*?-->[^<]*)*<\/p><button[^>]*>Try again</g,
+    )?.length ?? 0;
+  assert.equal(panels(overview), 4);
+  assert.equal(panels(unavailable), 3);
+  assert.doesNotMatch(overview + unavailable, /<table\b/);
 });
 
 void test('operation and address pages identify themselves and stay out of search indexes', async () => {

@@ -48,7 +48,8 @@ export default async function SellersPage({
       note={
         snapshot.error ? null : (
           <>
-            {count(snapshot.sellers.length)} online{' '}
+            {count(snapshot.sellers.length)} online
+            {snapshot.datedAt ? '. ' : null}
             <DatedNote snapshot={snapshot} />
           </>
         )
