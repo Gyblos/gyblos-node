@@ -11,6 +11,7 @@ import {
   parseBuyerSession,
   verifyBuyerAccess,
 } from '@gyblos/protocol/buyer-auth';
+import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
 import vector from '@gyblos/protocol/vectors/buyer-auth-v1.json' with { type: 'json' };
 
 const { key, buyerNodeId, now, header, claims, signature } = vector;
@@ -30,8 +31,10 @@ void test('buyer credential vector requires the signed issuer, trusted key, peer
     await verifyBuyerAccess(token, buyerNodeId, [key], now + 300000),
     false,
   );
+  const earliest = now - CONTROL_LIMITS.clockSkewMs;
+  assert.ok(await verifyBuyerAccess(token, buyerNodeId, [key], earliest));
   assert.equal(
-    await verifyBuyerAccess(token, buyerNodeId, [key], now - 1),
+    await verifyBuyerAccess(token, buyerNodeId, [key], earliest - 1),
     false,
   );
   assert.equal(await verifyBuyerAccess(token, buyerNodeId, [], now), false);

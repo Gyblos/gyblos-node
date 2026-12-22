@@ -23,6 +23,7 @@ import {
 import { createDiagnostics } from '@gyblos/runtime/diagnostics';
 import {
   acquireProcessLock,
+  processLockHeld,
   readPrivateFile,
   writePrivateFile,
 } from '@gyblos/runtime/private-file';
@@ -207,6 +208,10 @@ export function buyerProfile(
     reportCleanup,
     checked,
     setWelcomeMode,
+    refreshInProgress: () =>
+      processLockHeld(
+        rolePathIn(environment, P2P_ROLES.BUYER, ROLE_FILES.buyerRefreshLock),
+      ),
     async renewable(time: number) {
       const session = (await read())?.session;
       return (
