@@ -626,6 +626,7 @@
   "tests/lab/seller-outage-past-grace-native.test.ts": 11000000000,
   "tests/lab/seller-parallel-channels.test.ts": 13480872452,
   "tests/lab/seller-parallel-openings.test.ts": 2548913125,
+  "tests/lab/seller-queued-openings.test.ts": 4000000000,
   "tests/lab/seller-pristine-reservation.test.ts": 1739475000,
   "tests/lab/seller-released-slot-native.test.ts": 2091638000,
   "tests/lab/seller-session-registry-native.test.ts": 10833248500,
