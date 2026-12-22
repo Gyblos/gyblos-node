@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { EventEmitter, once } from 'node:events';
 import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -79,19 +80,20 @@ void test(
   'a second buyer init is refused while the first one is still running, and the first one saves the buyer',
   { timeout: CLI_E2E.caseMs },
   async () => {
-    const asked = Promise.withResolvers<void>();
-    const reply = Promise.withResolvers<string>();
+    const events = new EventEmitter();
+    const asked = once(events, 'asked');
+    const released = once(events, 'released');
     const home = await freshHome(() => {
-      asked.resolve();
-      return reply.promise;
+      events.emit('asked');
+      return released.then(() => GENESIS);
     });
     try {
       const first = home.run(['--json']);
-      await Promise.race([asked.promise, first]);
+      await Promise.race([asked, first]);
       const second = await home.run(['--json']);
       assert.equal(second.code, 1);
       assert.match(second.stdout, new RegExp(BUYER_INIT_CODES.UNAVAILABLE));
-      reply.resolve(GENESIS);
+      events.emit('released');
       const { code, stdout } = await first;
       assert.equal(code, 0, stdout);
       const saved = await home.files();
@@ -103,7 +105,7 @@ void test(
       assert.match(later.stdout, new RegExp(BUYER_INIT_CODES.EXISTS));
       assert.deepEqual(await home.files(), saved);
     } finally {
-      reply.resolve(GENESIS);
+      events.emit('released');
       await home.close();
     }
   },
