@@ -132,7 +132,7 @@ export async function DatedNote({
 }) {
   if (!snapshot.datedAt) return null;
   const { format } = await requestTimeZone();
-  return <>, as of {format.zoned(snapshot.datedAt)}</>;
+  return <>as of {format.zoned(snapshot.datedAt)}</>;
 }
 
 export interface Fact {

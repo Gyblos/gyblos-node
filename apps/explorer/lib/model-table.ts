@@ -36,7 +36,7 @@ export interface ModelRow {
   paid: Served | null;
 }
 
-function served(side: ModelSide | null): Served | null {
+export function servedSide(side: ModelSide | null): Served | null {
   if (!side) return null;
   const { completed, failed, cancelled } = side.outcomes;
   if (!completed && !failed && !cancelled) return null;
@@ -64,7 +64,7 @@ export function modelFigures({ paid, free }: Pick<ModelRow, 'paid' | 'free'>) {
 }
 
 export const offerPrice = (
-  now: ModelOffers | null,
+  now: Pick<ModelOffers, 'free' | 'minInput' | 'minOutput'> | null,
   side: 'input' | 'output',
 ) => {
   const lowest = side === 'input' ? now?.minInput : now?.minOutput;
@@ -93,8 +93,8 @@ export function modelRows(
     });
   for (const stat of stats) {
     const key = modelKey(stat);
-    const free = served(stat.free);
-    const paid = served(stat.paid);
+    const free = servedSide(stat.free);
+    const paid = servedSide(stat.paid);
     const row = rows.get(key);
     if (row) {
       row.free = free;

@@ -46,6 +46,7 @@ export const UNITS = {
   usdcDecimals: 6,
   priceDecimals: 4,
   atomicPerUsdc: 1_000_000,
+  tokensPerMtok: 1_000_000,
   msPerSecond: 1000,
   msPerDay: 24 * 60 * 60 * 1000,
   msPerHour: 60 * 60 * 1000,
@@ -291,6 +292,12 @@ export const SELLER_NAME = {
 export const CREW = { sellers: 5, blinkS: 1.3 } as const;
 export const HOME = { rows: 5 } as const;
 export const WHOLE_DAYS_NOTE = 'full UTC days';
+export const DETAIL = {
+  chartHeight: 132,
+  payments: 10,
+  sellerReads: 5,
+} as const;
+export const TYPED_COST = { input: '2000', output: '500' } as const;
 export const INDEX_LIMIT_NOTE =
   'The index reached one of its limits: these lists and their counts may be incomplete.';
 export const UNAVAILABLE = 'Source unavailable.';

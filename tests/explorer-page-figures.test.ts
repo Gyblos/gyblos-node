@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { latencyPoints, periodText } from '@gyblos/explorer/chart-points';
+import { p95Text, requestCost } from '@gyblos/explorer/figures';
 import { sumLatency } from '@gyblos/explorer/latency';
 import { modelRequestPoints } from '@gyblos/explorer/model-page';
 import { priceSince } from '@gyblos/explorer/offer-price-history';
 import { sellerFilterHref } from '@gyblos/explorer/paging';
 import { rollingWindow, windowSlots } from '@gyblos/explorer/range';
+import { sellerSpeed } from '@gyblos/explorer/seller-profile';
 import { receivedFigure, sumReceived } from '@gyblos/explorer/received';
 
 const HOUR = 3_600_000;
@@ -218,4 +220,30 @@ void test('received amounts are a floor when a payout cannot be credited', () =>
   assert.equal(figure({ exact: false }, 'other'), null);
   assert.equal(figure({}, null), null);
   assert.equal(figure({ error: true }), null);
+});
+
+void test("a seller's speed is shown only when one model accounts for it", () => {
+  const served = (p50Min: number | null) => ({
+    paid: { decode: { tokensPerSecond: { p50Min } } },
+    free: null,
+  });
+  assert.equal(sellerSpeed([served(100)], 'paid'), 100);
+  assert.equal(sellerSpeed([served(100), served(20)], 'paid'), null);
+  assert.equal(sellerSpeed([served(100), served(null)], 'paid'), 100);
+  assert.equal(sellerSpeed([served(100)], 'free'), null);
+});
+
+void test('the slowest five percent is told apart for paid and free', () => {
+  const fast = latency([20, 0, 0, 0, 0]);
+  const slow = latency([0, 0, 0, 0, 4]);
+  assert.equal(p95Text(fast, null), 'p95 < 100 ms');
+  assert.equal(p95Text(fast, slow), 'p95 < 100 ms paid, ≥ 60 s free');
+  assert.equal(p95Text(null, null), null);
+});
+
+void test('the cost of a request comes from both prices, and bad input counts as none', () => {
+  const prices = { input: 0.5, output: 2 };
+  assert.equal(requestCost(prices, '2000', '500'), 0.002);
+  assert.equal(requestCost(prices, '2,000', ''), 0.001);
+  assert.equal(requestCost(prices, 'abc', '-5'), 0.00001);
 });

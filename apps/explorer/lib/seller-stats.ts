@@ -1,13 +1,11 @@
 import {
-  parseSellerDays,
   parseSellerWindow,
   type ModelStat,
   type SellerDay,
 } from './collector-shape';
 import { type ExplorerNetwork } from './config';
-import type { RangeDays, StatsWindow } from './range';
-import { requestNow } from './request-now';
-import { readCompleteDays, readWindow, windowBuckets } from './stats-window';
+import type { StatsWindow } from './range';
+import { readWindow, windowBuckets } from './stats-window';
 import { withNotes } from './usage';
 
 export interface SellerStats {
@@ -42,28 +40,6 @@ export async function getSellerStats(
       aggregatedAt: null,
       days: [],
       models: [],
-      error: error instanceof Error ? error.message : 'seller unavailable',
-    };
-  }
-}
-
-export async function getSellerUtcDays(
-  nodeId: string,
-  days: RangeDays,
-  network: ExplorerNetwork,
-) {
-  try {
-    const body = await readCompleteDays(
-      `sellers/${encodeURIComponent(nodeId)}`,
-      days,
-      requestNow(),
-      false,
-      network,
-    );
-    return { days: parseSellerDays(body), error: null };
-  } catch (error) {
-    return {
-      days: [],
       error: error instanceof Error ? error.message : 'seller unavailable',
     };
   }

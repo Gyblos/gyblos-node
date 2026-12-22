@@ -7,7 +7,7 @@ import {
   UNITS,
 } from './constants';
 import { usdcDecimal } from './format';
-import type { LatencyBound } from './latency';
+import { mergedLatency, type Latency, type LatencyBound } from './latency';
 
 const LAST_BOUND_MS = LATENCY_BUCKETS_MS.at(-1) ?? 0;
 const BELOW_COMPLETE = 0.999;
@@ -72,3 +72,25 @@ export const uptimeFill = (ratio: number) =>
   Array.from({ length: DISPLAY.weekWindow }, (_, index) =>
     Math.min(1, Math.max(0, ratio * DISPLAY.weekWindow - index)),
   );
+
+export function p95Text(paid: Latency | null, free: Latency | null) {
+  const read = (latency: Latency | null) => {
+    const bound = mergedLatency([latency], DISPLAY.p95);
+    return bound === null ? null : figureLabel(latencyFigure(bound));
+  };
+  const [paidText, freeText] = [read(paid), read(free)];
+  if (paidText && freeText && paidText !== freeText)
+    return `p95 ${paidText} paid, ${freeText} free`;
+  const text = paidText ?? freeText;
+  return text && `p95 ${text}`;
+}
+
+const typedTokens = (text: string) => Number(text.replaceAll(/\D/g, ''));
+
+export const requestCost = (
+  perMtok: { input: number; output: number },
+  input: string,
+  output: string,
+) =>
+  (typedTokens(input) * perMtok.input + typedTokens(output) * perMtok.output) /
+  UNITS.tokensPerMtok;
