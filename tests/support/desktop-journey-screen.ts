@@ -86,6 +86,21 @@ export function journeyScreen(app: JourneyApp) {
         `No "${label}" on screen:\n${(await text()).slice(-600)}`,
       );
   }
+  async function clickUntil(
+    selector: string,
+    shown: string,
+    press: () => Promise<void>,
+  ) {
+    const met = async () =>
+      (await read(
+        `document.querySelector(${JSON.stringify(shown)}) ? '1' : ''`,
+      )) === '1';
+    const reached = await until(async () => {
+      await press();
+      return until(met, JOURNEY_TIMES.ignoredMs);
+    }, JOURNEY_TIMES.findMs);
+    if (!reached) throw new Error(`${selector} did not open.`);
+  }
   const type = (value: string) =>
     app.send({ kind: JOURNEY_COMMANDS.TYPE, text: value });
   const press = (key: string) => app.send({ kind: JOURNEY_COMMANDS.KEY, key });
@@ -119,31 +134,23 @@ export function journeyScreen(app: JourneyApp) {
       ),
     async open(view: 'Chat' | 'Billing') {
       if ((await dialog()) !== '') await press('Escape');
-      const shown = view === 'Chat' ? 'textarea' : '[role=tab]';
-      const opened = await until(async () => {
-        await click(view);
-        return until(
-          async () =>
-            (await read(`document.querySelector('${shown}') ? '1' : ''`)) ===
-            '1',
-          JOURNEY_TIMES.ignoredMs,
-        );
-      }, JOURNEY_TIMES.findMs);
-      if (!opened) throw new Error(`${view} did not open.`);
-    },
-    async menu() {
-      await click('Choose composer model', {
-        selector: MODEL_BUTTON,
-        exact: false,
-      });
-      await until(
-        async () =>
-          (await read(
-            "document.querySelector('[data-model-row]') ? '1' : ''",
-          )) === '1',
-        JOURNEY_TIMES.findMs,
+      await clickUntil(view, view === 'Chat' ? 'textarea' : '[role=tab]', () =>
+        click(view),
       );
     },
+    channels: () =>
+      clickUntil(
+        'Channels',
+        "[role=tab][aria-selected=true][id*='channels' i]",
+        () => click('Channels'),
+      ),
+    menu: () =>
+      clickUntil('The model list', '[data-model-row]', () =>
+        click('Choose composer model', {
+          selector: MODEL_BUTTON,
+          exact: false,
+        }),
+      ),
     focusComposer: () =>
       point('textarea', 'Your message', true).then(() =>
         app.evaluate("document.querySelector('textarea')?.select()"),

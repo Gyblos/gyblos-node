@@ -73,20 +73,24 @@ async function review(journey: Journey, name: string) {
   await journeyBilling(screen, report).check(
     name,
     await network.truth(address),
+    network.spent(),
     ledger,
   );
 }
 
 async function pickAndAsk(journey: Journey, model: string, question: string) {
-  const { screen, report, network, ledger } = journey;
+  const { screen, report, network, ledger, address } = journey;
+  const { available } = await network.truth(address);
   const chat = journeyChat(screen, report, network);
   if (!(await chat.pick(model))) {
     await report.capture(screen, `${model}-stuck`);
     await screen.click('Back', { selector: 'dialog[open] button' });
     return;
   }
-  if (await chat.answered(model, question))
-    ledger.set(model, (ledger.get(model) ?? 0) + 1);
+  const answered = await chat.answered(model, question);
+  const opened = (await network.truth(address)).available < available;
+  if (answered || opened)
+    ledger.set(model, (ledger.get(model) ?? 0) + Number(answered));
 }
 
 async function refusedByTheEngine(journey: Journey) {
@@ -100,7 +104,7 @@ async function refusedByTheEngine(journey: Journey) {
   await report.capture(screen, 'refused');
   report.expect(
     'a refused question that was not charged',
-    !/unknown/i.test(refused.shown) && refused.shown !== '',
+    !/unknown|don't know/i.test(refused.shown) && refused.shown !== '',
     refused.shown,
     'the seller refused it and nothing was charged',
   );

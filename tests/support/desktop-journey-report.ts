@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises';
+import { loadavg } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -36,7 +37,12 @@ export function fundingMatches(shown: JourneyFunding, truth: Truth) {
 
 export function journeyReport(directory: string, network: JourneyNetwork) {
   const differences: JourneyDifference[] = [];
-  const steps: { step: string; ms: number; money: string }[] = [];
+  const steps: {
+    step: string;
+    ms: number;
+    money: string;
+    load: number;
+  }[] = [];
   const spans = new Map<string, Span>();
   let step = 'start';
   let captures = 0;
@@ -116,6 +122,7 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
         step: `${step}: ${what}`,
         ms: Date.now() - began,
         money: `${shown.shown} / chain ${truth}`,
+        load: Math.round(loadavg()[0]!),
       });
       if (!met)
         add(
@@ -143,7 +150,12 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
         if (screen)
           await this.capture(screen(), 'stopped').catch(() => undefined);
       }
-      steps.push({ step: name, ms: Date.now() - began, money: '' });
+      steps.push({
+        step: name,
+        ms: Date.now() - began,
+        money: '',
+        load: Math.round(loadavg()[0]!),
+      });
     },
     async write() {
       await writeFile(

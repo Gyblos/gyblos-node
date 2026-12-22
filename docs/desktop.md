@@ -815,6 +815,34 @@ discovery, engine, wallet, payment or remote access, and reads no node data.
 Native failures are reported without raw SDK errors, identities or socket
 addresses.
 
+### Paid journey in the real app
+
+```sh
+pnpm desktop:journey
+```
+
+`desktop:journey` builds the app from the source and walks a buyer's paid
+journey in it: sign in, create and fund a wallet, choose a paid model and ask at
+once, ask again, change model and return, a seller that answers 400, a channel
+opened without asking, an app that dies during an opening, a channel closed from
+Billing, and the wallet restored from its file on a second computer. It is run
+by hand, takes about nine minutes, and CI skips it. Run one at a time.
+
+Only the edges are synthetic: GitHub sign-in, the chain, the sellers and their
+engine come from the CLI end-to-end tests, in a temporary home. The chain
+confirms a transaction after 2 seconds and finalizes it 13 seconds later. The
+app runs hidden and never takes the focus, reads no installed profile and
+reaches no outside address.
+
+After every step the run compares what the window says (balance, openings,
+channels, charges and texts) with what the synthetic chain holds. Any difference
+fails the run, even when the payment itself is right. The temporary directory
+printed at the start keeps one numbered screenshot per view and `report.json`,
+with each difference as `read` and `expected`, and the machine load at each
+step. Look at the screenshots too: the run compares money and known texts, not
+layout. With a heavily loaded machine, repeat a timing difference before
+treating it as a defect.
+
 `desktop:package` builds an unsigned app for one target under
 `apps/desktop/dist/packages/`, and its release archives with `.sha256` files
 under `apps/desktop/dist/release/`:

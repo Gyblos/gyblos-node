@@ -5,6 +5,8 @@ import type { JourneyScreen } from './desktop-journey-screen';
 
 const MAXIMUM = '18446744073709';
 const CHARGE = 8n;
+const RETURNED =
+  /\S+ \S+ [\d.]+ \/ 1\.00 USDC Closed [\w ]+ Returned [\d.]+ USDC ?/g;
 
 export type JourneyLedger = Map<string, number>;
 
@@ -12,7 +14,10 @@ function rows(text: string) {
   const table = /\tAction\n([\s\S]*?)\n(?:Scroll to see|See all channels)/.exec(
     text,
   )?.[1];
-  return (table ?? '').replace(/[\t\n]+/g, ' ').trim();
+  return (table ?? '')
+    .replace(/[\t\n]+/g, ' ')
+    .replace(RETURNED, '')
+    .trim();
 }
 
 export function journeyBilling(screen: JourneyScreen, report: JourneyReport) {
@@ -27,9 +32,11 @@ export function journeyBilling(screen: JourneyScreen, report: JourneyReport) {
     let shown = '';
     const met = await screen.until(async () => {
       const text = await screen.text();
+      const opening = /channels · ([\d.]+ more opening)/.exec(text)?.[1];
       shown = [value(text, 'Available'), value(text, 'In open channels')].join(
         ' | ',
       );
+      if (opening) shown += ` + ${opening}`;
       return shown === expected;
     }, JOURNEY_TIMES.settleMs);
     report.expect(
@@ -44,20 +51,17 @@ export function journeyBilling(screen: JourneyScreen, report: JourneyReport) {
     async check(
       name: string,
       truth: { available: bigint; held: bigint },
+      charged: bigint,
       ledger: JourneyLedger,
     ) {
       const billing = await overview(truth);
       await report.capture(screen, `${name}-billing`);
       const spent = /Spent · USDC\n([^\n]+)/.exec(billing)?.[1] ?? 'absent';
-      const charged = [...ledger.values()].reduce(
-        (sum, count) => sum + count,
-        0,
-      );
       report.expect(
         'Billing: Spent',
-        !charged || spent === usdcAmount(BigInt(charged) * CHARGE),
+        !charged || spent === usdcAmount(charged),
         spent,
-        usdcAmount(BigInt(charged) * CHARGE),
+        usdcAmount(charged),
       );
       report.expect(
         'Billing: Paid models, with a paid channel open',
@@ -65,7 +69,7 @@ export function journeyBilling(screen: JourneyScreen, report: JourneyReport) {
         'Free models only',
         'On',
       );
-      await screen.click('Channels');
+      await screen.channels();
       const wanted = [...ledger].map(
         ([model, count]) =>
           `${count ? model : '—'} ${usdcAmount(BigInt(count) * CHARGE)} / 1.00 USDC`,
@@ -96,7 +100,7 @@ export function journeyBilling(screen: JourneyScreen, report: JourneyReport) {
     },
     async close(model: string) {
       await screen.open('Billing');
-      await screen.click('Channels');
+      await screen.channels();
       await screen.click(await screen.rowAction(model));
       await screen.click('Close channel', { selector: 'dialog[open] button' });
     },

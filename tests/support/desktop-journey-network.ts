@@ -77,10 +77,12 @@ export async function journeyNetwork(directory: string) {
   let app: JourneyApp | undefined;
   let funded = 0n;
   let charged = 0n;
+  let session = 0n;
   return {
     host,
     async open(computer: string) {
       const root = join(directory, computer);
+      session = 0n;
       await mkdir(root, { recursive: true, mode: 0o700 });
       app = await launchJourneyApp({
         build,
@@ -105,7 +107,11 @@ export async function journeyNetwork(directory: string) {
     answerWith: (model: string, completion: Completion) =>
       completions.set(model, completion),
     generations: (model: string) => sellers.get(model)?.generations() ?? 0,
-    charge: () => (charged += CLI_E2E_SLOW.charge),
+    charge() {
+      charged += CLI_E2E_SLOW.charge;
+      session += CLI_E2E_SLOW.charge;
+    },
+    spent: () => session,
     async truth(address: string) {
       const available = await host.chain.balance(address);
       const total = funded - charged;

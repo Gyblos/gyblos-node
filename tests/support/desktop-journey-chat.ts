@@ -7,7 +7,7 @@ import type { JourneyScreen } from './desktop-journey-screen';
 
 const ANSWER = 'Hello world.';
 const READY = 'Enter to send';
-const STALE = 'Refresh the model list';
+const STALE = /^(Refresh the model list|The selected seller or terms changed)/;
 const TRIES = 3;
 const FURNITURE =
   /^(Activity|Waiting for response|Edit question|Edit in new chat|Review in Billing|Today|[\d.]+ s|\d{1,2}:\d{2} [AP]M)$/;
@@ -96,7 +96,7 @@ export function journeyChat(
     },
     async answered(model: string, question: string) {
       let result = await ask(model, question);
-      if (result.shown.startsWith(STALE)) {
+      if (STALE.test(result.shown)) {
         report.add('a listed seller was refused', result.shown, ANSWER);
         await screen.until(
           async () => (await screen.model()).includes('$'),
