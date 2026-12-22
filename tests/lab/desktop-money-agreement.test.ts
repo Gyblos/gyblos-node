@@ -87,8 +87,10 @@ async function run(name: MoneyCase) {
   assert.ok('frames' in result && Array.isArray(result.frames));
   assert.ok('delays' in result && Array.isArray(result.delays));
   assert.ok('listsAfter' in result && 'reads' in result);
+  assert.ok('watched' in result);
   return {
     reads: result.reads,
+    watched: result.watched,
     listsAfter: result.listsAfter,
     frames: result.frames.map(String),
     delays: result.delays.map(Number),
@@ -163,4 +165,17 @@ void test('an answer paid from an open channel reads the wallet once', async () 
   const { frames, reads } = await run(MONEY_CASE.SPEND);
   assert.equal(reads, 1);
   assert.match(frames.at(-1)!, /Total · USDC 1\.98 /);
+});
+
+void test('a channel opened by picking a seller reaches the balance without a question', async () => {
+  const { frames } = await run(MONEY_CASE.PICK);
+  assert.doesNotMatch(frames.join('\n'), /Total · USDC 3\.00/);
+  assert.match(frames.at(-1)!, /^1\.00 USDC .*\| Total · USDC 2\.00 /);
+  assert.match(frames.at(-1)!, /In open channels · USDC 1\.00/);
+});
+
+void test('the chat stops watching for a picked channel after a while', async () => {
+  const { watched, listsAfter } = await run(MONEY_CASE.PICK_IDLE);
+  assert.ok(Number(watched) > 1, 'it watched before stopping');
+  assert.equal(listsAfter, 0);
 });

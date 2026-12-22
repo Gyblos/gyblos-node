@@ -45,7 +45,8 @@ Prepara un comprador en [mainnet](#mainnet) de Solana; para probar sin fondos re
 [devnet](#devnet). Necesita una terminal interactiva. Pulsa Enter en la primera pregunta para usar cualquier vendedor registrado en
 la red. La configuración crea la identidad y los ajustes del comprador, muestra un resumen y pregunta antes de
 guardar. Empieza con un máximo por respuesta de cero, así que el comprador solo usa ofertas gratuitas. No envía
-ningún pago ni cambia nada que ya exista. `gyblos buyer init --json` no pregunta nada: guarda las respuestas por
+ningún pago ni cambia nada que ya exista. Al terminar, muestra lo que te faltaría para pagar respuestas y los
+siguientes comandos: `gyblos buyer login`, necesario para el chat, y después `gyblos buyer chat`. `gyblos buyer init --json` no pregunta nada: guarda las respuestas por
 defecto para la red y escribe [un documento de resultado](#json-output).
 
 ## Lista vendedores [#sellers]
@@ -57,8 +58,11 @@ gyblos buyer sellers [--model <id>] [--json]
 Muestra los vendedores que tu comprador puede usar: los configurados durante la configuración y, cuando tu
 configuración usa descubrimiento en la red, los que el índice de descubrimiento lista ahora para tu modelo. Las
 filas del índice muestran NodeId, propietario, estado, precios y si la oferta es gratuita o de pago; las filas
-configuradas muestran el NodeId, el propietario y si el vendedor está fijado. `--model <id>` filtra la lista a un
-modelo y `--json` escribe el mismo listado como un [documento de resultado](#json-output), con
+configuradas muestran el NodeId, el propietario y si el vendedor está fijado. Los precios están en
+USDC por millón de tokens. Sin `--model`, una última línea nombra el modelo de tu configuración y los modelos
+que se ofrecen ahora; `--model <id>` lista otro. Cuando ningún vendedor ofrece el modelo, el comando lo dice,
+nombra los modelos que sí se ofrecen y sale con 0. `--json` escribe el mismo listado como un
+[documento de resultado](#json-output), con los precios exactos en unidades atómicas (1 USDC son 1.000.000) y con
 `data.degraded` en `true` cuando tu configuración usa descubrimiento y el índice no se pudo leer.
 `data.sellers` entonces tiene solo los vendedores configurados y el código de salida sigue en 0. Usa un NodeId de esta lista con `--seller`
 más abajo. Un listado no es prueba de identidad: para fijar un vendedor, verifica su NodeId y su billetera

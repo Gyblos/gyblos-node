@@ -1,8 +1,36 @@
 import type { BuyerApiKeysSnapshot } from '@gyblos/protocol/buyer-api-keys';
 
 import { MONEY_COPY } from '../money-copy';
+import { usdcMint } from '../network/model';
 import type { UsdcApiState } from '../usdc-api-model';
 import type { X402Result } from '../x402-model';
+
+export function chatSpentAtomic(
+  { policy, summary, error }: Pick<X402Result, 'policy' | 'summary' | 'error'>,
+  since: number,
+) {
+  if (
+    !policy ||
+    !usdcMint(policy.mint) ||
+    error ||
+    !summary.available ||
+    summary.blocked
+  )
+    return null;
+  if (summary.active)
+    return summary.policy?.policyId === policy.policyId
+      ? BigInt(summary.spentAtomic)
+      : null;
+  return summary.records
+    .filter(
+      (record) =>
+        record.at >= since &&
+        record.policy.payer === policy.payer &&
+        record.policy.network === policy.network &&
+        record.policy.mint === policy.mint,
+    )
+    .reduce((sum, record) => sum + BigInt(record.chargeAtomic), 0n);
+}
 
 export function spentDetail({
   known,

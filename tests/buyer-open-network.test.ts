@@ -311,8 +311,21 @@ void test('Auto discovers the same busy indexed seller again while waiting', () 
     ...route,
     open: true,
   });
+});
+
+void test('a seller chosen for one run is found in the index, and no other seller is while it is chosen', () => {
+  const discovery = { ...config(0, true).discovery!, paidAuto: true as const };
+  const chosen = { discovery, pinnedNodeId: sellerNodeId };
+  const route = { pinnedNodeId: sellerNodeId };
+  assert.deepEqual(automaticPoolRoute(chosen, route), { ...route, open: true });
+  for (const other of [
+    {},
+    { pinnedNodeId: undefined },
+    { pinnedNodeId: 'other', waitingFor: 'other' },
+  ])
+    assert.deepEqual(automaticPoolRoute(chosen, other), other);
   assert.deepEqual(
-    automaticPoolRoute({ discovery, pinnedNodeId: sellerNodeId }, route),
+    automaticPoolRoute({ pinnedNodeId: sellerNodeId }, route),
     route,
   );
 });
