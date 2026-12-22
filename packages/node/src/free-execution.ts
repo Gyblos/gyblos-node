@@ -115,8 +115,8 @@ export function createSellerFreeExecution(
         probe,
         remainingMs,
       ),
-    stream: (value, peer, signal, onDelta, probe) =>
-      respond(value, peer, signal, options, policy, onDelta, probe),
+    stream: (value, peer, signal, ...rest) =>
+      respond(value, peer, signal, options, policy, ...rest),
   };
 }
 function observedOutput(
@@ -168,7 +168,6 @@ async function verifyRequest(
   request: FreeExecutionRequest,
   options: SellerFreeExecutionOptions,
   peer: string,
-  streaming: boolean,
   signal: AbortSignal,
   verifiedAt: number,
 ) {
@@ -179,10 +178,7 @@ async function verifyRequest(
     now: verifiedAt,
   });
   checkSignal(signal);
-  if (
-    Boolean(request.credit) !== Boolean(options.welcome) ||
-    (request.credit && streaming)
-  )
+  if (Boolean(request.credit) !== Boolean(options.welcome))
     return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
 }
 function checkWelcomeStart(
@@ -219,7 +215,7 @@ async function respond(
   try {
     checkSignal(signal);
     const verifiedAt = options.now();
-    await verifyRequest(request, options, peer, streaming, signal, verifiedAt);
+    await verifyRequest(request, options, peer, signal, verifiedAt);
     observer = sellerExecutionTelemetry(request, options, streaming, probe);
     const messages = supportedInput(request, options);
     receipt = observeReceipt(options, request, header, streaming, verifiedAt);
@@ -232,7 +228,7 @@ async function respond(
       options.now,
       signal,
       async (window, confirm) => {
-        const run = (generation = window) => {
+        const run = (generation = window, deliver = onDelta) => {
           checkWelcomeStart(options, request, confirm);
           started = true;
           receipt?.started(inputTokens);
@@ -243,19 +239,19 @@ async function respond(
             header,
             options,
             generation,
-            observedOutput(onDelta, receipt, observer, generation),
+            observedOutput(deliver, receipt, observer, generation),
             observer,
             receipt,
           );
         };
         const response = options.welcome
           ? await serveWelcome(
-              options.welcome.seller,
-              options.welcome.prices,
+              options.welcome,
               request,
               inputTokens,
               window,
               run,
+              onDelta && { deliver: onDelta, meter: options.meter },
               remainingMs,
             )
           : await run();

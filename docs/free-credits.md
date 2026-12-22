@@ -68,13 +68,22 @@ before enabling any seller. Keep claims disabled until acceptance.
 
 The seller verifies the signed quote, buyer node proof, USDC mint and current
 listed rates. It reserves the signed maximum before generation, then checks the
-quote deadline and engine readiness again. It reports metered input and output
-before releasing a complete answer. No text is streamed in advance. Generation
-failure reports zero usage. An interrupted report may be sent once more with the
-same signature. No reserve or generation is retried. An unknown reserve result
-or two unsuccessful reports can leave an outstanding reservation. Reconcile the
-use ID with the designated seller before any operator adjustment. Never assume a
-missing response means zero use.
+quote deadline and engine readiness again. Streaming clients receive text as the
+engine generates it. Upgrade all designated sellers before the clients because
+older sellers reject credit on `gyblos/free-stream/4`. Complete requests still
+wait for settlement.
+
+On completion the seller reports measured input and output. On disconnect it
+recounts the generated prefix, including the fragment whose write failed. If the
+provider gives no final totals and no local tokenizer can recount, the
+reservation stays open for reconciliation. An engine failure before any text
+refunds the reservation. After streaming text a report failure preserves the
+answer and emits a content-free `CREDIT_REPORT_FAILED` diagnostic. An
+interrupted report may be sent once more with the same signature. No reserve or
+generation is retried. An unknown reserve result or two unsuccessful reports can
+leave an outstanding reservation. Reconcile the use ID with the designated
+seller before any operator adjustment. Never assume a missing response means
+zero use.
 
 ## Claim rules
 

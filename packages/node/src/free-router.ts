@@ -54,11 +54,11 @@ export function createSellerFreeRouter(
         ? service.respond(request, peer, signal, probe, remainingMs)
         : unsupported(request);
     },
-    async stream(value, peer, signal, onDelta, probe) {
+    async stream(value, peer, signal, onDelta, probe, remainingMs) {
       const request = parseFreeExecutionRequest(value);
       const service = route(request);
       return service
-        ? service.stream(request, peer, signal, onDelta, probe)
+        ? service.stream(request, peer, signal, onDelta, probe, remainingMs)
         : unsupported(request);
     },
   };
