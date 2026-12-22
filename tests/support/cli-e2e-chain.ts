@@ -15,8 +15,7 @@ import { uptoTokenAccount } from 'x402-upto-metered';
 import { MAINNET_GENESIS, MAINNET_GYBLOS_TREASURY } from '@gyblos/config';
 
 import { cliE2eFinality } from './cli-e2e-finality';
-import { CliE2eExplainedRefusal, cliE2eLanding } from './cli-e2e-landing';
-import { CLI_E2E_SIDES } from './cli-e2e-rpc-faults';
+import { cliE2eLanding } from './cli-e2e-landing';
 import {
   cliE2eRpcServer,
   option,
@@ -272,25 +271,25 @@ export async function cliE2eChain(now = Date.now) {
     },
     sendTransaction: async (params) => {
       await beforeSend();
+      const wire = text(params[0]);
       try {
-        return await landing.send(text(params[0]));
-      } catch (error) {
-        throw new RpcFailure(
-          -32002,
-          'Transaction simulation failed',
-          error instanceof CliE2eExplainedRefusal
-            ? { err: 'BlockhashNotFound', logs: [] }
-            : undefined,
-        );
+        if (
+          landing.delayed() &&
+          option(params, 1).get('skipPreflight') !== true
+        )
+          await vm.signer.simulateTransaction(wire, vm.network, {
+            sigVerify: true,
+          });
+        return await landing.send(wire);
+      } catch {
+        throw new RpcFailure(-32002, 'Transaction simulation failed');
       }
     },
   };
   const rpc = cliE2eRpcServer(methods, errors);
-  const seller = await rpc.listen(CLI_E2E_SIDES.SELLER);
-  const buyer = await rpc.listen(CLI_E2E_SIDES.BUYER);
+  const { server, url } = await rpc.listen();
   return {
-    url: seller.url,
-    buyerUrl: buyer.url,
+    url,
     vm,
     calls: rpc.calls,
     sent: landing.sent,
@@ -330,14 +329,10 @@ export async function cliE2eChain(now = Date.now) {
     finalAfter: finality.after,
     sending: landing.sending,
     replyAfter: rpc.replyAfter,
-    failing: rpc.failing,
-    failed: rpc.failed,
     close: async () => {
       landing.clear();
-      for (const { server } of [seller, buyer]) {
-        server.closeAllConnections();
-        await new Promise<void>((resolve) => server.close(() => resolve()));
-      }
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
     },
   };
 }

@@ -31,8 +31,8 @@ void test('a seller check bypasses timer backoff without touching peers or withd
   const manager = createBuyerSessionPool({
     ...f.options,
     inspect: async () => [
-      row('a', { openingPending: true }),
-      row('b', { openingPending: true }),
+      row('a', { openingPending: true, cumulative: '0' }),
+      row('b', { openingPending: true, cumulative: '0' }),
       row('c', { openingPending: true, uncertain: true }),
       row('d', { openingPending: true, requestId: 'busy' }),
       row('e', { state: SESSION_STATES.CLOSING }),
@@ -113,8 +113,8 @@ void test('two seller checks at once both finish, one after the other', async (t
   const manager = createBuyerSessionPool({
     ...f.options,
     inspect: async () => [
-      row('a', { openingPending: true }),
-      row('b', { openingPending: true }),
+      row('a', { openingPending: true, cumulative: '0' }),
+      row('b', { openingPending: true, cumulative: '0' }),
     ],
     probeOpening: async (entry) => {
       assert.equal(++running, 1);
@@ -147,7 +147,7 @@ void test('Billing checks openings through the same job and skips uncertain rows
   const manager = createBuyerSessionPool({
     ...f.options,
     inspect: async () => [
-      row('a', { openingPending: true }),
+      row('a', { openingPending: true, cumulative: '0' }),
       row('b', { openingPending: true, uncertain: true }),
     ],
     probeOpening: async (entry) => {
@@ -178,7 +178,7 @@ void test('a cancelled check releases its turn without resuming a suspended cata
         started.resolve();
         await resume.promise;
       }
-      return [row('a', { openingPending: true })];
+      return [row('a', { openingPending: true, cumulative: '0' })];
     },
     probeOpening: async () => {
       seen.push('probe');

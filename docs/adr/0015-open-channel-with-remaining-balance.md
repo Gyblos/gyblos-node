@@ -31,7 +31,9 @@ for a prepared channel that landed long ago and has had no question.
 
 A signed deposit the seller doesn't have, or refused to send, isn't held back:
 
-- Its question ended before the buyer sent the opening.
+- Its question ended before the buyer sent the opening. A buyer that restarts
+  can't tell this from a sent opening, so it holds the deposit back until the
+  chain proves that it never landed.
 - The seller answered that its fee payer can't pay for the opening
   (`PAYMENT_SESSION_FEE_PAYER_RENT`). The buyer already tells the user that no
   funds moved and to choose another seller, so that seller must be payable from

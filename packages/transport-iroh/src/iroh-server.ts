@@ -231,8 +231,8 @@ export function serveIroh(
     const alpn = Buffer.from(connection.alpn()).toString();
     const family = connectionFamily(alpn);
     const paid = isBatchAlpn(alpn) && batchSessions !== undefined;
-    if (paid) replaceIdlePaid(peer);
-    const releasePeer = admission.established(peer, family);
+    const replace = paid ? () => replaceIdlePaid(peer) : undefined;
+    const releasePeer = admission.established(peer, family, replace);
     const releaseQuota = releasePeer
       ? paid
         ? limiter.registerQuery(peer, family)

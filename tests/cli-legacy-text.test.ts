@@ -65,7 +65,7 @@ void test('characterization: buyer sellers text listing is unchanged', async (t)
   assert.deepEqual(text.err, []);
   assert.equal(
     text.out.join(''),
-    `nodeId    owner     state  source  pinned  model  in/Mtok  out/Mtok  price
+    `nodeId    owner     state  source  pinned  model  in USDC/Mtok  out USDC/Mtok  price
 ${run.known.catalog.nodeId.slice(0, 8)}  ${run.known.catalog.owner.slice(0, 8)}  configured  config  -  -  -  -  -
 `,
   );

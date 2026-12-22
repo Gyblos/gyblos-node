@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import test, { type TestContext } from 'node:test';
+
+import { sessionSelection } from '@gyblos/buyer/session-startup-ports';
+import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
+import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
+import { FREE_CHAT_ROLES, P2P_ROLES } from '@gyblos/protocol/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+
+import { memoryEndpoint } from './support/memory-endpoint';
+import { listing, renewalRig } from './support/renewal-rig';
+
+const WAITED_MS = 22_000;
+
+async function chosenAfterWait(
+  t: TestContext,
+  change: Partial<BuyerSellerChoice> = {},
+) {
+  const rig = await renewalRig(t, () => []);
+  const { catalog, context: seller, request } = rig.run;
+  const page = listing(rig.run);
+  t.mock.method(globalThis, 'fetch', async () => page());
+  t.mock.method(Date, 'now', seller.now);
+  const { buyer, selection } = request.params;
+  const ceilings = {
+    inputAtomicPerMtok: '9000000',
+    outputAtomicPerMtok: '9000000',
+  };
+  const config = {
+    ...rig.config,
+    session: { ...BUYER_SESSION_DEFAULT_POLICY, withdrawDelaySeconds: 900 },
+  };
+  const context = {
+    prepared: {
+      config,
+      identity: { verify: async () => ({ ok: true }) },
+      discovery: rig.home.state,
+      stats: { rows: new Map(), save: async () => {} },
+    },
+    endpoint: memoryEndpoint(rig.run),
+    relayOnly: false,
+    role: { role: P2P_ROLES.BUYER, buyer },
+  } as unknown as Parameters<typeof sessionSelection>[0];
+  const model = catalog.models[0]!;
+  assert.ok('inputAtomicPerMtok' in model.pricing);
+  const choice: BuyerSellerChoice = {
+    ...selection,
+    owner: catalog.owner,
+    nodeId: catalog.nodeId,
+    contextTokens: model.contextTokens,
+    inputAtomicPerMtok: model.pricing.inputAtomicPerMtok,
+    outputAtomicPerMtok: model.pricing.outputAtomicPerMtok,
+    expiresAt: seller.now() - WAITED_MS,
+    ...change,
+  };
+  const select = sessionSelection(
+    context,
+    { desktopChosenPrices: true },
+    buyer,
+    () => config.request,
+    { messages: [{ role: FREE_CHAT_ROLES.USER, content: 'hi' }], maxTokens: 5 },
+    undefined,
+    async () => undefined,
+    choice,
+  );
+  return {
+    choice,
+    winner: select(new Set(), AbortSignal.timeout(10_000), {
+      priceCeilings: ceilings,
+    }),
+  };
+}
+
+void test('a chosen seller whose listing expired while the question waited is quoted again', async (t) => {
+  const { choice, winner } = await chosenAfterWait(t);
+  assert.equal((await winner).nodeId, choice.nodeId);
+});
+
+void test('a chosen seller that raised its price while the question waited is refused', async (t) => {
+  const { winner } = await chosenAfterWait(t, { outputAtomicPerMtok: '1' });
+  await assert.rejects(winner, { code: SESSION_CODES.PRICE_CHANGED });
+});
+
+void test('a chosen seller that changed its model while the question waited is refused', async (t) => {
+  const { winner } = await chosenAfterWait(t, { contextTokens: 7 });
+  await assert.rejects(winner, { code: SESSION_CODES.BINDING });
+});

@@ -123,6 +123,7 @@ void test(
           env,
         });
         assert.deepEqual([command, help.code, help.stderr], [command, 0, '']);
+        assert.equal(help.stdout.includes('| --price-tolerance'), false);
         assert.deepEqual(
           options.filter((option) => !help.stdout.includes(option)),
           [],

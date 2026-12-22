@@ -155,7 +155,7 @@ function parseFreeArgs(argv: readonly string[] | undefined) {
     return parsed;
   } catch {
     console.error(
-      "Usage: gyblos buyer start|free [--seller <nodeId>] [--no-auto-channel] [--accept-price-change | --price-tolerance 5 | --auto-price-ceilings]; start --seller <nodeId> --prepare opens that seller's paid channel before the first question\n",
+      "Usage: gyblos buyer start|free [--seller <nodeId>] [--no-auto-channel] [--accept-price-change | --seller <nodeId> --price-tolerance 5 | --auto-price-ceilings]; start --seller <nodeId> --prepare opens that seller's paid channel before the first question\n",
     );
     process.exitCode = 1;
     return undefined;

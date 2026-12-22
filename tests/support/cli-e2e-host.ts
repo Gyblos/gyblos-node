@@ -229,7 +229,7 @@ export async function cliE2eHost(
     const env = cliE2eEnvironment({
       ...home.environment,
       HOME: home.root,
-      GYBLOS_RPC_URL: chain.buyerUrl,
+      GYBLOS_RPC_URL: chain.url,
       [CLI_E2E_ENV.issuer]: issuer.publicKey,
       [CLI_E2E_ENV.buyerPort]: String(buyerPort),
       [CLI_E2E_ENV.relayPeers]: relay.path,

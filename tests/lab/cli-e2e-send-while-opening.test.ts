@@ -19,12 +19,11 @@ import {
 } from '../support/cli-e2e-host';
 import { CLI_E2E_SENDING } from '../support/cli-e2e-landing';
 import { paidReply } from '../support/cli-e2e-seller-failures';
-import { cliE2eSlow } from '../support/cli-e2e-slow';
+import { CLI_E2E_SLOW, cliE2eSlow } from '../support/cli-e2e-slow';
 import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const ONE_USDC = '1000000';
-const LAND_MS = 2_000;
 const READY_MS = 5_000;
 type Buyer = Awaited<ReturnType<CliE2eHost['buyer']>>;
 type Seller = Awaited<ReturnType<CliE2eHost['seller']>>;
@@ -274,7 +273,7 @@ void test(
       const [channel, ...others] = await buyer.pool();
       assert.deepEqual(others, []);
       assert.equal(channel?.stored?.snapshot.state, SESSION_STATES.OPEN);
-      await new Promise((resolve) => setTimeout(resolve, LAND_MS));
+      await new Promise((resolve) => setTimeout(resolve, CLI_E2E_SLOW.landMs));
       assert.equal(deposits(), 1);
       assert.equal(host.externalBlocked(), false);
     } finally {

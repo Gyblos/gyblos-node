@@ -16,6 +16,7 @@ import type { CliContext } from './cli-context';
 import { failureEntry, PROMO_BATCH_ERRORS } from './cli-failure';
 import { jsonFailure, jsonRequested, jsonSuccess } from './cli-json';
 import { EXIT, SELLER_PROMO_COMMANDS, SELLER_PROMO_LIMITS } from './constants';
+import { homeEnvironmentOf, sellerIdentity } from './seller-home';
 
 const USAGE = `Usage: gyblos seller promo ${SELLER_PROMO_COMMANDS.MINT} <count> <discountBps> <days>
        gyblos seller promo ${SELLER_PROMO_COMMANDS.LIST} [--json]
@@ -65,6 +66,9 @@ function mintArgs(args: readonly string[]): PromoMintOptions {
 
 async function mint(args: readonly string[], context: CliContext) {
   const options = mintArgs(args);
+  const output = { ...context, cwd: context.cwd ?? process.cwd() };
+  if (!(await sellerIdentity(homeEnvironmentOf(output), output)))
+    return EXIT.failure;
   const { batch, tokens } = await mintPromoBatch(context.env, options);
   try {
     await (context.writeAll ?? context.stdout)(`${tokens.join('\n')}\n`);

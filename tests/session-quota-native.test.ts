@@ -134,7 +134,7 @@ async function askSnapshot(
 }
 
 void test(
-  'a buyer that connects again replaces its own paid connection that never closed',
+  'a buyer that connects again, more than once, replaces its own paid connection that never closed',
   NATIVE_TEST_OPTIONS,
   async (t) => {
     const f = await fixture(TRANSPORT_LIMITS);
@@ -142,13 +142,15 @@ void test(
     t.mock.method(Date, 'now', f.rig.now);
     const first = f.buyer();
     await within(first.execute(await f.offers.quote(1), f.offers.input));
-    f.connectAgain();
-    const again = await within(
-      f.buyer().execute(await f.offers.quote(2), f.offers.input),
-    );
-    assert.equal(again.text, 'ok!');
-    assert.equal(f.offers.generations(), 2);
-    assert.equal(f.rig.seller().snapshot().cumulativeAtomic, '80');
+    for (const question of [2, 3]) {
+      f.connectAgain();
+      const again = await within(
+        f.buyer().execute(await f.offers.quote(question), f.offers.input),
+      );
+      assert.equal(again.text, 'ok!');
+    }
+    assert.equal(f.offers.generations(), 3);
+    assert.equal(f.rig.seller().snapshot().cumulativeAtomic, '120');
     assert.deepEqual(f.rig.calls, ['deposit']);
   },
 );

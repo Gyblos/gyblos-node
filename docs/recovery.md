@@ -130,20 +130,27 @@ The buyer's eligibility check runs the absence proof, without the command, for a
 sent opening that is still pending, or whose absence is already recorded but not
 yet released. The proof needs the finalized blockhash expiry, so the reservation
 stays blocked until then. A proven absence releases only that reservation,
-through the pool the buyer process already holds. If the buyer ended while a
-deposit was on its way, or before the first question on that channel was
-written, the journal shows that no request was ever sent. The reconciliation job
-frees such a request at the next start, and so does the next question; the
-funded channel is kept and used. The seller's check also frees it once the chain
-proves the deposit landed. Each paid question also marks the channel before it
-contacts the seller, and writing the request to the journal removes that mark.
-On a channel that already paid for an answer, the mark is the proof that the
-last question was never sent, and the next question frees it. Without the mark,
-and with a request in its journal, the channel stays blocked until
-`gyblos buyer withdraw` closes it and returns the unspent deposit. A refused
-release is retried on the next check. Requests owned by a live local request,
-and sellers that are retired in this process, are not probed, so this check
-leaves a pending opening of such a seller unchanged. While the buyer's key
+through the pool the buyer process already holds.
+
+A question can also stop, or the buyer can end, while the opening is still being
+prepared or signed. The buyer hands an opening to the seller only after storing
+it in the journal, in the same write that marks it as sent. A journal without
+that stored opening proves that no deposit left the wallet, so the pool frees
+the reservation and the next question prepares a new opening.
+
+If the buyer ended while a deposit was on its way, or before the first question
+on that channel was written, the journal shows that no request was ever sent.
+The reconciliation job frees such a request at the next start, and so does the
+next question; the funded channel is kept and used. The seller's check also
+frees it once the chain proves the deposit landed. Each paid question also marks
+the channel before it contacts the seller, and writing the request to the
+journal removes that mark. On a channel that already paid for an answer, the
+mark is the proof that the last question was never sent, and the next question
+frees it. Without the mark, and with a request in its journal, the channel stays
+blocked until `gyblos buyer withdraw` closes it and returns the unspent deposit.
+A refused release is retried on the next check. Requests owned by a live local
+request, and sellers that are retired in this process, are not probed, so this
+check leaves a pending opening of such a seller unchanged. While the buyer's key
 ledger requires review, this check probes no opening: the key state is read
 again before each probe and before the eligibility result, so a ledger that
 turns to review during a check stops the next probe. If this process still holds

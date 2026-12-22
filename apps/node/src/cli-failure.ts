@@ -114,9 +114,22 @@ const USAGE_CODES: ReadonlySet<string> = new Set([
   PROMO_BATCH_ERRORS.USAGE,
 ]);
 
-const MISSING_CODES: ReadonlySet<string> = new Set([
+const SELLER_ROLE_CODES: ReadonlySet<string> = new Set([
   SELLER_ROLE_ERRORS.MISSING,
   SELLER_ROLE_ERRORS.NOT_SELLER,
+]);
+
+const SELLER_ROLE_MISSING: CliFailureEntry = {
+  ...CLI_FAILURE_CODES.CONFIG_MISSING,
+  remediation: 'Run `gyblos doctor`: it explains what this seller needs next.',
+};
+
+const SERVICE_NOT_INSTALLED: CliFailureEntry = {
+  ...CLI_FAILURE_CODES.SERVICE_UNSUPPORTED,
+  remediation: 'Install it first with `gyblos seller service install`.',
+};
+
+const MISSING_CODES: ReadonlySet<string> = new Set([
   BUYER_SETTINGS_ERRORS.MISSING,
   PROMO_CODE_ERRORS.MISSING,
   AGENT_SETUP_CODES.ENDPOINT,
@@ -164,7 +177,6 @@ const SERVICE_CODES: ReadonlySet<string> = new Set([
   SERVICE_ERRORS.ROOT_REFUSED,
   SERVICE_ERRORS.EPHEMERAL_INSTALL,
   SERVICE_ERRORS.OUTDATED,
-  SERVICE_ERRORS.NOT_INSTALLED,
 ]);
 
 const REMOTE_CODES: ReadonlySet<string> = new Set([
@@ -195,6 +207,8 @@ export function failureEntry(code: string | undefined): CliFailureEntry {
   if (code === SERVICE_ERRORS.ALREADY_INSTALLED || code === SESSION_CODES.BUSY)
     return CLI_FAILURE_CODES.ALREADY_RUNNING;
   if (USAGE_CODES.has(code)) return CLI_FAILURE_CODES.USAGE;
+  if (SELLER_ROLE_CODES.has(code)) return SELLER_ROLE_MISSING;
+  if (code === SERVICE_ERRORS.NOT_INSTALLED) return SERVICE_NOT_INSTALLED;
   if (MISSING_CODES.has(code)) return CLI_FAILURE_CODES.CONFIG_MISSING;
   if (CONFIG_CODES.has(code)) return CLI_FAILURE_CODES.CONFIG_INVALID;
   if (UNREADABLE_CODES.has(code))

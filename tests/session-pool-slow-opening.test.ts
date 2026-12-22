@@ -4,9 +4,13 @@ import { test, type TestContext } from 'node:test';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
 import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
+import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { ExpiredFundedQuoteError } from '@gyblos/node/batch-buyer';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
-import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import {
+  createBatchBuyer,
+  inspectBatchPool,
+} from '@gyblos/payments-upto/batch-session';
 import {
   OPENING_STATUS,
   SESSION_CODES,
@@ -161,6 +165,20 @@ void test(
   },
 );
 
+void test(
+  'picking a seller does not wait for the deposit of a channel that already expired',
+  { timeout: 60_000 },
+  async (t) => {
+    const f = await leftOpening(t);
+    f.fixture.a.time(f.fixture.a.terms.expiresAt);
+    const signal = AbortSignal.any([t.signal, AbortSignal.timeout(10_000)]);
+    await assert.rejects(f.buyer.prepare(await f.first.quote(2), signal), {
+      code: SESSION_CODES.OPENING_PENDING,
+    });
+    assert.equal(signal.aborted, false);
+  },
+);
+
 void test('a channel whose deposit is on its way is usable until it expires', async (t) => {
   const f = await leftOpening(t);
   const { terms, root } = f.fixture.a;
@@ -178,7 +196,7 @@ void test('a channel whose deposit is on its way is usable until it expires', as
       () => now,
       async () => {
         observed++;
-        return undefined;
+        return SESSION_STATES.CLOSED;
       },
       t.signal,
     );
@@ -189,4 +207,72 @@ void test('a channel whose deposit is on its way is usable until it expires', as
   });
   assert.equal(observed, 0);
   assert.notEqual((await eligible(terms.expiresAt)).blocker, null);
+  assert.equal(observed, 1);
+});
+
+async function markedUsedChannel(t: TestContext) {
+  const fixture = await multisellerLoopback(null);
+  t.after(fixture.close);
+  const [offer] = fixture.offers;
+  assert.ok(offer);
+  let shown: OpeningStatus = OPENING_STATUS.PRESENT;
+  Object.assign(fixture.a.buyerOptions, {
+    openingStatus: async () => shown,
+  });
+  const used = createBuyerSessionPool(fixture.options);
+  t.after(used.close);
+  await used.execute(await offer.quote(1), offer.input, t.signal);
+  await used.close();
+  const store = await createBatchBuyer({
+    ...fixture.a.buyerOptions,
+    paths: batchPoolChannelPaths(fixture.paths, fixture.a.terms.sellerNodeId),
+  });
+  assert.equal(await store.openingRecovery?.claim(), true);
+  await store.dispose();
+  const row = async () => (await inspectBatchPool(fixture.paths))[0]?.stored;
+  const left = await row();
+  assert.equal(left?.openingPending, true);
+  assert.equal(left.snapshot.cumulativeAtomic, '40');
+  await fixture.a.seller().close();
+  shown = OPENING_STATUS.UNKNOWN;
+  return { fixture, offer, row };
+}
+
+void test(
+  'a question on a used channel its seller closed is refused at once and the close is recorded',
+  { timeout: 60_000 },
+  async (t) => {
+    const { fixture, offer, row } = await markedUsedChannel(t);
+    const buyer = createBuyerSessionPool(fixture.options);
+    t.after(buyer.close);
+    await assert.rejects(
+      buyer.execute(
+        await offer.quote(2),
+        offer.input,
+        AbortSignal.any([t.signal, AbortSignal.timeout(10_000)]),
+      ),
+      { code: SESSION_CODES.CLOSED },
+    );
+    assert.equal((await row())?.snapshot.state, SESSION_STATES.CLOSED);
+    assert.equal((await inspectBatchPool(fixture.paths))[0]?.requestId, null);
+  },
+);
+
+void test('a used channel is read on chain even when its last question left the opening marked', async (t) => {
+  const { fixture } = await markedUsedChannel(t);
+  const { terms, root } = fixture.a;
+  const eligible = await paidChannelEligibility(
+    { GYBLOS_HOME: join(root, 'multi') },
+    {
+      payer: terms.buyer,
+      network: terms.network,
+      mint: terms.mint,
+      nodeId: terms.sellerNodeId,
+      owner: terms.owner,
+    },
+    fixture.a.now,
+    async () => SESSION_STATES.CLOSED,
+    t.signal,
+  );
+  assert.equal(eligible.blocker, SESSION_CODES.CLOSED);
 });
