@@ -26,6 +26,7 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { reserveApiKey } from './api-key-execution';
+import type { KeyReviewState } from './api-key-follow-up';
 import { channelChecksAt } from './channel-checks';
 import {
   poolChannelSeller,
@@ -33,11 +34,11 @@ import {
   sellerReplacementAuthorized,
 } from './channel-eligibility';
 import type { InspectBuyerChannel } from './channel-eligibility-http';
+import { reconciledEligibility } from './channel-reconcile-eligibility';
 import {
   credentialGateFor,
   openingReconcilerFor,
   poolOpeningProbe,
-  reconciledEligibility,
   type CheckHeld,
   type ReleaseHeld,
   type ReleaseOpening,
@@ -80,13 +81,12 @@ type SelectionEntry = Awaited<ReturnType<typeof selectWinner>> & {
   dispatch?: ChatRequestDispatch;
 };
 
-export interface SessionState extends retiring.RetirementState {
+export interface SessionState extends retiring.RetirementState, KeyReviewState {
   activeRequest?: (id: string, seller: string) => boolean;
   releaseOpening?: ReleaseOpening;
   releaseHeldOpening?: ReleaseHeld;
   checkHeldOpening?: CheckHeld;
   unsentOpenings?: UnsentOpeningFlights;
-  keysBlocked?: () => Promise<boolean>;
   openingIntent?: AsyncLocalStorage<string | undefined>;
   selections: Map<string, SelectionEntry>;
   sending: Map<string, () => void>;

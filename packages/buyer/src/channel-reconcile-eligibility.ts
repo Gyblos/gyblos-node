@@ -1,6 +1,9 @@
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import { bounded } from '@gyblos/node/operation';
-import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import {
+  inspectBatchPool,
+  type BatchPoolEntry,
+} from '@gyblos/payments-upto/batch-session';
 
 import { paidChannelEligibility } from './channel-eligibility';
 import type {
@@ -25,7 +28,7 @@ export async function reconciledEligibility(
   if (
     reconcile &&
     !selection.credentialBlocked &&
-    !(await bounded(keysBlocked(), signal)) &&
+    !(await bounded(keysBlocked(selection.nodeId), signal)) &&
     (!selection.pinnedNodeId || selection.pinnedNodeId === selection.nodeId)
   ) {
     if (typeof reconcile !== 'function')
@@ -45,10 +48,22 @@ export async function reconciledEligibility(
     {
       ...selection,
       credentialBlocked:
-        selection.credentialBlocked || (await bounded(keysBlocked(), signal)),
+        selection.credentialBlocked ||
+        (await bounded(keysBlocked(selection.nodeId), signal)),
     },
     now,
     observe,
     signal,
   );
+}
+
+export function poolOpeningProbe(
+  reconcile: ReconcileOpening,
+  keysBlocked: CredentialGate,
+) {
+  return {
+    keysBlocked,
+    probeOpening: (row: BatchPoolEntry, signal: AbortSignal) =>
+      reconcile(batchPoolPathsIn(process.env), [row], { keysBlocked }, signal),
+  };
 }

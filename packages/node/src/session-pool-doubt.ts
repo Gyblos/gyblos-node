@@ -11,6 +11,7 @@ import {
 import { BatchChannelError } from '@gyblos/protocol/batch-channel';
 import {
   SESSION_CODES,
+  SESSION_STATES,
   sessionFail,
   type SessionCode,
 } from '@gyblos/protocol/payment-session';
@@ -88,7 +89,6 @@ async function settle<Remote extends BatchDestination>(
     return blocked();
   return admission.recovery(id, async () => {
     const code = await recover(state, entry, signal);
-    /* Original intent remains; only financial recovery or finality can clear it. */
     const resolved = await pool.resolve(id, entry.requestId ?? undefined);
     return !resolved || (await read())?.stored?.pending
       ? blocked(code)
@@ -110,6 +110,21 @@ export async function settleDoubts<Remote extends BatchDestination>(
     entries.map((entry) => settleDoubt(state, entry.terms.sellerNodeId)),
   );
   return results.some(Boolean);
+}
+export async function doubtfulSellers<Remote extends BatchDestination>({
+  admission,
+  options,
+}: PoolState<Remote>) {
+  return (await options.inspect()).flatMap((entry) => {
+    const id = entry.terms.sellerNodeId;
+    return admission.isBlocked(id) ||
+      entry.stored?.snapshot.state === SESSION_STATES.CLOSING ||
+      (unproven(entry) &&
+        !batchSessionTerminal(entry.stored) &&
+        !admission.ownsRequest(entry.requestId, id))
+      ? [id]
+      : [];
+  });
 }
 export async function checkDoubt<Remote extends BatchDestination>(
   state: PoolState<Remote>,

@@ -11,6 +11,7 @@ import {
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   OPENING_STATUS,
+  SESSION_CODES,
   SESSION_STATES,
   type OpeningStatus,
 } from '@gyblos/protocol/payment-session';
@@ -183,9 +184,12 @@ void test(
     await sent();
     stop.abort();
     await assert.rejects(asked, { code: PAID_EXECUTION_CODES.CANCELLED });
-    assert.throws(() =>
-      buyer.checkBeforeExternalExecution(offer.seller.nodeId),
+    const { a, b } = fixture;
+    assert.throws(
+      () => buyer.checkBeforeExternalExecution(a.terms.sellerNodeId),
+      { code: SESSION_CODES.UNVERIFIED },
     );
+    buyer.checkBeforeExternalExecution(b.terms.sellerNodeId);
   },
 );
 

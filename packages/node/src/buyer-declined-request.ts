@@ -13,7 +13,9 @@ import {
   type BatchDestination,
 } from '@gyblos/transport-iroh/batch-client';
 
+import { closeBatchChannel } from './batch-buyer-close';
 import type { BuyerBatchContext } from './batch-buyer-types';
+import { UnsentSellerBusyError } from './buyer-paid-error';
 
 type DeclinedCode =
   typeof SESSION_CODES.REQUEST_DECLINED | typeof PAID_EXECUTION_CODES.ENGINE;
@@ -43,13 +45,12 @@ export async function verifyDecline<Remote extends BatchDestination>(
   failure: unknown,
 ): Promise<never> {
   const { buyer } = context.options;
+  const refused =
+    failure instanceof BatchClientError && failure.remote && failure.sent;
+  const holdsEarlier = refused && failure.code === SESSION_CODES.BUSY;
   if (
-    !(
-      failure instanceof BatchClientError &&
-      failure.remote &&
-      failure.sent &&
-      declinedCode(failure.code)
-    ) ||
+    !refused ||
+    !(holdsEarlier || declinedCode(failure.code)) ||
     !buyer.releaseDeclined
   )
     throw failure;
@@ -63,15 +64,18 @@ export async function verifyDecline<Remote extends BatchDestination>(
       !('snapshot' in result) ||
       result.snapshot.state !== SESSION_STATES.OPEN ||
       result.snapshot.channelId !== channelId ||
-      result.snapshot.reservedAtomic !== '0' ||
+      (!holdsEarlier && result.snapshot.reservedAtomic !== '0') ||
       result.snapshot.cumulativeAtomic !== buyer.snapshot().cumulativeAtomic
     )
       throw failure;
     await buyer.releaseDeclined(channelId, request);
+    if (holdsEarlier) await closeBatchChannel(context, signal);
   } catch {
     throw failure;
   }
   await context.options.onDeclined?.();
+  if (holdsEarlier)
+    throw new UnsentSellerBusyError(context.terms.sellerNodeId, true);
   throw new DeclinedChannelRequest(
     context.terms.sellerNodeId,
     declinedCode(failure.code),

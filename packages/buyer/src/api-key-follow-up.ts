@@ -2,6 +2,10 @@ import type { FollowedKeys, KeyFollowUp } from '@gyblos/node/buyer-api-keys';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import { bounded } from '@gyblos/node/operation';
 
+export interface KeyReviewState {
+  keysBlocked?: (sellerNodeId?: string) => Promise<boolean>;
+  reviewKeys?: () => Promise<void>;
+}
 interface PoolRow {
   expiresAt: number;
   requestId: string | null;

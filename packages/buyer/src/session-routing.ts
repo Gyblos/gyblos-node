@@ -6,6 +6,7 @@ import {
   UnsentSellerBusyError,
   type BuyerRouteScope,
 } from '@gyblos/node/buyer-routing';
+import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { CONTROL_CODES, P2P_ROLES } from '@gyblos/protocol/constants';
 import type {
   PublicCatalogV2,
@@ -13,6 +14,7 @@ import type {
 } from '@gyblos/protocol/control-types';
 import { sessionFail } from '@gyblos/protocol/payment-session';
 
+import type { KeyReviewState } from './api-key-follow-up';
 import {
   connectFreeControl,
   SellerRefusal,
@@ -22,6 +24,7 @@ import { FreeSelectionFailure } from './free-execution';
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
 import { verifiedSeller } from './selection';
+import { choiceCeilings } from './session-seller-choice';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
 export interface RequestScope extends BuyerRouteScope {
@@ -48,6 +51,16 @@ export function routeScope(
     priceCeilings,
   };
 }
+export function chosenScope(
+  request: SellerRequest,
+  chosenPrices: boolean | undefined,
+  choice: BuyerSellerChoice | undefined,
+): RequestScope {
+  return {
+    ...routeScope(request, choiceCeilings(chosenPrices, choice)),
+    nodeId: choice?.nodeId,
+  };
+}
 
 // The prices a current signed catalog lists for exactly this request's listing, else none.
 export function referencePrices(
@@ -72,12 +85,31 @@ export function referencePrices(
       }
     : undefined;
 }
+export function sellerDoubts(
+  manager: {
+    unresolved(nodeId: string): Promise<boolean>;
+    doubtful(): Promise<string[]>;
+  },
+  state: KeyReviewState,
+) {
+  const keyInReview = async (nodeId: string) =>
+    (await state.keysBlocked?.(nodeId)) === true;
+  return {
+    doubtful: manager.doubtful,
+    async unresolved(nodeId: string) {
+      if (await manager.unresolved(nodeId)) return true;
+      if (!(await keyInReview(nodeId))) return false;
+      await state.reviewKeys?.();
+      return keyInReview(nodeId);
+    },
+  };
+}
 export function noCandidateLeft(error: unknown) {
   return error instanceof FreeSelectionFailure;
 }
 export function sessionRouter(
   context: Context,
-  unresolved: () => Promise<boolean>,
+  unresolved: (nodeId: string) => Promise<boolean>,
 ) {
   const { prepared, endpoint, relayOnly, role } = context;
   if (role.role !== P2P_ROLES.BUYER) return sessionFail();

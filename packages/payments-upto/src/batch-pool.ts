@@ -54,10 +54,13 @@ import type {
 } from './batch-pool-types';
 import { termsFor } from './batch-session-checks';
 import { untilPublication } from './batch-session-io';
-import { emptyPreparation } from './batch-session-opening-release';
+import {
+  emptyPreparation,
+  neverRecorded,
+} from './batch-session-opening-release';
 import { inspectBatchSession, storedBatchSession } from './batch-session-state';
 import { serial } from './batch-session-store';
-import type { BatchRecord, UnconfirmedDeposit } from './batch-session-types';
+import type { UnconfirmedDeposit } from './batch-session-types';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
 export async function inspectBatchPool(
@@ -182,28 +185,6 @@ async function allocate(context: PoolContext, terms: PaymentSessionTerms) {
   return { ...rowFor(checked.sellerNodeId), stored };
 }
 
-const WITHDRAWAL_CHECKPOINTS: ReadonlySet<string> = new Set([
-  BATCH_BUYER_CHECKPOINTS.WITHDRAWAL,
-  BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT,
-]);
-function neverRecorded(record: BatchRecord, requestId: string | null) {
-  if (requestId === null || Object.hasOwn(record.requests, requestId))
-    return false;
-  const closing = record.state === SESSION_STATES.CLOSING;
-  const expected = Object.keys(record.pending).every(
-    (key) =>
-      key === BATCH_BUYER_CHECKPOINTS.OPENING_SENT ||
-      (key === BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST &&
-        record.pending[key] !== requestId) ||
-      (closing && WITHDRAWAL_CHECKPOINTS.has(key)),
-  );
-  return (
-    expected &&
-    (emptyPreparation(record) ||
-      ((closing || record.state === SESSION_STATES.OPEN) &&
-        Object.values(record.requests).every((request) => request.accepted)))
-  );
-}
 async function resolve(
   context: PoolContext,
   id: string,

@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { executeApiKey } from '@gyblos/buyer/api-key-execution';
+import {
+  createBuyerApiKeys,
+  type ConfirmKeyCharge,
+} from '@gyblos/node/buyer-api-keys';
+import {
+  BUYER_KEY_CHARGE,
+  BUYER_KEY_CODES,
+} from '@gyblos/protocol/buyer-api-keys';
+import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+
+const scope = {
+  network: 'synthetic-network',
+  mint: '1'.repeat(32),
+  payer: '2'.repeat(32),
+};
+const DOUBTFUL = 'b'.repeat(64);
+const OTHER = 'c'.repeat(64);
+const quote = (sellerNodeId: string, maxAtomic: string) => ({
+  maxAtomic,
+  requestId: `request-${sellerNodeId[0]}`,
+  requestDigest: 'a'.repeat(64),
+  sellerNodeId,
+});
+
+const answer = {
+  text: 'synthetic',
+  usage: { inputTokens: 1, outputTokens: 1 },
+  finishReason: ENGINE_DONE_REASONS.STOP,
+};
+
+async function killedDuringQuestion(confirmCharge?: ConfirmKeyCharge) {
+  let saved: string | undefined;
+  const files = {
+    read: async () => saved,
+    write: async (text: string) => {
+      saved = text;
+    },
+  };
+  const first = await createBuyerApiKeys({ files, scope });
+  const key = await first.create('Synthetic', '100');
+  await first.operation(key.id).reserve(quote(DOUBTFUL, '60'));
+  await first.close();
+  return {
+    key,
+    keys: await createBuyerApiKeys({ files, scope, confirmCharge }),
+  };
+}
+
+void test('a reservation in doubt blocks only its own seller and stays counted against the limit', async (t) => {
+  const { key, keys } = await killedDuringQuestion();
+  t.after(() => keys.close());
+  const operation = keys.operation(key.id);
+  assert.equal(operation.ceiling('100'), '40');
+  await assert.rejects(operation.reserve(quote(DOUBTFUL, '10')), {
+    code: BUYER_KEY_CODES.REVIEW,
+  });
+  await assert.rejects(operation.reserve(quote(OTHER, '41')), {
+    code: BUYER_KEY_CODES.LIMIT,
+  });
+  await operation.reserve(quote(OTHER, '40'));
+  await operation.complete('15', BUYER_KEY_CHARGE.APPROVED);
+  const [summary] = (await keys.snapshot()).keys;
+  assert.equal(summary?.spentAtomic, '15');
+  assert.equal(summary.reservedAtomic, '60');
+});
+
+void test('a question for another seller does not wait for the proof of the seller in doubt', async (t) => {
+  let asked = 0;
+  const { key, keys } = await killedDuringQuestion(async () => {
+    asked++;
+    return new Promise<never>(() => undefined);
+  });
+  t.after(() => keys.close());
+  const run = executeApiKey(
+    keys,
+    key.id,
+    AbortSignal.timeout(5000),
+    async (_signal, operation) => {
+      await operation?.reserve(quote(OTHER, '0'));
+      return answer;
+    },
+  );
+  assert.equal((await run).text, answer.text);
+  assert.equal(asked, 1);
+});
+
+void test('a question for the seller in doubt waits for its proof and then runs', async (t) => {
+  const { key, keys } = await killedDuringQuestion(async () => '25');
+  t.after(() => keys.close());
+  const operation = keys.operation(key.id);
+  await operation.reserve(quote(DOUBTFUL, '75'));
+  await operation.complete('5', BUYER_KEY_CHARGE.APPROVED);
+  assert.equal((await keys.snapshot()).keys[0]?.spentAtomic, '30');
+});

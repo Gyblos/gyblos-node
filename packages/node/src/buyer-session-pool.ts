@@ -37,6 +37,7 @@ import { opensNoChannel, replacementNeedsConsent } from './session-policy';
 import {
   checkBilling,
   checkDoubt,
+  doubtfulSellers,
   followDoubts,
   settleDoubt,
   settleDoubts,
@@ -135,7 +136,7 @@ async function run<Remote extends BatchDestination>(
         lease.running = false;
         if (lease.registered) {
           if (
-            !lease.sent &&
+            (!lease.sent || error instanceof UnsentSellerBusyError) &&
             (await resolveUnsentQuestion(state, id, lease.requestId))
           ) {
             if (
@@ -280,6 +281,7 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
     unresolved: (id?: string) =>
       id === undefined ? settleDoubts(state) : settleDoubt(state, id),
     followDoubts: doubts.start,
+    doubtful: () => doubtfulSellers(state),
     execute: (
       quote: SignedOfferV2,
       input: FreeExecutionBuildInput,

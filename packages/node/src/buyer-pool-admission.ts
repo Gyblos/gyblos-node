@@ -15,12 +15,12 @@ import {
   UnsentChannelCountError,
   UnsentChannelLimitError,
   type PaymentSessionTerms,
-  type SessionCode,
 } from '@gyblos/protocol/payment-session';
 
 import { buyerQuestionDigest } from './batch-block-buyer';
 import { UnsentSellerChoiceError } from './buyer-channel-prepare';
 import { UnsentSellerBusyError } from './buyer-paid-error';
+import { createBlock, createRecoveries } from './buyer-pool-doubt-state';
 import { admitRetiredLegacy } from './buyer-pool-return';
 import { checkWalletBalance, walletRefusal } from './buyer-wallet-check';
 import { preparedOutcome, type SellerPreparation } from './opening-preparation';
@@ -95,31 +95,6 @@ function createExpiries() {
     },
   };
 }
-function createRecoveries() {
-  const settling = new Map<string, Promise<boolean>>();
-  const recovering = new Map<string, Promise<boolean>>();
-  const shared = (
-    running: Map<string, Promise<boolean>>,
-    id: string,
-    work: () => Promise<boolean>,
-  ) => {
-    const current = running.get(id);
-    if (current) return current;
-    const task = Promise.resolve()
-      .then(work)
-      .finally(() => running.delete(id));
-    running.set(id, task);
-    return task;
-  };
-  return {
-    recovering: (id: string) => recovering.has(id),
-    recovered: (id: string) => recovering.get(id)?.catch(() => undefined),
-    settling: (id: string, work: () => Promise<boolean>) =>
-      shared(settling, id, work),
-    recovery: (id: string, work: () => Promise<boolean>) =>
-      shared(recovering, id, work),
-  };
-}
 type PoolTouch = <R>(
   sellerNodeId: string,
   work: () => Promise<R>,
@@ -131,8 +106,8 @@ function createSummaryGate(
   track: <T>(operation: Promise<T>) => Promise<T>,
   closing: () => boolean,
   preparing: ReadonlyMap<string, SellerPreparation>,
-  recoveries: ReturnType<typeof createRecoveries>,
 ) {
+  const recoveries = createRecoveries();
   const touched = new Set<string>();
   let summarizing = false;
   const touch: PoolTouch = async (sellerNodeId, work) => {
@@ -158,6 +133,9 @@ function createSummaryGate(
     preparing,
     touch,
     touching: (id: string) => touched.has(id) || expiries.has(id),
+    settling: recoveries.settling,
+    recovering: recoveries.recovering,
+    recovery: recoveries.recovery,
     releaseEnded: expiries.ended,
     summarizing: () => summarizing,
     async maintain<T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> {
@@ -169,28 +147,6 @@ function createSummaryGate(
       } finally {
         summarizing = false;
       }
-    },
-  };
-}
-function createBlock() {
-  const blocked = new Map<string, { code: SessionCode; revision: number }>();
-  let revision = 0;
-  const isBlocked = (id?: string) =>
-    id === undefined ? blocked.size > 0 : blocked.has(id);
-  const reason = (id?: string) =>
-    (id === undefined ? blocked.values().next().value : blocked.get(id))
-      ?.code ?? SESSION_CODES.UNVERIFIED;
-  return {
-    revision: () => revision,
-    reason,
-    isBlocked,
-    uncertain(id: string, code: SessionCode = SESSION_CODES.UNVERIFIED) {
-      blocked.set(id, { code, revision: ++revision });
-    },
-    clear(observed: number, id?: string) {
-      for (const [seller, entry] of blocked)
-        if ((id ?? seller) === seller && entry.revision <= observed)
-          blocked.delete(seller);
     },
   };
 }
@@ -215,7 +171,6 @@ export function createPoolAdmissions() {
   const pending = new Set<Promise<unknown>>();
   const expiries = createExpiries();
   const blockState = createBlock();
-  const recoveries = createRecoveries();
   let queue = Promise.resolve();
   let closing = false;
   const track = <T>(task: Promise<T>) => trackOperation(pending, task);
@@ -225,14 +180,11 @@ export function createPoolAdmissions() {
     track,
     () => closing,
     preparing,
-    recoveries,
   );
   return {
     leases,
     reserved: new Map<string, bigint>(),
     ...gate,
-    settling: recoveries.settling,
-    recovery: recoveries.recovery,
     ownsRequest: (id: string | null, seller: string) =>
       ownsRequest(leases.get(seller), id) ||
       (id !== null && preparing.get(seller)?.requestId === id),
@@ -256,7 +208,7 @@ export function createPoolAdmissions() {
       gate.summarizing() ||
       leases.has(id) ||
       gate.touching(id) ||
-      recoveries.recovering(id) ||
+      gate.recovering(id) ||
       preparing.has(id)
         ? Promise.resolve()
         : expiries.run(id, run),

@@ -41,7 +41,7 @@ interface PinnedState extends retiring.RetirementState {
   releaseHeldOpening?: ReleaseHeld;
   checkHeldOpening?: CheckHeld;
   unsentOpenings?: UnsentOpeningFlights;
-  keysBlocked?: () => Promise<boolean>;
+  keysBlocked?: (sellerNodeId?: string) => Promise<boolean>;
   activeRequest?(id: string, sellerNodeId: string): boolean;
 }
 export type PinnedConfirmation = (

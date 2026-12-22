@@ -220,3 +220,22 @@ export function parseCompletedKey(
     digest: secretDigest,
   };
 }
+
+export function unusedKey(
+  id: string,
+  name: string,
+  limitAtomic: string,
+  hint: string,
+) {
+  return parseBuyerApiKeySummary({
+    id,
+    name,
+    limitAtomic,
+    spentAtomic: '0',
+    settledAtomic: '0',
+    approvedAtomic: '0',
+    reservedAtomic: '0',
+    revoked: false,
+    hint,
+  });
+}

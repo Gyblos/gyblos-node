@@ -1,4 +1,3 @@
-// A possibly sent request blocks only its own seller; financial recovery never repeats its prompt.
 import assert from 'node:assert/strict';
 import { chmod } from 'node:fs/promises';
 import { test } from 'node:test';

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { BUYER_SELLER_PROOF_DIAGNOSTICS } from '@gyblos/node/constants';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
@@ -60,11 +61,12 @@ async function hangThirdRequest(
   const seller = fixture.a.seller();
   const finish = seller.finish.bind(seller);
   let hang = true;
+  let cutCharge: string | undefined;
   t.mock.method(seller, 'finish', (requestId: string, charged: string) =>
     hang
       ? new Promise<Awaited<ReturnType<typeof finish>>>((resolve) => {
           stuck.push(() => {
-            const done = finish(requestId, charged);
+            const done = finish(requestId, cutCharge ?? charged);
             resolve(done);
             return done;
           });
@@ -76,8 +78,9 @@ async function hangThirdRequest(
   );
   return {
     seller,
-    release: async () => {
+    release: async (charged?: string) => {
       hang = false;
+      cutCharge = charged;
       await Promise.allSettled(stuck.splice(0).map((resume) => resume()));
     },
   };
@@ -125,6 +128,48 @@ void test('the seller confirms an unanswered request before the pool releases it
     AbortSignal.timeout(WAIT_MS),
   );
   assert.equal(other.generations(), 1);
+});
+
+void test('a seller that still holds the cut question is asked to close that channel instead of keeping the buyer waiting', async (t) => {
+  const rig = await setup(t);
+  const hung = await hangThirdRequest(t, rig);
+  const { cumulativeAtomic } = hung.seller.snapshot();
+  await hung.release();
+  assert.notEqual(hung.seller.snapshot().reservedAtomic, '0');
+  assert.equal(await bounded(rig.buyer.unresolved()), false);
+  assert.equal(hung.seller.snapshot().state, SESSION_STATES.CLOSED);
+  const entry = (await inspectBatchPool(rig.fixture.paths)).find(
+    (row) => row.terms.sellerNodeId === rig.fixture.a.terms.sellerNodeId,
+  );
+  assert.equal(entry?.requestId, null);
+  assert.equal(entry.uncertain, false);
+  assert.equal(entry.stored?.archivedProof, true);
+  assert.equal(entry.stored.snapshot.cumulativeAtomic, cumulativeAtomic);
+});
+
+void test('a seller that refuses the next question as busy because it still holds the cut one closes that channel, and the refused question counts as never sent', async (t) => {
+  const rig = await setup(t);
+  const hung = await hangThirdRequest(t, rig);
+  await hung.release('0');
+  assert.equal(hung.seller.snapshot().reservedAtomic, '0');
+  assert.equal(await bounded(rig.buyer.unresolved()), false);
+  assert.equal(hung.seller.snapshot().state, SESSION_STATES.OPEN);
+  const same = rig.fixture.offers[0]!;
+  const generated = same.generations();
+  await assert.rejects(
+    rig.buyer.execute(
+      await same.quote(4),
+      same.input,
+      AbortSignal.timeout(WAIT_MS),
+    ),
+    (error) => error instanceof UnsentSellerBusyError && error.waitable,
+  );
+  assert.equal(same.generations(), generated);
+  assert.equal(hung.seller.snapshot().state, SESSION_STATES.CLOSED);
+  assert.equal(await bounded(rig.buyer.unresolved()), false);
+  const [entry] = await inspectBatchPool(rig.fixture.paths);
+  assert.equal(entry!.requestId, null);
+  assert.equal(entry!.uncertain, false);
 });
 
 void test('an unreachable seller keeps only itself blocked with a distinct status and clears once it answers', async (t) => {

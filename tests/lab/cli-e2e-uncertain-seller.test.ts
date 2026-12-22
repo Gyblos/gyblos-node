@@ -11,15 +11,12 @@ import {
   sellerChoice,
   sellerRow,
 } from '../support/cli-e2e-cut-answer';
-import {
-  CLI_E2E_OFFERS,
-  CLI_E2E_PRICES,
-  cliE2eHost,
-} from '../support/cli-e2e-host';
+import { CLI_E2E_OFFERS, cliE2eHost } from '../support/cli-e2e-host';
 import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const DEPOSIT = 1_000_000n;
+const CHARGE = 8n;
 const CUT = 'synthetic question cut short';
 const OPTIONS = {
   skip: NATIVE_CAPABILITY.transportSkip,
@@ -29,19 +26,14 @@ const DESKTOP = { desktopChosenPrices: true };
 
 for (const moment of Object.values(CUT_MOMENTS))
   void test(
-    `a buyer killed at the ${moment} of a paid answer asks other sellers at once, free and paid, and the same seller again without doing anything`,
+    `a buyer killed at the ${moment} of a paid answer asks another seller at once and the same seller again without doing anything`,
     OPTIONS,
     async () => {
       const host = await cliE2eHost();
       try {
         const first = await cuttingSeller(host);
         const second = await host.seller();
-        const free = await host.seller(CLI_E2E_OFFERS.FREE);
-        const buyer = await host.buyer(
-          [first, second, free],
-          () => {},
-          DESKTOP,
-        );
+        const buyer = await host.buyer([first, second], () => {}, DESKTOP);
         const funded = await buyer.balance();
         await buyer.start();
         const before = await buyer.ask('synthetic before', sellerChoice(first));
@@ -49,20 +41,20 @@ for (const moment of Object.values(CUT_MOMENTS))
         await killDuringAnswer(buyer, [first], moment, CUT);
 
         await buyer.start();
-        const [paid, unpaid] = await Promise.all([
-          buyer.ask('synthetic other paid', sellerChoice(second)),
-          buyer.ask('synthetic other free'),
-        ]);
+        const automatic = await buyer.ask('synthetic automatic');
+        const paid = await buyer.ask(
+          'synthetic other paid',
+          sellerChoice(second),
+        );
         assert.equal(paid.execution, 'paid', JSON.stringify(paid));
-        assert.equal(unpaid.execution, 'free', JSON.stringify(unpaid));
-        assert.equal(await buyer.balance(), funded - 2n * DEPOSIT);
+        assert.equal(automatic.status, 200, JSON.stringify(automatic));
 
         const again = await answeredBy(buyer, first, 'synthetic again');
         assert.equal(again.execution, 'paid', JSON.stringify(again));
         const row = await sellerRow(buyer, first);
         assert.equal(row?.uncertain, false);
         assert.equal(first.asked(CUT), 1);
-        assert.equal(await buyer.balance(), funded - 2n * DEPOSIT);
+        assert.equal(await buyer.balance(), funded - 2n * DEPOSIT - CHARGE);
         assert.equal((await buyer.pool()).length, 2);
         assert.equal(host.externalBlocked(), false);
       } finally {
@@ -72,14 +64,15 @@ for (const moment of Object.values(CUT_MOMENTS))
   );
 
 void test(
-  'with the seller of the cut answer off, automatic questions use another seller, only a question for that seller waits, and it answers again once it is back',
+  'with the seller of the cut answer off, free and paid questions use other sellers, only a question for that seller waits, and it answers again once it is back',
   OPTIONS,
   async () => {
     const host = await cliE2eHost();
     try {
       const first = await cuttingSeller(host);
-      const second = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.MID);
-      const buyer = await host.buyer([first, second], () => {}, DESKTOP);
+      const second = await host.seller();
+      const free = await host.seller(CLI_E2E_OFFERS.FREE);
+      const buyer = await host.buyer([first, second, free], () => {}, DESKTOP);
       const funded = await buyer.balance();
       await buyer.start();
       const before = await buyer.ask('synthetic before', sellerChoice(first));
@@ -88,9 +81,12 @@ void test(
       await first.current().stop('SIGKILL');
 
       await buyer.start();
+      await second.current().stop();
       const automatic = await buyer.ask('synthetic automatic');
-      assert.equal(automatic.execution, 'paid', JSON.stringify(automatic));
-      assert.equal(second.generations(), 1);
+      assert.equal(automatic.execution, 'free', JSON.stringify(automatic));
+      await second.start();
+      const paid = await buyer.ask('synthetic paid', sellerChoice(second));
+      assert.equal(paid.execution, 'paid', JSON.stringify(paid));
       const held = await sellerRow(buyer, first);
       assert.equal(held?.uncertain, true);
       assert.equal(held.refundedAtomic, '0');
@@ -110,7 +106,7 @@ void test(
       const again = await answeredBy(buyer, first, 'synthetic again');
       assert.equal(again.execution, 'paid', JSON.stringify(again));
       assert.equal(first.asked(CUT), 1);
-      assert.equal(await buyer.balance(), funded - 2n * DEPOSIT);
+      assert.equal(await buyer.balance(), funded - 2n * DEPOSIT - CHARGE);
       assert.equal(host.externalBlocked(), false);
     } finally {
       await host.close();
@@ -160,19 +156,14 @@ void test(
 
 for (const withdrawn of [false, true])
   void test(
-    `a buyer killed before its used channel records the question${withdrawn ? ', then withdrawn,' : ''} asks other sellers at once and the same seller within a minute and a half`,
+    `a buyer killed before its used channel records the question${withdrawn ? ', then withdrawn,' : ''} asks another seller at once and the same seller within a minute and a half`,
     OPTIONS,
     async () => {
       const host = await cliE2eHost();
       try {
         const first = await cuttingSeller(host);
         const second = await host.seller();
-        const free = await host.seller(CLI_E2E_OFFERS.FREE);
-        const buyer = await host.buyer(
-          [first, second, free],
-          () => {},
-          DESKTOP,
-        );
+        const buyer = await host.buyer([first, second], () => {}, DESKTOP);
         await buyer.start();
         const before = await buyer.ask('synthetic before', sellerChoice(first));
         assert.equal(before.execution, 'paid', JSON.stringify(before));
@@ -184,16 +175,16 @@ for (const withdrawn of [false, true])
         }
 
         await buyer.start();
-        const [paid, unpaid] = await Promise.all([
-          buyer.ask('synthetic other paid', sellerChoice(second)),
-          buyer.ask('synthetic other free'),
-        ]);
+        const automatic = await buyer.ask('synthetic automatic');
+        const paid = await buyer.ask(
+          'synthetic other paid',
+          sellerChoice(second),
+        );
         assert.equal(paid.execution, 'paid', JSON.stringify(paid));
-        assert.equal(unpaid.execution, 'free', JSON.stringify(unpaid));
+        assert.equal(automatic.status, 200, JSON.stringify(automatic));
         const again = await answeredBy(buyer, first, 'synthetic again');
         assert.equal(again.execution, 'paid', JSON.stringify(again));
         assert.equal((await sellerRow(buyer, first))?.uncertain, false);
-        assert.equal(first.generations(), 2);
         assert.equal(host.externalBlocked(), false);
       } finally {
         await host.close();

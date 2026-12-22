@@ -32,13 +32,16 @@ export async function withBuyerApiKeys(
       await apiKeys.close();
       throw error;
     }
-    runtime.bindKeysBlocked?.(async () => (await apiKeys.snapshot()).blocked);
+    runtime.bindKeysBlocked?.(
+      (seller) => apiKeys.blocked(seller),
+      () => apiKeys.reconcileAbandoned(),
+    );
     return {
       ...runtime,
       apiKeys,
       inspectChannel: runtime.inspectChannel
         ? async (choice, signal, picker) => {
-            if ((await apiKeys.snapshot()).blocked)
+            if (await apiKeys.blocked(choice.nodeId))
               return {
                 blocker: BUYER_KEY_CODES.REVIEW,
                 channelRemainingAtomic: null,
