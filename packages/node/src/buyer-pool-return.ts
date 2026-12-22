@@ -42,6 +42,16 @@ export function returnableSeller(entry: BatchPoolEntry | undefined) {
     stored.retiredSellerNodeIds === undefined
   );
 }
+export function returningSeller(entry: BatchPoolEntry | undefined) {
+  return (
+    returnableSeller(entry) ||
+    (entry?.stored?.settling === true &&
+      !entry.legacy &&
+      entry.requestId === null &&
+      !entry.uncertain &&
+      entry.stored.retiredSellerNodeIds === undefined)
+  );
+}
 export async function admitReturningSeller(
   options: Pick<BuyerSessionOptions<never>, 'policy' | 'replacementAllowed'>,
   quote: SignedOfferV2,

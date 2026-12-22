@@ -1,5 +1,8 @@
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
-import { ExpiredFundedQuoteError } from '@gyblos/node/batch-buyer';
+import {
+  ClosedChannelQuoteError,
+  ExpiredFundedQuoteError,
+} from '@gyblos/node/batch-buyer';
 import {
   InsufficientWalletBalanceError,
   PaidBuyerError,
@@ -75,10 +78,12 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
     return await run(winner, false);
   } catch (error) {
     if (!(error instanceof ExpiredFundedQuoteError)) throw error;
+    const closed = error instanceof ClosedChannelQuoteError;
     const attempt = await requote(winner);
     try {
-      return await run(attempt, true);
+      return await run(attempt, !closed);
     } catch (failure) {
+      if (closed && failure instanceof UnsentSellerBusyError) throw failure;
       reportRequoteFailure(
         diagnostics,
         PAID_REQUOTE_DIAGNOSTICS.phases.ATTEMPT,

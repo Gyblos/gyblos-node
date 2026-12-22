@@ -1,0 +1,72 @@
+import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import {
+  PaymentSessionError,
+  SESSION_CODES,
+} from '@gyblos/protocol/payment-session';
+import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
+
+import { openingSink } from './batch-buyer-execution';
+import { UnsentChannelRequestError } from './buyer-channel-prepare';
+import {
+  ClosedChannelQuoteError,
+  openingProgress,
+  UnsentSessionPreflightError,
+} from './buyer-opening-retry';
+import { catalog, manager, type PoolState } from './session-pool-state';
+
+async function sellerEntry<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  nodeId: string,
+) {
+  return (await (await catalog(state)).list()).find(
+    (entry) => entry.terms.sellerNodeId === nodeId,
+  );
+}
+
+async function closeCredited<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  { offer }: SignedOfferV2,
+  signal: AbortSignal,
+) {
+  const entry = await sellerEntry(state, offer.nodeId);
+  if (!entry?.stored) return false;
+  const settled = await openingProgress(
+    openingSink(state.options.onOpeningProgress, offer.requestId),
+  ).during(() => manager(state, entry).awaitClose(signal));
+  return (
+    settled !== undefined &&
+    (await (
+      await catalog(state)
+    ).resolve(offer.nodeId, undefined, settled.channelId, null))
+  );
+}
+
+export async function finishPreviousClose<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  quote: SignedOfferV2,
+  signal: AbortSignal,
+) {
+  const { nodeId } = quote.offer;
+  if (!(await sellerEntry(state, nodeId))?.stored?.settling) return;
+  if (await closeCredited(state, quote, signal))
+    throw new ClosedChannelQuoteError(SESSION_CODES.CLOSED);
+  throw new UnsentChannelRequestError(
+    nodeId,
+    new PaymentSessionError(SESSION_CODES.CLOSED),
+  );
+}
+
+export async function closedChannelError<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  quote: SignedOfferV2,
+  signal: AbortSignal,
+  error: unknown,
+) {
+  if (
+    !(error instanceof UnsentSessionPreflightError) ||
+    error.code !== SESSION_CODES.CLOSED ||
+    !(await closeCredited(state, quote, signal).catch(() => false))
+  )
+    return error;
+  return new ClosedChannelQuoteError(SESSION_CODES.CLOSED);
+}

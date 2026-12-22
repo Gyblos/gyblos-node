@@ -122,6 +122,7 @@ export function channelAction(
   row: ChannelRow,
   now: number,
   review?: { seller?: string },
+  idleMs: number = BATCH_SESSION_DEFAULTS.idleMs,
 ): ChannelAction {
   if (!review && row.uncertain && row.requestId !== null)
     return unwrittenRequest(row)
@@ -180,17 +181,14 @@ export function channelAction(
       ? CHANNEL_ACTIONS.CREDIT
       : CHANNEL_ACTIONS.HOLD;
   if (state === SESSION_STATES.CLOSING)
-    return review ? CHANNEL_ACTIONS.HOLD : CHANNEL_ACTIONS.RECOVER;
+    return review ? CHANNEL_ACTIONS.OBSERVE : CHANNEL_ACTIONS.RECOVER;
   if (stored.openingPending && stored.snapshot.cumulativeAtomic === '0')
     return CHANNEL_ACTIONS.PROBE;
   if (state !== SESSION_STATES.OPEN) return CHANNEL_ACTIONS.HOLD;
   if (review) return CHANNEL_ACTIONS.OBSERVE;
   if (now >= terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs)
     return CHANNEL_ACTIONS.RECOVER;
-  if (
-    now >= terms.expiresAt ||
-    now - stored.lastActivity >= BATCH_SESSION_DEFAULTS.idleMs
-  )
+  if (now >= terms.expiresAt || now - stored.lastActivity >= idleMs)
     return CHANNEL_ACTIONS.OBSERVE;
   return CHANNEL_ACTIONS.HOLD;
 }

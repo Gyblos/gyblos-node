@@ -126,11 +126,12 @@ async function refuseBusyOrRebind(
   replacing: boolean,
   opening: boolean,
 ) {
+  const before = state.current?.session.snapshot().state;
   if (
     replacing &&
-    state.current?.session.snapshot().state === SESSION_STATES.OPEN
+    (before === SESSION_STATES.OPEN || before === SESSION_STATES.CLOSING)
   )
-    await state.current.session.observeSettlement?.();
+    await state.current!.session.observeSettlement?.();
   const snapshot = state.current?.session.snapshot();
   const preparing =
     snapshot?.state === SESSION_STATES.OPENING && snapshot.channelId === '';

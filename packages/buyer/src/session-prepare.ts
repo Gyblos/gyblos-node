@@ -1,4 +1,5 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { ClosedChannelQuoteError } from '@gyblos/node/batch-buyer';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
@@ -43,6 +44,17 @@ export function preparationReason(error: unknown) {
 }
 
 export async function prepareSellerChannel(
+  ...input: Parameters<typeof prepareQuotedChannel>
+) {
+  try {
+    return await prepareQuotedChannel(...input);
+  } catch (error) {
+    if (!(error instanceof ClosedChannelQuoteError)) throw error;
+    return prepareQuotedChannel(...input);
+  }
+}
+
+async function prepareQuotedChannel(
   context: Context,
   options: BuyerStartupOptions,
   manager: ReturnType<typeof makeManager>,

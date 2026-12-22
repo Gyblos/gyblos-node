@@ -34,7 +34,7 @@ import {
 } from '@gyblos/transport-iroh/batch-client';
 
 import { isBlockBuyer } from './batch-block-ports';
-import { closeBatchChannel } from './batch-buyer-close';
+import { awaitBatchClose, closeBatchChannel } from './batch-buyer-close';
 import {
   batchBuyerSnapshot,
   runBuyerBatch,
@@ -53,6 +53,7 @@ import { bounded } from './operation';
 
 export { DeclinedChannelRequest } from './buyer-declined-request';
 export {
+  ClosedChannelQuoteError,
   ExpiredFundedQuoteError,
   UnsentOpeningError,
   UnsentSessionPreflightError,
@@ -372,6 +373,13 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
         context,
         (current) => closeBatchChannel(context, current, deadlineMs),
         signal,
+      ),
+    awaitClose: (signal?: AbortSignal) =>
+      exclusive(
+        context,
+        (current) => awaitBatchClose(context, current),
+        signal,
+        false,
       ),
     reconcile: (signal?: AbortSignal) =>
       exclusive(

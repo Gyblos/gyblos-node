@@ -4,7 +4,7 @@ import {
   batchPoolPathsIn,
   type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
-import { returnableSeller } from '@gyblos/node/buyer-pool-return';
+import { returningSeller } from '@gyblos/node/buyer-pool-return';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 import { bounded } from '@gyblos/node/operation';
 import {
@@ -161,8 +161,8 @@ function remainingChannel(
     channelId: snapshot.channelId ?? undefined,
   };
 }
-function settledLegacy(stored: BatchStoredSession, row?: BatchPoolEntry) {
-  return stored.settled === true && row?.legacy === true;
+function closedWithoutProof(stored: BatchStoredSession, row?: BatchPoolEntry) {
+  return stored.settling || (stored.settled && row?.legacy) === true;
 }
 function closedChannel(
   stored: BatchStoredSession,
@@ -170,9 +170,9 @@ function closedChannel(
   selection: Selection,
 ) {
   const policy = selection.renewalPolicy;
-  if (!stored.archivedProof && !settledLegacy(stored, matching))
+  if (!stored.archivedProof && !closedWithoutProof(stored, matching))
     return unavailable(SESSION_CODES.STATUS_UNKNOWN);
-  if (!policy || opensNoChannel(policy) || !returnableSeller(matching))
+  if (!policy || opensNoChannel(policy) || !returningSeller(matching))
     return unavailable(SESSION_CODES.CLOSED);
   if (
     stored.snapshot.cumulativeAtomic !== '0' &&
@@ -360,10 +360,10 @@ async function eligibleStored(
     );
   if (
     (stored.pending || stored.recoverable) &&
-    !settledLegacy(stored, matching)
+    !closedWithoutProof(stored, matching)
   )
     return unavailable(SESSION_CODES.STATUS_UNKNOWN);
-  if (snapshot.state === SESSION_STATES.CLOSED)
+  if (snapshot.state === SESSION_STATES.CLOSED || stored.settling)
     return closedChannel(stored, matching, selection);
   if (!snapshot.channelId || (stored.openingPending && switching))
     return unavailable(SESSION_CODES.STATUS_UNKNOWN);

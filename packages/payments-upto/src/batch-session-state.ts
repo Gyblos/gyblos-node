@@ -31,6 +31,7 @@ export interface BatchStoredSession {
   settled?: true;
   settlementRefundAtomic?: string;
   settledPartial?: true;
+  settling?: true;
   interruptedQuestions?: string[];
   renewalLimitReached?: true;
   pendingRequestId?: string;
@@ -198,6 +199,11 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     ...(partial && { settledPartial: true as const }),
     ...(interruptedQuestions.length && { interruptedQuestions }),
     ...(retiredSellerNodeIds.length && { retiredSellerNodeIds }),
+    ...(record.state === SESSION_STATES.CLOSING &&
+      pending.length === 0 &&
+      record.pending[BATCH_BUYER_CHECKPOINTS.CLOSE_SETTLED] && {
+        settling: true as const,
+      }),
     ...(returnedOpening(record) && { openingReturned: true as const }),
     ...(record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] && {
       openingPending: true as const,

@@ -114,6 +114,7 @@ void test('a native refund without readable final transfer proof stays closing u
   rig.local.beforeSend(async () => {
     rig.local.hideOriginal(true);
   });
+  rig.options.waitForFinal = false;
   const missing = await rig.recover();
   assert.equal(missing?.settlement, null);
   assert.equal(

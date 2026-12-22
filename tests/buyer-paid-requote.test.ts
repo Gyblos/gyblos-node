@@ -10,6 +10,7 @@ import {
 } from '@gyblos/buyer/paid-attempt';
 import { RetiredSellerChannel } from '@gyblos/buyer/session-retirement';
 import {
+  ClosedChannelQuoteError,
   ExpiredFundedQuoteError,
   UnsentSessionPreflightError,
 } from '@gyblos/node/batch-buyer';
@@ -186,6 +187,25 @@ void test('a retired seller on the re-quoted attempt ends the request as UNAVAIL
       error.code === SESSION_CODES.UNAVAILABLE,
   );
   assert.equal(runs, 2);
+});
+
+void test('after a closed channel the question is quoted again as a first attempt, and a seller still finishing that close is waited for as busy', async () => {
+  const attempts: boolean[] = [];
+  const busy = new UnsentSellerBusyError('seller-a');
+  await assert.rejects(
+    requotedPaidAttempt(
+      async (_winner, requoted) => {
+        attempts.push(requoted);
+        if (attempts.length === 1)
+          throw new ClosedChannelQuoteError(SESSION_CODES.CLOSED);
+        throw busy;
+      },
+      priced('first', '10', '20'),
+      async () => priced('second', '10', '20'),
+    ),
+    (error: unknown) => error === busy,
+  );
+  assert.deepEqual(attempts, [false, false]);
 });
 
 void test('terminalRequoteError maps a retired or busy seller to UNAVAILABLE and a wallet shortfall to the shortfall, and leaves other errors unchanged', () => {

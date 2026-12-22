@@ -195,6 +195,8 @@ export function heldOpeningPorts<Remote extends BatchDestination>(
 ) {
   return {
     recordLanded: () => recordLanded(state),
+    awaitClose: async (signal: AbortSignal) =>
+      (await open(signal)).host.awaitClose(signal),
     waitOpening: async (quote: SignedOfferV2, signal: AbortSignal) =>
       waitPreviousOpening(state, await open(signal), quote, signal),
     checkHeldOpening: (

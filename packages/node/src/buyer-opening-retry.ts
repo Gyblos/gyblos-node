@@ -20,6 +20,7 @@ type OpeningRecovery = NonNullable<SessionBuyer['openingRecovery']>;
 
 export class UnsentSessionPreflightError extends BatchChannelError {}
 export class ExpiredFundedQuoteError extends UnsentSessionPreflightError {}
+export class ClosedChannelQuoteError extends ExpiredFundedQuoteError {}
 
 export class UnsentOpeningError extends BatchChannelError {
   constructor(

@@ -29,6 +29,10 @@ import {
   retireCompletedControlIntent,
 } from './batch-recovery-checkpoint';
 import { resumeBatchControl } from './batch-recovery-resend';
+import {
+  acceptRecoverySettlement,
+  landedRecovery,
+} from './batch-recovery-settled';
 import { openBuyer } from './batch-session-buyer';
 import { readBatchRecord } from './batch-session-state';
 import { openBatchStore, type BatchStore } from './batch-session-store';
@@ -37,8 +41,8 @@ import { createBuyerRecoveryRpc } from './buyer-observation-transport';
 import { resolveAbsentBatchOpening } from './channel-reconcile-evidence-absence';
 import { batchSessionObserver } from './channel-reconcile-evidence-observer';
 import { evidenceReader } from './channel-reconcile-evidence-reader';
-import { acceptClosedSettlement } from './channel-reconcile-settlement';
 import {
+  BATCH_BUYER_CHECKPOINTS,
   WITHDRAW_PHASES,
   WITHDRAW_STEPS,
   type UptoBuyerWithdrawStep,
@@ -64,6 +68,7 @@ export interface BatchRecoveryOptions {
   diagnostics?: DiagnosticSink;
   sleep?: (ms: number) => Promise<void>;
   policy?: Pick<PaymentSessionTerms, 'network' | 'mint'>;
+  waitForFinal?: boolean;
 }
 export interface BatchRecoveryResult extends Omit<UptoWithdrawResult, 'step'> {
   // One channel spans many requests, so it has no single inference digest.
@@ -125,10 +130,7 @@ export async function recoverBatchBuyer(
     const known = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
       observer.settlement(channelId, input.signal),
     );
-    if (known)
-      return await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
-        acceptRecoverySettlement(store, known),
-      );
+    if (known) return await acceptRecoverySettlement(store, known);
     const status = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
       observer.bound(channelId, input.signal),
     );
@@ -141,7 +143,7 @@ export async function recoverBatchBuyer(
         input.signal,
       ),
     );
-    return await withdrawBatch(input, store, observer, status);
+    return await withdrawUnsettled(input, store, observer, status);
   } finally {
     await recoveryBoundary(WITHDRAW_PHASES.POOL, () => store.dispose());
   }
@@ -242,6 +244,28 @@ async function resolveRecoveryOpening(
   return undefined;
 }
 
+async function withdrawUnsettled(
+  input: BatchRecoveryOptions,
+  store: BatchStore,
+  observer: ReturnType<typeof batchSessionObserver>,
+  status: number,
+): Promise<BatchRecoveryResult> {
+  const withdraw = () => withdrawBatch(input, store, observer, status);
+  if (status === UPTO_CHANNEL_ACCOUNT.statuses.DISTRIBUTED) return withdraw();
+  const landed = () => landedRecovery(input, store, observer);
+  const before = await landed();
+  if (before) return before;
+  try {
+    const result = await withdraw();
+    if (result.settlement) return result;
+    return (await landed().catch(() => undefined)) ?? result;
+  } catch (error) {
+    const after = await landed().catch(() => undefined);
+    if (after) return after;
+    throw error;
+  }
+}
+
 async function withdrawBatch(
   input: BatchRecoveryOptions,
   store: BatchStore,
@@ -274,6 +298,7 @@ async function withdrawBatch(
     input.signal?.throwIfAborted();
     return store.update((state) => {
       state.state = SESSION_STATES.CLOSING;
+      delete state.pending[BATCH_BUYER_CHECKPOINTS.CLOSE_SETTLED];
     });
   });
   const outcome = await recoveryBoundary(WITHDRAW_PHASES.WITHDRAWAL, () =>
@@ -301,10 +326,7 @@ async function withdrawBatch(
     input.signal?.throwIfAborted();
     return observer.settlement(channelId, input.signal);
   });
-  if (settled)
-    return await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
-      acceptRecoverySettlement(store, settled),
-    );
+  if (settled) return await acceptRecoverySettlement(store, settled);
   return unfinishedWithdrawal(outcome, channelId, status);
 }
 
@@ -346,21 +368,5 @@ function withdrawalRpc(
     getLatestBlockhash: lifetime
       ? () => ({ send: async () => ({ value: lifetime }) })
       : rpc.getLatestBlockhash.bind(rpc),
-  };
-}
-async function acceptRecoverySettlement(
-  store: BatchStore,
-  observed: SessionSettlement,
-): Promise<BatchRecoveryResult> {
-  const settlement = await acceptClosedSettlement(store, observed, false);
-  return {
-    channelId: settlement.channelId,
-    step: WITHDRAW_STEPS.DISTRIBUTED,
-    transaction: settlement.transaction,
-    confirmed: true,
-    retryAfterSeconds: null,
-    settlement,
-    failure: null,
-    failurePhase: null,
   };
 }

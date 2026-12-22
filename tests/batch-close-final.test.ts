@@ -52,7 +52,7 @@ void test('a close waits until the settlement its seller sent is final on chain'
   const closing = close();
   await sellerSettled();
   await delay(FINAL_AFTER_MS);
-  assert.equal(await state(), SESSION_STATES.OPEN);
+  assert.equal(await state(), SESSION_STATES.CLOSING);
   f.rig.confirmed(true);
   const settled = await closing;
   assert.equal(settled?.chargedAtomic, charged);
@@ -69,12 +69,13 @@ void test('a close keeps looking when a chain read fails before the settlement i
   assert.equal((await closing)?.refundedAtomic, refunded);
 });
 
-void test('a close that never becomes final stops with its caller and records nothing', async (t) => {
-  const { close, state } = await answered(t);
+void test('a close that never becomes final stops with its caller and stays closing without a settlement', async (t) => {
+  const { f, close, state } = await answered(t);
   const started = performance.now();
   await assert.rejects(close(1_500));
   assert.ok(performance.now() - started >= 1_400);
-  assert.equal(await state(), SESSION_STATES.OPEN);
+  assert.equal(await state(), SESSION_STATES.CLOSING);
+  assert.equal((await f.inspect())?.settled, undefined);
 });
 
 void test('a seller that refuses to close is not waited for', async (t) => {

@@ -81,6 +81,18 @@ export function recordLandedOpening(store: BatchStore) {
     delete state.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT];
   });
 }
+export async function recordClosing(store: BatchStore) {
+  const { state, requests } = store.read();
+  if (
+    state !== SESSION_STATES.OPEN ||
+    Object.values(requests).some((request) => !request.accepted)
+  )
+    return;
+  await store.update((next) => {
+    next.state = SESSION_STATES.CLOSING;
+    next.pending[BATCH_BUYER_CHECKPOINTS.CLOSE_SETTLED] = next.channelId;
+  });
+}
 export async function reserve(
   store: BatchStore,
   input: unknown,

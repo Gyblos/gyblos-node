@@ -40,6 +40,7 @@ import {
 import { waitForPreparation } from './opening-preparation';
 import { bounded } from './operation';
 import { opensNoChannel, replacementNeedsConsent } from './session-policy';
+import { closedChannelError, finishPreviousClose } from './session-pool-closed';
 import {
   catalog,
   maintained,
@@ -160,6 +161,7 @@ async function execute<Remote extends BatchDestination>(
     state.options.credentialId?.(quote.offer.requestId),
     signal,
   );
+  await finishPreviousClose(state, quote, signal);
   const { terms, fresh, quoted } = await poolTerms(
     state,
     quote,
@@ -243,7 +245,7 @@ async function run<Remote extends BatchDestination>(
                 error.code === PAID_EXECUTION_CODES.BUSY)
             )
               throw new UnsentSellerBusyError(id, true);
-            throw error;
+            throw await closedChannelError(state, quote, current, error);
           }
           state.admission.uncertain();
           await state.admission
@@ -272,6 +274,7 @@ async function prepare<Remote extends BatchDestination>(
     try {
       await state.options.verify(quote, signal);
       if (await previousLanded(state, quote, signal)) return false;
+      await finishPreviousClose(state, quote, signal);
       const { terms, fresh, quoted } = await poolTerms(
         state,
         quote,
