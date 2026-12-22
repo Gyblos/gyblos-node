@@ -124,7 +124,7 @@ export async function terminalConfirm(
   question: string,
   input: Readable & { isTTY?: boolean } = stdin,
 ) {
-  if (!input.isTTY) return false;
+  if (!input.isTTY || !stderr.isTTY) return false;
   const prompt = createInterface({ input, output: stderr });
   try {
     const answer = await prompt.question(question);
