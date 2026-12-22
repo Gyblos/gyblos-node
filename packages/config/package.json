@@ -32,6 +32,6 @@
     "@huggingface/tokenizers": "0.2.0",
     "@solana-program/token": "0.18.0",
     "@solana-program/system": "0.16.0",
-    "@solana/kit": "8.6.0"
+    "@solana/kit": "8.7.0"
   }
 }
