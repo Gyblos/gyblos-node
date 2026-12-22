@@ -244,7 +244,7 @@ void test(
 );
 
 void test(
-  'a mainnet home whose configuration says devnet, and the other way round, never reaches the chain',
+  'a mainnet home whose configuration says devnet, and the other way round, sends nothing',
   CASE,
   async () => {
     await account(
@@ -265,6 +265,17 @@ void test(
       },
       { network: SOLANA_NETWORKS.DEVNET },
     );
+    await account(async (seller) => {
+      seller.rpc.fund();
+      await seller.writeConfig(
+        seller.configText.replace('network = "mainnet"', 'network = "devnet"'),
+      );
+      cliE2eOneLine(
+        await seller.run(['seller', 'register'], YES),
+        /^REGISTER_IDENTITY_UNAVAILABLE: /,
+      );
+      assert.equal(seller.rpc.sent(), 0);
+    });
   },
 );
 

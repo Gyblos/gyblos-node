@@ -41,7 +41,14 @@ void test(
       assert.match(asked.stdout, /^Restart the seller to use it: /m);
       assert.equal((await seller.role()).rpcUrl, chosen);
       const again = await seller.run(['seller', 'rpc']);
-      for (const output of [asked, again])
+      const listed = await seller.run(['seller', 'rpc', '--json']);
+      cliE2eAccepted(listed);
+      const keyed = await seller.run(['seller', 'rpc', 'set', '--json'], {
+        env: { GYBLOS_RPC_URL: `${seller.rpc.url}/?api-key=${KEY}` },
+      });
+      cliE2eAccepted(keyed);
+      assert.ok((await seller.role()).rpcUrl.endsWith(KEY));
+      for (const output of [asked, again, listed, keyed])
         assert.equal((output.stdout + output.stderr).includes(KEY), false);
       const scripted = await seller.run(['seller', 'rpc', 'set']);
       assert.equal(scripted.code, 0, scripted.stderr);
@@ -93,12 +100,23 @@ void test(
         await seller.run(['seller', 'rpc', 'set'], { answers: [''] }),
         unsafe,
       );
-      cliE2eOneLine(
-        await seller.run(['seller', 'rpc', 'set'], {
-          env: { GYBLOS_RPC_URL: seller.unreachable },
-        }),
-        `gyblos seller rpc: ${seller.unreachable} did not answer as Solana mainnet; nothing was changed.`,
-      );
+      const silent = {
+        env: { GYBLOS_RPC_URL: `${seller.unreachable}/?api-key=${KEY}` },
+      };
+      for (const args of [[], ['--json']]) {
+        const refused = await seller.run(
+          ['seller', 'rpc', 'set', ...args],
+          silent,
+        );
+        assert.equal(refused.code, 1);
+        assert.match(
+          refused.stdout + refused.stderr,
+          new RegExp(
+            `gyblos seller rpc: ${seller.unreachable}\\S* .*did not answer as Solana mainnet; nothing was changed\\.`,
+          ),
+        );
+        assert.equal((refused.stdout + refused.stderr).includes(KEY), false);
+      }
       seller.rpc.indexState.genesisHash = DEVNET_GENESIS;
       cliE2eRefused(
         await seller.run(['seller', 'rpc', 'set', '--json'], {

@@ -65,7 +65,9 @@ void test(
       for (const token of tokens) {
         const payload = await verifyPromoCode(token, owner, before);
         assert.equal(payload.discountBps, 2500);
-        assert.ok(payload.expiresAt >= before + 30 * PROMO_BATCH.MS_PER_DAY);
+        const lifetime = 30 * PROMO_BATCH.MS_PER_DAY;
+        assert.ok(payload.expiresAt >= before + lifetime);
+        assert.ok(payload.expiresAt <= Date.now() + lifetime);
       }
       const listed = await seller.run(LIST);
       assert.equal(listed.code, 0, listed.stderr);

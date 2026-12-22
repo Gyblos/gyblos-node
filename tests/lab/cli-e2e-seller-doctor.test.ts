@@ -46,6 +46,15 @@ async function notReady(
   const document: unknown = JSON.parse(json.stdout);
   assert.ok(JSON.stringify(document).includes('"ok":true'));
   assert.ok(JSON.stringify(document).includes('"ready":false'));
+  const [, check, code] =
+    /^ {2}FAIL {2}(\w+)(?:\[\d+\])? +([A-Z_]+)/m.exec(text.stdout) ?? [];
+  assert.ok(check && code);
+  assert.ok(
+    JSON.stringify(document).includes(
+      `"status":"FAIL","check":"${check}","code":"${code}"`,
+    ),
+    json.stdout,
+  );
 }
 
 void test(

@@ -36,6 +36,9 @@ async function invalid(
     document.message,
     `the configuration file is invalid (${issues.length} issue(s))`,
   );
+  const reported = JSON.stringify(document.detail);
+  for (const row of rows)
+    assert.ok(reported.includes(`"code":"${row.trim().split(' ')[0]}"`), row);
   assert.ok(!`${text.stderr}${JSON.stringify(document)}`.includes(SECRET));
 }
 
@@ -77,6 +80,23 @@ void test(
       );
       assert.ok(!data.includes(SECRET));
       assert.ok(data.includes('"kind":"free"'), data);
+      await seller.writeConfig(
+        seller.configText.replace(
+          '[discovery]',
+          `rpc_url = "https://rpc.example.com/${SECRET}?api-key=${SECRET}"\n[discovery]`,
+        ),
+      );
+      for (const args of [[], ['--json']]) {
+        const keyed = await cliE2eRun([...VALIDATE, ...args], {
+          cwd: seller.home.root,
+          env: { ...seller.env, GYBLOS_RPC_URL: undefined },
+        });
+        const printed = keyed.stdout + keyed.stderr;
+        assert.equal(keyed.code, 1, printed);
+        assert.match(printed, /INLINE_SECRET/);
+        assert.match(printed, /node\.rpc_url/);
+        assert.equal(printed.includes(SECRET), false);
+      }
       const other = join(seller.home.root, 'other.toml');
       await writeFile(other, seller.configText);
       const named = await seller.run([...VALIDATE, '--config', 'other.toml']);

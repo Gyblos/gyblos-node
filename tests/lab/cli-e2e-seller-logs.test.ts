@@ -4,6 +4,11 @@ import { test } from 'node:test';
 
 import { FILE_MODES, ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
+import {
+  createDiagnosticLog,
+  createDiagnostics,
+} from '@gyblos/runtime/diagnostics';
 
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import { cliE2eOneLine, cliE2eRefused } from '../support/cli-e2e-document';
@@ -84,6 +89,57 @@ void test(
     } finally {
       await following?.stop();
       await host.close();
+    }
+  },
+);
+
+void test(
+  'gyblos logs keeps only the records of the role, level, component, operation and correlation asked for',
+  CASE,
+  async () => {
+    const seller = await cliE2eSellerAccount();
+    try {
+      for (const [role, level, operation] of [
+        [P2P_ROLES.SELLER, DIAGNOSTIC_LEVELS.WARN, 'first'],
+        [P2P_ROLES.SELLER, DIAGNOSTIC_LEVELS.ERROR, 'second'],
+        [P2P_ROLES.BUYER, DIAGNOSTIC_LEVELS.ERROR, 'third'],
+      ] as const) {
+        const log = createDiagnosticLog(
+          rolePathIn(seller.home.environment, role, ROLE_FILES.diagnostics),
+        );
+        createDiagnostics({
+          component: `part-${operation}`,
+          operation,
+          phases: ['execute'],
+          codes: ['FAILED'],
+          sink: log.write,
+        })
+          .start()
+          .report({ phase: 'execute', code: 'FAILED', level });
+        await log.close();
+      }
+      const kept = async (...args: string[]) => {
+        const shown = await seller.run(['logs', ...args]);
+        assert.equal(shown.code, 0, shown.stderr);
+        return lines(shown.stdout).map((line) => line.split(' ')[2]);
+      };
+      const [first, second, third] = ['first', 'second', 'third'].map(
+        (name) => `part-${name}/${name}`,
+      );
+      assert.deepEqual(await kept(), [first, second]);
+      assert.deepEqual(await kept('--role', 'buyer'), [third]);
+      assert.deepEqual(await kept('--level', 'warn'), [first, second]);
+      assert.deepEqual(await kept('--level', 'error'), [second]);
+      assert.deepEqual(await kept('--component', 'part-first'), [first]);
+      assert.deepEqual(await kept('--operation', 'second'), [second]);
+      assert.deepEqual(await kept('--limit', '1'), [second]);
+      const correlation = /correlation=(\S+)/.exec(
+        (await seller.run(['logs'])).stdout,
+      )?.[1];
+      assert.ok(correlation);
+      assert.deepEqual(await kept('--correlation-id', correlation), [first]);
+    } finally {
+      await seller.close();
     }
   },
 );
