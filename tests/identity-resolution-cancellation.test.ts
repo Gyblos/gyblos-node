@@ -41,7 +41,7 @@ void test('read-only registry lookup times out even when the provider ignores ab
   let calls = 0;
   const rpc = createSolanaRpcFromTransport(async () => {
     calls++;
-    deadline.abort();
+    setImmediate(() => deadline.abort());
     return new Promise<never>(() => {});
   });
   const result = await readRegistryIdentity(rpc, NODE, { timeoutMs: 10 });
