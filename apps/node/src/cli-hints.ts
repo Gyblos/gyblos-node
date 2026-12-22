@@ -47,6 +47,8 @@ const HINTS: Readonly<Partial<Record<DoctorResultCode, string>>> = {
   [DOCTOR_CODES.NOT_CHECKED]: 'fix the failures above first',
   [DOCTOR_CODES.REMOTE_ENGINE_NOT_CHECKED]:
     'remote engine; `gyblos doctor --online` lists its models (some providers list them without checking the key)',
+  [DOCTOR_CODES.ENGINE_LIMIT_LOWER]:
+    'the engine runs fewer requests at once than max_concurrent_requests, so the rest wait inside it; raise the limit of the engine or lower yours',
   [NODE_ERROR_CODES.SELLER_OFFER_API_KEY_MISSING]:
     'set the variable named by api_key_env',
   [NODE_ERROR_CODES.SELLER_OFFER_API_KEY_UNSAFE]:

@@ -320,6 +320,21 @@ async function engineCheck(
   }
 }
 
+async function capacityCheck(
+  engineOffer: SellerOfferSettings['engine'],
+  options: DoctorOptions,
+  requests: number,
+): Promise<Result | undefined> {
+  const { parallelRequests } = createSellerEngine(
+    engineOffer,
+    engineDependencies(options),
+  );
+  const engine = await parallelRequests?.();
+  if (engine === undefined) return undefined;
+  const result = engine < requests ? warn(DOCTOR_CODES.ENGINE_LIMIT_LOWER) : OK;
+  return { ...result, offer: engineOffer.index };
+}
+
 // Startup needs one ready engine and retries the others, so a down engine fails only when no offer's
 // engine answers or may answer (a remote engine left unchecked), and is otherwise a warning.
 export function engineStatuses<
@@ -371,6 +386,15 @@ export async function sellerDoctor(
       engines.push(await engineCheck(engine, options));
     for (const result of engineStatuses(engines))
       add(DOCTOR_CHECKS.ENGINE, result);
+    const requests = config.settings.limits.maxConcurrentRequests ?? 1;
+    for (const [index, { engine }] of config.settings.offers.entries()) {
+      const answered = engines[index]?.status === DOCTOR_STATUS.OK;
+      const capacity =
+        answered && requests > 1
+          ? await capacityCheck(engine, options, requests)
+          : undefined;
+      if (capacity) add(DOCTOR_CHECKS.CAPACITY, capacity);
+    }
   } else add(DOCTOR_CHECKS.ENGINE, notChecked);
   add(
     DOCTOR_CHECKS.RELAYS,

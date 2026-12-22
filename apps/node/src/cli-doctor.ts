@@ -8,6 +8,7 @@ import {
   DOCTOR_CODES,
   DOCTOR_STATUS,
   FEE_PAYER_FUNDING,
+  type DoctorCheckName,
 } from '@gyblos/node/constants';
 import { sellerDoctor, type DoctorProbes } from '@gyblos/node/seller-doctor';
 import {
@@ -24,6 +25,10 @@ import { discoverySettings } from './seller-home';
 const STATUS_COLUMN = 4;
 const CHECK_COLUMN = 10;
 const CODE_COLUMN = 34;
+const PER_OFFER: readonly DoctorCheckName[] = [
+  DOCTOR_CHECKS.ENGINE,
+  DOCTOR_CHECKS.CAPACITY,
+];
 
 const identityHeading = (
   environment: Readonly<Record<string, string | undefined>>,
@@ -115,7 +120,7 @@ export async function doctor(
     const shown = check.code === DOCTOR_CODES.READY ? '' : check.code;
     // A per-offer check names its [[offers]] entry, counted from 1 as in the hints.
     const name =
-      check.check === DOCTOR_CHECKS.ENGINE && check.offer !== undefined
+      PER_OFFER.includes(check.check) && check.offer !== undefined
         ? `${check.check}[${check.offer + 1}]`
         : check.check;
     const where =

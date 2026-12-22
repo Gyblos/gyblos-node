@@ -84,7 +84,9 @@ const isOpenAi = (base: string) => {
   return host === OPENAI_HOST || host.endsWith(`.${OPENAI_HOST}`);
 };
 
-function authorization(settings: OpenAiEngineSettings): Record<string, string> {
+export function authorization(
+  settings: Pick<OpenAiEngineSettings, 'apiKey'>,
+): Record<string, string> {
   return settings.apiKey ? { authorization: `Bearer ${settings.apiKey}` } : {};
 }
 

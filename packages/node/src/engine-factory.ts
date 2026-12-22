@@ -65,6 +65,7 @@ export interface PreparedEngine {
   selection: ModelSelection;
   metering: OfferMetering;
   readiness: EngineReadinessPolicy;
+  parallelRequests?: () => Promise<number | undefined>;
 }
 
 // The engine's only network path and the environment it may resolve its own settings from.

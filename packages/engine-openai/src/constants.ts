@@ -12,6 +12,11 @@ export const OPENAI_ROUTES = {
   models: 'models',
 } as const;
 
+export const OPENAI_PARALLEL_SOURCES = [
+  { route: '../props', field: 'total_slots' },
+  { route: '../server_info', field: 'max_running_requests' },
+] as const;
+
 export const OPENAI_LIMITS = {
   // One streamed event and the whole stream, the visible output, a model listing and an error body read
   // for its code.
@@ -19,12 +24,14 @@ export const OPENAI_LIMITS = {
   outputCharacters: 256 * 1024,
   modelsBytes: 8 * 1024 * 1024,
   errorBytes: 16 * 1024,
+  parallelBytes: 1024 * 1024,
 } as const;
 
 export const OPENAI_TIMEOUTS = {
   generationMs: TIMEOUTS.generation,
   // A hosted model listing can be large and slower than a local engine's.
   describeMs: 15_000,
+  parallelMs: 2000,
 } as const;
 
 // The error code OpenAI and compatible providers return with 429 when the account has no credit.

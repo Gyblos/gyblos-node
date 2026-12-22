@@ -86,6 +86,7 @@ export const DOCTOR_CHECKS = {
   SEQUENCE: 'sequence',
   TOKENIZER: 'tokenizer',
   ENGINE: 'engine',
+  CAPACITY: 'capacity',
   RELAYS: 'relays',
   // Only for a seller with paid offers.
   PAYMENTS: 'payments',
@@ -118,6 +119,7 @@ export const DOCTOR_CODES = {
   NOT_NEEDED: 'NOT_NEEDED',
   // A remote engine is called only with --online.
   REMOTE_ENGINE_NOT_CHECKED: 'REMOTE_ENGINE_NOT_CHECKED',
+  ENGINE_LIMIT_LOWER: 'ENGINE_LIMIT_LOWER',
   // This clock differs from the discovery index's by more than DOCTOR_CLOCK.warnMs.
   CLOCK_SKEWED: 'CLOCK_SKEWED',
   // The discovery index did not answer with its time, or answered too slowly to measure it.

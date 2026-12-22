@@ -9,6 +9,7 @@ import {
   OPENAI_THINKING_SWITCHES,
 } from '@gyblos/engine-openai/constants';
 import { createOpenAiEngine } from '@gyblos/engine-openai/engine';
+import { openAiParallelRequests } from '@gyblos/engine-openai/parallel';
 import {
   CONTROL_METERING_MODES,
   REASONING_LEVELS,
@@ -91,7 +92,16 @@ export const OPENAI_ENGINE_FACTORY: EngineFactory = {
             tokenizer: () => modelTokenizer(environment),
           }
         : { mode: CONTROL_METERING_MODES.DECLARED },
-      readiness: isLocalEngineUrl(url) ? OPENAI_READINESS : REMOTE_READINESS,
+      ...(isLocalEngineUrl(url)
+        ? {
+            readiness: OPENAI_READINESS,
+            parallelRequests: () =>
+              openAiParallelRequests(
+                { base: offer.engine.url, ...(apiKey ? { apiKey } : {}) },
+                fetch,
+              ),
+          }
+        : { readiness: REMOTE_READINESS }),
     };
   },
 };
