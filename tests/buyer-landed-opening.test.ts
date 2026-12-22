@@ -192,6 +192,7 @@ void test('a landed deposit is not recorded when the chain read fails', async (t
   );
   await reconcile(opening.pool, entries, {}, t.signal);
   assert.deepEqual(await journalOf(opening), journal);
+  assert.equal(failures(opening.records).length, 1);
   const answer = await eligibility(
     opening.rig,
     NOW,

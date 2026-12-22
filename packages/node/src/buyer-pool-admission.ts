@@ -21,10 +21,10 @@ import {
 
 import { buyerQuestionDigest } from './batch-block-buyer';
 import { UnsentSellerChoiceError } from './buyer-channel-prepare';
-import { preparedOutcome, type SellerPreparation } from './buyer-opening-retry';
 import { UnsentSellerBusyError } from './buyer-paid-error';
 import { admitRetiredLegacy } from './buyer-pool-return';
 import { checkWalletBalance, walletRefusal } from './buyer-wallet-check';
+import { preparedOutcome, type SellerPreparation } from './opening-preparation';
 import { bounded } from './operation';
 import type { BuyerSessionBackend } from './session-backend';
 import { poolDepositLimit, type BuyerSessionPolicy } from './session-policy';

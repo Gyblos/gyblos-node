@@ -2,13 +2,18 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
-import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import {
+  createBatchBuyer,
+  inspectBatchPool,
+} from '@gyblos/payments-upto/batch-session';
 import {
   OPENING_STATUS,
   SESSION_STATES,
   type OpeningStatus,
 } from '@gyblos/protocol/payment-session';
+import type { SessionBlockBuyer } from '@gyblos/protocol/session-blocks';
 
 import { multisellerLoopback } from './support/multiseller-session';
 
@@ -146,3 +151,138 @@ for (const kind of ['preparation', 'question'])
       await assert.rejects(inFlight);
     },
   );
+
+void test(
+  'closing the buyer while a question is being written keeps that question on the row',
+  { timeout: 60_000 },
+  async (t) => {
+    const fixture = await multisellerLoopback(null);
+    t.after(fixture.close);
+    const closing: Promise<void>[] = [];
+    const interrupted = <T>(writing: Promise<T>) => {
+      closing.push(buyer.close());
+      return writing;
+    };
+    const buyer = createBuyerSessionPool({
+      ...fixture.options,
+      pool: async () => {
+        const pool = await fixture.options.pool();
+        const backend: typeof pool.backend = async (id) => {
+          const opened = await pool.backend(id);
+          return {
+            ...opened,
+            create: async (terms) => {
+              const channel = await opened.create(terms);
+              const written: Partial<SessionBlockBuyer> = {
+                ...channel,
+                begin: (request) => interrupted(channel.begin(request)),
+              };
+              const { beginBlocks } = written;
+              if (beginBlocks)
+                written.beginBlocks = (...request) =>
+                  interrupted(beginBlocks(...request));
+              return { ...channel, ...written };
+            },
+          };
+        };
+        return { ...pool, backend };
+      },
+    });
+    const offer = fixture.offers[0]!;
+    const quote = await offer.quote(1);
+    await assert.rejects(buyer.execute(quote, offer.input, t.signal));
+    assert.equal(closing.length, 1);
+    await Promise.all(closing);
+    const [left] = await inspectBatchPool(fixture.paths);
+    assert.equal(left?.stored?.pending, true);
+    assert.equal(left.requestId, quote.offer.requestId);
+    assert.deepEqual(fixture.a.calls, ['deposit']);
+  },
+);
+
+type Opening = Awaited<ReturnType<typeof openingPool>>;
+
+async function killedWithRequest(
+  { fixture, seller }: Opening,
+  number: number,
+  written?: 'declined' | 'pending',
+) {
+  const request = {
+    requestId: number.toString(16).repeat(32),
+    requestDigest: number.toString(16).repeat(64),
+    maxAtomic: '10',
+  };
+  const pool = await fixture.options.pool();
+  await pool.begin(seller, request.requestId);
+  if (written) {
+    const channel = await createBatchBuyer({
+      ...fixture.a.buyerOptions,
+      paths: batchPoolChannelPaths(fixture.paths, seller),
+    });
+    await channel.begin(request);
+    if (written === 'declined') {
+      await channel.releaseDeclined?.(channel.snapshot().channelId, request);
+      assert.equal(await pool.resolve(seller), true);
+    }
+    await channel.dispose();
+  }
+  return pool;
+}
+
+for (const [history, check] of [
+  ['prepared', 'question'],
+  ['used', 'question'],
+  ['declined', 'question'],
+  ['prepared', 'job'],
+  ['used', 'job'],
+  ['declined', 'job'],
+] as const)
+  void test(
+    `a buyer killed before sending the next question on a ${history} channel can pay any seller again, freed by the next ${check}`,
+    { timeout: 60_000 },
+    async (t) => {
+      const opening = await openingPool(t, () => OPENING_STATUS.PRESENT);
+      const { fixture, buyer, row } = opening;
+      const [first, second] = fixture.offers;
+      assert.ok(first && second);
+      await buyer.prepare(await first.quote(1), t.signal);
+      if (history === 'used')
+        await buyer.execute(await first.quote(2), first.input, t.signal);
+      await buyer.close();
+      if (history === 'declined')
+        await (await killedWithRequest(opening, 0xd, 'declined')).dispose();
+      await (await killedWithRequest(opening, 0xe)).dispose();
+      const killed = await row();
+      assert.equal(killed?.uncertain, true);
+
+      const restarted = createBuyerSessionPool(fixture.options);
+      t.after(restarted.close);
+      if (check === 'job') await restarted.returnExpired(t.signal);
+      else assert.equal(await restarted.unresolved(), false);
+      assert.equal((await row())?.requestId, null);
+      assert.equal((await row())?.uncertain, false);
+      await restarted.execute(await second.quote(4), second.input, t.signal);
+      await restarted.execute(await first.quote(5), first.input, t.signal);
+      assert.equal(
+        (await row())?.stored?.snapshot.channelId,
+        killed.stored?.snapshot.channelId,
+      );
+      assert.equal((await inspectBatchPool(fixture.paths)).length, 2);
+    },
+  );
+
+void test(
+  'a request the channel journal holds stays on the row of a killed buyer',
+  { timeout: 60_000 },
+  async (t) => {
+    const opening = await openingPool(t, () => OPENING_STATUS.PRESENT);
+    const { fixture, buyer, seller, row } = opening;
+    await buyer.prepare(await fixture.offers[0]!.quote(1), t.signal);
+    await buyer.close();
+    const pool = await killedWithRequest(opening, 0xe, 'pending');
+    t.after(() => pool.dispose());
+    assert.equal(await pool.resolve(seller), false);
+    assert.equal((await row())?.requestId, 'e'.repeat(32));
+    assert.equal((await row())?.uncertain, true);
+  },
+);

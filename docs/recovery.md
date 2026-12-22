@@ -131,21 +131,23 @@ sent opening that is still pending, or whose absence is already recorded but not
 yet released. The proof needs the finalized blockhash expiry, so the reservation
 stays blocked until then. A proven absence releases only that reservation,
 through the pool the buyer process already holds. If the buyer ended while a
-deposit was on its way, the same check frees the abandoned request once the
-chain proves the deposit landed and the journal shows that the request was never
-written; the funded channel is kept and used. A refused release is retried on
-the next check. Requests owned by a live local request, and sellers that are
-retired in this process, are not probed, so this check leaves a pending opening
-of such a seller unchanged. While the buyer's key ledger requires review, this
-check probes no opening: the key state is read again before each probe and
-before the eligibility result, so a ledger that turns to review during a check
-stops the next probe. If this process still holds the opening's journal open,
-its own session runs the same status check on that journal and closes it only
-after a proven absence, then the probe runs again. All probes of one check share
-one budget of five seconds, so a slow RPC cannot hold a spend decision longer.
-Any uncertain result keeps spending blocked. The check never signs or broadcasts
-a transaction; it writes the absence checkpoint to the buyer's journal before it
-releases.
+deposit was on its way, or before its next question was written, the journal
+shows that the request was never sent. The reconciliation job frees such a
+request at the next start, and so does the next question; the funded channel is
+kept and used. The seller's check also frees it once the chain proves the
+deposit landed. A refused release is retried on the next check. Requests owned
+by a live local request, and sellers that are retired in this process, are not
+probed, so this check leaves a pending opening of such a seller unchanged. While
+the buyer's key ledger requires review, this check probes no opening: the key
+state is read again before each probe and before the eligibility result, so a
+ledger that turns to review during a check stops the next probe. If this process
+still holds the opening's journal open, its own session runs the same status
+check on that journal and closes it only after a proven absence, then the probe
+runs again. All probes of one check share one budget of five seconds, so a slow
+RPC cannot hold a spend decision longer. Any uncertain result keeps spending
+blocked. The check never signs or broadcasts a transaction; it writes the
+absence checkpoint to the buyer's journal before it releases, or records a
+deposit that finalized history proves landed.
 
 No prompt is replayed and no replacement channel is opened. Automatic
 same-seller channel rotation, protection against an older home backup and

@@ -104,13 +104,27 @@ function expiredRequestAction(row: ChannelRow, now: number) {
     : CHANNEL_ACTIONS.HOLD;
 }
 
+function unwrittenRequest(row: ChannelRow) {
+  const { stored } = row;
+  return (
+    !row.legacy &&
+    row.ready &&
+    row.uncertain &&
+    row.requestId !== null &&
+    stored?.snapshot.state === SESSION_STATES.OPEN &&
+    !stored.pending
+  );
+}
+
 export function channelAction(
   row: ChannelRow,
   now: number,
   review?: { seller?: string },
 ): ChannelAction {
   if (!review && row.uncertain && row.requestId !== null)
-    return expiredRequestAction(row, now);
+    return unwrittenRequest(row)
+      ? CHANNEL_ACTIONS.RELEASE
+      : expiredRequestAction(row, now);
   if (review && review.seller === undefined && row.stored?.approvedRequestId)
     return approvedBillAction(row);
   const opening = row.stored;
@@ -144,7 +158,10 @@ export function channelAction(
       return CHANNEL_ACTIONS.CREDIT;
   }
   const stored = eligibleChannel(row);
-  if (!stored) return CHANNEL_ACTIONS.HOLD;
+  if (!stored)
+    return unwrittenRequest(row)
+      ? CHANNEL_ACTIONS.RELEASE
+      : CHANNEL_ACTIONS.HOLD;
   const { terms } = row;
   const { state } = stored.snapshot;
   if (row.uncertain)

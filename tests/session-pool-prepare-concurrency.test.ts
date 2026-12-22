@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import {
   ExpiredFundedQuoteError,
   type OpeningProgress,
@@ -10,6 +11,7 @@ import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { OPENING_STATUS } from '@gyblos/protocol/payment-session';
 
 import { multisellerLoopback } from './support/multiseller-session';
@@ -192,12 +194,40 @@ void test(
 );
 
 void test(
-  'closing the pool stops a preparation in flight instead of waiting for it',
+  'a question whose price expired waiting for a preparation that fails is reported as never sent',
+  { timeout: 60_000 },
+  async (t) => {
+    const held = await heldPreparation(t);
+    const { f, preparing, release, stop, clock } = held;
+    const asked = waitingQuestion(held);
+    asked.catch(() => undefined);
+    await delay(100);
+    clock.aheadMs = CONTROL_LIMITS.quoteLifetimeMs;
+    stop.abort();
+    release();
+    await assert.rejects(preparing);
+    await assert.rejects(asked, (error) => {
+      const view = classifyPaidError(error);
+      assert.equal(view?.neverSent, true);
+      assert.equal(view.code, PAID_EXECUTION_CODES.CANCELLED);
+      return true;
+    });
+    assert.equal((await inspectBatchPool(f.paths)).length, 1);
+  },
+);
+
+void test(
+  'closing the pool stops a preparation in flight and its waiting question instead of waiting for them',
   { timeout: 10_000 },
   async (t) => {
-    const { buyer, preparing, release } = await heldPreparation(t);
+    const held = await heldPreparation(t);
+    const { buyer, preparing, release } = held;
+    const asked = waitingQuestion(held);
+    asked.catch(() => undefined);
+    await delay(100);
     const closing = buyer.close();
     await assert.rejects(preparing);
+    await assert.rejects(asked);
     release();
     await closing;
   },

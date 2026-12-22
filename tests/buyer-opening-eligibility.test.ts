@@ -5,9 +5,14 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
+import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { switchingCredit } from '@gyblos/node/buyer-funding';
+import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { BUYER_POOL_REFUSAL } from '@gyblos/node/constants';
-import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import {
+  createBatchBuyer,
+  inspectBatchPool,
+} from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
   SESSION_CODES,
@@ -15,7 +20,10 @@ import {
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
-import { multisellerSession } from './support/multiseller-session';
+import {
+  multisellerLoopback,
+  multisellerSession,
+} from './support/multiseller-session';
 import { REQUEST_ID, unsentRig } from './support/unsent-opening';
 
 const NEXT_REQUEST_ID = '22'.repeat(16);
@@ -100,6 +108,40 @@ void test('an opening no live request of this buyer owns stays unknown', async (
     payer: terms.owner,
   });
   assert.equal(foreign.blocker, SESSION_CODES.BINDING);
+});
+
+void test('a channel whose live question is written or already paid does not take another one', async (t) => {
+  const fixture = await multisellerLoopback(null);
+  t.after(fixture.close);
+  const { terms, root } = fixture.a;
+  const home = join(root, 'multi');
+  const next = { requestId: NEXT_REQUEST_ID, activeRequest: () => true };
+  const offer = fixture.offers[0]!;
+  const buyer = createBuyerSessionPool(fixture.options);
+  t.after(buyer.close);
+  assert.equal(await buyer.prepare(await offer.quote(1), t.signal), true);
+  await buyer.close();
+  const pool = await fixture.options.pool();
+  t.after(pool.dispose);
+  await pool.begin(terms.sellerNodeId, REQUEST_ID);
+  assert.equal((await eligible(home, terms, next)).blocker, null);
+  const channel = await createBatchBuyer({
+    ...fixture.a.buyerOptions,
+    paths: batchPoolChannelPaths(fixture.paths, terms.sellerNodeId),
+  });
+  t.after(channel.dispose);
+  const request = {
+    requestId: REQUEST_ID,
+    requestDigest: 'cd'.repeat(32),
+    maxAtomic: '10',
+  };
+  await channel.begin(request);
+  assert.deepEqual(await eligible(home, terms, next), UNKNOWN);
+  const seller = fixture.a.seller();
+  await seller.reserve(request, terms.buyerNodeId);
+  await channel.approve(await seller.finish(REQUEST_ID, '10'), '10');
+  await channel.acknowledge(REQUEST_ID);
+  assert.deepEqual(await eligible(home, terms, next), UNKNOWN);
 });
 
 void test('an opening that ends while its row is being read is read again', async (t) => {

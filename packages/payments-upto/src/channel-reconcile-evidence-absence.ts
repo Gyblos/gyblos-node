@@ -18,7 +18,6 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import {
   batchOpeningAbsent,
-  openingClaimed,
   openingDigest,
   openingMessage,
   unfundedOpening,
@@ -26,12 +25,12 @@ import {
   type BatchOpeningFailure,
 } from './batch-opening-proof';
 import type { BatchPoolEntry } from './batch-pool-types';
-import { initialRecord, recordLandedOpening } from './batch-session-common';
+import { initialRecord } from './batch-session-common';
 import { openBatchStore, type BatchStore } from './batch-session-store';
 import type { BatchPaths } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
-import { batchSessionObserver } from './channel-reconcile-evidence-observer';
+import { landedOpeningProof } from './channel-reconcile-evidence-landed';
 import { originalBatchOpening } from './channel-reconcile-evidence-original';
 import {
   evidenceReader,
@@ -105,7 +104,7 @@ async function proveAt(
     )
       proven = true;
     else {
-      landed = await landedOpening(store, options, paths, signal);
+      landed = await landedOpeningProof(store, options, paths, signal);
       proven = landed
         ? options.row.requestId !== null
         : await refundedOpeningProof(store, options, paths, signal);
@@ -119,30 +118,6 @@ async function proveAt(
   return proven && typeof channelId === 'string'
     ? { channelId, landed }
     : undefined;
-}
-
-async function landedOpening(
-  store: BatchStore,
-  options: Parameters<typeof proveUnsentBatchOpening>[0],
-  paths: BatchPaths,
-  signal: AbortSignal,
-) {
-  const record = store.read();
-  if (!record.opening || !openingClaimed(record) || !unfundedOpening(record))
-    return false;
-  const { rpc, rpcUrl, row } = options;
-  const landed = await batchSessionObserver({
-    terms: record.terms,
-    paths,
-    rpcUrl,
-    rpc,
-  })
-    .opening(record.opening, signal)
-    .catch(() => false);
-  signal.throwIfAborted();
-  if (landed && row.requestId === null && !row.uncertain)
-    await recordLandedOpening(store);
-  return landed;
 }
 
 export async function resolveAbsentBatchOpening(

@@ -333,3 +333,28 @@ void test('uncertain close waits for expiry and courtesy, never from manual revi
   entry.stored.settlementRefundAtomic = '1000000';
   assert.equal(channelAction(entry, due), CHANNEL_ACTIONS.CREDIT);
 });
+
+void test('a request its channel journal does not hold is released, never one still pending there', () => {
+  const entry = row('abandoned', { uncertain: true, requestId: 'a' });
+  assert.ok(entry.stored);
+  for (const review of [undefined, {}, { seller: 'abandoned' }]) {
+    assert.equal(channelAction(entry, NOW, review), CHANNEL_ACTIONS.RELEASE);
+    for (const change of [
+      { pending: true, pendingRequestId: 'a' },
+      { snapshot: { ...entry.stored.snapshot, state: SESSION_STATES.OPENING } },
+    ])
+      assert.equal(
+        channelAction(
+          { ...entry, stored: { ...entry.stored, ...change } },
+          NOW,
+          review,
+        ),
+        CHANNEL_ACTIONS.HOLD,
+      );
+  }
+  const opening = { ...entry.stored, openingPending: true };
+  assert.equal(
+    channelAction({ ...entry, stored: opening }, NOW),
+    CHANNEL_ACTIONS.RELEASE,
+  );
+});

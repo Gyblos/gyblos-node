@@ -156,7 +156,7 @@ async function reconcileRow(
     eligible();
     if (action === CHANNEL_ACTIONS.PROBE)
       return await probe(ports, current, signal);
-    if (action === CHANNEL_ACTIONS.CREDIT)
+    if (action === CHANNEL_ACTIONS.CREDIT || action === CHANNEL_ACTIONS.RELEASE)
       return await ports.resolve(current, signal);
     if (
       (!current.uncertain || action === CHANNEL_ACTIONS.OBSERVE) &&

@@ -23,7 +23,6 @@ import {
   prepareOpening,
   verifyUnsentPoolQuote,
 } from './buyer-channel-prepare';
-import { waitForPreparation } from './buyer-opening-retry';
 import {
   allocateFunded,
   checkPoolInterrupted,
@@ -38,6 +37,7 @@ import {
   poolResolver,
   withOpeningPorts,
 } from './channel-reconcile-opening-ports';
+import { waitForPreparation } from './opening-preparation';
 import { bounded } from './operation';
 import { opensNoChannel, replacementNeedsConsent } from './session-policy';
 import {
@@ -45,6 +45,7 @@ import {
   maintained,
   manager,
   resolveUnsent,
+  resolveUnsentQuestion,
   type Options,
   type PoolState,
 } from './session-pool-state';
@@ -211,12 +212,7 @@ async function run<Remote extends BatchDestination>(
   const id = quote.offer.nodeId;
   const { preparing } = state.admission;
   for (let first = preparing.get(id); first; first = preparing.get(id))
-    await waitForPreparation(
-      first,
-      quote,
-      state.options,
-      AbortSignal.any([signal, state.lifetime.signal]),
-    );
+    await waitForPreparation(first, quote, state.options, signal);
   const lease = state.admission.enter(id, quote.offer.requestId);
   const current = AbortSignal.any([
     signal,
@@ -232,7 +228,7 @@ async function run<Remote extends BatchDestination>(
         if (lease.registered) {
           if (
             !lease.sent &&
-            (await resolveUnsent(state, id, lease.requestId))
+            (await resolveUnsentQuestion(state, id, lease.requestId))
           ) {
             if (
               error instanceof BatchClientError &&

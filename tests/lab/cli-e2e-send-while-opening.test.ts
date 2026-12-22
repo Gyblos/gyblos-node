@@ -44,7 +44,7 @@ function picked(seller: Seller): BuyerSellerChoice {
   };
 }
 
-async function slowChain() {
+async function slowChain(cli = false) {
   const host = await cliE2eHost();
   const first = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.LOW);
   const second = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.LOW);
@@ -52,18 +52,19 @@ async function slowChain() {
     [first, second],
     (config) => {
       config.request.maxAtomic = ONE_USDC;
-      config.request.priceCeilings = {
-        inputAtomicPerMtok: atomic(CLI_E2E_PRICES.LOW.input),
-        outputAtomicPerMtok: atomic(CLI_E2E_PRICES.LOW.output),
-      };
+      if (!cli)
+        config.request.priceCeilings = {
+          inputAtomicPerMtok: atomic(CLI_E2E_PRICES.LOW.input),
+          outputAtomicPerMtok: atomic(CLI_E2E_PRICES.LOW.output),
+        };
       config.session = { ...config.session!, depositAtomic: ONE_USDC };
     },
-    { desktopChosenPrices: true },
+    cli ? {} : { desktopChosenPrices: true },
   );
-  await buyer.start();
   host.chain.landAfter(LAND_MS);
   const before = host.chain.sent().length;
   const deposits = () => host.chain.sent().length - before;
+  await buyer.start(cli ? ['--seller', first.role.nodeId, '--prepare'] : []);
   return { host, first, second, buyer, deposits };
 }
 
@@ -220,6 +221,40 @@ void test(
   },
 );
 
+for (const moment of ['at once', 'while its deposit is on its way'])
+  void test(
+    `a question asked ${moment} after "gyblos buyer start --prepare" is answered on the prepared channel`,
+    { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+    async () => {
+      const { host, first, buyer, deposits } = await slowChain(true);
+      try {
+        if (moment !== 'at once')
+          await cliE2eUntil(
+            async () =>
+              (await channelOf(buyer, first))?.stored?.openingPending ||
+              undefined,
+            () => buyer.current().finished()?.stderr,
+            'the deposit on its way',
+            READY_MS,
+          );
+        assert.equal(deposits(), 0);
+        for (const question of ['first question', 'second question']) {
+          const reply = await buyer.ask(question);
+          assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
+          assert.equal(deposits(), 1);
+        }
+        const [channel, ...others] = await buyer.pool();
+        assert.deepEqual(others, []);
+        assert.equal(channel?.stored?.snapshot.state, SESSION_STATES.OPEN);
+        assert.equal(channel.stored.openingPending, undefined);
+        assert.deepEqual(host.chain.errors(), []);
+        assert.equal(host.externalBlocked(), false);
+      } finally {
+        await host.close();
+      }
+    },
+  );
+
 async function endedWhileOpening(
   { host, first, buyer, deposits }: Awaited<ReturnType<typeof slowChain>>,
   signal: NodeJS.Signals,
@@ -274,7 +309,7 @@ void test(
 );
 
 void test(
-  'a buyer killed while its channel opens can use it once its seller is picked again',
+  'a buyer killed while its channel opens can use any seller within seconds of starting again',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
     const rig = await slowChain();
@@ -283,12 +318,22 @@ void test(
       const left = await endedWhileOpening(rig, 'SIGKILL');
       assert.equal(left?.uncertain, true);
       assert.equal(left.stored?.openingPending, true);
+      await cliE2eUntil(
+        async () =>
+          (await channelOf(buyer, first))?.requestId === null || undefined,
+        () => buyer.current().finished()?.stderr,
+        'the abandoned request freed',
+        READY_MS,
+      );
       const inspect = await inspector(buyer);
-      for (const seller of [first, second]) usable(await inspect(seller));
+      for (const seller of [second, first]) usable(await inspect(seller));
       const healed = await channelOf(buyer, first);
       assert.equal(healed?.uncertain, false);
-      assert.equal(healed.requestId, null);
+      assert.equal(healed.stored?.openingPending, undefined);
       assert.equal(deposits(), 1);
+      const reply = await buyer.ask('synthetic question', picked(second));
+      assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
+      assert.equal(deposits(), 2);
       assert.deepEqual(host.chain.errors(), []);
       assert.equal(host.externalBlocked(), false);
     } finally {
