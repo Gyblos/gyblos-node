@@ -382,12 +382,12 @@ export async function roleKeyFilesStatus(
   return invalid ? 'invalid' : 'ok';
 }
 
-const keyNames = (config: RoleConfig) =>
+const keyNames = (config: RoleConfig, paying = true) =>
   config.role === P2P_ROLES.BUYER
     ? [ROLE_KEY_FILES.buyer, ROLE_FILES.nodeKey]
     : [
         ROLE_KEY_FILES.owner,
-        ...(config.payTo === undefined
+        ...(config.payTo === undefined || !paying
           ? []
           : [ROLE_KEY_FILES.authorizer, ROLE_KEY_FILES.facilitator]),
         ROLE_FILES.nodeKey,
@@ -396,10 +396,11 @@ const keyNames = (config: RoleConfig) =>
 export async function assertRoleKeys(
   config: RoleConfig,
   environment: HomeEnvironment = process.env,
+  paying = true,
 ) {
   const status = await roleKeyFilesStatus(
     config.role,
-    keyNames(config),
+    keyNames(config, paying),
     environment,
   );
   if (status === 'missing')

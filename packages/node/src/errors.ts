@@ -46,6 +46,7 @@ const STARTUP_SESSION_CODES: ReadonlySet<SessionCode> = new Set([
   SESSION_CODES.UNAVAILABLE,
   SESSION_CODES.UNVERIFIED,
   SESSION_CODES.BINDING,
+  SESSION_CODES.INVALID,
 ]);
 
 export type StartupErrorCode = NodeErrorCode | EngineErrorCode | SessionCode;

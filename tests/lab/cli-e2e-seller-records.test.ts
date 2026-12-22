@@ -3,18 +3,23 @@ import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { FILE_MODES } from '@gyblos/config';
+import { FILE_MODES, ROLE_KEY_FILES, rolePathIn } from '@gyblos/config';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import { cliE2eHost } from '../support/cli-e2e-host';
 import { cliE2eRun } from '../support/cli-e2e-process';
 import { refusedInOneLine } from '../support/cli-e2e-refusal';
+import { CLI_E2E_OFFERS } from '../support/cli-e2e-setup';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const NATIVE_CASE = {
   skip: NATIVE_CAPABILITY.transportSkip,
   timeout: CLI_E2E.caseMs,
 };
+
+const otherVersion = (saved: string) =>
+  saved.replace(/"version":\s*\d+/, '"version":99');
 
 async function paymentRecords(root: string) {
   const names = ['batch-session-v1.json', 'batch-sellers-v1.json'];
@@ -71,11 +76,11 @@ void test(
       const records = await paymentRecords(seller.home.root);
       assert.ok(records.length > 0);
       for (const path of records) {
-        const saved = await readFile(path);
-        for (const damage of ['deleted', 'corrupt']) {
+        const saved = await readFile(path, 'utf8');
+        for (const damage of [undefined, '{', otherVersion(saved)]) {
           await rm(path);
-          if (damage === 'corrupt')
-            await writeFile(path, '{', { mode: FILE_MODES.privateFile });
+          if (damage !== undefined)
+            await writeFile(path, damage, { mode: FILE_MODES.privateFile });
           const refused = await cliE2eRun(['seller', 'start'], {
             cwd: seller.home.root,
             env: seller.env,
@@ -83,13 +88,47 @@ void test(
           refusedInOneLine(
             refused,
             seller.home.root,
-            /^gyblos seller: startup failed: PAYMENT_SESSION_(?:UNAVAILABLE|UNVERIFIED|BINDING) \(.*[Kk]eep every file.*https:\/\/t\.me\/gyblos\); never delete them\)$/m,
+            /^gyblos seller: startup failed: PAYMENT_SESSION_(?:UNAVAILABLE|UNVERIFIED|BINDING|INVALID) \(.*[Kk]eep every file.*https:\/\/t\.me\/gyblos\); never delete them\)$/m,
           );
           await rm(path, { force: true });
           await writeFile(path, saved, { mode: FILE_MODES.privateFile });
         }
       }
       await seller.start();
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'a lost payment key stops a seller with a price and never a free one',
+  NATIVE_CASE,
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const paid = await host.seller();
+      const free = await host.seller(CLI_E2E_OFFERS.FREE);
+      for (const seller of [paid, free]) {
+        assert.equal((await seller.current().stop()).code, 0);
+        for (const name of [
+          ROLE_KEY_FILES.authorizer,
+          ROLE_KEY_FILES.facilitator,
+        ])
+          await rm(rolePathIn(seller.env, P2P_ROLES.SELLER, name));
+      }
+      const refused = await cliE2eRun(['seller', 'start'], {
+        cwd: paid.home.root,
+        env: paid.env,
+      });
+      refusedInOneLine(refused, paid.home.root, /ROLE_KEYS_MISSING/);
+      await free.start();
+      const buyer = await host.buyer([free]);
+      await buyer.start();
+      assert.equal(
+        (await buyer.ask('synthetic question without payment keys')).execution,
+        'free',
+      );
     } finally {
       await host.close();
     }

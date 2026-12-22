@@ -82,6 +82,12 @@ function doctorDocument(
   };
 }
 
+async function doctorNetwork(options: Parameters<typeof discoverySettings>[0]) {
+  const settings = await discoverySettings(options);
+  const network = settings?.network;
+  return { network, hintNetwork: settings?.configured ? network : undefined };
+}
+
 export async function doctor(
   options: {
     env: Readonly<Record<string, string | undefined>>;
@@ -99,9 +105,7 @@ export async function doctor(
     online: options.online,
   });
   const write = options.json ? () => undefined : output.stdout;
-  const settings = await discoverySettings(options);
-  const network = settings?.network;
-  const hintNetwork = settings?.configured ? network : undefined;
+  const { network, hintNetwork } = await doctorNetwork(options);
   const rentRecovery = report.seller
     ? await readSellerRentTotals(options.env)
     : undefined;

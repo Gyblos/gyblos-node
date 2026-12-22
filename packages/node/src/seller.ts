@@ -165,7 +165,6 @@ export async function startSeller(
     });
     if (config.role !== P2P_ROLES.SELLER)
       throw new NodeError(NODE_ERROR_CODES.SELLER_ROLE_NOT_SELLER);
-    await assertRoleKeys(config);
     // Settings refuse missing offers, and paid offers unless a payment server can be built.
     const settings = await loadSellerSettings(process.env, undefined, {
       paidSelling: options.payments !== undefined,
@@ -173,6 +172,7 @@ export async function startSeller(
     const sellsPaid = settings.offers.some(
       ({ offer }) => offer.kind === OFFER_PRICING_KINDS.PAID,
     );
+    await assertRoleKeys(config, process.env, sellsPaid);
     // Seller events (latency, route, refusals, failures) also go to the metrics uploader.
     const observations = uploadObservationBuffer(
       process.env,

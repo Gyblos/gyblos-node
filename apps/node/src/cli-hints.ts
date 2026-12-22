@@ -34,6 +34,7 @@ const HINTS: Readonly<Partial<Record<HintedCode, string>>> = {
     'the payment records of this seller are in use or cannot be read: stop any other seller that uses this home and start again. If there is none, a record may be damaged: keep every file and ask in the Gyblos Telegram (https://t.me/gyblos); never delete them',
   [SESSION_CODES.UNVERIFIED]: RECORDS_UNVERIFIED,
   [SESSION_CODES.BINDING]: RECORDS_UNVERIFIED,
+  [SESSION_CODES.INVALID]: RECORDS_UNVERIFIED,
   [NODE_ERROR_CODES.SELLER_ROLE_NOT_SELLER]:
     'this home holds a buyer role; a seller needs its own GYBLOS_HOME',
   [NODE_ERROR_CODES.ROLE_KEYS_MISSING]: KEYS_LOST,
