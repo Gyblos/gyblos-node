@@ -32,7 +32,10 @@ const answer = {
   finishReason: ENGINE_DONE_REASONS.STOP,
 };
 
-async function killedDuringQuestion(confirmCharge?: ConfirmKeyCharge) {
+async function killedDuringQuestion(
+  confirmCharge?: ConfirmKeyCharge,
+  maxAtomic = '60',
+) {
   let saved: string | undefined;
   const files = {
     read: async () => saved,
@@ -42,7 +45,7 @@ async function killedDuringQuestion(confirmCharge?: ConfirmKeyCharge) {
   };
   const first = await createBuyerApiKeys({ files, scope });
   const key = await first.create('Synthetic', '100');
-  await first.operation(key.id).reserve(quote(DOUBTFUL, '60'));
+  await first.operation(key.id).reserve(quote(DOUBTFUL, maxAtomic));
   await first.close();
   return {
     key,
@@ -95,4 +98,31 @@ void test('a question for the seller in doubt waits for its proof and then runs'
   await operation.reserve(quote(DOUBTFUL, '75'));
   await operation.complete('5', BUYER_KEY_CHARGE.APPROVED);
   assert.equal((await keys.snapshot()).keys[0]?.spentAtomic, '30');
+});
+
+void test('only a reservation left by an earlier run may be proven free for lack of a record', async (t) => {
+  const inherited: (boolean | undefined)[] = [];
+  const { key, keys } = await killedDuringQuestion(
+    async (_ref, _scope, _signal, earlier) => {
+      inherited.push(earlier);
+      return earlier ? '0' : undefined;
+    },
+  );
+  t.after(() => keys.close());
+  await keys.reconcileAbandoned();
+  const operation = keys.operation(key.id);
+  await operation.reserve(quote(DOUBTFUL, '10'));
+  operation.abandon();
+  await keys.reconcileAbandoned(true);
+  assert.equal(inherited[0], true);
+  assert.ok(inherited.length > 1);
+  assert.ok(inherited.slice(1).every((earlier) => !earlier));
+  assert.equal((await keys.snapshot()).keys[0]?.reservedAtomic, '10');
+});
+
+void test('a free question cut by a kill frees its seller without any proof', async (t) => {
+  const { key, keys } = await killedDuringQuestion(async () => undefined, '0');
+  t.after(() => keys.close());
+  await keys.reconcileAbandoned();
+  await keys.operation(key.id).reserve(quote(DOUBTFUL, '0'));
 });

@@ -9,6 +9,7 @@ import {
   finalizedKeyCharge,
   historicalSettlementReader,
   inspectBatchPool,
+  unrecordedKeyCharge,
 } from '@gyblos/payments-upto/batch-session';
 
 import { KeyReviewFollowUp, type KeyPoolLookup } from './api-key-follow-up';
@@ -23,7 +24,7 @@ function keyProof(
   followUp?: Pick<KeyReviewFollowUp, 'followProven'>,
 ): ConfirmKeyCharge {
   const historicalSettlement = historicalSettlementReader();
-  return async (ref, scope, deadline) => {
+  return async (ref, scope, deadline, earlierRun) => {
     const pool = batchPoolPathsIn(process.env);
     const entries = await inspectBatchPool(pool, { includeLegacy: false });
     const slot = entries.find(
@@ -38,6 +39,8 @@ function keyProof(
       await release?.(signal).catch(() => undefined);
       const declined = await declinedKeyCharge(paths, ref, scope, buyerNodeId);
       if (declined !== undefined) return declined;
+      if (earlierRun && (await unrecordedKeyCharge(pool, ref)) !== undefined)
+        return '0';
       const charge = await finalizedKeyCharge(
         paths,
         ref,

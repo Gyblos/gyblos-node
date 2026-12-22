@@ -26,12 +26,7 @@ export async function withBuyerApiKeys(
       !!prepared.config.session?.renewalBudgetAtomic,
       runtime.keyFollowUp,
     );
-    try {
-      await apiKeys.reconcileAbandoned();
-    } catch (error) {
-      await apiKeys.close();
-      throw error;
-    }
+    void apiKeys.reconcileAbandoned().catch(() => undefined);
     runtime.bindKeysBlocked?.(
       (seller) => apiKeys.blocked(seller),
       () => apiKeys.reconcileAbandoned(),

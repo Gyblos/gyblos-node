@@ -32,34 +32,32 @@ import {
   buyerKeyState,
   keyReservation,
   parseCompletedKey,
+  provenKeyCharge,
   unusedKey,
-  type BuyerKeyReservation,
+  type BuyerApiKeyFiles,
+  type BuyerApiKeyQuote,
   type BuyerKeyState,
+  type ConfirmKeyCharge,
   type KeyFollowUp,
 } from './buyer-api-key-state';
 import {
   BUYER_KEY_LEDGER_DIAGNOSTICS,
   BUYER_PAYMENT_REVIEW,
 } from './constants';
-import { bounded } from './operation';
 
-export interface BuyerApiKeyFiles {
-  read(): Promise<string | undefined>;
-  write(text: string): Promise<void>;
-  close?(): Promise<void>;
-}
-export type BuyerApiKeyQuote = Omit<BuyerKeyReservation, 'id' | 'keyId'>;
 const digest = (value: string) => createHash('sha256').update(value).digest();
-export type ConfirmKeyCharge = (
-  reservation: BuyerApiKeyQuote,
-  scope: BuyerKeyScope,
-  signal: AbortSignal,
-) => Promise<string | undefined>;
-export type { FollowedKeys, KeyFollowUp } from './buyer-api-key-state';
+export type {
+  BuyerApiKeyFiles,
+  BuyerApiKeyQuote,
+  ConfirmKeyCharge,
+  FollowedKeys,
+  KeyFollowUp,
+} from './buyer-api-key-state';
 export class BuyerApiKeys {
   private nextReviewAt = 0;
   private proof?: Promise<void>;
   private readonly checked = new Set<string>();
+  private readonly earlier: ReadonlySet<string>;
   private failed = false;
   private closed = false;
   private queue: Promise<unknown> = Promise.resolve();
@@ -73,6 +71,7 @@ export class BuyerApiKeys {
     private readonly reviewOnRequest = false,
     private readonly followUp?: KeyFollowUp,
   ) {
+    this.earlier = new Set(state.pending.map((item) => item.id));
     const catalog = BUYER_KEY_LEDGER_DIAGNOSTICS;
     this.diagnostics = createDiagnostics({
       component: catalog.component,
@@ -283,10 +282,13 @@ export class BuyerApiKeys {
         const item = queue.shift();
         if (!item) return;
         this.checked.add(item.id);
-        const charge = await bounded(
-          prove(item, this.state.scope, deadline),
+        const charge = await provenKeyCharge(
+          prove,
+          item,
+          this.state.scope,
           deadline,
-        ).catch(() => undefined);
+          this.earlier.has(item.id),
+        );
         if (charge === undefined) continue;
         await this.serial(async () => {
           if (

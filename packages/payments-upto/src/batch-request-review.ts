@@ -1,3 +1,7 @@
+import {
+  batchPoolChannelPaths,
+  type BatchPoolPaths,
+} from '@gyblos/config/home-payments';
 import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import type { BuyerKeyScope } from '@gyblos/protocol/buyer-api-keys';
 import type {
@@ -6,6 +10,7 @@ import type {
 } from '@gyblos/protocol/payment-session';
 
 import { blockCharge } from './batch-block-state';
+import { inspectBatchPool } from './batch-pool';
 import { readBatchRecord } from './batch-session-state';
 import type { BatchPaths, BatchRecord } from './batch-session-types';
 import { historicalSettlementReader } from './channel-reconcile-evidence-observer';
@@ -216,5 +221,30 @@ export async function declinedKeyCharge(
     Object.hasOwn(record.requests, ref.requestId)
   )
     return undefined;
+  return String(0n);
+}
+
+export async function unrecordedKeyCharge(
+  pool: BatchPoolPaths,
+  {
+    requestId,
+    sellerNodeId,
+  }: Pick<KeyReservation, 'requestId' | 'sellerNodeId'>,
+) {
+  const rows = await inspectBatchPool(pool);
+  if (rows.some((row) => row.requestId === requestId)) return undefined;
+  for (const paths of [
+    batchPoolChannelPaths(pool, sellerNodeId),
+    pool.legacy,
+  ]) {
+    const record = await readBatchRecord(paths);
+    if (
+      record &&
+      [record, ...(record.history ?? [])].some((entry) =>
+        Object.hasOwn(entry.requests, requestId),
+      )
+    )
+      return undefined;
+  }
   return String(0n);
 }
