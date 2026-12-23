@@ -62,8 +62,10 @@ The rest of the rule stays:
   those meanwhile. If the engine has not finished a cancelled check at that
   moment, the seller says expired or `STALE`, and the new check waits for the
   engine and the next tick. Until that moment it says busy.
-- A question cancels a running check. The cancelled result is discarded and the
-  previous check keeps its own end; it is not extended.
+- A question cancels a running check, except, when a seller answers more than
+  one request at a time, the check that follows a failed answer. The cancelled
+  result is discarded and the previous check keeps its own end; it is not
+  extended.
 - One check at a time. Until the engine finishes a cancelled check, the seller
   starts no other, and gives no price once the question that cancelled it ended.
 
@@ -76,10 +78,12 @@ The rest of the rule stays:
   to fail, and questions, also ones the caller gives up, can cancel one check
   after another. The limit is therefore four minutes after the last good check;
   before, it was two minutes unless the seller was answering all the time. A
-  question that reaches a broken engine fails and is not charged, and that
-  failure closes the seller. A new buyer can still have opened a channel for it:
-  the deposit is made and stays in that channel, unspent, until it is used or
-  returned.
+  question that reaches a broken engine fails and is not charged. With one
+  request at a time, that failure closes the seller. With more, the check that
+  follows the failure is not cancelled by a question: it keeps its place until
+  it ends, and closes the seller if it fails. A new buyer can still have opened
+  a channel for it: the deposit is made and stays in that channel, unspent,
+  until it is used or returned.
 - The same limit holds for a model replaced behind the engine: answers until
   then come from the new model and are charged, and one that started before the
   limit runs to its end.

@@ -43,6 +43,7 @@ class SellerReadiness {
   private observedAt: number;
   private validUntil: number;
   private suspected = false;
+  private confirming = false;
   private checkedAt = Number.NEGATIVE_INFINITY;
   private failed = false;
   private stopped = false;
@@ -104,7 +105,11 @@ class SellerReadiness {
     return this.stuck >= this.capacity.perOffer && this.active <= this.draining;
   }
   private get yielding() {
-    return this.heldCheck?.signal.aborted === false && this.current();
+    return (
+      this.heldCheck?.signal.aborted === false &&
+      !this.confirming &&
+      this.current()
+    );
   }
   private get taken() {
     return this.occupied - (this.yielding ? 1 : 0);
@@ -261,6 +266,7 @@ class SellerReadiness {
       return this.proven(renewal);
     }
     if (!this.current(now)) this.invalidate();
+    this.confirming = this.suspected;
     this.suspected = false;
     this.checkedAt = now;
     const { generation } = this;
@@ -294,6 +300,7 @@ class SellerReadiness {
         clearTimeout(timer);
         const { withheld } = this;
         this.checking = undefined;
+        this.confirming = false;
         this.place = undefined;
         place.free();
         if (withheld) void this.available?.();
