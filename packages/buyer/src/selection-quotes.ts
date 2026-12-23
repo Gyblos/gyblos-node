@@ -67,6 +67,7 @@ function coolAfterQuote(
     dependencies: VerifiedSelectionDependencies;
     elapsedMs: number;
     now: number;
+    held: string | undefined;
     signal?: AbortSignal;
   },
 ) {
@@ -74,6 +75,7 @@ function coolAfterQuote(
   // Neither refusal is a fault: the seller serves other requests (without tools, or smaller ones).
   if (code === CONTROL_CODES.TOOLS || code === CONTROL_CODES.TOO_SLOW)
     return null;
+  if (code === CONTROL_CODES.BUSY && nodeId === context.held) return null;
   return recordQuote(
     dependencies.stats,
     nodeId,
@@ -386,6 +388,7 @@ function recordQuoteFailure(
     dependencies,
     elapsedMs: now() - start,
     now: now(),
+    held: config.previousSeller,
     signal,
   });
   reportSellerFailure(dependencies.onSellerFailure, {

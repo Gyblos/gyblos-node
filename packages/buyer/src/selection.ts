@@ -34,6 +34,7 @@ import {
 } from './selection-config';
 import { raceCandidates } from './selection-quotes';
 import { refreshWork, type SelectionRefresh } from './selection-refresh';
+import { channelWait } from './selection-snapshot-retry';
 import { refreshSnapshots, verifiedSeller } from './selection-snapshots';
 import type { LocalSellerStats } from './selection-stats';
 import {
@@ -92,17 +93,18 @@ export async function selectVerifiedBuyerQuote(
     dependencies.onSellerFailure,
     signal,
   );
+  const stale = new Set<string>();
+  const wait = channelWait(config, stale, pending.onSellerFailure);
   const active = {
     ...dependencies,
     backoff: pending.backoff,
-    onSellerFailure: pending.onSellerFailure,
+    onSellerFailure: wait.onSellerFailure,
   };
   let alternativeNodeId: string | undefined;
   // One caller owns both catalog attempts and work retired before deferred failure reports.
   const settling: Promise<unknown>[] = [];
   const finish = await dependencies.refresh?.begin(config.pinnedNodeId, signal);
   try {
-    const stale = new Set<string>();
     const renewing = new Set<string>();
     const renewed = new Set<string>();
     const once = () =>
@@ -128,6 +130,19 @@ export async function selectVerifiedBuyerQuote(
       renewing.clear();
       result = await once();
     }
+    result = await wait.settle(
+      result,
+      (own) =>
+        selectOnce(
+          own,
+          { ...active, snapshotMs: BUYER_SELECTION.windowMs },
+          stale,
+          settling,
+          signal,
+        ),
+      pause,
+      signal,
+    );
     if (result.ok) {
       alternativeNodeId = result.winner.candidate.nodeId;
       keepWarm(config, dependencies, alternativeNodeId);
