@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 
 import type { Endpoint } from '@number0/iroh';
 
@@ -17,7 +17,9 @@ export function readControlCuts(path: string): ControlCut[] {
 }
 
 export function writeControlCuts(path: string, cuts: readonly ControlCut[]) {
-  writeFileSync(path, JSON.stringify(cuts));
+  const next = `${path}.${process.pid}`;
+  writeFileSync(next, JSON.stringify(cuts));
+  renameSync(next, path);
 }
 
 export function cutControlFromFile(endpoint: Endpoint) {

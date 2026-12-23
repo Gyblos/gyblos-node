@@ -480,11 +480,14 @@ opened ahead of a question.
 A question asks for a new quote whenever its quote ends before its channel is
 opened: a channel had to be closed, an idle deposit was freed, or the quote
 expired while the question waited, while the seller prepared the channel or as
-the deposit was signed. A deposit that was signed and not sent is sent with the
-new quote; no second one is signed. It does so at most three times, and once
-more when a quote expires while the new deposit lands. Each new quote is
-compared with the first one: its maximum cannot rise, and its rates stay within
-what the question allowed.
+the deposit was signed. A quote with less than 10 seconds left
+(`openingQuoteMs`) counts as ended for signing a deposit: the seller reads the
+chain before it sends one, and a buyer cannot take back a deposit it handed
+over, only wait until the chain proves that it can no longer land. A deposit
+that was signed and not sent is sent with the new quote; no second one is
+signed. It does so at most three times, and once more when a quote expires while
+the new deposit lands. Each new quote is compared with the first one: its
+maximum cannot rise, and its rates stay within what the question allowed.
 
 The command-line buyer refuses to start from a `config.toml` that still sets
 `total_deposit_usdc`, with `BUYER_TOTAL_DEPOSIT_RETIRED` and a message to remove
@@ -1009,6 +1012,9 @@ busy:
    capped deposit with a zero voucher; nothing is charged in advance. The buyer
    signs the session terms into the opening memo: both wallets and NodeIds,
    network, asset, payout, fee payer, authorizer, fee split, deposit and expiry.
+   The seller checks the quote once, before it reads the chain for the new
+   channel. If the quote ends during those reads, the channel still opens and
+   the buyer asks for a new quote on it.
 3. **Reserve.** For each request the seller verifies the funded channel and
    reserves the request's ceiling. Request identifiers are single-use, and each
    channel runs one request at a time.

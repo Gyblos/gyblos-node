@@ -1,35 +1,26 @@
 import { execFile } from 'node:child_process';
 import { constants, type Stats } from 'node:fs';
-import { open, readdir, stat } from 'node:fs/promises';
+import { open, readdir, stat, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { PROCESS_LOCK } from './constants';
-import { windowsPowerShell } from './windows-acl';
-
-const EXCLUSIVE_OPEN = `$ErrorActionPreference = 'Stop'
-[System.IO.File]::Open($env:GYBLOS_LOCK_PATH, 'Open', 'Read', 'None').Close()
-'unused'`;
 
 export interface HolderTools {
   platform: NodeJS.Platform;
-  run: (
-    file: string,
-    args: readonly string[],
-    environment?: Readonly<Record<string, string>>,
-  ) => Promise<string>;
+  run: (file: string, args: readonly string[]) => Promise<string>;
+  open: (path: string, flags: number) => Promise<FileHandle>;
 }
 
 const execute = promisify(execFile);
 const hostTools: HolderTools = {
   platform: process.platform,
-  run: async (file, args, environment = {}) =>
+  open,
+  run: async (file, args) =>
     (
       await execute(file, args, {
-        windowsHide: true,
         encoding: 'utf8',
         timeout: PROCESS_LOCK.holderCheckMs,
-        env: { ...process.env, ...environment },
       })
     ).stdout,
 };
@@ -65,12 +56,19 @@ async function linuxHolders(info: Stats) {
 }
 
 async function windowsUnused(path: string, tools: HolderTools) {
-  const output = await tools.run(
-    windowsPowerShell(),
-    ['-NoProfile', '-NonInteractive', '-Command', EXCLUSIVE_OPEN],
-    { GYBLOS_LOCK_PATH: path, PSModulePath: '' },
+  const exclusive = await tools.open(
+    path,
+    constants.O_RDONLY | PROCESS_LOCK.windowsExclusiveOpen,
   );
-  return output.trim() === 'unused';
+  try {
+    const second = await tools.open(path, constants.O_RDONLY);
+    await second.close();
+    return false;
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === 'EBUSY';
+  } finally {
+    await exclusive.close();
+  }
 }
 
 export async function openOnlyHere(

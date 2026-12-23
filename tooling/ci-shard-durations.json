@@ -575,6 +575,7 @@
   "tests/lab/cli-e2e-price-flags.test.ts": 45000000000,
   "tests/lab/cli-e2e-promo-code.test.ts": 75000000000,
   "tests/lab/cli-e2e-questions-at-once.test.ts": 88000000000,
+  "tests/lab/cli-e2e-question-after-publish.test.ts": 50000000000,
   "tests/lab/cli-e2e-renewal.test.ts": 11180086375,
   "tests/lab/cli-e2e-request-latency.test.ts": 45831240470,
   "tests/lab/cli-e2e-promo-limits.test.ts": 78000000000,
@@ -972,7 +973,7 @@
   "tests/x402-upto-withdraw.test.ts": 649175500,
   "tests/lab/cli-e2e-slow-chain-close.test.ts": 92862367042,
   "tests/lab/cli-e2e-slow-chain-release.test.ts": 361000000000,
-  "tests/lab/cli-e2e-slow-chain-renewal.test.ts": 146000000000,
+  "tests/lab/cli-e2e-slow-chain-renewal.test.ts": 219000000000,
   "tests/lab/cli-e2e-slow-chain-unfinished-close.test.ts": 275250137722,
   "tests/lab/cli-e2e-slow-chain-next-day.test.ts": 177238846167,
   "tests/lab/batch-pool-renew-after-withdraw.test.ts": 2700000000

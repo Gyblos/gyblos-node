@@ -130,16 +130,18 @@ selection; it never switches the buyer to a different payment path. The rest of
 `config.toml` is described in
 [running-a-node.md](running-a-node.md#optional-buyer-config-toml-and-discovery).
 
-While a seller renews its catalog, the index lists it again only when the
-matching presence arrives. A request that meets this gap waits one second and
-selects once more before it is refused. It does so only when both are true:
+While a seller renews its catalog, or returns after an answer that hid it, the
+index lists it again only when the matching presence arrives. A request that
+meets this gap waits one second and selects once more before it is refused. It
+does so only when both are true:
 
 - the request is about to be refused because no seller can be used, or because
   the pinned seller has no listed price and the buyer never confirmed one. This
   includes Paid Auto after it skipped every listed seller, and the new quote a
   paid question needs when its first one expired; and
 - during this request, a complete index read did not list the pinned seller, or
-  one of the configured sellers when none is pinned.
+  one of the configured sellers when none is pinned. When open discovery may use
+  any seller, a read that lists nobody for the model also counts.
 
 A request that finds a seller, or that waits for one that is busy with another
 request, never waits for the index. The wait happens once per request. It does
@@ -298,7 +300,9 @@ inference or payment, and never change the paid route.
 
 | Behavior                  | Value                                                                    |
 | ------------------------- | ------------------------------------------------------------------------ |
-| Publish check             | every 10 seconds                                                         |
+| Publish check             | every 10 seconds, and when an answer that hid the seller ends            |
+| Index quota               | at most 10 records in 60 seconds, with room kept for a withdrawal        |
+| Repeat presence           | sent when a renewal, a withdrawal and a return would still fit           |
 | Request deadline          | 5 seconds, covering headers and body                                     |
 | Backoff after a failure   | 10, 20, 40, then 60 seconds (capped)                                     |
 | Uncertain acknowledgement | the next attempt signs a fresh, higher-sequence catalog (never a replay) |

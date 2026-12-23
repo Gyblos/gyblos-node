@@ -16,3 +16,5 @@ export const SELLER_DISCOVERY = {
   retryMs: 10_000,
   maxRetryMs: 60_000,
 } as const;
+
+export const DISCOVERY_PUBLISH_QUOTA = { limit: 10, windowMs: 60_000 } as const;

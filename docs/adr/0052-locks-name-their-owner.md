@@ -67,10 +67,13 @@ all the runtime process lock, which appears only with its owner written.
   with `PUBLIC_SEQUENCE_UNAVAILABLE`. No sequence number is used twice. The
   proof is `lsof` on macOS, `/proc` on Linux and an exclusive open on Windows.
   On macOS and Linux the answer must also list the checking process itself, so a
-  tool that answers nothing proves nothing. The file must also have been
-  untouched for 10 seconds. Age is never the proof; it covers processes the
-  system does not show, such as another container on the same volume, which only
-  leave the file empty for a moment.
+  tool that answers nothing proves nothing. On Windows the check opens the file
+  itself, with no other program and so no time limit, and while it holds the
+  file a second open must fail as busy: if exclusive opens stopped working, that
+  would prove nothing either. The file must also have been untouched for 10
+  seconds. Age is never the proof; it covers processes the system does not show,
+  such as another container on the same volume, which only leave the file empty
+  for a moment.
 - **In any other case the lock stays.** The buyer checks the identity and
   discovery locks before it starts and refuses, instead of failing each
   question. The command line names the file; the desktop app shows its general
@@ -115,6 +118,10 @@ all the runtime process lock, which appears only with its owner written.
 ## Alternatives considered
 
 - Drop an empty lock once it is old. A suspended owner would lose its lock.
+- Ask PowerShell for the exclusive open on Windows, as the first version did.
+  Starting it usually took less than 5 seconds in CI, but twice in a row it
+  passed the 10-second limit, and the dead lock stayed. No limit is known to be
+  enough.
 - Keep the takeover guard as the only protection and make it replaceable. The
   guard needs a guard of its own; tests that interleave three processes at each
   file operation found two holders.

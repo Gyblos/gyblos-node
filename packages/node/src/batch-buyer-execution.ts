@@ -22,16 +22,11 @@ import type {
   FreeExecutionResult,
 } from '@gyblos/protocol/free-execution';
 import { inferenceAllowsToolCalls } from '@gyblos/protocol/inference';
-import {
-  parseOfferSignatureV2,
-  parseOfferV2,
-  validateOfferV2Time,
-} from '@gyblos/protocol/offer-v2';
+import { parseOfferSignatureV2, parseOfferV2 } from '@gyblos/protocol/offer-v2';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
   type SessionBill,
-  type SessionBuyer,
 } from '@gyblos/protocol/payment-session';
 import { sessionBlockRequestDigest as blockDigest } from '@gyblos/protocol/session-blocks';
 import { createDiagnostics } from '@gyblos/runtime/diagnostics';
@@ -39,10 +34,10 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import { reportPendingApproval } from './batch-approval';
 import { runBuyerBlocks } from './batch-block-buyer';
-import { isBlockBuyer } from './batch-block-ports';
 import { executeOpenedBatchBuyer } from './batch-buyer-opened';
 import { stoppableContext } from './batch-buyer-stop';
 import type { BuyerBatchContext, OpeningProgress } from './batch-buyer-types';
+import { openSessionBuyer, verifyOpeningTime } from './batch-opening-sign';
 import {
   publishBuyerSessionReceipt,
   sessionReceiptPayment,
@@ -147,22 +142,6 @@ export async function openBuyerChannel<Remote extends BatchDestination>(
   if (snapshot.expiresAt !== context.terms.expiresAt)
     return batchFail(SESSION_CODES.BINDING);
   return snapshot;
-}
-export function verifyOpeningTime(
-  quote: SignedOfferV2,
-  expiresAt: number,
-  now: number,
-) {
-  validateOfferV2Time(quote.offer, now);
-  if (now >= expiresAt) return batchFail(SESSION_CODES.LIMIT);
-}
-export function openSessionBuyer(
-  buyer: SessionBuyer,
-  blocks: boolean,
-  check: () => void,
-) {
-  if (blocks && isBlockBuyer(buyer)) return buyer.open(check, true);
-  return buyer.open(check);
 }
 export async function verifyPreparation<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
@@ -284,12 +263,10 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
     async () => {
       signal.throwIfAborted();
       const payload = await openSessionBuyer(
-        options.buyer,
+        context,
+        quote,
         channel.blockMode,
-        () => {
-          signal.throwIfAborted();
-          verifyOpeningTime(quote, terms.expiresAt, options.now());
-        },
+        signal,
       ).catch(unsent);
       const channelId = options.buyer.snapshot().channelId;
       const prepared = buildBatchExecutionRequest(channelId, quote, input);
