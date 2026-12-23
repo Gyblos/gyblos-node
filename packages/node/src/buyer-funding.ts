@@ -24,6 +24,11 @@ import type {
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
+import type { ChannelWhenExhausted } from './buyer-init-constants';
+import {
+  idleOpenChannels,
+  refundableAtomic,
+} from './channel-reconcile-job-idle';
 import {
   BUYER_PAYMENT_REVIEW,
   BUYER_POOL_REFUSAL,
@@ -31,7 +36,11 @@ import {
 } from './constants';
 import { loadRole } from './roles';
 import { sessionApproval } from './session-accounting';
-import { poolDepositLimit } from './session-policy';
+import {
+  mayFreeIdleDeposits,
+  openingFloorAtomic,
+  poolDepositLimit,
+} from './session-policy';
 
 export {
   buyerSolBalance,
@@ -69,11 +78,42 @@ function poolLimitOf(check: PoolSellerDeposit): BuyerPoolLimit {
     poolCommittedAtomic: check.committedAtomic,
   };
 }
+interface ShortWallet {
+  availableAtomic: string;
+  whenExhausted: ChannelWhenExhausted;
+  now: number;
+}
+interface IdleCredit {
+  idleAtomic: string;
+}
+function idleCredit(
+  entries: readonly BatchPoolEntry[],
+  { automaticChannels }: BuyerApiPolicy,
+  sellerNodeId: string,
+  { availableAtomic, whenExhausted, now }: ShortWallet,
+) {
+  const missing = openingFloorAtomic('0') - BigInt(availableAtomic);
+  if (
+    missing <= 0n ||
+    !mayFreeIdleDeposits({ whenExhausted, automaticChannels })
+  )
+    return undefined;
+  let idle = 0n;
+  let deposits = 0n;
+  const query = { sellerNodeId, now, busy: () => false };
+  for (const entry of idleOpenChannels(entries, query)) {
+    if (idle >= missing) break;
+    idle += refundableAtomic(entry);
+    deposits += BigInt(entry.terms.depositAtomic);
+  }
+  return idle >= missing ? { idleAtomic: String(idle), deposits } : undefined;
+}
 export async function switchingCredit(
   environment: HomeEnvironment,
   policy: BuyerApiPolicy,
   seller: BuyerSellerChoice,
-): Promise<BuyerPoolLimit | null> {
+  wallet?: ShortWallet,
+): Promise<Partial<BuyerPoolLimit & IdleCredit> | null> {
   if (!policy.depositAtomic) return null;
   const paths = batchPoolPathsIn(environment);
   const entries = await inspectBatchPool(paths);
@@ -89,6 +129,8 @@ export async function switchingCredit(
     )
   )
     return null;
+  const idle = wallet && idleCredit(entries, policy, seller.nodeId, wallet);
+  const counted = idle && { idleAtomic: idle.idleAtomic };
   const cap = poolDepositLimit(policy);
   if (cap === undefined || cap === NO_SPENDING_CAP_ATOMIC) {
     const hasRow = entries.some(
@@ -99,15 +141,17 @@ export async function switchingCredit(
           poolLimited: true,
           poolRefusal: BUYER_POOL_REFUSAL.SELLER_CHANNEL,
         }
-      : null;
+      : (counted ?? null);
   }
-  const check = await poolSellerDeposit(
-    paths,
-    seller.nodeId,
-    cap,
-    policy.depositAtomic,
-  );
-  return check.allowed ? null : poolLimitOf(check);
+  const deposit = policy.depositAtomic;
+  const allowed = (total: string) =>
+    poolSellerDeposit(paths, seller.nodeId, total, deposit);
+  const check = await allowed(cap);
+  if (check.allowed) return counted ?? null;
+  const limit = poolLimitOf(check);
+  return idle && (await allowed(String(BigInt(cap) + idle.deposits))).allowed
+    ? { ...limit, ...counted }
+    : limit;
 }
 
 async function firstCharge<P, T>(
