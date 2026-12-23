@@ -16,6 +16,7 @@ import { selectWinner, type FreeSelectionOptions } from './free-selection';
 import type { ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
+import { TakenPlace } from './free-turn';
 import { listingRenewal } from './listing-renewal';
 import { dispatchSent, routedRequest } from './model-routes';
 import { pinnedRefusals } from './pinned-refusal';
@@ -89,6 +90,13 @@ async function selectQuoted(
       ),
   );
 }
+function backInTurn({ wait }: ReturnType<typeof listingRenewal>) {
+  return (error: unknown) => {
+    if (!(error instanceof TakenPlace)) throw error;
+    wait.mark(error.nodeId);
+    return undefined;
+  };
+}
 function quoteExecutor(
   context: Context,
   options: Options,
@@ -104,11 +112,13 @@ function quoteExecutor(
     const renewal = listingRenewal(
       undefined,
       patientWait(context.prepared.config),
+      { rest: retries.lost.askAgain },
     );
     const routed = await executeBuyerQuote<ChatResult>(
       {
         enter: state.enter,
         unresolved: () => buyerPaymentsUnresolved(),
+        retry: retries.lost.returns,
         select: (excluded, selectionSignal) =>
           renewal
             .serve(selectionSignal, () =>
@@ -121,7 +131,7 @@ function quoteExecutor(
                   onSellerFailure: options.onSellerFailure,
                   renewal,
                 },
-                excluded,
+                retries.lost.excluding(excluded),
                 selectionSignal,
                 retries.request({
                   ...request,
@@ -141,19 +151,21 @@ function quoteExecutor(
             ),
         free: (winner, executionSignal) =>
           executeApiKeyFree(permission, winner.quote, executionSignal, () =>
-            executeSelectedBuyerFree(
-              input,
-              context.dependencies,
-              winner,
-              executionSignal,
-              onDelta,
-              () => dispatchSent(model?.dispatch),
-              () => {
-                unfit = true;
-              },
-              retries.onResend,
+            retries.lost.counted(() =>
+              executeSelectedBuyerFree(
+                input,
+                context.dependencies,
+                winner,
+                executionSignal,
+                onDelta,
+                () => dispatchSent(model?.dispatch),
+                () => {
+                  unfit = true;
+                },
+                retries.onResend,
+              ),
             ),
-          ),
+          ).catch(backInTurn(renewal)),
         paid: async () => {
           throw new PaidBuyerError(PAID_BUYER_CODES.UNSUPPORTED);
         },

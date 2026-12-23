@@ -1,10 +1,13 @@
+import { BuyerRoutingError } from '@gyblos/core/buyer-routing';
 import {
+  BUYER_ROUTING_CODES,
   PRICE_GUARD_VERDICTS,
   SELLER_SELECTION_CODES,
 } from '@gyblos/core/constants';
 import { priceGuard } from '@gyblos/core/price-guard';
 import { SessionContextOverflow } from '@gyblos/core/session-input';
 import { UnsentSessionPreflightError } from '@gyblos/node/batch-buyer';
+import { UnsentSellerBusyError } from '@gyblos/node/buyer-paid-error';
 import {
   buyerQuoteKind,
   type BuyerQuoteWinner,
@@ -15,8 +18,13 @@ import type { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { BUYER_SELECTION, FREE_BUYER } from './constants';
 import { AfterFreeDispatch } from './free-chat-error';
-import { FreeSelectionFailure, unfitOutcome } from './free-execution';
+import {
+  FreeSelectionFailure,
+  selectionExhausted,
+  unfitOutcome,
+} from './free-execution';
 import type { SelectionRoute } from './free-route';
+import { lostPlaces } from './free-turn';
 import type { BuyerSelectionConfig } from './selection-config';
 import { unaffordableSessionQuote } from './session-errors';
 
@@ -180,7 +188,13 @@ export function affordableRouteSelect<
     );
 }
 
+const busy = (error: unknown) =>
+  error instanceof UnsentSellerBusyError ||
+  (error instanceof BuyerRoutingError &&
+    error.code === BUYER_ROUTING_CODES.BUSY);
+
 export function delegatedFreeResends(enabled: boolean) {
+  const lost = lostPlaces();
   let retries = 0;
   let pending = false;
   let failure: FreeClientError | undefined;
@@ -188,12 +202,16 @@ export function delegatedFreeResends(enabled: boolean) {
     request: (request: Request) =>
       failure ? openDiscoveryRequest(request) : request,
     failure: () => failure,
+    lost,
     takeFreeResend() {
       const allowed = pending;
       pending = false;
       return allowed;
     },
     selectionError(error: unknown, unfit = false) {
+      const taken = lost.answer();
+      if (!failure && taken && (selectionExhausted(error) || busy(error)))
+        return taken;
       if (!failure) return unfit ? unfitOutcome(error) : error;
       const outcome = unfitOutcome(error, failure);
       return outcome === failure ? failure : new AfterFreeDispatch(outcome);

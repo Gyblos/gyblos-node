@@ -1017,18 +1017,24 @@ Rerouting rules:
   shorter at random. It stops when a seller can answer, when it is cancelled, or
   20 seconds before its 180-second deadline, the time kept for the answer. While
   it waits, nothing is sent and no channel opens. The terminal chat says once
-  per question that the seller is busy. `reject` ends at once, and `wait` waits
-  `queue_wait_ms` at most.
+  per question that the seller is busy. `reject` ends at once. `wait` waits
+  `queue_wait_ms` for a price and, if the selected seller is still busy, up to
+  `queue_wait_ms` more in its queue, so almost twice that value in total.
 - A seller that needs a deposit the wallet can't cover is no alternative to a
   busy seller that already holds the buyer's channel: the request waits for the
   busy one.
 - Every alternative passes fresh identity, replay, model, reasoning, network,
   asset and quote checks.
 - A possible paid dispatch ends rerouting. A remote refusal or any visible
-  output also ends the request. Under safe failover, a delegated request to a
-  verified free offer can move to another verified free seller after a lost
-  connection or local read timeout before output, up to two resends within its
-  deadline.
+  output also ends the request, except a seller that answers busy before it
+  starts a free answer: its last place was taken after the price. Under safe
+  failover, that question goes to another seller or waits its turn again, with a
+  new price each time. It reaches three sellers at most and ends as busy after
+  losing its place nine times. A question paid with the welcome credit waits the
+  same way, always for the seller of that credit. Under safe failover, a
+  delegated request to a verified free offer can move to another verified free
+  seller after a lost connection or local read timeout before output, up to two
+  resends within its deadline.
 
 A healthy request on seller A doesn't block seller B, and neither does an
 uncertain one: only new requests to A stop, and a request that waited for A

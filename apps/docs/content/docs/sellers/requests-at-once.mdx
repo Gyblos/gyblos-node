@@ -34,8 +34,8 @@ yours. A buyer that has a payment channel with you asks you again for about 3 se
 If no other seller can answer, the buyer waits for you. It asks your seller again every 2 seconds at most, until your
 seller has a place or the request reaches its time limit. Your seller stays in the public list.
 
-Your last place can also be taken just before a paid answer starts. The question isn't charged, the buyer's channel
-stays open, and the buyer waits in the same way.
+Your last place can also be taken just before an answer starts, free or paid. The question isn't charged, a paid
+buyer's channel stays open, and the buyer waits in the same way.
 
 ## How it differs from `max_sessions` [#max-sessions]
 
@@ -85,7 +85,8 @@ requests` in its log:
 `nemotron_h_moe`, `nemotron_h_omni`
 
 `ollama show` followed by the model prints its architecture. Newer Ollama versions may not have this limit. With one
-of these models, leave `max_concurrent_requests` out.
+of these models, set `max_concurrent_requests = 1`. Without it, two offers on that engine could be answered at the same
+time, and one of them would wait inside the engine.
 
 ### Other engines [#other-engines]
 

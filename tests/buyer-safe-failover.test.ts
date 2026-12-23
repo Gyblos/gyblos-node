@@ -119,7 +119,6 @@ for (const [name, error] of [
   ],
   // A seller that answers with an error after reading the prompt keeps it: a refusal would otherwise let
   // it read prompts for free, and an engine failure may be the request's own on every seller.
-  ['the seller answered busy', answered(FREE_EXECUTION_CODES.BUSY)],
   ['the seller answered its cap', answered(FREE_EXECUTION_CODES.BUYER_CAP)],
   [
     'the seller answered an engine failure',
@@ -135,6 +134,27 @@ for (const [name, error] of [
     await assert.rejects(executeBuyerFree(INPUT, dependencies));
     assert.deepEqual(asked, ['a']);
   });
+
+void test('a seller with no place left is replaced, at most twice, and its answer ends the request', async () => {
+  const error = answered(FREE_EXECUTION_CODES.BUSY);
+  const moved = rig({ a: { error } });
+  const result = await executeBuyerFree(INPUT, moved.dependencies);
+  assert.equal(result.text, 'from b');
+  assert.deepEqual(moved.asked, ['a', 'b']);
+  const full = { a: { error }, b: { error }, c: { error }, d: { error } };
+  const refused = rig(full);
+  await assert.rejects(executeBuyerFree(INPUT, refused.dependencies), error);
+  assert.deepEqual(refused.asked, ['a', 'b', 'c']);
+  const kept = rig({ a: { error } }, 'off');
+  await assert.rejects(executeBuyerFree(INPUT, kept.dependencies), error);
+  assert.deepEqual(kept.asked, ['a']);
+  const partial = rig({ a: { text: ['Hel'], error } });
+  await assert.rejects(
+    executeBuyerFree(INPUT, partial.dependencies, undefined, stream),
+    error,
+  );
+  assert.deepEqual(partial.asked, ['a']);
+});
 
 void test('failover "never" (or a caller that does not opt in) keeps the prompt on one seller', async () => {
   for (const resend of ['off', 'unset'] as const) {

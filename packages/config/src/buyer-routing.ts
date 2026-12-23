@@ -3,6 +3,7 @@ import { TRANSPORT_TIMEOUTS } from './transport';
 
 export const BUYER_ROUTING_DEFAULTS = {
   queueWaitMs: 30000,
+  maxLostPlaces: 8,
   queuePollMs: 2000,
   queueFirstPollMs: 250,
   queuePollSpread: 0.25,

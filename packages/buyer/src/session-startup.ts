@@ -64,7 +64,7 @@ function sessionExecutor(
 ): Awaited<ReturnType<BuyerExecutionFactory>>['execute'] {
   const access = context.sessionAccess?.welcome;
   const prices = options.desktopChosenPrices;
-  const welcome = welcomeRoute(context, manager, buyer, prices);
+  const welcome = welcomeRoute(context, manager, buyer, options);
   return async (input, signal, onDelta, model, permission) => {
     const config = context.prepared.config;
     const base = routedRequest(config.request, model);

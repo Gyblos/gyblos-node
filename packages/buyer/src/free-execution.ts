@@ -40,6 +40,7 @@ import {
   completeBuyerTelemetry,
   failBuyerTelemetry,
 } from './free-telemetry';
+import { lostPlaces, placeTaken, TakenPlace } from './free-turn';
 import { estimatedInputTokens, fittedAnswer } from './input-size';
 import type { ListingRenewal } from './listing-renewal';
 import { dispatchSent, type RoutedModel } from './model-routes';
@@ -145,10 +146,11 @@ export async function executeBuyerFree(
     let unfit = false;
     let fitted = false;
     let resends = 0;
+    const lost = lostPlaces();
     const renewal = dependencies.renewal?.();
     while (!signal.aborted) {
       const winner = await dependencies
-        .select(excluded, signal, {
+        .select(lost.excluding(excluded), signal, {
           tools: inferenceNeedsTools(input),
           inputTokens: estimatedInputTokens(input),
           ...(model ? { model } : {}),
@@ -156,27 +158,25 @@ export async function executeBuyerFree(
           ...(renewal ? { renewal } : {}),
         })
         .catch(async (error) => {
-          if (!resent && (await renewal?.turn(error, signal, model)))
+          if (!resent && (await renewal?.turn(error, signal, model))) {
+            lost.askAgain();
             return undefined;
-          const busy =
-            error instanceof FreeBuyerError &&
-            error.code === FREE_BUYER_CODES.BUSY;
-          // Every other seller taken by requests side by side: busy, so the client may try again.
-          if (resent && !busy) throw resent;
-          const cooling =
-            error instanceof FreeSelectionFailure &&
-            error.retryAt !== undefined;
-          if (unfit && !fitted && !busy && !cooling) throw contextFull();
-          // Local occupancy is not a network failure; retain request-local model telemetry.
-          if (!signal.aborted && !busy && !resent)
-            buyerUnserved(dependencies, Boolean(onDelta), model?.selection);
-          throw freeSelectionError(error);
+          }
+          throw selectionEnd(
+            error,
+            resent ?? lost.answer(),
+            unfit && !fitted,
+            () => {
+              if (signal.aborted) return;
+              buyerUnserved(dependencies, Boolean(onDelta), model?.selection);
+            },
+          );
         });
       if (!winner) continue;
       try {
         signal.throwIfAborted();
-        if (excluded.has(winner.nodeId))
-          throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
+        if (excluded.has(winner.nodeId) && !lost.returns(winner.nodeId))
+          throw noSeller();
         excluded.add(winner.nodeId);
         const result = await attemptSelectedFree(
           input,
@@ -193,7 +193,9 @@ export async function executeBuyerFree(
           continue;
         }
         fitted = true;
-        if (result instanceof Resent) {
+        if (result instanceof TakenPlace) {
+          lost.add(result, renewal?.wait);
+        } else if (result instanceof Resent) {
           resent = result.error;
           resends++;
         } else if (result) return result;
@@ -201,10 +203,28 @@ export async function executeBuyerFree(
         dependencies.done?.(winner);
       }
     }
-    throw resent ?? new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
+    throw resent ?? lost.answer() ?? noSeller();
   } finally {
     release?.();
   }
+}
+
+// Every other seller taken by requests side by side: busy, so the client may try again.
+// Local occupancy is not a network failure; retain request-local model telemetry.
+function selectionEnd(
+  error: unknown,
+  sent: FreeClientError | undefined,
+  unfit: boolean,
+  unserved: () => void,
+) {
+  const busy =
+    error instanceof FreeBuyerError && error.code === FREE_BUYER_CODES.BUSY;
+  if (sent && !busy) return sent;
+  const cooling =
+    error instanceof FreeSelectionFailure && error.retryAt !== undefined;
+  if (unfit && !busy && !cooling) return contextFull();
+  if (!busy) unserved();
+  return freeSelectionError(error);
 }
 
 // A conversation is known by its model, system text and first user message, which every later turn
@@ -234,6 +254,7 @@ class Resent {
   constructor(readonly error: FreeClientError) {}
 }
 class Unfit {}
+const noSeller = () => new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
 const contextFull = () =>
   new FreeClientError(FREE_EXECUTION_CODES.LIMIT, false);
 // Failures after sending that another seller can fix: the seller dropped (the connection broke) or
@@ -274,6 +295,7 @@ export async function executeSelectedBuyerFree(
     onUnfit?.();
     return undefined;
   }
+  if (result instanceof TakenPlace) throw result;
   if (result instanceof Resent) {
     onResend?.(result.error);
     return undefined;
@@ -291,7 +313,7 @@ async function attemptSelectedFree(
   onDelta: ((text: string) => Promise<void>) | undefined,
   beforeExecute: ((path: DispatchPath) => void) | undefined,
   resend: boolean,
-): Promise<FreeExecutionResult | Resent | Unfit | undefined> {
+): Promise<FreeExecutionResult | Resent | Unfit | TakenPlace | undefined> {
   const maxTokens = fittedAnswer(input, winner.quote.offer);
   if (maxTokens === undefined) return new Unfit();
   const request = buildFreeExecutionRequest(
@@ -345,6 +367,8 @@ async function attemptSelectedFree(
     failBuyerTelemetry(observer, error, signal, delivered);
     if (!(error instanceof FreeClientError) || signal.aborted) throw error;
     if (!error.sent && !delivered) return undefined;
+    if (dependencies.resendAfterSend && !delivered && placeTaken(error))
+      return new TakenPlace(winner.nodeId, error);
     if (resend && !visible && resendable(error)) return new Resent(error);
     throw error;
   }

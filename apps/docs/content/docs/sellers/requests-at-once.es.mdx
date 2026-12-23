@@ -35,8 +35,8 @@ salvo que el comprador haya elegido el tuyo. Un comprador que tiene un canal de 
 Si ningún otro vendedor puede responder, el comprador te espera. Vuelve a preguntarle a tu vendedor cada 2 segundos como
 máximo, hasta que tenga un lugar o la solicitud llegue a su límite de tiempo. Tu vendedor sigue en la lista pública.
 
-Tu último lugar también puede ocuparse justo antes de que empiece una respuesta de pago. La pregunta no se cobra, el
-canal del comprador sigue abierto y el comprador espera de la misma manera.
+Tu último lugar también puede ocuparse justo antes de que empiece una respuesta, gratis o de pago. La pregunta no se
+cobra, el canal de quien paga sigue abierto y el comprador espera de la misma manera.
 
 ## En qué se diferencia de `max_sessions` [#max-sessions]
 
@@ -86,7 +86,8 @@ requests` en su registro:
 `nemotron_h_moe`, `nemotron_h_omni`
 
 `ollama show` seguido del modelo imprime su arquitectura. Las versiones más nuevas de Ollama pueden no tener este límite.
-Con uno de estos modelos, no pongas `max_concurrent_requests`.
+Con uno de estos modelos, pon `max_concurrent_requests = 1`. Sin ese valor, dos ofertas en ese motor podrían responderse
+a la vez, y una de ellas esperaría dentro del motor.
 
 ### Otros motores [#otros-motores]
 

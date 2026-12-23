@@ -1,0 +1,225 @@
+import assert from 'node:assert/strict';
+import test, { type TestContext } from 'node:test';
+
+import type { prepareSellerChannel } from '@gyblos/buyer/session-prepare';
+import { executeWelcome, welcomeRoute } from '@gyblos/buyer/welcome-execution';
+import { MAINNET, MAINNET_USDC } from '@gyblos/config';
+import { WELCOME_NODES } from '@gyblos/config/desktop-login';
+import { setupRole } from '@gyblos/node/roles';
+import {
+  ENGINE_DONE_REASONS,
+  FREE_CHAT_ROLES,
+  FREE_EXECUTION_CODES,
+  P2P_ROLES,
+} from '@gyblos/protocol/constants';
+import type { FreeExecutionRequest } from '@gyblos/protocol/free-execution';
+import { catalogDigestV2, signPublicV2 } from '@gyblos/protocol/public-v2';
+import {
+  bytesHex,
+  publicAddressBytes,
+} from '@gyblos/protocol/public-validation';
+import { FreeClientError } from '@gyblos/transport-iroh/free-client';
+
+import { discoveryResponse } from './support/buyer-discovery';
+import { buyer } from './support/free-credits-fixture';
+import {
+  BUDGET,
+  claimedFixture,
+  remaining,
+} from './support/free-credits-usage-helpers';
+import { memoryEndpoint } from './support/memory-endpoint';
+import { empty, renewalRig } from './support/renewal-rig';
+import { welcomeFixture } from './support/welcome-spending';
+
+const ANSWER = {
+  text: 'answered',
+  usage: { inputTokens: 1, outputTokens: 1 },
+  finishReason: ENGINE_DONE_REASONS.STOP,
+};
+const INPUT = {
+  messages: [{ role: FREE_CHAT_ROLES.USER, content: 'hello' }],
+  maxTokens: 5,
+};
+const CREDIT = WELCOME_NODES[0];
+const refusedPlace = () =>
+  new FreeClientError(FREE_EXECUTION_CODES.BUSY, true, true);
+
+async function creditListing(t: TestContext) {
+  const { run, home, config } = await renewalRig(t, () => [empty]);
+  const { grant } = await claimedFixture();
+  const buyerNodeId = bytesHex(publicAddressBytes(buyer.address));
+  run.request.params.buyerNodeId = buyerNodeId;
+  run.context.remoteNodeId = buyerNodeId;
+  const { node } = CREDIT;
+  Object.assign(CREDIT, { node: run.catalog.nodeId });
+  t.after(() => Object.assign(CREDIT, { node }));
+  const model = run.catalog.models[0]!;
+  const catalog = {
+    ...run.catalog,
+    models: [
+      {
+        ...model,
+        modelId: CREDIT.id,
+        pricing: { ...model.pricing, network: MAINNET, asset: MAINNET_USDC },
+      },
+    ],
+  };
+  const selection = { ...run.request.params.selection, modelId: CREDIT.id };
+  run.context.catalog = await signPublicV2(catalog, run.nodeSigner);
+  run.context.models = [{ ...run.context.models[0]!, selection }];
+  const presence = await signPublicV2(
+    {
+      ...run.known.presence!,
+      catalogDigest: await catalogDigestV2(catalog),
+    },
+    run.nodeSigner,
+  );
+  const entry = { catalog: run.context.catalog, presence };
+  t.mock.method(globalThis, 'fetch', async () => discoveryResponse([entry]));
+  const now = run.context.now();
+  t.mock.method(Date, 'now', () => now);
+  const request = {
+    ...config.request,
+    selection,
+    network: MAINNET,
+    asset: MAINNET_USDC,
+    maxAtomic: '1000',
+  };
+  return { run, home, config: { ...config, request }, grant };
+}
+
+async function creditQuestion(
+  t: TestContext,
+  { losses = 0, partial = false } = {},
+) {
+  const { run, home, config, grant } = await creditListing(t);
+  await setupRole({ role: P2P_ROLES.BUYER, mint: MAINNET_USDC });
+  const sent: string[] = [];
+  let balances = 0;
+  const context = {
+    prepared: {
+      config,
+      identity: { verify: async () => ({ ok: true }) },
+      discovery: home.state,
+      stats: { rows: new Map(), save: async () => {} },
+    },
+    endpoint: memoryEndpoint(run),
+    relayOnly: false,
+    sessionAccess: {
+      check: async () => true,
+      valid: () => true,
+      welcome: {
+        required: async () => true,
+        balance: async () => {
+          balances++;
+          return { grant, valueUsdMicros: BUDGET };
+        },
+      },
+    },
+    dependencies: {
+      execute: async (
+        _winner: unknown,
+        { quote }: FreeExecutionRequest,
+        _signal: AbortSignal,
+        onDelta?: (text: string) => Promise<void>,
+      ) => {
+        sent.push(quote.offer.requestId);
+        if (sent.length > losses) return ANSWER;
+        if (partial) await onDelta?.('Hel');
+        throw refusedPlace();
+      },
+    },
+  } as unknown as Parameters<typeof prepareSellerChannel>[0];
+  let told = 0;
+  const ask = welcomeRoute(
+    context,
+    {
+      checkInterruptedQuestion: async () => {},
+      checkBeforeExternalExecution: () => {},
+    } as unknown as Parameters<typeof welcomeRoute>[1],
+    run.request.params.buyer,
+    { onSellerBusy: () => void told++ },
+  );
+  return {
+    run,
+    sent,
+    notices: () => told,
+    balances: () => balances,
+    ask: () => ask(INPUT, AbortSignal.timeout(20_000), async () => {}),
+  };
+}
+
+void test('a welcome credit question waits for a seller with no place when it asks the price', async (t) => {
+  const question = await creditQuestion(t);
+  question.run.setReadiness({ busy: true });
+  const freed = setTimeout(
+    () => question.run.setReadiness({ busy: false }),
+    600,
+  );
+  t.after(() => clearTimeout(freed));
+  const { text } = await question.ask();
+  assert.equal(text, ANSWER.text);
+  assert.equal(question.sent.length, 1);
+  assert.equal(question.balances(), 1);
+  assert.equal(question.notices(), 1);
+});
+
+void test('a welcome credit question whose place was taken after its price asks for a new price', async (t) => {
+  const question = await creditQuestion(t, { losses: 2 });
+  const { text } = await question.ask();
+  assert.equal(text, ANSWER.text);
+  assert.equal(question.sent.length, 3);
+  assert.equal(new Set(question.sent).size, 3);
+  assert.equal(question.balances(), 1);
+});
+
+void test('a welcome credit answer that already started is never asked again', async (t) => {
+  const question = await creditQuestion(t, { losses: 1, partial: true });
+  await assert.rejects(question.ask(), { code: FREE_EXECUTION_CODES.BUSY });
+  assert.equal(question.sent.length, 1);
+});
+
+void test('a welcome credit question that finds the seller full spends its credit once', async () => {
+  const fixture = await welcomeFixture();
+  const { request, peer, live, credit, calls } = fixture;
+  const { offer } = request.quote;
+  const { signal } = new AbortController();
+  let full = true;
+  const { reserve } = live;
+  live.reserve = () => (full ? undefined : reserve());
+  const service = fixture.serve();
+  let turns = 0;
+  const answer = await executeWelcome({
+    signal,
+    input: {
+      messages: request.input.messages,
+      maxTokens: request.input.maxTokens,
+    },
+    sign: buyer.signer,
+    nodeId: offer.nodeId,
+    modelId: offer.selection.modelId,
+    balance: async () => ({
+      grant: request.credit!.grant,
+      valueUsdMicros: remaining(credit),
+    }),
+    select: async () => ({ nodeId: offer.nodeId, quote: request.quote }),
+    beforeExecute() {},
+    async turn() {
+      turns++;
+      assert.deepEqual(calls, []);
+      assert.equal(remaining(credit), BUDGET);
+      full = false;
+      return true;
+    },
+    async execute(_winner, body) {
+      const { result, error } = await service.respond(body, peer, signal);
+      if (error) throw new FreeClientError(error.code, true, true);
+      assert.ok(result);
+      return result;
+    },
+  });
+  assert.equal(answer.text, 'answer');
+  assert.equal(turns, 1);
+  assert.equal(calls.filter((call) => call === 'generate').length, 1);
+  assert.equal(remaining(credit), BUDGET - 18);
+});

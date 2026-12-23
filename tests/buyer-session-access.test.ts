@@ -326,6 +326,7 @@ void test('welcome spends only on the selected node and never falls through to w
       return response.result;
     },
     beforeExecute: () => {},
+    turn: async () => false,
   };
   await assert.rejects(() => executeWelcome({ ...route, nodeId: peer }));
   await assert.rejects(() =>
