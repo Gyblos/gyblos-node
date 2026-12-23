@@ -115,10 +115,22 @@ export function journeyScreen(app: JourneyApp) {
     dialog,
     until,
     click,
+    clickUntil,
     type,
     press,
+    commandKey: (key: string) =>
+      app.send({ kind: JOURNEY_COMMANDS.KEY, key, command: true }),
+    holdEnter: () =>
+      app.send({ kind: JOURNEY_COMMANDS.HOLD_ENTER, ms: JOURNEY_TIMES.heldMs }),
+    can: async (selector: string, label: string) =>
+      typeof (await app.evaluate(position(selector, label, false))) ===
+      'string',
     funding: async () => parseJourneyFunding(await text()),
     has: async (label: string) => (await text()).includes(label),
+    focused: () =>
+      read(
+        "document.activeElement?.getAttribute('aria-label') || document.activeElement?.tagName",
+      ),
     draft: () => read("document.querySelector('textarea')?.value ?? ''"),
     note: () =>
       read("document.querySelector('.composer-note')?.innerText ?? ''"),
@@ -159,7 +171,7 @@ export function journeyScreen(app: JourneyApp) {
       ),
     chooseRow: async (model: string) => {
       await click('', {
-        selector: `[data-model-row=${JSON.stringify(model)}]`,
+        selector: `[data-model-row=${JSON.stringify(model)}] .model-mark`,
         exact: false,
       });
       await point('[data-strategy]', 'Cheapest', false);

@@ -18,6 +18,7 @@ import {
   oneDepositJourney,
   stoppedAnswerJourney,
 } from '../support/desktop-journey-steps';
+import { unintendedSpendJourney } from '../support/desktop-journey-unintended';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const CASE_MS = 900_000;
@@ -77,4 +78,14 @@ void test(
   { skip, timeout: CASE_MS },
   (context) =>
     walk(context, { models: [JOURNEY_MODELS.SECOND] }, stoppedAnswerJourney),
+);
+
+void test(
+  'the real app never sends a draft or picks a paid offer by itself',
+  { skip, timeout: CASE_MS },
+  (context) => {
+    const alsoFree = [JOURNEY_MODELS.FIRST, JOURNEY_MODELS.SECOND];
+    const models = [JOURNEY_MODELS.WAITED, ...alsoFree];
+    return walk(context, { models, alsoFree }, unintendedSpendJourney);
+  },
 );

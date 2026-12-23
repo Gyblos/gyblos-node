@@ -27,7 +27,7 @@ const { charge: CHARGE } = CLI_E2E_SLOW;
 const TOP_UP = 20_000n;
 const { FIRST, SECOND, WAITED, INTERRUPTED } = JOURNEY_MODELS;
 
-interface Journey {
+export interface Journey {
   network: JourneyNetwork;
   report: JourneyReport;
   app: JourneyApp;
@@ -240,7 +240,7 @@ async function restore(journey: Journey) {
   await review(journey, 'restored');
 }
 
-async function begin(network: JourneyNetwork, report: JourneyReport) {
+export async function begin(network: JourneyNetwork, report: JourneyReport) {
   const app = await network.open(FIRST_COMPUTER);
   const journey: Journey = {
     network,

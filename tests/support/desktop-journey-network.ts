@@ -35,7 +35,10 @@ export interface JourneyNetworkOptions {
   models?: readonly string[];
   usdc?: bigint;
   prices?: ReadonlyMap<string, CliE2ePrice>;
+  alsoFree?: readonly string[];
 }
+
+const freeKey = (model: string) => `${model} free`;
 
 const TOKENS = { input: 3n, output: 2n } as const;
 const PERCENT = 100n;
@@ -50,6 +53,7 @@ async function journeySellers(
   host: Awaited<ReturnType<typeof cliE2eHost>>,
   models: readonly string[],
   price: (model: string) => CliE2ePrice,
+  alsoFree: readonly string[],
 ) {
   const completions = new Map<string, Completion>();
   const seller = (model: string, offer: CliE2eOffer) =>
@@ -65,6 +69,8 @@ async function journeySellers(
   try {
     for (const model of models)
       sellers.set(model, await seller(model, CLI_E2E_OFFERS.PAID));
+    for (const model of alsoFree)
+      sellers.set(freeKey(model), await seller(model, CLI_E2E_OFFERS.FREE));
     sellers.set(FREE_MODEL, await seller(FREE_MODEL, CLI_E2E_OFFERS.FREE));
   } catch (error) {
     await host.close();
@@ -79,12 +85,18 @@ export async function journeyNetwork(
     models = Object.values(JOURNEY_MODELS),
     usdc = FUNDS.usdc,
     prices,
+    alsoFree = [],
   }: JourneyNetworkOptions = {},
 ) {
   const price = (model: string) => prices?.get(model) ?? CLI_E2E_PRICES.LOW;
   const build = await buildJourneyApp(directory);
   const host = await cliE2eHost();
-  const { completions, sellers } = await journeySellers(host, models, price);
+  const { completions, sellers } = await journeySellers(
+    host,
+    models,
+    price,
+    alsoFree,
+  );
   const auth = await journeyAuth(host.issuer);
   const peers = join(directory, 'peers.json');
   await writeFile(
@@ -141,6 +153,11 @@ export async function journeyNetwork(
     answerWith: (model: string, completion: Completion) =>
       completions.set(model, completion),
     generations: (model: string) => sellers.get(model)?.generations() ?? 0,
+    async stopFree(model: string) {
+      const seller = sellers.get(freeKey(model));
+      if (!seller) throw new Error(`No free seller serves ${model}.`);
+      await seller.current().stop();
+    },
     async sellerCharged(model: string) {
       const seller = sellers.get(model);
       if (!seller) throw new Error(`No seller serves ${model}.`);

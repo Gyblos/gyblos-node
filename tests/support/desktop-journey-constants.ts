@@ -20,6 +20,7 @@ export const JOURNEY_COMMANDS = {
   CLICK: 'click',
   TYPE: 'type',
   KEY: 'key',
+  HOLD_ENTER: 'hold-enter',
   CAPTURE: 'capture',
   ANSWER_DIALOG: 'answer-dialog',
   STATE: 'state',
@@ -37,7 +38,8 @@ export type JourneyCommand =
   | { kind: typeof JOURNEY_COMMANDS.EVALUATE; code: string }
   | { kind: typeof JOURNEY_COMMANDS.CLICK; x: number; y: number }
   | { kind: typeof JOURNEY_COMMANDS.TYPE; text: string }
-  | { kind: typeof JOURNEY_COMMANDS.KEY; key: string }
+  | { kind: typeof JOURNEY_COMMANDS.KEY; key: string; command?: boolean }
+  | { kind: typeof JOURNEY_COMMANDS.HOLD_ENTER; ms: number }
   | { kind: typeof JOURNEY_COMMANDS.CAPTURE; path: string }
   | {
       kind: typeof JOURNEY_COMMANDS.ANSWER_DIALOG;
@@ -70,6 +72,8 @@ export const JOURNEY_TIMES = {
   pollMs: 200,
   clickMs: 300,
   typedMs: 400,
+  heldMs: 1_500,
+  repeatMs: 30,
   findMs: 20_000,
   slotMs: 1_000,
   sentMs: 30_000,

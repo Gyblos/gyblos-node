@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, join, sep } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import {
   app,
@@ -22,6 +23,7 @@ import {
 import {
   JOURNEY_COMMANDS as C,
   JOURNEY_ENV,
+  JOURNEY_TIMES,
   type JourneyCommand,
   type JourneyDialogAnswer,
   type JourneyState,
@@ -216,6 +218,21 @@ function mainWindow() {
   return window;
 }
 
+async function holdEnter(contents: Electron.WebContents, ms: number) {
+  const down = (modifiers: 'isautorepeat'[]) => {
+    contents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter', modifiers });
+    contents.sendInputEvent({ type: 'char', keyCode: '\u000d', modifiers });
+  };
+  down([]);
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    await delay(JOURNEY_TIMES.repeatMs);
+    down(['isautorepeat']);
+  }
+  contents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+  return true;
+}
+
 async function perform(command: JourneyCommand): Promise<unknown> {
   if (command.kind === C.QUIT) {
     app.quit();
@@ -241,11 +258,17 @@ async function perform(command: JourneyCommand): Promise<unknown> {
     case C.TYPE:
       return webContents.insertText(command.text);
     case C.KEY:
-      webContents.sendInputEvent({ type: 'keyDown', keyCode: command.key });
+      webContents.sendInputEvent({
+        type: 'keyDown',
+        keyCode: command.key,
+        ...(command.command && { modifiers: ['meta'] }),
+      });
       if (command.key === 'Enter')
         webContents.sendInputEvent({ type: 'char', keyCode: '\u000d' });
       webContents.sendInputEvent({ type: 'keyUp', keyCode: command.key });
       return true;
+    case C.HOLD_ENTER:
+      return holdEnter(webContents, command.ms);
     case C.CLICK: {
       const at = { x: command.x, y: command.y };
       webContents.sendInputEvent({ type: 'mouseMove', ...at });
