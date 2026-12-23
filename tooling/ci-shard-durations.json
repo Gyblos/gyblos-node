@@ -958,6 +958,7 @@
   "tests/x402-upto-withdraw.test.ts": 649175500,
   "tests/lab/cli-e2e-slow-chain-close.test.ts": 92862367042,
   "tests/lab/cli-e2e-slow-chain-release.test.ts": 212348603791,
+  "tests/lab/cli-e2e-slow-chain-renewal.test.ts": 75901190042,
   "tests/lab/cli-e2e-slow-chain-unfinished-close.test.ts": 275250137722,
   "tests/lab/cli-e2e-slow-chain-next-day.test.ts": 177238846167,
   "tests/lab/batch-pool-renew-after-withdraw.test.ts": 2700000000
