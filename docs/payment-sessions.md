@@ -488,8 +488,46 @@ chain before it sends one, and a buyer cannot take back a deposit it handed
 over, only wait until the chain proves that it can no longer land. A deposit
 that was signed and not sent is sent with the new quote; no second one is
 signed. It does so at most three times, and once more when a quote expires while
-the new deposit lands. Each new quote is compared with the first one: its
-maximum cannot rise, and its rates stay within what the question allowed.
+the new deposit lands or as the question goes out. Each new quote is compared
+with the first one: its maximum cannot rise, and its rates stay within what the
+question allowed.
+
+A quote can expire as the question goes out in two ways. The buyer can see it
+before it writes the question, and then nothing left the buyer. Or the seller
+can refuse the question because its quote expired on the way. In that case the
+buyer asks for a new quote only when it showed no text of the answer, the seller
+reports the channel open with nothing reserved, and the channel total is the one
+in the buyer's journal; the buyer signed nothing for that question. Otherwise
+the question stays in doubt, as with any other failure after it was sent.
+
+A seller whose listing ends while the channel opens is treated like a quote that
+expired: the buyer asks the same seller once more and sends the question on the
+channel that is already funded.
+
+When the connection is lost as the buyer goes to send the question, after the
+seller answered that the channel is open, the question ends with
+`gyblos_never_sent: true`. The buyer knows it because it records the moment
+before it writes the question. The channel stays open for the next question, and
+an API key gets its reserved amount back.
+
+Other failures at that moment still carry `gyblos_never_sent: false`, although
+the question did not leave: the last check of the seller, a refused permission,
+and a question that is stopped or whose time runs out. The amount reserved for
+an API key can then stay held until the buyer restarts. On a channel that was
+already used, a connection that is lost before the seller answers that it is
+open carries `gyblos_never_sent: true`, but the amount reserved for an API key
+can stay held in the same way.
+
+If there is no answer with the new quote either, the buyer says that the
+question was not sent only when no seller received it. If the seller received it
+the first or the second time, the answer is `PAYMENT_SESSION_REQUEST_DECLINED`
+with `gyblos_never_sent: false`: nothing was charged. A person who stops the
+question while the buyer checks a refusal ends it, and it is not sent again.
+
+The desktop app permits one send for each message. A refusal that charged
+nothing gives that permission back when the same question will be sent again,
+after an expired quote or a busy seller, unless the app has already taken the
+permission back.
 
 When the open channel cannot cover a question, the buyer closes it before it
 opens the next one with the same seller. If the seller does not finish that
@@ -500,10 +538,16 @@ that question. Until the close is final, a later question to the same seller
 asks for it again and can end unsent too; after that, it goes to a new channel.
 
 If the seller refuses that close, or answers it with something that does not
-match the channel, the question ends with `PAYMENT_SESSION_UNAVAILABLE` and the
-channel stays open. The buyer never repeats the code that the seller sent: a
-seller could otherwise make the buyer say that a deposit was refunded or that a
-channel had closed. A seller that answers busy makes the question wait instead.
+match the channel, the question ends with `PAYMENT_SESSION_UNAVAILABLE`, and the
+buyer trusts only the chain to know whether the channel closed. If the seller
+says that it cannot verify the close, or reports amounts that the chain does not
+show, the buyer keeps reading the chain until the question ends. A seller that
+answers busy makes the question wait instead.
+
+The buyer never repeats the code that the seller sent for a question that was
+not sent, here or when it prepares the channel for a long question: a seller
+could otherwise make it say that a deposit was refunded or that a channel had
+closed. An expired quote is the exception: the buyer asks for a new one.
 
 The buyer does not say that a question was not sent when the seller already
 received it, refused it as busy, and the next attempt then ended at the close of

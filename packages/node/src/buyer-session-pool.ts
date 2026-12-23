@@ -11,6 +11,7 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 import {
   channelTurnAuthority,
   prepareOpening,
+  unsentQuestion,
   verifyUnsentPoolQuote,
 } from './buyer-channel-prepare';
 import { connectionLost, remoteBusy } from './buyer-paid-error';
@@ -44,6 +45,7 @@ import {
   settleDoubt,
 } from './session-pool-doubt';
 import {
+  awaitsDeposit,
   catalog,
   maintained,
   manager,
@@ -166,6 +168,10 @@ async function run<Remote extends BatchDestination>(
     await waitForPreparation(first, quote, state.options, signal);
   const lease = state.admission.enter(id, quote.offer.requestId);
   const current = AbortSignal.any([signal, state.lifetime.signal]);
+  const said = async (error: unknown) =>
+    (await awaitsDeposit(state, id))
+      ? error
+      : unsentQuestion(id, error, current);
   return state.admission.track(
     Promise.resolve().then(async () => {
       try {
@@ -180,11 +186,14 @@ async function run<Remote extends BatchDestination>(
             const unreached = connectionLost(error) && !current.aborted;
             if (remoteBusy(error) || unreached)
               throw new UnsentSellerBusyError(id, true);
-            throw await closedChannelError(state, quote, current, error);
+            throw await said(
+              await closedChannelError(state, quote, current, error),
+            );
           }
           await doubt(state, id);
+          throw error;
         }
-        throw error;
+        throw await said(error);
       } finally {
         state.admission.reserved.delete(id);
         state.admission.leave(id, lease);

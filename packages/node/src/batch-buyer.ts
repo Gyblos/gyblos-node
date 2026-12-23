@@ -52,7 +52,10 @@ import { UnsentSellerBusyError } from './buyer-paid-error';
 import { BUYER_CHANNEL_DIAGNOSTICS } from './constants';
 import { bounded } from './operation';
 
-export { DeclinedChannelRequest } from './buyer-declined-request';
+export {
+  DeclinedChannelRequest,
+  DeclinedExpiredQuote,
+} from './buyer-declined-request';
 export {
   ClosedChannelQuoteError,
   ExpiredFundedQuoteError,
