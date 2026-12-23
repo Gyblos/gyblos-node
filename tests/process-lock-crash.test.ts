@@ -1,14 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import {
-  mkdtemp,
-  readdir,
-  readFile,
-  realpath,
-  rm,
-  stat,
-} from 'node:fs/promises';
-import { hostname, tmpdir } from 'node:os';
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { hostname } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -18,53 +10,24 @@ import {
   processLockBlocked,
   readPrivateFile,
 } from '@gyblos/runtime/private-file';
-import { WINDOWS } from '@gyblos/runtime/private-mode';
 
+import { eachCut, support, withHome } from './support/cut-process';
 import { deadOwner, leaveLock, leaveOldLock } from './support/left-lock';
 import {
   LOCK_HOLDERS,
   lockFiles,
   type LockHolder,
 } from './support/lock-holders';
+import { lockTurns } from './support/lock-turns';
 
 const refused = { code: PRIVATE_FILE_CODES.UNAVAILABLE };
 const GUARD = PROCESS_LOCK.guardSuffix;
-const MAX_STEPS = 60;
-const WORKERS = 3;
+const between = (first: number, last: number) =>
+  Array.from({ length: last - first + 1 }, (_, index) => first + index);
+const SEEDS = [...between(1, 40), ...between(150, 159), ...between(231, 240)];
 
-async function withHome(run: (home: string) => Promise<void>) {
-  const home = await realpath(
-    await mkdtemp(join(tmpdir(), 'gyblos-lock-crash-')),
-  );
-  try {
-    await run(home);
-  } finally {
-    await rm(home, { recursive: true, force: true });
-  }
-}
 const withLock = (run: (path: string) => Promise<void>) =>
   withHome((home) => run(lockFiles.plain(home)));
-
-const support = (name: string, ...input: string[]) =>
-  spawn(
-    process.execPath,
-    ['--import', 'tsx', join(import.meta.dirname, 'support', name), ...input],
-    { stdio: ['pipe', 'pipe', 'inherit'] },
-  );
-
-function cutAt(holder: LockHolder, home: string, step: number) {
-  return new Promise<boolean>((resolve, reject) => {
-    const child = support('process-lock-cut.ts', holder, home, String(step));
-    let output = '';
-    child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));
-    child.on('error', reject);
-    child.on('close', (code, signal) => {
-      if (signal === 'SIGKILL' || (WINDOWS && code === 1))
-        resolve(output.trim() === 'held');
-      else reject(new Error(`the cut process ended by itself at ${step}`));
-    });
-  });
-}
 
 async function noEmptyLock(path: string) {
   for (const name of [path, path + GUARD]) {
@@ -73,33 +36,22 @@ async function noEmptyLock(path: string) {
   }
 }
 
-async function everyCut(
+const everyCut = (
   holder: LockHolder,
   prepare: (path: string) => Promise<void> = async () => {},
-) {
-  let finishedAt = MAX_STEPS;
-  let next = 1;
-  const worker = async () => {
-    while (next < finishedAt) {
-      const step = next;
-      next += 1;
-      await withHome(async (home) => {
-        const path = lockFiles[holder](home);
-        await prepare(path);
-        if (await cutAt(holder, home, step))
-          finishedAt = Math.min(finishedAt, step);
-        await noEmptyLock(path);
-        assert.equal(await processLockBlocked(path), false);
-        await assert.doesNotReject(
-          async () => (await LOCK_HOLDERS[holder](home))(),
-          `a process killed at step ${step} blocks the next one`,
-        );
-      });
-    }
-  };
-  await Promise.all(Array.from({ length: WORKERS }, worker));
-  assert.ok(finishedAt > 1 && finishedAt < MAX_STEPS);
-}
+) =>
+  eachCut(holder, {
+    prepare: (home) => prepare(lockFiles[holder](home)),
+    check: async (home, step) => {
+      const path = lockFiles[holder](home);
+      await noEmptyLock(path);
+      assert.equal(await processLockBlocked(path), false);
+      await assert.doesNotReject(
+        async () => (await LOCK_HOLDERS[holder](home))(),
+        `a process killed at step ${step} blocks the next one`,
+      );
+    },
+  });
 
 void test('a process killed at any step of taking a new lock never blocks the next one', () =>
   everyCut('plain'));
@@ -114,6 +66,29 @@ void test('a buyer killed at any step of a seller check, its lock held or not, n
 
 void test('a seller killed at any step of reserving a record number never blocks the next one', () =>
   everyCut('sequence'));
+
+for (const links of [true, false])
+  void test(`processes interleaved at every file operation never share a lock, ${links ? 'with' : 'without'} hard links`, async () => {
+    const owner = deadOwner();
+    const contenders = await lockTurns(3, links);
+    try {
+      for (const seed of SEEDS)
+        await withLock(async (path) => {
+          await leaveLock(path, owner);
+          if (seed % 2) await leaveLock(path + GUARD, owner);
+          const killed = seed % 10 === 0;
+          const { most, acquired, lost } = await contenders.round(path, seed, {
+            attempts: 3,
+            ...(killed ? { killAt: seed / 2 } : {}),
+          });
+          assert.ok(most <= 1, `seed ${seed}: ${most} held the lock at once`);
+          assert.equal(lost, 0, `seed ${seed}: a held lock was replaced`);
+          assert.ok(killed || acquired, `seed ${seed}: nobody got the lock`);
+        });
+    } finally {
+      await contenders.close();
+    }
+  });
 
 void test('an empty lock an earlier version left is discarded once no process has it open', () =>
   withLock(async (path) => {

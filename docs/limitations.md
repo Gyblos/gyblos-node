@@ -282,8 +282,10 @@ details.
 - There is no DHT or decentralized discovery; buyers rely on an index and their
   own record verification.
 - Unreachable withdrawal delivery relies on signed-record expiry.
-- Deleting or restoring the local public sequence state and automatic crash-lock
-  recovery are unsupported. Windows power-loss durability is unverified.
+- Deleting or restoring the local public sequence state is unsupported. A lock
+  from another computer or a recreated container is never replaced on its own
+  ([left-over locks](recovery.md#left-over-lock-files)). Windows power-loss
+  durability is unverified.
 - Readiness checks are skipped while inference runs. An engine that ignores
   abort holds the single check slot and keeps availability closed until it
   settles.

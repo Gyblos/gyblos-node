@@ -4,20 +4,30 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { BUYER_DISCOVERY } from '@gyblos/buyer/constants';
-import { buyerSelection } from '@gyblos/buyer/free-startup';
+import { buyerSelection, startFreeBuyer } from '@gyblos/buyer/free-startup';
 import { homeLayout, ROLE_FILES } from '@gyblos/config/home';
 import { startupFailure } from '@gyblos/node-app/buyer-free-main';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
+import { setupRole } from '@gyblos/node/roles';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { PROCESS_LOCK } from '@gyblos/runtime/constants';
 
 import { writeBuyerConfig } from './support/buyer-config';
 import { discoveryHome, discoveryRun } from './support/buyer-discovery';
-import { abandonedLocks, leaveLock, otherHostOwner } from './support/left-lock';
+import {
+  abandonedLocks,
+  deadOwner,
+  leaveLock,
+  otherHostOwner,
+} from './support/left-lock';
+import { NATIVE_CAPABILITY } from './support/native-runtime';
+import { SETUP_MINT } from './support/role-setups';
 
 const LOCKS = [BUYER_DISCOVERY.lockFile, ROLE_FILES.identityStateLock];
 
-async function configuredHome(t: test.TestContext) {
+async function configuredHome(t: test.TestContext, free = false) {
   const home = await discoveryHome();
-  const run = await discoveryRun();
+  const run = await discoveryRun(free);
   const previous = process.env.GYBLOS_HOME;
   const environment = {
     GYBLOS_HOME: await realpath(home.environment.GYBLOS_HOME),
@@ -65,5 +75,42 @@ void test('locks nobody can be using do not stop the buyer at start', async (t) 
   for (const { leave } of abandonedLocks()) {
     for (const file of LOCKS) await leave(join(directory, file));
     await buyerSelection();
+  }
+});
+
+void test(
+  'closing or recovering a channel does not depend on the locks of the seller search',
+  { skip: NATIVE_CAPABILITY.bindingSkip },
+  async (t) => {
+    const { directory } = await configuredHome(t, true);
+    await setupRole({ role: P2P_ROLES.BUYER, mint: SETUP_MINT });
+    for (const file of LOCKS)
+      await leaveLock(join(directory, file), otherHostOwner);
+    await assert.rejects(
+      startFreeBuyer({
+        recoveryOnly: true,
+        port: 0,
+        bind: async () => {
+          throw new Error('reached the connection');
+        },
+      }),
+      /reached the connection/,
+    );
+  },
+);
+
+void test('a dead lock whose old takeover guard cannot be judged stops the buyer at start', async (t) => {
+  const { directory } = await configuredHome(t);
+  for (const file of LOCKS) {
+    const path = join(directory, file);
+    const guard = path + PROCESS_LOCK.guardSuffix;
+    await leaveLock(path, deadOwner());
+    await leaveLock(guard, otherHostOwner);
+    await assert.rejects(buyerSelection(), {
+      code: NODE_ERROR_CODES.BUYER_RUNTIME_UNAVAILABLE,
+    });
+    await rm(path);
+    await buyerSelection();
+    await rm(guard);
   }
 });

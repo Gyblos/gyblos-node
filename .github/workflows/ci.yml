@@ -267,7 +267,7 @@ jobs:
         run: |
           test "$(gyblos --version)" = 0.0.0-ci.1
           gyblos buyer --help
-      - name: Windows CLI owner-only keys, buyer discovery storage and seller setup
+      - name: Windows CLI owner-only keys, buyer discovery storage, seller setup and process locks
         run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/process-lock-crash.test.ts tests/open-file-holders.test.ts
       # The running seller on Windows: the real daemon over native loopback with a synthetic engine, its
       # files, and the free transport. No network or devnet. The buyer-side lab acceptance joins once the

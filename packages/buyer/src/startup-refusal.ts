@@ -65,13 +65,16 @@ async function selectionConfig() {
     return refuse(FREE_BUYER_STARTUP.SELECTION_INVALID);
   }
 }
-export async function buyerSelection(overrides?: SelectionOverrides) {
+export async function buyerSelection(
+  overrides?: SelectionOverrides,
+  recoveryOnly = false,
+) {
   const config =
     (await selectionConfig()) ?? refuse(FREE_BUYER_STARTUP.SELECTION_MISSING);
   const merged = mergeSelectionOverrides(config, overrides);
   if (unknownPinnedSeller(merged, overrides))
     return refuse(FREE_BUYER_STARTUP.SELLER_UNKNOWN);
-  if (await blockedHomeLock(process.env, merged))
+  if (!recoveryOnly && (await blockedHomeLock(process.env, merged)))
     throw new NodeError(NODE_ERROR_CODES.BUYER_RUNTIME_UNAVAILABLE);
   try {
     return await prepareConfiguredBuyerSelection(process.env, merged);

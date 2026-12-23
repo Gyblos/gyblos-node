@@ -5,13 +5,15 @@
 // host, a file left unreadable by a crash mid-create) is refused until removed by hand.
 // Every failure is PrivateFileError with a static code. On macOS fsync does not flush the drive
 // cache (no F_FULLFSYNC from Node), so a power loss can still drop the last acknowledged write.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { constants, realpathSync, type Stats } from 'node:fs';
 import {
   link,
   lstat,
   mkdir,
   open,
+  readdir,
+  readlink,
   rename,
   stat,
   unlink,
@@ -365,6 +367,10 @@ export interface ProcessLockOwner {
   tag?: string;
 }
 
+interface RecordedOwner extends ProcessLockOwner {
+  space?: unknown;
+}
+
 // Lock paths this process holds or is acquiring, so it never acquires one twice.
 const HELD = new Set<string>();
 // Lock files (device and inode) this process created, with their open handles, so its own pid in a
@@ -397,12 +403,22 @@ async function ownFile(inspected: Stats) {
   }
 }
 
-async function stale(owner: ProcessLockOwner, inspected: Stats) {
+const processSpace = () => readlink('/proc/self/ns/pid').catch(() => undefined);
+const untouched = (inspected: Stats) =>
+  Date.now() - inspected.mtimeMs >= PROCESS_LOCK.emptyGraceMs;
+
+async function stale(owner: RecordedOwner, inspected: Stats) {
   if (owner.host !== hostname()) return false;
+  if (
+    owner.space !== undefined &&
+    owner.space !== (await processSpace()) &&
+    !untouched(inspected)
+  )
+    return false;
   if (owner.pid === process.pid) return !(await ownFile(inspected));
   return !alive(owner.pid);
 }
-async function ownerAt(path: string): Promise<ProcessLockOwner | undefined> {
+async function ownerAt(path: string): Promise<RecordedOwner | undefined> {
   const text = await readLinkedFile(
     path,
     PROCESS_LOCK.maxBytes,
@@ -423,10 +439,12 @@ async function ownerAt(path: string): Promise<ProcessLockOwner | undefined> {
     return fail();
   const tag = 'tag' in owner ? owner.tag : undefined;
   if (tag !== undefined && typeof tag !== 'string') return fail();
-  const pid = Number(owner.pid);
-  return tag === undefined
-    ? { pid, host: owner.host }
-    : { pid, host: owner.host, tag };
+  return {
+    pid: Number(owner.pid),
+    host: owner.host,
+    ...(tag === undefined ? {} : { tag }),
+    ...('space' in owner ? { space: owner.space } : {}),
+  };
 }
 
 export function processLockLiveOwner(path: string) {
@@ -440,7 +458,9 @@ export function processLockLiveOwner(path: string) {
     if (!inspected) return undefined;
     const owner = await ownerAt(path);
     if (!owner || owner.host !== hostname()) return undefined;
-    return (await stale(owner, inspected)) ? undefined : owner;
+    if (await stale(owner, inspected)) return undefined;
+    const { pid, host, tag } = owner;
+    return tag === undefined ? { pid, host } : { pid, host, tag };
   });
 }
 
@@ -453,15 +473,31 @@ async function abandoned(path: string, inspected: Stats) {
     const owner = await ownerAt(path);
     return owner !== undefined && (await stale(owner, inspected));
   }
+  return emptyFileAbandoned(path, inspected);
+}
+
+export async function emptyFileAbandoned(path: string, inspected: Stats) {
   return (
-    Date.now() - inspected.mtimeMs >= PROCESS_LOCK.emptyGraceMs &&
+    inspected.size === 0 &&
+    untouched(inspected) &&
     (await readPrivateFile(path, 0)) === '' &&
     !(await ownFile(inspected)) &&
     (await openOnlyHere(path, inspected))
   );
 }
 
+const guardOf = (path: string) => `${path}${PROCESS_LOCK.guardSuffix}`;
+
 export async function processLockBlocked(path: string) {
+  if (await lockFileBlocked(path)) return true;
+  const present = await lstat(path).then(
+    () => true,
+    () => false,
+  );
+  return present && (await lockFileBlocked(guardOf(path)));
+}
+
+async function lockFileBlocked(path: string) {
   try {
     return !(await abandoned(path, await lstat(path)));
   } catch (error) {
@@ -469,43 +505,68 @@ export async function processLockBlocked(path: string) {
   }
 }
 
-async function retire(path: string) {
-  const inspected = await lstat(path);
-  if (!(await abandoned(path, inspected))) fail();
-  const aside = `${path}.${randomUUID()}.stale`;
-  await rename(path, aside);
-  const moved = await lstat(aside);
-  if (moved.dev !== inspected.dev || moved.ino !== inspected.ino) {
-    await link(aside, path).catch(() => {});
-    await unlink(aside);
-    fail();
+async function instanceAt(path: string) {
+  const info = await lstat(path, { bigint: true });
+  const text = await readLinkedFile(
+    path,
+    PROCESS_LOCK.maxBytes,
+    PROCESS_LOCK.maxLinks,
+  );
+  return createHash('sha256')
+    .update([info.dev, info.ino, info.mtimeNs, text].join(':'))
+    .digest('hex');
+}
+
+async function sweep(path: string, dead: Stats) {
+  const directory = dirname(path);
+  const prefix = `${basename(path)}.`;
+  for (const name of await readdir(directory)) {
+    if (!name.startsWith(prefix)) continue;
+    const left = join(directory, name);
+    if (
+      name.endsWith(PROCESS_LOCK.successorSuffix) ||
+      (left === guardOf(path) && !(await lockFileBlocked(left))) ||
+      (PRIVATE_TEMPORARY_SUFFIX.test(name) &&
+        identity(await lstat(left)) === identity(dead))
+    )
+      await unlink(left).catch(() => {});
   }
-  await unlink(aside);
 }
 
-async function claimGuard(guard: string) {
-  const claimed = await create(guard);
-  if (claimed) return claimed;
-  await retire(guard);
-  return (await create(guard)) ?? fail();
-}
-
-async function takeOver(
+async function succeed(
   path: string,
-  tag?: string,
-): Promise<Created | undefined> {
-  const guard = `${path}${PROCESS_LOCK.guardSuffix}`;
-  const { file, id } = await claimGuard(guard);
+  dead: string,
+  claim: string,
+  claimed: Created,
+) {
   try {
-    await retire(path);
-    await sameFile(file, guard, PROCESS_LOCK.maxBytes);
-    return await create(path, tag);
-  } finally {
-    await sameFile(file, guard, PROCESS_LOCK.maxBytes)
-      .then(() => unlink(guard))
+    const inspected = await lstat(path);
+    if ((await instanceAt(path)) !== dead) fail();
+    await rename(claim, path);
+    await sweep(path, inspected).catch(() => {});
+    return claimed;
+  } catch (error) {
+    await sameFile(claimed.file, claim, PROCESS_LOCK.maxBytes)
+      .then(() => unlink(claim))
       .catch(() => {});
-    OWN_FILES.delete(id);
-    await file.close();
+    OWN_FILES.delete(claimed.id);
+    await claimed.file.close();
+    throw error;
+  }
+}
+
+async function takeOver(path: string, tag?: string): Promise<Created> {
+  if (await lockFileBlocked(guardOf(path))) fail();
+  const dead = await instanceAt(path);
+  let last = path;
+  let instance = dead;
+  for (;;) {
+    if (await lockFileBlocked(last)) fail();
+    const claim = `${path}.${instance}${PROCESS_LOCK.successorSuffix}`;
+    const claimed = await create(claim, tag);
+    if (claimed) return succeed(path, dead, claim, claimed);
+    instance = await instanceAt(claim);
+    last = claim;
   }
 }
 
@@ -561,9 +622,12 @@ async function create(
     () => false,
   );
   if (taken) return undefined;
+  const space = await processSpace();
   const owner = {
     pid: process.pid,
     host: hostname(),
+    id: randomUUID(),
+    ...(space === undefined ? {} : { space }),
     ...(tag === undefined ? {} : { tag }),
   };
   try {
