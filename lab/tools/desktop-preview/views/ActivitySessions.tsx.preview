@@ -1,5 +1,5 @@
 // Usage counts come from acknowledged replies and completed API requests.
-import { ArrowsClockwise, ArrowUpRight } from '@phosphor-icons/react';
+import { ArrowsClockwise, ArrowUpRight } from './Icons';
 import { useState } from 'react';
 import { X402_ACTION } from '../x402-model';
 import { PAYMENT_METHOD } from '../constants';

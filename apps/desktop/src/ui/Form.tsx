@@ -1,9 +1,9 @@
 // Shared form primitives for buyer surfaces; the caller owns values and actions.
-import { Copy, Question } from '@phosphor-icons/react';
 import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 
-import { BUTTON_VARIANT } from './constants';
-import { Button, IconButton } from './UI';
+import { CopyAction } from './CopyButton';
+import { Question } from './Icons';
+import { IconButton } from './UI';
 
 export function FormField({
   htmlFor,
@@ -50,6 +50,7 @@ export function CopyField({
   secret = false,
   actionLabel,
   disabled,
+  iconOnly,
   onCopy,
 }: {
   id: string;
@@ -58,7 +59,8 @@ export function CopyField({
   secret?: boolean;
   actionLabel: string;
   disabled?: boolean;
-  onCopy: () => void;
+  iconOnly?: boolean;
+  onCopy: () => Promise<boolean>;
 }) {
   return (
     <div className="ui-field">
@@ -70,15 +72,7 @@ export function CopyField({
           type={secret ? 'password' : 'text'}
           value={value}
         />
-        <Button
-          variant={BUTTON_VARIANT.GHOST}
-          aria-label={actionLabel}
-          disabled={disabled}
-          onClick={onCopy}
-        >
-          <Copy size={16} />
-          Copy
-        </Button>
+        <CopyAction label={actionLabel} disabled={disabled} onCopy={onCopy} />
       </div>
     </div>
   );

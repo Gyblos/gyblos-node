@@ -157,16 +157,26 @@ Si no llegó ninguna respuesta, Chat dice que aún no sabe si la pregunta se cob
 Una reserva anterior de una API key cuyo cobro aún no se conoce pausa solo las preguntas a su propio vendedor; los demás siguen respondiendo en Chat y en las herramientas conectadas. Si le preguntas a ese vendedor, Chat indica que este turno no tuvo ningún cargo y permite consultar si ese vendedor ya puede recibir solicitudes. El comprador revisa la reserva por sí solo.
 Si el canal impide el envío, abre **Billing → Limits → Manage chat budget** para revisar su estado o **Review sellers** para comprobar un cambio de condiciones o un reemplazo.
 
-Si la sesión ya no está activa, abre **API keys** para revisar el gasto de las API keys. En respuestas de pago interrumpidas, **Check status** puede actualizar el registro local de gastos cuando hay evidencia del pago. El estado de la sesión por sí solo no confirma el cobro de una respuesta concreta.
+Si la sesión ya no está activa, abre **Connect agents** para revisar el gasto de las API keys. En respuestas de pago interrumpidas, **Check status** puede actualizar el registro local de gastos cuando hay evidencia del pago. El estado de la sesión por sí solo no confirma el cobro de una respuesta concreta.
 
 El vendedor que ejecuta el modelo puede leer tus mensajes, y también su proveedor de motor, si usa uno. No
 envíes contraseñas, llaves ni otros secretos. Consulta [Datos y privacidad](/es/reference/data-and-privacy).
 
+## Elige un modelo [#elegir-un-modelo]
+
+**Models** muestra todos los modelos que tu comprador puede usar, con su contexto, número de ofertas y precio
+por millón de tokens. Usa **Free** y **Favorites**, o los menús de laboratorio, contexto y orden, para acortar
+la lista. La estrella guarda un favorito en este computador. **Compare** pone dos o tres modelos lado a lado.
+Elige un modelo para ver sus vendedores. El menú de modelos del Chat tiene los mismos favoritos y un filtro por
+laboratorio.
+
+**Quick actions**, la lupa de la barra lateral o ⌘K en macOS (Ctrl+K en Linux), encuentra una pantalla, un modelo o un chat guardado.
+
 ## Usa Gyblos desde otras herramientas [#llaves-de-api]
 
-**API keys** da a tus agentes de código y programas acceso a Gyblos a través de la app, con una API key
+**Connect agents** da a tus agentes de código y programas acceso a Gyblos a través de la app, con una API key
 y un límite de gasto. Las herramientas usan las API OpenAI Chat Completions, OpenAI Responses y Anthropic
-Messages, y **Connect a tool** configura OpenCode, pi, Codex CLI y Claude Code por ti. El Chat tiene su
+Messages, y la app configura OpenCode, pi, Codex CLI y Claude Code por ti. El Chat tiene su
 propio presupuesto y no usa el límite de una key.
 
 Para crear una key y conectar tus herramientas, consulta
@@ -228,8 +238,8 @@ El historial conserva las respuestas parciales, el método de pago y cualquier b
 
 ### Mainnet y Testnet [#redes]
 
-La barra de título muestra la red de pago. Una instalación nueva abre en **Mainnet**, que paga con USDC real en Solana. La app recuerda la red que eliges, y una instalación que ya usaba Testnet antes de que mainnet fuera la red por defecto sigue en Testnet.
-Para probar sin fondos reales, elige **Testnet** (devnet de Solana), que paga con USDC de prueba del faucet de
+Una instalación nueva abre en **Mainnet**, que paga con USDC real en Solana. Para ver y cambiar la red de pago en la barra de título, activa **Settings → Developer mode**. En Testnet la barra de título siempre la muestra. La app recuerda la red que eliges, y una instalación que ya usaba Testnet antes de que mainnet fuera la red por defecto sigue en Testnet.
+Para probar sin fondos reales, activa **Developer mode** y elige **Testnet** (devnet de Solana), que paga con USDC de prueba del faucet de
 Circle. Al cambiar de red, Gyblos se reinicia. Cada red necesita su propia sesión con la misma cuenta de GitHub. Cerrar sesión en este equipo afecta a ambas redes de la app.
 Si el cambio falla o no termina en un minuto, termina los pagos abiertos y vuelve a intentarlo.
 

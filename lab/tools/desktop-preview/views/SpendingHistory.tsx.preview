@@ -1,5 +1,5 @@
 // Show source-level usage while preserving the original provider payment reference.
-import { ArrowUpRight } from '@phosphor-icons/react';
+import { ArrowUpRight } from './Icons';
 import { useState, useSyncExternalStore } from 'react';
 import { x402Amount, x402Asset, x402PolicyExplorer, type X402Record } from '../x402-model';
 import type { ChatController } from './chat-controller';

@@ -50,16 +50,16 @@ Auto vuelva a usar solo ofertas gratis, desactiva **Use paid models** y elige **
 
 ## Crea una API key [#crear-una-api-key]
 
-1. En la app, abre **API keys**. Si te pide conectar tu comprador, elige **Open Billing** y
+1. En la app, abre **Connect agents**. Si te pide conectar tu comprador, elige **Open Billing** y
    arráncalo ahí.
-2. Elige **Create your first API key** o **New API key**, escribe un **Name** y un **Limit for this key**, y elige **Create API key**. El
+2. En **Choose your coding tool**, elige tu herramienta. Elige **Create API key**, o **+** junto a **API keys** si ya tienes una, escribe un **Name** y un **Limit for this key**, y elige **Create API key**. El
    límite es el total que puede gastar esta key, en USDC de la red elegida: USDC de prueba en Testnet y USDC
    real en Mainnet. Nunca se reinicia y no se puede subir después. Un límite de `0` permite solo modelos gratis.
 3. El diálogo **API key created** muestra la key enmascarada. Elige **Copy API key** ahora: es la única vez
-   que se copia la key completa. Para OpenCode, Codex CLI, pi o Claude Code, elige **Connect a tool** y sigue
-   con [Conecta un agente de código](#conectar-un-agente-de-codigo). Para otras herramientas, elige
-   **Other tools** en **Connect a tool**, después **Create an API key** y **Copy API key** en el diálogo que
-   se abre, y luego **Copy Base URL**. Pega la key directamente en tu herramienta. Una key copiada se borra
+   que se copia la key completa. Para OpenCode, Codex CLI, pi o Claude Code, sigue
+   con [Conecta un agente de código](#conectar-un-agente-de-codigo). Para cualquier otra herramienta, elige
+   **Other tools**, después **Create API key** y **Copy API key** en el diálogo que se abre, y luego
+   **Copy Base URL**. Pega la key directamente en tu herramienta. Una key copiada se borra
    del portapapeles a los 30 segundos.
 
 La app nunca vuelve a mostrar la key completa. La key completa solo se puede copiar mientras su diálogo de creación está abierto y dentro de los 10 minutos posteriores a crearla. Una key aparece como vista enmascarada, `gyb_••••abcd`, con
@@ -76,9 +76,9 @@ y, si cambió, actualiza tu herramienta o elige **Connect again**.
 
 La app conecta OpenCode, Codex CLI, pi y Claude Code por ti, con todos los modelos que puede usar:
 
-1. En **API keys**, elige la herramienta en **Connect a tool**, o elige **Connect a tool** en el diálogo que abre
-   el botón de engranaje (**Manage**) de una key.
-2. En **Choose an API key**, elige la key que usará la herramienta.
+1. En **Connect agents**, elige la herramienta en **Choose your coding tool**. El botón de enlace junto a una key
+   hace lo mismo con esa key ya elegida.
+2. En el primer paso, elige la key que usará la herramienta.
 3. Elige **Connect OpenCode**, **Connect Codex**, **Connect Pi** o **Connect Claude Code**.
 
 La app guarda la key en un archivo de key privado en su carpeta de datos en cuanto la creas, `agent-keys/<ID de la key>.key`.

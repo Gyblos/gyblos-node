@@ -2299,8 +2299,7 @@ html .app.desktop-frame .composer-bottom .ui-composer-action {
   white-space: nowrap;
 }
 .desktop-frame .pk-code-title::before {
-  content: '·';
-  margin-right: 8px;
+  content: none;
 }
 html .app.desktop-frame .pk-code-copy {
   display: inline-flex;

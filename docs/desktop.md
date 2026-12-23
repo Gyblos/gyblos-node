@@ -9,9 +9,9 @@ download, first launch and everyday use, and
 [apps/desktop/DESIGN.md](../apps/desktop/DESIGN.md) owns the visual system.
 
 The app is experimental. It pays on Solana devnet (**Testnet**) or Solana
-mainnet (**Mainnet**), chosen in the title bar. Release packages are signed once
-the signing accounts are set up ([desktop-signing.md](desktop-signing.md));
-until then they are unsigned.
+mainnet (**Mainnet**), chosen in the title bar when **Settings → Developer
+mode** is on. Release packages are signed once the signing accounts are set up
+([desktop-signing.md](desktop-signing.md)); until then they are unsigned.
 
 ## Desktop sign-in
 
@@ -38,15 +38,18 @@ inference. Chat, private key export and API key handlers remain unregistered.
 
 ## Screens
 
-| Screen   | What it does                                                                                     |
-| -------- | ------------------------------------------------------------------------------------------------ |
-| Chat     | Saved conversations and drafts; the composer picks model, thinking, tools and payment method     |
-| Models   | Searchable model list with a network check against the discovery index                           |
-| Plugins  | Web tools; unavailable services show as unavailable                                              |
-| API keys | Buyer API keys, their Base URL and limits, and agent setup ([buyer API keys](buyer-api-keys.md)) |
-| Usage    | Chat and agent usage history; pick 24h, 7d, 30d or All                                           |
-| Billing  | Overview and wallet access, payment channels, payment history and spending limits                |
-| Settings | Appearance, payment channels, the buyer promo code, the design-system preview and versions       |
+| Screen         | What it does                                                                                               |
+| -------------- | ---------------------------------------------------------------------------------------------------------- |
+| Connect agents | Agent setup, buyer API keys, their Base URL and limits ([buyer API keys](buyer-api-keys.md))               |
+| Models         | Searchable model list with filters, favorites, comparison and a network check against the discovery index  |
+| Chat           | Saved conversations and drafts; the composer picks model, thinking, tools and payment method               |
+| Usage          | Chat usage history by chat or by model; pick 24h, 7d, 30d or All                                           |
+| Billing        | Overview and wallet access, payment channels, payment history and spending limits                          |
+| Plugins        | Web tools; unavailable services show as unavailable                                                        |
+| Settings       | Appearance, payment channels, the buyer promo code, Developer mode, the design-system preview and versions |
+
+**Quick actions** (the sidebar's magnifier, ⌘K or Ctrl+K) finds a screen, a
+model or a saved chat.
 
 The status bar shows **Update to** when the latest GitHub release is newer than
 the app and includes a build for this platform. Pressing it opens a small window
@@ -395,8 +398,9 @@ buyer stops choosing that seller for later paid requests until it restarts or
 the bounded list releases it. Its free offers stay available. Finishing does not
 submit a deferred aggregate payment or prove a refund.
 
-The title bar's **Payment network** switch reads and changes the network through
-the `window.desktopNetwork` bridge (`network-model.ts`), held by one
+The title bar's **Payment network** switch, shown with Developer mode on or
+while on Testnet, reads and changes the network through the
+`window.desktopNetwork` bridge (`network-model.ts`), held by one
 `DesktopNetworkProvider` store per renderer. After a successful switch the main
 process reloads the window, because the window cancels navigation the renderer
 starts; if that reload does not finish (`DESKTOP_NETWORK.RELOAD_MS`), the app

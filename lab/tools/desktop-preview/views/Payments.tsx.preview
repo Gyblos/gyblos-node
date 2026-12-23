@@ -1,6 +1,6 @@
 import { WelcomeCredit as CreditView } from './WelcomeCredit';
 import { WELCOME_STATUS as W } from '@gyblos/config/desktop-login';
-import { ArrowsClockwise, Key, Plus, Wallet } from '@phosphor-icons/react';
+import { ArrowsClockwise, Key, Plus, Wallet } from './Icons';
 import { useState, type KeyboardEvent } from 'react';
 import { ActionButton } from './ActionButton';
 import { BillingChannels } from './BillingChannels';

@@ -2,21 +2,12 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { reviewBrand } from '../../lab/tools/desktop-preview/brand-build';
+import { previewStyles } from '../support/desktop-preview-styles';
 
 const views = 'lab/tools/desktop-preview/views/';
-const icons = () => readFile(views + 'HugeIcons.tsx.preview', 'utf8');
-
-void test('the mockup loads every renderer icon from Hugeicons', () => {
-  const { resolveId } = reviewBrand('/desktop');
-  assert.equal(typeof resolveId, 'function');
-  if (typeof resolveId !== 'function') return;
-  const resolved = Reflect.apply(resolveId, undefined, [
-    '@phosphor-icons/react',
-    '/desktop/src/ui/Settings.tsx',
-  ]);
-  assert.equal(resolved, '/desktop/src/ui/HugeIcons.tsx');
-});
+const icons = async () =>
+  (await readFile('apps/desktop/src/ui/Icons.tsx', 'utf8')) +
+  (await readFile(views + 'MockupIcons.tsx.preview', 'utf8'));
 
 void test('every icon a screen names has a Hugeicons drawing', async () => {
   const source = await icons();
@@ -29,7 +20,7 @@ void test('every icon a screen names has a Hugeicons drawing', async () => {
   const names = new Set<string>();
   for (const file of files)
     for (const [, list = ''] of (await readFile(file, 'utf8')).matchAll(
-      /import\s*\{([^}]*)\}\s*from\s*'@phosphor-icons\/react'/g,
+      /import\s*\{([^}]*)\}\s*from\s*'\.[^']*\/Icons'/g,
     ))
       for (const item of list.split(',')) {
         const name = item.trim().split(' as ')[0];
@@ -62,7 +53,7 @@ void test('Channels keeps its explanation behind the help mark', async () => {
 });
 
 void test('a disclosure that draws its own arrow gets no second one', async () => {
-  const css = await readFile('lab/tools/desktop-preview/preview.css', 'utf8');
+  const css = await previewStyles();
   const selectors =
     css.match(/[^{}]*\bdetails[^{}]*> summary::after \{/g) ?? [];
   assert.ok(selectors.length > 0);

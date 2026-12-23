@@ -1,6 +1,6 @@
 // Appearance, account-wide buyer preferences (seller mode, free-model fallback, Testnet) with the
 // proposed buyer config.toml, and product information, built from the shared compact primitives.
-import { CaretDown, Check, Code, Gauge, Info, Question } from '@phosphor-icons/react';
+import { CaretDown, Check, Code, Gauge, Info, Question } from './Icons';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';

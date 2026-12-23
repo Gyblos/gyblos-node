@@ -47,11 +47,15 @@ export function announcedModels(
             item.quantization,
           ]
             .filter(Boolean)
-            .join(' · ') || 'Signed announcement',
+            .join(', ') || 'Signed announcement',
         category: MODEL_CATEGORY.EVERYDAY,
         context: item.contextTokens.toLocaleString(),
         contextTokens: item.contextTokens,
+        ...(item.sellerFingerprint && {
+          seller: sellerLabel(item.sellerFingerprint),
+        }),
         ...(item.variant && { variant: item.variant }),
+        ...(item.quantization && { quantization: item.quantization }),
         providers: item.announcements,
         free,
         input,

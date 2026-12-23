@@ -65,36 +65,19 @@ void test('the keyring hint names Linux and the reminder speaks of a checked fil
   assert.match(gate, /No checked recovery file yet\./);
 });
 
-void test('the ready screen keeps a stable recovery refresh so Show private key can respond', async () => {
-  const sourceText = await source('WalletBackup.tsx');
-  const preview =
-    transformBrand(sourceText, 'desktop/src/ui/WalletBackup.tsx', 'desktop') ??
-    sourceText;
-  assert.match(
-    preview,
-    /const refresh = useCallback\(\(\) => void run\(BACKUP_LOCATION_ACTION.READ\), \[run\]\)/,
-  );
-  assert.doesNotMatch(preview, /refresh: \(\) => void run/);
-});
-
 void test('wallet copy and hide use icon actions with inline confirmation and protected key copying', async () => {
-  const render = async (name: string) =>
-    transformBrand(await source(name), 'desktop/src/ui/' + name, 'desktop');
+  const render = async (name: string) => {
+    const text = await source(name);
+    return transformBrand(text, 'desktop/src/ui/' + name, 'desktop') ?? text;
+  };
   const key = await render('PrivateKey.tsx');
-  assert.ok(key);
-  assert.ok(key.includes('<PreviewCopyIcon label="Copy private key"'));
+  assert.match(key, /<CopyIcon\s+label="Copy private key"/);
   assert.ok(key.includes('label="Hide private key"'));
   assert.ok(key.includes('copyPrivateKey(secret)'));
   assert.ok(key.includes('if (event.repeat) event.preventDefault()'));
-  assert.ok((await render('WalletOnboardingSteps.tsx'))?.includes('iconOnly'));
-  assert.ok((await render('Form.tsx'))?.includes('iconOnly={iconOnly}'));
-  const kit = await readFile(
-    new URL(
-      '../../lab/tools/desktop-preview/views/PreviewKit.tsx.preview',
-      import.meta.url,
-    ),
-    'utf8',
-  );
-  assert.match(kit, /if \(iconOnly\) return <PreviewCopyIcon/);
-  assert.match(kit, /className="sr-only" role="status"/);
+  assert.ok((await render('WalletOnboardingSteps.tsx')).includes('iconOnly'));
+  assert.match(await render('Form.tsx'), /iconOnly/);
+  const copy = await render('CopyButton.tsx');
+  assert.match(copy, /iconOnly/);
+  assert.match(copy, /role="status"/);
 });

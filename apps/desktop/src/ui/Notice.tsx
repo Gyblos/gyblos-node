@@ -1,6 +1,6 @@
-import { Info, Warning } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 
+import { Info, Warning } from './Icons';
 import { TONE, type Tone } from './status-tone';
 
 export function Notice({

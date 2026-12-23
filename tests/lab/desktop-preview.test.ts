@@ -265,8 +265,8 @@ void test('preview Vite configuration ignores synthetic local environment and co
 void test('preview brand hooks normalize Windows module identifiers', async () => {
   const { transformBrand } =
     await import('../../lab/tools/desktop-preview/brand-build');
-  const theme = await readFile(
-    new URL('../../apps/desktop/src/theme.ts', import.meta.url),
+  const key = await readFile(
+    new URL('../../apps/desktop/src/ui/PrivateKey.tsx', import.meta.url),
     'utf8',
   );
   const signal = await readFile(
@@ -275,8 +275,12 @@ void test('preview brand hooks normalize Windows module identifiers', async () =
   );
   const desktop = 'C:\\repo\\apps\\desktop';
   assert.match(
-    transformBrand(theme, 'C:/repo/apps/desktop/src/theme.ts', desktop) ?? '',
-    /#141414/,
+    transformBrand(
+      key,
+      'C:/repo/apps/desktop/src/ui/PrivateKey.tsx',
+      desktop,
+    ) ?? '',
+    /URLSearchParams\(location[.]search\)[.]has/,
   );
   assert.equal(
     transformBrand(signal, 'C:/repo/apps/desktop/src/ui/Signal.tsx', desktop),
@@ -287,17 +291,17 @@ void test('preview brand hooks normalize Windows module identifiers', async () =
 void test('preview brand hooks accept Windows CRLF source files', async () => {
   const { transformBrand } =
     await import('../../lab/tools/desktop-preview/brand-build');
-  const theme = await readFile(
-    new URL('../../apps/desktop/src/theme.ts', import.meta.url),
+  const key = await readFile(
+    new URL('../../apps/desktop/src/ui/PrivateKey.tsx', import.meta.url),
     'utf8',
   );
   assert.match(
     transformBrand(
-      theme.replaceAll('\r\n', '\n').replaceAll('\n', '\r\n'),
-      'C:/repo/apps/desktop/src/theme.ts',
+      key.replaceAll('\r\n', '\n').replaceAll('\n', '\r\n'),
+      'C:/repo/apps/desktop/src/ui/PrivateKey.tsx',
       'C:/repo/apps/desktop',
     ) ?? '',
-    /#141414/,
+    /URLSearchParams\(location[.]search\)[.]has/,
   );
 });
 

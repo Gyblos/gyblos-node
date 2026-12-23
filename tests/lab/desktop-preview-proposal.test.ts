@@ -17,6 +17,7 @@ import {
   PREVIEW_PROMPT,
 } from '../../lab/tools/desktop-preview/constants';
 import { probePreview } from '../../lab/tools/desktop-preview/probe-preview';
+import { previewStyles } from '../support/desktop-preview-styles';
 
 const preview = new URL('../../lab/tools/desktop-preview/', import.meta.url);
 const read = (name: string) => readFile(new URL(name, preview), 'utf8');
@@ -62,21 +63,18 @@ void test('copy actions share one component with hover, focus and a visible Copi
   assert.match(kit, /PREVIEW\.copyFeedbackMs/);
   assert.match(kit, /className="pk-copy-feedback" role="status"/);
   assert.match(kit, /<Tag tone=\{TONE\.SUCCESS\} done>Copied<\/Tag>/);
-  const css = await read('preview.css');
+  const css = await previewStyles();
   assert.match(css, /\.pk-copy:hover \{/);
   assert.match(
     css,
     /\.pk-copy:focus-visible \{[^}]*outline: 2px solid var\(--focus\)/,
   );
   assert.match(css, /\.pk-copy-feedback \{/);
-  const build = await read('brand-build.ts');
-  for (const file of [
-    'src/ui/Form.tsx',
-    'src/ui/BuyerFunding.tsx',
-    'src/ui/WalletOnboardingSteps.tsx',
-  ])
-    assert.match(build, new RegExp(file.replace(/[./]/g, '\\$&')));
-  assert.match(build, /'CopyButton'/);
+  for (const file of ['Form', 'PrivateKey'])
+    assert.match(
+      await readFile('apps/desktop/src/ui/' + file + '.tsx', 'utf8'),
+      /from '\.\/CopyButton'/,
+    );
   assert.match(kit, /export function PreviewShortWalletTurn\(/);
   assert.doesNotMatch(kit, /setTimeout\(\(\) => setCopied\(false\), 1000\)/);
 });
@@ -100,7 +98,7 @@ void test('the footer update control is only the Update to <version> button (opt
     assert.ok(!kit.includes(label), label);
   assert.match(kit, /PREVIEW_FOOTER\.QUERY/);
   assert.match(kit, /<PreviewUpdateControl/);
-  const css = await read('preview.css');
+  const css = await previewStyles();
   assert.doesNotMatch(
     css,
     /preview-update-refresh|preview-update-current|preview-spin/,

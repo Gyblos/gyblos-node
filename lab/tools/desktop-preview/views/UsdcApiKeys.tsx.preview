@@ -1,5 +1,5 @@
 import { detectedAgents, previewAgentReply } from '../../../../lab/tools/desktop-preview/agent-setup';
-import { ArrowsClockwise, CaretDown, CaretUp, Check, CheckCircle, Copy, FolderOpen, GearSix, Key, LinkSimple, PlugsConnected, Plus } from '@phosphor-icons/react';
+import { ArrowsClockwise, CaretDown, CaretUp, Check, CheckCircle, Copy, FolderOpen, GearSix, Key, LinkSimple, PlugsConnected, Plus } from './Icons';
 // Buyer-owned USDC key management uses shared forms and financial facts; no wallet keys enter the view.
 import { useEffect, useState, type ReactNode } from 'react';
 

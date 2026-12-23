@@ -1,4 +1,3 @@
-import { CaretRight } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 
 import { RESPONSE_METRICS } from '../constants';
@@ -8,6 +7,7 @@ import {
   type TurnTiming,
 } from './chat-state';
 import { TURN_ACTIVITY } from './constants';
+import { CaretRight } from './Icons';
 import { SignalMark } from './Signal';
 
 export function TurnActivity({

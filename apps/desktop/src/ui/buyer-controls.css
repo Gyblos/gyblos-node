@@ -84,7 +84,7 @@ html
   background: var(--raised);
   color: var(--ink);
 }
-@container (max-width: 620px) {
+@container (max-width: 440px) {
   .desktop-frame .preview-simple-table thead {
     display: none;
   }

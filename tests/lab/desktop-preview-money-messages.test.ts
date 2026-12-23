@@ -150,15 +150,15 @@ void test('the shipped Billing shows an empty wallet and opening deposits in the
       [
         MONEY_COPY.noBalance,
         '1.50 opening',
-        'Not confirmed yet · 2 channels',
-        '2 channels · 1.50 USDC opening, not confirmed yet',
+        'Not confirmed yet, 2 channels',
+        '2 channels, 1.50 USDC opening, not confirmed yet',
       ],
     ],
     [
       PREVIEW_POOL.MIXED,
       [
-        '2 channels · 1.00 more opening',
-        '2 channels · 0.75 USDC held for sellers · 1.00 opening',
+        '2 channels, 1.00 more opening',
+        '2 channels, 0.75 USDC held for sellers, 1.00 opening',
       ],
     ],
   ] as const) {

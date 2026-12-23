@@ -1,4 +1,4 @@
-import { Brain, Check } from '@phosphor-icons/react';
+import { Brain, Check } from './Icons';
 
 import {
   REASONING_LEVELS,

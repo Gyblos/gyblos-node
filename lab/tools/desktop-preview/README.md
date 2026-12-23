@@ -218,10 +218,10 @@ attribution already live in `apps/docs/public/brand/`. The brand source is
 build this preview.
 
 `brand-build.ts` selects the browser-only implementations under `views/` and
-adapts renderer modules while bundling. The shared card is
-`views/StatCard.tsx.preview` and the Payments layout is
-`views/Payments.tsx.preview`. Their styles are in `preview.css`. The unmodified
-desktop renderer is also built as a comparison baseline.
+adapts renderer modules while bundling. The shared card is the app's own
+`StatCard` and the Payments layout is `views/Payments.tsx.preview`.
+`preview.css` holds only proposal styles. The unmodified desktop renderer is
+also built as a comparison baseline.
 
 The title bar shows the Testnet / Mainnet selector only in developer mode
 (Settings, Developer), which is off by default; without it the app is on Mainnet
@@ -406,10 +406,9 @@ Usage shows one table at a time: "By chat or key" lists each chat and API key,
 "By model" adds up requests, tokens and cost per model (`&view=models`).
 
 Icons come from [Hugeicons](https://hugeicons.com) free stroke set (MIT,
-`@hugeicons/core-free-icons`). Views keep importing the names the shipped
-renderer uses; `views/HugeIcons.tsx.preview` maps each one to its drawing, and
-the preview build resolves the import there. The shipped desktop app and the
-unmodified baseline in `dist/desktop` keep Phosphor until an approved port.
+`@hugeicons/core-free-icons`). The shipped `apps/desktop/src/ui/Icons.tsx` maps
+each name to its drawing; `views/MockupIcons.tsx.preview` adds the ones only the
+mockup uses.
 
 Use the shared StatCard inside a StatGrid for summary metrics in the mockup.
 Each card shows an icon, label and regular-weight value. Supply the formatted

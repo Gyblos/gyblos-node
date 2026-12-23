@@ -1,4 +1,4 @@
-import { Coins, GearSix } from '@phosphor-icons/react';
+import { Coins, GearSix } from './Icons';
 import { useEffect, useState } from 'react';
 
 import { modelFamily } from '@gyblos/protocol/model-family';

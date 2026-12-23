@@ -2,12 +2,12 @@ import { replaceEach } from './brand-replace';
 
 const MODAL_REWRITES: readonly [string, string][] = [
   [
-    '  origin,\n}: {\n  title: string;',
-    '  origin,\n  aside,\n  lead,\n}: {\n  title: string;\n  aside?: ReactNode;\n  lead?: ReactNode;',
+    '  lead,\n}: {\n  title: string;',
+    '  lead,\n  aside,\n}: {\n  title: string;\n  aside?: ReactNode;',
   ],
   [
     '            {title}\n          </h2>',
-    '            {lead}{title}\n            {aside}\n          </h2>',
+    '            {title}\n            {aside}\n          </h2>',
   ],
 ];
 

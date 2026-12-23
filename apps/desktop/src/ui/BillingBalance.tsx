@@ -1,4 +1,3 @@
-import { ArrowsClockwise, Receipt, Vault, Wallet } from '@phosphor-icons/react';
 import { useRef, useState } from 'react';
 
 import type { DesktopChannelList } from '../channels-model';
@@ -8,6 +7,7 @@ import { ActionButton } from './ActionButton';
 import { requestBuyerFundingRefresh } from './buyer-funding-refresh';
 import { channelsOverviewView } from './channel-rows';
 import { BUTTON_VARIANT } from './constants';
+import { ArrowsClockwise, Plus } from './Icons';
 import type { Tab } from './PaymentTabs';
 import { spendingBySource } from './SpendingLimits';
 import { spentDetail } from './spent-detail';
@@ -53,6 +53,7 @@ export function BillingBalance({
             onClick={() => void refresh()}
           />
           <Button variant={BUTTON_VARIANT.PRIMARY} onClick={onAddFunds}>
+            <Plus size={16} aria-hidden="true" />
             Add funds
           </Button>
         </span>
@@ -115,25 +116,22 @@ function BalanceCards({
   return (
     <StatGrid>
       <StatCard
-        label="Available · USDC"
+        label="Available USDC"
         help="USDC in your wallet that is not held in a channel. New channels are paid from here."
         value={available}
         detail={availableDetail(funding, loading)}
-        icon={Wallet}
       />
       <StatCard
-        label="In open channels · USDC"
+        label="USDC in open channels"
         help="Deposits held for sellers you are using. What you do not use comes back when the channel closes."
         value={held.held}
         detail={held.detail}
-        icon={Vault}
       />
       <StatCard
-        label="Spent · USDC"
+        label="Spent USDC"
         help="USDC paid in the current chat session and by API keys. Free models cost nothing."
         value={spent.atomic === null ? null : usdcDigits(String(spent.atomic))}
         detail={spent.detail}
-        icon={Receipt}
       />
     </StatGrid>
   );

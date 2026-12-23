@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
+import { previewStyles } from '../support/desktop-preview-styles';
+
 const preview = new URL('../../lab/tools/desktop-preview/', import.meta.url);
 const source = (path: string) => readFile(new URL(path, preview), 'utf8');
 
@@ -74,7 +76,7 @@ void test('each protocol category has a named icon in the compact catalog and fi
     ),
   );
   assert.ok(
-    (await source('preview.css')).includes(
+    (await previewStyles()).includes(
       '.preview-category-menu .dropdown-content',
     ),
   );
@@ -94,19 +96,19 @@ void test('model columns align with named headers and category hints explain eac
 });
 
 void test('the preview footer keeps network status left and groups wallet controls on the right', async () => {
-  const css = await source('preview.css');
+  const css = await previewStyles();
   assert.match(css, /\.preview-status-end\s*\{[^}]*margin-inline-start: auto/);
 });
 
 void test('model pagination keeps the row count beside its controls', async () => {
   assert.match(
-    await source('preview.css'),
+    await previewStyles(),
     /\[aria-label='Model catalog pagination'\]\s*\.ui-pagination-summary\s*\{[^}]*margin-inline-end: 0/,
   );
 });
 
 void test('catalog headers use the list surface and a quiet divider', async () => {
-  const css = await source('preview.css');
+  const css = await previewStyles();
   const header =
     css.split('.desktop-frame .preview-model-columns {')[1]?.split('}')[0] ??
     '';
@@ -297,12 +299,12 @@ void test('a picker row has the only favorite action, without selecting the offe
 });
 
 void test('picker opens at its measured width to preserve the viewport gutter', async () => {
-  const css = await source('preview.css');
+  const css = await previewStyles();
   assert.match(css, /\.gy-picker:popover-open\s*\{\s*scale: 1;/);
 });
 
 void test('the compact model picker grows with results up to a scroll limit', async () => {
-  const css = await source('preview.css');
+  const css = await previewStyles();
   assert.match(
     css,
     /--seller-menu-width: calc\(21\.5rem \+ var\(--publisher-rail\)\)/,
@@ -324,7 +326,7 @@ void test('quick picks use the filter toolbar instead of a model row', async () 
 });
 
 void test('the model picker keeps a scrollable publisher column on the left', async () => {
-  const css = await source('preview.css');
+  const css = await previewStyles();
   const rail = css.match(/\.gy-labs \{([^}]+)\}/)?.[1] ?? '';
   assert.match(rail, /inset: 0 auto 0 0/);
   assert.match(rail, /flex-direction: column/);
@@ -337,7 +339,7 @@ void test('the network filter uses a globe instead of borrowing a publisher logo
 });
 
 void test('publisher filters use the same corners as other icon buttons', async () => {
-  const css = await source('preview.css');
+  const css = await previewStyles();
   const rail =
     css
       .replace(/\s+/g, ' ')
@@ -347,7 +349,7 @@ void test('publisher filters use the same corners as other icon buttons', async 
 });
 
 void test('the model menu dims the page and adds no border of its own', async () => {
-  const css = await source('preview.css');
+  const css = await previewStyles();
   assert.match(css, /\.desktop-frame \.gy-picker::backdrop \{/);
   assert.match(css, /\.desktop-frame\.light \.gy-picker::backdrop \{/);
   assert.doesNotMatch(
@@ -357,7 +359,7 @@ void test('the model menu dims the page and adds no border of its own', async ()
 });
 
 void test('the composer anchors the picker left', async () => {
-  const css = await source('preview.css');
+  const css = await previewStyles();
   assert.match(css, /\.ui-model-trigger\s*\{\s*order: -1;/);
 });
 
@@ -371,7 +373,7 @@ void test('the menu footer actions are icon buttons with a name', async () => {
 });
 
 void test('catalog sorting uses flat labels aligned with the row text', async () => {
-  const css = await source('preview.css');
+  const css = await previewStyles();
   const sort =
     css
       .replace(/\s+/g, ' ')

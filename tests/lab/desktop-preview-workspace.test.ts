@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
+import { previewStyles } from '../support/desktop-preview-styles';
+
 const root = new URL('../../lab/tools/desktop-preview/', import.meta.url);
 const read = (name: string) => readFile(new URL(name, root), 'utf8');
 
@@ -12,7 +14,7 @@ void test('the palette uses sidebar destinations, saved chat titles and the norm
   assert.match(rail, /conversationTitle/);
   assert.match(rail, /removed.includes/);
   assert.match(rail, /aria-activedescendant/);
-  assert.match(build, /setCommandsOpen\(true\)/);
+  assert.match(build, /setCommandsOpen=\{setQuickActionsOpen\}/);
   assert.match(build, /choose\(next\)/);
 });
 
@@ -50,10 +52,7 @@ void test('advanced preferences collapse and the preview respects reduced motion
     await read('views/Settings.tsx.preview'),
     /aria-expanded=\{advanced\}/,
   );
-  assert.match(
-    await read('preview.css'),
-    /prefers-reduced-motion: no-preference/,
-  );
+  assert.match(await previewStyles(), /prefers-reduced-motion: no-preference/);
 });
 
 void test('chat regeneration protects drafts and uses normal submission', async () => {

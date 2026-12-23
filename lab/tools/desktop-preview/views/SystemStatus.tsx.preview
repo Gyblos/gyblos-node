@@ -1,4 +1,4 @@
-import { CheckCircle, Info, Warning, WarningCircle } from '@phosphor-icons/react';
+import { CheckCircle, Info, Warning, WarningCircle } from './Icons';
 import { useState } from 'react';
 
 import { SOLANA_NETWORKS } from '@gyblos/config/network';

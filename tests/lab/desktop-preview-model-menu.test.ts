@@ -12,6 +12,7 @@ import {
 } from '../../lab/tools/desktop-preview/constants';
 import { previewExhaustedAfterLimit } from '../../lab/tools/desktop-preview/funding';
 import { render } from '../../lab/tools/desktop-preview/preview-render';
+import { previewStyles } from '../support/desktop-preview-styles';
 
 const preview = new URL('../../lab/tools/desktop-preview/', import.meta.url);
 const source = (path: string) => readFile(new URL(path, preview), 'utf8');
@@ -71,7 +72,7 @@ void test('a multi-seller row keeps one compact price token and no seller or acc
 });
 
 void test('the model name in the menu wraps instead of truncating with an ellipsis', async () => {
-  const css = await source('preview.css');
+  const css = await previewStyles();
   const start = css.indexOf('.gy-picker .gy-option .ui-item-title strong');
   assert.ok(start > 0, 'the picker name rule exists');
   const block = css.slice(start, css.indexOf('}', start));
@@ -86,7 +87,7 @@ void test('a model row keeps the name and price, and the details card holds the 
   const start = dropdown.indexOf('className="gy-inspector"');
   assert.ok(start > 0, 'the details card exists');
   const card = dropdown.slice(start, dropdown.indexOf('</Facts>', start));
-  for (const label of ['Context', 'Input / 1M', 'Output / 1M'])
+  for (const label of ['Context', 'In / 1M', 'Out / 1M'])
     assert.ok(card.includes('label="' + label + '"'), label);
   assert.doesNotMatch(card, /<Button|<IconButton/);
 });

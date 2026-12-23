@@ -1,4 +1,3 @@
-import { Check, CheckCircle, X } from '@phosphor-icons/react';
 import {
   useCallback,
   useEffect,
@@ -47,6 +46,7 @@ import { ConversationDetails } from './ui/ConversationDetails';
 import { authorizeDemo, DEMO_ACCOUNT, DEMO_AUTH } from './ui/demo-account';
 import { DesignSystem } from './ui/DesignSystem';
 import { FormField, FormInput } from './ui/Form';
+import { Check, CheckCircle, X } from './ui/Icons';
 import { InstallLocationPrompt } from './ui/InstallLocationPrompt';
 import { Modal } from './ui/Modal';
 import { chatModelFamily } from './ui/model-mark';
@@ -82,6 +82,7 @@ import { PageBody } from './ui/PageBody';
 import { PaidSellerDialog } from './ui/PaidSellerDialog';
 import { Payments } from './ui/Payments';
 import type { Tab } from './ui/PaymentTabs';
+import { QuickActions } from './ui/QuickActions';
 import { ReportBugButton } from './ui/ReportBug';
 import { Settings } from './ui/Settings';
 import { StatusBalance } from './ui/StatusBalance';
@@ -265,6 +266,7 @@ export function DesktopApp() {
   const chatRef = useRef<ChatHandle>(null);
   const [chatController] = useState(() => new ChatController('first-chat'));
   const conversationStorage = useChatArchive(chatController);
+  const [quickActionsOpen, setQuickActionsOpen] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
   const [connectedTools] = useState<ToolId[]>([]);
   const content = useRef<HTMLDivElement>(null);
@@ -301,7 +303,7 @@ export function DesktopApp() {
         toggleSidebar();
       } else if (key === 'k') {
         event.preventDefault();
-        navigate(UI_VIEW.MODELS);
+        setQuickActionsOpen(true);
       } else if (key === 'n' && view === UI_VIEW.CHAT && !chatBusy) {
         event.preventDefault();
         chatRef.current?.newChat();
@@ -396,7 +398,7 @@ export function DesktopApp() {
       free: !paid,
     });
     setConfirmedPolicy(policy.policyId);
-    setToast(name + ' · Auto selected');
+    setToast(name + ', Auto selected');
   }
   function choose(next: Model) {
     autoAttempt.current++;
@@ -471,8 +473,27 @@ export function DesktopApp() {
           chatRef.current?.openChat(id);
           navigate(UI_VIEW.CHAT);
         }}
+        onQuickActions={() => setQuickActionsOpen(true)}
         notify={setToast}
       />
+      <MotionPresence>
+        {quickActionsOpen && (
+          <QuickActions
+            chat={chatController}
+            models={networkModels}
+            close={() => setQuickActionsOpen(false)}
+            navigate={navigate}
+            onOpenChat={(id) => {
+              chatRef.current?.openChat(id);
+              navigate(UI_VIEW.CHAT);
+            }}
+            onModel={(offer) => {
+              navigate(UI_VIEW.CHAT);
+              choose(offer);
+            }}
+          />
+        )}
+      </MotionPresence>
       <div id="app-workspace" className="app-body">
         <PageBody
           ref={content}

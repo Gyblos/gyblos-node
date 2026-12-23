@@ -1,12 +1,6 @@
 // Shared compact desktop primitives; visual sizes and variants live in ui.css.
 // Components render local UI only and do not own model, payment or agent workflows.
 import {
-  MagnifyingGlass,
-  ShieldCheck,
-  X,
-  type Icon,
-} from '@phosphor-icons/react';
-import {
   useRef,
   type ComponentPropsWithoutRef,
   type ComponentPropsWithRef,
@@ -14,6 +8,7 @@ import {
 } from 'react';
 
 import { BUTTON_VARIANT } from './constants';
+import { MagnifyingGlass, ShieldCheck, X, type Icon } from './Icons';
 import { useTooltip } from './Tooltip';
 
 export type ButtonProps = ComponentPropsWithRef<'button'> & {

@@ -3,7 +3,7 @@ export async function checkAnswerActions(scenario: string) {
   const pollMs = 40;
   const inputSettleMs = 50;
   const controlPx = 24;
-  const savedModel = 'qwen3-0.6b';
+  const savedModel = 'Qwen3 0.6B';
   const selectedModel = 'Qwen3 30B-A3B';
   const disabledOpacity = '0.4';
   async function waitFor<T>(

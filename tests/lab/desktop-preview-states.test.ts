@@ -10,6 +10,7 @@ import {
   PREVIEW_CHANNEL_STATE,
   type PreviewChannelState,
 } from '../../lab/tools/desktop-preview/constants';
+import { previewStyles } from '../support/desktop-preview-styles';
 
 const root = new URL('../../lab/tools/desktop-preview/', import.meta.url);
 const read = (path: string) => readFile(new URL(path, root), 'utf8');
@@ -82,7 +83,7 @@ void test('the channel table has no Ends column, the state cell carries the time
 void test('a state is a mark and text without a box', async () => {
   const kit = await view('PreviewKit');
   assert.doesNotMatch(kit, /data-pill|\bpill\b/);
-  const css = await read('preview.css');
+  const css = await previewStyles();
   assert.match(
     css,
     /:is\(\.pk-tag, \.ui-badge\):not\(#_\) \{[^}]*height: auto;[^}]*padding: 0;[^}]*background: none;/,
@@ -122,7 +123,10 @@ void test('the model menu shows prices as text, without publisher titles, chips 
 });
 
 void test('metric cards carry no decorative icon and savings stay quiet', async () => {
-  assert.doesNotMatch(await view('StatCard'), /preview-metric-icon|icon\?:/);
+  assert.doesNotMatch(
+    await readFile('apps/desktop/src/ui/StatCard.tsx', 'utf8'),
+    /preview-metric-icon|icon\?:/,
+  );
   for (const name of ['Payments', 'ActivitySessions'])
     assert.doesNotMatch(await view(name), /<StatCard\b[^>]*\bicon=/, name);
   assert.doesNotMatch(
@@ -156,12 +160,12 @@ void test('an answer names its model once and lists plain figures after it', asy
   const file = 'apps/desktop/src/ui/ChatAnswer.tsx';
   assert.match(
     transformBrand(await readFile(file, 'utf8'), file, 'apps/desktop') ?? '',
-    /<AnswerModel model=\{message\.model\} \/>\}\s*\{message\.state === MESSAGE_STATE\.COMPLETE && <PreviewResponseSummary/,
+    /<AnswerModel model=\{message\.model\} \/>\}\s*\{message\.state === MESSAGE_STATE\.COMPLETE && \(\s*<PreviewResponseSummary/,
   );
 });
 
 void test('an answer shows only its model at rest and the rest on hover or focus', async () => {
-  const css = await read('preview.css');
+  const css = await previewStyles();
   assert.match(
     css,
     /@media \(hover: hover\) \{[\s\S]*?:is\(\.preview-response-summary, \.ui-icon-button\) \{\s*opacity: 0;/,

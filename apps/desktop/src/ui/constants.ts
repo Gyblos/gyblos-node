@@ -9,11 +9,6 @@ export const COPY_RESULT = {
   COPIED: 'copied',
   UNAVAILABLE: 'unavailable',
 } as const;
-export const COPY_VARIANT = {
-  ICON: 'icon',
-  TEXT: 'text',
-} as const;
-export type CopyVariant = (typeof COPY_VARIANT)[keyof typeof COPY_VARIANT];
 export const TEXT_COPY_FEEDBACK_MS = 2000;
 export const BALANCE_RETRY = {
   delaysMs: [5_000, 15_000, 60_000],
@@ -159,13 +154,6 @@ export const MODEL_CATEGORY = {
   WRITING: 'Writing',
   CODING: 'Coding',
 } as const;
-export const MODEL_FILTER = {
-  ALL: 'All models',
-  FREE: 'Free',
-  REASONING: MODEL_CATEGORY.REASONING,
-  CODING: MODEL_CATEGORY.CODING,
-} as const;
-
 export const MODELS: [CatalogModel, CatalogModel, ...CatalogModel[]] = [
   {
     id: 'qwen',
@@ -230,12 +218,12 @@ export const MODELS: [CatalogModel, CatalogModel, ...CatalogModel[]] = [
 ];
 
 export const MAIN_NAV = [
-  { name: UI_VIEW.CHAT, label: 'Chat' },
+  { name: UI_VIEW.CONNECT, label: 'Connect agents' },
   { name: UI_VIEW.MODELS, label: 'Models' },
-  { name: UI_VIEW.TOOLS, label: 'Plugins' },
-  { name: UI_VIEW.CONNECT, label: 'API keys' },
+  { name: UI_VIEW.CHAT, label: 'Chat' },
   { name: UI_VIEW.ACTIVITY, label: 'Usage' },
   { name: UI_VIEW.PAYMENTS, label: 'Billing' },
+  { name: UI_VIEW.TOOLS, label: 'Plugins' },
 ] as const;
 export const BILLING_TABS = [
   { id: 'overview', label: 'Overview' },
@@ -244,12 +232,12 @@ export const BILLING_TABS = [
   { id: 'limits', label: 'Limits' },
 ] as const;
 export const ROUTE_ORDER = [
-  UI_VIEW.CHAT,
-  UI_VIEW.MODELS,
-  UI_VIEW.TOOLS,
   UI_VIEW.CONNECT,
+  UI_VIEW.MODELS,
+  UI_VIEW.CHAT,
   UI_VIEW.ACTIVITY,
   UI_VIEW.PAYMENTS,
+  UI_VIEW.TOOLS,
   UI_VIEW.SETTINGS,
 ] as const;
 export const SIDEBAR_MOTION_MS = 300;

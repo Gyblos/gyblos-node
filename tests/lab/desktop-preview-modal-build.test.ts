@@ -14,5 +14,5 @@ void test('preview modal rewrite accepts Windows CRLF source files', async () =>
     'C:/repo/apps/desktop',
   );
   assert.match(rewritten, /aside\?: ReactNode;/);
-  assert.match(rewritten, /\{lead\}\{title\}/);
+  assert.match(rewritten, /\{title\}\s*\{aside\}/);
 });

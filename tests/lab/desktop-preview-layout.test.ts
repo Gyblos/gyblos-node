@@ -375,6 +375,6 @@ void test('the model list names a single result in the singular', async () => {
 });
 
 void test('the mockup reuses the renderer model mode pill', async () => {
-  const css = (await read('preview.css')).replace(/\s+/g, ' ');
+  const css = (await previewStyles()).replace(/\s+/g, ' ');
   assert.doesNotMatch(css, /\.preview-model-mode \{[^}]*border-radius/);
 });

@@ -2,7 +2,7 @@ import { PREVIEW_CATALOG, PREVIEW_MODELS, savedFavorites, toggleSavedFavorite, c
 import { useTooltip } from './Tooltip';
 import { ScrollTable } from './ScrollTable';
 import { DataCell, TableRow } from './DataTable';
-import { Star, Columns, Square, CheckSquare, ArrowUp, ArrowDown, SquaresFour, Code, Robot, Brain, Tag as TagIcon, Funnel, VectorThree, ListNumbers, Eye, Microphone, SpeakerHigh, Translate, ShieldCheck, Image, PaintBrush, ArrowsOut, VideoCamera, Waveform, FileText, Gift, Stack, type Icon } from '@phosphor-icons/react';
+import { Star, Columns, Square, CheckSquare, ArrowUp, ArrowDown, SquaresFour, Code, Robot, Brain, Tag as TagIcon, Funnel, VectorThree, ListNumbers, Eye, Microphone, SpeakerHigh, Translate, ShieldCheck, Image, PaintBrush, ArrowsOut, VideoCamera, Waveform, FileText, Gift, Stack, type Icon } from './Icons';
 
 const CATEGORY_ICONS = {
   'general': SquaresFour,

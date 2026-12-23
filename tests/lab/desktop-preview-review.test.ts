@@ -21,13 +21,8 @@ const view = (name: string) =>
   read('lab/tools/desktop-preview/views/' + name + '.tsx.preview');
 const shipped = async (name: string) => {
   const path = 'apps/desktop/src/ui/' + name + '.tsx';
-  return (
-    transformBrand(
-      await read(path),
-      '/repo/apps/desktop/src/ui/' + name + '.tsx',
-      '/repo/apps/desktop',
-    ) ?? ''
-  );
+  const source = await read(path);
+  return transformBrand(source, path, 'apps/desktop') ?? source;
 };
 
 void test('paid models start on and stay reviewable while off', async () => {

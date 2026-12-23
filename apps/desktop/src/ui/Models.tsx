@@ -1,12 +1,9 @@
 // Uses the approved compact catalog layout with the existing selection and network policies.
-import { Globe } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { ActionButton } from './ActionButton';
-import { matchesCatalog, type ModelFilter } from './catalog-state';
 import { CatalogOffers } from './CatalogOffers';
-import { MODEL_FILTER } from './constants';
-import { ChoiceMenu } from './Management';
+import { Globe } from './Icons';
 import { Modal } from './Modal';
 import type { CatalogModel } from './model-types';
 import { NetworkCatalogPanel, useNetworkCatalog } from './NetworkCatalog';
@@ -36,15 +33,11 @@ export function Models({
   auto,
 }: ModelsProps) {
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<ModelFilter>(MODEL_FILTER.ALL);
   const [network, setNetwork] = useState(false);
   function chooseOffer(offer: CatalogModel) {
     setNetwork(false);
     onSelect(offer);
   }
-  const offers = networkModels.filter((model) =>
-    matchesCatalog(model, query, filter),
-  );
   return (
     <PagePanel>
       <div className="ui-toolbar">
@@ -54,7 +47,6 @@ export function Models({
           value={query}
           onValueChange={setQuery}
         />
-        <CatalogFilter filter={filter} change={setFilter} />
         <ActionButton
           icon={<Globe size={16} />}
           label="Find network models"
@@ -63,14 +55,15 @@ export function Models({
       </div>
       <CatalogOffers
         policy={auto?.policy}
-        models={offers}
+        models={networkModels}
+        query={query}
+        clearQuery={() => setQuery('')}
         selected={selected}
         automatic={!!auto?.selected}
         buyerModels={auto?.buyerModels ?? []}
-        paid={!!auto?.paid}
         onAuto={(name) => auto?.choose(name)}
         onSelect={(id) => {
-          const offer = offers.find((row) => row.id === id);
+          const offer = networkModels.find((row) => row.id === id);
           if (offer) chooseOffer(offer);
         }}
       />
@@ -87,27 +80,5 @@ export function Models({
         </Modal>
       )}
     </PagePanel>
-  );
-}
-
-function CatalogFilter({
-  filter,
-  change,
-}: {
-  filter: ModelFilter;
-  change(value: ModelFilter): void;
-}) {
-  return (
-    <ChoiceMenu
-      label="Model filter"
-      value={filter}
-      options={Object.values(MODEL_FILTER)}
-      onChange={(value) => {
-        const next = Object.values(MODEL_FILTER).find(
-          (option) => option === value,
-        );
-        if (next) change(next);
-      }}
-    />
   );
 }

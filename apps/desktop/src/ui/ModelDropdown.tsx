@@ -1,31 +1,27 @@
 // Quick model selection for chat; the full catalog remains a separate screen.
-import { CaretDown, Check, Plus } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import type { BuyerFunding } from '../funding/model';
 import { AddFundsDialog } from './BuyerFunding';
-import { MENU_GEOMETRY, MODEL_SOURCE } from './constants';
+import { MODEL_SOURCE } from './constants';
 import { Dropdown } from './Dropdown';
+import { CaretDown } from './Icons';
 import { chatModelFamily } from './model-mark';
 import { pickedPriceKnown, priceRange, usdPerMtok } from './model-price';
+import { modelTitle } from './model-title';
 import type { ModelOption } from './model-types';
 import { ModelMark } from './ModelMark';
-import { NetworkSellerMenu } from './NetworkSellerMenu';
+import { ModelMenu, type AutoSeller } from './ModelMenu';
 import { OfferComparison } from './SellerStrategies';
-import { Badge, MenuItem } from './UI';
+import { Swap } from './Swap';
+import { Badge } from './UI';
 
 export type { ModelOption } from './model-types';
 
 function priceLabel(model: ModelOption) {
   return model.free
     ? 'Free'
-    : `${usdPerMtok(model.input)} in · ${usdPerMtok(model.output)} out / 1M tokens`;
-}
-
-function modelDetail(model: ModelOption) {
-  if (model.source === MODEL_SOURCE.ANNOUNCED)
-    return `${model.family ?? 'Signed announcement'} · ${model.free ? 'Free' : priceLabel(model)}`;
-  return model.free ? 'Preview model' : priceLabel(model);
+    : `${usdPerMtok(model.input)} in, ${usdPerMtok(model.output)} out / 1M tokens`;
 }
 
 type PickerProps = {
@@ -39,11 +35,7 @@ type PickerProps = {
   networkOnly?: boolean;
   funding?: BuyerFunding | null;
   refreshFunding?(): void;
-  auto?: {
-    buyerModels: readonly string[];
-    paid: boolean;
-    choose(name: string): void;
-  };
+  auto?: AutoSeller;
 };
 export function ModelDropdown(props: PickerProps) {
   const { model, models, funding } = props;
@@ -77,7 +69,7 @@ export function ModelDropdown(props: PickerProps) {
         />
       )}
       <Dropdown
-        panelClassName="preview-model-menu"
+        panelClassName="preview-model-menu gy-picker"
         onOpen={props.refreshFunding}
         searchLabel="Search models"
         label={
@@ -90,159 +82,23 @@ export function ModelDropdown(props: PickerProps) {
         trigger={<PickerTrigger {...props} network={network} />}
       >
         {(close, query) => (
-          <ModelOptions
+          <ModelMenu
+            model={model}
+            models={ordered}
+            auto={props.auto}
+            query={query}
+            showBrowse={props.showBrowse ?? true}
+            networkOnly={!!props.networkOnly}
+            close={close}
+            onSelect={props.onSelect}
             onCompare={setComparison}
             onAddFunds={() => setAddingFunds(true)}
-            {...props}
-            showBrowse={props.showBrowse ?? true}
-            close={close}
-            query={query}
-            ordered={ordered}
-            network={network}
+            onBrowse={props.onBrowse}
           />
         )}
       </Dropdown>
     </>
   );
-}
-
-type ModelOptionsProps = Pick<
-  PickerProps,
-  'model' | 'auto' | 'onSelect' | 'onBrowse' | 'showBrowse' | 'networkOnly'
-> & {
-  close(): void;
-  onCompare(name: string): void;
-  onAddFunds(): void;
-  query: string;
-  ordered: readonly ModelOption[];
-  network: boolean;
-};
-function ModelOptions({
-  close,
-  query,
-  ordered,
-  onCompare,
-  onAddFunds,
-  network,
-  model,
-  auto,
-  onSelect,
-  onBrowse,
-  showBrowse,
-  networkOnly,
-}: ModelOptionsProps) {
-  const options = matchingModels(ordered, query, network);
-  return (
-    <>
-      {network ? (
-        <NetworkSellerMenu
-          models={options}
-          onCompare={(name) => {
-            close();
-            onCompare(name);
-          }}
-          selected={model.id}
-          automatic={!!model.automatic}
-          buyerModels={auto?.buyerModels ?? []}
-          paid={!!auto?.paid}
-          onAuto={(name) => {
-            close();
-            auto?.choose(name);
-          }}
-          onSelect={(id) => {
-            close();
-            onSelect(id);
-          }}
-        />
-      ) : (
-        options.map((item) => (
-          <MenuItem
-            key={item.id}
-            role="menuitemradio"
-            checked={item.id === model.id}
-            label={item.name}
-            detail={modelDetail(item)}
-            badge={item.free ? <Badge>Free</Badge> : undefined}
-            leading={
-              <ModelMark family={chatModelFamily(item)} name={item.name} />
-            }
-            trailing={item.id === model.id && <Check size={16} />}
-            onClick={() => {
-              close();
-              onSelect(item.id);
-            }}
-          />
-        ))
-      )}
-      {!options.length && (
-        <p className="dropdown-note" role="status">
-          No models found
-        </p>
-      )}
-      <ModelMenuActions
-        close={close}
-        onAddFunds={onAddFunds}
-        onBrowse={onBrowse}
-        showBrowse={showBrowse}
-        networkOnly={networkOnly}
-      />
-    </>
-  );
-}
-
-type ModelMenuActionsProps = Pick<
-  ModelOptionsProps,
-  'close' | 'onAddFunds' | 'onBrowse' | 'showBrowse' | 'networkOnly'
->;
-function ModelMenuActions({
-  close,
-  onAddFunds,
-  onBrowse,
-  showBrowse,
-  networkOnly,
-}: ModelMenuActionsProps) {
-  const funds = networkOnly;
-  if (!showBrowse && !funds) return null;
-  return (
-    <div className="preview-menu-actions">
-      {funds && (
-        <MenuItem
-          footer
-          label="Add funds"
-          leading={<Plus size={13} weight="bold" aria-hidden="true" />}
-          onClick={() => {
-            close();
-            onAddFunds();
-          }}
-        />
-      )}
-      {showBrowse && (
-        <MenuItem
-          footer
-          label="View all models"
-          onClick={() => {
-            close();
-            onBrowse();
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-function matchingModels(
-  ordered: readonly ModelOption[],
-  query: string,
-  network: boolean,
-): readonly ModelOption[] {
-  const filtered = ordered.filter((item) =>
-    `${item.name} ${item.family ?? ''}`
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
-  );
-  return network || query.trim()
-    ? filtered
-    : filtered.slice(0, MENU_GEOMETRY.QUICK_MODELS);
 }
 
 function PickerTrigger({
@@ -252,10 +108,11 @@ function PickerTrigger({
 }: Pick<PickerProps, 'model' | 'models'> & {
   network: boolean;
 }) {
+  const family = chatModelFamily(model);
   return (
     <>
-      <ModelMark family={chatModelFamily(model)} name={model.name} />
-      {model.name}
+      <ModelMark key={family} family={family} name={model.name} />
+      <Swap>{modelTitle(model.name)}</Swap>
       {model.automatic ? (
         <Badge>Auto</Badge>
       ) : !pickedPriceKnown(model, models, network) ? null : model.free ? (

@@ -29,7 +29,7 @@ import { ASK, CONTINUE, STOP } from './support/desktop-when-exhausted';
 void test('Limits summarizes the choice read-only and points to Settings', () => {
   assert.equal(
     whenExhaustedSummary(CONTINUE),
-    'Continue with the same seller · 5.00 USDC limit · Managed in Settings',
+    'Continue with the same seller, 5.00 USDC limit, managed in Settings',
   );
   assert.equal(
     whenExhaustedSummary({
@@ -37,7 +37,7 @@ void test('Limits summarizes the choice read-only and points to Settings', () =>
       continueBudgetAtomic: '12500000',
       maxChannels: 5,
     }),
-    'Continue with the same seller · 12.50 USDC limit · Managed in Settings',
+    'Continue with the same seller, 12.50 USDC limit, managed in Settings',
   );
   assert.equal(
     whenExhaustedSummary({
@@ -45,7 +45,7 @@ void test('Limits summarizes the choice read-only and points to Settings', () =>
       continueBudgetAtomic: null,
       maxChannels: 5,
     }),
-    'Ask me · Managed in Settings',
+    'Ask me, managed in Settings',
   );
   assert.equal(
     whenExhaustedSummary({
@@ -53,7 +53,7 @@ void test('Limits summarizes the choice read-only and points to Settings', () =>
       continueBudgetAtomic: null,
       maxChannels: 5,
     }),
-    'Stop: only use my open channels · Managed in Settings',
+    'Stop: only use my open channels, managed in Settings',
   );
   assert.equal(whenExhaustedSummary(undefined), undefined);
 });
@@ -66,7 +66,7 @@ void test('no continue limit is never shown as an amount', () => {
   };
   assert.equal(
     whenExhaustedSummary(settings),
-    'Continue with the same seller · Managed in Settings',
+    'Continue with the same seller, managed in Settings',
   );
   assert.equal(continueLimitDraft(NO_SPENDING_CAP_ATOMIC), '');
   assert.equal(continueLimitDraft('5000000'), '5');

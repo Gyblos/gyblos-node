@@ -22,7 +22,7 @@ void test('preview composer shows a value placeholder while the buyer balance is
   assert.match(composer, /checkingText="Checking balance…"/);
   assert.match(
     composer,
-    /<span className="sr-only">Balance · last checked · <\/span>/,
+    /<span className="sr-only">Balance, last checked, <\/span>/,
   );
   const { CHAT_FUNDS_REWRITES } =
     await import('../../lab/tools/desktop-preview/funds-build');

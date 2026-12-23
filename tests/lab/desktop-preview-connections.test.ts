@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
+import { previewStyles } from '../support/desktop-preview-styles';
+
 const preview = new URL('../../lab/tools/desktop-preview/', import.meta.url);
 const source = (path: string) => readFile(new URL(path, preview), 'utf8');
 
@@ -38,7 +40,7 @@ void test('manual setup distinguishes copied fields from a verified agent', asyn
 });
 
 void test('compact agent cards fit five tools in the narrow guide', async () => {
-  const css = await source('preview.css');
+  const css = await previewStyles();
   assert.match(
     css,
     /\.preview-tool-grid \{\s*grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 6rem\), 1fr\)\)/,
@@ -70,7 +72,7 @@ void test('setup hides empty key management, inactive statuses and premature ste
   assert.ok(keys.includes('value={connection.path}'));
   assert.ok(keys.includes('value={connection.keyFile}'));
   assert.ok(
-    (await source('preview.css')).includes(
+    (await previewStyles()).includes(
       '#preview-tool-guide .preview-steps .ui-facts {',
     ),
   );

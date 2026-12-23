@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 import { buildPreview } from '../../lab/tools/desktop-preview/build';
 import { render } from '../../lab/tools/desktop-preview/preview-render';
+import { previewStyles } from '../support/desktop-preview-styles';
 import { DEEPSEEK, LLAMA } from './paid-journey-fixtures';
 
 const preview = new URL('../../lab/tools/desktop-preview/', import.meta.url);
@@ -308,7 +309,7 @@ void test('the shared model dropdown takes the top-up action as an optional prop
 });
 
 void test('the journey styles use theme tokens for the QR and the top-up dialog, keep the failure note, and drop the retired picker styles', async () => {
-  const css = await source('preview.css');
+  const css = await previewStyles();
   assert.doesNotMatch(
     css,
     /preview-journey-(picker|head|group|row|price|model)\b/,

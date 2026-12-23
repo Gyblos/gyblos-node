@@ -135,7 +135,7 @@ export function x402Id(value: unknown): value is string {
 export function x402Policy(input: unknown) {
   const policy = parseBuyerApiPolicy(input);
   if (policy.network !== DEVNET && !usdcNetwork(policy))
-    throw new Error('Only Solana devnet and mainnet USDC are supported');
+    throw new Error('Unsupported payment network');
   return policy;
 }
 export function spendingPolicy(input: unknown) {
@@ -269,8 +269,8 @@ export function effectiveX402Policy(
     : connected;
 }
 export function x402Asset(policy: Pick<BuyerApiPolicy, 'mint'>) {
-  if (policy.mint === DEVNET_USDC) return 'USDC · devnet';
-  return usdcMint(policy.mint) ? 'USDC · mainnet' : 'test-token atomic units';
+  if (policy.mint === DEVNET_USDC) return 'USDC';
+  return usdcMint(policy.mint) ? 'USDC' : 'test-token atomic units';
 }
 export function x402Amount(
   atomic: string,
@@ -282,15 +282,9 @@ export function x402Amount(
     String(BigInt(atomic) / scale) +
     '.' +
     String(BigInt(atomic) % scale).padStart(DESKTOP_X402.ATOMIC_DECIMALS, '0')
-  );
-}
-export function x402ShortAmount(
-  atomic: string,
-  policy: Pick<BuyerApiPolicy, 'mint'>,
-) {
-  const [whole = '', fraction] = x402Amount(atomic, policy).split('.');
-  const decimals = fraction?.replace(/0+$/, '');
-  return decimals ? whole + '.' + decimals : whole;
+  )
+    .replace(/0+$/, '')
+    .replace(/\.$/, '');
 }
 export function x402BudgetInput(
   value: string,

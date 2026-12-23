@@ -40,7 +40,7 @@ export async function checkPinnedSeller(
       await until(() =>
         Array.from(
           document.querySelectorAll<HTMLButtonElement>('.preview-model-head'),
-        ).find((button) => button.textContent.includes('qwen3-0.6b')),
+        ).find((button) => button.title === 'qwen3-0.6b'),
       )
     ).click();
     (

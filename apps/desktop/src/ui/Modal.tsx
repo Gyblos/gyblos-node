@@ -1,8 +1,8 @@
 // Shared compact dialog: focus stays inside an open window and exits are retained by MotionPresence.
-import { X } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 
 import { MODAL_ORIGIN, type ModalOrigin } from './constants';
+import { X } from './Icons';
 import { createModalDismissal } from './modal-model';
 import { useExiting } from './Motion';
 import { IconButton } from './UI';
@@ -28,8 +28,10 @@ export function Modal({
   compact = false,
   size,
   origin,
+  lead,
 }: {
   title: string;
+  lead?: ReactNode;
   description?: string;
   children: ReactNode;
   close: () => void;
@@ -82,6 +84,7 @@ export function Modal({
       <header>
         <div>
           <h2 id={titleId} ref={heading} tabIndex={-1}>
+            {lead}
             {title}
           </h2>
           {description && <p>{description}</p>}

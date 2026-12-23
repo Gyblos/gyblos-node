@@ -70,7 +70,7 @@ export function statusBalanceLabel(funding: Balance, loading: boolean) {
   if (last !== null) {
     const amount = centsDigits(last) + ' USDC';
     return {
-      text: amount + ' · last checked',
+      text: amount + ', last checked',
       announce: amount + ', last checked',
     };
   }

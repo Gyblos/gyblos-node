@@ -1,39 +1,5 @@
 import { replaceBetween, replaceEach } from './brand-replace';
 
-const CATALOG_STATE = `import {
-  sortedCategories,
-  type ModelCategory,
-} from '@gyblos/protocol/model-categories';
-
-import type { CatalogModel } from './model-types';
-
-export type ModelFilter = {
-  categories: readonly ModelCategory[];
-  freeOnly: boolean;
-};
-export function catalogCategories(models: readonly CatalogModel[]) {
-  return sortedCategories(models.flatMap((model) => model.categories));
-}
-export function categoryLabel(category: ModelCategory) {
-  return (
-    category.charAt(0).toUpperCase() + category.slice(1).replaceAll('-', ' ')
-  );
-}
-export function matchesCatalog(
-  model: CatalogModel,
-  search: string,
-  filter: ModelFilter,
-): boolean {
-  return (
-    \`\${model.name} \${model.family}\`
-      .toLowerCase()
-      .includes(search.trim().toLowerCase()) &&
-    (!filter.freeOnly || model.free) &&
-    filter.categories.every((category) => model.categories.includes(category))
-  );
-}
-`;
-
 const MODEL_CATEGORIES_BY_ID = [
   ['EVERYDAY', 'QWEN3_30B_A3B', "['general', 'coding', 'agentic']"],
   ['REASONING', 'GPT_OSS_20B', "['reasoning']"],
@@ -82,8 +48,6 @@ const CATEGORY_REWRITES: Record<string, (source: string) => string> = {
         ],
       ],
     ),
-  '/src/ui/catalog-state.ts': (source) =>
-    CATALOG_STATE + source.slice(source.indexOf('export {\n')),
   '/src/ui/announced-models.ts': (source) =>
     replaceEach(source, [
       ['import { MODEL_CATEGORY, MODEL_SOURCE }', 'import { MODEL_SOURCE }'],

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-void test('journey price indicators use the diagonal Phosphor arrows', async () => {
+void test('journey price indicators use the diagonal arrows', async () => {
   const source = await readFile(
     new URL(
       '../../lab/tools/desktop-preview/views/PreviewKit.tsx.preview',
@@ -10,16 +10,15 @@ void test('journey price indicators use the diagonal Phosphor arrows', async () 
     ),
     'utf8',
   );
-  const phosphorImport =
+  const iconImport =
     source
       .split('\n')
       .find(
         (line) =>
-          line.startsWith('import {') &&
-          line.includes("from '@phosphor-icons/react'"),
+          line.startsWith('import {') && line.includes("from './Icons'"),
       ) ?? '';
-  assert.match(phosphorImport, /\bArrowUpRight\b/);
-  assert.match(phosphorImport, /\bArrowDownRight\b/);
+  assert.match(iconImport, /\bArrowUpRight\b/);
+  assert.match(iconImport, /\bArrowDownRight\b/);
   assert.match(
     source,
     /\{change > 0 \? <ArrowUpRight \{\.\.\.previewIcon\(12\)\} aria-hidden="true" \/> : <ArrowDownRight \{\.\.\.previewIcon\(12\)\} aria-hidden="true" \/>\}/,

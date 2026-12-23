@@ -356,9 +356,9 @@ export function Chat({
               notice ||
               (busy && session.draft.trim()
                 ? run
-                  ? 'Draft kept · stop or wait to send'
-                  : 'Draft kept · wait for the response'
-                : 'Enter to send · Shift+Enter for a new line')}
+                  ? 'Draft kept, stop or wait to send'
+                  : 'Draft kept, wait for the response'
+                : 'Enter to send, Shift+Enter for a new line')}
           </p>
         </div>
       </div>

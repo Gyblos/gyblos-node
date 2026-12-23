@@ -1,17 +1,18 @@
-import { Check, Copy, EyeSlash, Key } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 
 import { WALLET_PRIVATE_KEY, WALLET_STATUS } from '../wallet/model';
-import { BUTTON_VARIANT, PRIVATE_KEY } from './constants';
+import { PRIVATE_KEY } from './constants';
+import { CopyIcon } from './CopyButton';
 import { FormActions, FormInput, InfoTip } from './Form';
 import { HoldButton } from './HoldButton';
+import { EyeSlash } from './Icons';
 import { Section } from './Management';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { Notice } from './Notice';
 import { releaseSecretClipboard } from './secret-clipboard-client';
 import { TONE } from './status-tone';
-import { Button } from './UI';
+import { Button, IconButton } from './UI';
 import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
 
 function RevealedKey({
@@ -38,24 +39,20 @@ function RevealedKey({
           autoComplete="off"
           spellCheck={false}
         />
-        <Button
-          variant={BUTTON_VARIANT.GHOST}
-          aria-label="Hide private key"
+        <IconButton
+          label="Hide private key"
           onKeyDown={(event) => {
             if (event.repeat) event.preventDefault();
           }}
           onClick={hide}
         >
           <EyeSlash size={16} />
-        </Button>
-        <Button
-          variant={BUTTON_VARIANT.GHOST}
-          aria-label="Copy private key"
+        </IconButton>
+        <CopyIcon
+          label="Copy private key"
+          copied={copied || null}
           onClick={copy}
-        >
-          {copied ? <Check size={16} /> : <Copy size={16} />}
-          {copied ? 'Copied' : 'Copy'}
-        </Button>
+        />
       </div>
       <small className="ui-help-text">
         In Phantom or Solflare, choose Import private key and paste it.
@@ -161,7 +158,7 @@ export function WalletKeySection() {
     if (!ready) setOpen(false);
   }, [ready]);
   return (
-    <Section title="Wallet" icon={<Key size={16} weight="bold" />}>
+    <Section title="Wallet">
       <div className="preview-settings-rows">
         <div>
           <span>

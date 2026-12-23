@@ -19,19 +19,8 @@ export function previewAnswer(source: string) {
       )}
       {!recovery && canReuse && (`,
       ],
-      ['import { ArrowClockwise,', 'import { PencilSimple, ArrowClockwise,'],
-      [
-        'onClick={onReuse}\n        >\n          <ArrowClockwise',
-        'onClick={onReuse}\n        >\n          <PencilSimple',
-      ],
-      [
-        'label="Reuse question"',
-        'label="Reuse question" title="Edit question before sending"',
-      ],
-      [
-        '<AnswerModel model={message.model} />}',
-        '<AnswerModel model={message.model} />}\n      {message.state === MESSAGE_STATE.COMPLETE && <PreviewResponseSummary message={message} />}',
-      ],
+      ['import { Check, Copy,', 'import { ArrowClockwise, Check, Copy,'],
+      ['<ResponseSummary message', '<PreviewResponseSummary message'],
       [
         '      {responseDetailsAvailable(message) && (',
         '      {responseDetailsAvailable(message) && ((!window.previewShortWallet && !window.previewExhausted) || !message.failureReason) && (',

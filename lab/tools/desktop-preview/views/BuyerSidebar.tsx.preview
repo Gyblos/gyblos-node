@@ -1,4 +1,4 @@
-import { PlugsConnected, MagnifyingGlass, GearSix, ChatCircle } from '@phosphor-icons/react';
+import { GearSix, ChatCircle } from './Icons';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';

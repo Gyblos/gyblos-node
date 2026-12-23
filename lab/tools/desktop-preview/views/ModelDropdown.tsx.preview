@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   Sparkle,
   type Icon,
-} from '@phosphor-icons/react';
+} from './Icons';
 import {
   Fragment, useEffect,
   useLayoutEffect,
@@ -527,8 +527,8 @@ export function ModelDropdown({
                   <p title={summary}><Swap>{summary}</Swap></p>
                   <Facts compact>
                     <Pair label="Context" value={<Swap>{context || '—'}</Swap>} />
-                    <Pair label="Input / 1M" value={<Swap>{detail.free ? 'Free' : usdPerMtok(detail.input)}</Swap>} />
-                    <Pair label="Output / 1M" value={<Swap>{detail.free ? 'Free' : usdPerMtok(detail.output)}</Swap>} />
+                    <Pair label="In / 1M" value={<Swap>{detail.free ? 'Free' : usdPerMtok(detail.input)}</Swap>} />
+                    <Pair label="Out / 1M" value={<Swap>{detail.free ? 'Free' : usdPerMtok(detail.output)}</Swap>} />
                   </Facts>
                 </div>
               </div>

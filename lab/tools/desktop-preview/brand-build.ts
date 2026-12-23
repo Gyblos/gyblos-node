@@ -7,32 +7,22 @@ import { fileURLToPath } from 'node:url';
 import type { InlineConfig, Plugin } from 'vite';
 
 import { previewAnswer } from './answer-build';
-import { replaceBetween, replaceEach, replaceOnce } from './brand-replace';
+import { replaceEach, replaceOnce } from './brand-replace';
 import { thinkingPatch } from './brand-thinking';
 import brand from './brand.json' with { type: 'json' };
 import { categorize, categorizedConstants } from './categories-build';
 import { PREVIEW_NETWORK_EVENT, PREVIEW_RECOVERY } from './constants';
-import {
-  ADDRESS_FIELD_PREVIEW,
-  BUYER_FUNDING_ADDRESS_PREVIEW,
-  COPY_FIELD_PREVIEW,
-} from './field-build';
 import * as funds from './funds-build';
 import * as journey from './journey-build';
 import * as layout from './layout-build';
 import { modal } from './modal-build';
 import { previewModels } from './models-build';
-import { plainRenderer } from './separators-build';
 
 export { brand };
 const moduleId = (value: string) => value.replaceAll('\\', '/');
 export function transformBrand(source: string, id: string, desktop: string) {
   const categorized = categorize(source, id, desktop);
-  return plainRenderer(
-    source,
-    brandSource(categorized ?? source, id, desktop) ?? categorized,
-    moduleId(id).startsWith(`${moduleId(desktop)}/src/`),
-  );
+  return brandSource(categorized ?? source, id, desktop) ?? categorized;
 }
 
 function brandSource(source: string, id: string, desktop: string) {
@@ -40,8 +30,6 @@ function brandSource(source: string, id: string, desktop: string) {
   const target = moduleId(id);
   const base = moduleId(desktop).replace(/\/$/, '');
   for (const component of [
-    'DataTable',
-    'CopyButton',
     'ActivitySessions',
     'Activity',
     'X402Payments',
@@ -51,7 +39,6 @@ function brandSource(source: string, id: string, desktop: string) {
     'UsdcApiKeyDetails',
     'ModelDropdown',
     'ReasoningDropdown',
-    'StatCard',
     'Settings',
     'SystemStatus',
   ]) {
@@ -61,6 +48,14 @@ function brandSource(source: string, id: string, desktop: string) {
         'utf8',
       );
   }
+  if (target === `${base}/src/ui/Icons.tsx`)
+    return (
+      source +
+      readFileSync(
+        new URL('./views/MockupIcons.tsx.preview', import.meta.url),
+        'utf8',
+      )
+    );
   if (target === `${base}/src/ui/NetworkCatalog.tsx`) {
     const start = source.indexOf('export function NetworkCatalogPanel(');
     if (start < 0) throw new Error('Missing network catalog view hook');
@@ -72,55 +67,16 @@ function brandSource(source: string, id: string, desktop: string) {
       )
     );
   }
-  if (target === `${base}/src/ui/Form.tsx`)
-    return (
-      "import { PreviewCopyButton } from './PreviewKit';\n" +
-      replaceBetween(
-        source,
-        'export function CopyField({',
-        'export function InfoTip(',
-        COPY_FIELD_PREVIEW,
-      )
-    );
   if (target === `${base}/src/ui/ComposerFunding.tsx`)
     return replaceOnce(
       source,
       '    matchingBudget &&\n    !error &&',
       '    matchingBudget &&\n    window.previewAccountBudget.current().limited &&\n    !error &&',
     );
-  if (target === `${base}/src/ui/Dropdown.tsx`)
-    return replaceOnce(
-      source,
-      'const width = menu.getBoundingClientRect().width;',
-      'const width = menu.offsetWidth;',
-    );
-  if (target === `${base}/src/ui/ModelMark.tsx`)
-    return replaceOnce(
-      source,
-      '<span className="model-mark" data-model={name} aria-hidden="true">\n      <span',
-      '<span className="model-mark" data-family={family} data-model={name} aria-hidden="true">\n      <span',
-    );
-  if (target === `${base}/src/ui/WelcomeCredit.tsx`)
-    return replaceEach(source, [
-      [
-        "import { Modal } from './Modal';\n",
-        "import { Modal } from './Modal';\nimport { ModelMark } from './ModelMark';\nimport { modelFamily } from '@gyblos/protocol/model-family';\n",
-      ],
-      [
-        '<strong>{model}</strong>',
-        '<strong className="preview-marked-model"><ModelMark family={modelFamily(model)} name={model} />{model}</strong>',
-      ],
-    ]);
   if (target === `${base}/src/ui/PrivateKey.tsx`)
     return replaceEach(source, layout.PRIVATE_KEY_REWRITES);
-  if (target === `${base}/src/ui/WalletBackup.tsx`)
-    return replaceEach(source, layout.WALLET_BACKUP_REWRITES);
   if (target === `${base}/src/ui/constants.ts`)
-    return replaceOnce(
-      categorizedConstants(source),
-      "UI_VIEW.CONNECT, label: 'API keys'",
-      "UI_VIEW.CONNECT, label: 'Connect agents'",
-    );
+    return categorizedConstants(source);
   if (target === `${base}/src/ui/Models.tsx`) return previewModels(source);
   if (target === `${base}/src/desktop-app.tsx`) {
     const footer = source.replace(
@@ -143,17 +99,14 @@ function brandSource(source: string, id: string, desktop: string) {
       ...funds.APP_FUNDS_REWRITES,
       [
         '  const [chatBusy, setChatBusy]',
-        '  const agentGuide = useAgentGuide();\n  const [commandsOpen, setCommandsOpen] = useState(false);\n  const [chatBusy, setChatBusy]',
+        '  const agentGuide = useAgentGuide();\n  const [chatBusy, setChatBusy]',
       ],
-      [
-        "} else if (key === 'k') {\n        event.preventDefault();\n        navigate(UI_VIEW.MODELS);",
-        "} else if (key === 'k') {\n        event.preventDefault();\n        setCommandsOpen(true);",
-      ],
+      ['        {quickActionsOpen && (', '        {false && ('],
       [
         '<BuyerSidebar',
         `<BuyerSidebar
-        commandsOpen={commandsOpen}
-        setCommandsOpen={setCommandsOpen}
+        commandsOpen={quickActionsOpen}
+        setCommandsOpen={setQuickActionsOpen}
         onModel={(id) => {
           const next = chatModels.find(item => item.id === id);
           if (next) {
@@ -234,51 +187,18 @@ function brandSource(source: string, id: string, desktop: string) {
       ),
       layout.TITLEBAR_REWRITES,
     );
-  if (target === `${base}/src/x402-model.ts`)
-    return replaceEach(source, [
-      ["'USDC · devnet'", "'USDC'"],
-      ["'USDC · mainnet'", "'USDC'"],
-      [
-        'Only Solana devnet and mainnet USDC are supported',
-        'Unsupported payment network',
-      ],
-      [
-        "String(BigInt(atomic) % scale).padStart(DESKTOP_X402.ATOMIC_DECIMALS, '0')\n  );",
-        "String(BigInt(atomic) % scale).padStart(DESKTOP_X402.ATOMIC_DECIMALS, '0')\n  ).replace(/0+$/, '').replace(/\\.$/, '');",
-      ],
-    ]);
   if (target === `${base}/src/ui/DesktopNetworkState.tsx`)
     return replaceOnce(
       source,
       'void store.load();',
       `void store.load();\n    const reload = () => void store.load();\n    window.addEventListener('${PREVIEW_NETWORK_EVENT}', reload);\n    return () => window.removeEventListener('${PREVIEW_NETWORK_EVENT}', reload);`,
     );
-  if (target === `${base}/src/network-view.ts`)
-    return replaceOnce(source, "'Free · Gyblos network'", "''");
   if (target === `${base}/src/ui/SellerRecovery.tsx`)
     return replaceOnce(
       source,
       'useState<string | null>(null)',
       `useState<string | null>(new URLSearchParams(location.search).get('review') === '${PREVIEW_RECOVERY.QUERY}' ? '${PREVIEW_RECOVERY.CHANNEL}' : null)`,
     );
-  if (target === `${base}/src/ui/BuyerFunding.tsx`)
-    return replaceBetween(
-      source.replaceAll(
-        'Could not open the devnet faucet.',
-        'Could not open the testnet faucet.',
-      ),
-      'export function BuyerFundingAddress(',
-      'export function UnlockBeforeFunding(',
-      BUYER_FUNDING_ADDRESS_PREVIEW,
-    );
-  if (target === `${base}/src/ui/WalletOnboardingSteps.tsx`) {
-    const at = source.indexOf('export function AddressField(');
-    if (at < 0 || source.indexOf('\nexport function', at + 1) >= 0)
-      throw new Error(
-        'Desktop brand review hook changed; update the preview explicitly.',
-      );
-    return source.slice(0, at) + ADDRESS_FIELD_PREVIEW;
-  }
   for (const [name, rewrites] of funds.CHAT_FILE_REWRITES)
     if (target === `${base}/src/ui/${name}`)
       return replaceEach(source, rewrites);
@@ -293,23 +213,11 @@ function brandSource(source: string, id: string, desktop: string) {
   if (target === `${base}/src/ui/ChatAnswer.tsx`) return previewAnswer(source);
   const thinking = thinkingPatch(target, base, source);
   if (thinking !== null) return thinking;
-  if (target === `${base}/src/theme.ts`) {
-    for (const [name, value] of Object.entries(brand.themeTokens)) {
-      const pattern = new RegExp(`  ${name}: '[^']+',`);
-      if (!pattern.test(source)) throw new Error('Missing desktop brand token');
-      source = source.replace(pattern, `  ${name}: '${value}',`);
-    }
-    return source;
-  }
 }
 // Browser-only modules that the preview kit imports beside the desktop sources.
 const PREVIEW_KIT_HELPERS = ['status-tone', 'market', 'thinking'] as const;
 
-const PREVIEW_ONLY_VIEWS = [
-  'PreviewKit',
-  'BillingChannels',
-  'HugeIcons',
-] as const;
+const PREVIEW_ONLY_VIEWS = ['PreviewKit', 'BillingChannels'] as const;
 
 export function reviewBrand(desktop: string): Plugin {
   return {
@@ -319,8 +227,6 @@ export function reviewBrand(desktop: string): Plugin {
       if (importer === undefined) return null;
       const from = moduleId(importer);
       const kit = `${moduleId(desktop)}/src/ui/PreviewKit.tsx`;
-      if (source === '@phosphor-icons/react')
-        return `${desktop}/src/ui/HugeIcons.tsx`;
       if (
         (source === './PreviewKit' &&
           from.startsWith(`${moduleId(desktop)}/src/ui/`)) ||
@@ -336,6 +242,11 @@ export function reviewBrand(desktop: string): Plugin {
       const helper = PREVIEW_KIT_HELPERS.find((name) => source === `./${name}`);
       if (helper && from === kit)
         return fileURLToPath(new URL(`./${helper}.ts`, import.meta.url));
+      if (
+        source === './catalog-state' &&
+        from.startsWith(`${moduleId(desktop)}/src/ui/`)
+      )
+        return fileURLToPath(new URL('./catalog-state.ts', import.meta.url));
       return null;
     },
     load(id) {
