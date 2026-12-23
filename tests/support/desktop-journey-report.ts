@@ -50,6 +50,7 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
     load: number;
   }[] = [];
   const spans = new Map<string, Span>();
+  const { unknownMs } = JOURNEY_TIMES;
   let step = 'start';
   let captures = 0;
   let sampling = false;
@@ -91,7 +92,6 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
       shown.shown,
     );
     samples++;
-    const { unknownMs } = JOURNEY_TIMES;
     mark('"Unknown" money', unknown, shown.shown, unknownMs);
     mark(
       'chosen model without its price',
@@ -126,7 +126,11 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
       samples = 0;
       sampler = (async () => {
         while (sampling) {
-          await sample(screen, address).catch(() => undefined);
+          const read = await sample(screen, address).then(
+            () => true,
+            () => false,
+          );
+          mark('money that could not be read', !read, 'no reading', unknownMs);
           await delay(JOURNEY_TIMES.sampleMs);
         }
       })();

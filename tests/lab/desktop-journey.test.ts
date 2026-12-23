@@ -44,9 +44,12 @@ async function walk(
   context.signal.addEventListener('abort', () => void network.close());
   try {
     const report = journeyReport(directory, network);
-    const app = await journey(network, report);
-    report.dialogs(await app.state());
-    await report.write();
+    try {
+      const app = await journey(network, report);
+      report.dialogs(await app.state());
+    } finally {
+      await report.write();
+    }
     assert.equal(await network.blocked(), '');
     assert.deepEqual(network.host.chain.errors(), []);
     assert.deepEqual(report.differences, []);
