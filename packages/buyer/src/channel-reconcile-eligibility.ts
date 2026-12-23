@@ -5,8 +5,6 @@ import {
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
-import { DIAGNOSTIC_CAUSES } from '@gyblos/runtime/constants';
-import { diagnosticCause } from '@gyblos/runtime/diagnostics';
 
 import { paidChannelEligibility } from './channel-eligibility';
 import type {
@@ -72,7 +70,8 @@ export async function reconciledEligibility(
     const reviewed = await bounded(read(review), review);
     if (reviewed.blocker !== SESSION_CODES.STATUS_UNKNOWN) return reviewed;
   } catch {
-    if (diagnosticCause(signal.reason) !== DIAGNOSTIC_CAUSES.TIMEOUT)
+    const { reason } = signal;
+    if (!(reason instanceof Error && reason.name === 'TimeoutError'))
       signal.throwIfAborted();
   }
   return found;

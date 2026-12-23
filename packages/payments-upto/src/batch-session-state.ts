@@ -122,22 +122,26 @@ export function renewalLimitReached(record: BatchRecord) {
       : BATCH_RENEWAL_STATE.closingBytes,
   );
 }
-function chargedQuestion(record: Pick<BatchRecord, 'requests' | 'blocks'>) {
+type Generation = BatchRecord | NonNullable<BatchRecord['history']>[number];
+function cutQuestion(record: Generation) {
   const pending = Object.values(record.requests).filter(
     (request) => !request.accepted,
   );
   if (pending.length !== 1) return undefined;
   const progress = record.blocks?.[pending[0]!.requestId];
-  return progress && blockCharge(progress) > 0n
-    ? progress.questionDigest
+  return progress && blockCharge(progress) > 0n ? progress : undefined;
+}
+function chargedQuestion(record: Generation) {
+  const cut = cutQuestion(record);
+  return cut &&
+    record.state === SESSION_STATES.CLOSED &&
+    record.settlement?.transaction &&
+    BigInt(record.settlement.chargedAtomic) > BigInt(cut.baseAtomic)
+    ? cut.questionDigest
     : undefined;
 }
-function settledQuestion(
-  record: BatchRecord | NonNullable<BatchRecord['history']>[number],
-) {
-  return record.state === SESSION_STATES.CLOSED &&
-    record.settlement?.transaction &&
-    record.settlement.chargedAtomic === record.cumulativeAtomic &&
+function settledQuestion(record: Generation) {
+  return record.settlement?.chargedAtomic === record.cumulativeAtomic &&
     record.voucher?.maxClaimableAmount === record.cumulativeAtomic
     ? chargedQuestion(record)
     : undefined;
@@ -146,13 +150,13 @@ function openQuestion(record: BatchRecord) {
   const partialQuestion =
     record.state === SESSION_STATES.CLOSED
       ? undefined
-      : chargedQuestion(record);
+      : cutQuestion(record)?.questionDigest;
   return partialQuestion ? { partialQuestion } : {};
 }
 export function storedBatchSession(record: BatchRecord): BatchStoredSession {
   const partial = settledQuestion(record);
   const interruptedQuestions = [...(record.history ?? []), record].flatMap(
-    (entry) => settledQuestion(entry) ?? [],
+    (entry) => chargedQuestion(entry) ?? [],
   );
   const retiredSellerNodeIds = [
     ...new Set(

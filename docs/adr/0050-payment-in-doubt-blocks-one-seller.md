@@ -34,8 +34,7 @@ A payment in doubt blocks new questions to its own seller, and to no other.
 - **The question:** it is never sent again automatically. Once the buyer signed
   for part of its answer, the same text with the same key is refused by every
   paid seller, and by a free seller chosen automatically, while the payment is
-  in doubt and after it is settled. A person can still choose a free seller for
-  it.
+  in doubt and after it is settled. A person can still select Free for it.
 - **Records:** no journal, reservation or lock is cleared without proof.
 - **Recovery:** the buyer asks the seller by itself, at startup and in the
   background, after one second at first and at most one minute apart. A new

@@ -195,6 +195,48 @@ for (const [name, text] of [
     assert.equal(second!.generations(), 1);
   });
 
+void test('a question settled for less than its signed parts is not sold again either', async (t) => {
+  const fixture = await blockSellers(t);
+  const [first, second] = fixture.offers;
+  const seller = fixture.a.seller();
+  const acceptBlock = seller.acceptBlock.bind(seller);
+  let parts = 0;
+  t.mock.method(
+    seller,
+    'acceptBlock',
+    async (...args: Parameters<typeof acceptBlock>) => {
+      if (++parts > 1) throw new Error('seller unreachable');
+      return acceptBlock(...args);
+    },
+  );
+  first!.generate(async (input) => {
+    await input.onText?.('aa ');
+    await input.onText?.('bb ');
+    throw new Error('Synthetic engine interruption');
+  });
+  const buyer = createBuyerSessionPool({
+    ...fixture.options,
+    meter: blockTestMeter,
+  });
+  t.after(buyer.close);
+  const cut = said('the question that was cut');
+  await assert.rejects(buyer.execute(await first!.quote(1), cut, t.signal));
+  const settled = await seller.close();
+  await buyer.reconcile(t.signal, fixture.a.terms.sellerNodeId);
+  const [row] = await inspectBatchPool(fixture.paths);
+  assert.equal(row?.stored?.snapshot.state, SESSION_STATES.CLOSED);
+  assert.ok(
+    BigInt(settled.chargedAtomic) <
+      BigInt(row.stored.snapshot.cumulativeAtomic),
+  );
+  assert.notEqual(settled.chargedAtomic, '0');
+  assert.equal(row.stored.archivedProof, undefined);
+  await assert.rejects(buyer.execute(await second!.quote(2), cut, t.signal), {
+    code: SESSION_CODES.STATUS_UNKNOWN,
+  });
+  assert.equal(second!.generations(), 0);
+});
+
 void test('two equal questions asked at once to two sellers both run', async (t) => {
   const fixture = await blockSellers(t);
   const [first, second] = fixture.offers;
