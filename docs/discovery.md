@@ -346,8 +346,7 @@ failed check, a check that reached its deadline, expiry or shutdown, local
 catalogs, presence and quotes fail closed at once, and a paid request with a
 price given earlier is refused before anything is charged. When an observation
 ends without a new one, a check starts at once, and the seller reports `BUSY`
-while it runs. During an answer it reports `BUSY` too, also after its catalog
-expired or it left the index. The publisher retires on its next tick. See
+while it runs. The publisher retires on its next tick. See
 [ADR 0055](adr/0055-serving-during-an-engine-check.md). Recovery needs a higher
 catalog tied to the new observation. These observations say the model was ready
 recently; they don't reserve capacity or guarantee admission.

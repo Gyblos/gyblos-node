@@ -43,17 +43,13 @@ The rest of the rule stays:
   given before that is refused before anything is charged, also when the paid
   request had already been accepted and only had to reach the engine.
 - When the previous check has expired, the seller refuses, and a new check
-  starts at that moment instead of at the next 10-second tick. A seller with
-  other offers lists only those meanwhile. If the engine has not finished a
-  cancelled check at that moment, the seller says expired, and the new check
-  waits for the engine and the next tick.
-- A seller that is busy, with a check or with an answer, says busy until it
-  ends. Before, its 60-second catalog could expire during a long answer, or the
-  seller could leave the index, and it then answered expired or `STALE`. A buyer
-  that chose that seller retried those in silence for 10 seconds and failed; on
-  busy it waits and says so. A buyer with a channel there waits a few seconds. A
-  buyer open to any seller moves on, as it already did at the start of every
-  answer.
+  starts at that moment instead of at the next 10-second tick. It says busy, not
+  expired, although its catalog has expired too, so a buyer with a channel waits
+  for it. If the check takes long enough for the seller to withdraw from the
+  index, it answers `STALE` from then on. A seller with other offers lists only
+  those meanwhile. If the engine has not finished a cancelled check at that
+  moment, the seller says expired or `STALE`, and the new check waits for the
+  engine and the next tick.
 - A question cancels a running check. The cancelled result is discarded and the
   previous check keeps its own end; it is not extended.
 - One check at a time. Until the engine finishes a cancelled check, the seller
