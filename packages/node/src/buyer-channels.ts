@@ -57,11 +57,22 @@ function depositPending(entry: BatchPoolEntry) {
   );
 }
 
+function questionWaitsForOpening(entry: BatchPoolEntry) {
+  return (
+    entry.requestId !== null &&
+    entry.stored !== undefined &&
+    !entry.stored.pending &&
+    entry.stored.notCreated !== true &&
+    depositPending(entry)
+  );
+}
+
 function channelState(entry: BatchPoolEntry, now: number): BuyerChannelState {
   const stored = entry.stored;
   const expiresAt = entry.terms.expiresAt;
   const causes: Record<BuyerChannelCause, boolean> = {
-    [BUYER_CHANNEL_CAUSES.UNCERTAIN_REQUEST]: entry.uncertain,
+    [BUYER_CHANNEL_CAUSES.UNCERTAIN_REQUEST]:
+      entry.uncertain && !questionWaitsForOpening(entry),
     [BUYER_CHANNEL_CAUSES.SESSION_CLOSED]:
       stored?.snapshot.state === SESSION_STATES.CLOSED,
     [BUYER_CHANNEL_CAUSES.CHANNEL_OPENING]:

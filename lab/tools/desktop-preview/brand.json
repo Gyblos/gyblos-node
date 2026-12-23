@@ -1,7 +1,7 @@
 {
-  "kitVersion": "3.0.0",
+  "kitVersion": "4.0.0",
   "source": "https://github.com/Gyblos/web-gyblos",
-  "sourceCommit": "4236274a9d915f841ea6ecfb4b1af3ec14eaaa5f",
+  "sourceCommit": "8ce136d5cdd7278efbed357278e6489a061dc0ea",
   "paletteSource": "web/src/brand.css and web/src/components/focus-landing.css",
   "themeTokens": {
     "charcoal": "#141414",
@@ -15,5 +15,5 @@
     "lineLight": "#dedede",
     "dimLight": "#656565"
   },
-  "rule": "One brand blue, neutral reading text, Instrument Sans interface, JetBrains Mono technical content, supplied aligned terminal geometry."
+  "rule": "One brand blue, neutral reading text, Instrument Sans interface, JetBrains Mono technical content, supplied vortex geometry."
 }

@@ -9,6 +9,7 @@ const maxArtPx = 16;
 const roomyComposerPx = 576;
 const maxTermPx = 20;
 const minMorphFrames = 4;
+const frameMs = 40;
 const isOpening = (animation: Animation) =>
   animation instanceof CSSTransition && animation.playState === 'running';
 
@@ -27,6 +28,22 @@ const click = async (selector: string) =>
       'Missing ' + selector,
     )
   ).click();
+
+function steadyFrames() {
+  const paint = window.requestAnimationFrame.bind(window);
+  let running: number | undefined;
+  window.requestAnimationFrame = (callback) => {
+    const now = (running ?? performance.now()) + frameMs;
+    return paint(() => {
+      running = now;
+      try {
+        callback(now);
+      } finally {
+        running = undefined;
+      }
+    });
+  };
+}
 
 const middle = (element: Element | null | undefined) => {
   if (!element) throw new Error('Missing a part of the menu');
@@ -238,11 +255,11 @@ export async function checkModelMotion() {
     characterData: true,
     subtree: true,
   });
+  let moved = false;
+  highlight.addEventListener('transitionrun', () => (moved = true));
+  steadyFrames();
   target.focus();
-  await waitFor(
-    () => highlight.getAnimations().length,
-    'The highlight jumps between rows',
-  );
+  await waitFor(() => moved, 'The highlight jumps between rows');
   await waitFor(
     () =>
       !highlight.getAnimations().length &&

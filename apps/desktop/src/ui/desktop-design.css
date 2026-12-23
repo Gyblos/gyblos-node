@@ -280,11 +280,6 @@ html .app.desktop-frame .content table :is(th, td) * {
 .desktop-frame .modal .network-status-symbol {
   flex: 0 0 52px;
   height: 52px;
-  background: url('/assets/brand/gyblos-mark-solid-dark.svg') center / contain
-    no-repeat;
-}
-.light .modal .ui-status-item .network-status-symbol {
-  background-image: url('/assets/brand/gyblos-mark-solid-light.svg');
 }
 .desktop-frame .modal .network-status-symbol > * {
   display: none;
@@ -301,7 +296,6 @@ html .app.desktop-frame .modal .network-status-copy strong {
 .desktop-frame .modal .network-status-symbol {
   flex: 0 1 144px;
   height: 128px;
-  background: none;
 }
 .modal .network-status {
   --circuit: var(--muted);
