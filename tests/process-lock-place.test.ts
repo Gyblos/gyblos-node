@@ -95,7 +95,7 @@ void test('a lock of another computer is not recovered by its identifier or its 
 void test('two Macs with one name and one folder do not take the lock of each other', () =>
   withRecord(async (path, owner) => {
     const left = { ...owner, pid: dead() };
-    const { machine: _machine, boot: _boot, ...unidentified } = left;
+    const unidentified = { host: owner.host, pid: left.pid };
     assert.equal(await recovered(path, { ...left, machine: 'other' }), !mac);
     assert.equal(await recovered(path, left), true);
     assert.equal(await recovered(path, unidentified), true);
