@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { PROTOCOL_FEE } from '@gyblos/config';
+import {
+  batchPoolChannelPaths,
+  batchPoolPathsIn,
+  batchSellerPathsIn,
+} from '@gyblos/config/home-payments';
 import { buyerChannelRows } from '@gyblos/node/buyer-channels';
 import { usdcToAtomic } from '@gyblos/node/node-config-price';
 import { BUYER_API, type BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
@@ -17,12 +23,13 @@ import {
   cliE2eHost,
   type CliE2eHost,
 } from '../support/cli-e2e-host';
+import { CLI_E2E_SENDING } from '../support/cli-e2e-landing';
 import { paidReply } from '../support/cli-e2e-seller-failures';
+import { CLI_E2E_SLOW, cliE2eSlow } from '../support/cli-e2e-slow';
 import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const ONE_USDC = '1000000';
-const LAND_MS = 2_000;
 const READY_MS = 5_000;
 type Buyer = Awaited<ReturnType<CliE2eHost['buyer']>>;
 type Seller = Awaited<ReturnType<CliE2eHost['seller']>>;
@@ -61,10 +68,14 @@ async function slowChain(cli = false) {
     },
     cli ? {} : { desktopChosenPrices: true },
   );
-  host.chain.landAfter(LAND_MS);
+  cliE2eSlow(host);
   const before = host.chain.sent().length;
   const deposits = () => host.chain.sent().length - before;
-  await buyer.start(cli ? ['--seller', first.role.nodeId, '--prepare'] : []);
+  const flags = cli ? ['--seller', first.role.nodeId, '--prepare'] : [];
+  await buyer.start(flags).catch(async (error: unknown) => {
+    await host.close();
+    throw error;
+  });
   return { host, first, second, buyer, deposits };
 }
 
@@ -255,6 +266,32 @@ for (const moment of ['at once', 'while its deposit is on its way'])
     },
   );
 
+void test(
+  'a deposit whose send is refused without a simulation result but lands is used once',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const { host, first, buyer, deposits } = await slowChain();
+    try {
+      host.chain.sending(CLI_E2E_SENDING.REFUSED_BUT_LANDS);
+      await buyer.prepare(picked(first));
+      const reply = await buyer.ask('synthetic question', picked(first));
+      assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
+      const refusal = 'Transaction simulation failed';
+      const refusals = host.chain.errors();
+      assert.ok(refusals.length > 0);
+      assert.deepEqual([...new Set(refusals)], [refusal]);
+      const [channel, ...others] = await buyer.pool();
+      assert.deepEqual(others, []);
+      assert.equal(channel?.stored?.snapshot.state, SESSION_STATES.OPEN);
+      await new Promise((resolve) => setTimeout(resolve, CLI_E2E_SLOW.landMs));
+      assert.equal(deposits(), 1);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
 async function endedWhileOpening(
   { host, first, buyer, deposits }: Awaited<ReturnType<typeof slowChain>>,
   signal: NodeJS.Signals,
@@ -276,66 +313,86 @@ async function endedWhileOpening(
   return left;
 }
 
-void test(
-  'a buyer closed while its channel opens lists it as open within seconds of starting again',
-  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
-  async () => {
-    const rig = await slowChain();
-    const { host, first, second, buyer, deposits } = rig;
-    try {
-      const left = await endedWhileOpening(rig, 'SIGINT');
-      assert.equal(left?.uncertain, false);
-      assert.equal(left.stored?.openingPending, true);
-      await cliE2eUntil(
-        async () =>
-          buyerChannelRows(await buyer.pool(), Date.now()).every(
-            (row) => !row.depositPending,
-          ) || undefined,
-        () => buyer.current().finished()?.stderr,
-        'the deposit recorded as landed',
-        READY_MS,
-      );
-      const inspect = await inspector(buyer);
-      for (const seller of [first, second]) usable(await inspect(seller));
-      const reply = await buyer.ask('synthetic question', picked(first));
-      assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
-      assert.equal(deposits(), 1);
-      assert.deepEqual(host.chain.errors(), []);
-      assert.equal(host.externalBlocked(), false);
-    } finally {
-      await host.close();
-    }
-  },
-);
+for (const [ended, signal] of [
+  ['closed', 'SIGINT'],
+  ['killed', 'SIGKILL'],
+] as const)
+  void test(
+    `a buyer ${ended} while its channel opens can ask every seller as soon as it starts again`,
+    { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+    async () => {
+      const rig = await slowChain();
+      const { host, first, second, buyer, deposits } = rig;
+      try {
+        const left = await endedWhileOpening(rig, signal);
+        assert.equal(left?.uncertain, signal === 'SIGKILL');
+        assert.equal(left.stored?.openingPending, true);
+        const inspect = await inspector(buyer);
+        for (const seller of [first, second]) usable(await inspect(seller));
+        const replies = await Promise.all(
+          [first, second].map((seller) =>
+            buyer.ask('synthetic question', picked(seller)),
+          ),
+        );
+        for (const reply of replies)
+          assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
+        assert.equal(deposits(), 2);
+        const pool = await buyer.pool();
+        assert.equal(pool.length, 2);
+        for (const row of pool) {
+          assert.equal(row.uncertain, false);
+          assert.equal(row.stored?.snapshot.state, SESSION_STATES.OPEN);
+          assert.equal(row.stored.openingPending, undefined);
+        }
+        assert.deepEqual(host.chain.errors(), []);
+        assert.equal(host.externalBlocked(), false);
+      } finally {
+        await host.close();
+      }
+    },
+  );
 
 void test(
-  'a buyer killed while its channel opens can use any seller within seconds of starting again',
+  'a buyer an earlier version left with a recorded deposit it never sent pays every seller when it starts again',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
-    const rig = await slowChain();
-    const { host, first, second, buyer, deposits } = rig;
+    const { host, first, second, buyer, deposits } = await slowChain();
     try {
-      const left = await endedWhileOpening(rig, 'SIGKILL');
-      assert.equal(left?.uncertain, true);
-      assert.equal(left.stored?.openingPending, true);
-      await cliE2eUntil(
-        async () =>
-          (await channelOf(buyer, first))?.requestId === null || undefined,
-        () => buyer.current().finished()?.stderr,
-        'the abandoned request freed',
-        READY_MS,
+      const refused = new Promise<void>((resolve) =>
+        host.chain.beforeSend(async () => {
+          resolve();
+          throw new Error('synthetic refusal before sending');
+        }),
       );
-      const inspect = await inspector(buyer);
-      for (const seller of [second, first]) usable(await inspect(seller));
-      const healed = await channelOf(buyer, first);
-      assert.equal(healed?.uncertain, false);
-      assert.equal(healed.stored?.openingPending, undefined);
-      assert.equal(deposits(), 1);
-      const reply = await buyer.ask('synthetic question', picked(second));
-      assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
+      await buyer.prepare(picked(first));
+      await refused;
+      await buyer.current().stop('SIGKILL');
+      const { state } = batchPoolChannelPaths(
+        batchPoolPathsIn(buyer.home.environment),
+        first.role.nodeId,
+      );
+      const journal = JSON.parse(await readFile(state, 'utf8'));
+      assert.equal(journal.pending['gyblos:opening:sent'], journal.channelId);
+      delete journal.pending['gyblos:opening:sent'];
+      await writeFile(state, JSON.stringify(journal));
+      await first.current().stop();
+      const received = batchSellerPathsIn(first.home.environment);
+      await rm(received.directory, { recursive: true });
+      host.chain.beforeSend(async () => undefined);
+      host.chain.vm.expire();
+
+      await first.start();
+      await buyer.start();
+      for (const seller of [second, first]) {
+        const reply = await buyer.ask('synthetic question', picked(seller));
+        assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
+      }
       assert.equal(deposits(), 2);
-      assert.deepEqual(host.chain.errors(), []);
-      assert.equal(host.externalBlocked(), false);
+      for (const row of await buyer.pool()) {
+        assert.equal(row.uncertain, false);
+        assert.equal(row.stored?.snapshot.state, SESSION_STATES.OPEN);
+        assert.notEqual(row.stored.snapshot.channelId, journal.channelId);
+      }
     } finally {
       await host.close();
     }

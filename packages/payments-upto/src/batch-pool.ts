@@ -11,7 +11,11 @@ import {
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
-import { batchOpeningAbsent, replaceableOpening } from './batch-opening-proof';
+import {
+  batchOpeningAbsent,
+  openingClaimed,
+  replaceableOpening,
+} from './batch-opening-proof';
 import {
   admitRenewal,
   fundDeposit,
@@ -25,6 +29,7 @@ import {
   budget,
   covers,
   holdsNoDeposit,
+  markInterruptedOpenings,
   noteLive,
   poolLive,
   returnedRow,
@@ -50,7 +55,10 @@ import type {
 } from './batch-pool-types';
 import { termsFor } from './batch-session-checks';
 import { untilPublication } from './batch-session-io';
-import { emptyPreparation } from './batch-session-opening-release';
+import {
+  emptyPreparation,
+  neverRecorded,
+} from './batch-session-opening-release';
 import { inspectBatchSession, storedBatchSession } from './batch-session-state';
 import { serial } from './batch-session-store';
 import type { UnconfirmedDeposit } from './batch-session-types';
@@ -201,26 +209,16 @@ async function resolve(
   const accepted =
     row.requestId !== null && record.requests[row.requestId]?.accepted === true;
   const unused = Object.keys(record.requests).length === 0;
-  const pristine = record.hints === null && record.opening === null && unused;
-  const checking = unsentRequestId ?? (unused ? row.requestId : undefined);
+  const pristine = emptyPreparation(record);
+  const checking =
+    unsentRequestId ??
+    (unused || openingClaimed(record) ? row.requestId : undefined);
   const declined =
     row.requestId !== null &&
     record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] ===
       row.requestId &&
     !Object.hasOwn(record.requests, row.requestId);
-  const unsent =
-    checking === row.requestId &&
-    typeof checking === 'string' &&
-    !Object.hasOwn(record.requests, checking) &&
-    Object.keys(record.pending).every(
-      (key) =>
-        key === BATCH_BUYER_CHECKPOINTS.OPENING_SENT ||
-        (key === BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST &&
-          record.pending[key] !== checking),
-    ) &&
-    (pristine ||
-      (record.state === SESSION_STATES.OPEN &&
-        Object.values(record.requests).every((request) => request.accepted)));
+  const unsent = checking === row.requestId && neverRecorded(record, checking);
   if (
     batchOpeningAbsent(record) === undefined &&
     !closed &&
@@ -252,11 +250,12 @@ async function resolve(
   return true;
 }
 async function liveRows(
-  paths: BatchPoolOptions['paths'],
+  options: BatchPoolOptions,
   store: PoolContext['store'],
 ) {
   try {
-    return await poolLive(paths, store.read().entries);
+    await markInterruptedOpenings(options, store.read().entries);
+    return await poolLive(options.paths, store.read().entries);
   } catch (error) {
     await store.dispose();
     throw error;
@@ -284,7 +283,7 @@ export async function openBatchBuyerPool(
     if (!row) return sessionFail(SESSION_CODES.BINDING);
     return row;
   };
-  const live = await liveRows(options.paths, store);
+  const live = await liveRows(options, store);
   const context: PoolContext = {
     hints: new Map(),
     options,

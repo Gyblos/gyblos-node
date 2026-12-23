@@ -8,14 +8,17 @@ import {
   createBatchBuyer,
   inspectBatchPool,
 } from '@gyblos/payments-upto/batch-session';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   OPENING_STATUS,
+  SESSION_CODES,
   SESSION_STATES,
   type OpeningStatus,
 } from '@gyblos/protocol/payment-session';
 import type { SessionBlockBuyer } from '@gyblos/protocol/session-blocks';
 
 import { multisellerLoopback } from './support/multiseller-session';
+import { poolUnresolved } from './support/pool-unresolved';
 
 async function openingPool(
   t: TestContext,
@@ -153,6 +156,44 @@ for (const kind of ['preparation', 'question'])
   );
 
 void test(
+  'a question that fails before it is sent reports its own error when its request cannot be freed',
+  { timeout: 60_000 },
+  async (t) => {
+    const { fixture, sent } = await openingPool(
+      t,
+      () => OPENING_STATUS.UNKNOWN,
+    );
+    const stop = new AbortController();
+    const cleanup = new Error('the row cannot be read');
+    const buyer = createBuyerSessionPool({
+      ...fixture.options,
+      pool: async () => {
+        const pool = await fixture.options.pool();
+        return {
+          ...pool,
+          resolve: (...input: Parameters<typeof pool.resolve>) =>
+            stop.signal.aborted
+              ? Promise.reject(cleanup)
+              : pool.resolve(...input),
+        };
+      },
+    });
+    t.after(buyer.close);
+    const offer = fixture.offers[0]!;
+    const asked = buyer.execute(await offer.quote(1), offer.input, stop.signal);
+    asked.catch(() => undefined);
+    await sent();
+    stop.abort();
+    await assert.rejects(asked, { code: PAID_EXECUTION_CODES.CANCELLED });
+    const { sellerNodeId } = fixture.a.terms;
+    assert.throws(() => buyer.checkBeforeExternalExecution(sellerNodeId), {
+      code: SESSION_CODES.UNVERIFIED,
+    });
+    buyer.checkBeforeExternalExecution(fixture.b.terms.sellerNodeId);
+  },
+);
+
+void test(
   'closing the buyer while a question is being written keeps that question on the row',
   { timeout: 60_000 },
   async (t) => {
@@ -205,7 +246,7 @@ type Opening = Awaited<ReturnType<typeof openingPool>>;
 async function killedWithRequest(
   { fixture, seller }: Opening,
   number: number,
-  written?: 'declined' | 'pending',
+  written?: 'claimed' | 'declined' | 'pending',
 ) {
   const request = {
     requestId: number.toString(16).repeat(32),
@@ -219,7 +260,8 @@ async function killedWithRequest(
       ...fixture.a.buyerOptions,
       paths: batchPoolChannelPaths(fixture.paths, seller),
     });
-    await channel.begin(request);
+    if (written === 'claimed') await channel.openingRecovery?.claim();
+    else await channel.begin(request);
     if (written === 'declined') {
       await channel.releaseDeclined?.(channel.snapshot().channelId, request);
       assert.equal(await pool.resolve(seller), true);
@@ -232,6 +274,7 @@ async function killedWithRequest(
 for (const [history, check] of [
   ['prepared', 'question'],
   ['declined', 'question'],
+  ['charged', 'question'],
   ['prepared', 'job'],
   ['declined', 'job'],
 ] as const)
@@ -244,17 +287,20 @@ for (const [history, check] of [
       const [first, second] = fixture.offers;
       assert.ok(first && second);
       await buyer.prepare(await first.quote(1), t.signal);
+      if (history === 'charged')
+        await buyer.execute(await first.quote(2), first.input, t.signal);
       await buyer.close();
       if (history === 'declined')
         await (await killedWithRequest(opening, 0xd, 'declined')).dispose();
-      await (await killedWithRequest(opening, 0xe)).dispose();
+      const sent = history === 'charged' ? 'claimed' : undefined;
+      await (await killedWithRequest(opening, 0xe, sent)).dispose();
       const killed = await row();
       assert.equal(killed?.uncertain, true);
 
       const restarted = createBuyerSessionPool(fixture.options);
       t.after(restarted.close);
       if (check === 'job') await restarted.returnExpired(t.signal);
-      else assert.equal(await restarted.unresolved(), false);
+      else assert.equal(await poolUnresolved(restarted), false);
       assert.equal((await row())?.requestId, null);
       assert.equal((await row())?.uncertain, false);
       await restarted.execute(await second.quote(4), second.input, t.signal);
@@ -268,7 +314,7 @@ for (const [history, check] of [
   );
 
 void test(
-  'a buyer killed before sending the next question on a used channel stays blocked until its payment is checked',
+  'a buyer killed before sending the next question on a used channel is freed once its journal shows no such question',
   { timeout: 60_000 },
   async (t) => {
     const opening = await openingPool(t, () => OPENING_STATUS.PRESENT);
@@ -283,9 +329,11 @@ void test(
     const restarted = createBuyerSessionPool(fixture.options);
     t.after(restarted.close);
     await restarted.returnExpired(t.signal);
-    assert.equal(await restarted.unresolved(), true);
     assert.equal((await row())?.requestId, 'e'.repeat(32));
     assert.equal((await row())?.uncertain, true);
+    assert.equal(await poolUnresolved(restarted), false);
+    assert.equal((await row())?.requestId, null);
+    assert.equal((await row())?.uncertain, false);
   },
 );
 
@@ -326,7 +374,7 @@ void test(
     t.after(restarted.close);
     const job = restarted.returnExpired(t.signal);
     await arrived;
-    const question = restarted.unresolved();
+    const question = poolUnresolved(restarted);
     setTimeout(release, 100);
     assert.equal(await question, false);
     await job;

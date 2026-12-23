@@ -36,10 +36,11 @@ async function returning(
   policy: BuyerSessionPolicy,
   restart: boolean,
   final = policy,
+  retired?: (channelId: string) => boolean,
 ) {
   const f = await multisellerLoopback('20000');
   t.after(f.close);
-  let buyer = createBuyerSessionPool({ ...f.options, policy });
+  let buyer = createBuyerSessionPool({ ...f.options, policy, retired });
   t.after(() => buyer.close());
   const signal = new AbortController().signal;
   const [a, b] = f.offers;
@@ -80,6 +81,24 @@ void test('continue mode: A, settle, B, then A again renews A in its own row, in
       new AbortController().signal,
     );
   }
+});
+
+void test('a seller whose settled channel was marked retired in memory opens a new channel once the close is proven', async (t) => {
+  const closed = new Set<string>();
+  const { f, first, ask } = await returning(
+    t,
+    POLICY,
+    false,
+    POLICY,
+    (channelId) => closed.has(channelId),
+  );
+  closed.add(first);
+  await assert.rejects(ask(), { code: SESSION_CODES.BINDING });
+  const row = (await inspectBatchPool(f.paths)).find(
+    (entry) => entry.terms.sellerNodeId === f.a.terms.sellerNodeId,
+  );
+  assert.equal(row?.stored?.snapshot.channelId, '');
+  assert.equal(row.priorSpentAtomic, '40');
 });
 
 void test('a returning seller needs confirmation under ask and opens nothing under stop', async (t) => {

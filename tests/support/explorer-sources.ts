@@ -29,12 +29,13 @@ const freeSide = {
 function windowBuckets(query: URLSearchParams, state: State, now: number) {
   const cuts = query.get('cuts')?.split(',').map(Number) ?? [];
   const points = [query.get('start'), ...cuts, query.get('end')].map(Number);
+  const active = Date.parse(activeDay);
   return points.slice(1).map((end, index) => ({
     start: points[index]!,
     end,
     coverage: end > now ? 'partial' : 'final',
     free:
-      state === 'populated' && utcDay(points[index]!) === activeDay
+      state === 'populated' && points[index]! <= active && active < end
         ? freeSide
         : null,
   }));

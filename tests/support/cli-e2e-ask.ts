@@ -68,34 +68,57 @@ async function stalled(
 }
 
 export function cliE2eQuestions(buyer: CliE2eBuyer) {
+  async function post(
+    content: string,
+    choice: BuyerSellerChoice | undefined,
+    stream: boolean,
+  ) {
+    const headers = await authorized(buyer);
+    return fetch(
+      buyer.url + (choice ? BUYER_API.CHANNEL_CHAT_PATH : ROUTES.inference),
+      {
+        method: 'POST',
+        signal: AbortSignal.timeout(CLI_E2E.stepMs),
+        headers: {
+          ...headers,
+          ...(choice && (await policyMatch(buyer, headers))),
+        },
+        body: JSON.stringify({
+          ...(choice && { [BUYER_API.SELLER_CHOICE_FIELD]: choice }),
+          model: CLI_E2E_MODEL,
+          messages: [{ role: 'user', content }],
+          max_tokens: 16,
+          stream,
+        }),
+      },
+    );
+  }
   return {
     async ask(content: string, choice?: BuyerSellerChoice) {
-      const headers = await authorized(buyer);
       try {
-        const response = await fetch(
-          buyer.url + (choice ? BUYER_API.CHANNEL_CHAT_PATH : ROUTES.inference),
-          {
-            method: 'POST',
-            signal: AbortSignal.timeout(CLI_E2E.stepMs),
-            headers: {
-              ...headers,
-              ...(choice && (await policyMatch(buyer, headers))),
-            },
-            body: JSON.stringify({
-              ...(choice && { [BUYER_API.SELLER_CHOICE_FIELD]: choice }),
-              model: CLI_E2E_MODEL,
-              messages: [{ role: 'user', content }],
-              max_tokens: 16,
-              stream: false,
-            }),
-          },
-        );
+        const response = await post(content, choice, false);
         return cliE2eReply({
           status: response.status,
           text: await response.text(),
         });
       } catch (error) {
         return stalled(error, buyer, choice?.nodeId);
+      }
+    },
+    async readUntil(
+      content: string,
+      shown: string,
+      choice?: BuyerSellerChoice,
+    ) {
+      const response = await post(content, choice, true);
+      assert.equal(response.status, HTTP_STATUS.ok);
+      const reader = response.body!.getReader();
+      const decoder = new TextDecoder();
+      let text = '';
+      while (!text.includes(shown)) {
+        const { done, value } = await reader.read();
+        assert.equal(done, false, text);
+        text += decoder.decode(value, { stream: true });
       }
     },
     async prepare(choice: BuyerSellerChoice) {

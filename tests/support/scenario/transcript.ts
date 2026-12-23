@@ -162,7 +162,7 @@ export function journalState(entry: {
       cumulativeAtomic?: string;
     };
     pending?: boolean;
-    settledPartial?: boolean;
+    interruptedQuestions?: string[];
   };
   uncertain: boolean;
   refundedAtomic: string;
@@ -177,6 +177,6 @@ export function journalState(entry: {
     refundedAtomic: entry.refundedAtomic,
     uncertain: entry.uncertain,
     pending: entry.stored?.pending === true,
-    settledPartial: entry.stored?.settledPartial === true,
+    settledPartial: !!entry.stored?.interruptedQuestions?.length,
   };
 }

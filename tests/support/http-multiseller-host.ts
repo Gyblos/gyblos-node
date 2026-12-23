@@ -34,7 +34,11 @@ import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serializ
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { roleSigner, setupRole } from '@gyblos/node/roles';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
-import { MODEL_IDS, P2P_ROLES } from '@gyblos/protocol/constants';
+import {
+  MODEL_IDS,
+  P2P_ROLES,
+  type OfferPricingKind,
+} from '@gyblos/protocol/constants';
 
 import { blockTestMeter } from './batch-block-product';
 import { HTTP_MULTI, HTTP_MULTI_METHODS } from './http-multiseller-constants';
@@ -51,8 +55,9 @@ import { paidAcceptanceMeter } from './paid-acceptance-engine';
 export async function httpMultisellerHost(
   onBusy: BuyerBusyPolicy = BUYER_BUSY_POLICIES.REROUTE,
   totalAtomic: string | null = HTTP_MULTI.totalAtomic,
-  partialFallback = false,
+  fallback: OfferPricingKind | null = null,
 ) {
+  const partialFallback = fallback !== null;
   const workspace = await createAcceptanceWorkspace();
   const saved = new Map(
     Object.entries(process.env).filter(([key]) => key.startsWith('GYBLOS_')),
@@ -153,7 +158,7 @@ export async function httpMultisellerHost(
       );
       sellers.push(seller);
       index.allow(seller.role.nodeId);
-      addresses.set(seller.role.nodeId, await seller.start(partialFallback));
+      addresses.set(seller.role.nodeId, await seller.start(fallback));
       await registry.bind(
         {
           nodeId: seller.role.nodeId,

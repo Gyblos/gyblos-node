@@ -391,9 +391,12 @@ frame and EOF, signing and response write. Control connection inactivity is
 10 seconds; the shared pre-ALPN handshake timeout remains 30 seconds. Request
 receive windows are bounded; oversized lengths are rejected before requesting
 the body. A rejected or timed-out stream closes its connection; no queue or
-late response is published. The buyer retains at most one pending native dial
-until it settles, closing any late connection after cancellation. A buyer
-client serializes its queries without a queue and reuses one connection.
+late response is published. The buyer keeps ownership of each pending native
+dial until it settles, closing any late connection after cancellation; the
+request rate limits how many can be pending. The clients of
+one buyer endpoint share one connection for each seller: their queries take
+turns on it in arrival order, inside the rate the seller accepts, and the wait
+counts against each query's own deadline.
 
 The seller registers `gyblos/control/1` alongside the configured execution
 channels. Control requests never forward to an execution channel. Catalogs map the startup-cached, warmed engine identity explicitly
@@ -814,7 +817,10 @@ The seller never registers HTTP over Iroh. The free-configured seller starts no
 facilitator, does not check the devnet payment program or load the auxiliary
 payment signers, and advertises only control and free ALPNs. Transport allows one control connection and one data connection per
 authenticated peer at a time (the global connection pool and the per-peer
-request quota stay shared). The buyer still closes its control connection
+request quota stay shared). A new paid connection from the same authenticated
+peer closes and replaces its previous paid connection when no request is being
+served on it; one with a request in progress is kept and the new one is refused.
+The buyer still closes its control connection
 before dialing the data channel; the separate data allowance covers the moment
 when the seller, over a relay, has not yet observed that close.
 

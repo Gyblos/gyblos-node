@@ -40,12 +40,12 @@ The **Network** selector in the header chooses which Solana network every page s
 
 Paid and free usage always appear side by side, paid in blue and free in violet, and are never added into one figure.
 
-- **Requests** and **tokens** come from signed receipts.
+- **Requests** and **tokens** come from signed receipts. In the Sellers list, **Requests** and **Received** cover the whole seller over the range, including models it no longer offers. A seller with several offers shows them only on its first row of each page.
 - **Success** is completed requests divided by completed plus failed ones. Requests the buyer cancelled do not count.
 - **First token** is the median time to the first token, measured by the seller. On seller and model pages, a chart groups the requests by that time and gives the time that 95% of them stayed under (**p95**). `≥ 60 s` means the longest time measured or more.
 - **Tokens/s** is the median speed after the first token, measured by the seller on completed streaming answers. It is a lower bound: `≥ 200` means at least that.
 - **Uptime, 7 days** is the share of the last 7 days the seller was online.
-- **Received** adds up the payouts to the owner address a seller declared. The seller chooses that address, so it is not verified. **Paid to sellers** adds up the payouts of every Gyblos channel, including those to addresses that no listed seller declares; the list on the Sellers page shows only the addresses that received the most. `≥` means that some payouts are missing from the sum, such as one that paid several channels at once. **Settled**, **Fees**, **Back to buyers** and **Channels opened** carry it too while part of the range has not been read from the chain. A new settlement or payout can take about 30 minutes to appear, longer when many channels are active, and nothing marks the total while it is missing.
+- **Received** adds up the payouts to the owner address a seller declared. The seller chooses that address, so it is not verified. **Paid to sellers** adds up the payouts of every Gyblos channel, including those to addresses that no listed seller declares; the list on the Sellers page shows only the addresses that received the most. `≥` means that some payouts are missing from the sum, such as one that paid several channels at once. **Settled**, **Fees**, **Back to buyers** and **Channels opened** carry it too while part of the range has not been read from the chain. A new settlement or payout can take about 30 minutes to appear, longer when many channels are active. While a channel can still pay, "Payouts read up to 20:31" beside **Paid to sellers** and a seller's **Payments** says up to when the payouts of those channels have been read.
 - **Fees** are the Gyblos fee plus the payments program's own fee.
 
 Prices are USDC per million tokens, and a price of zero reads "Free". A dash means there is nothing to show or the figure is not known.

@@ -212,12 +212,16 @@ export function DesktopApp() {
   >(null);
   const [confirmedPolicy, setConfirmedPolicy] = useState<string>();
   const [paidModel, setPaidModel] = useState<Model | null>(null);
+  const [preparedAt, setPreparedAt] = useState(0);
   const preparation = useMemo(
     () =>
       channelPreparationTrigger({
         prepare: (offerId) => {
           void window.desktopFunding
             ?.prepareChannel(offerId)
+            .then((accepted) => {
+              if (accepted) setPreparedAt(Date.now());
+            })
             .catch(() => undefined);
         },
       }),
@@ -492,6 +496,7 @@ export function DesktopApp() {
               chat={chatController}
               storageState={conversationStorage}
               active={view === UI_VIEW.CHAT}
+              preparedAt={preparedAt}
               showToolbar={false}
               paymentControl={paymentSelector()}
               x402={x402}

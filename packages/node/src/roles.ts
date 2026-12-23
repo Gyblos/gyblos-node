@@ -276,6 +276,8 @@ async function sellerPayment(owner: string): Promise<SellerPayment> {
   };
 }
 
+export class RoleSetupRefusal extends Error {}
+
 export async function setupRole(options: SetupOptions) {
   address(options.mint);
   const role = options.role;
@@ -284,11 +286,12 @@ export async function setupRole(options: SetupOptions) {
   try {
     const existing = await loadRole(role);
     if (existing.role !== options.role || existing.mint !== options.mint)
-      throw new Error(
+      throw new RoleSetupRefusal(
         'Existing role configuration does not match; keys preserved. A different mint needs a new GYBLOS_HOME.',
       );
     // A seller set up without payment keys gets them now; its NodeId, owner and registration stay.
     if (existing.role === P2P_ROLES.SELLER && existing.payTo === undefined) {
+      await assertRoleKeys(existing);
       const upgraded: RoleConfig = {
         ...existing,
         ...(await sellerPayment(existing.owner)),
@@ -380,23 +383,39 @@ export async function roleKeyFilesStatus(
   return invalid ? 'invalid' : 'ok';
 }
 
+const keyNames = (config: RoleConfig, paying = true) =>
+  config.role === P2P_ROLES.BUYER
+    ? [ROLE_KEY_FILES.buyer, ROLE_FILES.nodeKey]
+    : [
+        ROLE_KEY_FILES.owner,
+        ...(config.payTo === undefined || !paying
+          ? []
+          : [ROLE_KEY_FILES.authorizer, ROLE_KEY_FILES.facilitator]),
+        ROLE_FILES.nodeKey,
+      ];
+
+export async function assertRoleKeys(
+  config: RoleConfig,
+  environment: HomeEnvironment = process.env,
+  paying = true,
+) {
+  const status = await roleKeyFilesStatus(
+    config.role,
+    keyNames(config, paying),
+    environment,
+  );
+  if (status === 'missing')
+    throw new NodeError(NODE_ERROR_CODES.ROLE_KEYS_MISSING);
+}
+
 export async function publicRole(
   role: P2PRole,
   environment: HomeEnvironment = process.env,
 ) {
   const config = await loadRole(role, environment);
-  const names =
-    config.role === P2P_ROLES.BUYER
-      ? [ROLE_KEY_FILES.buyer, ROLE_FILES.nodeKey]
-      : [
-          ROLE_KEY_FILES.owner,
-          ...(config.payTo === undefined
-            ? []
-            : [ROLE_KEY_FILES.authorizer, ROLE_KEY_FILES.facilitator]),
-          ROLE_FILES.nodeKey,
-        ];
+  await assertRoleKeys(config, environment);
   const keys = await Promise.all(
-    names.map(async (name) => ({
+    keyNames(config).map(async (name) => ({
       name,
       mode:
         (await lstat(file(role, name, environment))).mode &

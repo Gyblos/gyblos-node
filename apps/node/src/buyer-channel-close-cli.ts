@@ -43,8 +43,10 @@ import {
   closeSuccess,
   type CloseReport,
 } from './buyer-channel-close-json';
-import { startupMessage } from './buyer-free-main';
+import { startupFailure } from './buyer-free-main';
+import { missingBuyer, UNREADABLE_RECORDS } from './buyer-home-state';
 import { mainnetQuestion, terminalConfirm } from './buyer-withdraw-paid';
+import { CLI_FAILURE_CODES } from './cli-constants';
 import { CHANNEL_CLOSE_ERRORS, withdrawCode } from './cli-failure';
 import { jsonRequested, stdoutOutput } from './cli-json';
 import {
@@ -149,9 +151,18 @@ async function cooperative(
   try {
     host = await (deps.start ?? startOwnBuyer)();
   } catch (error) {
+    const { entry, message } = await startupFailure(
+      error,
+      deps.environment ?? process.env,
+    );
+    const unreadable = entry === CLI_FAILURE_CODES.PRIVATE_FILE_UNREADABLE;
     return fail(
-      CHANNEL_CLOSE_ERRORS.START,
-      `${startupMessage(error)}\nNothing was closed. With every buyer stopped, \`gyblos buyer withdraw\` can also close it on chain.\n`,
+      entry === CLI_FAILURE_CODES.ALREADY_RUNNING
+        ? CHANNEL_CLOSE_ERRORS.RUNNING
+        : unreadable
+          ? CHANNEL_CLOSE_ERRORS.UNREADABLE
+          : CHANNEL_CLOSE_ERRORS.START,
+      `${message}\nNothing was closed. With every buyer stopped, \`gyblos buyer withdraw\` can also close it on chain.\n`,
     );
   }
   try {
@@ -312,8 +323,12 @@ export async function closeMain(
       (deps.now ?? Date.now)(),
     );
   } catch {
-    return fail(CHANNEL_CLOSE_ERRORS.UNREADABLE, CHANNELS_UNREADABLE);
+    return fail(CHANNEL_CLOSE_ERRORS.UNREADABLE, UNREADABLE_RECORDS + '\n');
   }
+  const missing = rows.length
+    ? undefined
+    : await missingBuyer(deps.environment ?? process.env);
+  if (missing) return fail(CHANNEL_CLOSE_ERRORS.MISSING, missing.cause + '\n');
   const found = rows.filter((row) => row.sellerNodeId.startsWith(parsed.query));
   if (found.length !== 1)
     return fail(

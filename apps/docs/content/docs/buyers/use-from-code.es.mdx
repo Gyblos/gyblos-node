@@ -11,7 +11,7 @@ Tu prompt llega al vendedor que lo responde. La máquina de ese vendedor ejecuta
 prompt. No envíes contraseñas, llaves ni otros secretos. Consulta
 [Datos y privacidad](/es/reference/data-and-privacy).
 
-Si se corta una respuesta pagada, conserva el texto parcial y envía una pregunta nueva. Con la renovación autorizada, el comprador comprueba el cargo y el reembolso y puede abrir un reemplazo con el mismo vendedor. Tras recibir un bloque firmado, el comprador pide al vendedor que liquide el canal si la respuesta se corta. Puedes seguir en la misma conversación con la misma API key. La siguiente pregunta pagada puede tardar más mientras se confirman la liquidación y el nuevo depósito. Mientras el pago siga pendiente de confirmación, las peticiones pagadas siguen bloqueadas.
+Si se corta una respuesta pagada, conserva el texto parcial y envía una pregunta nueva. Tras recibir un bloque firmado, el comprador pide al vendedor que liquide el canal si la respuesta se corta, comprueba el cargo y el reembolso, y puede abrir un canal nuevo con el mismo vendedor. Puedes seguir en la misma conversación con la misma API key. Mientras un pago esté en duda, solo se bloquea su vendedor: la selección automática usa otros vendedores, gratis o pagados, y el depósito en duda nunca se gasta dos veces. El comprador le pregunta por su cuenta a ese vendedor qué pasó y vuelve a usarlo cuando la respuesta está clara.
 
 Si tu herramienta reintenta la pregunta interrumpida con la misma API key, la selección automática también bloquea ese reintento cuando encuentra un vendedor gratuito. Envía una pregunta nueva para continuar. En Desktop puedes elegir Gratis explícitamente para volver a hacer la pregunta original.
 
@@ -125,8 +125,10 @@ así que crea una key nueva. Cualquier otro cambio de
 comprador solo oculta el aviso.
 
 La generación automática de títulos de OpenCode queda desactivada en la configuración generada; de lo
-contrario, cada sesión nueva haría una petición cobrada extra. La configuración de Claude Code usa el menor
-contexto servido para que la compactación empiece a tiempo con cada modelo configurado.
+contrario, cada sesión nueva haría una petición cobrada extra. Claude Code necesita un modelo con al menos 16.384
+tokens de contexto. Su configuración deja fuera los modelos más pequeños cuando se sirve uno más grande, y usa el
+menor contexto de los demás para que la compactación empiece a tiempo con cada uno de ellos. Un modelo de tamaño
+desconocido cuenta como 8.192 tokens.
 
 Cuando la app no puede saber el tamaño de contexto de un modelo, la configuración usa 8.192 tokens de
 contexto y limita la salida a 4.096 tokens o al límite de respuesta del comprador, el que sea menor.
@@ -388,7 +390,7 @@ Un fallo del canal de pago (503 con un código `PAYMENT_SESSION_`) también trae
 
 Cuando la wallet no alcanza para fondear un canal de pago, ni siquiera después de cerrar los canales inactivos para liberar su depósito (modo `continue` con canales automáticos), el buyer rechaza la solicitud antes de enviar nada: HTTP 402 `INSUFFICIENT_WALLET_BALANCE` con `x-should-retry: false`, `gyblos_never_sent: true`, los montos y la `deposit_address` pública de la wallet a fondear. Deposita el USDC que falta y reenvía la misma solicitud.
 
-La tabla indica el estado HTTP antes de enviar las cabeceras de respuesta. Cuando el registro requiere revisión, el comprador envía `x-should-retry: false`. Configura el cliente para detener los reintentos automáticos mientras dure la revisión. En el cuerpo JSON de un rechazo por revisión de claves en Responses, el código de Gyblos aparece en `error.code` si se verificó que la solicitud no se envió, o en `error.gyblos_code` si pudo haberse enviado.
+La tabla indica el estado HTTP antes de enviar las cabeceras de respuesta. Una reserva de una key cuyo cobro aún no se conoce detiene solo las solicitudes a su propio vendedor; los demás siguen respondiendo. Una solicitud fijada a ese vendedor recibe 503 `PAID_BUYER_UNRESOLVED_PAYMENT` con `gyblos_never_sent: true` y puedes enviarla de nuevo más tarde: el comprador aclara la duda por sí solo. Con `BUYER_KEY_NEEDS_REVIEW`, el comprador envía `x-should-retry: false`. Configura el cliente para detener los reintentos automáticos con ese código. En el cuerpo JSON de un rechazo por revisión de claves en Responses, el código de Gyblos aparece en `error.code` si se verificó que la solicitud no se envió, o en `error.gyblos_code` si pudo haberse enviado.
 
 Si el motor de un vendedor falla antes de enviar cualquier respuesta, el comprador libera esa solicitud, la herramienta recibe 503 `PAID_EXECUTION_ENGINE_UNAVAILABLE` y tus claves siguen activas. No se cobró nada por ella.
 

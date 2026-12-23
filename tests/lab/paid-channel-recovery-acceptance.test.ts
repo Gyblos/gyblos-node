@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 
-import { PAID_BUYER } from '@gyblos/buyer/constants';
+import { PAID_BUYER, PAID_BUYER_CODES } from '@gyblos/buyer/constants';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import { bounded } from '@gyblos/node/operation';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_API_KEYS,
-  BUYER_KEY_CODES,
   parseBuyerApiKeysReply,
 } from '@gyblos/protocol/buyer-api-keys';
 import { ENGINE_DONE_REASONS, MODEL_IDS } from '@gyblos/protocol/constants';
@@ -252,14 +251,14 @@ void test(
       const denied = await client.ask(64, deadline());
       assert.equal(denied.status, 503, await denied.clone().text());
       const reply = await denied.json();
-      assert.equal(reply.error?.code, BUYER_KEY_CODES.REVIEW);
+      assert.equal(reply.error?.code, PAID_BUYER_CODES.UNRESOLVED);
       assert.equal(reply.error?.[BUYER_API.NEVER_SENT_FIELD], true);
     }
     await host.restartBuyer();
     const denied = await second.ask(64, deadline());
     assert.equal(denied.status, 503, await denied.clone().text());
     const reply = await denied.json();
-    assert.equal(reply.error?.code, BUYER_KEY_CODES.REVIEW);
+    assert.equal(reply.error?.code, PAID_BUYER_CODES.UNRESOLVED);
     assert.equal(reply.error?.[BUYER_API.NEVER_SENT_FIELD], true);
     assert.deepEqual(host.finance.calls, calls);
     assert.equal(host.engine.attempts(), attempts);

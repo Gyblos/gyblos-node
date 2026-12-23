@@ -81,7 +81,10 @@ void test('unknown paid reservations survive a restart and cannot be bypassed by
     restored.create('Replacement', '100'),
     /BUYER_KEY_NEEDS_REVIEW/,
   );
-  assert.throws(() => restored.operation(first.id), /BUYER_KEY_NEEDS_REVIEW/);
+  await assert.rejects(
+    restored.operation(first.id).reserve(quote('1')),
+    /BUYER_KEY_NEEDS_REVIEW/,
+  );
   await restored.revoke(first.id);
   assert.equal(restored.authenticate(first.secret), undefined);
   assert.equal((await restored.snapshot()).keys[0]?.reservedAtomic, '100');

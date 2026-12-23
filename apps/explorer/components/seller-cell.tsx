@@ -1,13 +1,13 @@
-import { BadgeCheck } from 'lucide-react';
-
 import { gistUrl } from '../lib/config';
 import { SELLER_NAME } from '../lib/constants';
 import { short } from '../lib/format';
 import type { GithubAccount } from '../lib/network-status';
 import { sellerHref, sellerNameHint } from '../lib/seller-identity';
 import { cx } from './board/cx';
+import { Icon } from './board/icon';
 import { StatusDot } from './board/status-dot';
 import { TextLink } from './board/text-link';
+import { VerifiedIcon } from './icons';
 import { Robot } from './robot';
 import { CODE } from './ui';
 
@@ -22,9 +22,9 @@ export function VerifiedMark({ github }: { github: GithubAccount | null }) {
       href={gistUrl(github)}
       title="GitHub account verified by the discovery index: open the proof gist"
     >
-      <BadgeCheck
-        role="img"
-        aria-label="Verified GitHub account: open the proof gist"
+      <Icon
+        icon={VerifiedIcon}
+        label="Verified GitHub account: open the proof gist"
         className="size-3.5 text-signal-ink"
       />
     </a>

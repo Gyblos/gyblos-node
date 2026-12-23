@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import type { ServiceSystem } from '@gyblos/node-app/cli-service';
+import { SELLER_DOCS } from '@gyblos/node-app/constants';
 
 import { configOf, inDirectory, INIT, run } from './support/init-fixture';
 import { FAKE_SECRET, REPOSITORY_ROOT } from './support/node-config-fixtures';
@@ -27,6 +28,36 @@ void test('seller init on Windows: the next step is the foreground seller, becau
     assert.equal(result.code, 0, result.output);
     assert.match(result.stdout, /gyblos seller start/);
     assert.doesNotMatch(result.stdout, /seller service/);
+  }));
+
+void test('seller init on Windows: an API key goes in the terminal, because nothing there reads seller.env', () =>
+  inDirectory(async (directory) => {
+    const windows: ServiceSystem = {
+      platform: 'win32',
+      uid: undefined,
+      accountHome: directory,
+      nodePath: process.execPath,
+      repository: directory,
+      run: () => Promise.resolve(0),
+      launchAgentLoaded: () => Promise.resolve(false),
+    };
+    const result = await run(
+      directory,
+      [
+        ...['--engine', 'openai', '--model', 'acme/chat'],
+        ...['--url', 'https://engine.example.com/v1'],
+        ...['--context-tokens', '8192', '--api-key-env', 'ACME_KEY', '--json'],
+      ],
+      { service: windows },
+    );
+    assert.equal(result.code, 0, result.output);
+    assert.ok(
+      result.stdout.includes(
+        `Set ACME_KEY to your API key in the terminal that runs Gyblos; ${SELLER_DOCS.API_KEY} shows how.`,
+      ),
+      result.stdout,
+    );
+    assert.doesNotMatch(result.stdout, /seller\.env/);
   }));
 
 void test('seller init on Windows: the default Ollama URL is the Ollama app port 11434, which the Windows docs name', () =>

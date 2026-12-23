@@ -14,6 +14,8 @@ import {
   type TimeZonePreference,
 } from '../lib/time-zone';
 import { Button } from './board/button';
+import { Icon } from './board/icon';
+import { TimeIcon } from './icons';
 
 const OPTIONS: [
   { value: TimeZoneMode; label: string },
@@ -65,9 +67,10 @@ export function TimeZoneControl({
 
   return (
     <span
-      className="inline-flex items-center gap-1 whitespace-nowrap"
+      className="inline-flex items-center gap-1.5 whitespace-nowrap"
       aria-busy={pending}
     >
+      <Icon icon={TimeIcon} className="size-3.5 shrink-0" />
       Times in {label}
       <Button
         variant="text"

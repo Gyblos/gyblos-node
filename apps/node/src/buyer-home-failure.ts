@@ -4,19 +4,16 @@ import {
 } from '@gyblos/buyer/constants';
 import { BuyerSelectionError } from '@gyblos/buyer/selection-config';
 import type { HomeEnvironment } from '@gyblos/config';
-import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import { buyerConfigPaths } from '@gyblos/node/buyer-config-file';
 import { BUYER_SELECTION_FILE } from '@gyblos/node/buyer-init-constants';
-import { NODE_ERROR_CODES } from '@gyblos/node/constants';
-import { NodeError } from '@gyblos/node/errors';
 import { PRIVATE_FILE_CODES } from '@gyblos/runtime/constants';
 import {
   PrivateFileError,
-  processLockHeld,
   readPrivateFile,
 } from '@gyblos/runtime/private-file';
 
 import { startupHint } from './buyer-free-main';
+import { busyBuyer } from './buyer-home-state';
 import { unsafeBuyerHome, type BuyerHomeFailure } from './buyer-unsafe-home';
 import { CLI_FAILURE_CODES } from './cli-constants';
 
@@ -70,19 +67,7 @@ export async function buyerHomeFailure(
   const unsafe = await unsafeBuyerHome(environment);
   if (unsafe) return unsafe;
   if (error instanceof PrivateFileError) return UNREADABLE;
-  if (
-    !(error instanceof NodeError) ||
-    error.code !== NODE_ERROR_CODES.BUYER_RUNTIME_UNAVAILABLE
-  )
-    return undefined;
-  const { runtimeLock } = batchPoolPathsIn(environment);
-  if (!(await processLockHeld(runtimeLock).catch(() => false)))
-    return UNREADABLE;
-  return {
-    cause: startupHint(FREE_BUYER_STARTUP.JOURNAL),
-    code: FREE_BUYER_STARTUP.JOURNAL,
-    entry: CLI_FAILURE_CODES.ALREADY_RUNNING,
-  };
+  return busyBuyer(error, environment);
 }
 
 export const withCause = (message: string, { cause }: BuyerHomeFailure) =>

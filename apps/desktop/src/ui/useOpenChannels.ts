@@ -29,7 +29,12 @@ export function useOpenChannels(
   {
     payer,
     balanceAtomic = null,
-  }: { payer?: string; balanceAtomic?: string | null } = {},
+    preparedAt = 0,
+  }: {
+    payer?: string;
+    balanceAtomic?: string | null;
+    preparedAt?: number;
+  } = {},
 ) {
   const [read, setRead] = useState(NONE_READ);
   const [readFor, setReadFor] = useState(payer);
@@ -62,7 +67,17 @@ export function useOpenChannels(
   );
   useEffect(() => {
     if (enabled) void refresh();
-  }, [enabled, busy, payer, refresh]);
+  }, [enabled, busy, payer, preparedAt, refresh]);
+  useEffect(() => {
+    if (!enabled) return;
+    const until = preparedAt + CHANNEL_ROWS.preparedWatchMs;
+    if (Date.now() >= until) return;
+    const timer = setInterval(() => {
+      if (Date.now() >= until) clearInterval(timer);
+      else if (settled.current === sequence.current) void refresh();
+    }, CHANNEL_ROWS.preparedPollMs);
+    return () => clearInterval(timer);
+  }, [enabled, preparedAt, refresh]);
   const { list } = read;
   const opening = list ? hasOpeningChannel(list.channels) : false;
   const openingAtomic = list

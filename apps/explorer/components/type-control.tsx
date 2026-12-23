@@ -5,12 +5,33 @@ import { useSearchParams } from 'next/navigation';
 import { TX_TYPE_LABELS } from '../lib/chain-txs-shape';
 import { TX_TYPE, type TxType } from '../lib/constants';
 import { typeHref } from '../lib/paging';
+import type { Drawing } from './board/icon';
 import { SegmentedControl } from './board/segmented-control';
+import {
+  DepositIcon,
+  PaidOutIcon,
+  RentReturnedIcon,
+  SettledIcon,
+} from './icons';
 import { useQueryNavigation } from './query-region';
 
-const OPTIONS: { value: TxType | typeof TX_TYPE.all; label: string }[] = [
+const ICONS: Record<TxType, Drawing> = {
+  deposit: DepositIcon,
+  settled: SettledIcon,
+  payout: PaidOutIcon,
+  reclaim: RentReturnedIcon,
+};
+const OPTIONS: {
+  value: TxType | typeof TX_TYPE.all;
+  label: string;
+  icon?: Drawing;
+}[] = [
   { value: TX_TYPE.all, label: 'All' },
-  ...TX_TYPE.values.map((value) => ({ value, label: TX_TYPE_LABELS[value] })),
+  ...TX_TYPE.values.map((value) => ({
+    value,
+    label: TX_TYPE_LABELS[value],
+    icon: ICONS[value],
+  })),
 ];
 
 export function TypeControl({ selected }: { selected: TxType | null }) {

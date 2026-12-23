@@ -7,6 +7,7 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import type { BuyerChannelClose } from './buyer-channels';
+import type { PoolTouch } from './buyer-pool-admission';
 import { bounded, disposeWhenReady } from './operation';
 import type { PoolState } from './session-pool-state';
 
@@ -25,7 +26,7 @@ interface SummaryPorts {
   inspect(): Promise<BatchPoolEntry[]>;
   pool(): Promise<BatchBuyerPool>;
   host(entry: BatchPoolEntry): SummaryHost;
-  touch<T>(sellerNodeId: string, work: () => Promise<T>): Promise<T>;
+  touch: PoolTouch;
   lifetime: AbortSignal;
   operationMs: number;
   retiredTotals?(): Promise<SummaryResult | undefined>;
@@ -35,6 +36,7 @@ export async function summarizePool(
   ports: SummaryPorts,
   signal: AbortSignal,
   close: boolean,
+  only?: string,
 ) {
   const retired = await ports.retiredTotals?.();
   if ((await ports.inspect()).length === 0) return retired;
@@ -43,7 +45,9 @@ export async function summarizePool(
   let refunded = BigInt(retired?.refundedAtomic ?? '0');
   let complete = true;
   const counted: string[] = [];
-  const entries = await pool.list();
+  const entries = (await pool.list()).filter(
+    (entry) => !only || entry.terms.sellerNodeId === only,
+  );
   const overall = AbortSignal.any([
     signal,
     ports.lifetime,
@@ -55,32 +59,33 @@ export async function summarizePool(
   );
   for (const entry of entries) {
     const sellerNodeId = entry.terms.sellerNodeId;
-    try {
-      await ports.touch(sellerNodeId, async () => {
-        const current = (await pool.list()).find(
-          (row) => row.terms.sellerNodeId === sellerNodeId,
-        );
-        if (!current) return;
-        if (current.stored?.notCreated) {
-          await pool.resolve(sellerNodeId);
-          return;
-        }
-        overall.throwIfAborted();
-        const host = ports.host(current);
-        const peer = AbortSignal.any([overall, AbortSignal.timeout(sliceMs)]);
-        const result = await bounded(
-          close ? host.settle(peer) : host.reconcile(peer),
-          peer,
-        );
-        if (!result) {
-          complete = false;
-          return;
-        }
+    const peer = AbortSignal.any([overall, AbortSignal.timeout(sliceMs)]);
+    const visit = async () => {
+      const current = (await pool.list()).find(
+        (row) => row.terms.sellerNodeId === sellerNodeId,
+      );
+      if (!current) return;
+      if (current.stored?.notCreated) {
         await pool.resolve(sellerNodeId);
-        charged += BigInt(result.chargedAtomic);
-        refunded += BigInt(result.refundedAtomic);
-        if (current.legacy) counted.push(sellerNodeId);
-      });
+        return;
+      }
+      overall.throwIfAborted();
+      const host = ports.host(current);
+      const result = await bounded(
+        close ? host.settle(peer) : host.reconcile(peer),
+        peer,
+      );
+      if (!result) {
+        complete = false;
+        return;
+      }
+      await pool.resolve(sellerNodeId);
+      charged += BigInt(result.chargedAtomic);
+      refunded += BigInt(result.refundedAtomic);
+      if (current.legacy) counted.push(sellerNodeId);
+    };
+    try {
+      await ports.touch(sellerNodeId, visit, peer);
     } catch {
       complete = false;
     }
@@ -88,8 +93,10 @@ export async function summarizePool(
   if (complete)
     for (const sellerNodeId of counted) {
       try {
-        await ports.touch(sellerNodeId, () =>
-          pool.withdrawLegacy(sellerNodeId),
+        await ports.touch(
+          sellerNodeId,
+          () => pool.withdrawLegacy(sellerNodeId),
+          overall,
         );
       } catch {
         complete = false;
@@ -106,7 +113,7 @@ export function closeSeller(
   nodeId: string,
   signal: AbortSignal,
 ): Promise<BuyerChannelClose> {
-  return ports.touch(nodeId, async () => {
+  const close = async () => {
     const pool = await ports.pool();
     const entry = (await pool.list()).find(
       (row) => row.terms.sellerNodeId === nodeId,
@@ -145,7 +152,8 @@ export function closeSeller(
         refundedAtomic: settled.refundedAtomic,
       },
     };
-  });
+  };
+  return ports.touch(nodeId, close, signal);
 }
 
 export async function closePool<Remote extends BatchDestination>(

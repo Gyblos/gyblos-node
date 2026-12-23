@@ -131,7 +131,14 @@ void test(
     }
     assert.equal(host.engine.attempts(), 1);
     assert.deepEqual(host.finance.calls, ['deposit']);
-    assert.equal((await request(host)).status, 503);
-    assert.equal(host.engine.attempts(), 1);
+    const next = await request(host);
+    assert.equal(next.status, 200);
+    await next.text();
+    assert.equal(host.engine.attempts(), 2);
+    assert.deepEqual(host.finance.calls, ['deposit', 'refund', 'deposit']);
+    assert.deepEqual(
+      [...host.finance.settled.values()].map((close) => close.chargedAtomic),
+      ['0'],
+    );
   },
 );

@@ -171,7 +171,9 @@ function closedChannel(
 ) {
   const policy = selection.renewalPolicy;
   if (!stored.archivedProof && !settledLegacy(stored, matching))
-    return unavailable(SESSION_CODES.STATUS_UNKNOWN);
+    return unavailable(
+      stored.settled ? SESSION_CODES.CLOSED : SESSION_CODES.STATUS_UNKNOWN,
+    );
   if (!policy || opensNoChannel(policy) || !returnableSeller(matching))
     return unavailable(SESSION_CODES.CLOSED);
   if (
@@ -347,18 +349,6 @@ async function eligibleStored(
       ? remainingChannel(terms, snapshot)
       : unavailable(null);
   if (
-    !switching &&
-    stored.settledPartial &&
-    selection.renewalPolicy &&
-    replacementConfigured(selection.renewalPolicy)
-  )
-    return settledReplacement(
-      stored,
-      selection.renewalPolicy,
-      selection.replacementConfirmed === true,
-      await renewalFits(pool, selection),
-    );
-  if (
     (stored.pending || stored.recoverable) &&
     !settledLegacy(stored, matching)
   )
@@ -373,10 +363,11 @@ async function eligibleStored(
     opensNoChannel(selection.renewalPolicy)
   )
     return unavailable(SESSION_CODES.REPLACEMENT_REQUIRED);
+  const expired = now() >= terms.expiresAt;
   if (selection.retiredChannel?.(snapshot.channelId))
-    return unavailable(
-      now() >= terms.expiresAt ? SESSION_CODES.EXPIRED : SESSION_CODES.CLOSED,
-    );
+    return unavailable(expired ? SESSION_CODES.EXPIRED : SESSION_CODES.CLOSED);
+  if (stored.openingPending && snapshot.cumulativeAtomic === '0' && !expired)
+    return selectedChannel(stored, selection);
   const current = await bounded(
     observe(paths, terms, snapshot.channelId, signal),
     signal,

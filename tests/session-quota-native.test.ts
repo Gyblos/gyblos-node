@@ -25,6 +25,7 @@ import { observeBatchQueryRefusals } from './support/batch-query-clock';
 import { sessionRig } from './support/batch-session';
 import { endpoint, within } from './support/native-fixture';
 import { NATIVE_TEST_OPTIONS } from './support/native-runtime';
+import { until } from './support/rpc-route';
 
 async function fixture(limits: TransportLimits) {
   const seller = await endpoint(undefined, [BATCH_CHANNEL.alpn]);
@@ -43,6 +44,7 @@ async function fixture(limits: TransportLimits) {
   });
   const calls: BatchChannelRequest['method'][] = [];
   let loseApproval = false;
+  let held: Promise<void> | undefined;
   const server = serveIroh(
     seller,
     'http://127.0.0.1:1',
@@ -54,6 +56,7 @@ async function fixture(limits: TransportLimits) {
     {
       async exchange(request, ...args) {
         calls.push(request.method);
+        if (request.method === BATCH_METHODS.EXECUTE) await held;
         const result = await service.exchange(request, ...args);
         if (loseApproval && request.method === BATCH_METHODS.APPROVE) {
           loseApproval = false;
@@ -86,6 +89,10 @@ async function fixture(limits: TransportLimits) {
     loseApproval: () => {
       loseApproval = true;
     },
+    holdAnswers(until: Promise<void>) {
+      held = until;
+    },
+    connectAgain: () => buyers.push(connect()),
     async reconnect() {
       await buyers.at(-1)!.disconnect();
       await buyers.at(-1)!.settled();
@@ -102,6 +109,87 @@ async function fixture(limits: TransportLimits) {
     },
   };
 }
+
+async function askSnapshot(
+  f: Awaited<ReturnType<typeof fixture>>,
+  buyer: Awaited<ReturnType<typeof endpoint>>,
+) {
+  const client = createBatchChannelClient(
+    buyer,
+    f.seller.addr(),
+    f.seller.id().toString(),
+  );
+  try {
+    return await within(
+      client.exchange({
+        version: BATCH_CHANNEL.version,
+        requestId: 'cd'.repeat(16),
+        method: BATCH_METHODS.SNAPSHOT,
+        params: { channelId: f.rig.seller().snapshot().channelId },
+      }),
+    );
+  } finally {
+    await client.close();
+  }
+}
+
+void test(
+  'a buyer that connects again, more than once, replaces its own paid connection that never closed',
+  NATIVE_TEST_OPTIONS,
+  async (t) => {
+    const f = await fixture(TRANSPORT_LIMITS);
+    t.after(f.close);
+    t.mock.method(Date, 'now', f.rig.now);
+    const first = f.buyer();
+    await within(first.execute(await f.offers.quote(1), f.offers.input));
+    for (const question of [2, 3]) {
+      f.connectAgain();
+      const again = await within(
+        f.buyer().execute(await f.offers.quote(question), f.offers.input),
+      );
+      assert.equal(again.text, 'ok!');
+    }
+    assert.equal(f.offers.generations(), 3);
+    assert.equal(f.rig.seller().snapshot().cumulativeAtomic, '120');
+    assert.deepEqual(f.rig.calls, ['deposit']);
+  },
+);
+
+void test(
+  'a buyer that connects again never cuts its own paid answer in progress',
+  NATIVE_TEST_OPTIONS,
+  async (t) => {
+    const f = await fixture(TRANSPORT_LIMITS);
+    t.after(f.close);
+    t.mock.method(Date, 'now', f.rig.now);
+    const answering = batchDeferred<void>();
+    t.after(() => answering.resolve());
+    f.holdAnswers(answering.promise);
+    const answer = f.buyer().execute(await f.offers.quote(1), f.offers.input);
+    await until(() => f.calls.includes(BATCH_METHODS.EXECUTE));
+    await assert.rejects(askSnapshot(f, f.peer));
+    answering.resolve();
+    assert.equal((await within(answer)).text, 'ok!');
+  },
+);
+
+void test(
+  'a different buyer identity never replaces a paid connection',
+  NATIVE_TEST_OPTIONS,
+  async (t) => {
+    const f = await fixture(TRANSPORT_LIMITS);
+    t.after(f.close);
+    const stranger = await endpoint(undefined, [BATCH_CHANNEL.alpn]);
+    t.after(() => stranger.close());
+    const alpn = [...Buffer.from(BATCH_CHANNEL.alpn)];
+    const own = await within(f.peer.connect(f.seller.addr(), alpn));
+    let closed = false;
+    void own.closed().then(() => (closed = true));
+    await assert.rejects(askSnapshot(f, stranger));
+    assert.equal(closed, false);
+    own.close(HTTP_OVER_IROH.streamCloseCode, []);
+  },
+);
 
 for (const global of [false, true])
   void test(

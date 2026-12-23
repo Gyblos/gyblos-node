@@ -154,7 +154,7 @@ importe final sigue sin conocerse. Usa **Check status** o **Review in Billing** 
 
 Si no llegó ninguna respuesta, Chat dice que aún no sabe si la pregunta se cobró. Si la app no pudo confirmar tu canal o preparar el pago, Chat dice que ese intento no se envió ni se cobró y que tu depósito puede estar ya en un canal. En estos casos elige **Check channels** para abrir **Billing → Channels** antes de volver a enviar la pregunta. Cuando no se puede confirmar el canal con un vendedor, también puedes elegir **Choose another seller**.
 
-Una reserva anterior de una API key puede pausar el escritorio y las herramientas conectadas antes de enviar tu pregunta. En ese caso, Chat indica que este turno no tuvo ningún cargo y permite consultar si el registro de API keys permite nuevas solicitudes. El comprador pide a las herramientas conectadas que suspendan los reintentos automáticos mientras el registro requiere revisión. Cada herramienta controla sus propios reintentos.
+Una reserva anterior de una API key cuyo cobro aún no se conoce pausa solo las preguntas a su propio vendedor; los demás siguen respondiendo en Chat y en las herramientas conectadas. Si le preguntas a ese vendedor, Chat indica que este turno no tuvo ningún cargo y permite consultar si ese vendedor ya puede recibir solicitudes. El comprador revisa la reserva por sí solo.
 Si el canal impide el envío, abre **Billing → Limits → Manage chat budget** para revisar su estado o **Review sellers** para comprobar un cambio de condiciones o un reemplazo.
 
 Si la sesión ya no está activa, abre **API keys** para revisar el gasto de las API keys. En respuestas de pago interrumpidas, **Check status** puede actualizar el registro local de gastos cuando hay evidencia del pago. El estado de la sesión por sí solo no confirma el cobro de una respuesta concreta.
@@ -243,7 +243,7 @@ Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede 
 
 **Billing → Overview** muestra tu saldo en USDC: **Available** es lo que tu billetera tiene fuera de
 cualquier canal, **In open channels** es el depósito que tus canales abiertos aún guardan para los vendedores (un depósito que todavía no está confirmado se muestra aparte, como **opening**), y
-**Spent** es lo que pagaron la sesión de chat actual y tus claves de API. Si todavía se está revisando un pago o no se pudo leer el gasto, **Spent** no muestra una cifra y la línea de abajo lo dice. Debajo de **Paid models**, **Open
+**Spent** es lo que pagaron la sesión de chat actual y tus claves de API. La sesión de chat suma cada respuesta pagada desde que abriste la app o, mientras haya un presupuesto de chat activo, lo que gastó ese presupuesto. Si todavía se está revisando un pago o no se pudo leer el gasto, **Spent** no muestra una cifra y la línea de abajo lo dice. Debajo de **Paid models**, **Open
 channels** cuenta tus canales abiertos y lo que guardan; **View channels** abre **Billing → Channels**.
 
 En **Billing → Channels**, elige **Check status** en la fila que muestra

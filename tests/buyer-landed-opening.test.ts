@@ -182,7 +182,7 @@ void test('a landed deposit never frees a row whose question reached the seller'
   assert.deepEqual(await journalOf(opening), journal);
 });
 
-void test('a landed deposit is not recorded when the chain read fails', async (t) => {
+void test('a landed deposit is not recorded when the chain read fails, and the seller stays usable because its next question waits', async (t) => {
   const { opening, journal, entries } = await stuck(t);
   opening.local.incomplete(true);
   const reconcile = reconciler(
@@ -200,5 +200,6 @@ void test('a landed deposit is not recorded when the chain read fails', async (t
     opening.records,
     opening.release,
   );
-  assert.equal(answer.blocker, SESSION_CODES.STATUS_UNKNOWN);
+  assert.equal(answer.blocker, null);
+  assert.equal(answer.channelId, journal.channelId);
 });
