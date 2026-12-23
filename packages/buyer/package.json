@@ -34,6 +34,7 @@
     "./session-manager": "./src/session-manager.ts",
     "./opening-activity": "./src/opening-activity.ts",
     "./paid-attempt": "./src/paid-attempt.ts",
+    "./paid-stop": "./src/paid-stop.ts",
     "./session-startup-ports": "./src/session-startup-ports.ts",
     "./session-requirements": "./src/session-requirements.ts",
     "./command-constants": "./src/command-constants.ts",
