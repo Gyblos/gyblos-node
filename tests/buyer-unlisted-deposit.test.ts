@@ -145,6 +145,8 @@ void test('a dearer seller is asked only after the ones within the first price, 
   assert.equal(await cheaper.answer, 'C');
   const only = await ask(t, { before: ['B'], dear: 'B' });
   assert.equal(await only.answer, 'B');
+  const later = await ask(t, { before: [], after: ['C', 'B'], dear: 'C' });
+  assert.equal(await later.answer, 'B');
   const pin = { dear: 'B', pinned: true, fallback: true };
   const back = await ask(t, { before: ['B'], after: ['A', 'B'], ...pin });
   assert.equal(await back.answer, 'A');

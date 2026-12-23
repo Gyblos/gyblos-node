@@ -27,6 +27,7 @@ import type { createBuyerControlClient } from './control';
 import type { WinningQuote } from './offer-race';
 import { selectionBackoff, type SellerBackoff } from './selection-backoff';
 import type { SnapshotCache } from './selection-cache';
+import { channelWait } from './selection-channel-wait';
 import {
   BuyerSelectionError,
   type BuyerSelectionConfig,
@@ -34,7 +35,6 @@ import {
 } from './selection-config';
 import { raceCandidates } from './selection-quotes';
 import { refreshWork, type SelectionRefresh } from './selection-refresh';
-import { channelWait } from './selection-snapshot-retry';
 import { refreshSnapshots, verifiedSeller } from './selection-snapshots';
 import type { LocalSellerStats } from './selection-stats';
 import {
@@ -94,12 +94,13 @@ export async function selectVerifiedBuyerQuote(
     signal,
   );
   const stale = new Set<string>();
-  const wait = channelWait(config, stale, pending.onSellerFailure);
-  const active = {
+  const observed = {
     ...dependencies,
     backoff: pending.backoff,
-    onSellerFailure: wait.onSellerFailure,
+    onSellerFailure: pending.onSellerFailure,
   };
+  const wait = channelWait(config, observed, stale);
+  const active = { ...observed, onSellerFailure: wait.onSellerFailure };
   let alternativeNodeId: string | undefined;
   // One caller owns both catalog attempts and work retired before deferred failure reports.
   const settling: Promise<unknown>[] = [];
@@ -132,7 +133,7 @@ export async function selectVerifiedBuyerQuote(
     }
     result = await wait.settle(
       result,
-      (own) => once(own, { snapshotMs: BUYER_SELECTION.windowMs }),
+      (own, snapshotMs) => once(own, { snapshotMs }),
       pause,
       signal,
     );

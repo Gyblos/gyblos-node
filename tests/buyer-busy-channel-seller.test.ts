@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import { SellerRefusal } from '@gyblos/buyer/control';
@@ -13,9 +14,9 @@ type Code = (typeof CONTROL_CODES)[keyof typeof CONTROL_CODES];
 type Method = 'getCatalog' | 'getPresence' | 'requestOffer';
 const [first, second, third] = BUYER_SELECTION.renewalWaitsMs;
 
-async function market(t: test.TestContext) {
-  const held = await selectionFixture();
-  const other = await selectionFixture();
+async function market(t: test.TestContext, free = false) {
+  const held = await selectionFixture(free);
+  const other = await selectionFixture(free);
   t.after(() => Promise.all([held.wire.close(), other.wire.close()]));
   const heldId = held.catalog.nodeId;
   const pauses: number[] = [];
@@ -23,6 +24,8 @@ async function market(t: test.TestContext) {
   let refusal: { code: Code; method: Method } | undefined;
   let answersAfter = Infinity;
   let otherLeft = false;
+  let slowMs = 0;
+  const stats = new Map(held.dependencies.stats);
   const connect = async ({ nodeId }: { nodeId: string }) => {
     asked.push(nodeId === heldId ? 'held' : 'other');
     if (nodeId !== heldId) {
@@ -39,6 +42,7 @@ async function market(t: test.TestContext) {
       read: (...args: Args) => Promise<Result>,
     ) => {
       return async (...args: Args) => {
+        if (slowMs && method === 'getCatalog') await delay(slowMs);
         refuses(method);
         return read(...args);
       };
@@ -51,7 +55,6 @@ async function market(t: test.TestContext) {
     };
   };
   const select = async (change: Partial<BuyerSelectionConfig> = {}) => {
-    const stats = new Map(held.dependencies.stats);
     const result = await selectVerifiedBuyerQuote(
       {
         ...held.config,
@@ -63,7 +66,10 @@ async function market(t: test.TestContext) {
         ...held.dependencies,
         stats,
         connect,
-        pause: async (ms) => void pauses.push(ms),
+        pause: async (ms) => {
+          pauses.push(ms);
+          if (slowMs) await delay(ms);
+        },
       },
     );
     if (!result.ok) return result.code;
@@ -74,6 +80,10 @@ async function market(t: test.TestContext) {
     request: held.config.request,
     pauses,
     asked,
+    setAside: () => stats.get(heldId)?.cooldownUntil != null,
+    answersIn: (ms: number) => {
+      slowMs = ms;
+    },
     otherLeaves: () => {
       otherLeft = true;
     },
@@ -98,12 +108,38 @@ for (const { code, method } of [
     assert.deepEqual(host.pauses, [first, second, third]);
   });
 
-void test('a seller that stays busy is left after three short waits', async (t) => {
+for (const code of [CONTROL_CODES.BUSY, CONTROL_CODES.STALE])
+  void test(`a seller that keeps answering ${code} is left after three short waits, and the next question does not wait`, async (t) => {
+    const host = await market(t);
+    host.refuse(code, 'getCatalog');
+    assert.equal(await host.select(), 'other');
+    assert.deepEqual(host.pauses, [first, second, third]);
+    assert.equal(host.asked.filter((who) => who === 'other').length, 1);
+    assert.equal(host.setAside(), true);
+    assert.equal(await host.select(), 'other');
+    assert.equal(host.pauses.length, 3);
+  });
+
+void test('a busy seller that takes long to say so cannot hold a question', async (t) => {
   const host = await market(t);
-  host.refuse(CONTROL_CODES.BUSY, 'getCatalog');
+  host.answersIn(2_500);
+  host.refuse(CONTROL_CODES.BUSY, 'requestOffer');
+  const began = performance.now();
   assert.equal(await host.select(), 'other');
-  assert.deepEqual(host.pauses, [first, second, third]);
-  assert.equal(host.asked.filter((who) => who === 'other').length, 1);
+  const first = 3_000;
+  const waited = 6_000;
+  const margin = 1_000;
+  assert.ok(performance.now() - began < first + waited + margin);
+  assert.equal(host.setAside(), true);
+});
+
+void test('a busy seller of a free conversation is set aside as before', async (t) => {
+  const host = await market(t, true);
+  assert.equal(host.request.maxAtomic, '0');
+  host.refuse(CONTROL_CODES.BUSY, 'requestOffer');
+  assert.equal(await host.select(), 'other');
+  assert.deepEqual(host.pauses, []);
+  assert.equal(host.setAside(), true);
 });
 
 void test('a busy channel seller is waited for when nobody else can answer', async (t) => {
@@ -121,7 +157,7 @@ void test('a channel seller that failed for another reason is not waited for', a
   assert.deepEqual(host.pauses, []);
 });
 
-void test('a dearer channel seller is not waited for past the price limits', async (t) => {
+void test('asking a channel seller again does not lift the price limits', async (t) => {
   const host = await market(t);
   host.refuse(CONTROL_CODES.BUSY, 'getCatalog', 1);
   const low = { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' };
@@ -130,6 +166,7 @@ void test('a dearer channel seller is not waited for past the price limits', asy
   });
   assert.notEqual(result, 'held');
   assert.notEqual(result, 'other');
+  assert.deepEqual(host.pauses, [first]);
 });
 
 void test('a busy seller without a channel is not waited for', async (t) => {

@@ -93,13 +93,13 @@ minutes, between two answers, it checks its engine: it answers busy during the
 check, and that its catalog changed until the new one is signed. A question that
 arrived then went to another seller at once and paid a second deposit. In two
 measured conversations that happened 117 and 207 seconds after the start. So the
-seller of the buyer's newest usable channel, the one automatic paid selection
+seller of the buyer's newest open channel, the one automatic paid selection
 already prefers, is asked again before another one is accepted: after 250 ms,
-750 ms and 2 seconds more. The price already obtained from the other seller is
-kept, so if those three attempts fail the question goes there without choosing
-again. A busy answer from that seller to a price request no longer sets it aside
-for 30 seconds. Free questions, pinned sellers and buyers without a channel are
-unchanged.
+750 ms and 2 seconds more, and never for longer than 6 seconds in all. The price
+already obtained from the other seller is kept, so if those attempts fail the
+question goes there without choosing again, and the first seller is set aside
+for the usual 30 seconds. When nobody else can answer, it is not set aside. Free
+questions, pinned sellers and buyers without a channel are unchanged.
 
 A configured seller whose remembered records are still current is used from
 those records, as before this decision, without the 3-second limit.
@@ -122,8 +122,16 @@ those records, as before this decision, without the 3-second limit.
   from minute 5 to minute 10. That second is waited inside the selection queue,
   so another question of the same buyer that is choosing a seller waits too.
 - When the seller with the channel is really busy with somebody else, the
-  question that moves to another seller takes about 3 seconds more. The next
-  ones prefer the new seller, whose channel is the newest.
+  question that moves to another seller takes about 3 seconds more, 6 at most,
+  also when the buyer has a channel with that other seller. The wait is inside
+  the selection queue. The next questions go to the other seller at once, until
+  the first one is asked again.
+- The short wait covers a seller that says no when it is asked for a price. A
+  check that starts after the price was given still makes that seller refuse the
+  paid request as busy; the question then moves or fails as before.
+- The mark on a seller used while off the list is kept in memory. A buyer that
+  restarts while the records it saved of a configured seller are current can pay
+  that seller a new deposit although the list does not show it.
 - First questions, free questions, and a buyer process that has just started
   still depend on the index.
 - If the index cannot be read at all, selection fails as before.

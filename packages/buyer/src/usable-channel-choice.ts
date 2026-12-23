@@ -87,9 +87,9 @@ export async function withoutDeposit<T>(
   }
   const listed = new Set([...tried].filter((id) => id !== winner.nodeId));
   const found = await picker(select, listed, signal)(within);
-  return found && !(found.nodeId === winner.nodeId && unlisted(found))
-    ? found
-    : others(pinned ? within : route);
+  if (found && !(found.nodeId === winner.nodeId && unlisted(found)))
+    return found;
+  return (await others(within)) ?? (pinned ? undefined : others(route));
 }
 export async function withUsableChannel<T>(
   select: BuyerRoutePorts<T>['select'],

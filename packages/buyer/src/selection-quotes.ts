@@ -22,7 +22,7 @@ import {
   type BuyerSelectionConfig,
 } from './selection-config';
 import { aborted, openCandidate, startDials } from './selection-dials';
-import { settledConfig } from './selection-question';
+import { channelSeller, settledConfig } from './selection-question';
 import { recordQuote } from './selection-snapshots';
 import {
   quoteFailureCode,
@@ -388,7 +388,7 @@ function recordQuoteFailure(
     dependencies,
     elapsedMs: now() - start,
     now: now(),
-    held: config.previousSeller,
+    held: channelSeller(config),
     signal,
   });
   reportSellerFailure(dependencies.onSellerFailure, {
