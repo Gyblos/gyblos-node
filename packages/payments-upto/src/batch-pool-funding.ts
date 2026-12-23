@@ -24,7 +24,6 @@ export function returningSeller(row: BatchPoolEntry) {
     !stored.pending &&
     !stored.recoverable &&
     stored.renewalLimitReached !== true &&
-    stored.settledPartial !== true &&
     stored.retiredSellerNodeIds === undefined
   );
 }

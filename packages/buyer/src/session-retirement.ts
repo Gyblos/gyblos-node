@@ -204,6 +204,7 @@ interface RetirementConfig {
   session?: object;
   routing?: BuyerRoutingPolicy;
   chosen?: boolean;
+  doubtful?: () => Promise<string[]>;
 }
 async function usableChannels(state: RetirementState) {
   const { channels } = retirementOf(state);
@@ -244,19 +245,21 @@ async function preferred<T>(
       : policy,
   );
 }
+async function softlyAvoided(state: RetirementState, config: RetirementConfig) {
+  const doubtful = (await config.doubtful?.()) ?? [];
+  return [...retirementOf(state).channels.values(), ...doubtful];
+}
 async function deprioritized<T>(
-  state: RetirementState,
   select: BuyerRoutePorts<T>['select'],
   softPin: boolean,
   hard: ReadonlySet<string>,
+  soft: string[],
   ...[excluded, signal, policy]: Parameters<BuyerRoutePorts<T>['select']>
 ) {
   const pin = softPin ? undefined : policy.pinnedNodeId;
   const avoiding = (nodeId: string) => nodeId !== pin && !excluded.has(nodeId);
   const hardAvoid = [...hard].filter(avoiding);
-  const softAvoid = [...retirementOf(state).channels.values()].filter(
-    (nodeId) => avoiding(nodeId) && !hard.has(nodeId),
-  );
+  const softAvoid = soft.filter((id) => avoiding(id) && !hard.has(id));
   const attempt = (avoid: string[]) =>
     select(
       new Set([...excluded, ...avoid]),
@@ -356,10 +359,10 @@ export function refusals(
           const winner =
             handOff(state, next) ??
             (await deprioritized(
-              state,
               pick,
               pinnedFallback(config),
               await omitted(),
+              await softlyAvoided(state, config),
               skipped,
               signal,
               route,

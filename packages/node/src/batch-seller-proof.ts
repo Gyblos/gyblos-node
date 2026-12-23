@@ -11,6 +11,7 @@ import {
 import { createDiagnostics } from '@gyblos/runtime/diagnostics';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
+import { closeBatchChannel } from './batch-buyer-close';
 import type {
   BuyerBatchContext,
   BuyerBatchSessionOptions,
@@ -37,12 +38,15 @@ export function sellerProof<Remote extends BatchDestination>(
             AbortSignal.timeout(BATCH_SESSION_DEFAULTS.sellerProofAttemptMs),
           ]),
         );
-        return (
+        const confirmed =
           'snapshot' in result &&
           result.snapshot.state === SESSION_STATES.OPEN &&
           result.snapshot.channelId === proof.channelId &&
-          result.snapshot.cumulativeAtomic === proof.cumulativeAtomic
-        );
+          result.snapshot.cumulativeAtomic === proof.cumulativeAtomic;
+        return {
+          confirmed,
+          held: confirmed && result.snapshot.reservedAtomic !== '0',
+        };
       } catch {
         signal.throwIfAborted();
         if (attempt + 1 < BATCH_SESSION_DEFAULTS.sellerProofAttempts)
@@ -73,12 +77,14 @@ export async function reconcileUnanswered<Remote extends BatchDestination>(
 ) {
   const proven = sellerProof(context, current);
   let refused = false;
+  let held = false;
   let unproven: unknown;
   try {
     await options.buyer.releaseAbandoned?.(async (proof) => {
-      const confirmed = await proven(proof);
-      refused ||= !confirmed;
-      return confirmed;
+      const answer = await proven(proof);
+      refused ||= !answer.confirmed;
+      held = answer.held;
+      return answer.confirmed && !held;
     });
   } catch (error) {
     unproven = error;
@@ -87,6 +93,7 @@ export async function reconcileUnanswered<Remote extends BatchDestination>(
     bounded(options.observe(id, current), current),
   );
   if (settled) return settled;
+  if (held) return closeBatchChannel(context, current);
   if (unproven !== undefined) throw unproven;
   if (refused) return sessionFail(SESSION_CODES.UNVERIFIED);
   return settled;

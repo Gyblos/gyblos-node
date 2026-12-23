@@ -21,6 +21,7 @@ import {
 
 import { batchNativeFinancial } from '../support/batch-native';
 import { multisellerLoopback } from '../support/multiseller-session';
+import { poolUnresolved } from '../support/pool-unresolved';
 import { sessionNativeRpc } from '../support/session-native-rpc';
 
 void test('a buyer independently closes and refunds its persisted batch channel while the seller is offline', async (t) => {
@@ -137,7 +138,7 @@ void test('uncertain close preserves the request through seller grace and credit
   advance(due);
   await manager.returnExpired(t.signal);
   assert.equal((await row()).stored?.snapshot.state, SESSION_STATES.CLOSING);
-  assert.equal(await manager.unresolved(), true);
+  assert.equal(await poolUnresolved(manager), true);
   assert.throws(manager.checkBeforeExternalExecution, {
     code: SESSION_CODES.UNVERIFIED,
   });
@@ -154,7 +155,7 @@ void test('uncertain close preserves the request through seller grace and credit
   await manager.returnExpired(t.signal);
   await manager.returnExpired(t.signal);
   const closed = await row();
-  assert.equal(await manager.unresolved(), false);
+  assert.equal(await poolUnresolved(manager), false);
   assert.equal(closed.stored?.settled, true);
   assert.equal(closed.requestId, null);
   assert.equal(closed.uncertain, false);

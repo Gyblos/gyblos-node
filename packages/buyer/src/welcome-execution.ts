@@ -186,7 +186,7 @@ export function welcomeRoute(
     )
       return stop();
     await manager.checkInterruptedQuestion(input, permission?.keyId, signal);
-    manager.checkBeforeExternalExecution();
+    manager.checkBeforeExternalExecution(nodeId);
     const chosen = choice ? prepareChosenSeller(prepared, choice) : undefined;
     return executeWelcome({
       onDelta,
@@ -233,7 +233,7 @@ export function welcomeRoute(
       execute: context.dependencies.execute,
       beforeExecute() {
         if (!sessionAccess.valid()) return stop();
-        manager.checkBeforeExternalExecution();
+        manager.checkBeforeExternalExecution(nodeId);
         dispatchSent(model?.dispatch);
       },
     });

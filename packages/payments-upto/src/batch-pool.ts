@@ -55,7 +55,10 @@ import type {
 } from './batch-pool-types';
 import { termsFor } from './batch-session-checks';
 import { untilPublication } from './batch-session-io';
-import { emptyPreparation } from './batch-session-opening-release';
+import {
+  emptyPreparation,
+  neverRecorded,
+} from './batch-session-opening-release';
 import { inspectBatchSession, storedBatchSession } from './batch-session-state';
 import { serial } from './batch-session-store';
 import type { UnconfirmedDeposit } from './batch-session-types';
@@ -215,19 +218,7 @@ async function resolve(
     record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] ===
       row.requestId &&
     !Object.hasOwn(record.requests, row.requestId);
-  const unsent =
-    checking === row.requestId &&
-    typeof checking === 'string' &&
-    !Object.hasOwn(record.requests, checking) &&
-    Object.keys(record.pending).every(
-      (key) =>
-        key === BATCH_BUYER_CHECKPOINTS.OPENING_SENT ||
-        (key === BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST &&
-          record.pending[key] !== checking),
-    ) &&
-    (pristine ||
-      (record.state === SESSION_STATES.OPEN &&
-        Object.values(record.requests).every((request) => request.accepted)));
+  const unsent = checking === row.requestId && neverRecorded(record, checking);
   if (
     batchOpeningAbsent(record) === undefined &&
     !closed &&

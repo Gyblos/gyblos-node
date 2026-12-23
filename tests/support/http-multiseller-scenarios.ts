@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { PAID_BUYER_CODES } from '@gyblos/buyer/constants';
 import { HTTP_STATUS } from '@gyblos/config';
 import {
   BUYER_BUSY_POLICIES,
@@ -200,22 +199,17 @@ async function uncertain(host: HttpMultisellerHost, sent: boolean) {
   const failed = await first;
   assert.ok(failed.response.status >= HTTP_STATUS.badRequest);
   host.wire.resume();
-  if (sent) {
-    await b!.call(HTTP_MULTI_METHODS.RELEASE);
-    httpMultiAnswer(await second, 1);
-  } else {
-    const refused = await second;
-    assert.ok(refused.response.status >= HTTP_STATUS.badRequest);
-  }
-  httpMultiError(await httpMultiChat(host), PAID_BUYER_CODES.UNRESOLVED);
+  if (sent) await b!.call(HTTP_MULTI_METHODS.RELEASE);
+  httpMultiAnswer(await second, 1);
+  httpMultiAnswer(await httpMultiChat(host), 1);
   assert.equal((await a!.health()).generations, 1);
-  assert.equal((await b!.health()).generations, sent ? 1 : 0);
-  assert.equal(host.wire.executions.get(b!.role.nodeId) ?? 0, sent ? 1 : 0);
+  assert.equal((await b!.health()).generations, 2);
+  assert.equal(host.wire.executions.get(b!.role.nodeId), 2);
   await host.restart();
-  httpMultiError(await httpMultiChat(host), PAID_BUYER_CODES.UNRESOLVED);
+  httpMultiAnswer(await httpMultiChat(host), 1);
   assert.equal((await a!.health()).generations, 1);
-  assert.equal((await b!.health()).generations, sent ? 1 : 0);
-  return sent ? 1 : 0;
+  assert.equal((await b!.health()).generations, 3);
+  return 3;
 }
 async function budget(host: HttpMultisellerHost) {
   const a = host.sellers[0]!;

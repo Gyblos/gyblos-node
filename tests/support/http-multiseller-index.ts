@@ -19,17 +19,20 @@ export async function httpMultiIndex(
   extra: Pick<
     DiscoveryIndexOptions,
     'registrations' | 'registry' | 'claims' | 'gistFetch' | 'profiles'
-  > = {},
+  > & { registeredMayPublish?: boolean } = {},
 ) {
   const nodeIds = new Set<string>();
+  const { registeredMayPublish, ...options } = extra;
   const storage = createMemoryStorage();
   const app = createDiscoveryIndex({
     storage,
     now,
     development: true,
-    publishers: { mode: PUBLISH_MODES.ALLOWLIST, nodeIds },
+    ...(!registeredMayPublish && {
+      publishers: { mode: PUBLISH_MODES.ALLOWLIST, nodeIds },
+    }),
     ...(network && { network }),
-    ...extra,
+    ...options,
   });
   let available = true;
   let reads = 0;

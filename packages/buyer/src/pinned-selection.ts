@@ -17,6 +17,7 @@ import {
   openingReconcilerFor,
   reconciledEligibility,
   type CheckHeld,
+  type CredentialGate,
   type ReleaseHeld,
   type ReleaseOpening,
 } from './channel-reconcile-observer';
@@ -41,7 +42,7 @@ interface PinnedState extends retiring.RetirementState {
   releaseHeldOpening?: ReleaseHeld;
   checkHeldOpening?: CheckHeld;
   unsentOpenings?: UnsentOpeningFlights;
-  keysBlocked?: () => Promise<boolean>;
+  keysBlocked?: CredentialGate;
   activeRequest?(id: string, sellerNodeId: string): boolean;
 }
 export type PinnedConfirmation = (
