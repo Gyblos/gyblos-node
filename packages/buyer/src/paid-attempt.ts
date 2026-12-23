@@ -6,7 +6,7 @@ import {
 } from '@gyblos/node/buyer-paid-error';
 import {
   buyerQuoteKind,
-  listedPrices,
+  limitPrices,
   type BuyerQuoteWinner,
 } from '@gyblos/node/buyer-quote-execution';
 import {
@@ -224,7 +224,7 @@ async function refuseRepricedRise<Winner extends BuyerQuoteWinner>(
     });
     signal.throwIfAborted();
     if (next?.nodeId === previous.nodeId)
-      requotedPrice(listedPrices(previous), next);
+      requotedPrice(limitPrices(previous), next);
   }
 }
 
@@ -260,7 +260,7 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
     refuseMaxRise(previous, next);
     return sellerChoice
       ? next
-      : requotedPrice(authorizedCeilings ?? listedPrices(previous), next);
+      : requotedPrice(authorizedCeilings ?? limitPrices(previous), next);
   };
 }
 

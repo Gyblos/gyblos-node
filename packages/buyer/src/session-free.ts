@@ -4,7 +4,7 @@ import {
 } from '@gyblos/core/buyer-routing';
 import {
   buyerQuoteKind,
-  listedPrices,
+  limitPrices,
 } from '@gyblos/node/buyer-quote-execution';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
@@ -88,7 +88,7 @@ export function fittingSelect(
         priceCeilings:
           fallbackPriceCeilings(
             policy,
-            listedPrices(winner),
+            limitPrices(winner),
             route.priceCeilings,
           ) ?? route.priceCeilings,
       };

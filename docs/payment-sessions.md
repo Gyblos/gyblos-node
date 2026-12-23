@@ -164,15 +164,16 @@ quote gives. On the automatic route a first question is refused as
 `PAYMENT_SESSION_UNVERIFIED` unless accept is set when the index read stopped
 before its last page, even if the seller's row is in the part that was read, or
 when no discovery index is configured. A seller with no index entry records its
-quote's price only when the whole index was read. A higher live price is refused
-as `PAYMENT_SESSION_PRICE_CHANGED` before anything is sent. A lower one is paid
-and reported on stderr once the question is sent, and writes nothing. A quote
-with both prices at zero is not checked. While no confirmed price exists, a
-seller whose index rows for the model disagree with each other (variant,
-quantization, context length or price), or with the variant, quantization or
-context length it quotes, is refused as `PAYMENT_SESSION_UNVERIFIED`. With
-`--seller`, a seller the index does not list is refused the same way unless
-`--accept-price-change` is set; the refusal names both ways out.
+quote's price, or the price it lists if a promo code lowered that quote, only
+when the whole index was read. A higher live price is refused as
+`PAYMENT_SESSION_PRICE_CHANGED` before anything is sent. A lower one is paid and
+reported on stderr once the question is sent, and writes nothing. A quote with
+both prices at zero is not checked. While no confirmed price exists, a seller
+whose index rows for the model disagree with each other (variant, quantization,
+context length or price), or with the variant, quantization or context length it
+quotes, is refused as `PAYMENT_SESSION_UNVERIFIED`. With `--seller`, a seller
+the index does not list is refused the same way unless `--accept-price-change`
+is set; the refusal names both ways out.
 
 Limits of the confirmed-price store:
 

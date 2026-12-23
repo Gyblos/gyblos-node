@@ -3,7 +3,7 @@ import { priceGuard, withinPinnedMargin } from '@gyblos/core/price-guard';
 import type { KnownSeller } from '@gyblos/core/seller-selection';
 import {
   isFreePrices,
-  listedPrices,
+  limitPrices,
   type BuyerQuoteWinner,
 } from '@gyblos/node/buyer-quote-execution';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
@@ -117,7 +117,8 @@ function referenceFor<Winner extends GuardedWinner>(
     throw new UnpricedSellerError(winner.nodeId);
   const rows = (winner.listed ?? []).filter((row) => sameSeller(row, live));
   const [row] = rows;
-  if (rows.length === 0 && (guard.accept || !guard.pinned)) return live;
+  if (rows.length === 0 && (guard.accept || !guard.pinned))
+    return guard.accept ? live : { ...live, ...limitPrices(winner) };
   if (rows.length === 0) throw new UnpricedSellerError(winner.nodeId);
   const terms = new Set(
     rows.map((entry) =>
@@ -151,8 +152,7 @@ function liveListing(winner: GuardedWinner): ConfirmedListing {
     owner: offer.owner,
     nodeId: winner.nodeId,
     modelId: offer.selection.modelId,
-    inputAtomicPerMtok: offer.prices.inputAtomicPerMtok,
-    outputAtomicPerMtok: offer.prices.outputAtomicPerMtok,
+    ...offer.prices,
   };
 }
 
@@ -181,7 +181,7 @@ export async function guardConfirmedListing<Winner extends GuardedWinner>(
   const rose = verdict.verdict === PRICE_GUARD_VERDICTS.RISE;
   const write = guard.accept
     ? stored === undefined || rose
-      ? { ...live, ...listedPrices(winner) }
+      ? live
       : undefined
     : stored === undefined
       ? reference

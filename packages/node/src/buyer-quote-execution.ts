@@ -38,14 +38,15 @@ export interface BuyerQuoteDependencies<T> {
     progress: () => void,
   ): Promise<T | undefined>;
 }
-export function listedPrices({
+export function limitPrices({
   quote,
   listedPrices,
 }: {
   quote: { offer: { prices: TokenPricesV2 } };
   listedPrices?: TokenPricesV2;
 }): TokenPricesV2 {
-  return listedPrices ?? quote.offer.prices;
+  const { prices } = quote.offer;
+  return isFreePrices(prices) ? prices : (listedPrices ?? prices);
 }
 export function isFreePrices(prices: TokenPricesV2): boolean {
   return (

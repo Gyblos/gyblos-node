@@ -4,7 +4,7 @@ import {
 } from '@gyblos/core/buyer-routing';
 import {
   buyerQuoteKind,
-  listedPrices,
+  limitPrices,
   type BuyerQuoteWinner,
 } from '@gyblos/node/buyer-quote-execution';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
@@ -63,7 +63,7 @@ export function stopGuard<T>(
           winner.nodeId,
         );
       skipped.add(winner.nodeId);
-      reference ??= listedPrices(winner);
+      reference ??= limitPrices(winner);
       const priceCeilings = fallbackPriceCeilings(
         routing,
         reference,

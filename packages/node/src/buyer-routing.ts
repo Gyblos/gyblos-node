@@ -16,7 +16,7 @@ import { PaidBuyerError, UnsentSellerBusyError } from './buyer-paid-error';
 import {
   buyerQuoteKind,
   executeBuyerQuote,
-  listedPrices,
+  limitPrices,
   type BuyerQuoteDependencies,
   type BuyerQuoteWinner,
 } from './buyer-quote-execution';
@@ -194,7 +194,7 @@ async function refreshWaiting<T>(
   const { priceCeilings } = request;
   request.priceCeilings = fallbackPriceCeilings(
     state.options.policy,
-    listedPrices(winner),
+    limitPrices(winner),
     priceCeilings,
   )!;
   if (!(await waitForSeller(state, request, winner.nodeId, signal, remote))) {
@@ -230,7 +230,7 @@ async function busyWinner<T>(
 ): Promise<T | undefined> {
   if (state.options.policy.onBusy === BUYER_BUSY_POLICIES.WAIT)
     return refreshWaiting(state, request, winner, signal);
-  if (!deferLocal(state, request, winner.nodeId, listedPrices(winner)))
+  if (!deferLocal(state, request, winner.nodeId, limitPrices(winner)))
     return undefined;
   if (!(await idle(state, request, winner.nodeId, signal))) return undefined;
   return retrySeller(state, request, winner, signal);
@@ -242,7 +242,7 @@ async function attempt<T>(
   signal: AbortSignal,
   run: BuyerRoutePorts<T>['paid'],
 ) {
-  const prices = listedPrices(winner);
+  const prices = limitPrices(winner);
   request.retrying = undefined;
   if (exceedsCeilings(winner, request.priceCeilings)) return busy();
   if (occupied(state, request, winner.nodeId))

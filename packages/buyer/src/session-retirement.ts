@@ -8,7 +8,7 @@ import {
 } from '@gyblos/core/buyer-routing';
 import type { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
 import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
-import { listedPrices } from '@gyblos/node/buyer-quote-execution';
+import { limitPrices } from '@gyblos/node/buyer-quote-execution';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import type { RpcFetch } from '@gyblos/node/request-timing';
@@ -284,7 +284,7 @@ function fallbackCeilings<T>(
 ) {
   if (config.session === undefined) return priceCeilings;
   const routing = parseBuyerRoutingPolicy(config.routing);
-  return fallbackPriceCeilings(routing, listedPrices(winner), priceCeilings);
+  return fallbackPriceCeilings(routing, limitPrices(winner), priceCeilings);
 }
 async function alternative<T>(
   select: BuyerRoutePorts<T>['select'],

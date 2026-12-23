@@ -11,6 +11,7 @@ import { paidRequote } from '@gyblos/buyer/paid-attempt';
 import type { ConfirmedListing } from '@gyblos/buyer/selection-config';
 import * as retiring from '@gyblos/buyer/session-retirement';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
+import { limitPrices } from '@gyblos/node/buyer-quote-execution';
 import {
   createBuyerRouter,
   type BuyerRoutePorts,
@@ -32,6 +33,7 @@ const DISCOUNTED = {
   inputAtomicPerMtok: '4000000',
   outputAtomicPerMtok: '4000000',
 };
+const FREE = { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' };
 const LIMITS = {
   inputAtomicPerMtok: '9000000',
   outputAtomicPerMtok: '9000000',
@@ -146,43 +148,95 @@ for (const reason of ['closed its channel', 'was stopped'] as const)
     assert.deepEqual(limits, [LISTED]);
   });
 
-void test('an accepted price is recorded as the seller lists it, not as a promo code lowers it', async () => {
-  const recorded: ConfirmedListing[] = [];
-  const guard = listingGuardFor(
-    {
-      readListings: async () => [],
-      recordListing: async (listing) => {
-        recorded.push(listing);
-        return LISTING_RECORD.ADDED;
-      },
-      acceptPriceChange: true,
-    },
-    undefined,
-    '1000000000',
-    undefined,
-  );
-  assert.ok(guard);
-  const winner = {
-    nodeId: 'node-a',
-    listed: [],
+void test('a free quote on a priced listing never raises the next limit above free', async () => {
+  const { quote } = await batchQuote();
+  const winner = (prices: TokenPricesV2) => ({
+    quote: { ...quote, offer: { ...quote.offer, prices } },
     listedPrices: LISTED,
-    quote: {
-      offer: {
-        owner: 'owner-a',
-        selection: { modelId: 'model-a', variant: null, quantization: null },
-        model: { contextTokens: 8192 },
-        prices: DISCOUNTED,
+  });
+  assert.deepEqual(limitPrices(winner(FREE)), FREE);
+  assert.deepEqual(limitPrices(winner(DISCOUNTED)), LISTED);
+});
+
+for (const [acceptPriceChange, recordedPrices] of [
+  [false, LISTED],
+  [true, DISCOUNTED],
+] as const)
+  void test(`a seller the index does not list is recorded at its ${acceptPriceChange ? 'accepted quote' : 'listed price'} when a code lowered the quote`, async () => {
+    const recorded: ConfirmedListing[] = [];
+    const guard = listingGuardFor(
+      {
+        readListings: async () => [],
+        recordListing: async (listing) => {
+          recorded.push(listing);
+          return LISTING_RECORD.ADDED;
+        },
+        acceptPriceChange,
       },
-    },
-  };
-  await guardConfirmedListing(guard, winner);
-  await settleConfirmedListing(guard, winner);
-  assert.deepEqual(recorded, [
-    {
-      owner: 'owner-a',
+      undefined,
+      '1000000000',
+      undefined,
+    );
+    assert.ok(guard);
+    const winner = {
       nodeId: 'node-a',
-      modelId: 'model-a',
-      ...LISTED,
+      listed: [],
+      listedPrices: LISTED,
+      quote: {
+        offer: {
+          owner: 'owner-a',
+          selection: { modelId: 'model-a', variant: null, quantization: null },
+          model: { contextTokens: 8192 },
+          prices: DISCOUNTED,
+        },
+      },
+    };
+    await guardConfirmedListing(guard, winner);
+    await settleConfirmedListing(guard, winner);
+    assert.deepEqual(recorded, [
+      {
+        owner: 'owner-a',
+        nodeId: 'node-a',
+        modelId: 'model-a',
+        ...recordedPrices,
+      },
+    ]);
+  });
+
+void test('a question a discounted seller could not take may cost the listed price at the next one', async (t) => {
+  const source = await multisellerSession();
+  t.after(source.close);
+  const [first, second] = await Promise.all(
+    source.offers.map((offer, index) => offer.quote(index + 1)),
+  );
+  assert.ok(first && second);
+  const router = createBuyerRouter({
+    now: source.a.now,
+    policy: parseBuyerRoutingPolicy(undefined),
+    priceCeilings: LIMITS,
+    unresolved: async () => false,
+    reference: async () => assert.fail('the quote gives the price'),
+  });
+  t.after(router.close);
+  const limits: TokenPricesV2[] = [];
+  const answered = await router.execute<string>(
+    {
+      select: async (excluded, _signal, policy) => {
+        limits.push(policy.priceCeilings);
+        if (excluded.has(first.offer.nodeId))
+          return { nodeId: second.offer.nodeId, quote: second };
+        return {
+          nodeId: first.offer.nodeId,
+          quote: { ...first, offer: { ...first.offer, prices: DISCOUNTED } },
+          listedPrices: LISTED,
+        };
+      },
+      free: async () => assert.fail('priced quotes only'),
+      paid: async ({ nodeId }) =>
+        nodeId === first.offer.nodeId ? undefined : nodeId,
     },
-  ]);
+    AbortSignal.timeout(3000),
+  );
+  assert.equal(answered.result, second.offer.nodeId);
+  assert.deepEqual(limits, [LIMITS, LISTED]);
 });
