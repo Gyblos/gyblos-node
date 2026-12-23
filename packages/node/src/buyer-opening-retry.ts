@@ -197,7 +197,12 @@ export async function recoverBuyerOpening<T>(
       await bounded(verify(verifying), verifying);
       return await permit(first.replay);
     } catch (error) {
-      if (error instanceof UnsentOpeningError || remoteBusy(error)) throw error;
+      if (
+        error instanceof UnsentOpeningError ||
+        remoteBusy(error) ||
+        sellerUnreached(error)
+      )
+        throw error;
     }
   }
   throw (

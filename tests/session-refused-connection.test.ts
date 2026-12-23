@@ -3,8 +3,10 @@ import { test, type TestContext } from 'node:test';
 
 import { chatErrorReason } from '@gyblos/buyer/chat-error-reason';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import { OPENING_STATUS } from '@gyblos/protocol/payment-session';
 
 import {
   blockTestMeter,
@@ -21,9 +23,12 @@ async function refusingSeller(t: TestContext, blocks = false) {
     undefined,
     undefined,
     undefined,
-    undefined,
+    '1000000',
     blocks,
   );
+  Object.assign(f.a.buyerOptions, {
+    openingStatus: async () => OPENING_STATUS.PRESENT,
+  });
   if (blocks) for (const each of f.offers) configureBlockEngine(each);
   let refuseAt = 0;
   let live: { close(code: bigint, reason: number[]): void } | undefined;
@@ -34,6 +39,11 @@ async function refusingSeller(t: TestContext, blocks = false) {
   };
   const buyer = createBuyerSessionPool({
     ...f.options,
+    policy: {
+      ...f.options.policy,
+      renewalBudgetAtomic: '20000',
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+    },
     ...(blocks && { meter: blockTestMeter }),
     endpoint: {
       ...f.options.endpoint,
@@ -58,12 +68,22 @@ async function refusingSeller(t: TestContext, blocks = false) {
   const offer = f.offers[0]!;
   const ask = async (index: number, onDelta?: () => Promise<void>) =>
     buyer.execute(await offer.quote(index), offer.input, t.signal, onDelta);
+  const askBeyondDeposit = async (index: number) =>
+    buyer.execute(
+      await offer.quote(index, { maxAtomic: '9980' }),
+      offer.input,
+      t.signal,
+    );
+  const prepare = async (index: number) =>
+    buyer.prepare(await offer.quote(index), t.signal);
   const spent = async () =>
     (await f.options.inspect())[0]?.stored?.snapshot.cumulativeAtomic;
   return {
     f,
     offer,
     ask,
+    askBeyondDeposit,
+    prepare,
     spent,
     refuse: (step: number) => {
       refuseAt = step;
@@ -97,18 +117,42 @@ void test('a seller that refuses the connection of a new buyer was not reached, 
 
 for (const blocks of [false, true])
   for (const step of ['PREPARE', 'OPEN', 'EXECUTE'] as const)
-    void test(`a connection refused at ${step} of a later question${blocks ? ' paid in parts' : ''} says that it was not sent, and the same question is answered next`, async (t) => {
+    void test(`a connection refused at ${step} of a later question${blocks ? ' paid in parts' : ''} twice says that it was not sent, and the same question is answered next`, async (t) => {
       const { offer, ask, spent, refuse } = await refusingSeller(t, blocks);
       await ask(1);
       const before = await spent();
-      refuse(STEPS[step]);
-      await assert.rejects(ask(2), neverReached);
-      assert.equal(offer.generations(), 1);
-      assert.equal(await spent(), before);
-      await ask(3);
+      for (const again of [2, 3]) {
+        refuse(STEPS[step]);
+        await assert.rejects(ask(again), neverReached);
+        assert.equal(offer.generations(), 1);
+        assert.equal(await spent(), before);
+      }
+      await ask(4);
       assert.equal(offer.generations(), 2);
       assert.equal(Number(await spent()), 2 * Number(before));
     });
+
+void test('a connection refused at OPEN of the first question on a channel opened ahead says that it was not sent', async (t) => {
+  const { f, offer, ask, prepare, spent, refuse } = await refusingSeller(t);
+  assert.equal(await prepare(1), true);
+  for (const again of [2, 3]) {
+    refuse(STEPS.OPEN);
+    await assert.rejects(ask(again), neverReached);
+    assert.equal(offer.generations(), 0);
+  }
+  await ask(4);
+  assert.equal(await spent(), String(PRICE));
+  assert.deepEqual(f.a.calls, ['deposit']);
+});
+
+void test('a connection refused for the close of a spent channel says that the question was not sent, and opens nothing', async (t) => {
+  const { f, offer, ask, askBeyondDeposit, refuse } = await refusingSeller(t);
+  await ask(1);
+  refuse(1);
+  await assert.rejects(askBeyondDeposit(2), neverReached);
+  assert.equal(offer.generations(), 1);
+  assert.deepEqual(f.a.calls, ['deposit']);
+});
 
 void test('a connection refused for the signature delivers the answer once and charges it once', async (t) => {
   const { offer, ask, spent, refuse } = await refusingSeller(t);

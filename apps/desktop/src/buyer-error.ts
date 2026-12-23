@@ -191,8 +191,9 @@ export function desktopBuyerFailure(
   )
     return new DesktopBuyerFailure(
       PAID_EXECUTION_CODES.PEER,
-      'The selected seller could not open a payment channel. Choose another seller.',
+      neverSentText(NEVER_SENT_REASON.SELLER_UNAVAILABLE),
       true,
+      NEVER_SENT_REASON.SELLER_UNAVAILABLE,
     );
   const reportedCode =
     row.code === BUYER_API.CONTEXT_LENGTH_EXCEEDED &&

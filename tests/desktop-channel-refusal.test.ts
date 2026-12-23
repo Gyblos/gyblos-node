@@ -83,7 +83,7 @@ void test('desktop releases the reservation on an incompatible seller preparatio
     await client.authorize('200');
     await assert.rejects(
       client.send('incompatible-channel', 'Synthetic question'),
-      /Choose another seller/,
+      /not available for this request right now\. Your message was not sent\./,
     );
     assert.deepEqual(methods, [BATCH_METHODS.PREPARE]);
     assert.deepEqual(fixture.a.calls, []);

@@ -498,6 +498,14 @@ close within 20 seconds (`operationMs`), the question ends with
 the buyer. The old channel goes on closing. The buyer does not close it again or
 open a channel for that question; a later question goes to the new channel.
 
+When the seller refuses the connection before the question is written to it, the
+question ends with `PAID_EXECUTION_PEER_MISMATCH` and `gyblos_never_sent: true`.
+That covers preparing the channel, opening it, closing a spent one and sending
+the question. For a new channel, the buyer first hands the deposit over again
+until the quote ends. A refusal while the signature of an answer is sent is not
+reported that way: the answer is delivered and its payment stays pending with
+that seller.
+
 The command-line buyer refuses to start from a `config.toml` that still sets
 `total_deposit_usdc`, with `BUYER_TOTAL_DEPOSIT_RETIRED` and a message to remove
 that line; an older `selection.json` with a shared total is refused the same way
