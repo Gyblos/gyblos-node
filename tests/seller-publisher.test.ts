@@ -250,3 +250,40 @@ void test('a refused publication reports its static code once per change, and re
     await run.close();
   }
 });
+
+void test('a seller that withdrew while it was busy is published again as soon as it is free, and only then', async () => {
+  const run = await sellerPublicationFixture();
+  const sent: string[] = [];
+  let free = true;
+  const publisher = createSellerPublisher({
+    records: run.records,
+    canPublish: () => free,
+    now: run.context.now,
+    tickMs: 60_000,
+    publish: async (record) => {
+      sent.push(record.record.kind);
+    },
+  });
+  const listed = [PUBLIC_RECORD_KINDS.CATALOG, PUBLIC_RECORD_KINDS.PRESENCE];
+  try {
+    await publisher.resume();
+    assert.deepEqual(sent, []);
+    publisher.start();
+    await publisher.tick();
+    sent.length = 0;
+    await publisher.resume();
+    assert.deepEqual(sent, []);
+    free = false;
+    await publisher.tick();
+    await run.records.refresh();
+    await publisher.resume();
+    assert.deepEqual(sent, [PUBLIC_RECORD_KINDS.WITHDRAWAL]);
+    free = true;
+    await publisher.resume();
+    await publisher.resume();
+    assert.deepEqual(sent, [PUBLIC_RECORD_KINDS.WITHDRAWAL, ...listed]);
+  } finally {
+    await publisher.stop();
+    await run.close();
+  }
+});

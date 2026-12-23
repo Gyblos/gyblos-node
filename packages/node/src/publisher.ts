@@ -125,7 +125,6 @@ class SellerPublisher {
       if (!this.options.canPublish()) {
         const withdrawal = await this.options.records.withdraw();
         this.sent = undefined;
-        this.forceCatalog = true;
         if (withdrawal)
           await this.options.publish(withdrawal, this.controller.signal);
         this.status = this.lastError
@@ -161,6 +160,9 @@ class SellerPublisher {
     const result = this.operation.then(() => this.step());
     this.operation = result;
     return result;
+  }
+  async resume() {
+    if (this.loop && !this.sent && this.options.canPublish()) await this.tick();
   }
   start() {
     if (this.loop || this.stopped) return;
