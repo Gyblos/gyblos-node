@@ -104,34 +104,38 @@ function bucketLabel(lower: number | undefined, upper: number | undefined) {
   return `${duration(lower, !sameUnit)}–${duration(upper)}`;
 }
 
-const edgeText = (ms: number | undefined, last: boolean) =>
-  ms === undefined ? '' : `${ms / UNITS.msPerSecond}${last ? ' s' : ''}`;
+function edgeTexts(edges: readonly (number | undefined)[]) {
+  const unitAt = edges.length - (edges.at(-1) === undefined ? 2 : 1);
+  return edges.map((edge, index) =>
+    edge === undefined
+      ? ''
+      : `${edge / UNITS.msPerSecond}${index === unitAt ? ' s' : ''}`,
+  );
+}
 
-export function latencyPoints(
+export function latencyChart(
   paid: Histogram | null | undefined,
   free: Histogram | null | undefined,
-): ChartPoint[] {
+): { points: ChartPoint[]; edges: string[] } {
   const bounds = (paid?.samples ? paid : free)?.bucketsMs ?? [];
   const bars = [...bounds, undefined].map((upper, index) => {
     const label = bucketLabel(bounds[index - 1], upper);
     return {
       id: label,
       label,
+      tick: label,
       values: [paid?.counts[index] ?? 0, free?.counts[index] ?? 0],
     };
   });
   const filled = bars.map((bar) => bar.values.some((value) => value > 0));
   const first = filled.indexOf(true);
-  if (first < 0) return [];
+  if (first < 0) return { points: [], edges: [] };
   const from = Math.min(first, bars.length - LEAST_BUCKETS);
-  const shown = bars.slice(
-    from,
-    Math.max(filled.lastIndexOf(true) + 1, from + LEAST_BUCKETS),
-  );
-  return shown.map((bar, index) => ({
-    ...bar,
-    tick: edgeText(bounds[from + index - 1], index === shown.length - 1),
-  }));
+  const to = Math.max(filled.lastIndexOf(true) + 1, from + LEAST_BUCKETS);
+  return {
+    points: bars.slice(from, to),
+    edges: edgeTexts([undefined, ...bounds, undefined].slice(from, to + 1)),
+  };
 }
 
 export function periodText(unit: BucketUnit, slots: readonly Slot[]) {

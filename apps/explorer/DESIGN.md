@@ -122,11 +122,11 @@ every utility and double the indicator. Never combine `outline-none` with
 outline style variable stays `none` and the focus outline never paints.
 
 Controls share one coarse-pointer height: every interactive control —
-selects, segmented options, pagination, sort headers, the search field, select
+selects, segmented controls, pagination, sort headers, the search field, select
 option rows and text buttons — is 32 px (`h-8`, `size-8` or `min-h-8`) on
 coarse pointers, so a filter, a navbar select and a pager never read as
-different-sized controls. Composite tracks carry no extra coarse padding, so a
-segmented control's outer box sits level with the 32 px controls around it.
+different-sized controls. A segmented control measures 32 px with its border and
+the gap around its options, which are 26 px high, for every pointer.
 Precise pointers keep their compact sizes through the `pointer-fine:` pattern
 at any window width: density follows the pointer, so a narrow desktop window
 renders the same compact controls as a wide one. Sized controls stay above the
@@ -188,8 +188,8 @@ a page never restates them with its own markup.
   mark of its side. A figure is never cut: when both do not fit on one line, free
   goes under paid.
 - The bars of a histogram are named by the edges between them (`edges` in
-  `BarChart`), with the unit on the last one; the readout of a bar names its
-  whole range.
+  `BarChart`), with the unit on the last one. A bar with no upper
+  bound has no label after it, and the readout of a bar names its whole range.
 - Text is never separated with a middle dot. Use a comma, a word, more space or a
   second line; a browser tab title uses "|".
 - A lowest price among sellers is written "from" when another seller charges more.

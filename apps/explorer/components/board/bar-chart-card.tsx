@@ -267,22 +267,25 @@ function Ticks({
 }: {
   points: readonly ChartPoint[];
   steps: { wide: number; phone: number };
-  edges: boolean;
+  edges: readonly string[] | undefined;
 }) {
+  const texts = edges ?? points.map(({ tick }) => tick);
+  const last = texts.length - (edges?.at(-1) === '' ? 2 : 1);
   return (
     <div aria-hidden className="mt-[7px] flex text-xs text-dim">
-      {points.map((each, at) => {
-        const back = points.length - 1 - at;
+      {texts.map((text, at) => {
+        const back = last - at;
         return (
           <span
             key={at}
             className={cx(
-              'flex w-0 flex-1 justify-center whitespace-nowrap',
-              edges && '-translate-x-1/2',
+              'flex w-0 justify-center whitespace-nowrap',
+              at < points.length && 'flex-1',
+              edges && at < points.length && '-translate-x-1/2',
               back % steps.phone && 'max-md:invisible',
             )}
           >
-            {back % steps.wide ? '' : each.tick}
+            {back % steps.wide ? '' : text}
           </span>
         );
       })}
@@ -303,7 +306,7 @@ export function BarChart({
   kind,
   height,
   ticks = tickSteps(points.length),
-  edges = false,
+  edges,
   empty = emptyChartText(points),
 }: {
   label: string;
@@ -312,7 +315,7 @@ export function BarChart({
   kind: FlowKind;
   height: number;
   ticks?: { wide: number; phone: number };
-  edges?: boolean;
+  edges?: readonly string[];
   empty?: string;
 }) {
   const { index, open, plotRef, tipRef, show, plotProps } = useReadout(points);
