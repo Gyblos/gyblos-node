@@ -112,6 +112,17 @@ export async function finishPreviousClose<Remote extends BatchDestination>(
   );
 }
 
+export function closedBeforeQuestion(nodeId: string) {
+  return (error: unknown): never => {
+    if (
+      error instanceof PaymentSessionError &&
+      error.code === SESSION_CODES.CLOSED
+    )
+      throw new UnsentChannelRequestError(nodeId, error);
+    throw error;
+  };
+}
+
 export async function closedChannelError<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   quote: SignedOfferV2,
