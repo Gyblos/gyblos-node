@@ -114,6 +114,11 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `settle-interrupted`, phase `cleanup`. An unconfirmed close records
   `INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED`; the original stream failure still
   reaches the client.
+- **Answers whose payment waits.** Component `buyer-channel`, operation
+  `approve-answer`, phase `send`: when the seller does not acknowledge the
+  signature of an answer that the buyer checked and delivered, the buyer records
+  `ANSWER_APPROVAL_PENDING` as a warning. That payment stays pending with that
+  seller until the buyer sends the same signature again.
 - **Overbilled declared usage.** Component `buyer-channel`, operation
   `declared-usage`, phase `verify`: when a declared seller's output count is
   above twice the buyer's own estimate of the delivered text, the buyer records

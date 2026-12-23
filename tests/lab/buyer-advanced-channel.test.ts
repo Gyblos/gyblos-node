@@ -144,8 +144,7 @@ void test(
     const [a, b] = host.sellers;
     const first = await firstChannel(host);
     await a!.call(HTTP_MULTI_METHODS.ACK, true);
-    const lost = await httpMultiChat(host);
-    assert.ok(lost.response.status >= 400);
+    httpMultiAnswer(await httpMultiChat(host), 0);
     host.ledger.advanced.add(first.channelId);
     first.listAll();
     const generations = (await a!.health()).generations;

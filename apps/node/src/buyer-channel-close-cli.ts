@@ -121,20 +121,12 @@ async function reportStopFailure(deps: CloseDeps) {
   }
 }
 
-function refusedState(row: BuyerChannelRow, seller: string, fail: CloseFail) {
-  if (row.state === BUYER_CHANNEL_STATES.UNCERTAIN)
-    return fail(CHANNEL_CLOSE_ERRORS.UNCERTAIN, uncertainRefusal(seller));
-  if (row.state === BUYER_CHANNEL_STATES.OPENING)
-    return fail(CHANNEL_CLOSE_ERRORS.OPENING, openingRefusal(seller));
-  return undefined;
-}
-
 async function cooperative(
   deps: CloseDeps,
   row: BuyerChannelRow,
   seller: string,
   fail: CloseFail,
-): Promise<BuyerChannelClose | number> {
+): Promise<BuyerChannelClose | number | undefined> {
   let host: CloseHost;
   try {
     host = await (deps.start ?? startOwnBuyer)();
@@ -165,6 +157,11 @@ async function cooperative(
     );
   } catch (error) {
     const code = error instanceof PaymentSessionError ? error.code : undefined;
+    if (
+      code === SESSION_CODES.INVALID &&
+      row.state === BUYER_CHANNEL_STATES.OPENING
+    )
+      return undefined;
     return fail(
       code === SESSION_CODES.BUSY
         ? code
@@ -245,13 +242,7 @@ async function fallback(
         : PAID_WITHDRAW_CODES.FAILED;
     return fail(withdrawCode(message), message + '\n');
   }
-  if (result.step === WITHDRAW_STEPS.NOTHING) {
-    report.outcome = 'nothing';
-    io.out(
-      'Nothing was left to withdraw on chain for this channel; run `gyblos buyer channels` to see its state.\n',
-    );
-    return undefined;
-  }
+  if (result.step === WITHDRAW_STEPS.NOTHING) return nothingLeft(io, report);
   const wait =
     result.retryAfterSeconds === null
       ? ''
@@ -332,8 +323,6 @@ export async function closeMain(
   const row = found[0]!;
   const seller = row.sellerNodeId.slice(0, ID_PREFIX_CHARS);
   report.seller = seller;
-  const refused = refusedState(row, seller, fail);
-  if (refused !== undefined) return refused;
   if (row.state === BUYER_CHANNEL_STATES.CLOSED) {
     report.outcome = 'closed';
     report.returnsAtomic = row.returnsAtomic ?? '0';
@@ -357,6 +346,14 @@ export async function closeMain(
   return failed ? code : succeed(code);
 }
 
+function nothingLeft(io: Output, report: CloseReport) {
+  report.outcome = 'nothing';
+  io.out(
+    'Nothing was left to withdraw on chain for this channel; run `gyblos buyer channels` to see its state.\n',
+  );
+  return undefined;
+}
+
 async function closeRow(
   deps: CloseDeps,
   json: boolean,
@@ -369,6 +366,7 @@ async function closeRow(
 ) {
   const closed = await cooperative(deps, row, seller, fail);
   if (typeof closed === 'number') return closed;
+  if (!closed) return nothingLeft(io, report);
   if (!closed.settlement)
     return fallback(
       deps,

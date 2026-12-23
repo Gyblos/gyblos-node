@@ -13,12 +13,14 @@ export function MoneyTurn({
   onCheckChannels,
   onSellers,
   onEdit,
+  onReview,
 }: {
   view: MoneyTurnView;
   separateDraft: boolean;
   onCheckChannels?: () => void;
   onSellers: () => void;
   onEdit: () => void;
+  onReview?: () => void;
 }) {
   const buttons: Record<MoneyTurnAction, { label: string; run?: () => void }> =
     {
@@ -34,21 +36,29 @@ export function MoneyTurn({
         label: separateDraft ? 'Edit in new chat' : 'Edit question',
         run: onEdit,
       },
+      [MONEY_TURN_ACTION.MODEL]: { label: 'Choose model', run: onSellers },
+      [MONEY_TURN_ACTION.REVIEW]: {
+        label: 'Review in Billing',
+        run: onReview,
+      },
+      [MONEY_TURN_ACTION.BILLING]: { label: 'Open Billing', run: onReview },
     };
   return (
     <>
       <Notice>{view.text}</Notice>
-      <div className="answer-actions">
-        {view.actions.map((action) => (
-          <Button
-            key={action}
-            variant={BUTTON_VARIANT.SECONDARY}
-            onClick={buttons[action].run}
-          >
-            {buttons[action].label}
-          </Button>
-        ))}
-      </div>
+      {view.actions.length > 0 && (
+        <div className="answer-actions">
+          {view.actions.map((action) => (
+            <Button
+              key={action}
+              variant={BUTTON_VARIANT.SECONDARY}
+              onClick={buttons[action].run}
+            >
+              {buttons[action].label}
+            </Button>
+          ))}
+        </div>
+      )}
     </>
   );
 }

@@ -11,6 +11,7 @@ import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 
 import { desktopBuyerFailure } from './buyer-error';
 import { recordNetwork } from './network/model';
+import { NEVER_SENT_REASON } from './never-sent';
 import type { X402Budget } from './x402-budget';
 import {
   DESKTOP_X402,
@@ -168,7 +169,7 @@ export async function waitForPaidBuyer(
     request,
     BUYER_API.PAID_PREPARATION_PATH,
     AbortSignal.any([external, AbortSignal.timeout(DESKTOP_X402.REQUEST_MS)]),
-  );
+  ).catch(() => undefined);
   external.throwIfAborted();
   if (status === HTTP_STATUS.noContent) return;
   if (status === HTTP_STATUS.serviceUnavailable)
@@ -181,6 +182,7 @@ export async function waitForPaidBuyer(
     );
   throw new PaidSellerLimitError(
     'The local buyer could not prepare this chat. Reconnect the buyer and select the seller again.',
+    NEVER_SENT_REASON.RESTART_APP,
   );
 }
 
@@ -257,6 +259,19 @@ export function assertFreeBudget(
   if (!current.available || current.blocked || !answerRecordable(current, id))
     throw new Error('Chat history is unavailable or needs review.');
 }
+function paidSellerLimitReason(
+  { maxAtomic, paidAuto }: Pick<BuyerApiPolicy, 'maxAtomic' | 'paidAuto'>,
+  {
+    available,
+    blocked,
+  }: Pick<Awaited<ReturnType<X402Budget['summary']>>, 'available' | 'blocked'>,
+) {
+  if (blocked)
+    return available ? NEVER_SENT_REASON.PAYMENT_CHECKING : undefined;
+  return maxAtomic === '0' && !paidAuto
+    ? NEVER_SENT_REASON.PAID_OFF
+    : undefined;
+}
 export function validateChoice(
   choice: BuyerSellerChoice | typeof BUYER_API.AUTO | undefined,
   policy: BuyerApiPolicy,
@@ -271,11 +286,18 @@ export function validateChoice(
     );
   if (choice) {
     if (choice === BUYER_API.AUTO && !policy.paidAuto)
-      throw new PaidSellerLimitError('Enable paid Auto in Billing first.');
+      throw new PaidSellerLimitError(
+        'Enable paid Auto in Billing first.',
+        NEVER_SENT_REASON.PAID_OFF,
+      );
     if (typeof choice === 'object' && choice.expiresAt <= Date.now())
       throw new StaleSellerOffer('Seller listing expired');
     const notice = paidSellerLimitNotice(policy, current);
-    if (notice) throw new PaidSellerLimitError(notice);
+    if (notice)
+      throw new PaidSellerLimitError(
+        notice,
+        paidSellerLimitReason(policy, current),
+      );
   }
 }
 

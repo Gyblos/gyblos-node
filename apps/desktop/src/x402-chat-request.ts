@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
+import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
   FREE_CHAT_ROLES,
   OFFER_PRICING_KINDS,
 } from '@gyblos/protocol/constants';
 
-import { DesktopBuyerFailure } from './buyer-error';
+import { CreditTurnFailure, DesktopBuyerFailure } from './buyer-error';
 import { CHAT_FAILURE } from './constants';
 import {
   cancelQueuedChat,
@@ -18,6 +19,7 @@ import {
 
 export class DesktopChatRequest extends AbortController {
   welcomeOnly = false;
+  creditGranted = false;
   private cancelQueued?: () => Promise<boolean>;
   confirmed?: Promise<boolean>;
   constructor(private readonly replacementConfirmed = false) {
@@ -37,6 +39,29 @@ export class DesktopChatRequest extends AbortController {
       'The buyer cancelled the queued question before sending it.',
       true,
     );
+  }
+  async creditFailure(
+    error: unknown,
+    policy: BuyerApiPolicy,
+    route?: NonNullable<BuyerApiPolicy['autoRoutes']>[number],
+    choice?: DesktopSellerChoice,
+  ) {
+    if (await this.confirmed) return this.unsentFailure();
+    const modelId = route?.modelId ?? policy.model;
+    const covered =
+      this.creditGranted &&
+      WELCOME_NODES.some(
+        ({ id, node }) =>
+          id === modelId &&
+          (typeof choice !== 'object' || choice.nodeId === node),
+      );
+    if (!covered) return error;
+    const known =
+      error instanceof DesktopBuyerFailure &&
+      (error.neverSent ||
+        error.code === CHAT_FAILURE.DECLINED ||
+        error.code === CHAT_FAILURE.KEY_REVIEW);
+    return known ? error : new CreditTurnFailure(error);
   }
   async post(
     connection: Awaited<ReturnType<typeof buyerConnection>>,

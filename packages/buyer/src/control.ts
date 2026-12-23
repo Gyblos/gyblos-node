@@ -50,6 +50,7 @@ export interface ControlSellerTrust {
   relayAllowed: (origin: string) => boolean;
   now?: () => number;
   promoCode?: string;
+  onPromo?: (accepted: boolean) => void;
 }
 export async function scopedPromoCode(
   code: string | undefined,
@@ -240,11 +241,13 @@ class BuyerControlClient {
       });
     const query = await build(scoped);
     try {
-      return await this.accept(
+      const offer = await this.accept(
         await this.exchange(query, signal),
         query,
         current,
       );
+      if (scoped !== undefined) this.trust.onPromo?.(true);
+      return offer;
     } catch (error) {
       if (
         scoped !== undefined &&
@@ -254,7 +257,13 @@ class BuyerControlClient {
           error.code === CONTROL_CODES.INVALID)
       ) {
         const plain = await build();
-        return this.accept(await this.exchange(plain, signal), plain, current);
+        const offer = await this.accept(
+          await this.exchange(plain, signal),
+          plain,
+          current,
+        );
+        this.trust.onPromo?.(false);
+        return offer;
       }
       throw error;
     }
@@ -332,6 +341,7 @@ export async function connectFreeControl(
     buyerAccessToken?: AccessSource;
     relayOnly: boolean;
     promoCode?: string;
+    onPromo?: (nodeId: string, accepted: boolean) => void;
   },
   now: () => number,
 ) {
@@ -348,6 +358,7 @@ export async function connectFreeControl(
       ...(options.promoCode === undefined
         ? {}
         : { promoCode: options.promoCode }),
+      onPromo: (accepted) => options.onPromo?.(seller.nodeId, accepted),
     },
     options.relayOnly,
   );

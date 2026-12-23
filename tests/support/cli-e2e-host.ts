@@ -102,7 +102,6 @@ export async function cliE2eHost(
     MAINNET_IDENTITY_REGISTRY,
   );
   const ports = cliE2ePorts();
-  const buyerPort = await ports.reserve();
   const workspace = async () => {
     const created = await createAcceptanceWorkspace();
     workspaces.push(created);
@@ -232,6 +231,7 @@ export async function cliE2eHost(
     } = {},
   ) {
     const home = await workspace();
+    const buyerPort = await ports.reserve();
     const env = cliE2eEnvironment({
       ...home.environment,
       HOME: home.root,

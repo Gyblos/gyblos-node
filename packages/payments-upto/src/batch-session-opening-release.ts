@@ -101,13 +101,22 @@ export interface OpeningLease {
   depositProven(value?: boolean): boolean;
   settle<T>(attempt: Promise<T>): Promise<T>;
   release(failure: unknown): Promise<void>;
+  ended: Promise<void>;
+  end(): void;
 }
 
 function openingLease(store: BatchStore, opening: BatchOpening): OpeningLease {
   let proven = false;
   let finished = () => true;
   let decided = false;
+  let settlement: Promise<unknown> | undefined;
+  let resolve = () => {};
+  const ended = new Promise<void>((done) => {
+    resolve = done;
+  });
   return {
+    ended,
+    end: () => void Promise.allSettled([settlement]).then(resolve),
     depositProven(value) {
       if (value) proven = true;
       return proven;
@@ -115,6 +124,7 @@ function openingLease(store: BatchStore, opening: BatchOpening): OpeningLease {
     settle(attempt) {
       const tracked = trackDepositSettlement(store, attempt);
       finished = tracked.finished;
+      settlement = tracked.settlement;
       return tracked.settlement;
     },
     async release(failure) {
@@ -142,6 +152,8 @@ export async function withOpeningLease<T>(
   } catch (error) {
     await lease.release(error);
     throw error;
+  } finally {
+    lease.end();
   }
 }
 

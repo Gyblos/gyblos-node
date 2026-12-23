@@ -240,10 +240,10 @@ void test(
     t.after(f.close);
     t.mock.method(Date, 'now', f.rig.now);
     f.loseApproval();
-    await assert.rejects(
-      within(f.buyer().execute(await f.offers.quote(1), f.offers.input)),
-      { code: SESSION_CODES.UNAVAILABLE },
+    const answer = await within(
+      f.buyer().execute(await f.offers.quote(1), f.offers.input),
     );
+    assert.equal(answer.text, 'ok!');
     assert.equal(f.offers.generations(), 1);
     assert.equal(f.rig.seller().snapshot().cumulativeAtomic, '40');
     f.rig.time(f.rig.now() + 1000);

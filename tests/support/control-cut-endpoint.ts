@@ -20,7 +20,6 @@ const FLUSH_MS = 50;
 
 type NextCut = (...steps: ControlCut[]) => ControlCut | undefined;
 interface ControlWatch {
-  connections: number;
   questions: number;
   open: Set<Connection>;
 }
@@ -28,7 +27,7 @@ interface ControlWatch {
 export function cutEndpoint(
   seller: Endpoint,
   next: NextCut,
-  watch: ControlWatch = { connections: 0, questions: 0, open: new Set() },
+  watch: ControlWatch = { questions: 0, open: new Set() },
 ) {
   const acceptNext = seller.acceptNext.bind(seller);
   seller.acceptNext = async () => {
@@ -36,7 +35,6 @@ export function cutEndpoint(
       const incoming = await acceptNext();
       if (!incoming) return incoming;
       if (next(CONTROL_CUTS.DIAL)) {
-        watch.connections++;
         await incoming.refuse();
         continue;
       }
@@ -62,7 +60,6 @@ function cutConnection(
   next: NextCut,
   watch: ControlWatch,
 ) {
-  watch.connections++;
   watch.open.add(connection);
   if (next(CONTROL_CUTS.OPENED)) connection.close(0n, []);
   const acceptBi = connection.acceptBi.bind(connection);

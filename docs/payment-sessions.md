@@ -202,7 +202,9 @@ Limits of the confirmed-price store:
 - With `--accept-price-change`, an accepted rise prints no line on stderr, and
   it replaces both stored prices with the current quote, so one price can go
   down with it. A price drop is reported once per question for as long as the
-  stored price stays above the live one. A first question whose index price is
+  stored price stays above the live one. When a promo code lowered the price,
+  the line names the code instead, and a code the seller refused is reported
+  with the listed price that was paid. A first question whose index price is
   above the live quote reports the drop and records the live price.
 - The desktop app's Auto route follows the automatic-route rules, but it has no
   accept option and no drop notice: a rise is refused as
@@ -513,15 +515,17 @@ with `gyblos buyer when-exhausted continue <total USDC>`.
   payer's own rent minimum refuses the opening with
   `PAYMENT_SESSION_FEE_PAYER_RENT` before it sends the deposit, including a
   stored opening retried later. Nothing reaches the chain, and the buyer reports
-  the refusal as never sent with a reason to choose another seller. If the
-  deposit was already sent and the chain finalizes it as failed for the same
-  reason, no funds move, and the buyer reports the same never-sent reason once
-  that failure is final. If an earlier deposit of the channel may still land,
-  the seller answers `PAYMENT_SESSION_UNAVAILABLE` instead, and the buyer checks
-  the chain before it retries. The check is read-only and runs before the
-  deposit of each channel, so a renewal is checked when its opening is sent;
-  `doctor --online` fails with `FEE_PAYER_RENT` until the fee payer holds the
-  amount.
+  the refusal as never sent with a reason to choose another seller. Until the
+  chain proves that no deposit landed, the reason says only what the seller
+  claimed, and the buyer checks the deposit on chain before it pays this seller
+  again. If the deposit was already sent and the chain finalizes it as failed
+  for the same reason, no funds move, and the buyer reports the same never-sent
+  reason once that failure is final. If an earlier deposit of the channel may
+  still land, the seller answers `PAYMENT_SESSION_UNAVAILABLE` instead, and the
+  buyer checks the chain before it retries. The check is read-only and runs
+  before the deposit of each channel, so a renewal is checked when its opening
+  is sent; `doctor --online` fails with `FEE_PAYER_RENT` until the fee payer
+  holds the amount.
 - `max_channels` (5 when omitted, at most 16; set it with
   `pnpm gyblos buyer max-channels <1-16>` while the buyer is stopped) caps the
   channels open at once: every row that isn't closed or returned counts, an
@@ -604,9 +608,15 @@ about.
   busy with that amount still reserved, the buyer closes the channel with the
   total both agree on. The rest of the deposit returns to the wallet and the
   next request opens a new channel. A request refused this way was never sent.
-- A seller can also answer busy for a moment because it is attending another
-  buyer. When nothing is reserved, the buyer keeps the channel and closes it
-  only if the seller refuses the next request on it the same way.
+- A seller that is answering another buyer refuses the request with
+  `PAID_EXECUTION_BUSY`. The buyer asks for the snapshot until the seller gives
+  it, releases the request at zero and keeps the channel, however many times
+  this happens. An earlier seller has one busy code for everything: when nothing
+  is reserved, the buyer keeps the channel and closes it only if the seller
+  refuses the next request on it the same way.
+- A request that is stopped while the buyer waits for that snapshot ends at
+  once, is never sent again and is not charged. Without the snapshot, that
+  seller stays blocked until the next check gets it.
 - A busy refusal that arrives after part of the answer was shown proves nothing:
   the request stays in doubt.
 
@@ -630,7 +640,9 @@ An answer that was cut after part of it was signed ends with the seller's close.
 Once that charge and refund are verified, the channel is a closed channel like
 any other: automatic selection can use any seller, paid or free, and the same
 seller can open a new channel. The interrupted question itself stays refused for
-the same key.
+the same key. The same holds when the last part was signed but never shown nor
+paid; if nothing of that answer was charged, the question can be asked again. A
+buyer that is still running does not choose that seller again until it restarts.
 
 The seller keeps an unaccepted request until the same buyer sends its next one
 on that channel. A buyer can't start another request while it holds a signature
@@ -804,8 +816,10 @@ increase, the signed quote's maximum for the request and the deposit:
   `PAYMENT_SESSION_UNVERIFIED`. In each case the signed amount stays signed, the
   delegated key that sent it is charged that amount, and the channel takes the
   next request.
-- If the connection breaks between the signature and the reveal, recovery
-  confirms the signed amount and that block's content is lost.
+- If the connection breaks between the signature and the reveal, that block's
+  content is lost. The buyer asks the seller what it has accepted. If that block
+  is not in it, the buyer never sends its signature again and closes the channel
+  without paying for the block.
 - When the seller has accepted the signature and the reveal then fails or
   doesn't arrive, the buyer stops choosing that seller for the rest of its
   runtime.
@@ -882,7 +896,12 @@ Selection errors:
   otherwise it is paid at the live rate. A live quote of zero for both input and
   output is answered on the free route, and nothing is paid.
 - `PINNED_SELLER_REJECTED`: the pinned seller failed a check, including price.
-  The buyer confirms the pinned seller's channel first: when its journal
+  `gyblos buyer start` (with `--prepare` too) and `gyblos buyer chat` say which
+  one and what to do: the price limits, the maximum per answer, the model, a
+  NodeId that was not found, or a seller that is not answering. For a seller the
+  buyer has not reached, they read the index again for at most 3 seconds. When
+  they can't tell, the general text stays. The desktop app keeps the general
+  text. The buyer confirms the pinned seller's channel first: when its journal
   records, or this buyer process observed, that channel closed or retired, the
   refusal is `PAYMENT_SESSION_CLOSED` instead.
 - `NO_SELLER_CANDIDATES`: no eligible seller offers the model, whatever the
@@ -974,7 +993,11 @@ Rerouting rules:
   cancellation or deadline instead of failing. The same applies when the seller
   answers busy before anything is sent, because it serves other buyers or its
   expired channel is being returned: with no other seller, the request asks it
-  again every 2 seconds until its own cancellation or deadline.
+  again every 2 seconds until its own cancellation or deadline, and at most for
+  the time of one request. The terminal chat says once per question that the
+  seller is busy. A request that names no seller does not wait when its only
+  seller is already busy at the price query: it ends at once with
+  `NO_SELLER_CANDIDATES`.
 - Every alternative passes fresh identity, replay, model, reasoning, network,
   asset and quote checks.
 - A possible paid dispatch ends rerouting. A remote refusal or any visible
@@ -1023,7 +1046,15 @@ busy:
    network, asset, payout, fee payer, authorizer, fee split, deposit and expiry.
    The seller checks the quote once, before it reads the chain for the new
    channel. If the quote ends during those reads, the channel still opens and
-   the buyer asks for a new quote on it.
+   the buyer asks for a new quote on it. A seller opens a new buyer's channel
+   also while it answers another buyer. Openings use at most half of the
+   seller's places, one per buyer, and it takes no deposit while its model has
+   failed or has no valid check. When the seller answers busy or closes the
+   connection, the buyer hands over the same signed deposit again, after half a
+   second at first and every two seconds later, until the quote ends, and then
+   looks for it on chain. Only the first question waits for that,
+   `maxOpeningConfirmMs` at most: later ones check the chain once and, while it
+   does not show the deposit, are never sent.
 3. **Reserve.** For each request the seller verifies the funded channel and
    reserves the request's ceiling. Request identifiers are single-use, and each
    channel runs one request at a time.
@@ -1032,8 +1063,12 @@ busy:
    total.
 5. **Approve.** The buyer verifies the usage and prices, persists the approved
    bill, then signs the cumulative voucher. The seller verifies and persists the
-   voucher before it acknowledges. Only that acknowledgement allows the next
-   request; a lost acknowledgement resends the same approval, never the prompt.
+   voucher before it acknowledges, also while it answers another buyer. Only
+   that acknowledgement allows the next request; a lost acknowledgement resends
+   the same approval, never the prompt. The buyer delivers an answer that it
+   checked and signed even when the acknowledgement does not arrive: the payment
+   stays pending with that seller only. In an answer charged in parts this
+   covers every part except a sealed last one, whose text the buyer never got.
 6. **Close.** Admissions freeze at the highest accepted voucher. The seller's
    fee payer submits the cooperative refund, or seals a buyer-forced closing
    channel within its grace, and the unused deposit returns to the buyer. Both
@@ -1045,8 +1080,11 @@ Closing can take several transactions; answers themselves need none.
 ## What closes a channel
 
 Time passing never runs a transaction by itself. Normal closure uses the highest
-voucher the seller already accepted; it asks for no new buyer signature. The
-seller's authorizer signs the close and its fee payer pays for it.
+voucher the seller already accepted; it asks for no new buyer signature. A buyer
+that asks for the close first sends the approval the seller has not
+acknowledged, if there is one. The seller's authorizer signs the close and its
+fee payer pays for it. The reasons are in
+[ADR 0054](adr/0054-seller-turn-covers-the-answer.md).
 
 | Trigger                                                        | Actor and result                                                                                                                                                                |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1124,17 +1162,19 @@ minutes taken from the channel's `withdrawDelaySeconds` (also in each
 the
 [public explanation](https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel)
 of why a forced close waits. The prefix must be hex, in either case, and match
-exactly one listed row. An uncertain row is refused with nothing sent, an
-opening row is refused, and a closed row only reports its return. Otherwise the
-command starts its own buyer, so it takes the buyer-home runtime lock and is
-refused while another buyer runs, and calls
-`closeChannel(sellerNodeId, signal)`. That pool operation runs as maintenance:
-it is refused with `PAYMENT_SESSION_BUSY` while any request is in flight,
-refuses a seller with no channel row with `PAYMENT_SESSION_INVALID`, a row whose
-opening is still pending after a check on chain with
+exactly one listed row. A closed row only reports its return. Otherwise, also
+for an opening or an uncertain row, the command starts its own buyer, so it
+takes the buyer-home runtime lock and is refused while another buyer runs, and
+calls `closeChannel(sellerNodeId, signal)`. That pool operation runs as
+maintenance: it is refused with `PAYMENT_SESSION_BUSY` while any request is in
+flight, refuses a seller with no channel row with `PAYMENT_SESSION_INVALID`, a
+row whose opening is still pending after a check on chain with
 `PAYMENT_SESSION_OPENING_PENDING`, and an uncertain, owned or pending row with
-`PAYMENT_SESSION_UNVERIFIED`, the same rows the expiry check skips. It asks that
-seller to settle through the same path as `/settle`. Only this call, from
+`PAYMENT_SESSION_UNVERIFIED`, the same rows the expiry check skips. When only a
+signature is pending, it sends that signature first, so the row closes once the
+seller takes it. While the seller refuses it, `gyblos buyer withdraw` closes the
+channel on chain and returns the deposit. `closeChannel` then asks that seller
+to settle through the same path as `/settle`. Only this call, from
 `gyblos buyer channels close` or the host's `closeChannel`, lets its CLOSE
 request wait `closeMs` (the seller's five operation steps plus a margin, in
 `BATCH_SESSION_DEFAULTS`) and adds the buyer's own `operationMs` observation, so

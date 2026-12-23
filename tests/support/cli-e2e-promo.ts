@@ -27,6 +27,15 @@ export async function promoAnswer(buyer: Buyer) {
   return { reply, output: stopped.stdout + stopped.stderr };
 }
 
+export async function promoPaid(buyer: Buyer) {
+  const { reply, output } = await promoAnswer(buyer);
+  assert.equal(reply.error, undefined, paidReply(buyer, reply));
+  const notices = output
+    .split('\n')
+    .filter((line) => /promo code|lowered its price/.test(line));
+  return { charge: reply.payment?.approvedAtomic, notices };
+}
+
 export async function promoCharge(buyer: Buyer) {
   const { reply } = await promoAnswer(buyer);
   assert.equal(reply.error, undefined, paidReply(buyer, reply));

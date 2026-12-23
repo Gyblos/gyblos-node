@@ -70,6 +70,7 @@ export const OPTIONAL_FUNDING_FIELDS = [
   'poolLimited',
   'poolRefusal',
   'poolCommittedAtomic',
+  'idleAtomic',
   'renewalDepositAtomic',
   'solLamports',
   'welcome',

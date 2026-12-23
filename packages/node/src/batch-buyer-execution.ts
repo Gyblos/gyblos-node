@@ -22,7 +22,11 @@ import type {
   FreeExecutionResult,
 } from '@gyblos/protocol/free-execution';
 import { inferenceAllowsToolCalls } from '@gyblos/protocol/inference';
-import { parseOfferSignatureV2, parseOfferV2 } from '@gyblos/protocol/offer-v2';
+import {
+  parseOfferSignatureV2,
+  parseOfferV2,
+  validateOfferV2Time,
+} from '@gyblos/protocol/offer-v2';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
@@ -32,6 +36,7 @@ import { sessionBlockRequestDigest as blockDigest } from '@gyblos/protocol/sessi
 import { createDiagnostics } from '@gyblos/runtime/diagnostics';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
+import { reportPendingApproval } from './batch-approval';
 import { runBuyerBlocks } from './batch-block-buyer';
 import { executeOpenedBatchBuyer } from './batch-buyer-opened';
 import { stoppableContext } from './batch-buyer-stop';
@@ -44,7 +49,6 @@ import {
 import {
   RefusedChannelPreparation,
   rejectRefusedQuestion,
-  remotePreparationBusy,
   UnsentChannelRequestError,
   UnsentLongRequestError,
 } from './buyer-channel-prepare';
@@ -56,6 +60,7 @@ import {
   UnsentOpeningError,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
+import { remoteBusy } from './buyer-paid-error';
 import { BUYER_OVERBILLED_DIAGNOSTICS } from './constants';
 import {
   declaredCharge,
@@ -130,6 +135,7 @@ export async function openBuyerChannel<Remote extends BatchDestination>(
   signal: AbortSignal,
   payload: string,
 ) {
+  validateOfferV2Time(request.quote.offer, context.options.now());
   const snapshot = batchBuyerSnapshot(
     await context.rpc(
       BATCH_METHODS.OPEN,
@@ -161,11 +167,11 @@ export async function verifyPreparation<Remote extends BatchDestination>(
   } catch (error) {
     rejectRefusedQuestion(terms.sellerNodeId, error, signal, extended);
     if (
-      remotePreparationBusy(error) &&
+      remoteBusy(error) &&
       !options.buyer.snapshot().channelId &&
       !options.buyer.openingRecovery?.pending()
     )
-      throw new RefusedChannelPreparation(error.code, true);
+      throw new RefusedChannelPreparation(batchError(error).code, true);
     throw error;
   }
 }
@@ -351,6 +357,7 @@ async function runBuyerSession<Remote extends BatchDestination>(
       },
       verifyUsage: steps.verifyUsage,
       accept: approve,
+      unsent: () => reportPendingApproval(context),
     },
     pending,
     signal,

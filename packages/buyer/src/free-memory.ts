@@ -100,3 +100,14 @@ export function unsavedStats(prepared: PreparedSelection) {
   if (!rows) UNSAVED.set(prepared.stats, (rows = new Map()));
   return rows;
 }
+
+export function coolingUntil(
+  sellers: readonly { nodeId: string }[],
+  stats: ReadonlyMap<string, { cooldownUntil: number | null }>,
+  now: number,
+) {
+  const ends = sellers
+    .map((seller) => stats.get(seller.nodeId)?.cooldownUntil ?? null)
+    .filter((end): end is number => end !== null && end > now);
+  return ends.length > 0 ? Math.min(...ends) : undefined;
+}

@@ -34,6 +34,11 @@ const REASON = {
   CANCELLED: 'never-sent-cancelled',
   FREE_ALLOWANCE: 'never-sent-free-allowance',
   SELLER_PAUSED: 'never-sent-seller-paused',
+  CHOOSE_AGAIN: 'never-sent-choose-again',
+  MODEL_UNAVAILABLE: 'never-sent-model-unavailable',
+  PAYMENT_CHECKING: 'never-sent-payment-checking',
+  PAID_OFF: 'never-sent-paid-off',
+  RESTART_APP: 'never-sent-restart-app',
 } as const;
 export type NeverSentReason = (typeof REASON)[keyof typeof REASON];
 
@@ -85,6 +90,11 @@ const COPY: Record<NeverSentReason, string> = {
     'The seller has reached its free allowance. Your message was not sent. Try another model or come back later.',
   [REASON.SELLER_PAUSED]:
     'This seller is not taking your questions right now. Your message was not sent. It will take them again within an hour. Until then, choose another seller.',
+  [REASON.CHOOSE_AGAIN]: MONEY_COPY.chooseAgain,
+  [REASON.MODEL_UNAVAILABLE]: MONEY_COPY.modelUnavailable,
+  [REASON.PAYMENT_CHECKING]: MONEY_COPY.paymentChecking,
+  [REASON.PAID_OFF]: MONEY_COPY.paidOff,
+  [REASON.RESTART_APP]: MONEY_COPY.restartApp,
 };
 
 type CatalogCode =

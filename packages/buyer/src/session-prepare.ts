@@ -130,6 +130,7 @@ async function prepareQuotedChannel(
         buyer: role.buyer,
         relayOnly,
         promoCode: prepared.config.promoCode,
+        onSellerFailure: options.noteSellerFailure,
         renewal,
       },
       new Set(retiring.stoppedSellers(state)),
@@ -215,24 +216,22 @@ export function startChannelPreparation(
     sink: context.diagnostics,
   });
   const run = (target: { nodeId: string; choice?: BuyerSellerChoice }) => {
-    void prepareSellerChannel(
-      context,
-      options,
-      manager,
-      state,
-      target,
-      lifetime.signal,
-    ).catch((error: unknown) => {
-      if (lifetime.signal.aborted) return;
-      const code = preparationReason(error);
-      diagnostics.start().report({
-        phase: phases.PREPARE,
-        code,
-        outcome: DIAGNOSTIC_OUTCOMES.FAILURE,
-        cause: diagnosticCause(error),
-      });
-      options.onPreparationFailure?.(preparationRefusal(error));
-    });
+    const { signal } = lifetime;
+    const prepare = () =>
+      prepareSellerChannel(context, options, manager, state, target, signal);
+    void (options.explainRefusal?.(prepare, signal) ?? prepare()).catch(
+      (error: unknown) => {
+        if (lifetime.signal.aborted) return;
+        const code = preparationReason(error);
+        diagnostics.start().report({
+          phase: phases.PREPARE,
+          code,
+          outcome: DIAGNOSTIC_OUTCOMES.FAILURE,
+          cause: diagnosticCause(error),
+        });
+        options.onPreparationFailure?.(preparationRefusal(error));
+      },
+    );
   };
   const pinned = context.prepared.config.pinnedNodeId;
   if (options.prepareChannel === true && pinned !== undefined)

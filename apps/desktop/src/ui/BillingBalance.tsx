@@ -10,7 +10,7 @@ import { BUTTON_VARIANT } from './constants';
 import { ArrowsClockwise, Plus } from './Icons';
 import type { Tab } from './PaymentTabs';
 import { spendingBySource } from './SpendingLimits';
-import { spentDetail } from './spent-detail';
+import { spentFigure } from './spent-detail';
 import {
   availableDetail,
   statusBalanceDigits,
@@ -39,7 +39,7 @@ export function BillingBalance({
   onAddFunds(): void;
 }) {
   const { state: keys } = useUsdcApiKeys();
-  const spent = buyer ? spendingBySource(buyer.state, keys).total : null;
+  const spent = buyer && spendingBySource(buyer.state, keys);
   const { refreshing, refresh } = useBalanceRefresh(buyer, observation, notify);
   return (
     <section className="ui-section preview-spending" aria-label="Balance">
@@ -61,17 +61,18 @@ export function BillingBalance({
       <BalanceCards
         observation={observation}
         channels={channels}
-        spent={{
-          atomic: spent,
-          detail: buyer
-            ? spentDetail({
-                known: spent !== null,
+        spent={
+          buyer && spent
+            ? spentFigure({
+                total: spent.total,
+                keySpent: spent.keySpent,
+                since: performance.timeOrigin,
                 settled: buyer.settled,
                 buyer: buyer.state,
                 keys,
               })
-            : MONEY_COPY.spent,
-        }}
+            : { atomic: null, detail: MONEY_COPY.spent }
+        }
       />
     </section>
   );

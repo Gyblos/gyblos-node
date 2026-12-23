@@ -58,9 +58,10 @@ the message box.
 
 A free choice never becomes a paid one by itself. If the free offer of a model
 leaves while its sellers window or the model menu is open, **Cheapest** stops
-being a choice there, and the model's row opens its sellers instead of picking
-the paid offer (`seller-pick.ts`). The window keeps the choice and that memory
-if the list of offers is empty for a moment.
+being a choice there and says "The free offer is gone", and the model's row
+opens its sellers instead of picking the paid offer (`seller-pick.ts`). The
+window keeps the choice and that memory if the list of offers is empty for a
+moment.
 
 The status bar shows **Update to** when the latest GitHub release is newer than
 the app and includes a build for this platform. Pressing it opens a small window
@@ -130,11 +131,34 @@ wallet reads "No USDC in your wallet". **Spent** adds the API keys' spending to
 what the chat paid (`chatSpentAtomic` in `spent-detail.ts`): the spending of the
 active chat budget or, without one, every answer paid from this wallet and
 network since the window opened, also after the buyer restarts with a new
-policy. **Spent** shows no figure while a payment is under review ("Can't be
-shown while a payment is being checked") or when the spending cannot be read
-("Spending could not be read"); `spentDetail` in `spent-detail.ts` picks the
-text. In other cases, such as before the first read, the figure is missing
-without a reason.
+policy. While charges of earlier answers are being confirmed, **Spent** shows
+what is known and, below it, the sum of their maximums ("Up to 0.00001 more
+being confirmed"; `spentFigure`), counting only this wallet, network and, with
+an active chat budget, its session. **Spent** shows no figure while the chat
+budget or a key reservation is under review ("Can't be shown while a payment is
+being checked") or when the spending cannot be read ("Spending could not be
+read"); `spentDetail` in `spent-detail.ts` picks the text. In other cases, such
+as before the first read, the figure is missing without a reason.
+
+The window also reads the balance by itself, so a top-up shows without
+**Refresh** (`watchBalance` in `balance-watch.ts`, started once by
+`useBalanceWatch` in `desktop-app.tsx`; the times are `BALANCE_WATCH` in
+`ui/constants.ts`). It reads when you return to the window, every five seconds
+while **Add funds** is open and every five minutes otherwise. After ten minutes
+with **Add funds** open and no change in the balance, it reads every five
+minutes too. A read never starts while the previous one of the watch is running,
+returning again within five seconds waits for the rest of them, and a failed
+read leaves the figures as they are. In a hidden or minimized window the balance
+and the channel list are not read in the background: the watch and the list
+polls of Chat and Billing stop, and the retries after a failure and the reads
+after a question, a channel change or a wallet change wait until the window is
+visible (`whenVisible`). An action you started, such as sending a question or
+closing a channel, still finishes its own checks, and a recovery in progress
+keeps being checked. Each balance read is four RPC calls, two of which count
+against the daily budget of the [RPC proxy](rpc-proxy.md#bindings-and-secrets):
+24 per hour with the window visible. Listing the channels, which Chat does after
+each new reading and Billing every ten seconds, reads the SOL balance with two
+calls to the configured RPC, outside the proxy.
 
 The window also reads the balance by itself, so a top-up shows without
 **Refresh** (`watchBalance` in `balance-watch.ts`, started once by
@@ -390,16 +414,25 @@ key reservation in doubt by itself, and the keys stay usable with other sellers
 meanwhile. **Connect agents → Review payments** appears only when the key ledger
 itself cannot be used; it runs the same check first and opens **Billing** if the
 review remains. Before sending to a pinned paid seller, Chat checks the channel
-again and keeps the draft if spending is blocked. A known short wallet does not
-block the send: when idle channels cannot free enough balance either, the buyer
-refuses it with `INSUFFICIENT_WALLET_BALANCE` before anything is signed, and the
-failed turn shows the balance and the network with **Copy wallet address**,
-**Refresh balance** and, once the balance can open a channel (at least 0.01
-USDC, or the deposit), **Send again** for the kept draft. A draft that needs a
-new channel the balance cannot fund is refused before anything is sent. A locked
-wallet offers **Unlock wallet** and never asks for the backup. Choosing paid
-Auto with a short wallet also stays in Chat. If the wallet observation fails,
-the last verified balance and its time appear when available.
+again and keeps the draft if spending is blocked. When a paid seller is picked
+and the wallet is short of 0.01 USDC, the app adds what the buyer could recover
+from idle channels with other sellers (`idleAtomic`, from `switchingCredit`),
+under the buyer's own rules: only with **Continue with the same seller** and
+automatic opening on, never a channel with an answer in progress, a payment in
+doubt or a past expiry, and only when the wallet plus those refunds reach 0.01
+USDC within the continue limit. Picking the seller closes nothing, and the
+channel is not opened ahead: the buyer closes those channels and opens the new
+one when the question is sent. Paid Auto does not count them, because an
+unpinned request closes no channel while another seller's is open. A known short
+wallet does not block the send: when idle channels cannot free enough balance
+either, the buyer refuses it with `INSUFFICIENT_WALLET_BALANCE` before anything
+is signed, and the failed turn shows the balance and the network with **Copy
+wallet address**, **Refresh balance** and, once the balance can open a channel
+(at least 0.01 USDC, or the deposit), **Send again** for the kept draft. A draft
+that needs a new channel the balance cannot fund is refused before anything is
+sent. A locked wallet offers **Unlock wallet** and never asks for the backup.
+Choosing paid Auto with a short wallet also stays in Chat. If the wallet
+observation fails, the last verified balance and its time appear when available.
 
 **Settings → Payment channels** holds the **Open payment channels
 automatically** switch and the **Deposit per channel** field (0.01 to 1 USDC,
@@ -446,7 +479,12 @@ The buyer checks the signed offer again at dispatch. If the overview is partial,
 the picker checks the exact model across up to eight index pages within one
 request deadline. Results are capped at 64 listings. If no visible listing
 qualifies and the result is still partial, the draft stays available for a later
-check.
+check. When the funds stop Auto, a window says why and keeps the current model
+(`autoPickNotice` in `pick-notice.ts`): a channel could not be read, the
+channels hold less than **Most per answer**, some sellers did not load, or
+nothing is left to pay with. The last one appears only when the wallet plus what
+every open channel would return is below 0.01 USDC. Each window appears only
+when its text is true; every other refusal keeps its short notice.
 
 The signed quote decides whether an answer is free or paid. Paid execution keeps
 the buyer's devnet, model, reasoning, identity and journal checks. The buyer
@@ -546,10 +584,15 @@ content is not encrypted.
   channel (`PAYMENT_SESSION_STATUS_UNKNOWN`) and a payment that could not be
   prepared (`PAYMENT_SESSION_UNAVAILABLE`) say the attempt was not sent or
   charged and that the deposit may already be in a channel. An interrupted turn
-  with no text says the charge is not known yet. **Check channels** opens
-  **Billing → Channels** and sends nothing. A turn that kept partial text shows
-  **Check status** and **Review in Billing** instead, or **Edit question** once
-  its charge is recorded.
+  with no text says the charge is not known yet, or shows the amount once its
+  charge is recorded. A question sent only on the welcome credit
+  (`CHAT_FAILURE.WELCOME_CREDIT`) says that nothing was charged to the wallet.
+  Refusals the app makes itself carry their reason (`PaidSellerLimitError`): the
+  model has to be chosen again or can't be used, an earlier payment is still
+  being checked, paid models are off, or the local buyer could not prepare the
+  question. **Check channels** opens **Billing → Channels** and sends nothing. A
+  turn that kept partial text shows **Check status** and **Review in Billing**
+  instead, or **Edit question** once its charge is recorded.
 - A stopped paid answer is under review until its charge is known. When the
   buyer approved a charge and the seller accepted it, the buyer's own channel
   record holds that amount, so the review records it as spent without reading
@@ -561,9 +604,8 @@ content is not encrypted.
   The chat saves the amount with the turn (`recordCharge` in `chat-state.ts`),
   so a turn with partial text stops saying that its charge is unknown, and the
   response and conversation details show the amount. **Spend** in conversation
-  details adds only the payments recorded on the selected network. A turn with
-  no text keeps its notice. Without that acceptance, the review still waits for
-  the channel's settlement.
+  details adds only the payments recorded on the selected network. Without that
+  acceptance, the review still waits for the channel's settlement.
 - A question the app itself stops before sending, or that the buyer proves it
   never sent, is never shown as an unknown charge, also while another payment is
   under review.

@@ -175,7 +175,7 @@ export interface BatchSellerOptions extends BatchCommonOptions {
   // Created for an opening: a released session takes its slot back now, before the opening is stored.
   reclaimReleasedSlot?: boolean;
   verifiedOpening?: BatchDepositPayload;
-  openingFunds?: () => Promise<void>;
+  openingFunds?: (ended: Promise<unknown>) => Promise<void>;
   idleMs?: number;
   unusedIdleMs?: number;
   minSettlementAtomic?: string;

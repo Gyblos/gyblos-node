@@ -234,10 +234,10 @@ export async function executePaidSession(
         ),
       ),
     );
+  } catch (error) {
+    throw turn.refused(error, winner.nodeId);
   } finally {
-    state.selections.delete(id);
-    state.sending.delete(id);
-    turn.close();
+    turn.close(state, id);
   }
   const payment = approvedPayment(quote.offer.maxAtomic, result.approval);
   await recordApiKeyPayment(permission, payment);

@@ -40,6 +40,7 @@ export interface ChatErrorView {
   code: ChatErrorCode;
   status: number;
   neverSent: boolean;
+  uncharged?: true;
   stop: FreeExecutionStop;
   detail?: string;
   param?: string | null;
@@ -99,7 +100,10 @@ export function freeErrorView(error: unknown): ChatErrorView {
       error instanceof FreeClientError || error instanceof FreeExecutionError
         ? error
         : {},
-    detail: error instanceof FreeBuyerError ? error.detail : undefined,
+    detail:
+      error instanceof FreeBuyerError || error instanceof FreeSelectionFailure
+        ? error.detail
+        : undefined,
     param: error instanceof FreeBuyerError ? error.param : null,
     cooldownUntil:
       selected && 'cooldownUntil' in selected
@@ -193,6 +197,7 @@ export function replyError(
         // Delivered usage only exists mid-stream, so a JSON error carries the reason alone.
         extra: {
           [BUYER_API.NEVER_SENT_FIELD]: view.neverSent,
+          ...(view.uncharged && { [BUYER_API.UNCHARGED_FIELD]: true }),
           ...(view.wallet
             ? {
                 required_atomic: view.wallet.required_atomic,

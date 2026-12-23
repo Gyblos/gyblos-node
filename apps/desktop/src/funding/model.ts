@@ -53,6 +53,7 @@ export interface BuyerFunding {
   poolLimited?: true;
   poolRefusal?: BuyerPoolRefusal;
   poolCommittedAtomic?: string;
+  idleAtomic?: string;
   channelBlocker?: PaidChannelBlocker;
   solLamports?: string | null;
 }
@@ -203,6 +204,19 @@ export function sellerResponseLimit(
     deposit
   );
 }
+export function fundedByIdle(funding: BuyerFunding): BuyerFunding {
+  if (funding.idleAtomic === undefined || funding.balanceAtomic === null)
+    return funding;
+  return {
+    ...funding,
+    balanceAtomic: String(
+      BigInt(funding.balanceAtomic) + BigInt(funding.idleAtomic),
+    ),
+    poolLimited: undefined,
+    poolRefusal: undefined,
+    poolCommittedAtomic: undefined,
+  };
+}
 type FundingPolicy = {
   payer: string;
   depositAtomic?: string;
@@ -265,7 +279,9 @@ export function pinnedFundingNotice(
     ? funding.channelBlocker
     : SESSION_CODES.STATUS_UNKNOWN;
   if (blocker) return channelBlockerMessage(blocker);
-  const available = policy ? autoFundingAvailable(policy, [funding]) : null;
+  const available = policy
+    ? autoFundingAvailable(policy, [funding && fundedByIdle(funding)])
+    : null;
   if (
     available === true ||
     (available === false && !knownShortRenewal([funding]))
@@ -369,6 +385,9 @@ export function parseBuyerFunding(value: unknown): BuyerFunding | null {
         ...(poolCommittedOf(row.poolCommittedAtomic) && {
           poolCommittedAtomic: poolCommittedOf(row.poolCommittedAtomic),
         }),
+      }),
+      ...(row.idleAtomic !== undefined && {
+        idleAtomic: controlAtomic(row.idleAtomic),
       }),
       ...(row.solLamports !== undefined && {
         solLamports:

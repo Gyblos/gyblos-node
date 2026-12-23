@@ -31,7 +31,7 @@ import {
 } from './batch-block-io';
 import type { BatchBlockClient } from './batch-block-types';
 import { IROH_DEADLINES } from './constants';
-import type { ControlStream } from './control-io';
+import { controlDeadline, type ControlStream } from './control-io';
 
 function reportedFailure(
   frame: SessionBlockFrame,
@@ -110,39 +110,57 @@ async function approveBlock(
     usage: block.usage,
     terminal: block.kind === SESSION_BLOCK_KINDS.SEALED,
   };
-  const voucher = await state.stage(
-    state.options.approve(intent, state.check),
-    BATCH_SESSION_DEFAULTS.operationMs,
-  );
-  state.check();
-  if (
-    voucher.channelId !== state.binding.channelId ||
-    voucher.maxClaimableAmount !== block.bill.cumulativeAtomic
-  )
-    return batchFail(SESSION_CODES.BINDING);
-  const approval = {
-    version: SESSION_BLOCKS.version,
-    ...state.binding,
-    index: state.index,
-    kind: SESSION_BLOCK_KINDS.APPROVAL,
-    blockDigest: digest,
-    voucher,
-  };
-  const bytes = encodeSessionBlock(approval);
-  state.outgoing(bytes.length);
-  await state.stage(
-    state.stream.send.writeAll([...bytes]),
+  const signing = state.options.approve(intent, state.check);
+  try {
+    const voucher = await state.stage(
+      signing,
+      BATCH_SESSION_DEFAULTS.operationMs,
+    );
+    state.check();
+    if (
+      voucher.channelId !== state.binding.channelId ||
+      voucher.maxClaimableAmount !== block.bill.cumulativeAtomic
+    )
+      return batchFail(SESSION_CODES.BINDING);
+    const approval = {
+      version: SESSION_BLOCKS.version,
+      ...state.binding,
+      index: state.index,
+      kind: SESSION_BLOCK_KINDS.APPROVAL,
+      blockDigest: digest,
+      voucher,
+    };
+    const bytes = encodeSessionBlock(approval);
+    state.outgoing(bytes.length);
+    await state.stage(
+      state.stream.send.writeAll([...bytes]),
+      IROH_DEADLINES.egressMs,
+    );
+    state.check();
+    const ack = await nextFrame(state, BATCH_SESSION_DEFAULTS.operationMs);
+    reportedFailure(ack, state.binding, state.index);
+    state.verifier.acknowledge(ack);
+    await state.stage(
+      state.options.acknowledge(intent),
+      BATCH_SESSION_DEFAULTS.operationMs,
+    );
+    state.check();
+  } catch (error) {
+    if (block.kind === SESSION_BLOCK_KINDS.CHECKPOINT)
+      await signedText(state.onDelta, block.text, signing);
+    throw error;
+  }
+}
+async function signedText(
+  onDelta: (text: string) => Promise<void>,
+  text: string,
+  signing: Promise<unknown>,
+) {
+  await controlDeadline(
+    () => signing.then(() => onDelta(text)),
     IROH_DEADLINES.egressMs,
-  );
-  state.check();
-  const ack = await nextFrame(state, BATCH_SESSION_DEFAULTS.operationMs);
-  reportedFailure(ack, state.binding, state.index);
-  state.verifier.acknowledge(ack);
-  await state.stage(
-    state.options.acknowledge(intent),
-    BATCH_SESSION_DEFAULTS.operationMs,
-  );
-  state.check();
+    () => undefined,
+  ).catch(() => undefined);
 }
 async function deliver(state: BlockReader, block: SessionCheckpoint) {
   // A consumer is not owned financial work: cancellation cannot wait for arbitrary application code.

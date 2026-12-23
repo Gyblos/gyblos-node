@@ -15,6 +15,7 @@ import {
   type CliE2eHost,
 } from '../support/cli-e2e-host';
 import { cliE2eListed } from '../support/cli-e2e-listed';
+import { PINNED_TEXTS } from '../support/cli-e2e-refusals';
 import { paidReply } from '../support/cli-e2e-seller-failures';
 import { cliE2eTokenizer } from '../support/cli-e2e-tokenizer';
 import { cliE2eUntil } from '../support/cli-e2e-wait';
@@ -231,7 +232,7 @@ void test(
       };
       const sent = host.chain.sent().length;
       assert.deepEqual(await refusals(seller), [
-        'Channel not prepared: PINNED_SELLER_REJECTED. The pinned seller cannot serve this request.',
+        `Channel not prepared: PINNED_SELLER_REJECTED. ${PINNED_TEXTS.configuredPrice}`,
         'PINNED_SELLER_REJECTED',
       ]);
       const roomy: BuyerSetup[0] = (config) => {

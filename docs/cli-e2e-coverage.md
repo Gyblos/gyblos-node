@@ -310,9 +310,9 @@ cases when the native transport is unavailable. The migration cases also need
 - Up to five Linux `lab` shards run `tests/lab/**/*.test.ts`: every file for
   `main` and the nightly run, and
   [the files the change affects](ci-tiers.md#tests-follow-the-change) for a pull
-  request into `develop` and its merge queue entry. For a push to `develop` they
-  run just `tests/lab/cli-e2e-*.test.ts`. A shard checks out and installs the
-  pinned single-slot buyer only when its own selection includes a
+  request into `develop` and its merge queue entry. None runs for a push to
+  `develop`: the merge queue tested that commit. A shard checks out and installs
+  the pinned single-slot buyer only when its own selection includes a
   `tests/lab/cli-e2e-*.test.ts` case, and every shard sets
   `CLI_E2E_LEGACY_ROOT`. [The shard runner](../tooling/ci-shards-cli.ts) prints
   counts for each CLI E2E file and fails if Node reports a skipped or TODO case

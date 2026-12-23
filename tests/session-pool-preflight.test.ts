@@ -80,12 +80,10 @@ void test('a stale preflight scan cannot clear uncertainty observed after it ins
   t.mock.method(fixture.a.seller(), 'accept', async () => {
     throw new Error('Synthetic A failure');
   });
-  const aDone = assert.rejects(
-    buyer.execute(
-      await fixture.offers[0]!.quote(3),
-      fixture.offers[0]!.input,
-      AbortSignal.timeout(3000),
-    ),
+  const aDone = buyer.execute(
+    await fixture.offers[0]!.quote(3),
+    fixture.offers[0]!.input,
+    AbortSignal.timeout(3000),
   );
   await aStarted.promise;
   armed = true;

@@ -1352,6 +1352,11 @@ details matter when you change or debug the endpoint:
   the request is the caller's fault, the error carries `x-should-retry: false`.
   Clients that retry 5xx on their own must check it: a retry would resend the
   prompt, possibly to another seller.
+- **Proved uncharged.** `gyblos_uncharged: true` is present only when a channel
+  did not open (`PAYMENT_SESSION_OPENING_ABSENT`, or a seller without SOL) and
+  the buyer proved on chain that its deposit moved no funds. Without the field,
+  such a refusal says nothing about the money, and the desktop app does not say
+  for it that no funds moved.
 - **Refusals.** `FREE_BUYER_INVALID_REQUEST` (400) names the field in
   `error.param` and says why in `error.message`, using fixed text or the
   operator's own limits, never the prompt. In the Anthropic format errors take
@@ -1508,11 +1513,15 @@ The seller exposes `catalog.get`, `presence.get` and `offer.request` on the
 inference, takes a payment or reserves capacity, and never triggers a warmup.
 The catalog lists every ready offer; a request for an unsupported reasoning
 level or a busy offer is refused. A background lifecycle renews availability
-through private warmups and memory checks. A live check reports `BUSY`. Once
-aborted, the check stops reporting `BUSY` and the offer remains expired. The
-seller discards late results and waits for the engine to finish before starting
-another check. Only a new successful check restores availability. If the engine
-never finishes the aborted check, the offer stays out of selection indefinitely.
+through private warmups and memory checks. While the previous check is still
+valid, a running check changes nothing: the seller goes on giving prices and
+answering, and a question cancels the check. With no valid check left, a running
+check reports `BUSY`. A check that fails or reaches its deadline expires the
+offer at once, and only a new successful check restores it. The seller discards
+late results and waits for the engine to finish before starting another check.
+Until the engine finishes a cancelled check, the offer is unavailable unless it
+is answering the question that cancelled it. If the engine never finishes it,
+the offer stays out of selection indefinitely.
 
 An aborted generation also stops reporting `BUSY` for its own work. While it
 remains unsettled, the seller keeps the offer unavailable and starts neither a

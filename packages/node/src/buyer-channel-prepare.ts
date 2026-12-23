@@ -28,7 +28,7 @@ import {
 } from '@gyblos/transport-iroh/batch-client';
 
 import { UnopenedQuoteError } from './buyer-opening-retry';
-import { UnsentSellerBusyError } from './buyer-routing';
+import { remoteBusy, UnsentSellerBusyError } from './buyer-paid-error';
 import type { BuyerSessionOptions } from './buyer-session';
 
 export class RefusedChannelPreparation extends BatchChannelError {}
@@ -42,16 +42,6 @@ export function verifyOpeningQuote<Remote extends BatchDestination>(
     terms,
     options.endpoint.id().toString(),
     options.now(),
-  );
-}
-export function remotePreparationBusy(
-  error: unknown,
-): error is BatchClientError {
-  return (
-    error instanceof BatchClientError &&
-    error.remote &&
-    (error.code === SESSION_CODES.BUSY ||
-      error.code === PAID_EXECUTION_CODES.BUSY)
   );
 }
 export class UnsentSellerChoiceError extends PaymentSessionError {
@@ -98,8 +88,7 @@ function refusedLongRequest(
   signal: AbortSignal,
 ) {
   if (signal.aborted) return error;
-  if (remotePreparationBusy(error))
-    return new UnsentSellerBusyError(nodeId, true);
+  if (remoteBusy(error)) return new UnsentSellerBusyError(nodeId, true);
   return new UnsentLongRequestError(nodeId, error);
 }
 
@@ -251,7 +240,7 @@ export async function prepareNewChannel<Remote extends BatchDestination>(
         throw new UnsentChannelPeerError(terms.sellerNodeId);
       if (error.code === PAID_EXECUTION_CODES.EXPIRED)
         throw new UnopenedQuoteError(terms.sellerNodeId);
-      if (remotePreparationBusy(error))
+      if (remoteBusy(error))
         throw new UnsentSellerBusyError(terms.sellerNodeId, true);
     }
     rejectRefusedQuestion(terms.sellerNodeId, error, signal, extended);
