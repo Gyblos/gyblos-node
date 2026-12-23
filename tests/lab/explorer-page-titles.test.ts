@@ -340,3 +340,25 @@ void test('a chart title wraps instead of being cut', async () => {
   assert.ok(title);
   assert.doesNotMatch(title[1] ?? '', /\btruncate\b/);
 });
+
+void test('a period without data has square dashes, which every browser draws apart from a zero', async () => {
+  const { pages } = await explorer.render(chartSources(MODEL.modelId), [
+    '/stats?range=7',
+  ]);
+  const marks = [
+    ...(pages[0] ?? '').matchAll(/class="([^"]*\bborder-dashed\b[^"]*)"/g),
+  ].map(([, classes = '']) => classes);
+  assert.ok(marks.length, 'the page has a period without data');
+  for (const mark of marks) assert.doesNotMatch(mark, /\brounded/);
+});
+
+void test('the controls of a page title start at the left when they go under it', async () => {
+  const { pages } = await explorer.render(sources('populated'), ['/sellers']);
+  const [, note = '', controls = ''] =
+    /<h1\b[^>]*>Sellers<\/h1><span class="([^"]*)">.*?<\/span><div class="([^"]*)">/s.exec(
+      pages[0] ?? '',
+    ) ?? [];
+  assert.match(controls, /\bflex-wrap\b/);
+  assert.doesNotMatch(controls, /\bml-auto\b/);
+  assert.match(note, /\bgrow\b/);
+});
