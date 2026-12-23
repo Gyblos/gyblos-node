@@ -16,7 +16,6 @@ import { ResponseWriteError } from '@gyblos/transport-iroh/control-io';
 
 export interface SellerReadinessRenewal {
   model: EngineDescription;
-  // Must settle only when its underlying work settles, even after cancellation.
   check: (
     signal: AbortSignal,
   ) => Promise<{ model: EngineDescription; offerExpiresAt: number }>;

@@ -30,61 +30,88 @@ interface BusyWaitClock {
   pause?: (ms: number, signal: AbortSignal) => Promise<unknown>;
 }
 
+type WaitPolicy = Pick<BuyerRoutingPolicy, 'onBusy' | 'queueWaitMs'>;
+class WaitedSellers {
+  readonly nodeIds = new Set<string>();
+  pollMs: number = BUYER_ROUTING_DEFAULTS.queueFirstPollMs;
+  private until: number;
+  private busy = false;
+  private heardAt = Number.NEGATIVE_INFINITY;
+  private silent = 0;
+  constructor(
+    private readonly policy: WaitPolicy | undefined,
+    private readonly now: () => number,
+  ) {
+    this.until =
+      now() + FREE_BUYER.requestMs - BUYER_ROUTING_DEFAULTS.queueReserveMs;
+  }
+  get patient() {
+    return !!this.policy && this.policy.onBusy !== BUYER_BUSY_POLICIES.REJECT;
+  }
+  get wereBusy() {
+    return Number.isFinite(this.heardAt);
+  }
+  get open() {
+    const { queueSilentPolls } = BUYER_ROUTING_DEFAULTS;
+    return (
+      this.patient &&
+      (this.busy ||
+        (this.nodeIds.size > 0 && this.silent < queueSilentPolls)) &&
+      this.now() + this.pollMs < this.until
+    );
+  }
+  heard(nodeId: string) {
+    const now = this.now();
+    if (this.policy?.onBusy === BUYER_BUSY_POLICIES.WAIT && !this.wereBusy)
+      this.until = Math.min(this.until, now + this.policy.queueWaitMs);
+    this.heardAt = now;
+    this.busy = true;
+    this.nodeIds.add(nodeId);
+  }
+  missed(nodeId: string) {
+    if (this.now() - this.heardAt < BUYER_ROUTING_DEFAULTS.queueQuietMs)
+      this.busy = true;
+    this.nodeIds.add(nodeId);
+  }
+  asking() {
+    this.silent = this.busy ? 0 : this.silent + 1;
+    this.busy = false;
+  }
+}
+
+function keptPages(now: () => number) {
+  const pages = new Map<string, { at: number; page: Promise<unknown> }>();
+  return <T>(key: string, read: () => Promise<T>): Promise<T> => {
+    const held = pages.get(key);
+    if (held && now() - held.at < BUYER_ROUTING_DEFAULTS.queueIndexMs)
+      return held.page as Promise<T>;
+    const page = read();
+    pages.set(key, { at: now(), page });
+    page.catch(() => pages.delete(key));
+    return page;
+  };
+}
+
 export function busyWait(
-  policy?: Pick<BuyerRoutingPolicy, 'onBusy' | 'queueWaitMs'>,
+  policy?: WaitPolicy,
   {
     now = () => performance.now(),
     random = Math.random,
     pause = (ms, signal) => delay(ms, undefined, { signal }),
   }: BusyWaitClock = {},
 ) {
-  const { queueFirstPollMs, queuePollMs, queuePollSpread } =
-    BUYER_ROUTING_DEFAULTS;
-  const patient = policy && policy.onBusy !== BUYER_BUSY_POLICIES.REJECT;
-  const pages = new Map<string, { at: number; page: Promise<unknown> }>();
-  const waited = new Set<string>();
+  const { queuePollMs, queuePollSpread } = BUYER_ROUTING_DEFAULTS;
+  const sellers = new WaitedSellers(policy, now);
+  const kept = keptPages(now);
   const seen = new Set<string>();
-  let until =
-    now() + FREE_BUYER.requestMs - BUYER_ROUTING_DEFAULTS.queueReserveMs;
-  let longestMs: number = queueFirstPollMs;
-  let busy = false;
-  let heardAt = Number.NEGATIVE_INFINITY;
-  let silent = 0;
   let last: { error: unknown } | undefined;
-  const open = () =>
-    patient === true &&
-    (busy ||
-      (waited.size > 0 && silent < BUYER_ROUTING_DEFAULTS.queueSilentPolls)) &&
-    now() + longestMs < until;
-  const mark = (nodeId: string) => {
-    if (policy?.onBusy === BUYER_BUSY_POLICIES.WAIT && !waited.size)
-      until = Math.min(until, now() + policy.queueWaitMs);
-    busy = true;
-    waited.add(nodeId);
-  };
-  const heard = (nodeId: string) => {
-    heardAt = now();
-    mark(nodeId);
-  };
-  const missed = (nodeId: string) => {
-    if (now() - heardAt < BUYER_ROUTING_DEFAULTS.queueQuietMs) mark(nodeId);
-    else waited.add(nodeId);
-  };
   return {
-    open,
-    mark: heard,
+    open: () => sellers.open,
+    mark: (nodeId: string) => sellers.heard(nodeId),
     refusal: () => last,
     saw: (nodeId: string) => seen.has(nodeId),
-    page<T>(key: string, read: () => Promise<T>): Promise<T> {
-      if (!last) return read();
-      const held = pages.get(key);
-      if (held && now() - held.at < BUYER_ROUTING_DEFAULTS.queueIndexMs)
-        return held.page as Promise<T>;
-      const page = read();
-      pages.set(key, { at: now(), page });
-      page.catch(() => pages.delete(key));
-      return page;
-    },
+    page: <T>(key: string, read: () => Promise<T>) =>
+      last ? kept(key, read) : read(),
     watching(report: SellerFailureReporter | undefined) {
       const codes = new Map<string, SellerFailure['code']>();
       return {
@@ -97,16 +124,16 @@ export function busyWait(
           stats: Map<string, LocalSellerStats>,
           before: ReadonlyMap<string, LocalSellerStats>,
         ) {
-          if (!patient) return;
+          if (!sellers.patient) return;
           for (const [nodeId, code] of codes)
             if (
               code === CONTROL_CODES.BUSY ||
-              (LAPSED.has(code) && waited.has(nodeId))
+              (LAPSED.has(code) && sellers.nodeIds.has(nodeId))
             )
-              heard(nodeId);
-            else if (code === SELLER_FAILURES.UNKNOWN) missed(nodeId);
-          if (!open()) return;
-          for (const nodeId of waited) {
+              sellers.heard(nodeId);
+            else if (code === SELLER_FAILURES.UNKNOWN) sellers.missed(nodeId);
+          if (!sellers.open) return;
+          for (const nodeId of sellers.nodeIds) {
             const row = before.get(nodeId);
             if (row) stats.set(nodeId, row);
             else stats.delete(nodeId);
@@ -119,21 +146,20 @@ export function busyWait(
       signal: AbortSignal,
       { sellerWait, sellerBusy }: WaitNotices = {},
     ) {
-      if (!open()) return false;
+      if (!sellers.open) return false;
       last = { error };
-      silent = busy ? 0 : silent + 1;
-      busy = false;
-      if (heardAt >= 0) sellerBusy?.();
+      sellers.asking();
+      if (sellers.wereBusy) sellerBusy?.();
       sellerWait?.(true);
       try {
-        await pause(longestMs * (1 - queuePollSpread * random()), signal);
+        await pause(sellers.pollMs * (1 - queuePollSpread * random()), signal);
       } catch (cause) {
         signal.throwIfAborted();
         throw cause;
       } finally {
         sellerWait?.(false);
       }
-      longestMs = Math.min(longestMs * 2, queuePollMs);
+      sellers.pollMs = Math.min(sellers.pollMs * 2, queuePollMs);
       return true;
     },
   };

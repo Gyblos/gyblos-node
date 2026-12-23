@@ -306,6 +306,22 @@ async function alternative<T>(
     { ...policy, priceCeilings },
   );
 }
+type Winner = Parameters<BuyerRoutePorts<unknown>['paid']>[0];
+function busySellers(
+  usable: () => Promise<string[]>,
+  { sawBusy }: RetirementConfig,
+) {
+  const busy = new Set<string>();
+  return {
+    note(error: unknown) {
+      if (error instanceof UnsentSellerBusyError) busy.add(error.nodeId);
+    },
+    paysSoon: async (refusing: string) =>
+      (await usable().catch(() => [])).some(
+        (id) => id !== refusing && (busy.has(id) || sawBusy?.(id)),
+      ),
+  };
+}
 export function refusals(
   state: RetirementState,
   config: RetirementConfig,
@@ -319,30 +335,33 @@ export function refusals(
     route<T>(ports: BuyerRoutePorts<T>): BuyerRoutePorts<T> {
       const pick = stopGuard(state, ports.select, config);
       const tried = new Set<string>();
-      const busy = new Set<string>();
-      const paysSoon = async (refusing: string) =>
-        (await usable().catch(() => [])).some(
-          (nodeId) =>
-            nodeId !== refusing &&
-            (busy.has(nodeId) || config.sawBusy?.(nodeId)),
-        );
+      const busy = busySellers(usable, config);
       let next: Awaited<ReturnType<typeof ports.select>> | undefined;
       let policy: Parameters<typeof ports.select>[2] | undefined;
       let refused = false;
-      const another = async (
-        winner: Parameters<typeof ports.paid>[0],
-        signal: AbortSignal,
-        open = false,
-      ) =>
-        policy &&
-        alternative(pick, usable, config, pinnedFallback(config), {
-          policy,
-          avoid: new Set([...tried, ...(await omitted())]),
-          winner,
-          signal,
-          open,
-        });
       const choose = chooser(pick, state, config, omitted);
+      const another = async (
+        winner: Winner,
+        signal: AbortSignal,
+        open: boolean,
+      ) =>
+        policy && unlisted(winner)
+          ? withoutDeposit(
+              { select: choose, relist: ports.relist },
+              config,
+              tried,
+              winner,
+              signal,
+              policy,
+            )
+          : policy &&
+            alternative(pick, usable, config, pinnedFallback(config), {
+              policy,
+              avoid: new Set([...tried, ...(await omitted())]),
+              winner,
+              signal,
+              open,
+            });
       return spareIdle(state, config.chosen, usable, () => policy, {
         ...ports,
         takeRefusal() {
@@ -363,23 +382,13 @@ export function refusals(
           try {
             return await ports.paid(winner, signal, ...rest);
           } catch (error) {
-            if (error instanceof UnsentSellerBusyError) busy.add(error.nodeId);
+            busy.note(error);
             if (recordUndelivered(state, winner.nodeId, error)) throw error;
             const open = sellerRefusal(error, winner.nodeId);
             if (!open && !retiredBy(error, winner)) throw error;
-            next =
-              policy && unlisted(winner)
-                ? await withoutDeposit(
-                    { select: choose, relist: ports.relist },
-                    config,
-                    tried,
-                    winner,
-                    signal,
-                    policy,
-                  )
-                : await another(winner, signal, open);
+            next = await another(winner, signal, open);
             if (!next && open) {
-              if (!(await paysSoon(winner.nodeId))) throw error;
+              if (!(await busy.paysSoon(winner.nodeId))) throw error;
               refused = true;
               return undefined;
             }

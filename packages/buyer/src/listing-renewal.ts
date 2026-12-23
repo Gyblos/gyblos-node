@@ -16,6 +16,11 @@ const refused = (error: unknown) =>
 const unserved = (error: unknown) =>
   refused(error) || (error instanceof Error && refused(error.cause));
 
+const REREAD = {
+  pageSize: BUYER_DISCOVERY.rereadPageSize,
+  timeoutMs: BUYER_DISCOVERY.rereadTimeoutMs,
+};
+
 export function listingRenewal(
   waitMs: number = BUYER_DISCOVERY.renewalWaitMs,
   wait = busyWait(),
@@ -66,12 +71,7 @@ export function listingRenewal(
           looked = true;
           return first;
         },
-        ...(waited
-          ? {
-              pageSize: BUYER_DISCOVERY.rereadPageSize,
-              timeoutMs: BUYER_DISCOVERY.rereadTimeoutMs,
-            }
-          : {}),
+        ...(waited ? REREAD : {}),
       };
     },
     failed,

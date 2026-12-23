@@ -39,6 +39,21 @@ import { welcomeBudget, welcomeRoute } from './welcome-execution';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
 
+function turnWaiting(
+  options: BuyerStartupOptions,
+  config: Parameters<typeof patientWait>[0],
+  model: Parameters<Awaited<ReturnType<BuyerExecutionFactory>>['execute']>[3],
+) {
+  const sellerBusy = toldOnce(options.onSellerBusy);
+  const renewal = listingRenewal(undefined, patientWait(config), {
+    sellerBusy,
+    sellerWait: (waiting) => {
+      if (!model?.dispatch?.dispatched) model?.sellerWait?.(waiting);
+    },
+  });
+  return { renewal, sellerBusy };
+}
+
 function sessionExecutor(
   context: Context,
   options: BuyerStartupOptions,
@@ -71,13 +86,7 @@ function sessionExecutor(
       model?.sellerChoice,
       config.discovery?.paidAuto ? request.priceCeilings : undefined,
     );
-    const sellerBusy = toldOnce(options.onSellerBusy);
-    const renewal = listingRenewal(undefined, patientWait(config), {
-      sellerBusy,
-      sellerWait: (waiting) => {
-        if (!model?.dispatch?.dispatched) model?.sellerWait?.(waiting);
-      },
-    });
+    const { renewal, sellerBusy } = turnWaiting(options, config, model);
     const sessionPort = sessionSelection(
       context,
       answers.watching(options),
