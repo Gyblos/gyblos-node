@@ -8,7 +8,7 @@ import {
 import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
 
-import { FREE_BUYER } from './constants';
+import { FREE_BUYER, SELLER_FAILURES } from './constants';
 import type { LocalSellerStats } from './selection-stats';
 import {
   reportSellerFailure,
@@ -48,6 +48,7 @@ export function busyWait(
     now() + FREE_BUYER.requestMs - BUYER_ROUTING_DEFAULTS.queueReserveMs;
   let longestMs: number = queueFirstPollMs;
   let busy = false;
+  let heardAt = Number.NEGATIVE_INFINITY;
   let silent = 0;
   let last: { error: unknown } | undefined;
   const open = () =>
@@ -61,9 +62,17 @@ export function busyWait(
     busy = true;
     waited.add(nodeId);
   };
+  const heard = (nodeId: string) => {
+    heardAt = now();
+    mark(nodeId);
+  };
+  const missed = (nodeId: string) => {
+    if (now() - heardAt < BUYER_ROUTING_DEFAULTS.queueQuietMs) mark(nodeId);
+    else waited.add(nodeId);
+  };
   return {
     open,
-    mark,
+    mark: heard,
     refusal: () => last,
     saw: (nodeId: string) => seen.has(nodeId),
     page<T>(key: string, read: () => Promise<T>): Promise<T> {
@@ -93,9 +102,9 @@ export function busyWait(
             if (
               code === CONTROL_CODES.BUSY ||
               (LAPSED.has(code) && waited.has(nodeId))
-            ) {
-              mark(nodeId);
-            }
+            )
+              heard(nodeId);
+            else if (code === SELLER_FAILURES.UNKNOWN) missed(nodeId);
           if (!open()) return;
           for (const nodeId of waited) {
             const row = before.get(nodeId);
@@ -114,7 +123,7 @@ export function busyWait(
       last = { error };
       silent = busy ? 0 : silent + 1;
       busy = false;
-      sellerBusy?.();
+      if (heardAt >= 0) sellerBusy?.();
       sellerWait?.(true);
       try {
         await pause(longestMs * (1 - queuePollSpread * random()), signal);

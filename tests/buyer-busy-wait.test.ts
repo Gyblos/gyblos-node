@@ -12,8 +12,14 @@ import { createBuyerRouter } from '@gyblos/node/buyer-routing';
 
 import { listing, renewalRig, type Page } from './support/renewal-rig';
 
-const { queueFirstPollMs, queuePollMs, queuePollSpread, queueIndexMs } =
-  BUYER_ROUTING_DEFAULTS;
+const {
+  queueFirstPollMs,
+  queueIndexMs,
+  queuePollMs,
+  queuePollSpread,
+  queueQuietMs,
+  queueSilentPolls,
+} = BUYER_ROUTING_DEFAULTS;
 
 async function waitingBuyer(
   t: test.TestContext,
@@ -173,21 +179,53 @@ void test('a seller that fails for another reason is not waited for', async (t) 
   assert.deepEqual(buyer.pauses, []);
 });
 
-void test('a busy seller that stops answering is asked a few more times, not until the end', async (t) => {
+async function lostSeller(
+  t: test.TestContext,
+  { from, until = Number.POSITIVE_INFINITY }: { from: number; until?: number },
+) {
   const buyer = await waitingBuyer(t, {
-    busyPolls: Number.POSITIVE_INFINITY,
+    busyPolls: from > 0 ? Number.POSITIVE_INFINITY : 0,
     onPoll: (poll) => {
-      if (poll === 2)
-        buyer.rig.endpoint.connect = async () => {
-          throw new Error('synthetic lost seller');
-        };
+      if (poll === from) lose();
+      if (poll !== until) return;
+      buyer.rig.endpoint.connect = connect;
+      buyer.rig.run.setReadiness({ busy: false });
     },
   });
+  const { connect } = buyer.rig.endpoint;
+  const lose = () => {
+    buyer.rig.endpoint.connect = async () => {
+      throw new Error('synthetic lost seller');
+    };
+  };
+  if (from === 0) lose();
+  return buyer;
+}
+
+void test('a busy seller that stops answering is asked for a while, not until the end', async (t) => {
+  const buyer = await lostSeller(t, { from: 2 });
   await assert.rejects(buyer.ask(), FreeSelectionFailure);
-  assert.equal(
-    buyer.pauses.length,
-    2 + BUYER_ROUTING_DEFAULTS.queueSilentPolls,
-  );
+  const lost = buyer.pauses.slice(2).reduce((sum, ms) => sum + ms, 0);
+  assert.ok(lost >= queueQuietMs);
+  assert.ok(lost <= queueQuietMs + (queueSilentPolls + 1) * queuePollMs);
+  assert.equal(buyer.paid(), 0);
+});
+
+void test('a busy seller that misses some asks is still waited for', async (t) => {
+  const buyer = await lostSeller(t, { from: 2, until: 12 });
+  assert.equal((await buyer.ask()).result, 'answered');
+  assert.equal(buyer.pauses.length, 12);
+  assert.equal(buyer.paid(), 1);
+});
+
+void test('a seller that drops the first ask is asked a few more times, without calling it busy', async (t) => {
+  const buyer = await lostSeller(t, { from: 0, until: 2 });
+  assert.equal((await buyer.ask()).result, 'answered');
+  assert.equal(buyer.pauses.length, 2);
+  assert.equal(buyer.told(), 0);
+  const gone = await lostSeller(t, { from: 0 });
+  await assert.rejects(gone.ask(), FreeSelectionFailure);
+  assert.equal(gone.pauses.length, queueSilentPolls);
 });
 
 void test('a seller whose list expires after it was busy is waited for like a busy one', async (t) => {
