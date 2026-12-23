@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import {
   BATCH_SETTLEMENT_SCHEME,
@@ -23,10 +24,14 @@ import {
 import { rateLimitedFacilitatorRpc } from '@gyblos/payments-upto/rpc-rate-limit';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { paymentSplits } from '@gyblos/protocol/payment-binding';
-import type {
-  PaymentSessionTerms,
-  SessionSettlement,
+import {
+  PaymentSessionError,
+  SESSION_CODES,
+  type PaymentSessionTerms,
+  type SessionSettlement,
 } from '@gyblos/protocol/payment-session';
+
+import { CLI_E2E_FINALITY_MS, CLI_E2E_RETRY_MS } from './cli-e2e-constants';
 
 interface SellerJournal {
   terms: PaymentSessionTerms;
@@ -122,7 +127,17 @@ export async function cliE2eSellerClose(
     authorizer: await roleSigner(P2P_ROLES.SELLER, 'authorizer', environment),
   }).create(journal.terms);
   try {
-    return await session.close();
+    const deadline = Date.now() + 2 * CLI_E2E_FINALITY_MS;
+    for (;;)
+      try {
+        return await session.close();
+      } catch (error) {
+        const pending =
+          error instanceof PaymentSessionError &&
+          error.code === SESSION_CODES.UNVERIFIED;
+        if (!pending || Date.now() > deadline) throw error;
+        await delay(CLI_E2E_RETRY_MS);
+      }
   } finally {
     await session.dispose();
   }

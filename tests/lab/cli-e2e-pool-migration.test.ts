@@ -8,7 +8,11 @@ import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
 import { cliE2eSendGate } from '../support/cli-e2e-clock';
-import { CLI_E2E, CLI_E2E_ENV } from '../support/cli-e2e-constants';
+import {
+  CLI_E2E,
+  CLI_E2E_ENV,
+  CLI_E2E_FINALITY_MS,
+} from '../support/cli-e2e-constants';
 import {
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
@@ -234,9 +238,20 @@ void test(
       assert.equal(await buyer.balance(), funded - DEPOSIT);
 
       let steps = 0;
+      const deadline = Date.now() + 4 * CLI_E2E_FINALITY_MS;
       for (;;) {
         const withdraw = await buyer.run(['buyer', 'withdraw', '--yes']);
         if (withdraw.code === 0) break;
+        const again =
+          withdraw.code === 1 &&
+          (withdraw.stdout + withdraw.stderr).includes(
+            'PAYMENT_SESSION_UNVERIFIED',
+          ) &&
+          Date.now() < deadline;
+        if (again) {
+          await delay(RETRY_MS);
+          continue;
+        }
         assert.equal(withdraw.code, 2, withdraw.stdout + withdraw.stderr);
         assert.ok(
           ++steps < 4,

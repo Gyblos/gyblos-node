@@ -29,6 +29,8 @@ export const CLI_E2E_ENV = {
 
 export const CLI_E2E_WRITE_METHODS: readonly string[] = ['sendTransaction'];
 
+export const CLI_E2E_FINALITY_MS = 17_000;
+export const CLI_E2E_RETRY_MS = 5_000;
 export const CLI_E2E = {
   externalBlocked: 'cli-e2e: external fetch blocked',
   stepMs: 60_000,

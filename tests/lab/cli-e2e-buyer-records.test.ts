@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { chmod, readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { FILE_MODES } from '@gyblos/config';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 
-import { CLI_E2E } from '../support/cli-e2e-constants';
+import { CLI_E2E, CLI_E2E_FINALITY_MS } from '../support/cli-e2e-constants';
 import { cliE2eHost, type CliE2eHost } from '../support/cli-e2e-host';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
@@ -142,6 +143,7 @@ void test(
       await seller.current().stop();
       const recovered: string[] = [];
       for (const wait of [0, CLOSE_WINDOW_MS, CLOSE_WINDOW_MS]) {
+        await delay(CLI_E2E_FINALITY_MS);
         if (wait) await host.advance(wait);
         const { stdout } = await buyer.run(['buyer', 'withdraw', '--yes']);
         recovered.push((JSON.parse(stdout.split('\n')[0]!) as Step).step);

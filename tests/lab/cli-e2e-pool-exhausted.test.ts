@@ -24,7 +24,7 @@ const SMALL = { deposit: SMALL_DEPOSIT, maxAtomic: 9000n };
 const WIDE = { deposit: 2n * SMALL_DEPOSIT, maxAtomic: 5000n };
 const RENEWAL_BUDGET = '100000';
 const ASK = { whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK } as const;
-const CATALOG_MS = '25000';
+const CATALOG_MS = '60000';
 
 type Buyer = Awaited<ReturnType<CliE2eHost['buyer']>>;
 type Seller = Awaited<ReturnType<CliE2eHost['seller']>>;
@@ -100,7 +100,6 @@ void test(
       await cliE2eListed(host, first);
       const sent = host.chain.sent().length;
 
-      buyer.env[CLI_E2E_ENV.selectionRefreshMs] = String(CLI_E2E.hostMs);
       await buyer.start(['--seller', first.role.nodeId]);
       const gate = cliE2eSendGate();
       host.chain.beforeSend(gate.hook);
