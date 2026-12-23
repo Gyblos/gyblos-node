@@ -126,7 +126,7 @@ for (const [name, models, questions] of [
         assert.equal(host.externalBlocked(), false);
         const stopped = await buyer.current().stop();
         assert.equal(stopped.code, 0);
-        assert.doesNotMatch(stopped.stderr, new RegExp(SELLER_FAILURES.LINE));
+        assert.doesNotMatch(stopped.stderr, SET_ASIDE);
       } finally {
         await host.close();
       }

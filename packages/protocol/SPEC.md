@@ -392,8 +392,10 @@ frame and EOF, signing and response write. Control connection inactivity is
 receive windows are bounded; oversized lengths are rejected before requesting
 the body. A rejected or timed-out stream closes its connection; no queue or
 late response is published. The buyer retains at most one pending native dial
-until it settles, closing any late connection after cancellation. A buyer
-client serializes its queries without a queue and reuses one connection.
+for each seller until it settles, closing any late connection after
+cancellation. The clients of one buyer endpoint share one connection for each
+seller: their queries take turns on it in arrival order, inside the rate the
+seller accepts, and the wait counts against each query's own deadline.
 
 The seller registers `gyblos/control/1` alongside the configured execution
 channels. Control requests never forward to an execution channel. Catalogs map the startup-cached, warmed engine identity explicitly

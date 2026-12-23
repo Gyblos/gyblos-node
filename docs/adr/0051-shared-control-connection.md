@@ -11,9 +11,9 @@ request at a time on it, and it accepts 5 control requests per second per buyer
 with a burst of 10 (`CONTROL_CAPACITY`). The buyer opened one control connection
 per question. Questions for the same model take turns to select a seller, but
 two questions for different models of one seller, or two reasoning levels, did
-not. The seller refused the second connection, the buyer counted that as a
-seller failure, and the seller was set aside for 30 seconds for every question,
-even with its payment channel open.
+not unless that seller was pinned. The seller refused the second connection, the
+buyer counted that as a seller failure, and the seller was set aside for 30
+seconds for every question, even with its payment channel open.
 
 ## Decision
 
@@ -28,7 +28,10 @@ Every control client of one buyer endpoint shares one connection per seller
   cancelled while others use the connection lets its request finish and drops
   the result, because the seller closes the connection when a request is cut;
 - a request the seller does not answer within `queryMs` closes the connection,
-  and the next request dials again;
+  and a request made after that dials again. A native dial cannot be cut short:
+  the next request waits for it to settle;
+- the wait for a turn counts against each request's own deadline and against the
+  quote window;
 - requests wait when they would exceed the rate the seller accepts, with one
   request of margin.
 
@@ -36,7 +39,8 @@ Every control client of one buyer endpoint shares one connection per seller
 
 - Questions for different models of one seller are quoted one after the other
   over one handshake. The extra wait is one or two round trips per question.
-- A seller that stops answering delays the other questions to that seller by at
-  most `queryMs`. They would have waited for the same seller anyway.
+- A seller that stops answering fails the questions that were waiting behind the
+  unanswered request too, and is set aside as before. Other sellers are not
+  affected.
 - The seller's limits do not change, so a buyer with this change works with
   sellers that have not updated.

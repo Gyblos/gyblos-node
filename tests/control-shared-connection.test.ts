@@ -138,6 +138,26 @@ void test('a request the seller never answers ends its connection and the next q
   assert.equal(seen.open, 0);
 });
 
+void test('questions waiting behind an unanswered request fail with it, and a later one dials again', async () => {
+  let silent = true;
+  const { seen, question } = oneConnectionSeller(() => (silent ? 60_000 : 1));
+  const [stuck, waiting, later] = [question(60), question(60), question(60)];
+  const both = await Promise.allSettled([
+    stuck.exchange({ stuck: true }),
+    waiting.exchange({ waiting: true }),
+  ]);
+  assert.deepEqual(
+    both.map(({ status }) => status),
+    ['rejected', 'rejected'],
+  );
+  assert.equal(seen.asked, 1);
+  silent = false;
+  assert.deepEqual(await later.exchange({ later: true }), { later: true });
+  assert.deepEqual([seen.dials, seen.asked], [2, 2]);
+  await Promise.all([stuck, waiting, later].map((one) => one.close()));
+  assert.equal(seen.open, 0);
+});
+
 void test('the last question to leave waits for the request it cut short', async () => {
   const { seen, question } = oneConnectionSeller(() => 60_000);
   const first = question();
