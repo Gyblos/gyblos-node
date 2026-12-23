@@ -81,8 +81,9 @@ a page of one version can ask for a file that only the other version has
 and a page without its stylesheet shows unstyled. A missing file reaches the
 Worker, so `apps/explorer/styles.ts` answers a missing stylesheet with the
 version's own one, which is nearly the same, and tells the browser not to store
-it. A missing script still answers 404: the page looks right and works again
-after a reload.
+it. A missing script still answers 404: the page either stays as drawn and does
+not respond, or Next.js replaces it with "This page couldn't load". A reload
+once the new version is everywhere fixes both.
 
 ### Mainnet in the explorer
 
