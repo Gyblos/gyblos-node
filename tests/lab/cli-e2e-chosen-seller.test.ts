@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
+
 import { chatQuestions } from '../support/cli-e2e-chat';
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import {
@@ -8,7 +10,11 @@ import {
   CLI_E2E_PRICES,
   cliE2eHost,
 } from '../support/cli-e2e-host';
-import { cliE2eAnySeller, cliE2eListed } from '../support/cli-e2e-listed';
+import {
+  cliE2eAnySeller,
+  cliE2eIsListed,
+  cliE2eListed,
+} from '../support/cli-e2e-listed';
 import { chatRefusal, PINNED_TEXTS } from '../support/cli-e2e-refusals';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
@@ -125,6 +131,28 @@ void test(
         [others + 1, expensive + 1],
       );
       assert.deepEqual(host.chain.errors(), []);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'a configured seller this buyer never used is called offline, not unknown, once it stopped and left the index',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const seller = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.LOW);
+      const buyer = await host.buyer([seller]);
+      await seller.current().stop();
+      await host.advance(2 * PUBLIC_RECORD_LIMITS.presenceLifetimeMs);
+      assert.equal(await cliE2eIsListed(host, seller), false);
+      const sent = host.chain.sent().length;
+      const shown = await chatRefusal(buyer, seller.role.nodeId);
+      assert.ok(shown.includes(PINNED_TEXTS.offline), shown);
+      assert.deepEqual(await buyer.pool(), []);
+      assert.equal(host.chain.sent().length, sent);
     } finally {
       await host.close();
     }

@@ -24,6 +24,7 @@
     "./channel-refresh": "./src/channel-refresh.ts",
     "./channel-observer": "./src/channel-reconcile-observer.ts",
     "./requoted-channel": "./src/requoted-channel.ts",
+    "./pinned-refusal": "./src/pinned-refusal.ts",
     "./promo-notice": "./src/promo-notice.ts",
     "./pinned-selection": "./src/pinned-selection.ts",
     "./session-errors": "./src/session-errors.ts",

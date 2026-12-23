@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import {
   PINNED_REJECTIONS,
   SELLER_BADGES,
@@ -10,13 +12,18 @@ import {
   fetchSellers,
   type DiscoveryFetch,
 } from '@gyblos/discovery-http';
-import { CONTROL_CODES } from '@gyblos/protocol/constants';
 
-import { BUYER_DISCOVERY, SELLER_FAILURE_PHASES } from './constants';
+import {
+  BUYER_DISCOVERY,
+  ERROR_DIAGNOSTICS,
+  SELLER_FAILURE_PHASES,
+  SELLER_FAILURES,
+} from './constants';
 import { FreeSelectionFailure } from './free-execution';
-import type { PreparedSelection } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
 import { routedRequest } from './model-routes';
+import { pinnedFallback } from './pinned-policy';
+import { automaticRequest } from './quote-selection';
 import type { BuyerSelectionConfig } from './selection-config';
 import type { SellerFailure } from './seller-failures';
 import type { BuyerStartupOptions } from './session-requirements';
@@ -37,12 +44,20 @@ const TEXTS: Record<PinnedRejection, string> = {
 const CONFIGURED_PRICE =
   'This seller charges more than your price limits. Raise `price_ceilings` in `config.toml` and restart the buyer.';
 
+const UNANSWERED: ReadonlySet<string> = new Set([
+  ERROR_DIAGNOSTICS.TIMEOUT,
+  SELLER_FAILURES.UNKNOWN,
+]);
 const silent = ({ phase, code }: SellerFailure) =>
-  code !== CONTROL_CODES.BUSY &&
+  UNANSWERED.has(code) &&
   (phase === SELLER_FAILURE_PHASES.CONNECT ||
     phase === SELLER_FAILURE_PHASES.TIMEOUT);
 
 type Request = BuyerSelectionConfig['request'];
+interface RefusalContext {
+  config: BuyerSelectionConfig;
+  stats: { rows: Pick<ReadonlySet<string>, 'has'> };
+}
 type Execute = Awaited<ReturnType<BuyerExecutionFactory>>['execute'];
 
 interface IndexReader {
@@ -102,34 +117,66 @@ async function indexedRejection(
   return (await met()) ? PINNED_REJECTIONS.OFFLINE : PINNED_REJECTIONS.UNKNOWN;
 }
 
-export function pinnedRefusals(
-  prepared: PreparedSelection,
+function shownText(
+  { config }: RefusalContext,
   options: BuyerStartupOptions,
-  fetch: DiscoveryFetch = globalThis.fetch,
-  now: () => number = Date.now,
+  rejection: PinnedRejection,
+  request: Request,
+): string | undefined {
+  const configured = config.sellers.length > 0;
+  const limited = (asked: Request) =>
+    asked.maxAtomic === '0' && config.request.maxAtomic !== '0';
+  if (rejection === PINNED_REJECTIONS.MODEL && configured) return undefined;
+  if (rejection === PINNED_REJECTIONS.MAXIMUM && limited(request))
+    return undefined;
+  const inFile =
+    configured ||
+    !config.discovery?.open ||
+    options.pinnedNodeId === undefined ||
+    config.filePinned === true;
+  if (rejection !== PINNED_REJECTIONS.PRICE || !inFile) return TEXTS[rejection];
+  return limited(automaticRequest(config, request))
+    ? undefined
+    : CONFIGURED_PRICE;
+}
+
+interface Lookup {
+  fetch: DiscoveryFetch;
+  now: () => number;
+}
+interface Seen {
+  answered: boolean;
+}
+interface Asked {
+  failure?: SellerFailure;
+}
+
+function refusalReason(
+  { config, stats }: RefusalContext,
+  options: BuyerStartupOptions,
+  { fetch, now }: Lookup,
+  seen: Seen,
 ) {
-  const { config } = prepared;
-  const failures = new Map<string, SellerFailure>();
-  const nodeId = config.pinnedNodeId;
-  const onSellerFailure = (failure: SellerFailure) => {
-    if (failure.nodeId === nodeId) failures.set(failure.nodeId, failure);
-    return options.onSellerFailure?.(failure);
-  };
-  const met = async () =>
-    (nodeId !== undefined && prepared.stats.rows.has(nodeId)) ||
+  const met = async (pinned: string) =>
+    seen.answered ||
+    config.sellers.some((seller) => seller.nodeId === pinned) ||
+    stats.rows.has(pinned) ||
     ((await options.readListings?.()) ?? []).some(
-      (listing) => listing.nodeId === nodeId,
+      (listing) => listing.nodeId === pinned,
     );
-  const reason = async (
+  return async (
     pinned: string,
     { decision }: FreeSelectionFailure,
     request: Request,
+    signal: AbortSignal,
+    asked: Asked | undefined,
   ): Promise<PinnedRejection | undefined> => {
     if ('pinned' in decision && decision.pinned)
       return pinnedRejection(request, decision.pinned, now());
-    const failure = failures.get(pinned);
+    const failure = asked?.failure;
     if (failure) return silent(failure) ? PINNED_REJECTIONS.OFFLINE : undefined;
     if (!config.discovery) return undefined;
+    const lookup = AbortSignal.timeout(LOOKUP.timeoutMs);
     return indexedRejection(
       config,
       request,
@@ -138,21 +185,36 @@ export function pinnedRefusals(
         baseUrl: config.discovery.baseUrl,
         fetch,
         now,
-        signal: AbortSignal.timeout(LOOKUP.timeoutMs),
+        signal: AbortSignal.any([signal, lookup]),
       },
-      met,
+      () => met(pinned),
     );
   };
-  const text = (rejection: PinnedRejection) =>
-    rejection === PINNED_REJECTIONS.PRICE &&
-    (config.sellers.length > 0 ||
-      !config.discovery?.open ||
-      options.pinnedNodeId === undefined)
-      ? CONFIGURED_PRICE
-      : TEXTS[rejection];
+}
+
+export function pinnedRefusals(
+  prepared: RefusalContext,
+  options: BuyerStartupOptions,
+  fetch: DiscoveryFetch = globalThis.fetch,
+  now: () => number = Date.now,
+) {
+  const { config } = prepared;
+  const nodeId = config.pinnedNodeId;
+  const question = new AsyncLocalStorage<Asked>();
+  const seen: Seen = { answered: false };
+  const reason = refusalReason(prepared, options, { fetch, now }, seen);
+  const noteSellerFailure = (failure: SellerFailure) => {
+    const asked = question.getStore();
+    if (asked && failure.nodeId === nodeId) asked.failure = failure;
+  };
+  const onSellerFailure = (failure: SellerFailure) => {
+    noteSellerFailure(failure);
+    return options.onSellerFailure?.(failure);
+  };
   const explain = async (
     error: unknown,
-    request: Request = config.request,
+    request: Request,
+    signal: AbortSignal,
   ): Promise<unknown> => {
     if (
       nodeId === undefined ||
@@ -160,20 +222,41 @@ export function pinnedRefusals(
       error.decision.code !== SELLER_SELECTION_CODES.PINNED_REJECTED
     )
       return error;
-    const found = await reason(nodeId, error, request).catch(() => undefined);
-    failures.delete(nodeId);
-    return found === undefined
-      ? error
-      : new FreeSelectionFailure(error.decision, error.retryAt, text(found));
+    const found = await reason(
+      nodeId,
+      error,
+      request,
+      signal,
+      question.getStore(),
+    ).catch(() => undefined);
+    const text = found && shownText(prepared, options, found, request);
+    return text
+      ? new FreeSelectionFailure(error.decision, error.retryAt, text)
+      : error;
   };
+  const explainRefusal = <Result>(
+    run: () => Promise<Result>,
+    signal: AbortSignal,
+    request: Request = config.request,
+  ): Promise<Result> =>
+    question.run({}, async () => {
+      try {
+        const result = await run();
+        seen.answered ||= !pinnedFallback(config);
+        return result;
+      } catch (error) {
+        throw await explain(error, request, signal);
+      }
+    });
+  const explained =
+    (execute: Execute): Execute =>
+    (...input) => {
+      const [, signal, , model] = input;
+      const request = routedRequest(config.request, model);
+      return explainRefusal(() => execute(...input), signal, request);
+    };
   return {
-    options: { ...options, onSellerFailure, explainRefusal: explain },
-    explained:
-      (execute: Execute): Execute =>
-      (...input) =>
-        execute(...input).catch(async (error: unknown) => {
-          const [, , , model] = input;
-          throw await explain(error, routedRequest(config.request, model));
-        }),
+    options: { ...options, onSellerFailure, noteSellerFailure, explainRefusal },
+    explained,
   };
 }

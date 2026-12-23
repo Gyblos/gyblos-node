@@ -888,7 +888,7 @@ Selection errors:
 - `PINNED_SELLER_REJECTED`: the pinned seller failed a check, including price.
   `gyblos buyer start` (with `--prepare` too) and `gyblos buyer chat` say which
   one and what to do: the price limits, the maximum per answer, the model, a
-  NodeId no seller has, or a seller that is not answering. For a seller the
+  NodeId that was not found, or a seller that is not answering. For a seller the
   buyer has not reached, they read the index again for at most 3 seconds. When
   they can't tell, the general text stays. The desktop app keeps the general
   text. The buyer confirms the pinned seller's channel first: when its journal

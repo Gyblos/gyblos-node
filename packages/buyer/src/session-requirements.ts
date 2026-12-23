@@ -144,7 +144,11 @@ export interface BuyerStartupOptions {
   prepareChannel?: boolean;
   onPreparationFailure?: (reason: string) => void;
   explainSellerRefusal?: boolean;
-  explainRefusal?: (error: unknown) => Promise<unknown>;
+  explainRefusal?: <Result>(
+    run: () => Promise<Result>,
+    signal: AbortSignal,
+  ) => Promise<Result>;
+  noteSellerFailure?: SellerFailureReporter;
   onPromo?: (notice: PromoNotice) => void;
   // Tests inject a tokenizer; the default loads the pinned one from the home.
   meter?: () => Promise<RecountTokenizer>;
