@@ -24,6 +24,8 @@ export const MONEY_CASE = {
   OPENING_OLD_READING: 'opening-old-reading',
   OPENING_RENEWED: 'opening-renewed',
   OPENING_AFTER_SPENT: 'opening-after-spent',
+  UNSEEN_REFUND: 'unseen-refund',
+  EQUAL_TOP_UP: 'equal-top-up',
   SELLER_UNREAD: 'seller-unread',
   BUYER_STOPPED: 'buyer-stopped',
 } as const;

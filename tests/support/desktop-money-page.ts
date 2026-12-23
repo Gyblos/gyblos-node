@@ -96,6 +96,13 @@ async function openOne() {
   await sleep(SETTLE_MS);
 }
 
+async function listAgain() {
+  setBusy(true);
+  await sleep(SETTLE_MS);
+  setBusy(false);
+  await sleep(SETTLE_MS);
+}
+
 async function openLong() {
   await openOne();
   await sleep(MONEY_PAGE.OPENING_LIMIT_MS + SETTLE_MS);
@@ -280,6 +287,34 @@ const cases: Record<string, () => Promise<void>> = {
     wallet.channels = [channel(false, '1000000'), channel(true)];
     setBusy(true);
     await sleep(SETTLE_MS);
+  },
+  [MONEY_CASE.UNSEEN_REFUND]: async () => {
+    const held = channel(false, '200000');
+    wallet.channels = [held];
+    wallet.chainAtomic = '2800000';
+    await listAgain();
+    wallet.atomic = '2800000';
+    seen.sleptMs = CHANNEL_ROWS.openingTotalMs;
+    await listAgain();
+    const next = { ...channel(true), channelId: OTHER_PAYER };
+    wallet.channels = [held, next];
+    await listAgain();
+    wallet.atomic = '1800000';
+    wallet.channels = [
+      held,
+      { ...channel(false, '0'), channelId: OTHER_PAYER },
+    ];
+    await listAgain();
+    wallet.channels = wallet.channels.slice(1);
+    await listAgain();
+  },
+  [MONEY_CASE.EQUAL_TOP_UP]: async () => {
+    wallet.channels = [channel(false, '0')];
+    wallet.chainAtomic = '4000000';
+    await listAgain();
+    wallet.atomic = '3000000';
+    requestBuyerFundingRefresh();
+    await sleep(MONEY_PAGE.OPENING_LIMIT_MS + SETTLE_MS);
   },
   [MONEY_CASE.OPENING_OTHER_WALLET]: async () => {
     await openOne();

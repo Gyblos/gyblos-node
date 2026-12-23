@@ -10,6 +10,7 @@ export const seen = { lists: 0, reads: 0, watched: 0, sleptMs: 0 };
 
 function shortened(ms: number) {
   const limit = MONEY_PAGE.OPENING_LIMIT_MS;
+  if (ms === CHANNEL_ROWS.unseenRefundMs) return limit;
   const early = CHANNEL_ROWS.openingTotalMs - ms;
   return early < limit && location.hash.slice(1) !== MONEY_CASE.OUTAGE
     ? limit - early

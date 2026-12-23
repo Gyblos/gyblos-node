@@ -255,6 +255,20 @@ void test('a channel opened and used up between two readings leaves Total unknow
     assert.match(frame, /Total USDC (Unknown|Checking…) /);
 });
 
+void test('a refund the app has not noticed yet is never added to the channel that paid it', async () => {
+  const { frames } = await run(MONEY_CASE.UNSEEN_REFUND);
+  const wrong = totals(frames).filter(
+    (total) => !['2.00', '2.80', 'Unknown', 'Checking…'].includes(total),
+  );
+  assert.deepEqual(wrong, [], frames.join('\n'));
+  assert.match(frames.at(-1)!, /Total USDC 2\.80 /);
+});
+
+void test('a top-up equal to an open channel is counted after a while', async () => {
+  const { frames } = await run(MONEY_CASE.EQUAL_TOP_UP);
+  assert.match(frames.at(-1)!, /Total USDC 4\.00 /);
+});
+
 void test('a Total remembered for one wallet is never shown for another', async () => {
   const { frames } = await run(MONEY_CASE.OPENING_OTHER_WALLET);
   assert.match(frames.at(-1)!, /Total USDC Unknown .*1\.00 opening/);

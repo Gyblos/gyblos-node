@@ -25,6 +25,7 @@ export const CHANNEL_ROWS = {
   preparedPollMs: 5000,
   preparedWatchMs: 60_000,
   openingTotalMs: 60_000,
+  unseenRefundMs: 120_000,
   hexRadix: 16,
   hexDigits: 2,
 } as const;
@@ -186,15 +187,15 @@ const unspentAtomic = (rows: readonly DesktopChannel[]) =>
   );
 
 export function openChannelsAtomic(rows: readonly DesktopChannel[]) {
-  return unspentAtomic(
-    liveChannels(rows).filter(
-      (row) => !row.depositPending && !row.refundSettled,
-    ),
-  );
+  return unspentAtomic(landedChannels(rows));
 }
 
 export function openingChannelsAtomic(rows: readonly DesktopChannel[]) {
-  return unspentAtomic(liveChannels(rows).filter((row) => row.depositPending));
+  return unspentAtomic(
+    liveChannels(rows).filter(
+      (row) => row.depositPending && !row.refundSettled,
+    ),
+  );
 }
 
 export function channelMoneyKey(list: DesktopChannelList | null) {
@@ -216,9 +217,11 @@ export function hasOpeningChannel(rows: readonly DesktopChannel[]) {
   return rows.some((row) => row.state === BUYER_CHANNEL_STATES.OPENING);
 }
 
+export const landedChannels = (rows: readonly DesktopChannel[]) =>
+  liveChannels(rows).filter((row) => !row.depositPending && !row.refundSettled);
+
 export function landedChannelsKey(rows: readonly DesktopChannel[]) {
-  return liveChannels(rows)
-    .filter((row) => !row.depositPending)
+  return landedChannels(rows)
     .map((row) => row.channelId)
     .sort()
     .join(' ');

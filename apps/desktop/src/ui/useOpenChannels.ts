@@ -6,6 +6,7 @@ import {
   channelMoneyKey,
   hasOpeningChannel,
   hasReturningChannel,
+  landedChannels,
   landedChannelsKey,
   openChannelsAtomic,
   openingChannelsAtomic,
@@ -35,6 +36,7 @@ function channelMoney(list: DesktopChannelList | null) {
     openingAtomic: rows ? String(openingChannelsAtomic(rows)) : null,
     opening,
     channels: rows ? landedChannelsKey(rows) : '',
+    landed: rows ? landedChannels(rows) : [],
     returning: !!rows && hasReturningChannel(rows),
   };
 }

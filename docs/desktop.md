@@ -153,7 +153,14 @@ opening, Available is the wallet balance as read, which may still include the
 deposit. The minute counts from the start of that balance read. While a question
 runs and no recent reading confirms the Total, the bar reads the wallet again,
 about once a minute at most. A balance cannot tell the deposit from another
-transfer of exactly the same amount made after that last reading. When a deposit
+transfer of exactly the same amount made after that last reading. A seller can
+close an idle channel by itself, and its refund can reach the wallet before the
+app lists the channel as closed. When the balance grows by exactly what one or
+more listed channels would return (`refundUnseen`), Total reads "Checking…" and
+the bar lists the channels every ten seconds, until the list or the balance
+explains the amount or two minutes pass; a top-up of that same amount waits the
+same way. A refund that arrives together with another unexplained movement, or
+before the first reading after the app starts, is not recognized. When a deposit
 enters, opens in or leaves a channel, and when the first list names a live
 channel, Total waits for a balance read that started after the change
 (`moneyAgreement`), so a new deposit is never counted twice. A read that

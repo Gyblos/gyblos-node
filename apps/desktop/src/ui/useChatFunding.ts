@@ -6,7 +6,9 @@ import {
   knownTotal,
   MONEY_AGREEMENT,
   moneyAgreement,
+  refundUnseen,
   type KnownTotal,
+  type LandedMoney,
 } from './composer-funding';
 import { balanceRetryDelay } from './status-balance';
 import {
@@ -44,6 +46,48 @@ function useNewerBalance(
     };
   }, [behind, changedAfter, payer]);
   return failedAfter;
+}
+
+type Reading = Parameters<typeof knownTotal>[1] & Pick<LandedMoney, 'landed'>;
+
+function useUnseenRefund(
+  wallet: Pick<BuyerFunding, 'payer' | 'network'> | null,
+  read: Reading,
+  refresh: () => Promise<void>,
+) {
+  const { balanceAtomic, landed, since } = read;
+  const settled = read.agreed && read.openingAtomic === '0';
+  const reading =
+    settled && balanceAtomic !== null ? { balanceAtomic, landed, since } : null;
+  const owner = wallet && wallet.payer + wallet.network;
+  const [last, setLast] = useState<(LandedMoney & { since: number }) | null>(
+    null,
+  );
+  const [lastOwner, setLastOwner] = useState(owner);
+  const [unseen, setUnseen] = useState(false);
+  const [waived, setWaived] = useState(false);
+  const changed = owner !== null && owner !== lastOwner;
+  const compared = changed ? null : last;
+  let doubt = !changed && unseen;
+  if (reading) doubt = !!compared && refundUnseen(compared, reading);
+  const confirmed = reading && (!doubt || waived) ? reading : compared;
+  if (changed) setLastOwner(owner);
+  if (confirmed?.since !== last?.since) setLast(confirmed);
+  if (doubt !== unseen) setUnseen(doubt);
+  if (!doubt && waived) setWaived(false);
+  useEffect(() => {
+    if (!unseen) return;
+    const poll = setInterval(() => void refresh(), CHANNEL_ROWS.pollMs);
+    const limit = setTimeout(
+      () => setWaived(true),
+      CHANNEL_ROWS.unseenRefundMs,
+    );
+    return () => {
+      clearInterval(poll);
+      clearTimeout(limit);
+    };
+  }, [unseen, refresh]);
+  return doubt && !waived;
 }
 
 function useKnownTotal(
@@ -125,16 +169,18 @@ export function useChatFunding({
     listedWith: openChannels.balanceAtomic,
     changedAfter,
   });
-  const known = useKnownTotal(active, busy, wallet, {
+  const read = {
+    ...openChannels,
     balanceAtomic,
-    heldAtomic: openChannels.heldAtomic,
-    openingAtomic: openChannels.openingAtomic,
-    channels: openChannels.channels,
     since,
     agreed:
       agreement === MONEY_AGREEMENT.AGREED &&
       openChannels.balanceSince === since,
-    returning: openChannels.returning,
+  };
+  const unseenRefund = useUnseenRefund(wallet, read, openChannels.refresh);
+  const known = useKnownTotal(active, busy, wallet, {
+    ...read,
+    agreed: read.agreed && !unseenRefund,
   });
   return {
     funding,
@@ -155,7 +201,9 @@ export function useChatFunding({
       held: openChannels.heldAtomic,
       opening: openChannels.openingAtomic,
       known,
-      settling: agreement === MONEY_AGREEMENT.SETTLING && known === null,
+      settling:
+        (agreement === MONEY_AGREEMENT.SETTLING || unseenRefund) &&
+        known === null,
     },
   };
 }

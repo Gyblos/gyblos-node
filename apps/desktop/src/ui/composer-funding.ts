@@ -52,6 +52,42 @@ export function knownTotal(
   return known.deposited ? known : { ...known, deposited: true };
 }
 
+const REFUND_SUMS = 4096;
+
+export type LandedMoney = {
+  balanceAtomic: string;
+  landed: readonly {
+    channelId: string;
+    depositAtomic: string;
+    usedAtomic: string;
+  }[];
+};
+
+export function refundUnseen(last: LandedMoney, now: LandedMoney) {
+  let arrived = BigInt(now.balanceAtomic) - BigInt(last.balanceAtomic);
+  const before = new Set(last.landed.map((row) => row.channelId));
+  const after = new Set(now.landed.map((row) => row.channelId));
+  for (const row of last.landed)
+    if (!after.has(row.channelId))
+      arrived -= BigInt(row.depositAtomic) - BigInt(row.usedAtomic);
+  const held: bigint[] = [];
+  for (const row of now.landed) {
+    if (!before.has(row.channelId)) {
+      arrived += BigInt(row.depositAtomic);
+      continue;
+    }
+    held.push(BigInt(row.depositAtomic) - BigInt(row.usedAtomic));
+  }
+  if (arrived <= 0n) return false;
+  const refunds = new Set([0n]);
+  for (const amount of held)
+    for (const sum of [...refunds]) {
+      if (sum + amount === arrived || refunds.size > REFUND_SUMS) return true;
+      if (sum + amount < arrived) refunds.add(sum + amount);
+    }
+  return false;
+}
+
 export function composerFigures({
   balanceAtomic,
   lastBalanceAtomic = null,
