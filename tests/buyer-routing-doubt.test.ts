@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
+import { reviewedSelection } from '@gyblos/buyer/session-routing';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
 import {
@@ -9,6 +10,7 @@ import {
   type BuyerRouteScope,
 } from '@gyblos/node/buyer-routing';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
+import { bounded } from '@gyblos/node/operation';
 
 import { batchDeferred } from './support/batch-deferred';
 import { multisellerSession } from './support/multiseller-session';
@@ -143,4 +145,48 @@ void test('a question waiting for a seller that becomes doubtful continues with 
   finish.resolve();
   await first;
   assert.equal((await second).result, b);
+});
+
+void test('a question that finds the healthy seller busy waits for it, not for one in doubt', async (t) => {
+  const { a, b, doubtful, selections, paid, ports, ask } = await sellers(t);
+  doubtful.add(b);
+  const steps: string[] = [];
+  const answering = batchDeferred<void>();
+  t.after(() => answering.resolve());
+  const questions = ['first', 'second'].map((question) => {
+    const { doubtful: doubts, select } = reviewedSelection(
+      ports.select,
+      async () => [b],
+      () => {
+        steps.push('review');
+        return new Promise(() => {});
+      },
+    );
+    return ask(undefined, {
+      ...ports,
+      select: async (excluded, signal, policy) => {
+        const avoid = await doubts!();
+        const others = new Set([...excluded, ...avoid]);
+        return select(others, signal, policy).catch(() =>
+          select(excluded, signal, policy),
+        );
+      },
+      sellerWait: (waiting) => {
+        if (waiting) answering.resolve();
+      },
+      paid: async (winner, ...rest) => {
+        steps.push(question);
+        await bounded(answering.promise, rest[0]);
+        return ports.paid(winner, ...rest);
+      },
+    });
+  });
+  const answers = await Promise.all(questions);
+  assert.deepEqual(
+    answers.map(({ result }) => result),
+    [a, a],
+  );
+  assert.deepEqual(steps, ['first', 'second']);
+  assert.ok(selections.every((excluded) => excluded.includes(b)));
+  assert.deepEqual(paid, [a, a]);
 });

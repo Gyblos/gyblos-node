@@ -46,6 +46,15 @@ export interface RouteRequest extends BuyerRouteSelection, DeferringRequest {
   doubted?: Set<string>;
 }
 
+export function selectionPolicy(request: RouteRequest): BuyerRouteSelection {
+  return {
+    priceCeilings: request.priceCeilings,
+    pinnedNodeId: request.pinnedNodeId,
+    waitingFor: request.waitingFor,
+    ...(request.deferred?.length ? { sellerBusy: true } : {}),
+  };
+}
+
 export function busy(): never {
   throw new BuyerRoutingError(BUYER_ROUTING_CODES.BUSY);
 }

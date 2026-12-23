@@ -117,20 +117,22 @@ export function reviewedSelection<T>(
 ): Pick<BuyerRoutePorts<T>, 'select'> & { doubtful?: typeof sellers } {
   if (!sellers) return { select };
   let doubts: string[] = [];
-  let othersFailed = false;
+  let othersFailed: { error: unknown } | undefined;
   let reviewed = false;
   const settled = async (nodeId: string) => {
     if (await unresolved(nodeId)) sessionFail(SESSION_CODES.UNVERIFIED);
   };
   return {
     async doubtful() {
-      othersFailed = false;
+      othersFailed = undefined;
       return (doubts = await sellers());
     },
     async select(excluded, signal, policy) {
-      const { pinnedNodeId } = policy;
+      const { pinnedNodeId, sellerBusy } = policy;
       const left = doubts.filter((nodeId) => !excluded.has(nodeId));
       const asked = left.filter((id) => !pinnedNodeId || id === pinnedNodeId);
+      if (left.length > 0 && othersFailed && sellerBusy)
+        throw othersFailed.error;
       if (asked.length > 0 && othersFailed && !reviewed) {
         reviewed = true;
         await bounded(
@@ -144,7 +146,7 @@ export function reviewedSelection<T>(
       try {
         return await select(excluded, signal, policy);
       } catch (error) {
-        othersFailed = left.length === 0;
+        othersFailed = left.length === 0 ? { error } : undefined;
         throw error;
       }
     },

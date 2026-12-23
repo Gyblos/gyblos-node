@@ -41,6 +41,7 @@ import {
   idle,
   occupied,
   onlyUnresolved,
+  selectionPolicy,
   skipDoubtful,
   unresolved,
   waitForSeller,
@@ -140,11 +141,7 @@ async function select<T>(
       return request.ports.select(
         selectionExclusions(excluded, request),
         checking,
-        {
-          priceCeilings: request.priceCeilings,
-          pinnedNodeId: request.pinnedNodeId,
-          waitingFor: request.waitingFor,
-        },
+        selectionPolicy(request),
       );
     });
     try {
