@@ -5,13 +5,16 @@ import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 export interface DeferredSeller {
   nodeId: string;
   priceCeilings: TokenPricesV2;
+  othersCeilings: TokenPricesV2;
   remote?: boolean;
 }
 export interface DeferringRequest {
   excluded: Set<string>;
   priceCeilings: TokenPricesV2;
   deferred?: DeferredSeller[];
-  retrying?: string;
+  resumed?: DeferredSeller;
+  pinnedNodeId?: string;
+  waitingFor?: string;
 }
 
 export function deferBusy(
@@ -33,7 +36,12 @@ export function deferBusy(
   }
   request.deferred = [
     ...(request.deferred ?? []).filter((entry) => entry.nodeId !== nodeId),
-    { nodeId, priceCeilings, ...(remote && { remote }) },
+    {
+      nodeId,
+      priceCeilings,
+      othersCeilings: request.priceCeilings,
+      ...(remote && { remote }),
+    },
   ];
   return false;
 }
@@ -45,7 +53,22 @@ export function resumeDeferred(
   request.deferred = request.deferred?.filter((entry) => entry !== deferred);
   request.excluded.delete(deferred.nodeId);
   request.priceCeilings = deferred.priceCeilings;
-  request.retrying = deferred.nodeId;
+  request.resumed = deferred;
+}
+
+export function deferAgain(request: DeferringRequest) {
+  const { resumed } = request;
+  if (!resumed) return false;
+  request.deferred = [
+    ...(request.deferred ?? []),
+    { ...resumed, remote: true },
+  ];
+  request.excluded.add(resumed.nodeId);
+  request.priceCeilings = resumed.othersCeilings;
+  request.resumed = undefined;
+  request.pinnedNodeId = undefined;
+  request.waitingFor = undefined;
+  return true;
 }
 
 export function selectionExclusions(
@@ -53,6 +76,8 @@ export function selectionExclusions(
   request: DeferringRequest,
 ) {
   return new Set(
-    [...excluded, ...request.excluded].filter((id) => id !== request.retrying),
+    [...excluded, ...request.excluded].filter(
+      (id) => id !== request.resumed?.nodeId,
+    ),
   );
 }

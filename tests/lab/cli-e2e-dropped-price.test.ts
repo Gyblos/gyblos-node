@@ -106,7 +106,7 @@ void test(
 );
 
 void test(
-  'the only seller of the public list answers after one drop; after two in one question it fails and nothing is paid',
+  'the only seller of the public list answers after one drop, and after two in one question it is asked again and paid once',
   CASE,
   () =>
     cutHost(async (host, cuts) => {
@@ -123,14 +123,16 @@ void test(
       const sent = host.chain.sent().length;
       const generations = seller.generations();
       writeControlCuts(cuts, [CONTROL_CUTS.ANSWERING, CONTROL_CUTS.HALFWAY]);
-      const failed = await buyer.ask('synthetic question after two drops');
-      assert.notEqual(failed.status, 200);
-      assert.equal(failed.neverSent, true);
+      const retried = await buyer.ask('synthetic question after two drops');
+      assert.equal(retried.execution, 'paid', JSON.stringify(retried.error));
       assert.deepEqual(readControlCuts(cuts), []);
-      assert.equal(seller.generations(), generations);
+      assert.equal(seller.generations(), generations + 1);
       assert.equal(host.chain.sent().length, sent);
       const pool = await buyer.pool();
       assert.equal(pool.length, 1);
-      assert.equal(pool[0]!.stored?.snapshot?.cumulativeAtomic, String(CHARGE));
+      assert.equal(
+        pool[0]!.stored?.snapshot?.cumulativeAtomic,
+        String(CHARGE * 2),
+      );
     }),
 );

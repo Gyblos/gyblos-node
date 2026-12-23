@@ -48,6 +48,7 @@ async function setup(reasoning = false) {
       valueUsdMicros: remaining(credit),
     }),
     beforeExecute() {},
+    turn: async () => false,
   };
   const stream = (onDelta: (text: string) => Promise<void>) =>
     executeWelcome({

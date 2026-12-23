@@ -134,3 +134,9 @@ export function nativeHistory(
     },
   };
 }
+
+export function advanceSlots(svm: LiteSVM, slots: bigint) {
+  const current = svm.getClock();
+  current.slot += slots;
+  svm.setClock(current);
+}

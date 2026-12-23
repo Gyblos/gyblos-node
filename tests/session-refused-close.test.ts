@@ -193,6 +193,7 @@ void test('a question that the seller refused as busy, and that then cannot wait
   const view = classifyPaidError(await ask(3, '9980'), dispatch);
   assert.equal(view?.code, PAID_EXECUTION_CODES.TIMEOUT);
   assert.equal(view?.neverSent, false);
+  assert.equal(view.uncharged, true);
   await openChannel(pool);
 });
 

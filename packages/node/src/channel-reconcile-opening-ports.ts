@@ -26,6 +26,7 @@ export function withOpeningPorts<Pool extends object>(
   managers: ReadonlyMap<
     string,
     {
+      releaseConnection(): void;
       releaseHeldOpening(signal: AbortSignal): Promise<boolean>;
       checkHeldOpening(
         signal: AbortSignal,
@@ -45,6 +46,7 @@ export function withOpeningPorts<Pool extends object>(
   return {
     ...base,
     resolveOpening: resolve,
+    releaseConnection: (id: string) => managers.get(id)?.releaseConnection(),
     releaseHeldOpening: async (id: string, signal: AbortSignal) =>
       (await managers.get(id)?.releaseHeldOpening(signal)) === true,
     checkHeldOpening: async (id: string, signal: AbortSignal) =>

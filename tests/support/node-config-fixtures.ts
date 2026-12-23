@@ -116,6 +116,7 @@ export const VALID_FIXTURES: readonly { name: string; toml: string }[] = [
       'publish = true',
       'url = "http://127.0.0.1:8787/v1"',
       '[limits]',
+      'max_concurrent_requests = 5',
       'max_connections = 16',
       'requests_per_minute = 60',
       'global_requests_per_minute = 1024',

@@ -31,6 +31,8 @@ export type TransportLimits = {
   readonly [Key in keyof typeof TRANSPORT_LIMITS]: number;
 };
 
+export const BUYER_LIMITS = { maxConcurrent: 2 } as const;
+
 export const TRANSPORT_TIMEOUTS = {
   connectMs: 30_000,
   requestMs: 180_000,

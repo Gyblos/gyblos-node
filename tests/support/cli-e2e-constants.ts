@@ -25,6 +25,8 @@ export const CLI_E2E_ENV = {
   sellerMessageMs: 'CLI_E2E_SELLER_MESSAGE_MS',
   readLog: 'CLI_E2E_READ_LOG',
   channelWindow: 'CLI_E2E_CHANNEL_WINDOW',
+  loopFile: 'CLI_E2E_LOOP_FILE',
+  loopMs: 'CLI_E2E_LOOP_MS',
   controlCuts: 'CLI_E2E_CONTROL_CUTS_FILE',
   refusedMethod: 'CLI_E2E_REFUSED_METHOD_FILE',
 } as const;

@@ -55,6 +55,8 @@ import {
   cliE2eBuyerInitAnswers,
   cliE2eRole,
   cliE2eSellerConfig,
+  type CliE2eBuyerOptions,
+  type CliE2eEngine,
   type CliE2eOffer,
   type CliE2ePrice,
   type CliE2eSellerOptions,
@@ -112,7 +114,7 @@ export async function cliE2eHost(
     return started;
   };
 
-  const engines: Awaited<ReturnType<typeof startFakeOpenAi>>[] = [];
+  const engines: CliE2eEngine[] = [];
   async function seller(
     offer: CliE2eOffer = CLI_E2E_OFFERS.PAID,
     price: CliE2ePrice = CLI_E2E_PRICES.LOW,
@@ -120,9 +122,10 @@ export async function cliE2eHost(
     completion: Completion = contractCompletion('ok'),
     options: CliE2eSellerOptions = {},
   ) {
-    const engine = await startFakeOpenAi(completion);
+    const engine = options.engine ?? (await startFakeOpenAi(completion));
     engines.push(engine);
     const home = await workspace();
+    await options.prepare?.(home.environment);
     const addresses = join(home.root, 'addresses.jsonl');
     const env = cliE2eEnvironment({
       ...home.environment,
@@ -164,9 +167,7 @@ export async function cliE2eHost(
         price,
         options,
       ),
-      {
-        mode: FILE_MODES.privateFile,
-      },
+      { mode: FILE_MODES.privateFile },
     );
     if (options.beforeStart)
       await cliE2eSucceeds(options.beforeStart, { cwd: home.root, env });
@@ -224,11 +225,7 @@ export async function cliE2eHost(
   async function buyer(
     sellers: readonly Pick<Seller, 'role' | 'directAddresses'>[],
     adjust: (config: BuyerSelectionConfig) => void = () => {},
-    options: {
-      desktopChosenPrices?: boolean;
-      usdcAtomic?: bigint;
-      answers?: readonly string[];
-    } = {},
+    options: CliE2eBuyerOptions = {},
   ) {
     const home = await workspace();
     const buyerPort = await ports.reserve();
@@ -383,6 +380,9 @@ export async function cliE2eHost(
     buyer,
     close,
     now: clock.now,
+    renewLogins: async () => {
+      for (const renew of renewals) await renew(clock.now());
+    },
     advance: async (ms: number) => {
       await clock.advance(
         ms,

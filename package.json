@@ -88,6 +88,7 @@
     "lab:agent-replay": "node --import tsx lab/tools/agent-replay/cli.ts",
     "lab:devnet-cli": "node --import tsx tests/support/cli-e2e-devnet.ts",
     "lab:scenario": "node --import tsx lab/tools/scenario/cli.ts",
+    "lab:concurrency": "node --import tsx lab/tools/concurrency-load/cli.ts",
     "invariants:deep": "node --import tsx tooling/invariants-deep-cli.ts",
     "lab:real-opencode": "node --import tsx lab/tools/real-opencode-e2e.ts"
   },

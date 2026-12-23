@@ -5,6 +5,7 @@ import test from 'node:test';
 
 import * as config from '@gyblos/config';
 import {
+  BUYER_LIMITS,
   FILE_MODES,
   PORTS,
   ROLE_FILES,
@@ -57,6 +58,7 @@ void test('operator-tunable transport limits, timeouts and ports keep their valu
     globalRequestsPerWindow: 256,
     rateWindowMs: 60000,
   });
+  assert.deepEqual(BUYER_LIMITS, { maxConcurrent: 2 });
   assert.deepEqual(TRANSPORT_TIMEOUTS, { connectMs: 30000, requestMs: 180000 });
   assert.equal(PORTS.buyerProxy, 4031);
   assert.equal(PORTS.seller, 4032);

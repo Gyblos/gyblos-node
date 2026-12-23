@@ -8,6 +8,7 @@ import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import { createFreeExecutionClient } from '@gyblos/transport-iroh/free-client';
 
+import { patientWait } from './busy-wait';
 import { indexCapture } from './confirmed-listing';
 import { BUYER_SELECTION, FREE_BUYER_CODES } from './constants';
 import { connectBuyerControl, connectFreeControl } from './control';
@@ -92,7 +93,7 @@ export function freeBuyerDependencies(
             options.receipts!.exchange(address(seller), evidence, signal);
         }
       : undefined,
-    renewal: listingRenewal,
+    renewal: () => listingRenewal(undefined, patientWait(policy)),
     enter: () => admission.enter(),
     done: (winner) => admission.done(winner.nodeId),
     select: (excluded, signal, needs) =>
@@ -319,6 +320,7 @@ export async function selectWinner(
     const prior = stats.get(route.waitingFor);
     if (prior) stats.set(route.waitingFor, { ...prior, cooldownUntil: null });
   }
+  const watch = options.renewal?.wait.watching(options.onSellerFailure);
   const result = await selectBusyAwareBuyerQuote(
     config,
     {
@@ -336,13 +338,15 @@ export async function selectWinner(
       connect: (seller) => connectFreeControl(seller, control, now),
       snapshots: options.snapshots ?? rememberedFor(prepared.stats).snapshots,
       ...(backoff ? { backoff: backoff.backoff } : {}),
-      onSellerFailure: options.onSellerFailure,
+      onSellerFailure: watch?.onSellerFailure ?? options.onSellerFailure,
       onPinnedBusy: options.onPinnedBusy,
     },
     signal,
   );
   signal.throwIfAborted();
   backoff?.commit();
+  const retryAt = coolingUntil(config.sellers, stats, now());
+  if (!result.ok) watch?.unserved(stats, before);
   // Only the rows this selection changed: an execution or another selection may have recorded others
   // meanwhile, and a whole rewrite would erase them.
   const configured = new Set(policy.sellers.map((seller) => seller.nodeId));
@@ -351,11 +355,7 @@ export async function selectWinner(
   for (const [nodeId, row] of live)
     (configured.has(nodeId) ? prepared.stats.rows : unsaved).set(nodeId, row);
   await prepared.stats.save();
-  if (!result.ok)
-    throw new FreeSelectionFailure(
-      result,
-      coolingUntil(config.sellers, stats, now()),
-    );
+  if (!result.ok) throw new FreeSelectionFailure(result, retryAt);
   const found = configured.has(result.winner.candidate.nodeId)
     ? undefined
     : config.sellers.find(

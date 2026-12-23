@@ -89,6 +89,7 @@ export const DOCTOR_CHECKS = {
   SEQUENCE: 'sequence',
   TOKENIZER: 'tokenizer',
   ENGINE: 'engine',
+  CAPACITY: 'capacity',
   RELAYS: 'relays',
   // Only for a seller with paid offers.
   PAYMENTS: 'payments',
@@ -121,6 +122,7 @@ export const DOCTOR_CODES = {
   NOT_NEEDED: 'NOT_NEEDED',
   // A remote engine is called only with --online.
   REMOTE_ENGINE_NOT_CHECKED: 'REMOTE_ENGINE_NOT_CHECKED',
+  ENGINE_LIMIT_LOWER: 'ENGINE_LIMIT_LOWER',
   // This clock differs from the discovery index's by more than DOCTOR_CLOCK.warnMs.
   CLOCK_SKEWED: 'CLOCK_SKEWED',
   // The discovery index did not answer with its time, or answered too slowly to measure it.
@@ -257,15 +259,18 @@ export const NODE_CONFIG_LIMITS = {
   tokenRunCharacters: 16,
 } as const;
 
-// Hard ceilings for config.toml [limits], so a typo cannot let one seller exhaust its machine. Every
-// value must be at least 1; omitted keys keep TRANSPORT_LIMITS and FREE_EXECUTION_ADMISSION.
 export const SELLER_LIMIT_CEILINGS = {
+  maxConcurrentRequests: BATCH_SESSION_DEFAULTS.maxSessions,
   maxConnections: 64,
   requestsPerMinute: 120,
   globalRequestsPerMinute: 1024,
   maxFreeBuyersPerDay: 65_536,
   maxSessions: BATCH_SESSION_DEFAULTS.maxSessions,
 } as const;
+
+export const POOL_CONNECTIONS_PER_SLOT = 4;
+export const MIN_CONNECTIONS_PER_SLOT = 3;
+export const OPERATIONS_PER_SLOT = 2;
 
 // config.toml prices are USDC per million tokens; protocol v2 will charge atomic units (10^-6 USDC) per
 // million tokens, so the conversion is exact.

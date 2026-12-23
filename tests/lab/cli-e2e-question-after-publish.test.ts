@@ -47,10 +47,11 @@ void test(
       });
       const during = ask('during');
       await cliE2eUntil(
-        async () => ((await cliE2eIsListed(host, seller)) ? undefined : true),
+        async () => seller.generations() === 3 || undefined,
         () => seller.current().finished()?.stderr,
-        'the seller to publish that it is busy',
+        'the seller to be answering',
       );
+      assert.equal(await cliE2eIsListed(host, seller), true);
       answer();
       await during;
       const answeredAt = performance.now();
@@ -83,17 +84,17 @@ void test(
       const buyer = await host.buyer([seller], cliE2eAnySeller(host));
       await cliE2eListed(host, seller);
       await buyer.start();
-      host.index.slowPublications(PUBLICATION_MS);
       let answer = () => {};
       held = new Promise<void>((resolve) => {
         answer = resolve;
       });
       const during = buyer.ask('during');
       await cliE2eUntil(
-        async () => ((await cliE2eIsListed(host, seller)) ? undefined : true),
+        async () => seller.generations() > 0 || undefined,
         () => seller.current().finished()?.stderr,
-        'the seller to publish that it is busy',
+        'the seller to be answering',
       );
+      host.index.hide(seller.role.nodeId, PUBLICATION_MS);
       answer();
       assert.equal((await during).execution, 'paid');
       const next = await buyer.ask('at once');
