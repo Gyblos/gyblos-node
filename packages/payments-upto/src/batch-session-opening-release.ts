@@ -145,8 +145,6 @@ export async function withOpeningLease<T>(
   }
 }
 
-// Only an empty preparation can be released: no channel, opening, voucher, request, charge or pending
-// attempt.
 function releasedFor(value: unknown): true {
   if (value !== true) return sessionFail();
   return true;
