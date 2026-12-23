@@ -28,7 +28,7 @@ export function openSessionBuyer<Remote extends BatchDestination>(
     signal.throwIfAborted();
     verifyOpeningTime(quote, terms.expiresAt, now());
     if (
-      buyer.snapshot().cumulativeAtomic === '0' &&
+      buyer.snapshot().channelId === '' &&
       quote.offer.expiresAt - now() < BATCH_SESSION_DEFAULTS.openingQuoteMs
     )
       return batchFail(PAID_EXECUTION_CODES.EXPIRED);

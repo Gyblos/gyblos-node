@@ -1012,9 +1012,9 @@ busy:
    capped deposit with a zero voucher; nothing is charged in advance. The buyer
    signs the session terms into the opening memo: both wallets and NodeIds,
    network, asset, payout, fee payer, authorizer, fee split, deposit and expiry.
-   The seller checks the quote once, when the deposit arrives. If the quote ends
-   while the seller reads the chain, the channel still opens and the buyer asks
-   for a new quote on it.
+   The seller checks the quote once, before it reads the chain for the new
+   channel. If the quote ends during those reads, the channel still opens and
+   the buyer asks for a new quote on it.
 3. **Reserve.** For each request the seller verifies the funded channel and
    reserves the request's ceiling. Request identifiers are single-use, and each
    channel runs one request at a time.

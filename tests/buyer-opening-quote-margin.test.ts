@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { UnopenedQuoteError } from '@gyblos/node/batch-buyer';
+import {
+  ExpiredFundedQuoteError,
+  UnopenedQuoteError,
+} from '@gyblos/node/batch-buyer';
 import { BATCH_METHODS } from '@gyblos/protocol/batch-channel';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
@@ -60,6 +63,28 @@ void test('a quote with enough time left opens the channel, and once it has paid
   assert.equal((await f.buyer.execute(first, f.offers.input)).text, 'ok!');
   const second = await f.offers.quote(2);
   f.rig.time(second.offer.expiresAt - 1);
+  assert.equal((await f.buyer.execute(second, f.offers.input)).text, 'ok!');
+  assert.deepEqual(f.rig.calls, ['deposit']);
+});
+
+void test('a new quote about to end still serves a channel whose deposit landed and that has charged nothing', async (t) => {
+  const f = await batchPrepareFixture(async () => OPENING_STATUS.PRESENT);
+  t.after(f.close);
+  const first = await f.offers.quote(1);
+  f.intercept(async (...args) => {
+    const response = await f.service.exchange(...args);
+    if (args[0].method === BATCH_METHODS.OPEN)
+      f.rig.time(first.offer.expiresAt + 1);
+    return response;
+  });
+  await assert.rejects(
+    f.buyer.execute(first, f.offers.input),
+    ExpiredFundedQuoteError,
+  );
+  f.intercept(undefined);
+  assert.equal(f.rig.buyer.snapshot().cumulativeAtomic, '0');
+  const second = await f.offers.quote(2);
+  f.rig.time(second.offer.expiresAt - LEFT / 2);
   assert.equal((await f.buyer.execute(second, f.offers.input)).text, 'ok!');
   assert.deepEqual(f.rig.calls, ['deposit']);
 });
