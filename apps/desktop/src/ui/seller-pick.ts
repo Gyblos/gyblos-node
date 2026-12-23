@@ -19,13 +19,13 @@ export type ShownModels = {
 
 export function sellerPick<T extends Offer>(
   offers: readonly T[],
-  cheapest: T,
+  cheapest: T | undefined,
   { offerId, strategy }: Pick,
   freeShown: boolean,
 ) {
   const manual = offers.find(({ id }) => id === offerId);
   const byRate = !offerId && strategy === SELLER_STRATEGY.CHEAPEST;
-  const turnedPaid = byRate && freeShown && !cheapest.free;
+  const turnedPaid = byRate && freeShown && !cheapest?.free;
   return {
     manual,
     choice: manual ?? (byRate && !turnedPaid ? cheapest : undefined),
@@ -33,43 +33,42 @@ export function sellerPick<T extends Offer>(
   };
 }
 
-export type FreeShown = { name: string | undefined; free: boolean };
+export type SellerMemory = { pick?: Pick; freeShown: boolean };
 
-export function freeWasShown(
-  before: FreeShown | undefined,
-  name: string | undefined,
-  offers: readonly { free: boolean }[],
-): FreeShown {
-  const known = before?.name === name && !!before?.free;
-  return { name, free: known || offers.some(({ free }) => free) };
-}
-
-export function useFreeShown(
-  name: string | undefined,
-  offers: readonly { free: boolean }[],
-) {
-  const shown = useRef<FreeShown>(undefined);
-  shown.current = freeWasShown(shown.current, name, offers);
-  return shown.current.free;
+export function sellerMemory(
+  before: SellerMemory,
+  cheapest: Offer | undefined,
+  opening: Pick,
+): SellerMemory {
+  return {
+    pick: before.pick ?? (cheapest && opening),
+    freeShown: before.freeShown || !!cheapest?.free,
+  };
 }
 
 export function useSellerPick<T extends Offer>(
   offers: readonly T[],
-  cheapest: T,
-  freeAtOpening: boolean,
-  initial: Pick,
+  cheapest: T | undefined,
+  opening: Pick,
 ) {
-  const [picked, setPicked] = useState(initial);
-  const freeShown = useRef(freeAtOpening);
-  if (cheapest.free) freeShown.current = true;
+  const memory = useRef<SellerMemory>({ freeShown: false });
+  const [, refresh] = useState({});
+  memory.current = sellerMemory(memory.current, cheapest, opening);
+  const { pick = opening, freeShown } = memory.current;
+  const remember = (next: SellerMemory) => {
+    memory.current = next;
+    refresh({});
+  };
   return {
-    ...picked,
-    ...sellerPick(offers, cheapest, picked, freeShown.current),
-    pickOffer: (offerId: string) => setPicked({ ...picked, offerId }),
-    pickStrategy: (strategy: SellerStrategy) => {
-      freeShown.current = cheapest.free;
-      setPicked({ offerId: '', strategy });
-    },
+    ...pick,
+    ...sellerPick(offers, cheapest, pick, freeShown),
+    pickOffer: (offerId: string) =>
+      remember({ pick: { ...pick, offerId }, freeShown }),
+    pickStrategy: (strategy: SellerStrategy) =>
+      remember({
+        pick: { offerId: '', strategy },
+        freeShown: !!cheapest?.free,
+      }),
   };
 }
 

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  freeWasShown,
   picksUnseen,
   SELLER_STRATEGY,
+  sellerMemory,
   sellerPick,
   shownModels,
   turnedPaid,
@@ -38,14 +38,18 @@ void test('a paid offer is chosen only when it was already paid or was picked by
   assert.deepEqual([gone.choice, gone.expired], [undefined, true]);
 });
 
-void test('the sellers window remembers the free offer while its list is empty', () => {
-  let shown = freeWasShown(undefined, undefined, []);
-  for (const offers of [[free, paid], [], [paid]])
-    shown = freeWasShown(shown, 'a', offers);
-  assert.equal(shown.free, true);
-  assert.equal(freeWasShown(shown, 'b', [paid]).free, false);
-  const closed = freeWasShown(shown, undefined, []);
-  assert.equal(freeWasShown(closed, 'a', [paid]).free, false);
+void test('the sellers window keeps the choice and the free offer while its list is empty', () => {
+  const opening = { offerId: '', strategy: CHEAPEST };
+  const inUse = { offerId: 'paid', strategy: AUTO };
+  const waiting = sellerMemory({ freeShown: false }, undefined, opening);
+  assert.deepEqual(waiting, { pick: undefined, freeShown: false });
+  const shown = sellerMemory(waiting, free, opening);
+  const empty = sellerMemory(shown, undefined, inUse);
+  const after = sellerMemory(empty, paid, inUse);
+  assert.deepEqual(after, { pick: opening, freeShown: true });
+  assert.ok(after.pick);
+  const back = sellerPick([paid], paid, after.pick, after.freeShown);
+  assert.deepEqual([back.choice, back.expired], [undefined, true]);
 });
 
 const group = (

@@ -12,8 +12,8 @@ import { ModelMark } from './ModelMark';
 import { OfferTable } from './OfferTable';
 import {
   SELLER_STRATEGY,
-  useSellerPick,
   type SellerStrategy,
+  type useSellerPick,
 } from './seller-pick';
 import { SellerChannelReview } from './SellerChannelReview';
 import { lowestRate } from './SellerStrategies';
@@ -28,9 +28,7 @@ type Props = {
     'payer' | 'maxAtomic'
   > | null;
   offers: readonly ModelOption[];
-  freeShown: boolean;
-  selected: string;
-  automatic: boolean;
+  pick: ReturnType<typeof useSellerPick<ModelOption>>;
   auto?: () => void;
   choose(id: string): void;
   close(): void;
@@ -38,20 +36,13 @@ type Props = {
 export function CatalogSellerDialog({
   name,
   offers,
-  freeShown,
   policy,
-  selected,
-  automatic,
+  pick,
   auto,
   choose,
   close,
 }: Props) {
-  const { manual, choice, expired, strategy, pickOffer, pickStrategy } =
-    useSellerPick(offers, lowestRate(offers), freeShown, {
-      offerId:
-        !automatic && offers.some((o) => o.id === selected) ? selected : '',
-      strategy: auto ? SELLER_STRATEGY.AUTO : SELLER_STRATEGY.CHEAPEST,
-    });
+  const { manual, choice, expired, strategy, pickOffer, pickStrategy } = pick;
   const [reviewId, setReviewId] = useState<string>();
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<'Price' | 'Seller'>('Price');
