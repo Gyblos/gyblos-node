@@ -2,6 +2,7 @@
 // registry-verified sellers found only in the index, persisting replay checks.
 // Only candidate IDs survive: fresh signed Iroh verification still precedes selection and quotes.
 import { randomInt } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { SELLER_BADGES } from '@gyblos/core/constants';
 import {
@@ -28,7 +29,7 @@ import type { BuyerDiscoveryConfig } from './discovery-config';
 import { verifyOpen, type OpenOptions, type OpenRun } from './discovery-open';
 import { readIndexPages } from './discovery-pages';
 import type { BuyerDiscoveryState } from './discovery-storage';
-import { keepKnown, type KnownAnswers } from './known-sellers';
+import { keepKnown, missesKnown, type KnownAnswers } from './known-sellers';
 import {
   BuyerSelectionError,
   type BuyerSelectionConfig,
@@ -254,6 +255,30 @@ function awaitsListing(
   );
 }
 
+type IndexRead = (options: DiscoverOptions) => Promise<boolean>;
+async function readListed(
+  config: BuyerSelectionConfig,
+  options: DiscoverOptions,
+  listed: ReadonlySet<string>,
+  read: IndexRead,
+  signal: AbortSignal,
+) {
+  const complete = await read(options);
+  if (
+    options.pageSize === undefined &&
+    (await missesKnown(config, options, listed))
+  ) {
+    await delay(BUYER_DISCOVERY.renewalWaitMs, undefined, { signal });
+    await read({
+      ...options,
+      indexRead: undefined,
+      pageSize: BUYER_DISCOVERY.rereadPageSize,
+      timeoutMs: BUYER_DISCOVERY.rereadTimeoutMs,
+    }).catch(() => signal.throwIfAborted());
+  }
+  return complete;
+}
+
 export async function discoverBuyerSellers(
   config: BuyerSelectionConfig & { discovery: BuyerDiscoveryConfig },
   state: BuyerDiscoveryState,
@@ -304,7 +329,9 @@ export async function discoverBuyerSellers(
     signal.throwIfAborted();
   };
   try {
-    const complete = await readAllPages(config, options, now, signal, visit);
+    const read: IndexRead = (from) =>
+      readAllPages(config, from, now, signal, visit);
+    const complete = await readListed(config, options, listed, read, signal);
     if (complete && awaitsListing(config, options, accepted, listed))
       options.unlisted?.();
     await keepKnown(config, options, accepted, listed, run, signal);

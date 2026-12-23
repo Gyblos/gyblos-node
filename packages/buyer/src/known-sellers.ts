@@ -18,6 +18,7 @@ export interface KnownAnswer {
   nodeId: string;
   selection: ModelSelection;
   answeredAt: number;
+  unseen?: boolean;
 }
 export type KnownAnswers = (
   listed?: ReadonlySet<string>,
@@ -39,12 +40,19 @@ export function sameModel(first: ModelSelection, second: ModelSelection) {
   );
 }
 
-const KNOWN_SELLER = { listedMs: 600_000, listed: 4096 } as const;
+const KNOWN_SELLER = {
+  listedMs: 600_000,
+  lookAgainMs: 300_000,
+  listed: 4096,
+} as const;
 const ANSWERED_CODES: ReadonlySet<string> = new Set(
   Object.values(CONTROL_CODES).filter(
     (code) => code !== CONTROL_CODES.CANCELLED,
   ),
 );
+
+const current = (at: number, since: number | undefined, lifeMs: number) =>
+  since !== undefined && since <= at && at < since + lifeMs;
 
 export function answeredSellers(
   usable: () => Promise<readonly string[]>,
@@ -52,10 +60,8 @@ export function answeredSellers(
 ) {
   let answers: readonly KnownAnswer[] = [];
   const seen = new Map<string, number>();
-  const within = (since: number | undefined, lifeMs: number) => {
-    const at = now();
-    return since !== undefined && since <= at && at < since + lifeMs;
-  };
+  const within = (since: number | undefined, lifeMs: number) =>
+    current(now(), since, lifeMs);
   const see = (listed: ReadonlySet<string>) => {
     for (const [nodeId, at] of seen)
       if (!within(at, KNOWN_SELLER.listedMs)) seen.delete(nodeId);
@@ -94,7 +100,12 @@ export function answeredSellers(
       see(listed);
       if (!recent().length) return [];
       const open = new Set(await usable().catch(() => []));
-      return recent().filter(({ nodeId }) => open.has(nodeId));
+      return recent()
+        .filter(({ nodeId }) => open.has(nodeId))
+        .map((answer) => ({
+          ...answer,
+          unseen: !within(seen.get(answer.nodeId), KNOWN_SELLER.lookAgainMs),
+        }));
     },
     watching<Options extends { onSellerFailure?: SellerFailureReporter }>(
       options: Options,
@@ -124,26 +135,47 @@ export function answeredSellers(
   };
 }
 
+type KnownOptions = OpenOptions & { known?: KnownAnswers };
+
+async function wanted(
+  { request, pinnedNodeId }: BuyerSelectionConfig,
+  options: KnownOptions,
+  listed: ReadonlySet<string>,
+) {
+  const answers = (await options.known?.(listed)) ?? [];
+  if (request.maxAtomic === '0') return [];
+  return answers.filter(
+    ({ nodeId, selection }) =>
+      sameModel(selection, request.selection) &&
+      !listed.has(nodeId) &&
+      !options.excluded?.has(nodeId) &&
+      (pinnedNodeId === undefined || pinnedNodeId === nodeId),
+  );
+}
+
+export async function missesKnown(
+  config: BuyerSelectionConfig,
+  options: KnownOptions,
+  listed: ReadonlySet<string>,
+) {
+  return (await wanted(config, options, listed)).some(
+    ({ nodeId, unseen }) =>
+      unseen && !config.sellers.some((seller) => seller.nodeId === nodeId),
+  );
+}
+
 export async function keepKnown(
   config: BuyerSelectionConfig,
-  options: OpenOptions & { known?: KnownAnswers },
+  options: KnownOptions,
   accepted: readonly StaticControlSeller[],
   listed: ReadonlySet<string>,
   run: Pick<OpenRun, 'discovered' | 'kept'>,
   signal: AbortSignal,
 ) {
-  const { request, pinnedNodeId, sellers } = config;
-  const answers = (await options.known?.(listed)) ?? [];
-  if (request.maxAtomic === '0') return;
-  for (const { owner, nodeId, selection } of answers) {
-    if (
-      !sameModel(selection, request.selection) ||
-      listed.has(nodeId) ||
-      options.excluded?.has(nodeId) ||
-      (pinnedNodeId !== undefined && pinnedNodeId !== nodeId)
-    )
-      continue;
-    const configured = sellers.some((seller) => seller.nodeId === nodeId);
+  for (const { owner, nodeId } of await wanted(config, options, listed)) {
+    const configured = config.sellers.some(
+      (seller) => seller.nodeId === nodeId,
+    );
     const seller = configured
       ? accepted.find((held) => held.nodeId === nodeId && held.owner === owner)
       : await openKnown(config, options, { owner, nodeId }, signal);

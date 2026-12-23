@@ -39,6 +39,13 @@ channel ends. A free seller is listed again well before 10 minutes: its
 publication quota is per minute. Both times are kept in the process only, for
 the last 4,096 listed sellers.
 
+The buyer sees the list only when a question reads it. In a conversation without
+pauses that read comes just before the seller is listed again, so a healthy
+seller could go unseen for the whole 10 minutes, and the next question would pay
+a deposit to another. After 5 minutes unseen, the buyer waits one second and
+reads the index once more before it chooses, on each question until it sees the
+seller or the 10 minutes end. A configured seller does not need it.
+
 While a seller is known and a read of the index does not show it:
 
 - it stays a candidate for paid questions on the model it answered. This holds
@@ -82,6 +89,8 @@ those records, as before this decision, without the 3-second limit.
 - The 10 minutes do not bind a seller the buyer configured or chose by hand.
   Such a seller already stayed a candidate without the list, while the records
   the buyer remembers of it were current.
+- A seller removed from the index costs its buyer one second more per question
+  from minute 5 to minute 10.
 - First questions, free questions, and a buyer process that has just started
   still depend on the index.
 - If the index cannot be read at all, selection fails as before.
