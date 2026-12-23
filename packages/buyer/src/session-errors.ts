@@ -46,7 +46,7 @@ import { FREE_BUYER_CODES, PAID_BUYER_CODES } from './constants';
 import { AfterFreeDispatch, FreeBuyerError } from './free-chat-error';
 import type { ChatErrorView } from './free-http';
 import { UnpricedSellerError } from './listing-record';
-import type { ChatRequestDispatch } from './model-routes';
+import { provenRefusal, type ChatRequestDispatch } from './model-routes';
 
 const unavailable = (
   code: ChatErrorView['code'],
@@ -156,7 +156,7 @@ export function classifyPaidError(
 ): ChatErrorView | undefined {
   const view = paidErrorView(error, dispatch);
   if (view?.neverSent && dispatch?.asked)
-    return dispatch.refused
+    return provenRefusal(dispatch)
       ? refusedView(error, view)
       : { ...view, neverSent: false };
   return view && provenUncharged(error) ? { ...view, uncharged: true } : view;
@@ -194,11 +194,16 @@ function paidErrorView(
       new FreeClientError(FREE_EXECUTION_CODES.LIMIT, false),
     );
   if (error instanceof AfterFreeDispatch) {
-    const view =
-      classifyPaidError(error.subsequent) ?? freeErrorView(error.subsequent);
+    const refused = provenRefusal(dispatch);
+    const paid = classifyPaidError(
+      error.subsequent,
+      refused ? dispatch : undefined,
+    );
+    const view = paid ?? freeErrorView(error.subsequent);
     return {
       ...view,
       neverSent: false,
+      ...(!paid && refused && { uncharged: true }),
       status:
         view.status === HTTP_STATUS.tooManyRequests
           ? HTTP_STATUS.serviceUnavailable
@@ -303,12 +308,13 @@ function paidTimeoutView(
     return {
       ...unavailable(FREE_BUYER_CODES.TIMEOUT, false),
       status: HTTP_STATUS.gatewayTimeout,
+      ...(provenRefusal(dispatch) && { uncharged: true }),
     };
   return {
     ...unavailable(
       PAID_EXECUTION_CODES.TIMEOUT,
       dispatch?.dispatched === false,
     ),
-    ...(dispatch?.asked && dispatch.refused && { uncharged: true }),
+    ...(provenRefusal(dispatch) && { uncharged: true }),
   };
 }

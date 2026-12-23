@@ -6,6 +6,7 @@ import { FREE_BUYER_CODES, PAID_BUYER_CODES } from '@gyblos/buyer/constants';
 import { FreeBuyerError } from '@gyblos/buyer/free-chat';
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
+import { afterTaken } from '@gyblos/buyer/quote-selection';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { DEVNET } from '@gyblos/config';
 import { BuyerRoutingError } from '@gyblos/core/buyer-routing';
@@ -98,6 +99,8 @@ const SELLER = '12'.repeat(32);
 const lost = new PaymentSessionError(SESSION_CODES.UNVERIFIED);
 const REFUSED = { asked: true, refused: true } as const;
 const IN_DOUBT = { asked: true } as const;
+const TAKEN = new FreeClientError(FREE_EXECUTION_CODES.BUSY, true);
+const THEN_FREE = { ...REFUSED, paid: false } as const;
 for (const [error, state, blocked, code] of [
   [new UnsentSellerBusyError(SELLER), REFUSED, false, BUYER_ROUTING_CODES.BUSY],
   [
@@ -197,9 +200,39 @@ for (const [error, state, blocked, code] of [
     FREE_BUYER_CODES.UNAVAILABLE,
   ],
   [lost, REFUSED, true, SESSION_CODES.UNVERIFIED],
+  [
+    new DOMException('Request timed out', 'TimeoutError'),
+    THEN_FREE,
+    false,
+    FREE_BUYER_CODES.TIMEOUT,
+  ],
+  [
+    afterTaken(TAKEN, new DiscoveryError(DISCOVERY_ERROR_CODES.NETWORK)),
+    THEN_FREE,
+    false,
+    FREE_BUYER_CODES.INTERNAL,
+  ],
+  [
+    afterTaken(TAKEN, new UnsentBalanceFreeingError(SELLER)),
+    THEN_FREE,
+    false,
+    SESSION_CODES.REQUEST_DECLINED,
+  ],
+  [
+    afterTaken(TAKEN, new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED)),
+    THEN_FREE,
+    true,
+    PAID_BUYER_CODES.UNRESOLVED,
+  ],
+  [
+    afterTaken(TAKEN, new DiscoveryError(DISCOVERY_ERROR_CODES.NETWORK)),
+    IN_DOUBT,
+    true,
+    FREE_BUYER_CODES.INTERNAL,
+  ],
   [new Error('Synthetic uncertain failure'), IN_DOUBT, true, undefined],
 ] as const)
-  void test(`a question that a seller received${state === REFUSED ? ' and refused' : ''} and that ends as ${error.name} ${code ?? ''} is never called unsent and ${blocked ? 'holds' : 'frees'} the desktop budget`, async (t) => {
+  void test(`a question that a seller received${'refused' in state ? ' and refused' : ''}${state === THEN_FREE ? ', that went on to a free seller' : ''} and that ends as ${error.name} ${code ?? ''} is never called unsent and ${blocked ? 'holds' : 'frees'} the desktop budget`, async (t) => {
     let calls = 0;
     let saved: string | undefined;
     const budget = new X402Budget({

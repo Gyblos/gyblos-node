@@ -30,7 +30,7 @@ import {
   type ChatPayment,
   type ChatStreamFormat,
 } from './free-sse';
-import type { ChatRequestDispatch } from './model-routes';
+import { provenRefusal, type ChatRequestDispatch } from './model-routes';
 import { priceChangeWire } from './price-change-wire';
 import { slowSellerMessage } from './slow-seller';
 
@@ -144,7 +144,7 @@ export const chatErrorView = (
   return {
     ...view,
     neverSent: false,
-    ...(!classified && dispatch.refused && { uncharged: true }),
+    ...(!classified && provenRefusal(dispatch) && { uncharged: true }),
   };
 };
 export function chatErrorMessage(

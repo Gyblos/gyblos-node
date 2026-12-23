@@ -56,6 +56,9 @@ export interface ChatRequestDispatch {
   refused?: true;
 }
 
+export const provenRefusal = (dispatch: ChatRequestDispatch | undefined) =>
+  dispatch?.asked === true && dispatch.refused === true;
+
 export function attemptRouteStarted(
   dispatch: ChatRequestDispatch | undefined,
   paid: boolean,
