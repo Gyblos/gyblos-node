@@ -75,16 +75,24 @@ function limit(
 
 // The values the seller serves with: the file's [limits] over the built-in defaults. "Per minute" holds
 // because the rate window (TRANSPORT_LIMITS.rateWindowMs) is fixed at one minute.
-export function sellerLimits(limits: NodeLimits = {}): SellerLimits {
+export function sellerLimits(
+  limits: NodeLimits = {},
+  offers = 1,
+): SellerLimits {
   const { maxConcurrentRequests } = limits;
-  const requests = maxConcurrentRequests ?? 1;
+  const requests = requestsAtOnce(maxConcurrentRequests, offers);
   const requestsPerWindow =
     limits.requestsPerMinute ?? TRANSPORT_LIMITS.requestsPerWindow;
   const maxConnections =
     limits.maxConnections ??
     Math.max(
       TRANSPORT_LIMITS.maxConnections,
-      requests * POOL_CONNECTIONS_PER_SLOT,
+      Math.min(
+        requests * POOL_CONNECTIONS_PER_SLOT,
+        maxConcurrentRequests === undefined && limits.globalRequestsPerMinute
+          ? Math.floor(limits.globalRequestsPerMinute / requestsPerWindow)
+          : Number.POSITIVE_INFINITY,
+      ),
     );
   const globalRequestsPerWindow =
     limits.globalRequestsPerMinute ??
@@ -175,14 +183,18 @@ export function readLimits(
   return withoutUndefined(read);
 }
 
-export function sellerCapacity({
-  maxConcurrentRequests: limit,
-  transport,
-}: SellerLimits) {
-  const perOffer = limit ?? 1;
+const requestsAtOnce = (limit: number | undefined, offers: number) =>
+  limit ?? Math.min(offers, SELLER_LIMIT_CEILINGS.maxConcurrentRequests);
+
+export function sellerCapacity(
+  { maxConcurrentRequests: limit, transport }: SellerLimits,
+  offers = 1,
+) {
+  const requests = requestsAtOnce(limit, offers);
   return {
-    perOffer,
+    perOffer: limit ?? 1,
     slots: limit === undefined ? undefined : new GenerationSlots(limit),
-    operations: perOffer > 1 ? transport.maxConcurrent : 1,
+    requests,
+    operations: requests > 1 ? transport.maxConcurrent : 1,
   };
 }

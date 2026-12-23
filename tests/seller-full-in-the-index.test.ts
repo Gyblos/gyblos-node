@@ -3,10 +3,13 @@ import test from 'node:test';
 
 import { createBuyerControlClient } from '@gyblos/buyer/control';
 import { OFFER_LIFETIME_MS } from '@gyblos/core/constants';
+import { FreeSellerLedger } from '@gyblos/core/free-admission';
 import { GenerationSlots } from '@gyblos/core/generation-slots';
 import { fetchSellers, publishRecord } from '@gyblos/discovery-http';
 import { createSellerControlService } from '@gyblos/node/control';
 import { observeControlReadiness } from '@gyblos/node/control-readiness';
+import { createSellerFreeExecution } from '@gyblos/node/free-execution';
+import { sellerCapacity, sellerLimits } from '@gyblos/node/node-config-limits';
 import { createSellerRecords } from '@gyblos/node/public-records';
 import { openSellerSequence } from '@gyblos/node/public-sequence';
 import { createSellerPublisher } from '@gyblos/node/publisher';
@@ -17,7 +20,9 @@ import {
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import type { Engine, EngineResult } from '@gyblos/protocol/engine';
 
+import { batchDeferred } from './support/batch-deferred';
 import { controlLoopback } from './support/control-loopback';
+import { freeSellerFixture } from './support/free-seller';
 import { publicationIndex } from './support/publication-index';
 import { sellerPublicationFixture } from './support/seller-publication';
 
@@ -62,7 +67,7 @@ void test('during one long answer a seller with a limit of 1 stays in the index 
     },
     { perOffer: 1, slots: new GenerationSlots(1) },
   );
-  const set = new SellerOfferSet(now, true);
+  const set = new SellerOfferSet(now);
   set.add({
     index: 0,
     selection: run.context.models[0]!.selection,
@@ -152,4 +157,61 @@ void test('during one long answer a seller with a limit of 1 stays in the index 
   for (const row of seen.filter(({ second }) => second >= 100))
     t.diagnostic(`${row.second}s index=${row.listed} buyer sees ${row.buyer}`);
   assert.ok(seen.every(({ listed }) => listed === 1));
+});
+
+void test('with nothing configured, two offers answer one request each at the same time', async () => {
+  const capacity = sellerCapacity(sellerLimits({}, 2), 2);
+  const f = await freeSellerFixture({ dailyTokenCap: 1000, perBuyerCap: 1000 });
+  const ledger = new FreeSellerLedger(
+    f.options.now() - 1,
+    100,
+    capacity.operations,
+  );
+  const gate = batchDeferred<void>();
+  let running = 0;
+  const offer = () => {
+    const observed = observeControlReadiness(
+      {
+        ...f.options.engine,
+        generate: async () => {
+          running++;
+          await gate.promise;
+          return { ...RESULT, text: 'answer' };
+        },
+      },
+      f.options.now() + 60_000,
+      f.options.now,
+      undefined,
+      {
+        perOffer: capacity.perOffer,
+        slots: capacity.slots ?? new GenerationSlots(capacity.perOffer),
+      },
+    );
+    return createSellerFreeExecution({
+      ...f.options,
+      ledger,
+      engine: observed.engine,
+      readiness: observed.readiness,
+      reserve: observed.reserve,
+    });
+  };
+  const [left, right] = [offer(), offer()];
+  const signal = new AbortController().signal;
+  const [a, b] = ['a'.repeat(64), 'b'.repeat(64)];
+  const first = left!.respond(await f.request(1, a), a, signal);
+  for (let turn = 0; turn < 400 && !running; turn++)
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(running, 1);
+  const second = right!.respond(await f.request(2, b), b, signal);
+  const outcome = await Promise.race([
+    second.then((value) => value.error?.code ?? 'answered'),
+    (async () => {
+      for (let turn = 0; turn < 400 && running < 2; turn++)
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      return running < 2 ? 'nothing happened' : 'running beside the first';
+    })(),
+  ]);
+  gate.resolve();
+  await Promise.all([first, second]);
+  assert.equal(outcome, 'running beside the first');
 });

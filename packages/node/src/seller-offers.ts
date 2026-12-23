@@ -5,6 +5,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { SELLER_READINESS } from '@gyblos/config';
+import { GenerationSlots } from '@gyblos/core/generation-slots';
 import {
   CONTROL_METERING_MODES,
   ENGINE_ERROR_CODES,
@@ -17,10 +18,7 @@ import {
 
 import { NODE_ERROR_CODES } from './constants';
 import { checkedControlOffer } from './control-offers';
-import {
-  observeControlReadiness,
-  type GenerationCapacity,
-} from './control-readiness';
+import { observeControlReadiness } from './control-readiness';
 import { createDeclaredEstimate } from './declared-estimate';
 import type {
   EngineDependencies,
@@ -45,7 +43,7 @@ export interface SellerOfferDependencies extends EngineDependencies {
   record: (index: number, record: ReadinessRecord) => Promise<void>;
   // The engine registry unless a test supplies its own plugins.
   create?: typeof createSellerEngine;
-  capacity?: GenerationCapacity;
+  capacity?: { perOffer: number; slots?: GenerationSlots };
   now?: () => number;
 }
 
@@ -152,6 +150,8 @@ export async function liveSellerOffer(
   dependencies: Pick<SellerOfferDependencies, 'snapshot' | 'now' | 'capacity'>,
 ): Promise<LiveSellerOffer> {
   const { prepared, settings } = warmed;
+  const { perOffer = 1, slots = new GenerationSlots(perOffer) } =
+    dependencies.capacity ?? {};
   // Every generation teaches the offer how fast it reads, so its quotes refuse what it cannot read in time.
   const reading = readingSpeedEngine(prepared.engine);
   const observation = observeControlReadiness(
@@ -166,7 +166,7 @@ export async function liveSellerOffer(
           snapshot: dependencies.snapshot,
         }),
     },
-    dependencies.capacity,
+    { perOffer, slots },
   );
   const live: LiveSellerOffer = {
     index: settings.engine.index,

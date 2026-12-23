@@ -216,22 +216,25 @@ void test('a question cancels a running check and the seller keeps the previous 
   assert.equal(await price(), 'price');
 });
 
-void test('the seller gives no price while a cancelled check still holds the engine, and then opens by itself', async (t) => {
-  const { check, live, price, set, records } = await checkedSeller(t, {
+void test('the seller says busy while a cancelled check still holds the engine, expired once the previous one ends, and then opens by itself', async (t) => {
+  const { check, live, pass, price, set, records } = await checkedSeller(t, {
     tickMs: 60_000,
   });
   set.start(() => records.refresh());
   await check.begin();
-  await live.engine.generate(QUESTION);
+  live.reserve()!.release();
+  assert.equal(await price(), CONTROL_CODES.BUSY);
+  assert.equal(live.reserve(), undefined);
+  pass(CHECK_LEFT_MS);
   assert.equal(await price(), CONTROL_CODES.EXPIRED);
-  await assert.rejects(live.engine.generate(QUESTION), {
-    code: ENGINE_ERROR_CODES.UNAVAILABLE,
-  });
+  check.finish();
+  await delay(0);
+  await check.begin();
   check.finish();
   for (let turn = 0; turn < 100 && (await price()) !== 'price'; turn++)
     await delay(5);
   assert.equal(await price(), 'price');
-  assert.equal(check.started(), 1);
+  assert.equal(check.started(), 2);
 });
 
 void test('an answer that outlives the previous check starts the next one as soon as it ends', async (t) => {

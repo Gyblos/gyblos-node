@@ -5,12 +5,43 @@ import { CONTROL_CAPACITY } from '@gyblos/core/constants';
 import { SELLER_LIMIT_CEILINGS } from '@gyblos/node/constants';
 import { sellerCapacity, sellerLimits } from '@gyblos/node/node-config-limits';
 
-void test('without a limit a seller has no shared slots and one paid turn', () => {
+void test('without a limit a seller with one offer takes one request and one paid turn', () => {
   assert.deepEqual(sellerCapacity(sellerLimits()), {
     perOffer: 1,
     slots: undefined,
+    requests: 1,
     operations: 1,
   });
+});
+
+void test('without a limit a seller takes one request per offer, with the turns and connections for all', () => {
+  for (const offers of [2, 5, 32]) {
+    const limits = sellerLimits({}, offers);
+    const capacity = sellerCapacity(limits, offers);
+    const requests = Math.min(
+      offers,
+      SELLER_LIMIT_CEILINGS.maxConcurrentRequests,
+    );
+    assert.equal(limits.maxConcurrentRequests, undefined);
+    assert.equal(capacity.perOffer, 1);
+    assert.equal(capacity.slots, undefined);
+    assert.equal(capacity.requests, requests);
+    assert.equal(capacity.operations, 2 * requests);
+    assert.equal(limits.transport.maxConcurrent, 2 * requests);
+    assert.ok(limits.transport.maxConnections >= 4 * requests);
+  }
+});
+
+void test('without a limit more offers never open more connections than the file budget covers', () => {
+  const { transport } = sellerLimits(
+    { requestsPerMinute: 30, globalRequestsPerMinute: 300 },
+    5,
+  );
+  assert.equal(transport.maxConnections, 10);
+  assert.equal(
+    sellerLimits({ maxConnections: 8 }, 5).transport.maxConnections,
+    8,
+  );
 });
 
 void test('a limit of one shares a single slot between every offer', () => {

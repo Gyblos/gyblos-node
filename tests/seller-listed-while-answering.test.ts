@@ -104,7 +104,7 @@ function world(
       observation,
     } as unknown as LiveSellerOffer;
   });
-  const set = new SellerOfferSet(Date.now, true);
+  const set = new SellerOfferSet(Date.now);
   for (const offer of offers) set.add(offer);
   set.start(async () => {});
   t.after(() => set.stop());

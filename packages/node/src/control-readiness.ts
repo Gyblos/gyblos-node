@@ -3,9 +3,9 @@ import { addAbortListener } from 'node:events';
 
 import { SELLER_READINESS } from '@gyblos/config';
 import type { QuoteReadiness } from '@gyblos/core/control-quotes';
-import type {
-  CheckPlace,
+import {
   GenerationSlots,
+  type CheckPlace,
 } from '@gyblos/core/generation-slots';
 import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
 import { controlInteger } from '@gyblos/protocol/control-validation';
@@ -32,7 +32,7 @@ export interface GenerationHold {
 }
 export interface GenerationCapacity {
   perOffer: number;
-  slots?: GenerationSlots;
+  slots: GenerationSlots;
 }
 class SellerReadiness {
   readonly engine: Engine;
@@ -59,7 +59,10 @@ class SellerReadiness {
     validUntil: number,
     private readonly now: () => number,
     private readonly renewal?: SellerReadinessRenewal,
-    private readonly capacity: GenerationCapacity = { perOffer: 1 },
+    private readonly capacity: GenerationCapacity = {
+      perOffer: 1,
+      slots: new GenerationSlots(1),
+    },
   ) {
     controlInteger(capacity.perOffer, 1);
     if (renewal) {
@@ -158,8 +161,7 @@ class SellerReadiness {
         ? this.due(now) && now - this.checkedAt >= tickMs
         : idle && this.validUntil <= now
     )
-      if (this.capacity.slots) this.retry();
-      else this.wake?.();
+      this.retry();
     else if (idle) void this.available?.();
   }
   private async generate(input: EngineInput) {
@@ -193,11 +195,8 @@ class SellerReadiness {
     }
   }
   readonly reserve = (): GenerationHold | undefined => {
-    const { slots } = this.capacity;
-    if (!slots)
-      return { engine: this.engine, readiness: this.readiness, release() {} };
     if (this.stopped || this.taken >= this.capacity.perOffer) return undefined;
-    const place = slots.take();
+    const place = this.capacity.slots.take();
     if (!place) return undefined;
     this.reserved++;
     let waiting = true;
@@ -235,7 +234,7 @@ class SellerReadiness {
     return {
       generation: this.generation,
       busy:
-        (slots?.full && !this.hung) ||
+        (slots.full && !this.hung) ||
         (this.taken > this.stuck && this.taken >= perOffer),
       observedAt: this.observedAt,
       validUntil:
@@ -252,11 +251,11 @@ class SellerReadiness {
     if (this.occupied >= this.capacity.perOffer) return this.proven(renewal);
     const controller = new AbortController();
     const { slots } = this.capacity;
-    const place = slots?.takeForCheck(
+    const place = slots.takeForCheck(
       () => controller.abort(),
       () => this.yielding,
     );
-    if (slots && !place) {
+    if (!place) {
       slots.wait(this.retry);
       return this.proven(renewal);
     }
@@ -295,7 +294,7 @@ class SellerReadiness {
         const { withheld } = this;
         this.checking = undefined;
         this.place = undefined;
-        place?.free();
+        place.free();
         if (withheld) void this.available?.();
       });
     // Keep checking occupied until actual settlement; an ignored abort cannot spawn another check.
@@ -344,12 +343,7 @@ class SellerReadiness {
     const available = async () => {
       const state = this.readiness();
       const now = this.now();
-      if (
-        !this.stopped &&
-        (this.capacity.slots || !state.busy) &&
-        state.observedAt <= now &&
-        state.validUntil > now
-      )
+      if (!this.stopped && state.observedAt <= now && state.validUntil > now)
         await onAvailable?.();
     };
     const invalidate = () => this.invalidate();

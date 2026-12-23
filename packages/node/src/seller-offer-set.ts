@@ -37,10 +37,7 @@ export class SellerOfferSet implements ControlOffers {
   private stopped = false;
   private onAvailable: (() => Promise<unknown>) | undefined;
   private running = false;
-  constructor(
-    private readonly now: () => number = Date.now,
-    private readonly parallel = false,
-  ) {}
+  constructor(private readonly now: () => number = Date.now) {}
 
   add(offer: LiveSellerOffer) {
     if (
@@ -71,9 +68,7 @@ export class SellerOfferSet implements ControlOffers {
     const considered = members.length ? members : states;
     return {
       generation: this.generation,
-      busy: members.length
-        ? !this.parallel && members.every(({ state }) => state.busy)
-        : states.some(({ state }) => state.busy),
+      busy: !members.length && states.some(({ state }) => state.busy),
       observedAt: Math.max(
         0,
         ...considered.map(({ state }) => state.observedAt),

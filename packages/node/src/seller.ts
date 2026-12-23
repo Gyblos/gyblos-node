@@ -202,7 +202,7 @@ export async function startSeller(
     });
     await stage('private-engine-warmup');
     // The seller runs its engines; startup only warms each at its offer URL and never starts one.
-    const capacity = sellerCapacity(settings.limits);
+    const capacity = sellerCapacity(settings.limits, settings.offers.length);
     const offerDependencies = {
       capacity,
       create: options.createEngine,
@@ -231,7 +231,7 @@ export async function startSeller(
     // Free execution signs only with the owner key; it also fills the quote's unused payment roles.
     const owner = await roleSigner(P2P_ROLES.SELLER, 'owner');
     await stage('control-readiness');
-    const offers = new SellerOfferSet(Date.now, capacity.slots !== undefined);
+    const offers = new SellerOfferSet();
     for (const warmed of ready)
       offers.add(await liveSellerOffer(warmed, offerDependencies));
     const { payments } = options;
@@ -340,7 +340,7 @@ export async function startSeller(
       nodeId: config.nodeId,
       store: receiptStore,
       signer: nodeSigner,
-      slots: capacity.perOffer,
+      slots: capacity.requests,
     });
     disposers.push(receipts.close);
     // Sends this seller's receipts to the metrics collector; failures only delay, never block serving.

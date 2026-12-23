@@ -4,9 +4,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
-import { CONTROL_CODES } from '@gyblos/protocol/constants';
+import { CONTROL_CODES, MODEL_IDS } from '@gyblos/protocol/constants';
 
 import {
+  CLI_E2E_MODEL,
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
   cliE2eHost,
@@ -26,6 +27,7 @@ import {
 import { cliE2eUntil } from '../support/cli-e2e-wait';
 
 const ONE_AT_ONCE = '\n[limits]\nmax_concurrent_requests = 1\n';
+const FREE_MODEL = MODEL_IDS.GEMMA_4_26B;
 const QUIET_MS = 3_000;
 
 type Seller = Awaited<ReturnType<CliE2eHost['seller']>>;
@@ -92,19 +94,20 @@ const sawBusy = (buyer: Buyer) =>
     'the buyer finds the seller busy',
   );
 
-for (const [name, channel, anySeller, leftMs] of [
+for (const [name, channel, anySeller, leftMs, limits] of [
   ['with its own channel, from the list', true, true, 5_000],
   ['with its own channel, from the list', true, true, 20_000],
   ['with no channel, from the list', false, true, 5_000],
   ['with no channel, of its only seller', false, false, 5_000],
-] as const)
+  ['for a seller with nothing configured', false, true, 5_000, ''],
+] as const satisfies [string, boolean, boolean, number, string?][])
   void test(
     `a question ${name}, waits for the ${leftMs / 1000} s a seller still needs for another buyer`,
     OPTIONS,
     (t) =>
       hosted(t, async (host, newEngine) => {
         const engine = newEngine();
-        const seller = await paidSeller(host, engine);
+        const seller = await paidSeller(host, engine, { limits });
         await cliE2eListed(host, seller);
         const known = await started(host, [seller]);
         const late = await started(
@@ -188,5 +191,63 @@ void test(
       assert.equal(await late.balance(), funds);
       answered(await late.ask('again'));
       assert.equal(seller.generations(), generations + 1);
+    }),
+);
+
+void test(
+  'a seller with nothing configured answers one buyer of its paid offer and one of its free offer at once',
+  OPTIONS,
+  (t) =>
+    hosted(t, async (host, newEngine) => {
+      const engine = newEngine();
+      const seller = await host.seller(
+        CLI_E2E_OFFERS.PAID,
+        CLI_E2E_PRICES.LOW,
+        undefined,
+        engine.completion,
+        {
+          config: (indexUrl, engineUrl) => {
+            const offers = [
+              [CLI_E2E_OFFERS.PAID, CLI_E2E_MODEL],
+              [CLI_E2E_OFFERS.FREE, FREE_MODEL],
+            ] as const;
+            const [paid, free] = offers.map(([offer, model]) =>
+              cliE2eSellerConfig(
+                SOLANA_NETWORKS.MAINNET,
+                indexUrl,
+                engineUrl,
+                offer,
+                CLI_E2E_PRICES.LOW,
+                { model },
+              ),
+            );
+            return `${paid!}\n${free!.slice(free!.indexOf('[[offers]]'))}`;
+          },
+        },
+      );
+      const paying = await started(host, [seller]);
+      const free = await started(host, [seller], (config) => {
+        const { selection, maxTokens } = config.request;
+        config.models = [
+          {
+            id: FREE_MODEL,
+            aliases: [],
+            selection: { ...selection, modelId: FREE_MODEL },
+            maxTokens,
+          },
+        ];
+      });
+      answered(await paying.ask('open'));
+      engine.stall(true);
+      const answers = [
+        await stream(paying, 'paid', AbortSignal.timeout(READ_MS)),
+        await stream(free, 'free', AbortSignal.timeout(READ_MS), {
+          body: { model: FREE_MODEL },
+        }),
+      ];
+      engine.finish();
+      for (const answer of answers)
+        assert.match(await answer.rest(), /\[DONE\]/u);
+      assert.equal((await free.pool()).length, 0);
     }),
 );

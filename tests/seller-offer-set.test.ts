@@ -23,7 +23,7 @@ const shape = (state: QuoteReadiness) => ({
   validUntil: state.validUntil,
 });
 
-void test('with one offer the catalog readiness is that offer’s, through generation, renewal and failure', () => {
+void test('with one offer the catalog readiness is that offer’s, but it stays listed while it generates', () => {
   const a = fakeLiveOffer(0, NOW);
   const set = setOf(a);
   const states: Partial<QuoteReadiness>[] = [
@@ -39,13 +39,18 @@ void test('with one offer the catalog readiness is that offer’s, through gener
   ];
   for (const state of states) {
     a.set(state);
-    assert.deepEqual(shape(set.readiness()), shape(a.live.readiness()));
+    const own = a.live.readiness();
+    const listed = own.validUntil > NOW;
+    assert.deepEqual(
+      shape(set.readiness()),
+      shape({ ...own, busy: own.busy && !listed }),
+    );
   }
 });
 
-void test('a seller of several requests keeps its catalog while it is full', () => {
+void test('a seller keeps its catalog while it is full', () => {
   const a = fakeLiveOffer(0, NOW);
-  const set = new SellerOfferSet(() => NOW, true);
+  const set = new SellerOfferSet(() => NOW);
   set.add(a.live);
   a.set({ busy: true });
   assert.equal(set.readiness().busy, false);
@@ -122,14 +127,15 @@ void test('with nothing listed the catalog is busy while an offer is checking, a
   assert.deepEqual(shape(set.readiness()), shape(a.live.readiness()));
 });
 
-void test('the catalog is busy only when every listed offer is busy', () => {
+void test('a listed catalog is never busy, also while every offer is', () => {
   const a = fakeLiveOffer(0, NOW);
   const b = fakeLiveOffer(1, NOW);
   const set = setOf(a, b);
   a.set({ busy: true });
   assert.equal(set.readiness().busy, false);
   b.set({ busy: true });
-  assert.equal(set.readiness().busy, true);
+  assert.equal(set.readiness().busy, false);
+  assert.equal(set.listed().length, 2);
 });
 
 void test('offers list in config.toml order and an index or selection is added once', () => {

@@ -6,7 +6,7 @@ import { SellerOfferSet } from '@gyblos/node/seller-offer-set';
 
 import { welcomeFixture } from './support/welcome-spending';
 
-void test('without a limit a credit still being reserved leaves the offer free for paid buyers', async (t) => {
+void test('a credit being reserved takes the place of its offer and the seller stays listed', async (t) => {
   const f = await welcomeFixture();
   const now = f.live.readiness().observedAt;
   const { engine, readiness, reserve } = observeControlReadiness(
@@ -28,5 +28,5 @@ void test('without a limit a credit still being reserved leaves the offer free f
     .serve()
     .respond(f.request, f.peer, new AbortController().signal);
   assert.equal(answer.result?.text, 'answer');
-  assert.deepEqual(during, [false, false]);
+  assert.deepEqual(during, [true, false]);
 });

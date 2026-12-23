@@ -42,7 +42,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 function seller(
   t: test.TestContext,
   perOffer: number,
-  slots: GenerationSlots | null = new GenerationSlots(perOffer),
+  slots = new GenerationSlots(perOffer),
 ) {
   let now = START;
   const model = { name: 'synthetic', digest: 'synthetic', contextTokens: 2048 };
@@ -79,7 +79,7 @@ function seller(
         return { model, offerExpiresAt: now + VALID_MS };
       },
     },
-    { perOffer, slots: slots ?? undefined },
+    { perOffer, slots },
   );
   t.after(async () => {
     for (const check of checks) check.resolve();
@@ -183,18 +183,17 @@ void test('two offers share the seller limit', (t) => {
   assert.equal(left.observed.reserve(), undefined);
 });
 
-void test('without a limit only a running engine makes an offer busy, and only that offer', async (t) => {
-  const left = seller(t, 1, null);
-  const right = seller(t, 1, null);
+void test('with its own slot an offer in use leaves every other offer free', async (t) => {
+  const left = seller(t, 1);
+  const right = seller(t, 1);
   const hold = left.hold();
-  assert.equal(left.full(), false);
-  const work = generate(hold);
   assert.equal(left.full(), true);
-  assert.equal(hold.readiness().busy, true);
   assert.equal(right.full(), false);
+  const work = generate(hold);
+  const beside = generate(right.hold());
   left.calls[0]!.resolve(RESULT);
-  await work;
-  hold.release();
+  right.calls[0]!.resolve(RESULT);
+  await Promise.all([work, beside]);
   assert.equal(left.full(), false);
 });
 
