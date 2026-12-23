@@ -35,6 +35,8 @@ void test('stopping processes by name or pattern is reported with its line', () 
 void test('stopping one known process and listing processes are accepted', () => {
   for (const line of [
     "child.kill('SIGKILL');",
+    'assert.ok(child.kill(), `pid ${pid} still runs`);',
+    'kill "$(cat "$D/seller.pid")"',
     'process.kill(pid, 0);',
     'kill -0 "$pid"',
     'kill 4242',

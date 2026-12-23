@@ -3,7 +3,7 @@ const BY_NAME = [
   /\btaskkill\b.*\/im\b/i,
   /\bstop-process\b.*-name\b/i,
   /\bfuser\b.*\s-\w*k/,
-  /\bkill\b[^;&|]*(?:\$\(|`)/,
+  /\bkill\b[^;&|]*(?:\$\(|`)[^)`]*\b(?:pgrep|pidof|ps|lsof)\b/,
   /\bxargs\b.*\bkill\b/,
   /\bkill\s+-\S+\s+-1(?!\d)/,
 ];
