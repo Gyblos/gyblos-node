@@ -91,6 +91,7 @@ import type { ToolId } from './ui/tools';
 import { Button, IconButton } from './ui/UI';
 import { UpdateNotice, useDesktopUpdate } from './ui/UpdateNotice';
 import { UsdcApiKeys } from './ui/UsdcApiKeys';
+import { useBalanceWatch } from './ui/useBalanceWatch';
 import { observeBuyerFunding } from './ui/useBuyerFunding';
 import { useChatArchive } from './ui/useChatArchive';
 import { useDesktopVersion } from './ui/useDesktopVersion';
@@ -168,6 +169,7 @@ export function DesktopApp() {
   }, []);
   const [light, setLight] = useState(prefersLightTheme);
   const x402 = useX402();
+  useBalanceWatch(x402.state.policy?.payer);
   const frameStyle: CSSProperties & {
     '--navigation-width': string;
     '--shell-header-height': string;

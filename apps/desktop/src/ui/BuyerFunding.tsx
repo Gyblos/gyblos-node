@@ -1,5 +1,5 @@
 // Shows the payer used by the local buyer for channel deposits.
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import { DEVNET, MAINNET } from '@gyblos/config/network';
 import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
@@ -11,6 +11,7 @@ import {
   type BuyerFunding,
 } from '../funding/model';
 import { fundingAllowed } from '../wallet/model';
+import { addingFunds } from './balance-watch';
 import { BUTTON_VARIANT } from './constants';
 import { CopyField } from './Form';
 import { Facts, Pair } from './Management';
@@ -110,6 +111,7 @@ export function AddFundsDialog({
   close(): void;
 }) {
   const state = useBuyerFunding(payer);
+  useEffect(() => addingFunds(), []);
   return (
     <Modal
       title={addFundsTitle(state.funding)}
