@@ -1,4 +1,3 @@
-import { ArrowsClockwise, Prohibit, Question } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
@@ -9,6 +8,7 @@ import type { WhenExhaustedSetting } from '../channel-settings';
 import { channelDepositAtomic } from '../funding/model';
 import { X402_ACTION } from '../x402-model';
 import { AmountField } from './AmountField';
+import { ArrowsClockwise, Prohibit, Question } from './Icons';
 import { MaxChannelsSetting } from './MaxChannelsSetting';
 import { ChoiceCard, IconButton } from './UI';
 import type { X402View } from './useX402';

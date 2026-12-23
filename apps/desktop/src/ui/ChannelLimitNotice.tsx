@@ -157,7 +157,7 @@ export function ChannelLimitNotice({
       >
         <AmountEditor
           id="channel-limit-amount"
-          label="New limit · USDC"
+          label="New limit in USDC"
           value={value}
           onChange={setValue}
           unit="USDC"

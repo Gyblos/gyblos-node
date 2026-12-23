@@ -1,0 +1,32 @@
+@container (max-width: 440px) {
+  .desktop-frame .preview-simple-table tr[data-active='true'] {
+    background: var(--soft);
+  }
+  .desktop-frame .preview-simple-table tr[data-active='true'] > * {
+    background: transparent;
+  }
+}
+html
+  .app.desktop-frame
+  .content
+  .ui-list
+  .preview-model-columns
+  > .ui-button.ui-button--ghost:last-child {
+  justify-self: end;
+}
+.desktop-frame :is(.preview-rate-header, .preview-compare-bar) {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.desktop-frame .preview-price-controls {
+  flex-wrap: wrap;
+}
+html
+  .app.desktop-frame
+  .content
+  [aria-label='Model comparison']
+  tr
+  > :is(th, td) {
+  text-align: left;
+}

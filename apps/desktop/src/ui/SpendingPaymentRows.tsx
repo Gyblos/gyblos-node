@@ -1,5 +1,3 @@
-import { ArrowUpRight, CurrencyCircleDollar } from '@phosphor-icons/react';
-
 import { usdcMint } from '../network/model';
 import {
   X402_ACTION,
@@ -8,8 +6,9 @@ import {
   x402PolicyExplorer,
   type X402Record,
 } from '../x402-model';
-import { DataCell } from './DataTable';
+import { DataCell, TableRow } from './DataTable';
 import { historyDate, shortReference } from './history-presentation';
+import { ArrowUpRight, CurrencyCircleDollar } from './Icons';
 import { statusTone } from './status-tone';
 import { Tag } from './Tag';
 import { IconButton } from './UI';
@@ -31,7 +30,7 @@ export function UsdcPaymentRow({
       ? 'Channel approval'
       : 'Confirmed';
   return (
-    <tr>
+    <TableRow>
       <th scope="row">
         {Number.isFinite(date.getTime()) ? (
           <time dateTime={date.toISOString()}>{historyDate(record.at)}</time>
@@ -40,7 +39,7 @@ export function UsdcPaymentRow({
         )}
       </th>
       <DataCell label="Source">Chat</DataCell>
-      <DataCell label="Method">
+      <DataCell label="Method" wide>
         <span className="preview-method">
           <CurrencyCircleDollar size={16} />
           {usdcMint(record.policy.mint) ? 'USDC' : 'x402'}
@@ -56,9 +55,6 @@ export function UsdcPaymentRow({
         <Tag tone={statusTone(status)} dot>
           {status}
         </Tag>
-        <small className="activity-row-meta">
-          {record.selectedModel ?? record.policy.model}
-        </small>
       </DataCell>
       <DataCell label="Payment ID">
         {record.transaction && !buyer.busy ? (
@@ -77,14 +73,12 @@ export function UsdcPaymentRow({
         )}
       </DataCell>
       <DataCell label="Details">
-        {onOpen ? (
+        {onOpen && (
           <IconButton label="Open chat" onClick={onOpen}>
             <ArrowUpRight size={14} />
           </IconButton>
-        ) : (
-          '—'
         )}
       </DataCell>
-    </tr>
+    </TableRow>
   );
 }

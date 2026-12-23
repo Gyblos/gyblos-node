@@ -30,8 +30,8 @@ its deadline waiting for an execution slot returns HTTP 504 with
 1. The app starts its own local buyer. If it is not running, open **Billing →
    Limits → Manage chat budget** and choose **Retry local buyer** or **Connect a
    running buyer**.
-2. Open **API keys**.
-3. Choose **Create your first API key** or **New API key**, then enter a
+2. Open **Connect agents** and choose a tool.
+3. Choose **Create API key**, or **+** beside **API keys**, then enter a
    **Name** and a **Limit for this key** in the displayed asset. A limit of `0`
    allows free models only.
 4. Choose **Create API key**.
@@ -67,10 +67,10 @@ Clients send the key as a bearer token to the Base URL:
 curl "$BASE_URL/models" -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
-Replace `BASE_URL` with the Base URL shown in **API keys**, and set
-`GYBLOS_API_KEY` to the copied key. A client may send the same key in both
-`Authorization: Bearer` and `x-api-key`; sending two different credentials in
-one request is rejected.
+Replace `BASE_URL` with the Base URL shown for **Other tools** in **Connect
+agents**, and set `GYBLOS_API_KEY` to the copied key. A client may send the same
+key in both `Authorization: Bearer` and `x-api-key`; sending two different
+credentials in one request is rejected.
 
 The supported interfaces are OpenAI Chat Completions, OpenAI Responses and
 Anthropic Messages, including text history and streaming. Tool requests need a
@@ -80,9 +80,9 @@ its limit.
 
 ## Connect a coding agent
 
-1. In **API keys**, choose the tool under **Connect a tool** (or **Connect a
-   tool** in the dialog that a key's gear button opens, which selects that key).
-2. Pick the key under **Choose an API key**.
+1. In **Connect agents**, choose the tool under **Choose your coding tool** (or
+   the link button beside a key, which selects that key).
+2. Pick the key in the first step.
 3. Choose **Connect OpenCode**, **Connect Codex**, **Connect Pi** or **Connect
    Claude Code**. **Other tools** creates a key, copies it once in the **API key
    created** dialog, and then copies the Base URL.

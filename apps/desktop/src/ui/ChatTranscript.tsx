@@ -1,10 +1,10 @@
-import { ArrowDown, Check, Copy, PencilSimple } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 
 import type { ChatMessage, ChatSession } from './chat-state';
 import { ChatAnswer } from './ChatAnswer';
 import { ChatUserMessage } from './ChatUserMessage';
 import { BUTTON_VARIANT, CHAT_ROLE } from './constants';
+import { ArrowDown, Check, Copy, PencilSimple } from './Icons';
 import { Button, IconButton } from './UI';
 
 export type ChatTurn = { id: string; user?: ChatMessage; answer?: ChatMessage };

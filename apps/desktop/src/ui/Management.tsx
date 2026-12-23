@@ -1,9 +1,9 @@
 // Shared compact management layout and selectable menus; no service or payment side effects.
-import { Check } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 
 import { Dropdown } from './Dropdown';
 import { FINANCIAL_TONE, type FinancialTone } from './history-constants';
+import { Check } from './Icons';
 import { MenuItem } from './UI';
 
 function FinancialValue({
@@ -65,13 +65,11 @@ export function Facts({
 }
 export function Section({
   title,
-  icon,
   className,
   action,
   children,
 }: {
   title: string;
-  icon?: ReactNode;
   className?: string;
   action?: ReactNode;
   children: ReactNode;
@@ -79,10 +77,7 @@ export function Section({
   return (
     <section className={className ? `ui-section ${className}` : 'ui-section'}>
       <div className="ui-section-title">
-        <h2>
-          {icon}
-          {title}
-        </h2>
+        <h2>{title}</h2>
         {action}
       </div>
       {children}

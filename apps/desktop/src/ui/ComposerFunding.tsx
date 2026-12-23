@@ -46,20 +46,20 @@ export function ComposerFunding({
   return (
     <div className="pk-composer-tab">
       <ComposerFigure
-        label="Total · USDC"
+        label="Total USDC"
         value={figures.total}
         checking={pending || settling}
         checkingText="Checking…"
       />
       <ComposerFigure
-        label="Available · USDC"
+        label="Available USDC"
         value={figures.available}
         checking={pending}
         checkingText="Checking balance…"
         live
       />
       <ComposerFigure
-        label="In open channels · USDC"
+        label="USDC in open channels"
         value={figures.held}
         checking={pending}
         checkingText="Checking…"
@@ -88,7 +88,7 @@ function ComposerFigure({
       aria-live={live ? 'polite' : undefined}
       aria-busy={checking}
     >
-      {live && <span className="sr-only">Balance · last checked · </span>}
+      {live && <span className="sr-only">Balance, last checked, </span>}
       {label}{' '}
       <span className="pk-tab-value">
         {checking ? (

@@ -1,4 +1,3 @@
-import { Check, Copy } from '@phosphor-icons/react';
 import { useEffect, useMemo, useState } from 'react';
 
 import {
@@ -7,6 +6,7 @@ import {
   type CodeLanguage,
   type CodeToken,
 } from './code-highlight';
+import { Check, Copy } from './Icons';
 
 const MAX_HIGHLIGHT_CHARACTERS = 4096;
 const MAX_HIGHLIGHT_LINES = 128;

@@ -35,10 +35,12 @@ const AGE_DAYS: Record<number, number> = {
 };
 const SEED_INDEX = { PINNED: 0, UNREAD: 2 } as const;
 
+export const previewChatAgeDays = (index: number) => AGE_DAYS[index] ?? 0;
+
 export function previewChatSeed(seeded: readonly string[]) {
   return {
     ages: Object.fromEntries(
-      seeded.map((id, index) => [id, AGE_DAYS[index] ?? 0]),
+      seeded.map((id, index) => [id, previewChatAgeDays(index)]),
     ),
     pinned: seeded.filter((_, index) => index === SEED_INDEX.PINNED),
     unread: seeded.filter((_, index) => index === SEED_INDEX.UNREAD),
@@ -308,4 +310,19 @@ export function previewChatTitles(tenChats: boolean) {
       'Outline a release checklist',
     );
   return titles;
+}
+
+export function exampleAnswer(model: string) {
+  return [
+    '## Try a chat request',
+    'In **Connect agents**, copy the Base URL and create an API key. Send this example to `/chat/completions` using your configured client.',
+    '```json',
+    JSON.stringify(
+      { model, messages: [{ role: 'user', content: 'Hello' }] },
+      null,
+      2,
+    ),
+    '```',
+    'Check **Usage** for tokens and **Billing** for charges.',
+  ].join('\n');
 }

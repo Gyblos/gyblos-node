@@ -35,14 +35,12 @@ export async function checkPinnedSeller(
   }
   async function choosePaidSeller() {
     await until(() => !document.querySelector('dialog[open]'));
-    window.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }),
-    );
+    await click('Models');
     (
       await until(() =>
         Array.from(
           document.querySelectorAll<HTMLButtonElement>('.preview-model-head'),
-        ).find((button) => button.textContent.includes('qwen3-0.6b')),
+        ).find((button) => button.title === 'qwen3-0.6b'),
       )
     ).click();
     (

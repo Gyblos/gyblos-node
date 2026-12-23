@@ -107,10 +107,10 @@ export function whenExhaustedSummary(settings: ChannelSettings | undefined) {
   const limitAtomic = continueLimitShown(settings.continueBudgetAtomic);
   return limitAtomic
     ? title +
-        ' · ' +
+        ', ' +
         usdcDigits(limitAtomic) +
-        ' USDC limit · Managed in Settings'
-    : title + ' · Managed in Settings';
+        ' USDC limit, managed in Settings'
+    : title + ', managed in Settings';
 }
 
 export const CHANNEL_NOT_YET = {

@@ -210,7 +210,7 @@ void test('response observations reach the renderer only after a durable channel
   assert.equal(parsed.reply?.metrics?.inputTokens, 12);
   assert.equal(parsed.reply?.metrics?.outputTokens, 8);
   assert.deepEqual(parsed.reply?.metrics?.cost, {
-    amount: '0.000030',
+    amount: '0.00003',
     unit: 'USDC',
     kind: 'recorded',
   });

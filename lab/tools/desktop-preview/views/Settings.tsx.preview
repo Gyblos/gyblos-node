@@ -1,6 +1,6 @@
 // Appearance, account-wide buyer preferences (seller mode, free-model fallback, Testnet) with the
 // proposed buyer config.toml, and product information, built from the shared compact primitives.
-import { Check, Code, CurrencyCircleDollar, FileText, Gauge, GithubLogo, Info, Palette, Question, Storefront, Ticket, Wallet } from '@phosphor-icons/react';
+import { CaretDown, Check, Code, Gauge, Info, Question } from './Icons';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
@@ -9,6 +9,7 @@ import { atomicToUsdc, usdcToAtomic } from '@gyblos/node/node-config-price';
 import { ActionButton } from './ActionButton';
 import { Appearance } from './Appearance';
 import { PREVIEW_ACCOUNT, PREVIEW_EXHAUSTED, PREVIEW_POOL, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
+import { previewExhaustedAfterLimit } from '../../../../lab/tools/desktop-preview/funding';
 import { BUTTON_VARIANT } from './constants';
 import { Dropdown } from './Dropdown';
 import { FormActions, FormField, FormInput, ValueField } from './Form';
@@ -30,7 +31,6 @@ import {
   TONE,
   PreviewKitShowcase,
   previewCompact,
-  PreviewSectionIcon,
   READY_SELLER_MODES,
   SELLER_MODES,
   setPreviewSetting,
@@ -77,13 +77,13 @@ function ChannelDeposit({ disabled }: { disabled: boolean }) {
   const [value, setValue] = useState(() => atomicToUsdc(BigInt(saved)));
   const [error, setError] = useState(() => channelDepositError(atomicToUsdc(BigInt(saved))));
   return (
-    <div>
-      <span>
+    <div className="preview-setting-row">
+      <label htmlFor="channel-deposit" className="preview-setting-copy">
         Deposit per channel
         <small id="channel-deposit-help" className="ui-help-text">
           {disabled ? 'Applies when channels are on.' : 'Each new channel opens with this deposit.'}
         </small>
-      </span>
+      </label>
       <div className="preview-setting-control">
         <div className="preview-deposit-field">
           <CompactAmount
@@ -101,9 +101,9 @@ function ChannelDeposit({ disabled }: { disabled: boolean }) {
             parse={channelDepositAtomic}
             format={atomicToUsdc}
             step={CHANNEL_DEPOSIT_MINIMUM}
+            disabled={disabled}
             invalid={!!error}
             describedBy={error ? 'channel-deposit-error' : 'channel-deposit-help'}
-            disabled={disabled}
           />
           {error && (
             <p id="channel-deposit-error" className="preview-field-error" role="alert">
@@ -117,6 +117,7 @@ function ChannelDeposit({ disabled }: { disabled: boolean }) {
 }
 
 function continueLimitError(value: string, depositAtomic: string) {
+  if (!value.trim()) return '';
   const atomic = channelDepositAtomic(value);
   if (atomic === null) return 'Enter a valid USDC amount.';
   const minimum = BigInt(depositAtomic);
@@ -128,16 +129,16 @@ function continueLimitError(value: string, depositAtomic: string) {
 function ChannelContinueLimit() {
   const depositAtomic = usePreviewSetting('channelDepositAtomic');
   const saved = usePreviewSetting('continueAtomic');
-  const [value, setValue] = useState(() => atomicToUsdc(BigInt(saved)));
+  const [value, setValue] = useState(() => (saved === null ? '' : atomicToUsdc(BigInt(saved))));
   const error = continueLimitError(value, depositAtomic);
   return (
-    <div>
-      <span>
+    <div className="preview-setting-row">
+      <label htmlFor="continue-limit" className="preview-setting-copy">
         Continue limit
         <small id="continue-limit-help" className="ui-help-text">
           {PREVIEW_COPY.continueLimitHelp}
         </small>
-      </span>
+      </label>
       <div className="preview-setting-control">
         <div className="preview-deposit-field">
           <CompactAmount
@@ -146,13 +147,15 @@ function ChannelContinueLimit() {
             value={value}
             onChange={(next) => {
               setValue(next);
-              const atomic = channelDepositAtomic(next);
-              if (!continueLimitError(next, depositAtomic) && atomic !== null)
-                setPreviewSetting('continueAtomic', String(atomic));
+              if (continueLimitError(next, depositAtomic)) return;
+              const atomic = next.trim() ? channelDepositAtomic(next) : null;
+              setPreviewSetting('continueAtomic', atomic === null ? null : String(atomic));
+              if (window.previewExhausted && atomic !== null) Object.assign(window, { previewExhausted: previewExhaustedAfterLimit(window.previewExhausted, String(atomic)) });
             }}
             parse={channelDepositAtomic}
             format={atomicToUsdc}
             step={BigInt(depositAtomic)}
+            placeholder="No limit"
             invalid={!!error}
             describedBy={error ? 'continue-limit-error' : 'continue-limit-help'}
           />
@@ -177,13 +180,13 @@ function ChannelMaxCount() {
   const [value, setValue] = useState(String(saved));
   const invalid = channelCount(value) === null;
   return (
-    <div>
-      <span>
+    <div className="preview-setting-row">
+      <label htmlFor="max-channels" className="preview-setting-copy">
         {PREVIEW_COPY.maxChannels}
         <small id="max-channels-help" className={invalid ? 'preview-field-error' : 'ui-help-text'} role={invalid ? 'alert' : undefined}>
           {invalid ? 'Enter a whole number from 1 to ' + PREVIEW_POOL.MAX_LIMIT + '.' : PREVIEW_COPY.maxChannelsHelp}
         </small>
-      </span>
+      </label>
       <div className="preview-setting-control">
         <CompactAmount
           id="max-channels"
@@ -207,11 +210,11 @@ function ChannelMaxCount() {
 
 const BUYER_CONFIG_PATH = '~/.gyblos/buyer/config.toml';
 
-function buyerConfig(mode: SellerMode, freeFallback: boolean, showTestnet: boolean) {
+function buyerConfig(mode: SellerMode, freeFallback: boolean, developerMode: boolean) {
   const key = (value: SellerMode) => value.toLowerCase().replaceAll(' ', '_');
   return [
     '[network]',
-    'show_testnet = ' + showTestnet,
+    'developer_mode = ' + developerMode,
     '',
     '[funds]',
     'free_fallback = ' + freeFallback,
@@ -220,15 +223,14 @@ function buyerConfig(mode: SellerMode, freeFallback: boolean, showTestnet: boole
     'mode = "' + key(mode) + '"',
   ].join('\n');
 }
-function chooseShowTestnet(show: boolean) {
-  setPreviewSetting('showTestnet', show);
+function chooseDeveloperMode(on: boolean) {
+  setPreviewSetting('developerMode', on);
   const params = new URLSearchParams(location.search);
-  if (show) {
-    params.delete(PREVIEW_QUERY.NETWORK);
-    params.delete(PREVIEW_QUERY.TESTNET);
+  if (on) {
+    params.set(PREVIEW_QUERY.DEVELOPER, PREVIEW_QUERY.DEVELOPER_ON);
   } else {
-    params.set(PREVIEW_QUERY.NETWORK, PREVIEW_QUERY.NETWORK_MAINNET);
-    params.set(PREVIEW_QUERY.TESTNET, PREVIEW_QUERY.TESTNET_HIDDEN);
+    params.delete(PREVIEW_QUERY.DEVELOPER);
+    params.delete(PREVIEW_QUERY.NETWORK);
   }
   history.replaceState(null, '', '?' + params.toString());
   window.dispatchEvent(new Event(PREVIEW_EVENT.NETWORK));
@@ -251,7 +253,7 @@ function PromoCodeSection() {
   const [draft, setDraft] = useState(code);
   const tag = code ? promoCodeTag(code) : null;
   return (
-    <Section title="Promo code" icon={<PreviewSectionIcon icon={Ticket} />}>
+    <Section title="Promo code">
       <div className="preview-settings-rows">
         <div>
           <span>
@@ -294,14 +296,15 @@ function PromoCodeSection() {
   );
 }
 function BuyerPreferences() {
+  const [advanced, setAdvanced] = useState(false);
+  const automaticChannels = usePreviewSetting('automaticChannels');
   const mode = usePreviewSetting('sellerMode');
   const freeFallback = usePreviewSetting('freeFallback');
-  const showTestnet = usePreviewSetting('showTestnet');
-  const automaticChannels = usePreviewSetting('automaticChannels');
+  const developerMode = usePreviewSetting('developerMode');
   const whenExhausted = usePreviewSetting('whenExhausted');
   return (
     <>
-      <Section title="Sellers" icon={<PreviewSectionIcon icon={Storefront} />}>
+      <Section title="Sellers">
         <div className="preview-settings-rows">
           <div>
             <span>
@@ -333,7 +336,7 @@ function BuyerPreferences() {
           </div>
         </div>
       </Section>
-      <Section title="Funds" icon={<PreviewSectionIcon icon={Wallet} />}>
+      <Section title="Funds">
         <div className="preview-settings-rows">
           <div>
             <span>
@@ -345,7 +348,7 @@ function BuyerPreferences() {
         </div>
       </Section>
       <WalletKeySection />
-      <Section title="Payment channels" icon={<PreviewSectionIcon icon={CurrencyCircleDollar} />}>
+      <Section title="Payment channels">
         <div className="preview-settings-rows">
           <div>
             <span>
@@ -390,25 +393,31 @@ function BuyerPreferences() {
         </div>
       </Section>
       <PromoCodeSection />
-      <Section title="Developer" icon={<PreviewSectionIcon icon={Code} />}>
+      <Section title="Developer">
         <div className="preview-settings-rows">
           <div>
             <span>
-              Show Testnet
-              <small className="ui-help-text">Adds Testnet to the network menu. Test funds and keys never move to Mainnet.</small>
+              Developer mode
+              <small className="ui-help-text">Shows Testnet and Mainnet at the top. Test funds and keys never move to Mainnet.</small>
             </span>
-            <Switch label="Show Testnet" checked={showTestnet} onChange={chooseShowTestnet} />
+            <Switch label="Developer mode" checked={developerMode} onChange={chooseDeveloperMode} />
           </div>
         </div>
       </Section>
-      <Section title="Configuration file" icon={<PreviewSectionIcon icon={FileText} />}>
+      <Button className="gy-disclosure" aria-expanded={advanced} aria-controls="gy-advanced" onClick={() => setAdvanced(!advanced)}>
+        <Code size={16} aria-hidden="true" /> Advanced settings
+        <small>Configuration file</small><CaretDown size={14} aria-hidden="true" />
+      </Button>
+      <div id="gy-advanced" hidden={!advanced}>
+      <Section title="Configuration file">
         <p className="ui-help-text">These settings live in the buyer configuration file. Proposed file and path; the app does not read it yet.</p>
         <CodeBlock
-          code={buyerConfig(mode, freeFallback, showTestnet)}
+          code={buyerConfig(mode, freeFallback, developerMode)}
           language={CODE_LANGUAGE.TOML}
           title={BUYER_CONFIG_PATH}
         />
       </Section>
+      </div>
     </>
   );
 }
@@ -442,7 +451,7 @@ function BuyerAccount() {
     else finish(PREVIEW_ACCOUNT.ACTIVE);
   };
   return (
-    <Section title="Buyer account" icon={<PreviewSectionIcon icon={GithubLogo} />}>
+    <Section title="Buyer account">
       <div className="preview-settings-rows">
         <div>
           <span>
@@ -468,7 +477,7 @@ function BuyerAccount() {
           <div className="ui-section" ref={body}>
             {dialog === ACCOUNT_DIALOG.CODE && (
               <>
-                <Tag tone={TONE.INFO} dot>Waiting for approval</Tag>
+                <Tag busy>Waiting for approval</Tag>
                 <p>Enter this code at <strong>github.com/login/device</strong> to connect Gyblos.</p>
                 <ValueField label="Device code" value={PREVIEW_ACCOUNT.CODE}>
                   <PreviewCopyButton label="Copy device code" onCopy={async () => {
@@ -509,7 +518,7 @@ function BuyerAccount() {
               <>
                 <Facts>
                   <Pair label="GitHub" value={PREVIEW_ACCOUNT.HANDLE} />
-                  <Pair label="This device" value={<Tag tone={TONE.SUCCESS} dot>Signed in</Tag>} />
+                  <Pair label="This device" value="Signed in" />
                 </Facts>
                 <p className="ui-help-text">This 30-day session renews automatically.</p>
                 <p>Signing out here pauses your API keys and cancels queued requests. Active answers have up to 30 seconds to finish.</p>
@@ -559,7 +568,7 @@ export function Settings({
   return (
     <PagePanel>
       <BuyerAccount />
-      <Section title="Appearance" icon={<PreviewSectionIcon icon={Palette} />}>
+      <Section title="Appearance">
         <div className="preview-settings-rows preview-settings-appearance">
           <Appearance label="Theme" light={light} onLightChange={onLightChange} />
           <div>
@@ -577,7 +586,7 @@ export function Settings({
         </div>
       </Section>
       <BuyerPreferences />
-      <Section title="About" icon={<PreviewSectionIcon icon={Info} />}>
+      <Section title="About">
       <section className="preview-settings-rows">
         <div>
           <span>Design system</span>
@@ -635,7 +644,7 @@ export function Settings({
             </Section>
             <Section title="Typography">
               <p className="ui-help-text">
-                Instrument Sans · 14 px interface · 18 px sections
+                Instrument Sans, 14 px interface, 18 px sections
               </p>
             </Section>
             <Section title="Colors">

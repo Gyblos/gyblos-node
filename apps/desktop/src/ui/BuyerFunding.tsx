@@ -23,28 +23,16 @@ import { useDesktopWallet } from './WalletState';
 
 export function BuyerFundingAddress({ funding }: { funding: BuyerFunding }) {
   const addressId = useId();
-  const [notice, setNotice] = useState('');
-  async function copy() {
-    const copied = await window.desktopFunding
-      ?.copyAddress(funding.payer)
-      .catch(() => false);
-    setNotice(
-      copied ? 'Address copied.' : 'Could not copy the current buyer address.',
-    );
-  }
   return (
-    <>
-      <CopyField
-        id={addressId}
-        label="Buyer wallet address"
-        value={funding.payer}
-        actionLabel="Copy address"
-        onCopy={() => void copy()}
-      />
-      <span className="sr-only" role="status">
-        {notice}
-      </span>
-    </>
+    <CopyField
+      id={addressId}
+      label="Buyer wallet address"
+      value={funding.payer}
+      actionLabel="Copy address"
+      onCopy={async () =>
+        (await window.desktopFunding?.copyAddress(funding.payer)) === true
+      }
+    />
   );
 }
 
@@ -98,9 +86,9 @@ export function AddFundsBody({
             void window.desktopFunding
               ?.openFaucet(funding.payer)
               .then((ok) =>
-                setError(ok ? '' : 'Could not open the devnet faucet.'),
+                setError(ok ? '' : 'Could not open the testnet faucet.'),
               )
-              .catch(() => setError('Could not open the devnet faucet.'));
+              .catch(() => setError('Could not open the testnet faucet.'));
           }}
         >
           Open Circle faucet ↗

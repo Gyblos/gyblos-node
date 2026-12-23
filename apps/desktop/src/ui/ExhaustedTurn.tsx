@@ -1,4 +1,3 @@
-import { ArrowsClockwise } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
@@ -8,6 +7,7 @@ import { X402_ACTION } from '../x402-model';
 import type { ChatMessage } from './chat-state';
 import { BUTTON_VARIANT } from './constants';
 import { FormActions } from './Form';
+import { ArrowsClockwise } from './Icons';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { Notice } from './Notice';
