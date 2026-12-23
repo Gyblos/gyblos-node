@@ -74,6 +74,7 @@ export const BUYER_MODELS = {
 } as const;
 export const CATALOG_ROUTES = {
   refreshMs: NETWORK_CATALOG.REFRESH_MS,
+  rereadMs: 10_000,
   retryMs: 5_000,
   readMs: 30_000,
 } as const;
