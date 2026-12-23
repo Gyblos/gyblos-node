@@ -45,7 +45,8 @@ Prepara un comprador en [mainnet](#mainnet) de Solana; para probar sin fondos re
 [devnet](#devnet). Necesita una terminal interactiva. Pulsa Enter en la primera pregunta para usar cualquier vendedor registrado en
 la red. La configuración crea la identidad y los ajustes del comprador, muestra un resumen y pregunta antes de
 guardar. Empieza con un máximo por respuesta de cero, así que el comprador solo usa ofertas gratuitas. No envía
-ningún pago ni cambia nada que ya exista. `gyblos buyer init --json` no pregunta nada: guarda las respuestas por
+ningún pago ni cambia nada que ya exista. Al terminar, muestra lo que te faltaría para pagar respuestas y los
+siguientes comandos: `gyblos buyer login`, necesario para el chat, y después `gyblos buyer chat`. `gyblos buyer init --json` no pregunta nada: guarda las respuestas por
 defecto para la red y escribe [un documento de resultado](#json-output).
 
 ## Lista vendedores [#sellers]
@@ -57,8 +58,11 @@ gyblos buyer sellers [--model <id>] [--json]
 Muestra los vendedores que tu comprador puede usar: los configurados durante la configuración y, cuando tu
 configuración usa descubrimiento en la red, los que el índice de descubrimiento lista ahora para tu modelo. Las
 filas del índice muestran NodeId, propietario, estado, precios y si la oferta es gratuita o de pago; las filas
-configuradas muestran el NodeId, el propietario y si el vendedor está fijado. `--model <id>` filtra la lista a un
-modelo y `--json` escribe el mismo listado como un [documento de resultado](#json-output), con
+configuradas muestran el NodeId, el propietario y si el vendedor está fijado. Los precios están en
+USDC por millón de tokens. Sin `--model`, una última línea nombra el modelo de tu configuración y los modelos
+que se ofrecen ahora; `--model <id>` lista otro. Cuando ningún vendedor ofrece el modelo, el comando lo dice,
+nombra los modelos que sí se ofrecen y sale con 0. `--json` escribe el mismo listado como un
+[documento de resultado](#json-output), con los precios exactos en unidades atómicas (1 USDC son 1.000.000) y con
 `data.degraded` en `true` cuando tu configuración usa descubrimiento y el índice no se pudo leer.
 `data.sellers` entonces tiene solo los vendedores configurados y el código de salida sigue en 0. Usa un NodeId de esta lista con `--seller`
 más abajo. Un listado no es prueba de identidad: para fijar un vendedor, verifica su NodeId y su billetera
@@ -67,7 +71,7 @@ propietaria desde una fuente independiente y de confianza.
 ## Chatea en la terminal [#chat]
 
 ```sh
-gyblos buyer chat [--seller <nodeId>] [--no-auto-channel] [--accept-price-change | --price-tolerance 5 | --auto-price-ceilings] [--json] [--timing]
+gyblos buyer chat [--seller <nodeId>] [--no-auto-channel] [--accept-price-change | --seller <nodeId> --price-tolerance 5 | --auto-price-ceilings] [--json] [--timing]
 ```
 
 `gyblos buyer chat` ejecuta un chat interactivo en la terminal sobre su propio comprador local. `--seller <nodeId>`
@@ -111,10 +115,10 @@ salen bien, o `{"ok": false, "version": 1, "code": ..., "message": ..., "remedia
 motivo propio del comando, así que un script puede ramificar sin leer el mensaje. El código de salida es el
 mismo que sin `--json`: `buyer withdraw` y `channels close` siguen saliendo con 2 cuando hace falta otra
 ejecución. `buyer chat --json` escribe un documento por turno, con `data.text`, `data.usage` y
-`data.payment` cuando el turno se completó. La salida estándar lleva solo esos documentos: el encabezado del chat, la respuesta en streaming, el indicador `You:` y las líneas de estado van a la salida de error estándar, así que un script lee la respuesta en `data.text`. Una pregunta rechazada antes de enviarse escribe un documento de fallo con código `CLI_USAGE`, `detail.code` `BUYER_CHAT_REJECTED` y `gyblos_never_sent` en `true`. Con `--timing`, el documento también tiene `data.timing`, y el `detail` de un fallo tiene `timing`. Un
+`data.payment` cuando el turno se completó. La salida estándar lleva solo esos documentos: el encabezado del chat, la respuesta en streaming, el indicador `You:` y las líneas de estado van a la salida de error estándar, así que un script lee la respuesta en `data.text`. Una pregunta rechazada antes de enviarse escribe un documento de fallo con código `CLI_USAGE`, `detail.code` `BUYER_CHAT_REJECTED` y `gyblos_never_sent` en `true`. Cuando el chat no puede arrancar, escribe un documento de fallo y sale con 1: `detail.reason` nombra la causa, como `BUYER_LOGIN_REQUIRED`, o `BUYER_PAYMENT_JOURNAL_UNAVAILABLE` cuando ya hay otro comprador en marcha con la misma carpeta o no se puede tomar un bloqueo que quedó en ella. Con `--timing`, el documento también tiene `data.timing`, y el `detail` de un fallo tiene `timing`. Un
 turno que no se completó es un documento de fallo cuyo `detail` nombra su `code` (`null` cuando el
 vendedor no dio ninguno) y lleva `gyblos_never_sent`, los campos del faltante de la billetera cuando los
-haya, y `payment` cuando el vendedor lo reportó. Un comando de comprador desconocido o ausente con `--json`
+haya, y `payment` cuando el vendedor lo reportó. Antes de `gyblos buyer init`, todos los comandos que necesitan un comprador responden con la misma frase, salen con 1 y, con `--json`, escriben `code` `CLI_CONFIG_MISSING`; `doctor` lo informa en su propio documento. Un comando de comprador desconocido o ausente con `--json`
 escribe un documento de fallo, con `code` `CLI_USAGE` y el uso en `detail.usage`, como un comando de vendedor
 desconocido; sin `--json` el uso se imprime como texto.
 
@@ -166,8 +170,9 @@ responde con HTTP 401 antes de contactar a un vendedor.
 
 Con `--seller <nodeId>`, `gyblos buyer start --prepare` también abre el canal de pago de ese vendedor una vez que
 el comprador arranca, para que la primera pregunta pagada no espere el depósito. `--prepare` necesita `--seller`.
-Si el canal no puede abrirse, el comprador imprime `Channel not prepared` con una razón breve en stderr y sigue
-funcionando; la primera pregunta funciona como siempre.
+Si el canal no puede abrirse, el comprador imprime `Channel not prepared` en stderr con la misma razón que recibe
+una pregunta rechazada, y sigue funcionando; la primera pregunta funciona como siempre. Con `when-exhausted ask`,
+`--prepare` nunca abre un canal, aunque una pregunta sí lo haría.
 
 Cualquiera que pueda leer ese archivo, o ejecutar programas como tu usuario, puede usar tu comprador. Ejecútalo
 solo en una máquina que controles. Para cambiar el token, detén el comprador, borra el archivo e inícialo de
@@ -194,6 +199,13 @@ Cambia `codex` por `opencode`, `pi` o `claude`. Con `--write`, el comando actual
 el archivo de configuración de la herramienta y guarda una copia del archivo anterior. Sin `--write`, muestra la
 configuración. Claude Code lee sus ajustes de la terminal, así que para `claude` el comando muestra las líneas
 que debes ejecutar ahí.
+
+Ejecuta el comando con el comprador en marcha: toma el tamaño de contexto de cada modelo de los vendedores que tu
+comprador puede usar. Si no puede, lo dice y usa 8.192 tokens; con `--context <tokens>` fijas tú el tamaño. Claude
+Code necesita un modelo con al menos 16.384 tokens de contexto: con menos responde "Prompt is too long" a todo.
+Si tu comprador sirve modelos por encima y por debajo de ese tamaño, los ajustes de Claude Code usan solo los
+más grandes, y el comando nombra los que deja fuera. Un modelo de tamaño desconocido cuenta como 8.192 tokens.
+Con `--json`, un modelo sin `contextTokens` es uno cuyo tamaño no se conoce.
 
 Usa un archivo normal en una carpeta en la que solo tú puedas escribir. Gyblos rechaza archivos de
 configuración y perfiles enlazados. Si usas enlaces simbólicos, omite `--write` e integra manualmente
@@ -259,7 +271,9 @@ gyblos buyer max 0
 Ejecuta el comando con el comprador detenido. Guarda `max_usdc`, lo máximo que puede costar una respuesta pagada en
 USDC con la comisión del protocolo incluida, con hasta seis decimales. No puede superar el depósito del canal (1 USDC de
 forma predeterminada); un monto mayor se rechaza y no se guarda nada. `0` solo permite respuestas gratuitas, que es el
-valor predeterminado. Mientras Auto de pago esté activado, ejecuta `gyblos buyer auto off` antes de fijar `0`. Consulta
+valor predeterminado. Un monto mayor mantiene las respuestas gratuitas; si todavía no fijaste los precios más altos
+que aceptas (consulta `gyblos buyer auto`), el comprador no paga a nadie y el comando lo dice (salvo con `--json`).
+Mientras Auto de pago esté activado, ejecuta `gyblos buyer auto off` antes de fijar `0`. Consulta
 [Configuración de canales de pago](/es/buyers/payment-channel-settings).
 
 ## Consulta el saldo de la billetera [#balance]
@@ -289,7 +303,8 @@ carpeta de comprador sirva la red del comprador, lee el USDC y el SOL de la bill
 para tu modelo. Cada línea es `OK`, `WARN` o `FAIL` con el motivo y, cuando lo hay, lo que debes hacer; sale con código
 1 cuando alguna revisión falla. Con solo respuestas gratuitas activadas, un problema del RPC o del saldo es una
 advertencia. Con `--json` el informe es el `data` del documento de resultado, con una entrada por revisión en
-`data.checks`, también cuando una revisión falla. Nunca muestra la dirección del RPC.
+`data.checks`, también cuando una revisión falla: `ok` sigue en `true` porque el comando respondió, y el
+código de salida es 1. Nunca muestra la dirección del RPC.
 
 ## Lista los canales de pago [#channels]
 

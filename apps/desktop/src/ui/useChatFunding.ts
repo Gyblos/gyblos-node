@@ -43,11 +43,13 @@ export function useChatFunding({
   payer,
   offerId,
   busy,
+  preparedAt,
 }: {
   active: boolean;
   payer?: string;
   offerId?: string;
   busy: boolean;
+  preparedAt?: number;
 }) {
   const { funding, since, loading, refresh, verify } = useBuyerFunding(
     payer,
@@ -59,6 +61,7 @@ export function useChatFunding({
   const openChannels = useOpenChannels(active && !loading, busy, {
     payer,
     balanceAtomic,
+    preparedAt,
   });
   const { changedAfter } = openChannels;
   const failedAfter = useNewerBalance(

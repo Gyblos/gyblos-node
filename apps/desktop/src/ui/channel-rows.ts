@@ -7,7 +7,7 @@ import { usdcDigits } from '../funding/model';
 import { DESKTOP_RECOVERY } from '../recovery/constants';
 import { CHANNEL_COPY } from './channel-copy';
 import { TONE, type Tone } from './status-tone';
-import { WHEN_EXHAUSTED_OPTIONS } from './when-exhausted';
+import { continueLimitShown, WHEN_EXHAUSTED_OPTIONS } from './when-exhausted';
 
 export const CHANNEL_VIEW = {
   ...BUYER_CHANNEL_STATES,
@@ -22,6 +22,8 @@ export const CHANNEL_ROWS = {
   hourMinutes: 60,
   returnedVisibleMs: 86_400_000,
   pollMs: 10_000,
+  preparedPollMs: 5000,
+  preparedWatchMs: 60_000,
   hexRadix: 16,
   hexDigits: 2,
 } as const;
@@ -294,12 +296,8 @@ export function channelSettingsSummary(settings: ChannelSettings | undefined) {
   )?.title;
   if (!settings || !title) return undefined;
   const parts = ['Up to ' + settings.maxChannels + ' at once', title];
-  if (
-    settings.whenExhausted === CHANNEL_WHEN_EXHAUSTED.CONTINUE &&
-    settings.continueBudgetAtomic
-  )
-    parts.push(
-      usdcDigits(settings.continueBudgetAtomic) + ' USDC continue limit',
-    );
+  const limitAtomic = continueLimitShown(settings.continueBudgetAtomic);
+  if (settings.whenExhausted === CHANNEL_WHEN_EXHAUSTED.CONTINUE && limitAtomic)
+    parts.push(usdcDigits(limitAtomic) + ' USDC continue limit');
   return [...parts, 'Managed in Settings'].join(' · ');
 }

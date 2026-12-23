@@ -50,6 +50,7 @@ type Props = {
   model: ModelOption;
   online: boolean;
   active?: boolean;
+  preparedAt?: number;
   showToolbar?: boolean;
   connectedTools: ToolId[];
   onConnections(): void;
@@ -76,6 +77,7 @@ export function Chat({
   model,
   online,
   active = true,
+  preparedAt,
   connectedTools,
   onConnections,
   onSettings,
@@ -109,6 +111,7 @@ export function Chat({
       payer,
       offerId: model.offerId,
       busy: !!x402?.busy,
+      preparedAt,
     });
   const notice = session.noticeIsTurnFailure ? '' : session.notice;
   const run = session.run;

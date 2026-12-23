@@ -34,13 +34,23 @@ export function openDiscoveryRequest(
         priceCeilings: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
       };
 }
+export function automaticRequest(
+  { discovery, sellers }: Pick<BuyerSelectionConfig, 'discovery' | 'sellers'>,
+  request: Request,
+): Request {
+  return discovery?.paidAuto || (discovery?.open && !sellers.length)
+    ? openDiscoveryRequest(request, discovery.paidAuto)
+    : request;
+}
 export function automaticPoolRoute(
   config: Pick<BuyerSelectionConfig, 'discovery' | 'pinnedNodeId'>,
   route: SelectionRoute,
 ): SelectionRoute {
-  return config.discovery?.paidAuto &&
-    !config.pinnedNodeId &&
-    (!route.pinnedNodeId || route.waitingFor === route.pinnedNodeId)
+  const { pinnedNodeId } = route;
+  const indexed = config.pinnedNodeId
+    ? pinnedNodeId === config.pinnedNodeId
+    : !pinnedNodeId || route.waitingFor === pinnedNodeId;
+  return config.discovery?.paidAuto && indexed
     ? { ...route, open: true }
     : route;
 }

@@ -85,5 +85,39 @@ void test('the max command asks for buyer init before a buyer home exists', asyn
     { env: { ...process.env, ...fixture.environment }, encoding: 'utf8' },
   );
   assert.equal(refused.status, 1);
-  assert.match(refused.stderr, /^Run `gyblos buyer init` first\.$/m);
+  assert.match(
+    refused.stderr,
+    /^No buyer settings found in this home\. Run `gyblos buyer init` first\. It keeps a wallet and payment records that are already here\.$/m,
+  );
+});
+
+void test('the max command asks for price limits only while they keep the buyer from paying', async (t) => {
+  const fixture = await home();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  await initializeBuyer(
+    {
+      ...answers(),
+      sellerOwner: '',
+      sellerNodeId: '',
+      maxUsdc: '0',
+    },
+    { environment: fixture.environment, prepareRole: async () => role() },
+  );
+  const run = (...args: string[]) => {
+    const result = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', 'apps/node/src/bin.ts', 'buyer', ...args],
+      { env: { ...process.env, ...fixture.environment }, encoding: 'utf8' },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  };
+  const saved = 'Spending maximum per answer saved: 0.1 USDC.\n';
+  const missing =
+    /^To also pay for answers: set the highest prices you accept, .*for example: `gyblos buyer auto 5 10`\.$/m;
+  assert.match(run('max', '0.1'), missing);
+  run('auto', '0', '10');
+  assert.equal(run('max', '0.1'), saved);
+  run('auto', 'off');
+  assert.match(run('max', '0.1'), missing);
 });

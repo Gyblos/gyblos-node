@@ -1,4 +1,5 @@
 import { MAINNET } from '@gyblos/config/network';
+import { CHANNEL_ROWS } from '@gyblos/desktop/channel-rows';
 import type { DesktopChannel } from '@gyblos/desktop/channels-model';
 import { ComposerFunding } from '@gyblos/desktop/composer-funding-view';
 import type { BuyerFunding } from '@gyblos/desktop/funding-model';
@@ -68,6 +69,7 @@ const wallet: {
   listMs: LIST_MS,
 };
 let lists = 0;
+let watched = 0;
 let reads = 0;
 let underlying: Promise<string | null> | undefined;
 function walletRead() {
@@ -128,16 +130,20 @@ function installHost() {
 
 let setBusy: (busy: boolean) => void = () => {};
 let setPayer: (payer: string) => void = () => {};
+let setPreparedAt: (at: number) => void = () => {};
 function page({ createElement, useState }: ReactPorts) {
   const [busy, change] = useState(false);
   setBusy = change;
   const [payer, changePayer] = useState(wallet.payer);
   setPayer = changePayer;
+  const [preparedAt, changePreparedAt] = useState(0);
+  setPreparedAt = changePreparedAt;
   const { shown, loading } = useChatFunding({
     active: true,
     payer,
     offerId: 'offer',
     busy,
+    preparedAt,
   });
   return createElement(
     'main',
@@ -272,6 +278,19 @@ const cases: Record<string, () => Promise<void>> = {
     setBusy(false);
     await sleep(SETTLE_MS);
   },
+  [MONEY_CASE.PICK]: async () => {
+    setPreparedAt(Date.now());
+    await sleep(READ_MS);
+    wallet.atomic = '1000000';
+    wallet.channels = [channel(false, '0')];
+    await sleep(2 * SETTLE_MS);
+  },
+  [MONEY_CASE.PICK_IDLE]: async () => {
+    lists = 0;
+    setPreparedAt(Date.now() - CHANNEL_ROWS.preparedWatchMs + SETTLE_MS / 2);
+    await sleep(SETTLE_MS);
+    watched = lists;
+  },
   [MONEY_CASE.OUTAGE]: async () => {
     await sleep(RETRY_MS);
   },
@@ -321,6 +340,7 @@ export async function startMoneyPage(react: ReactPorts) {
     frames,
     delays,
     reads,
+    watched,
     listsAfter: lists - settledLists,
   });
   document.body.append(output);

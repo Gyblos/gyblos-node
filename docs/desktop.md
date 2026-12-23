@@ -112,11 +112,15 @@ the screen that made it. The status bar reads it again when a request sent from
 the app ends, and Overview when a deposit enters, opens in or leaves a channel.
 Until the first list arrives both read "Checking channels…"; if the list call
 fails before any list has arrived, they read "Not available yet". An empty
-wallet reads "No USDC in your wallet". **Spent** shows no figure while a payment
-is under review ("Can't be shown while a payment is being checked") or when the
-spending cannot be read ("Spending could not be read"); `spentDetail` in
-`spent-detail.ts` picks the text. In other cases, such as before the first read,
-the figure is missing without a reason.
+wallet reads "No USDC in your wallet". **Spent** adds the API keys' spending to
+what the chat paid (`chatSpentAtomic` in `spent-detail.ts`): the spending of the
+active chat budget or, without one, every answer paid from this wallet and
+network since the window opened, also after the buyer restarts with a new
+policy. **Spent** shows no figure while a payment is under review ("Can't be
+shown while a payment is being checked") or when the spending cannot be read
+("Spending could not be read"); `spentDetail` in `spent-detail.ts` picks the
+text. In other cases, such as before the first read, the figure is missing
+without a reason.
 
 **The Chat composer bar** shows **Total · USDC**, **Available · USDC** and **In
 open channels · USDC** from one calculation with Billing: `composerFigures` in
@@ -132,32 +136,35 @@ overlaps an older one counts as old, because the main process may answer both
 with the older result. If the new read fails, the balance is marked "· last
 checked" and the read is tried again at the pace below. Spending from an open
 channel moves no wallet money, so it needs no new balance read. While a channel
-is opening, the bar lists the channels again every ten seconds. When a wallet
-balance read fails, `composerFigures` keeps the last verified balance from the
-observation, marked "· last checked", and Total reads "Unknown", because that
-amount plus a deposit made since it would count the deposit twice.
-`balanceRetryDelay` in `status-balance.ts` retries the read in the background
-after 5 seconds, 15 seconds, one minute and then every two minutes until the
-balance is known, also when no answer came at all, without clearing the figures
-shown (`BALANCE_RETRY` in `ui/constants.ts`). The main process asks the running
-buyer for the balance (`GET /v1/gyblos/balance`), so a signed-in mainnet buyer
-reads it through the [RPC proxy](rpc-proxy.md#buyer-routing); it reads the
-configured RPC itself only when the buyer does not answer. When the buyer starts
-paying from another wallet, for example after a restore, or stops while it
-switches, the main process tells the window (`desktop:x402-payer`), which reads
-the status and the balance again; reading the status also starts a stopped
-buyer. An unknown figure with no earlier amount reads "Unknown", never 0. If the
-chat has a spending limit, no error is shown, and the bar is not showing "Review
-payment", the bar shows the percent of it that is spent, and "Free models only"
-at a zero limit. "Review payment" appears whenever an unfinished payment needs
-review, with or without a limit. With no spending limit the bar shows no percent
-item. A pick the pool refuses opens one notice, and the pool's reason decides
-which one. **Channel spending limit reached** (`ChannelLimitNotice.tsx`) opens
-only when the continue limit you set does not cover the new deposit. It shows
-the limit, **Deposits in channels** (the full deposit of each open channel plus
-any locked deposit of a retired channel that the pool still counts; the bar's
-**In open channels** subtracts what the channels have spent), what is free under
-the limit and the minimum limit for one more channel. **Raise limit** runs
+is opening, the bar lists the channels again every ten seconds. When the buyer
+accepts to prepare the channel of a seller you picked, the bar lists them at
+once and then every five seconds for one minute, so the deposit shows before you
+ask anything. When a wallet balance read fails, `composerFigures` keeps the last
+verified balance from the observation, marked "· last checked", and Total reads
+"Unknown", because that amount plus a deposit made since it would count the
+deposit twice. `balanceRetryDelay` in `status-balance.ts` retries the read in
+the background after 5 seconds, 15 seconds, one minute and then every two
+minutes until the balance is known, also when no answer came at all, without
+clearing the figures shown (`BALANCE_RETRY` in `ui/constants.ts`). The main
+process asks the running buyer for the balance (`GET /v1/gyblos/balance`), so a
+signed-in mainnet buyer reads it through the
+[RPC proxy](rpc-proxy.md#buyer-routing); it reads the configured RPC itself only
+when the buyer does not answer. When the buyer starts paying from another
+wallet, for example after a restore, or stops while it switches, the main
+process tells the window (`desktop:x402-payer`), which reads the status and the
+balance again; reading the status also starts a stopped buyer. An unknown figure
+with no earlier amount reads "Unknown", never 0. If the chat has a spending
+limit, no error is shown, and the bar is not showing "Review payment", the bar
+shows the percent of it that is spent, and "Free models only" at a zero limit.
+"Review payment" appears whenever an unfinished payment needs review, with or
+without a limit. With no spending limit the bar shows no percent item. A pick
+the pool refuses opens one notice, and the pool's reason decides which one.
+**Channel spending limit reached** (`ChannelLimitNotice.tsx`) opens only when
+the continue limit you set does not cover the new deposit. It shows the limit,
+**Deposits in channels** (the full deposit of each open channel plus any locked
+deposit of a retired channel that the pool still counts; the bar's **In open
+channels** subtracts what the channels have spent), what is free under the limit
+and the minimum limit for one more channel. **Raise limit** runs
 `configure-when-exhausted` with the continue limit only after the user clicks
 it, checks that the saved value is the one requested, and then continues to the
 seller. **A channel is still opening** opens when the pool refuses the pick
@@ -352,14 +359,23 @@ with the same seller** (default, with no **Continue limit**: your wallet balance
 is the limit), **Ask me** or **Stop: only use my open channels** (needs an open
 channel). The buyer utility process writes it with `set-when-exhausted` and the
 app reads it back with `channel-settings` after each managed connect; **Billing
-→ Limits** shows it read-only. Below it, **Most channels open at once** (1 to
-16, default 5) is written with `set-max-channels` into `max_channels` and
+→ Limits** shows it read-only. Without a limit the **Continue limit** field is
+empty and reads "No limit"; clearing a saved limit and leaving the field or
+pressing Enter saves `NO_SPENDING_CAP_ATOMIC` through the same
+`configure-when-exhausted` action. Below it, **Most channels open at once** (1
+to 16, default 5) is written with `set-max-channels` into `max_channels` and
 restarts the idle buyer the same way. In Chat, an answer that continued on a new
 channel shows the deposit and the seller label. A never-sent refusal follows the
 current choice: Stop offers **Change setting**; Ask me offers **Open a
 channel**, whose dialog resends the question with a one-time replacement
 confirmation for the seller of the stored channel; the continue limit offers
-**Raise limit** or **Ask me**. These turns have no response details.
+**Raise limit** or **Ask me**. Without a continue limit the app never shows an
+amount for it, and a refusal with that reason says that a new channel can't open
+yet and offers **Check channels**. These turns have no response details.
+
+The chat model button keeps the last price listed by the seller you picked, also
+while its listing is refreshed or missing. If the seller raised the rate, the
+request is refused before anything is sent.
 
 The Chat model picker checks paid Auto listings against the saved input and
 output rates and response maximum before using their reported switching credit.

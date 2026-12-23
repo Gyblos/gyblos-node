@@ -125,14 +125,18 @@ pnpm buyer:chat
 ```
 
 `gyblos buyer chat` also accepts `--seller <nodeId>` (pin this run to one
-configured seller; an unknown NodeId is refused before anything is sent),
+seller; an unknown NodeId is refused before anything is sent),
 `--no-auto-channel` (same as `automatic = false`) and `--json` (one result
-document per turn). `start` and `free` accept `--seller` and `--no-auto-channel`
-too, and `start --seller <nodeId> --prepare` opens that seller's channel before
-the first question ([ADR 0017](adr/0017-prepare-paid-channel-on-selection.md)).
-`chat` and `start` also accept `--accept-price-change`, which accepts a seller's
-higher price for a model and replaces the confirmed price, but only after the
-paid question is sent.
+document per turn). With sellers in `config.toml`, the NodeId must be one of
+them. With none, it can be any seller the index lists; to pay one, set price
+limits with `gyblos buyer auto` too. `start` and `free` accept `--seller` and
+`--no-auto-channel` too. For a seller in `config.toml`,
+`start --seller <nodeId> --prepare` opens that seller's channel before the first
+question ([ADR 0017](adr/0017-prepare-paid-channel-on-selection.md)); a seller
+found only in the index gets its channel with the first question. `chat` and
+`start` also accept `--accept-price-change`, which accepts a seller's higher
+price for a model and replaces the confirmed price, but only after the paid
+question is sent.
 
 The CLI applies one of the following policies for the current process. The
 existing behavior stays in effect when neither new option is given.

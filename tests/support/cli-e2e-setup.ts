@@ -35,7 +35,10 @@ export const CLI_E2E_PRICES = {
   MID: { input: '4', output: '8' },
   HIGH: { input: '100', output: '200' },
 } as const;
-export type CliE2ePrice = (typeof CLI_E2E_PRICES)[keyof typeof CLI_E2E_PRICES];
+export interface CliE2ePrice {
+  readonly input: string;
+  readonly output: string;
+}
 export const CLI_E2E_CONTEXT_TOKENS = 32768;
 
 export function cliE2eSellerConfig(
