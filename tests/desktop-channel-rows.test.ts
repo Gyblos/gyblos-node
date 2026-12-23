@@ -359,6 +359,12 @@ void test('an opening whose deposit is not confirmed on chain stays listed but i
   assert.equal(openingChannelsAtomic([open]), 0n);
 });
 
+void test('a deposit that already came back is neither opening nor in open channels', () => {
+  const returned = row({ depositPending: true, refundSettled: true });
+  assert.equal(openingChannelsAtomic([returned]), 0n);
+  assert.equal(openChannelsAtomic([returned]), 0n);
+});
+
 void test('an uncertain request whose first payment is not recorded is not held, while a channel whose first payment is recorded still is', () => {
   const pending = row({
     state: BUYER_CHANNEL_STATES.UNCERTAIN,

@@ -80,11 +80,11 @@ export async function cliE2eHost(
   extra: Readonly<Record<string, string>> = {},
   initialSellerRoot?: string,
   indexOptions?: Parameters<typeof httpMultiIndex>[2],
+  hostMs: number = CLI_E2E.hostMs,
 ) {
   const issuer = acceptanceIssuer();
   const buyers: CliE2eProcess[] = [];
   const renewals: ((now: number) => Promise<void>)[] = [];
-  const signal = AbortSignal.timeout(CLI_E2E.hostMs);
   const workspaces: AcceptanceWorkspace[] = [];
   const processes: CliE2eProcess[] = [];
   const clockHome = await createAcceptanceWorkspace();
@@ -98,7 +98,7 @@ export async function cliE2eHost(
     indexOptions,
   );
   const registry = await createAcceptanceRegistry(
-    signal,
+    AbortSignal.timeout(hostMs),
     MAINNET_IDENTITY_REGISTRY,
   );
   const ports = cliE2ePorts();
@@ -371,6 +371,8 @@ export async function cliE2eHost(
   return {
     chain,
     index,
+    issuer,
+    ports,
     registry,
     relay,
     child: {
