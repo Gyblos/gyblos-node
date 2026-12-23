@@ -60,13 +60,14 @@ async function stalled(
   error: unknown,
   buyer: CliE2eBuyer,
   nodeId?: string,
+  waitMs: number = CLI_E2E.stepMs,
 ): Promise<never> {
   if (!(error instanceof Error) || error.name !== 'TimeoutError') throw error;
   const rows = await buyer.pool().catch(() => undefined);
   const phase = rows ? cliE2ePhase(rows, nodeId) : 'unknown';
   const deposits = rows?.map((row) => row.terms.depositAtomic).join(', ');
   throw new Error(
-    `No answer in ${CLI_E2E.stepMs} ms, waiting in phase: ${phase} (deposits: ${rows ? deposits || 'none' : 'unknown'})`,
+    `No answer in ${waitMs} ms, waiting in phase: ${phase} (deposits: ${rows ? deposits || 'none' : 'unknown'})`,
     { cause: error },
   );
 }
@@ -77,13 +78,14 @@ export function cliE2eQuestions(buyer: CliE2eBuyer) {
     choice: BuyerSellerChoice | undefined,
     stream: boolean,
     maxTokens = 16,
+    waitMs: number = CLI_E2E.stepMs,
   ) {
     const headers = await authorized(buyer);
     return fetch(
       buyer.url + (choice ? BUYER_API.CHANNEL_CHAT_PATH : ROUTES.inference),
       {
         method: 'POST',
-        signal: AbortSignal.timeout(CLI_E2E.stepMs),
+        signal: AbortSignal.timeout(waitMs),
         headers: {
           ...headers,
           ...(choice && (await policyMatch(buyer, headers))),
@@ -99,15 +101,20 @@ export function cliE2eQuestions(buyer: CliE2eBuyer) {
     );
   }
   return {
-    async ask(content: string, choice?: BuyerSellerChoice, maxTokens = 16) {
+    async ask(
+      content: string,
+      choice?: BuyerSellerChoice,
+      maxTokens = 16,
+      waitMs: number = CLI_E2E.stepMs,
+    ) {
       try {
-        const response = await post(content, choice, false, maxTokens);
+        const response = await post(content, choice, false, maxTokens, waitMs);
         return cliE2eReply({
           status: response.status,
           text: await response.text(),
         });
       } catch (error) {
-        return stalled(error, buyer, choice?.nodeId);
+        return stalled(error, buyer, choice?.nodeId, waitMs);
       }
     },
     async readUntil(

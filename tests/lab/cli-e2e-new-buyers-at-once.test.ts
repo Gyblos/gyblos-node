@@ -17,6 +17,8 @@ import { NATIVE_CAPABILITY } from '../support/native-runtime';
 const { landMs, finalMs, replyMs, charge } = CLI_E2E_SLOW;
 const LONG_ANSWER_MS = 8_000;
 const LONGER_THAN_OPENING_MS = 30_000;
+const MINUTE_ANSWER_MS = 60_000;
+const PATIENT_MS = 150_000;
 const CHAINS = {
   'a chain that is final at once': { landMs: 0, finalMs: 0 },
   'a slow chain': { landMs, finalMs },
@@ -39,9 +41,9 @@ async function sharedSeller(chain: { landMs: number; finalMs: number }) {
     let asked = 0n;
     return {
       ...own,
-      question: async (text: string) => {
+      question: async (text: string, waitMs?: number) => {
         const started = performance.now();
-        const reply = await own.ask(text);
+        const reply = await own.ask(text, undefined, undefined, waitMs);
         console.log(
           `${text}: ${Math.round(performance.now() - started)} ms, ${reply.status}`,
         );
@@ -168,6 +170,42 @@ void test(
       await answering;
       assert.equal(answered, false);
       await asking;
+      await late.question('second question of the new buyer');
+      assert.equal(f.host.chain.sent().length - before, 1);
+      assert.equal(f.seller.generations(), 4);
+      await known.exact();
+      await late.exact();
+    } finally {
+      await f.host.close();
+    }
+  },
+);
+
+void test(
+  'a new buyer whose deposit lands during a 60-second answer for another buyer is answered on its first try, on one deposit, on a slow chain',
+  options,
+  async () => {
+    const f = await sharedSeller(CHAINS['a slow chain']);
+    try {
+      const [known, late] = [await f.buyer(), await f.buyer()];
+      f.slow();
+      await known.question('first question of the known buyer');
+      const before = f.host.chain.sent().length;
+      const asking = late.question(
+        'first question of the new buyer',
+        PATIENT_MS,
+      );
+      asking.catch(() => undefined);
+      await cliE2eUntil(
+        async () => f.host.chain.sent().length > before || undefined,
+        () => undefined,
+        'the deposit of the new buyer is sent',
+      );
+      const { answering } = await f.longAnswer(
+        () => known.question('long question of the known buyer', PATIENT_MS),
+        MINUTE_ANSWER_MS,
+      );
+      await Promise.all([asking, answering]);
       await late.question('second question of the new buyer');
       assert.equal(f.host.chain.sent().length - before, 1);
       assert.equal(f.seller.generations(), 4);
