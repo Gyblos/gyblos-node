@@ -208,6 +208,33 @@ void test('after a closed channel the question is quoted again as a first attemp
   assert.deepEqual(attempts, [false, false]);
 });
 
+void test('a channel that cannot cover the question after the wait for a busy seller still says so', async () => {
+  let runs = 0;
+  let waits = 0;
+  await assert.rejects(
+    requotedPaidAttempt(
+      async () => {
+        runs++;
+        if (runs === 1)
+          throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+        if (runs === 2) throw new UnsentSellerBusyError('seller-a', true);
+        throw new InsufficientWalletBalanceError(shortfall);
+      },
+      priced('first', '10', '20'),
+      async () => priced('second', '10', '20'),
+      undefined,
+      async () => {
+        waits++;
+        return true;
+      },
+    ),
+    (error: unknown) =>
+      error instanceof InsufficientWalletBalanceError &&
+      error.shortfall === shortfall,
+  );
+  assert.deepEqual([runs, waits], [3, 1]);
+});
+
 void test('terminalRequoteError maps a retired or busy seller to UNAVAILABLE and a wallet shortfall to the shortfall, and leaves other errors unchanged', () => {
   const retired = terminalRequoteError(
     new RetiredSellerChannel('seller-a'),

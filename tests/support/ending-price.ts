@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 
 import { reserveApiKey } from '@gyblos/buyer/api-key-execution';
+import { patientWait } from '@gyblos/buyer/busy-wait';
+import { listingRenewal } from '@gyblos/buyer/listing-renewal';
 import type { ChatRequestDispatch } from '@gyblos/buyer/model-routes';
 import { paidRequote, requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
@@ -17,6 +19,7 @@ import {
   type SessionState,
 } from '@gyblos/buyer/session-manager';
 import { executePaidSession } from '@gyblos/buyer/session-startup-ports';
+import type { BuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { desktopBuyerFailure } from '@gyblos/desktop/buyer-error';
 import {
   createBuyerApiKeys,
@@ -83,6 +86,7 @@ export async function endingPrice(
   blocks: boolean,
   ends: PriceEnd[],
   open = true,
+  routing?: BuyerRoutingPolicy,
 ) {
   await temporaryHome(t);
   const f = await multisellerLoopback(
@@ -201,6 +205,8 @@ export async function endingPrice(
     select = () => winner(),
   ) => {
     const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
+    const signal = by.signal ?? t.signal;
+    const renewal = listingRenewal(undefined, patientWait({ routing }));
     const answer = requotedPaidAttempt(
       (current, requoted) =>
         executePaidSession(
@@ -213,7 +219,7 @@ export async function endingPrice(
           state,
           current,
           offer.input,
-          by.signal ?? t.signal,
+          signal,
           undefined,
           () => {},
           by.permission,
@@ -224,7 +230,9 @@ export async function endingPrice(
           requoted,
         ),
       await winner(),
-      paidRequote(select, t.signal, false, buyer.unresolved),
+      paidRequote(select, signal, false, buyer.unresolved),
+      undefined,
+      (busy) => renewal.turn(busy, signal),
     );
     return { dispatch, answer };
   };

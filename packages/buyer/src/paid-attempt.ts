@@ -1,4 +1,8 @@
-import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
+import { BuyerRoutingError } from '@gyblos/core/buyer-routing';
+import {
+  BUYER_ROUTING_CODES,
+  SELLER_SELECTION_CODES,
+} from '@gyblos/core/constants';
 import {
   DeclinedExpiredQuote,
   ExpiredFundedQuoteError,
@@ -78,7 +82,10 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
   winner: Winner,
   requote: (winner: Winner) => Promise<Winner>,
   diagnostics?: DiagnosticSink,
+  waitsTurn?: (busy: UnsentSellerBusyError) => Promise<boolean>,
 ): Promise<T> {
+  const renewed = async (unopened: number): Promise<T> =>
+    attempt(await requote(winner).catch(fundedRequoteFailure), unopened, true);
   const attempt = async (
     current: Winner,
     unopened: number,
@@ -88,6 +95,8 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
       return await run(current, requoted);
     } catch (error) {
       if (requoted) {
+        if (waitableBusy(error) && (await waitsTurn?.(error)))
+          return renewed(unopened);
         reportRequoteFailure(
           diagnostics,
           PAID_REQUOTE_DIAGNOSTICS.phases.ATTEMPT,
@@ -99,12 +108,9 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
         error instanceof ExpiredFundedQuoteError ||
         error instanceof DeclinedExpiredQuote
       )
-        return requote(winner)
-          .catch(fundedRequoteFailure)
-          .then((next) => attempt(next, unopened, true))
-          .catch((failure: unknown) => {
-            throw receivedBefore(error, failure);
-          });
+        return renewed(unopened).catch((failure: unknown) => {
+          throw receivedBefore(error, failure);
+        });
       if (
         !(error instanceof UnopenedQuoteError) ||
         unopened === UNOPENED_QUOTE_RETRIES
@@ -116,6 +122,9 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
   return attempt(winner, 0, false);
 }
 
+const waitableBusy = (error: unknown): error is UnsentSellerBusyError =>
+  error instanceof UnsentSellerBusyError && error.waitable;
+
 function receivedBefore(first: unknown, failure: unknown): unknown {
   return first instanceof DeclinedExpiredQuote &&
     classifyPaidError(failure)?.neverSent
@@ -126,8 +135,10 @@ function receivedBefore(first: unknown, failure: unknown): unknown {
 export function terminalRequoteError(error: unknown, nodeId: string): unknown {
   if (error instanceof InsufficientWalletBalanceError)
     return new FundedChannelShortfallError(error.shortfall);
-  if (error instanceof UnsentSellerBusyError && error.unreached)
-    return new UnsentChannelPeerError(nodeId);
+  if (waitableBusy(error))
+    return error.unreached
+      ? new UnsentChannelPeerError(nodeId)
+      : new BuyerRoutingError(BUYER_ROUTING_CODES.BUSY);
   if (
     error instanceof UnsentSellerBusyError ||
     error instanceof RetiredSellerChannel ||
