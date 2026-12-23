@@ -118,7 +118,7 @@ export async function journeyNetwork(
         root,
         routes: {
           auth: auth.url,
-          chain: host.chain.buyerUrl,
+          chain: host.chain.url,
           index: host.index.baseUrl,
           registry: host.registry.url,
         },
