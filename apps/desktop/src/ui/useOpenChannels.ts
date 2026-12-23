@@ -6,6 +6,7 @@ import {
   channelMoneyKey,
   hasOpeningChannel,
   hasReturningChannel,
+  landedChannelsKey,
   openChannelsAtomic,
   openingChannelsAtomic,
 } from './channel-rows';
@@ -28,10 +29,12 @@ const NONE_READ: OpenChannels = {
 
 function channelMoney(list: DesktopChannelList | null) {
   const rows = list?.channels;
+  const opening = list ? hasOpeningChannel(list.channels) : false;
   return {
-    heldAtomic: rows ? String(openChannelsAtomic(rows)) : null,
+    heldAtomic: list ? String(openChannelsAtomic(list.channels)) : null,
     openingAtomic: rows ? String(openingChannelsAtomic(rows)) : null,
-    opening: !!rows && hasOpeningChannel(rows),
+    opening,
+    channels: rows ? landedChannelsKey(rows) : '',
     returning: !!rows && hasReturningChannel(rows),
   };
 }

@@ -10,6 +10,8 @@ export type ComposerLimit =
 export type KnownTotal = {
   balanceAtomic: string;
   heldAtomic: string;
+  channels: string;
+  since: number;
   deposited: boolean;
 };
 
@@ -19,12 +21,16 @@ export function knownTotal(
     balanceAtomic,
     heldAtomic,
     openingAtomic,
+    channels,
+    since,
     agreed,
     returning,
   }: {
     balanceAtomic: string | null;
     heldAtomic: string | null;
     openingAtomic: string | null;
+    channels: string;
+    since: number;
     agreed: boolean;
     returning: boolean;
   },
@@ -33,14 +39,13 @@ export function knownTotal(
   if (balanceAtomic === null || heldAtomic === null || openingAtomic === null)
     return known;
   const opening = BigInt(openingAtomic);
-  const same =
-    known?.balanceAtomic === balanceAtomic && known.heldAtomic === heldAtomic;
   if (opening === 0n)
-    return !agreed || (same && !known.deposited)
+    return !agreed || (known?.since === since && !known.deposited)
       ? known
-      : { balanceAtomic, heldAtomic, deposited: false };
-  if (known?.heldAtomic !== heldAtomic) return null;
-  if (same)
+      : { balanceAtomic, heldAtomic, channels, since, deposited: false };
+  if (known?.heldAtomic !== heldAtomic || known.channels !== channels)
+    return null;
+  if (known.balanceAtomic === balanceAtomic)
     return known.deposited || BigInt(balanceAtomic) < opening ? null : known;
   if (BigInt(balanceAtomic) + opening !== BigInt(known.balanceAtomic))
     return null;

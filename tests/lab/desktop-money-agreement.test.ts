@@ -222,6 +222,30 @@ void test('a channel that keeps opening too long goes back to an unknown Total',
   assert.match(frames.at(-1)!, /Total USDC Unknown .*1\.00 opening/);
 });
 
+void test('a Total confirmed long before the opening is not kept while it opens', async () => {
+  const { frames } = await run(MONEY_CASE.OPENING_AFTER_IDLE);
+  const opening = frames.filter((frame) => frame.includes('1.00 opening'));
+  assert.ok(opening.length > 0);
+  for (const frame of opening)
+    assert.match(frame, /Total USDC (Unknown|Checking…) /);
+});
+
+void test('a question asked after a long pause reads the wallet again, so Total stays while its channel opens', async () => {
+  const { frames } = await run(MONEY_CASE.OPENING_RENEWED);
+  const opening = frames.filter((frame) => frame.includes('1.00 opening'));
+  assert.ok(opening.length > 0);
+  for (const frame of opening)
+    assert.match(frame, /Total USDC 3\.00 .*Available USDC 2\.00 /);
+});
+
+void test('a channel opened and used up between two readings leaves Total unknown', async () => {
+  const { frames } = await run(MONEY_CASE.OPENING_AFTER_SPENT);
+  const opening = frames.filter((frame) => frame.includes('1.00 opening'));
+  assert.ok(opening.length > 0);
+  for (const frame of opening)
+    assert.match(frame, /Total USDC (Unknown|Checking…) /);
+});
+
 void test('a Total remembered for one wallet is never shown for another', async () => {
   const { frames } = await run(MONEY_CASE.OPENING_OTHER_WALLET);
   assert.match(frames.at(-1)!, /Total USDC Unknown .*1\.00 opening/);

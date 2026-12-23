@@ -48,22 +48,39 @@ function useNewerBalance(
 
 function useKnownTotal(
   active: boolean,
+  busy: boolean,
   wallet: Pick<BuyerFunding, 'payer' | 'network'> | null,
   reading: Parameters<typeof knownTotal>[1],
 ) {
   const [known, setKnown] = useState<KnownTotal | null>(null);
   const [knownFor, setKnownFor] = useState('');
+  const [expired, setExpired] = useState(0);
   const opening = BigInt(reading.openingAtomic ?? '0') > 0n;
   const owner = wallet ? wallet.payer + wallet.network : knownFor;
-  const kept = owner === knownFor && (active || opening) ? known : null;
-  const next = knownTotal(kept, reading);
+  const kept =
+    known && known.since > expired && owner === knownFor && (active || opening)
+      ? known
+      : null;
+  const next = knownTotal(kept, {
+    ...reading,
+    agreed: reading.agreed && reading.since > expired,
+  });
   if (owner !== knownFor) setKnownFor(owner);
   if (next !== known) setKnown(next);
+  const confirmed = next?.since;
   useEffect(() => {
-    if (!opening) return;
-    const timer = setTimeout(() => setKnown(null), CHANNEL_ROWS.openingTotalMs);
+    if (confirmed === undefined) return;
+    const timer = setTimeout(
+      () => setExpired(confirmed),
+      CHANNEL_ROWS.openingTotalMs,
+    );
     return () => clearTimeout(timer);
-  }, [opening]);
+  }, [confirmed]);
+  const renew =
+    active && busy && !opening && !next && wallet ? wallet.payer : null;
+  useEffect(() => {
+    if (renew) void observeBuyerFunding(renew);
+  }, [renew]);
   return opening ? next : null;
 }
 
@@ -107,10 +124,12 @@ export function useChatFunding({
     listedWith: openChannels.balanceAtomic,
     changedAfter,
   });
-  const known = useKnownTotal(active, wallet, {
+  const known = useKnownTotal(active, busy, wallet, {
     balanceAtomic,
     heldAtomic: openChannels.heldAtomic,
     openingAtomic: openChannels.openingAtomic,
+    channels: openChannels.channels,
+    since,
     agreed:
       agreement === MONEY_AGREEMENT.AGREED &&
       openChannels.balanceSince === since,

@@ -14,6 +14,8 @@ import {
   MONEY_PAGE,
   OTHER_PAYER,
   PAYER,
+  READ_MS,
+  wallet,
 } from './desktop-money-case';
 
 type ReactPorts = {
@@ -26,34 +28,10 @@ type ReactPorts = {
   createRoot(root: HTMLElement): { render(element: unknown): void };
 };
 
-const LIST_MS = 5;
-const READ_MS = 120;
 const LONG_TIMER_MS = 1000;
 const SHORT_TIMER_MS = 40;
 const SETTLE_MS = 600;
-const RETRY_MS = 1200;
 
-const wallet: {
-  atomic: string | null;
-  silent: boolean;
-  sellerSilent: boolean;
-  chainAtomic: string;
-  channels: DesktopChannel[];
-  readMs: number;
-  misses: number;
-  payer: string;
-  listMs: number;
-} = {
-  atomic: '2000000',
-  silent: false,
-  sellerSilent: false,
-  chainAtomic: '2000000',
-  channels: [],
-  readMs: READ_MS,
-  misses: 0,
-  payer: PAYER,
-  listMs: LIST_MS,
-};
 let lists = 0;
 let watched = 0;
 let reads = 0;
@@ -72,9 +50,7 @@ const delays: number[] = [];
 const nativeTimeout = window.setTimeout.bind(window);
 const nativeInterval = window.setInterval.bind(window);
 const sleep = (ms: number) =>
-  new Promise<void>((resolve) => {
-    nativeTimeout(resolve, ms);
-  });
+  new Promise<void>((resolve) => void nativeTimeout(resolve, ms));
 
 function installHost() {
   Object.assign(window, {
@@ -82,7 +58,7 @@ function installHost() {
       if (ms < LONG_TIMER_MS) return nativeTimeout(run, ms);
       const opening =
         ms === CHANNEL_ROWS.openingTotalMs &&
-        wallet.channels.some((row) => row.depositPending);
+        location.hash.slice(1) !== MONEY_CASE.OUTAGE;
       return nativeTimeout(
         () => {
           delays.push(ms);
@@ -317,6 +293,29 @@ const cases: Record<string, () => Promise<void>> = {
     await openOne();
     await sleep(MONEY_PAGE.OPENING_LIMIT_MS + SETTLE_MS);
   },
+  [MONEY_CASE.OPENING_AFTER_IDLE]: async () => {
+    await sleep(MONEY_PAGE.OPENING_LIMIT_MS);
+    wallet.atomic = '1000000';
+    wallet.chainAtomic = '1000000';
+    await openOne();
+  },
+  [MONEY_CASE.OPENING_RENEWED]: async () => {
+    await sleep(MONEY_PAGE.OPENING_LIMIT_MS);
+    wallet.atomic = '3000000';
+    wallet.chainAtomic = '3000000';
+    setBusy(true);
+    await sleep(SETTLE_MS);
+    wallet.channels = [channel(true)];
+    setBusy(false);
+    await sleep(SETTLE_MS);
+  },
+  [MONEY_CASE.OPENING_AFTER_SPENT]: async () => {
+    wallet.atomic = '1000000';
+    wallet.chainAtomic = '1000000';
+    wallet.channels = [channel(false, '1000000'), channel(true)];
+    setBusy(true);
+    await sleep(SETTLE_MS);
+  },
   [MONEY_CASE.OPENING_OTHER_WALLET]: async () => {
     await openOne();
     wallet.payer = OTHER_PAYER;
@@ -339,7 +338,7 @@ const cases: Record<string, () => Promise<void>> = {
     await sleep(2 * SETTLE_MS);
   },
   [MONEY_CASE.OUTAGE]: async () => {
-    await sleep(RETRY_MS);
+    await sleep(2 * SETTLE_MS);
   },
 };
 
@@ -347,9 +346,9 @@ function text(id: string) {
   const section = document.getElementById(id);
   if (!section) return '';
   const walker = document.createTreeWalker(section, NodeFilter.SHOW_TEXT);
-  const parts: string[] = [];
-  while (walker.nextNode()) parts.push(walker.currentNode.nodeValue ?? '');
-  return parts.join(' ').replace(/\s+/g, ' ').trim();
+  let words = '';
+  while (walker.nextNode()) words += ' ' + (walker.currentNode.nodeValue ?? '');
+  return words.replace(/\s+/g, ' ').trim();
 }
 
 export async function startMoneyPage(react: ReactPorts) {

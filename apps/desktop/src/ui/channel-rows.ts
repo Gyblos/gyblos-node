@@ -207,6 +207,14 @@ export function hasOpeningChannel(rows: readonly DesktopChannel[]) {
   return rows.some((row) => row.state === BUYER_CHANNEL_STATES.OPENING);
 }
 
+export function landedChannelsKey(rows: readonly DesktopChannel[]) {
+  return liveChannels(rows)
+    .filter((row) => !row.depositPending)
+    .map((row) => row.channelId)
+    .sort()
+    .join(' ');
+}
+
 export function hasReturningChannel(rows: readonly DesktopChannel[]) {
   return liveChannels(rows).some(
     (row) => !row.depositPending && !channelClosable(row),

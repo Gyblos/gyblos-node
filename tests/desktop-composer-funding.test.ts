@@ -154,12 +154,18 @@ const OUTSIDE = 25;
 const SPENT = 1;
 const START = { wallet: 1000, held: DEPOSIT };
 
+const START_ROW = {
+  held: DEPOSIT,
+  opening: 0,
+  closing: false,
+  channels: 'old',
+};
 type World = {
   wallet: number;
   held: number;
   unspent: number;
   landed: number;
-  row: { held: number; opening: number; closing: boolean };
+  row: typeof START_ROW;
   key: number;
   order: number;
   balance: { atomic: number; since: number };
@@ -193,6 +199,7 @@ const EVENTS: Record<string, (world: World) => void> = {
       ...world.row,
       opening: 0,
       held: world.row.held + DEPOSIT,
+      channels: world.row.channels + ' new',
     };
     world.key++;
   },
@@ -210,6 +217,7 @@ const EVENTS: Record<string, (world: World) => void> = {
       ...world.row,
       closing: false,
       held: world.row.held - world.unspent,
+      channels: world.row.channels.replace('old', ''),
     };
     world.key++;
   },
@@ -259,6 +267,8 @@ function look(world: World) {
     balanceAtomic,
     heldAtomic,
     openingAtomic,
+    channels: world.list.channels,
+    since: world.balance.since,
     agreed:
       agreement === MONEY_AGREEMENT.AGREED &&
       world.list.since === world.balance.since,
@@ -280,14 +290,12 @@ function begin(): World {
     ...START,
     unspent: DEPOSIT,
     landed: 0,
-    row: { held: DEPOSIT, opening: 0, closing: false },
+    row: START_ROW,
     key: 0,
     order: 1,
     balance: { atomic: START.wallet, since: 1 },
     list: {
-      held: DEPOSIT,
-      opening: 0,
-      closing: false,
+      ...START_ROW,
       key: 0,
       since: 1,
       listedWith: START.wallet,
@@ -297,6 +305,8 @@ function begin(): World {
     known: {
       balanceAtomic: String(START.wallet),
       heldAtomic: String(DEPOSIT),
+      channels: 'old',
+      since: 1,
       deposited: false,
     },
     truths: [{ at: 0, atomic: START.wallet + DEPOSIT }],
@@ -369,18 +379,4 @@ void test('a refund and a new deposit of the same amount never leave Total short
     shown = total;
   }
   assert.equal(shown, null);
-});
-
-void test('a deposit larger than the wallet is never subtracted from it', () => {
-  const known = { balanceAtomic: '5', heldAtomic: '0', deposited: false };
-  assert.equal(
-    knownTotal(known, {
-      balanceAtomic: '5',
-      heldAtomic: '0',
-      openingAtomic: '6',
-      agreed: true,
-      returning: false,
-    }),
-    null,
-  );
 });

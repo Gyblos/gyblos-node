@@ -18,6 +18,9 @@ export const MONEY_CASE = {
   OPENING_TOP_UP: 'opening-top-up',
   OPENING_LONG: 'opening-long',
   OPENING_OTHER_WALLET: 'opening-other-wallet',
+  OPENING_AFTER_IDLE: 'opening-after-idle',
+  OPENING_RENEWED: 'opening-renewed',
+  OPENING_AFTER_SPENT: 'opening-after-spent',
   SELLER_UNREAD: 'seller-unread',
   BUYER_STOPPED: 'buyer-stopped',
 } as const;
@@ -51,3 +54,27 @@ export const moneyChannel = (
   models: [],
   closedAt: null,
 });
+
+const LIST_MS = 5;
+export const READ_MS = 120;
+export const wallet: {
+  atomic: string | null;
+  silent: boolean;
+  sellerSilent: boolean;
+  chainAtomic: string;
+  channels: DesktopChannel[];
+  readMs: number;
+  misses: number;
+  payer: string;
+  listMs: number;
+} = {
+  atomic: '2000000',
+  silent: false,
+  sellerSilent: false,
+  chainAtomic: '2000000',
+  channels: [],
+  readMs: READ_MS,
+  misses: 0,
+  payer: PAYER,
+  listMs: LIST_MS,
+};
