@@ -604,9 +604,12 @@ about.
   busy with that amount still reserved, the buyer closes the channel with the
   total both agree on. The rest of the deposit returns to the wallet and the
   next request opens a new channel. A request refused this way was never sent.
-- A seller can also answer busy for a moment because it is attending another
-  buyer. When nothing is reserved, the buyer keeps the channel and closes it
-  only if the seller refuses the next request on it the same way.
+- A seller that is answering another buyer refuses the request with
+  `PAID_EXECUTION_BUSY`. The buyer asks for the snapshot until the seller gives
+  it, releases the request at zero and keeps the channel, however many times
+  this happens. An earlier seller has one busy code for everything: when nothing
+  is reserved, the buyer keeps the channel and closes it only if the seller
+  refuses the next request on it the same way.
 - A busy refusal that arrives after part of the answer was shown proves nothing:
   the request stays in doubt.
 
@@ -965,7 +968,8 @@ Rerouting rules:
   cancellation or deadline instead of failing. The same applies when the seller
   answers busy before anything is sent, because it serves other buyers or its
   expired channel is being returned: with no other seller, the request asks it
-  again every 2 seconds until its own cancellation or deadline.
+  again every 2 seconds until its own cancellation or deadline. The terminal
+  chat says once per question that the seller is busy.
 - Every alternative passes fresh identity, replay, model, reasoning, network,
   asset and quote checks.
 - A possible paid dispatch ends rerouting. A remote refusal or any visible
@@ -1014,7 +1018,11 @@ busy:
    network, asset, payout, fee payer, authorizer, fee split, deposit and expiry.
    The seller checks the quote once, before it reads the chain for the new
    channel. If the quote ends during those reads, the channel still opens and
-   the buyer asks for a new quote on it.
+   the buyer asks for a new quote on it. A seller opens a new buyer's channel
+   also while it answers another buyer, one opening per buyer. When the seller
+   answers busy or closes the connection, the buyer hands over the same signed
+   deposit every half second until the quote ends, and then looks for it on
+   chain.
 3. **Reserve.** For each request the seller verifies the funded channel and
    reserves the request's ceiling. Request identifiers are single-use, and each
    channel runs one request at a time.
@@ -1023,8 +1031,11 @@ busy:
    total.
 5. **Approve.** The buyer verifies the usage and prices, persists the approved
    bill, then signs the cumulative voucher. The seller verifies and persists the
-   voucher before it acknowledges. Only that acknowledgement allows the next
-   request; a lost acknowledgement resends the same approval, never the prompt.
+   voucher before it acknowledges, also while it answers another buyer. Only
+   that acknowledgement allows the next request; a lost acknowledgement resends
+   the same approval, never the prompt. The buyer delivers an answer that it
+   checked and signed even when the acknowledgement does not arrive: the payment
+   stays pending with that seller only.
 6. **Close.** Admissions freeze at the highest accepted voucher. The seller's
    fee payer submits the cooperative refund, or seals a buyer-forced closing
    channel within its grace, and the unused deposit returns to the buyer. Both
@@ -1036,8 +1047,11 @@ Closing can take several transactions; answers themselves need none.
 ## What closes a channel
 
 Time passing never runs a transaction by itself. Normal closure uses the highest
-voucher the seller already accepted; it asks for no new buyer signature. The
-seller's authorizer signs the close and its fee payer pays for it.
+voucher the seller already accepted; it asks for no new buyer signature. A buyer
+that asks for the close first sends the approval the seller has not
+acknowledged, if there is one. The seller's authorizer signs the close and its
+fee payer pays for it. The reasons are in
+[ADR 0054](adr/0054-seller-turn-covers-the-answer.md).
 
 | Trigger                                                        | Actor and result                                                                                                                                                                |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

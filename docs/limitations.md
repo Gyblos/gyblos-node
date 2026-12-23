@@ -45,7 +45,14 @@ For seller fees and channel closure, see
   reconciled, and its deposit stays committed. There is no automatic retry or
   provider switch after settlement was attempted.
 - A buyer can be charged and still not receive the answer, for example after a
-  disconnect.
+  disconnect. A seller that is busy when the buyer signs does not cause it: the
+  buyer delivers every complete answer that it checked and signed.
+- A new buyer hands its deposit to a busy seller until the quote ends, about 30
+  seconds. An updated seller takes it at once. An earlier one that stays busy
+  for longer leaves the question waiting for a deposit nobody sent, as before.
+- A buyer whose clock runs about 20 seconds ahead of its seller can't open a
+  channel, because a deposit is signed only with 10 seconds of the quote left.
+  The question is refused as never sent and no money moves.
 - A lost reply to a closure or refund send keeps the signed transaction's
   signature and reports it unconfirmed. Finalized reconciliation is still
   required, and a missing account is not proof of a refund.

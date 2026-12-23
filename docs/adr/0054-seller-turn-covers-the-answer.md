@@ -1,0 +1,79 @@
+# ADR 0054: A seller's turn covers only the answer
+
+- Status: Proposed
+- Date: 2026-12-23
+- Owners: Gyblos maintainers
+
+## Context
+
+A seller answers one paid question at a time, and it refused everything else as
+busy meanwhile. Two of the things it refused do not use the model:
+
+- **The signature of an answer that was already delivered.** The buyer checks an
+  answer, signs for it and sends the signature. When the seller was already busy
+  with another buyer, the buyer took the refusal as a failure of the question.
+  It threw the answer away and later sent the signature again, so the person
+  paid for an answer they never saw. If the channel closed first, the seller
+  lost its payment instead.
+- **The opening of a new buyer's channel.** The buyer signs its deposit against
+  a quote that lasts 30 seconds. A refused opening left it waiting for a deposit
+  that nobody had sent, for up to two minutes. Several new buyers at the same
+  time is the normal case for a new seller.
+
+## Decision
+
+The turn covers the answer and what needs the model. Everything else goes beside
+it:
+
+- The seller takes a signature, whole or for a part of an answer, and tells a
+  buyer the state of its channel at any moment. The lock of each buyer still
+  orders what happens on its own channel.
+- The seller opens the channel of a new buyer beside the answer in progress. It
+  holds one opening per buyer. The check of the fee payer's SOL counts every
+  opening in progress, so several at once cannot count the same SOL.
+- A question that has to wait for its turn is refused with its own code,
+  `PAID_EXECUTION_BUSY`. It is not the code for a channel that already has a
+  question, `PAYMENT_SESSION_BUSY`.
+
+The buyer:
+
+- delivers an answer that it checked and signed even when the seller does not
+  acknowledge the signature. The payment stays pending with that seller only.
+  The buyer sends the same signature again before its next question to that
+  seller, and before it asks for a close;
+- hands the same signed deposit over again, every half second, when the seller
+  answers busy or closes the connection. It stops when the quote ends and then
+  looks for the deposit on chain, as after any lost reply. It never signs a
+  second deposit for it;
+- after `PAID_EXECUTION_BUSY`, asks for the state of its channel until the
+  seller answers, releases the question at zero and keeps the channel, however
+  many times this happens. An earlier seller has one busy code for everything,
+  so with it the rule of [ADR 0050](0050-payment-in-doubt-blocks-one-seller.md)
+  about a second refusal in a row still applies;
+- waits for its turn as it already did for a busy seller. The terminal chat says
+  once that the seller is busy.
+
+## Consequences
+
+- Several buyers that ask one seller at the same time are charged exactly for
+  the answers they receive.
+- A new buyer opens its channel while the seller answers somebody else, and only
+  its question waits for the turn.
+- A quote or an open channel does not promise the turn.
+- An answer can be shown while its payment still waits for the seller. If the
+  seller never takes the signature and closes the channel, it loses that
+  payment.
+- An updated buyer gets all of this from an earlier seller too, except when that
+  seller stays busy for longer than the quote lasts.
+- An earlier buyer cannot ask an updated seller for a quote
+  ([ADR 0026](0026-control-buyer-access.md)). Its open channels still close with
+  the right amounts.
+
+## Alternatives considered
+
+- Queue the openings of different buyers. A quote could end while its buyer
+  waits in the queue.
+- Raise the time a quote lasts. The buyer would still wait for a deposit nobody
+  sent.
+- Keep the answer from the person until the seller acknowledges the signature.
+  The seller would decide whether a person sees what they already paid for.
