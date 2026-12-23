@@ -11,11 +11,12 @@ third-party license with the project's Apache notice.
 
 ## Fonts
 
-| Font            | Where it ships                                                                | Terms and notice                                                                                                                                             |
-| --------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Instrument Sans | Desktop app (`apps/desktop/public/assets`), docs site (`apps/docs/app/brand`) | SIL Open Font License 1.1: [desktop OFL](../apps/desktop/public/assets/InstrumentSans-OFL.txt), [docs OFL](../apps/docs/public/brand/InstrumentSans-OFL.txt) |
-| Geist           | Desktop app (`geist-400/500/600.ttf`)                                         | SIL Open Font License 1.1: [OFL](../apps/desktop/public/assets/Geist-OFL.txt)                                                                                |
-| JetBrains Mono  | Desktop app, docs site                                                        | SIL Open Font License 1.1: [desktop OFL](../apps/desktop/public/assets/JetBrainsMono-OFL.txt), [docs OFL](../apps/docs/public/brand/JetBrainsMono-OFL.txt)   |
+| Font                      | Where it ships                                                                | Terms and notice                                                                                                                                             |
+| ------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Instrument Sans           | Desktop app (`apps/desktop/public/assets`), docs site (`apps/docs/app/brand`) | SIL Open Font License 1.1: [desktop OFL](../apps/desktop/public/assets/InstrumentSans-OFL.txt), [docs OFL](../apps/docs/public/brand/InstrumentSans-OFL.txt) |
+| Geist                     | Desktop app (`geist-400/500/600.ttf`)                                         | SIL Open Font License 1.1: [OFL](../apps/desktop/public/assets/Geist-OFL.txt)                                                                                |
+| JetBrains Mono            | Desktop app, docs site                                                        | SIL Open Font License 1.1: [desktop OFL](../apps/desktop/public/assets/JetBrainsMono-OFL.txt), [docs OFL](../apps/docs/public/brand/JetBrainsMono-OFL.txt)   |
+| Geist Mono (outline only) | The `g` in the desktop app's System status drawing (`NodeGlyph`)              | SIL Open Font License 1.1, same authors as Geist: [OFL](../apps/desktop/public/assets/Geist-OFL.txt)                                                         |
 
 The desktop font inventory,
 [font-sources.json](../apps/desktop/public/assets/font-sources.json), records
