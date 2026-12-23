@@ -64,7 +64,7 @@ export async function finishPreviousClose<Remote extends BatchDestination>(
     return;
   const credited = await closeCredited(state, quote, signal).catch(() => false);
   signal.throwIfAborted();
-  if (credited) throw new ClosedChannelQuoteError(SESSION_CODES.CLOSED);
+  if (credited) throw new ClosedChannelQuoteError(nodeId);
   throw new UnsentChannelRequestError(
     nodeId,
     new PaymentSessionError(SESSION_CODES.CLOSED),
@@ -83,5 +83,5 @@ export async function closedChannelError<Remote extends BatchDestination>(
     !(await closeCredited(state, quote, signal).catch(() => false))
   )
     return error;
-  return new ClosedChannelQuoteError(SESSION_CODES.CLOSED);
+  return new ClosedChannelQuoteError(quote.offer.nodeId);
 }

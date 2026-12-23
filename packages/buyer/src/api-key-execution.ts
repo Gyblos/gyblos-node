@@ -1,5 +1,6 @@
 // Attributes only verified buyer outcomes to a delegated key; failed/unknown paid work keeps its reservation.
 import {
+  ClosedChannelQuoteError,
   DeclinedChannelRequest,
   UnsentChannelPeerError,
 } from '@gyblos/node/batch-buyer';
@@ -103,7 +104,8 @@ export async function executeApiKeySession<T>(
         error instanceof UnsentSellerBusyError ||
         error instanceof UnsentChannelRequestError ||
         error instanceof UnsentChannelLimitError ||
-        error instanceof UnsentChannelPeerError) &&
+        error instanceof UnsentChannelPeerError ||
+        error instanceof ClosedChannelQuoteError) &&
       error.nodeId === nodeId &&
       operation?.reserved()
     )

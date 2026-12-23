@@ -256,7 +256,9 @@ for (const condition of ['expired', 'closed', 'catalog capacity'] as const) {
       ),
       {
         code:
-          condition === 'closed' ? SESSION_CODES.CLOSED : SESSION_CODES.LIMIT,
+          condition === 'catalog capacity'
+            ? SESSION_CODES.LIMIT
+            : SESSION_CODES.CLOSED,
       },
     );
     assert.equal((await keys.snapshot()).keys[0]?.reservedAtomic, '0');

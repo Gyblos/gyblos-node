@@ -197,7 +197,7 @@ void test('after a closed channel the question is quoted again as a first attemp
       async (_winner, requoted) => {
         attempts.push(requoted);
         if (attempts.length === 1)
-          throw new ClosedChannelQuoteError(SESSION_CODES.CLOSED);
+          throw new ClosedChannelQuoteError('seller-a');
         throw busy;
       },
       priced('first', '10', '20'),
