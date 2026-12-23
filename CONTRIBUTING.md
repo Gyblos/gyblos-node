@@ -212,7 +212,7 @@ right to Gyblos or third-party trademarks beyond its stated terms.
 | Desktop wallet and backups | macOS and Linux                                                 | A manual workflow (`desktop-platforms.yml`); it uses simulated OS encryption, so it does not prove keystore protection. |
 | Desktop packages           | macOS arm64, Linux x64 (`.deb`, `.tar.gz`); unsigned            | `desktop-packages.yml`, run by hand and for each release.                                                               |
 
-For ordinary code PRs to `develop`, Windows tests run from source. Windows- or distribution-sensitive changes also build and test the release archive and npm package. All PRs to `main` run the full suite; a push to `develop` runs typecheck, lint and the CLI end-to-end suite, and a nightly scheduled run repeats the full suite on `develop`. The tiers and the path rules are in [CI tiers](docs/ci-tiers.md) and [the CI selector](.github/scripts/ci-changes.sh).
+For ordinary code PRs to `develop`, Windows tests run from source. Windows- or distribution-sensitive changes also build and test the release archive and npm package. All PRs to `main` run the full suite; a push to `develop` runs typecheck and lint, and a nightly scheduled run repeats the full suite on `develop`. The tiers and the path rules are in [CI tiers](docs/ci-tiers.md) and [the CI selector](.github/scripts/ci-changes.sh).
 
 A configured workflow is not a successful run: report the revision and
 platform you tested. For the desktop app, see [docs/desktop.md](docs/desktop.md).

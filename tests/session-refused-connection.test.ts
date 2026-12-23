@@ -154,6 +154,22 @@ void test('a connection refused for the close of a spent channel says that the q
   assert.deepEqual(f.a.calls, ['deposit']);
 });
 
+void test('a connection refused after the seller had received the question and was busy does not say that it was not sent', async (t) => {
+  const { ask, refuse } = await refusingSeller(t);
+  await ask(1);
+  refuse(STEPS.EXECUTE);
+  await assert.rejects(ask(2), (error: unknown) => {
+    const view = classifyPaidError(error, {
+      paid: true,
+      dispatched: true,
+      asked: true,
+    });
+    assert.equal(view?.code, PAID_EXECUTION_CODES.PEER);
+    assert.equal(view?.neverSent, false);
+    return true;
+  });
+});
+
 void test('a connection refused for the signature delivers the answer once and charges it once', async (t) => {
   const { offer, ask, spent, refuse } = await refusingSeller(t);
   await ask(1);

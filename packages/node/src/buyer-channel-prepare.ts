@@ -112,6 +112,26 @@ export function rejectRefusedQuestion(
   if (extended) throw refusedLongRequest(nodeId, error, signal);
 }
 
+export function rejectUnfinishedClose(
+  nodeId: string,
+  cause: unknown,
+  signal: AbortSignal,
+  switching: boolean,
+): never {
+  if (
+    signal.aborted ||
+    remoteBusy(cause) ||
+    !(cause instanceof BatchChannelError)
+  )
+    throw cause;
+  if (!switching) rejectUnreached(nodeId, cause);
+  const failure =
+    !cause.remote && cause.code === PAID_EXECUTION_CODES.TIMEOUT
+      ? cause
+      : new PaymentSessionError(SESSION_CODES.UNAVAILABLE, { cause });
+  throw switching ? failure : new UnsentChannelRequestError(nodeId, failure);
+}
+
 async function withChannelAuthorization<T>(
   authorize: BuyerSessionOptions<BatchDestination>['authorizeRequest'],
   quote: SignedOfferV2,

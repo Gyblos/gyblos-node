@@ -499,6 +499,17 @@ the buyer. The old channel goes on closing, and the buyer opens no channel for
 that question. Until the close is final, a later question to the same seller
 asks for it again and can end unsent too; after that, it goes to a new channel.
 
+If the seller refuses that close, or answers it with something that does not
+match the channel, the question ends with `PAYMENT_SESSION_UNAVAILABLE` and the
+channel stays open. The buyer never repeats the code that the seller sent: a
+seller could otherwise make the buyer say that a deposit was refunded or that a
+channel had closed. A seller that answers busy makes the question wait instead.
+
+The buyer does not say that a question was not sent when the seller already
+received it, refused it as busy, and the next attempt then ended at the close of
+the spent channel. That answer carries `gyblos_never_sent: false`; nothing was
+charged, and an API key gets its reserved amount back.
+
 When the seller refuses the connection before the question is written to it, the
 question ends with `PAID_EXECUTION_PEER_MISMATCH` and `gyblos_never_sent: true`.
 That covers preparing the channel, opening it, closing a spent one and sending
