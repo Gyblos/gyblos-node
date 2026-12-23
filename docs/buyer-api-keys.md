@@ -297,8 +297,8 @@ same key.
 A cancellation proven to precede financial preparation and dispatch releases its
 own reservation. An interrupted paid reservation, a failed write or an
 inconsistent state fails closed. An unknown reservation blocks requests to its
-own seller, from every key and from the operator, and the creation of new keys;
-requests to other sellers continue. Its amount stays counted against the key's
+own seller, from every key and from the operator; requests to other sellers
+continue and new keys can be created. Its amount stays counted against the key's
 limit. Revocation stays available and does not clear an obligation. After a
 restart, a reservation whose question no pool row, journal or closed channel of
 its seller holds is released at zero: the buyer records a question before it

@@ -27,7 +27,7 @@ import { policy, reply, token } from './support/desktop-paid-chat';
 const TRANSACTION = '1'.repeat(64);
 const paid = {
   ...policy,
-  paidAuto: true,
+  paidAuto: true as const,
   autoRoutes: [
     { id: policy.model, modelId: policy.model, maxTokens: policy.maxTokens },
   ],

@@ -94,4 +94,7 @@ not be recorded yet.
 - The buyer trusts the seller's snapshot only when it agrees with its own total.
   A seller that lies gains nothing, because it can settle only what the buyer
   signed.
-- Creating an API key still waits until no reservation is under review.
+- An API key can be created while a reservation of another key is under review.
+  The new key is refused for the same seller, not for others.
+- The desktop app applies the same rule to its own chat ledger: a question in
+  doubt keeps the most it can cost committed and does not stop the chat.

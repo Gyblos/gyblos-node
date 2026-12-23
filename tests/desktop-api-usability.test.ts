@@ -89,7 +89,10 @@ void test('a zero-budget key is labelled free-only while revoked and uncertain s
   );
   assert.equal(
     usdcApiKeyBadge(
-      { ...state, snapshot: { ...state.snapshot!, blocked: true } },
+      {
+        ...state,
+        snapshot: { ...state.snapshot!, blocked: true, stopped: true },
+      },
       key,
     ),
     'Needs review',

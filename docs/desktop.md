@@ -321,7 +321,7 @@ and refreshes the observation. **Check channel status** in the chat budget
 requests a bounded pool check. Both can record a verified return without opening
 a channel, sending a question or starting a withdrawal. A budget check reads the
 pool again under the original deadline and leaves unsigned bills and uncertain
-requests blocked. If another pass is running, try again after it finishes. When
+requests blocked for their own seller. If another pass is running, try again after it finishes. When
 an API key reservation needs review, **Check status** first checks for finalized
 evidence and reconciles the reservation when possible. **Refresh wallet** only
 updates the observation. When the key ledger needs review, **Connect agents →
@@ -432,8 +432,11 @@ mainnet USDC mints are labelled USDC; other assets show atomic units.
   `Origin`, and bind each request to the buyer's policy identifier. A restarted
   or reconfigured buyer cannot run under an old approval.
 - The host saves a private Chat permission and reservation before each send.
-  Unfinished or unverified payments block new messages and closing, including
-  after a restart. Only buyer proof that a request was never sent releases its
+  A question whose charge is unknown blocks only its own seller, including after
+  a restart. The most it can cost stays committed against the chat budget, and
+  the app checks it in the background until its charge is proven. A budget
+  record that cannot be read, or an unfinished question of an old version
+  without a payment reference, still blocks every new message. Only buyer proof that a request was never sent releases its
   reservation.
 - There is no automatic prompt retry, and the app never removes or retries a
   financial journal entry. Resolve uncertain payments with the buyer
