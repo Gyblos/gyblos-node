@@ -139,6 +139,8 @@ function createSummaryGate(
     recovery: recoveries.recovery,
     releaseEnded: expiries.ended,
     summarizing: () => summarizing,
+    maintainSeller: async <T>(run: () => Promise<T>): Promise<T> =>
+      closing() ? forbid() : track(run()),
     async maintain<T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> {
       if (!idle()) return forbid();
       summarizing = true;
@@ -252,14 +254,13 @@ export async function checkPoolInterrupted(
   input: FreeExecutionBuildInput,
   keyId: string | undefined,
   signal: AbortSignal,
-  ownsRequest?: (id: string | null, sellerNodeId: string) => boolean,
+  ownsRequest: (id: string | null, sellerNodeId: string) => boolean,
 ) {
   const digest = buyerQuestionDigest(input.messages, keyId);
   for (const { requestId, stored, terms } of await bounded(entries, signal))
     if (
       stored?.interruptedQuestions?.includes(digest) ||
-      (ownsRequest &&
-        stored?.partialQuestion === digest &&
+      (stored?.partialQuestion === digest &&
         !ownsRequest(requestId, terms.sellerNodeId))
     )
       throw new UnsentSellerChoiceError(

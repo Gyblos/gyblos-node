@@ -270,9 +270,9 @@ reason.
   count should go down. A new `pending` entry needs a reason in the pull
   request.
 - `out-of-harness`: the local harness cannot run the command by design, because
-  it needs the network, an operating-system service manager or a release
-  artifact, or because it is a process entry point rather than a user command
-  (such as `--version`). The reason says where the command is covered instead.
+  it needs the network or a release artifact, or because it is a process entry
+  point rather than a user command (such as `--version`). The reason says where
+  the command is covered instead.
 
 ## Running it
 

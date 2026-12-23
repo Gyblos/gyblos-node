@@ -130,6 +130,7 @@ export function maintained<Remote extends BatchDestination, T>(
   state: PoolState<Remote>,
   signal: AbortSignal,
   run: (ports: Parameters<typeof summarizePool>[0]) => Promise<T>,
+  sellerNodeId?: string,
 ) {
   const ports: Parameters<typeof summarizePool>[0] = {
     ...state.options,
@@ -139,5 +140,7 @@ export function maintained<Remote extends BatchDestination, T>(
     lifetime: state.lifetime.signal,
     operationMs: state.operationMs,
   };
-  return state.admission.maintain(() => run(ports), signal);
+  return sellerNodeId
+    ? state.admission.maintainSeller(() => run(ports))
+    : state.admission.maintain(() => run(ports), signal);
 }

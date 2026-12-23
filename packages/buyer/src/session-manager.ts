@@ -387,7 +387,7 @@ export function makeManager(
     ),
     previousSeller: () => previousSeller(Date.now),
     questionFor: questionBoundFor(loadMeter),
-    preparePaidChat: () => loadMeter().then(() => undefined),
+    preparePaidChat: async () => void (state.meter = await loadMeter()),
     prepareChoice: (signal: AbortSignal) =>
       prepareChosenMeter(loadMeter, signal),
     async preflight(...args: Parameters<typeof check>) {

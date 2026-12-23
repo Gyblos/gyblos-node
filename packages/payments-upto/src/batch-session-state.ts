@@ -14,6 +14,7 @@ import {
   readPrivateFile,
 } from '@gyblos/runtime/private-file';
 
+import { blockCharge } from './batch-block-state';
 import { batchOpeningAbsent, returnedOpening } from './batch-opening-proof';
 import { parseRecord, termsFor } from './batch-session-checks';
 import { reserved } from './batch-session-common';
@@ -121,47 +122,42 @@ export function renewalLimitReached(record: BatchRecord) {
       : BATCH_RENEWAL_STATE.closingBytes,
   );
 }
-function chargedPartial(record: Pick<BatchRecord, 'requests' | 'blocks'>) {
+type Generation = BatchRecord | NonNullable<BatchRecord['history']>[number];
+function cutQuestion(record: Generation) {
   const pending = Object.values(record.requests).filter(
     (request) => !request.accepted,
   );
   if (pending.length !== 1) return undefined;
   const progress = record.blocks?.[pending[0]!.requestId];
-  return progress?.questionDigest &&
-    progress.accepted &&
-    !progress.accepted.terminal &&
-    BigInt(progress.accepted.bill.chargedAtomic) > 0n
-    ? { ...progress, accepted: progress.accepted }
+  return progress && blockCharge(progress) > 0n ? progress : undefined;
+}
+function chargedQuestion(record: Generation) {
+  const cut = cutQuestion(record);
+  return cut &&
+    record.state === SESSION_STATES.CLOSED &&
+    record.settlement?.transaction &&
+    BigInt(record.settlement.chargedAtomic) > BigInt(cut.baseAtomic)
+    ? cut.questionDigest
     : undefined;
 }
-function settledPartial(
-  record: BatchRecord | NonNullable<BatchRecord['history']>[number],
-) {
-  if (
-    record.state !== SESSION_STATES.CLOSED ||
-    !record.settlement?.transaction ||
-    record.settlement.chargedAtomic !== record.cumulativeAtomic ||
-    !record.voucher ||
-    record.voucher.maxClaimableAmount !== record.cumulativeAtomic
-  )
-    return undefined;
-  const progress = chargedPartial(record);
-  return progress &&
-    !progress.pending &&
-    progress.accepted.bill.cumulativeAtomic === record.cumulativeAtomic
-    ? progress.questionDigest
+function settledQuestion(record: Generation) {
+  return record.settlement?.chargedAtomic === record.cumulativeAtomic &&
+    record.voucher?.maxClaimableAmount === record.cumulativeAtomic
+    ? chargedQuestion(record)
     : undefined;
 }
-export function storedBatchSession(record: BatchRecord): BatchStoredSession {
-  const partial = settledPartial(record);
+function openQuestion(record: BatchRecord) {
   const partialQuestion =
     record.state === SESSION_STATES.CLOSED
       ? undefined
-      : chargedPartial(record)?.questionDigest;
-  const interruptedQuestions = (record.history ?? []).flatMap(
-    (entry) => settledPartial(entry) ?? [],
+      : cutQuestion(record)?.questionDigest;
+  return partialQuestion ? { partialQuestion } : {};
+}
+export function storedBatchSession(record: BatchRecord): BatchStoredSession {
+  const partial = settledQuestion(record);
+  const interruptedQuestions = [...(record.history ?? []), record].flatMap(
+    (entry) => chargedQuestion(entry) ?? [],
   );
-  if (partial) interruptedQuestions.push(partial);
   const retiredSellerNodeIds = [
     ...new Set(
       (record.history ?? []).flatMap((entry) =>
@@ -205,7 +201,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     ...(interrupted && { pendingRequestId: interrupted.requestId }),
     ...(approvedRequestId && { approvedRequestId }),
     ...(interruptedQuestions.length && { interruptedQuestions }),
-    ...(partialQuestion && { partialQuestion }),
+    ...openQuestion(record),
     ...(retiredSellerNodeIds.length && { retiredSellerNodeIds }),
     ...(returnedOpening(record) && { openingReturned: true as const }),
     ...(record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] && {

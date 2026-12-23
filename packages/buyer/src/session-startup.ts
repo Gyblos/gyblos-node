@@ -2,6 +2,7 @@
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
+import type { BindKeyReview } from './api-key-follow-up';
 import { reportOpeningFailure } from './channel-reconcile-observer';
 import { ownedChat, paidChatMode } from './chat-owned';
 import { listingGuardFor } from './confirmed-listing';
@@ -117,11 +118,7 @@ function startKeyGate(
 ) {
   const lifetime = new AbortController();
   return {
-    bind: (
-      blocked: NonNullable<SessionState['keysBlocked']>,
-      review: () => Promise<void>,
-      sellers: () => string[],
-    ) => {
+    bind: ((blocked, review, sellers) => {
       state.keysBlocked = blocked;
       state.reviewKeys = review;
       state.keySellers = sellers;
@@ -136,7 +133,7 @@ function startKeyGate(
         .catch((error: unknown) => {
           if (!lifetime.signal.aborted) report(error);
         });
-    },
+    }) satisfies BindKeyReview,
     stop: () => lifetime.abort(),
   };
 }

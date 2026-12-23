@@ -8,6 +8,11 @@ export type SellerReconcile = (
   signal: AbortSignal,
   sellerNodeId?: string,
 ) => Promise<unknown>;
+export type BindKeyReview = (
+  blocked: CredentialGate,
+  review: () => Promise<void>,
+  sellers: () => string[],
+) => void;
 export interface KeyReviewState {
   keysBlocked?: CredentialGate;
   reviewKeys?: () => Promise<void>;
@@ -77,6 +82,15 @@ export class KeyReviewFollowUp implements KeyFollowUp {
       if (!rows.some((row) => row.id === id)) this.paces.delete(id);
     return rows.filter((row) => !this.pace(row).ended);
   }
+  private async reconcileSellers(followed: Followed[]) {
+    const deadline = AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs);
+    const sellers = new Set(followed.map((row) => row.sellerNodeId));
+    await Promise.allSettled(
+      [...sellers].map((id) =>
+        bounded(Promise.resolve(this.reconcile?.(deadline, id)), deadline),
+      ),
+    );
+  }
   private async run(keys: FollowedKeys) {
     const pool = await this.lookup().catch(() => undefined);
     if (!pool) {
@@ -100,11 +114,7 @@ export class KeyReviewFollowUp implements KeyFollowUp {
     if (this.stopped || !followed.length) return;
     if (followed.some((row) => !this.proven.has(row.id)))
       await keys.reconcileAbandoned(true).catch(() => {});
-    else if (this.reconcile) {
-      const deadline = AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs);
-      for (const id of new Set(followed.map((row) => row.sellerNodeId)))
-        await bounded(this.reconcile(deadline, id), deadline).catch(() => {});
-    }
+    else await this.reconcileSellers(followed);
     for (const row of this.followed(keys)) {
       const pace = this.pace(row);
       if (Date.now() - pace.since >= BUYER_PAYMENT_REVIEW.followUpFastForMs)

@@ -67,11 +67,14 @@ export async function reconciledEligibility(
   ]);
   try {
     await bounded(closed.reconcileNow(selection.nodeId, review), review);
-    return await bounded(read(review), review);
+    const reviewed = await bounded(read(review), review);
+    if (reviewed.blocker !== SESSION_CODES.STATUS_UNKNOWN) return reviewed;
   } catch {
-    signal.throwIfAborted();
-    return found;
+    const { reason } = signal;
+    if (!(reason instanceof Error && reason.name === 'TimeoutError'))
+      signal.throwIfAborted();
   }
+  return found;
 }
 
 export function poolOpeningProbe(

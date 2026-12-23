@@ -130,13 +130,14 @@ seller; an unknown NodeId is refused before anything is sent),
 document per turn). With sellers in `config.toml`, the NodeId must be one of
 them. With none, it can be any seller the index lists; to pay one, set price
 limits with `gyblos buyer auto` too. `start` and `free` accept `--seller` and
-`--no-auto-channel` too. For a seller in `config.toml`,
-`start --seller <nodeId> --prepare` opens that seller's channel before the first
-question ([ADR 0017](adr/0017-prepare-paid-channel-on-selection.md)); a seller
-found only in the index gets its channel with the first question. `chat` and
-`start` also accept `--accept-price-change`, which accepts a seller's higher
-price for a model and replaces the confirmed price, but only after the paid
-question is sent.
+`--no-auto-channel` too. `start --seller <nodeId> --prepare` opens that seller's
+channel before the first question
+([ADR 0017](adr/0017-prepare-paid-channel-on-selection.md)); it deposits nothing
+when the seller does not serve the model within the price limits, when one input
+and one output token cost more than the maximum per answer, or when a question
+would be refused because the price changed. `chat` and `start` also accept
+`--accept-price-change`, which accepts a seller's higher price for a model and
+replaces the confirmed price, but only after the paid question is sent.
 
 The CLI applies one of the following policies for the current process. The
 existing behavior stays in effect when neither new option is given.
@@ -160,20 +161,21 @@ existing behavior stays in effect when neither new option is given.
 
 By default, every paid question is checked against that confirmed price: the
 first one records the index price, or with `--accept-price-change` the price its
-quote gives. On the automatic route a first question is refused as
-`PAYMENT_SESSION_UNVERIFIED` unless accept is set when the index read stopped
-before its last page, even if the seller's row is in the part that was read, or
-when no discovery index is configured. A seller with no index entry records its
-quote's price, or the price it lists if a promo code lowered that quote, only
-when the whole index was read. A higher live price is refused as
-`PAYMENT_SESSION_PRICE_CHANGED` before anything is sent. A lower one is paid and
-reported on stderr once the question is sent, and writes nothing. A quote with
-both prices at zero is not checked. While no confirmed price exists, a seller
-whose index rows for the model disagree with each other (variant, quantization,
-context length or price), or with the variant, quantization or context length it
-quotes, is refused as `PAYMENT_SESSION_UNVERIFIED`. With `--seller`, a seller
-the index does not list is refused the same way unless `--accept-price-change`
-is set; the refusal names both ways out.
+quote gives. `start --prepare` makes the same check and records the index price
+too, before any question, unless accept is set. On the automatic route a first
+question is refused as `PAYMENT_SESSION_UNVERIFIED` unless accept is set when
+the index read stopped before its last page, even if the seller's row is in the
+part that was read, or when no discovery index is configured. A seller with no
+index entry records its quote's price, or the price it lists if a promo code
+lowered that quote, only when the whole index was read. A higher live price is
+refused as `PAYMENT_SESSION_PRICE_CHANGED` before anything is sent. A lower one
+is paid and reported on stderr once the question is sent, and writes nothing. A
+quote with both prices at zero is not checked. While no confirmed price exists,
+a seller whose index rows for the model disagree with each other (variant,
+quantization, context length or price), or with the variant, quantization or
+context length it quotes, is refused as `PAYMENT_SESSION_UNVERIFIED`. With
+`--seller`, a seller the index does not list is refused the same way unless
+`--accept-price-change` is set; the refusal names both ways out.
 
 Limits of the confirmed-price store:
 
@@ -867,11 +869,11 @@ queue_wait_ms = 30000
 Rerouting rules:
 
 - A replacement's input and output prices must each be no higher than the
-  original verified quote, unless `allowHigherPriceFallback` is true. If a promo
-  code lowered that quote, the limit is the price the seller lists: a code
-  lowers what is charged, never what the buyer accepts. Even then, it can't
-  exceed the configured price ceilings or the per-request and total budgets.
-  With the default rule, a free request can't become a paid one.
+  original verified quote, unless `allowHigherPriceFallback` is true. Even then,
+  it can't exceed the configured price ceilings or the per-request and total
+  budgets. If a promo code lowered that quote, the limit is the price the seller
+  lists: a code lowers what is charged, never what the buyer accepts. With the
+  default rule, a free request can't become a paid one.
 - The same rule applies when a free seller's context cannot hold the
   conversation: selection skips it before anything is sent and looks for a
   replacement under the same price limit, in every `onBusy` mode.
