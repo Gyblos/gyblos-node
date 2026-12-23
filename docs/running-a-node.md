@@ -170,7 +170,9 @@ USDC uses the mainnet RPC and other mints use the devnet RPC.
 A seller gets an owner key, a node key and two payment keys: the authorizer and
 the fee payer (`facilitator.json`). Its payout address is the owner, so any
 offer can be free or priced. Running setup again on a seller that has no payment
-keys adds them and keeps its NodeId, owner and registration. The installer runs
+keys adds them and keeps its NodeId, owner and registration. If its node or
+owner key file is missing, setup changes nothing and answers
+`ROLE_KEYS_MISSING`: restore the file from the backup first. The installer runs
 setup on every run for this reason.
 
 | File                                                | Role   | Contents                                                                                                               |
