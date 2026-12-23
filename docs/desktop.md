@@ -321,22 +321,23 @@ and refreshes the observation. **Check channel status** in the chat budget
 requests a bounded pool check. Both can record a verified return without opening
 a channel, sending a question or starting a withdrawal. A budget check reads the
 pool again under the original deadline and leaves unsigned bills and uncertain
-requests blocked for their own seller. If another pass is running, try again after it finishes. When
-an API key reservation needs review, **Check status** first checks for finalized
-evidence and reconciles the reservation when possible. **Refresh wallet** only
-updates the observation. When the key ledger needs review, **Connect agents →
-Review payments** runs the same check first and opens **Billing** only if the
-review remains. Before sending to a pinned paid seller, Chat checks the channel
-again and keeps the draft if spending is blocked. A known short wallet does not
-block the send: when idle channels cannot free enough balance either, the buyer
-refuses it with `INSUFFICIENT_WALLET_BALANCE` before anything is signed, and the
-failed turn shows the balance and the network with **Copy wallet address**,
-**Refresh balance** and, once the balance can open a channel (at least 0.01
-USDC, or the deposit), **Send again** for the kept draft. A draft that needs a
-new channel the balance cannot fund is refused before anything is sent. A locked
-wallet offers **Unlock wallet** and never asks for the backup. Choosing paid
-Auto with a short wallet also stays in Chat. If the wallet observation fails,
-the last verified balance and its time appear when available.
+requests blocked for their own seller. If another pass is running, try again
+after it finishes. When an API key reservation needs review, **Check status**
+first checks for finalized evidence and reconciles the reservation when
+possible. **Refresh wallet** only updates the observation. When the key ledger
+needs review, **Connect agents → Review payments** runs the same check first and
+opens **Billing** only if the review remains. Before sending to a pinned paid
+seller, Chat checks the channel again and keeps the draft if spending is
+blocked. A known short wallet does not block the send: when idle channels cannot
+free enough balance either, the buyer refuses it with
+`INSUFFICIENT_WALLET_BALANCE` before anything is signed, and the failed turn
+shows the balance and the network with **Copy wallet address**, **Refresh
+balance** and, once the balance can open a channel (at least 0.01 USDC, or the
+deposit), **Send again** for the kept draft. A draft that needs a new channel
+the balance cannot fund is refused before anything is sent. A locked wallet
+offers **Unlock wallet** and never asks for the backup. Choosing paid Auto with
+a short wallet also stays in Chat. If the wallet observation fails, the last
+verified balance and its time appear when available.
 
 **Settings → Payment channels** holds the **Open payment channels
 automatically** switch and the **Deposit per channel** field (0.01 to 1 USDC,
@@ -431,13 +432,13 @@ mainnet USDC mints are labelled USDC; other assets show atomic units.
 - Metadata and the Chat route require bearer authentication, reject any
   `Origin`, and bind each request to the buyer's policy identifier. A restarted
   or reconfigured buyer cannot run under an old approval.
-- The host saves a private Chat permission and reservation before each send.
-  A question whose charge is unknown blocks only its own seller, including after
-  a restart. The most it can cost stays committed against the chat budget, and
-  the app checks it in the background until its charge is proven. A budget
-  record that cannot be read, or an unfinished question of an old version
-  without a payment reference, still blocks every new message. Only buyer proof that a request was never sent releases its
-  reservation.
+- The host saves a private Chat permission and reservation before each send. A
+  question whose charge is unknown blocks only its own seller, including after a
+  restart. The most it can cost stays committed against the chat budget, and the
+  app checks it in the background until its charge is proven. A budget record
+  that cannot be read, or an unfinished question of an old version without a
+  payment reference, still blocks every new message. Only buyer proof that a
+  request was never sent releases its reservation.
 - There is no automatic prompt retry, and the app never removes or retries a
   financial journal entry. Resolve uncertain payments with the buyer
   [recovery](recovery.md) commands. Commands that sign, such as
