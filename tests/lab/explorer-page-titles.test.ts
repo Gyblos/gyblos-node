@@ -5,7 +5,7 @@ import { PAGE_LINKS } from '@gyblos/explorer/constants';
 import { modelHref } from '@gyblos/explorer/offers';
 
 import { startExplorer, type Explorer } from '../support/explorer-next';
-import { sources } from '../support/explorer-sources';
+import { chartSources, sources } from '../support/explorer-sources';
 
 const NODE = 'a'.repeat(64);
 const SIGNATURE = '5'.repeat(88);
@@ -282,6 +282,52 @@ void test('two figures that do not fit side by side go on two lines', async () =
   const [, box = ''] =
     /class="([^"]*)"><span data-sides=""/.exec(pages[0] ?? '') ?? [];
   assert.match(box, /\*:data-sides:flex-wrap/);
+});
+
+function chart(html: string, label: string) {
+  const [, ...charts] = html.split('<div role="group" aria-label="');
+  const found = charts.find((part) => part.startsWith(`${label},`));
+  assert.ok(found, label);
+  const [, row = ''] =
+    /<div aria-hidden="true" class="mt-\[7px\][^"]*">(.*?)<\/div>/s.exec(
+      found,
+    ) ?? [];
+  const place = (classes: string) => {
+    if (classes.includes('-translate-x-1/2')) return 'left edge';
+    return classes.includes('flex-1') ? 'under' : 'right edge';
+  };
+  return {
+    room: /<span aria-hidden="true" class="invisible [^"]*">([^<]*)</.exec(
+      found,
+    )?.[1],
+    ticks: [...row.matchAll(/<span class="([^"]*)">([^<]*)</g)].map(
+      ([, classes = '', tick]) => [tick, place(classes)],
+    ),
+  };
+}
+
+void test('a first-token label stands at the edge of its bar, a date under it', async () => {
+  const { pages } = await explorer.render(chartSources(MODEL.modelId), [
+    modelHref(MODEL),
+    '/stats?range=7',
+  ]);
+  const [model = '', stats = ''] = pages;
+  assert.deepEqual(chart(model, 'Requests by time to first token').ticks, [
+    ['0.1', 'left edge'],
+    ['0.2', 'left edge'],
+    ['0.5', 'left edge'],
+    ['1 s', 'right edge'],
+  ]);
+  const paid = chart(stats, 'Paid to sellers');
+  assert.ok(paid.ticks.length);
+  assert.ok(paid.ticks.every(([, place]) => place === 'under'));
+});
+
+void test('a chart keeps beside its bars the room of its longest axis label', async () => {
+  const { pages } = await explorer.render(chartSources(MODEL.modelId), [
+    '/stats?range=7',
+  ]);
+  assert.equal(chart(pages[0] ?? '', 'Paid to sellers').room, '$0.0025');
 });
 
 void test('a chart title wraps instead of being cut', async () => {

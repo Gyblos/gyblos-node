@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import {
   chartSlots,
-  latencyPoints,
+  latencyChart,
   periodText,
 } from '@gyblos/explorer/chart-points';
 import { buyersFigure, costFigure, p95Text } from '@gyblos/explorer/figures';
@@ -61,34 +61,43 @@ const latency = (counts: number[]) => ({
 });
 
 void test('first-token bars cover the filled buckets of both sides, three at least', () => {
-  const points = latencyPoints(
+  const { points } = latencyChart(
     latency([0, 2, 0, 0, 0]),
     latency([0, 5, 1, 0, 0]),
   );
   assert.deepEqual(
-    points.map(({ label, tick, values }) => [label, tick, values]),
+    points.map(({ label, values }) => [label, values]),
     [
-      ['100–200 ms', '0.1', [2, 5]],
-      ['200–500 ms', '0.2', [0, 1]],
-      ['500 ms–1 s', '0.5 s', [0, 0]],
+      ['100–200 ms', [2, 5]],
+      ['200–500 ms', [0, 1]],
+      ['500 ms–1 s', [0, 0]],
     ],
   );
   assert.deepEqual(
-    latencyPoints(null, latency([0, 0, 0, 0, 3])).map(({ values }) => values),
+    latencyChart(null, latency([0, 0, 0, 0, 3])).points.map(
+      ({ values }) => values,
+    ),
     [
       [0, 0],
       [0, 0],
       [0, 3],
     ],
   );
-  assert.deepEqual(latencyPoints(null, null), []);
+  assert.deepEqual(latencyChart(null, null), { points: [], edges: [] });
 });
 
 void test('the first-token axis names the edges between bars in seconds, the unit once', () => {
-  assert.deepEqual(
-    latencyPoints(latency([1, 0, 0, 0, 1]), null).map(({ tick }) => tick),
-    ['', '0.1', '0.2', '0.5', '1 s'],
-  );
+  for (const [counts, edges] of [
+    [
+      [1, 0, 0, 0, 1],
+      ['', '0.1', '0.2', '0.5', '1 s', ''],
+    ],
+    [
+      [0, 1, 0, 1, 0],
+      ['0.1', '0.2', '0.5', '1 s'],
+    ],
+  ] as const)
+    assert.deepEqual(latencyChart(latency([...counts]), null).edges, edges);
 });
 
 const OFFER = {
