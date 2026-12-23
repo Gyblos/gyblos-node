@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
+import { BUYER_DISCOVERY } from '@gyblos/buyer/constants';
 import { connectFreeControl } from '@gyblos/buyer/control';
 import { discoverBuyerSellers } from '@gyblos/buyer/discovery';
 import { answeredSellers } from '@gyblos/buyer/known-sellers';
+import { listingRenewal } from '@gyblos/buyer/listing-renewal';
 import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
 import type { LocalSellerStats } from '@gyblos/buyer/selection-stats';
 
@@ -18,6 +21,7 @@ import {
 } from './support/renewal-rig';
 
 const MINUTE_MS = 60_000;
+const HANGING_MS = 30_000;
 const RELAY = 'https://relay.test';
 
 void test('a configured seller whose remembered records are current is used as before while the public list does not show it', async (t) => {
@@ -43,6 +47,27 @@ void test('a configured seller whose remembered records are current is used as b
     [nodeId],
   );
   assert.equal(found.unlisted, undefined);
+});
+
+void test('a configured seller used only because it just answered keeps its channel until the public list shows it', async (t) => {
+  let shown = empty;
+  const host = await renewalRig(t, () => [() => shown()]);
+  const { owner, nodeId } = host.run.catalog;
+  const { selection } = host.config.request;
+  const answers = answeredSellers(async () => [nodeId]);
+  const offer = { owner, nodeId, selection };
+  const answered = answers.recording({
+    execute: async (_quote: { offer: typeof offer }) => {},
+  });
+  await answers.known(new Set([nodeId]));
+  await answered.execute({ offer });
+  const winner = () => host.select(undefined, { known: answers.known });
+  for (let question = 0; question < 2; question++)
+    assert.equal((await winner()).unlisted, true);
+  shown = listing(host.run);
+  assert.equal((await winner()).unlisted, undefined);
+  shown = empty;
+  assert.equal((await winner()).unlisted, undefined);
 });
 
 void test('an unlisted seller that cannot be reached is not set aside for when it is listed again', async (t) => {
@@ -151,5 +176,63 @@ void test('a known seller not seen on the public list for five minutes makes the
     ...kept,
   });
   await talk(1);
-  assert.deepEqual((await ask(open, empty)).reads, [FIRST]);
+  const gone = { reads: [FIRST, SECOND], candidates: 0, unlisted: 0 };
+  assert.deepEqual(await ask(open, empty), gone);
+  assert.deepEqual(await ask(open, empty, listing(host.run)), {
+    ...gone,
+    candidates: 1,
+  });
+});
+
+void test('the second read never costs the question the candidates it has', async (t) => {
+  const host = await renewalRig(t, () => []);
+  const { catalog } = host.run;
+  const open: Config = {
+    ...host.config,
+    sellers: [],
+    identity: { rpcUrl: 'https://rpc.test' },
+    discovery: { ...host.config.discovery, open: true },
+  };
+  const reads = async (firstMs: number) => {
+    let count = 0;
+    const renewal = listingRenewal();
+    const found = await discoverBuyerSellers(open, host.home.state, {
+      fetch: async (_url, init) => {
+        count++;
+        if (count % 2 === 0)
+          return delay(HANGING_MS, empty(), {
+            signal: init?.signal ?? undefined,
+          });
+        await delay(firstMs);
+        return listing(host.run)();
+      },
+      now: host.run.context.now,
+      openRelay: RELAY,
+      verifyIdentity: async () => true,
+      known: async () => [
+        {
+          owner: catalog.owner,
+          nodeId: 'ab'.repeat(32),
+          selection: open.request.selection,
+          answeredAt: 0,
+          unseen: true,
+        },
+      ],
+      ...renewal.reading(),
+    });
+    assert.ok(found.sellers.some(({ nodeId }) => nodeId === catalog.nodeId));
+    return count;
+  };
+  const [hanging, slow] = await Promise.all([
+    reads(0),
+    reads(BUYER_DISCOVERY.rereadTimeoutMs + 100),
+  ]);
+  assert.equal(hanging, 2);
+  assert.equal(slow, 1);
+});
+
+void test('one question waits for the second read once', () => {
+  const renewal = listingRenewal();
+  assert.equal(renewal.reading().lookAgain(), true);
+  assert.equal(renewal.reading().lookAgain(), false);
 });

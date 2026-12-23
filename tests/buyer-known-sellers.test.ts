@@ -53,6 +53,10 @@ function remembering() {
     channels: (nodeIds: string[]) => (usable = nodeIds),
     list: (...nodeIds: string[]) => answers.known(new Set(nodeIds)),
     nodeIds: async () => (await answers.known()).map(({ nodeId }) => nodeId),
+    kept: async () =>
+      (await answers.known())
+        .filter(({ lost }) => !lost)
+        .map(({ nodeId }) => nodeId),
   };
 }
 
@@ -84,17 +88,17 @@ void test('a seller the public list stopped showing is known for ten minutes at 
     }
   };
   await run.answer();
-  assert.deepEqual(await run.nodeIds(), []);
+  assert.deepEqual(await run.kept(), []);
   await run.list(offer.nodeId);
   await run.answer();
   await talk(9 * MINUTE_MS);
   await run.list('another');
-  assert.deepEqual(await run.nodeIds(), [offer.nodeId]);
+  assert.deepEqual(await run.kept(), [offer.nodeId]);
   await talk(MINUTE_MS);
-  assert.deepEqual(await run.nodeIds(), []);
+  assert.deepEqual(await run.kept(), []);
   await run.list(offer.nodeId);
   await run.answer();
-  assert.deepEqual(await run.nodeIds(), [offer.nodeId]);
+  assert.deepEqual(await run.kept(), [offer.nodeId]);
 });
 
 void test('the buyer remembers a bounded number of listed sellers, the last ones it saw', async () => {
@@ -103,12 +107,12 @@ void test('the buyer remembers a bounded number of listed sellers, the last ones
   await run.answer();
   const others = Array.from({ length: 4095 }, (_, index) => `other-${index}`);
   await run.list(...others);
-  assert.deepEqual(await run.nodeIds(), [offer.nodeId]);
+  assert.deepEqual(await run.kept(), [offer.nodeId]);
   await run.list(offer.nodeId);
   await run.list(...others);
-  assert.deepEqual(await run.nodeIds(), [offer.nodeId]);
+  assert.deepEqual(await run.kept(), [offer.nodeId]);
   await run.list('one more');
-  assert.deepEqual(await run.nodeIds(), []);
+  assert.deepEqual(await run.kept(), []);
 });
 
 void test('a seller that cannot be reached is forgotten, one that refuses is not', async () => {
@@ -171,9 +175,7 @@ void test('an unlisted known seller stays a candidate only for its own model, a 
     );
     return found.sellers;
   };
-  const kept = [
-    { owner, nodeId, relayUrl: RELAY, directAddresses: [], unlisted: true },
-  ];
+  const kept = [{ owner, nodeId, relayUrl: RELAY, directAddresses: [] }];
   assert.deepEqual(await candidates(), kept);
   assert.deepEqual(checked, [owner]);
   assert.deepEqual(await candidates({ ...open, pinnedNodeId: nodeId }), kept);

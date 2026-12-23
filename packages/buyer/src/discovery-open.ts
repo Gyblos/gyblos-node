@@ -25,6 +25,7 @@ export interface OpenRun {
   memory: { refused: Map<string, number> };
   lookups: number;
   kept: Set<string>;
+  hidden?: Set<string>;
   now: number;
 }
 

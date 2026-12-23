@@ -28,6 +28,7 @@ import { contractCompletion, type Completion } from '../support/fake-openai';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const SILENT_MS = 25_000;
+const RELISTING_MS = 200;
 const SHORT_MS = 6_000;
 const CASE = {
   skip: NATIVE_CAPABILITY.transportSkip,
@@ -254,6 +255,53 @@ void test(
     } finally {
       await host.close();
       await tokenizer.close();
+    }
+  },
+);
+
+void test(
+  'a seller whose channel runs out just before the public list shows it again gets its new deposit a second later',
+  CASE,
+  async () => {
+    let held: Promise<unknown> = Promise.resolve();
+    const host = await cliE2eHost();
+    try {
+      const seller = await host.seller(
+        CLI_E2E_OFFERS.PAID,
+        CLI_E2E_PRICES.HIGH,
+        undefined,
+        (response) => void held.then(() => contractCompletion('ok')(response)),
+      );
+      const buyer = await host.buyer([seller], twoQuestionChannels(host));
+      await cliE2eListed(host, seller);
+      await buyer.start();
+      assert.equal((await buyer.ask('open')).execution, 'paid');
+      await cliE2eListed(host, seller);
+      const channels = async () =>
+        (await buyer.pool()).map(({ stored }) => stored?.snapshot.channelId);
+      const [spent] = await channels();
+      let answer = () => {};
+      held = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      const last = buyer.ask('spend the channel');
+      await cliE2eUntil(
+        async () => !(await cliE2eIsListed(host, seller)) || undefined,
+        () => seller.current().finished()?.stderr,
+        'the answering seller to publish that it is busy',
+      );
+      host.index.slowPublications(RELISTING_MS);
+      answer();
+      assert.equal((await last).execution, 'paid');
+      assert.deepEqual(await channels(), [spent]);
+      const reply = await buyer.ask('needs a new deposit');
+      assert.equal(reply.execution, 'paid', JSON.stringify(reply.error));
+      const renewed = await channels();
+      assert.equal(renewed.length, 1);
+      assert.notEqual(renewed[0], spent);
+      assert.equal(seller.generations(), 3);
+    } finally {
+      await host.close();
     }
   },
 );

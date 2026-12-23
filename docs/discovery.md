@@ -163,9 +163,10 @@ index once more before it chooses. The buyer asks the seller for its signed
 catalog and presence, within the quote window (3 seconds), and then for a price.
 The owner check, the replay state, the price limits and the signed quote work as
 for a listed seller. A seller that cannot be reached is forgotten at once. A
-channel that cannot cover the question is not renewed: the question goes to
-another seller. The memory is not stored: a buyer that has just started, a first
-question and a free question use the index only. The reasons are in
+channel that cannot cover the question is not renewed while the seller is off
+the list: the question goes to another seller, or waits one second for the list
+to show this one again. The memory is not stored: a buyer that has just started,
+a first question and a free question use the index only. The reasons are in
 [ADR 0053](adr/0053-known-seller-off-the-list.md).
 
 The index only supplies candidate NodeIds. The `[[sellers]]` list in

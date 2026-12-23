@@ -129,9 +129,13 @@ void test('routePorts: a seller kept while the public list does not show it is p
       nodeId,
       relayUrl: null,
       directAddresses: [],
+    };
+    const winner = {
+      nodeId,
+      quote: first,
+      seller,
       ...(unlisted ? { unlisted: true as const } : {}),
     };
-    const winner = { nodeId, quote: first, seller };
     await assert.rejects(
       portsFor(
         setup,

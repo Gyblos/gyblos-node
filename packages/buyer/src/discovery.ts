@@ -2,7 +2,6 @@
 // registry-verified sellers found only in the index, persisting replay checks.
 // Only candidate IDs survive: fresh signed Iroh verification still precedes selection and quotes.
 import { randomInt } from 'node:crypto';
-import { setTimeout as delay } from 'node:timers/promises';
 
 import { SELLER_BADGES } from '@gyblos/core/constants';
 import {
@@ -29,7 +28,7 @@ import type { BuyerDiscoveryConfig } from './discovery-config';
 import { verifyOpen, type OpenOptions, type OpenRun } from './discovery-open';
 import { readIndexPages } from './discovery-pages';
 import type { BuyerDiscoveryState } from './discovery-storage';
-import { keepKnown, missesKnown, type KnownAnswers } from './known-sellers';
+import { keepKnown, readListed, type KnownAnswers } from './known-sellers';
 import {
   BuyerSelectionError,
   type BuyerSelectionConfig,
@@ -110,6 +109,7 @@ export interface DiscoverOptions extends OpenOptions {
   indexRead?: (complete: boolean) => void;
   unlisted?: () => void;
   known?: KnownAnswers;
+  lookAgain?: () => boolean;
   pageSize?: number;
 }
 
@@ -255,30 +255,6 @@ function awaitsListing(
   );
 }
 
-type IndexRead = (options: DiscoverOptions) => Promise<boolean>;
-async function readListed(
-  config: BuyerSelectionConfig,
-  options: DiscoverOptions,
-  listed: ReadonlySet<string>,
-  read: IndexRead,
-  signal: AbortSignal,
-) {
-  const complete = await read(options);
-  if (
-    options.pageSize === undefined &&
-    (await missesKnown(config, options, listed))
-  ) {
-    await delay(BUYER_DISCOVERY.renewalWaitMs, undefined, { signal });
-    await read({
-      ...options,
-      indexRead: undefined,
-      pageSize: BUYER_DISCOVERY.rereadPageSize,
-      timeoutMs: BUYER_DISCOVERY.rereadTimeoutMs,
-    }).catch(() => signal.throwIfAborted());
-  }
-  return complete;
-}
-
 export async function discoverBuyerSellers(
   config: BuyerSelectionConfig & { discovery: BuyerDiscoveryConfig },
   state: BuyerDiscoveryState,
@@ -329,9 +305,9 @@ export async function discoverBuyerSellers(
     signal.throwIfAborted();
   };
   try {
-    const read: IndexRead = (from) =>
-      readAllPages(config, from, now, signal, visit);
-    const complete = await readListed(config, options, listed, read, signal);
+    const pages = (from: DiscoverOptions, end: AbortSignal) =>
+      readAllPages(config, from, now, end, visit);
+    const complete = await readListed(config, options, listed, pages, signal);
     if (complete && awaitsListing(config, options, accepted, listed))
       options.unlisted?.();
     await keepKnown(config, options, accepted, listed, run, signal);
@@ -364,7 +340,7 @@ export async function discoverBuyerSellers(
     state,
     [...accepted, ...run.discovered.values()],
     now(),
-    run.kept,
+    run,
   );
 }
 
@@ -374,7 +350,7 @@ function eligibleConfig(
   state: BuyerDiscoveryState,
   candidates: StaticControlSeller[],
   now: number,
-  kept: ReadonlySet<string>,
+  { kept, hidden }: Pick<OpenRun, 'kept' | 'hidden'>,
 ): BuyerSelectionConfig {
   const current = new Set(
     state.eligible(candidates, now).map((seller) => seller.nodeId),
@@ -383,9 +359,11 @@ function eligibleConfig(
   const configured = new Set(config.sellers.map((seller) => seller.nodeId));
   const unlisted = new Set(
     [...kept].filter(
-      (nodeId) => !configured.has(nodeId) || !current.has(nodeId),
+      (nodeId) =>
+        !configured.has(nodeId) || !current.has(nodeId) || hidden?.has(nodeId),
     ),
   );
+  for (const nodeId of unlisted) hidden?.add(nodeId);
   return {
     ...config,
     ...(unlisted.size ? { unlisted } : {}),

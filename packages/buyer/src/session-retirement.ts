@@ -25,20 +25,26 @@ import {
 import * as observer from './channel-reconcile-observer';
 import { idleFreeing, spareIdle } from './idle-sparing';
 import { longRefusals } from './long-refusals';
-import { pinnedFallback } from './pinned-policy';
+import { pinnedFallback, unpinned } from './pinned-policy';
 import { handOff, refuseStopped, stopGuard } from './session-retirement-kinds';
 import {
   picker,
   preferred,
   sellerRefusal,
+  unlisted,
+  withoutDeposit,
   withUsableChannel,
 } from './usable-channel-choice';
+
+export { paysFromOpenChannel } from './usable-channel-choice';
 
 export class RetiredSellerChannel extends Error {
   constructor(readonly nodeId: string) {
     super('Retired seller channel');
   }
 }
+const retiredBy = (error: unknown, { nodeId }: { nodeId: string }) =>
+  error instanceof RetiredSellerChannel && error.nodeId === nodeId;
 export interface RetirementState {
   retirement?: { channels: Map<string, string>; discovered: Set<string> };
   undelivered?: Set<string>;
@@ -205,6 +211,7 @@ export async function journalExcluded(
 interface RetirementConfig {
   session?: object;
   routing?: BuyerRoutingPolicy;
+  pinnedNodeId?: string;
   chosen?: boolean;
   doubtful?: () => Promise<string[]>;
 }
@@ -223,15 +230,6 @@ export async function usableChannels(state: RetirementState) {
       ? [row.terms.sellerNodeId]
       : [],
   );
-}
-type KeptWinner = { nodeId: string; seller?: { unlisted?: true } };
-const unlisted = (winner: KeptWinner) => winner.seller?.unlisted === true;
-export function paysFromOpenChannel(
-  winner: KeptWinner,
-  requoted: boolean,
-  model?: { replacementConfirmed?: boolean },
-) {
-  return requoted || (unlisted(winner) && !model?.replacementConfirmed);
 }
 async function softlyAvoided(state: RetirementState, config: RetirementConfig) {
   const doubtful = (await config.doubtful?.()) ?? [];
@@ -370,21 +368,24 @@ export function refusals(
           } catch (error) {
             if (recordUndelivered(state, winner.nodeId, error)) throw error;
             const open = sellerRefusal(error, winner.nodeId);
-            if (
-              !open &&
-              (!(error instanceof RetiredSellerChannel) ||
-                error.nodeId !== winner.nodeId)
-            )
-              throw error;
+            if (!open && !retiredBy(error, winner)) throw error;
             next =
               open && policy && unlisted(winner)
-                ? await picker(choose, tried, signal)(policy)
+                ? await withoutDeposit(
+                    { select: choose, relist: ports.relist },
+                    tried,
+                    winner,
+                    signal,
+                    unpinned(config, winner.nodeId, policy),
+                  )
                 : await another(winner, signal, open);
             if (!next && open) throw error;
           }
-          if (!next) {
-            refuseStopped(state, winner);
-            return ports.paid(winner, signal, ...rest);
+          if (!next || next.nodeId === winner.nodeId) {
+            const again = handOff(state, next) ?? winner;
+            next = undefined;
+            refuseStopped(state, again);
+            return ports.paid(again, signal, ...rest);
           }
           refused = true;
           return undefined;

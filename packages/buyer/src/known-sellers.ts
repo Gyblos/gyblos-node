@@ -1,10 +1,12 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
 import {
   CONTROL_CODES,
   PUBLIC_RECORD_LIMITS,
 } from '@gyblos/protocol/constants';
 import type { ModelSelection } from '@gyblos/protocol/control-types';
 
-import { BUYER_SELECTION } from './constants';
+import { BUYER_DISCOVERY, BUYER_SELECTION } from './constants';
 import type { OpenOptions, OpenRun } from './discovery-open';
 import type { SnapshotCache } from './selection-cache';
 import type {
@@ -19,10 +21,11 @@ export interface KnownAnswer {
   selection: ModelSelection;
   answeredAt: number;
   unseen?: boolean;
+  lost?: boolean;
 }
-export type KnownAnswers = (
+export type KnownAnswers = ((
   listed?: ReadonlySet<string>,
-) => Promise<readonly KnownAnswer[]>;
+) => Promise<readonly KnownAnswer[]>) & { hidden?: Set<string> };
 
 interface ExecutingManager<
   Quote extends { offer: Omit<KnownAnswer, 'answeredAt'> },
@@ -60,23 +63,21 @@ export function answeredSellers(
 ) {
   let answers: readonly KnownAnswer[] = [];
   const seen = new Map<string, number>();
+  const hidden = new Set<string>();
   const within = (since: number | undefined, lifeMs: number) =>
     current(now(), since, lifeMs);
   const see = (listed: ReadonlySet<string>) => {
-    for (const [nodeId, at] of seen)
-      if (!within(at, KNOWN_SELLER.listedMs)) seen.delete(nodeId);
     for (const nodeId of listed) {
       seen.delete(nodeId);
       seen.set(nodeId, now());
+      hidden.delete(nodeId);
     }
     for (const nodeId of [...seen.keys()].slice(0, -KNOWN_SELLER.listed))
       seen.delete(nodeId);
   };
   const recent = () => {
-    answers = answers.filter(
-      ({ nodeId, answeredAt }) =>
-        within(answeredAt, PUBLIC_RECORD_LIMITS.presenceLifetimeMs) &&
-        within(seen.get(nodeId), KNOWN_SELLER.listedMs),
+    answers = answers.filter(({ answeredAt }) =>
+      within(answeredAt, PUBLIC_RECORD_LIMITS.presenceLifetimeMs),
     );
     return answers;
   };
@@ -94,19 +95,21 @@ export function answeredSellers(
     ];
   };
   return {
-    known: async (
-      listed: ReadonlySet<string> = new Set(),
-    ): Promise<readonly KnownAnswer[]> => {
-      see(listed);
-      if (!recent().length) return [];
-      const open = new Set(await usable().catch(() => []));
-      return recent()
-        .filter(({ nodeId }) => open.has(nodeId))
-        .map((answer) => ({
-          ...answer,
-          unseen: !within(seen.get(answer.nodeId), KNOWN_SELLER.lookAgainMs),
-        }));
-    },
+    known: Object.assign(
+      async (listed: ReadonlySet<string> = new Set()) => {
+        see(listed);
+        if (!recent().length) return [];
+        const open = new Set(await usable().catch(() => []));
+        return recent()
+          .filter(({ nodeId }) => open.has(nodeId))
+          .map((answer) => ({
+            ...answer,
+            unseen: !within(seen.get(answer.nodeId), KNOWN_SELLER.lookAgainMs),
+            lost: !within(seen.get(answer.nodeId), KNOWN_SELLER.listedMs),
+          }));
+      },
+      { hidden },
+    ),
     watching<Options extends { onSellerFailure?: SellerFailureReporter }>(
       options: Options,
     ): Options {
@@ -135,7 +138,10 @@ export function answeredSellers(
   };
 }
 
-type KnownOptions = OpenOptions & { known?: KnownAnswers };
+type KnownOptions = OpenOptions & {
+  known?: KnownAnswers;
+  lookAgain?: () => boolean;
+};
 
 async function wanted(
   { request, pinnedNodeId }: BuyerSelectionConfig,
@@ -153,15 +159,48 @@ async function wanted(
   );
 }
 
-export async function missesKnown(
+async function missesKnown(
   config: BuyerSelectionConfig,
   options: KnownOptions,
   listed: ReadonlySet<string>,
 ) {
-  return (await wanted(config, options, listed)).some(
+  if (!config.discovery?.open || !options.openRelay) return false;
+  const missed = (await wanted(config, options, listed)).some(
     ({ nodeId, unseen }) =>
       unseen && !config.sellers.some((seller) => seller.nodeId === nodeId),
   );
+  return missed && (options.lookAgain?.() ?? true);
+}
+
+type ReadOptions = KnownOptions & {
+  pageSize?: number;
+  timeoutMs?: number;
+  indexRead?: (complete: boolean) => void;
+};
+
+export async function readListed<Options extends ReadOptions>(
+  config: BuyerSelectionConfig,
+  options: Options,
+  listed: ReadonlySet<string>,
+  read: (options: Options, signal: AbortSignal) => Promise<boolean>,
+  signal: AbortSignal,
+) {
+  const timeoutMs = BUYER_DISCOVERY.rereadTimeoutMs;
+  const began = performance.now();
+  const complete = await read(options, signal);
+  if (
+    options.pageSize === undefined &&
+    performance.now() - began <= timeoutMs &&
+    (await missesKnown(config, options, listed))
+  ) {
+    await delay(BUYER_DISCOVERY.renewalWaitMs, undefined, { signal });
+    const pageSize = BUYER_DISCOVERY.rereadPageSize;
+    await read(
+      { ...options, indexRead: undefined, pageSize, timeoutMs },
+      AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
+    ).catch(() => signal.throwIfAborted());
+  }
+  return complete;
 }
 
 export async function keepKnown(
@@ -169,10 +208,12 @@ export async function keepKnown(
   options: KnownOptions,
   accepted: readonly StaticControlSeller[],
   listed: ReadonlySet<string>,
-  run: Pick<OpenRun, 'discovered' | 'kept'>,
+  run: Pick<OpenRun, 'discovered' | 'kept' | 'hidden'>,
   signal: AbortSignal,
 ) {
-  for (const { owner, nodeId } of await wanted(config, options, listed)) {
+  run.hidden = options.known?.hidden;
+  for (const { owner, nodeId, lost } of await wanted(config, options, listed)) {
+    if (lost) continue;
     const configured = config.sellers.some(
       (seller) => seller.nodeId === nodeId,
     );
@@ -197,7 +238,6 @@ async function openKnown(
     ...identity,
     relayUrl: openRelay,
     directAddresses: [],
-    unlisted: true as const,
   };
   return (await verifyIdentity(seller, signal)) ? seller : undefined;
 }

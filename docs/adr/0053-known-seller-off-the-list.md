@@ -43,8 +43,12 @@ The buyer sees the list only when a question reads it. In a conversation without
 pauses that read comes just before the seller is listed again, so a healthy
 seller could go unseen for the whole 10 minutes, and the next question would pay
 a deposit to another. After 5 minutes unseen, the buyer waits one second and
-reads the index once more before it chooses, on each question until it sees the
-seller or the 10 minutes end. A configured seller does not need it.
+reads the index once more before it chooses. It does so once per question, until
+it sees the seller. The question after an answer longer than 10 minutes also
+gets that second read; if it does not show the seller, the seller is dropped. A
+configured seller does not need it. The second read has 3 seconds, is skipped
+when the first one took longer than that, and never removes the candidates the
+first one found.
 
 While a seller is known and a read of the index does not show it:
 
@@ -62,15 +66,23 @@ apply, price limits and confirmed prices apply to the signed quote, and a seller
 this request excluded is not brought back. A listed seller is used as listed,
 including when its listing no longer fits the request. A pin still wins.
 
-A seller the buyer did not configure is paid only from the channel it has. If
-that channel cannot cover the question, the buyer makes no new deposit with it:
-it chooses again among the other sellers, under the same limits, and with none
-left the question fails with `PAYMENT_SESSION_REPLACEMENT_REQUIRED`. A deposit
-the buyer confirmed for that question is honored.
+A seller that is a candidate only because of this rule is paid only from the
+channel it has. That is every one the buyer did not configure, and a configured
+one whose remembered records had expired, until the list shows it again. If that
+channel cannot cover the question, the buyer makes no new deposit with it: it
+chooses again among the other sellers, under the same limits. With none left,
+the one-second wait of ADR 0035 applies: if the list then shows the seller, it
+is a listed seller again and can get its new deposit; if it shows another, the
+question goes there; otherwise the question fails with
+`PAYMENT_SESSION_REPLACEMENT_REQUIRED`. A seller the question was only waiting
+for does not hold it; a pin does, unless the buyer allowed another seller. A
+deposit the buyer confirmed for that question is honored.
 
 A seller that cannot be reached is forgotten at once, without the usual
 30-second cooldown, so it is used again as soon as the index lists it. A seller
-that answers with a refusal is not forgotten.
+that answers with a refusal is not forgotten. One that sends its records and
+then does not answer the price request is set aside for 30 seconds, like a
+listed one.
 
 A configured seller whose remembered records are still current is used from
 those records, as before this decision, without the 3-second limit.
@@ -90,7 +102,8 @@ those records, as before this decision, without the 3-second limit.
   Such a seller already stayed a candidate without the list, while the records
   the buyer remembers of it were current.
 - A seller removed from the index costs its buyer one second more per question
-  from minute 5 to minute 10.
+  from minute 5 to minute 10. That second is waited inside the selection queue,
+  so another question of the same buyer that is choosing a seller waits too.
 - First questions, free questions, and a buyer process that has just started
   still depend on the index.
 - If the index cannot be read at all, selection fails as before.
