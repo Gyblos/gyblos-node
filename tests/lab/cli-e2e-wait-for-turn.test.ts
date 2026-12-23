@@ -227,15 +227,11 @@ void test(
       );
       const paying = await started(host, [seller]);
       const free = await started(host, [seller], (config) => {
-        const { selection, maxTokens } = config.request;
-        config.models = [
-          {
-            id: FREE_MODEL,
-            aliases: [],
-            selection: { ...selection, modelId: FREE_MODEL },
-            maxTokens,
-          },
-        ];
+        config.request.maxAtomic = '0';
+        config.request.selection = {
+          ...config.request.selection,
+          modelId: FREE_MODEL,
+        };
       });
       answered(await paying.ask('open'));
       engine.stall(true);

@@ -218,7 +218,7 @@ void test('a question cancels a running check and the seller keeps the previous 
 
 void test('the seller says busy while a cancelled check still holds the engine, expired once the previous one ends, and then opens by itself', async (t) => {
   const { check, live, pass, price, set, records } = await checkedSeller(t, {
-    tickMs: 60_000,
+    tickMs: 20,
   });
   set.start(() => records.refresh());
   await check.begin();
@@ -228,8 +228,7 @@ void test('the seller says busy while a cancelled check still holds the engine, 
   pass(CHECK_LEFT_MS);
   assert.equal(await price(), CONTROL_CODES.EXPIRED);
   check.finish();
-  await delay(0);
-  await check.begin();
+  await until(() => check.started() === 2);
   check.finish();
   for (let turn = 0; turn < 100 && (await price()) !== 'price'; turn++)
     await delay(5);
