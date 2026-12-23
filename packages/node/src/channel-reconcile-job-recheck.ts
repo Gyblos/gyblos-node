@@ -43,6 +43,7 @@ export function startupRows(startedAt: number) {
         action === CHANNEL_ACTIONS.HOLD &&
         row.stored !== undefined &&
         row.stored.lastActivity < startedAt &&
+        now - row.stored.lastActivity >= expiredCheckMs &&
         !seen.has(row.stored.snapshot.channelId);
       return earlier
         ? { action: channelAction(row, now, review, 0), idleMs: 0 }
