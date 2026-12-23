@@ -37,7 +37,7 @@ async function probe(scenario: string) {
       new URL('./check-seller-window.ts', import.meta.url),
       'utf8',
     ),
-    invoke: `checkSellerWindow('${scenario}')`,
+    invoke: `checkSellerWindow(window.desktopCatalog, '${scenario}')`,
     params: {
       screen: 'chat',
       'connection-state': 'ready',

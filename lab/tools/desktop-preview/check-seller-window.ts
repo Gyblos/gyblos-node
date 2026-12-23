@@ -1,4 +1,9 @@
-export async function checkSellerWindow(scenario: 'by-hand' | 'free-left') {
+import type { previewDesktopCatalog } from './seller-listings';
+
+export async function checkSellerWindow(
+  catalog: ReturnType<typeof previewDesktopCatalog> | undefined,
+  scenario: 'by-hand' | 'free-left',
+) {
   const maxAttempts = 200;
   const pollMs = 40;
   const model = scenario === 'by-hand' ? 'llama-3.2-3b' : 'qwen3-0.6b';
@@ -31,7 +36,6 @@ export async function checkSellerWindow(scenario: 'by-hand' | 'free-left') {
     Array.from(document.querySelectorAll('button')).some(
       (button) => inDialog('Use this model')(button) && !button.disabled,
     );
-  const catalog = window.desktopCatalog;
   if (!catalog) throw new Error('Missing synthetic catalog');
   const summary = catalog.summary.bind(catalog);
 
