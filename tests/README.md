@@ -42,6 +42,13 @@ since individual test cases can overlap. A file that cannot pass in that setup
 keeps the lifetime observed in a green run. Every lab test file needs a weight:
 `pnpm tooling:test` fails when one is missing.
 
+A case that runs the real commands (`tests/lab/cli-e2e-*.test.ts`) must finish
+on CI in under half of its `timeout`: 90 seconds for `CLI_E2E.caseMs`. Each
+command is a new process that takes 3 to 4 seconds on a busy runner, so a case
+that runs about 20 of them is already too long. Check the time in the `lab` job
+log of the pull request. When a case is over half, split it into one case per
+cause, each with its own host and all of its checks. Do not raise the limit.
+
 ## Layout
 
 Node finds test files by glob; there is no allowlist. Every case is a top-level
