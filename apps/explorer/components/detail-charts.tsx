@@ -68,6 +68,7 @@ export function FirstTokenCard({
         kind="count"
         height={DETAIL.chartHeight}
         ticks={{ wide: 1, phone: points.length > ALL_LABELS_UP_TO ? 2 : 1 }}
+        edges
       />
     </BarChartCard>
   );

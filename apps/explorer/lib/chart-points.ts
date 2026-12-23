@@ -104,6 +104,9 @@ function bucketLabel(lower: number | undefined, upper: number | undefined) {
   return `${duration(lower, !sameUnit)}–${duration(upper)}`;
 }
 
+const edgeText = (ms: number | undefined, last: boolean) =>
+  ms === undefined ? '' : `${ms / UNITS.msPerSecond}${last ? ' s' : ''}`;
+
 export function latencyPoints(
   paid: Histogram | null | undefined,
   free: Histogram | null | undefined,
@@ -114,7 +117,6 @@ export function latencyPoints(
     return {
       id: label,
       label,
-      tick: label,
       values: [paid?.counts[index] ?? 0, free?.counts[index] ?? 0],
     };
   });
@@ -122,10 +124,14 @@ export function latencyPoints(
   const first = filled.indexOf(true);
   if (first < 0) return [];
   const from = Math.min(first, bars.length - LEAST_BUCKETS);
-  return bars.slice(
+  const shown = bars.slice(
     from,
     Math.max(filled.lastIndexOf(true) + 1, from + LEAST_BUCKETS),
   );
+  return shown.map((bar, index) => ({
+    ...bar,
+    tick: edgeText(bounds[from + index - 1], index === shown.length - 1),
+  }));
 }
 
 export function periodText(unit: BucketUnit, slots: readonly Slot[]) {

@@ -107,7 +107,7 @@ function modelEntry(
       ),
       title: fullName(row),
       detail: now
-        ? `${sellersText(now.sellers)}${freeText(now)} · ${contextText(now.context)}`
+        ? `${sellersText(now.sellers)}${freeText(now)}, ${contextText(now.context)}`
         : known.offers
           ? 'No seller online'
           : 'Offers unknown',
