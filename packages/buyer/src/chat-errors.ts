@@ -137,15 +137,14 @@ export const chatErrorView = (
   classify?: ChatErrorClassifier,
   dispatch?: ChatRequestDispatch,
 ): ChatErrorView => {
+  const classified = classify?.(error, dispatch);
   const view =
-    classify?.(error, dispatch) ??
-    indexErrorView(error, dispatch) ??
-    freeErrorView(error);
+    classified ?? indexErrorView(error, dispatch) ?? freeErrorView(error);
   if (!dispatch?.asked) return view;
   return {
     ...view,
     neverSent: false,
-    ...(error instanceof FreeSelectionFailure && { uncharged: true }),
+    ...(!classified && dispatch.refused && { uncharged: true }),
   };
 };
 export function chatErrorMessage(

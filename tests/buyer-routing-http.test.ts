@@ -6,6 +6,8 @@ import { chatErrorView } from '@gyblos/buyer/chat-errors';
 import { FREE_BUYER, PAID_BUYER_CODES } from '@gyblos/buyer/constants';
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
+import type { ChatRequestDispatch } from '@gyblos/buyer/model-routes';
+import { stoppableTurn } from '@gyblos/buyer/paid-stop';
 import { delegatedFreeResends } from '@gyblos/buyer/quote-selection';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { HTTP_STATUS } from '@gyblos/config';
@@ -52,6 +54,16 @@ void test('a paid question that a busy seller already received is never called u
       }).neverSent;
     assert.deepEqual([shown(), shown(true)], [true, false], error.name);
   }
+});
+void test('only a proven refusal of the seller marks the question as refused', () => {
+  const nodeId = '12'.repeat(32);
+  const refusal = new UnsentSellerBusyError(nodeId, true);
+  const dispatch: ChatRequestDispatch = { paid: true, dispatched: true };
+  const turn = stoppableTurn(new AbortController().signal);
+  turn.refused(new Error('synthetic failure'), nodeId, dispatch);
+  assert.equal(dispatch.refused, undefined);
+  assert.equal(turn.refused(refusal, nodeId, dispatch), refusal);
+  assert.equal(dispatch.refused, true);
 });
 void test('the real loopback buyer endpoint returns a static unsent routing-busy response', async (t) => {
   const source = await freeSellerFixture();

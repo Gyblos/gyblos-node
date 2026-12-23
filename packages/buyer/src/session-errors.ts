@@ -155,27 +155,35 @@ export function classifyPaidError(
   dispatch?: ChatRequestDispatch,
 ): ChatErrorView | undefined {
   const view = paidErrorView(error, dispatch);
-  if (view?.neverSent && dispatch?.asked) return askedView(error, view);
+  if (view?.neverSent && dispatch?.asked)
+    return dispatch.refused
+      ? refusedView(error, view)
+      : { ...view, neverSent: false };
   return view && provenUncharged(error) ? { ...view, uncharged: true } : view;
 }
-const ownReason = (error: unknown) =>
-  (provenUncharged(error) && !(error instanceof UnsentPausedSellerError)) ||
-  error instanceof BuyerRoutingError ||
-  error instanceof UnsentSellerBusyError ||
-  error instanceof InsufficientWalletBalanceError ||
-  error instanceof PaidBuyerError;
-function askedView(error: unknown, view: ChatErrorView): ChatErrorView {
+const UNPROVEN_CLAIMS: readonly ChatErrorView['code'][] = [
+  SESSION_CODES.OPENING_ABSENT,
+  SESSION_CODES.OPENING_RETURNED,
+  SESSION_CODES.FEE_PAYER_RENT,
+  SESSION_CODES.LIMIT,
+  PAID_BUYER_CODES.BALANCE_FREEING,
+];
+const overclaims = (error: unknown, { code }: ChatErrorView) =>
+  error instanceof UnsentPausedSellerError ||
+  (UNPROVEN_CLAIMS.includes(code) && !provenUncharged(error));
+function refusedView(error: unknown, view: ChatErrorView): ChatErrorView {
   if (
     view.code === PAID_BUYER_CODES.UNRESOLVED ||
     view.code === BUYER_KEY_CODES.REVIEW
   )
     return { ...view, neverSent: false };
-  return ownReason(error)
-    ? { ...view, neverSent: false, uncharged: true }
-    : {
-        ...unavailable(SESSION_CODES.REQUEST_DECLINED, false),
-        uncharged: true,
-      };
+  return {
+    ...(overclaims(error, view)
+      ? unavailable(SESSION_CODES.REQUEST_DECLINED, false)
+      : view),
+    neverSent: false,
+    uncharged: true,
+  };
 }
 function paidErrorView(
   error: unknown,
@@ -288,14 +296,19 @@ function paidErrorView(
   return undefined;
 }
 
-function paidTimeoutView(dispatch: ChatRequestDispatch | undefined) {
+function paidTimeoutView(
+  dispatch: ChatRequestDispatch | undefined,
+): ChatErrorView {
   if (dispatch && !dispatch.paid)
     return {
       ...unavailable(FREE_BUYER_CODES.TIMEOUT, false),
       status: HTTP_STATUS.gatewayTimeout,
     };
-  return unavailable(
-    PAID_EXECUTION_CODES.TIMEOUT,
-    dispatch?.dispatched === false,
-  );
+  return {
+    ...unavailable(
+      PAID_EXECUTION_CODES.TIMEOUT,
+      dispatch?.dispatched === false,
+    ),
+    ...(dispatch?.asked && dispatch.refused && { uncharged: true }),
+  };
 }

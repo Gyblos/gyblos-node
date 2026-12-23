@@ -53,6 +53,7 @@ export interface ChatRequestDispatch {
   paid: boolean;
   dispatched: boolean;
   asked?: true;
+  refused?: true;
 }
 
 export function attemptRouteStarted(
@@ -74,8 +75,9 @@ export function dispatchWrite(
   const { requestId } = request.params.quote.offer;
   const dispatch = selections.get(requestId)?.dispatch;
   dispatchSent(dispatch);
-  if (dispatch && request.method === BATCH_METHODS.EXECUTE)
-    dispatch.asked = true;
+  if (!dispatch || request.method !== BATCH_METHODS.EXECUTE) return;
+  dispatch.asked = true;
+  delete dispatch.refused;
 }
 
 function routeName(value: unknown): string {
