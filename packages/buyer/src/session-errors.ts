@@ -36,6 +36,7 @@ import {
   PaymentSessionError,
   SESSION_CODES,
 } from '@gyblos/protocol/payment-session';
+import { BatchClientError } from '@gyblos/transport-iroh/batch-client';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { buyerApiKeyErrorView } from './api-key-http';
@@ -63,6 +64,14 @@ const isPaidTimeout = (error: unknown) =>
   (error instanceof FreeBuyerError &&
     error.code === FREE_BUYER_CODES.TIMEOUT) ||
   (error instanceof DOMException && error.name === 'TimeoutError');
+const provenUnsent = (
+  error: PaymentSessionError | BatchChannelError,
+  dispatch: ChatRequestDispatch | undefined,
+) =>
+  dispatch?.paid === true &&
+  !dispatch.dispatched &&
+  !(error instanceof BatchChannelError && error.remote) &&
+  !(error instanceof BatchClientError && error.sent);
 const isUnsentChannelError = (error: unknown) =>
   error instanceof UnsentOpeningError ||
   error instanceof UnsentSessionPreflightError ||
@@ -104,6 +113,30 @@ function unpricedView(error: UnpricedSellerError): ChatErrorView {
     status: HTTP_STATUS.badRequest,
     detail:
       'This seller has no confirmed price for this buyer, and no complete discovery index read by this buyer lists it (none is configured, or the read stopped before the last page), so its price cannot be checked. Choose another seller. In the command line, pass --accept-price-change to pay its current price; `gyblos buyer sellers` lists the sellers.',
+  };
+}
+const unsentOpeningDetails: Partial<Record<ChatErrorView['code'], string>> = {
+  [SESSION_CODES.FEE_PAYER_RENT]:
+    'The seller cannot open payment channels right now: its fee payer cannot pay the network rent, so the channel deposit failed. No funds moved. Choose another seller, or ask the seller to add SOL to its fee payer.',
+  [SESSION_CODES.OPENING_ABSENT]:
+    'The channel did not open and holds no deposit. Ask again to open a new one.',
+  [SESSION_CODES.OPENING_PENDING]:
+    'The channel is not ready yet. Wait a minute and ask the same seller again to use that deposit.',
+  [SESSION_CODES.OPENING_RETURNED]:
+    'The channel deposit was returned to the wallet. Ask again to open a channel.',
+};
+function unsentOpeningView(error: UnsentOpeningError): ChatErrorView {
+  const uncharged =
+    error.proven &&
+    (error.code === SESSION_CODES.FEE_PAYER_RENT ||
+      error.code === SESSION_CODES.OPENING_ABSENT);
+  return {
+    ...unavailable(error.code, true),
+    ...(uncharged && { uncharged }),
+    detail:
+      error.code === SESSION_CODES.FEE_PAYER_RENT && !error.proven
+        ? 'The seller refused to open a payment channel: it says that its fee payer cannot pay the network rent. Your question was not sent. Choose another seller, or ask the seller to add SOL to its fee payer. The buyer checks the deposit on chain before it pays this seller again.'
+        : unsentOpeningDetails[error.code],
   };
 }
 // Paid errors only; anything else is left to the free answer.
@@ -160,26 +193,10 @@ export function classifyPaidError(
       detail:
         'The seller did not accept a long request (more than 128 output tokens or 64 KiB of input). It may run an older Gyblos version that must be updated, have long requests turned off, or require paying in parts on a channel opened without them. Ask for 128 output tokens or fewer with a shorter input, or use another seller.',
     };
-  if (
-    error instanceof UnsentOpeningError &&
-    error.code === SESSION_CODES.FEE_PAYER_RENT
-  )
-    return {
-      ...unavailable(error.code, true),
-      ...(error.proven && { uncharged: true }),
-      detail: error.proven
-        ? 'The seller cannot open payment channels right now: its fee payer cannot pay the network rent, so the channel deposit failed. No funds moved. Choose another seller, or ask the seller to add SOL to its fee payer.'
-        : 'The seller refused to open a payment channel: it says that its fee payer cannot pay the network rent. Your question was not sent. Choose another seller, or ask the seller to add SOL to its fee payer. The buyer checks the deposit on chain before it pays this seller again.',
-    };
+  if (error instanceof UnsentOpeningError) return unsentOpeningView(error);
   if (error instanceof UnsentChannelRequestError)
     return unavailable(error.code, !dispatch?.asked);
-  if (isUnsentChannelError(error))
-    return {
-      ...unavailable(error.code, true),
-      ...(error instanceof UnsentOpeningError &&
-        error.code === SESSION_CODES.OPENING_ABSENT &&
-        error.proven && { uncharged: true }),
-    };
+  if (isUnsentChannelError(error)) return unavailable(error.code, true);
   if (error instanceof DeclinedChannelRequest)
     return unavailable(error.code, false);
   const keyError = buyerApiKeyErrorView(error);
@@ -206,7 +223,7 @@ export function classifyPaidError(
     error instanceof PaymentSessionError ||
     error instanceof BatchChannelError
   )
-    return unavailable(error.code, false);
+    return unavailable(error.code, provenUnsent(error, dispatch));
   if (error instanceof InsufficientWalletBalanceError)
     return {
       code: error.code,
