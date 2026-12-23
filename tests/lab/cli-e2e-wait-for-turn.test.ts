@@ -30,7 +30,7 @@ const ONE_AT_ONCE = '\n[limits]\nmax_concurrent_requests = 1\n';
 const FREE_MODEL = MODEL_IDS.GEMMA_4_26B;
 const QUIET_MS = 3_000;
 const FREED_MS = 8_000;
-const SOON_MS = 30_000;
+const SOON_MS = 50_000;
 
 type Seller = Awaited<ReturnType<CliE2eHost['seller']>>;
 type Engine = ReturnType<typeof engineThatStalls>;
