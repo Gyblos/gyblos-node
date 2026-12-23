@@ -11,12 +11,14 @@ import {
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   OPENING_STATUS,
+  SESSION_CODES,
   SESSION_STATES,
   type OpeningStatus,
 } from '@gyblos/protocol/payment-session';
 import type { SessionBlockBuyer } from '@gyblos/protocol/session-blocks';
 
 import { multisellerLoopback } from './support/multiseller-session';
+import { poolUnresolved } from './support/pool-unresolved';
 
 async function openingPool(
   t: TestContext,
@@ -183,7 +185,11 @@ void test(
     await sent();
     stop.abort();
     await assert.rejects(asked, { code: PAID_EXECUTION_CODES.CANCELLED });
-    assert.throws(() => buyer.checkBeforeExternalExecution());
+    const { sellerNodeId } = fixture.a.terms;
+    assert.throws(() => buyer.checkBeforeExternalExecution(sellerNodeId), {
+      code: SESSION_CODES.UNVERIFIED,
+    });
+    buyer.checkBeforeExternalExecution(fixture.b.terms.sellerNodeId);
   },
 );
 
@@ -294,7 +300,7 @@ for (const [history, check] of [
       const restarted = createBuyerSessionPool(fixture.options);
       t.after(restarted.close);
       if (check === 'job') await restarted.returnExpired(t.signal);
-      else assert.equal(await restarted.unresolved(), false);
+      else assert.equal(await poolUnresolved(restarted), false);
       assert.equal((await row())?.requestId, null);
       assert.equal((await row())?.uncertain, false);
       await restarted.execute(await second.quote(4), second.input, t.signal);
@@ -308,7 +314,7 @@ for (const [history, check] of [
   );
 
 void test(
-  'a buyer killed before sending the next question on a used channel stays blocked until its payment is checked',
+  'a buyer killed before sending the next question on a used channel is freed once its journal shows no such question',
   { timeout: 60_000 },
   async (t) => {
     const opening = await openingPool(t, () => OPENING_STATUS.PRESENT);
@@ -323,9 +329,11 @@ void test(
     const restarted = createBuyerSessionPool(fixture.options);
     t.after(restarted.close);
     await restarted.returnExpired(t.signal);
-    assert.equal(await restarted.unresolved(), true);
     assert.equal((await row())?.requestId, 'e'.repeat(32));
     assert.equal((await row())?.uncertain, true);
+    assert.equal(await poolUnresolved(restarted), false);
+    assert.equal((await row())?.requestId, null);
+    assert.equal((await row())?.uncertain, false);
   },
 );
 
@@ -366,7 +374,7 @@ void test(
     t.after(restarted.close);
     const job = restarted.returnExpired(t.signal);
     await arrived;
-    const question = restarted.unresolved();
+    const question = poolUnresolved(restarted);
     setTimeout(release, 100);
     assert.equal(await question, false);
     await job;

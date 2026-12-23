@@ -63,7 +63,8 @@ recheck `AGENTS.md` and the architecture page instead of adding the import.
 
 ## Payment safety boundaries
 
-Uncertain payments block further calls until reconciled. Never bypass that
+An uncertain payment blocks further calls to its seller until reconciled, never
+to other sellers, and its deposit stays committed. Never bypass that
 barrier by altering a journal or lock, replaying work, turning one financial
 operation into a new one, or weakening admission, validation or recovery
 blocking to make a feature or test pass. `AGENTS.md` and

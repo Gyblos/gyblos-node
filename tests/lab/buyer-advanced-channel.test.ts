@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { PAID_BUYER_CODES } from '@gyblos/buyer/constants';
 import {
   parseBuyerSelectionConfig,
   type BuyerSelectionConfig,
@@ -28,7 +27,6 @@ import {
 import {
   httpMultiAnswer,
   httpMultiChat,
-  httpMultiError,
 } from '../support/http-multiseller-http';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import { retireChannelAsAdvanced } from '../support/retire-channel-advanced';
@@ -138,7 +136,7 @@ void test(
 );
 
 void test(
-  'a genuine uncertain payment still blocks every seller when its channel was also settled early',
+  'an uncertain payment on a channel settled early leaves the other seller answering and keeps its own record',
   { skip: NATIVE_CAPABILITY.transportSkip },
   async (t) => {
     const host = await httpMultisellerHost(undefined, null);
@@ -150,14 +148,19 @@ void test(
     assert.ok(lost.response.status >= 400);
     host.ledger.advanced.add(first.channelId);
     first.listAll();
-    httpMultiError(await httpMultiChat(host), PAID_BUYER_CODES.UNRESOLVED);
+    const generations = (await a!.health()).generations;
+    httpMultiAnswer(await httpMultiChat(host), 1);
     assert.deepEqual(
       host.ledger.calls.map((call) => [call.seller, call.type]),
-      [[a!.role.nodeId, 'deposit']],
+      [
+        [a!.role.nodeId, 'deposit'],
+        [b!.role.nodeId, 'deposit'],
+      ],
     );
-    assert.equal((await b!.health()).generations, 0);
+    assert.equal((await b!.health()).generations, 1);
+    assert.equal((await a!.health()).generations, generations);
     const record = JSON.parse(
-      await readFile((await buyerChannelPaths()).state, 'utf8'),
+      await readFile((await buyerChannelPaths(a!.role.nodeId)).state, 'utf8'),
     );
     assert.equal(record.channelId, first.channelId);
     assert.equal(record.history, undefined);

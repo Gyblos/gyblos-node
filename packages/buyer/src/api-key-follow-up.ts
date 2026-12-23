@@ -2,6 +2,22 @@ import type { FollowedKeys, KeyFollowUp } from '@gyblos/node/buyer-api-keys';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import { bounded } from '@gyblos/node/operation';
 
+import type { CredentialGate } from './channel-reconcile-observer';
+
+export type SellerReconcile = (
+  signal: AbortSignal,
+  sellerNodeId?: string,
+) => Promise<unknown>;
+export type BindKeyReview = (
+  blocked: CredentialGate,
+  review: () => Promise<void>,
+  sellers: () => string[],
+) => void;
+export interface KeyReviewState {
+  keysBlocked?: CredentialGate;
+  reviewKeys?: () => Promise<void>;
+  keySellers?: () => string[];
+}
 interface PoolRow {
   expiresAt: number;
   requestId: string | null;
@@ -25,7 +41,7 @@ export class KeyReviewFollowUp implements KeyFollowUp {
   private stopped = false;
   constructor(
     private readonly lookup: KeyPoolLookup,
-    private readonly reconcile?: (signal: AbortSignal) => Promise<unknown>,
+    private readonly reconcile?: SellerReconcile,
   ) {}
   followProven(sellerNodeId: string, requestId: string) {
     const id = JSON.stringify([sellerNodeId, requestId]);
@@ -66,6 +82,15 @@ export class KeyReviewFollowUp implements KeyFollowUp {
       if (!rows.some((row) => row.id === id)) this.paces.delete(id);
     return rows.filter((row) => !this.pace(row).ended);
   }
+  private async reconcileSellers(followed: Followed[]) {
+    const deadline = AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs);
+    const sellers = new Set(followed.map((row) => row.sellerNodeId));
+    await Promise.allSettled(
+      [...sellers].map((id) =>
+        bounded(Promise.resolve(this.reconcile?.(deadline, id)), deadline),
+      ),
+    );
+  }
   private async run(keys: FollowedKeys) {
     const pool = await this.lookup().catch(() => undefined);
     if (!pool) {
@@ -89,10 +114,7 @@ export class KeyReviewFollowUp implements KeyFollowUp {
     if (this.stopped || !followed.length) return;
     if (followed.some((row) => !this.proven.has(row.id)))
       await keys.reconcileAbandoned(true).catch(() => {});
-    else if (this.reconcile) {
-      const deadline = AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs);
-      await bounded(this.reconcile(deadline), deadline).catch(() => {});
-    }
+    else await this.reconcileSellers(followed);
     for (const row of this.followed(keys)) {
       const pace = this.pace(row);
       if (Date.now() - pace.since >= BUYER_PAYMENT_REVIEW.followUpFastForMs)

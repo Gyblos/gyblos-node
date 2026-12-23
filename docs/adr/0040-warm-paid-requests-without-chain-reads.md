@@ -5,7 +5,9 @@
 - Owners: Gyblos maintainers
 - Supersedes: [ADR 0022](0022-paid-warm-chain-read-budget.md)
 - Amended by: [ADR 0043](0043-seller-opening-verified-once.md), for the seller's
-  opening verification and deposit settle.
+  opening verification and deposit settle;
+  [ADR 0050](0050-payment-in-doubt-blocks-one-seller.md), for what an uncertain
+  payment blocks.
 - Scope: the payment layer only. Control connection reuse, quote reuse and
   background catalog refresh are selection-layer work in #1415 and are not
   decided here.
@@ -179,7 +181,7 @@ whether any other instruction moves funds, are not verified.
 
 ### Unchanged
 
-- Uncertain payments block further calls until reconciled.
+- Uncertain payments block further calls to their seller until reconciled.
 - ADR 0011 absence proofs.
 - The finalized proof before renewal or close.
 - The RPC trust root (ADR 0021).

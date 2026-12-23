@@ -147,6 +147,7 @@ export async function multisellerLoopback(
   fund?: BatchPoolOptions['fund'],
   nodes?: Parameters<typeof multisellerSession>[0],
   wallet?: Parameters<typeof multisellerSession>[4],
+  blocks = false,
 ) {
   const fixture = await multisellerSession(
     nodes,
@@ -163,8 +164,10 @@ export async function multisellerLoopback(
           terms: rig.terms,
           offers: () => [fixture.offers[index]!.live],
           now: rig.now,
+          ...(blocks && { blockTargetTokens: 2 }),
         }),
         rig.terms,
+        blocks,
       ),
     ),
   );

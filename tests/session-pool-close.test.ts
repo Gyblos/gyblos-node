@@ -12,6 +12,7 @@ import {
 
 import { batchDeferred } from './support/batch-deferred';
 import { multisellerLoopback } from './support/multiseller-session';
+import { poolUnresolved } from './support/pool-unresolved';
 
 async function twoChannels(t: { after(run: () => Promise<void>): void }) {
   const f = await multisellerLoopback();
@@ -147,7 +148,7 @@ void test('an uncertain payment on the channel refuses the close and keeps it bl
     buyer.closeChannel(f.a.terms.sellerNodeId, AbortSignal.timeout(1000)),
     { code: SESSION_CODES.UNVERIFIED },
   );
-  assert.equal(await buyer.unresolved(), true);
+  assert.equal(await poolUnresolved(buyer), true);
   assert.deepEqual(f.a.calls, ['deposit']);
 });
 

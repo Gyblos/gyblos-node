@@ -23,7 +23,7 @@ export interface FreeSessionManager {
     keyId: string | undefined,
     signal: AbortSignal,
   ) => Promise<unknown>;
-  checkBeforeExternalExecution?: () => void;
+  checkBeforeExternalExecution?: (sellerNodeId: string) => void;
 }
 
 export function freeSessionExecution(
@@ -51,7 +51,7 @@ export function freeSessionExecution(
         current,
         onDelta,
         () => {
-          manager.checkBeforeExternalExecution?.();
+          manager.checkBeforeExternalExecution?.(winner.nodeId);
           sending?.();
         },
         onUnfit,

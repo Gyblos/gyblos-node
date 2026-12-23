@@ -16,6 +16,7 @@ import { PAID_BUYER_CODES } from './constants';
 export interface BuyerRouteScope {
   key: string;
   priceCeilings?: TokenPricesV2;
+  nodeId?: string;
 }
 export interface BuyerRouteSelection {
   // Host may ignore only a known busy cooldown while refreshing this exact queued seller.
@@ -80,4 +81,14 @@ export function nextQuoteCeilings(
   if (policy.onBusy === BUYER_BUSY_POLICIES.WAIT)
     throw new PaidBuyerError(PAID_BUYER_CODES.UNAVAILABLE);
   return fallbackPriceCeilings(policy, prices, current)!;
+}
+
+export function exceedsCeilings(
+  prices: TokenPricesV2,
+  ceilings: TokenPricesV2,
+) {
+  return (
+    BigInt(prices.inputAtomicPerMtok) > BigInt(ceilings.inputAtomicPerMtok) ||
+    BigInt(prices.outputAtomicPerMtok) > BigInt(ceilings.outputAtomicPerMtok)
+  );
 }

@@ -19,7 +19,6 @@ export interface BuyerQuoteWinner {
 }
 export interface BuyerQuoteDependencies<T> {
   enter(): () => void;
-  // Local-only, fail closed; unresolved signed payments block both modes, including after discard.
   unresolved(): Promise<boolean>;
   retry?(nodeId: string): boolean;
   // This trusted port verifies identity, signatures, correlation, freshness and buyer policy.

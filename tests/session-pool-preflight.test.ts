@@ -10,6 +10,7 @@ import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 
 import { batchDeferred } from './support/batch-deferred';
 import { multisellerLoopback } from './support/multiseller-session';
+import { poolUnresolved } from './support/pool-unresolved';
 
 void test('a stale preflight scan cannot clear uncertainty observed after it inspected live A', async (t) => {
   const fixture = await multisellerLoopback();
@@ -18,23 +19,20 @@ void test('a stale preflight scan cannot clear uncertainty observed after it ins
   const aStarted = batchDeferred<void>();
   const failA = batchDeferred<void>();
   let armed = false;
-  let checks = 0;
   const buyer = createBuyerSessionPool({
     ...fixture.options,
     pool: async () => {
       const pool = await fixture.options.pool();
       return {
         ...pool,
-        resolve: async (...args) => {
-          if (
-            armed &&
-            args[0] === fixture.b.terms.sellerNodeId &&
-            ++checks === 2
-          ) {
+        list: async () => {
+          const rows = await pool.list();
+          if (armed) {
+            armed = false;
             paused.resolve();
             await resume.promise;
           }
-          return pool.resolve(...args);
+          return rows;
         },
       };
     },
@@ -91,7 +89,7 @@ void test('a stale preflight scan cannot clear uncertainty observed after it ins
   );
   await aStarted.promise;
   armed = true;
-  const quote = await fixture.offers[1]!.quote(4, {
+  const quote = await fixture.offers[0]!.quote(4, {
     maxAtomic: '0',
     prices: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
   });
@@ -102,7 +100,7 @@ void test('a stale preflight scan cannot clear uncertainty observed after it ins
         select: async () => ({ nodeId: quote.offer.nodeId, quote }),
         paid: async () => assert.fail('free quote'),
         free: async () => {
-          buyer.checkBeforeExternalExecution();
+          buyer.checkBeforeExternalExecution(quote.offer.nodeId);
           writes++;
           return 'synthetic answer';
         },
@@ -118,7 +116,7 @@ void test('a stale preflight scan cannot clear uncertainty observed after it ins
   const wait = AbortSignal.timeout(3000);
   while (true) {
     try {
-      buyer.checkBeforeExternalExecution();
+      buyer.checkBeforeExternalExecution(quote.offer.nodeId);
     } catch {
       break;
     }
@@ -134,5 +132,5 @@ void test('a stale preflight scan cannot clear uncertainty observed after it ins
     'a newer uncertain obligation must survive the stale scan',
   );
   assert.equal(delivered, false);
-  assert.equal(await buyer.unresolved(), true);
+  assert.equal(await poolUnresolved(buyer), true);
 });

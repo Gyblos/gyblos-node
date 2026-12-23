@@ -171,7 +171,9 @@ function closedChannel(
 ) {
   const policy = selection.renewalPolicy;
   if (!stored.archivedProof && !settledLegacy(stored, matching))
-    return unavailable(SESSION_CODES.STATUS_UNKNOWN);
+    return unavailable(
+      stored.settled ? SESSION_CODES.CLOSED : SESSION_CODES.STATUS_UNKNOWN,
+    );
   if (!policy || opensNoChannel(policy) || !returnableSeller(matching))
     return unavailable(SESSION_CODES.CLOSED);
   if (
@@ -346,18 +348,6 @@ async function eligibleStored(
     return snapshot.channelId
       ? remainingChannel(terms, snapshot)
       : unavailable(null);
-  if (
-    !switching &&
-    stored.settledPartial &&
-    selection.renewalPolicy &&
-    replacementConfigured(selection.renewalPolicy)
-  )
-    return settledReplacement(
-      stored,
-      selection.renewalPolicy,
-      selection.replacementConfirmed === true,
-      await renewalFits(pool, selection),
-    );
   if (
     (stored.pending || stored.recoverable) &&
     !settledLegacy(stored, matching)
