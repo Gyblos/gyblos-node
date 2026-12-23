@@ -10,7 +10,6 @@ import { createBuyerObservationRpc } from '@gyblos/payments-upto';
 import {
   BATCH_CHANNEL_STATUS,
   batchSessionObserver,
-  poolFundingPending,
   proveUnsentBatchOpening,
   type BatchPoolEntry,
   type UnsentOpeningFlights,
@@ -37,6 +36,7 @@ import { timedStep } from '@gyblos/runtime/request-timing';
 import {
   heldHere,
   heldJournal,
+  openingToProve,
   type CheckHeld,
 } from './channel-reconcile-journal';
 import { observeReusing, openReuseWindow } from './channel-reuse';
@@ -53,6 +53,7 @@ interface OpeningProbeSelection {
   activeRequest?: (id: string, seller: string) => boolean;
   retiredSellerIds?: ReadonlySet<string>;
   keysBlocked?: CredentialGate;
+  unused?: boolean;
 }
 
 export type ReconcileOpening = (
@@ -105,15 +106,6 @@ function unsentOpeningFlights(holder: {
   return holder.unsentOpenings;
 }
 
-function unrequestedOpening(row: BatchPoolEntry): boolean {
-  return (
-    row.requestId === null &&
-    !row.uncertain &&
-    row.stored?.openingPending === true &&
-    row.stored.notCreated !== true
-  );
-}
-
 function openingProbeable(
   row: BatchPoolEntry,
   selection: OpeningProbeSelection,
@@ -121,9 +113,7 @@ function openingProbeable(
 ): boolean {
   const seller = row.terms.sellerNodeId;
   return (
-    row.stored !== undefined &&
-    (poolFundingPending(row) || unrequestedOpening(row)) &&
-    (row.stored.openingPending === true || row.stored.notCreated === true) &&
+    openingToProve(row, selection.unused) &&
     !(
       row.requestId !== null &&
       selection.activeRequest?.(row.requestId, seller) === true

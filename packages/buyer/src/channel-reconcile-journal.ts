@@ -9,6 +9,7 @@ import { bounded } from '@gyblos/node/operation';
 import {
   inspectBatchPool,
   inspectBatchSession,
+  poolFundingPending,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
@@ -21,6 +22,28 @@ export type CheckHeld = (
   sellerNodeId: string,
   signal: AbortSignal,
 ) => Promise<boolean>;
+
+export function unusedChannel(row: BatchPoolEntry): boolean {
+  const { stored } = row;
+  return (
+    row.requestId === null &&
+    !row.uncertain &&
+    stored?.snapshot.state === SESSION_STATES.OPEN &&
+    stored.snapshot.cumulativeAtomic === '0' &&
+    !stored.pending &&
+    !stored.openingPending
+  );
+}
+
+export function openingToProve(row: BatchPoolEntry, unused = false): boolean {
+  if (unused) return unusedChannel(row);
+  const { stored } = row;
+  if (stored?.notCreated) return poolFundingPending(row);
+  return (
+    stored?.openingPending === true &&
+    (poolFundingPending(row) || (row.requestId === null && !row.uncertain))
+  );
+}
 
 export function heldHere(
   error: unknown,

@@ -7,14 +7,19 @@ import {
   inspectBatchPool,
   type BatchBuyerPool,
 } from '@gyblos/payments-upto/batch-session';
-import { SESSION_STATES } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
 
 import {
   channelPaths,
+  eligibility,
   heldPool,
   reconciler,
   REQUEST_ID,
   unsentRig,
+  withRpc,
 } from './support/unsent-opening';
 
 const NOW = 1_800_000_000_000;
@@ -139,4 +144,54 @@ for (const { left, pending } of [
     t.after(pool.dispose);
     assert.equal((await row()).requestId, REQUEST_ID);
     assert.deepEqual(await read(), journal);
+  });
+
+for (const { chain, blocker, released, created } of [
+  { chain: 'proves its opening ended', blocker: null, released: 1 },
+  {
+    chain: 'can still accept its opening',
+    blocker: SESSION_CODES.STATUS_UNKNOWN,
+    released: 0,
+  },
+  {
+    chain: 'cannot be read',
+    blocker: SESSION_CODES.STATUS_UNKNOWN,
+    released: 0,
+  },
+  { chain: 'shows its deposit', blocker: null, released: 0, created: true },
+])
+  void test(`a channel an earlier version left open, unused and without its request is checked when the chain ${chain}`, async (t) => {
+    const { opening, journal, read, row } = await earlierJournal(
+      t,
+      released === 1 || chain === 'cannot be read',
+    );
+    if (created)
+      await opening.rig.seller().open(JSON.stringify(journal.opening));
+    const catalog = JSON.parse(await readFile(opening.pool.state, 'utf8'));
+    Object.assign(catalog.entries[0], { requestId: null, uncertain: false });
+    await writeFile(opening.pool.state, JSON.stringify(catalog));
+    const pool = await heldPool(opening.rig, NOW);
+    t.after(pool.dispose);
+    const freed: string[] = [];
+    const { rpc } = opening.local;
+    const result = await eligibility(
+      opening.rig,
+      NOW,
+      chain === 'cannot be read'
+        ? withRpc(rpc, {
+            getAccountInfo: () => ({
+              send: async () => assert.fail('synthetic read failure'),
+            }),
+          })
+        : rpc,
+      opening.records,
+      async (seller, channelId, requestId) => {
+        freed.push(channelId);
+        return pool.resolve(seller, undefined, channelId, requestId);
+      },
+    );
+    assert.equal(result.blocker, blocker);
+    assert.deepEqual(freed, released ? [journal.channelId] : []);
+    assert.equal((await row()).stored?.notCreated, released ? true : undefined);
+    if (!released) assert.deepEqual(await read(), journal);
   });

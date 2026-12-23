@@ -136,6 +136,11 @@ yet released. The proof needs the finalized blockhash expiry, so the reservation
 stays blocked until then. A proven absence releases only that reservation,
 through the pool the buyer process already holds.
 
+It also runs that proof for an open channel that was never used and has no
+request, when its check on chain ends as unknown. An earlier version could leave
+such a record without marking the opening as pending. A channel whose deposit is
+on chain is not touched.
+
 A question can also stop, or the buyer can end, while the opening is still being
 prepared or signed. The buyer hands an opening to the seller only after storing
 it in the journal, in the same write that marks it as sent. A journal without

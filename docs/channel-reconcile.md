@@ -11,15 +11,15 @@ sending a question and without opening a channel.
 The buyer starts a background pass when its credential gate is bound. That pass
 has a five-second deadline. A timer requests a pass every 60 seconds while the
 pool is running. An open channel last used before the buyer started is observed
-once without waiting for it to be idle, one channel per pass and one pass per
-second, so a close that the buyer missed is recorded soon after it starts. When
-the seller's settlement is on chain but not final, the next pass runs after
-`settledRecheckSeconds`. Before freeing idle deposits for another seller, the
-buyer also requests a five-second pass for pending openings and uncredited
-refunds, excluding the selected seller. The deadline includes the initial
-catalog read and the key ledger checks. After a release it rechecks spendable
-funds, deducting other sellers' reservations. The usual balance, channel count,
-consent and deposit checks still apply.
+once as soon as it has been unused for a minute, one channel per pass and one
+pass per second, so a close that the buyer missed is recorded soon after it
+starts. When the seller's settlement is on chain but not final, the next pass
+runs after `settledRecheckSeconds`. Before freeing idle deposits for another
+seller, the buyer also requests a five-second pass for pending openings and
+uncredited refunds, excluding the selected seller. The deadline includes the
+initial catalog read and the key ledger checks. After a release it rechecks
+spendable funds, deducting other sellers' reservations. The usual balance,
+channel count, consent and deposit checks still apply.
 
 The seller picker uses `reconcileNow(seller, signal)` before reading
 eligibility. The desktop budget check uses the same job across the pool. These

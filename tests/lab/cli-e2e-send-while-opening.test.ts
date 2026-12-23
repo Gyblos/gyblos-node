@@ -352,49 +352,56 @@ for (const [ended, signal] of [
     },
   );
 
-void test(
-  'a buyer an earlier version left with a recorded deposit it never sent pays every seller when it starts again',
-  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
-  async () => {
-    const { host, first, second, buyer, deposits } = await slowChain();
-    try {
-      const refused = new Promise<void>((resolve) =>
-        host.chain.beforeSend(async () => {
-          resolve();
-          throw new Error('synthetic refusal before sending');
-        }),
-      );
-      await buyer.prepare(picked(first));
-      await refused;
-      await buyer.current().stop('SIGKILL');
-      const { state } = batchPoolChannelPaths(
-        batchPoolPathsIn(buyer.home.environment),
-        first.role.nodeId,
-      );
-      const journal = JSON.parse(await readFile(state, 'utf8'));
-      assert.equal(journal.pending['gyblos:opening:sent'], journal.channelId);
-      delete journal.pending['gyblos:opening:sent'];
-      await writeFile(state, JSON.stringify(journal));
-      await first.current().stop();
-      const received = batchSellerPathsIn(first.home.environment);
-      await rm(received.directory, { recursive: true });
-      host.chain.beforeSend(async () => undefined);
-      host.chain.vm.expire();
+for (const row of ['with its request', 'without its request'] as const)
+  void test(
+    `a buyer an earlier version left with a recorded opening ${row} pays every seller when it starts again`,
+    { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+    async () => {
+      const { host, first, second, buyer, deposits } = await slowChain();
+      try {
+        const refused = new Promise<void>((resolve) =>
+          host.chain.beforeSend(async () => {
+            resolve();
+            throw new Error('synthetic refusal before sending');
+          }),
+        );
+        await buyer.prepare(picked(first));
+        await refused;
+        await buyer.current().stop('SIGKILL');
+        const paths = batchPoolPathsIn(buyer.home.environment);
+        const { state } = batchPoolChannelPaths(paths, first.role.nodeId);
+        const journal = JSON.parse(await readFile(state, 'utf8'));
+        assert.equal(journal.pending['gyblos:opening:sent'], journal.channelId);
+        delete journal.pending['gyblos:opening:sent'];
+        await writeFile(state, JSON.stringify(journal));
+        if (row === 'without its request') {
+          const catalog = JSON.parse(await readFile(paths.state, 'utf8'));
+          Object.assign(catalog.entries[0], {
+            requestId: null,
+            uncertain: false,
+          });
+          await writeFile(paths.state, JSON.stringify(catalog));
+        }
+        await first.current().stop();
+        const received = batchSellerPathsIn(first.home.environment);
+        await rm(received.directory, { recursive: true });
+        host.chain.beforeSend(async () => undefined);
+        host.chain.vm.expire();
 
-      await first.start();
-      await buyer.start();
-      for (const seller of [second, first]) {
-        const reply = await buyer.ask('synthetic question', picked(seller));
-        assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
+        await first.start();
+        await buyer.start();
+        for (const seller of [second, first]) {
+          const reply = await buyer.ask('synthetic question', picked(seller));
+          assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
+        }
+        assert.equal(deposits(), 2);
+        for (const left of await buyer.pool()) {
+          assert.equal(left.uncertain, false);
+          assert.equal(left.stored?.snapshot.state, SESSION_STATES.OPEN);
+          assert.notEqual(left.stored.snapshot.channelId, journal.channelId);
+        }
+      } finally {
+        await host.close();
       }
-      assert.equal(deposits(), 2);
-      for (const row of await buyer.pool()) {
-        assert.equal(row.uncertain, false);
-        assert.equal(row.stored?.snapshot.state, SESSION_STATES.OPEN);
-        assert.notEqual(row.stored.snapshot.channelId, journal.channelId);
-      }
-    } finally {
-      await host.close();
-    }
-  },
-);
+    },
+  );
