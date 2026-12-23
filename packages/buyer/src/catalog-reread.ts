@@ -17,27 +17,32 @@ export function untilAborted<T>(
   });
 }
 
-export function sharedReads<T>(refresh: () => Promise<T>, now: () => number) {
+export function usualReadAt(readAt: number, extra: boolean, due = 0) {
+  return extra
+    ? Math.max(due, readAt + CATALOG_ROUTES.rereadMs)
+    : readAt + CATALOG_ROUTES.refreshMs;
+}
+
+export function sharedReads<T>(
+  refresh: (extra: boolean) => Promise<T>,
+  now: () => number,
+) {
   let pending: Promise<T> | undefined;
   let rereadAt = 0;
   let spent = false;
-  const read = () => {
-    if (pending) return pending;
-    spent = false;
-    pending = refresh().finally(() => {
+  const start = (extra: boolean) => {
+    spent = extra;
+    pending = refresh(extra).finally(() => {
       pending = undefined;
       rereadAt = now() + CATALOG_ROUTES.rereadMs;
     });
     return pending;
   };
   return {
-    read,
+    read: () => pending ?? start(false),
     async reread() {
-      if (!pending && (spent || now() < rereadAt)) return;
-      const extra = !pending;
-      const reading = read();
-      spent = extra;
-      await reading;
+      if (pending) await pending;
+      else if (!spent && now() >= rereadAt) await start(true);
     },
   };
 }

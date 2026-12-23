@@ -1174,12 +1174,13 @@ The list is read from the index every 30 seconds at most, when a request needs
 it. A seller can leave the index while it answers, so before a request for a
 model the list lacks gets the 404, the buyer reads the list once more. It does
 so only 10 seconds or more after the last reading, because the index repeats an
-answer for that long, and once between two usual readings. No seller is asked
-and nothing is reserved before that. A reading has at most 4 model reads at a
-time, and a read that does not finish within 30 seconds is abandoned. A failed
-read keeps the last list, and a model whose own read failed keeps its last route
-and announced names, unless a listing now claims its name. After a failed read,
-the next read waits 5 seconds; with no list yet, requests get 503
+answer for that long, and once between two usual readings. The next usual
+reading keeps its time, or waits until 10 seconds after the extra one. No seller
+is asked and nothing is reserved before that. A reading has at most 4 model
+reads at a time, and a read that does not finish within 30 seconds is abandoned.
+A failed read keeps the last list, and a model whose own read failed keeps its
+last route and announced names, unless a listing now claims its name. After a
+failed read, the next read waits 5 seconds; with no list yet, requests get 503
 `FREE_BUYER_NO_OFFER` until a read succeeds. A request that names no model gets
 the 404 with the names served: there is no default model. With no model the
 caller can see, every name gets the 404. `[channels]` is required for a positive

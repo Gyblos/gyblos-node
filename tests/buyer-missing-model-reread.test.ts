@@ -96,14 +96,41 @@ void test('a reading the index still keeps is not repeated, so the later one is 
 
 void test('a name that no reading has costs one extra reading for each usual one', async (t) => {
   const buyer = await endpoint(t, [ABSENT]);
-  const { refreshMs, rereadMs } = CATALOG_ROUTES;
-  const cycle = refreshMs + rereadMs;
-  for (let ms = 0; ms < 3 * cycle; ms += 1000) {
+  for (let ms = 0; ms < 3 * CATALOG_ROUTES.refreshMs; ms += 1000) {
     buyer.at(ms);
-    assert.equal(await buyer.ask(HIDDEN), 404);
+    assert.deepEqual(
+      await Promise.all([buyer.ask(HIDDEN), buyer.ask(HIDDEN)]),
+      [404, 404],
+    );
   }
   assert.equal(buyer.reads(), 6);
   assert.deepEqual(buyer.executed, []);
+});
+
+void test('an extra reading that still lacks the model does not delay the next usual one', async (t) => {
+  const buyer = await endpoint(t, [ABSENT, ABSENT, LISTED]);
+  const { refreshMs, rereadMs } = CATALOG_ROUTES;
+  assert.equal(await buyer.ask(HIDDEN), 404);
+  buyer.at(refreshMs - rereadMs);
+  assert.equal(await buyer.ask(HIDDEN), 404);
+  assert.equal(buyer.reads(), 2);
+  buyer.at(refreshMs);
+  assert.equal(await buyer.ask(HIDDEN), 200);
+  assert.equal(buyer.reads(), 3);
+});
+
+void test('the usual reading waits for the index when an extra one was just made', async (t) => {
+  const buyer = await endpoint(t, [ABSENT, ABSENT, LISTED]);
+  const { refreshMs, rereadMs } = CATALOG_ROUTES;
+  assert.equal(await buyer.ask(HIDDEN), 404);
+  buyer.at(refreshMs - 1);
+  assert.equal(await buyer.ask(HIDDEN), 404);
+  buyer.at(refreshMs);
+  assert.equal(await buyer.ask(HIDDEN), 404);
+  assert.equal(buyer.reads(), 2);
+  buyer.at(refreshMs - 1 + rereadMs);
+  assert.equal(await buyer.ask(HIDDEN), 200);
+  assert.equal(buyer.reads(), 3);
 });
 
 void test('requests that miss a model together share one more reading', async (t) => {

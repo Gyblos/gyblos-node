@@ -17,7 +17,7 @@ import {
   type DiagnosticSink,
 } from '@gyblos/runtime/diagnostics';
 
-import { sharedReads, untilAborted } from './catalog-reread';
+import { sharedReads, untilAborted, usualReadAt } from './catalog-reread';
 import {
   BUYER_CATALOG_DIAGNOSTICS,
   BUYER_MODELS,
@@ -244,7 +244,7 @@ export function createCatalogRoutes(settings: {
     codes: [BUYER_CATALOG_DIAGNOSTICS.codes.REFRESH_FAILED],
     sink: settings.diagnostics,
   });
-  const refresh = async () => {
+  const refresh = async (extra: boolean) => {
     const signal = AbortSignal.timeout(
       settings.readMs ?? CATALOG_ROUTES.readMs,
     );
@@ -272,7 +272,7 @@ export function createCatalogRoutes(settings: {
         new Set(claims.keys()),
         remembered,
       );
-      held = { until: settings.now() + CATALOG_ROUTES.refreshMs, routes };
+      held = { until: usualReadAt(settings.now(), extra, held?.until), routes };
       return routes;
     } catch (error) {
       retryAt = settings.now() + CATALOG_ROUTES.retryMs;
