@@ -11,7 +11,7 @@ void test('a seller never hands out more slots than its limit', () => {
   assert.ok(slots.take());
   assert.equal(slots.full, true);
   assert.equal(slots.take(), undefined);
-  first();
+  first.free();
   assert.equal(slots.full, false);
   assert.ok(slots.take());
   assert.equal(slots.take(), undefined);
@@ -22,10 +22,10 @@ void test('releasing a slot twice frees it once', () => {
   const first = slots.take();
   assert.ok(first);
   assert.ok(slots.take());
-  first();
-  first();
+  first.free();
+  first.free();
   assert.ok(slots.take());
-  first();
+  first.free();
   assert.equal(slots.full, true);
   assert.equal(slots.take(), undefined);
 });

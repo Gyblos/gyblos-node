@@ -3,11 +3,11 @@ import { addAbortListener } from 'node:events';
 
 import { SELLER_READINESS } from '@gyblos/config';
 import type { QuoteReadiness } from '@gyblos/core/control-quotes';
-import type { GenerationSlots } from '@gyblos/core/generation-slots';
-import {
-  ENGINE_ERROR_CODES,
-  FREE_EXECUTION_CODES,
-} from '@gyblos/protocol/constants';
+import type {
+  CheckPlace,
+  GenerationSlots,
+} from '@gyblos/core/generation-slots';
+import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
 import { controlInteger } from '@gyblos/protocol/control-validation';
 import {
   EngineError,
@@ -15,29 +15,14 @@ import {
   type EngineDescription,
   type EngineInput,
 } from '@gyblos/protocol/engine';
-import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
-import {
-  BatchReadResetError,
-  BatchWriteResetError,
-} from '@gyblos/transport-iroh/batch-server';
-import { ResponseWriteError } from '@gyblos/transport-iroh/control-io';
 
-const DEADLINES: ReadonlySet<unknown> = new Set([
-  PAID_EXECUTION_CODES.TIMEOUT,
-  FREE_EXECUTION_CODES.TIMEOUT,
-]);
-function isDeadline(reason: unknown) {
-  return (
-    reason instanceof Error && 'code' in reason && DEADLINES.has(reason.code)
-  );
-}
-function isTransportReset(error: unknown) {
-  return (
-    error instanceof ResponseWriteError ||
-    error instanceof BatchWriteResetError ||
-    error instanceof BatchReadResetError
-  );
-}
+import {
+  EngineEvidence,
+  isDeadline,
+  isTransportReset,
+  sameModel,
+  unlessAborted,
+} from './engine-evidence';
 
 export interface SellerReadinessRenewal {
   model: EngineDescription;
@@ -73,6 +58,8 @@ class SellerReadiness {
   private running = false;
   private missed = false;
   private checking: AbortController | undefined;
+  private place: CheckPlace | undefined;
+  private readonly evidence: EngineEvidence;
   private loop: ReturnType<typeof setTimeout> | undefined;
   private wake: (() => void) | undefined;
   private available: (() => Promise<void>) | undefined;
@@ -92,6 +79,7 @@ class SellerReadiness {
       ])
         if (milliseconds !== undefined) controlInteger(milliseconds, 1);
     }
+    this.evidence = new EngineEvidence(source, now);
     this.observedAt = now();
     this.validUntil = validUntil;
     this.engine = this.observed(async (input) => {
@@ -106,20 +94,22 @@ class SellerReadiness {
     return this.capacity.perOffer > 1;
   }
   private get occupied() {
-    return this.reserved + this.active + (this.checking ? 1 : 0);
+    return this.reserved + this.active + (this.heldCheck ? 1 : 0);
+  }
+  private get heldCheck() {
+    return this.place?.replaced ? undefined : this.checking;
   }
   private get stuck() {
-    return this.draining + (this.checking?.signal.aborted ? 1 : 0);
+    return this.draining + (this.heldCheck?.signal.aborted ? 1 : 0);
   }
   private get withheld() {
     return this.stuck >= this.capacity.perOffer && this.active <= this.draining;
   }
   private get yielding() {
-    return (
-      !this.capacity.slots &&
-      this.checking?.signal.aborted === false &&
-      this.current()
-    );
+    return this.heldCheck?.signal.aborted === false && this.current();
+  }
+  private get taken() {
+    return this.occupied - (this.yielding ? 1 : 0);
   }
   private current(now = this.now()) {
     return this.observedAt <= now && this.validUntil > now;
@@ -147,16 +137,18 @@ class SellerReadiness {
     if (!this.parallel) this.generation++;
   }
   private doubt() {
+    this.evidence.forget();
     if (this.parallel) this.suspected = true;
     else this.validUntil = 0;
   }
-  private due(now: number) {
+  private ending(now: number) {
     return (
-      this.suspected ||
-      now < this.observedAt ||
       this.validUntil - now <=
-        (this.renewal?.renewBeforeMs ?? SELLER_READINESS.renewBeforeMs)
+      (this.renewal?.renewBeforeMs ?? SELLER_READINESS.renewBeforeMs)
     );
+  }
+  private due(now: number) {
+    return this.suspected || now < this.observedAt || this.ending(now);
   }
   private readonly retry = () => {
     if (this.loop && !this.checking) this.wake?.();
@@ -191,8 +183,9 @@ class SellerReadiness {
     try {
       if (this.occupied > this.capacity.perOffer) this.checking?.abort();
       signal?.throwIfAborted();
-      const result = await this.source.generate(input);
+      const result = await this.source.generate(this.evidence.watched(input));
       signal?.throwIfAborted();
+      this.evidence.worked();
       return result;
     } catch (error) {
       if (!signal?.aborted && !isTransportReset(error)) this.doubt();
@@ -207,47 +200,46 @@ class SellerReadiness {
   readonly reserve = (): GenerationHold | undefined => {
     const { slots } = this.capacity;
     if (!slots)
-      return {
-        engine: this.engine,
-        readiness: this.readiness,
-        release: () => {},
-      };
-    if (this.stopped || this.occupied >= this.capacity.perOffer)
-      return undefined;
-    const free = slots.take();
-    if (!free) return undefined;
+      return { engine: this.engine, readiness: this.readiness, release() {} };
+    if (this.stopped || this.taken >= this.capacity.perOffer) return undefined;
+    const place = slots.take();
+    if (!place) return undefined;
     this.reserved++;
     let waiting = true;
     const leave = () => {
       if (!waiting) return false;
       waiting = false;
-      this.reserved--;
       return true;
     };
     return {
       engine: this.observed(async (input) => {
         if (!leave()) throw new EngineError(ENGINE_ERROR_CODES.UNAVAILABLE);
         try {
+          try {
+            if (place.ready) await unlessAborted(place.ready, input.signal);
+          } finally {
+            this.reserved--;
+          }
           return await this.generate(input);
         } finally {
-          free();
+          place.free();
           this.settled();
         }
       }),
       readiness: () => ({ ...this.readiness(), busy: false }),
       release: () => {
         if (!leave()) return;
-        free();
+        this.reserved--;
+        place.free();
         this.settled();
       },
     };
   };
   readonly readiness = (): QuoteReadiness => {
     const { perOffer, slots } = this.capacity;
-    const taken = this.occupied - (this.yielding ? 1 : 0);
     return {
       generation: this.generation,
-      busy: slots?.full || (taken > this.stuck && taken >= perOffer),
+      busy: slots?.full || (this.taken > this.stuck && this.taken >= perOffer),
       observedAt: this.observedAt,
       validUntil:
         this.stopped || this.draining >= perOffer || this.withheld
@@ -258,37 +250,36 @@ class SellerReadiness {
   async tick(): Promise<boolean> {
     const renewal = this.renewal;
     const now = this.now();
-    if (
-      !renewal ||
-      this.stopped ||
-      this.checking ||
-      this.occupied >= this.capacity.perOffer ||
-      !this.due(now)
-    )
+    if (!renewal || this.stopped || this.checking || !this.due(now))
       return false;
+    if (this.occupied >= this.capacity.perOffer) return this.proven(renewal);
+    const controller = new AbortController();
     const { slots } = this.capacity;
-    const free = slots ? slots.take() : () => {};
-    if (!free) {
-      slots?.wait(this.retry);
-      return false;
+    const place = slots?.takeForCheck(
+      () => controller.abort(),
+      () => this.yielding,
+    );
+    if (slots && !place) {
+      slots.wait(this.retry);
+      return this.proven(renewal);
     }
     if (!this.current(now)) this.invalidate();
     this.suspected = false;
     this.checkedAt = now;
     const { generation } = this;
-    const controller = new AbortController();
     this.checking = controller;
-    const cancelled = new Promise<false>((resolve) => {
-      controller.signal.addEventListener('abort', () => resolve(false), {
-        once: true,
-      });
-    });
+    this.place = place;
     const timer = setTimeout(() => {
       this.fail();
       controller.abort();
     }, renewal.timeoutMs ?? SELLER_READINESS.timeoutMs);
-    const clearDeadline = () => clearTimeout(timer);
-    controller.signal.addEventListener('abort', clearDeadline, { once: true });
+    const cancelled = new Promise<false>((resolve) => {
+      const cancel = () => {
+        clearTimeout(timer);
+        resolve(false);
+      };
+      controller.signal.addEventListener('abort', cancel, { once: true });
+    });
     const operation = Promise.resolve()
       .then(() => {
         controller.signal.throwIfAborted();
@@ -304,10 +295,10 @@ class SellerReadiness {
       })
       .finally(() => {
         clearTimeout(timer);
-        controller.signal.removeEventListener('abort', clearDeadline);
         const { withheld } = this;
         this.checking = undefined;
-        free();
+        this.place = undefined;
+        place?.free();
         if (withheld) void this.available?.();
       });
     // Keep checking occupied until actual settlement; an ignored abort cannot spawn another check.
@@ -328,15 +319,26 @@ class SellerReadiness {
       now < startedAt ||
       !Number.isSafeInteger(result.offerExpiresAt) ||
       result.offerExpiresAt <= now ||
-      result.model.name !== expected.name ||
-      result.model.digest !== expected.digest ||
-      result.model.contextTokens !== expected.contextTokens
+      !sameModel(result.model, expected)
     )
       return false;
+    this.renew(now, result.offerExpiresAt);
+    return true;
+  }
+  private renew(now: number, validUntil: number) {
     this.failed = false;
     this.observedAt = now;
-    this.validUntil = result.offerExpiresAt;
+    this.validUntil = validUntil;
     this.generation++;
+  }
+  private async proven({ model }: SellerReadinessRenewal) {
+    if (this.failed || !this.ending(this.now())) return false;
+    const same = await this.evidence.confirms(model);
+    if (this.stopped || this.failed || same === undefined) return false;
+    if (!same) this.fail();
+    const { validUntil } = this.evidence;
+    if (!same || validUntil <= this.validUntil) return false;
+    this.renew(this.now(), validUntil);
     return true;
   }
   start(onAvailable?: () => Promise<unknown>) {

@@ -219,7 +219,6 @@ void test('a due renewal takes the next slot that frees and the offer stays list
   await work[0];
   await settle();
   assert.equal(f.checks.length, 1);
-  assert.equal(f.observed.reserve(), undefined);
   assert.equal(f.listed(), true);
   f.checks[0]!.resolve();
   await settle();
@@ -242,10 +241,30 @@ void test('an offer without requests renews in the slot another offer frees', as
   await work;
   await settle();
   assert.equal(idle.checks.length, 1);
-  assert.equal(busy.observed.reserve(), undefined);
   idle.checks[0]!.resolve();
   await settle();
-  busy.hold();
+  assert.ok(idle.observed.readiness().validUntil >= START + 2 * VALID_MS - 50);
+});
+
+void test('a request for one offer takes the place of the check of another', async (t) => {
+  const slots = new GenerationSlots(1);
+  const asked = seller(t, 1, slots);
+  const checked = seller(t, 1, slots);
+  checked.pass(VALID_MS - 50);
+  const checking = checked.observed.tick();
+  await settle();
+  assert.equal(checked.checks.length, 1);
+  assert.equal(asked.full(), false);
+  const hold = asked.hold();
+  assert.equal(await checking, false);
+  assert.equal(checked.listed(), true);
+  assert.equal(checked.full(), true);
+  const work = generate(hold);
+  assert.equal(asked.calls.length, 0);
+  checked.checks[0]!.resolve();
+  await settle();
+  asked.calls[0]!.resolve(RESULT);
+  await work;
 });
 
 void test('a failing engine leaves the listing when its check fails, and only then', async (t) => {

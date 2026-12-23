@@ -206,12 +206,25 @@ export function retrySellerOffers(
   const attempt = async () => {
     for (const offer of [...waiting]) {
       if (controller.signal.aborted) return;
+      const slots = dependencies.capacity?.slots;
+      const asked = new AbortController();
+      const place = slots?.takeForCheck(
+        () => asked.abort(),
+        () => !asked.signal.aborted,
+      );
+      if (slots && !place) return;
       let warmed: WarmedSellerOffer;
       try {
-        warmed = await warm(offer, dependencies, controller.signal);
+        warmed = await warm(
+          offer,
+          dependencies,
+          AbortSignal.any([controller.signal, asked.signal]),
+        );
       } catch {
         // Still pending; its readiness record says why.
         continue;
+      } finally {
+        place?.free();
       }
       // Warmed once: a failure past this point is not transient, so the offer is not retried.
       waiting.splice(waiting.indexOf(offer), 1);

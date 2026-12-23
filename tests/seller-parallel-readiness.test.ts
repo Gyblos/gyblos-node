@@ -186,31 +186,84 @@ void test('a neighbour finishing while a quote is signed does not make that quot
   await assert.doesNotReject(quote);
 });
 
-void test('a running check leaves the other places of the seller open while the previous check is valid', async (t) => {
+void test('a running check leaves every place of the seller open while the previous check is valid', async (t) => {
   const seller = parallelSeller(10_000, 2);
   t.after(() => seller.observed.stop());
   const check = seller.holdCheck();
   seller.setNow(10_090);
   const checking = seller.observed.tick();
   assert.equal(seller.ready(), true);
+  const first = seller.observed.reserve();
+  assert.ok(first);
   assert.equal(seller.observed.readiness().busy, false);
-  const hold = seller.observed.reserve();
-  assert.ok(hold);
+  const second = seller.observed.reserve();
+  assert.ok(second);
   assert.equal(seller.observed.readiness().busy, true);
   assert.equal(seller.ready(), true);
-  hold.release();
+  assert.equal(await checking, false);
+  first.release();
+  second.release();
   check.resolve();
-  assert.equal(await checking, true);
 });
 
-void test('with one place a running check makes the seller busy, never expired', async (t) => {
+void test('with one place a request takes the place of a running check and starts once the check has ended', async (t) => {
   const seller = parallelSeller(10_000, 1);
   t.after(() => seller.observed.stop());
   const check = seller.holdCheck();
   seller.setNow(10_090);
   const checking = seller.observed.tick();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(seller.observed.readiness().busy, false);
+  const hold = seller.observed.reserve();
+  assert.ok(hold);
+  assert.equal(await checking, false);
+  assert.equal(seller.observed.reserve(), undefined);
+  assert.equal(hold.readiness().validUntil, 10_100);
+  const answer = hold.engine.generate({ prompt: 'synthetic', maxTokens: 1 });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(seller.generations(), 0);
+  check.resolve();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(seller.generations(), 1);
+  seller.finish(0);
+  await answer;
+  assert.ok(seller.observed.reserve());
+});
+
+void test('a request given up before the check it replaced has ended leaves the place taken until then', async (t) => {
+  const seller = parallelSeller(10_000, 1);
+  t.after(() => seller.observed.stop());
+  const check = seller.holdCheck();
+  seller.setNow(10_090);
+  void seller.observed.tick();
+  await new Promise((resolve) => setImmediate(resolve));
+  const hold = seller.observed.reserve();
+  assert.ok(hold);
+  const cut = new AbortController();
+  const answer = hold.engine.generate({
+    prompt: 'synthetic',
+    maxTokens: 1,
+    signal: cut.signal,
+  });
+  const reason = new Error('Synthetic cancellation');
+  cut.abort(reason);
+  await assert.rejects(answer, reason);
+  hold.release();
+  assert.equal(seller.generations(), 0);
   assert.equal(seller.observed.readiness().busy, true);
-  assert.equal(seller.ready(), true);
+  assert.equal(seller.observed.reserve(), undefined);
+  check.resolve();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(seller.observed.reserve());
+});
+
+void test('once the previous check has expired a running check keeps its place', async (t) => {
+  const seller = parallelSeller(10_000, 1);
+  t.after(() => seller.observed.stop());
+  const check = seller.holdCheck();
+  seller.setNow(10_100);
+  const checking = seller.observed.tick();
+  assert.equal(seller.observed.readiness().busy, true);
   assert.equal(seller.observed.reserve(), undefined);
   check.resolve();
   assert.equal(await checking, true);
