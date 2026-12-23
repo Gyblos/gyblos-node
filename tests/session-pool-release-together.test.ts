@@ -6,6 +6,8 @@ import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import { poolWalletFunding } from '@gyblos/node/buyer-wallet-check';
+import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 
 import { batchDeferred } from './support/batch-deferred';
 import { multisellerLoopback } from './support/multiseller-session';
@@ -16,25 +18,49 @@ const SELLERS = 4;
 async function market(t: TestContext, deposits: number) {
   const sent = (name: string) =>
     f.rigs.flatMap((rig) => rig.calls).filter((call) => call === name).length;
+  const wallet: Parameters<typeof poolWalletFunding>[0] = async (
+    _terms,
+    _signal,
+    unconfirmed = [],
+  ) => {
+    const rows = await inspectBatchPool(f.paths);
+    const signed = unconfirmed.filter(({ channelId }) => {
+      const row = rows.find(
+        ({ stored }) => stored?.snapshot.channelId === channelId,
+      );
+      return !f.rigs.some(
+        ({ terms, calls }) =>
+          terms.sellerNodeId === row?.terms.sellerNodeId &&
+          calls.includes('deposit'),
+      );
+    }).length;
+    return String(
+      DEPOSIT * (deposits - sent('deposit') - signed + sent('refund')),
+    );
+  };
   const f = await multisellerLoopback(
     null,
     String(DEPOSIT),
-    undefined,
+    poolWalletFunding(wallet),
     {
       buyerNodeId: '12'.repeat(32),
       sellers: ['34', '56', '78', '9a'].map((byte) => byte.repeat(32)),
     },
-    async () => String(DEPOSIT * (deposits - sent('deposit') + sent('refund'))),
+    wallet,
   );
   t.after(f.close);
   const [idle, other, third, fourth] = f.offers;
   assert.ok(idle && other && third && fourth);
   const asking =
     (buyer: ReturnType<typeof createBuyerSessionPool>) =>
-    async (offer: typeof idle, first: number, requoteMs = 0) => {
+    async (
+      offer: typeof idle,
+      first: number,
+      beforeRequote: () => Promise<unknown> = async () => {},
+    ) => {
       let quotes = first;
       const winner = async () => {
-        if (quotes > first) await delay(requoteMs);
+        if (quotes > first) await beforeRequote();
         const quote = await offer.quote(quotes++);
         return { nodeId: quote.offer.nodeId, quote };
       };
@@ -121,16 +147,20 @@ void test('a question that waited for a release is answered while the check of a
     await checked.promise;
     return observe(id);
   };
-  const pass = buyer.returnExpired(t.signal);
+  let running = true;
+  const pass = buyer.returnExpired(t.signal).finally(() => {
+    running = false;
+  });
   await checking.promise;
-  let waited: ReturnType<typeof ask> | undefined;
+  let waited: Promise<[string, boolean]> | undefined;
   duringRelease(async () => {
-    waited = ask(fourth, 40);
-    waited.catch(() => undefined).finally(checked.resolve);
+    waited = ask(fourth, 40)
+      .then(({ value }): [string, boolean] => [value.text, running])
+      .finally(checked.resolve);
     await delay(300);
   }, f.b);
-  assert.equal((await ask(third, 20, 500)).value.text, 'ok!');
-  assert.equal((await waited)?.value.text, 'ok!');
+  assert.equal((await ask(third, 20, async () => waited)).value.text, 'ok!');
+  assert.deepEqual(await waited, ['ok!', true]);
   await pass;
   assert.deepEqual([sent('deposit'), sent('refund')], [SELLERS, SELLERS / 2]);
 });
@@ -161,7 +191,7 @@ for (const rival of ['question that may not free deposits', 'preparation'])
       await delay(500);
       freeing = false;
     });
-    assert.equal((await ask(third, 20, 500)).value.text, 'ok!');
+    assert.equal((await ask(third, 20, () => delay(500))).value.text, 'ok!');
     assert.equal(await refused, true);
     assert.deepEqual([sent('deposit'), sent('refund')], [2, 1]);
   });
