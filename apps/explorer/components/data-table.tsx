@@ -1,10 +1,11 @@
-import { ChevronDown, ChevronsUpDown, ChevronUp } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { sortHref, type ExplorerQuery, type SortedTable } from '../lib/paging';
 import { cx } from './board/cx';
+import { Icon } from './board/icon';
 import { SURFACE } from './board/styles';
+import { AscendingIcon, DescendingIcon, SortIcon } from './icons';
 
 export interface Column {
   label: string;
@@ -51,11 +52,11 @@ function HeadLabel({ column, sorting }: { column: Column; sorting?: Sorting }) {
   if (!column.sort || !sorting) return column.label;
   const current = sorting.query.sorts[sorting.table];
   const active = current?.key === column.sort;
-  const Icon = !active
-    ? ChevronsUpDown
+  const icon = !active
+    ? SortIcon
     : current.desc
-      ? ChevronDown
-      : ChevronUp;
+      ? DescendingIcon
+      : AscendingIcon;
   return (
     <Link
       data-query-control=""
@@ -74,7 +75,7 @@ function HeadLabel({ column, sorting }: { column: Column; sorting?: Sorting }) {
     >
       {column.label}
       <Icon
-        aria-hidden
+        icon={icon}
         className={cx(
           'size-3 shrink-0',
           !active && 'opacity-0 group-hover/sort:opacity-100',

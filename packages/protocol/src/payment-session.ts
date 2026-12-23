@@ -96,6 +96,7 @@ export interface SessionSeller {
 }
 export interface SellerProof {
   channelId: string;
+  requestId: string;
   cumulativeAtomic: string;
 }
 export interface SessionBuyer {

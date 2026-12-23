@@ -46,7 +46,7 @@ import {
 } from './constants';
 import { errorDiagnostic } from './diagnostics';
 
-export type CredentialGate = () => Promise<boolean>;
+export type CredentialGate = (sellerNodeId?: string) => Promise<boolean>;
 
 interface OpeningProbeSelection {
   nodeId?: string;
@@ -266,12 +266,17 @@ export function reconcileOpeningAt(
     ]);
     let released = false;
     for (const row of selectedSellerFirst(entries, selection.nodeId)) {
-      if (pass.aborted || (await selection.keysBlocked?.()) === true) break;
       if (pass.aborted) break;
-      if (openingProbeable(row, selection, options.retired))
+      const blocked = async () =>
+        pass.aborted ||
+        (await selection.keysBlocked?.(row.terms.sellerNodeId)) === true;
+      if (
+        !(await blocked()) &&
+        openingProbeable(row, selection, options.retired)
+      )
         released =
           (await bounded(
-            reconcileDiagnosed(pool, row, pass, selection.keysBlocked),
+            reconcileDiagnosed(pool, row, pass, blocked),
             pass,
           ).catch(() => false)) || released;
     }
@@ -372,19 +377,9 @@ export function observeChannelAt(
 }
 
 export function credentialGateFor(state: {
-  keysBlocked?: () => Promise<boolean>;
+  keysBlocked?: CredentialGate;
 }): CredentialGate {
-  return async () =>
-    (state.keysBlocked ? await state.keysBlocked() : true) === true;
-}
-export function poolOpeningProbe(
-  reconcile: ReconcileOpening,
-  keysBlocked: CredentialGate,
-) {
-  return {
-    keysBlocked,
-    probeOpening: (row: BatchPoolEntry, signal: AbortSignal) =>
-      reconcile(batchPoolPathsIn(process.env), [row], { keysBlocked }, signal),
-  };
+  return async (sellerNodeId) =>
+    (state.keysBlocked ? await state.keysBlocked(sellerNodeId) : true) === true;
 }
 export { reconciledEligibility } from './channel-reconcile-eligibility';

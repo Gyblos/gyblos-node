@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { keyCharges } from '@gyblos/buyer/session-key-proof';
 import { makeManager } from '@gyblos/buyer/session-manager';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 
@@ -59,7 +60,23 @@ function reviewManager(
   },
   options: Parameters<typeof makeManager>[1] = {},
 ) {
-  const context = {
+  return makeManager(
+    reviewContext(buyerNodeId),
+    options,
+    {
+      depositAtomic: policy.depositAtomic,
+      lifetimeMs: policy.lifetimeMs,
+      withdrawDelaySeconds: policy.withdrawDelaySeconds,
+    } as Parameters<typeof makeManager>[2],
+    {
+      selections: new Map(),
+      sending: new Map(),
+    } as Parameters<typeof makeManager>[3],
+  );
+}
+
+function reviewContext(buyerNodeId: string) {
+  return {
     endpoint: { id: () => ({ toString: () => buyerNodeId }) },
     prepared: {
       config: {
@@ -72,19 +89,6 @@ function reviewManager(
     relayOnly: false,
     dependencies: {},
   } as unknown as Parameters<typeof makeManager>[0];
-  return makeManager(
-    context,
-    options,
-    {
-      depositAtomic: policy.depositAtomic,
-      lifetimeMs: policy.lifetimeMs,
-      withdrawDelaySeconds: policy.withdrawDelaySeconds,
-    } as Parameters<typeof makeManager>[2],
-    {
-      selections: new Map(),
-      sending: new Map(),
-    } as Parameters<typeof makeManager>[3],
-  );
 }
 
 void test('key reviews reuse the same opening proof only for the current buyer manager', async (t) => {
@@ -140,4 +144,36 @@ void test('key reviews reuse the same opening proof only for the current buyer m
     assert.equal(listings, 2 * expected);
     assert.equal(reads, expected);
   }
+});
+
+void test('a key charge is proven by reconciling its own seller only', async (t) => {
+  const rig = await sessionRig();
+  t.after(rig.dispose);
+  const old = process.env.GYBLOS_HOME;
+  process.env.GYBLOS_HOME = rig.root;
+  t.after(() => {
+    if (old === undefined) delete process.env.GYBLOS_HOME;
+    else process.env.GYBLOS_HOME = old;
+  });
+  await rig.open();
+  const { terms } = rig;
+  const request = rig.request(1);
+  const asked: (string | undefined)[] = [];
+  const { confirmKeyCharge } = keyCharges(
+    reviewContext(terms.buyerNodeId),
+    { observeSettlement: async () => undefined },
+    false,
+    async (_signal, sellerNodeId) => asked.push(sellerNodeId),
+  );
+  const charge = await confirmKeyCharge(
+    {
+      ...request,
+      executionDigest: request.requestDigest,
+      sellerNodeId: terms.sellerNodeId,
+    },
+    { network: terms.network, mint: terms.mint, payer: terms.buyer },
+    AbortSignal.timeout(1000),
+  ).catch(() => undefined);
+  assert.equal(charge, undefined);
+  assert.deepEqual(asked, [terms.sellerNodeId]);
 });

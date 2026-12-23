@@ -38,9 +38,9 @@ obeys the configured renewal limits.
 A manual check waits its turn, behind a background pass or another manual check,
 within its original deadline. If the wait times out, the job returns `BUSY`.
 Caller cancellation stops the wait. The budget check rereads the catalog within
-the same deadline. A pending bill or an uncertain request still blocks spending,
-even on a settled legacy channel. This read cannot recover an approval, sign a
-voucher or send a transaction.
+the same deadline. A pending bill or an uncertain request still fails the budget
+check, even on a settled legacy channel. This read cannot recover an approval,
+sign a voucher or send a transaction.
 
 Each pass takes up to four seller slots, rotating the starting position. A busy
 or ineligible row takes no slot. A failed action or inconclusive observation
@@ -93,10 +93,11 @@ matching condition wins.
 
 A seller that changes keys or disappears supplies no evidence about the old
 channel. Its original terms and deadlines remain binding. An uncertain payment
-blocks new spending even after expiry. The background exception above uses the
-buyer's SOL for network fees and respects the seller's grace period. It skips
-seller reconnection and waits for finalized settlement evidence. See
-[ADR 0031](adr/0031-expired-interrupted-requests.md).
+blocks new spending with its seller even after expiry; other sellers are not
+affected ([ADR 0050](adr/0050-payment-in-doubt-blocks-one-seller.md)). The
+background exception above uses the buyer's SOL for network fees and respects
+the seller's grace period. It skips seller reconnection and waits for finalized
+settlement evidence. See [ADR 0031](adr/0031-expired-interrupted-requests.md).
 
 ## Evidence and writes
 

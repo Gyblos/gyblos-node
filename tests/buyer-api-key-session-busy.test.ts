@@ -16,6 +16,7 @@ import { BUYER_KEY_CHARGE } from '@gyblos/protocol/buyer-api-keys';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { multisellerLoopback } from './support/multiseller-session';
+import { poolUnresolved } from './support/pool-unresolved';
 
 void test('a delegated key releases a proven-unsent pooled busy reservation before rerouting', async (t) => {
   const fixture = await multisellerLoopback();
@@ -48,7 +49,7 @@ void test('a delegated key releases a proven-unsent pooled busy reservation befo
     ),
     { name: 'UnsentSellerBusyError' },
   );
-  assert.equal(await buyer.unresolved(), false);
+  assert.equal(await poolUnresolved(buyer), false);
   assert.deepEqual(fixture.a.calls, []);
   assert.equal((await keys.snapshot()).keys[0]?.reservedAtomic, '0');
   const quoteB = await fixture.offers[1]!.quote(2);

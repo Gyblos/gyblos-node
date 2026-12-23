@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { DepositSplit } from '../../../components/deposit-split';
+import { FACTS } from '../../../components/facts';
 import { DetailFrame } from '../../../components/page-frame';
 import { programFact, recipientFacts } from '../../../components/payment-facts';
 import { SolanaLink } from '../../../components/solana-link';
@@ -90,11 +91,11 @@ export default async function OperationPage({
         <FactList
           rows={[
             {
-              label: 'Seller',
+              ...FACTS.seller,
               value: <TxSeller row={row} context={context} />,
             },
             {
-              label: 'Channel',
+              ...FACTS.channel,
               value: (
                 <LongCode
                   value={tx.channel}
@@ -103,16 +104,24 @@ export default async function OperationPage({
                 />
               ),
             },
-            { label: 'Time', value: row.at ? format.zoned(row.at) : NONE },
             {
-              label: 'Signature',
+              ...FACTS.time,
+              value: row.at ? format.zoned(row.at) : NONE,
+            },
+            {
+              ...FACTS.signature,
               value: <LongCode value={tx.signature} label="signature" />,
             },
             ...recipientFacts(tx.recipients, page.treasury),
-            { label: 'Slot', value: count(tx.slot) },
+            { ...FACTS.slot, value: count(tx.slot) },
             programFact(page.programId),
             ...(row.detail.length
-              ? [{ label: 'Note', value: row.detail.join(', ') }]
+              ? [
+                  {
+                    ...FACTS.note,
+                    value: row.detail.join(', '),
+                  },
+                ]
               : []),
           ]}
         />

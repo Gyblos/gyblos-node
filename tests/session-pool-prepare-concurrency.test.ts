@@ -15,6 +15,7 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { OPENING_STATUS } from '@gyblos/protocol/payment-session';
 
 import { multisellerLoopback } from './support/multiseller-session';
+import { poolUnresolved } from './support/pool-unresolved';
 
 type Fixture = Awaited<ReturnType<typeof multisellerLoopback>>;
 type Connect = Fixture['options']['endpoint']['connect'];
@@ -80,7 +81,7 @@ void test(
   { timeout: 60_000 },
   async (t) => {
     const { f, buyer, preparing, release, signal } = await heldPreparation(t);
-    assert.equal(await buyer.unresolved(), false);
+    assert.equal(await poolUnresolved(buyer), false);
     await buyer.execute(
       await f.offers[1]!.quote(2),
       f.offers[1]!.input,
@@ -88,7 +89,7 @@ void test(
     );
     release();
     assert.equal(await preparing, true);
-    assert.equal(await buyer.unresolved(), false);
+    assert.equal(await poolUnresolved(buyer), false);
     await buyer.execute(
       await f.offers[0]!.quote(3),
       f.offers[0]!.input,
@@ -135,7 +136,7 @@ void test(
     assert.equal(approval.continuation, undefined);
     assert.equal(f.prepared(), 1);
     assert.equal((await inspectBatchPool(f.paths)).length, 1);
-    assert.equal(await buyer.unresolved(), false);
+    assert.equal(await poolUnresolved(buyer), false);
   },
 );
 
@@ -153,7 +154,7 @@ void test(
     const { approval } = await asked;
     assert.equal(approval.depositAtomic, '10000');
     assert.equal((await inspectBatchPool(f.paths)).length, 1);
-    assert.equal(await buyer.unresolved(), false);
+    assert.equal(await poolUnresolved(buyer), false);
   },
 );
 

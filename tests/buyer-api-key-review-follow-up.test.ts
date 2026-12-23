@@ -313,3 +313,28 @@ void test('a refused pool reconcile waits for the next follow-up, and follow-ups
   }
   assert.equal(calls, 2);
 });
+
+void test('a proven charge is reconciled with its own seller only', async (t) => {
+  const asked: (string | undefined)[] = [];
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  const expiresAt = Date.now() + 3_600_000;
+  const followUp = new KeyReviewFollowUp(
+    async () => () => ({
+      expiresAt,
+      requestId: quote.requestId,
+      uncertain: true,
+    }),
+    async (_signal, sellerNodeId) => {
+      asked.push(sellerNodeId);
+    },
+  );
+  t.after(() => followUp.stop());
+  followUp.followProven(quote.sellerNodeId, quote.requestId);
+  followUp.schedule({
+    reviewable: () => [],
+    reconcileAbandoned: async () => {},
+  });
+  t.mock.timers.tick(BUYER_PAYMENT_REVIEW.followUpMs);
+  await flush();
+  assert.deepEqual(asked, [quote.sellerNodeId]);
+});

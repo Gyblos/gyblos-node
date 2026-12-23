@@ -99,10 +99,12 @@ export async function reserve(
   now: number,
   blocks = false,
   questionDigest?: string,
+  release?: (state: BatchRecord) => void,
 ) {
   const request = requestFor(input);
   await store.update((state) => {
     active(state, now);
+    release?.(state);
     const released = state.releasedRequests ?? {};
     if (
       Object.hasOwn(state.requests, request.requestId) ||

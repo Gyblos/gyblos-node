@@ -167,11 +167,26 @@
       ]
     },
     {
+      "name": "icon",
+      "type": "registry:component",
+      "title": "Icon",
+      "description": "A Hugeicons drawing at the size and weight of the text beside it, alone or before its label.",
+      "dependencies": ["@hugeicons/react@1.1.11"],
+      "registryDependencies": ["board-base"],
+      "files": [
+        {
+          "path": "components/board/icon.tsx",
+          "type": "registry:component",
+          "target": "components/board/icon.tsx"
+        }
+      ]
+    },
+    {
       "name": "figure-strip",
       "type": "registry:component",
       "title": "Figure strip",
       "description": "A row of four to six labeled figures, with paid and free side by side where both exist.",
-      "registryDependencies": ["board-base", "animated-number"],
+      "registryDependencies": ["board-base", "animated-number", "icon"],
       "files": [
         {
           "path": "components/board/figure-strip.tsx",
@@ -270,10 +285,10 @@
       "description": "A single-value select with a button trigger and a floating list; disabled options keep a hint.",
       "dependencies": [
         "react-aria-components@1.23.0",
-        "lucide-react@1.94.0",
-        "@remixicon/react@4.9.0"
+        "@hugeicons/react@1.1.11",
+        "@hugeicons/core-free-icons@4.5.0"
       ],
-      "registryDependencies": ["board-base"],
+      "registryDependencies": ["board-base", "icon"],
       "files": [
         {
           "path": "components/board/select.tsx",
@@ -294,11 +309,6 @@
           "path": "boardui/components/foundations/scroll-fade/scroll-fade.tsx",
           "type": "registry:component",
           "target": "boardui/components/foundations/scroll-fade/scroll-fade.tsx"
-        },
-        {
-          "path": "boardui/components/foundations/icons/chevrons.tsx",
-          "type": "registry:component",
-          "target": "boardui/components/foundations/icons/chevrons.tsx"
         },
         {
           "path": "boardui/utils/use-dismiss-on-outside-press.ts",

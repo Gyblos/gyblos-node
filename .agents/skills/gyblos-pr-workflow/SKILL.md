@@ -102,7 +102,11 @@ Shared preamble for every reviewer prompt:
 Review PR #<n> in Gyblos/gyblos-node at head <SHA>. Read-only: create your own
 worktree at that SHA with a detached HEAD, do not edit, commit, push, comment,
 merge or delete anything, and do not run gate:*, funding, devnet or deploy
-commands, or read a real .local/. Read AGENTS.md first. Report findings as
+commands, or read a real .local/. Never use pkill or killall, and never give
+kill a name, a pattern, a process group or an unchecked variable: stop only a
+process you started, by its exact number, after checking what it is. If one
+hangs and you are not sure it is yours, leave it and report its number. The
+machine is shared with other sessions. Read AGENTS.md first. Report findings as
 P1 (must fix: wrong behavior, security, broken rule), P2 (should fix before
 merge), P3 (optional), each with file:line, evidence and a suggested fix.
 End with one verdict: READY, READY AFTER P2, or NOT READY.
@@ -127,7 +131,7 @@ Focus lines, one per reviewer:
   journals and paths are unchanged. For behavior changes, check the red/green
   test covers the change and nothing else changed."
 - **Security:** "Check input validation at boundaries, payment and journal
-  safety (no retry after authorization, uncertain payments block), secrets and
+  safety (no retry after authorization, an uncertain payment blocks its seller), secrets and
   private data in the diff, loopback-only listeners, import-time side effects,
   and anything that would touch real keys, `.local/`, funds or devnet."
 

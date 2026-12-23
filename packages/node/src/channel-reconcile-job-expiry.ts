@@ -29,7 +29,7 @@ export interface ExpiryOptions {
   inspect(): Promise<BatchPoolEntry[]>;
   now(): number;
   diagnostics?: DiagnosticSink;
-  keysBlocked?(): Promise<boolean>;
+  keysBlocked?(sellerNodeId?: string): Promise<boolean>;
   probeOpening?(row: BatchPoolEntry, signal: AbortSignal): Promise<boolean>;
   retired?(channelId: string): boolean;
   withdrawExpired?(
@@ -319,9 +319,9 @@ function createPass(ports: ExpiryPorts & { recheck: PassTimers }) {
         if (!review && retry && options.now() < retry.until) continue;
         if (
           options.keysBlocked &&
-          (await bounded(options.keysBlocked(), budget))
+          (await bounded(options.keysBlocked(id), budget))
         )
-          break;
+          continue;
         if (budget.aborted) break;
         await admission.expire(id, async () => {
           const started = options.now();

@@ -41,8 +41,9 @@ For seller fees and channel closure, see
 **Uncertain outcomes**
 
 - A timeout, a 503 or a missing history entry doesn't prove that no payment
-  happened. Uncertain payments block new ones until reconciled. There is no
-  automatic retry or provider switch after settlement was attempted.
+  happened. An uncertain payment blocks new questions to its seller until
+  reconciled, and its deposit stays committed. There is no automatic retry or
+  provider switch after settlement was attempted.
 - A buyer can be charged and still not receive the answer, for example after a
   disconnect.
 - A lost reply to a closure or refund send keeps the signed transaction's
@@ -61,7 +62,7 @@ For seller fees and channel closure, see
   the same user, and no multi-host lock. An interrupted `recovery.lock` needs
   manual investigation.
 - A full or read-only disk can lose a call row; the earlier journal then still
-  blocks new payments.
+  blocks new payments to that seller.
 
 **Test scope**
 
@@ -111,15 +112,11 @@ For seller fees and channel closure, see
 - A recounted paid request that offers callable tools uses whole-response
   execution because tool output cannot be certified in blocks. The seller spends
   the generation before any approval, and a disconnecting or malicious buyer can
-  leave that answer unpaid. The per-buyer budget counts an unpaid long or
-  callable-tool execution's duration, at least 75 seconds, except a seller-side
-  engine or internal failure before output reached the buyer. A request that
-  reaches its time limit counts even when no output reached the buyer. The
-  seller refuses those requests from that buyer after 10 counted minutes in one
-  hour; one execution can still run up to its deadline before it counts. Other
-  short requests do not use that budget. At any length, the seller does not
-  start that buyer's next request on the channel while the answer awaits
-  approval.
+  leave that answer unpaid. The
+  [per-buyer budget](payment-sessions.md#long-requests) limits this; one
+  execution can still run up to its deadline before it counts. At any length,
+  the seller does not start that buyer's next request on the channel while the
+  answer awaits approval.
 - A seller offline through the whole forced-close grace can lose signed earnings
   it never claimed.
 - There is no rollback defense for a restored journal, and no validation on a

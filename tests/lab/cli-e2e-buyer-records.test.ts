@@ -6,7 +6,7 @@ import { FILE_MODES } from '@gyblos/config';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 
 import { CLI_E2E } from '../support/cli-e2e-constants';
-import { cliE2eHost } from '../support/cli-e2e-host';
+import { cliE2eHost, type CliE2eHost } from '../support/cli-e2e-host';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const RUNNING =
@@ -26,8 +26,25 @@ interface Failure {
   detail: Record<string, unknown>;
 }
 
+type Buyer = Awaited<ReturnType<CliE2eHost['buyer']>>;
+
+async function failure(buyer: Buyer, args: readonly string[]) {
+  const result = await buyer.run([...args, '--json']);
+  assert.deepEqual([args, result.code, result.stderr], [args, 1, '']);
+  const { code, message, remediation, detail } = JSON.parse(
+    result.stdout,
+  ) as Failure;
+  return { code, message, remediation, reason: detail.reason };
+}
+
+async function lines(buyer: Buyer, args: readonly string[]) {
+  const result = await buyer.run(args);
+  assert.deepEqual([args, result.code], [args, 1]);
+  return result.stderr.trimEnd().split('\n');
+}
+
 void test(
-  'a second buyer and unreadable payment records get different answers, and following each one works',
+  'a second buyer is told to stop the first one, and works after that',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
     const host = await cliE2eHost();
@@ -35,23 +52,10 @@ void test(
       const seller = await host.seller();
       const buyer = await host.buyer([seller]);
       const id = seller.role.nodeId.slice(0, 8);
-      const paths = batchPoolPathsIn(buyer.env);
-      const failure = async (args: readonly string[]) => {
-        const result = await buyer.run([...args, '--json']);
-        assert.deepEqual([args, result.code, result.stderr], [args, 1, '']);
-        const { code, message, remediation, detail } = JSON.parse(
-          result.stdout,
-        ) as Failure;
-        return { code, message, remediation, reason: detail.reason };
-      };
-      const lines = async (args: readonly string[]) => {
-        const result = await buyer.run(args);
-        assert.deepEqual([args, result.code], [args, 1]);
-        return result.stderr.trimEnd().split('\n');
-      };
-      const before = await buyer.balance();
       await buyer.start();
       assert.equal((await buyer.ask(QUESTION)).execution, 'paid');
+      const money = async () => [await buyer.balance(), await buyer.pool()];
+      const before = await money();
 
       for (const args of [
         ['buyer', 'chat'],
@@ -59,8 +63,8 @@ void test(
         ['buyer', 'free'],
         ['buyer', 'withdraw', '--yes'],
       ])
-        assert.deepEqual(await lines(args), [RUNNING], args.join(' '));
-      assert.deepEqual(await lines(['buyer', 'channels', 'close', id]), [
+        assert.deepEqual(await lines(buyer, args), [RUNNING], args.join(' '));
+      assert.deepEqual(await lines(buyer, ['buyer', 'channels', 'close', id]), [
         RUNNING,
         'Nothing was closed. With every buyer stopped, `gyblos buyer withdraw` can also close it on chain.',
       ]);
@@ -69,20 +73,41 @@ void test(
         message: RUNNING,
         remediation: 'Stop the other process using this home.',
       };
-      assert.deepEqual(await failure(['buyer', 'chat']), {
+      assert.deepEqual(await failure(buyer, ['buyer', 'chat']), {
         ...running,
         reason: 'BUYER_PAYMENT_JOURNAL_UNAVAILABLE',
       });
-      assert.deepEqual(await failure(['buyer', 'withdraw', '--yes']), {
+      assert.deepEqual(await failure(buyer, ['buyer', 'withdraw', '--yes']), {
         ...running,
         reason: undefined,
       });
       assert.equal(
-        (await failure(['buyer', 'channels', 'close', id])).code,
+        (await failure(buyer, ['buyer', 'channels', 'close', id])).code,
         running.code,
       );
+      assert.deepEqual(await money(), before);
       assert.equal((await buyer.current().stop()).code, 0);
       assert.equal((await buyer.run(['buyer', 'chat'], ['/exit'])).code, 0);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'unreadable payment records are named and kept, and the withdrawal they suggest recovers the deposit',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const seller = await host.seller();
+      const buyer = await host.buyer([seller]);
+      const id = seller.role.nodeId.slice(0, 8);
+      const paths = batchPoolPathsIn(buyer.env);
+      const before = await buyer.balance();
+      await buyer.start();
+      assert.equal((await buyer.ask(QUESTION)).execution, 'paid');
+      assert.equal((await buyer.current().stop()).code, 0);
 
       const unreadable = {
         code: 'CLI_PRIVATE_FILE_UNREADABLE',
@@ -90,8 +115,8 @@ void test(
         remediation: 'Check that the home directory belongs to this account.',
       };
       await chmod(paths.directory, 0o755);
-      assert.deepEqual(await lines(['buyer', 'chat']), [UNREADABLE]);
-      assert.deepEqual(await failure(['buyer', 'chat']), {
+      assert.deepEqual(await lines(buyer, ['buyer', 'chat']), [UNREADABLE]);
+      assert.deepEqual(await failure(buyer, ['buyer', 'chat']), {
         ...unreadable,
         reason: 'PRIVATE_FILE_UNAVAILABLE',
       });
@@ -103,8 +128,12 @@ void test(
         ['buyer', 'channels'],
         ['buyer', 'channels', 'close', id],
       ]) {
-        assert.deepEqual(await lines(args), [UNREADABLE], args.join(' '));
-        assert.deepEqual(await failure(args), {
+        assert.deepEqual(
+          await lines(buyer, args),
+          [UNREADABLE],
+          args.join(' '),
+        );
+        assert.deepEqual(await failure(buyer, args), {
           ...unreadable,
           reason: undefined,
         });

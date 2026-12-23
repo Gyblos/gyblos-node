@@ -159,8 +159,8 @@ export async function executeApiKey(
   ) => Promise<ChatResult>,
 ) {
   try {
-    await keys?.reconcileAbandoned();
-    keys?.assertReady();
+    void keys?.reconcileAbandoned().catch(() => undefined);
+    keys?.writable();
   } catch (error) {
     if (
       error instanceof BuyerApiKeyError &&

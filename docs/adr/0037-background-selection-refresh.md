@@ -1,6 +1,6 @@
 # ADR 0037: Refresh recently used sellers' snapshots and identity in the background
 
-- Status: Proposed
+- Status: Proposed, amended by [ADR 0051](0051-shared-control-connection.md)
 - Date: 2026-12-20
 - Owners: Gyblos maintainers
 

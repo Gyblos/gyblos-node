@@ -308,18 +308,6 @@ async function eligibleStored(
     return snapshot.channelId
       ? remainingChannel(terms, snapshot)
       : unavailable(null);
-  if (
-    !switching &&
-    stored.settledPartial &&
-    selection.renewalPolicy &&
-    replacementConfigured(selection.renewalPolicy)
-  )
-    return settledReplacement(
-      stored,
-      selection.renewalPolicy,
-      selection.replacementConfirmed === true,
-      await renewalFits(pool, selection),
-    );
   const at = now();
   if (
     (stored.pending || stored.recoverable) &&

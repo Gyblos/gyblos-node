@@ -3,7 +3,10 @@ import {
   type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
 import { bounded } from '@gyblos/node/operation';
-import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import {
+  inspectBatchPool,
+  type BatchPoolEntry,
+} from '@gyblos/payments-upto/batch-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { paidChannelEligibility } from './channel-eligibility';
@@ -13,8 +16,9 @@ import type {
   ObserveChannel,
   ReconcileOpening,
 } from './channel-reconcile-observer';
+import { BUYER_OPENING_RECONCILE } from './constants';
 
-interface ChannelReview {
+export interface ChannelReview {
   reconcileNow(seller: string, signal: AbortSignal): Promise<void>;
 }
 
@@ -44,11 +48,12 @@ export async function reconciledEligibility(
   signal: AbortSignal,
   reconcile: ReconcileOpening | ChannelReview | undefined,
   keysBlocked: CredentialGate,
+  closed?: ChannelReview,
 ): ReturnType<typeof paidChannelEligibility> {
   if (
     reconcile &&
     !selection.credentialBlocked &&
-    !(await bounded(keysBlocked(), signal)) &&
+    !(await bounded(keysBlocked(selection.nodeId), signal)) &&
     (!selection.pinnedNodeId || selection.pinnedNodeId === selection.nodeId)
   ) {
     if (typeof reconcile !== 'function')
@@ -63,20 +68,22 @@ export async function reconciledEligibility(
         await reconcile(pool, entries, { ...selection, keysBlocked }, signal);
     }
   }
-  const eligibility = async () =>
+  const read = async (current: AbortSignal) =>
     paidChannelEligibility(
       environment,
       {
         ...selection,
         credentialBlocked:
-          selection.credentialBlocked || (await bounded(keysBlocked(), signal)),
+          selection.credentialBlocked ||
+          (await bounded(keysBlocked(selection.nodeId), current)),
       },
       now,
       observe,
-      signal,
+      current,
     );
-  const result = await eligibility();
-  return result.blocker === SESSION_CODES.STATUS_UNKNOWN &&
+  const found = await read(signal);
+  if (
+    found.blocker === SESSION_CODES.STATUS_UNKNOWN &&
     typeof reconcile === 'function' &&
     (await unusedAbsent(
       batchPoolPathsIn(environment),
@@ -84,6 +91,32 @@ export async function reconciledEligibility(
       reconcile,
       signal,
     ))
-    ? eligibility()
-    : result;
+  )
+    return read(signal);
+  if (!closed || found.blocker !== SESSION_CODES.CLOSED) return found;
+  const review = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(BUYER_OPENING_RECONCILE.budgetMs),
+  ]);
+  try {
+    await bounded(closed.reconcileNow(selection.nodeId, review), review);
+    const reviewed = await bounded(read(review), review);
+    if (reviewed.blocker !== SESSION_CODES.STATUS_UNKNOWN) return reviewed;
+  } catch {
+    const { reason } = signal;
+    if (!(reason instanceof Error && reason.name === 'TimeoutError'))
+      signal.throwIfAborted();
+  }
+  return found;
+}
+
+export function poolOpeningProbe(
+  reconcile: ReconcileOpening,
+  keysBlocked: CredentialGate,
+) {
+  return {
+    keysBlocked,
+    probeOpening: (row: BatchPoolEntry, signal: AbortSignal) =>
+      reconcile(batchPoolPathsIn(process.env), [row], { keysBlocked }, signal),
+  };
 }

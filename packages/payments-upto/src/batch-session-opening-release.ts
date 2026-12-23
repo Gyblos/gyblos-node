@@ -192,3 +192,26 @@ export async function reserveReleasedSlot(
   }
   return store;
 }
+
+const WITHDRAWAL_CHECKPOINTS: ReadonlySet<string> = new Set([
+  BATCH_BUYER_CHECKPOINTS.WITHDRAWAL,
+  BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT,
+]);
+export function neverRecorded(record: BatchRecord, requestId: string | null) {
+  if (requestId === null || Object.hasOwn(record.requests, requestId))
+    return false;
+  const closing = record.state === SESSION_STATES.CLOSING;
+  const expected = Object.keys(record.pending).every(
+    (key) =>
+      key === BATCH_BUYER_CHECKPOINTS.OPENING_SENT ||
+      (key === BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST &&
+        record.pending[key] !== requestId) ||
+      (closing && WITHDRAWAL_CHECKPOINTS.has(key)),
+  );
+  return (
+    expected &&
+    (emptyPreparation(record) ||
+      ((closing || record.state === SESSION_STATES.OPEN) &&
+        Object.values(record.requests).every((request) => request.accepted)))
+  );
+}

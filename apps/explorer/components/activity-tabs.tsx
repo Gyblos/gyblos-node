@@ -16,8 +16,16 @@ import type {
   Tone,
 } from './board/constants';
 import { cx } from './board/cx';
-import { FACT_PAD, FACT_VALUE, SideLegend, Sides } from './board/figure-strip';
+import {
+  CardNote,
+  FACT_PAD,
+  FACT_VALUE,
+  SideLegend,
+  Sides,
+} from './board/figure-strip';
+import { IconLabel, type Drawing } from './board/icon';
 import { SLIDE_TRACK, SlideHighlight } from './board/slide-highlight';
+import { PaidOutIcon, RequestsIcon, SellersIcon, TokensIcon } from './icons';
 
 export interface ActivityView {
   metric: ActivityMetric;
@@ -27,9 +35,16 @@ export interface ActivityView {
   series: readonly ChartSeries[];
   kind: FlowKind;
   empty?: string;
+  note?: string | null;
 }
 
 const CHART_HEIGHT = 164;
+const ICONS: Record<ActivityMetric, Drawing> = {
+  tokens: TokensIcon,
+  requests: RequestsIcon,
+  paidOut: PaidOutIcon,
+  online: SellersIcon,
+};
 
 const tones = (view: ActivityView): Tone[] =>
   view.series.map((series) => series.tone);
@@ -58,13 +73,15 @@ function MetricTab({
       data-active={active ? '' : undefined}
       onClick={onSelect}
       className={cx(
-        'group/tab relative grid grid-cols-[minmax(0,1fr)_auto] items-end rounded-lg bg-panel text-left outline-none focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-inset md:rounded-b-none md:bg-transparent',
+        'group/tab relative grid grid-cols-[minmax(0,1fr)_auto] content-start items-end rounded-lg bg-panel text-left outline-none focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-inset md:rounded-b-none md:bg-transparent',
         'data-active:bg-raised md:data-active:bg-panel md:group-data-slide/slide:data-active:bg-transparent',
         FACT_PAD,
       )}
     >
-      <span className="col-start-1 truncate text-muted transition-colors duration-150 group-hover/tab:text-ink">
-        {view.label}
+      <span className="col-start-1 min-w-0 text-muted transition-colors duration-150 group-hover/tab:text-ink">
+        <IconLabel icon={ICONS[view.metric]} truncate>
+          {view.label}
+        </IconLabel>
       </span>
       <span className={cx('col-start-1', FACT_VALUE)}>
         <Sides value={view.figure} />
@@ -114,7 +131,13 @@ export function ActivityTabs({
       </div>
       <BarChartCard
         note={period}
-        legend={view.series.length > 1 ? <SideLegend /> : null}
+        legend={
+          view.series.length > 1 ? (
+            <SideLegend />
+          ) : view.note ? (
+            <CardNote>{view.note}</CardNote>
+          ) : null
+        }
         className="md:rounded-t-none"
       >
         <BarChart

@@ -122,16 +122,33 @@ every utility and double the indicator. Never combine `outline-none` with
 outline style variable stays `none` and the focus outline never paints.
 
 Controls share one coarse-pointer height: every interactive control —
-selects, segmented options, pagination, sort headers, the search field, select
+selects, segmented controls, pagination, sort headers, the search field, select
 option rows and text buttons — is 32 px (`h-8`, `size-8` or `min-h-8`) on
 coarse pointers, so a filter, a navbar select and a pager never read as
-different-sized controls. Composite tracks carry no extra coarse padding, so a
-segmented control's outer box sits level with the 32 px controls around it.
+different-sized controls. A segmented control measures 32 px with its border and
+the gap around its options, which are 26 px high, for every pointer.
 Precise pointers keep their compact sizes through the `pointer-fine:` pattern
 at any window width: density follows the pointer, so a narrow desktop window
 renders the same compact controls as a wide one. Sized controls stay above the
 WCAG 24 px minimum; pure icon triggers may collapse to their glyph on precise
 pointers.
+
+Icons come from Hugeicons (free set, Stroke Rounded) and nowhere else, except the
+brand, the robots and the lab and network marks. `components/icons.ts` names
+each one for what it stands for in the Explorer, so a thing has one drawing on
+every page, and `components/facts.ts` pairs each figure or fact with its own;
+only a published `components/board` or `boardui` file imports a drawing directly.
+`components/board/icon.tsx` draws it at the size and weight of the text beside it.
+
+An icon goes before the name of a page, a figure, a fact, a kind of transaction,
+an action or a state, and after the name when it shows where a link or a pager
+button leads. It replaces the name only where the drawing is known by itself:
+the copy, close and phone search buttons, the GitHub mark of a verified seller
+and the GitHub and X links, which carry the name for assistive technology.
+Section titles have none, a table header has only its sort arrow, and the
+options of a segmented control are words only. The header's page links, figure
+strips, facts and the cost calculator drop their icons on narrow screens, where
+the name needs the room.
 
 The header carries, in order, the brand, the page links, one wide search field
 and the network. Below `md` the page links move to a bar fixed at the bottom,
@@ -140,10 +157,12 @@ opens the same search over the page. There is one search in the whole
 Explorer; Command-K or Ctrl-K opens it. The brand is the official Gyblos symbol
 (`components/brand-mark.tsx`, from the approved brand kit) beside the name: brand
 blue on light, white on dark, never under 16 px, with no effect or distortion.
+The footer repeats it before its name under the same rule.
 
 One soft highlight marks the selected option of a segmented control, a metric tab
-or a page link, and slides to the next one (`SlideHighlight`). Selection never
-changes the size or weight of a label.
+or a page link, and slides to the next one (`SlideHighlight`). Inside a segmented
+control the gap between the highlight and the border is the same on all four
+sides. Selection never changes the size or weight of a label.
 
 React Aria keyboard, focus and screen-reader behavior is part of the design.
 Do not replace it with native-only shortcuts or hand-built popups.
@@ -166,12 +185,21 @@ a page never restates them with its own markup.
   unit goes beside the section title, never in the column name. An unknown
   value is a dash (`NONE`), never a zero, and `≥` marks a lower bound.
 - `Sides` shows paid and free side by side at one size, paid first, each with the
-  mark of its side.
+  mark of its side. A figure is never cut: when both do not fit on one line, free
+  goes under paid.
+- The bars of a histogram are named by the edges between them (`edges` in
+  `BarChart`), with the unit on the last one. A bar with no upper
+  bound has no label after it, and the readout of a bar names its whole range.
+- Text is never separated with a middle dot. Use a comma, a word, more space or a
+  second line; a browser tab title uses "|".
 - A lowest price among sellers is written "from" when another seller charges more.
   A total of on-chain money or channels with periods missing is a lower bound
   (`≥`) or, when it adds up to zero, a dash (`floorFigure`). Requests and tokens
   count what the receipts captured; the periods nobody measured are a dash in the
   chart and the table.
+- "Paid to sellers" and a seller's Payments say up to when payouts were read
+  ("Payouts read up to 20:31") while a payment channel can still pay: `CardNote`
+  in the legend's place of the card, or the note of the `Section`. With every channel paid there is no note.
 - One thing has one name: Deposit, Top-up, Settled, Close requested, Closed, Paid
   out, Rent returned, Fees, Back to buyer, Paid to sellers, Received, Success,
   First token, Tokens/s, Context, Node ID. Fees adds the Gyblos fee and the
@@ -207,12 +235,14 @@ Each section streams on its own. The first time, `Waiting` holds its place: one
 quiet panel of about the final height, without fake rows. When a filter, a
 range or a page changes, `QueryRegion` keeps the old content in place, dimmed
 and marked `aria-busy`, until the new one arrives. Do not add spinners or
-skeletons. The top loader remains thin and spinnerless.
+skeletons. The top loader remains thin and spinnerless. The one exception is the
+refresh arrow beside "Updated" and in "Try again", which turns only while the
+page reads new data.
 
 Figures roll to their new value with `Flow` (NumberFlow) and bars grow from the
 base line or change height. Movement always answers something the reader did or a
 value that changed; the only idle movement is the occasional blink of the seller
-robots.
+robots and the refresh arrow, once per automatic refresh.
 
 Range, metric and other query controls should acknowledge input immediately
 while navigation is pending. This optimistic selection is only control feedback:

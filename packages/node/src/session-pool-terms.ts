@@ -24,11 +24,8 @@ import {
 import { openingWithRelease } from './channel-reconcile-job-idle';
 import { bounded } from './operation';
 import { newSessionTerms, replacementConfigured } from './session-policy';
+import { checkDoubt, settleDoubt } from './session-pool-doubt';
 import { catalog, manager, type PoolState } from './session-pool-state';
-
-type Unresolved<Remote extends BatchDestination> = (
-  state: PoolState<Remote>,
-) => Promise<boolean>;
 
 function heldByCheck(error: unknown) {
   return (
@@ -43,12 +40,11 @@ export async function poolTerms<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   quote: SignedOfferV2,
   signal: AbortSignal,
-  unresolved: Unresolved<Remote>,
 ) {
   while (true) {
     const checked = state.admission.checksOverlap();
     try {
-      return await quotedTerms(state, quote, signal, unresolved);
+      return await quotedTerms(state, quote, signal);
     } catch (error) {
       if (!heldByCheck(error) || !checked()) throw error;
       const window = AbortSignal.any([
@@ -63,19 +59,23 @@ export async function poolTerms<Remote extends BatchDestination>(
   }
 }
 
-function quotedTerms<Remote extends BatchDestination>(
+async function quotedTerms<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   quote: SignedOfferV2,
   signal: AbortSignal,
-  unresolved: Unresolved<Remote>,
 ) {
+  const id = quote.offer.nodeId;
+  if (await bounded(settleDoubt(state, id), signal))
+    return sessionFail(state.admission.reason(id));
   return state.admission.serial(async () => {
-    if (await unresolved(state)) return sessionFail(state.admission.reason());
+    await checkDoubt(state, id);
     signal.throwIfAborted();
     const pool = await catalog(state);
     const existing = await sellerRow(pool, quote, state);
     const stored = existing?.stored;
+    const returnable = returnableSeller(existing);
     const retired =
+      !returnable &&
       state.options.retired?.(stored?.snapshot.channelId ?? '') === true;
     const lapsed =
       !!existing &&
@@ -87,8 +87,7 @@ function quotedTerms<Remote extends BatchDestination>(
       !!stored?.notCreated ||
       !!stored?.openingReturned ||
       lapsed ||
-      (!retired &&
-        returnableSeller(existing) &&
+      (returnable &&
         (await admitReturningSeller(state.options, quote, state.managers)));
     if (
       existing &&
@@ -97,9 +96,7 @@ function quotedTerms<Remote extends BatchDestination>(
       state.options.now() >= existing.terms.expiresAt
     )
       await manager(state, existing).checkOpening(signal);
-    const renewing =
-      (retired || stored?.settledPartial === true) &&
-      replacementConfigured(state.options.policy);
+    const renewing = retired && replacementConfigured(state.options.policy);
     const proposed =
       fresh && !renewing
         ? await openingWithRelease(state, pool, quote, signal, manager)

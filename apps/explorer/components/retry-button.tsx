@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 
 import { Button } from './board/button';
+import { RefreshMark } from './live-refresh';
 
 export function RetryButton() {
   const router = useRouter();
@@ -14,6 +15,7 @@ export function RetryButton() {
       aria-busy={pending}
       onClick={() => startTransition(() => router.refresh())}
     >
+      <RefreshMark pending={pending} />
       Try again
     </Button>
   );

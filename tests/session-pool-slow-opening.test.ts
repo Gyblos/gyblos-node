@@ -256,7 +256,7 @@ void test(
     const [left] = await inspectBatchPool(fixture.paths);
     assert.equal(left?.requestId, requestId);
     assert.equal(left.stored?.openingPending, true);
-    assert.equal(await buyer.unresolved(), false);
+    assert.equal(await buyer.unresolved(fixture.a.terms.sellerNodeId), false);
     await buyer.execute(await offer.quote(3), offer.input, t.signal);
     assert.equal((await row())?.snapshot.cumulativeAtomic, '80');
   },

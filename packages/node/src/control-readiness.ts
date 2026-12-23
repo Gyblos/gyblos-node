@@ -59,6 +59,7 @@ class SellerReadiness {
   private checking: AbortController | undefined;
   private loop: ReturnType<typeof setTimeout> | undefined;
   private wake: (() => void) | undefined;
+  private available: (() => Promise<void>) | undefined;
   constructor(
     engine: Engine,
     validUntil: number,
@@ -108,7 +109,7 @@ class SellerReadiness {
           if (signal?.aborted) this.draining--;
           this.active--;
           this.generation++;
-          if (this.active === 0 && this.validUntil === 0) this.wake?.();
+          if (this.active === 0) this.ended();
         }
       },
     };
@@ -194,24 +195,27 @@ class SellerReadiness {
   start(onAvailable?: () => Promise<unknown>) {
     if (!this.renewal || this.stopped || this.running) return;
     this.running = true;
+    const available = async () => {
+      const state = this.readiness();
+      const now = this.now();
+      if (
+        !this.stopped &&
+        !state.busy &&
+        state.observedAt <= now &&
+        state.validUntil > now
+      )
+        await onAvailable?.();
+    };
+    const invalidate = () => {
+      this.validUntil = 0;
+      this.generation++;
+    };
+    this.available = () => available().catch(invalidate);
     const run = () => {
       this.loop = undefined;
       void this.tick()
-        .then(async () => {
-          const state = this.readiness();
-          const now = this.now();
-          if (
-            !this.stopped &&
-            !state.busy &&
-            state.observedAt <= now &&
-            state.validUntil > now
-          )
-            await onAvailable?.();
-        })
-        .catch(() => {
-          this.validUntil = 0;
-          this.generation++;
-        })
+        .then(available)
+        .catch(invalidate)
         .finally(() => {
           if (!this.stopped) schedule();
         });
@@ -228,6 +232,10 @@ class SellerReadiness {
       run();
     };
     schedule();
+  }
+  private ended() {
+    if (this.validUntil === 0) this.wake?.();
+    else void this.available?.();
   }
   async stop() {
     this.stopped = true;

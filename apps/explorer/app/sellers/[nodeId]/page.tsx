@@ -56,7 +56,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const known =
     !snapshot.error &&
     sellerProfile(nodeId, snapshot).status !== SELLER_STATUS.unknown;
-  const title = `Seller ${short(nodeId)} · ${SITE.name}`;
+  const title = `Seller ${short(nodeId)} | ${SITE.name}`;
   const description = `Status, uptime, models, prices, requests and payments of the Gyblos seller ${nodeId}.`;
   return {
     title,
@@ -125,7 +125,11 @@ export default async function SellerPage({ params, searchParams }: Props) {
         query={query}
       />
       <Suspense fallback={<Waiting className="mt-13" />}>
-        <SellerPayments owner={profile.owner} snapshot={snapshot} />
+        <SellerPayments
+          owner={profile.owner}
+          snapshot={snapshot}
+          days={query.days}
+        />
       </Suspense>
       <SellerRecord profile={profile} format={format} />
     </DetailFrame>

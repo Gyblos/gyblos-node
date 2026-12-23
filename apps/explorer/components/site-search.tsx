@@ -1,6 +1,5 @@
 'use client';
 
-import { ArrowRightLeft, LockKeyhole, Search, Wallet, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import {
   useCallback,
@@ -28,6 +27,14 @@ import {
 import { SEARCH, UNAVAILABLE } from '../lib/constants';
 import type { SearchGroup, SearchMark } from '../lib/search';
 import { Button } from './board/button';
+import { Icon } from './board/icon';
+import {
+  AddressIcon,
+  ChannelIcon,
+  CloseIcon,
+  SearchIcon,
+  TransactionsIcon,
+} from './icons';
 import { MarkTile } from './mark-tile';
 import { ModelLogo } from './model-logo';
 import { Robot } from './robot';
@@ -35,17 +42,16 @@ import { Robot } from './robot';
 const LABEL = 'Search sellers, models, addresses, transactions';
 
 const ICONS = {
-  address: Wallet,
-  channel: LockKeyhole,
-  transaction: ArrowRightLeft,
+  address: AddressIcon,
+  channel: ChannelIcon,
+  transaction: TransactionsIcon,
 } as const;
 
 function ItemMark({ mark }: { mark: SearchMark }) {
   if (mark.type === 'seller') return <Robot nodeId={mark.nodeId} />;
   if (mark.type === 'model')
     return <ModelLogo modelId={mark.modelId} view={{ family: mark.family }} />;
-  const Icon = ICONS[mark.type];
-  return <MarkTile icon={<Icon aria-hidden />} />;
+  return <MarkTile icon={ICONS[mark.type]} />;
 }
 
 type InputKeyEvent = KeyEvent<HTMLInputElement>;
@@ -223,7 +229,7 @@ function SearchDialog({
               autoFocus
               className="flex h-11 items-center gap-2.5 border-b border-line pr-2 pl-3.5 text-dim"
             >
-              <Search aria-hidden className="size-4 shrink-0" />
+              <Icon icon={SearchIcon} className="size-4 shrink-0" />
               <Input
                 placeholder="Seller, model, address or transaction"
                 autoComplete="off"
@@ -237,7 +243,7 @@ function SearchDialog({
                 onPress={() => change(false)}
                 className="grid size-8 place-items-center rounded-sm text-dim outline-none hover:bg-raised hover:text-ink focus-visible:ring-2 focus-visible:ring-signal"
               >
-                <X aria-hidden className="size-[15px]" />
+                <Icon icon={CloseIcon} className="size-[15px]" />
               </AriaButton>
             </SearchField>
             <Results found={found} query={text} onPick={() => change(false)} />
@@ -260,7 +266,7 @@ export function SiteSearch() {
         onClick={open}
         className="ml-auto flex h-8 min-w-0 max-w-[460px] flex-1 items-center gap-[7px] rounded-md border border-edge pr-1.5 pl-2.5 text-dim outline-none transition-colors duration-150 hover:border-dim focus-visible:ring-2 focus-visible:ring-signal max-md:hidden"
       >
-        <Search aria-hidden className="size-3.5 shrink-0" />
+        <Icon icon={SearchIcon} className="size-3.5 shrink-0" />
         <span className="flex-1 truncate text-left">{LABEL}</span>
         <kbd className="rounded-sm bg-raised px-[5px] font-sans text-[11px] leading-[18px] max-lg:hidden">
           ⌘K
@@ -272,7 +278,7 @@ export function SiteSearch() {
         onClick={open}
         className="ml-auto grid size-11 place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-signal md:hidden"
       >
-        <Search aria-hidden className="size-[18px]" />
+        <Icon icon={SearchIcon} className="size-[18px]" />
       </button>
       <SearchDialog {...dialog} />
     </RouterProvider>
@@ -285,7 +291,7 @@ export function SearchButton() {
       variant="control"
       onClick={() => window.dispatchEvent(new Event(SEARCH.openEvent))}
     >
-      <Search aria-hidden className="size-3.5" />
+      <Icon icon={SearchIcon} className="size-3.5" />
       Search
     </Button>
   );

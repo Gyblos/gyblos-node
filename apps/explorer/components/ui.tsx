@@ -1,4 +1,3 @@
-import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -14,9 +13,11 @@ import { requestTimeZone } from '../lib/request-time-zone';
 import { WHOLE_PERCENT } from './board/constants';
 import { cx } from './board/cx';
 import { figureText } from './board/figure-text';
+import { Icon, type Drawing } from './board/icon';
 import { SURFACE } from './board/styles';
 import { TextLink } from './board/text-link';
 import { CopyButton } from './copy-button';
+import { ForwardIcon, UnavailableIcon } from './icons';
 import { ModelLogo } from './model-logo';
 import { RetryButton } from './retry-button';
 
@@ -66,7 +67,7 @@ export function Section({
               className="inline-flex h-8 items-center gap-[5px] whitespace-nowrap text-muted transition-colors duration-150 hover:text-ink"
             >
               {more.label}
-              <ArrowRight aria-hidden className="size-[13px]" />
+              <Icon icon={ForwardIcon} className="size-[13px]" />
             </Link>
           ) : null}
         </div>
@@ -118,8 +119,11 @@ export function Unavailable({ children }: { children?: ReactNode }) {
         'flex flex-wrap items-center justify-between gap-3 px-3.5 py-4 text-muted md:px-5',
       )}
     >
-      <p>
-        {UNAVAILABLE} {children}
+      <p className="flex items-center gap-2">
+        <Icon icon={UnavailableIcon} />
+        <span>
+          {UNAVAILABLE} {children}
+        </span>
       </p>
       <RetryButton />
     </div>
@@ -141,6 +145,7 @@ export async function DatedNote({
 }
 
 export interface Fact {
+  icon: Drawing;
   label: string;
   value: ReactNode;
 }
@@ -148,12 +153,15 @@ export interface Fact {
 export function FactList({ rows }: { rows: readonly Fact[] }) {
   return (
     <dl className={cx(SURFACE.panel, 'py-2.5')}>
-      {rows.map(({ label, value }) => (
+      {rows.map(({ icon, label, value }) => (
         <div
           key={label}
-          className="grid min-h-9 grid-cols-[104px_minmax(0,1fr)] items-center gap-3 px-3.5 py-0.5 md:grid-cols-[148px_minmax(0,1fr)] md:gap-4 md:px-5"
+          className="grid min-h-9 grid-cols-[104px_minmax(0,1fr)] items-center gap-3 px-3.5 py-0.5 md:grid-cols-[172px_minmax(0,1fr)] md:gap-4 md:px-5"
         >
-          <dt className="text-dim">{label}</dt>
+          <dt className="flex items-center gap-2 text-dim">
+            <Icon icon={icon} className="size-[15px] shrink-0 max-md:hidden" />
+            {label}
+          </dt>
           <dd className="min-w-0">{value}</dd>
         </div>
       ))}

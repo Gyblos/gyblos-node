@@ -291,6 +291,7 @@ export async function setupRole(options: SetupOptions) {
       );
     // A seller set up without payment keys gets them now; its NodeId, owner and registration stay.
     if (existing.role === P2P_ROLES.SELLER && existing.payTo === undefined) {
+      await assertRoleKeys(existing);
       const upgraded: RoleConfig = {
         ...existing,
         ...(await sellerPayment(existing.owner)),

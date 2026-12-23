@@ -15,6 +15,7 @@ export {
   declinedKeyCharge,
   finalizedRequestCharge,
   finalizedKeyCharge,
+  unrecordedKeyCharge,
 } from './batch-request-review';
 export {
   batchSessionObserver,

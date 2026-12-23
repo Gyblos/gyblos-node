@@ -68,6 +68,7 @@ export {
   UnsentSellerChoiceError,
   UnsentChannelRequestError,
   UnsentLongRequestError,
+  UnsentPausedSellerError,
 } from './buyer-channel-prepare';
 export interface BuyerSessionOptions<Remote extends BatchDestination> {
   // Known capability of the financial adapter. Unspecified adapters negotiate after construction.
@@ -79,6 +80,7 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   diagnostics?: BuyerBatchSessionOptions<Remote>['diagnostics'];
   credentialId?: BuyerBatchSessionOptions<Remote>['credentialId'];
   unsentRelease?: BuyerBatchSessionOptions<Remote>['unsentRelease'];
+  stopping?: BuyerBatchSessionOptions<Remote>['stopping'];
   onDeclined?: BuyerBatchSessionOptions<Remote>['onDeclined'];
   onOverbilled?: BuyerBatchSessionOptions<Remote>['onOverbilled'];
   onOpeningProgress?: BuyerBatchSessionOptions<Remote>['onOpeningProgress'];

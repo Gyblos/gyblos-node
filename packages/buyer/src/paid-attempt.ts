@@ -9,6 +9,7 @@ import {
 } from '@gyblos/node/buyer-paid-error';
 import {
   buyerQuoteKind,
+  limitPrices,
   type BuyerQuoteWinner,
 } from '@gyblos/node/buyer-quote-execution';
 import {
@@ -238,7 +239,7 @@ async function refuseRepricedRise<Winner extends BuyerQuoteWinner>(
     });
     signal.throwIfAborted();
     if (next?.nodeId === previous.nodeId)
-      requotedPrice(previous.quote.offer.prices, next);
+      requotedPrice(limitPrices(previous), next);
   }
 }
 
@@ -246,13 +247,13 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
   select: RouteSelect<Winner>,
   signal: AbortSignal,
   sellerChoice: boolean,
-  unresolved: () => Promise<boolean>,
+  unresolved: (nodeId: string) => Promise<boolean>,
   diagnostics?: DiagnosticSink,
   reread: RouteSelect<Winner> = select,
   authorizedCeilings?: TokenPricesV2,
 ): (previous: Winner) => Promise<Winner> {
   return async (previous) => {
-    if (await bounded(unresolved(), signal))
+    if (await bounded(unresolved(previous.nodeId), signal))
       throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
     const next = await select(new Set(), signal, {
       pinnedNodeId: previous.nodeId,
@@ -274,7 +275,7 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
     refuseMaxRise(previous, next);
     return sellerChoice
       ? next
-      : requotedPrice(authorizedCeilings ?? previous.quote.offer.prices, next);
+      : requotedPrice(authorizedCeilings ?? limitPrices(previous), next);
   };
 }
 

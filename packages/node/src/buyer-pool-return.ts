@@ -36,7 +36,6 @@ export function returnableSeller(entry: BatchPoolEntry | undefined) {
     !entry.uncertain &&
     stored.snapshot.state === SESSION_STATES.CLOSED &&
     stored.archivedProof === true &&
-    !stored.settledPartial &&
     !stored.pending &&
     !stored.recoverable &&
     stored.retiredSellerNodeIds === undefined
