@@ -32,7 +32,8 @@ import {
 
 import { buyerApiCaller } from './api-key-caller';
 import { buyerApiKeyExecutors } from './api-key-execution';
-import { routedSettings, withReread } from './catalog-routes';
+import { withReread } from './catalog-reread';
+import { routedSettings } from './catalog-routes';
 import { admitChat } from './chat-admission';
 import {
   chatApi,
@@ -132,6 +133,29 @@ function stopping(scoped: ChatExecutors, stops: string[] | undefined) {
     stream: stream && stoppingStream(stream, stops),
   };
 }
+async function chatInput(
+  request: IncomingMessage,
+  settings: ChatSettings,
+  streaming: boolean,
+  api: ChatApi,
+  signal: AbortSignal,
+  selectedSellerAllowed: boolean,
+  sellerWait?: (waiting: boolean) => void,
+) {
+  const body = await readBody(request, signal);
+  return withReread(settings.catalogRoutes, signal, async () =>
+    routedInput(
+      api,
+      body,
+      await routedSettings(settings, signal),
+      streaming,
+      selectedSellerAllowed,
+      request.headers[BUYER_API.EXPLICIT_FREE_HEADER] ===
+        OFFER_PRICING_KINDS.FREE,
+      sellerWait,
+    ),
+  );
+}
 async function serveChat(
   request: IncomingMessage,
   response: ServerResponse,
@@ -157,21 +181,14 @@ async function serveChat(
   const unwatch = scoped.watch(controller);
   cancellation?.register(scoped.entered, controller);
   try {
-    const body = await readBody(request, controller.signal);
-    const { input, payload, route, model } = await withReread(
-      settings.catalogRoutes,
+    const { input, payload, route, model } = await chatInput(
+      request,
+      settings,
+      scoped.stream !== undefined,
+      api,
       controller.signal,
-      async () =>
-        routedInput(
-          api,
-          body,
-          await routedSettings(settings, controller.signal),
-          scoped.stream !== undefined,
-          selectedSellerAllowed,
-          request.headers[BUYER_API.EXPLICIT_FREE_HEADER] ===
-            OFFER_PRICING_KINDS.FREE,
-          cancellation?.sellerWait,
-        ),
+      selectedSellerAllowed,
+      cancellation?.sellerWait,
     );
     if (
       route.openingIntent &&

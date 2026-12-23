@@ -17,6 +17,7 @@ import {
   type DiagnosticSink,
 } from '@gyblos/runtime/diagnostics';
 
+import { sharedReads, untilAborted } from './catalog-reread';
 import {
   BUYER_CATALOG_DIAGNOSTICS,
   BUYER_MODELS,
@@ -37,7 +38,7 @@ function solanaNetwork(value: string): SolanaNetwork {
 
 export interface CatalogRoutes {
   routes(): Promise<readonly ModelRoute[]>;
-  reread?(): Promise<unknown>;
+  reread?(): Promise<void>;
 }
 
 type ModelSelection = ModelRoute['selection'];
@@ -222,18 +223,6 @@ function withRetained(
   );
 }
 
-function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return work;
-  return new Promise<T>((resolve, reject) => {
-    void work.then(resolve, reject);
-    if (signal.aborted) reject(signal.reason);
-    else
-      signal.addEventListener('abort', () => reject(signal.reason), {
-        once: true,
-      });
-  });
-}
-
 export function createCatalogRoutes(settings: {
   read: (
     signal: AbortSignal,
@@ -248,8 +237,6 @@ export function createCatalogRoutes(settings: {
   let held: { until: number; routes: readonly ModelRoute[] } | undefined;
   let remembered: readonly AnnouncedModel[] = [];
   let retryAt = 0;
-  let rereadAt = 0;
-  let pending: Promise<readonly ModelRoute[]> | undefined;
   const diagnostics = createDiagnostics({
     component: BUYER_CATALOG_DIAGNOSTICS.component,
     operation: BUYER_CATALOG_DIAGNOSTICS.operation,
@@ -300,10 +287,7 @@ export function createCatalogRoutes(settings: {
         : new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
     }
   };
-  const read = () =>
-    (pending ??= refresh().finally(() => {
-      pending = undefined;
-    }));
+  const { read, reread } = sharedReads(refresh, settings.now);
   return {
     routes() {
       const current = settings.now();
@@ -315,10 +299,7 @@ export function createCatalogRoutes(settings: {
       return read();
     },
     async reread() {
-      const current = settings.now();
-      if (!pending && current < Math.max(retryAt, rereadAt)) return;
-      rereadAt = current + CATALOG_ROUTES.rereadMs;
-      await read();
+      if (settings.now() >= retryAt) await reread();
     },
   };
 }
@@ -379,25 +360,6 @@ export async function listCatalogRoutes(
   );
   if (!routes.length) throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
   return routes;
-}
-
-export async function withReread<T>(
-  catalog: CatalogRoutes | undefined,
-  signal: AbortSignal,
-  attempt: () => Promise<T>,
-): Promise<T> {
-  try {
-    return await attempt();
-  } catch (error) {
-    if (
-      !catalog?.reread ||
-      !(error instanceof FreeBuyerError) ||
-      error.code !== FREE_BUYER_CODES.MODEL
-    )
-      throw error;
-    await untilAborted(catalog.reread(), signal);
-    return attempt();
-  }
 }
 
 export async function routedSettings<
