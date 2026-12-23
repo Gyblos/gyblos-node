@@ -10,6 +10,7 @@ import {
   BATCH_METHODS,
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
+import { BATCH_STREAM } from '@gyblos/protocol/batch-stream';
 import {
   ControlFrameReader,
   encodeControlFrame,
@@ -27,9 +28,12 @@ import { createSessionStopClient } from '@gyblos/transport-iroh/batch-stop-clien
 import { serveIroh } from '@gyblos/transport-iroh/iroh-server';
 
 import { batchDeferred } from './support/batch-deferred';
+import { batchStreamFixture } from './support/batch-stream-fixture';
 import { endpoint, within } from './support/native-fixture';
 import { NATIVE_TEST_OPTIONS } from './support/native-runtime';
 import { until } from './support/rpc-route';
+
+const OTHER = 'ef'.repeat(16);
 
 interface Vector {
   alpn: string;
@@ -102,6 +106,7 @@ async function native(
 ) {
   const seller = await endpoint(undefined, alpns);
   const buyer = await endpoint(undefined, [BATCH_CHANNEL.alpn]);
+  const other = await endpoint(undefined, [BATCH_CHANNEL.alpn]);
   const server = serveIroh(
     seller,
     'http://127.0.0.1:1',
@@ -113,22 +118,27 @@ async function native(
     { exchange, stop },
   );
   const sellerId = seller.id().toString();
-  const clients = [0, 1].map(() =>
-    createSessionStopClient(buyer, seller.addr(), sellerId),
+  const clients = [buyer, buyer, other].map((peer) =>
+    createSessionStopClient(peer, seller.addr(), sellerId),
   );
+  const { issuedAt } = (await batchStreamFixture()).request.params.quote.offer;
   const paid = [0, 1].map(() =>
-    createBatchChannelClient(buyer, seller.addr(), sellerId),
+    createBatchChannelClient(buyer, seller.addr(), sellerId, {
+      now: () => issuedAt,
+    }),
   );
   t.after(async () => {
     for (const client of clients) client.close();
     for (const client of paid) await client.close();
     await buyer.close();
+    await other.close();
     await server.close();
   });
   return {
     buyer,
     client: clients[0]!,
     returned: clients[1]!,
+    stranger: clients[2]!,
     first: paid[0]!,
     second: paid[1]!,
   };
@@ -171,30 +181,45 @@ void test(
   },
 );
 
-for (const stopped of [true, false])
+for (const [name, stops, kept] of [
+  ['replaces the connection of its stopped answer', 'own', false],
+  ['never cuts an answer that was not stopped', 'none', true],
+  ['never cuts an answer for a notice about another request', 'other', true],
+  ['never cuts an answer for a notice from another buyer', 'stranger', true],
+  ['never cuts the answer after a stopped one', 'earlier', true],
+] as const)
   void test(
-    `a buyer that comes back ${stopped ? 'replaces the connection of its stopped answer' : 'never cuts an answer that was not stopped'}`,
+    `a buyer that comes back ${name}`,
     NATIVE_TEST_OPTIONS,
     async (t) => {
-      const { channelId } = vector.request;
-      const snapshot = (id: string): BatchChannelRequest => ({
+      const { request, value, bill } = await batchStreamFixture();
+      assert.ok(request.method === BATCH_METHODS.EXECUTE);
+      const target = {
+        channelId: request.params.channelId,
+        requestId: request.params.requestId,
+      };
+      const snapshot: BatchChannelRequest = {
         version: BATCH_CHANNEL.version,
-        requestId: id.repeat(16),
+        requestId: OTHER,
         method: BATCH_METHODS.SNAPSHOT,
-        params: { channelId },
-      });
-      const answering = batchDeferred<void>();
-      t.after(() => answering.resolve());
+        params: { channelId: target.channelId },
+      };
+      const answers = [batchDeferred<void>(), batchDeferred<void>()];
+      t.after(() => answers.forEach((answer) => answer.resolve()));
       let calls = 0;
-      const { client, first, second } = await native(
+      const { client, stranger, first, second } = await native(
         t,
-        () => stopped,
+        () => true,
         undefined,
-        async (_request, _peer, signal) => {
-          if (++calls === 1) await bounded(answering.promise, signal);
+        async ({ method }, _peer, signal, onDelta) => {
+          if (method === BATCH_METHODS.EXECUTE) {
+            await bounded(answers[calls++]!.promise, signal);
+            await onDelta?.(value.text, BATCH_STREAM.events.DELTA);
+            return { value, bill };
+          }
           return {
             snapshot: {
-              channelId,
+              channelId: target.channelId,
               state: SESSION_STATES.OPEN,
               expiresAt: 1,
               cumulativeAtomic: '0',
@@ -203,18 +228,28 @@ for (const stopped of [true, false])
           };
         },
       );
-      const answer = first.exchange(snapshot('ab'));
+      const answer = first.exchange(request);
       answer.catch(() => undefined);
       await until(() => calls === 1);
-      assert.equal(await within(client.stop(vector.request)), stopped);
-      const next = within(second.exchange(snapshot('cd')));
-      if (stopped) {
+      const notice =
+        stops === 'other' ? { ...target, requestId: OTHER } : target;
+      if (stops === 'stranger') await within(stranger.stop(target));
+      else if (stops !== 'none') await within(client.stop(notice));
+      let current = answer;
+      if (stops === 'earlier') {
+        answers[0]!.resolve();
+        await within(answer);
+        current = first.exchange({ ...request, requestId: OTHER });
+        await until(() => calls === 2);
+      }
+      const next = within(second.exchange(snapshot));
+      if (!kept) {
         assert.ok((await next).result);
         await assert.rejects(answer);
         return;
       }
       await assert.rejects(next);
-      answering.resolve();
-      assert.ok((await within(answer)).result);
+      for (const held of answers) held.resolve();
+      assert.ok((await within(current)).result);
     },
   );

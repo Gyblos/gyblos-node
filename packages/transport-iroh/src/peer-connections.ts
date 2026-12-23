@@ -1,11 +1,43 @@
 import type { Connection } from '@number0/iroh';
 
+import { BATCH_METHODS } from '@gyblos/protocol/batch-channel';
+import type { SessionStopTarget } from '@gyblos/protocol/session-stop';
+
+import type { BatchChannelService } from './batch-server';
 import { HTTP_OVER_IROH } from './constants';
 
 interface HeldConnection {
   serving: number;
+  running?: SessionStopTarget;
   stopped: boolean;
   release(): void;
+}
+
+const sameRequest = (
+  running: SessionStopTarget | undefined,
+  target: SessionStopTarget,
+) =>
+  running?.channelId === target.channelId &&
+  running.requestId === target.requestId;
+
+function watched(
+  mine: HeldConnection,
+  service: BatchChannelService,
+): BatchChannelService {
+  return {
+    ...service,
+    async exchange(request, ...rest) {
+      if (request.method !== BATCH_METHODS.EXECUTE)
+        return service.exchange(request, ...rest);
+      const { params } = request;
+      mine.running = params;
+      try {
+        return await service.exchange(request, ...rest);
+      } finally {
+        if (mine.running === params) mine.running = undefined;
+      }
+    },
+  };
 }
 
 export function createPeerConnections() {
@@ -22,11 +54,12 @@ export function createPeerConnections() {
       };
       held.set(slot, mine);
       return {
+        watch: (service: BatchChannelService) => watched(mine, service),
         serve() {
           mine.serving++;
           return () => {
             mine.serving--;
-            if (mine.serving === 0) mine.stopped = false;
+            mine.stopped = false;
           };
         },
         end() {
@@ -34,13 +67,14 @@ export function createPeerConnections() {
         },
       };
     },
-    stopped(slot: string) {
+    stopped(slot: string, target: SessionStopTarget) {
       const current = held.get(slot);
-      if (current) current.stopped = current.serving > 0;
+      if (current && sameRequest(current.running, target))
+        current.stopped = true;
     },
     replace(slot: string) {
       const current = held.get(slot);
-      if (current && (current.serving === 0 || current.stopped))
+      if (current?.serving === 0 || (current?.serving === 1 && current.stopped))
         current.release();
     },
   };

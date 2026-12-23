@@ -185,7 +185,7 @@ export function serveIroh(
       Buffer.from(connection.alpn()).toString() === SESSION_BLOCKS.alpn;
     await handleBatchChannelConnection(
       connection,
-      batchSessions,
+      mine.watch(batchSessions),
       signal,
       async (querySignal) => {
         if (!routeAllowed(connection)) return undefined;
@@ -225,7 +225,7 @@ export function serveIroh(
       {
         stop(target, peer) {
           const running = service.stop?.(target, peer) ?? false;
-          if (running) held.stopped(slotOf(peer, BATCH_CHANNEL.alpn));
+          if (running) held.stopped(slotOf(peer, BATCH_CHANNEL.alpn), target);
           return running;
         },
       },
