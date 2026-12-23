@@ -61,13 +61,19 @@ export class PaidUndeliveredError extends BatchClientError {
   }
 }
 export class UnsentSellerBusyError extends Error {
-  readonly code = BUYER_ROUTING_CODES.BUSY;
+  readonly code:
+    typeof BUYER_ROUTING_CODES.BUSY | typeof PAID_EXECUTION_CODES.PEER;
   readonly neverSent = true;
   constructor(
     readonly nodeId: string,
     readonly waitable = false,
+    readonly unreached = false,
   ) {
-    super(BUYER_ROUTING_CODES.BUSY);
+    const code = unreached
+      ? PAID_EXECUTION_CODES.PEER
+      : BUYER_ROUTING_CODES.BUSY;
+    super(code);
+    this.code = code;
     this.name = 'UnsentSellerBusyError';
   }
 }

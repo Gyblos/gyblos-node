@@ -43,6 +43,7 @@ export function heldEngineCheck(
   );
   live.readiness = observation.readiness;
   live.engine = observation.engine;
+  live.reserve = observation.reserve;
   live.observation = observation;
   return {
     observation,

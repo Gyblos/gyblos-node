@@ -9,7 +9,7 @@ import { type SolanaNetwork } from '@gyblos/config/network';
 import { parseRoleConfig } from '@gyblos/node/roles';
 import { MODEL_IDS, type P2PRole } from '@gyblos/protocol/constants';
 
-import { FAKE_OPENAI_MODEL } from './fake-openai';
+import { FAKE_OPENAI_MODEL, type startFakeOpenAi } from './fake-openai';
 
 export const CLI_E2E_MODEL = MODEL_IDS.LLAMA_3_3_70B;
 
@@ -40,10 +40,20 @@ export interface CliE2ePrice {
   readonly output: string;
 }
 export const CLI_E2E_CONTEXT_TOKENS = 32768;
+export type CliE2eEngine = Awaited<ReturnType<typeof startFakeOpenAi>>;
 export interface CliE2eSellerOptions {
   readonly thinking?: 'enable_thinking' | 'chat_template';
   readonly model?: string;
   readonly beforeStart?: readonly string[];
+  readonly engine?: CliE2eEngine;
+  readonly prepare?: (environment: HomeEnvironment) => Promise<void>;
+  readonly config?: (indexUrl: string, engineUrl: string) => string;
+}
+
+export interface CliE2eBuyerOptions {
+  readonly desktopChosenPrices?: boolean;
+  readonly usdcAtomic?: bigint;
+  readonly answers?: readonly string[];
 }
 
 export function cliE2eSellerConfig(
@@ -54,6 +64,7 @@ export function cliE2eSellerConfig(
   price: CliE2ePrice,
   options: CliE2eSellerOptions = {},
 ) {
+  if (options.config) return options.config(indexUrl, engineUrl);
   return [
     'version = 1',
     '[node]',

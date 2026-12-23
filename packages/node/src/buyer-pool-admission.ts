@@ -1,5 +1,5 @@
 // In-process ownership for bounded seller concurrency; durable journals remain the financial authority.
-import { TRANSPORT_LIMITS } from '@gyblos/config';
+import { BUYER_LIMITS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
   batchSessionTerminal,
@@ -153,7 +153,7 @@ export function createPoolAdmissions() {
     enter(id: string, requestId: string) {
       if (closing) return forbid();
       if (gate.touching(id)) throw new UnsentSellerBusyError(id, true);
-      if (leases.has(id) || leases.size >= TRANSPORT_LIMITS.maxConcurrent)
+      if (leases.has(id) || leases.size >= BUYER_LIMITS.maxConcurrent)
         return forbid();
       const lease = createLease(requestId);
       leases.set(id, lease);

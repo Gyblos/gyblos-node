@@ -380,9 +380,9 @@ export function createBatchChannelClient<Remote extends BatchDestination>(
     // Lets the seller admit another connection from this buyer (one data connection per peer); the
     // next exchange reconnects. Refused while an operation is in flight: the buyer channel releases
     // only between operations, which its exclusive() serializes.
-    release() {
-      if (state.pending.size) throw new BatchChannelError(SESSION_CODES.BUSY);
-      drop(state);
+    release(onlyIdle = false) {
+      if (!state.pending.size) return drop(state);
+      if (!onlyIdle) throw new BatchChannelError(SESSION_CODES.BUSY);
     },
     async close() {
       state.lifetime.abort();

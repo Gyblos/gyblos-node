@@ -40,11 +40,11 @@ is busy ([Buyer routing](#buyer-routing)).
 ### Capacity
 
 `max_sessions` counts unfinished financial sessions: active, disconnected,
-opening, uncertain or closing. It does not change connection quotas or the
-single generation slot. A finished answer or a disconnected buyer does not free
-a slot. Only a proved closure with its refund, or a proved never-created
-opening, frees one. Lowering the limit keeps existing obligations and their
-recovery, and refuses new sessions.
+opening, uncertain or closing. It does not change connection quotas or how many
+requests the seller answers at once (`max_concurrent_requests`). A finished
+answer or a disconnected buyer does not free a slot. Only a proved closure with
+its refund, or a proved never-created opening, frees one. Lowering the limit
+keeps existing obligations and their recovery, and refuses new sessions.
 
 Each buyer has its own private child journal under the seller's payment
 directory. An admission index reserves the slot before any deposit is submitted.
@@ -577,12 +577,16 @@ that the seller declined the question before charging. A question that can still
 be charged never gets that field.
 
 When the seller refuses the connection before the question is written to it, the
-question ends with `PAID_EXECUTION_PEER_MISMATCH` and `gyblos_never_sent: true`.
-That covers preparing the channel, opening it, closing a spent one and sending
-the question. The question leaves nothing pending in the buyer's journal, so the
-channel can be used or closed even if the seller does not come back. A refusal
-while the signature of an answer is sent is not reported that way: the answer is
-delivered and its payment stays pending with that seller.
+buyer asks another seller or waits, as it does for a busy one
+([Buyer routing](#buyer-routing)). If its settings refuse to wait, or nobody
+answers before the wait ends, the question ends with
+`PAID_EXECUTION_PEER_MISMATCH` and `gyblos_never_sent: true`. A wait that
+reaches the time limit ends with `PAID_EXECUTION_TIMEOUT` instead. This covers
+preparing the channel, opening it, closing a spent one and sending the question.
+The question leaves nothing pending in the buyer's journal, so the channel can
+be used or closed even if the seller does not come back. A refusal while the
+signature of an answer is sent is not reported that way: the answer is delivered
+and its payment stays pending with that seller.
 
 A new channel is different once its deposit is signed: the buyer hands the
 deposit over again until the quote ends. If the seller still refuses, the buyer
@@ -1090,20 +1094,31 @@ Rerouting rules:
   `reroute` finds no other seller, or the reference is expired or missing, or a
   pinned seller can't fall back, the request waits for that seller until its own
   cancellation or deadline instead of failing. The same applies when the seller
-  answers busy before anything is sent, because it serves other buyers or its
-  expired channel is being returned: with no other seller, the request asks it
-  again every 2 seconds until its own cancellation or deadline, and at most for
-  the time of one request. The terminal chat says once per question that the
-  seller is busy. A request that names no seller does not wait when its only
-  seller is already busy at the price query: it ends at once with
-  `NO_SELLER_CANDIDATES`.
+  answers busy at the price query or before anything is sent, because it serves
+  other buyers or its expired channel is being returned. If no other seller that
+  may answer is free, the request asks again, whether or not it names a seller:
+  after 250 ms at first, then after pauses that grow to 2 seconds, each a little
+  shorter at random. It stops when a seller can answer, when it is cancelled, or
+  20 seconds before its 180-second deadline, the time kept for the answer. While
+  it waits, nothing is sent and no channel opens. The terminal chat says once
+  per question that the seller is busy. `reject` ends at once. `wait` waits
+  `queue_wait_ms` for a price and, if the selected seller is still busy, up to
+  `queue_wait_ms` more in its queue, so almost twice that value in total.
+- A seller that needs a deposit the wallet can't cover is no alternative to a
+  busy seller that already holds the buyer's channel: the request waits for the
+  busy one.
 - Every alternative passes fresh identity, replay, model, reasoning, network,
   asset and quote checks.
 - A possible paid dispatch ends rerouting. A remote refusal or any visible
-  output also ends the request. Under safe failover, a delegated request to a
-  verified free offer can move to another verified free seller after a lost
-  connection or local read timeout before output, up to two resends within its
-  deadline.
+  output also ends the request, except a seller that answers busy before it
+  starts a free answer: its last place was taken after the price. Under safe
+  failover, that question goes to another seller or waits its turn again, with a
+  new price each time. It reaches three sellers at most and ends as busy after
+  losing its place nine times. A question paid with the welcome credit waits the
+  same way, always for the seller of that credit. Under safe failover, a
+  delegated request to a verified free offer can move to another verified free
+  seller after a lost connection or local read timeout before output, up to two
+  resends within its deadline.
 
 A healthy request on seller A doesn't block seller B, and neither does an
 uncertain one: only new requests to A stop, and a request that waited for A

@@ -18,6 +18,7 @@
     "./price-guard": "./src/price-guard.ts",
     "./pricing-v2": "./src/pricing-v2.ts",
     "./free-admission": "./src/free-admission.ts",
+    "./generation-slots": "./src/generation-slots.ts",
     "./promo-codes": "./src/promo-codes.ts",
     "./identity-policy": "./src/identity-policy.ts",
     "./telemetry": "./src/telemetry.ts",

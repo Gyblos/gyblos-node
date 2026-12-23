@@ -12,6 +12,7 @@ import {
 } from '@gyblos/buyer/free-selection';
 import { type KnownAnswers } from '@gyblos/buyer/known-sellers';
 import { type ListingRenewal } from '@gyblos/buyer/listing-renewal';
+import type { LocalSellerStats } from '@gyblos/buyer/selection-stats';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 
 import {
@@ -66,7 +67,10 @@ export async function renewalRig(
   const prepared = {
     config,
     discovery: home.state,
-    stats: { rows: new Map(), save: async () => {} },
+    stats: {
+      rows: new Map<string, LocalSellerStats>(),
+      save: async () => {},
+    },
   };
   const options = {
     endpoint,
@@ -109,7 +113,18 @@ export async function renewalRig(
     return reported;
   };
   const freeBuyer = () => freeBuyerDependencies(prepared, options);
-  return { home, run, config, reads, select, unlisted, freeBuyer };
+  const stats = () => prepared.stats.rows;
+  return {
+    home,
+    run,
+    config,
+    endpoint,
+    reads,
+    select,
+    unlisted,
+    freeBuyer,
+    stats,
+  };
 }
 export const FIRST = String(BUYER_DISCOVERY.pageSize);
 export const SECOND = String(BUYER_DISCOVERY.rereadPageSize);

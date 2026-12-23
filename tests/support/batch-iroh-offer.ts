@@ -74,6 +74,14 @@ export async function batchOfferFixture(
       validUntil: down ? 0 : now() + 60000,
     }),
     observation: { start() {}, async stop() {} },
+    reserve: () =>
+      busy
+        ? undefined
+        : {
+            engine: live.engine,
+            readiness: () => ({ ...live.readiness(), busy: false }),
+            release() {},
+          },
     engine: {
       capabilities: () => base.capabilities,
       describe: async () => base.model,

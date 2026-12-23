@@ -49,7 +49,7 @@ import { FailedTransactionMetadata, LiteSVM } from 'litesvm';
 import { UPTO_PROGRAM, uptoTokenAccount } from 'x402-upto-metered';
 
 import manifest from '../fixtures/payment-channels-native.json';
-import { nativeHistory } from './paid-native-history';
+import { advanceSlots, nativeHistory } from './paid-native-history';
 
 const NATIVE_FUNDS = 100_000n;
 
@@ -128,7 +128,7 @@ export async function nativeVm(
   for (const signer of [payer, feePayer])
     assert.ok(
       !(
-        svm.airdrop(signer.address, lamports(1_000_000_000n)) instanceof
+        svm.airdrop(signer.address, lamports(10_000_000_000n)) instanceof
         FailedTransactionMetadata
       ),
     );
@@ -352,6 +352,7 @@ export async function nativeVm(
     time,
     blockTime: () => svm.getClock().unixTimestamp,
     slot: () => svm.getClock().slot,
+    advance: (slots: bigint) => advanceSlots(svm, slots),
     hints: () => ({
       recentBlockhash: String(svm.latestBlockhash()),
       lastValidBlockHeight: String(lastValidBlockHeight),

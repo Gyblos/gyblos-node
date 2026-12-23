@@ -34,6 +34,7 @@ import {
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
 import {
+  connectionLost,
   remoteBusy,
   sellerUnreached,
   UnsentSellerBusyError,
@@ -206,7 +207,8 @@ export class UnsentChannelPeerError extends BatchChannelError {
   }
 }
 export function rejectUnreached(nodeId: string, error: unknown) {
-  if (sellerUnreached(error)) throw new UnsentChannelPeerError(nodeId);
+  if (sellerUnreached(error))
+    throw new UnsentSellerBusyError(nodeId, true, true);
 }
 const SAID_UNSENT = [
   UnsentChannelLimitError,
@@ -303,8 +305,9 @@ export async function prepareNewChannel<Remote extends BatchDestination>(
         throw new UnsentChannelPeerError(terms.sellerNodeId);
       if (error.code === PAID_EXECUTION_CODES.EXPIRED)
         throw new UnopenedQuoteError(terms.sellerNodeId);
-      if (remoteBusy(error))
-        throw new UnsentSellerBusyError(terms.sellerNodeId, true);
+      const unreached = connectionLost(error) && !signal.aborted;
+      if (remoteBusy(error) || unreached)
+        throw new UnsentSellerBusyError(terms.sellerNodeId, true, unreached);
     }
     rejectRefusedQuestion(terms.sellerNodeId, error, signal, extended);
     throw error;

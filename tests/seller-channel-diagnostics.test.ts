@@ -200,6 +200,14 @@ void test('a failed channel opening is recorded with its operation and stable co
       .map((record) => [record.operation, record.code, record.level]),
     [[BATCH_METHODS.OPEN, SESSION_CODES.FEE_PAYER_RENT, 'error']],
   );
+  t.mock.method(session, 'open', async () => {
+    throw new PaymentSessionError(SESSION_CODES.REQUEST_DECLINED);
+  });
+  await assert.rejects(open(), { code: SESSION_CODES.REQUEST_DECLINED });
+  assert.deepEqual(
+    records.slice(9).map((record) => [record.code, record.level]),
+    [[SESSION_CODES.REQUEST_DECLINED, 'warn']],
+  );
 });
 
 void test('a refusal past the seller chain-read bound records its own code, distinct from other unavailable refusals', async (t) => {

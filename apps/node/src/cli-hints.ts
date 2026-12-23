@@ -63,12 +63,14 @@ const HINTS: Readonly<Partial<Record<HintedCode, string>>> = {
   [ENGINE_ERROR_CODES.INVALID_RESPONSE]:
     'the engine answered without usable text; if the model thinks before it answers, turn thinking off for this offer',
   [NODE_ERROR_CODES.SELLER_MEMORY_HEADROOM]:
-    'too little free memory for the seller: this machine and the service memory limit each need 1.5 GiB free, and a Mac normal memory pressure; free memory or raise --memory',
+    'too little free memory for the seller: this machine and the service memory limit each need 1.5 GiB free (0.5 GiB when the engine is kind openai), and a Mac normal memory pressure; free memory or raise --memory',
   [NODE_ERROR_CODES.SELLER_ENGINE_WARMUP_FAILED]:
     'the check of the engine and this machine failed; engine-readiness.json in the seller folder holds its reason',
   [DOCTOR_CODES.NOT_CHECKED]: 'fix the failures above first',
   [DOCTOR_CODES.REMOTE_ENGINE_NOT_CHECKED]:
     'remote engine; `gyblos doctor --online` lists its models (some providers list them without checking the key)',
+  [DOCTOR_CODES.ENGINE_LIMIT_LOWER]:
+    'the engine runs fewer requests at once than max_concurrent_requests, so the rest wait inside it; raise the limit of the engine or lower yours',
   [NODE_ERROR_CODES.SELLER_OFFER_API_KEY_MISSING]:
     'set the variable named by api_key_env',
   [NODE_ERROR_CODES.SELLER_OFFER_API_KEY_UNSAFE]:

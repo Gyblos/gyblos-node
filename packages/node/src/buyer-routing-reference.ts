@@ -77,9 +77,10 @@ export function nextQuoteCeilings(
   winner: BuyerQuoteWinner,
   current: TokenPricesV2,
   freeResend: boolean,
+  waits: boolean,
 ) {
   if (freeResend) return winner.quote.offer.prices;
-  if (policy.onBusy === BUYER_BUSY_POLICIES.WAIT)
+  if (policy.onBusy === BUYER_BUSY_POLICIES.WAIT && !waits)
     throw new PaidBuyerError(PAID_BUYER_CODES.UNAVAILABLE);
   return fallbackPriceCeilings(policy, limitPrices(winner), current)!;
 }

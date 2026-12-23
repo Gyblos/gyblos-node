@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { addAbortListener } from 'node:events';
 import { test, type TestContext } from 'node:test';
 
 import { BatchChannelError } from '@gyblos/protocol/batch-channel';
@@ -38,6 +39,7 @@ void test('a question paid during an engine check is answered from its channel, 
   const first = BigInt(f.buyer.snapshot().cumulativeAtomic);
   const quote = await offers.quote(2);
   const { done, signal } = await check.begin();
+  addAbortListener(signal, () => check.finish());
   await buyer.execute(quote, offers.input);
   assert.equal(signal.aborted, true);
   assert.equal(await done, false);
@@ -50,6 +52,7 @@ void test('a channel opens and its first question is answered during an engine c
   const { f, buyer, offers, check } = await paidSeller(t);
   const quote = await offers.quote(1);
   const { signal } = await check.begin();
+  addAbortListener(signal, () => check.finish());
   await buyer.execute(quote, offers.input);
   assert.equal(signal.aborted, true);
   assert.notEqual(f.buyer.snapshot().cumulativeAtomic, '0');

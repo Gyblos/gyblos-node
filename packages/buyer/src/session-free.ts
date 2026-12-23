@@ -47,18 +47,20 @@ export function freeSessionExecution(
         current,
       );
     return executeApiKeyFree(permission, winner.quote, current, () =>
-      executeSelectedBuyerFree(
-        input,
-        context.dependencies,
-        winner,
-        current,
-        onDelta,
-        () => {
-          manager.checkBeforeExternalExecution?.(winner.nodeId);
-          sending?.();
-        },
-        onUnfit,
-        retries.onResend,
+      retries.lost.counted(() =>
+        executeSelectedBuyerFree(
+          input,
+          context.dependencies,
+          winner,
+          current,
+          onDelta,
+          () => {
+            manager.checkBeforeExternalExecution?.(winner.nodeId);
+            sending?.();
+          },
+          onUnfit,
+          retries.onResend,
+        ),
       ),
     );
   };

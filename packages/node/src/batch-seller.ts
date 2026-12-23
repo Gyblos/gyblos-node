@@ -229,6 +229,31 @@ async function executeObserved(
     await plan?.release();
   }
 }
+async function executeHeld(
+  request: BatchExecutionRequest,
+  peer: string,
+  signal: AbortSignal,
+  options: SellerBatchSessionOptions,
+  live: LiveSellerOffer,
+  transport: ExecutionTransport,
+) {
+  const hold = live.reserve();
+  if (!hold) return batchFail(PAID_EXECUTION_CODES.BUSY);
+  const { engine, readiness } = hold;
+  const held = { ...live, engine, readiness };
+  try {
+    return await executeObserved(
+      request,
+      peer,
+      signal,
+      options,
+      held,
+      transport,
+    );
+  } finally {
+    hold.release();
+  }
+}
 async function exchange(
   request: BatchChannelRequest,
   peer: string,
@@ -248,11 +273,10 @@ async function exchange(
     request.method === BATCH_METHODS.OPEN ||
     request.method === BATCH_METHODS.EXECUTE
   ) {
-    const quote = request.params.quote;
     if ('terms' in request.params && request.params.terms)
       matchBatchTerms(request.params.terms, options.terms);
     const offer = await verifyBatchQuote(
-      quote,
+      request.params.quote,
       options.terms,
       peer,
       options.now(),
@@ -281,7 +305,7 @@ async function exchange(
       return { snapshot: await session.open(request.params.payload) };
     if (request.params.channelId !== session.snapshot().channelId)
       return batchFail(SESSION_CODES.BINDING);
-    return executeObserved(request.params, peer, signal, options, live, {
+    return executeHeld(request.params, peer, signal, options, live, {
       onDelta,
       blocks,
       route,

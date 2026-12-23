@@ -76,6 +76,12 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000, max_output_tokens = 81
 
 Todas las claves de una oferta están en la [referencia de configuración](/es/reference/configuration#campos-de-la-oferta).
 
+## Varias solicitudes a la vez [#varias-solicitudes-a-la-vez]
+
+Por defecto, cada oferta responde una solicitud a la vez. Si tu motor puede trabajar en varias,
+`max_concurrent_requests` permite que tu vendedor responda hasta 16.
+[Cuántas solicitudes a la vez](/es/sellers/requests-at-once) explica cómo elegir el número y qué configurar en tu motor.
+
 ## Modelos y motores [#cambiar-de-modelo-o-motor]
 
 Cambiar `model` no descarga ningún modelo ni inicia ningún motor; el instalador solo descarga `qwen3:0.6b`.

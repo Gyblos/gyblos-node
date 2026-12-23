@@ -260,6 +260,8 @@ function paidErrorView(
       ...unavailable(error.code, true),
       status: HTTP_STATUS.tooManyRequests,
     };
+  if (error instanceof UnsentSellerBusyError && error.unreached)
+    return unavailable(error.code, true);
   if (
     error instanceof BuyerRoutingError ||
     error instanceof UnsentSellerBusyError

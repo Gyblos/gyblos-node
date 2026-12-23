@@ -9,6 +9,7 @@ import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import type { PreparedEngine } from '@gyblos/node/engine-factory';
 import type { LiveSellerOffer } from '@gyblos/node/seller-offer-set';
 import {
+  assertOffersHeadroom,
   liveSellerOffer,
   prepareSellerOffers,
   retrySellerOffers,
@@ -50,7 +51,7 @@ function offerSettings(index: number, modelId: string): SellerOfferSettings {
 }
 
 // One synthetic plugin per offer index; `up` decides whether its engine answers.
-function plugins(local = false) {
+function plugins(local = false, minimumFreeBytes?: number) {
   const up = new Map<number, boolean>();
   const warmups: number[] = [];
   const create = (offer: SellerOfferSettings['engine']): PreparedEngine => ({
@@ -67,6 +68,7 @@ function plugins(local = false) {
       warmup: { prompt: 'hi', maxTokens: 1 },
       residencyMs: OFFER_LIFETIME_MS * 2,
       localResources: local,
+      ...(minimumFreeBytes === undefined ? {} : { minimumFreeBytes }),
     },
     engine: {
       describe: async () => {
@@ -163,6 +165,26 @@ void test('memory headroom gates only engines on this machine', async () => {
     prepareSellerOffers(SETTINGS, dependencies(local, NO_HEADROOM)),
     { code: NODE_ERROR_CODES.SELLER_MEMORY_HEADROOM },
   );
+});
+
+void test('the last check before serving asks each local engine for its own headroom', async () => {
+  const MiB = 1024 ** 2;
+  const free = async (local: boolean, minimum: number | undefined) => {
+    const run = plugins(local, minimum);
+    run.up.set(0, true);
+    const { ready } = await prepareSellerOffers(SETTINGS, dependencies(run));
+    return (vmAvailableBytes: number) => () =>
+      assertOffersHeadroom(ready, async () => ({
+        ...SNAPSHOT,
+        vmAvailableBytes,
+      }));
+  };
+  const loaded = await free(true, 512 * MiB);
+  await assert.doesNotReject(loaded(512 * MiB));
+  await assert.rejects(loaded(511 * MiB));
+  const standard = await free(true, undefined);
+  await assert.rejects(standard(1535 * MiB));
+  await assert.doesNotReject((await free(false, undefined))(1));
 });
 
 void test('an offer not ready at startup is warmed again and added once it is', async () => {

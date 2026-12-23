@@ -197,8 +197,9 @@ Prerequisites:
   dependencies installed (`pnpm install --frozen-lockfile`).
 - [Ollama](https://ollama.com) installed (`ollama --version`), or an OpenAI- or
   Anthropic-compatible engine URL.
-- About 1.5 GiB of free memory for the engine above the seller itself; startup
-  checks it.
+- About 1.5 GiB of free memory for the engine above the seller itself, or 0.5
+  GiB for a loopback `openai` engine such as vLLM, which should already hold its
+  model; startup checks it.
 
 Run a dedicated Ollama, used only for selling, on loopback. Leave it running in
 its own terminal:
@@ -206,6 +207,9 @@ its own terminal:
 ```sh
 OLLAMA_HOST=127.0.0.1:11435 OLLAMA_MODELS=$HOME/.gyblos-ollama OLLAMA_NO_CLOUD=1 OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 ollama serve
 ```
+
+To answer several requests at once, raise `OLLAMA_NUM_PARALLEL` together with
+`max_concurrent_requests` ([seller limits](configuration.md#seller-limits)).
 
 In another terminal, set up the seller and start it:
 
@@ -636,7 +640,8 @@ How `compose.yaml` is built:
 - The seller container has `mem_limit: 2g` and one CPU, because startup needs
   1.5 GiB of headroom in its own cgroup above the seller itself. Ollama's model
   memory counts in its own container. The host needs cgroup v2, and startup also
-  checks 1.5 GiB of available memory on the host or Docker Desktop VM.
+  checks 1.5 GiB of available memory on the host or Docker Desktop VM. Both are
+  0.5 GiB for a loopback `openai` engine.
 - A remote engine (an OpenAI- or Anthropic-compatible URL) needs no Ollama
   service: point the offer at it, put its `api_key_env` variable in `seller.env`
   and remove `ollama` and `network_mode` from the compose file.
@@ -1242,11 +1247,13 @@ parallel without sending the prompt. Seller snapshots have a 10-second
 collection budget. A peer that times out does not discard healthy snapshots. If
 a seller answers a catalog or presence query with `BUSY`, the buyer waits 250 ms
 and retries the snapshot once on the same connection within that budget. A
-second `BUSY` skips the seller for this pass without a cooldown. For a pinned
-seller with `on_busy = "wait"`, it starts the bounded wait for that same seller
-before any prompt is sent. A downgrade cannot win while an exact candidate is
-pending. Quotes reserve no capacity. A seller that has not answered when the
-window closes is cooled down like one that refused.
+second `BUSY` skips the seller for this pass without a cooldown. If no other
+seller can answer, the question
+[waits its turn](payment-sessions.md#when-the-selected-seller-is-busy). For a
+pinned seller with `on_busy = "wait"`, it starts the bounded wait for that same
+seller before any prompt is sent. A downgrade cannot win while an exact
+candidate is pending. Quotes reserve no capacity. A seller that has not answered
+when the window closes is cooled down like one that refused.
 
 `selection-stats.json` beside it stores only local quote successes and failures,
 latency, cooldown and nullable wait metadata, written by staged replacement with
@@ -1526,15 +1533,16 @@ check reports `BUSY`. A check that fails or reaches its deadline expires the
 offer at once, and only a new successful check restores it. The seller discards
 late results and waits for the engine to finish before starting another check.
 Until the engine finishes a cancelled check, the offer is unavailable unless it
-is answering the question that cancelled it. If the engine never finishes it,
-the offer stays out of selection indefinitely.
+is answering the question that cancelled it. While every place is taken by
+answers, the text they produce renews the offer instead of a check. If the
+engine never finishes it, the offer stays out of selection indefinitely.
 
-An aborted generation also stops reporting `BUSY` for its own work. While it
-remains unsettled, the seller keeps the offer unavailable and starts neither a
-new generation nor a warmup on it. A late result is discarded. Once the engine
-finishes, a caller cancellation preserves the remaining lifetime of the previous
-observation. A seller deadline requires a new successful check. An engine that
-never finishes keeps the offer out of selection indefinitely. See
+An aborted generation keeps its place until the engine finishes it. Meanwhile
+the offer is out of the catalog and answers `BUSY`, and the seller starts
+neither a new generation nor a warmup on it. A late result is discarded. Once
+the engine finishes, a caller cancellation preserves the remaining lifetime of
+the previous observation. A seller deadline requires a new successful check. An
+engine that never finishes keeps the offer out of selection indefinitely. See
 [discovery.md](discovery.md#model-readiness) for timing and cancellation limits.
 
 The programmatic `@gyblos/buyer/control` client connects to one chosen seller
@@ -1667,14 +1675,15 @@ allocation, but not more of the shared offer cap.
 
 Token caps belong to each free offer, and each offer has its own readiness: one
 offer generating or renewing never makes another's quotes busy. Across the whole
-seller, quotes are single-use through expiry, one generation runs at a time, and
-`max_free_buyers_per_day` counts buyers across all offers. A quote for an offer
-the catalog no longer lists is refused with `CONTROL_MODEL_UNSUPPORTED`; a
-selection no offer serves gets `FREE_EXECUTION_UNSUPPORTED`. Startup rejects
-quotes issued at or before its startup time, so the seller needs a trustworthy
-wall clock across restarts. Disconnecting or retrying never refunds uncertain
-work or reuses a consumed quote. No fallback happens after any prompt bytes were
-sent, and nothing on this channel authorizes payment.
+seller, quotes are single-use through expiry, `[limits] max_concurrent_requests`
+can set how many requests run at a time, and `max_free_buyers_per_day` counts
+buyers across all offers. A quote for an offer the catalog no longer lists is
+refused with `CONTROL_MODEL_UNSUPPORTED`; a selection no offer serves gets
+`FREE_EXECUTION_UNSUPPORTED`. Startup rejects quotes issued at or before its
+startup time, so the seller needs a trustworthy wall clock across restarts.
+Disconnecting or retrying never refunds uncertain work or reuses a consumed
+quote. No fallback happens after any prompt bytes were sent, and nothing on this
+channel authorizes payment.
 
 ### Metering modes
 

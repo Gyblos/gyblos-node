@@ -47,6 +47,7 @@ import type { ToolChatMessage } from '@gyblos/protocol/tools';
 import type { RouteProbe } from '@gyblos/transport-iroh';
 import type { FreeExecutionService } from '@gyblos/transport-iroh/free-server';
 
+import type { GenerationHold } from './control-readiness';
 import type { DeclaredEstimate } from './declared-estimate';
 import { runFreeAdmitted } from './free-admitted';
 import { freeInputTokens, supportedInput } from './free-execution-input';
@@ -88,6 +89,7 @@ export interface SellerFreeExecutionOptions {
   meter: FreeMeter;
   estimate?: DeclaredEstimate;
   readiness: () => QuoteReadiness;
+  reserve?: () => GenerationHold | undefined;
   now: () => number;
   // The seller's one ledger (single use, concurrency, distinct buyers), shared by all its free offers.
   ledger: FreeSellerLedger;
@@ -222,11 +224,11 @@ async function respond(
       policy,
       request,
       inputTokens,
-      options.now,
+      options,
       signal,
-      async (window, confirm) => {
+      async (window, confirm, held) => {
         const run = (generation = window, out?: WelcomeOutput) => {
-          checkWelcomeStart(options, request, confirm);
+          checkWelcomeStart(held, request, confirm);
           started = true;
           receipt?.started(inputTokens);
           return generateResponse(
@@ -234,7 +236,7 @@ async function respond(
             messages,
             inputTokens,
             header,
-            options,
+            held,
             generation,
             out ?? { onText: onDelta },
             observer,

@@ -111,6 +111,7 @@ export interface DiscoverOptions extends OpenOptions {
   known?: KnownAnswers;
   lookAgain?: () => boolean;
   pageSize?: number;
+  page?: <T>(key: string, read: () => Promise<T>) => Promise<T>;
 }
 
 // Every page of the index's sellers of this request's model, up to the configured page bound.
@@ -127,16 +128,19 @@ async function readAllPages(
     // through every remembered entry of a trusted seller (within one page the client keeps one entry per
     // NodeId). The persistent store enforces
     // the high-water mark and retains live candidate IDs when the index repeats a held presence.
-    return fetchSellers({
-      baseUrl: config.discovery.baseUrl,
-      model: config.request.selection.modelId,
-      fetch: options.fetch,
-      now,
-      signal,
-      timeoutMs: options.timeoutMs ?? BUYER_DISCOVERY.timeoutMs,
-      limit: options.pageSize ?? BUYER_DISCOVERY.pageSize,
-      cursor,
-    });
+    const limit = options.pageSize ?? BUYER_DISCOVERY.pageSize;
+    const page = () =>
+      fetchSellers({
+        baseUrl: config.discovery.baseUrl,
+        model: config.request.selection.modelId,
+        fetch: options.fetch,
+        now,
+        signal,
+        timeoutMs: options.timeoutMs ?? BUYER_DISCOVERY.timeoutMs,
+        limit,
+        cursor,
+      });
+    return options.page?.(`${limit} ${cursor ?? ''}`, page) ?? page();
   };
   const coverage = await readIndexPages(
     read,

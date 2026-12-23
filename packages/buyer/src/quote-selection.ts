@@ -1,3 +1,4 @@
+import { BuyerRoutingError } from '@gyblos/core/buyer-routing';
 import {
   PRICE_GUARD_VERDICTS,
   SELLER_SELECTION_CODES,
@@ -5,18 +6,24 @@ import {
 import { priceGuard } from '@gyblos/core/price-guard';
 import { SessionContextOverflow } from '@gyblos/core/session-input';
 import { UnsentSessionPreflightError } from '@gyblos/node/batch-buyer';
+import { UnsentSellerBusyError } from '@gyblos/node/buyer-paid-error';
 import {
   buyerQuoteKind,
   type BuyerQuoteWinner,
 } from '@gyblos/node/buyer-quote-execution';
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
-import type { FreeClientError } from '@gyblos/transport-iroh/free-client';
+import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
-import { BUYER_SELECTION, FREE_BUYER } from './constants';
+import { BUYER_SELECTION } from './constants';
 import { AfterFreeDispatch } from './free-chat-error';
-import { FreeSelectionFailure, unfitOutcome } from './free-execution';
+import {
+  FreeSelectionFailure,
+  selectionExhausted,
+  unfitOutcome,
+} from './free-execution';
 import type { SelectionRoute } from './free-route';
+import { lostPlaces } from './free-turn';
 import type { BuyerSelectionConfig } from './selection-config';
 import { unaffordableSessionQuote } from './session-errors';
 
@@ -180,30 +187,42 @@ export function affordableRouteSelect<
     );
 }
 
+export function afterTaken(taken: FreeClientError, error: unknown) {
+  if (error instanceof FreeClientError && error.sent) return error;
+  return selectionExhausted(error, taken) ||
+    error instanceof UnsentSellerBusyError ||
+    error instanceof BuyerRoutingError
+    ? taken
+    : new AfterFreeDispatch(error);
+}
+
 export function delegatedFreeResends(enabled: boolean) {
-  let retries = 0;
+  const lost = lostPlaces();
   let pending = false;
   let failure: FreeClientError | undefined;
   return {
     request: (request: Request) =>
       failure ? openDiscoveryRequest(request) : request,
     failure: () => failure,
+    lost,
     takeFreeResend() {
       const allowed = pending;
       pending = false;
       return allowed;
     },
     selectionError(error: unknown, unfit = false) {
+      const taken = lost.answer();
+      if (!failure && taken) return afterTaken(taken, error);
       if (!failure) return unfit ? unfitOutcome(error) : error;
       const outcome = unfitOutcome(error, failure);
       return outcome === failure ? failure : new AfterFreeDispatch(outcome);
     },
     get onResend() {
-      if (!enabled || retries >= FREE_BUYER.maxResends) return undefined;
+      if (!enabled || !lost.mayResend()) return undefined;
       return (error: FreeClientError) => {
         failure = error;
         pending = true;
-        retries++;
+        lost.resent();
       };
     },
   };

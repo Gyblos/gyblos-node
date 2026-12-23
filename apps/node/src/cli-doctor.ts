@@ -8,6 +8,7 @@ import {
   DOCTOR_CODES,
   DOCTOR_STATUS,
   FEE_PAYER_FUNDING,
+  type DoctorCheckName,
 } from '@gyblos/node/constants';
 import { sellerDoctor, type DoctorProbes } from '@gyblos/node/seller-doctor';
 import {
@@ -24,6 +25,10 @@ import { discoverySettings } from './seller-home';
 const STATUS_COLUMN = 4;
 const CHECK_COLUMN = 10;
 const CODE_COLUMN = 34;
+const PER_OFFER: readonly DoctorCheckName[] = [
+  DOCTOR_CHECKS.ENGINE,
+  DOCTOR_CHECKS.CAPACITY,
+];
 
 const identityHeading = (
   environment: Readonly<Record<string, string | undefined>>,
@@ -33,6 +38,12 @@ const identityHeading = (
     'Seller identity (public; `gyblos seller register` enrolls it in discovery):\n',
   );
 
+function atOnce(requests: number | undefined) {
+  if (requests === undefined) return '1 answer per offer';
+  if (requests === 1) return '1 answer in total';
+  return `${requests} answers in total; set the engine to serve at least ${requests} too (Ollama: OLLAMA_NUM_PARALLEL)`;
+}
+
 function writeLimits(
   write: (text: string) => void,
   limits: NonNullable<Awaited<ReturnType<typeof sellerDoctor>>['limits']>,
@@ -40,6 +51,7 @@ function writeLimits(
 ) {
   const { transport, maxFreeBuyers } = limits;
   write('Limits (effective; config.toml [limits] over the defaults):\n');
+  write(`  at once     ${atOnce(limits.maxConcurrentRequests)}\n`);
   write(`  connections ${transport.maxConnections} total\n`);
   write(
     `  requests    ${transport.requestsPerWindow}/min per buyer, ${transport.globalRequestsPerWindow}/min total\n`,
@@ -114,7 +126,7 @@ export async function doctor(
     const shown = check.code === DOCTOR_CODES.READY ? '' : check.code;
     // A per-offer check names its [[offers]] entry, counted from 1 as in the hints.
     const name =
-      check.check === DOCTOR_CHECKS.ENGINE && check.offer !== undefined
+      PER_OFFER.includes(check.check) && check.offer !== undefined
         ? `${check.check}[${check.offer + 1}]`
         : check.check;
     const where =

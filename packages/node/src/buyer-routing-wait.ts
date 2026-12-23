@@ -10,8 +10,13 @@ import {
 import type { OfferPricingKind } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
-import { PaidBuyerError } from './buyer-paid-error';
-import { deferBusy, type DeferringRequest } from './buyer-routing-defer';
+import { PaidBuyerError, UnsentSellerBusyError } from './buyer-paid-error';
+import {
+  deferAgain,
+  deferBusy,
+  resumeDeferred,
+  type DeferringRequest,
+} from './buyer-routing-defer';
 import {
   waitForRemoteSeller,
   type BuyerWaitScope,
@@ -38,7 +43,12 @@ export interface RouteCore {
   idlers: ReturnType<typeof createIdleWaiters>;
 }
 export interface RouteRequest extends BuyerRouteSelection, DeferringRequest {
-  ports: { sellerWait?(waiting: boolean): void; sellerBusy?(): void };
+  ports: {
+    sellerWait?(waiting: boolean): void;
+    sellerBusy?(): void;
+    relist?(error: unknown, signal: AbortSignal): Promise<boolean>;
+  };
+  refusal?: UnsentSellerBusyError;
   busyTold?: true;
   refusedAt?: number;
   excluded: Set<string>;
@@ -61,7 +71,11 @@ export function selectionPolicy(request: RouteRequest): BuyerRouteSelection {
 export function busy(): never {
   throw new BuyerRoutingError(BUYER_ROUTING_CODES.BUSY);
 }
-export function limitRefusals({ options }: RouteCore, request: RouteRequest) {
+export function limitRefusals(
+  { options }: RouteCore,
+  request: RouteRequest,
+  refusal: UnsentSellerBusyError,
+) {
   const { policy } = options;
   const now = (options.now ?? Date.now)();
   const limitMs =
@@ -69,7 +83,13 @@ export function limitRefusals({ options }: RouteCore, request: RouteRequest) {
       ? policy.queueWaitMs
       : BUYER_PAID_TIMEOUTS.requestMs;
   request.refusedAt ??= now;
-  if (now - request.refusedAt >= limitMs) return busy();
+  const ended = now - request.refusedAt >= limitMs;
+  if (
+    refusal.unreached &&
+    (ended || policy.onBusy === BUYER_BUSY_POLICIES.REJECT)
+  )
+    throw refusal;
+  if (ended) return busy();
 }
 export function fallback(
   state: RouteCore,
@@ -129,7 +149,7 @@ export function skipDoubtful(
     throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
   (request.doubted ??= new Set()).add(nodeId);
   request.excluded.add(nodeId);
-  request.retrying = undefined;
+  request.resumed = undefined;
   request.pinnedNodeId = undefined;
   request.waitingFor = undefined;
   request.wait?.dispose();
@@ -248,4 +268,46 @@ export function deferLocal(
     return false;
   }
   return deferBusy(request, nodeId, reroute, remote);
+}
+
+export async function waitAgain(
+  state: RouteCore,
+  request: RouteRequest,
+  error: unknown,
+  signal: AbortSignal,
+  checking: AbortSignal,
+) {
+  const { policy, pinnedNodeId, noCandidates } = state.options;
+  const rest = async (told: unknown) =>
+    (await request.ports.relist?.(told, checking)) === true;
+  if (error instanceof UnsentSellerBusyError) {
+    if (deferAgain(request)) {
+      request.refusal = error;
+      return true;
+    }
+    const othersFirst =
+      policy.onBusy === BUYER_BUSY_POLICIES.REROUTE &&
+      policy.allowPinnedFallback &&
+      error.nodeId === pinnedNodeId;
+    return !othersFirst && rest(error);
+  }
+  const deferred = noCandidates?.(error) ? request.deferred?.[0] : undefined;
+  if (!deferred) {
+    const rested = await rest(error);
+    if (rested) deferAgain(request);
+    return rested;
+  }
+  checking.throwIfAborted();
+  resumeDeferred(request, deferred);
+  const { refusal } = request;
+  request.refusal = undefined;
+  const rested = refusal !== undefined && (await rest(refusal));
+  await idle(
+    state,
+    request,
+    deferred.nodeId,
+    signal,
+    deferred.remote && !rested,
+  );
+  return true;
 }
