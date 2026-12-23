@@ -7,7 +7,7 @@ import { Connection } from '@number0/iroh';
 
 import { BUYER_CHANNEL_OBSERVATION } from '@gyblos/buyer/constants';
 import { BUYER_SELECTION_REFRESH } from '@gyblos/buyer/selection-refresh-constants';
-import { PORTS, SELLER_READINESS } from '@gyblos/config';
+import { PORTS, SELLER_DISCOVERY, SELLER_READINESS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BUYER_AUTH_ORIGIN } from '@gyblos/config/buyer-auth';
 import { trustAcceptanceIssuer } from '@gyblos/lab-harness/acceptance/buyer-session';
@@ -119,6 +119,12 @@ export function installCliE2eHooks() {
   if (catalogMs)
     Object.defineProperty(SELLER_PUBLIC_RECORDS, 'catalogMs', {
       value: Number(catalogMs),
+      enumerable: true,
+    });
+  const publishTickMs = process.env[CLI_E2E_ENV.publishTickMs];
+  if (publishTickMs)
+    Object.defineProperty(SELLER_DISCOVERY, 'tickMs', {
+      value: Number(publishTickMs),
       enumerable: true,
     });
   const channelWindow = process.env[CLI_E2E_ENV.channelWindow];

@@ -13,6 +13,7 @@ export const CLI_E2E_ENV = {
   pollMs: 'CLI_E2E_POLL_MS',
   readinessTickMs: 'CLI_E2E_READINESS_TICK_MS',
   catalogMs: 'CLI_E2E_CATALOG_MS',
+  publishTickMs: 'CLI_E2E_PUBLISH_TICK_MS',
   selectionRefreshMs: 'CLI_E2E_SELECTION_REFRESH_MS',
   legacyRoot: 'CLI_E2E_LEGACY_ROOT',
   desktopChosenPrices: 'CLI_E2E_DESKTOP_CHOSEN_PRICES',
