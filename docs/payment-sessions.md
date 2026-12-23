@@ -514,10 +514,11 @@ question ends while its channel opens, because the messages that open a channel
 do not carry the question.
 
 Two cases still carry `gyblos_never_sent: false` although the question did not
-leave: it is stopped, or its time runs out, while the deposit of a new channel
-is not confirmed, or while the buyer connects to send it. In the second case an
-API key gets its amount back a few seconds later, when the buyer has checked its
-journal.
+leave. One is a question that ends while the deposit of a new channel may have
+left the buyer and is not confirmed: it is stopped, its time runs out or a check
+fails. The other is a question that is stopped, or whose time runs out, while
+the buyer connects to send it; an API key then gets its amount back a few
+seconds later, when the buyer has checked its journal.
 
 If there is no answer with the new quote either, the buyer says that the
 question was not sent only when no seller received it. If the seller received it
