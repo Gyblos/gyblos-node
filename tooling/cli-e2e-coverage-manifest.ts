@@ -110,9 +110,6 @@ export function cliWords(
   return new Set([...commandWordsOf(paths), ...values]);
 }
 
-const SERVICE_MANAGER =
-  'Registers the seller with the operating system service manager (systemd user unit or launchd agent), which the E2E harness does not run; tests/node-service-cli.test.ts and tests/node-service-restart.test.ts cover it.';
-
 export const CLI_E2E_COVERAGE: CliE2eCoverage = {
   tests: {
     setup: ['tests/support/cli-e2e-host.ts', 'tests/lab/cli-e2e-help.test.ts'],
@@ -122,6 +119,9 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
       'tests/lab/cli-e2e-lifecycle.test.ts',
       'tests/lab/cli-e2e-seller-records.test.ts',
     ],
+    'seller service install': ['tests/support/cli-e2e-first-day.ts'],
+    'seller service restart': ['tests/support/cli-e2e-first-day.ts'],
+    'seller service uninstall': ['tests/support/cli-e2e-first-day.ts'],
     'seller status': ['tests/lab/cli-e2e-engine-loading.test.ts'],
     'buyer init': [
       'tests/support/cli-e2e-host.ts',
@@ -182,12 +182,6 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
     ],
   },
   exceptions: {
-    'seller service install': { kind: OUT_OF_HARNESS, reason: SERVICE_MANAGER },
-    'seller service uninstall': {
-      kind: OUT_OF_HARNESS,
-      reason: SERVICE_MANAGER,
-    },
-    'seller service restart': { kind: OUT_OF_HARNESS, reason: SERVICE_MANAGER },
     'seller update': {
       kind: OUT_OF_HARNESS,
       reason:
