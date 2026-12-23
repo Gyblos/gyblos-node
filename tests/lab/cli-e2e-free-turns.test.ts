@@ -8,14 +8,10 @@ import {
   CLI_E2E_PRICES,
   cliE2eHost,
 } from '../support/cli-e2e-host';
-import {
-  PARTIAL,
-  READ_MS,
-  STOP_OPTIONS,
-  stream,
-} from '../support/cli-e2e-stop';
+import { PARTIAL, STOP_OPTIONS, stream } from '../support/cli-e2e-stop';
 import { chunk, contractCompletion, HEADERS } from '../support/fake-openai';
 
+const READ_MS = 150_000;
 const WAITING = 4;
 const ANSWER_MS = 6_000;
 const APART_MS = 200;
