@@ -1,0 +1,81 @@
+import type { Connection } from '@number0/iroh';
+
+import { BATCH_METHODS } from '@gyblos/protocol/batch-channel';
+import type { SessionStopTarget } from '@gyblos/protocol/session-stop';
+
+import type { BatchChannelService } from './batch-server';
+import { HTTP_OVER_IROH } from './constants';
+
+interface HeldConnection {
+  serving: number;
+  running?: SessionStopTarget;
+  stopped: boolean;
+  release(): void;
+}
+
+const sameRequest = (
+  running: SessionStopTarget | undefined,
+  target: SessionStopTarget,
+) =>
+  running?.channelId === target.channelId &&
+  running.requestId === target.requestId;
+
+function watched(
+  mine: HeldConnection,
+  service: BatchChannelService,
+): BatchChannelService {
+  return {
+    ...service,
+    async exchange(request, ...rest) {
+      if (request.method !== BATCH_METHODS.EXECUTE)
+        return service.exchange(request, ...rest);
+      const { params } = request;
+      mine.running = params;
+      try {
+        return await service.exchange(request, ...rest);
+      } finally {
+        if (mine.running === params) mine.running = undefined;
+      }
+    },
+  };
+}
+
+export function createPeerConnections() {
+  const held = new Map<string, HeldConnection>();
+  return {
+    hold(slot: string, connection: Connection, leases: (() => void)[]) {
+      const mine: HeldConnection = {
+        serving: 0,
+        stopped: false,
+        release() {
+          connection.close(HTTP_OVER_IROH.streamCloseCode, []);
+          for (const release of leases) release();
+        },
+      };
+      held.set(slot, mine);
+      return {
+        watch: (service: BatchChannelService) => watched(mine, service),
+        serve() {
+          mine.serving++;
+          return () => {
+            mine.serving--;
+            mine.stopped = false;
+          };
+        },
+        end() {
+          if (held.get(slot) === mine) held.delete(slot);
+        },
+      };
+    },
+    stopped(slot: string, target: SessionStopTarget) {
+      const current = held.get(slot);
+      if (current && sameRequest(current.running, target))
+        current.stopped = true;
+    },
+    replace(slot: string) {
+      const current = held.get(slot);
+      if (current?.serving === 0 || (current?.serving === 1 && current.stopped))
+        current.release();
+    },
+  };
+}

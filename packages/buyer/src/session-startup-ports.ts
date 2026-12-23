@@ -3,7 +3,6 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import type { BuyerApiKeyOperation } from '@gyblos/node/buyer-api-keys';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
-import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import { withBatchOutputLimit } from '@gyblos/protocol/batch-channel';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { inferenceNeedsTools } from '@gyblos/protocol/inference';
@@ -21,7 +20,7 @@ import {
 } from './confirmed-listing';
 import { observeBuyerExecution } from './execution-observation';
 import { selectWinner } from './free-selection';
-import type { ChatPayment, ChatResult } from './free-sse';
+import type { ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
 import { relisting, type ListingRenewal } from './listing-renewal';
@@ -32,6 +31,7 @@ import {
   type RoutedModel,
 } from './model-routes';
 import { paidRequote, requotedPaidAttempt, settleAnswer } from './paid-attempt';
+import { approvedPayment, stoppableTurn } from './paid-stop';
 import { pinnedSelection } from './pinned-selection';
 import {
   automaticPoolRoute,
@@ -200,19 +200,22 @@ export async function executePaidSession(
   const id = quote.offer.requestId;
   if (state.selections.has(id)) return sessionFail(SESSION_CODES.BINDING);
   const scope = (state.openingIntent ??= new AsyncLocalStorage());
+  const turn = stoppableTurn(current);
   state.selections.set(id, {
     ...winner,
+    stopping: turn.stopping,
+    stop: turn.stop,
     permission,
     progress,
     dispatch,
     ...(confirmed === true && !permission && { replacementConfirmed: true }),
   });
   attemptRouteStarted(dispatch, true);
-  if (sending)
-    state.sending.set(id, () => {
-      dispatchSent(dispatch);
-      sending();
-    });
+  state.sending.set(id, () => {
+    if (sending) dispatchSent(dispatch);
+    sending?.();
+    turn.dispatched();
+  });
   let result: Awaited<ReturnType<typeof manager.execute>>;
   try {
     result = await scope.run(openingIntent, () =>
@@ -220,7 +223,7 @@ export async function executePaidSession(
         manager.execute(
           winner.quote,
           input,
-          current,
+          turn.work,
           onDelta
             ? (text) => onDelta(text, winner.quote.offer.requestDigest)
             : undefined,
@@ -230,18 +233,9 @@ export async function executePaidSession(
   } finally {
     state.selections.delete(id);
     state.sending.delete(id);
+    turn.close();
   }
-  const payment: ChatPayment = {
-    verdict: SESSION_VERDICTS.APPROVED,
-    maxAtomic: winner.quote.offer.maxAtomic,
-    expectedAtomic: result.approval.approvedAtomic,
-    chargedAtomic: null,
-    sellerAtomic: null,
-    feeAtomic: null,
-    refundedAtomic: null,
-    recorded: true,
-    session: result.approval,
-  };
+  const payment = approvedPayment(quote.offer.maxAtomic, result.approval);
   await recordApiKeyPayment(permission, payment);
   return { ...result.value, payment };
 }

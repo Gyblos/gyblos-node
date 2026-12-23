@@ -186,6 +186,7 @@ export interface BatchSellerOptions extends BatchCommonOptions {
 
 export interface BatchSellerContext {
   blockExecutions: Set<string>;
+  wholeExecutions: Set<string>;
   options: BatchSellerOptions;
   store: import('./batch-session-store').BatchStore;
   requirements: PaymentRequirements;

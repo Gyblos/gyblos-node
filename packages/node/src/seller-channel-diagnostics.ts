@@ -61,6 +61,8 @@ const EXPECTED: readonly string[] = [
   SESSION_CODES.BUSY,
   SESSION_CODES.CLOSED,
   SESSION_CODES.LIMIT,
+  SESSION_CODES.REQUEST_DECLINED,
+  PAID_EXECUTION_CODES.BUDGET_EXHAUSTED,
 ];
 function typedCode(error: unknown) {
   if (

@@ -16,7 +16,6 @@ import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const DEPOSIT = 1_000_000n;
-const CHARGE = 8n;
 const CUT = 'synthetic question cut short';
 const OPTIONS = {
   skip: NATIVE_CAPABILITY.transportSkip,
@@ -54,7 +53,7 @@ for (const moment of Object.values(CUT_MOMENTS))
         const row = await sellerRow(buyer, first);
         assert.equal(row?.uncertain, false);
         assert.equal(first.asked(CUT), 1);
-        assert.equal(await buyer.balance(), funded - 2n * DEPOSIT - CHARGE);
+        assert.equal(await buyer.balance(), funded - 2n * DEPOSIT);
         assert.equal((await buyer.pool()).length, 2);
         assert.equal(host.externalBlocked(), false);
       } finally {
@@ -106,7 +105,7 @@ void test(
       const again = await answeredBy(buyer, first, 'synthetic again');
       assert.equal(again.execution, 'paid', JSON.stringify(again));
       assert.equal(first.asked(CUT), 1);
-      assert.equal(await buyer.balance(), funded - 2n * DEPOSIT - CHARGE);
+      assert.equal(await buyer.balance(), funded - 2n * DEPOSIT);
       assert.equal(host.externalBlocked(), false);
     } finally {
       await host.close();

@@ -32,6 +32,12 @@ import {
   settleChat,
 } from './buyer-chat-report';
 import { uncertainMessage, walletExitCode } from './buyer-chat-shortfall';
+import {
+  interruptedTwice,
+  interruptibleTurn,
+  stoppedText,
+  type StopAnswer,
+} from './buyer-chat-stop';
 import { turnTimingFor, type TurnTiming } from './buyer-chat-timing';
 import { startupFailure } from './buyer-free-main';
 import {
@@ -53,6 +59,7 @@ export interface ChatSessionOptions {
   network?: SolanaNetwork;
   usdc?: boolean;
   request: typeof fetch;
+  stop?: StopAnswer;
   read: () => Promise<string | undefined>;
   write: (text: string) => void;
   document?: (text: string) => void;
@@ -71,6 +78,7 @@ type ChatStarter = (options: { port: number }) => Promise<{
     network?: SolanaNetwork;
     usdc?: boolean;
     request: typeof fetch;
+    stop?: StopAnswer;
     timing?: TurnTiming;
   };
   close(): Promise<void>;
@@ -93,6 +101,7 @@ export async function runTerminal(
   signal?: AbortSignal,
   inspect?: PaymentInspector,
   documents?: Writable,
+  interrupted?: () => void,
 ): Promise<number | undefined> {
   if (signal?.aborted) return;
   const controller = new AbortController();
@@ -108,7 +117,7 @@ export async function runTerminal(
   };
   signal?.addEventListener('abort', abort, { once: true });
   if (signal?.aborted) abort();
-  input.onInterrupt(abort);
+  input.onInterrupt(interrupted ?? abort);
   let exitCode: number | undefined;
   try {
     exitCode = await runOwnedChat(
@@ -226,6 +235,7 @@ export async function chatSession(
       reportRejected(options, CONVERSATION_REJECTED);
       continue;
     }
+    const turn = interruptibleTurn(options.signal, options.stop);
     const input = {
       model: options.model,
       maxTokens: options.maxTokens,
@@ -234,12 +244,12 @@ export async function chatSession(
       paid,
       automatic: options.automatic,
       write: options.write,
-      signal: options.signal,
+      signal: turn.signal,
     };
     options.timing?.begin();
-    const result = await (options.turn
-      ? options.turn(input)
-      : chatTurn(input, options.request));
+    const result = await (
+      options.turn ? options.turn(input) : chatTurn(input, options.request)
+    ).finally(turn.close);
     if (result.status === CHAT_TURN_STATUSES.REJECTED) {
       reportRejected(options, '\nQuestion rejected before sending.\n');
       continue;
@@ -253,8 +263,9 @@ export async function chatSession(
       options.timing === undefined
         ? undefined
         : ((await options.timing.next()) ?? null);
-    reportTurn(result, options, timing);
-    if (result.status === CHAT_TURN_STATUSES.UNCERTAIN) {
+    const stopped = turn.stopped() ? stoppedText(result) : undefined;
+    reportTurn(result, options, timing, stopped);
+    if (result.status === CHAT_TURN_STATUSES.UNCERTAIN && !stopped) {
       if (!options.json) options.write(uncertainMessage(result.neverSent));
       return {
         requestDigest: paid ? result.requestDigest : undefined,
@@ -344,8 +355,8 @@ export async function main(
     ...listingOptions(parsed.values, progressOutput),
   };
   const controller = new AbortController();
-  const cancel = () => controller.abort();
-  process.once('SIGINT', cancel);
+  const cancel = interruptedTwice(() => controller.abort());
+  process.on('SIGINT', cancel);
   try {
     const signal = options?.signal
       ? AbortSignal.any([controller.signal, options.signal])
@@ -369,6 +380,7 @@ export async function main(
       signal,
       undefined,
       json ? answers : undefined,
+      cancel,
     );
     if (exitCode !== undefined) process.exitCode = exitCode;
   } catch (error) {

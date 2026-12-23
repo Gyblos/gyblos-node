@@ -262,8 +262,9 @@ unreadable file falls back to the defaults and never stops a withdraw.
   (the provider refused the request, HTTP 400 or 422), `ENGINE_AUTH_FAILED` (the
   key), `ENGINE_QUOTA_EXHAUSTED` (no credit), `ENGINE_RATE_LIMITED`,
   `ENGINE_UNAVAILABLE` (no connection, a server error or any other refusal),
-  `ENGINE_INTERRUPTED`, `ENGINE_TIMEOUT` or `ENGINE_INVALID_RESPONSE`. The
-  provider's status, body and message are never recorded.
+  `ENGINE_INTERRUPTED` (the stream broke after some text), `ENGINE_TIMEOUT` or
+  `ENGINE_INVALID_RESPONSE` (the answer cannot be served, before or after text).
+  The provider's status, body and message are never recorded.
 
   `SELLER_CHAIN_STALE` (`error`) marks a paid request refused when it is
   reserved (plain or block mode) because the seller has not seen the channel

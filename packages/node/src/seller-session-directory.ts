@@ -9,19 +9,20 @@ import {
   batchFail,
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
-import type { BatchStreamTextEvent } from '@gyblos/protocol/batch-stream';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
-import type {
-  BatchBlockExchange,
-  BatchExchangeTail,
-} from '@gyblos/transport-iroh/batch-server';
+import type { BatchExchangeTail } from '@gyblos/transport-iroh/batch-server';
 
-import { createLongRequestBudget } from './seller-long-requests';
+import {
+  createLongRequestBudget,
+  mayRunLong,
+  observeOutput,
+} from './seller-long-requests';
 import {
   startSellerSessions,
   type SellerSessionHost,
   type SellerSessionOptions,
 } from './seller-sessions';
+import { createSellerStops } from './stopped-generation';
 
 export interface SellerSessionComposition {
   registry: BatchSellerRegistry;
@@ -36,6 +37,7 @@ interface State {
   active?: Promise<unknown>;
   closed: boolean;
   long: ReturnType<typeof createLongRequestBudget>;
+  stops: ReturnType<typeof createSellerStops>;
 }
 async function host(state: State, peer: string) {
   let current = state.hosts.get(peer);
@@ -91,31 +93,6 @@ async function close(state: State) {
     [...state.hosts.values()].map((current) => current.close()),
   );
 }
-function observeOutput(
-  onDelta:
-    ((text: string, event: BatchStreamTextEvent) => Promise<void>) | undefined,
-  blocks: BatchBlockExchange | undefined,
-) {
-  let published = false;
-  return {
-    published: () => published,
-    onDelta: onDelta
-      ? async (text: string, event: BatchStreamTextEvent) => {
-          await onDelta(text, event);
-          if (text) published = true;
-        }
-      : undefined,
-    blocks: blocks
-      ? async (
-          checkpoint: Parameters<BatchBlockExchange>[0],
-          accept: Parameters<BatchBlockExchange>[1],
-        ) => {
-          if (!checkpoint.terminal && checkpoint.text) published = true;
-          await blocks(checkpoint, accept);
-        }
-      : undefined,
-  };
-}
 function exchange(
   state: State,
   request: BatchChannelRequest,
@@ -135,18 +112,23 @@ function exchange(
     const cut = state.long.admit(request, peer);
     const current = await host(state, peer);
     const charged = current.chargedAtomic?.();
-    const output = observeOutput(onDelta, blocks);
+    const output = observeOutput(onDelta, blocks, mayRunLong(request));
+    let halted: AbortSignal | undefined;
     try {
-      const reply = await current.service.exchange(
-        request,
-        peer,
-        signal,
-        output.onDelta,
-        output.blocks,
-        blockMode,
-        route,
-        onFragment,
-      );
+      const reply = await state.stops.run(request, peer, (halt) => {
+        halted = halt;
+        return current.service.exchange(
+          request,
+          peer,
+          signal,
+          output.onDelta,
+          output.blocks,
+          blockMode,
+          route,
+          onFragment,
+          halt,
+        );
+      });
       if (cut && current.chargedAtomic?.() === charged) cut.unpaid();
       if (request.method === BATCH_METHODS.APPROVE)
         state.long.approved(
@@ -156,8 +138,12 @@ function exchange(
         );
       return reply;
     } catch (error) {
-      if (cut && current.chargedAtomic?.() === charged)
-        cut.failed(batchError(error).code, output.published());
+      if (
+        cut &&
+        current.chargedAtomic?.() === charged &&
+        output.cut(error, signal, halted)
+      )
+        cut.unpaid();
       throw error;
     } finally {
       // An OPEN with a lost acknowledgement still owns its live recovery timer.
@@ -177,6 +163,7 @@ export async function startSellerSessionHost(
     hosts: new Map(),
     closed: false,
     long: createLongRequestBudget(options.longRequests ?? true, options.now),
+    stops: createSellerStops(),
   };
   try {
     // Recovery does not depend on the newly configured capacity.
@@ -189,6 +176,7 @@ export async function startSellerSessionHost(
   }
   return {
     service: {
+      stop: state.stops.stop,
       exchange: (request, peer, signal, ...tail) =>
         exchange(state, request, peer, signal, ...tail),
       resumeBlock: (approval, peer, signal) =>

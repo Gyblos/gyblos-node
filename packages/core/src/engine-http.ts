@@ -2,7 +2,7 @@
 // server-sent event stream as the data of each event with per-event and per-stream caps. Malformed UTF-8
 // is a frame failure and anything over a cap a bound failure, so adapters classify both through
 // engine-failures. Pure; web streams only.
-import { BoundFailure, FrameFailure } from './engine-failures';
+import { BoundFailure, BrokenStream } from './engine-failures';
 
 // The body as UTF-8 text, refused once it exceeds maxBytes.
 export async function boundedText(response: Response, maxBytes: number) {
@@ -22,7 +22,7 @@ export async function boundedText(response: Response, maxBytes: number) {
     return text + decoder.decode();
   } catch (error) {
     if (error instanceof BoundFailure) throw error;
-    throw new FrameFailure();
+    throw new BrokenStream();
   } finally {
     await reader.cancel().catch(() => {});
   }
@@ -92,7 +92,7 @@ export async function* serverSentData(
       try {
         text = decoder.decode(part.value, { stream: !part.done });
       } catch {
-        throw new FrameFailure();
+        throw new BrokenStream();
       }
       received += text.length;
       if (received > limits.streamCharacters) throw new BoundFailure();

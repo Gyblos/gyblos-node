@@ -169,7 +169,7 @@ void test('engine-anthropic maps max_tokens to length and stop_sequence to stop;
     async (server) => {
       assert.equal(
         await code(engineAt(server.base)),
-        ENGINE_ERROR_CODES.INTERRUPTED,
+        ENGINE_ERROR_CODES.INVALID_RESPONSE,
       );
     },
   );
