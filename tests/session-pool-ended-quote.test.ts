@@ -4,6 +4,7 @@ import { test, type TestContext } from 'node:test';
 import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
+import { OPENING_STATUS } from '@gyblos/protocol/payment-session';
 
 import { multisellerLoopback } from './support/multiseller-session';
 
@@ -36,6 +37,12 @@ async function endingQuotes(
       end();
       return hints();
     };
+  Object.assign(f.a.buyerOptions, {
+    openingStatus: async () =>
+      f.a.calls.includes('deposit')
+        ? OPENING_STATUS.PRESENT
+        : OPENING_STATUS.UNKNOWN,
+  });
   let signed = 0;
   f.a.buyerOptions.payer = {
     ...payer,

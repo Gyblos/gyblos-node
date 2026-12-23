@@ -3,6 +3,7 @@ import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 
@@ -43,10 +44,10 @@ async function market(t: TestContext, deposits: number) {
         winner,
       );
     };
-  const duringRelease = (run: () => Promise<unknown>) => {
-    const { observe } = f.a.sellerOptions;
+  const duringRelease = (run: () => Promise<unknown>, rig = f.a) => {
+    const { observe } = rig.sellerOptions;
     let observed = 0;
-    f.a.sellerOptions.observe = async (id) => {
+    rig.sellerOptions.observe = async (id) => {
       if (++observed === 2) await run();
       return observe(id);
     };
@@ -92,6 +93,45 @@ void test('two questions that choose the same idle deposit at the same moment ar
     answers.map((answer) => answer.value.text),
     ['ok!', 'ok!'],
   );
+  assert.deepEqual([sent('deposit'), sent('refund')], [SELLERS, SELLERS / 2]);
+});
+
+void test('a question that waited for a release is answered while the check of another channel is still running', async (t) => {
+  const { f, sent, idle, other, third, fourth, asking, duringRelease } =
+    await market(t, SELLERS / 2);
+  const earlier = createBuyerSessionPool(f.options);
+  await asking(earlier)(idle, 1);
+  await asking(earlier)(other, 10);
+  await earlier.close();
+  const { expiredCheckMs } = BATCH_SESSION_DEFAULTS;
+  const now = f.options.now() + expiredCheckMs;
+  for (const rig of f.rigs) rig.time(now);
+  const { policy } = f.options;
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    policy: { ...policy, lifetimeMs: policy.lifetimeMs - expiredCheckMs },
+  });
+  t.after(buyer.close);
+  const ask = asking(buyer);
+  const checking = batchDeferred<void>();
+  const checked = batchDeferred<void>();
+  const { observe } = f.a.sellerOptions;
+  f.a.sellerOptions.observe = async (id) => {
+    checking.resolve();
+    await checked.promise;
+    return observe(id);
+  };
+  const pass = buyer.returnExpired(t.signal);
+  await checking.promise;
+  let waited: ReturnType<typeof ask> | undefined;
+  duringRelease(async () => {
+    waited = ask(fourth, 40);
+    waited.catch(() => undefined).finally(checked.resolve);
+    await delay(300);
+  }, f.b);
+  assert.equal((await ask(third, 20, 500)).value.text, 'ok!');
+  assert.equal((await waited)?.value.text, 'ok!');
+  await pass;
   assert.deepEqual([sent('deposit'), sent('refund')], [SELLERS, SELLERS / 2]);
 });
 

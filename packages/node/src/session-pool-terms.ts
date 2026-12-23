@@ -55,7 +55,10 @@ export async function poolTerms<Remote extends BatchDestination>(
     } catch (error) {
       const freeing = released && released();
       if (!heldByCheck(error) || !(checked() || freeing)) throw error;
-      if (freeing) await bounded(state.admission.releases.ended(), signal);
+      if (freeing) {
+        await bounded(state.admission.releases.ended(), signal);
+        continue;
+      }
       const window = AbortSignal.any([
         signal,
         AbortSignal.timeout(state.operationMs),
