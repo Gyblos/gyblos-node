@@ -22,13 +22,13 @@ import { buyerQuestionDigest } from './batch-block-buyer';
 import {
   prepareNewChannel,
   RefusedChannelPreparation,
+  rejectUnfinishedClose,
   UnsentChannelRequestError,
   UnsentSellerChoiceError,
   verifyOpeningQuote,
   type StartChannelWork,
 } from './buyer-channel-prepare';
 import { UnopenedQuoteError } from './buyer-opening-retry';
-import { remoteBusy } from './buyer-paid-error';
 import { UnsentSellerBusyError } from './buyer-routing';
 import type { Current, State } from './buyer-session';
 import {
@@ -223,14 +223,7 @@ async function settlePrevious<Remote extends BatchDestination>(
     if (await opened.host.reconcile(signal)) return;
     await start(() => opened.host.close(signal));
   } catch (cause) {
-    if (
-      switching ||
-      signal.aborted ||
-      !(cause instanceof BatchChannelError) ||
-      remoteBusy(cause)
-    )
-      throw cause;
-    throw new UnsentChannelRequestError(opened.terms.sellerNodeId, cause);
+    rejectUnfinishedClose(opened.terms.sellerNodeId, cause, signal, switching);
   }
 }
 
