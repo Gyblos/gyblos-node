@@ -298,9 +298,7 @@ export function createCatalogRoutes(settings: {
           : Promise.reject(new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE));
       return read();
     },
-    async reread() {
-      if (settings.now() >= retryAt) await reread();
-    },
+    reread,
   };
 }
 

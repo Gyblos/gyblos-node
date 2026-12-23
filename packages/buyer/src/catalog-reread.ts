@@ -20,17 +20,24 @@ export function untilAborted<T>(
 export function sharedReads<T>(refresh: () => Promise<T>, now: () => number) {
   let pending: Promise<T> | undefined;
   let rereadAt = 0;
-  const read = () =>
-    (pending ??= refresh().finally(() => {
+  let spent = false;
+  const read = () => {
+    if (pending) return pending;
+    spent = false;
+    pending = refresh().finally(() => {
       pending = undefined;
-    }));
+      rereadAt = now() + CATALOG_ROUTES.rereadMs;
+    });
+    return pending;
+  };
   return {
     read,
     async reread() {
-      const current = now();
-      if (!pending && current < rereadAt) return;
-      rereadAt = current + CATALOG_ROUTES.rereadMs;
-      await read();
+      if (!pending && (spent || now() < rereadAt)) return;
+      const extra = !pending;
+      const reading = read();
+      spent = extra;
+      await reading;
     },
   };
 }

@@ -65,6 +65,7 @@ import {
 } from './free-sse';
 import { httpDiagnostics, httpRequestLifecycle } from './http-diagnostics';
 import { listModels } from './model-list';
+import { namesNoModel } from './model-routes';
 import { bearerAuthorizer } from './paid-token';
 import {
   localIdentity,
@@ -143,17 +144,21 @@ async function chatInput(
   sellerWait?: (waiting: boolean) => void,
 ) {
   const body = await readBody(request, signal);
-  return withReread(settings.catalogRoutes, signal, async () =>
-    routedInput(
-      api,
-      body,
-      await routedSettings(settings, signal),
-      streaming,
-      selectedSellerAllowed,
-      request.headers[BUYER_API.EXPLICIT_FREE_HEADER] ===
-        OFFER_PRICING_KINDS.FREE,
-      sellerWait,
-    ),
+  const named = selectedSellerAllowed || !namesNoModel(body);
+  return withReread(
+    named ? settings.catalogRoutes : undefined,
+    signal,
+    async () =>
+      routedInput(
+        api,
+        body,
+        await routedSettings(settings, signal),
+        streaming,
+        selectedSellerAllowed,
+        request.headers[BUYER_API.EXPLICIT_FREE_HEADER] ===
+          OFFER_PRICING_KINDS.FREE,
+        sellerWait,
+      ),
   );
 }
 async function serveChat(
