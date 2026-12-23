@@ -185,7 +185,11 @@ const unspentAtomic = (rows: readonly DesktopChannel[]) =>
   );
 
 export function openChannelsAtomic(rows: readonly DesktopChannel[]) {
-  return unspentAtomic(liveChannels(rows).filter((row) => !row.depositPending));
+  return unspentAtomic(
+    liveChannels(rows).filter(
+      (row) => !row.depositPending && !row.refundSettled,
+    ),
+  );
 }
 
 export function openingChannelsAtomic(rows: readonly DesktopChannel[]) {
@@ -196,7 +200,12 @@ export function channelMoneyKey(list: DesktopChannelList | null) {
   if (!list) return null;
   return liveChannels(list.channels)
     .map((row) =>
-      [row.channelId, row.depositAtomic, row.depositPending].join(':'),
+      [
+        row.channelId,
+        row.depositAtomic,
+        row.depositPending,
+        row.refundSettled,
+      ].join(':'),
     )
     .sort()
     .join(' ');

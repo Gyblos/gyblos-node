@@ -1,6 +1,7 @@
-import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { UnopenedQuoteError } from '@gyblos/node/batch-buyer';
 import { isFreePrices } from '@gyblos/node/buyer-quote-execution';
 import { bounded } from '@gyblos/node/operation';
+import { withBatchOutputLimit } from '@gyblos/protocol/batch-channel';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { CONTROL_METERING_MODES, P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
@@ -29,6 +30,7 @@ import { listingRenewal } from './listing-renewal';
 import { routedRequest } from './model-routes';
 import { BUYER_CHANNEL_PREPARATION_DIAGNOSTICS } from './preparation-constants';
 import { automaticPoolRoute } from './quote-selection';
+import { UNOPENED_QUOTE_RETRIES } from './requote-constants';
 import { classifyPaidError } from './session-errors';
 import type { makeManager, SessionState } from './session-manager';
 import {
@@ -60,13 +62,6 @@ export function preparationReason(error: unknown) {
   );
 }
 
-function preparationMaximum(perAnswer: string) {
-  const { minDepositAtomic } = BATCH_SESSION_DEFAULTS;
-  return perAnswer !== '0' && BigInt(perAnswer) < BigInt(minDepositAtomic)
-    ? perAnswer
-    : minDepositAtomic;
-}
-
 export function preparationRefusal(error: unknown) {
   const view = chatErrorView(error, classifyPaidError);
   if (view.code === FREE_BUYER_CODES.INTERNAL) return preparationReason(error);
@@ -75,6 +70,17 @@ export function preparationRefusal(error: unknown) {
 }
 
 export async function prepareSellerChannel(
+  ...input: Parameters<typeof prepareQuotedChannel>
+) {
+  for (let retries = UNOPENED_QUOTE_RETRIES; ; retries--)
+    try {
+      return await prepareQuotedChannel(...input);
+    } catch (error) {
+      if (retries === 0 || !(error instanceof UnopenedQuoteError)) throw error;
+    }
+}
+
+async function prepareQuotedChannel(
   context: Context,
   options: BuyerStartupOptions,
   manager: ReturnType<typeof makeManager>,
@@ -101,7 +107,14 @@ export async function prepareSellerChannel(
       maxTokens: prepared.config.request.maxTokens,
     },
   );
-  const route = { pinnedNodeId: target.nodeId };
+  const route = {
+    pinnedNodeId: target.nodeId,
+    question: {
+      maxTokens: withBatchOutputLimit({ maxTokens: request.maxTokens })
+        .maxTokens,
+      inputTokens: async () => 0,
+    },
+  };
   const guard = listingGuardFor(
     options,
     target.nodeId,
@@ -123,7 +136,6 @@ export async function prepareSellerChannel(
       signal,
       {
         ...request,
-        maxAtomic: preparationMaximum(request.maxAtomic),
         priceCeilings: choice
           ? choiceLimits(options, choice, request, request)
           : request.priceCeilings,

@@ -27,6 +27,7 @@ import {
   type BatchDestination,
 } from '@gyblos/transport-iroh/batch-client';
 
+import { UnopenedQuoteError } from './buyer-opening-retry';
 import { UnsentSellerBusyError } from './buyer-routing';
 import type { BuyerSessionOptions } from './buyer-session';
 
@@ -168,12 +169,11 @@ export async function verifyUnsentPoolQuote(
   try {
     return await verifyBatchQuote(quote, terms, peer, now);
   } catch (error) {
-    if (
-      error instanceof BatchChannelError &&
-      !error.remote &&
-      error.code === SESSION_CODES.LIMIT
-    )
+    if (!(error instanceof BatchChannelError) || error.remote) throw error;
+    if (error.code === SESSION_CODES.LIMIT)
       throw new UnsentChannelLimitError(quote.offer.nodeId);
+    if (error.code === PAID_EXECUTION_CODES.EXPIRED)
+      throw new UnopenedQuoteError(quote.offer.nodeId);
     throw error;
   }
 }
@@ -249,6 +249,8 @@ export async function prepareNewChannel<Remote extends BatchDestination>(
     if (error instanceof BatchClientError) {
       if (error.code === PAID_EXECUTION_CODES.PEER)
         throw new UnsentChannelPeerError(terms.sellerNodeId);
+      if (error.code === PAID_EXECUTION_CODES.EXPIRED)
+        throw new UnopenedQuoteError(terms.sellerNodeId);
       if (remotePreparationBusy(error))
         throw new UnsentSellerBusyError(terms.sellerNodeId, true);
     }

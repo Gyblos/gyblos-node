@@ -10,6 +10,7 @@ import {
 } from '@gyblos/buyer/paid-attempt';
 import { RetiredSellerChannel } from '@gyblos/buyer/session-retirement';
 import {
+  ClosedChannelQuoteError,
   ExpiredFundedQuoteError,
   UnsentSessionPreflightError,
 } from '@gyblos/node/batch-buyer';
@@ -188,6 +189,25 @@ void test('a retired seller on the re-quoted attempt ends the request as UNAVAIL
   assert.equal(runs, 2);
 });
 
+void test('after a closed channel the question is quoted again as a first attempt, and a seller still finishing that close is waited for as busy', async () => {
+  const attempts: boolean[] = [];
+  const busy = new UnsentSellerBusyError('seller-a');
+  await assert.rejects(
+    requotedPaidAttempt(
+      async (_winner, requoted) => {
+        attempts.push(requoted);
+        if (attempts.length === 1)
+          throw new ClosedChannelQuoteError('seller-a');
+        throw busy;
+      },
+      priced('first', '10', '20'),
+      async () => priced('second', '10', '20'),
+    ),
+    (error: unknown) => error === busy,
+  );
+  assert.deepEqual(attempts, [false, false]);
+});
+
 void test('terminalRequoteError maps a retired or busy seller to UNAVAILABLE and a wallet shortfall to the shortfall, and leaves other errors unchanged', () => {
   const retired = terminalRequoteError(
     new RetiredSellerChannel('seller-a'),
@@ -256,24 +276,38 @@ void test('a re-quote with an equal or lower maximum amount is accepted', async 
   }
 });
 
-void test('a busy seller on the re-quote ends the request as expired', async (t) => {
+void test('a busy seller on the re-quote ends the request as expired after a deposit, and is waited for as busy before one', async (t) => {
   const f = await batchConversation();
   t.after(f.close);
   const first = await f.quote(1);
   const nodeId = first.offer.nodeId;
+  const busy = new UnsentSellerBusyError(nodeId);
   const requote = paidRequote(
     async (): Promise<BuyerQuoteWinner> => {
-      throw new UnsentSellerBusyError(nodeId);
+      throw busy;
     },
     new AbortController().signal,
     false,
     noUnresolved,
   );
+  const asked = (ended: Error) =>
+    requotedPaidAttempt(
+      async () => {
+        throw ended;
+      },
+      { nodeId, quote: first },
+      requote,
+    );
+  const expired = new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
   await assert.rejects(
-    requote({ nodeId, quote: first }),
+    asked(expired),
     (error: unknown) =>
       error instanceof ExpiredFundedQuoteError &&
       error.code === PAID_EXECUTION_CODES.EXPIRED,
+  );
+  await assert.rejects(
+    asked(new ClosedChannelQuoteError(nodeId)),
+    (error: unknown) => error === busy,
   );
 });
 

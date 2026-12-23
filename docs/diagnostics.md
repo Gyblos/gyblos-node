@@ -164,6 +164,11 @@ unreadable file falls back to the defaults and never stops a withdraw.
   observing or closing an idle channel throws, and
   `IDLE_DEPOSIT_CLOSE_UNSETTLED` when its close returns no settlement in time.
   The record holds no error text.
+- **Earlier closes a buyer could not finish.** Component `buyer-channel`,
+  operation `finish-previous-close`, phase `close`: `PREVIOUS_CLOSE_UNFINISHED`
+  when a question needs the earlier channel of its seller closed and the close
+  cannot be proven. The question is refused as never sent. The record holds the
+  typed cause when there is one, and no error text, seller address or amount.
 - **Buyer payment channel preparations.** Component `buyer-channel`, operation
   `prepare-channel`, phase `prepare`: when a preparation started by the desktop
   or `gyblos buyer start --prepare` fails while the buyer is running, it records

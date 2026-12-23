@@ -31,6 +31,7 @@ export interface BatchStoredSession {
   archivedProof?: true;
   settled?: true;
   settlementRefundAtomic?: string;
+  settling?: true;
   interruptedQuestions?: string[];
   partialQuestion?: string;
   renewalLimitReached?: true;
@@ -153,6 +154,19 @@ function openQuestion(record: BatchRecord) {
       : cutQuestion(record)?.questionDigest;
   return partialQuestion ? { partialQuestion } : {};
 }
+function unfinishedOnChain(record: BatchRecord, unanswered: boolean) {
+  return {
+    ...(record.state === SESSION_STATES.CLOSING &&
+      !unanswered &&
+      record.pending[BATCH_BUYER_CHECKPOINTS.CLOSE_SETTLED] && {
+        settling: true as const,
+      }),
+    ...(returnedOpening(record) && { openingReturned: true as const }),
+    ...(record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] && {
+      openingPending: true as const,
+    }),
+  };
+}
 export function storedBatchSession(record: BatchRecord): BatchStoredSession {
   const partial = settledQuestion(record);
   const interruptedQuestions = [...(record.history ?? []), record].flatMap(
@@ -203,10 +217,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     ...(interruptedQuestions.length && { interruptedQuestions }),
     ...openQuestion(record),
     ...(retiredSellerNodeIds.length && { retiredSellerNodeIds }),
-    ...(returnedOpening(record) && { openingReturned: true as const }),
-    ...(record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] && {
-      openingPending: true as const,
-    }),
+    ...unfinishedOnChain(record, pending.length > 0),
     ...(archivedProof ? { archivedProof: true as const } : {}),
     ...(record.state === SESSION_STATES.CLOSED &&
       record.settlement !== null && {

@@ -49,9 +49,7 @@ export async function renewBatchSession(
   try {
     const previous = await readBatchRecord(options.paths);
     if (!previous) return sessionFail(SESSION_CODES.UNAVAILABLE);
-    const unsigned =
-      unsignedPreparation(previous) ||
-      expiredPreparation(previous, options.now());
+    const unsigned = unsignedPreparation(previous, options.now());
     const same = canonicalJson(previous.terms) === canonicalJson(terms);
     const retried =
       same &&
@@ -147,29 +145,14 @@ function preparedGeneration(
   return serialized;
 }
 
-function unsignedPreparation(record: BatchRecord) {
-  return (
-    record.state === SESSION_STATES.OPENING &&
-    record.channelId === '' &&
-    record.hints === null &&
-    record.salt === '0' &&
-    record.opening === null &&
-    record.voucher === null &&
-    record.cumulativeAtomic === '0' &&
-    Object.keys(record.requests).length === 0 &&
-    Object.keys(record.releasedRequests ?? {}).length === 0 &&
-    Object.keys(record.pending).length === 0 &&
-    record.closing === null &&
-    record.settlement === null &&
-    record.blocks === undefined
-  );
-}
-
-function expiredPreparation(record: BatchRecord, now: number) {
+function unsignedPreparation(record: BatchRecord, now: number) {
   return (
     emptyPreparation(record) &&
     record.blocks === undefined &&
-    now >= record.terms.expiresAt
+    (now >= record.terms.expiresAt ||
+      (record.hints === null &&
+        record.salt === '0' &&
+        Object.keys(record.pending).length === 0))
   );
 }
 

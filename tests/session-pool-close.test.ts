@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import {
+  OPENING_STATUS,
   SESSION_CODES,
   SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
@@ -222,3 +225,47 @@ void test('a channel with a pending request or a pending opening is refused like
   );
   assert.deepEqual(f.a.calls, ['deposit']);
 });
+
+for (const { chain, status, code } of [
+  {
+    chain: 'shows its deposit',
+    status: OPENING_STATUS.PRESENT,
+    code: undefined,
+  },
+  {
+    chain: 'does not show its deposit yet',
+    status: OPENING_STATUS.UNKNOWN,
+    code: SESSION_CODES.OPENING_PENDING,
+  },
+])
+  void test(`closing a channel that an earlier run left opening checks it first: the chain ${chain}`, async (t) => {
+    const f = await multisellerLoopback();
+    t.after(f.close);
+    const { sellerNodeId, depositAtomic } = f.a.terms;
+    const [offer] = f.offers;
+    assert.ok(offer);
+    const earlier = createBuyerSessionPool(f.options);
+    await earlier.prepare(await offer.quote(1), t.signal);
+    await earlier.close();
+    const { state } = batchPoolChannelPaths(f.paths, sellerNodeId);
+    const journal = JSON.parse(await readFile(state, 'utf8'));
+    journal.pending['gyblos:opening:sent'] = journal.channelId;
+    await writeFile(state, JSON.stringify(journal));
+    Object.assign(f.a.buyerOptions, { openingStatus: async () => status });
+
+    const buyer = createBuyerSessionPool(f.options);
+    t.after(buyer.close);
+    const closing = buyer.closeChannel(sellerNodeId, AbortSignal.timeout(5000));
+    if (code) {
+      await assert.rejects(closing, { code });
+      assert.deepEqual(f.a.calls, ['deposit']);
+      return;
+    }
+    assert.deepEqual((await closing).settlement, {
+      chargedAtomic: '0',
+      refundedAtomic: depositAtomic,
+    });
+    const closed = row(await inspectBatchPool(f.paths), sellerNodeId);
+    assert.equal(closed?.stored?.snapshot.state, SESSION_STATES.CLOSED);
+    assert.equal(closed.refundedAtomic, depositAtomic);
+  });

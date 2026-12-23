@@ -11,6 +11,8 @@ import {
 
 import type { nativeVm } from './paid-native-vm';
 
+export const CONFIRMED_ACCOUNT_READ = 'getAccountInfo:confirmed';
+
 export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
   let wrongGenesis = false;
   let hideOriginal = false;
@@ -101,11 +103,14 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
       send: async () => vm.rentExemption(BigInt(bytes)),
     }),
     getAccountInfo: (id: Address, config: { commitment: string }) => {
-      calls.push('getAccountInfo');
+      const confirmed = config.commitment === 'confirmed';
+      calls.push(confirmed ? CONFIRMED_ACCOUNT_READ : 'getAccountInfo');
       return {
         send: async () => {
-          assert.equal(config.commitment, 'finalized');
-          await beforeAccount();
+          if (!confirmed) {
+            assert.equal(config.commitment, 'finalized');
+            await beforeAccount();
+          }
           return {
             value:
               frozen.has(id) && snapshots.has(id)

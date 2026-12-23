@@ -855,7 +855,7 @@
   "packages/payments-upto/src/batch-session-history.ts": 1,
   "packages/payments-upto/src/batch-session-io.ts": 3,
   "packages/payments-upto/src/batch-session-opening-confirm.ts": 5,
-  "packages/payments-upto/src/batch-session-opening-release.ts": 20,
+  "packages/payments-upto/src/batch-session-opening-release.ts": 18,
   "packages/payments-upto/src/batch-session-opening.ts": 1,
   "packages/payments-upto/src/batch-session-renewal.ts": 1,
   "packages/payments-upto/src/batch-session-seller.ts": 9,

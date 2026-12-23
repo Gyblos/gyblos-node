@@ -41,6 +41,35 @@ export function returnableSeller(entry: BatchPoolEntry | undefined) {
     stored.retiredSellerNodeIds === undefined
   );
 }
+export function endedChannel(entry: BatchPoolEntry | undefined, now: number) {
+  const stored = entry?.stored;
+  if (
+    !entry ||
+    !stored?.snapshot.channelId ||
+    entry.legacy ||
+    entry.requestId !== null ||
+    entry.uncertain ||
+    stored.notCreated ||
+    stored.retiredSellerNodeIds !== undefined
+  )
+    return false;
+  const { state, reservedAtomic } = stored.snapshot;
+  return (
+    stored.settling === true ||
+    (!stored.pending &&
+      !stored.recoverable &&
+      !stored.openingPending &&
+      reservedAtomic === '0' &&
+      (state === SESSION_STATES.CLOSING ||
+        (state === SESSION_STATES.OPEN && now >= entry.terms.expiresAt)))
+  );
+}
+export function returningSeller(
+  entry: BatchPoolEntry | undefined,
+  now: number,
+) {
+  return returnableSeller(entry) || endedChannel(entry, now);
+}
 export async function admitReturningSeller(
   options: Pick<BuyerSessionOptions<never>, 'policy' | 'replacementAllowed'>,
   quote: SignedOfferV2,

@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { FREE_BUYER_CODES } from '@gyblos/buyer/constants';
+import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
+import { prepareSellerChannel } from '@gyblos/buyer/session-prepare';
+import {
+  ClosedChannelQuoteError,
+  ExpiredFundedQuoteError,
+  UnopenedQuoteError,
+} from '@gyblos/node/batch-buyer';
+import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+
+import { priced } from './support/requote-fixtures';
+
+void test('a question that has to close two channels is quoted again after each one, and the new quotes have a limit', async () => {
+  for (const closes of [2, 4]) {
+    const attempts: boolean[] = [];
+    let requotes = 0;
+    const asked = requotedPaidAttempt(
+      async (_winner, requoted) => {
+        attempts.push(requoted);
+        if (attempts.length <= closes)
+          throw new ClosedChannelQuoteError('seller-a');
+        return 'answer';
+      },
+      priced('first', '10', '20'),
+      async () => priced(`new-${++requotes}`, '10', '20'),
+    );
+    if (closes === 2) assert.equal(await asked, 'answer');
+    else await assert.rejects(asked, ClosedChannelQuoteError);
+    assert.deepEqual(
+      attempts,
+      Array.from({ length: closes === 2 ? 3 : 4 }, () => false),
+    );
+    assert.equal(requotes, attempts.length - 1);
+  }
+});
+
+void test('a refusal after a closed channel reaches the person as the first attempt would report it', async () => {
+  const refusal = new InsufficientWalletBalanceError({
+    required_atomic: '2',
+    balance_atomic: '1',
+    network: 'test-network',
+    mint: 'test-mint',
+    deposit_address: 'test-deposit-address',
+  });
+  let runs = 0;
+  await assert.rejects(
+    requotedPaidAttempt(
+      async () => {
+        if (++runs === 1) throw new ClosedChannelQuoteError('seller-a');
+        throw refusal;
+      },
+      priced('first', '10', '20'),
+      async () => priced('second', '10', '20'),
+    ),
+    (error: unknown) => error === refusal,
+  );
+  assert.equal(runs, 2);
+});
+
+void test('each new quote is compared with the first one', async () => {
+  const compared: string[] = [];
+  let runs = 0;
+  await requotedPaidAttempt(
+    async () => {
+      if (++runs <= 2) throw new ClosedChannelQuoteError('seller-a');
+      return 'answer';
+    },
+    priced('first', '10', '20'),
+    async (previous) => {
+      compared.push(previous.label);
+      return priced(`new-${runs}`, '10', '20');
+    },
+  );
+  assert.deepEqual(compared, ['first', 'first']);
+});
+
+void test('a quote that expires after the deposit is quoted again even when a closed channel already took one new quote, and only once', async () => {
+  for (const expiries of [1, 2]) {
+    const attempts: boolean[] = [];
+    let requotes = 0;
+    const asked = requotedPaidAttempt(
+      async (_winner, requoted) => {
+        attempts.push(requoted);
+        if (attempts.length === 1)
+          throw new ClosedChannelQuoteError('seller-a');
+        if (attempts.length <= 1 + expiries)
+          throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+        return 'answer';
+      },
+      priced('first', '10', '20'),
+      async () => priced(`new-${++requotes}`, '10', '20'),
+    );
+    if (expiries === 1) assert.equal(await asked, 'answer');
+    else await assert.rejects(asked, { code: PAID_EXECUTION_CODES.EXPIRED });
+    assert.deepEqual(attempts, [false, false, true]);
+    assert.equal(requotes, 2);
+  }
+});
+
+void test('picking a seller asks for a new quote after each channel it closes, and the new quotes have a limit', async () => {
+  for (const closes of [2, 4]) {
+    let quotes = 0;
+    const prepared = prepareSellerChannel(
+      {
+        sessionAccess: {
+          check: async () => {
+            if (++quotes <= closes) throw new UnopenedQuoteError('seller-a');
+            return false;
+          },
+        },
+      } as unknown as Parameters<typeof prepareSellerChannel>[0],
+      {},
+      {} as Parameters<typeof prepareSellerChannel>[2],
+      { selections: new Map(), sending: new Map() },
+      { nodeId: 'seller-a' },
+      new AbortController().signal,
+    );
+    if (closes === 2)
+      await assert.rejects(prepared, { code: FREE_BUYER_CODES.CANCELLED });
+    else await assert.rejects(prepared, UnopenedQuoteError);
+    assert.equal(quotes, closes === 2 ? 3 : 4);
+  }
+});

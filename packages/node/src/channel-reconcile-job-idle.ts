@@ -13,6 +13,7 @@ import {
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import { verifyUnsentPoolQuote } from './buyer-channel-prepare';
+import { UnopenedQuoteError } from './buyer-opening-retry';
 import { UnsentBalanceFreeingError } from './buyer-paid-error';
 import { checkChannelCount } from './buyer-pool-admission';
 import { closeSeller, type summarizePool } from './buyer-pool-summary';
@@ -20,9 +21,9 @@ import { BUYER_IDLE_DEPOSIT_DIAGNOSTICS } from './constants';
 import {
   mayFreeIdleDeposits,
   newSessionTerms,
-  openingTerms,
   poolDepositLimit,
   type BuyerSessionPolicy,
+  type DepositShortfall,
 } from './session-policy';
 import type { PoolState } from './session-pool-state';
 
@@ -72,7 +73,7 @@ export async function checkFreeingLimits(
     throw new UnsentChannelLimitError(nodeId);
 }
 
-export function openingWithRelease<Remote extends BatchDestination>(
+export function idleRelease<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   pool: BatchBuyerPool,
   quote: SignedOfferV2,
@@ -81,7 +82,13 @@ export function openingWithRelease<Remote extends BatchDestination>(
     state: PoolState<Remote>,
     entry: BatchPoolEntry,
   ) => ReturnType<SummaryPorts['host']>,
+  shortfall: DepositShortfall,
 ) {
+  if (
+    !mayFreeIdleDeposits(state.options.policy) ||
+    state.options.freeIdle?.(quote.offer.requestId) === false
+  )
+    return;
   const ports: SummaryPorts = {
     ...state.options,
     pool: async () => pool,
@@ -90,16 +97,7 @@ export function openingWithRelease<Remote extends BatchDestination>(
     lifetime: state.lifetime.signal,
     operationMs: state.operationMs,
   };
-  return openingTerms(
-    state,
-    pool,
-    quote,
-    signal,
-    mayFreeIdleDeposits(state.options.policy) &&
-      state.options.freeIdle?.(quote.offer.requestId) !== false
-      ? releaser(state, pool, quote, signal, ports)
-      : undefined,
-  );
+  return releaser(state, pool, quote, signal, ports, shortfall);
 }
 
 function releaser<Remote extends BatchDestination>(
@@ -108,12 +106,10 @@ function releaser<Remote extends BatchDestination>(
   quote: SignedOfferV2,
   signal: AbortSignal,
   ports: SummaryPorts,
+  { target, refresh, ...shortfall }: DepositShortfall,
 ) {
-  return async (
-    available: bigint,
-    target: bigint,
-    refresh: () => Promise<bigint | null>,
-  ) => {
+  return async () => {
+    let { available } = shortfall;
     const now = state.options.now();
     await verifyUnsentPoolQuote(
       quote,
@@ -124,7 +120,7 @@ function releaser<Remote extends BatchDestination>(
     const sellerNodeId = quote.offer.nodeId;
     if (await state.reconciliation?.forIdleRelease(signal, sellerNodeId)) {
       const updated = await refresh();
-      if (updated === null) return available;
+      if (updated === null) return;
       available = updated;
     }
     signal.throwIfAborted();
@@ -135,7 +131,7 @@ function releaser<Remote extends BatchDestination>(
         state.admission.leases.has(id) || state.admission.touching(id),
       retired: (channelId) => state.options.retired?.(channelId) === true,
     });
-    return freeIdleDeposits({
+    const freed = await freeIdleDeposits({
       sellerNodeId,
       candidates,
       available,
@@ -171,6 +167,8 @@ function releaser<Remote extends BatchDestination>(
           .settlement,
       report: (code) => reportIdle(state.options.diagnostics, code),
     });
+    if (freed > available && freed >= target)
+      throw new UnopenedQuoteError(sellerNodeId);
   };
 }
 

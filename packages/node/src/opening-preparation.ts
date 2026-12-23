@@ -6,6 +6,7 @@ import { UnsentChannelRequestError } from './buyer-channel-prepare';
 import {
   ExpiredFundedQuoteError,
   openingProgress,
+  UnopenedQuoteError,
 } from './buyer-opening-retry';
 import { bounded } from './operation';
 
@@ -53,7 +54,9 @@ export async function waitForPreparation(
   );
   const ended = await progress.during(() => bounded(outcome, signal));
   if (options.now() < expiresAt) return;
-  if ('failure' in ended)
+  if ('failure' in ended) {
+    if (ended.failure instanceof UnopenedQuoteError) throw ended.failure;
     throw new UnsentChannelRequestError(nodeId, ended.failure);
+  }
   throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
 }

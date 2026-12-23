@@ -34,6 +34,7 @@ import {
 import { waitForPreparation } from './opening-preparation';
 import { bounded } from './operation';
 import { opensNoChannel, replacementNeedsConsent } from './session-policy';
+import { closedChannelError, finishPreviousClose } from './session-pool-closed';
 import {
   checkBilling,
   checkDoubt,
@@ -72,7 +73,13 @@ async function execute<Remote extends BatchDestination>(
     signal,
     state.admission.ownsRequest,
   );
-  const { terms, fresh, quoted } = await poolTerms(state, quote, signal);
+  await finishPreviousClose(state, quote, signal);
+  const { terms, fresh, quoted } = await poolTerms(
+    state,
+    quote,
+    signal,
+    state.options.freeIdle?.(quote.offer.requestId) !== false,
+  );
   const authority = channelTurnAuthority(
     state.options.authorizeRequest,
     quote,
@@ -146,7 +153,7 @@ async function run<Remote extends BatchDestination>(
                 error.code === PAID_EXECUTION_CODES.BUSY)
             )
               throw new UnsentSellerBusyError(id, true);
-            throw error;
+            throw await closedChannelError(state, quote, current, error);
           }
           state.admission.uncertain(id);
           await state.admission
@@ -176,7 +183,13 @@ async function prepare<Remote extends BatchDestination>(
     try {
       await state.options.verify(quote, signal);
       if (await previousLanded(state, quote, signal)) return false;
-      const { terms, fresh, quoted } = await poolTerms(state, quote, signal);
+      await finishPreviousClose(state, quote, signal);
+      const { terms, fresh, quoted } = await poolTerms(
+        state,
+        quote,
+        signal,
+        false,
+      );
       if (!fresh) return false;
       if (
         opensNoChannel(state.options.policy) ||

@@ -306,7 +306,7 @@ export async function cliE2eHost(
     };
     renewals.push(async (now) => {
       await issuer.login(home.environment, now);
-      if (running && !running.finished())
+      if (running && !running.finished() && !running.child.killed)
         assert.ok(await accepts(CHAT_ROUTES.models));
     });
     const start = async (args: readonly string[] = [], root?: string) => {
@@ -388,7 +388,7 @@ export async function cliE2eHost(
       await clock.advance(
         ms,
         renewals,
-        buyers.some((buyer) => !buyer.finished()),
+        buyers.some((buyer) => !buyer.finished() && !buyer.child.killed),
       );
       chain.sync();
     },

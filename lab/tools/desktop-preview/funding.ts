@@ -293,6 +293,7 @@ function previewChannel(
     usedAtomic,
     depositAtomic: PREVIEW_CHANNEL_LIST.DEPOSIT_ATOMIC,
     depositPending: state === BUYER_CHANNEL_STATES.OPENING,
+    refundSettled: false,
     expiresAt: Date.now() + PREVIEW_CHANNEL_LIST.EXPIRES_IN_MS,
     returnsAtomic: null,
     withdrawDelaySeconds: 0,
