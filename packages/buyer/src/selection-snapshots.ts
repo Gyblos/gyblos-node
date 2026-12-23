@@ -15,6 +15,7 @@ import {
   type SellerFailurePhase,
 } from './constants';
 import { staleSellerCatalog } from './control';
+import { askWithin } from './known-sellers';
 import type {
   BuyerControlClient,
   VerifiedSelectionDependencies,
@@ -292,7 +293,7 @@ async function snapshotBatch(
   clients: Map<string, BuyerControlClient>,
   recalled: Map<string, SignedPublicV2>,
   now: () => number,
-  deadline: AbortSignal,
+  batchDeadline: AbortSignal,
   settling: Promise<unknown>[],
   skipped: Set<StaticControlSeller>,
   // The caller's own signal: its abort is a cancellation, while the snapshot deadline is a failure.
@@ -307,6 +308,7 @@ async function snapshotBatch(
           return undefined;
         }
         const failed = failureReporter(dependencies, seller, signal);
+        const deadline = askWithin(config, dependencies, seller, batchDeadline);
         try {
           if (pinned && !(await closedInTime(dependencies, seller, deadline)))
             return undefined;

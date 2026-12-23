@@ -1,0 +1,66 @@
+# ADR 0053: Keep a seller with an open channel while the index does not list it
+
+- Status: Proposed
+- Date: 2026-12-23
+- Owners: Gyblos maintainers
+
+## Context
+
+A seller leaves the index while it answers and comes back when it ends. The
+index accepts 10 records per minute from one NodeId, and one answer that meets a
+publishing turn costs three: a withdrawal, a catalog and a presence. A
+conversation with 11-second answers spends that quota in about half a minute.
+The seller then stays off the list, free and reachable, until the minute has
+room again.
+
+A buyer that uses any public seller took both its sellers and its model names
+from the index. In a measured conversation the first three questions were
+answered and every question from second 35 to second 65 was refused with
+`FREE_BUYER_MODEL_NOT_FOUND`, although the buyer had an open channel with that
+seller and an answer from it seconds before. With a second seller on the list,
+the question went there and paid a second deposit.
+
+The one-second wait of [ADR 0035](0035-renewing-catalog-retry-series.md) covers
+the gap between two records. It cannot cover half a minute.
+
+## Decision
+
+A seller stays known to a buyer process for 90 seconds after it answered a paid
+question, while the buyer has a usable channel with it: open, not expired, with
+no opening or funding pending, not retired and not stopped by the buyer. The 90
+seconds are the longest life of a presence
+(`PUBLIC_RECORD_LIMITS.presenceLifetimeMs`), so a known seller lasts as long
+after its answer as a listing would. The memory is kept in the process only.
+
+While a seller is known and a read of the index does not show it:
+
+- it stays a candidate for paid questions on the model it answered. This holds
+  for a configured seller, and for any seller when open discovery is on;
+- the buyer asks the seller itself for its signed catalog and presence, instead
+  of using the records it remembers, because the seller renews them without the
+  buyer seeing it. Catalog, presence and price share the usual steps, and the
+  first contact has the quote window (3 seconds) instead of the 10-second
+  snapshot deadline;
+- its model stays in the list the buyer serves.
+
+Nothing else changes. The owner is checked against the registry, replay barriers
+apply, price limits and confirmed prices apply to the signed quote, and a seller
+this request excluded is not brought back. A listed seller is used as listed,
+including when its listing no longer fits the request. A pin still wins.
+
+A seller that cannot be reached is forgotten at once, and the usual 30-second
+cooldown applies. A seller that answers with a refusal is not forgotten.
+
+## Consequences
+
+- A conversation continues while its seller is off the list, with the same
+  channel and no second deposit.
+- A seller that left costs one question up to 3 seconds more. That question then
+  goes to another seller or fails with its reason.
+- A seller an operator removes from the index can still answer, for up to 90
+  seconds after each answer, a buyer that has a channel with it. Each new answer
+  renews the time, so the conversation can go on until the channel closes. The
+  registry check still stops an identity that changed owner.
+- First questions, free questions, and a buyer process that has just started
+  still depend on the index.
+- If the index cannot be read at all, selection fails as before.

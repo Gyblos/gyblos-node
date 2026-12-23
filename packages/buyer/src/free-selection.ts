@@ -37,6 +37,7 @@ import {
   requireBuyerIdentity,
   verifyBuyerIdentity,
 } from './identity';
+import type { KnownAnswers } from './known-sellers';
 import { listingRenewal, type ListingRenewal } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { withListedPrices } from './offer-race';
@@ -182,6 +183,7 @@ export interface FreeSelectionOptions {
   // Repeated failures of each seller, for longer cooldowns; the free buyer keeps one for its lifetime.
   backoff?: SellerBackoffMemory;
   renewal?: ListingRenewal;
+  known?: KnownAnswers;
 }
 export { restoredSellerAddress, sellerAddress } from './seller-address';
 export { relayAllowed } from './seller-address';
@@ -298,7 +300,7 @@ export async function selectWinner(
       ...indexed,
     },
     route?.open ? excluded : undefined,
-    options.renewal,
+    options,
   );
   const unsaved = unsavedStats(prepared);
   const before = new Map([...prepared.stats.rows, ...unsaved]);

@@ -28,6 +28,7 @@ import type { BuyerDiscoveryConfig } from './discovery-config';
 import { verifyOpen, type OpenOptions, type OpenRun } from './discovery-open';
 import { readIndexPages } from './discovery-pages';
 import type { BuyerDiscoveryState } from './discovery-storage';
+import { keepKnown, type KnownAnswers } from './known-sellers';
 import {
   BuyerSelectionError,
   type BuyerSelectionConfig,
@@ -107,6 +108,7 @@ export interface DiscoverOptions extends OpenOptions {
   verified?: (seller: KnownSeller) => void;
   indexRead?: (complete: boolean) => void;
   unlisted?: () => void;
+  known?: KnownAnswers;
   pageSize?: number;
 }
 
@@ -269,6 +271,7 @@ export async function discoverBuyerSellers(
     discovered: new Map(),
     memory: openMemory(state),
     lookups: 0,
+    kept: new Set(),
     now: now(),
   };
   const remembered: KnownSeller[] = [];
@@ -304,6 +307,7 @@ export async function discoverBuyerSellers(
     const complete = await readAllPages(config, options, now, signal, visit);
     if (complete && awaitsListing(config, options, accepted, listed))
       options.unlisted?.();
+    await keepKnown(config, options, accepted, listed, run, signal);
     const drawn =
       config.discovery.open && options.openRelay
         ? drawOpen(
@@ -333,6 +337,7 @@ export async function discoverBuyerSellers(
     state,
     [...accepted, ...run.discovered.values()],
     now(),
+    run.kept,
   );
 }
 
@@ -342,13 +347,16 @@ function eligibleConfig(
   state: BuyerDiscoveryState,
   candidates: StaticControlSeller[],
   now: number,
+  kept: ReadonlySet<string>,
 ): BuyerSelectionConfig {
-  const eligible = new Set(
-    state.eligible(candidates, now).map((seller) => seller.nodeId),
-  );
+  const eligible = new Set([
+    ...kept,
+    ...state.eligible(candidates, now).map((seller) => seller.nodeId),
+  ]);
   const configured = new Set(config.sellers.map((seller) => seller.nodeId));
   return {
     ...config,
+    ...(kept.size ? { unlisted: kept } : {}),
     sellers: [
       ...config.sellers,
       ...candidates.filter((seller) => !configured.has(seller.nodeId)),

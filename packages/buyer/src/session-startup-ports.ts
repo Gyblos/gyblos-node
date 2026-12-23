@@ -24,6 +24,7 @@ import type { ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
 import { spareRequoted } from './idle-sparing';
+import type { KnownAnswers } from './known-sellers';
 import { relisting, type ListingRenewal } from './listing-renewal';
 import {
   attemptRouteStarted,
@@ -106,10 +107,11 @@ export function sessionSelection(
   previousSeller: ReturnType<typeof makeManager>['previousSeller'],
   choice?: BuyerSellerChoice,
   renewal?: ListingRenewal,
+  known?: KnownAnswers,
 ): BuyerRoutePorts<ChatResult>['select'] {
   const { prepared, endpoint, relayOnly } = context;
   const { promoCode } = prepared.config;
-  const shared = { endpoint, buyer, relayOnly, renewal, promoCode };
+  const shared = { endpoint, buyer, relayOnly, renewal, promoCode, known };
   return (
     excluded: Set<string>,
     current: AbortSignal,

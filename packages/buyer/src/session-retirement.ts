@@ -207,7 +207,7 @@ interface RetirementConfig {
   chosen?: boolean;
   doubtful?: () => Promise<string[]>;
 }
-async function usableChannels(state: RetirementState) {
+export async function usableChannels(state: RetirementState) {
   const { channels } = retirementOf(state);
   const entries = await inspectBatchPool(batchPoolPathsIn(process.env), {
     includeLegacy: false,

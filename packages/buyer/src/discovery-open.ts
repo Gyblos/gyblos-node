@@ -24,6 +24,7 @@ export interface OpenRun {
   discovered: Map<string, StaticControlSeller>;
   memory: { refused: Map<string, number> };
   lookups: number;
+  kept: Set<string>;
   now: number;
 }
 
