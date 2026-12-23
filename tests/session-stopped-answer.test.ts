@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { DeclinedChannelRequest } from '@gyblos/node/batch-buyer';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
@@ -7,11 +8,14 @@ import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import {
   CONTROL_METERING_MODES,
   ENGINE_DONE_REASONS,
+  ENGINE_KINDS,
+  FREE_EXECUTION_CODES,
 } from '@gyblos/protocol/constants';
 import type { EngineInput } from '@gyblos/protocol/engine';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import type { TelemetryEvent } from '@gyblos/protocol/telemetry';
 
-import { blockProduct } from './support/batch-block-product';
+import { BLOCK_TEXT, blockProduct } from './support/batch-block-product';
 import { batchDeferred } from './support/batch-deferred';
 
 const USAGE = {
@@ -233,6 +237,69 @@ void test('a stopped block answer pays only the blocks that arrived', async (t) 
   const again = await ask(2);
   assert.equal((await again.answer).text, received);
   assert.deepEqual(f.f.calls, ['deposit']);
+});
+
+void test('a stop never interrupts the signature of the last block', async (t) => {
+  const undelivered: string[] = [];
+  const { f, cuts, ask } = await stopping({
+    olderSeller: true,
+    onUndelivered: (nodeId) => {
+      undelivered.push(nodeId);
+    },
+  });
+  t.after(f.close);
+  const { exchange } = f.service;
+  f.service.exchange = (request, peer, signal, onDelta, blocks, ...tail) =>
+    exchange(
+      request,
+      peer,
+      signal,
+      onDelta,
+      blocks &&
+        ((checkpoint, accept) =>
+          blocks(checkpoint, async (voucher) => {
+            if (checkpoint.terminal) {
+              first.stop();
+              await sleep(500);
+            }
+            await accept(voucher);
+          })),
+      ...tail,
+    );
+  const first = await ask(1);
+  assert.equal((await first.answer).text, BLOCK_TEXT);
+  settled(f, String((2 + BLOCK_TEXT.length) * 8));
+  assert.deepEqual([undelivered, cuts], [[], []]);
+});
+
+void test('a stop before any text is recorded as cancelled, not as an engine failure', async (t) => {
+  const records: TelemetryEvent[] = [];
+  const { f, ask } = await stopping({
+    blocks: false,
+    telemetry: {
+      sink: {
+        emit(record) {
+          records.push(record);
+        },
+        async flush() {},
+        async close() {
+          return { emitted: records.length, dropped: 0, failed: false };
+        },
+      },
+      engineKind: () => ENGINE_KINDS.OLLAMA,
+    },
+  });
+  t.after(f.close);
+  f.offers.generate(async (input) => {
+    first.stop();
+    return until(input.signal);
+  });
+  const first = await ask(1);
+  await assert.rejects(first.answer);
+  assert.deepEqual(
+    records.flatMap((record) => ('code' in record ? [record.code] : [])),
+    [FREE_EXECUTION_CODES.CANCELLED],
+  );
 });
 
 void test('a block answer stopped before its first block charges nothing', async (t) => {

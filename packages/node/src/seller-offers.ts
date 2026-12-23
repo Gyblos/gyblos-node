@@ -15,7 +15,7 @@ import type { MemorySnapshot } from '@gyblos/runtime/memory';
 import { NODE_ERROR_CODES } from './constants';
 import { checkedControlOffer } from './control-offers';
 import { observeControlReadiness } from './control-readiness';
-import { declaredEstimateEngine } from './declared-estimate';
+import { createDeclaredEstimate } from './declared-estimate';
 import type {
   EngineDependencies,
   OfferMetering,
@@ -146,8 +146,7 @@ export async function liveSellerOffer(
     },
   );
   // Every generation teaches the offer how fast it reads, so its quotes refuse what it cannot read in time.
-  const declared = declaredEstimateEngine(observation.engine);
-  const reading = readingSpeedEngine(declared.engine);
+  const reading = readingSpeedEngine(observation.engine);
   const live: LiveSellerOffer = {
     index: settings.engine.index,
     selection: prepared.selection,
@@ -160,7 +159,9 @@ export async function liveSellerOffer(
     readingTokensPerSecond: reading.tokensPerSecond,
     engine: reading.engine,
     meter: await offerMeter(prepared.metering),
-    estimate: declared.estimate,
+    ...(prepared.metering.mode === CONTROL_METERING_MODES.DECLARED
+      ? { estimate: createDeclaredEstimate() }
+      : {}),
     observation,
   };
   checkedControlOffer(live);

@@ -26,7 +26,10 @@ import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
 import { EngineError } from '@gyblos/protocol/engine';
 import { wireUsage } from '@gyblos/protocol/execution-wire';
 import type { ExecutionResult } from '@gyblos/protocol/free-execution';
-import { InferenceError } from '@gyblos/protocol/inference';
+import {
+  InferenceError,
+  type InferenceResult,
+} from '@gyblos/protocol/inference';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import type {
@@ -145,6 +148,7 @@ export async function generateBatch(
         generated,
         onFragment,
         stop,
+        (answer) => live.estimate?.learn(peer, input, answer, answer.usage),
       ),
   });
   if ('error' in run.generated) {
@@ -201,6 +205,7 @@ interface AnswerSteps {
   running: ReturnType<typeof runningUsage>;
   onGenerated?: (duration: number) => void;
   onFragment?: () => Promise<void>;
+  learn: (answer: InferenceResult) => void;
 }
 function completeAnswer({
   live,
@@ -211,6 +216,7 @@ function completeAnswer({
   running,
   onGenerated,
   onFragment,
+  learn,
 }: AnswerSteps) {
   let emitted = false;
   let emittedReasoning = false;
@@ -241,6 +247,7 @@ function completeAnswer({
       },
     });
     check();
+    learn(generated);
     if (!emitted && generated.text)
       await deliver(() => output.onText(generated.text));
     const { reasoning } = generated;
@@ -266,6 +273,7 @@ function batchGeneration(
   onGenerated: ((duration: number) => void) | undefined,
   onFragment: (() => Promise<void>) | undefined,
   { halt, delivered }: BatchStop,
+  learn: AnswerSteps['learn'],
 ) {
   const check = () => {
     window.check();
@@ -302,6 +310,7 @@ function batchGeneration(
           running,
           onGenerated,
           onFragment,
+          learn,
         }),
       }),
     measure: (

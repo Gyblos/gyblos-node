@@ -4,6 +4,7 @@
 // redirects. Thinking is never delivered. Failures follow the Engine port contract in
 // @gyblos/protocol/engine; provider bodies, headers and text never reach them.
 import {
+  BrokenStream,
   engineFailure,
   FrameFailure,
   statusFailure,
@@ -247,7 +248,8 @@ async function readCompletion(
   }
   const { text, finish, output } = completion;
   const calls = orderedCalls(completion.calls);
-  if (!finish || (finish === TOOL_CALLS_DONE) !== calls.length > 0)
+  if (!finish) throw new BrokenStream();
+  if ((finish === TOOL_CALLS_DONE) !== calls.length > 0)
     throw new FrameFailure();
   const { input_tokens: fresh } = completion.input;
   // Declared usage is the provider's or nothing, and an answer that is only thinking is not served.

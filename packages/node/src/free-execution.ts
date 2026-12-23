@@ -369,6 +369,8 @@ async function generateResponse(
       generated: (duration) => observer?.generated(duration),
     });
     checkSignal(signal);
+    const { buyerNodeId } = request.quote.offer;
+    options.estimate?.learn(buyerNodeId, request.input, result, result.usage);
     streaming?.complete(result.text);
     receipt?.reasoning(result.usage.reasoningTokens);
     if (request.credit && !result.text.trim() && !result.toolCalls?.length)

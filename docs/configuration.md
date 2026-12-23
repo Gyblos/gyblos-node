@@ -618,7 +618,7 @@ so a typo cannot let one seller exhaust its machine. A value out of range is
 requests above 128 output tokens or 64 KiB of input before any deposit, so
 buyers send them to another seller; shorter requests are unaffected. Any other
 type is `WRONG_TYPE`. See [payment sessions](payment-sessions.md#long-requests)
-for the deadlines and the per-buyer limit on unpaid long requests.
+for the deadlines and the per-buyer limit on unpaid requests.
 
 ```toml
 [limits]

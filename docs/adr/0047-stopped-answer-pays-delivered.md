@@ -29,8 +29,11 @@ The seller declares the bill and the buyer verifies it, as in a complete answer:
   `continuous_usage_stats`, and the input count at the start of an Anthropic
   Messages stream). For text without a count, it estimates tokens from the
   characters and token counts of complete answers of the same offer, kept in
-  memory with input and output apart. Before the first complete answer it
-  assumes five characters per token.
+  memory with input and output apart. Each buyer's answers give one ratio, and
+  the estimate uses the middle one, so no single buyer sets the count for
+  others. Before the first complete answer it assumes five characters per token.
+- A count that includes output the buyer did not receive, such as an unfinished
+  tool call, is not used. The last count before it stands.
 - The bill never exceeds the requested or quoted maximum, and passes the same
   declared-usage limits and overbilling check as any declared answer.
 - Reasoning counts as delivered text. An unfinished tool call does not.
@@ -50,20 +53,20 @@ Korean, Russian, Arabic, Hindi and Vietnamese.
 
 | Answer                                      | Mean error | 5th to 95th percentile | Extremes      |
 | ------------------------------------------- | ---------- | ---------------------- | ------------- |
-| Stopped half way, learned from similar text | 0 %        | −14 % to +15 %         | −65 % / +29 % |
-| Stopped half way, learned from mixed text   | −4 %       | −40 % to +34 %         | −71 % / +58 % |
+| Stopped half way, learned from similar text | +1 %       | −14 % to +16 %         | −36 % / +25 % |
+| Stopped half way, learned from mixed text   | −4 %       | −40 % to +33 %         | −70 % / +55 % |
 
-An answer stopped at 99 % costs about 1 % less on average than the whole answer
-in every language, with extremes of −46 % and +22 %, so stopping just before the
-end is no discount.
+An answer stopped at 99 % costs about 1 % less on average than the whole answer,
+with extremes of −38 % and +22 %, so it costs about the same as letting it end.
 
 ## Consequences
 
 - Both sides are paid and charged for what was delivered, and the next question
   runs on the same channel.
 - An earlier seller refuses the notice protocol. The buyer then cuts the
-  connection as before, within a second, without paying.
-- An earlier buyer that cuts the connection pays nothing, as before.
+  connection within a second, as an earlier buyer does.
+- Once the buyer signs the last block of an answer, a stop no longer cuts the
+  connection, so signed text is always delivered.
 - When the buyer's program or connection dies, nothing is signed or charged. A
   returning buyer sends the notice for that request before asking the seller for
   proof, and its new connection replaces its own quiet one, so it does not wait
@@ -75,8 +78,8 @@ end is no discount.
 
 ## Alternatives considered
 
-- A fixed discount on characters, computed alike on both sides. It charged 20 to
-  45 % too little, so stopping just before the end was always cheaper.
+- A fixed rule on characters, computed alike on both sides. It charged 20 to 45
+  % too little, which is unfair to the seller.
 - Charging the reserved maximum. It charges for text nobody received.
 - Paying while reading. It needs more signatures per answer; a later change can
   use the same billing rule.

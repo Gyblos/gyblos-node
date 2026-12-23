@@ -4,6 +4,7 @@ import { test } from 'node:test';
 
 import { createAnthropicEngine } from '@gyblos/engine-anthropic/engine';
 import { createOpenAiEngine } from '@gyblos/engine-openai/engine';
+import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
 import type { RunningUsage } from '@gyblos/protocol/engine';
 
 import {
@@ -38,6 +39,12 @@ const RUNNING =
   chunk(said('', 'stop'), 3) +
   chunk([], 3, { completion_tokens_details: { reasoning_tokens: 1 } }) +
   'data: [DONE]\n\n';
+
+const FOLLOWED = {
+  prompt: 'synthetic',
+  maxTokens: 8,
+  onRunningUsage: () => {},
+};
 
 async function openAi(
   owner: string,
@@ -91,10 +98,17 @@ void test('a vLLM server is asked for running counts and gives them after each t
   assert.equal(result.usage.reasoningTokens, 1);
 });
 
+void test('a request that does not follow the counts does not ask for them', async (t) => {
+  const { server, engine, asked } = await openAi('vllm', stream);
+  t.after(server.close);
+  await engine.generate({ prompt: 'synthetic', maxTokens: 8 });
+  assert.deepEqual(asked(), [{ include_usage: true }]);
+});
+
 void test('other servers never see the running count option', async (t) => {
   const { server, engine, asked } = await openAi('system', stream);
   t.after(server.close);
-  await engine.generate({ prompt: 'synthetic', maxTokens: 8 });
+  await engine.generate(FOLLOWED);
   assert.deepEqual(asked(), [{ include_usage: true }]);
 });
 
@@ -104,16 +118,62 @@ void test('a server that refuses the option is asked again without it, once', as
   );
   t.after(server.close);
   for (let index = 0; index < 2; index++)
-    assert.equal(
-      (await engine.generate({ prompt: 'synthetic', maxTokens: 8 })).text,
-      'one two',
-    );
+    assert.equal((await engine.generate(FOLLOWED)).text, 'one two');
   assert.deepEqual(asked(), [
     { include_usage: true, continuous_usage_stats: true },
     { include_usage: true },
     { include_usage: true },
   ]);
 });
+
+void test('a refused request does not turn the running counts off', async (t) => {
+  const { server, engine, asked } = await openAi('vllm', (response, attempt) =>
+    attempt <= 2 ? response.writeHead(400).end('{}') : stream(response),
+  );
+  t.after(server.close);
+  const ask = () => engine.generate(FOLLOWED);
+  await assert.rejects(ask(), { code: ENGINE_ERROR_CODES.REJECTED });
+  assert.equal((await ask()).text, 'one two');
+  assert.deepEqual(asked(), [
+    { include_usage: true, continuous_usage_stats: true },
+    { include_usage: true },
+    { include_usage: true, continuous_usage_stats: true },
+  ]);
+});
+
+for (const [name, hidden] of [
+  [
+    'a tool call',
+    { tool_calls: [{ index: 0, id: 'a', function: { name: 'look' } }] },
+  ],
+  ['reasoning it does not deliver', { reasoning_content: 'private' }],
+] as const)
+  void test(`running output counts stop at ${name}`, async (t) => {
+    const { server, engine } = await openAi('vllm', (response) => {
+      response
+        .writeHead(200, { 'content-type': 'text/event-stream' })
+        .end(
+          chunk(said('one'), 1) +
+            chunk([{ index: 0, delta: hidden, finish_reason: null }], 90) +
+            chunk(said('two'), 95),
+        );
+    });
+    t.after(server.close);
+    const counts: RunningUsage[] = [];
+    await assert.rejects(
+      engine.generate({
+        prompt: 'synthetic',
+        maxTokens: 100,
+        onRunningUsage: (usage) => {
+          counts.push(usage);
+        },
+      }),
+    );
+    assert.deepEqual(
+      counts.map(({ outputTokens }) => outputTokens),
+      [1, undefined, undefined],
+    );
+  });
 
 void test('the Messages API gives the input count when the answer starts', async (t) => {
   const server = await startFakeAnthropic((response) => {

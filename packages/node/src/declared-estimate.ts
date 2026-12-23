@@ -1,7 +1,7 @@
-import type { Engine, EngineInput } from '@gyblos/protocol/engine';
 import type {
   InferenceBuildInput,
   InferenceResult,
+  InferenceUsage,
 } from '@gyblos/protocol/inference';
 
 import { DECLARED_LEARNING } from './constants';
@@ -10,8 +10,7 @@ export type Delivered = Pick<
   InferenceResult,
   'text' | 'toolCalls' | 'reasoning'
 >;
-type Conversation = Pick<EngineInput, 'tools'> &
-  Pick<InferenceBuildInput, 'messages'>;
+type Conversation = Pick<InferenceBuildInput, 'messages' | 'tools'>;
 
 const LETTER_OR_DIGIT = /[a-z0-9]/iu;
 const BLANK = /\s/u;
@@ -66,23 +65,40 @@ export const outputUnits = (result: Delivered) =>
         .join(''),
   );
 
+interface Ratio {
+  units: number;
+  tokens: number;
+}
+
+function median(values: readonly number[]) {
+  const sorted = [...values].sort((left, right) => left - right);
+  const middle = sorted.length >> 1;
+  const upper = sorted[middle] ?? 0;
+  return sorted.length % 2 ? upper : (upper + (sorted[middle - 1] ?? 0)) / 2;
+}
+
 function learnedRatio() {
-  let units = 0;
-  let tokens = 0;
+  const buyers = new Map<string, Ratio>();
   return {
-    learn(sampleUnits: number, sampleTokens: number) {
+    learn(buyer: string, sampleUnits: number, sampleTokens: number) {
       if (
         sampleUnits < DECLARED_LEARNING.minSampleUnits ||
         !Number.isSafeInteger(sampleTokens) ||
         sampleTokens < 1
       )
         return;
-      if (units >= DECLARED_LEARNING.memoryUnits) {
-        units /= 2;
-        tokens /= 2;
+      const ratio = buyers.get(buyer) ?? { units: 0, tokens: 0 };
+      buyers.delete(buyer);
+      buyers.set(buyer, ratio);
+      const oldest = buyers.keys().next().value;
+      if (buyers.size > DECLARED_LEARNING.maxBuyers && oldest !== undefined)
+        buyers.delete(oldest);
+      if (ratio.units >= DECLARED_LEARNING.memoryUnits) {
+        ratio.units /= 2;
+        ratio.tokens /= 2;
       }
-      units += sampleUnits;
-      tokens += Math.min(
+      ratio.units += sampleUnits;
+      ratio.tokens += Math.min(
         Math.max(
           sampleTokens,
           sampleUnits / DECLARED_LEARNING.maxUnitsPerToken,
@@ -91,8 +107,13 @@ function learnedRatio() {
       );
     },
     tokens: (value: number) =>
-      units
-        ? Math.round((value * tokens) / units)
+      buyers.size
+        ? Math.round(
+            value *
+              median(
+                [...buyers.values()].map(({ units, tokens }) => tokens / units),
+              ),
+          )
         : Math.floor(value / DECLARED_LEARNING.unitsPerToken),
   };
 }
@@ -102,12 +123,17 @@ export function createDeclaredEstimate() {
   const output = learnedRatio();
   return {
     learn(
+      buyer: string,
       request: Conversation,
       result: Delivered,
-      usage: InferenceResult['usage'],
+      usage: Pick<
+        InferenceUsage,
+        'inputTokens' | 'outputTokens' | 'reasoningTokens'
+      >,
     ) {
-      input.learn(inputUnits(request), usage.inputTokens);
+      input.learn(buyer, inputUnits(request), usage.inputTokens);
       output.learn(
+        buyer,
         outputUnits(result),
         result.reasoning
           ? usage.outputTokens
@@ -119,29 +145,3 @@ export function createDeclaredEstimate() {
   };
 }
 export type DeclaredEstimate = ReturnType<typeof createDeclaredEstimate>;
-
-function conversationOf(input: EngineInput): Conversation {
-  return {
-    messages: input.messages ?? [{ role: 'user', content: input.prompt }],
-    ...(input.tools ? { tools: input.tools } : {}),
-  };
-}
-
-export function declaredEstimateEngine(engine: Engine) {
-  const estimate = createDeclaredEstimate();
-  return {
-    estimate,
-    engine: {
-      describe: () => engine.describe(),
-      capabilities: () => engine.capabilities(),
-      ...(engine.supportsTools
-        ? { supportsTools: engine.supportsTools.bind(engine) }
-        : {}),
-      async generate(input: EngineInput) {
-        const result = await engine.generate(input);
-        estimate.learn(conversationOf(input), result, result.usage);
-        return result;
-      },
-    } satisfies Engine,
-  };
-}

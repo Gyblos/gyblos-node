@@ -219,7 +219,7 @@ async function executeObserved(
     return completed;
   } catch (error) {
     observer?.failed(
-      signal.aborted
+      signal.aborted || transport.halt?.aborted
         ? FREE_EXECUTION_CODES.CANCELLED
         : FREE_EXECUTION_CODES.ENGINE,
     );

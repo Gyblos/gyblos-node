@@ -122,9 +122,18 @@ void test('a buyer that keeps cutting long requests unpaid is refused every ques
     now += half;
     cut.unpaid();
   }
-  assert.throws(() => budget.admit(long, BUYER), code(SESSION_CODES.LIMIT));
-  assert.throws(() => budget.admit(prepare, BUYER), code(SESSION_CODES.LIMIT));
-  assert.throws(() => budget.admit(short, BUYER), code(SESSION_CODES.LIMIT));
+  assert.throws(
+    () => budget.admit(long, BUYER),
+    code(PAID_EXECUTION_CODES.BUDGET_EXHAUSTED),
+  );
+  assert.throws(
+    () => budget.admit(prepare, BUYER),
+    code(PAID_EXECUTION_CODES.BUDGET_EXHAUSTED),
+  );
+  assert.throws(
+    () => budget.admit(short, BUYER),
+    code(PAID_EXECUTION_CODES.BUDGET_EXHAUSTED),
+  );
   assert.ok(budget.admit(long, OTHER));
   now += SELLER_LONG_REQUESTS.windowMs;
   assert.ok(budget.admit(long, BUYER));
@@ -143,7 +152,7 @@ void test('short questions, with or without tools, count toward one unpaid budge
   for (const request of [tool, short, long])
     assert.throws(
       () => budget.admit(request, BUYER),
-      code(SESSION_CODES.LIMIT),
+      code(PAID_EXECUTION_CODES.BUDGET_EXHAUSTED),
     );
 });
 
@@ -166,7 +175,10 @@ void test('one unpaid request can use the whole budget', async () => {
   assert.ok(cut);
   now += SELLER_LONG_REQUESTS.unpaidBudgetMs;
   cut.unpaid();
-  assert.throws(() => budget.admit(long, BUYER), code(SESSION_CODES.LIMIT));
+  assert.throws(
+    () => budget.admit(long, BUYER),
+    code(PAID_EXECUTION_CODES.BUDGET_EXHAUSTED),
+  );
 });
 
 void test('many quick unpaid cuts reach the budget', async () => {
@@ -179,7 +191,10 @@ void test('many quick unpaid cuts reach the budget', async () => {
     now += 1;
     cut.unpaid();
   }
-  assert.throws(() => budget.admit(long, BUYER), code(SESSION_CODES.LIMIT));
+  assert.throws(
+    () => budget.admit(long, BUYER),
+    code(PAID_EXECUTION_CODES.BUDGET_EXHAUSTED),
+  );
 });
 
 void test('a long answer that completes without approval counts until its approval arrives', async () => {
@@ -200,7 +215,10 @@ void test('a long answer that completes without approval counts until its approv
     now += 1;
     cut.unpaid();
   }
-  assert.throws(() => budget.admit(long, BUYER), code(SESSION_CODES.LIMIT));
+  assert.throws(
+    () => budget.admit(long, BUYER),
+    code(PAID_EXECUTION_CODES.BUDGET_EXHAUSTED),
+  );
 });
 
 void test('an approval clears only the unpaid execution for its own request', async () => {
@@ -219,7 +237,10 @@ void test('an approval clears only the unpaid execution for its own request', as
     now += 1;
     cut.unpaid();
   }
-  assert.throws(() => budget.admit(long, BUYER), code(SESSION_CODES.LIMIT));
+  assert.throws(
+    () => budget.admit(long, BUYER),
+    code(PAID_EXECUTION_CODES.BUDGET_EXHAUSTED),
+  );
 
   const recovered = createLongRequestBudget(true, () => now);
   for (let index = 0; index < SELLER_LONG_REQUESTS.maxCuts; index++) {
@@ -248,7 +269,10 @@ void test('an approval clears only the unpaid execution for its own channel', as
     now += 1;
     cut.unpaid();
   }
-  assert.throws(() => budget.admit(long, BUYER), code(SESSION_CODES.LIMIT));
+  assert.throws(
+    () => budget.admit(long, BUYER),
+    code(PAID_EXECUTION_CODES.BUDGET_EXHAUSTED),
+  );
 });
 
 void test('config.toml turns long paid requests off with a boolean that defaults to on', () => {

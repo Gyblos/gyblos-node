@@ -186,7 +186,7 @@ void test('a long answer published before an invalid engine answer counts toward
       rig.terms.buyerNodeId,
       new AbortController().signal,
     ),
-    { code: SESSION_CODES.LIMIT },
+    { code: PAID_EXECUTION_CODES.BUDGET_EXHAUSTED },
   );
 });
 
@@ -305,7 +305,7 @@ void test('a recovered checkpoint approval reconciles its failed unpaid cut', as
       rig.terms.buyerNodeId,
       new AbortController().signal,
     ),
-    { code: SESSION_CODES.LIMIT },
+    { code: PAID_EXECUTION_CODES.BUDGET_EXHAUSTED },
   );
   const recovered = await rig.buyer.recoverBlockApproval();
   assert.ok(recovered);

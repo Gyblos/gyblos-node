@@ -2,7 +2,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { BATCH_METHODS } from '@gyblos/protocol/batch-channel';
 import type { SessionStopTarget } from '@gyblos/protocol/session-stop';
-import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
+import type {
+  BatchBlockClient,
+  BatchDestination,
+} from '@gyblos/transport-iroh/batch-client';
 import { createSessionStopClient } from '@gyblos/transport-iroh/batch-stop-client';
 
 import type { BuyerBatchContext, BuyerStopping } from './batch-buyer-types';
@@ -48,7 +51,12 @@ function stopExecution<Remote extends BatchDestination>(
   { halt, cut: cancel }: BuyerStopping,
 ) {
   const cut = new AbortController();
+  let signing = false;
+  let late = false;
+  let last = false;
   const fail = () => {
+    late = signing;
+    if (signing) return;
     cut.abort();
     cancel?.();
   };
@@ -88,7 +96,17 @@ function stopExecution<Remote extends BatchDestination>(
         } catch {
           stop();
         }
+        if (!last) signing = false;
+        if (late) fail();
       },
+    blocks: (client: BatchBlockClient): BatchBlockClient => ({
+      ...client,
+      approve(intent, check) {
+        signing = true;
+        last = intent.terminal;
+        return client.approve(intent, check);
+      },
+    }),
     close() {
       ended = true;
       clearTimeout(timer);
@@ -105,9 +123,9 @@ export function stoppableContext<Remote extends BatchDestination>(
   if (!stopping) return context;
   return {
     ...context,
-    rpc: async (method, params, signal, onDelta, ...rest) => {
+    rpc: async (method, params, signal, onDelta, blocks, ...rest) => {
       if (method !== BATCH_METHODS.EXECUTE)
-        return context.rpc(method, params, signal, onDelta, ...rest);
+        return context.rpc(method, params, signal, onDelta, blocks, ...rest);
       const stop = stopExecution(context, target, stopping);
       try {
         return await context.rpc(
@@ -115,6 +133,7 @@ export function stoppableContext<Remote extends BatchDestination>(
           params,
           signal ? AbortSignal.any([signal, stop.cut]) : stop.cut,
           onDelta && stop.deliver(onDelta),
+          blocks && stop.blocks(blocks),
           ...rest,
         );
       } finally {

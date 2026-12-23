@@ -203,7 +203,7 @@ void test('request reuse cannot approve away output published before an invalid 
       rig.terms.buyerNodeId,
       new AbortController().signal,
     ),
-    { code: SESSION_CODES.LIMIT },
+    { code: PAID_EXECUTION_CODES.BUDGET_EXHAUSTED },
   );
   for (const [index, previous] of executions.entries()) {
     const execution = buildBatchExecutionRequest(
@@ -227,7 +227,7 @@ void test('request reuse cannot approve away output published before an invalid 
         new AbortController().signal,
         async () => {},
       ),
-      { code: SESSION_CODES.LIMIT },
+      { code: PAID_EXECUTION_CODES.BUDGET_EXHAUSTED },
     );
     assert.equal(await rig.buyer.releaseAbandoned?.(async () => true), true);
   }
@@ -238,7 +238,7 @@ void test('request reuse cannot approve away output published before an invalid 
       rig.terms.buyerNodeId,
       new AbortController().signal,
     ),
-    { code: SESSION_CODES.LIMIT },
+    { code: PAID_EXECUTION_CODES.BUDGET_EXHAUSTED },
   );
 });
 

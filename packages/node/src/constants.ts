@@ -225,6 +225,7 @@ export const DECLARED_LEARNING = {
   maxUnitsPerToken: 5.5,
   minSampleUnits: 200,
   memoryUnits: 200_000,
+  maxBuyers: 64,
   lastAsciiCode: 0x7f,
   firstWideCode: 0x2e80,
 } as const;

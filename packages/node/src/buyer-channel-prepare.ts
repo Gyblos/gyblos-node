@@ -84,7 +84,7 @@ export class UnsentLongRequestError extends UnsentChannelRequestError {
   }
 }
 
-export class UnsentPausedSellerError extends UnsentLongRequestError {
+export class UnsentPausedSellerError extends UnsentChannelRequestError {
   constructor(nodeId: string, cause: unknown) {
     super(nodeId, cause);
     this.name = 'UnsentPausedSellerError';
@@ -111,7 +111,7 @@ export function rejectRefusedQuestion(
   if (
     error instanceof BatchClientError &&
     error.remote &&
-    error.code === SESSION_CODES.LIMIT
+    error.code === PAID_EXECUTION_CODES.BUDGET_EXHAUSTED
   )
     throw new UnsentPausedSellerError(nodeId, error);
   if (extended) throw refusedLongRequest(nodeId, error, signal);

@@ -6,6 +6,7 @@
 import { HTTP_STATUS } from '@gyblos/config';
 import {
   BoundFailure,
+  BrokenStream,
   callerCallback,
   engineFailure,
   FrameFailure,
@@ -142,6 +143,7 @@ interface Completion {
   finish?: EngineDoneReason | typeof TOOL_CALLS_DONE;
   usage?: ReturnType<typeof providerUsage>;
   toolProgress: boolean;
+  undelivered: boolean;
   calls: { id: string; name: string; arguments: string }[];
 }
 
@@ -170,13 +172,11 @@ function applyEvent(
     content === undefined || content === null
       ? ''
       : visibleFragment(content, !!completion.finish);
-  const reasoning = thinks
-    ? visibleFragment(
-        delta.reasoning_content ?? delta.reasoning ?? '',
-        !!completion.finish,
-      )
-    : '';
+  const thought = delta.reasoning_content ?? delta.reasoning ?? '';
+  const reasoning = thinks ? visibleFragment(thought, !!completion.finish) : '';
   completion.toolProgress = applyToolDeltas(delta.tool_calls, completion.calls);
+  completion.undelivered ||=
+    completion.calls.length > 0 || (!thinks && !!thought);
   if (choice.finish_reason !== undefined && choice.finish_reason !== null)
     completion.finish = TOOL_FINISHES.includes(String(choice.finish_reason))
       ? TOOL_CALLS_DONE
@@ -220,6 +220,7 @@ async function readCompletion(
     reasoning: '',
     calls: [],
     toolProgress: false,
+    undelivered: false,
   };
   const thinks =
     (input.reasoning ?? REASONING_LEVELS.OFF) !== REASONING_LEVELS.OFF;
@@ -268,7 +269,12 @@ async function readCompletion(
         attempt,
       );
     }
-    if (reported && !final) input.onRunningUsage?.(reported);
+    if (reported && !final)
+      input.onRunningUsage?.(
+        completion.undelivered
+          ? { inputTokens: reported.inputTokens }
+          : reported,
+      );
     // Finished, then counted by this event: a proxy that keeps the stream open cannot hold a complete
     // answer, and an earlier running count is never taken for the final one.
     if (final) break;
@@ -282,7 +288,8 @@ function resultOf(
   started: number,
 ): EngineResult {
   const { text, reasoning, finish, usage, calls } = completion;
-  if (!finish || (finish === TOOL_CALLS_DONE) !== calls.length > 0)
+  if (!finish) throw new BrokenStream();
+  if ((finish === TOOL_CALLS_DONE) !== calls.length > 0)
     throw new FrameFailure();
   // Declared usage is the provider's or nothing: a completion without it is not served.
   // So is a completion with neither visible text nor calls: its budget went to hidden reasoning.
@@ -314,7 +321,7 @@ async function generate(
     },
   );
   try {
-    const send = () =>
+    const send = (counts: boolean) =>
       fetchImpl(providerRoute(settings.base, OPENAI_ROUTES.chat), {
         method: 'POST',
         redirect: 'error',
@@ -324,15 +331,17 @@ async function generate(
           accept: 'text/event-stream',
         },
         body: JSON.stringify(
-          completionRequest(settings, input, messages, running.enabled),
+          completionRequest(settings, input, messages, counts),
         ),
         signal,
       });
-    let response = await send();
-    if (running.enabled && response.status === HTTP_STATUS.badRequest) {
-      running.enabled = false;
+    let counts = running.enabled === true && !!input.onRunningUsage;
+    let response = await send(counts);
+    if (counts && response.status === HTTP_STATUS.badRequest) {
+      counts = false;
       await response.body?.cancel().catch(() => {});
-      response = await send();
+      response = await send(counts);
+      if (response.ok) running.enabled = false;
     }
     if (!response.ok || !response.body) throw await refusal(response);
     return await readCompletion(
@@ -341,7 +350,7 @@ async function generate(
       signal,
       attempt,
       started,
-      running.enabled,
+      counts,
     );
   } catch (error) {
     throw engineFailure(error, attempt);

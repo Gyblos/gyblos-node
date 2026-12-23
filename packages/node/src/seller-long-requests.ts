@@ -46,6 +46,11 @@ export function isLongRequest(request: BatchChannelRequest) {
   );
 }
 
+export const mayRunLong = (request: BatchChannelRequest) =>
+  isLongRequest(request) ||
+  (request.method === BATCH_METHODS.EXECUTE &&
+    inferenceAllowsToolCalls(request.params.input));
+
 export function requireBlocksForLongRequest(
   request: BatchChannelRequest,
   live: Pick<LiveSellerOffer, 'meter'>,
@@ -173,7 +178,7 @@ export function createLongRequestBudget(enabled: boolean, now: () => number) {
         0,
       );
       if (unpaid >= SELLER_LONG_REQUESTS.unpaidBudgetMs)
-        return batchFail(SESSION_CODES.LIMIT);
+        return batchFail(PAID_EXECUTION_CODES.BUDGET_EXHAUSTED);
       if (request.method !== BATCH_METHODS.EXECUTE) return undefined;
       const started = now();
       return {
@@ -204,6 +209,7 @@ export function observeOutput(
   onDelta:
     ((text: string, event: BatchStreamTextEvent) => Promise<void>) | undefined,
   blocks: BatchBlockExchange | undefined,
+  long: boolean,
 ) {
   let published = false;
   let undelivered = false;
@@ -222,7 +228,7 @@ export function observeOutput(
       if (signal.aborted || undelivered) return true;
       if (halt?.aborted && code === SESSION_CODES.REQUEST_DECLINED)
         return false;
-      if (code === PAID_EXECUTION_CODES.TIMEOUT) return true;
+      if (code === PAID_EXECUTION_CODES.TIMEOUT) return long || published;
       return (
         published && (!SELLER_FAULTS.includes(code) || invalidAnswer(error))
       );

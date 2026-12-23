@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { desktopBuyerFailure } from '@gyblos/desktop/buyer-error';
-import { UnsentLongRequestError } from '@gyblos/node/buyer-session';
+import { UnsentPausedSellerError } from '@gyblos/node/buyer-session';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import {
   BATCH_METHODS,
@@ -11,6 +11,7 @@ import {
 } from '@gyblos/protocol/batch-channel';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import {
@@ -36,7 +37,7 @@ for (const [kind, content] of [
       'exchange',
       async (...args: Parameters<typeof exchange>) => {
         if (paused && args[0].method === BATCH_METHODS.PREPARE)
-          throw new BatchChannelError(SESSION_CODES.LIMIT);
+          throw new BatchChannelError(PAID_EXECUTION_CODES.BUDGET_EXHAUSTED);
         if (args[0].method === BATCH_METHODS.EXECUTE) executed++;
         return exchange.apply(f.service, args);
       },
@@ -64,10 +65,25 @@ for (const [kind, content] of [
       ).message,
       /within an hour/u,
     );
-    assert.ok(failure instanceof UnsentLongRequestError);
+    assert.ok(failure instanceof UnsentPausedSellerError);
     assert.equal(failure.nodeId, quote.offer.nodeId);
     assert.equal(executed, 0);
     paused = false;
     await f.buyer.execute(await f.offers.quote(3), f.offers.input);
     assert.equal(executed, 1);
   });
+
+void test('a seller that refuses the channel terms is not described as paused', async (t) => {
+  const f = await blockProduct();
+  t.after(f.close);
+  configureBlockEngine(f.offers);
+  await f.buyer.execute(await f.offers.quote(1), f.offers.input);
+  t.mock.method(f.service, 'exchange', async () => {
+    throw new BatchChannelError(SESSION_CODES.LIMIT);
+  });
+  await assert.rejects(
+    f.buyer.execute(await f.offers.quote(2), f.offers.input),
+    (error: unknown) =>
+      classifyPaidError(error)?.code !== PAID_BUYER_CODES.SELLER_PAUSED,
+  );
+});

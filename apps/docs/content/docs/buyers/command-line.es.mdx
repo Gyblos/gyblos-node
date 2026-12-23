@@ -100,12 +100,12 @@ Not enough USDC to open a channel: need 1.00 USDC, you have 0.20 USDC (mainnet).
 Deposit USDC to: <your buyer wallet address>
 ```
 
-Pulsa Ctrl+C durante una respuesta para detenerla y salir del chat. Pagas tu pregunta y el texto que recibiste, y el chat muestra `Stopped. You pay for the text you received.` con el importe; antes de cualquier texto, muestra `Stopped. Nothing was charged.` Detener puede tardar unos segundos mientras se firma el pago. Pulsa Ctrl+C otra vez para salir de inmediato: no se pierde nada, y tu siguiente chat usa el mismo canal.
-
 Con `--json`, el mismo turno es un documento de fallo cuyo `detail.code` es
 `INSUFFICIENT_WALLET_BALANCE` y cuyo `detail` lleva `gyblos_never_sent`, `required_atomic`,
 `balance_atomic`, `network`, `mint` y `deposit_address`. Un turno que nunca se envió nunca se reporta como
 posiblemente enviado.
+
+Pulsa Ctrl+C durante una respuesta para detenerla y salir del chat. Pagas tu pregunta y el texto que recibiste, y el chat muestra `Stopped. You pay for the text you received.` con el importe; antes de cualquier texto, muestra `Stopped. Nothing was charged.` Detener puede tardar unos segundos mientras se firma el pago. Pulsa Ctrl+C otra vez para salir de inmediato: no se pierde nada, y tu siguiente chat usa el mismo canal.
 
 ## Salida legible por máquina [#json-output]
 

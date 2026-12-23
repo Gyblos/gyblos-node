@@ -12,7 +12,11 @@ import {
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { BatchExchangeTail } from '@gyblos/transport-iroh/batch-server';
 
-import { createLongRequestBudget, observeOutput } from './seller-long-requests';
+import {
+  createLongRequestBudget,
+  mayRunLong,
+  observeOutput,
+} from './seller-long-requests';
 import {
   startSellerSessions,
   type SellerSessionHost,
@@ -108,7 +112,7 @@ function exchange(
     const cut = state.long.admit(request, peer);
     const current = await host(state, peer);
     const charged = current.chargedAtomic?.();
-    const output = observeOutput(onDelta, blocks);
+    const output = observeOutput(onDelta, blocks, mayRunLong(request));
     let halted: AbortSignal | undefined;
     try {
       const reply = await state.stops.run(request, peer, (halt) => {

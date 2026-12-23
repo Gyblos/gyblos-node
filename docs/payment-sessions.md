@@ -603,13 +603,12 @@ sellers before buyers when rolling out these higher bounds
   refuses it over the whole-response protocol at EXECUTE. PREPARE does not carry
   the input, so a long whole-response PREPARE is admitted and the distinction is
   enforced at EXECUTE. A long request that offers callable tools uses the
-  whole-response protocol, and unpaid use counts toward the per-buyer budget
-  below; tool choice `none` can still use blocks. A long request for a model
-  without certified boundaries (declared usage) also runs whole. A channel
-  opened without blocks, for example by a declared first request, can't carry a
-  long request that needs them: that seller refuses it and the buyer tries
-  another. This lasts until a request within the former bounds opens that
-  seller's next channel.
+  whole-response protocol; tool choice `none` can still use blocks. A long
+  request for a model without certified boundaries (declared usage) also runs
+  whole. A channel opened without blocks, for example by a declared first
+  request, can't carry a long request that needs them: that seller refuses it
+  and the buyer tries another. This lasts until a request within the former
+  bounds opens that seller's next channel.
 - Financial signatures and channel recovery keep their original formats.
 - Every request has an absolute deadline that progress never extends: 180
   seconds within the former bounds; for a long request, 180 seconds plus 10 ms
@@ -623,17 +622,19 @@ sellers before buyers when rolling out these higher bounds
   The buyer refuses progress on a request within the former bounds and after 128
   frames.
 - The input is billed with the first answer block, so a long request cut while
-  the seller still reads it pays nothing. A seller counts that unpaid time per
-  buyer: every long request, and every request that offers callable tools, that
-  fails without a new payment counts its duration, at least 75 seconds (so at
-  most 8 per hour), unless the seller's own engine or internal state failed
-  before it published output. A request deadline counts even when nothing was
-  published. A long or callable-tool answer that completes without a new payment
-  counts the same way until the buyer approves its bill. After 10 minutes in one
-  hour, the seller refuses that buyer's long and callable-tool requests until
-  the hour passes. Other short requests stay open. The count is per NodeId and
-  in memory, so a new identity, which needs its own channel and deposit, or a
-  seller restart starts again.
+  the seller still reads it pays nothing. A seller counts unpaid time per buyer,
+  with one budget for every paid request: an answer cut without a signature
+  counts its duration, at least 75 seconds (so at most 8 per hour). A request
+  that the buyer stops with a notice
+  ([ADR 0047](adr/0047-stopped-answer-pays-delivered.md)) never counts, and
+  neither does a failure of the seller's own engine, connection or internal
+  state. An answer that ended but cannot be served can count too. So can a
+  request that reaches its deadline. An answer that completes without a new
+  payment counts until the buyer approves its bill. After 10 minutes in one
+  hour, the seller refuses that buyer's paid requests with
+  `PAID_EXECUTION_BUDGET_EXHAUSTED` until the hour passes, and the buyer reports
+  `PAID_BUYER_SELLER_PAUSED`. The count is per NodeId and in memory, so a seller
+  restart starts again.
 - Nothing reaches the HTTP client before the first text, so a client must wait
   up to the absolute deadline for response headers. Node's `fetch` gives up on
   headers after 5 minutes by default; raise that limit for long agent requests.
@@ -671,7 +672,8 @@ the answer.
   a complete one, so the question can be asked again.
 - The buyer waits up to one second for each reply to the notice and up to five
   for the bill. If the seller doesn't know the notice or doesn't answer, the
-  buyer cuts the connection and pays nothing.
+  buyer cuts the connection. It never cuts it while a signed block is waiting
+  for its text.
 
 If the connection or the buyer's program ends before a bill is signed, nothing
 new is approved. The buyer sends the notice for that request when it returns,
