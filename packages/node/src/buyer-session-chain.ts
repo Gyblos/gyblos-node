@@ -77,5 +77,6 @@ export function buyerExpiredWithdraw(
       rpcUrl: role.rpcUrl,
       policy: { network: chainForMint(role.mint).caip2, mint: role.mint },
       signal,
+      waitForFinal: false,
     });
 }

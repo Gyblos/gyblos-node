@@ -3,11 +3,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
+import { UnopenedQuoteError } from '@gyblos/node/batch-buyer';
 import { runBatchSellerExecution } from '@gyblos/node/batch-session';
-import {
-  UnsentChannelRequestError,
-  UnsentLongRequestError,
-} from '@gyblos/node/buyer-session';
+import { UnsentLongRequestError } from '@gyblos/node/buyer-session';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import type { EngineResult } from '@gyblos/protocol/engine';
@@ -345,7 +343,7 @@ void test('expiry during the final local recount releases the unsent delegated r
       { ...CONVERSATION_INPUT, maxTokens: 256 },
       new AbortController().signal,
     ),
-    UnsentChannelRequestError,
+    UnopenedQuoteError,
   );
   assert.equal(f.generated.length, 1);
 });

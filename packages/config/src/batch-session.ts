@@ -16,6 +16,7 @@ export const BATCH_SESSION_DEFAULTS = {
   pollMs: 15 * 1000,
   chainStaleMs: 5 * 60 * 1000,
   expiredCheckMs: 60 * 1000,
+  startupSpacingMs: 1000,
   reconciliationRows: 4,
   openingProbeMs: 5_000,
   reconciliationBackoffIntervals: 8,
@@ -32,12 +33,15 @@ export const BATCH_SESSION_DEFAULTS = {
   openingConfirmPollMs: 2 * 1000,
   openingConfirmFirstPollMs: 300,
   openingProgressMs: 5 * 1000,
+  openingQuoteMs: 10 * 1000,
   // How long a buyer waits for OPEN: the seller's whole opening window and a margin for the transport.
   // Dropping the connection earlier loses the reply to an opening the seller still completes.
   openMs:
     OPENING_OPERATIONS * OPERATION_MS + OPENING_CONFIRM_MS + OPEN_MARGIN_MS,
   closeMs: CLOSE_OPERATIONS * OPERATION_MS + OPEN_MARGIN_MS,
   maxOpeningConfirmMs: 120 * 1000,
+  closedConfirmMs: 60 * 1000,
+  settledRecheckSeconds: 5,
   maxPendingOperations: 32,
   maxSessions: 16,
   maxChannels: 5,

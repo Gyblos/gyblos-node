@@ -106,6 +106,13 @@ void test('a signed deposit is held once it was sent, and not when its question 
   assert.deepEqual(await held(), [signed]);
 });
 
+void test('an opening counts as on its way only once it is handed to its seller', async (t) => {
+  const { buyer } = await signedDeposit(t);
+  assert.equal(buyer.openingRecovery?.pending(), false);
+  assert.equal(await buyer.openingRecovery?.claim(), true);
+  assert.equal(buyer.openingRecovery?.pending(), true);
+});
+
 void test('a sent deposit stays held after its seller declined the first question', async (t) => {
   const { pool, sellerNodeId, buyer, signed, held } = await signedDeposit(t);
   const request = {

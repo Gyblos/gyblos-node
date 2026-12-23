@@ -49,6 +49,7 @@ async function leftOpening(t: TestContext) {
   const preparing = closed.prepare(await first.quote(1), t.signal);
   preparing.catch(() => undefined);
   await until(async () => (await row())?.stored?.openingPending);
+  await until(async () => fixture.a.calls.includes('deposit'));
   await closed.close();
   await assert.rejects(preparing);
   const left = await row();
@@ -233,16 +234,40 @@ async function markedUsedChannel(t: TestContext) {
   const left = await row();
   assert.equal(left?.openingPending, true);
   assert.equal(left.snapshot.cumulativeAtomic, '40');
-  await fixture.a.seller().close();
-  shown = OPENING_STATUS.UNKNOWN;
-  return { fixture, offer, row };
+  const closedBySeller = async () => {
+    await fixture.a.seller().close();
+    shown = OPENING_STATUS.UNKNOWN;
+  };
+  return { fixture, offer, row, closedBySeller };
 }
+
+void test(
+  'picking a seller keeps the opening mark of a used channel while a request is still on its row',
+  { timeout: 60_000 },
+  async (t) => {
+    const { fixture, offer, row } = await markedUsedChannel(t);
+    const requestId = 'e'.repeat(32);
+    const pool = await fixture.options.pool();
+    await pool.begin(fixture.a.terms.sellerNodeId, requestId);
+    await pool.dispose();
+    const buyer = createBuyerSessionPool(fixture.options);
+    t.after(buyer.close);
+    assert.equal(await buyer.prepare(await offer.quote(2), t.signal), false);
+    const [left] = await inspectBatchPool(fixture.paths);
+    assert.equal(left?.requestId, requestId);
+    assert.equal(left.stored?.openingPending, true);
+    assert.equal(await buyer.unresolved(fixture.a.terms.sellerNodeId), false);
+    await buyer.execute(await offer.quote(3), offer.input, t.signal);
+    assert.equal((await row())?.snapshot.cumulativeAtomic, '80');
+  },
+);
 
 void test(
   'a question on a used channel its seller closed is refused at once and the close is recorded',
   { timeout: 60_000 },
   async (t) => {
-    const { fixture, offer, row } = await markedUsedChannel(t);
+    const { fixture, offer, row, closedBySeller } = await markedUsedChannel(t);
+    await closedBySeller();
     const buyer = createBuyerSessionPool(fixture.options);
     t.after(buyer.close);
     await assert.rejects(
@@ -259,7 +284,8 @@ void test(
 );
 
 void test('a used channel is read on chain even when its last question left the opening marked', async (t) => {
-  const { fixture } = await markedUsedChannel(t);
+  const { fixture, closedBySeller } = await markedUsedChannel(t);
+  await closedBySeller();
   const { terms, root } = fixture.a;
   const eligible = await paidChannelEligibility(
     { GYBLOS_HOME: join(root, 'multi') },

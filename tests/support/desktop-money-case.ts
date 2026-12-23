@@ -49,6 +49,7 @@ export const moneyChannel = (
   usedAtomic,
   depositAtomic: '1000000',
   depositPending,
+  refundSettled: false,
   expiresAt: Number.MAX_SAFE_INTEGER,
   returnsAtomic: null,
   withdrawDelaySeconds: 0,

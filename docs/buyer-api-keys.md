@@ -190,9 +190,11 @@ with another seller within the wallet balance, the continue limit and
 `max_channels`. With continuation enabled by the owner, a delegated request can
 replace an exhausted healthy channel with the same seller, subject to the
 continue limit (live channels only), the full per-channel deposit and the key's
-remaining allowance. Other replacements require owner review.
-`pnpm buyer:auto off` returns Auto to free offers only; restart the buyer
-afterwards.
+remaining allowance. With a continue limit it can also open a new channel with a
+seller whose channel was closed or expired; without one, that waits for a
+question from the owner, unless the closed channel was never charged. Other
+replacements require owner review. `pnpm buyer:auto off` returns Auto to free
+offers only; restart the buyer afterwards.
 
 ## Errors a client sees
 
@@ -214,9 +216,8 @@ its proof; without it, the request is refused before it is sent with 503
 carries no `x-should-retry: false`, because the buyer clears the review by
 itself and a later retry can succeed. While a seller has a reservation under
 review, the buyer does not probe that seller's pending channel opening for
-absence. Explicit recovery (the withdraw command) still runs that proof on it.
-Channel close refuses a channel that is still opening, so it does not run the
-proof on one.
+absence. Explicit recovery (the withdraw command) and channel close still run
+that proof on it.
 
 `BUYER_KEY_NEEDS_REVIEW` is for the key ledger itself: when it cannot be saved,
 every chat request that reaches execution is refused with it before seller

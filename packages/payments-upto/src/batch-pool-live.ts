@@ -2,18 +2,11 @@ import type { BatchPoolPaths } from '@gyblos/config/home-payments';
 import { canonicalJson } from '@gyblos/protocol';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
-import {
-  batchOpeningAbsent,
-  openingClaimed,
-  unfundedOpening,
-} from './batch-opening-proof';
-import { poolChild, poolPaths } from './batch-pool-store';
-import type { BatchPoolOptions, PoolRow } from './batch-pool-types';
-import { initialRecord } from './batch-session-common';
+import { batchOpeningAbsent } from './batch-opening-proof';
+import { poolChild } from './batch-pool-store';
+import type { PoolRow } from './batch-pool-types';
 import { emptyPreparation } from './batch-session-opening-release';
-import { openBatchStore } from './batch-session-store';
 import type { BatchRecord } from './batch-session-types';
-import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
 export interface PoolLive {
   unfunded: Set<string>;
@@ -56,34 +49,6 @@ export function forgetLive(live: PoolLive, id: string) {
   live.unfunded.delete(id);
   live.closed.delete(id);
   live.retired.delete(id);
-}
-export async function markInterruptedOpenings(
-  { paths, now }: Pick<BatchPoolOptions, 'paths' | 'now'>,
-  rows: PoolRow[],
-) {
-  for (const row of rows) {
-    if (row.legacy || !row.ready || row.requestId === null) continue;
-    const record = await poolChild(paths, row);
-    if (
-      !record.opening ||
-      openingClaimed(record) ||
-      !unfundedOpening(record) ||
-      Object.keys(record.requests).length > 0
-    )
-      continue;
-    const store = await openBatchStore(
-      { terms: row.terms, paths: poolPaths(paths, row), now },
-      initialRecord(row.terms, now()),
-      true,
-    );
-    try {
-      await store.update((state) => {
-        state.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] = state.channelId;
-      });
-    } finally {
-      await store.dispose();
-    }
-  }
 }
 export async function poolLive(paths: BatchPoolPaths, rows: PoolRow[]) {
   const live = emptyLive();

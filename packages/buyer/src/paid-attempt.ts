@@ -1,5 +1,8 @@
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
-import { ExpiredFundedQuoteError } from '@gyblos/node/batch-buyer';
+import {
+  ExpiredFundedQuoteError,
+  UnopenedQuoteError,
+} from '@gyblos/node/batch-buyer';
 import {
   InsufficientWalletBalanceError,
   PaidBuyerError,
@@ -48,6 +51,7 @@ import {
 } from './constants';
 import { errorDiagnostic } from './diagnostics';
 import { FreeSelectionFailure } from './free-execution';
+import { UNOPENED_QUOTE_RETRIES } from './requote-constants';
 import { RetiredSellerChannel } from './session-retirement';
 import { refusePriceRise } from './session-seller-choice';
 import {
@@ -72,22 +76,37 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
   requote: (winner: Winner) => Promise<Winner>,
   diagnostics?: DiagnosticSink,
 ): Promise<T> {
-  try {
-    return await run(winner, false);
-  } catch (error) {
-    if (!(error instanceof ExpiredFundedQuoteError)) throw error;
-    const attempt = await requote(winner);
+  const attempt = async (
+    current: Winner,
+    unopened: number,
+    requoted: boolean,
+  ): Promise<T> => {
     try {
-      return await run(attempt, true);
-    } catch (failure) {
-      reportRequoteFailure(
-        diagnostics,
-        PAID_REQUOTE_DIAGNOSTICS.phases.ATTEMPT,
-        failure,
-      );
-      throw terminalRequoteError(failure, attempt.nodeId);
+      return await run(current, requoted);
+    } catch (error) {
+      if (requoted) {
+        reportRequoteFailure(
+          diagnostics,
+          PAID_REQUOTE_DIAGNOSTICS.phases.ATTEMPT,
+          error,
+        );
+        throw terminalRequoteError(error, current.nodeId);
+      }
+      if (error instanceof ExpiredFundedQuoteError)
+        return attempt(
+          await requote(winner).catch(fundedRequoteFailure),
+          unopened,
+          true,
+        );
+      if (
+        !(error instanceof UnopenedQuoteError) ||
+        unopened === UNOPENED_QUOTE_RETRIES
+      )
+        throw error;
+      return attempt(await requote(winner), unopened + 1, false);
     }
-  }
+  };
+  return attempt(winner, 0, false);
 }
 
 export function terminalRequoteError(error: unknown, nodeId: string): unknown {
@@ -103,13 +122,20 @@ export function terminalRequoteError(error: unknown, nodeId: string): unknown {
   return error;
 }
 
+function fundedRequoteFailure(error: unknown): never {
+  throw error instanceof UnsentSellerBusyError
+    ? new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED)
+    : error;
+}
+
 function requoteFailure(error: unknown): unknown {
   if (error instanceof InsufficientWalletBalanceError)
     return new FundedChannelShortfallError(error.shortfall);
   if (
-    error instanceof UnsentSellerChoiceError &&
-    (error.code === SESSION_CODES.PRICE_CHANGED ||
-      error.code === SESSION_CODES.BINDING)
+    error instanceof UnsentSellerBusyError ||
+    (error instanceof UnsentSellerChoiceError &&
+      (error.code === SESSION_CODES.PRICE_CHANGED ||
+        error.code === SESSION_CODES.BINDING))
   )
     return error;
   return new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);

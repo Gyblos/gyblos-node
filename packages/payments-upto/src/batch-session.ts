@@ -22,6 +22,7 @@ export {
   batchSessionObserver,
   historicalSettlementReader,
 } from './channel-reconcile-evidence-observer';
+export { untilFinal } from './channel-reconcile-evidence-landed';
 export {
   openBatchSellerRegistry,
   type BatchSellerRegistry,

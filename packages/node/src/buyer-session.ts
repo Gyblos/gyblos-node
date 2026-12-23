@@ -31,7 +31,7 @@ import {
   type PreparedChannel,
   type StartChannelWork,
 } from './buyer-channel-prepare';
-import { UnsentOpeningError } from './buyer-opening-retry';
+import { UnopenedQuoteError, UnsentOpeningError } from './buyer-opening-retry';
 import type { SummaryResult } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
 import {
@@ -268,12 +268,12 @@ async function renewable<Remote extends BatchDestination>(
     extended,
     start,
   ).catch((cause: unknown) => {
+    if (signal.aborted || !switching) throw cause;
     if (
-      signal.aborted ||
-      !switching ||
       cause instanceof BuyerApiKeyError ||
       cause instanceof UnsentLongRequestError ||
       cause instanceof UnsentSellerBusyError ||
+      cause instanceof UnopenedQuoteError ||
       cause instanceof UnsentChannelLimitError
     )
       throw cause;

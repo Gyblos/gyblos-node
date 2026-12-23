@@ -23,6 +23,7 @@ import { selectWinner } from './free-selection';
 import type { ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
+import { spareRequoted } from './idle-sparing';
 import { relisting, type ListingRenewal } from './listing-renewal';
 import {
   attemptRouteStarted,
@@ -375,17 +376,20 @@ function paidRoute(
             },
           ),
         winner,
-        paidRequote(
-          pinnedRouteSelect(dependencies, guarded),
-          current,
-          Boolean(model?.sellerChoice),
-          manager.unresolved,
-          context.diagnostics,
-          select,
-          listingGuard?.marginNodeId === winner.nodeId
-            ? lowerCeilings(routeCeilings, request.priceCeilings)
-            : listingGuard?.autoCeilings &&
-                lowerCeilings(routeCeilings, listingGuard.autoCeilings),
+        spareRequoted(
+          state,
+          paidRequote(
+            pinnedRouteSelect(dependencies, guarded),
+            current,
+            Boolean(model?.sellerChoice),
+            manager.unresolved,
+            context.diagnostics,
+            select,
+            listingGuard?.marginNodeId === winner.nodeId
+              ? lowerCeilings(routeCeilings, request.priceCeilings)
+              : listingGuard?.autoCeilings &&
+                  lowerCeilings(routeCeilings, listingGuard.autoCeilings),
+          ),
         ),
         context.diagnostics,
       );
