@@ -51,7 +51,7 @@ function refusedForFunds<T>(send: () => Promise<T>): () => Promise<T> {
     }
   };
 }
-function openingProgress(
+export function openingProgress(
   onProgress?: (progress: OpeningPhaseProgress) => void,
 ) {
   const started = performance.now();
@@ -150,7 +150,7 @@ export async function recoverBuyerOpening<T>(
     new UnsentOpeningError(SESSION_CODES.OPENING_PENDING)
   );
 }
-async function observeOpening(
+export async function observeOpening(
   evidence: OpeningRecovery,
   signal: AbortSignal,
   progress: ReturnType<typeof openingProgress>,

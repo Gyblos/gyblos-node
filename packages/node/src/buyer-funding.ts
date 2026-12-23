@@ -9,9 +9,9 @@ import {
 import {
   finalizedRequestCharge,
   inspectBatchPool,
-  poolFundingPending,
   poolSellerDeposit,
   rowlessDepositRefused,
+  type BatchPoolEntry,
   type PoolSellerDeposit,
 } from '@gyblos/payments-upto/batch-session';
 import type {
@@ -69,13 +69,15 @@ export async function switchingCredit(
   if (!policy.depositAtomic) return null;
   const paths = batchPoolPathsIn(environment);
   const entries = await inspectBatchPool(paths);
-  if (entries.some(poolFundingPending))
+  const own = (row: BatchPoolEntry) => row.terms.sellerNodeId === seller.nodeId;
+  if (entries.some((row) => !own(row) && !row.stored))
     return { poolLimited: true, poolRefusal: BUYER_POOL_REFUSAL.PENDING };
   if (
     entries.some(
       (row) =>
-        row.terms.sellerNodeId === seller.nodeId &&
-        row.stored?.snapshot.state === SESSION_STATES.OPEN,
+        own(row) &&
+        (row.requestId !== null ||
+          row.stored?.snapshot.state === SESSION_STATES.OPEN),
     )
   )
     return null;

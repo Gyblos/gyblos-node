@@ -6,6 +6,19 @@ import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 
 import { LIVE } from '../lib/constants';
 import { refreshAgeParts, zoneFormat } from '../lib/format';
+import { cx } from './board/cx';
+import { Icon } from './board/icon';
+import { RefreshIcon } from './icons';
+
+export const RefreshMark = ({ pending }: { pending: boolean }) => (
+  <Icon
+    icon={RefreshIcon}
+    className={cx(
+      'size-3.5 shrink-0',
+      pending && 'animate-spin motion-reduce:animate-none',
+    )}
+  />
+);
 
 export function LiveRefresh({
   updatedAt,
@@ -48,23 +61,26 @@ export function LiveRefresh({
   const age = refreshAgeParts(now - updatedAt);
   return (
     <span
-      className="whitespace-nowrap"
+      className="inline-flex items-center gap-1.5 whitespace-nowrap"
       aria-live="off"
       aria-busy={pending}
       title={`Last update ${format.zoned(updatedAt)}`}
     >
-      Updated{' '}
-      <time dateTime={new Date(updatedAt).toISOString()}>
-        {age ? (
-          <NumberFlow
-            value={age.n}
-            suffix={`${age.unit} ago`}
-            locales="en-US"
-          />
-        ) : (
-          'just now'
-        )}
-      </time>
+      <RefreshMark pending={pending} />
+      <span>
+        Updated{' '}
+        <time dateTime={new Date(updatedAt).toISOString()}>
+          {age ? (
+            <NumberFlow
+              value={age.n}
+              suffix={`${age.unit} ago`}
+              locales="en-US"
+            />
+          ) : (
+            'just now'
+          )}
+        </time>
+      </span>
     </span>
   );
 }

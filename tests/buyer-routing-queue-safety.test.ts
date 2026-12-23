@@ -12,7 +12,7 @@ import { routingQueueFixture as fixture } from './support/buyer-routing-queue';
 
 void test('uncertainty removes the queued request and never executes its prompt', async (t) => {
   let blocked = false;
-  const host = await fixture(3000, async () => blocked);
+  const host = await fixture(3000, async () => blocked, false);
   t.after(host.close);
   const entered = batchDeferred<void>();
   const finish = batchDeferred<void>();

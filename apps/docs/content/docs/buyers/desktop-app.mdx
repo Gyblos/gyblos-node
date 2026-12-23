@@ -145,7 +145,7 @@ its final charge is unknown. Use **Check status** or **Review in Billing** to in
 
 If no answer arrived at all, Chat says that it doesn't know yet whether the question was charged. If the app couldn't confirm your channel or prepare the payment, Chat says that the attempt was not sent or charged and that your deposit may already be in a channel. In these cases choose **Check channels** to open **Billing → Channels** before you send the question again. When the channel with a seller can't be confirmed, you can also choose **Choose another seller**.
 
-An earlier API key reservation can pause Desktop and connected tools before your question is sent. In that case, Chat shows that this turn incurred no charge and lets you check whether the API key ledger currently allows new requests. The buyer asks connected tools to stop automatic retries while review is required. Each tool controls its own retry behavior.
+An earlier API key reservation whose charge isn't known yet pauses questions to its own seller only; other sellers keep answering in Chat and in connected tools. If you ask that seller, Chat shows that this turn incurred no charge and lets you check whether that seller can take new requests. The buyer checks the reservation by itself.
 For a channel refusal, open **Billing → Limits → Manage chat budget** to review its status or **Review sellers** to check changed terms or a replacement.
 
 If that session is no longer active, open **API keys** to review API key spending. For interrupted paid answers, **Check status** can update the local spending record when payment evidence is available. A session status alone cannot establish the charge for a particular answer.
@@ -229,7 +229,7 @@ Gyblos has not had an independent security audit. Anyone can sell. Each payment 
 
 **Billing → Overview** shows your balance in USDC: **Available** is what your wallet holds outside any
 channel, **In open channels** is the deposit your open channels still hold for sellers (a deposit that is not confirmed yet is shown apart, as **opening**), and **Spent** is what
-the current chat session and your API keys paid. If a payment is still being checked or the spending could not be read, **Spent** shows no figure and the line below it says so. Below **Paid models**, **Open channels** counts your open
+the current chat session and your API keys paid. The chat session adds every answer paid since you opened the app or, while a chat budget is active, what that budget spent. If a payment is still being checked or the spending could not be read, **Spent** shows no figure and the line below it says so. Below **Paid models**, **Open channels** counts your open
 channels and what they hold; **View channels** opens **Billing → Channels**.
 
 In **Billing → Channels**, choose **Check status** on an **Opening** row when
@@ -242,7 +242,7 @@ when it appears in **Billing → Limits → Manage chat budget**. The buyer chec
 finalized records on the selected network and updates your budget if it confirms
 a return. Neither check sends a question or opens a channel. The budget check
 cannot sign a pending bill or start a withdrawal. If another check is running,
-try again after it finishes. Spending stays blocked while a payment is uncertain.
+this one waits a few seconds for its turn; if it still cannot run, try again. Spending stays blocked while a payment is uncertain.
 
 **Billing → Channels** lists every payment channel your buyer holds, one per seller: the seller (its id
 opens the seller's page in the Explorer), the model your paid requests used on it (the latest, with **+N**

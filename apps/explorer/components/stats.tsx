@@ -1,4 +1,3 @@
-import { CalendarDays } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { feesOf, summarizeChain } from '../lib/chain-shape';
@@ -32,9 +31,13 @@ import { readPeriod, type Period } from './activity-report';
 import { Flow } from './board/animated-number';
 import { BarChart, BarChartCard } from './board/bar-chart-card';
 import type { ChartPoint } from './board/constants';
-import { FigureStrip, SideLegend, Sides } from './board/figure-strip';
+import { CardNote, FigureStrip, SideLegend, Sides } from './board/figure-strip';
+import { IconLabel } from './board/icon';
 import { DataTable, type Column } from './data-table';
+import { FACTS } from './facts';
+import { BuyersIcon, ChannelIcon, DateIcon, PaidOutIcon } from './icons';
 import { MarkTile } from './mark-tile';
+import { payoutsRead } from './payouts-read';
 import { Amount } from './transactions';
 import { EmptyPanel, NONE, PAIR, Section, Unavailable } from './ui';
 
@@ -65,7 +68,7 @@ function UsageCharts({ period }: { period: Period }) {
   const usage = summarizeUsage({ days: period.usage ?? [] });
   const cards = [
     {
-      label: 'Requests',
+      ...FACTS.requests,
       kind: 'count' as const,
       paid: usage.paid.requests,
       free: usage.free.requests,
@@ -76,7 +79,7 @@ function UsageCharts({ period }: { period: Period }) {
       ),
     },
     {
-      label: 'Output tokens',
+      ...FACTS.outputTokens,
       kind: 'compact' as const,
       paid: usage.paid.outputTokens,
       free: usage.free.outputTokens,
@@ -87,10 +90,10 @@ function UsageCharts({ period }: { period: Period }) {
       ),
     },
   ];
-  return cards.map(({ label, kind, paid, free, points }) => (
+  return cards.map(({ icon, label, kind, paid, free, points }) => (
     <BarChartCard
       key={label}
-      label={label}
+      label={<IconLabel icon={icon}>{label}</IconLabel>}
       value={
         <Sides
           value={sidesFigure(countFigure(paid), countFigure(free), true)}
@@ -110,14 +113,15 @@ function UsageCharts({ period }: { period: Period }) {
   ));
 }
 
-function ChainCharts({ period }: { period: Period }) {
+async function ChainCharts({ period }: { period: Period }) {
   const { chain, slots } = period;
+  const note = await payoutsRead(chain);
   const { totals } = summarizeChain(chain);
   const empty = chain.error ? { empty: UNAVAILABLE } : {};
   return (
     <>
       <BarChartCard
-        label="Paid to sellers"
+        label={<IconLabel icon={PaidOutIcon}>Paid to sellers</IconLabel>}
         value={
           <span className="text-money">
             <Flow
@@ -128,6 +132,7 @@ function ChainCharts({ period }: { period: Period }) {
             />
           </span>
         }
+        legend={note ? <CardNote>{note}</CardNote> : null}
       >
         <BarChart
           label="Paid to sellers"
@@ -139,7 +144,7 @@ function ChainCharts({ period }: { period: Period }) {
         />
       </BarChartCard>
       <BarChartCard
-        label="Channels opened"
+        label={<IconLabel icon={ChannelIcon}>Channels opened</IconLabel>}
         value={
           <Flow
             figure={floorFigure(
@@ -190,7 +195,7 @@ async function Totals({ period, days }: { period: Period; days: RangeDays }) {
     <FigureStrip
       items={[
         {
-          label: 'Success',
+          ...FACTS.success,
           value: (
             <Sides
               value={sidesFigure(
@@ -201,20 +206,24 @@ async function Totals({ period, days }: { period: Period; days: RangeDays }) {
           ),
         },
         {
+          icon: BuyersIcon,
           label: `${lifetime ? 'Buyers' : 'New buyers'}, ${WHOLE_DAYS_NOTE}`,
           value: (
             <Sides value={sidesFigure(buyers('paid'), buyers('free'), true)} />
           ),
         },
-        { label: 'Settled', value: money(totals.settled) },
+        { ...FACTS.settled, value: money(totals.settled) },
         {
-          label: 'Fees',
+          ...FACTS.fees,
           value: money(feesOf(totals)),
           ...(feeShare && period.paid.complete
             ? { note: percent(feeShare) }
             : {}),
         },
-        { label: 'Back to buyers', value: money(totals.refunded) },
+        {
+          ...FACTS.backToBuyers,
+          value: money(totals.refunded),
+        },
       ]}
     />
   );
@@ -247,7 +256,7 @@ function Breakdown({ period }: { period: Period }) {
               plain(row.opens),
             ],
             item: {
-              mark: <MarkTile icon={<CalendarDays aria-hidden />} />,
+              mark: <MarkTile icon={DateIcon} />,
               title: row.label,
               detail: period.usage
                 ? `${sideText(row.paid)} paid, ${sideText(row.free)} free`

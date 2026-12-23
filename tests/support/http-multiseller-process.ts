@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { createAcceptanceWorkspace } from '@gyblos/lab-harness/acceptance/workspace';
 import { parseRoleConfig } from '@gyblos/node/roles';
-import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { P2P_ROLES, type OfferPricingKind } from '@gyblos/protocol/constants';
 import {
   controlArray,
   controlInteger,
@@ -118,9 +118,9 @@ export async function httpMultiSeller(
             64,
           ).map((value) => controlInteger(value, 0, 255)),
         ),
-      async start(partialFallback: boolean) {
+      async start(fallback: OfferPricingKind | null) {
         const row = controlObject(
-          await ipc.call(HTTP_MULTI_METHODS.START, partialFallback),
+          await ipc.call(HTTP_MULTI_METHODS.START, fallback),
           ['directAddresses'],
         );
         return controlArray(row.directAddresses, 8).map((value) =>

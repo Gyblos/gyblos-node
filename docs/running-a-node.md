@@ -170,7 +170,9 @@ USDC uses the mainnet RPC and other mints use the devnet RPC.
 A seller gets an owner key, a node key and two payment keys: the authorizer and
 the fee payer (`facilitator.json`). Its payout address is the owner, so any
 offer can be free or priced. Running setup again on a seller that has no payment
-keys adds them and keeps its NodeId, owner and registration. The installer runs
+keys adds them and keeps its NodeId, owner and registration. If its node or
+owner key file is missing, setup changes nothing and answers
+`ROLE_KEYS_MISSING`: restore the file from the backup first. The installer runs
 setup on every run for this reason.
 
 | File                                                | Role   | Contents                                                                                                               |
@@ -289,8 +291,8 @@ Ctrl-C presses, and SIGTERM from a supervisor, are ignored with a notice during
 that stop, so wait for the prompt.
 
 If a stop hangs, Ctrl-\\ (SIGQUIT) ends the process, but it can interrupt the
-withdrawal or a state write and leave a sequence lock. A Ctrl-C during startup,
-a crash or `kill -9` can also leave a lock. Run `pnpm gyblos doctor` and follow
+withdrawal or a state write and leave a sequence lock. A crash, closing the
+terminal or `kill -9` can also leave a lock. Run `pnpm gyblos doctor` and follow
 the guarded [sequence recovery procedure](discovery.md#seller-duties). Never
 reset the persisted sequence high-water mark.
 
@@ -997,6 +999,7 @@ installed.
 
 ```sh
 pnpm buyer:init
+pnpm gyblos buyer login
 pnpm buyer:chat
 ```
 
@@ -1004,7 +1007,8 @@ pnpm buyer:chat
    USDC with `--network devnet`) and saves `config.toml`. By default it accepts
    free quotes from any seller registered in the index. See
    [buyer-init.md](buyer-init.md).
-2. `buyer:chat` starts its own local buyer on an ephemeral port and opens a
+2. `gyblos buyer login` signs in with GitHub, which chat requires.
+3. `buyer:chat` starts its own local buyer on an ephemeral port and opens a
    terminal chat. It prints the model, the mode (`automatic (free quotes only)`
    or `automatic (free or paid by signed quote)`) and the spending limit, then
    streams each answer. It keeps confirmed turns in memory and sends the whole
@@ -1038,10 +1042,15 @@ and errors are in
 [Connect your coding tools](https://docs.gyblos.com/en/buyers/use-from-code).
 `pnpm buyer:agent <opencode|pi|codex|claude>` prints (or with `--write` updates)
 a coding agent's configuration for every model the buyer serves;
-`--context <tokens>` passes the sellers' context size (it must match the
-verified model limits; without it the generator uses the same 8,192-token
-fallback as the desktop app) and `--token-env <NAME>` names the variable holding
-the endpoint token.
+`--token-env <NAME>` names the variable holding the endpoint token. The command
+asks the running buyer (`GET /v1/models`) for each model's context size, the
+smallest one among the sellers it can use. `--context <tokens>` replaces that
+size for every model. When the buyer is not running or knows no size, the
+command says so and uses the same 8,192-token fallback as the desktop app. The
+Claude Code settings leave out models below 16,384 tokens when another model
+reaches it, because Claude Code answers "Prompt is too long" to everything with
+less; the command names the models it leaves out. A model of unknown size counts
+as 8,192 tokens. Claude Code's answer limit is at most half of its context.
 
 The automatic buyer can also issue bounded API keys
 ([buyer-api-keys.md](buyer-api-keys.md)) and keep reusable payment sessions
@@ -1206,13 +1215,14 @@ stored rate without raising the baseline. Choose one option at most, including
 `--accept-price-change`. See [payment sessions](payment-sessions.md).
 
 With the default policy, the first price of a seller and model is written before
-its question is sent. With `--accept-price-change`, the first price and any
-accepted rise are written after the question is sent. A write names the row it
-replaces, and the file refuses it when that row has changed since the question
-read it, so two questions that start together cannot both record a price: the
-refused one is not sent, or, after it was sent, is not recorded. A full file
-refuses a question. An index read that stopped before its last page refuses a
-first question unless `--accept-price-change` is set.
+its question is sent. `start --prepare` writes it too, before any question. With
+`--accept-price-change`, the first price and any accepted rise are written after
+the question is sent. A write names the row it replaces, and the file refuses it
+when that row has changed since the question read it, so two questions that
+start together cannot both record a price: the refused one is not sent, or,
+after it was sent, is not recorded. A full file refuses a question. An index
+read that stopped before its last page refuses a first question unless
+`--accept-price-change` is set.
 
 How selection works: the buyer verifies catalog, presence and withdrawal
 signatures and bindings, picks candidates, then asks for signed quotes in
@@ -1246,18 +1256,20 @@ Set `request.reasoning` to `"off"`, leave `request.lowest_reasoning` unset, and
 set `request.max_tokens` to at most 32768 (default 4096, the sellers' default
 answer limit; a seller refuses to quote above its own `free.max_output_tokens`).
 
-If startup fails, it prints `FREE_BUYER_CONFIGURATION_REQUIRED` with a reason
-and a next step, for example `BUYER_ROLE_MISSING` (run `gyblos buyer init`, or
+If startup fails, it prints one sentence with what happened and the next step,
+without a code. `gyblos buyer chat --json` also carries the reason in
+`detail.reason` (`detail.code` is `FREE_BUYER_CONFIGURATION_REQUIRED`), for
+example `BUYER_ROLE_MISSING` (run `gyblos buyer init`, or
 `gyblos setup --role buyer` when the buyer settings already exist),
-`SELECTION_CONFIG_MISSING` or `SELECTION_CONFIG_INVALID`,
-`SELECTION_STATS_INVALID`, `DISCOVERY_STATE_UNAVAILABLE`,
-`IDENTITY_STATE_UNAVAILABLE`, `SELECTION_MAX_TOKENS_TOO_HIGH`,
-`SELECTION_REASONING_UNSUPPORTED`, `BUYER_NODE_KEY_MISMATCH`, a relay code such
-as `INVALID_RELAY_TOKEN_LENGTH`, `BUYER_PORT_IN_USE` or
-`BUYER_API_TOKEN_INVALID`. The latter means `api-token` is invalid or unsafe. It
-must be a private 0600 regular file with one link, owned by you and holding a
-valid token. The buyer never repairs that file because the token might have been
-exposed. No path or file content is printed.
+`BUYER_LOGIN_REQUIRED`, `SELECTION_CONFIG_MISSING` or
+`SELECTION_CONFIG_INVALID`, `SELECTION_STATS_INVALID`,
+`DISCOVERY_STATE_UNAVAILABLE`, `IDENTITY_STATE_UNAVAILABLE`,
+`SELECTION_MAX_TOKENS_TOO_HIGH`, `SELECTION_REASONING_UNSUPPORTED`,
+`BUYER_NODE_KEY_MISMATCH`, a relay code such as `INVALID_RELAY_TOKEN_LENGTH`,
+`BUYER_PORT_IN_USE` or `BUYER_API_TOKEN_INVALID`. The latter means `api-token`
+is invalid or unsafe. It must be a private 0600 regular file with one link,
+owned by you and holding a valid token. The buyer never repairs that file
+because the token might have been exposed. No path or file content is printed.
 
 #### Endpoint behavior
 
@@ -1471,8 +1483,11 @@ network or asset not the role's network and mint),
 family, or a declared quote for one; declared quotes buy any other model),
 `BUYER_PAID_MODELS_UNSUPPORTED` (the explicit paid entry `startPaidBuyer` serves
 only `request.selection`; the automatic buyer serves the `models` list),
-`BUYER_WALLET_KEY_INVALID`, `BUYER_TOKENIZER_UNAVAILABLE` and
-`BUYER_PAYMENT_JOURNAL_UNAVAILABLE`.
+`BUYER_WALLET_KEY_INVALID`, `BUYER_TOKENIZER_UNAVAILABLE`,
+`BUYER_PAYMENT_JOURNAL_UNAVAILABLE` (another buyer is running with this home, or
+the lock an earlier one left there cannot be taken; the message says which) and
+`PRIVATE_FILE_UNAVAILABLE` (the payment records cannot be read; never delete
+them).
 
 ## Control queries
 

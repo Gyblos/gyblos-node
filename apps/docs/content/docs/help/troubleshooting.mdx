@@ -102,24 +102,29 @@ Fix each issue at the key path it reports, such as `offers[0].free.per_buyer_cap
 refuses a file that validates, run doctor. Defaults and ranges are in the
 [configuration reference](/en/reference/configuration).
 
-| Code                                                                                                      | Remedy                                                                                                                                                                                                                                       |
-| --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FILE_NOT_FOUND` from validation                                                                          | Pass the path explicitly, as above. The validator ignores `GYBLOS_CONFIG`                                                                                                                                                                    |
-| `TOML_SYNTAX`, `UNKNOWN_KEY`, `WRONG_TYPE`                                                                | Fix the syntax, remove the unknown key or use the required type. Don't repeat `[discovery]` or a model's offer                                                                                                                               |
-| `INVALID_CAP`                                                                                             | Use positive integers; the per-buyer cap can't exceed the daily total                                                                                                                                                                        |
-| `INVALID_LIMIT`                                                                                           | Keep each capacity value in range, and connections × per-buyer rate within the global rate                                                                                                                                                   |
-| `INLINE_SECRET`                                                                                           | Remove the credential from TOML; name a variable and set it in `seller.env`. Rotate an exposed credential with its issuer                                                                                                                    |
-| `RELAY_ONLY_CONFLICT`                                                                                     | Remove the external address or turn relay-only off, including environment overrides                                                                                                                                                          |
-| `SELLER_SETTING_UNSUPPORTED`                                                                              | Remove `node.data_dir`, `node.rpc_url` or `node.payout_wallet` from the file                                                                                                                                                                 |
-| `SELLER_OFFERS_MISSING`                                                                                   | Add back at least one supported offer                                                                                                                                                                                                        |
-| `SELLER_OFFER_MODEL_UNSUPPORTED`, `SELLER_OFFER_ENGINE_UNSUPPORTED`, `SELLER_OFFER_REASONING_UNSUPPORTED` | Return to the local Qwen3 offer with reasoning `off`, or check the [engine rules](/en/reference/configuration#engine-compatibility-at-startup)                                                                                               |
-| `SELLER_OFFER_API_KEY_MISSING`, `SELLER_OFFER_API_KEY_UNSAFE`                                             | Set the provider's key in `seller.env`, under a name that doesn't start with `GYBLOS_` and isn't the relay token's                                                                                                                           |
-| `SELLER_PAYMENT_NETWORK_MISMATCH`                                                                         | The seller RPC doesn't answer as the `network` in `config.toml`, or a mainnet seller isn't set up with mainnet USDC. Point the RPC at the configured network with `gyblos seller rpc set`, or follow [Mainnet](/en/sellers/get-paid#mainnet) |
-| `SELLER_PAYMENT_ROLE_MISSING`                                                                             | The payment keys are missing: run the installer again (it keeps the NodeId and owner), then fund the fee payer ([Get paid](/en/sellers/get-paid))                                                                                            |
-| `FEE_PAYER_RENT`                                                                                          | The fee payer can't pay the rent and fees of a new payment channel, so the seller refuses channel openings. Send it SOL, then check again. See [Get paid](/en/sellers/get-paid)                                                              |
-| `FEE_PAYER_UNFUNDED`                                                                                      | Below 0.01 SOL (devnet SOL on devnet). A zero balance fails the check if token accounts are missing. See [Get paid](/en/sellers/get-paid)                                                                                                    |
-| `SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE`, `PAYMENT_ACCOUNTS_MISSING`, `PAYMENT_ACCOUNTS_UNCHECKED`           | Send SOL to the `fee payer` address that `gyblos doctor` prints, then retry; startup creates the token accounts. `UNCHECKED` means the RPC didn't answer                                                                                     |
-| `PAYMENT_ACCOUNTS_UNUSABLE`                                                                               | A payout or fee token account is frozen or isn't a token account. Don't start a priced offer; ask in the [Gyblos Telegram](https://t.me/gyblos)                                                                                              |
+| Code                                                                                                      | Remedy                                                                                                                                                                                                                                                                |
+| --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FILE_NOT_FOUND` from validation                                                                          | Pass the path explicitly, as above. The validator ignores `GYBLOS_CONFIG`                                                                                                                                                                                             |
+| `TOML_SYNTAX`, `UNKNOWN_KEY`, `WRONG_TYPE`                                                                | Fix the syntax, remove the unknown key or use the required type. Don't repeat `[discovery]` or a model's offer                                                                                                                                                        |
+| `INVALID_CAP`                                                                                             | Use positive integers; the per-buyer cap can't exceed the daily total                                                                                                                                                                                                 |
+| `INVALID_LIMIT`                                                                                           | Keep each capacity value in range, and connections × per-buyer rate within the global rate                                                                                                                                                                            |
+| `INSECURE_URL`                                                                                            | The address isn't `https`. A relay always needs it. An engine can also use `http://127.0.0.1`, with the seller on the engine's machine                                                                                                                                |
+| `INLINE_SECRET`                                                                                           | Remove the credential from TOML; name a variable and set it in `seller.env`. Rotate an exposed credential with its issuer                                                                                                                                             |
+| `RELAY_ONLY_CONFLICT`                                                                                     | Remove the external address or turn relay-only off, including environment overrides                                                                                                                                                                                   |
+| `SELLER_SETTING_UNSUPPORTED`                                                                              | Remove `node.data_dir`, `node.rpc_url` or `node.payout_wallet` from the file                                                                                                                                                                                          |
+| `SELLER_OFFERS_MISSING`                                                                                   | Add back at least one supported offer                                                                                                                                                                                                                                 |
+| `SELLER_OFFER_MODEL_UNSUPPORTED`, `SELLER_OFFER_ENGINE_UNSUPPORTED`, `SELLER_OFFER_REASONING_UNSUPPORTED` | Return to the local Qwen3 offer with reasoning `off`, or check the [engine rules](/en/reference/configuration#engine-compatibility-at-startup)                                                                                                                        |
+| `SELLER_OFFER_API_KEY_MISSING`, `SELLER_OFFER_API_KEY_UNSAFE`                                             | Set the provider's key in `seller.env`, under a name that doesn't start with `GYBLOS_` and isn't the relay token's                                                                                                                                                    |
+| `SELLER_PAYMENT_NETWORK_MISMATCH`                                                                         | The seller RPC doesn't answer as the `network` in `config.toml`, or a mainnet seller isn't set up with mainnet USDC. Point the RPC at the configured network with `gyblos seller rpc set`, or follow [Mainnet](/en/sellers/get-paid#mainnet)                          |
+| `SELLER_ROLE_MISSING`                                                                                     | This seller has no keys yet. Run `gyblos doctor`: it prints the setup command to use                                                                                                                                                                                  |
+| `SELLER_PAYMENT_ROLE_MISSING`                                                                             | The payment keys are missing: run the installer again (it keeps the NodeId and owner), then fund the fee payer ([Get paid](/en/sellers/get-paid))                                                                                                                     |
+| `KEYS_MISSING`, `ROLE_KEYS_MISSING`                                                                       | A key file is missing. [Restore it from your backup](/en/sellers/identity#back-up-keys): `gyblos setup` can't create the same key again                                                                                                                               |
+| `PAYMENT_SESSION_UNAVAILABLE` at startup                                                                  | The payment records of this seller are in use or can't be read. Stop any other seller that uses the same home, then start again. If there is none, a record may be damaged: keep every file, never delete them, and ask in the [Gyblos Telegram](https://t.me/gyblos) |
+| `PAYMENT_SESSION_UNVERIFIED`, `PAYMENT_SESSION_BINDING`, `PAYMENT_SESSION_INVALID` at startup             | A payment record couldn't be verified: it may be missing or damaged, or Solana didn't answer. Keep every file and start again; if it repeats, ask in the [Gyblos Telegram](https://t.me/gyblos)                                                                       |
+| `FEE_PAYER_RENT`                                                                                          | The fee payer can't pay the rent and fees of a new payment channel, so the seller refuses channel openings. Send it SOL, then check again. See [Get paid](/en/sellers/get-paid)                                                                                       |
+| `FEE_PAYER_UNFUNDED`                                                                                      | Below 0.01 SOL (devnet SOL on devnet). A zero balance fails the check if token accounts are missing. See [Get paid](/en/sellers/get-paid)                                                                                                                             |
+| `SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE`, `PAYMENT_ACCOUNTS_MISSING`, `PAYMENT_ACCOUNTS_UNCHECKED`           | Send SOL to the `fee payer` address that `gyblos doctor` prints, then retry; startup creates the token accounts. `UNCHECKED` means the RPC didn't answer                                                                                                              |
+| `PAYMENT_ACCOUNTS_UNUSABLE`                                                                               | A payout or fee token account is frozen or isn't a token account. Don't start a priced offer; ask in the [Gyblos Telegram](https://t.me/gyblos)                                                                                                                       |
 
 ## The engine or relay is unavailable [#engine-or-relay-unavailable]
 
@@ -127,7 +132,7 @@ refuses a file that validates, run doctor. Defaults and ranges are in the
 
 | Code or symptom                            | Remedy                                                                                                                                                                                                                                      |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`     | Check that Ollama runs and that `qwen3:0.6b` is downloaded. Read Ollama's logs privately. Keep the engine URL the installer set                                                                                                             |
+| `ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`     | Check that the engine answers at the offer's `url` and lists the offer's model. With the installer's Ollama: check that it runs and that `qwen3:0.6b` is downloaded, read its logs privately and keep the engine URL the installer set      |
 | `SELLER_MEMORY_HEADROOM`                   | Less than 1.5 GiB of memory is free. Free some; the seller tries again by itself                                                                                                                                                            |
 | `ENGINE_INVALID_RESPONSE`                  | The engine answered without usable text. If the model thinks before it answers, turn thinking off for the offer, then restart the seller                                                                                                    |
 | `ENGINE_REQUEST_REJECTED`                  | The provider refused the request itself. Check the engine URL, the API key and `upstream_model`, and that the model accepts the offer's `thinking` switch and `reasoning` levels: a model that only works while thinking can't serve `off`. |
@@ -191,7 +196,39 @@ Check the RPC, or [change it](/en/sellers/beta-guide#change-rpc).
 
 Keep the volume or home folder as it is and ask for help. Don't delete a lock, journal, role file or key to
 make a check pass, don't run setup into another home, and never run `docker compose down -v`. See
-[Identity and backups](/en/sellers/identity).
+[Identity and backups](/en/sellers/identity). The one exception is the lock below.
+
+### `SEQUENCE_LOCK_PRESENT` [#leftover-sequence-lock]
+
+The seller was stopped at the exact moment it was writing its record counter, and it left behind a small file,
+`public-sequence-v2.lock`, that blocks every later start. The seller never removes it by itself, because another
+seller could be using it. You can remove this one file, with every seller stopped.
+
+First, stop the seller: `docker compose stop seller` on Docker, `gyblos seller service uninstall` if it runs in the
+background on macOS or Linux, or Ctrl+C in its terminal. Then remove the lock.
+
+On macOS or Linux:
+
+```sh
+rm ~/.gyblos/seller/public-sequence-v2.lock
+```
+
+On Windows, in PowerShell:
+
+```powershell
+Remove-Item "$env:USERPROFILE\.gyblos\seller\public-sequence-v2.lock"
+```
+
+On Docker:
+
+```sh
+cd ~/gyblos-seller
+docker compose run --rm --entrypoint rm seller /data/seller/public-sequence-v2.lock
+```
+
+Run `gyblos doctor` again (on Docker, `docker compose run --rm seller gyblos doctor`): `SEQUENCE_LOCK_PRESENT` is
+gone, and you can [start the seller](/en/sellers/operate#stop-and-start). Never edit or delete
+`public-sequence-v2.json`, the counter itself, or any other lock.
 
 ## Desktop app and local buyer [#buyer-and-desktop]
 
@@ -208,8 +245,9 @@ make a check pass, don't run setup into another home, and never run `docker comp
 A paid request can be refused even when the wallet has USDC. An expired
 channel or a channel with verified final settlement cannot fund another turn.
 Check its status under **Billing → Limits → Manage chat budget** before authorizing a new deposit. An uncertain
-channel stays blocked while the buyer checks the evidence. A delegated key
-under review pauses Desktop and connected coding tools. In **Connect agents**,
+channel stays blocked while the buyer checks the evidence; coding tools keep
+using other sellers. A delegated key under review pauses only the seller of that
+request. In **Connect agents**,
 **Review payments** checks it and releases a request that was never charged. A
 seller engine failure before any output is released automatically and does not
 pause your keys. A status check never sends the question or creates a deposit.

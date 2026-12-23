@@ -25,7 +25,8 @@ import { NATIVE_CAPABILITY } from '../support/native-runtime';
 const QUESTION = 'synthetic question for one command';
 const SAVED = [0, 'Most channels open at once saved.\n', ''];
 const HEADER =
-  'nodeId    owner     state  source  pinned  model  in/Mtok  out/Mtok  price';
+  'nodeId    owner     state  source  pinned  model  in USDC/Mtok  out USDC/Mtok  price';
+const OTHER_MODEL = 'nobody/serves-this';
 
 void test(
   'buyer free answers from a free seller and never pays a paid one',
@@ -189,15 +190,29 @@ void test(
       const text = await buyer.run(['buyer', 'sellers']);
       const [header, ...rows] = text.stdout.trimEnd().split('\n');
       assert.deepEqual([text.code, header, text.stderr], [0, HEADER, '']);
+      const table = [row(paid, '4.16  8.32  paid'), row(free, '0  0  free')];
+      assert.deepEqual(rows.slice(0, 2).sort(), table.sort());
+      assert.deepEqual(rows.slice(2), [
+        `These are the sellers of ${CLI_E2E_MODEL}, the model in your settings. To see another model, run \`gyblos buyer sellers --model <id>\`. Models served now: ${CLI_E2E_MODEL}.`,
+      ]);
+      const chosen = await buyer.run([
+        'buyer',
+        'sellers',
+        '--model',
+        CLI_E2E_MODEL,
+      ]);
       assert.deepEqual(
-        rows.sort(),
-        [row(paid, '4160000  8320000  paid'), row(free, '0  0  free')].sort(),
+        chosen.stdout.trimEnd().split('\n').slice(1).sort(),
+        table,
       );
 
       const json = await buyer.run(['buyer', 'sellers', '--json']);
       const listed = JSON.parse(json.stdout) as {
         ok: boolean;
-        data: { sellers: { nodeId: string }[]; degraded: boolean };
+        data: {
+          sellers: { nodeId: string; models: unknown }[];
+          degraded: boolean;
+        };
       };
       assert.deepEqual(
         [json.code, listed.ok, listed.data.degraded, json.stderr],
@@ -207,14 +222,45 @@ void test(
         listed.data.sellers.map((seller) => seller.nodeId).sort(),
         [paid.role.nodeId, free.role.nodeId].sort(),
       );
+      assert.deepEqual(
+        listed.data.sellers.find((seller) => seller.nodeId === paid.role.nodeId)
+          ?.models,
+        [
+          {
+            modelId: CLI_E2E_MODEL,
+            inputAtomic: '4160000',
+            outputAtomic: '8320000',
+            free: false,
+          },
+        ],
+      );
 
       const nobody = await buyer.run([
         'buyer',
         'sellers',
         '--model',
-        'nobody/serves-this',
+        OTHER_MODEL,
       ]);
-      assert.deepEqual([nobody.code, nobody.stdout.trimEnd()], [0, HEADER]);
+      assert.deepEqual(
+        [nobody.code, nobody.stdout.trimEnd(), nobody.stderr],
+        [
+          0,
+          `No seller serves ${OTHER_MODEL} right now. Models served now: ${CLI_E2E_MODEL}.`,
+          '',
+        ],
+      );
+      const empty = await buyer.run([
+        'buyer',
+        'sellers',
+        '--model',
+        OTHER_MODEL,
+        '--json',
+      ]);
+      assert.deepEqual(JSON.parse(empty.stdout), {
+        ok: true,
+        version: 1,
+        data: { model: OTHER_MODEL, sellers: [], degraded: false },
+      });
 
       host.index.available(false);
       const down = await buyer.run(['buyer', 'sellers']);

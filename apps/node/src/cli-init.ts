@@ -25,6 +25,7 @@ import {
   EXIT,
   INIT_DEFAULTS,
   INIT_ERRORS,
+  SELLER_DOCS,
   type InitErrorCode,
 } from './constants';
 import { initToml, ollamaTag, type InitAnswers } from './init';
@@ -71,8 +72,7 @@ const HINTS: Readonly<Record<InitErrorCode, string>> = {
   [INIT_ERRORS.INVALID_NETWORK]: 'the network is mainnet or devnet',
   [INIT_ERRORS.NETWORK_CHANGE]:
     'this home names another network, or its network cannot be read from config.toml or seller/role.json; pass --network with the network the home uses to continue it, or use another home (GYBLOS_HOME) or config path (GYBLOS_CONFIG). Nothing was written.',
-  [INIT_ERRORS.CONFIG_INVALID]:
-    'node:start would refuse these values (docs/configuration.md#seller-startup); nothing was written',
+  [INIT_ERRORS.CONFIG_INVALID]: `the seller would refuse these values (${SELLER_DOCS.REJECTED}); nothing was written`,
   [INIT_ERRORS.FILE_EXISTS]:
     'the config file already exists; pass --force to replace it',
   [INIT_ERRORS.UNSAFE_PATH]:
@@ -253,7 +253,9 @@ function nextSteps(answers: InitAnswers, platform: NodeJS.Platform) {
   const steps: string[] = [];
   if (answers.apiKeyEnv)
     steps.push(
-      `Put ${answers.apiKeyEnv}=<your API key> in seller.env (mode 600); docs/running-a-node.md shows how.`,
+      platform === 'win32'
+        ? `Set ${answers.apiKeyEnv} to your API key in the terminal that runs Gyblos; ${SELLER_DOCS.API_KEY} shows how.`
+        : `Put ${answers.apiKeyEnv}=<your API key> in seller.env (mode 600); ${SELLER_DOCS.API_KEY} shows how.`,
     );
   if (answers.engine === ENGINE_KINDS.OLLAMA)
     steps.push(

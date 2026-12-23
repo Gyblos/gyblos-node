@@ -94,6 +94,7 @@ export type FailureRow = typeof aggFailuresDaily.$inferSelect;
 export interface ChainIndexState {
   backfillDone: boolean;
   updatedAt: number;
+  payoutsReadTo: number | null;
 }
 
 export type StatsResource = (typeof COLLECTOR_ROUTES)[

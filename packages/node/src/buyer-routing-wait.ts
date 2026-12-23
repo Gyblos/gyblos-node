@@ -18,7 +18,10 @@ import {
   type createBuyerQueue,
   type createIdleWaiters,
 } from './buyer-routing-queue';
-import type { BuyerRouteSelection } from './buyer-routing-reference';
+import type {
+  BuyerRouteScope,
+  BuyerRouteSelection,
+} from './buyer-routing-reference';
 import { PAID_BUYER_CODES } from './constants';
 import { bounded } from './operation';
 
@@ -26,7 +29,7 @@ export interface RouteCore {
   options: {
     policy: BuyerRoutingPolicy;
     pinnedNodeId?: string;
-    unresolved(): Promise<boolean>;
+    unresolved(nodeId: string): Promise<boolean>;
     noCandidates?(error: unknown): boolean;
   };
   owners: Map<string, symbol>;
@@ -37,8 +40,10 @@ export interface RouteRequest extends BuyerRouteSelection, DeferringRequest {
   ports: { sellerWait?(waiting: boolean): void };
   excluded: Set<string>;
   owner: symbol;
+  scope?: BuyerRouteScope;
   wait?: BuyerWaitScope;
   kind?: OfferPricingKind;
+  doubted?: Set<string>;
 }
 
 export function busy(): never {
@@ -66,16 +71,75 @@ export function fallback(
   request.excluded.add(nodeId);
   request.pinnedNodeId = undefined;
 }
-export async function unresolved(state: RouteCore) {
+export async function unresolved(state: RouteCore, nodeId: string) {
+  const cancel = () =>
+    state.queue.cancelSeller(
+      nodeId,
+      new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED),
+    );
   try {
-    const blocked = await state.options.unresolved();
-    if (blocked)
-      state.queue.cancel(new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED));
+    const blocked = await state.options.unresolved(nodeId);
+    if (blocked) cancel();
     return blocked;
   } catch (error) {
-    state.queue.cancel(new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED));
+    cancel();
     throw error;
   }
+}
+function onlySeller(state: RouteCore, request: RouteRequest) {
+  return (
+    request.scope?.nodeId ??
+    (state.options.policy.allowPinnedFallback
+      ? undefined
+      : state.options.pinnedNodeId)
+  );
+}
+export async function onlyUnresolved(state: RouteCore, request: RouteRequest) {
+  const nodeId = onlySeller(state, request);
+  return nodeId !== undefined && unresolved(state, nodeId);
+}
+export function skipDoubtful(
+  state: RouteCore,
+  request: RouteRequest,
+  nodeId: string,
+) {
+  if (onlySeller(state, request) === nodeId)
+    throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
+  (request.doubted ??= new Set()).add(nodeId);
+  request.excluded.add(nodeId);
+  request.retrying = undefined;
+  request.pinnedNodeId = undefined;
+  request.waitingFor = undefined;
+  request.wait?.dispose();
+  request.wait = undefined;
+  state.queue.release(nodeId, request.owner);
+}
+async function skipUnresolved(
+  state: RouteCore,
+  request: RouteRequest,
+  nodeId: string,
+  wait: () => Promise<void>,
+) {
+  try {
+    await wait();
+    return true;
+  } catch (error) {
+    if (
+      !(error instanceof PaidBuyerError) ||
+      error.code !== PAID_BUYER_CODES.UNRESOLVED
+    )
+      throw error;
+    skipDoubtful(state, request, nodeId);
+    return false;
+  }
+}
+async function requireSettled(
+  state: RouteCore,
+  nodeId: string,
+  signal: AbortSignal,
+) {
+  if (await bounded(unresolved(state, nodeId), signal))
+    throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
 }
 export async function waitForSeller(
   state: RouteCore,
@@ -84,7 +148,10 @@ export async function waitForSeller(
   signal: AbortSignal,
   remote = false,
 ) {
-  request.wait ??= state.queue.scope(signal, state.options.policy.queueWaitMs);
+  const wait = (request.wait ??= state.queue.scope(
+    signal,
+    state.options.policy.queueWaitMs,
+  )).signal;
   request.pinnedNodeId = nodeId;
   request.waitingFor = nodeId;
   if (remote) state.queue.release(nodeId, request.owner);
@@ -92,11 +159,12 @@ export async function waitForSeller(
     request.kind === undefined ? request.ports.sellerWait : undefined;
   observe?.(true);
   try {
-    await state.queue.acquire(nodeId, request.owner, request.wait.signal);
-    if (remote) await waitForRemoteSeller(request.wait.signal);
-    if (await bounded(unresolved(state), request.wait.signal))
-      throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
-    request.wait.signal.throwIfAborted();
+    return await skipUnresolved(state, request, nodeId, async () => {
+      await state.queue.acquire(nodeId, request.owner, wait);
+      if (remote) await waitForRemoteSeller(wait);
+      await requireSettled(state, nodeId, wait);
+      wait.throwIfAborted();
+    });
   } finally {
     observe?.(false);
   }
@@ -125,10 +193,13 @@ export async function idle(
   } finally {
     observe?.(false);
   }
-  if (await bounded(unresolved(state), signal))
-    throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
+  const settled = await skipUnresolved(state, request, nodeId, () =>
+    requireSettled(state, nodeId, signal),
+  );
+  if (!settled) return false;
   request.pinnedNodeId = nodeId;
   request.waitingFor = nodeId;
+  return true;
 }
 export function deferLocal(
   state: RouteCore,

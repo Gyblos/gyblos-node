@@ -599,7 +599,11 @@ void test('a read that finds nothing new records its time, moves nothing else an
     DEVNET_CHAIN,
   );
   assert.deepEqual([idle.listed, idle.usage.primary.calls], [0, 1]);
-  assert.deepEqual(cursorRow(database), { ...before, updated_at: idleAt });
+  assert.deepEqual(cursorRow(database), {
+    ...before,
+    updated_at: idleAt,
+    read_to: idleAt,
+  });
   assert.deepEqual(
     rows(database, 'SELECT day FROM collector_agg_chain_dirty_days'),
     [],

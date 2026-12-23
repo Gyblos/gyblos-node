@@ -141,7 +141,7 @@ export interface BuyerStartupOptions {
   pinnedNodeId?: string;
   automaticChannels?: boolean;
   prepareChannel?: boolean;
-  onPreparationFailure?: (code: string) => void;
+  onPreparationFailure?: (reason: string) => void;
   // Tests inject a tokenizer; the default loads the pinned one from the home.
   meter?: () => Promise<RecountTokenizer>;
 }
@@ -207,16 +207,11 @@ export function sessionMeter(maxAtomic: string, options: BuyerStartupOptions) {
 
 // A seller chosen in the desktop is known to be paid. Load before asking it for a short-lived quote.
 export async function prepareChosenMeter(
-  expiresAt: number,
   load: ReturnType<typeof sessionMeter>,
   signal: AbortSignal,
 ) {
   signal.throwIfAborted();
-  if (expiresAt <= Date.now())
-    throw new UnsentSellerChoiceError(SESSION_CODES.BINDING);
   await unsentSessionPreflight(load(), signal);
-  if (expiresAt <= Date.now())
-    throw new UnsentSellerChoiceError(SESSION_CODES.BINDING);
 }
 
 // A declared quote is checked by bytes, so its preflight never needs the meter; one that reaches it anyway

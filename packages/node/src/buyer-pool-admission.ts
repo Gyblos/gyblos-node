@@ -6,7 +6,6 @@ import {
   type BatchBuyerPool,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
-import { BatchChannelError } from '@gyblos/protocol/batch-channel';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import {
@@ -16,7 +15,6 @@ import {
   UnsentChannelCountError,
   UnsentChannelLimitError,
   type PaymentSessionTerms,
-  type SessionCode,
 } from '@gyblos/protocol/payment-session';
 
 import { buyerQuestionDigest } from './batch-block-buyer';
@@ -24,16 +22,17 @@ import { UnsentSellerChoiceError } from './buyer-channel-prepare';
 import { UnsentSellerBusyError } from './buyer-paid-error';
 import { admitRetiredLegacy } from './buyer-pool-return';
 import { checkWalletBalance, walletRefusal } from './buyer-wallet-check';
+import { preparedOutcome, type SellerPreparation } from './opening-preparation';
 import { bounded } from './operation';
 import type { BuyerSessionBackend } from './session-backend';
 import { poolDepositLimit, type BuyerSessionPolicy } from './session-policy';
+import { createBlock, createRecoveries } from './session-pool-block';
 
 export interface PoolLease {
   requestId: string;
   registered: boolean;
   running: boolean;
   sent: boolean;
-  controller: AbortController;
 }
 function createLease(requestId: string): PoolLease {
   return {
@@ -41,7 +40,6 @@ function createLease(requestId: string): PoolLease {
     registered: false,
     running: true,
     sent: false,
-    controller: new AbortController(),
   };
 }
 function trackOperation<T>(
@@ -61,44 +59,46 @@ function forbid(): never {
 function ownsRequest(lease: PoolLease | undefined, id: string | null) {
   return !!lease?.registered && lease.running && lease.requestId === id;
 }
-function abortUnsent(leases: Map<string, PoolLease>, code: SessionCode) {
-  for (const lease of leases.values())
-    if (!lease.sent) lease.controller.abort(new PaymentSessionError(code));
-}
 function createExpiries() {
-  const expiring = new Map<string, Set<Promise<unknown>>>();
+  const expiring = new Map<
+    string,
+    { resolutions: Set<Promise<unknown>>; ended: Promise<void> }
+  >();
   const pending = new Set<Promise<unknown>>();
   return {
     has: (id: string) => expiring.has(id),
+    ended: async (id: string) => expiring.get(id)?.ended,
     resolving(id: string, operation: Promise<boolean>) {
-      const resolutions = expiring.get(id);
-      return resolutions ? trackOperation(resolutions, operation) : operation;
+      const current = expiring.get(id);
+      return current
+        ? trackOperation(current.resolutions, operation)
+        : operation;
     },
     async run(id: string, run: () => Promise<void>) {
       if (expiring.has(id)) return;
       const resolutions = new Set<Promise<unknown>>();
-      expiring.set(id, resolutions);
-      try {
-        await trackOperation(
-          pending,
-          Promise.resolve()
-            .then(run)
-            .finally(async () => {
-              while (resolutions.size) await Promise.allSettled(resolutions);
-            }),
-        );
-      } finally {
-        expiring.delete(id);
-      }
+      const task = trackOperation(
+        pending,
+        Promise.resolve()
+          .then(run)
+          .finally(async () => {
+            while (resolutions.size) await Promise.allSettled(resolutions);
+            expiring.delete(id);
+          }),
+      );
+      const ended = task.catch(() => undefined);
+      expiring.set(id, { resolutions, ended });
+      await task;
     },
     async settled() {
       while (pending.size) await Promise.allSettled([...pending]);
     },
   };
 }
-type PoolTouch = <R>(
+export type PoolTouch = <R>(
   sellerNodeId: string,
   work: () => Promise<R>,
+  signal?: AbortSignal,
 ) => Promise<R>;
 
 function createSummaryGate(
@@ -106,11 +106,14 @@ function createSummaryGate(
   expiries: ReturnType<typeof createExpiries>,
   track: <T>(operation: Promise<T>) => Promise<T>,
   closing: () => boolean,
-  preparing: Map<string, string>,
+  preparing: ReadonlyMap<string, SellerPreparation>,
 ) {
+  const recoveries = createRecoveries();
   const touched = new Set<string>();
   let summarizing = false;
-  const touch: PoolTouch = async (sellerNodeId, work) => {
+  const touch: PoolTouch = async (sellerNodeId, work, signal) => {
+    const recovered = recoveries.recovered(sellerNodeId);
+    if (recovered) await (signal ? bounded(recovered, signal) : recovered);
     if (
       touched.has(sellerNodeId) ||
       leases.has(sellerNodeId) ||
@@ -128,9 +131,16 @@ function createSummaryGate(
     !closing() && !summarizing && !leases.size && !preparing.size;
   return {
     idle,
+    preparing,
     touch,
     touching: (id: string) => touched.has(id) || expiries.has(id),
+    settling: recoveries.settling,
+    recovering: recoveries.recovering,
+    recovery: recoveries.recovery,
+    releaseEnded: expiries.ended,
     summarizing: () => summarizing,
+    maintainSeller: async <T>(run: () => Promise<T>): Promise<T> =>
+      closing() ? forbid() : track(run()),
     async maintain<T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> {
       if (!idle()) return forbid();
       summarizing = true;
@@ -143,65 +153,27 @@ function createSummaryGate(
     },
   };
 }
-function createBlock(leases: Map<string, PoolLease>) {
-  let blocked: SessionCode | null = null;
-  let revision = 0;
-  let unreachable = false;
-  const uncertain = (code: SessionCode = SESSION_CODES.UNVERIFIED) => {
-    revision++;
-    blocked = code;
-    abortUnsent(leases, code);
-  };
-  return {
-    uncertain,
-    revision: () => revision,
-    reason: () => blocked ?? SESSION_CODES.UNVERIFIED,
-    isBlocked: () => blocked !== null,
-    async recover(run: () => Promise<void>) {
-      try {
-        await run();
-      } catch (error) {
-        if (
-          error instanceof BatchChannelError &&
-          error.code === SESSION_CODES.STATUS_UNKNOWN
-        )
-          unreachable = true;
-      }
-    },
-    block(value: boolean, observed = revision) {
-      if (value)
-        uncertain(
-          unreachable ? SESSION_CODES.STATUS_UNKNOWN : SESSION_CODES.UNVERIFIED,
-        );
-      else if (observed === revision) blocked = null;
-      unreachable = false;
-      return blocked !== null;
-    },
-  };
-}
 function prepareSeller<T>(
   touch: PoolTouch,
   expiries: ReturnType<typeof createExpiries>,
-  preparing: Map<string, string>,
+  preparing: Map<string, SellerPreparation>,
   [id, requestId]: [string, string],
   run: () => Promise<T>,
 ) {
   if (expiries.has(id)) throw new UnsentSellerBusyError(id, true);
-  return touch(id, async () => {
-    preparing.set(id, requestId);
-    try {
-      return await run();
-    } finally {
-      preparing.delete(id);
-    }
-  });
+  return preparedOutcome(preparing, [id, requestId], (started) =>
+    touch(id, () => {
+      started();
+      return run();
+    }),
+  );
 }
 export function createPoolAdmissions() {
   const leases = new Map<string, PoolLease>();
-  const preparing = new Map<string, string>();
+  const preparing = new Map<string, SellerPreparation>();
   const pending = new Set<Promise<unknown>>();
   const expiries = createExpiries();
-  const blockState = createBlock(leases);
+  const blockState = createBlock();
   let queue = Promise.resolve();
   let closing = false;
   const track = <T>(task: Promise<T>) => trackOperation(pending, task);
@@ -218,7 +190,7 @@ export function createPoolAdmissions() {
     ...gate,
     ownsRequest: (id: string | null, seller: string) =>
       ownsRequest(leases.get(seller), id) ||
-      (id !== null && preparing.get(seller) === id),
+      (id !== null && preparing.get(seller)?.requestId === id),
     prepare: <T>(id: string, requestId: string, run: () => Promise<T>) =>
       prepareSeller(gate.touch, expiries, preparing, [id, requestId], run),
     enter(id: string, requestId: string) {
@@ -239,6 +211,7 @@ export function createPoolAdmissions() {
       gate.summarizing() ||
       leases.has(id) ||
       gate.touching(id) ||
+      gate.recovering(id) ||
       preparing.has(id)
         ? Promise.resolve()
         : expiries.run(id, run),
@@ -248,17 +221,16 @@ export function createPoolAdmissions() {
         !lease ||
         !lease.registered ||
         !lease.running ||
-        blockState.isBlocked() ||
+        blockState.isBlocked(id) ||
         closing
       )
-        return sessionFail(blockState.reason());
-      lease.controller.signal.throwIfAborted();
+        return sessionFail(blockState.reason(id));
       lease.sent = true;
     },
     ...blockState,
-    check() {
-      if (blockState.isBlocked() || closing)
-        return sessionFail(blockState.reason());
+    check(id?: string) {
+      if (blockState.isBlocked(id) || closing)
+        return sessionFail(blockState.reason(id));
     },
     serial<T>(run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
       const task = queue.then(run);
@@ -282,13 +254,18 @@ export async function checkPoolInterrupted(
   input: FreeExecutionBuildInput,
   keyId: string | undefined,
   signal: AbortSignal,
+  ownsRequest: (id: string | null, sellerNodeId: string) => boolean,
 ) {
   const digest = buyerQuestionDigest(input.messages, keyId);
-  for (const entry of await bounded(entries, signal))
-    if (entry.stored?.interruptedQuestions?.includes(digest))
+  for (const { requestId, stored, terms } of await bounded(entries, signal))
+    if (
+      stored?.interruptedQuestions?.includes(digest) ||
+      (stored?.partialQuestion === digest &&
+        !ownsRequest(requestId, terms.sellerNodeId))
+    )
       throw new UnsentSellerChoiceError(
         SESSION_CODES.STATUS_UNKNOWN,
-        entry.terms.sellerNodeId,
+        terms.sellerNodeId,
       );
 }
 export async function checkChannelCount(

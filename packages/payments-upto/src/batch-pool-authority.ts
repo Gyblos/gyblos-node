@@ -12,6 +12,7 @@ import {
   openingRefused,
   replaceableOpening,
   unfundedOpening,
+  unsentOpenings,
 } from './batch-opening-proof';
 import { budget, covers, noteLive, type PoolLive } from './batch-pool-live';
 import {
@@ -103,7 +104,8 @@ function mayStillLand(row: PoolRow, record: BatchRecord) {
   return (
     !openingRefused(record) &&
     (row.requestId !== null ||
-      !!record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] ||
+      (!!record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] &&
+        !unsentOpenings.has(record.channelId)) ||
       !!record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST])
   );
 }
@@ -202,6 +204,13 @@ export async function admitRenewal(
   context.rowFor(id);
   checkRenewalLimit(context, id, retire, termsFor(terms).depositAtomic);
 }
+function withdrawalOpen({ settlement, pending }: BatchRecord) {
+  return (
+    settlement === null &&
+    (Object.hasOwn(pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL) ||
+      Object.hasOwn(pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT))
+  );
+}
 export async function renewPoolEntry(
   context: PoolContext,
   id: string,
@@ -226,8 +235,7 @@ export async function renewPoolEntry(
   if (
     ((row.requestId !== null || row.uncertain) && !unsent) ||
     old.state === SESSION_STATES.CLOSING ||
-    Object.hasOwn(old.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL) ||
-    Object.hasOwn(old.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT) ||
+    withdrawalOpen(old) ||
     old.channelId !== expectedChannelId ||
     checked.sellerNodeId !== row.terms.sellerNodeId ||
     !sameBatchParties(row.terms, checked) ||

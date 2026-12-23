@@ -44,7 +44,8 @@ It sets up a buyer on Solana [mainnet](#mainnet); to test without real funds, se
 [devnet](#devnet) instead. It needs an interactive terminal. Press Enter at the first question to use any seller registered on the
 network. Setup creates the buyer's identity and settings, then shows a summary and asks before saving. It
 starts with a zero maximum per response, so the buyer uses free offers only. It sends no payment and changes
-nothing that already exists. `gyblos buyer init --json` asks nothing: it saves the default answers for the
+nothing that already exists. When it finishes, it lists what you would still need to pay for answers and names the
+next commands: `gyblos buyer login`, which chat requires, then `gyblos buyer chat`. `gyblos buyer init --json` asks nothing: it saves the default answers for the
 network and writes [one result document](#json-output).
 
 ## List sellers [#sellers]
@@ -56,8 +57,11 @@ gyblos buyer sellers [--model <id>] [--json]
 Lists the sellers your buyer can use: the sellers configured during setup and, when your setup uses network
 discovery, the ones the discovery index currently lists for your model. Index rows show NodeId, owner, state,
 prices and whether the offer is free or paid; configured rows show the NodeId, owner and whether the seller is
-pinned. `--model <id>` filters the list to one model, and `--json` writes the same listing as one
-[result document](#json-output), with `data.degraded` set to `true` when your setup uses discovery and the
+pinned. Prices are in USDC per million tokens. Without `--model`, a last line names the model from your settings
+and the models served now; `--model <id>` lists another one. When no seller serves the model, the command says
+so, names the models that are served and exits 0. `--json` writes the same listing as one
+[result document](#json-output), with exact prices in atomic units (1 USDC is 1,000,000) and with
+`data.degraded` set to `true` when your setup uses discovery and the
 index could not be read. `data.sellers` then holds only the configured sellers and the exit code stays 0.
 Use a NodeId from this list with `--seller` below. A listing is not identity proof: to pin a seller, verify its
 NodeId and owner wallet from an independent, trusted source.
@@ -80,11 +84,11 @@ You can authorize one pricing option for a `chat` or `start` process.
 
 Neither option combines with `--accept-price-change`. Your spending limits still apply, including when a quote expires.
 
-By default, every paid question is checked against a confirmed price for its seller and model. The first paid question records it: the price the discovery index lists for that seller and model. On the automatic route, a seller that no index entry lists is recorded at the price its quote gives, but only when the buyer read the whole index; if the index read stopped before its last page, even when the seller's row is in the part that was read, or no discovery index is configured, that question is refused with a `PAYMENT_SESSION_UNVERIFIED` error before anything is sent, unless `--accept-price-change` is set. A later paid question to that seller for that model is refused with a `PAYMENT_SESSION_PRICE_CHANGED` error, before anything is sent, when the seller quotes a higher input or output price than the confirmed one. On the automatic route, that check applies only to a seller the buyer can afford for the question: a seller whose higher price is not affordable is skipped, and the next seller is asked. `--accept-price-change` accepts the new price: the confirmed price is replaced only after the question is sent, so a question that is not sent changes nothing. With the flag, the first paid question records the price its quote gives, not the index price. An accepted rise prints no line on stderr. A price that dropped is paid at the lower price, and the chat prints one line on stderr saying so once the question is sent; the confirmed price stays as it was. Two chats that check the same seller and model at the same time cannot both record a price: the one that loses is refused before it is sent, or, with the flag, its price is not recorded. A quote with both prices at zero is not checked. While no confirmed price exists yet, a seller whose index entries for the model disagree with each other, or with the variant, quantization or context length it quotes, is refused with a `PAYMENT_SESSION_UNVERIFIED` error before anything is sent. With `--seller`, a seller the index does not list is refused the same way, and the error says to choose another seller or, in the command line, to pass `--accept-price-change`; `gyblos buyer sellers` lists the sellers. The free buyer never pays, so the flag has no effect there.
+By default, every paid question is checked against a confirmed price for its seller and model. The first paid question records it: the price the discovery index lists for that seller and model. `gyblos buyer start --prepare` records it too, before any question, unless `--accept-price-change` is set. On the automatic route, a seller that no index entry lists is recorded at the price its quote gives, but only when the buyer read the whole index; if the index read stopped before its last page, even when the seller's row is in the part that was read, or no discovery index is configured, that question is refused with a `PAYMENT_SESSION_UNVERIFIED` error before anything is sent, unless `--accept-price-change` is set. A later paid question to that seller for that model is refused with a `PAYMENT_SESSION_PRICE_CHANGED` error, before anything is sent, when the seller quotes a higher input or output price than the confirmed one. On the automatic route, that check applies only to a seller the buyer can afford for the question: a seller whose higher price is not affordable is skipped, and the next seller is asked. `--accept-price-change` accepts the new price: the confirmed price is replaced only after the question is sent, so a question that is not sent changes nothing. With the flag, the first paid question records the price its quote gives, not the index price. An accepted rise prints no line on stderr. A price that dropped is paid at the lower price, and the chat prints one line on stderr saying so once the question is sent; the confirmed price stays as it was. Two chats that check the same seller and model at the same time cannot both record a price: the one that loses is refused before it is sent, or, with the flag, its price is not recorded. A quote with both prices at zero is not checked. While no confirmed price exists yet, a seller whose index entries for the model disagree with each other, or with the variant, quantization or context length it quotes, is refused with a `PAYMENT_SESSION_UNVERIFIED` error before anything is sent. With `--seller`, a seller the index does not list is refused the same way, and the error says to choose another seller or, in the command line, to pass `--accept-price-change`; `gyblos buyer sellers` lists the sellers. The free buyer never pays, so the flag has no effect there.
 
 When using a confirmed price, the buyer reads it again after the channel check. If another operation changed either rate, the buyer stops before sending and returns `PAYMENT_SESSION_PRICE_CHANGED`. Review the new price before asking again.
 
-While a payment channel opens on chain, the chat prints a `Preparing payment` line on stderr when the opening starts and then about every five seconds, with the phase and the elapsed time. The wait for a channel to open is bounded: about four and a half minutes at most, after which the chat returns an error. Your question is sent when the channel is ready, while the price quote is still valid. If the quote has expired before the deposit is sent, the question is not sent and the chat returns an `EXPIRED_PAID_EXECUTION_QUOTE` error. If the quote expires while the channel opens and the deposit is then confirmed, the chat asks the same seller for one new quote and sends the question on the channel that is already funded. If another payment of this buyer is still unresolved when the new quote is due, the question is not sent and the chat returns a `PAID_BUYER_UNRESOLVED_PAYMENT` error. The new quote never opens another deposit: if the funded channel does not cover it, the question is not sent and the chat returns an error, in any channel mode. If the quote expires while the chat is still waiting to see the deposit on chain, the question is not sent, the chat returns a `PAYMENT_SESSION_OPENING_PENDING` error, and no new quote is asked. By default the input and output prices cannot rise above the first quote. With `--auto-price-ceilings` or `--price-tolerance 5`, each rate must stay within both the authorized limits and any tighter route limits. If either rate exceeds its limit or the maximum amount increases, the question is not sent and the chat returns a `PAYMENT_SESSION_PRICE_CHANGED` error. If the seller gives no new quote (or is busy), or the new quote also expires, the question is not sent; a second expired quote returns `EXPIRED_PAID_EXECUTION_QUOTE`. If the wallet cannot cover the new quote, the chat prints the shortfall and the wallet's deposit address, exits with code 3, and does not move the question to another seller. If the seller is stopped for this channel in the meantime, the question is not sent and the request is not moved to another seller. When the deposit is confirmed but the question is not sent, the deposit stays in the channel, unused for that question. If the chain shows that the deposit did not land, the chat returns a `PAYMENT_SESSION_OPENING_ABSENT` error and the question is not sent. If the deposit lands and the chain finalizes it as failed, for example because the seller's fee payer cannot pay the rent of the channel, the chat waits for that finalized failure, then returns a `PAYMENT_SESSION_FEE_PAYER_RENT` error: no funds moved, the question is not sent, and you should choose another seller. If the deposit is still not seen in time and its absence is not proven, the question is not sent either, and the chat returns a `PAYMENT_SESSION_OPENING_PENDING` error. The line also prints with `--json`; stdout and the result documents do not change.
+While a payment channel opens on chain, the chat prints a `Preparing payment` line on stderr when the opening starts and then about every five seconds, with the phase and the elapsed time. The wait for a channel to open is bounded: about four and a half minutes at most, after which the chat returns an error. Your question is sent when the channel is ready, while the price quote is still valid. If you stop the chat while a channel opens and start it again, your next question to that seller waits for the same deposit instead of opening another channel, and other sellers keep answering. If the quote has expired before the deposit is sent, the question is not sent and the chat returns an `EXPIRED_PAID_EXECUTION_QUOTE` error. If the quote expires while the channel opens and the deposit is then confirmed, the chat asks the same seller for one new quote and sends the question on the channel that is already funded. If another payment of this buyer is still unresolved when the new quote is due, the question is not sent and the chat returns a `PAID_BUYER_UNRESOLVED_PAYMENT` error. The new quote never opens another deposit: if the funded channel does not cover it, the question is not sent and the chat returns an error, in any channel mode. If the quote expires while the chat is still waiting to see the deposit on chain, the question is not sent, the chat returns a `PAYMENT_SESSION_OPENING_PENDING` error, and no new quote is asked. By default the input and output prices cannot rise above the first quote. With `--auto-price-ceilings` or `--price-tolerance 5`, each rate must stay within both the authorized limits and any tighter route limits. If either rate exceeds its limit or the maximum amount increases, the question is not sent and the chat returns a `PAYMENT_SESSION_PRICE_CHANGED` error. If the seller gives no new quote (or is busy), or the new quote also expires, the question is not sent; a second expired quote returns `EXPIRED_PAID_EXECUTION_QUOTE`. If the wallet cannot cover the new quote, the chat prints the shortfall and the wallet's deposit address, exits with code 3, and does not move the question to another seller. If the seller is stopped for this channel in the meantime, the question is not sent and the request is not moved to another seller. When the deposit is confirmed but the question is not sent, the deposit stays in the channel, unused for that question. If the chain shows that the deposit did not land, the chat returns a `PAYMENT_SESSION_OPENING_ABSENT` error and the question is not sent. If the deposit lands and the chain finalizes it as failed, for example because the seller's fee payer cannot pay the rent of the channel, the chat waits for that finalized failure, then returns a `PAYMENT_SESSION_FEE_PAYER_RENT` error: no funds moved, the question is not sent, and you should choose another seller. If the deposit is still not seen in time and its absence is not proven, the question is not sent either, and the chat returns a `PAYMENT_SESSION_OPENING_PENDING` error. The line also prints with `--json`; stdout and the result documents do not change.
 
 A wallet with less than the deposit still opens a channel with the USDC the wallet has available when that is at least 0.01 USDC and covers the answer's maximum. When a paid answer needs a deposit the wallet can't cover, an unpinned answer first moves to a seller with a usable open channel. Otherwise the buyer closes idle channels to free their deposit (in `continue` mode with automatic channels on), but only if the wallet balance plus their estimated refunds reach the opening floor. Otherwise nothing is sent and nothing is charged. A close can refund less than estimated; then it may close another idle channel, and the question is refused if the floor is still not reached. If a close fails, the question is refused after earlier closes ran, and nothing is sent or charged. The chat
 prints the shortfall and your wallet's deposit address, and exits with code 3:
@@ -108,10 +112,10 @@ succeed, or `{"ok": false, "version": 1, "code": ..., "message": ..., "remediati
 command's own reason, so a script can branch without reading the message. The exit code is the same as
 without `--json`: `buyer withdraw` and `channels close` still exit 2 when another run is needed.
 `buyer chat --json` writes one document for each turn instead, with `data.text`, `data.usage` and
-`data.payment` when the turn completed. Standard output carries only these documents: the chat header, the streamed answer, the `You:` prompt and the status lines go to standard error, so a script reads the answer from `data.text`. A question rejected before it is sent writes a failure document with code `CLI_USAGE`, `detail.code` `BUYER_CHAT_REJECTED` and `gyblos_never_sent` set to `true`. With `--timing`, the document also has `data.timing`, and a failure's `detail` has `timing`. A turn that did
+`data.payment` when the turn completed. Standard output carries only these documents: the chat header, the streamed answer, the `You:` prompt and the status lines go to standard error, so a script reads the answer from `data.text`. A question rejected before it is sent writes a failure document with code `CLI_USAGE`, `detail.code` `BUYER_CHAT_REJECTED` and `gyblos_never_sent` set to `true`. When the chat cannot start, it writes one failure document and exits 1: `detail.reason` names the cause, such as `BUYER_LOGIN_REQUIRED`, or `BUYER_PAYMENT_JOURNAL_UNAVAILABLE` when another buyer is already running with the same home or a lock left there cannot be taken. With `--timing`, the document also has `data.timing`, and a failure's `detail` has `timing`. A turn that did
 not complete is a failure document whose `detail` names its `code` (`null` when the seller gave none)
 and carries `gyblos_never_sent`, the wallet shortfall fields when there are any, and `payment` when the
-seller reported one. An unknown or missing buyer command with `--json` writes one failure document, with
+seller reported one. Before `gyblos buyer init`, every command that needs a buyer answers with the same sentence, exits 1 and, with `--json`, writes `code` `CLI_CONFIG_MISSING`; `doctor` reports it in its own document. An unknown or missing buyer command with `--json` writes one failure document, with
 `code` `CLI_USAGE` and the usage in `detail.usage`, as an unknown seller command does; without `--json` the
 usage prints as text.
 
@@ -162,8 +166,9 @@ buyer contacts a seller.
 
 With `--seller <nodeId>`, `gyblos buyer start --prepare` also opens that seller's paid channel once the buyer
 starts, so the first paid question does not wait for the deposit. `--prepare` needs `--seller`. If the channel
-cannot open, the buyer prints `Channel not prepared` with a short reason on stderr and keeps running; the first
-question then works as usual.
+cannot open, the buyer prints `Channel not prepared` on stderr with the reason a refused question gets, and keeps
+running; the first question then works as usual. With `when-exhausted ask`, `--prepare` never opens a channel, even
+when a question would.
 
 Anyone who can read that file, or run programs as your user, can use your buyer. Run it only on a machine you
 control. To replace the token, stop the buyer, delete the file and start it again.
@@ -189,6 +194,13 @@ Replace `codex` with `opencode`, `pi` or `claude`. With `--write`, the command u
 the tool's own configuration file and keeps a copy of the previous file. Without `--write`, it prints the
 configuration instead. Claude Code reads its settings from the shell, so for `claude` the command prints the
 lines to run there.
+
+Run the command while the buyer is running: it takes each model's context size from the sellers your buyer can
+use. If it can't, it says so and uses 8,192 tokens; `--context <tokens>` sets the size yourself. Claude Code
+needs a model with at least 16,384 tokens of context: with less it answers "Prompt is too long" to everything.
+When your buyer serves models above and below that size, the settings for Claude Code use only the larger ones,
+and the command names the ones it leaves out. A model whose size is not known counts as 8,192 tokens. With
+`--json`, a model without `contextTokens` is one whose size is not known.
 
 Use a regular file in a folder only you can write to. Gyblos refuses linked configuration files and
 profiles. If you manage your settings with symbolic links, omit `--write` and merge the printed settings
@@ -251,7 +263,9 @@ gyblos buyer max 0
 
 Run it with the buyer stopped. It stores `max_usdc`, the most one paid answer may cost in USDC with the protocol fee
 included, up to six decimals. It can't be more than the channel deposit (1 USDC by default); a larger amount is
-refused and nothing is saved. `0` allows free answers only, which is the default. While paid Auto is on, run
+refused and nothing is saved. `0` allows free answers only, which is the default. A higher
+amount keeps free answers; if the highest prices you accept are not set yet (see `gyblos buyer auto`), the buyer pays
+nobody and the command says so (not with `--json`). While paid Auto is on, run
 `gyblos buyer auto off` before you set `0`. See [Payment channel settings](/en/buyers/payment-channel-settings).
 
 ## Check the wallet balance [#balance]
@@ -280,7 +294,8 @@ checks make no network call. `--online` also checks that the RPC in your buyer h
 the wallet's USDC and SOL, and reads the discovery index for your model. Each line is `OK`, `WARN` or `FAIL` with the
 reason and, where there is one, what to do next; it exits with 1 when any check fails. With only free answers on, an
 RPC or balance problem is a warning. With `--json` the report is the result document's `data`, with one entry per
-check in `data.checks`, also when a check fails. It never prints the RPC address.
+check in `data.checks`, also when a check fails: `ok` stays `true` because the command answered, and the exit code
+is 1. It never prints the RPC address.
 
 ## List payment channels [#channels]
 
@@ -296,15 +311,15 @@ in atomic units (millionths of a USDC) and times in milliseconds. Each row also 
 paid requests used on the channel, most recent first, `closedAt`, when the channel was first seen closed
 (`null` until then), and `depositPending`, which is `true` while the deposit is pending (not counted as held).
 
-| State       | Meaning                                                                                                      |
-| ----------- | ------------------------------------------------------------------------------------------------------------ |
-| `opening`   | The deposit is being opened and is not confirmed yet.                                                        |
-| `open`      | Ready for paid answers.                                                                                      |
-| `expiring`  | Ends within 10 minutes.                                                                                      |
-| `expired`   | Ended; the seller normally closes it and the unused deposit returns to your wallet.                          |
-| `returning` | Being closed, or ended more than 10 minutes ago without a seller close, so a running buyer forces the close. |
-| `closed`    | Closed; the amount shown has returned to your wallet.                                                        |
-| `uncertain` | A paid request's outcome is not known yet; new requests wait until it is resolved. Its return is `unknown`.  |
+| State       | Meaning                                                                                                          |
+| ----------- | ---------------------------------------------------------------------------------------------------------------- |
+| `opening`   | The deposit is being opened and is not confirmed yet.                                                            |
+| `open`      | Ready for paid answers.                                                                                          |
+| `expiring`  | Ends within 10 minutes.                                                                                          |
+| `expired`   | Ended; the seller normally closes it and the unused deposit returns to your wallet.                              |
+| `returning` | Being closed, or ended more than 10 minutes ago without a seller close, so a running buyer forces the close.     |
+| `closed`    | Closed; the amount shown has returned to your wallet.                                                            |
+| `uncertain` | A paid request's outcome is not known yet; only this seller waits until it is resolved. Its return is `unknown`. |
 
 ## Close a channel now [#close-channel]
 

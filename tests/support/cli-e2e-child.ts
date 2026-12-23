@@ -1,5 +1,6 @@
 import { appendFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
+import { basename } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { Connection } from '@number0/iroh';
@@ -10,13 +11,18 @@ import { PORTS, SELLER_READINESS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BUYER_AUTH_ORIGIN } from '@gyblos/config/buyer-auth';
 import { trustAcceptanceIssuer } from '@gyblos/lab-harness/acceptance/buyer-session';
-import { SELLER_PUBLIC_RECORDS } from '@gyblos/node/constants';
+import { VERIFY_GITHUB } from '@gyblos/node-app/constants';
+import {
+  SELLER_PUBLIC_RECORDS,
+  TOKENIZER_ORIGIN,
+} from '@gyblos/node/constants';
 import { isMain } from '@gyblos/runtime';
 import { currentRequestTimer } from '@gyblos/runtime/request-timing';
 
 import { cliE2eNow } from './cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
 import { chainReadMethods } from './cli-e2e-latency';
+import { installCliE2eTokenizer } from './cli-e2e-tokenizer';
 
 const LOOPBACK_HOSTS: readonly string[] = ['127.0.0.1', 'localhost', '[::1]'];
 
@@ -51,6 +57,7 @@ export function installCliE2eHooks() {
       return next(specifier, context);
     },
   });
+  const tokenizer = installCliE2eTokenizer();
   const original = globalThis.fetch;
   const readLog = process.env[CLI_E2E_ENV.readLog];
   const chainReadMs = Number(process.env[CLI_E2E_ENV.chainReadMs] ?? 0);
@@ -58,6 +65,14 @@ export function installCliE2eHooks() {
     const buyerAuth = process.env[CLI_E2E_ENV.buyerAuth];
     if (buyerAuth && requestUrl(input).origin === BUYER_AUTH_ORIGIN)
       return original(new URL(requestUrl(input).pathname, buyerAuth), init);
+    const gists = process.env[CLI_E2E_ENV.gists];
+    if (gists && requestUrl(input).origin === VERIFY_GITHUB.gistRawOrigin)
+      return original(new URL(requestUrl(input).pathname, gists), init);
+    if (tokenizer && requestUrl(input).origin === TOKENIZER_ORIGIN)
+      return original(
+        new URL(basename(requestUrl(input).pathname), tokenizer.url),
+        init,
+      );
     if (!LOOPBACK_HOSTS.includes(requestUrl(input).hostname)) {
       process.stderr.write(CLI_E2E.externalBlocked + '\n');
       throw new TypeError('External fetch forbidden in the CLI E2E.');

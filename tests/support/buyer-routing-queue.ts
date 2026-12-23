@@ -13,6 +13,7 @@ import { multisellerSession } from './multiseller-session';
 export async function routingQueueFixture(
   queueWaitMs = 1000,
   unresolved: () => Promise<boolean> = async () => false,
+  allowPinnedFallback = true,
 ) {
   const source = await multisellerSession();
   let quotes = 0;
@@ -21,7 +22,7 @@ export async function routingQueueFixture(
     policy: parseBuyerRoutingPolicy({
       onBusy: BUYER_BUSY_POLICIES.WAIT,
       queueWaitMs,
-      allowPinnedFallback: true,
+      allowPinnedFallback,
     }),
     pinnedNodeId: source.a.terms.sellerNodeId,
     priceCeilings: {

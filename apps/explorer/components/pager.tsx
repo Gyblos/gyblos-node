@@ -13,6 +13,8 @@ import {
 } from '../lib/paging';
 import { CONTROL_BUTTON } from './board/button';
 import { cx } from './board/cx';
+import { Icon, type Drawing } from './board/icon';
+import { NextIcon, PreviousIcon } from './icons';
 
 export function pagedRows<T>(
   query: ExplorerQuery,
@@ -29,17 +31,34 @@ export function pagedRows<T>(
   return page;
 }
 
-function Step({ href, label }: { href: string | undefined; label: string }) {
+function Step({
+  href,
+  label,
+  before,
+  after,
+}: {
+  href: string | undefined;
+  label: string;
+  before?: Drawing;
+  after?: Drawing;
+}) {
+  const content = (
+    <>
+      {before ? <Icon icon={before} className="size-3.5" /> : null}
+      {label}
+      {after ? <Icon icon={after} className="size-3.5" /> : null}
+    </>
+  );
   return href ? (
     <Link href={href} scroll={false} className={CONTROL_BUTTON}>
-      {label}
+      {content}
     </Link>
   ) : (
     <span
       aria-disabled
       className={cx(CONTROL_BUTTON, 'opacity-40 hover:border-edge')}
     >
-      {label}
+      {content}
     </span>
   );
 }
@@ -56,8 +75,13 @@ export function Pager({ label, view }: { label: string; view: PagerView }) {
       <Step
         href={view.hrefs[view.page - 1]}
         label={view.previousLabel ?? 'Previous'}
+        before={PreviousIcon}
       />
-      <Step href={view.hrefs[view.page + 1]} label={view.nextLabel ?? 'Next'} />
+      <Step
+        href={view.hrefs[view.page + 1]}
+        label={view.nextLabel ?? 'Next'}
+        after={NextIcon}
+      />
     </nav>
   );
 }

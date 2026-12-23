@@ -1,7 +1,11 @@
+import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
+import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
 import {
   CHANNEL_WHEN_EXHAUSTED,
   type ChannelWhenExhausted,
 } from '@gyblos/node/buyer-init-constants';
+import { atomicToUsdc } from '@gyblos/node/node-config-price';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import type { ChannelSettings } from '../channel-settings';
 import { CHAT_FAILURE, type ChatFailureReason } from '../constants';
@@ -78,26 +82,41 @@ export function replacementWalletShort(
   const refundable = BigInt(funding.channelRemainingAtomic ?? '0');
   return BigInt(funding.balanceAtomic) + refundable < BigInt(depositAtomic);
 }
+export function continueLimitAtomic(value: string) {
+  return value === ''
+    ? BigInt(NO_SPENDING_CAP_ATOMIC)
+    : channelDepositAtomic(value);
+}
 export function continueLimitError(value: string, depositAtomic: string) {
-  const atomic = channelDepositAtomic(value);
+  const atomic = continueLimitAtomic(value);
   if (atomic === null) return 'Enter a valid USDC amount.';
   return atomic < BigInt(depositAtomic)
     ? 'Enter at least ' + fundingAmount(depositAtomic) + '.'
     : '';
+}
+export function continueLimitShown(budgetAtomic: string | null | undefined) {
+  return budgetAtomic && budgetAtomic !== NO_SPENDING_CAP_ATOMIC
+    ? budgetAtomic
+    : undefined;
 }
 export function whenExhaustedSummary(settings: ChannelSettings | undefined) {
   const title = WHEN_EXHAUSTED_OPTIONS.find(
     (option) => option.value === settings?.whenExhausted,
   )?.title;
   if (!settings || !title) return undefined;
-  return settings.continueBudgetAtomic
+  const limitAtomic = continueLimitShown(settings.continueBudgetAtomic);
+  return limitAtomic
     ? title +
         ' · ' +
-        usdcDigits(settings.continueBudgetAtomic) +
+        usdcDigits(limitAtomic) +
         ' USDC limit · Managed in Settings'
     : title + ' · Managed in Settings';
 }
 
+export const CHANNEL_NOT_YET = {
+  title: "A new channel can't open yet",
+  message: 'Check again in a moment, or review your channels in Billing.',
+} as const;
 export const EXHAUSTED_COPY = {
   continued: (seller: string, depositAtomic: string) =>
     'Continued with a new ' +
@@ -127,6 +146,24 @@ export const EXHAUSTED_COPY = {
     'Stop is on: no new channels open. Requests use only your open channels and stop when they run out.',
   sameSeller: 'the same seller',
 } as const;
+
+export function continueLimitDraft(budgetAtomic: string) {
+  const limitAtomic = continueLimitShown(budgetAtomic);
+  return limitAtomic ? atomicToUsdc(BigInt(limitAtomic)) : '';
+}
+export function limitTurnView(limitAtomic: string | undefined, seller: string) {
+  if (limitAtomic === NO_SPENDING_CAP_ATOMIC)
+    return {
+      text: CHANNEL_NOT_YET.title + '. ' + CHANNEL_NOT_YET.message,
+      limited: false,
+    };
+  return {
+    text: limitAtomic
+      ? EXHAUSTED_COPY.continueLimit(limitAtomic, seller)
+      : channelBlockerMessage(SESSION_CODES.LIMIT),
+    limited: true,
+  };
+}
 
 export const EXHAUSTED_VIEW = {
   ASK: 'ask',

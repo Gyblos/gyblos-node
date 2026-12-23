@@ -14,7 +14,7 @@ import {
 } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 
-import { AGGREGATES, FIRST_SEEN_KINDS } from './constants';
+import { AGGREGATES, FIRST_SEEN_KINDS, type CollectorChain } from './constants';
 import type { CollectorDatabase } from './d1-client';
 import type { DayRange } from './days';
 import {
@@ -28,7 +28,6 @@ import {
   aggSellerBuyersDaily,
   aggSellerDaily,
   aggSellerHourly,
-  chainCursor,
   firstSeen,
 } from './schema';
 import {
@@ -38,6 +37,7 @@ import {
   type ReceiptTotals,
 } from './schema-aggregates';
 import { distinctWhere, histogramSum, total } from './sql-primitives';
+import { chainIndexQuery, chainIndexState } from './stats-chain-index-read';
 import { coverageQueries, demandRequests } from './stats-coverage-read';
 import { firstPublicDay } from './stats-history';
 import { decodeModels, sellerTimings, timingsOf } from './stats-speed-read';
@@ -325,24 +325,25 @@ function seller(orm: CollectorDatabase, nodeId: string, range: DayRange) {
   ]);
 }
 
-function chain(orm: CollectorDatabase, range: DayRange) {
+function chain(
+  orm: CollectorDatabase,
+  range: DayRange,
+  solana: CollectorChain,
+) {
   return orm.batch([
     orm
       .select()
       .from(aggChainDaily)
       .where(within(aggChainDaily.day, range))
       .orderBy(asc(aggChainDaily.day), asc(aggChainDaily.scope)),
-    orm
-      .select({
-        backfillDone: chainCursor.backfillDone,
-        updatedAt: chainCursor.updatedAt,
-      })
-      .from(chainCursor)
-      .limit(1),
+    chainIndexQuery(orm, solana),
   ]);
 }
 
-export function dayStatsReader(orm: CollectorDatabase): StatsDayReader {
+export function dayStatsReader(
+  orm: CollectorDatabase,
+  solana: CollectorChain,
+): StatsDayReader {
   return {
     firstDay: (resource, to, nodeId) =>
       firstPublicDay(orm, resource, to, nodeId),
@@ -385,15 +386,10 @@ export function dayStatsReader(orm: CollectorDatabase): StatsDayReader {
       return { days, models: rows, buyers, ...timingsOf(speed) };
     },
     async chain(range) {
-      const [days, [cursor]] = await chain(orm, range);
+      const [days, index] = await chain(orm, range, solana);
       return {
         days,
-        index: cursor
-          ? {
-              backfillDone: cursor.backfillDone === 1,
-              updatedAt: cursor.updatedAt,
-            }
-          : null,
+        index: chainIndexState(index),
       };
     },
   };

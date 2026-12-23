@@ -30,13 +30,12 @@ type Props = {
   onAddFunds(): void;
   notify(message: string): void;
 };
-const CHANNEL_TABS: readonly Tab[] = ['overview', 'channels'];
+const channelTab = (tab: Tab) => tab === 'overview' || tab === 'channels';
 
 export function Payments(props: Props) {
   const [tab, setTab] = useState<Tab>(props.initialTab ?? 'overview');
   const [walletOpen, setWalletOpen] = useState(false);
-  const enabled = CHANNEL_TABS.includes(tab);
-  const channels = useChannels(props.notify, enabled, props.x402);
+  const channels = useChannels(props.notify, channelTab(tab), props.x402);
   const observation = useBuyerFunding(
     props.x402?.state.policy?.payer,
     undefined,
@@ -73,6 +72,7 @@ export function Payments(props: Props) {
             <PaidModels
               key={props.x402?.state.policy?.policyId}
               buyer={props.x402}
+              channels={channels.list}
               notify={props.notify}
             />
             <ChannelsSummary channels={channels} onTab={setTab} />

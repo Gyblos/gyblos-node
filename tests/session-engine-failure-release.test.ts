@@ -18,7 +18,10 @@ import {
   FREE_CHAT_ROLES,
 } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
 
 import {
   blockProduct,
@@ -57,7 +60,7 @@ for (const blocks of [true, false])
     );
   });
 
-void test('a seller that keeps the failed request leaves the buyer to release it when reconciling', async (t) => {
+void test('a seller that keeps the failed request gets its channel closed with the whole deposit back when reconciling', async (t) => {
   const f = await blockProduct();
   t.after(f.close);
   const seller = f.f.seller();
@@ -92,17 +95,11 @@ void test('a seller that keeps the failed request leaves the buyer to release it
   const request = f.f.buyer.pendingBlockRequest();
   assert.ok(request);
   assert.equal(f.f.buyer.snapshot().reservedAtomic, request.maxAtomic);
-  assert.equal(await f.buyer.reconcile(), undefined);
-  assert.equal(f.f.buyer.snapshot().reservedAtomic, '0');
-  assert.equal(f.f.buyer.pendingBlockRequest(), undefined);
-  assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '0');
-  configureBlockEngine(f.offers);
-  await assert.rejects(
-    f.buyer.execute(await f.offers.quote(2), f.offers.input),
-    { code: SESSION_CODES.BUSY },
-  );
-  assert.equal(await f.buyer.reconcile(), undefined);
-  assert.equal(f.f.buyer.snapshot().reservedAtomic, '0');
+  const closed = await f.buyer.reconcile();
+  assert.equal(closed?.chargedAtomic, '0');
+  assert.equal(closed.refundedAtomic, f.f.terms.depositAtomic);
+  assert.deepEqual(f.f.calls, ['deposit', 'refund']);
+  assert.equal(f.f.buyer.snapshot().state, SESSION_STATES.CLOSED);
   assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '0');
   assert.equal(f.f.seller().snapshot().cumulativeAtomic, '0');
 });

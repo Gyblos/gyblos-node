@@ -14,6 +14,7 @@ import {
   readPrivateFile,
 } from '@gyblos/runtime/private-file';
 
+import { blockCharge } from './batch-block-state';
 import { batchOpeningAbsent, returnedOpening } from './batch-opening-proof';
 import { parseRecord, termsFor } from './batch-session-checks';
 import { reserved } from './batch-session-common';
@@ -30,8 +31,8 @@ export interface BatchStoredSession {
   archivedProof?: true;
   settled?: true;
   settlementRefundAtomic?: string;
-  settledPartial?: true;
   interruptedQuestions?: string[];
+  partialQuestion?: string;
   renewalLimitReached?: true;
   pendingRequestId?: string;
   approvedRequestId?: string;
@@ -121,39 +122,42 @@ export function renewalLimitReached(record: BatchRecord) {
       : BATCH_RENEWAL_STATE.closingBytes,
   );
 }
-function settledPartial(
-  record: BatchRecord | NonNullable<BatchRecord['history']>[number],
-) {
-  if (
-    record.state !== SESSION_STATES.CLOSED ||
-    !record.settlement?.transaction ||
-    record.settlement.chargedAtomic !== record.cumulativeAtomic ||
-    !record.voucher ||
-    record.voucher.maxClaimableAmount !== record.cumulativeAtomic
-  )
-    return undefined;
+type Generation = BatchRecord | NonNullable<BatchRecord['history']>[number];
+function cutQuestion(record: Generation) {
   const pending = Object.values(record.requests).filter(
     (request) => !request.accepted,
   );
   if (pending.length !== 1) return undefined;
   const progress = record.blocks?.[pending[0]!.requestId];
-  if (
-    !progress?.questionDigest ||
-    progress.pending ||
-    !progress.accepted ||
-    progress.accepted.terminal ||
-    progress.accepted.bill.cumulativeAtomic !== record.cumulativeAtomic ||
-    BigInt(progress.accepted.bill.chargedAtomic) === 0n
-  )
-    return undefined;
-  return progress.questionDigest;
+  return progress && blockCharge(progress) > 0n ? progress : undefined;
+}
+function chargedQuestion(record: Generation) {
+  const cut = cutQuestion(record);
+  return cut &&
+    record.state === SESSION_STATES.CLOSED &&
+    record.settlement?.transaction &&
+    BigInt(record.settlement.chargedAtomic) > BigInt(cut.baseAtomic)
+    ? cut.questionDigest
+    : undefined;
+}
+function settledQuestion(record: Generation) {
+  return record.settlement?.chargedAtomic === record.cumulativeAtomic &&
+    record.voucher?.maxClaimableAmount === record.cumulativeAtomic
+    ? chargedQuestion(record)
+    : undefined;
+}
+function openQuestion(record: BatchRecord) {
+  const partialQuestion =
+    record.state === SESSION_STATES.CLOSED
+      ? undefined
+      : cutQuestion(record)?.questionDigest;
+  return partialQuestion ? { partialQuestion } : {};
 }
 export function storedBatchSession(record: BatchRecord): BatchStoredSession {
-  const partial = settledPartial(record);
-  const interruptedQuestions = (record.history ?? []).flatMap(
-    (entry) => settledPartial(entry) ?? [],
+  const partial = settledQuestion(record);
+  const interruptedQuestions = [...(record.history ?? []), record].flatMap(
+    (entry) => chargedQuestion(entry) ?? [],
   );
-  if (partial) interruptedQuestions.push(partial);
   const retiredSellerNodeIds = [
     ...new Set(
       (record.history ?? []).flatMap((entry) =>
@@ -176,6 +180,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
   const notCreated = batchOpeningAbsent(record) !== undefined;
   const recoverable =
     !notCreated &&
+    !partial &&
     pending.some(
       (request) =>
         request.bill !== null ||
@@ -195,8 +200,8 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     }),
     ...(interrupted && { pendingRequestId: interrupted.requestId }),
     ...(approvedRequestId && { approvedRequestId }),
-    ...(partial && { settledPartial: true as const }),
     ...(interruptedQuestions.length && { interruptedQuestions }),
+    ...openQuestion(record),
     ...(retiredSellerNodeIds.length && { retiredSellerNodeIds }),
     ...(returnedOpening(record) && { openingReturned: true as const }),
     ...(record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] && {

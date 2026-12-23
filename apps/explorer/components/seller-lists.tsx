@@ -1,5 +1,3 @@
-import { Wallet } from 'lucide-react';
-
 import { sellerOwners } from '../lib/chain-txs-shape';
 import { periodText } from '../lib/chart-points';
 import { addressHref } from '../lib/config';
@@ -24,6 +22,7 @@ import { Flow } from './board/animated-number';
 import { BarChart, BarChartCard } from './board/bar-chart-card';
 import { RankList, type RankRow } from './board/rank-list';
 import { DataTable, type Column } from './data-table';
+import { AddressIcon } from './icons';
 import { MarkTile } from './mark-tile';
 import { pagedRows, Pager } from './pager';
 import { Robot } from './robot';
@@ -76,7 +75,7 @@ export async function PaidToSellers({
         mark: nodeId ? (
           <Robot nodeId={nodeId} />
         ) : (
-          <MarkTile icon={<Wallet aria-hidden />} tone="payout" />
+          <MarkTile icon={AddressIcon} tone="payout" />
         ),
         title: nodeId
           ? sellerLabel(nodeId, accounts.get(nodeId) ?? null)
