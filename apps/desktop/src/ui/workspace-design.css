@@ -453,6 +453,12 @@ html .app.desktop-frame .chat-answer .answer-actions:not(#_) {
 html
   .app.desktop-frame
   .chat-answer
+  .answer-actions:not(#_):not(:has(.ui-icon-button)) {
+  gap: var(--space-1);
+}
+html
+  .app.desktop-frame
+  .chat-answer
   .answer-actions:not(#_)
   .ui-icon-button
   svg {

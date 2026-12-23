@@ -68,3 +68,11 @@ void test('a narrow answer also shows only its model at rest', async () => {
   assert.equal(result.error, undefined, result.error);
   assert.equal(result.passed, 'yes');
 });
+
+void test('two text buttons under an answer keep the approved space between them', async () => {
+  const result = await probe(WIDE, "checkAnswerActions('spacing')", {
+    review: 'channel-unconfirmed',
+  });
+  assert.equal(result.error, undefined, result.error);
+  assert.equal(result.passed, 'yes');
+});

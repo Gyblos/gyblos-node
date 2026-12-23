@@ -25,6 +25,20 @@ export async function checkAnswerActions(scenario: string) {
     );
   const opacity = (element: Element) => getComputedStyle(element).opacity;
 
+  if (scenario === 'spacing') {
+    const approvedGapPx = 4;
+    const buttons = await waitFor(() => {
+      const found = document.querySelectorAll(
+        '.chat-answer .answer-actions > button:not(.ui-icon-button)',
+      );
+      return found.length > 1 && [...found];
+    }, 'The turn has fewer than two text buttons');
+    const [first, second] = buttons.map((item) => item.getBoundingClientRect());
+    if (!first || !second || second.left - first.right !== approvedGapPx)
+      throw new Error('The buttons of a turn that needs attention touch');
+    document.documentElement.dataset.probePassed = 'yes';
+    return;
+  }
   if (answers().length < 2) {
     const input = await waitFor(
       () =>
