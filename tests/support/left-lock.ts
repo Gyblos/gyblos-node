@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { utimes, writeFile } from 'node:fs/promises';
 import { hostname } from 'node:os';
 
@@ -15,7 +14,7 @@ export const leaveOldLock = (path: string, text = '') =>
 
 export const deadOwner = () =>
   JSON.stringify({
-    pid: spawnSync(process.execPath, ['-e', '']).pid,
+    pid: PROCESS_LOCK.maxPid,
     host: hostname(),
   });
 

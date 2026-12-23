@@ -191,11 +191,11 @@ terminal marker and keep blocking.
 A lock file names the process that holds it, and it appears under its name only
 once that owner is written, so a process killed at any moment never leaves one
 without an owner. The next buyer or seller on the same computer replaces a lock
-whose process ended. A Mac recognizes its own locks after its network name
-changes. On macOS, and on Linux with an `/etc/machine-id`, a lock from before a
-restart is replaced even if its process number is in use again. On a file system
-without hard links the file is written in place, so a kill at that instant can
-still leave an empty one; the rules below apply to it.
+whose process ended. A physical Mac recognizes its own locks after its network
+name changes, and replaces one from before a restart even if its process number
+is in use again. On a file system without hard links the file is written in
+place, so a kill at that instant can still leave an empty one; the rules below
+apply to it.
 
 Versions up to 0.1.0-beta.19 could leave an empty lock file. An empty one is
 replaced only when all of this holds:
@@ -216,7 +216,10 @@ be refused once: on Linux, the process of an earlier container is judged only
 after its lock has been untouched for 10 seconds. Start it again.
 
 A kill can also leave a `.tmp` or `.next` file beside a lock. It blocks nothing,
-and the next process that replaces the lock removes the `.next` ones.
+and the next process that replaces the lock removes the `.next` ones. It can
+leave a `.takeover` file too, which follows the same rules as a lock: it blocks
+only while its owner may be alive or cannot be judged, for example under another
+host name.
 
 Setup makes key files the same way. If an earlier version left an empty key
 file, run setup again: it replaces the file under the same two conditions, and

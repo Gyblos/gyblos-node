@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { WINDOWS } from '@gyblos/runtime/private-mode';
 
 const MAX_STEPS = 80;
-const WORKERS = 3;
+const WORKERS = 2;
 const LINKS = ['yes', 'no'] as const;
 
 export async function withHome(run: (home: string) => Promise<void>) {

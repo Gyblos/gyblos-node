@@ -651,10 +651,9 @@ async function create(
   );
   if (taken) return undefined;
   const space = await processSpace();
-  const { hardware: _hardware, ...location } = await here();
   const owner = {
     pid: process.pid,
-    ...location,
+    ...(await here()),
     id: randomUUID(),
     ...(space === undefined ? {} : { space }),
     ...(tag === undefined ? {} : { tag }),

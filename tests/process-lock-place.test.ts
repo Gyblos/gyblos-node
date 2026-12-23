@@ -19,7 +19,7 @@ import {
 
 import { deadOwner, leaveLock } from './support/left-lock';
 
-const mac = process.platform === 'darwin';
+const mac = (await lockPlace()).machine !== undefined;
 const dead = () => Number(JSON.parse(deadOwner()).pid);
 
 async function withRecord(
@@ -74,12 +74,11 @@ void test('a lock from before a restart is recovered when another process has it
   withRecord(async (path, owner) => {
     const left = { ...owner, pid: process.ppid };
     assert.equal(await recovered(path, left), false);
-    const known = owner.machine !== undefined && owner.boot !== undefined;
-    assert.equal(known, mac || owner.machine !== undefined);
-    assert.equal(await recovered(path, { ...left, boot: 'earlier' }), known);
+    assert.equal(owner.machine !== undefined, mac);
+    assert.equal(await recovered(path, { ...left, boot: 'earlier' }), mac);
   }));
 
-void test('a lock of another computer is never recovered', () =>
+void test('a lock of another computer is not recovered by its identifier or its boot session', () =>
   withRecord(async (path, owner) => {
     const other = { ...owner, machine: 'another', boot: 'another' };
     assert.equal(await recovered(path, { ...other, pid: process.ppid }), false);
@@ -93,54 +92,56 @@ void test('a lock of another computer is never recovered', () =>
     );
   }));
 
-void test('only a hardware identity stands in for the name, and only a known computer restarts', () => {
-  const here = { host: 'a', machine: 'm', boot: 'b', hardware: true };
-  const linux = { ...here, hardware: false };
+void test('the identifier stands in for the name, and only a known computer restarts', () => {
+  const here = { host: 'a', machine: 'm', boot: 'b' };
   assert.equal(samePlace({ host: 'z', machine: 'm' }, here), true);
-  assert.equal(samePlace({ host: 'z', machine: 'm' }, linux), false);
-  assert.equal(samePlace({ host: 'z' }, { host: 'a', hardware: true }), false);
-  assert.equal(samePlace({ host: 'a' }, linux), true);
-  assert.equal(
-    restartedSince({ host: 'a', machine: 'm', boot: 'c' }, linux),
-    true,
-  );
-  assert.equal(
-    restartedSince({ host: 'a', machine: 'm', boot: 'b' }, linux),
-    false,
-  );
-  assert.equal(
-    restartedSince({ host: 'a', machine: 'n', boot: 'c' }, linux),
-    false,
-  );
-  assert.equal(restartedSince({ host: 'a', boot: 'c' }, linux), false);
-  assert.equal(restartedSince({ host: 'a', machine: 'm' }, linux), false);
+  assert.equal(samePlace({ host: 'z', machine: 'n' }, here), false);
+  assert.equal(samePlace({ host: 'z' }, { host: 'a' }), false);
+  assert.equal(samePlace({ host: 'a' }, { host: 'a' }), true);
+  const earlier = { host: 'a', machine: 'm', boot: 'c' };
+  assert.equal(restartedSince(earlier, here), true);
+  assert.equal(restartedSince({ ...earlier, boot: 'b' }, here), false);
+  assert.equal(restartedSince({ ...earlier, machine: 'n' }, here), false);
+  assert.equal(restartedSince({ host: 'a', boot: 'c' }, here), false);
+  assert.equal(restartedSince({ host: 'a', machine: 'm' }, here), false);
+  assert.equal(restartedSince(earlier, { host: 'a', machine: 'm' }), false);
 });
 
-void test('the computer is read without keeping its identity, and a failed read records nothing', async () => {
-  const uuid = '01234567-89AB-CDEF-0123-456789ABCDEF';
-  const read = async (path: string) => {
-    if (path === '/etc/machine-id') return 'c0ffee\n';
-    return 'linux-boot\n';
-  };
-  const run = async (file: string) =>
-    file.endsWith('ioreg') ? `  "IOPlatformUUID" = "${uuid}"\n` : 'mac-boot\n';
-  const macPlace = await lockPlace({ platform: 'darwin', run, read });
-  assert.equal(macPlace.hardware, true);
-  assert.equal(macPlace.boot, 'mac-boot');
-  assert.match(macPlace.machine ?? '', /^[0-9a-f]{64}$/);
-  const linuxPlace = await lockPlace({ platform: 'linux', run, read });
-  assert.equal(linuxPlace.hardware, false);
-  assert.equal(linuxPlace.boot, 'linux-boot');
-  assert.match(linuxPlace.machine ?? '', /^[0-9a-f]{64}$/);
-  assert.notEqual(linuxPlace.machine, macPlace.machine);
+const UUID = '01234567-89AB-CDEF-0123-456789ABCDEF';
+const answers =
+  (kernel: string, uuid = UUID) =>
+  async (file: string) =>
+    file.endsWith('ioreg') ? `  "IOPlatformUUID" = "${uuid}"\n` : kernel;
+
+void test('a physical Mac is known by a digest of its identifier and by its boot session', async () => {
+  const place = await lockPlace({
+    platform: 'darwin',
+    run: answers('0\nboot\n'),
+  });
+  assert.deepEqual(Object.keys(place).sort(), ['boot', 'machine']);
+  assert.equal(place.boot, 'boot');
+  assert.match(place.machine ?? '', /^[0-9a-f]{64}$/);
+  assert.ok(!JSON.stringify(place).includes(UUID));
+});
+
+void test('a virtual Mac, whose copies share the identifier, records no computer', async () => {
+  for (const kernel of ['1\nboot\n', 'boot\n', '\nboot\n', ''])
+    assert.deepEqual(
+      await lockPlace({ platform: 'darwin', run: answers(kernel) }),
+      {},
+      JSON.stringify(kernel),
+    );
+});
+
+void test('a computer that cannot be told apart records nothing', async () => {
+  const empty = UUID.replaceAll(/[0-9A-F]/g, '0');
   const failing = async () => Promise.reject(new Error('unavailable'));
-  for (const platform of ['darwin', 'linux', 'win32'] as const)
-    for (const tools of [
-      { platform, run: failing, read: failing },
-      { platform, run: async () => '', read: async () => '' },
-    ]) {
-      const place = await lockPlace(tools);
-      assert.equal(place.machine, undefined);
-      assert.equal(place.boot, undefined);
-    }
+  for (const tools of [
+    { platform: 'darwin', run: failing },
+    { platform: 'darwin', run: answers('0\nboot\n', empty) },
+    { platform: 'darwin', run: answers('0\nboot\n', '') },
+    { platform: 'linux', run: answers('0\nboot\n') },
+    { platform: 'win32', run: answers('0\nboot\n') },
+  ] as const)
+    assert.deepEqual(await lockPlace(tools), {});
 });

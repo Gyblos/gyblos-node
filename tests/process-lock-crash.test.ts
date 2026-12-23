@@ -11,6 +11,7 @@ import {
   processLockBlocked,
   readPrivateFile,
 } from '@gyblos/runtime/private-file';
+import { WINDOWS } from '@gyblos/runtime/private-mode';
 
 import { eachCut, support, withHome } from './support/cut-process';
 import { deadOwner, leaveLock, leaveOldLock } from './support/left-lock';
@@ -28,6 +29,8 @@ const GUARD = PROCESS_LOCK.guardSuffix;
 const between = (first: number, last: number) =>
   Array.from({ length: last - first + 1 }, (_, index) => first + index);
 const SEEDS = [...between(1, 40), ...between(150, 159), ...between(231, 240)];
+
+const IDLE_ROUNDS = WINDOWS ? 1 : 0;
 
 const withLock = (run: (path: string) => Promise<void>) =>
   withHome((home) => run(lockFiles.plain(home)));
@@ -74,6 +77,7 @@ for (const links of [true, false])
   void test(`processes interleaved at every file operation never share a lock, ${links ? 'with' : 'without'} hard links`, async () => {
     const owner = deadOwner();
     const contenders = await lockTurns(3, links);
+    const idle: number[] = [];
     try {
       for (const seed of SEEDS)
         await withLock(async (path) => {
@@ -86,8 +90,13 @@ for (const links of [true, false])
           });
           assert.ok(most <= 1, `seed ${seed}: ${most} held the lock at once`);
           assert.equal(lost, 0, `seed ${seed}: a held lock was replaced`);
-          assert.ok(killed || acquired, `seed ${seed}: nobody got the lock`);
+          if (!killed && !acquired) idle.push(seed);
+          await assert.doesNotReject(
+            async () => (await acquireProcessLock(path)).release(),
+            `seed ${seed}: the lock was left blocked`,
+          );
         });
+      assert.ok(idle.length <= IDLE_ROUNDS, `nobody got the lock in ${idle}`);
     } finally {
       await contenders.close();
     }

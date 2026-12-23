@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 
 import { PROCESS_LOCK } from './constants';
@@ -8,7 +7,6 @@ import { PROCESS_LOCK } from './constants';
 export interface LockPlace {
   machine?: string;
   boot?: string;
-  hardware: boolean;
 }
 interface Recorded {
   host: string;
@@ -20,8 +18,10 @@ type Here = LockPlace & { host: string };
 export interface PlaceTools {
   platform: NodeJS.Platform;
   run: (file: string, args: readonly string[]) => Promise<string>;
-  read: (path: string) => Promise<string>;
 }
+
+const PHYSICAL = '0';
+const IDENTIFIER = /"IOPlatformUUID" = "([^"]*[1-9A-F][^"]*)"/i;
 
 const execute = promisify(execFile);
 const hostTools: PlaceTools = {
@@ -31,57 +31,44 @@ const hostTools: PlaceTools = {
       await execute(file, args, {
         encoding: 'utf8',
         timeout: PROCESS_LOCK.placeReadMs,
+        killSignal: 'SIGKILL',
       })
     ).stdout,
-  read: (path) => readFile(path, 'utf8'),
 };
 
-const known = (text: Promise<string>) =>
-  text.then(
-    (value) => value.trim() || undefined,
-    () => undefined,
-  );
-
-async function readPlace({ platform, run, read }: PlaceTools) {
-  if (platform === 'darwin')
-    return [
-      known(
-        run('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice']).then(
-          (text) => /"IOPlatformUUID" = "([^"]+)"/.exec(text)?.[1] ?? '',
-        ),
-      ),
-      known(run('/usr/sbin/sysctl', ['-n', 'kern.bootsessionuuid'])),
-    ];
-  if (platform === 'linux')
-    return [
-      known(read('/etc/machine-id')),
-      known(read('/proc/sys/kernel/random/boot_id')),
-    ];
-  return [];
-}
-
-export async function lockPlace(
-  tools: PlaceTools = hostTools,
-): Promise<LockPlace> {
-  const [identity, boot] = await Promise.all(await readPlace(tools));
-  return {
-    hardware: tools.platform === 'darwin',
-    ...(identity && {
+export async function lockPlace({
+  platform,
+  run,
+}: PlaceTools = hostTools): Promise<LockPlace> {
+  if (platform !== 'darwin') return {};
+  try {
+    const [kernel, hardware] = await Promise.all([
+      run('/usr/sbin/sysctl', [
+        '-n',
+        'kern.hv_vmm_present',
+        'kern.bootsessionuuid',
+      ]),
+      run('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice']),
+    ]);
+    const [virtual, boot] = kernel.split('\n').map((line) => line.trim());
+    const identifier = IDENTIFIER.exec(hardware)?.[1];
+    if (virtual !== PHYSICAL || !boot || !identifier) return {};
+    return {
       machine: createHash('sha256')
-        .update(`gyblos-lock:${identity}`)
+        .update(`gyblos-lock:${identifier}`)
         .digest('hex'),
-    }),
-    ...(boot && { boot }),
-  };
+      boot,
+    };
+  } catch {
+    return {};
+  }
 }
 
 const sameMachine = (owner: Recorded, here: Here) =>
   here.machine !== undefined && owner.machine === here.machine;
 
 export function samePlace(owner: Recorded, here: Here) {
-  return (
-    owner.host === here.host || (here.hardware && sameMachine(owner, here))
-  );
+  return owner.host === here.host || sameMachine(owner, here);
 }
 
 export function restartedSince(owner: Recorded, here: Here) {
