@@ -73,6 +73,17 @@ job runs it on code changes. `pnpm check` runs it too. Uptime and problem-code
 alerting for the public Workers is in
 [public-service-alerts.md](public-service-alerts.md).
 
+### Publishing the explorer
+
+A new version takes a few seconds to reach every Cloudflare location. Meanwhile
+a page of one version can ask for a file that only the other version has
+([version skew](https://developers.cloudflare.com/workers/versions-and-deployments/version-skew/)),
+and a page without its stylesheet shows unstyled. A missing file reaches the
+Worker, so `apps/explorer/styles.ts` answers a missing stylesheet with the
+version's own one, which is nearly the same, and tells the browser not to store
+it. A missing script still answers 404: the page looks right and works again
+after a reload.
+
 ### Mainnet in the explorer
 
 The explorer shows mainnet only when its Worker var `EXPLORER_MAINNET` is `on`;
