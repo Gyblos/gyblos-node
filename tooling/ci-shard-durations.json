@@ -582,7 +582,7 @@
   "tests/lab/cli-e2e-seller-setup.test.ts": 24000000000,
   "tests/lab/cli-e2e-seller-verify.test.ts": 30000000000,
   "tests/lab/cli-e2e-sellers.test.ts": 23912216583,
-  "tests/lab/cli-e2e-send-while-opening.test.ts": 346000000000,
+  "tests/lab/cli-e2e-send-while-opening.test.ts": 380600000000,
   "tests/lab/cli-e2e-slow-chain-reopen.test.ts": 104000000000,
   "tests/lab/collector-acceptance.test.ts": 1264382500,
   "tests/lab/delegated-interrupted-close.test.ts": 5380249000,
@@ -958,7 +958,7 @@
   "tests/x402-upto-withdraw.test.ts": 649175500,
   "tests/lab/cli-e2e-slow-chain-close.test.ts": 92862367042,
   "tests/lab/cli-e2e-slow-chain-release.test.ts": 212348603791,
-  "tests/lab/cli-e2e-slow-chain-unfinished-close.test.ts": 206437603292,
+  "tests/lab/cli-e2e-slow-chain-unfinished-close.test.ts": 275250137722,
   "tests/lab/cli-e2e-slow-chain-next-day.test.ts": 177238846167,
   "tests/lab/batch-pool-renew-after-withdraw.test.ts": 2700000000
 }
