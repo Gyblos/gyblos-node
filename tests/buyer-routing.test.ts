@@ -162,7 +162,7 @@ for (const [name, policy, asked] of [
     const host = await fixture(
       policy,
       true,
-      () => calls * BUYER_PAID_TIMEOUTS.requestMs,
+      () => (calls * BUYER_PAID_TIMEOUTS.requestMs) / 2,
       () => false,
     );
     t.after(host.close);

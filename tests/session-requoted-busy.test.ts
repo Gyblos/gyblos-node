@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
+import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import {
   BUYER_BUSY_POLICIES,
   BUYER_ROUTING_CODES,
 } from '@gyblos/core/constants';
+import { ExpiredFundedQuoteError } from '@gyblos/node/batch-buyer';
+import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
+import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import {
   BATCH_METHODS,
   BatchChannelError,
@@ -20,6 +24,7 @@ import {
   shown,
   type PriceEnd,
 } from './support/ending-price';
+import { priced } from './support/requote-fixtures';
 
 const { BEFORE, ON_THE_WAY } = PRICE_ENDS;
 const BUSY_TIMES = 3;
@@ -122,4 +127,36 @@ void test('a buyer set to refuse busy sellers says that the seller is busy after
   assert.equal(code, BUYER_ROUTING_CODES.BUSY);
   assert.equal(met.refused, 1);
   await session.oneOpenChannel();
+});
+
+void test('a channel that cannot cover the question after the wait for a busy seller still says so', async () => {
+  const short = new InsufficientWalletBalanceError({
+    required_atomic: '2',
+    balance_atomic: '1',
+    network: 'test-network',
+    mint: 'test-mint',
+    deposit_address: 'test-deposit-address',
+  });
+  const ends = [
+    new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED),
+    new UnsentSellerBusyError('seller-a', true),
+    short,
+  ];
+  let waits = 0;
+  await assert.rejects(
+    requotedPaidAttempt(
+      () => Promise.reject(ends.shift() ?? new Error('one attempt too many')),
+      priced('first', '10', '20'),
+      async () => priced('second', '10', '20'),
+      undefined,
+      async () => {
+        waits++;
+        return true;
+      },
+    ),
+    (error: unknown) =>
+      error instanceof InsufficientWalletBalanceError &&
+      error.shortfall === short.shortfall,
+  );
+  assert.deepEqual([ends.length, waits], [0, 1]);
 });

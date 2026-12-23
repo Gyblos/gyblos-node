@@ -5,6 +5,7 @@ import { chatErrorReason } from '@gyblos/buyer/chat-error-reason';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import { BatchChannelError } from '@gyblos/protocol/batch-channel';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   OPENING_STATUS,
@@ -193,6 +194,26 @@ void test('a connection refused at OPEN of the first question on a channel opene
   await ask(4);
   assert.equal(await spent(), String(PRICE));
   assert.deepEqual(f.a.calls, ['deposit']);
+});
+
+void test('a connection refused after the deposit landed keeps the question at that seller, and says that its deposit is pending', async (t) => {
+  const { f, offer, ask, refuse } = await refusingSeller(t);
+  const seller = f.a.seller();
+  const open = seller.open.bind(seller);
+  t.mock.method(
+    seller,
+    'open',
+    async (...args: Parameters<typeof open>) => {
+      await open(...args);
+      refuse(1);
+      throw new BatchChannelError(SESSION_CODES.UNAVAILABLE);
+    },
+    { times: 1 },
+  );
+  await assert.rejects(ask(1), { code: SESSION_CODES.OPENING_PENDING });
+  assert.deepEqual([f.a.calls, offer.generations()], [['deposit'], 0]);
+  await ask(2);
+  assert.deepEqual([f.a.calls, offer.generations()], [['deposit'], 1]);
 });
 
 void test('a connection refused for the close of a spent channel says that the question was not sent, and opens nothing', async (t) => {

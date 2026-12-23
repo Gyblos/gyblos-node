@@ -504,6 +504,13 @@ A seller whose listing ends while the channel opens is treated like a quote that
 expired: the buyer asks the same seller once more and sends the question on the
 channel that is already funded.
 
+If the seller is busy when the question goes out with the new quote, the
+question [waits its turn](#when-the-selected-seller-is-busy) at that seller,
+which holds the deposit, and asks for another quote when its turn comes. The
+buyer opens no second channel for it. If the wait ends first, or the buyer is
+set to refuse busy sellers, the answer is `BUYER_ROUTING_BUSY`. A quote that
+expires again after that wait ends the question.
+
 A failure after the seller answered that the channel is open, and before the
 question goes out, ends the question with `gyblos_never_sent: true`: a lost
 connection, the last check of the seller, a refused permission, or a question
@@ -578,15 +585,18 @@ be charged never gets that field.
 
 When the seller refuses the connection before the question is written to it, the
 buyer asks another seller or waits, as it does for a busy one
-([Buyer routing](#buyer-routing)). If its settings refuse to wait, or nobody
-answers before the wait ends, the question ends with
-`PAID_EXECUTION_PEER_MISMATCH` and `gyblos_never_sent: true`. A wait that
-reaches the time limit ends with `PAID_EXECUTION_TIMEOUT` instead. This covers
-preparing the channel, opening it, closing a spent one and sending the question.
-The question leaves nothing pending in the buyer's journal, so the channel can
-be used or closed even if the seller does not come back. A refusal while the
-signature of an answer is sent is not reported that way: the answer is delivered
-and its payment stays pending with that seller.
+([Buyer routing](#buyer-routing)). If its settings refuse to wait, or the last
+seller it tried still refuses when the wait ends, the question ends with
+`PAID_EXECUTION_PEER_MISMATCH` and `gyblos_never_sent: true`. The wait ends 20
+seconds before the 180-second limit, or after `queue_wait_ms` with `wait`. If
+the limit itself comes while the buyer is still connecting, the code is the one
+of that limit: `PAID_EXECUTION_TIMEOUT` or `BUYER_ROUTING_QUEUE_TIMEOUT`. The
+terminal chat does not say that such a seller is busy. This covers preparing the
+channel, opening it, closing a spent one and sending the question. The question
+leaves nothing pending in the buyer's journal, so the channel can be used or
+closed even if the seller does not come back. A refusal while the signature of
+an answer is sent is not reported that way: the answer is delivered and its
+payment stays pending with that seller.
 
 A new channel is different once its deposit is signed: the buyer hands the
 deposit over again until the quote ends. If the seller still refuses, the buyer

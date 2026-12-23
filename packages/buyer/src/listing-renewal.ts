@@ -43,8 +43,12 @@ export function listingRenewal(
   };
   const turn = async (error: unknown, signal: AbortSignal, notices = told) => {
     if (await relist(error, signal)) return true;
-    if (error instanceof UnsentSellerBusyError) wait.mark(error.nodeId);
-    else if (!(error instanceof FreeSelectionFailure)) return false;
+    if (error instanceof UnsentSellerBusyError) {
+      wait.mark(error.nodeId);
+      const { sellerBusy, ...others } = notices;
+      return wait.turn(error, signal, error.unreached ? others : notices);
+    }
+    if (!(error instanceof FreeSelectionFailure)) return false;
     return wait.turn(error, signal, notices);
   };
   const failed = (error: unknown): never => {

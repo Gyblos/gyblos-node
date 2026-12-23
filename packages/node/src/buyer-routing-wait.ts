@@ -1,3 +1,4 @@
+import { BUYER_ROUTING_DEFAULTS } from '@gyblos/config/buyer-routing';
 import {
   BuyerRoutingError,
   fallbackPriceCeilings,
@@ -50,7 +51,9 @@ export interface RouteRequest extends BuyerRouteSelection, DeferringRequest {
   };
   refusal?: UnsentSellerBusyError;
   busyTold?: true;
+  startedAt: number;
   refusedAt?: number;
+  unreached?: boolean;
   excluded: Set<string>;
   owner: symbol;
   scope?: BuyerRouteScope;
@@ -76,20 +79,22 @@ export function limitRefusals(
   request: RouteRequest,
   refusal: UnsentSellerBusyError,
 ) {
-  const { policy } = options;
+  const { onBusy, queueWaitMs } = options.policy;
+  const { queuePollMs, queueReserveMs } = BUYER_ROUTING_DEFAULTS;
+  const { requestMs } = BUYER_PAID_TIMEOUTS;
   const now = (options.now ?? Date.now)();
-  const limitMs =
-    policy.onBusy === BUYER_BUSY_POLICIES.WAIT
-      ? policy.queueWaitMs
-      : BUYER_PAID_TIMEOUTS.requestMs;
+  const waits = onBusy === BUYER_BUSY_POLICIES.WAIT;
   request.refusedAt ??= now;
-  const ended = now - request.refusedAt >= limitMs;
-  if (
-    refusal.unreached &&
-    (ended || policy.onBusy === BUYER_BUSY_POLICIES.REJECT)
-  )
-    throw refusal;
-  if (ended) return busy();
+  request.unreached = refusal.unreached;
+  if (refusal.unreached) {
+    const end = waits
+      ? request.refusedAt + queueWaitMs
+      : request.startedAt + requestMs - queueReserveMs;
+    if (onBusy === BUYER_BUSY_POLICIES.REJECT || now + queuePollMs >= end)
+      throw refusal;
+  }
+  if (now - request.refusedAt >= (waits ? queueWaitMs : requestMs))
+    return busy();
 }
 export function fallback(
   state: RouteCore,
@@ -184,7 +189,7 @@ async function requireSettled(
     throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
 }
 function tellBusy(request: RouteRequest) {
-  if (request.busyTold) return;
+  if (request.busyTold || request.unreached) return;
   request.busyTold = true;
   request.ports.sellerBusy?.();
 }

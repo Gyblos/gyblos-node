@@ -166,7 +166,7 @@ export async function recoverBuyerOpening<T>(
         signal.throwIfAborted();
       }
     }
-    return { replay: open, evidence };
+    return { replay: open, evidence, knownOpen };
   });
   if (!first.replay) {
     if (first.confirm && evidence) {
@@ -192,7 +192,7 @@ export async function recoverBuyerOpening<T>(
       if (
         error instanceof UnsentOpeningError ||
         remoteBusy(error) ||
-        sellerUnreached(error)
+        (first.knownOpen && sellerUnreached(error))
       )
         throw error;
     }

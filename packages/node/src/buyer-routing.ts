@@ -323,6 +323,7 @@ function run<T>(
     ports,
     excluded: new Set(),
     owner: Symbol(),
+    startedAt: (state.options.now ?? Date.now)(),
     scope,
     pinnedNodeId: state.options.pinnedNodeId,
     priceCeilings: { ...(scope?.priceCeilings ?? state.options.priceCeilings) },
