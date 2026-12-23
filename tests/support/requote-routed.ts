@@ -113,6 +113,7 @@ export function portsFor(
     gapReads?: number;
     readError?: Error;
     renewal?: ListingRenewal;
+    usable?: () => Promise<string[]>;
   } = {},
 ) {
   const { run, second, nodeId, request, role, dependencies } = setup;
@@ -172,7 +173,7 @@ export function portsFor(
     model,
     onUnfit: () => {},
     retries: delegatedFreeResends(false),
-    long: refusals(state, {}),
+    long: refusals(state, {}, options.usable),
     listingGuard: options.listingGuard,
     renewal: options.renewal,
     select: rawSelect,

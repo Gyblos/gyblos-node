@@ -1,29 +1,147 @@
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { untilFinal } from '@gyblos/payments-upto/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
-import { BATCH_METHODS, batchFail } from '@gyblos/protocol/batch-channel';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import {
+  BATCH_METHODS,
+  BatchChannelError,
+  batchFail,
+} from '@gyblos/protocol/batch-channel';
+import {
+  SESSION_CODES,
+  type SessionSettlement,
+} from '@gyblos/protocol/payment-session';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import type { BuyerBatchContext } from './batch-buyer-types';
 import { bounded } from './operation';
+
+function finalSettlement<Remote extends BatchDestination>(
+  { options: { buyer, observe } }: BuyerBatchContext<Remote>,
+  signal: AbortSignal,
+  windowMs?: number,
+): Promise<SessionSettlement | undefined> {
+  return untilFinal(
+    (window) => {
+      let proved = false;
+      return buyer
+        .reconcile(async (id) => {
+          const proof = await bounded(observe(id, window), window);
+          proved = proof !== undefined;
+          return proof;
+        })
+        .catch((error: unknown) => {
+          if (proved) throw error;
+          return undefined;
+        });
+    },
+    signal,
+    windowMs,
+  );
+}
+
+async function awaitBatchClose<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  signal: AbortSignal,
+) {
+  await context.options.buyer.closing?.();
+  return finalSettlement(
+    context,
+    signal,
+    BATCH_SESSION_DEFAULTS.closedConfirmMs,
+  );
+}
+
+async function finishBatchClose<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  signal: AbortSignal,
+) {
+  const settled = await context.options.buyer
+    .reconcile((id) => bounded(context.options.observe(id, signal), signal))
+    .catch(() => undefined);
+  if (settled) return settled;
+  signal.throwIfAborted();
+  try {
+    return await closeBatchChannel(context, signal);
+  } catch (error) {
+    if (!(error instanceof BatchChannelError) || !error.remote) throw error;
+    return finalSettlement(
+      context,
+      signal,
+      BATCH_SESSION_DEFAULTS.closedConfirmMs,
+    );
+  }
+}
+
+async function requestClose<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  signal: AbortSignal,
+  deadlineMs?: number,
+): Promise<SessionSettlement | undefined> {
+  try {
+    const result = await context.rpc(
+      BATCH_METHODS.CLOSE,
+      { channelId: context.options.buyer.snapshot().channelId },
+      signal,
+      undefined,
+      undefined,
+      deadlineMs,
+    );
+    return 'settlement' in result ? result.settlement : batchFail();
+  } catch (error) {
+    if (
+      error instanceof BatchChannelError &&
+      error.remote &&
+      error.code === SESSION_CODES.UNVERIFIED
+    )
+      return undefined;
+    throw error;
+  }
+}
 
 export async function closeBatchChannel<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   signal: AbortSignal,
   deadlineMs?: number,
 ) {
-  const result = await context.rpc(
-    BATCH_METHODS.CLOSE,
-    { channelId: context.options.buyer.snapshot().channelId },
-    signal,
-    undefined,
-    undefined,
-    deadlineMs,
-  );
-  if (!('settlement' in result)) return batchFail();
-  const observed = await context.options.buyer.reconcile((id) =>
-    bounded(context.options.observe(id), signal),
-  );
-  if (!observed || canonicalJson(observed) !== canonicalJson(result.settlement))
+  const reported = await requestClose(context, signal, deadlineMs);
+  await context.options.buyer.closing?.();
+  const settled = await finalSettlement(context, signal);
+  if (
+    !settled ||
+    (reported && canonicalJson(settled) !== canonicalJson(reported))
+  )
     return batchFail(SESSION_CODES.UNVERIFIED);
-  return observed;
+  return settled;
+}
+
+export function closeOperations<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  exclusive: <T>(
+    context: BuyerBatchContext<Remote>,
+    operation: (signal: AbortSignal) => Promise<T>,
+    external?: AbortSignal,
+    network?: boolean,
+  ) => Promise<T>,
+) {
+  return {
+    close: (signal?: AbortSignal, deadlineMs?: number) =>
+      exclusive(
+        context,
+        (current) => closeBatchChannel(context, current, deadlineMs),
+        signal,
+      ),
+    awaitClose: (signal?: AbortSignal) =>
+      exclusive(
+        context,
+        (current) => awaitBatchClose(context, current),
+        signal,
+        false,
+      ),
+    finishClose: (signal?: AbortSignal) =>
+      exclusive(
+        context,
+        (current) => finishBatchClose(context, current),
+        signal,
+      ),
+  };
 }

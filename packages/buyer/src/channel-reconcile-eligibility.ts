@@ -1,4 +1,7 @@
-import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import {
+  batchPoolPathsIn,
+  type BatchPoolPaths,
+} from '@gyblos/config/home-payments';
 import { bounded } from '@gyblos/node/operation';
 import {
   inspectBatchPool,
@@ -7,6 +10,7 @@ import {
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { paidChannelEligibility } from './channel-eligibility';
+import { unusedChannel } from './channel-reconcile-journal';
 import type {
   CredentialGate,
   ObserveChannel,
@@ -16,6 +20,24 @@ import { BUYER_OPENING_RECONCILE } from './constants';
 
 export interface ChannelReview {
   reconcileNow(seller: string, signal: AbortSignal): Promise<void>;
+}
+
+async function unusedAbsent(
+  pool: BatchPoolPaths,
+  selection: Parameters<ReconcileOpening>[2],
+  reconcile: ReconcileOpening,
+  signal: AbortSignal,
+) {
+  if (signal.aborted) return false;
+  const entries = await bounded(inspectBatchPool(pool), signal).catch(() => []);
+  const row = entries.find(
+    ({ terms }) => terms.sellerNodeId === selection.nodeId,
+  );
+  return (
+    row !== undefined &&
+    unusedChannel(row) &&
+    reconcile(pool, [row], { ...selection, unused: true }, signal)
+  );
 }
 
 export async function reconciledEligibility(
@@ -60,6 +82,17 @@ export async function reconciledEligibility(
       current,
     );
   const found = await read(signal);
+  if (
+    found.blocker === SESSION_CODES.STATUS_UNKNOWN &&
+    typeof reconcile === 'function' &&
+    (await unusedAbsent(
+      batchPoolPathsIn(environment),
+      { ...selection, keysBlocked },
+      reconcile,
+      signal,
+    ))
+  )
+    return read(signal);
   if (!closed || found.blocker !== SESSION_CODES.CLOSED) return found;
   const review = AbortSignal.any([
     signal,

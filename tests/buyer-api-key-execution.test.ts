@@ -4,10 +4,12 @@ import test from 'node:test';
 
 import {
   executeApiKey,
+  executeApiKeySession,
   recordApiKeyPayment,
   reserveApiKey,
 } from '@gyblos/buyer/api-key-execution';
 import { createControlQuote } from '@gyblos/core/control-quotes';
+import { UnopenedQuoteError } from '@gyblos/node/batch-buyer';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
@@ -293,6 +295,27 @@ void test('revocation at the reservation boundary releases unsent authority with
     assert.equal(op.reserved(), false);
     assert.equal((await f.keys.snapshot()).keys[0]?.reservedAtomic, '0');
     assert.equal(f.keys.authenticate(f.key.secret), undefined);
+  } finally {
+    op.abandon();
+    await f.keys.close();
+  }
+});
+void test('a question whose quote ends before its channel opens releases its reservation, and the next quote can take it again', async () => {
+  const f = await fixture();
+  const signed = await paidQuote();
+  const op = f.keys.operation(f.key.id);
+  try {
+    for (let quotes = 0; quotes < 2; quotes++) {
+      await reserveApiKey(op, signed);
+      const ended = new UnopenedQuoteError(signed.offer.nodeId);
+      await assert.rejects(
+        executeApiKeySession(op, signed.offer.nodeId, async () => {
+          throw ended;
+        }),
+        (error: unknown) => error === ended,
+      );
+      assert.equal((await f.keys.snapshot()).keys[0]?.reservedAtomic, '0');
+    }
   } finally {
     op.abandon();
     await f.keys.close();

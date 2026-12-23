@@ -29,6 +29,7 @@ export const MAX_COMMANDS = 12;
 export const COMMAND_SIZE = 'max' as const;
 export const SNAPSHOT_LIMIT = 12;
 export const OPERATION_MS = 30_000;
+export const UNSEEN_CHAIN_MS = 3_000;
 export const TICK_STEPS = [1, 600_000] as const;
 const DOCUMENTED = new Set<string>([
   ...Object.values(SESSION_CODES),
@@ -60,6 +61,7 @@ export interface PoolReal {
   maxima: Map<string, bigint>;
   flights: Map<string, { requestId: string; terms: string; channelId: string }>;
   charge?: bigint;
+  unseen: Set<number>;
 }
 
 interface RowObservation {

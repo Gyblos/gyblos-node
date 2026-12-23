@@ -3,6 +3,7 @@ import {
   createUptoChannelHistory,
   createUptoReceiptReader,
   hasUptoTransactionStatus,
+  UPTO_COMMITMENT,
   UPTO_FINAL_COMMITMENT,
 } from 'x402-upto-metered';
 
@@ -37,12 +38,18 @@ export function evidenceReader(rpc: Rpc, external?: AbortSignal) {
     sdk,
     history: createUptoChannelHistory(sdk),
     receipts: createUptoReceiptReader(sdk, UPTO_FINAL_COMMITMENT),
-    account(channelId: string, minContextSlot?: bigint) {
+    account(
+      channelId: string,
+      minContextSlot?: bigint,
+      commitment:
+        | typeof UPTO_COMMITMENT
+        | typeof UPTO_FINAL_COMMITMENT = UPTO_FINAL_COMMITMENT,
+    ) {
       return read(() =>
         rpc
           .getAccountInfo(address(channelId), {
             encoding: 'base64',
-            commitment: UPTO_FINAL_COMMITMENT,
+            commitment,
             ...(minContextSlot === undefined ? {} : { minContextSlot }),
           })
           .send({ abortSignal: signal }),

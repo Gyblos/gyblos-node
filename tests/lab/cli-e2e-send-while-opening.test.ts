@@ -1,13 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { PROTOCOL_FEE } from '@gyblos/config';
-import {
-  batchPoolChannelPaths,
-  batchPoolPathsIn,
-  batchSellerPathsIn,
-} from '@gyblos/config/home-payments';
+import { batchSellerPathsIn } from '@gyblos/config/home-payments';
 import { buyerChannelRows } from '@gyblos/node/buyer-channels';
 import { usdcToAtomic } from '@gyblos/node/node-config-price';
 import { BUYER_API, type BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
@@ -15,6 +11,7 @@ import { grossAtomicPerMtok } from '@gyblos/protocol/payment-binding';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 import { CLI_E2E } from '../support/cli-e2e-constants';
+import { cliE2eEarlierRecord } from '../support/cli-e2e-earlier';
 import {
   CLI_E2E_CONTEXT_TOKENS,
   CLI_E2E_MODEL,
@@ -352,49 +349,47 @@ for (const [ended, signal] of [
     },
   );
 
-void test(
-  'a buyer an earlier version left with a recorded deposit it never sent pays every seller when it starts again',
-  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
-  async () => {
-    const { host, first, second, buyer, deposits } = await slowChain();
-    try {
-      const refused = new Promise<void>((resolve) =>
-        host.chain.beforeSend(async () => {
-          resolve();
-          throw new Error('synthetic refusal before sending');
-        }),
-      );
-      await buyer.prepare(picked(first));
-      await refused;
-      await buyer.current().stop('SIGKILL');
-      const { state } = batchPoolChannelPaths(
-        batchPoolPathsIn(buyer.home.environment),
-        first.role.nodeId,
-      );
-      const journal = JSON.parse(await readFile(state, 'utf8'));
-      assert.equal(journal.pending['gyblos:opening:sent'], journal.channelId);
-      delete journal.pending['gyblos:opening:sent'];
-      await writeFile(state, JSON.stringify(journal));
-      await first.current().stop();
-      const received = batchSellerPathsIn(first.home.environment);
-      await rm(received.directory, { recursive: true });
-      host.chain.beforeSend(async () => undefined);
-      host.chain.vm.expire();
+for (const row of ['with its request', 'without its request'] as const)
+  void test(
+    `a buyer an earlier version left with a recorded opening ${row} pays every seller when it starts again`,
+    { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+    async () => {
+      const { host, first, second, buyer, deposits } = await slowChain();
+      try {
+        const refused = new Promise<void>((resolve) =>
+          host.chain.beforeSend(async () => {
+            resolve();
+            throw new Error('synthetic refusal before sending');
+          }),
+        );
+        await buyer.prepare(picked(first));
+        await refused;
+        await buyer.current().stop('SIGKILL');
+        const channelId = await cliE2eEarlierRecord(
+          buyer.home.environment,
+          first.role.nodeId,
+          row === 'with its request',
+        );
+        await first.current().stop();
+        const received = batchSellerPathsIn(first.home.environment);
+        await rm(received.directory, { recursive: true });
+        host.chain.beforeSend(async () => undefined);
+        host.chain.vm.expire();
 
-      await first.start();
-      await buyer.start();
-      for (const seller of [second, first]) {
-        const reply = await buyer.ask('synthetic question', picked(seller));
-        assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
+        await first.start();
+        await buyer.start();
+        for (const seller of [second, first]) {
+          const reply = await buyer.ask('synthetic question', picked(seller));
+          assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
+        }
+        assert.equal(deposits(), 2);
+        for (const left of await buyer.pool()) {
+          assert.equal(left.uncertain, false);
+          assert.equal(left.stored?.snapshot.state, SESSION_STATES.OPEN);
+          assert.notEqual(left.stored.snapshot.channelId, channelId);
+        }
+      } finally {
+        await host.close();
       }
-      assert.equal(deposits(), 2);
-      for (const row of await buyer.pool()) {
-        assert.equal(row.uncertain, false);
-        assert.equal(row.stored?.snapshot.state, SESSION_STATES.OPEN);
-        assert.notEqual(row.stored.snapshot.channelId, journal.channelId);
-      }
-    } finally {
-      await host.close();
-    }
-  },
-);
+    },
+  );

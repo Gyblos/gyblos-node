@@ -582,7 +582,7 @@
   "tests/lab/cli-e2e-promo-paid.test.ts": 73000000000,
   "tests/lab/cli-e2e-promo-routing.test.ts": 90000000000,
   "tests/lab/cli-e2e-request-timing.test.ts": 12739224209,
-  "tests/lab/cli-e2e-seller-closed-channel.test.ts": 9200680687,
+  "tests/lab/cli-e2e-seller-closed-channel.test.ts": 23363489375,
   "tests/lab/cli-e2e-seller-doctor.test.ts": 60000000000,
   "tests/lab/cli-e2e-seller-logs.test.ts": 40000000000,
   "tests/lab/cli-e2e-seller-name.test.ts": 25000000000,
@@ -593,7 +593,7 @@
   "tests/lab/cli-e2e-seller-setup.test.ts": 24000000000,
   "tests/lab/cli-e2e-seller-verify.test.ts": 30000000000,
   "tests/lab/cli-e2e-sellers.test.ts": 23912216583,
-  "tests/lab/cli-e2e-send-while-opening.test.ts": 346000000000,
+  "tests/lab/cli-e2e-send-while-opening.test.ts": 380600000000,
   "tests/lab/cli-e2e-slow-chain-reopen.test.ts": 104000000000,
   "tests/lab/cli-e2e-stopped-answer.test.ts": 90000000000,
   "tests/lab/cli-e2e-stopped-buyer.test.ts": 70000000000,
@@ -982,5 +982,11 @@
   "tests/x402-upto-recipient-accounts.test.ts": 617842000,
   "tests/x402-upto-withdraw-instructions.test.ts": 585095000,
   "tests/x402-upto-withdraw-recovery.test.ts": 595702000,
-  "tests/x402-upto-withdraw.test.ts": 649175500
+  "tests/x402-upto-withdraw.test.ts": 649175500,
+  "tests/lab/cli-e2e-slow-chain-close.test.ts": 92862367042,
+  "tests/lab/cli-e2e-slow-chain-release.test.ts": 361000000000,
+  "tests/lab/cli-e2e-slow-chain-renewal.test.ts": 219000000000,
+  "tests/lab/cli-e2e-slow-chain-unfinished-close.test.ts": 275250137722,
+  "tests/lab/cli-e2e-slow-chain-next-day.test.ts": 177238846167,
+  "tests/lab/batch-pool-renew-after-withdraw.test.ts": 2700000000
 }
