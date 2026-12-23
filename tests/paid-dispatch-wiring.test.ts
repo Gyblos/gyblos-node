@@ -213,6 +213,7 @@ void test('a PREPARE/OPEN write to a seller marks the request dispatched', async
   };
   dispatchWrite(selections, opening);
   assert.equal(dispatch.dispatched, true);
+  assert.equal(dispatch.asked, undefined);
 });
 
 void test('sessionTransport marks the selected request dispatched on an OPEN write, not on quote-less writes', async (t) => {
