@@ -171,7 +171,9 @@ function closedChannel(
 ) {
   const policy = selection.renewalPolicy;
   if (!stored.archivedProof && !settledLegacy(stored, matching))
-    return unavailable(SESSION_CODES.STATUS_UNKNOWN);
+    return unavailable(
+      stored.settled ? SESSION_CODES.CLOSED : SESSION_CODES.STATUS_UNKNOWN,
+    );
   if (!policy || opensNoChannel(policy) || !returnableSeller(matching))
     return unavailable(SESSION_CODES.CLOSED);
   if (
