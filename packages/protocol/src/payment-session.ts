@@ -108,6 +108,7 @@ export interface SessionBuyer {
     claim(): Promise<boolean>;
     pending(): boolean;
     refused(): Promise<void>;
+    landed(): Promise<void>;
     status(
       signal: AbortSignal,
     ): Promise<import('./sessions/constants').OpeningStatus>;

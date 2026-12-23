@@ -5,11 +5,6 @@ import { TRANSPORT_LIMITS } from '@gyblos/config';
 
 import { HTTP_OVER_IROH, IROH_DEADLINES } from './constants';
 
-const streams = new WeakMap<Connection, () => number>();
-
-export const answering = (connection: Connection) =>
-  (streams.get(connection)?.() ?? 0) > 0;
-
 export async function handleIrohConnection(
   connection: Connection,
   respond: (stream: BiStream) => Promise<void>,
@@ -17,7 +12,6 @@ export async function handleIrohConnection(
   options: { idleMs?: number; receiveBytes?: number } = {},
 ) {
   let inFlight = 0;
-  streams.set(connection, () => inFlight);
   let retiring = false;
   let finished = false;
   let idle: ReturnType<typeof setTimeout> | undefined;

@@ -156,7 +156,7 @@ async function reconcileRow(
     eligible();
     if (action === CHANNEL_ACTIONS.PROBE)
       return await probe(ports, current, signal);
-    if (action === CHANNEL_ACTIONS.CREDIT)
+    if (action === CHANNEL_ACTIONS.CREDIT || action === CHANNEL_ACTIONS.RELEASE)
       return await ports.resolve(current, signal);
     if (
       (!current.uncertain || action === CHANNEL_ACTIONS.OBSERVE) &&
@@ -253,13 +253,12 @@ function exclusivePass(
   ) => Promise<boolean>,
 ) {
   let running: Promise<void> | undefined;
-  let manual = false;
   return async (signal: AbortSignal, openingFor?: string, review?: Review) => {
     signal.throwIfAborted();
     if (running && !review) return false;
     const budget =
       openingFor === undefined && !review ? signal : reviewDeadline(signal);
-    if (running && !manual) {
+    while (running) {
       try {
         await bounded(running, budget);
       } catch {
@@ -268,8 +267,7 @@ function exclusivePass(
       }
       signal.throwIfAborted();
     }
-    if (running || budget.aborted) return sessionFail(SESSION_CODES.BUSY);
-    manual = !!review;
+    if (budget.aborted) return sessionFail(SESSION_CODES.BUSY);
     let release!: () => void;
     running = new Promise<void>((done) => {
       release = done;

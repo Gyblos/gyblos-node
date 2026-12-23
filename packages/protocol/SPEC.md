@@ -816,7 +816,10 @@ The seller never registers HTTP over Iroh. The free-configured seller starts no
 facilitator, does not check the devnet payment program or load the auxiliary
 payment signers, and advertises only control and free ALPNs. Transport allows one control connection and one data connection per
 authenticated peer at a time (the global connection pool and the per-peer
-request quota stay shared). The buyer still closes its control connection
+request quota stay shared). A new paid connection from the same authenticated
+peer closes and replaces its previous paid connection when no request is being
+served on it; one with a request in progress is kept and the new one is refused.
+The buyer still closes its control connection
 before dialing the data channel; the separate data allowance covers the moment
 when the seller, over a relay, has not yet observed that close.
 

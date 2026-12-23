@@ -73,8 +73,9 @@ export function createConnectionAdmission(
     },
     // The per-peer connection-rate budget and the global pool are shared across families; only the
     // per-peer connection cap is per family.
-    established(peer: string, family: ConnectionFamily) {
+    established(peer: string, family: ConnectionFamily, replace?: () => void) {
       if (!rate.peer(peer)) return undefined;
+      replace?.();
       const key = `${family}:${peer}`;
       if (
         established >= limits.maxConnections ||

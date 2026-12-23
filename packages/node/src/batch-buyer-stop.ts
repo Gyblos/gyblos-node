@@ -45,37 +45,54 @@ export async function stopAbandoned<Remote extends BatchDestination>(
   }
 }
 
+function cutOutsideSignature(abort: () => void) {
+  let signing = false;
+  let last = false;
+  let late = false;
+  let graceUsed = false;
+  let timer: NodeJS.Timeout | undefined;
+  const cut = () => {
+    late = signing;
+    if (!signing) abort();
+  };
+  const cutLater = () => {
+    timer = setTimeout(cut, BUYER_STOP.settleMs);
+  };
+  return {
+    cutLater,
+    refused() {
+      graceUsed = true;
+      cut();
+    },
+    signing(terminal: boolean) {
+      signing = true;
+      last = terminal;
+    },
+    delivered() {
+      if (last) return;
+      signing = false;
+      if (!late) return;
+      if (graceUsed) return abort();
+      graceUsed = true;
+      late = false;
+      cutLater();
+    },
+    close: () => clearTimeout(timer),
+  };
+}
+
 function stopExecution<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   target: SessionStopTarget,
   { halt, cut: cancel }: BuyerStopping,
 ) {
   const cut = new AbortController();
-  let signing = false;
-  let late = false;
-  let last = false;
-  let graceUsed = false;
-  let ended = false;
-  let timer: NodeJS.Timeout | undefined;
-  const fail = () => {
-    late = signing;
-    if (signing) return;
+  const connection = cutOutsideSignature(() => {
     cut.abort();
     cancel?.();
-  };
-  const refuse = () => {
-    graceUsed = true;
-    fail();
-  };
-  const signed = () => {
-    if (last || ended) return;
-    signing = false;
-    if (!late) return;
-    if (graceUsed) return fail();
-    graceUsed = true;
-    late = false;
-    timer = setTimeout(fail, BUYER_STOP.settleMs);
-  };
+  });
+  let stopped = false;
+  let ended = false;
   const notify = async () => {
     const client = stopClient(context);
     try {
@@ -88,14 +105,15 @@ function stopExecution<Remote extends BatchDestination>(
       )
         await sleep(BUYER_STOP.retryMs);
     } catch {
-      if (!ended) refuse();
+      if (!ended) connection.refused();
     } finally {
       client.close();
     }
   };
   const stop = () => {
-    if (timer || ended) return;
-    timer = setTimeout(fail, BUYER_STOP.settleMs);
+    if (stopped || ended) return;
+    stopped = true;
+    connection.cutLater();
     void notify();
   };
   halt.addEventListener('abort', stop, { once: true });
@@ -110,19 +128,18 @@ function stopExecution<Remote extends BatchDestination>(
         } catch {
           stop();
         }
-        signed();
+        if (!ended) connection.delivered();
       },
     blocks: (client: BatchBlockClient): BatchBlockClient => ({
       ...client,
       approve(intent, check) {
-        signing = true;
-        last = intent.terminal;
+        connection.signing(intent.terminal);
         return client.approve(intent, check);
       },
     }),
     close() {
       ended = true;
-      clearTimeout(timer);
+      connection.close();
       halt.removeEventListener('abort', stop);
     },
   };

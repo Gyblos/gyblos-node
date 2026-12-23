@@ -24,6 +24,7 @@ import { UnsentSellerChoiceError } from './buyer-channel-prepare';
 import { UnsentSellerBusyError } from './buyer-paid-error';
 import { admitRetiredLegacy } from './buyer-pool-return';
 import { checkWalletBalance, walletRefusal } from './buyer-wallet-check';
+import { preparedOutcome, type SellerPreparation } from './opening-preparation';
 import { bounded } from './operation';
 import type { BuyerSessionBackend } from './session-backend';
 import { poolDepositLimit, type BuyerSessionPolicy } from './session-policy';
@@ -66,30 +67,35 @@ function abortUnsent(leases: Map<string, PoolLease>, code: SessionCode) {
     if (!lease.sent) lease.controller.abort(new PaymentSessionError(code));
 }
 function createExpiries() {
-  const expiring = new Map<string, Set<Promise<unknown>>>();
+  const expiring = new Map<
+    string,
+    { resolutions: Set<Promise<unknown>>; ended: Promise<void> }
+  >();
   const pending = new Set<Promise<unknown>>();
   return {
     has: (id: string) => expiring.has(id),
+    ended: async (id: string) => expiring.get(id)?.ended,
     resolving(id: string, operation: Promise<boolean>) {
-      const resolutions = expiring.get(id);
-      return resolutions ? trackOperation(resolutions, operation) : operation;
+      const current = expiring.get(id);
+      return current
+        ? trackOperation(current.resolutions, operation)
+        : operation;
     },
     async run(id: string, run: () => Promise<void>) {
       if (expiring.has(id)) return;
       const resolutions = new Set<Promise<unknown>>();
-      expiring.set(id, resolutions);
-      try {
-        await trackOperation(
-          pending,
-          Promise.resolve()
-            .then(run)
-            .finally(async () => {
-              while (resolutions.size) await Promise.allSettled(resolutions);
-            }),
-        );
-      } finally {
-        expiring.delete(id);
-      }
+      const task = trackOperation(
+        pending,
+        Promise.resolve()
+          .then(run)
+          .finally(async () => {
+            while (resolutions.size) await Promise.allSettled(resolutions);
+            expiring.delete(id);
+          }),
+      );
+      const ended = task.catch(() => undefined);
+      expiring.set(id, { resolutions, ended });
+      await task;
     },
     async settled() {
       while (pending.size) await Promise.allSettled([...pending]);
@@ -106,7 +112,7 @@ function createSummaryGate(
   expiries: ReturnType<typeof createExpiries>,
   track: <T>(operation: Promise<T>) => Promise<T>,
   closing: () => boolean,
-  preparing: Map<string, string>,
+  preparing: ReadonlyMap<string, SellerPreparation>,
 ) {
   const touched = new Set<string>();
   let summarizing = false;
@@ -128,8 +134,10 @@ function createSummaryGate(
     !closing() && !summarizing && !leases.size && !preparing.size;
   return {
     idle,
+    preparing,
     touch,
     touching: (id: string) => touched.has(id) || expiries.has(id),
+    releaseEnded: expiries.ended,
     summarizing: () => summarizing,
     async maintain<T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> {
       if (!idle()) return forbid();
@@ -182,23 +190,21 @@ function createBlock(leases: Map<string, PoolLease>) {
 function prepareSeller<T>(
   touch: PoolTouch,
   expiries: ReturnType<typeof createExpiries>,
-  preparing: Map<string, string>,
+  preparing: Map<string, SellerPreparation>,
   [id, requestId]: [string, string],
   run: () => Promise<T>,
 ) {
   if (expiries.has(id)) throw new UnsentSellerBusyError(id, true);
-  return touch(id, async () => {
-    preparing.set(id, requestId);
-    try {
-      return await run();
-    } finally {
-      preparing.delete(id);
-    }
-  });
+  return preparedOutcome(preparing, [id, requestId], (started) =>
+    touch(id, () => {
+      started();
+      return run();
+    }),
+  );
 }
 export function createPoolAdmissions() {
   const leases = new Map<string, PoolLease>();
-  const preparing = new Map<string, string>();
+  const preparing = new Map<string, SellerPreparation>();
   const pending = new Set<Promise<unknown>>();
   const expiries = createExpiries();
   const blockState = createBlock(leases);
@@ -218,7 +224,7 @@ export function createPoolAdmissions() {
     ...gate,
     ownsRequest: (id: string | null, seller: string) =>
       ownsRequest(leases.get(seller), id) ||
-      (id !== null && preparing.get(seller) === id),
+      (id !== null && preparing.get(seller)?.requestId === id),
     prepare: <T>(id: string, requestId: string, run: () => Promise<T>) =>
       prepareSeller(gate.touch, expiries, preparing, [id, requestId], run),
     enter(id: string, requestId: string) {

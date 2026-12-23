@@ -300,21 +300,23 @@ void test(
     try {
       const { first, second, buyer } = await sellersFor(host);
       await buyer.prepare(confirmedChoice(first));
-      const prepared = await cliE2eUntil(
+      await cliE2eUntil(
         async () => {
           const row = await channelWith(buyer, first);
-          return row?.stored?.snapshot.state === 'open' &&
-            row.requestId === null
-            ? row
-            : undefined;
+          return (
+            (row?.stored?.snapshot.state === 'open' &&
+              row.requestId === null &&
+              !row.stored.openingPending) ||
+            undefined
+          );
         },
         () => buyer.current().finished()?.stderr,
         'the prepared channel',
       );
-      assert.equal(prepared.stored?.openingPending, true);
       const reply = await buyer.ask(QUESTION, confirmedChoice(second));
       assert.equal(reply.execution, 'paid', JSON.stringify(reply));
       assert.equal(reply.payment?.depositAtomic, LEFT_BY_FIRST);
+      await assertOpen(buyer, first);
       assert.equal(await buyer.balance(), 0n);
       assert.deepEqual(host.chain.errors(), []);
       assert.equal(host.externalBlocked(), false);

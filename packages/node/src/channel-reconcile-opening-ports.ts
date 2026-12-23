@@ -27,9 +27,13 @@ export function withOpeningPorts<Pool extends object>(
     string,
     {
       releaseHeldOpening(signal: AbortSignal): Promise<boolean>;
-      checkHeldOpening(signal: AbortSignal): Promise<boolean>;
+      checkHeldOpening(
+        signal: AbortSignal,
+        requested: () => Promise<boolean>,
+      ): Promise<boolean>;
     }
   >,
+  load: () => Promise<Pick<BatchBuyerPool, 'list'>>,
   resolve: (
     id: string,
     channelId: string,
@@ -44,6 +48,11 @@ export function withOpeningPorts<Pool extends object>(
     releaseHeldOpening: async (id: string, signal: AbortSignal) =>
       (await managers.get(id)?.releaseHeldOpening(signal)) === true,
     checkHeldOpening: async (id: string, signal: AbortSignal) =>
-      (await managers.get(id)?.checkHeldOpening(signal)) === true,
+      (await managers.get(id)?.checkHeldOpening(signal, async () => {
+        const row = (await (await load()).list()).find(
+          (entry) => entry.terms.sellerNodeId === id,
+        );
+        return !row || row.requestId !== null || row.uncertain;
+      })) === true,
   };
 }

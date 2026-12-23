@@ -49,6 +49,7 @@ import {
   disconnectChannel,
   disposeAbsent,
   heldOpeningPorts,
+  waitBeforeQuestion,
 } from './channel-reconcile-opening-state';
 import { bounded } from './operation';
 import { sessionApproval } from './session-accounting';
@@ -211,6 +212,7 @@ async function run<Remote extends BatchDestination>(
     opened.terms.owner !== quote.offer.owner;
   if (switching && !(await switchingPermitted(options, opened, quote)))
     throw new UnsentSellerBusyError(quote.offer.nodeId);
+  await waitBeforeQuestion(state, opened, quote, signal);
   const renew = () =>
     renewable(state, opened, quote, signal, switching, start, extended);
   const ready = options.financialPermission
@@ -374,7 +376,7 @@ export function createBuyerSessionManager<Remote extends BatchDestination>(
       const opened = await current(state, undefined, signal);
       return checkPreviousOpening(state, opened, signal);
     },
-    ...heldOpeningPorts(state),
+    ...heldOpeningPorts(state, (signal) => current(state, undefined, signal)),
     async reconcile(signal: AbortSignal) {
       const stored = await bounded(options.inspect(signal), signal);
       if (!stored || stored.notCreated) return undefined;
