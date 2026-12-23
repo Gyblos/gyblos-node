@@ -149,7 +149,7 @@ void test('a channel that is still opening is checked on chain and closes once i
   assert.equal(await waiting.code, 1);
   assert.equal(
     waiting.err.join(''),
-    'The channel with seller 34343434 is still opening; nothing was closed. Try again in a minute.\n',
+    'The channel with seller 34343434 is still opening; nothing was closed. A running buyer (`gyblos buyer start` or the desktop app) finishes the opening, and `gyblos buyer withdraw` checks a deposit that never arrived. Try again in a minute.\n',
   );
   const none = new PaymentSessionError(SESSION_CODES.INVALID);
   const empty = run(f, ['3434'], { closeChannel: () => Promise.reject(none) });
