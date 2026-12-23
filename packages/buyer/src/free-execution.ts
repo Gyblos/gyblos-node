@@ -156,7 +156,7 @@ export async function executeBuyerFree(
           ...(renewal ? { renewal } : {}),
         })
         .catch(async (error) => {
-          if (!resent && (await renewal?.relist(error, signal)))
+          if (!resent && (await renewal?.turn(error, signal, model)))
             return undefined;
           const busy =
             error instanceof FreeBuyerError &&

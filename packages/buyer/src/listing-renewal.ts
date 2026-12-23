@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { busyWait, type WaitNotices } from './busy-wait';
 import { BUYER_DISCOVERY, FREE_BUYER_CODES } from './constants';
 import { FreeBuyerError } from './free-chat-error';
 import { FreeSelectionFailure } from './free-execution';
@@ -13,15 +14,18 @@ const refused = (error: unknown) =>
 const unserved = (error: unknown) =>
   refused(error) || (error instanceof Error && refused(error.cause));
 
-export function listingRenewal(waitMs: number = BUYER_DISCOVERY.renewalWaitMs) {
+export function listingRenewal(
+  waitMs: number = BUYER_DISCOVERY.renewalWaitMs,
+  wait = busyWait(),
+) {
   let unlisted = false;
   let waited = false;
   let looked = false;
   let refusal: { error: unknown } | undefined;
   let broken = false;
-  const defers = (error: unknown) => !waited && unlisted && unserved(error);
+  const awaits = (error: unknown) => !waited && unlisted && unserved(error);
   const relist = async (error: unknown, signal: AbortSignal) => {
-    if (!defers(error)) return false;
+    if (!awaits(error)) return false;
     waited = true;
     refusal = { error };
     await delay(waitMs, undefined, { signal }).catch(() =>
@@ -29,16 +33,30 @@ export function listingRenewal(waitMs: number = BUYER_DISCOVERY.renewalWaitMs) {
     );
     return true;
   };
+  const turn = async (
+    error: unknown,
+    signal: AbortSignal,
+    notices?: WaitNotices,
+  ) =>
+    (await relist(error, signal)) ||
+    (error instanceof FreeSelectionFailure &&
+      (await wait.turn(error, signal, notices)));
   const failed = (error: unknown): never => {
+    const busy = wait.refusal();
+    if (busy) throw busy.error;
     broken = refusal !== undefined;
     throw refusal ? refusal.error : error;
   };
   return {
-    defers,
+    defers: (error: unknown) =>
+      awaits(error) || (error instanceof FreeSelectionFailure && wait.open()),
     relist,
+    turn,
+    wait,
     reading: () => {
       if (broken) throw refusal?.error;
       return {
+        page: wait.page,
         unlisted: () => {
           unlisted = true;
         },
@@ -59,6 +77,14 @@ export function listingRenewal(waitMs: number = BUYER_DISCOVERY.renewalWaitMs) {
     served() {
       refusal = undefined;
       broken = false;
+    },
+    async serve<T>(signal: AbortSignal, select: () => Promise<T>) {
+      for (;;)
+        try {
+          return await select();
+        } catch (error) {
+          if (!(await turn(error, signal))) throw error;
+        }
     },
     async run<T>(signal: AbortSignal, select: () => Promise<T>) {
       try {

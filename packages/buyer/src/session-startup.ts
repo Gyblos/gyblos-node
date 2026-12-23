@@ -3,6 +3,7 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import type { BindKeyReview } from './api-key-follow-up';
+import { patientWait, toldOnce } from './busy-wait';
 import { reportOpeningFailure } from './channel-reconcile-observer';
 import { ownedChat, paidChatMode } from './chat-owned';
 import { listingGuardFor } from './confirmed-listing';
@@ -70,7 +71,7 @@ function sessionExecutor(
       model?.sellerChoice,
       config.discovery?.paidAuto ? request.priceCeilings : undefined,
     );
-    const renewal = listingRenewal();
+    const renewal = listingRenewal(undefined, patientWait(config));
     const sessionPort = sessionSelection(
       context,
       answers.watching(options),
@@ -110,7 +111,12 @@ function sessionExecutor(
       listingGuard,
       renewal,
     });
-    ports.sellerBusy = options.onSellerBusy;
+    ports.sellerBusy = toldOnce(options.onSellerBusy);
+    ports.relist = (error, current) =>
+      renewal.turn(error, current, {
+        sellerBusy: ports.sellerBusy,
+        ...(!model?.dispatch?.dispatched && { sellerWait: model?.sellerWait }),
+      });
     const routed = await router
       .execute(ports, signal, chosenScope(request, prices, model?.sellerChoice))
       .catch(long.fail((error) => retries.selectionError(error, unfit)));

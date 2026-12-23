@@ -8,6 +8,7 @@ import { inferenceNeedsTools } from '@gyblos/protocol/inference';
 
 import { executeApiKeyFree } from './api-key-execution';
 import { withBuyerApiKeys } from './api-key-runtime';
+import { patientWait } from './busy-wait';
 import { ownedChat, paidChatMode } from './chat-owned';
 import { PAID_BUYER, PAID_BUYER_CODES, PAID_BUYER_HTTP_MS } from './constants';
 import { executeSelectedBuyerFree } from './free-execution';
@@ -100,14 +101,17 @@ function quoteExecutor(
       Boolean(permission && context.dependencies.resendAfterSend),
     );
     const request = routedRequest(context.prepared.config.request, model);
-    const renewal = listingRenewal();
+    const renewal = listingRenewal(
+      undefined,
+      patientWait(context.prepared.config),
+    );
     const routed = await executeBuyerQuote<ChatResult>(
       {
         enter: state.enter,
         unresolved: () => buyerPaymentsUnresolved(),
         select: (excluded, selectionSignal) =>
           renewal
-            .run(selectionSignal, () =>
+            .serve(selectionSignal, () =>
               selectQuoted(
                 context,
                 {
