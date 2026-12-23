@@ -264,6 +264,7 @@ for (const chosen of [false, true])
       assert.equal(other.status, 200, otherAnswer);
       assert.ok(streamed(otherAnswer).includes(httpMultiText(1)), otherAnswer);
       available = a.role.nodeId;
+      await b.call(HTTP_MULTI_METHODS.STOP);
       await httpMultiListedAgain(host, list, a.role.nodeId);
       const again = chosen
         ? await askSeller(host, owner, a.role, 'question for the same seller')
