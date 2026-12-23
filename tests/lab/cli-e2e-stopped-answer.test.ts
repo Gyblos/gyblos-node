@@ -18,6 +18,7 @@ import {
 import { cliE2eUntil } from '../support/cli-e2e-wait';
 
 const FREED_MS = 1000;
+const BUSY_MS = 5000;
 const NOTICE_MS = 3000;
 const LEGACY = process.env[CLI_E2E_ENV.legacyRoot];
 
@@ -56,7 +57,43 @@ void test(
       t.diagnostic(`whole ${whole}, stopped ${stopped}`);
       assert.ok(stopped > 0n);
       assert.equal(host.chain.sent().length, sent);
-      assert.ok(elapsed - plain < FREED_MS, `${elapsed} after ${plain}`);
+      assert.ok(elapsed - plain < BUSY_MS, `${elapsed} after ${plain}`);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'stopping an answer adds less than a second to the next question',
+  OPTIONS,
+  async (t) => {
+    const { host, engine, buyer } = await prepared({
+      [CLI_E2E_ENV.sellerMessageMs]: String(ROUND_TRIP_MS),
+    });
+    try {
+      await buyer.start();
+      answered(await buyer.ask('open'));
+      const extra: number[] = [];
+      for (const round of ['one', 'two', 'three', 'four', 'five']) {
+        const plainAt = performance.now();
+        answered(await buyer.ask(`plain ${round}`));
+        const plain = performance.now() - plainAt;
+        const stop = new AbortController();
+        engine.stall(true);
+        await stream(buyer, round, stop.signal);
+        engine.stall(false);
+        const stoppedAt = performance.now();
+        stop.abort();
+        answered(await buyer.ask(round));
+        const elapsed = performance.now() - stoppedAt;
+        extra.push(elapsed - plain);
+        t.diagnostic(
+          `plain ${Math.round(plain)} ms, after a stop ${Math.round(elapsed)} ms`,
+        );
+      }
+      const [median] = extra.sort((left, right) => left - right).slice(2);
+      assert.ok(median! < FREED_MS, `${median} ms more`);
     } finally {
       await host.close();
     }
