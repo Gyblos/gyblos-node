@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 
+import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { MAINNET, MAINNET_USDC, SOLANA_NETWORKS } from '@gyblos/config/network';
 import { desktopBuyerFailure } from '@gyblos/desktop/buyer-error';
 import { ChatController } from '@gyblos/desktop/chat-controller';
@@ -107,9 +108,10 @@ void test('a model the buyer has no route for cannot be used right now', async (
 
 const TOKEN = 'synthetic-local-buyer-token';
 const ENDPOINT = 'http://127.0.0.1:8090/v1/chat/completions';
+const WELCOME = WELCOME_NODES[0];
 const seller = {
   owner: '11111111111111111111111111111111',
-  nodeId: 'a'.repeat(64),
+  nodeId: WELCOME.node,
   modelId: policy.model,
   variant: null,
   quantization: null,
@@ -124,12 +126,14 @@ async function sendWith({
   respond = () => assert.fail('no request expected'),
   welcome = false,
   stopped = false,
+  nodeId = WELCOME.node,
 }: {
   current?: Policy;
   summary?: Partial<ReturnType<typeof emptyX402>>;
   respond?: (path: string) => Response | Promise<Response>;
   welcome?: boolean;
   stopped?: boolean;
+  nodeId?: string;
 }) {
   const ledger = budget();
   const read = ledger.summary.bind(ledger);
@@ -159,7 +163,7 @@ async function sendWith({
     undefined,
     undefined,
     undefined,
-    () => seller,
+    () => ({ ...seller, modelId: current.model, nodeId }),
   );
   const id = randomUUID();
   const sending = handle({ sender: frame, senderFrame: frame }, [
@@ -229,7 +233,12 @@ void test('a question the local buyer could not prepare asks for a restart', asy
   }
 });
 
-const mainnet: Policy = { ...policy, network: MAINNET, mint: MAINNET_USDC };
+const mainnet: Policy = {
+  ...policy,
+  network: MAINNET,
+  mint: MAINNET_USDC,
+  model: WELCOME.id,
+};
 const NO_ANSWER = [
   'No answer arrived. Your welcome credit covered this question, so nothing was charged to your wallet.',
   'Edit question',
@@ -267,6 +276,22 @@ void test('a covered question that was never sent keeps its own reason', async (
   });
   assert.notEqual(result.failureReason, CHAT_FAILURE.WELCOME_CREDIT);
   assert.match(shown(turn(result))[0]!, /was not sent/);
+});
+
+void test('a question the welcome credit does not cover never names the credit', async () => {
+  for (const choice of [
+    { current: { ...mainnet, model: policy.model } },
+    { current: mainnet, nodeId: 'a'.repeat(64) },
+  ]) {
+    const result = await sendWith({
+      ...choice,
+      welcome: true,
+      respond: () => failed(FREE_EXECUTION_CODES.TIMEOUT),
+    });
+    assert.notEqual(result.failureReason, CHAT_FAILURE.WELCOME_CREDIT);
+    for (const text of ['', 'half an'])
+      assert.doesNotMatch(shown(turn(result, { text })).join(' '), /credit/);
+  }
 });
 
 void test('stopping a covered question says the credit covered it', async () => {

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
   FREE_CHAT_ROLES,
@@ -38,8 +39,18 @@ export class DesktopChatRequest extends AbortController {
       true,
     );
   }
-  async creditFailure(error: unknown) {
+  async creditFailure(
+    error: unknown,
+    modelId: string,
+    choice?: DesktopSellerChoice,
+  ) {
     if (await this.confirmed) return this.unsentFailure();
+    const covered = WELCOME_NODES.some(
+      ({ id, node }) =>
+        id === modelId &&
+        (typeof choice !== 'object' || choice.nodeId === node),
+    );
+    if (!covered) return error;
     const known =
       error instanceof DesktopBuyerFailure &&
       (error.neverSent ||

@@ -276,7 +276,7 @@ export class X402Client {
         flags,
       ).catch(async (error: unknown) => {
         throw external.welcomeOnly
-          ? await external.creditFailure(error)
+          ? await external.creditFailure(error, policy.model, listed)
           : error;
       });
     }
