@@ -48,6 +48,23 @@ function channelMoney(list: DesktopChannelList | null) {
   };
 }
 
+function usePreparedWatch(
+  enabled: boolean,
+  preparedAt: number,
+  poll: () => void,
+) {
+  useEffect(() => {
+    if (!enabled) return;
+    const until = preparedAt + CHANNEL_ROWS.preparedWatchMs;
+    if (Date.now() >= until) return;
+    const stop = everyWhileVisible(CHANNEL_ROWS.preparedPollMs, () => {
+      if (Date.now() >= until) stop();
+      else poll();
+    });
+    return stop;
+  }, [enabled, preparedAt, poll]);
+}
+
 export function useOpenChannels(
   enabled: boolean,
   busy: boolean,
@@ -106,16 +123,7 @@ export function useOpenChannels(
   useEffect(() => {
     if (enabled && read.balanceSince !== balanceSince) return whenVisible(poll);
   }, [enabled, read, balanceSince, poll]);
-  useEffect(() => {
-    if (!enabled) return;
-    const until = preparedAt + CHANNEL_ROWS.preparedWatchMs;
-    if (Date.now() >= until) return;
-    const stop = everyWhileVisible(CHANNEL_ROWS.preparedPollMs, () => {
-      if (Date.now() >= until) stop();
-      else poll();
-    });
-    return stop;
-  }, [enabled, preparedAt, poll]);
+  usePreparedWatch(enabled, preparedAt, poll);
   const { list } = read;
   const money = channelMoney(list);
   const { opening, openingAtomic } = money;

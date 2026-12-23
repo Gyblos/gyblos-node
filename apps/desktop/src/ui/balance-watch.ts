@@ -4,7 +4,7 @@ type WatchedPage = Pick<
   Document,
   'hidden' | 'addEventListener' | 'removeEventListener'
 >;
-type WatchedWindow = Pick<Window, 'addEventListener' | 'removeEventListener'>;
+type WatchedWindow = Pick<Window, 'addEventListener'>;
 
 const VISIBILITY = 'visibilitychange';
 const FOCUS = 'focus';
@@ -69,7 +69,7 @@ export function watchBalance(
   view: WatchedWindow = window,
 ) {
   let last: string | null = null;
-  let stopped = false;
+  const watching = new AbortController();
   let reading = false;
   let away = false;
   let returned = false;
@@ -79,7 +79,7 @@ export function watchBalance(
   let recent: ReturnType<typeof setTimeout> | undefined;
   const schedule = () => {
     clearTimeout(next);
-    if (stopped || reading || page.hidden) return;
+    if (watching.signal.aborted || reading || page.hidden) return;
     const pace = quick ? BALANCE_WATCH.addingFundsMs : BALANCE_WATCH.visibleMs;
     const soon = returned && recent === undefined;
     next = setTimeout(
@@ -89,7 +89,7 @@ export function watchBalance(
   };
   const setPace = () => {
     clearTimeout(quiet);
-    quick = !stopped && adding.size > 0;
+    quick = !watching.signal.aborted && adding.size > 0;
     if (!quick) return;
     quiet = setTimeout(() => {
       quick = false;
@@ -130,17 +130,15 @@ export function watchBalance(
   };
   changed();
   listeners.add(changed);
-  page.addEventListener(VISIBILITY, back);
-  view.addEventListener(FOCUS, back);
-  view.addEventListener(BLUR, left);
+  const { signal } = watching;
+  page.addEventListener(VISIBILITY, back, { signal });
+  view.addEventListener(FOCUS, back, { signal });
+  view.addEventListener(BLUR, left, { signal });
   return () => {
-    stopped = true;
     clearTimeout(next);
     clearTimeout(quiet);
     clearTimeout(recent);
     listeners.delete(changed);
-    page.removeEventListener(VISIBILITY, back);
-    view.removeEventListener(FOCUS, back);
-    view.removeEventListener(BLUR, left);
+    watching.abort();
   };
 }
