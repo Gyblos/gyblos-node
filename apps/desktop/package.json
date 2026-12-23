@@ -77,6 +77,7 @@
     "./chat-reasoning": "./src/ui/chat-reasoning.ts",
     "./chat-state": "./src/ui/chat-state.ts",
     "./when-exhausted": "./src/ui/when-exhausted.ts",
+    "./when-exhausted-settings": "./src/ui/WhenExhaustedSettings.tsx",
     "./chat-controller": "./src/ui/chat-controller.ts",
     "./stream-coalescing": "./src/ui/stream-coalescing.ts",
     "./stream-progress": "./src/ui/stream-progress.ts",

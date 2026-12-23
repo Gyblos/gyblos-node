@@ -11,6 +11,7 @@ import {
   diagnosticCause,
 } from '@gyblos/runtime/diagnostics';
 
+import { chatErrorMessage, chatErrorView } from './chat-errors';
 import { FREE_BUYER_CODES } from './constants';
 import { errorDiagnostic } from './diagnostics';
 import { FreeBuyerError } from './free-chat-error';
@@ -19,6 +20,7 @@ import type { BuyerExecutionFactory } from './free-startup';
 import { listingRenewal } from './listing-renewal';
 import { routedRequest } from './model-routes';
 import { BUYER_CHANNEL_PREPARATION_DIAGNOSTICS } from './preparation-constants';
+import { classifyPaidError } from './session-errors';
 import type { makeManager, SessionState } from './session-manager';
 import type { BuyerStartupOptions } from './session-requirements';
 import * as retiring from './session-retirement';
@@ -40,6 +42,13 @@ export function preparationReason(error: unknown) {
       (known) => known === code,
     ) ?? errorDiagnostic(error)
   );
+}
+
+export function preparationRefusal(error: unknown) {
+  const view = chatErrorView(error, classifyPaidError);
+  if (view.code === FREE_BUYER_CODES.INTERNAL) return preparationReason(error);
+  const message = chatErrorMessage(view);
+  return message === view.code ? message : `${view.code}. ${message}`;
 }
 
 export async function prepareSellerChannel(
@@ -166,7 +175,7 @@ export function startChannelPreparation(
         outcome: DIAGNOSTIC_OUTCOMES.FAILURE,
         cause: diagnosticCause(error),
       });
-      options.onPreparationFailure?.(code);
+      options.onPreparationFailure?.(preparationRefusal(error));
     });
   };
   const pinned = context.prepared.config.pinnedNodeId;

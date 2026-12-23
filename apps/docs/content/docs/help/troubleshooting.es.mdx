@@ -111,6 +111,7 @@ sigue rechazando un archivo que valida, ejecuta doctor. Los valores por defecto 
 | `TOML_SYNTAX`, `UNKNOWN_KEY`, `WRONG_TYPE`                                                                | Corrige la sintaxis, quita la clave desconocida o usa el tipo exigido. No repitas `[discovery]` ni la oferta de un modelo                                                                                                                                                                                     |
 | `INVALID_CAP`                                                                                             | Usa enteros positivos; el límite por comprador no puede superar el total diario                                                                                                                                                                                                                               |
 | `INVALID_LIMIT`                                                                                           | Mantén cada valor de capacidad en su rango, y conexiones × tasa por comprador dentro de la tasa global                                                                                                                                                                                                        |
+| `INSECURE_URL`                                                                                            | La dirección no es `https`. Un relay siempre lo necesita. Un motor también puede usar `http://127.0.0.1`, con el vendedor en el equipo del motor                                                                                                                                                              |
 | `INLINE_SECRET`                                                                                           | Quita la credencial del TOML; nombra una variable y defínela en `seller.env`. Rota con su emisor una credencial expuesta                                                                                                                                                                                      |
 | `RELAY_ONLY_CONFLICT`                                                                                     | Quita la dirección externa o desactiva el modo solo relay, incluidas las variables de entorno                                                                                                                                                                                                                 |
 | `SELLER_SETTING_UNSUPPORTED`                                                                              | Quita `node.data_dir`, `node.rpc_url` o `node.payout_wallet` del archivo                                                                                                                                                                                                                                      |
@@ -134,7 +135,7 @@ sigue rechazando un archivo que valida, ejecuta doctor. Los valores por defecto 
 
 | Código o síntoma                                 | Solución                                                                                                                                                                                                                                                      |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`           | Comprueba que Ollama funcione y que `qwen3:0.6b` esté descargado. Lee los logs de Ollama en privado. Conserva la URL del motor que puso el instalador                                                                                                         |
+| `ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`           | Comprueba que el motor responda en la `url` de la oferta y liste el modelo de la oferta. Con el Ollama del instalador: comprueba que funcione y que `qwen3:0.6b` esté descargado, lee sus logs en privado y conserva la URL del motor que puso el instalador  |
 | `SELLER_MEMORY_HEADROOM`                         | Hay menos de 1,5 GiB de memoria libre. Libera memoria; el vendedor vuelve a intentarlo solo                                                                                                                                                                   |
 | `ENGINE_INVALID_RESPONSE`                        | El motor respondió sin texto utilizable. Si el modelo razona antes de responder, desactiva el razonamiento en la oferta y reinicia el vendedor                                                                                                                |
 | `ENGINE_REQUEST_REJECTED`                        | El proveedor rechazó la solicitud misma. Comprueba la URL del motor, la clave de API y `upstream_model`, y que el modelo acepta el interruptor `thinking` y los niveles `reasoning` de la oferta: un modelo que solo funciona pensando no puede servir `off`. |
@@ -197,7 +198,39 @@ tras una lectura del RPC que muestre el canal abierto. Revisa el RPC o [cámbial
 
 Deja el volumen o la carpeta home como está y pide ayuda. No borres un lock, un journal, un archivo de rol ni
 una llave para que una comprobación pase, no ejecutes setup en otro home y nunca ejecutes
-`docker compose down -v`. Consulta [Identidad](/es/sellers/identity).
+`docker compose down -v`. Consulta [Identidad](/es/sellers/identity). La única excepción es el lock de abajo.
+
+### `SEQUENCE_LOCK_PRESENT` [#lock-de-secuencia-abandonado]
+
+El vendedor se detuvo justo cuando escribía el contador de sus registros y dejó un archivo pequeño,
+`public-sequence-v2.lock`, que bloquea todos los inicios siguientes. El vendedor nunca lo quita solo, porque otro
+vendedor podría estar usándolo. Puedes quitar este único archivo, con todos los vendedores detenidos.
+
+Primero detén el vendedor: `docker compose stop seller` en Docker, `gyblos seller service uninstall` si funciona en
+segundo plano en macOS o Linux, o Ctrl+C en su terminal. Después quita el lock.
+
+En macOS o Linux:
+
+```sh
+rm ~/.gyblos/seller/public-sequence-v2.lock
+```
+
+En Windows, en PowerShell:
+
+```powershell
+Remove-Item "$env:USERPROFILE\.gyblos\seller\public-sequence-v2.lock"
+```
+
+En Docker:
+
+```sh
+cd ~/gyblos-seller
+docker compose run --rm --entrypoint rm seller /data/seller/public-sequence-v2.lock
+```
+
+Ejecuta `gyblos doctor` otra vez (en Docker, `docker compose run --rm seller gyblos doctor`):
+`SEQUENCE_LOCK_PRESENT` ya no aparece y puedes [iniciar el vendedor](/es/sellers/operate#detén-e-inicia). Nunca edites
+ni borres `public-sequence-v2.json`, el contador mismo, ni ningún otro lock.
 
 ## App de escritorio y comprador local [#escritorio-y-comprador-local]
 

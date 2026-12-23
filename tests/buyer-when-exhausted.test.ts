@@ -209,6 +209,32 @@ void test('the Desktop worker setting boundary rejects malformed mode payloads',
   );
 });
 
+void test('the Desktop worker replaces a saved continue limit with no limit', async (t) => {
+  const fixture = await home();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  await initializeBuyer(
+    { ...answers(), maxUsdc: '0.01' },
+    { environment: fixture.environment, prepareRole: async () => role() },
+  );
+  for (const budgetAtomic of ['5000000', NO_SPENDING_CAP_ATOMIC]) {
+    assert.equal(
+      await writeWhenExhaustedJson(
+        fixture.environment,
+        JSON.stringify({ mode: 'continue', budgetAtomic }),
+      ),
+      true,
+    );
+    assert.deepEqual(
+      JSON.parse((await channelSettingsJson(fixture.environment))!),
+      {
+        whenExhausted: 'continue',
+        continueBudgetAtomic: budgetAtomic,
+        maxChannels: 5,
+      },
+    );
+  }
+});
+
 void test('the Desktop worker saves the most channels open at once only as a whole number from 1 to 16', async (t) => {
   const fixture = await home();
   t.after(() => rm(fixture.directory, { recursive: true, force: true }));

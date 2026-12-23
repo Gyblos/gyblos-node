@@ -3,16 +3,23 @@ import { test } from 'node:test';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 
+import { CHAT_ROOMY_CEILINGS } from '../support/cli-e2e-chat';
 import { CLI_E2E, CLI_E2E_ENV } from '../support/cli-e2e-constants';
 import {
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
   cliE2eHost,
+  type CliE2eHost,
 } from '../support/cli-e2e-host';
 import { cliE2eListed } from '../support/cli-e2e-listed';
 import { paidReply } from '../support/cli-e2e-seller-failures';
 import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
+
+type BuyerSetup =
+  Parameters<CliE2eHost['buyer']> extends [unknown, ...infer Rest]
+    ? Rest
+    : never;
 
 const ONE_USDC = '1000000';
 
@@ -113,6 +120,53 @@ void test(
       assert.equal(next.uncertain, false);
       assert.equal(host.chain.sent().length, sent + 1);
       assert.deepEqual(host.chain.errors(), []);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'start --prepare prints the reason a refused question gets',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const seller = await host.seller(
+        CLI_E2E_OFFERS.PAID,
+        CLI_E2E_PRICES.HIGH,
+      );
+      const refusals = async (...setup: BuyerSetup) => {
+        const buyer = await host.buyer([seller], ...setup);
+        const running = await buyer.start([
+          '--seller',
+          seller.role.nodeId,
+          '--prepare',
+        ]);
+        const line = await cliE2eUntil(
+          async () =>
+            running.stderr().match(/^Channel not prepared: .*$/m)?.[0],
+          () => running.finished()?.stderr,
+          'the refused preparation',
+        );
+        const { error } = await buyer.ask('question for the same reason');
+        assert.equal((await buyer.current().stop()).code, 0);
+        return [line, error];
+      };
+      const sent = host.chain.sent().length;
+      assert.deepEqual(await refusals(), [
+        'Channel not prepared: PINNED_SELLER_REJECTED. The pinned seller cannot serve this request.',
+        'PINNED_SELLER_REJECTED',
+      ]);
+      const roomy: BuyerSetup[0] = (config) => {
+        config.request.priceCeilings = CHAT_ROOMY_CEILINGS;
+      };
+      assert.deepEqual(await refusals(roomy, { usdcAtomic: 0n }), [
+        'Channel not prepared: INSUFFICIENT_WALLET_BALANCE. The wallet cannot fund the channel deposit; fund its deposit_address and resend the request.',
+        'INSUFFICIENT_WALLET_BALANCE',
+      ]);
+      assert.equal(host.chain.sent().length, sent);
       assert.equal(host.externalBlocked(), false);
     } finally {
       await host.close();

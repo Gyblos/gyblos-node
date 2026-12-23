@@ -1040,10 +1040,15 @@ and errors are in
 [Connect your coding tools](https://docs.gyblos.com/en/buyers/use-from-code).
 `pnpm buyer:agent <opencode|pi|codex|claude>` prints (or with `--write` updates)
 a coding agent's configuration for every model the buyer serves;
-`--context <tokens>` passes the sellers' context size (it must match the
-verified model limits; without it the generator uses the same 8,192-token
-fallback as the desktop app) and `--token-env <NAME>` names the variable holding
-the endpoint token.
+`--token-env <NAME>` names the variable holding the endpoint token. The command
+asks the running buyer (`GET /v1/models`) for each model's context size, the
+smallest one among the sellers it can use. `--context <tokens>` replaces that
+size for every model. When the buyer is not running or knows no size, the
+command says so and uses the same 8,192-token fallback as the desktop app. The
+Claude Code settings leave out models below 16,384 tokens when another model
+reaches it, because Claude Code answers "Prompt is too long" to everything with
+less; the command names the models it leaves out. A model of unknown size counts
+as 8,192 tokens. Claude Code's answer limit is at most half of its context.
 
 The automatic buyer can also issue bounded API keys
 ([buyer-api-keys.md](buyer-api-keys.md)) and keep reusable payment sessions
@@ -1248,18 +1253,20 @@ Set `request.reasoning` to `"off"`, leave `request.lowest_reasoning` unset, and
 set `request.max_tokens` to at most 32768 (default 4096, the sellers' default
 answer limit; a seller refuses to quote above its own `free.max_output_tokens`).
 
-If startup fails, it prints `FREE_BUYER_CONFIGURATION_REQUIRED` with a reason
-and a next step, for example `BUYER_ROLE_MISSING` (run `gyblos buyer init`, or
+If startup fails, it prints one sentence with what happened and the next step,
+without a code. `gyblos buyer chat --json` also carries the reason in
+`detail.reason` (`detail.code` is `FREE_BUYER_CONFIGURATION_REQUIRED`), for
+example `BUYER_ROLE_MISSING` (run `gyblos buyer init`, or
 `gyblos setup --role buyer` when the buyer settings already exist),
-`SELECTION_CONFIG_MISSING` or `SELECTION_CONFIG_INVALID`,
-`SELECTION_STATS_INVALID`, `DISCOVERY_STATE_UNAVAILABLE`,
-`IDENTITY_STATE_UNAVAILABLE`, `SELECTION_MAX_TOKENS_TOO_HIGH`,
-`SELECTION_REASONING_UNSUPPORTED`, `BUYER_NODE_KEY_MISMATCH`, a relay code such
-as `INVALID_RELAY_TOKEN_LENGTH`, `BUYER_PORT_IN_USE` or
-`BUYER_API_TOKEN_INVALID`. The latter means `api-token` is invalid or unsafe. It
-must be a private 0600 regular file with one link, owned by you and holding a
-valid token. The buyer never repairs that file because the token might have been
-exposed. No path or file content is printed.
+`BUYER_LOGIN_REQUIRED`, `SELECTION_CONFIG_MISSING` or
+`SELECTION_CONFIG_INVALID`, `SELECTION_STATS_INVALID`,
+`DISCOVERY_STATE_UNAVAILABLE`, `IDENTITY_STATE_UNAVAILABLE`,
+`SELECTION_MAX_TOKENS_TOO_HIGH`, `SELECTION_REASONING_UNSUPPORTED`,
+`BUYER_NODE_KEY_MISMATCH`, a relay code such as `INVALID_RELAY_TOKEN_LENGTH`,
+`BUYER_PORT_IN_USE` or `BUYER_API_TOKEN_INVALID`. The latter means `api-token`
+is invalid or unsafe. It must be a private 0600 regular file with one link,
+owned by you and holding a valid token. The buyer never repairs that file
+because the token might have been exposed. No path or file content is printed.
 
 #### Endpoint behavior
 
@@ -1473,8 +1480,11 @@ network or asset not the role's network and mint),
 family, or a declared quote for one; declared quotes buy any other model),
 `BUYER_PAID_MODELS_UNSUPPORTED` (the explicit paid entry `startPaidBuyer` serves
 only `request.selection`; the automatic buyer serves the `models` list),
-`BUYER_WALLET_KEY_INVALID`, `BUYER_TOKENIZER_UNAVAILABLE` and
-`BUYER_PAYMENT_JOURNAL_UNAVAILABLE`.
+`BUYER_WALLET_KEY_INVALID`, `BUYER_TOKENIZER_UNAVAILABLE`,
+`BUYER_PAYMENT_JOURNAL_UNAVAILABLE` (another buyer is running with this home, or
+the lock an earlier one left there cannot be taken; the message says which) and
+`PRIVATE_FILE_UNAVAILABLE` (the payment records cannot be read; never delete
+them).
 
 ## Control queries
 

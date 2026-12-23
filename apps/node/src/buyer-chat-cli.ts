@@ -372,10 +372,11 @@ export async function main(
     );
     if (exitCode !== undefined) process.exitCode = exitCode;
   } catch (error) {
-    const { entry, message } = await startupFailure(error);
+    const { entry, message, reason } = await startupFailure(error);
     if (json)
       jsonFailure(output, entry, message, EXIT.failure, {
         code: FREE_BUYER_CODES.CONFIG,
+        reason,
       });
     else console.error(message);
     process.exitCode = EXIT.failure;
