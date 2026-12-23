@@ -1,4 +1,4 @@
-import { ClosedChannelQuoteError } from '@gyblos/node/batch-buyer';
+import { UnopenedQuoteError } from '@gyblos/node/batch-buyer';
 import { isFreePrices } from '@gyblos/node/buyer-quote-execution';
 import { bounded } from '@gyblos/node/operation';
 import { withBatchOutputLimit } from '@gyblos/protocol/batch-channel';
@@ -28,7 +28,10 @@ import { selectWinner } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
 import { listingRenewal } from './listing-renewal';
 import { routedRequest } from './model-routes';
-import { BUYER_CHANNEL_PREPARATION_DIAGNOSTICS } from './preparation-constants';
+import {
+  BUYER_CHANNEL_PREPARATION_DIAGNOSTICS,
+  UNOPENED_QUOTE_RETRIES,
+} from './preparation-constants';
 import { automaticPoolRoute } from './quote-selection';
 import { classifyPaidError } from './session-errors';
 import type { makeManager, SessionState } from './session-manager';
@@ -71,12 +74,12 @@ export function preparationRefusal(error: unknown) {
 export async function prepareSellerChannel(
   ...input: Parameters<typeof prepareQuotedChannel>
 ) {
-  try {
-    return await prepareQuotedChannel(...input);
-  } catch (error) {
-    if (!(error instanceof ClosedChannelQuoteError)) throw error;
-    return prepareQuotedChannel(...input);
-  }
+  for (let retries = UNOPENED_QUOTE_RETRIES; ; retries--)
+    try {
+      return await prepareQuotedChannel(...input);
+    } catch (error) {
+      if (retries === 0 || !(error instanceof UnopenedQuoteError)) throw error;
+    }
 }
 
 async function prepareQuotedChannel(

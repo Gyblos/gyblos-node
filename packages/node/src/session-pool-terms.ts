@@ -4,6 +4,7 @@ import {
   PaymentSessionError,
   SESSION_CODES,
   sessionFail,
+  type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
@@ -21,9 +22,13 @@ import {
   closeCached,
   returnableSeller,
 } from './buyer-pool-return';
-import { openingWithRelease } from './channel-reconcile-job-idle';
+import { idleRelease } from './channel-reconcile-job-idle';
 import { bounded } from './operation';
-import { newSessionTerms, replacementConfigured } from './session-policy';
+import {
+  newSessionTerms,
+  openingTerms,
+  replacementConfigured,
+} from './session-policy';
 import { checkDoubt, settleDoubt } from './session-pool-doubt';
 import { catalog, manager, type PoolState } from './session-pool-state';
 
@@ -44,7 +49,7 @@ export async function poolTerms<Remote extends BatchDestination>(
   while (true) {
     const checked = state.admission.checksOverlap();
     try {
-      return await quotedTerms(state, quote, signal);
+      return await fundedTerms(state, quote, signal);
     } catch (error) {
       if (!heldByCheck(error) || !checked()) throw error;
       const window = AbortSignal.any([
@@ -59,11 +64,30 @@ export async function poolTerms<Remote extends BatchDestination>(
   }
 }
 
+async function fundedTerms<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  quote: SignedOfferV2,
+  signal: AbortSignal,
+  released = false,
+): Promise<QuotedTerms> {
+  const result = await quotedTerms(state, quote, signal, released);
+  if (!('release' in result)) return result;
+  await state.admission.releasing(result.release);
+  return fundedTerms(state, quote, signal, true);
+}
+
+interface QuotedTerms {
+  terms: PaymentSessionTerms;
+  fresh: boolean;
+  quoted: PaymentSessionTerms;
+}
+
 async function quotedTerms<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   quote: SignedOfferV2,
   signal: AbortSignal,
-) {
+  released: boolean,
+): Promise<QuotedTerms | { release: () => Promise<void> }> {
   const id = quote.offer.nodeId;
   if (await bounded(settleDoubt(state, id), signal))
     return sessionFail(state.admission.reason(id));
@@ -97,10 +121,21 @@ async function quotedTerms<Remote extends BatchDestination>(
     )
       await manager(state, existing).checkOpening(signal);
     const renewing = retired && replacementConfigured(state.options.policy);
-    const proposed =
+    const { terms: proposed, shortfall } =
       fresh && !renewing
-        ? await openingWithRelease(state, pool, quote, signal, manager)
-        : newSessionTerms(quote, state.options.policy, state.options.now());
+        ? await openingTerms(state, pool, quote, signal)
+        : {
+            terms: newSessionTerms(
+              quote,
+              state.options.policy,
+              state.options.now(),
+            ),
+          };
+    const release =
+      shortfall && !released
+        ? idleRelease(state, pool, quote, signal, manager, shortfall)
+        : undefined;
+    if (release) return { release };
     const terms = fresh ? proposed : existing.terms;
     const quoted = renewing ? proposed : terms;
     await verifyUnsentPoolQuote(

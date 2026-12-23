@@ -1,7 +1,7 @@
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import {
-  ClosedChannelQuoteError,
   ExpiredFundedQuoteError,
+  UnopenedQuoteError,
 } from '@gyblos/node/batch-buyer';
 import {
   InsufficientWalletBalanceError,
@@ -51,6 +51,7 @@ import {
 } from './constants';
 import { errorDiagnostic } from './diagnostics';
 import { FreeSelectionFailure } from './free-execution';
+import { UNOPENED_QUOTE_RETRIES } from './preparation-constants';
 import { RetiredSellerChannel } from './session-retirement';
 import { refusePriceRise } from './session-seller-choice';
 import {
@@ -75,34 +76,30 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
   requote: (winner: Winner) => Promise<Winner>,
   diagnostics?: DiagnosticSink,
 ): Promise<T> {
-  const again = async (attempt: Winner, closed: boolean): Promise<T> => {
+  const attempt = async (
+    current: Winner,
+    unopened: number,
+    requoted: boolean,
+  ): Promise<T> => {
     try {
-      return await run(attempt, !closed);
-    } catch (failure) {
-      if (closed && failure instanceof UnsentSellerBusyError) throw failure;
-      if (
-        closed &&
-        failure instanceof ExpiredFundedQuoteError &&
-        !(failure instanceof ClosedChannelQuoteError)
-      )
-        return again(await requote(attempt), false);
-      reportRequoteFailure(
-        diagnostics,
-        PAID_REQUOTE_DIAGNOSTICS.phases.ATTEMPT,
-        failure,
-      );
-      throw terminalRequoteError(failure, attempt.nodeId);
+      return await run(current, requoted);
+    } catch (error) {
+      if (requoted) {
+        reportRequoteFailure(
+          diagnostics,
+          PAID_REQUOTE_DIAGNOSTICS.phases.ATTEMPT,
+          error,
+        );
+        throw terminalRequoteError(error, current.nodeId);
+      }
+      if (!(error instanceof ExpiredFundedQuoteError)) throw error;
+      if (!(error instanceof UnopenedQuoteError))
+        return attempt(await requote(winner), unopened, true);
+      if (unopened === UNOPENED_QUOTE_RETRIES) throw error;
+      return attempt(await requote(winner), unopened + 1, false);
     }
   };
-  try {
-    return await run(winner, false);
-  } catch (error) {
-    if (!(error instanceof ExpiredFundedQuoteError)) throw error;
-    return again(
-      await requote(winner),
-      error instanceof ClosedChannelQuoteError,
-    );
-  }
+  return attempt(winner, 0, false);
 }
 
 export function terminalRequoteError(error: unknown, nodeId: string): unknown {

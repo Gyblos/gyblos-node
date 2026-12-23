@@ -469,7 +469,16 @@ and `gyblos_never_sent: true`. The idle channel may still be closing, and its
 refund returns to the wallet when the seller settles it. Send the question again
 later. Once the freed balance is in the wallet, the buyer asks the seller for a
 new quote before it opens the channel, because a quote lasts at most 30 seconds
-and can expire while the refund returns.
+and can expire while the refund returns. Questions to other sellers do not wait
+for that refund. A second question that also needs an idle deposit waits for the
+first release, up to `operationMs`, and then looks again.
+
+A question asks for a new quote whenever its quote ends before its channel is
+opened: a channel had to be closed, an idle deposit was freed, or the quote
+expired while the question waited. It does so at most three times, and once more
+when a quote expires while the new deposit lands. Each new quote is compared
+with the first one: its maximum cannot rise, and its rates stay within what the
+question allowed.
 
 The command-line buyer refuses to start from a `config.toml` that still sets
 `total_deposit_usdc`, with `BUYER_TOTAL_DEPOSIT_RETIRED` and a message to remove
@@ -884,8 +893,8 @@ generating; the buyer reports `PAYMENT_SESSION_CLOSED` with
 opening proof: the buyer already held the channel as open before this request,
 and the refusal came before any generation. When the policy lets this request
 open a channel, the buyer waits for that close to be final, asks for a new quote
-once and answers the same request on a new channel, so the refusal is reported
-only when the close cannot be proved.
+and answers the same request on a new channel, so the refusal is reported only
+when the close cannot be proved.
 
 Free execution loads no payment signer, paid tokenizer or payment RPC and
 creates no journal, deposit or settlement. It still reads payment state: unsafe

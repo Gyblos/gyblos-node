@@ -6,12 +6,19 @@ export function createExpiries() {
     { resolutions: Set<Promise<unknown>>; ended: Promise<void> }
   >();
   const pending = new Set<Promise<unknown>>();
+  const releases = new Set<Promise<unknown>>();
   let started = 0;
   return {
     overlap() {
       const running = pending.size > 0;
       const before = started;
-      return () => running || started !== before;
+      return () => running || started !== before || releases.size > 0;
+    },
+    releasing: (release: () => Promise<void>) =>
+      trackOperation(releases, release()),
+    async overlapped() {
+      while (pending.size || releases.size)
+        await Promise.allSettled([...pending, ...releases]);
     },
     has: (id: string) => expiring.has(id),
     ended: async (id: string) => expiring.get(id)?.ended,

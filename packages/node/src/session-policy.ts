@@ -203,6 +203,12 @@ async function spendableOf(
   }
 }
 
+export interface DepositShortfall {
+  available: bigint;
+  target: bigint;
+  refresh: () => Promise<bigint | null>;
+}
+
 export async function openingTerms(
   state: {
     admission: { reserved: Map<string, bigint> };
@@ -211,48 +217,41 @@ export async function openingTerms(
   pool: BatchBuyerPool,
   quote: SignedOfferV2,
   signal: AbortSignal,
-  release?: (
-    available: bigint,
-    target: bigint,
-    refresh: () => Promise<bigint | null>,
-  ) => Promise<bigint>,
-) {
+): Promise<{ terms: PaymentSessionTerms; shortfall?: DepositShortfall }> {
   const { options } = state;
   const { reserved } = state.admission;
   const full = newSessionTerms(quote, options.policy, options.now());
   const spendable = await spendableOf(pool, full, signal);
-  if (spendable === null) return full;
+  if (spendable === null) return { terms: full };
   let held = 0n;
   for (const [id, atomic] of reserved)
     if (id !== quote.offer.nodeId) held += atomic;
-  let available = BigInt(spendable) - held;
-  let deposit = openingDepositAtomic(
+  const available = BigInt(spendable) - held;
+  const deposit = openingDepositAtomic(
     options.policy.depositAtomic,
     String(available),
     quote.offer.maxAtomic,
   );
-  if (deposit === null && release) {
-    available = await release(
-      available,
-      openingFloorAtomic(quote.offer.maxAtomic),
-      async () => {
-        const updated = await spendableOf(pool, full, signal);
-        return updated === null ? null : BigInt(updated) - held;
+  if (deposit === null)
+    return {
+      terms: full,
+      shortfall: {
+        available,
+        target: openingFloorAtomic(quote.offer.maxAtomic),
+        refresh: async () => {
+          const updated = await spendableOf(pool, full, signal);
+          return updated === null ? null : BigInt(updated) - held;
+        },
       },
-    );
-    deposit = openingDepositAtomic(
-      options.policy.depositAtomic,
-      String(available),
-      quote.offer.maxAtomic,
-    );
-  }
-  if (deposit === null) return full;
+    };
   reserved.set(quote.offer.nodeId, BigInt(deposit));
-  return newSessionTerms(
-    quote,
-    { ...options.policy, depositAtomic: deposit },
-    options.now(),
-  );
+  return {
+    terms: newSessionTerms(
+      quote,
+      { ...options.policy, depositAtomic: deposit },
+      options.now(),
+    ),
+  };
 }
 function positiveTotal(value: unknown) {
   const total = controlAtomic(value);

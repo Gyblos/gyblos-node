@@ -93,7 +93,8 @@ function createSummaryGate(
     recovery: recoveries.recovery,
     releaseEnded: expiries.ended,
     checksOverlap: expiries.overlap,
-    checksEnded: expiries.settled,
+    checksEnded: expiries.overlapped,
+    releasing: expiries.releasing,
     summarizing: () => summarizing,
     maintainSeller: async <T>(run: () => Promise<T>): Promise<T> =>
       closing() ? forbid() : track(run()),

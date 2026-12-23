@@ -3,6 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BatchChannelError, batchError } from '@gyblos/protocol/batch-channel';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   OPENING_STATUS,
   SESSION_CODES,
@@ -20,9 +21,19 @@ type OpeningRecovery = NonNullable<SessionBuyer['openingRecovery']>;
 
 export class UnsentSessionPreflightError extends BatchChannelError {}
 export class ExpiredFundedQuoteError extends UnsentSessionPreflightError {}
-export class ClosedChannelQuoteError extends ExpiredFundedQuoteError {
-  constructor(readonly nodeId: string) {
-    super(SESSION_CODES.CLOSED);
+export class UnopenedQuoteError extends ExpiredFundedQuoteError {
+  constructor(
+    readonly nodeId: string,
+    code:
+      | typeof PAID_EXECUTION_CODES.EXPIRED
+      | typeof SESSION_CODES.CLOSED = PAID_EXECUTION_CODES.EXPIRED,
+  ) {
+    super(code);
+  }
+}
+export class ClosedChannelQuoteError extends UnopenedQuoteError {
+  constructor(nodeId: string) {
+    super(nodeId, SESSION_CODES.CLOSED);
   }
 }
 

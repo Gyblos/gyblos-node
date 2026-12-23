@@ -3,6 +3,7 @@ import { test, type TestContext } from 'node:test';
 
 import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { UnopenedQuoteError } from '@gyblos/node/batch-buyer';
 import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
@@ -68,13 +69,13 @@ function secondBuyer(
   return {
     buyer,
     wait,
-    async ask() {
+    async ask(asks = 2) {
       const answer = await requotedPaidAttempt(
         ({ quote }) => buyer.execute(quote, second.input, t.signal),
         await winner(),
         winner,
       );
-      assert.equal(quotes, 4);
+      assert.equal(quotes, 2 + asks);
       return answer;
     },
   };
@@ -110,10 +111,10 @@ void test('a question that needs an idle deposit waits for the check already run
   );
 });
 
-void test('a question whose quote expires while an idle deposit returns is quoted again and answered with one deposit', async (t) => {
-  const asked = await askedFirstSeller(t);
-  const { f } = asked;
-  const { wait, ask } = secondBuyer(t, asked);
+function quotesExpireOnceSettled(
+  { f }: Awaited<ReturnType<typeof askedFirstSeller>>,
+  wait: (ms: number) => void,
+) {
   const { observe } = f.a.sellerOptions;
   let waited = false;
   f.a.sellerOptions.observe = async (id) => {
@@ -122,7 +123,54 @@ void test('a question whose quote expires while an idle deposit returns is quote
     waited ||= settled !== undefined;
     return settled;
   };
+}
+
+void test('a question whose quote expires while an idle deposit returns is quoted again and answered with one deposit', async (t) => {
+  const asked = await askedFirstSeller(t);
+  const { f } = asked;
+  const { wait, ask } = secondBuyer(t, asked);
+  quotesExpireOnceSettled(asked, wait);
   assert.equal((await ask()).value.text, 'ok!');
+  assert.deepEqual(f.a.calls, ['deposit', 'refund']);
+  assert.deepEqual(f.b.calls, ['deposit']);
+});
+
+void test('a question whose quote expires while a preparation frees an idle deposit is quoted again and answered with one deposit', async (t) => {
+  const asked = await askedFirstSeller(t);
+  const { f, second } = asked;
+  const { buyer, wait, ask } = secondBuyer(t, asked);
+  quotesExpireOnceSettled(asked, wait);
+  const preparing = buyer.prepare(await second.quote(9), t.signal);
+  const [answer] = await Promise.all([
+    ask(),
+    assert.rejects(preparing, UnopenedQuoteError),
+  ]);
+  assert.equal(answer.value.text, 'ok!');
+  assert.deepEqual(f.a.calls, ['deposit', 'refund']);
+  assert.deepEqual(f.b.calls, ['deposit']);
+});
+
+void test('a question whose quote expires while it waits for a running channel check is quoted again and answered', async (t) => {
+  const asked = await askedFirstSeller(t);
+  const { f, checking, release, held } = asked;
+  const { observe } = f.a.sellerOptions;
+  f.a.sellerOptions.observe = async (id) => {
+    await held();
+    return observe(id);
+  };
+  const { buyer, wait, ask } = secondBuyer(
+    t,
+    asked,
+    BATCH_SESSION_DEFAULTS.expiredCheckMs,
+  );
+  const pass = buyer.returnExpired(t.signal);
+  await checking.promise;
+  setTimeout(() => {
+    wait(CONTROL_LIMITS.quoteLifetimeMs);
+    release.resolve();
+  }, 300).unref();
+  assert.equal((await ask(3)).value.text, 'ok!');
+  await pass;
   assert.deepEqual(f.a.calls, ['deposit', 'refund']);
   assert.deepEqual(f.b.calls, ['deposit']);
 });

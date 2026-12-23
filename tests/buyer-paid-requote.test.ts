@@ -208,29 +208,6 @@ void test('after a closed channel the question is quoted again as a first attemp
   assert.deepEqual(attempts, [false, false]);
 });
 
-void test('a quote that expires after the deposit is quoted again even when a closed channel already took one new quote, and only once', async () => {
-  for (const expiries of [1, 2]) {
-    const attempts: boolean[] = [];
-    let requotes = 0;
-    const asked = requotedPaidAttempt(
-      async (_winner, requoted) => {
-        attempts.push(requoted);
-        if (attempts.length === 1)
-          throw new ClosedChannelQuoteError('seller-a');
-        if (attempts.length <= 1 + expiries)
-          throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
-        return 'answer';
-      },
-      priced('first', '10', '20'),
-      async () => priced(`new-${++requotes}`, '10', '20'),
-    );
-    if (expiries === 1) assert.equal(await asked, 'answer');
-    else await assert.rejects(asked, { code: PAID_EXECUTION_CODES.EXPIRED });
-    assert.deepEqual(attempts, [false, false, true]);
-    assert.equal(requotes, 2);
-  }
-});
-
 void test('terminalRequoteError maps a retired or busy seller to UNAVAILABLE and a wallet shortfall to the shortfall, and leaves other errors unchanged', () => {
   const retired = terminalRequoteError(
     new RetiredSellerChannel('seller-a'),

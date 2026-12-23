@@ -55,6 +55,7 @@ export { DeclinedChannelRequest } from './buyer-declined-request';
 export {
   ClosedChannelQuoteError,
   ExpiredFundedQuoteError,
+  UnopenedQuoteError,
   UnsentOpeningError,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
