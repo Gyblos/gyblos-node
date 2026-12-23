@@ -505,11 +505,15 @@ expired: the buyer asks the same seller once more and sends the question on the
 channel that is already funded.
 
 Any other failure between the confirmed deposit and the question, for example a
-seller that can no longer be verified, a refused permission, a lost connection
-or a time limit, ends the question with `gyblos_never_sent: true`. The buyer
-knows it because it records the moment before it writes the question. The
-channel stays open for the next question, and an API key gets its reserved
-amount back.
+seller that can no longer be verified, a refused permission or a lost
+connection, ends the question with `gyblos_never_sent: true`. The buyer knows it
+because it records the moment before it writes the question. The channel stays
+open for the next question, and an API key gets its reserved amount back.
+
+One moment is the exception. When a question is stopped, or its time runs out,
+while the buyer connects to send it, the answer comes before the buyer has
+checked that the question did not leave, so it carries
+`gyblos_never_sent: false`.
 
 If there is no answer with the new quote either, the buyer says that the
 question was not sent only when no seller received it. If the seller received it
