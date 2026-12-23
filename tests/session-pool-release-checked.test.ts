@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
+import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 import { batchDeferred } from './support/batch-deferred';
@@ -44,24 +46,57 @@ async function askedFirstSeller(t: TestContext) {
   };
 }
 
+function secondBuyer(
+  t: TestContext,
+  { f, second }: Awaited<ReturnType<typeof askedFirstSeller>>,
+  unusedMs = 0,
+) {
+  const policy = { ...f.options.policy };
+  const wait = (ms: number) => {
+    const now = f.options.now() + ms;
+    for (const rig of f.rigs) rig.time(now);
+    policy.lifetimeMs -= ms;
+  };
+  wait(unusedMs);
+  const buyer = createBuyerSessionPool({ ...f.options, policy });
+  t.after(buyer.close);
+  let quotes = 2;
+  const winner = async () => {
+    const quote = await second.quote(quotes++);
+    return { nodeId: quote.offer.nodeId, quote };
+  };
+  return {
+    buyer,
+    wait,
+    async ask() {
+      const answer = await requotedPaidAttempt(
+        ({ quote }) => buyer.execute(quote, second.input, t.signal),
+        await winner(),
+        winner,
+      );
+      assert.equal(quotes, 4);
+      return answer;
+    },
+  };
+}
+
 void test('a question that needs an idle deposit waits for the check already running on that channel, then closes it and is answered', async (t) => {
-  const { f, second, checking, release, held } = await askedFirstSeller(t);
+  const asked = await askedFirstSeller(t);
+  const { f, checking, release, held } = asked;
   const { observe } = f.a.sellerOptions;
   f.a.sellerOptions.observe = async (id) => {
     await held();
     return observe(id);
   };
-  const { policy, now } = f.options;
-  const buyer = createBuyerSessionPool({
-    ...f.options,
-    now: () => now() + 1,
-    policy: { ...policy, lifetimeMs: policy.lifetimeMs - 1 },
-  });
-  t.after(buyer.close);
+  const { buyer, ask } = secondBuyer(
+    t,
+    asked,
+    BATCH_SESSION_DEFAULTS.expiredCheckMs,
+  );
   const pass = buyer.returnExpired(t.signal);
   await checking.promise;
   setTimeout(() => release.resolve(), 300).unref();
-  await buyer.execute(await second.quote(2), second.input, t.signal);
+  assert.equal((await ask()).value.text, 'ok!');
   await pass;
   assert.deepEqual(f.a.calls, ['deposit', 'refund']);
   assert.deepEqual(f.b.calls, ['deposit']);
@@ -73,6 +108,23 @@ void test('a question that needs an idle deposit waits for the check already run
       [f.b.terms.sellerNodeId, SESSION_STATES.OPEN],
     ],
   );
+});
+
+void test('a question whose quote expires while an idle deposit returns is quoted again and answered with one deposit', async (t) => {
+  const asked = await askedFirstSeller(t);
+  const { f } = asked;
+  const { wait, ask } = secondBuyer(t, asked);
+  const { observe } = f.a.sellerOptions;
+  let waited = false;
+  f.a.sellerOptions.observe = async (id) => {
+    const settled = await observe(id);
+    if (settled && !waited) wait(CONTROL_LIMITS.quoteLifetimeMs);
+    waited ||= settled !== undefined;
+    return settled;
+  };
+  assert.equal((await ask()).value.text, 'ok!');
+  assert.deepEqual(f.a.calls, ['deposit', 'refund']);
+  assert.deepEqual(f.b.calls, ['deposit']);
 });
 
 void test('a question the wallet cannot pay is refused without a deposit when a running channel check does not end in time', async (t) => {

@@ -463,7 +463,9 @@ close. If an observation or a close fails or does not return in time, the
 question is not sent and is refused with HTTP 429 `PAID_BUYER_BALANCE_FREEING`
 and `gyblos_never_sent: true`. The idle channel may still be closing, and its
 refund returns to the wallet when the seller settles it. Send the question again
-later.
+later. Once the freed balance is in the wallet, the buyer asks the seller for a
+new quote before it opens the channel, because a quote lasts at most 30 seconds
+and can expire while the refund returns.
 
 The command-line buyer refuses to start from a `config.toml` that still sets
 `total_deposit_usdc`, with `BUYER_TOTAL_DEPOSIT_RETIRED` and a message to remove

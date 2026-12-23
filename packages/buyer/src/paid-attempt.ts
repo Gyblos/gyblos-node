@@ -74,16 +74,17 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
   requote: (winner: Winner) => Promise<Winner>,
   diagnostics?: DiagnosticSink,
 ): Promise<T> {
-  try {
-    return await run(winner, false);
-  } catch (error) {
-    if (!(error instanceof ExpiredFundedQuoteError)) throw error;
-    const closed = error instanceof ClosedChannelQuoteError;
-    const attempt = await requote(winner);
+  const again = async (attempt: Winner, closed: boolean): Promise<T> => {
     try {
       return await run(attempt, !closed);
     } catch (failure) {
       if (closed && failure instanceof UnsentSellerBusyError) throw failure;
+      if (
+        closed &&
+        failure instanceof ExpiredFundedQuoteError &&
+        !(failure instanceof ClosedChannelQuoteError)
+      )
+        return again(await requote(attempt), false);
       reportRequoteFailure(
         diagnostics,
         PAID_REQUOTE_DIAGNOSTICS.phases.ATTEMPT,
@@ -91,6 +92,15 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
       );
       throw terminalRequoteError(failure, attempt.nodeId);
     }
+  };
+  try {
+    return await run(winner, false);
+  } catch (error) {
+    if (!(error instanceof ExpiredFundedQuoteError)) throw error;
+    return again(
+      await requote(winner),
+      error instanceof ClosedChannelQuoteError,
+    );
   }
 }
 

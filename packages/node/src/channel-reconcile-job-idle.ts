@@ -13,6 +13,7 @@ import {
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import { verifyUnsentPoolQuote } from './buyer-channel-prepare';
+import { ClosedChannelQuoteError } from './buyer-opening-retry';
 import { UnsentBalanceFreeingError } from './buyer-paid-error';
 import { checkChannelCount } from './buyer-pool-admission';
 import { closeSeller, type summarizePool } from './buyer-pool-summary';
@@ -135,7 +136,7 @@ function releaser<Remote extends BatchDestination>(
         state.admission.leases.has(id) || state.admission.touching(id),
       retired: (channelId) => state.options.retired?.(channelId) === true,
     });
-    return freeIdleDeposits({
+    const freed = await freeIdleDeposits({
       sellerNodeId,
       candidates,
       available,
@@ -171,6 +172,9 @@ function releaser<Remote extends BatchDestination>(
           .settlement,
       report: (code) => reportIdle(state.options.diagnostics, code),
     });
+    if (freed > available && freed >= target)
+      throw new ClosedChannelQuoteError(sellerNodeId);
+    return freed;
   };
 }
 
