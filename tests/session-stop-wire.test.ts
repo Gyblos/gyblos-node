@@ -3,24 +3,33 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test, type TestContext } from 'node:test';
 
+import { bounded } from '@gyblos/node/operation';
 import { canonicalJson } from '@gyblos/protocol';
-import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
+import {
+  BATCH_CHANNEL,
+  BATCH_METHODS,
+  type BatchChannelRequest,
+} from '@gyblos/protocol/batch-channel';
 import {
   ControlFrameReader,
   encodeControlFrame,
 } from '@gyblos/protocol/control-framing';
+import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 import {
   parseSessionStopReply,
   parseSessionStopRequest,
   SESSION_STOP,
   type SessionStopTarget,
 } from '@gyblos/protocol/session-stop';
+import { createBatchChannelClient } from '@gyblos/transport-iroh/batch-client';
 import type { BatchChannelService } from '@gyblos/transport-iroh/batch-server';
 import { createSessionStopClient } from '@gyblos/transport-iroh/batch-stop-client';
 import { serveIroh } from '@gyblos/transport-iroh/iroh-server';
 
+import { batchDeferred } from './support/batch-deferred';
 import { endpoint, within } from './support/native-fixture';
 import { NATIVE_TEST_OPTIONS } from './support/native-runtime';
+import { until } from './support/rpc-route';
 
 interface Vector {
   alpn: string;
@@ -88,6 +97,8 @@ async function native(
   t: TestContext,
   stop?: BatchChannelService['stop'],
   alpns: readonly string[] = [BATCH_CHANNEL.alpn, SESSION_STOP.alpn],
+  exchange: BatchChannelService['exchange'] = () =>
+    assert.fail('no paid request'),
 ) {
   const seller = await endpoint(undefined, alpns);
   const buyer = await endpoint(undefined, [BATCH_CHANNEL.alpn]);
@@ -99,19 +110,28 @@ async function native(
     undefined,
     undefined,
     undefined,
-    { exchange: () => assert.fail('no paid request'), stop },
+    { exchange, stop },
   );
-  const client = createSessionStopClient(
-    buyer,
-    seller.addr(),
-    seller.id().toString(),
+  const sellerId = seller.id().toString();
+  const clients = [0, 1].map(() =>
+    createSessionStopClient(buyer, seller.addr(), sellerId),
+  );
+  const paid = [0, 1].map(() =>
+    createBatchChannelClient(buyer, seller.addr(), sellerId),
   );
   t.after(async () => {
-    client.close();
+    for (const client of clients) client.close();
+    for (const client of paid) await client.close();
     await buyer.close();
     await server.close();
   });
-  return { buyer, client };
+  return {
+    buyer,
+    client: clients[0]!,
+    returned: clients[1]!,
+    first: paid[0]!,
+    second: paid[1]!,
+  };
 }
 
 void test(
@@ -140,3 +160,61 @@ void test(
     assert.ok(performance.now() - started < 3000);
   },
 );
+
+void test(
+  'a buyer that comes back sends its notice although its earlier connection never closed',
+  NATIVE_TEST_OPTIONS,
+  async (t) => {
+    const { client, returned } = await native(t, () => true);
+    assert.equal(await within(client.stop(vector.request)), true);
+    assert.equal(await within(returned.stop(vector.request)), true);
+  },
+);
+
+for (const stopped of [true, false])
+  void test(
+    `a buyer that comes back ${stopped ? 'replaces the connection of its stopped answer' : 'never cuts an answer that was not stopped'}`,
+    NATIVE_TEST_OPTIONS,
+    async (t) => {
+      const { channelId } = vector.request;
+      const snapshot = (id: string): BatchChannelRequest => ({
+        version: BATCH_CHANNEL.version,
+        requestId: id.repeat(16),
+        method: BATCH_METHODS.SNAPSHOT,
+        params: { channelId },
+      });
+      const answering = batchDeferred<void>();
+      t.after(() => answering.resolve());
+      let calls = 0;
+      const { client, first, second } = await native(
+        t,
+        () => stopped,
+        undefined,
+        async (_request, _peer, signal) => {
+          if (++calls === 1) await bounded(answering.promise, signal);
+          return {
+            snapshot: {
+              channelId,
+              state: SESSION_STATES.OPEN,
+              expiresAt: 1,
+              cumulativeAtomic: '0',
+              reservedAtomic: '0',
+            },
+          };
+        },
+      );
+      const answer = first.exchange(snapshot('ab'));
+      answer.catch(() => undefined);
+      await until(() => calls === 1);
+      assert.equal(await within(client.stop(vector.request)), stopped);
+      const next = within(second.exchange(snapshot('cd')));
+      if (stopped) {
+        assert.ok((await next).result);
+        await assert.rejects(answer);
+        return;
+      }
+      await assert.rejects(next);
+      answering.resolve();
+      assert.ok((await within(answer)).result);
+    },
+  );

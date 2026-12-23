@@ -821,7 +821,9 @@ payment signers, and advertises only control and free ALPNs. Transport allows on
 authenticated peer at a time (the global connection pool and the per-peer
 request quota stay shared). A new paid connection from the same authenticated
 peer closes and replaces its previous paid connection when no request is being
-served on it; one with a request in progress is kept and the new one is refused.
+served on it, or when that peer has already sent a stop notice for the request
+being served. Any other request in progress keeps its connection and the new one
+is refused. A new stop connection always replaces the same peer's previous one.
 The buyer still closes its control connection
 before dialing the data channel; the separate data allowance covers the moment
 when the seller, over a relay, has not yet observed that close.

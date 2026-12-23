@@ -75,8 +75,8 @@ with extremes of −38 % and +22 %, so it costs about the same as letting it end
   stop therefore never prevents the delivery of signed text.
 - When the buyer's program or connection dies, nothing is signed or charged. A
   returning buyer sends the notice for that request before asking the seller for
-  proof, and its new connection replaces its own quiet one, so it does not wait
-  for the old connection to time out.
+  proof. Its new connections replace its own earlier ones, except one that
+  serves a request it never stopped, so it does not wait for them to time out.
 - Text already on its way when the user stops is delivered and paid.
 - A client that disconnects from the local API stops the answer. It pays for the
   text its buyer received, even if the client asked for a complete response and
