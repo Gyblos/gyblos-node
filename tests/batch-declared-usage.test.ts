@@ -143,10 +143,8 @@ void test('a declared approval lost on a checkpointing channel is recovered with
       return reply;
     },
   );
-  await assert.rejects(
-    f.buyer.execute(await f.offers.quote(2, DECLARED), input(f.offers)),
-    { code: SESSION_CODES.UNAVAILABLE },
-  );
+  await f.buyer.execute(await f.offers.quote(2, DECLARED), input(f.offers));
+  assert.equal(lost, false);
   const generated = f.offers.generations();
   assert.equal(await f.buyer.recoverApproval(), true);
   assert.equal(f.offers.generations(), generated);

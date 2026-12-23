@@ -6,6 +6,7 @@ import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import {
+  CLI_E2E_MODEL,
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
   cliE2eHost,
@@ -16,6 +17,7 @@ import {
   PROMO_LISTED_CHARGE,
   PROMO_QUESTION,
   promoCharge,
+  promoPaid,
   redeemedPromos,
   requirePromo,
   roomyPrices,
@@ -36,7 +38,13 @@ void test(
       const half = await mintPromo(seller, 5000, 7);
 
       const first = await host.buyer([seller], roomyPrices);
-      assert.equal(await promoCharge(first), PROMO_LISTED_CHARGE);
+      const seen = `Seller ${seller.role.nodeId}`;
+      const lowered = `Your promo code lowered the price of this question. ${seen} charges 52.00 USDC input and 104.00 USDC output per million tokens for ${CLI_E2E_MODEL}, instead of its listed 104.00 and 208.00.`;
+      const declined = `${seen} did not accept your promo code, so you paid its listed price for ${CLI_E2E_MODEL}: 104.00 USDC input and 208.00 USDC output per million tokens.`;
+      assert.deepEqual(await promoPaid(first), {
+        charge: PROMO_LISTED_CHARGE,
+        notices: [],
+      });
       await savePromo(first, half);
       const saved = await first.run(['buyer', 'code', half, '--json']);
       assert.deepEqual(JSON.parse(saved.stdout), {
@@ -44,13 +52,19 @@ void test(
         version: 1,
         data: { command: 'code', promoCodeSet: true, removed: [] },
       });
-      assert.equal(await promoCharge(first), PROMO_HALF_CHARGE);
-      assert.equal(await promoCharge(first), PROMO_HALF_CHARGE);
+      for (const _question of [1, 2])
+        assert.deepEqual(await promoPaid(first), {
+          charge: PROMO_HALF_CHARGE,
+          notices: [lowered],
+        });
       assert.deepEqual(await redeemedPromos(seller), [[5000, 1]]);
 
       const second = await host.buyer([seller], roomyPrices);
       await savePromo(second, half);
-      assert.equal(await promoCharge(second), PROMO_LISTED_CHARGE);
+      assert.deepEqual(await promoPaid(second), {
+        charge: PROMO_LISTED_CHARGE,
+        notices: [declined],
+      });
 
       const off = await first.run(['buyer', 'code', 'off']);
       assert.deepEqual(
@@ -61,7 +75,10 @@ void test(
         await readFile(first.configPath, 'utf8'),
         /promo_code/,
       );
-      assert.equal(await promoCharge(first), PROMO_LISTED_CHARGE);
+      assert.deepEqual(await promoPaid(first), {
+        charge: PROMO_LISTED_CHARGE,
+        notices: [],
+      });
       assert.deepEqual(host.chain.errors(), []);
       assert.equal(host.externalBlocked(), false);
     } finally {

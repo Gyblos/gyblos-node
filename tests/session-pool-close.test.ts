@@ -140,12 +140,10 @@ void test('an uncertain payment on the channel refuses the close and keeps it bl
   t.mock.method(f.a.seller(), 'accept', async () => {
     throw new Error('synthetic lost approval');
   });
-  await assert.rejects(
-    buyer.execute(
-      await f.offers[0]!.quote(1),
-      f.offers[0]!.input,
-      new AbortController().signal,
-    ),
+  await buyer.execute(
+    await f.offers[0]!.quote(1),
+    f.offers[0]!.input,
+    new AbortController().signal,
   );
   await assert.rejects(
     buyer.closeChannel(f.a.terms.sellerNodeId, AbortSignal.timeout(1000)),

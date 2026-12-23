@@ -6,6 +6,7 @@ import {
 import type { SessionApproval } from '@gyblos/node/session-accounting';
 import { buyerAtomic, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
+import { spendingScope } from './spending-scope';
 import {
   parseX402Summary,
   spendingPolicy,
@@ -85,6 +86,7 @@ export function uncertainSpending(rows: readonly UncertainCharge[]): {
           id,
           sessionId,
           maxAtomic: policy.maxAtomic,
+          scope: spendingScope(policy),
         })),
       };
 }

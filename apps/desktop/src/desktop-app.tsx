@@ -15,7 +15,6 @@ import { WINDOW_CHROME } from './constants';
 import {
   autoFundingAvailable,
   autoFundingNotice,
-  fundingBlocksSend,
   knownShortRenewal,
 } from './funding/model';
 import { prefersLightTheme, themeStyle } from './theme';
@@ -82,6 +81,14 @@ import { PageBody } from './ui/PageBody';
 import { PaidSellerDialog } from './ui/PaidSellerDialog';
 import { Payments } from './ui/Payments';
 import type { Tab } from './ui/PaymentTabs';
+import {
+  autoPickNotice,
+  PICK_ACTION,
+  type AutoRefusal,
+  type PickAction,
+  type PickNoticeKind,
+} from './ui/pick-notice';
+import { PickNotice } from './ui/PickNotice';
 import { QuickActions } from './ui/QuickActions';
 import { ReportBugButton } from './ui/ReportBug';
 import { Settings } from './ui/Settings';
@@ -91,6 +98,7 @@ import type { ToolId } from './ui/tools';
 import { Button, IconButton } from './ui/UI';
 import { UpdateNotice, useDesktopUpdate } from './ui/UpdateNotice';
 import { UsdcApiKeys } from './ui/UsdcApiKeys';
+import { useBalanceWatch } from './ui/useBalanceWatch';
 import { observeBuyerFunding } from './ui/useBuyerFunding';
 import { useChatArchive } from './ui/useChatArchive';
 import { useDesktopVersion } from './ui/useDesktopVersion';
@@ -168,6 +176,7 @@ export function DesktopApp() {
   }, []);
   const [light, setLight] = useState(prefersLightTheme);
   const x402 = useX402();
+  useBalanceWatch(x402.state.policy?.payer);
   const frameStyle: CSSProperties & {
     '--navigation-width': string;
     '--shell-header-height': string;
@@ -213,6 +222,10 @@ export function DesktopApp() {
   >(null);
   const [confirmedPolicy, setConfirmedPolicy] = useState<string>();
   const [paidModel, setPaidModel] = useState<Model | null>(null);
+  const [autoNotice, setAutoNotice] = useState<{
+    kind: PickNoticeKind;
+    name: string;
+  } | null>(null);
   const [preparedAt, setPreparedAt] = useState(0);
   const preparation = useMemo(
     () =>
@@ -327,6 +340,27 @@ export function DesktopApp() {
   useEffect(() => {
     autoAttempt.current++;
   }, [x402.state.policy?.policyId, view]);
+  async function refuseAuto(
+    name: string,
+    attempt: number,
+    refusal: AutoRefusal,
+  ) {
+    const kind = await autoPickNotice(
+      refusal,
+      async () => (await window.desktopChannels?.list()) ?? null,
+    );
+    if (attempt !== autoAttempt.current) return;
+    if (kind) {
+      setToast('');
+      setAutoNotice({ kind, name });
+      return;
+    }
+    const { available, partial } = refusal;
+    setToast(autoFundingNotice(available, partial));
+    if (partial) return;
+    navigate(UI_VIEW.PAYMENTS);
+    if (available === false) setModal(UI_DIALOG.ADD_FUNDS);
+  }
   async function chooseAuto(name: string) {
     const policy = x402.state.policy;
     if (!policy?.autoRoutes?.some((route) => route.modelId === name)) return;
@@ -376,13 +410,16 @@ export function DesktopApp() {
       if (attempt !== autoAttempt.current) return;
       const available = autoFundingAvailable(policy, funding);
       if (
-        fundingBlocksSend(available) ||
-        (available === false && (partial || knownShortRenewal(funding)))
+        available !== true &&
+        (available !== false || partial || knownShortRenewal(funding))
       ) {
-        setToast(autoFundingNotice(available, partial));
-        if (partial) return;
-        navigate(UI_VIEW.PAYMENTS);
-        if (available === false) setModal(UI_DIALOG.ADD_FUNDS);
+        const refusal: AutoRefusal = {
+          policy,
+          observations: funding,
+          available,
+          partial,
+        };
+        await refuseAuto(name, attempt, refusal);
         return;
       }
     }
@@ -411,6 +448,21 @@ export function DesktopApp() {
     }
     setModel(next);
     setToast(next.name + ' selected');
+  }
+  function showSellers(name: string) {
+    navigate(UI_VIEW.MODELS);
+    setSellersOf(name);
+  }
+  function openAddFunds() {
+    navigate(UI_VIEW.PAYMENTS);
+    setModal(UI_DIALOG.ADD_FUNDS);
+  }
+  function runAutoNotice(action: PickAction, name: string) {
+    setAutoNotice(null);
+    if (action === PICK_ACTION.RETRY) void chooseAuto(name);
+    else if (action === PICK_ACTION.FUNDS) openAddFunds();
+    else if (action === PICK_ACTION.BILLING) navigate(UI_VIEW.PAYMENTS);
+    else showSellers(name);
   }
   function authorizeChatRequest() {
     const result = authorizeDemo(
@@ -492,10 +544,7 @@ export function DesktopApp() {
               navigate(UI_VIEW.CHAT);
               choose(offer);
             }}
-            onSellers={(name) => {
-              navigate(UI_VIEW.MODELS);
-              setSellersOf(name);
-            }}
+            onSellers={showSellers}
           />
         )}
       </MotionPresence>
@@ -716,17 +765,20 @@ export function DesktopApp() {
             buyer={x402}
             addFunds={() => {
               setPaidModel(null);
-              navigate(UI_VIEW.PAYMENTS);
-              setModal(UI_DIALOG.ADD_FUNDS);
+              openAddFunds();
+            }}
+            chooseAnother={() => {
+              setPaidModel(null);
+              showSellers(paidModel.name);
             }}
             review={() => {
               setPaidModel(null);
               navigate(UI_VIEW.PAYMENTS);
             }}
             close={() => setPaidModel(null)}
-            confirm={(policyId) => {
+            confirm={(policyId, waits) => {
               setConfirmedPolicy(policyId);
-              preparation.select(paidModel.offerId);
+              preparation.select(waits ? undefined : paidModel.offerId);
               setModel(paidModel);
               setPaidModel(null);
               setToast('Model selected');
@@ -773,6 +825,15 @@ export function DesktopApp() {
               </Button>
             </Modal>
           )
+        )}
+      </MotionPresence>
+      <MotionPresence>
+        {autoNotice && (
+          <PickNotice
+            kind={autoNotice.kind}
+            close={() => setAutoNotice(null)}
+            run={(action) => runAutoNotice(action, autoNotice.name)}
+          />
         )}
       </MotionPresence>
       <MotionPresence>

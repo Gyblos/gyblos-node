@@ -24,7 +24,7 @@ import {
 import { parseChannelSettings, type ChannelSettings } from './channel-settings';
 import { chatFailureReason, type ChatFailureReason } from './constants';
 import { recordNetwork, usdcMint } from './network/model';
-import { isNotSentReason } from './never-sent';
+import { isNotSentReason, type NeverSentReason } from './never-sent';
 import {
   parseX402ResultReply,
   type X402ResultReply,
@@ -52,6 +52,7 @@ export interface UncertainSpending {
   id: string;
   sessionId: string;
   maxAtomic: string;
+  scope?: string;
 }
 export interface X402Summary {
   available: boolean;
@@ -134,7 +135,14 @@ export function paidSellerLimitNotice(
     return 'Increase the budget in Billing. The remaining balance must cover the per-request maximum.';
   return undefined;
 }
-export class PaidSellerLimitError extends Error {}
+export class PaidSellerLimitError extends Error {
+  constructor(
+    message: string,
+    readonly reason?: NeverSentReason,
+  ) {
+    super(message);
+  }
+}
 export class StaleSellerOffer extends PaidSellerLimitError {}
 export function channelTermsRefusal(code: number | null) {
   if (code !== BUYER_SIDECAR_EXIT.OPEN_CHANNEL_DEPOSIT) return undefined;
@@ -229,10 +237,14 @@ function parseRecord(input: unknown): X402Record {
   };
 }
 function parseUncertain(input: unknown): UncertainSpending {
-  const { id, sessionId, maxAtomic } = (input ?? {}) as Record<string, unknown>;
+  const { id, sessionId, maxAtomic, scope } = (input ?? {}) as Record<
+    string,
+    unknown
+  >;
   if (!x402Id(id) || !x402Id(sessionId) || !buyerAtomic(maxAtomic))
     throw new Error('Invalid payment');
-  return { id, sessionId, maxAtomic };
+  const known = typeof scope === 'string' && { scope };
+  return { id, sessionId, maxAtomic, ...known };
 }
 export function parseX402Summary(input: unknown): X402Summary {
   if (!input || typeof input !== 'object') throw new Error('Invalid session');

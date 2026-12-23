@@ -200,10 +200,9 @@ void test('Billing releases a stale block after the catch resolves an accepted r
   const f = await multisellerLoopback();
   t.after(f.close);
   const pool = await f.options.pool();
-  const failure = new Error('Interrupted catalog resolution');
   const resolve = t.mock.method(pool, 'resolve');
   resolve.mock.mockImplementationOnce(async () => {
-    throw failure;
+    throw new Error('Interrupted catalog resolution');
   });
   const manager = createBuyerSessionPool({
     ...f.options,
@@ -211,10 +210,12 @@ void test('Billing releases a stale block after the catch resolves an accepted r
   });
   t.after(manager.close);
   const offer = f.offers[0]!;
-  await assert.rejects(
-    manager.execute(await offer.quote(1), offer.input, t.signal),
-    failure,
+  const { value } = await manager.execute(
+    await offer.quote(1),
+    offer.input,
+    t.signal,
   );
+  assert.equal(value.text, 'ok!');
   assert.equal(resolve.mock.callCount(), 2);
   assert.equal(await resolve.mock.calls[1]!.result, true);
   const [entry] = await inspectBatchPool(f.paths);

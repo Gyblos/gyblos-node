@@ -136,7 +136,7 @@ void test('active inference prevents a readiness check and recovery does not rep
   await source.observed.stop();
 });
 
-void test('inference cancels a pending check; its late success cannot restore readiness', async (context) => {
+void test('inference cancels a pending check; its late success cannot extend readiness', async (context) => {
   context.mock.timers.enable({ apis: ['setTimeout'] });
   const source = fixture();
   const { started, finish } = holdCheck(source);
@@ -153,7 +153,7 @@ void test('inference cancels a pending check; its late success cannot restore re
   finish();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(await checking, false);
-  assert.ok(source.observed.readiness().validUntil <= 10080);
+  assert.equal(source.observed.readiness().validUntil, 10100);
   await source.observed.stop();
 });
 

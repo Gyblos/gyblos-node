@@ -1,4 +1,5 @@
 // Routes authenticated buyers to separate financial hosts while preserving one global foreground turn.
+import { TRANSPORT_LIMITS } from '@gyblos/config';
 import {
   batchSessionTerminal,
   type BatchSellerRegistry,
@@ -9,7 +10,9 @@ import {
   batchFail,
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import type { SessionBlockApproval } from '@gyblos/protocol/session-blocks';
 import type { BatchExchangeTail } from '@gyblos/transport-iroh/batch-server';
 
 import {
@@ -31,15 +34,22 @@ export interface SellerSessionComposition {
 }
 type Common = Omit<SellerSessionOptions, 'buyerNodeId' | 'backend'>;
 type Options = Common & SellerSessionComposition;
+type ApproveRequest = Extract<
+  BatchChannelRequest,
+  { method: typeof BATCH_METHODS.APPROVE }
+>;
 interface State {
   options: Options;
   hosts: Map<string, SellerSessionHost>;
-  active?: Promise<unknown>;
+  turns: Map<string, Promise<unknown>>;
+  openings: Map<string, Promise<unknown>>;
+  retiring: Map<string, Promise<void>>;
   closed: boolean;
   long: ReturnType<typeof createLongRequestBudget>;
   stops: ReturnType<typeof createSellerStops>;
 }
 async function host(state: State, peer: string) {
+  await state.retiring.get(peer);
   let current = state.hosts.get(peer);
   if (!current) {
     current = await startSellerSessions({
@@ -52,46 +62,117 @@ async function host(state: State, peer: string) {
   }
   return current;
 }
+function retire(state: State, peer: string, current: SellerSessionHost) {
+  state.hosts.delete(peer);
+  const closing = current.close().finally(() => state.retiring.delete(peer));
+  state.retiring.set(peer, closing);
+  return closing;
+}
 async function admit(state: State, peer: string) {
   // The host calls this only after checking the signed quote. Timers can settle
   // channels while a buyer is offline; release those handles before admitting more.
-  const retired = new Map<string, SellerSessionHost>();
+  const retired: Promise<void>[] = [];
   const allowed = await state.options.registry.permits(peer, (entries) => {
     const retained = new Set(entries.map((entry) => entry.buyerNodeId));
     for (const [buyer, current] of state.hosts) {
-      if (buyer !== peer && !retained.has(buyer)) retired.set(buyer, current);
+      if (
+        buyer !== peer &&
+        !retained.has(buyer) &&
+        !state.openings.has(buyer) &&
+        !state.turns.has(buyer)
+      )
+        retired.push(retire(state, buyer, current));
     }
   });
-  for (const [buyer, current] of retired) {
-    await current.close();
-    state.hosts.delete(buyer);
-  }
+  await Promise.all(retired);
   if (!allowed) return batchFail(SESSION_CODES.BUSY);
 }
-async function run<T>(
-  state: State,
+const MAX_OPENINGS = Math.max(
+  1,
+  Math.floor(TRANSPORT_LIMITS.maxConcurrent / 2),
+);
+const servesAnother = (state: State) => state.turns.size > 0;
+function requireFree(state: State, peer: string) {
+  if (state.closed) return batchFail(SESSION_CODES.UNAVAILABLE);
+  if (state.turns.has(peer) || state.openings.has(peer))
+    return batchFail(SESSION_CODES.BUSY);
+}
+async function occupy<T>(
+  occupied: Map<string, Promise<unknown>>,
+  peer: string,
   signal: AbortSignal,
   execute: () => Promise<T>,
 ) {
-  if (state.closed) return batchFail(SESSION_CODES.UNAVAILABLE);
-  if (state.active) return batchFail(SESSION_CODES.BUSY);
   signal.throwIfAborted();
   const operation = Promise.resolve().then(execute);
-  state.active = operation;
+  occupied.set(peer, operation);
   try {
     return await operation;
   } catch (error) {
     throw batchError(error);
   } finally {
-    state.active = undefined;
+    occupied.delete(peer);
   }
+}
+async function run<T>(
+  state: State,
+  peer: string,
+  signal: AbortSignal,
+  execute: () => Promise<T>,
+  method?: BatchChannelRequest['method'],
+) {
+  requireFree(state, peer);
+  if (servesAnother(state))
+    return batchFail(
+      method === BATCH_METHODS.EXECUTE
+        ? PAID_EXECUTION_CODES.BUSY
+        : SESSION_CODES.BUSY,
+    );
+  return occupy(state.turns, peer, signal, execute);
+}
+async function openBeside<T>(
+  state: State,
+  peer: string,
+  signal: AbortSignal,
+  execute: () => Promise<T>,
+) {
+  requireFree(state, peer);
+  if (state.openings.size >= MAX_OPENINGS) return batchFail(SESSION_CODES.BUSY);
+  return occupy(state.openings, peer, signal, execute);
 }
 async function close(state: State) {
   state.closed = true;
-  await state.active?.catch(() => {});
+  await Promise.allSettled([
+    ...state.turns.values(),
+    ...state.openings.values(),
+  ]);
   await Promise.allSettled(
     [...state.hosts.values()].map((current) => current.close()),
   );
+}
+async function approve(
+  state: State,
+  current: SellerSessionHost,
+  request: ApproveRequest,
+  peer: string,
+  signal: AbortSignal,
+) {
+  const reply = await current.service.exchange(request, peer, signal);
+  const { bill, voucher } = request.params;
+  state.long.approved(peer, bill.requestId, voucher.channelId);
+  return reply;
+}
+async function resumeBlock(
+  state: State,
+  current: SellerSessionHost,
+  approval: SessionBlockApproval,
+  peer: string,
+  signal: AbortSignal,
+) {
+  if (!current.service.resumeBlock) return batchFail(SESSION_CODES.UNAVAILABLE);
+  const ack = await current.service.resumeBlock(approval, peer, signal);
+  state.long.approved(peer, approval.requestId, approval.channelId);
+  return ack;
 }
 function exchange(
   state: State,
@@ -101,7 +182,14 @@ function exchange(
   ...tail: BatchExchangeTail
 ) {
   const [onDelta, blocks, blockMode, route, onFragment] = tail;
-  return run(state, signal, async () => {
+  const own = state.hosts.get(peer);
+  if (own && request.method === BATCH_METHODS.APPROVE)
+    return approve(state, own, request, peer, signal);
+  if (own && request.method === BATCH_METHODS.SNAPSHOT)
+    return own.service.exchange(request, peer, signal);
+  const opensChannel =
+    request.method === BATCH_METHODS.OPEN && !own?.channelOpen?.();
+  const work = async () => {
     signal.throwIfAborted();
     if (
       state.options.requireBuyerAccess &&
@@ -130,12 +218,6 @@ function exchange(
         );
       });
       if (cut && current.chargedAtomic?.() === charged) cut.unpaid();
-      if (request.method === BATCH_METHODS.APPROVE)
-        state.long.approved(
-          peer,
-          request.params.bill.requestId,
-          request.params.voucher.channelId,
-        );
       return reply;
     } catch (error) {
       if (
@@ -152,7 +234,10 @@ function exchange(
         await current.close();
       }
     }
-  });
+  };
+  return opensChannel
+    ? openBeside(state, peer, signal, work)
+    : run(state, peer, signal, work, request.method);
 }
 export async function startSellerSessionHost(
   options: Options,
@@ -161,6 +246,9 @@ export async function startSellerSessionHost(
   const state: State = {
     options,
     hosts: new Map(),
+    turns: new Map(),
+    openings: new Map(),
+    retiring: new Map(),
     closed: false,
     long: createLongRequestBudget(options.longRequests ?? true, options.now),
     stops: createSellerStops(),
@@ -179,20 +267,17 @@ export async function startSellerSessionHost(
       stop: state.stops.stop,
       exchange: (request, peer, signal, ...tail) =>
         exchange(state, request, peer, signal, ...tail),
-      resumeBlock: (approval, peer, signal) =>
-        run(state, signal, async () => {
-          if (
-            !state.hosts.has(peer) &&
-            !(await state.options.registry.backend(peer).inspect())?.recoverable
-          )
+      resumeBlock: (approval, peer, signal) => {
+        const own = state.hosts.get(peer);
+        if (own) return resumeBlock(state, own, approval, peer, signal);
+        return run(state, peer, signal, async () => {
+          const backend = state.options.registry.backend(peer);
+          if (!(await backend.inspect())?.recoverable)
             return batchFail(SESSION_CODES.UNAVAILABLE);
           const current = await host(state, peer);
-          if (!current.service.resumeBlock)
-            return batchFail(SESSION_CODES.UNAVAILABLE);
-          const ack = await current.service.resumeBlock(approval, peer, signal);
-          state.long.approved(peer, approval.requestId, approval.channelId);
-          return ack;
-        }),
+          return resumeBlock(state, current, approval, peer, signal);
+        });
+      },
     },
     close: () => close(state),
   };

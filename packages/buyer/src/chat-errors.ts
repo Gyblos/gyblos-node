@@ -99,7 +99,10 @@ export function freeErrorView(error: unknown): ChatErrorView {
       error instanceof FreeClientError || error instanceof FreeExecutionError
         ? error
         : {},
-    detail: error instanceof FreeBuyerError ? error.detail : undefined,
+    detail:
+      error instanceof FreeBuyerError || error instanceof FreeSelectionFailure
+        ? error.detail
+        : undefined,
     param: error instanceof FreeBuyerError ? error.param : null,
     cooldownUntil:
       selected && 'cooldownUntil' in selected

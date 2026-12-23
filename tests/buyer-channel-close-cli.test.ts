@@ -1,13 +1,8 @@
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
-import test, { type TestContext } from 'node:test';
+import test from 'node:test';
 
 import { PAID_WITHDRAW_CODES } from '@gyblos/buyer/constants';
-import {
-  closeExplanation,
-  openingRefusal,
-} from '@gyblos/node-app/buyer-channel-close-cli';
-import { main as channelsMain } from '@gyblos/node-app/buyer-channels-cli';
+import { closeExplanation } from '@gyblos/node-app/buyer-channel-close-cli';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { WITHDRAW_STEPS } from '@gyblos/node/buyer-withdraw';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
@@ -20,108 +15,16 @@ import {
   SESSION_CODES,
   SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
-import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
+import {
+  DOCS,
+  explain,
+  offline,
+  opened,
+  opening,
+  run,
+} from './support/channel-close-cli';
 import { multisellerLoopback } from './support/multiseller-session';
-
-const explain = (minutes: number) =>
-  `The seller is asked to settle now and your refund arrives right away. If the seller doesn't answer, your wallet closes the channel on chain: the seller has ${minutes} minutes to claim what you already spent, then the rest comes back to your wallet. This needs a small SOL network fee.\n`;
-const DOCS =
-  'Details: https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel\n';
-
-type Fixture = Awaited<ReturnType<typeof multisellerLoopback>>;
-type Pool = ReturnType<typeof createBuyerSessionPool>;
-
-async function opened(t: TestContext, second = '56'.repeat(32)) {
-  const f = await multisellerLoopback(undefined, undefined, undefined, {
-    buyerNodeId: '12'.repeat(32),
-    sellers: ['34'.repeat(32), second],
-  });
-  t.after(f.close);
-  const signal = new AbortController().signal;
-  const pool = createBuyerSessionPool(f.options);
-  await pool.execute(await f.offers[0]!.quote(1), f.offers[0]!.input, signal);
-  await pool.execute(await f.offers[1]!.quote(2), f.offers[1]!.input, signal);
-  await pool.close();
-  return f;
-}
-
-function run(
-  f: Fixture,
-  args: readonly string[],
-  overrides: {
-    pool?: () => Pool;
-    closeChannel?: Pool['closeChannel'];
-    close?: () => Promise<void>;
-    start?: () => Promise<never>;
-    withdraw?: (channelId: string) => Promise<BatchRecoveryResult | null>;
-    mainnet?: boolean;
-    confirm?: (question: string) => Promise<boolean>;
-  } = {},
-) {
-  const out: string[] = [];
-  const err: string[] = [];
-  const withdrawn: string[] = [];
-  const questions: string[] = [];
-  const records: DiagnosticRecord[] = [];
-  let started = 0;
-  const code = channelsMain(['close', ...args], {
-    environment: { GYBLOS_HOME: join(f.a.root, 'multi') },
-    now: f.a.now,
-    out: (text) => out.push(text),
-    err: (text) => err.push(text),
-    diagnostics: (record) => records.push(record),
-    start: async () => {
-      started++;
-      if (overrides.start) return overrides.start();
-      const pool = (
-        overrides.pool ?? (() => createBuyerSessionPool(f.options))
-      )();
-      return {
-        closeChannel: overrides.closeChannel ?? pool.closeChannel,
-        close: async () => {
-          await pool.close();
-          await overrides.close?.();
-        },
-      };
-    },
-    withdraw: async (channelId) => {
-      withdrawn.push(channelId);
-      return (await overrides.withdraw?.(channelId)) ?? null;
-    },
-    wallet: async () => ({
-      mainnet: overrides.mainnet ?? false,
-      buyer: 'synthetic-buyer-wallet',
-    }),
-    confirm: async (question) => {
-      questions.push(question);
-      return (await overrides.confirm?.(question)) ?? false;
-    },
-  });
-  return {
-    code,
-    out,
-    err,
-    withdrawn,
-    questions,
-    records,
-    started: () => started,
-  };
-}
-
-function offline(f: Fixture) {
-  return () =>
-    createBuyerSessionPool({
-      ...f.options,
-      operationMs: 1000,
-      endpoint: {
-        ...f.options.endpoint,
-        connect: async () => {
-          throw new Error('synthetic seller offline');
-        },
-      },
-    });
-}
 
 void test('gyblos buyer channels close settles one channel with its seller and prints spent and returned USDC', async (t) => {
   const f = await opened(t);
@@ -188,33 +91,6 @@ void test('a seller that does not answer falls back to the buyer withdrawal of t
   );
 });
 
-void test('a close the chain has not confirmed is not reported as requested', async (t) => {
-  const f = await opened(t);
-  const result = run(f, ['34343434', '--yes'], {
-    pool: offline(f),
-    mainnet: true,
-    withdraw: async (id) => ({
-      channelId: id,
-      step: WITHDRAW_STEPS.CLOSE_REQUESTED,
-      transaction: 'synthetic-signature',
-      confirmed: false,
-      retryAfterSeconds: 905,
-      settlement: null,
-      failure: null,
-      failurePhase: null,
-    }),
-  });
-  assert.equal(await result.code, 2);
-  assert.deepEqual(result.err, []);
-  assert.equal(
-    result.out.join(''),
-    explain(15) +
-      'Seller 34343434 did not answer, so the buyer closes the channel on chain itself, as `gyblos buyer withdraw` does.\n' +
-      'The close was sent, but the chain has not confirmed it, so it may not have been accepted. A running buyer (`gyblos buyer start` or the desktop app) checks it and finishes the close; `gyblos buyer channels` shows when the channel is closed.\n' +
-      DOCS,
-  );
-});
-
 void test('on mainnet the withdrawal fallback asks first and signs nothing without a yes', async (t) => {
   const f = await opened(t);
   const result = run(f, ['3434'], { pool: offline(f), mainnet: true });
@@ -240,31 +116,50 @@ void test('a channel with a request in flight is not closed', async (t) => {
   );
 });
 
-void test('an uncertain channel is refused before the buyer starts', async (t) => {
+void test('a channel with a pending signature closes once the seller takes it, and not before', async (t) => {
   const f = await multisellerLoopback();
   const pool = createBuyerSessionPool(f.options);
-  t.after(async () => {
-    await pool.close();
-    await f.close();
-  });
-  t.mock.method(f.a.seller(), 'accept', async () => {
+  t.after(f.close);
+  const refusing = t.mock.method(f.a.seller(), 'accept', async () => {
     throw new Error('synthetic lost approval');
   });
-  await assert.rejects(
-    pool.execute(
-      await f.offers[0]!.quote(1),
-      f.offers[0]!.input,
-      new AbortController().signal,
-    ),
+  await pool.execute(
+    await f.offers[0]!.quote(1),
+    f.offers[0]!.input,
+    new AbortController().signal,
   );
-  const result = run(f, ['3434']);
-  assert.equal(await result.code, 1);
-  assert.equal(result.started(), 0);
-  assert.deepEqual(result.withdrawn, []);
+  await pool.close();
+  const refused = run(f, ['3434']);
+  assert.equal(await refused.code, 1);
+  assert.deepEqual(refused.withdrawn, []);
   assert.equal(
-    result.err.join(''),
+    refused.err.join(''),
     'The channel with seller 34343434 has an uncertain payment; nothing was closed. Reconcile it first with `gyblos buyer withdraw`.\n',
   );
+  refusing.mock.restore();
+  const closed = run(f, ['3434']);
+  assert.equal(await closed.code, undefined, closed.err.join(''));
+  assert.deepEqual(closed.withdrawn, []);
+  assert.deepEqual(f.a.calls, ['deposit', 'refund']);
+});
+
+void test('a channel that is still opening is checked on chain and closes once its deposit shows', async (t) => {
+  const f = await opening(t);
+  const waiting = run(f, ['3434']);
+  assert.equal(await waiting.code, 1);
+  assert.equal(
+    waiting.err.join(''),
+    'The channel with seller 34343434 is still opening; nothing was closed. Try again in a minute.\n',
+  );
+  const none = new PaymentSessionError(SESSION_CODES.INVALID);
+  const empty = run(f, ['3434'], { closeChannel: () => Promise.reject(none) });
+  assert.equal(await empty.code, undefined, empty.err.join(''));
+  assert.match(empty.out.join(''), /Nothing was left to withdraw on chain/);
+  f.show();
+  const closed = run(f, ['3434']);
+  assert.equal(await closed.code, undefined, closed.err.join(''));
+  assert.deepEqual([...empty.withdrawn, ...closed.withdrawn], []);
+  assert.deepEqual(f.a.calls, ['deposit', 'refund']);
 });
 
 void test('an unknown or ambiguous seller id is refused before the buyer starts', async (t) => {
@@ -391,10 +286,4 @@ void test('a seller id prefix that is not hex prints the usage', async (t) => {
       'Usage: gyblos buyer channels close <seller id prefix> [--yes] [--json]\n',
     );
   }
-});
-
-void test('a close refused while the channel opens says what finishes the opening', () => {
-  assert.match(openingRefusal('1a2b3c4d'), /still opening; nothing was closed/);
-  assert.match(openingRefusal('1a2b3c4d'), /`gyblos buyer start`/);
-  assert.match(openingRefusal('1a2b3c4d'), /`gyblos buyer withdraw`/);
 });

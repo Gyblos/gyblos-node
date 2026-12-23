@@ -257,18 +257,17 @@ void test('lost streamed approval ACK recovers only the original financial appro
   });
   const chunks: string[] = [];
   f.loseAck();
-  await assert.rejects(
-    f
-      .buyer()
-      .execute(
-        await f.quote(1),
-        CONVERSATION_INPUT,
-        new AbortController().signal,
-        async (text) => {
-          chunks.push(text);
-        },
-      ),
-  );
+  const { value } = await f
+    .buyer()
+    .execute(
+      await f.quote(1),
+      CONVERSATION_INPUT,
+      new AbortController().signal,
+      async (text) => {
+        chunks.push(text);
+      },
+    );
+  assert.equal(value.text, 'ok!');
   assert.deepEqual(chunks, ['ok', '!']);
   const before = f.rig.buyer.snapshot();
   await f.restart();

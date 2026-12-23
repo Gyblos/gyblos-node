@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
+import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
 import type { BuyerQuoteWinner } from '@gyblos/node/buyer-quote-execution';
 import {
   createBuyerRouter,
@@ -49,6 +50,7 @@ async function soleSeller(pinned = false) {
     }) satisfies BuyerRoutePorts<string>;
   return {
     router,
+    clock: source.a,
     ports,
     order,
     entered: entered.promise,
@@ -168,6 +170,28 @@ void test('a request waiting for the only seller that keeps answering busy ends 
   await assert.rejects(waiting, (error) => error === reason);
   assert.ok(state.calls >= 1);
   assert.deepEqual(host.order, []);
+});
+
+void test('a question that its only seller refuses again and again ends as busy after the time of one request', async (t) => {
+  const host = await soleSeller();
+  t.after(host.close);
+  const sent: number[] = [];
+  await assert.rejects(
+    host.router.execute(
+      {
+        ...host.ports('refused'),
+        paid: async ({ nodeId }, _signal, sending) => {
+          sending?.();
+          sent.push(host.clock.now());
+          host.clock.time(host.clock.now() + 100_000);
+          throw new UnsentSellerBusyError(nodeId, true);
+        },
+      },
+      AbortSignal.timeout(15_000),
+    ),
+    { code: BUYER_ROUTING_CODES.BUSY },
+  );
+  assert.equal(sent.length, 3);
 });
 
 void test('a sole seller that can never take the request still ends busy without waiting', async (t) => {

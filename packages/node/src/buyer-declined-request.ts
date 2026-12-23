@@ -1,3 +1,4 @@
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
   BATCH_METHODS,
   BatchChannelError,
@@ -16,7 +17,8 @@ import {
 
 import { closeBatchChannel } from './batch-buyer-close';
 import type { BuyerBatchContext } from './batch-buyer-types';
-import { UnsentSellerBusyError } from './buyer-paid-error';
+import { remoteBusy, UnsentSellerBusyError } from './buyer-paid-error';
+import { growingPause } from './operation';
 
 type DeclinedCode =
   typeof SESSION_CODES.REQUEST_DECLINED | typeof PAID_EXECUTION_CODES.ENGINE;
@@ -47,6 +49,25 @@ function refusedAgain(buyer: SessionBuyer, held: boolean) {
   else emptyRefusals.set(buyer, refusal);
   return again;
 }
+async function provenSnapshot<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  channelId: string,
+  signal: AbortSignal,
+  halt: AbortSignal | undefined,
+) {
+  const pause = growingPause(
+    BATCH_SESSION_DEFAULTS.busyResendMs,
+    BATCH_SESSION_DEFAULTS.busyResendMaxMs,
+    halt ? AbortSignal.any([signal, halt]) : signal,
+  );
+  for (;;)
+    try {
+      return await context.rpc(BATCH_METHODS.SNAPSHOT, { channelId }, signal);
+    } catch (error) {
+      if (!remoteBusy(error)) throw error;
+      await pause();
+    }
+}
 export async function verifyDecline<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   request: SessionRequest,
@@ -56,9 +77,11 @@ export async function verifyDecline<Remote extends BatchDestination>(
 ): Promise<never> {
   const { buyer } = context.options;
   const { channelId } = buyer.snapshot();
+  const halt = context.options.stopping?.(request.requestId)?.halt;
   const refused =
     failure instanceof BatchClientError && failure.remote && failure.sent;
-  const busy = refused && failure.code === SESSION_CODES.BUSY;
+  const busy = refused && remoteBusy(failure);
+  const ownChannel = busy && failure.code === SESSION_CODES.BUSY;
   if (
     !refused ||
     (busy ? shown : !declinedCode(failure.code)) ||
@@ -66,11 +89,7 @@ export async function verifyDecline<Remote extends BatchDestination>(
   )
     throw failure;
   try {
-    const result = await context.rpc(
-      BATCH_METHODS.SNAPSHOT,
-      { channelId },
-      signal,
-    );
+    const result = await provenSnapshot(context, channelId, signal, halt);
     if (
       !('snapshot' in result) ||
       result.snapshot.state !== SESSION_STATES.OPEN ||
@@ -80,13 +99,19 @@ export async function verifyDecline<Remote extends BatchDestination>(
     )
       throw failure;
     await buyer.releaseDeclined(channelId, request);
-    if (busy && refusedAgain(buyer, result.snapshot.reservedAtomic !== '0'))
-      await closeBatchChannel(context, signal);
+    if (
+      ownChannel &&
+      refusedAgain(buyer, result.snapshot.reservedAtomic !== '0')
+    )
+      await closeBatchChannel(context, signal).catch(() => undefined);
   } catch {
+    if (busy && halt?.aborted && !signal.aborted)
+      throw new DeclinedChannelRequest(context.terms.sellerNodeId);
     throw failure;
   }
   await context.options.onDeclined?.();
-  if (busy) throw new UnsentSellerBusyError(context.terms.sellerNodeId, true);
+  if (busy && !halt?.aborted)
+    throw new UnsentSellerBusyError(context.terms.sellerNodeId, true);
   throw new DeclinedChannelRequest(
     context.terms.sellerNodeId,
     declinedCode(failure.code),

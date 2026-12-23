@@ -12,6 +12,7 @@ import {
 } from './Icons';
 import { LogoArt } from './LogoArt';
 import { Facts, Pair } from './Management';
+import { unofficialAuthor } from './model-author';
 import { savedFavorites, toggleSavedFavorite } from './model-favorites';
 import { chatModelFamily } from './model-mark';
 import {
@@ -264,6 +265,7 @@ function ModelRow({
 }) {
   const { name, offers, selected, choosesSeller } = group;
   const row = useRef<HTMLDivElement>(null);
+  const author = unofficialAuthor(name);
   return (
     <div className="gy-option" ref={row}>
       <MenuItem
@@ -279,6 +281,7 @@ function ModelRow({
         leading={<ModelMark family={chatModelFamily(offers[0])} name={name} />}
         badge={
           <>
+            {author && <span className="gy-author">by {author}</span>}
             {choosesSeller && (
               <CaretRight size={13} className="preview-menu-caret" />
             )}

@@ -11,6 +11,7 @@ import type {
 } from '@gyblos/protocol/buyer-api';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
+import type { ChannelSettings } from '../channel-settings';
 import { fundingHandlers } from './handlers';
 import { FUNDING } from './model';
 import { fundingBalanceReport, fundingReads } from './reads';
@@ -30,6 +31,7 @@ export function registerFunding(
   authorized: () => boolean,
   wallet: (payer: string) => Promise<BuyerWalletBalance | null>,
   sink: DiagnosticSink | undefined,
+  channels: () => ChannelSettings | undefined,
 ) {
   const handlers = fundingHandlers({
     accepts: (event) =>
@@ -43,10 +45,18 @@ export function registerFunding(
     resolveOffer,
     fundable,
     welcome,
-    switching: (current, seller) =>
-      managed()
-        ? switchingCredit(environment, current, seller)
-        : Promise.resolve(null),
+    switching: (current, seller, availableAtomic) => {
+      if (!managed()) return Promise.resolve(null);
+      const whenExhausted = channels()?.whenExhausted;
+      return switchingCredit(
+        environment,
+        current,
+        seller,
+        availableAtomic === null || !whenExhausted
+          ? undefined
+          : { availableAtomic, whenExhausted, now: Date.now() },
+      );
+    },
     remaining: (_current, seller) => inspectChannel(seller),
     prepare: (seller) => prepareChannel(seller),
     copy: (text) => clipboard.writeText(text),

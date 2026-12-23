@@ -131,7 +131,7 @@ function unsentOpeningView(error: UnsentOpeningError): ChatErrorView {
     ...unavailable(error.code, true),
     detail:
       error.code === SESSION_CODES.FEE_PAYER_RENT && !error.proven
-        ? 'This seller or model is not available for this request right now. Your message was not sent. Choose another seller or model.'
+        ? 'The seller refused to open a payment channel: it says that its fee payer cannot pay the network rent. Your question was not sent. Choose another seller, or ask the seller to add SOL to its fee payer. The buyer checks the deposit on chain before it pays this seller again.'
         : unsentOpeningDetails[error.code],
   };
 }

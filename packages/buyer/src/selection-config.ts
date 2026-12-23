@@ -93,6 +93,7 @@ export interface BuyerSelectionConfig {
   sellers: StaticControlSeller[];
   confirmedListings?: ConfirmedListing[];
   pinnedNodeId?: string;
+  filePinned?: true;
   discovery?: BuyerDiscoveryConfig;
   identity?: BuyerIdentityConfig;
   // Milliseconds quotes may race; when absent, the caller's windowMs, else BUYER_SELECTION.windowMs.

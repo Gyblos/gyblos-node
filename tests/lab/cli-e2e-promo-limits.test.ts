@@ -18,6 +18,7 @@ import {
   PROMO_LISTED_CHARGE,
   promoAnswer,
   promoCharge,
+  promoPaid,
   redeemedPromos,
   roomyPrices,
   savePromo,
@@ -67,7 +68,10 @@ void test(
       const buyer = await host.buyer([seller], roomyPrices);
 
       await savePromo(buyer, foreign);
-      assert.equal(await promoCharge(buyer), PROMO_LISTED_CHARGE);
+      assert.deepEqual(await promoPaid(buyer), {
+        charge: PROMO_LISTED_CHARGE,
+        notices: [],
+      });
       assert.deepEqual(await redeemedPromos(other), [[5000, 0]]);
 
       await host.advance(DAY_MS);

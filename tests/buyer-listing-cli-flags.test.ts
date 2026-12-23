@@ -66,8 +66,14 @@ void test('chat reports a seller price drop on its progress output and does not 
             notify({
               nodeId: NODE,
               modelId: 'model-a',
-              listed: { inputAtomicPerMtok: '100', outputAtomicPerMtok: '200' },
-              live: { inputAtomicPerMtok: '80', outputAtomicPerMtok: '150' },
+              listed: {
+                inputAtomicPerMtok: '100000',
+                outputAtomicPerMtok: '400000',
+              },
+              live: {
+                inputAtomicPerMtok: '80000',
+                outputAtomicPerMtok: '300000',
+              },
             });
           throw new Error('stop before a buyer starts');
         },
@@ -86,10 +92,9 @@ void test('chat reports a seller price drop on its progress output and does not 
   } finally {
     process.exitCode = previous;
   }
-  assert.equal(lines.length, 1);
-  assert.match(lines[0] ?? '', new RegExp(`${NODE} lowered its price`));
-  assert.match(lines[0] ?? '', /input 100 -> 80/);
-  assert.match(lines[0] ?? '', /paid at the lower price/);
+  assert.deepEqual(lines, [
+    `Seller ${NODE} lowered its price for model-a: from 0.10 to 0.08 USDC input and from 0.40 to 0.30 USDC output per million tokens. This question is paid at the lower price.\n`,
+  ]);
 });
 
 void test('chat requests Auto ceilings only after explicit consent', async (t) => {

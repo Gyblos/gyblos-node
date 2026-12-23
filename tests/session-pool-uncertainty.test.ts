@@ -11,7 +11,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { multisellerLoopback } from './support/multiseller-session';
 import { poolUnresolved } from './support/pool-unresolved';
 
-void test('failed delivery in A retains its commitment and blocks only A without retry', async (t) => {
+void test('an undelivered approval in A retains its commitment and blocks only A without retry', async (t) => {
   const fixture = await multisellerLoopback();
   const buyer = createBuyerSessionPool(fixture.options);
   t.after(async () => {
@@ -21,13 +21,12 @@ void test('failed delivery in A retains its commitment and blocks only A without
   t.mock.method(fixture.a.seller(), 'accept', async () => {
     throw new Error('Synthetic lost approval');
   });
-  await assert.rejects(
-    buyer.execute(
-      await fixture.offers[0]!.quote(1),
-      fixture.offers[0]!.input,
-      new AbortController().signal,
-    ),
+  const { value } = await buyer.execute(
+    await fixture.offers[0]!.quote(1),
+    fixture.offers[0]!.input,
+    new AbortController().signal,
   );
+  assert.equal(value.text, 'ok!');
   assert.equal(await poolUnresolved(buyer), true);
   const seller = fixture.a.terms.sellerNodeId;
   assert.equal(await buyer.unresolved(seller), true);

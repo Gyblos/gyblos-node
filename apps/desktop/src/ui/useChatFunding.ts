@@ -1,6 +1,11 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 
 import type { BuyerFunding } from '../funding/model';
+import {
+  everyWhileVisible,
+  whenVisible,
+  whenVisibleAfter,
+} from './balance-watch';
 import { CHANNEL_ROWS } from './channel-rows';
 import {
   knownTotal,
@@ -28,21 +33,25 @@ function useNewerBalance(
   useEffect(() => {
     if (!behind) return;
     let live = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancel = () => {};
     const read = async (retries: number) => {
       await balanceReadsIdle();
       if (!live) return;
+      if (document.hidden) {
+        cancel = whenVisible(() => void read(retries));
+        return;
+      }
       const { funding } = await observeBuyerFunding(payer);
       if (!live) return;
       if (funding?.balanceAtomic == null) setFailedAfter(changedAfter);
       const delay = balanceRetryDelay(null, retries, payer);
       if (delay !== null)
-        timer = setTimeout(() => void read(retries + 1), delay);
+        cancel = whenVisibleAfter(delay, () => void read(retries + 1));
     };
-    void read(0);
+    cancel = whenVisible(() => void read(0));
     return () => {
       live = false;
-      clearTimeout(timer);
+      cancel();
     };
   }, [behind, changedAfter, payer]);
   return failedAfter;
@@ -55,13 +64,14 @@ function useUnseenRefund(
   active: boolean,
   wallet: Pick<BuyerFunding, 'payer' | 'network'> | null,
   read: Reading,
-  poll: () => void,
+  { poll, refresh }: { poll: () => void; refresh: () => Promise<boolean> },
 ) {
   const [last, setLast] = useState<(LandedMoney & { since: number }) | null>(
     null,
   );
   const [lastOwner, setLastOwner] = useState<string | null>(null);
   const [doubted, setDoubted] = useState<string | null>(null);
+  const [due, setDue] = useState<string | null>(null);
   const [waived, setWaived] = useState<string | null>(null);
   const { balanceAtomic, landed, since } = read;
   const owner = wallet && wallet.payer + wallet.network;
@@ -83,17 +93,35 @@ function useUnseenRefund(
   if (confirmed?.since !== last?.since) setLast(confirmed);
   if (doubt !== doubted) setDoubted(doubt);
   if (doubt === null && waived !== null) setWaived(null);
+  if (doubt === null && due !== null) setDue(null);
   useEffect(() => {
     if (doubted === null) return;
-    const waive = () => setWaived(doubted);
-    const timer = setTimeout(waive, CHANNEL_ROWS.unseenRefundMs);
+    const timer = setTimeout(
+      () => setDue(doubted),
+      CHANNEL_ROWS.unseenRefundMs,
+    );
     return () => clearTimeout(timer);
   }, [doubted]);
+  const ending = active && doubted !== null && due === doubted;
+  useEffect(() => {
+    if (!ending) return;
+    let live = true;
+    const list = async () => {
+      const listed = await refresh();
+      if (!live) return;
+      if (listed) setWaived(doubted);
+      else await list();
+    };
+    const cancel = whenVisible(() => void list());
+    return () => {
+      live = false;
+      cancel();
+    };
+  }, [ending, doubted, refresh]);
   const waiting = active && unseen;
   useEffect(() => {
     if (!waiting) return;
-    const timer = setInterval(poll, CHANNEL_ROWS.pollMs);
-    return () => clearInterval(timer);
+    return everyWhileVisible(CHANNEL_ROWS.pollMs, poll);
   }, [waiting, poll]);
   return unseen;
 }
@@ -132,7 +160,7 @@ function useKnownTotal(
   const renew =
     active && busy && !opening && !next && wallet ? wallet.payer : null;
   useEffect(() => {
-    if (renew) void observeBuyerFunding(renew);
+    if (renew) return whenVisible(() => void observeBuyerFunding(renew));
   }, [renew]);
   return opening ? next : null;
 }
@@ -185,7 +213,7 @@ export function useChatFunding({
     settled,
     agreed: settled && openChannels.balanceSince === since,
   };
-  const unseenRefund = useUnseenRefund(active, wallet, read, openChannels.poll);
+  const unseenRefund = useUnseenRefund(active, wallet, read, openChannels);
   const known = useKnownTotal(active, busy, wallet, {
     ...read,
     agreed: read.agreed && !unseenRefund,

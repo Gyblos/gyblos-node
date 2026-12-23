@@ -324,13 +324,14 @@ export function failPaidRun(
   seller?: string,
 ): ChatSession {
   if (session.paymentRun?.id !== id) {
-    if (!isNotSentReason(failureReason)) return session;
+    const credit = failureReason === CHAT_FAILURE.WELCOME_CREDIT;
+    if (!credit && !isNotSentReason(failureReason)) return session;
     const stopped = session.messages.find(
       (message) =>
         message.id === id + '-assistant' &&
         message.paymentMethod === PAYMENT_METHOD.USDC &&
         message.state === MESSAGE_STATE.STOPPED &&
-        !message.text,
+        (credit || !message.text),
     );
     if (!stopped) return session;
     return {

@@ -286,9 +286,7 @@ void test('settling every channel does not spend the whole time waiting for one 
   const accept = t.mock.method(seller, 'accept', async () => {
     throw new Error('Synthetic lost approval');
   });
-  await assert.rejects(
-    buyer.execute(await first.quote(3), first.input, t.signal),
-  );
+  await buyer.execute(await first.quote(3), first.input, t.signal);
   accept.mock.restore();
   const asked = batchDeferred<void>();
   const resume = batchDeferred<void>();
