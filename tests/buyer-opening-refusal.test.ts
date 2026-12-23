@@ -9,13 +9,26 @@ import { desktopBuyerFailure } from '@gyblos/desktop/buyer-error';
 import { NEVER_SENT_REASON } from '@gyblos/desktop/never-sent';
 import { actionFailure } from '@gyblos/desktop/x402-failure';
 import { X402_ACTION } from '@gyblos/desktop/x402-model';
-import { UnsentOpeningError } from '@gyblos/node/batch-buyer';
+import {
+  DeclinedChannelRequest,
+  UnsentOpeningError,
+  UnsentSessionPreflightError,
+} from '@gyblos/node/batch-buyer';
 import {
   UnsentChannelRequestError,
   UnsentLongRequestError,
+  UnsentSellerChoiceError,
 } from '@gyblos/node/buyer-session';
+import { UnsentChannelLimitError } from '@gyblos/node/session-policy';
 import { BatchChannelError } from '@gyblos/protocol/batch-channel';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import { PaymentError } from '@gyblos/protocol/payment';
+import {
+  PaymentSessionError,
+  SESSION_CODES,
+} from '@gyblos/protocol/payment-session';
+import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/payments/constants';
+import { BatchClientError } from '@gyblos/transport-iroh/batch-client';
 
 import { policy } from './support/desktop-stream';
 
@@ -86,16 +99,72 @@ void test('a deposit the buyer proved absent is the only one said to have moved 
   ])
     assert.equal(
       await shownReason(refusal, false),
-      NEVER_SENT_REASON.SELLER_UNAVAILABLE,
+      NEVER_SENT_REASON.NOT_PREPARED,
     );
 });
 
-void test('an opening still waiting for the network never says that nothing was charged', async () => {
+void test('an opening the buyer still sees waiting for the network keeps its own reason', async () => {
   assert.equal(
     await shownReason(
       new UnsentOpeningError(SESSION_CODES.OPENING_PENDING),
-      false,
+      true,
     ),
     NEVER_SENT_REASON.DEPOSIT_PENDING,
   );
+});
+
+void test('no code that a seller sends carries the mark of a check by the buyer', async () => {
+  for (const code of [
+    ...Object.values(SESSION_CODES),
+    ...Object.values(PAID_EXECUTION_CODES),
+  ]) {
+    const said = new BatchClientError(code, true, true);
+    for (const refusal of [
+      said,
+      new UnsentLongRequestError('seller', said),
+      new UnsentChannelRequestError('seller', said),
+    ]) {
+      const view = classifyPaidError(refusal);
+      assert.equal(view?.uncharged, undefined, code);
+    }
+  }
+});
+
+void test('what the buyer established itself carries the mark', () => {
+  for (const refusal of [
+    new DeclinedChannelRequest('seller'),
+    new UnsentOpeningError(SESSION_CODES.OPENING_RETURNED),
+    new UnsentSellerChoiceError(SESSION_CODES.REPLACEMENT_REQUIRED),
+    new UnsentChannelLimitError('seller'),
+    new UnsentSessionPreflightError(PAID_EXECUTION_CODES.BUDGET_EXHAUSTED),
+    new UnsentSessionPreflightError(SESSION_CODES.LIMIT),
+    new PaymentError(PAYMENT_ERROR_CODES.JOURNAL_UNAVAILABLE),
+    new UnsentChannelRequestError(
+      'seller',
+      new PaymentSessionError(SESSION_CODES.CLOSED),
+    ),
+  ])
+    assert.equal(classifyPaidError(refusal)?.uncharged, true, refusal.message);
+});
+
+void test('a deposit still on its way keeps its reason when the question gave up waiting for it', async () => {
+  for (const [opening, proven, reason] of [
+    [
+      new UnsentOpeningError(SESSION_CODES.OPENING_PENDING),
+      true,
+      NEVER_SENT_REASON.DEPOSIT_PENDING,
+    ],
+    [
+      new UnsentOpeningError(SESSION_CODES.FEE_PAYER_RENT, false, false),
+      false,
+      NEVER_SENT_REASON.SELLER_UNAVAILABLE,
+    ],
+  ] as const)
+    assert.equal(
+      await shownReason(
+        new UnsentChannelRequestError('seller', opening),
+        proven,
+      ),
+      reason,
+    );
 });

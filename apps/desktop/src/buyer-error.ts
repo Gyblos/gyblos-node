@@ -25,9 +25,9 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { CHAT_FAILURE } from './constants';
 import {
   NEVER_SENT_REASON,
-  neverSentReasonOf,
   neverSentText,
   NOT_SENT_TEXT,
+  provenReasonOf,
   type NeverSentReason,
 } from './never-sent';
 
@@ -57,7 +57,6 @@ type BuyerCode =
   | typeof SESSION_CODES.REQUEST_DECLINED
   | typeof SESSION_CODES.OPENING_ABSENT
   | typeof SESSION_CODES.OPENING_RETURNED
-  | typeof SESSION_CODES.OPENING_PENDING
   | typeof SESSION_CODES.BINDING
   | typeof SESSION_CODES.UNVERIFIED
   | typeof SESSION_CODES.LIMIT
@@ -79,6 +78,37 @@ export class CreditTurnFailure extends Error {
     super('Answer covered by the welcome credit did not complete');
   }
 }
+const BLOCKERS_WITHOUT_CLAIM: readonly ChannelBlocker[] = [
+  CHAT_FAILURE.KEY_REVIEW,
+  SESSION_CODES.STATUS_UNKNOWN,
+  SESSION_CODES.BINDING,
+  SESSION_CODES.PRICE_CHANGED,
+];
+const CODES_WITHOUT_CLAIM = [
+  CHAT_FAILURE.KEY_REVIEW,
+  BUYER_ROUTING_CODES.BUSY,
+  SESSION_CODES.BINDING,
+  SESSION_CODES.UNVERIFIED,
+  ...Object.values(FREE_EXECUTION_CODES),
+  ...Object.values(SELLER_SELECTION_CODES),
+] as const;
+const UNCHARGED_CODES = [
+  SESSION_CODES.REQUEST_DECLINED,
+  SESSION_CODES.OPENING_ABSENT,
+  SESSION_CODES.OPENING_RETURNED,
+  SESSION_CODES.LIMIT,
+] as const;
+function provenCode(
+  reported: unknown,
+  uncharged: boolean,
+  neverSent: boolean,
+): BuyerCode | undefined {
+  return [
+    ...CODES_WITHOUT_CLAIM,
+    ...(uncharged ? UNCHARGED_CODES : []),
+    ...(neverSent ? [SESSION_CODES.REQUEST_DECLINED] : []),
+  ].find((code) => code === reported);
+}
 function explanation(code: BuyerCode, reason: unknown, free: boolean) {
   if (code === CHAT_FAILURE.KEY_REVIEW)
     return 'An API key reservation needs review. Desktop and connected tools are paused until its spending status is confirmed.';
@@ -88,8 +118,6 @@ function explanation(code: BuyerCode, reason: unknown, free: boolean) {
     return 'The seller declined this request before charging you. You can send another message using this channel.';
   if (code === SESSION_CODES.OPENING_RETURNED)
     return 'The unused channel deposit was returned. You can send your message again.';
-  if (code === SESSION_CODES.OPENING_PENDING)
-    return 'The network has not confirmed the channel deposit yet. Wait a moment and try again with the same seller. Your message has not been sent.';
   if (code === SESSION_CODES.OPENING_ABSENT)
     return 'The channel deposit did not go through, so no funds moved. You can send your message again.';
   if (isChannelBlocker(code)) return channelBlockerMessage(code);
@@ -159,7 +187,13 @@ export function desktopBuyerFailure(
     value && typeof value === 'object' && !Array.isArray(value)
       ? (value as Record<string, unknown>)
       : {};
-  if (row[BUYER_API.NEVER_SENT_FIELD] === true && isChannelBlocker(row.code))
+  const neverSent = row[BUYER_API.NEVER_SENT_FIELD] === true;
+  const uncharged = row[BUYER_API.UNCHARGED_FIELD] === true;
+  if (
+    neverSent &&
+    isChannelBlocker(row.code) &&
+    (uncharged || BLOCKERS_WITHOUT_CLAIM.includes(row.code))
+  )
     return new DesktopBuyerFailure(
       row.code,
       channelBlockerMessage(row.code),
@@ -200,23 +234,9 @@ export function desktopBuyerFailure(
     typeof row[BUYER_API.NEVER_SENT_FIELD] === 'boolean'
       ? FREE_EXECUTION_CODES.LIMIT
       : row.code;
-  const unproven = unprovenOpening(reportedCode, row);
-  const code = [
-    CHAT_FAILURE.KEY_REVIEW,
-    BUYER_ROUTING_CODES.BUSY,
-    SESSION_CODES.REQUEST_DECLINED,
-    SESSION_CODES.OPENING_ABSENT,
-    SESSION_CODES.OPENING_RETURNED,
-    SESSION_CODES.OPENING_PENDING,
-    SESSION_CODES.BINDING,
-    SESSION_CODES.UNVERIFIED,
-    SESSION_CODES.LIMIT,
-    ...Object.values(FREE_EXECUTION_CODES),
-    ...Object.values(SELLER_SELECTION_CODES),
-  ].find((code) => code === reportedCode && !unproven);
-  const neverSent = row[BUYER_API.NEVER_SENT_FIELD] === true;
+  const code = provenCode(reportedCode, uncharged, neverSent);
   const reasoned = neverSent
-    ? neverSentReasonFailure(code, reportedCode, unproven)
+    ? neverSentReasonFailure(code, reportedCode, uncharged)
     : undefined;
   if (reasoned) return reasoned;
   if (code)
@@ -230,22 +250,12 @@ export function desktopBuyerFailure(
     : new Error('Buyer did not complete the request');
 }
 
-function unprovenOpening(code: unknown, row: Record<string, unknown>) {
-  return (
-    (code === SESSION_CODES.FEE_PAYER_RENT ||
-      code === SESSION_CODES.OPENING_ABSENT) &&
-    row[BUYER_API.UNCHARGED_FIELD] !== true
-  );
-}
-
 function neverSentReasonFailure(
   code: BuyerCode | undefined,
   reportedCode: unknown,
-  unproven: boolean,
+  uncharged: boolean,
 ) {
-  const reason = unproven
-    ? NEVER_SENT_REASON.SELLER_UNAVAILABLE
-    : neverSentReasonOf(reportedCode);
+  const reason = provenReasonOf(reportedCode, uncharged);
   if (!reason) return undefined;
   return new DesktopBuyerFailure(
     code ?? CHAT_FAILURE.NOT_SENT,

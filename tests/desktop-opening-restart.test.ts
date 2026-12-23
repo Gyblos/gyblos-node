@@ -40,6 +40,31 @@ for (const dispatched of [false, true]) {
   });
 }
 
+void test('the app permission sends a question again only while the app has not taken it back', async () => {
+  const opening = desktopOpening({
+    GYBLOS_HOME: await mkdtemp(join(tmpdir(), 'gyb-rearm-')),
+  });
+  const intent = randomUUID();
+  await opening.arm(intent);
+  assert.equal(await opening.rearm(intent), false);
+  await opening.consume(intent);
+  assert.equal(await opening.rearm(intent), true);
+  assert.equal(await opening.armed(intent), true);
+  await opening.consume(intent);
+  assert.equal(await opening.rearm(intent), true);
+  assert.equal(await opening.retire(intent), true);
+  assert.equal(await opening.rearm(intent), false);
+  await assert.rejects(opening.consume(intent));
+
+  const refused = randomUUID();
+  await opening.arm(refused);
+  await opening.consume(refused);
+  await opening.declined(refused);
+  assert.equal(await opening.rearm(refused), false);
+  await assert.rejects(opening.consume(refused));
+  assert.equal(await opening.rearm(intent), false);
+});
+
 void test('Payments checks the finalized charge for the original dispatched chat after restart', async () => {
   const environment = {
     GYBLOS_HOME: await mkdtemp(join(tmpdir(), 'gyb-review-')),

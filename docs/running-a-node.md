@@ -1345,18 +1345,22 @@ details matter when you change or debug the endpoint:
   to retry. On a paid request, once the paid route has started (after preflight
   and channel checks) a deadline expiry answers 504 `PAID_EXECUTION_TIMEOUT`; a
   deadline before the paid route starts still answers `FREE_BUYER_TIMEOUT`.
-  `gyblos_never_sent` is true only when the request is proven not to have been
-  dispatched to any seller (no PREPARE, OPEN or EXECUTE write left the buyer); a
-  dispatched or unknown request gets `gyblos_never_sent: false`. An unexpected
-  failure returns 500. Whenever the prompt may already have reached a seller, or
-  the request is the caller's fault, the error carries `x-should-retry: false`.
+  `gyblos_never_sent` is true only when it is proven that no seller got the
+  question. The buyer may already have prepared or opened the channel: those
+  messages do not carry the question. A question that was sent, or whose state
+  is unknown, gets `gyblos_never_sent: false`. An unexpected failure
+  returns 500. Whenever the prompt may already have reached a seller, or the
+  request is the caller's fault, the error carries `x-should-retry: false`.
   Clients that retry 5xx on their own must check it: a retry would resend the
   prompt, possibly to another seller.
-- **Proved uncharged.** `gyblos_uncharged: true` is present only when a channel
-  did not open (`PAYMENT_SESSION_OPENING_ABSENT`, or a seller without SOL) and
-  the buyer proved on chain that its deposit moved no funds. Without the field,
-  such a refusal says nothing about the money, and the desktop app does not say
-  for it that no funds moved.
+- **Proved uncharged.** `gyblos_uncharged: true` is present only when the buyer
+  established the failure itself and this question cost nothing: a channel that
+  did not open, was refunded or is not confirmed yet, a channel or limit the
+  buyer checked before sending, or a declined question for which the buyer had
+  approved no payment. It speaks of the question, not of a channel deposit,
+  which `code` describes. Without the field, `code` may only repeat what the
+  seller said, and the desktop app says nothing for it about a deposit, a
+  refund, a charge, a limit or a closed channel.
 - **Refusals.** `FREE_BUYER_INVALID_REQUEST` (400) names the field in
   `error.param` and says why in `error.message`, using fixed text or the
   operator's own limits, never the prompt. In the Anthropic format errors take
