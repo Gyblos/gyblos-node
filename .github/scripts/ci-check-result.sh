@@ -14,7 +14,7 @@ for entry in ${SELECTED}; do
     false | '[]') wanted=skipped ;;
     *) echo "No selection for ${job}"; exit 1 ;;
   esac
-  if [[ "${TIER}" == post-merge && "${job}" != lab ]]; then wanted=skipped; fi
+  if [[ "${TIER}" == post-merge ]]; then wanted=skipped; fi
   if [[ "${result}" != "${wanted}" ]]; then
     echo "${job} ended with ${result}, expected ${wanted}"
     exit 1

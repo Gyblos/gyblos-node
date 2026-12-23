@@ -40,6 +40,7 @@ export interface ChatErrorView {
   code: ChatErrorCode;
   status: number;
   neverSent: boolean;
+  uncharged?: true;
   stop: FreeExecutionStop;
   detail?: string;
   param?: string | null;
@@ -196,6 +197,7 @@ export function replyError(
         // Delivered usage only exists mid-stream, so a JSON error carries the reason alone.
         extra: {
           [BUYER_API.NEVER_SENT_FIELD]: view.neverSent,
+          ...(view.uncharged && { [BUYER_API.UNCHARGED_FIELD]: true }),
           ...(view.wallet
             ? {
                 required_atomic: view.wallet.required_atomic,
