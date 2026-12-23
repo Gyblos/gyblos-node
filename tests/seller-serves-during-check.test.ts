@@ -13,6 +13,7 @@ import { offerControlFixture } from './support/seller-offer-control';
 
 const QUESTION = { prompt: 'synthetic', maxTokens: 1 };
 const LONG_CHECK_MS = 50_000;
+const CATALOG_MS = SELLER_PUBLIC_RECORDS.catalogMs;
 
 async function until(done: () => boolean) {
   const end = performance.now() + 2000;
@@ -29,7 +30,7 @@ async function checkedSeller(
     undefined,
     undefined,
     () => now,
-    SELLER_PUBLIC_RECORDS.catalogMs,
+    CATALOG_MS,
   );
   const { live } = run.a;
   run.b.set({ validUntil: 0 });
@@ -249,3 +250,27 @@ void test('an answer that outlives the previous check starts the next one as soo
   check.finish();
   await until(() => set.readiness().validUntil > 0);
 });
+
+for (const [name, waitMs, withdrawn] of [
+  ['its catalog ends', CATALOG_MS, false],
+  ['its previous check ends', CHECK_LEFT_MS, false],
+  ['it leaves the index', 0, true],
+] as const)
+  void test(`a seller that is answering stays busy when ${name}`, async (t) => {
+    const { check, pass, price, records, set } = await checkedSeller(t, {
+      tickMs: 60_000,
+    });
+    set.start(() => records.refresh());
+    const answer = batchDeferred<void>();
+    const asked = check.answering(answer.promise);
+    assert.equal(await price(), CONTROL_CODES.BUSY);
+    pass(waitMs);
+    if (withdrawn) await records.withdraw();
+    assert.equal(await price(), CONTROL_CODES.BUSY);
+    answer.resolve();
+    await asked;
+    check.finish();
+    for (let turn = 0; turn < 100 && (await price()) !== 'price'; turn++)
+      await delay(5);
+    assert.equal(await price(), 'price');
+  });
