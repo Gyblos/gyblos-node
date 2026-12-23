@@ -142,3 +142,37 @@ void test('a free question cut by a kill frees its seller without any proof', as
   await keys.reconcileAbandoned();
   await keys.operation(key.id).reserve(quote(DOUBTFUL, '0'));
 });
+
+void test('two parts of the buyer that free the same unsent question at once free it once and see no payment in doubt', async (t) => {
+  const written: (() => void)[] = [];
+  let slow = false;
+  const keys = await createBuyerApiKeys({
+    files: {
+      read: async () => undefined,
+      write: async () => {
+        if (slow) await new Promise<void>((resolve) => written.push(resolve));
+      },
+    },
+    scope,
+  });
+  t.after(() => keys.close());
+  const { id } = await keys.create('Synthetic', '100');
+  const question = keys.operation(id);
+  await question.reserve(quote(OTHER, '60'));
+  slow = true;
+  const both = Promise.all([
+    question.releaseUnsent(),
+    question.releaseUnsent(),
+  ]);
+  await t.waitFor(() => assert.equal(written.length, 1));
+  slow = false;
+  written[0]!();
+  await both;
+  assert.equal(question.reserved(), false);
+  await question.reserve(quote(OTHER, '100'));
+  await question.releaseUnsent();
+  await assert.rejects(question.releaseUnsent(), {
+    code: BUYER_KEY_CODES.REVIEW,
+  });
+  assert.equal((await keys.snapshot()).keys[0]?.reservedAtomic, '0');
+});

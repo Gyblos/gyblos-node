@@ -8,7 +8,6 @@ import {
   batchError,
   matchBatchChannelResponse,
   parseBatchChannelRequest,
-  type BatchChannelCode,
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
@@ -30,6 +29,11 @@ import type { BlockStage } from './batch-block-io';
 import { recoverBlockStream } from './batch-block-resume-client';
 import type { BatchBlockClient } from './batch-block-types';
 import { deadlineMs } from './batch-client-deadline';
+import {
+  BatchClientError,
+  notReached,
+  UnreachedSeller,
+} from './batch-client-error';
 import type {
   BatchClientOptions,
   BatchConnection,
@@ -45,6 +49,7 @@ import { withDeadline } from './deadline';
 import { observedRoute, relayOnlyAllows } from './paths';
 
 export type { BatchBlockClient } from './batch-block-types';
+export { BatchClientError } from './batch-client-error';
 
 export type {
   BatchClientOptions,
@@ -52,16 +57,6 @@ export type {
   BatchDestination,
   BatchEndpoint,
 } from './batch-client-types';
-export class BatchClientError extends BatchChannelError {
-  constructor(
-    code: BatchChannelCode,
-    readonly sent: boolean,
-    remote = false,
-  ) {
-    super(code, remote);
-    this.name = 'BatchClientError';
-  }
-}
 interface Context<Remote extends BatchDestination> {
   endpoint: BatchEndpoint<Remote>;
   destination: Remote;
@@ -182,8 +177,8 @@ async function requestReply<Remote extends BatchDestination>(
   onDelta: (text: string) => Promise<void>,
   blocks?: BatchBlockClient,
 ) {
-  const current = await connect(state, signal);
-  const stream = await track(state, current.openBi());
+  const current = await connect(state, signal).catch(notReached);
+  const stream = await track(state, current.openBi()).catch(notReached);
   route(state, current, signal);
   if (
     request.method === BATCH_METHODS.PREPARE ||
@@ -273,7 +268,8 @@ async function runOperation<T, Remote extends BatchDestination>(
       : error instanceof ControlError && error.code === CONTROL_CODES.CANCELLED
         ? PAID_EXECUTION_CODES.TIMEOUT
         : failure.code;
-    throw new BatchClientError(code, sent, failure.remote);
+    const unreached = error instanceof UnreachedSeller;
+    throw new BatchClientError(code, sent, failure.remote, unreached);
   } finally {
     state.active = false;
   }

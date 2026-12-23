@@ -161,6 +161,10 @@ export function classifyPaidError(
       : { ...view, neverSent: false };
   return view && provenUncharged(error) ? { ...view, uncharged: true } : view;
 }
+const waitEnded = (error: unknown) =>
+  error instanceof BuyerRoutingError ||
+  error instanceof UnsentSellerBusyError ||
+  error instanceof UnsentChannelPeerError;
 const UNPROVEN_CLAIMS: readonly ChatErrorView['code'][] = [
   SESSION_CODES.OPENING_ABSENT,
   SESSION_CODES.OPENING_RETURNED,
@@ -183,6 +187,7 @@ function refusedView(error: unknown, view: ChatErrorView): ChatErrorView {
       : view),
     neverSent: false,
     uncharged: true,
+    ...(waitEnded(error) && { repeatable: true }),
   };
 }
 function paidErrorView(
@@ -203,7 +208,10 @@ function paidErrorView(
     return {
       ...view,
       neverSent: false,
-      ...(!paid && refused && { uncharged: true }),
+      ...((paid
+        ? !dispatch?.asked && waitEnded(error.subsequent)
+        : refused) && { uncharged: true }),
+      repeatable: undefined,
       status:
         view.status === HTTP_STATUS.tooManyRequests
           ? HTTP_STATUS.serviceUnavailable
@@ -256,6 +264,8 @@ function paidErrorView(
       ...unavailable(error.code, true),
       status: HTTP_STATUS.tooManyRequests,
     };
+  if (error instanceof UnsentSellerBusyError && error.unreached)
+    return unavailable(error.code, true);
   if (
     error instanceof BuyerRoutingError ||
     error instanceof UnsentSellerBusyError

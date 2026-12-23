@@ -72,7 +72,9 @@ export async function awaitsDeposit<Remote extends BatchDestination>(
   try {
     return (await state.options.inspect()).some(
       ({ terms, stored }) =>
-        terms.sellerNodeId === id && stored?.openingPending,
+        terms.sellerNodeId === id &&
+        stored?.openingPending &&
+        stored.snapshot.cumulativeAtomic === '0',
     );
   } catch {
     return true;

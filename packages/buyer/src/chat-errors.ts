@@ -41,6 +41,7 @@ export interface ChatErrorView {
   status: number;
   neverSent: boolean;
   uncharged?: true;
+  repeatable?: true;
   stop: FreeExecutionStop;
   detail?: string;
   param?: string | null;
@@ -127,7 +128,8 @@ function indexErrorView(
 const secondsUntil = (time: number) =>
   Math.max(1, Math.ceil((time - Date.now()) / UNITS.millisecondsPerSecond));
 const retryAllowed = (view: ChatErrorView) =>
-  view.neverSent && view.code !== BUYER_KEY_CODES.REVIEW;
+  (view.neverSent || view.repeatable === true) &&
+  view.code !== BUYER_KEY_CODES.REVIEW;
 const retrySeconds = (view: ChatErrorView) =>
   retryAllowed(view) && view.cooldownUntil !== undefined
     ? secondsUntil(view.cooldownUntil)
@@ -199,6 +201,7 @@ export function replyError(
         code,
         status,
         neverSent: view.neverSent,
+        repeatable: view.repeatable,
         message: chatErrorMessage(view, retry),
         param: view.param ?? null,
         // Delivered usage only exists mid-stream, so a JSON error carries the reason alone.

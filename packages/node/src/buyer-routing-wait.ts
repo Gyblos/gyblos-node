@@ -1,3 +1,4 @@
+import { BUYER_ROUTING_DEFAULTS } from '@gyblos/config/buyer-routing';
 import {
   BuyerRoutingError,
   fallbackPriceCeilings,
@@ -50,7 +51,10 @@ export interface RouteRequest extends BuyerRouteSelection, DeferringRequest {
   };
   refusal?: UnsentSellerBusyError;
   busyTold?: true;
+  startedAt: number;
   refusedAt?: number;
+  unreached?: boolean;
+  busySeller?: string;
   excluded: Set<string>;
   owner: symbol;
   scope?: BuyerRouteScope;
@@ -71,15 +75,35 @@ export function selectionPolicy(request: RouteRequest): BuyerRouteSelection {
 export function busy(): never {
   throw new BuyerRoutingError(BUYER_ROUTING_CODES.BUSY);
 }
-export function limitRefusals({ options }: RouteCore, request: RouteRequest) {
-  const { policy } = options;
+function noteRefusal(
+  request: RouteRequest,
+  { nodeId, unreached }: UnsentSellerBusyError,
+) {
+  request.unreached = unreached;
+  if (!unreached) request.busySeller = nodeId;
+}
+export function limitRefusals(
+  { options }: RouteCore,
+  request: RouteRequest,
+  refusal: UnsentSellerBusyError,
+) {
+  const { onBusy, queueWaitMs } = options.policy;
+  const { queuePollMs, queueReserveMs } = BUYER_ROUTING_DEFAULTS;
+  const { requestMs } = BUYER_PAID_TIMEOUTS;
   const now = (options.now ?? Date.now)();
-  const limitMs =
-    policy.onBusy === BUYER_BUSY_POLICIES.WAIT
-      ? policy.queueWaitMs
-      : BUYER_PAID_TIMEOUTS.requestMs;
+  const waits = onBusy === BUYER_BUSY_POLICIES.WAIT;
   request.refusedAt ??= now;
-  if (now - request.refusedAt >= limitMs) return busy();
+  noteRefusal(request, refusal);
+  const { busySeller = refusal.nodeId } = request;
+  if (refusal.unreached && busySeller === refusal.nodeId) {
+    const end = waits
+      ? request.refusedAt + queueWaitMs
+      : request.startedAt + requestMs - queueReserveMs;
+    if (onBusy === BUYER_BUSY_POLICIES.REJECT || now + queuePollMs >= end)
+      throw refusal;
+  }
+  if (now - request.refusedAt >= (waits ? queueWaitMs : requestMs))
+    return busy();
 }
 export function fallback(
   state: RouteCore,
@@ -174,7 +198,7 @@ async function requireSettled(
     throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
 }
 function tellBusy(request: RouteRequest) {
-  if (request.busyTold) return;
+  if (request.busyTold || request.unreached) return;
   request.busyTold = true;
   request.ports.sellerBusy?.();
 }
@@ -271,6 +295,7 @@ export async function waitAgain(
   const rest = async (told: unknown) =>
     (await request.ports.relist?.(told, checking)) === true;
   if (error instanceof UnsentSellerBusyError) {
+    noteRefusal(request, error);
     if (deferAgain(request)) {
       request.refusal = error;
       return true;

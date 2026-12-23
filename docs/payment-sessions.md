@@ -504,19 +504,28 @@ A seller whose listing ends while the channel opens is treated like a quote that
 expired: the buyer asks the same seller once more and sends the question on the
 channel that is already funded.
 
-When the connection is lost as the buyer goes to send the question, after the
-seller answered that the channel is open, the question ends with
-`gyblos_never_sent: true`. The buyer knows it because it records the moment
-before it writes the question. The channel stays open for the next question, and
-an API key gets its reserved amount back.
+If the seller is busy when the question goes out with the new quote, the
+question [waits its turn](#when-the-selected-seller-is-busy) at that seller,
+which holds the deposit, and asks for another quote when its turn comes. The
+buyer opens no second channel for it. If the wait ends first, or the buyer is
+set to refuse busy sellers, the answer is `BUYER_ROUTING_BUSY`. A quote that
+expires again after that wait ends the question.
 
-Other failures at that moment still carry `gyblos_never_sent: false`, although
-the question did not leave: the last check of the seller, a refused permission,
-and a question that is stopped or whose time runs out. The amount reserved for
-an API key can then stay held until the buyer restarts. On a channel that was
-already used, a connection that is lost before the seller answers that it is
-open carries `gyblos_never_sent: true`, but the amount reserved for an API key
-can stay held in the same way.
+A failure after the seller answered that the channel is open, and before the
+question goes out, ends the question with `gyblos_never_sent: true`: a lost
+connection, the last check of the seller, a refused permission, or a question
+that is stopped or whose time runs out. The buyer knows it because it records
+the moment before it writes the question. The channel stays open for the next
+question. An API key gets its reserved amount back at once, also when the
+question ends while its channel opens, because the messages that open a channel
+do not carry the question.
+
+Two cases still carry `gyblos_never_sent: false` although the question did not
+leave. One is a question that ends while the deposit of a new channel may have
+left the buyer and is not confirmed: it is stopped, its time runs out or a check
+fails. The other is a question that is stopped, or whose time runs out, while
+the buyer connects to send it; an API key then gets its amount back a few
+seconds later, when the buyer has checked its journal.
 
 If there is no answer with the new quote either, the buyer says that the
 question was not sent only when no seller received it. If the seller received it
@@ -553,6 +562,49 @@ The buyer does not say that a question was not sent when the seller already
 received it, refused it as busy, and the next attempt then ended at the close of
 the spent channel. That answer carries `gyblos_never_sent: false`; nothing was
 charged, and an API key gets its reserved amount back.
+
+The same is true when every attempt ends in busy. A seller can say that it is
+busy after it received the question; the buyer then proves that nothing was
+charged before it waits or asks another seller. If nobody answers, the code is
+`BUYER_ROUTING_BUSY` (429) or `BUYER_ROUTING_QUEUE_TIMEOUT` (504) with
+`gyblos_never_sent: false` and `gyblos_uncharged: true`. Asking again is safe,
+so the answer has no `x-should-retry: false`, and the desktop app says that the
+seller declined the question before charging. When no seller received it, both
+codes still say `gyblos_never_sent: true`.
+
+The time limit, and any other failure that provably comes before the next
+attempt is sent, are reported with the same two fields and with
+`x-should-retry: false`, except when no seller can be reached any more: asking
+again is safe then too. The code is the one of that failure, for example a
+wallet without enough USDC or the limit of an API key. It is
+`PAYMENT_SESSION_REQUEST_DECLINED` when the failure's own text would claim
+something about a deposit that is not proven. As soon as another seller receives
+the question, the earlier refusal no longer counts. The desktop app frees the
+amount it held for the message whenever `gyblos_uncharged` is `true`, and says
+that the seller declined the question before charging. A question that can still
+be charged never gets that field.
+
+When the seller refuses the connection before the question is written to it, the
+buyer asks another seller or waits, as it does for a busy one
+([Buyer routing](#buyer-routing)). If its settings refuse to wait, or the last
+seller it tried still refuses when the wait ends, the question ends with
+`PAID_EXECUTION_PEER_MISMATCH` and `gyblos_never_sent: true`. The wait ends 20
+seconds before the 180-second limit, or after `queue_wait_ms` with `wait`; when
+another seller said that it is busy, the buyer waits until the limit. If the
+limit itself comes while the buyer is still connecting, the code is the one of
+that limit: `PAID_EXECUTION_TIMEOUT` or `BUYER_ROUTING_QUEUE_TIMEOUT`. The
+terminal chat does not say that such a seller is busy. This covers preparing the
+channel, opening it, closing a spent one and sending the question. The question
+leaves nothing pending in the buyer's journal, so the channel can be used or
+closed even if the seller does not come back. A refusal while the signature of
+an answer is sent is not reported that way: the answer is delivered and its
+payment stays pending with that seller.
+
+A new channel is different once its deposit is signed: the buyer hands the
+deposit over again until the quote ends. If the seller still refuses, the buyer
+looks for the deposit on the chain, and the question ends with
+`PAYMENT_SESSION_OPENING_ABSENT` or `PAYMENT_SESSION_OPENING_PENDING`, also with
+`gyblos_never_sent: true`.
 
 The command-line buyer refuses to start from a `config.toml` that still sets
 `total_deposit_usdc`, with `BUYER_TOTAL_DEPOSIT_RETIRED` and a message to remove

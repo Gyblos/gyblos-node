@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { chatErrorView } from '@gyblos/buyer/chat-errors';
-import { FREE_BUYER, PAID_BUYER_CODES } from '@gyblos/buyer/constants';
+import {
+  CHAT_ROUTES,
+  FREE_BUYER,
+  PAID_BUYER_CODES,
+} from '@gyblos/buyer/constants';
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import type { ChatRequestDispatch } from '@gyblos/buyer/model-routes';
@@ -16,10 +20,16 @@ import {
   BUYER_ROUTING_CODES,
   SELLER_SELECTION_CODES,
 } from '@gyblos/core/constants';
+import { UnsentOpeningError } from '@gyblos/node/batch-buyer';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import {
+  BUYER_KEY_CODES,
+  BuyerApiKeyError,
+} from '@gyblos/protocol/buyer-api-keys';
 import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
@@ -112,6 +122,123 @@ void test('a local queue expiry is a typed unsent gateway timeout', () => {
   assert.equal(result?.code, BUYER_ROUTING_CODES.QUEUE_TIMEOUT);
   assert.equal(result?.neverSent, true);
 });
+
+void test('an API key without budget keeps its own reason after a busy seller received the question', () => {
+  const view = classifyPaidError(new BuyerApiKeyError(BUYER_KEY_CODES.LIMIT), {
+    paid: true,
+    dispatched: true,
+    asked: true,
+    refused: true,
+  });
+  assert.deepEqual(
+    [view?.code, view?.neverSent, view?.uncharged],
+    [BUYER_KEY_CODES.LIMIT, false, true],
+  );
+});
+
+void test('a busy answer after a free seller received the question does not let a tool repeat it', () => {
+  const resends = delegatedFreeResends(true);
+  resends.onResend?.(new FreeClientError(FREE_EXECUTION_CODES.TIMEOUT, true));
+  const view = classifyPaidError(
+    resends.selectionError(new UnsentSellerBusyError('12'.repeat(32))),
+    { paid: false, dispatched: true, asked: true, refused: true },
+  );
+  assert.deepEqual(
+    [view?.neverSent, view?.uncharged, view?.repeatable],
+    [false, true, undefined],
+  );
+});
+
+void test('a question that a busy seller received is not called unsent when the next seller cannot open a channel', async (t) => {
+  const source = await freeSellerFixture();
+  const { quote, input } = await source.request();
+  for (const asked of [undefined, true] as const) {
+    const host = await startFreeBuyerHttp(
+      async (_input, _signal, _delta, model) => {
+        Object.assign(model!.dispatch!, {
+          paid: true,
+          dispatched: true,
+          asked,
+          refused: asked,
+        });
+        throw new UnsentOpeningError(SESSION_CODES.OPENING_ABSENT);
+      },
+      { selection: quote.offer.selection, maxTokens: quote.offer.maxTokens },
+      { port: 0, token: OPERATOR_TOKEN, classify: classifyPaidError },
+    );
+    t.after(host.close);
+    const response = await operatorFetch(host.url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: quote.offer.selection.modelId,
+        messages: input.messages,
+        max_tokens: 1,
+      }),
+    });
+    const { error } = await response.json();
+    assert.deepEqual(
+      [error[BUYER_API.NEVER_SENT_FIELD], error[BUYER_API.UNCHARGED_FIELD]],
+      [!asked, true],
+    );
+    assert.equal(
+      response.headers.get(FREE_BUYER.noRetryHeader),
+      asked ? 'false' : null,
+    );
+  }
+});
+
+for (const [code, status] of [
+  [BUYER_ROUTING_CODES.BUSY, HTTP_STATUS.tooManyRequests],
+  [BUYER_ROUTING_CODES.QUEUE_TIMEOUT, HTTP_STATUS.gatewayTimeout],
+] as const)
+  void test(`${code} after a seller received the question is not called unsent, says that nothing was charged and lets a tool ask again`, async (t) => {
+    const source = await freeSellerFixture();
+    const { quote, input } = await source.request();
+    const host = await startFreeBuyerHttp(
+      async () => {
+        throw new BuyerRoutingError(code);
+      },
+      { selection: quote.offer.selection, maxTokens: quote.offer.maxTokens },
+      {
+        port: 0,
+        token: OPERATOR_TOKEN,
+        classify: (error) =>
+          classifyPaidError(error, {
+            paid: true,
+            dispatched: true,
+            asked: true,
+            refused: true,
+          }),
+      },
+    );
+    t.after(host.close);
+    const model = quote.offer.selection.modelId;
+    const { messages } = input;
+    for (const [path, body] of [
+      [new URL(host.url).pathname, { messages, max_tokens: 1 }],
+      [CHAT_ROUTES.messages, { messages, max_tokens: 1 }],
+      [CHAT_ROUTES.responses, { input: messages }],
+    ] as const) {
+      const response = await operatorFetch(new URL(path, host.url), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model, ...body }),
+      });
+      const { error } = await response.json();
+      assert.deepEqual(
+        {
+          status: response.status,
+          stops: response.headers.get(FREE_BUYER.noRetryHeader),
+          code: error.code,
+          neverSent: error[BUYER_API.NEVER_SENT_FIELD],
+          uncharged: error[BUYER_API.UNCHARGED_FIELD],
+        },
+        { status, stops: null, code, neverSent: false, uncharged: true },
+        path,
+      );
+    }
+  });
 
 void test('a financial blocker during free reselection retains its code and disables SDK retry after a possible send', async (t) => {
   const policy = delegatedFreeResends(true);

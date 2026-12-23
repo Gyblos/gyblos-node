@@ -67,6 +67,49 @@ for (const blocks of [false, true])
         await session.oneOpenChannel();
       });
 
+type Session = Awaited<ReturnType<typeof endingPrice>>;
+const SELLER_LOST = 'loses the seller before it says that the channel is open';
+const EARLY_ENDS = {
+  'is stopped while the channel opens': (session: Session, stop: () => void) =>
+    session.onDispatch(({ method }) => {
+      if (method === BATCH_METHODS.OPEN) setImmediate(stop);
+    }),
+  'is stopped while the deposit is confirmed': (
+    session: Session,
+    stop: () => void,
+  ) => session.breaks(FAILS_AT.CHECK, stop),
+  [SELLER_LOST]: (session: Session) =>
+    session.onDispatch(({ method }) => {
+      if (method === BATCH_METHODS.PREPARE) session.refuseConnections(true);
+    }),
+};
+const NOTHING_HELD = { blocked: false, reservedAtomic: '0', spentAtomic: '0' };
+
+for (const blocks of [false, true])
+  for (const channel of ['a new', 'an open', 'a doubted'] as const)
+    for (const [what, arrange] of Object.entries(EARLY_ENDS)) {
+      if (channel === 'a new' && arrange === EARLY_ENDS[SELLER_LOST]) continue;
+      void test(`a question that ${what}, on ${channel} channel${blocks ? ' paid in parts' : ''}, gives the API key its amount back at once`, async (t) => {
+        const session = await endingPrice(t, blocks, [], channel !== 'a new');
+        if (channel === 'a doubted') {
+          session.breaks(FAILS_AT.CHECK, unverified);
+          await failure((await session.ask()).answer);
+        }
+        const key = await session.key();
+        const permission = key.operation();
+        const cut = new AbortController();
+        arrange(session, () => cut.abort());
+        const { answer, dispatch } = await session.ask({
+          permission,
+          signal: cut.signal,
+        });
+        await failure(answer);
+        permission.abandon();
+        assert.notEqual(dispatch.asked, true);
+        assert.deepEqual(await key.state(), NOTHING_HELD);
+      });
+    }
+
 void test('no code makes a question that did not leave the buyer look sent', async (t) => {
   const session = await endingPrice(t, false, []);
   const sent: string[] = [];

@@ -185,7 +185,7 @@ async function run<Remote extends BatchDestination>(
           ) {
             const unreached = connectionLost(error) && !current.aborted;
             if (remoteBusy(error) || unreached)
-              throw new UnsentSellerBusyError(id, true);
+              throw new UnsentSellerBusyError(id, true, unreached);
             throw await said(
               await closedChannelError(state, quote, current, error),
             );
