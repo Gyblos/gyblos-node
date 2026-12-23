@@ -28,6 +28,8 @@ import {
   paidPickStep,
   paidPickWaitsForQuestion,
 } from './paid-pick';
+import { belowAnswerLimit, PICK_ACTION, PICK_NOTICE } from './pick-notice';
+import { PickNotice } from './PickNotice';
 import { ChannelReviewDetails } from './SellerChannelReview';
 import { Button } from './UI';
 import { useBuyerFunding } from './useBuyerFunding';
@@ -43,6 +45,7 @@ interface SellerDialogProps {
 }
 interface PaidPickProps extends Omit<SellerDialogProps, 'confirm'> {
   addFunds(): void;
+  chooseAnother(): void;
   confirm(policyId: string, waits: boolean): void;
 }
 function usePaidPick(picked: PaidPickProps) {
@@ -136,7 +139,33 @@ export function PaidSellerDialog(picked: PaidPickProps) {
       />
     );
   return (
-    <FundingNotice message={autoFundingNotice(available)} close={props.close} />
+    <UncoveredPick
+      message={autoFundingNotice(available)}
+      belowLimit={belowAnswerLimit(funding, policy.maxAtomic)}
+      {...props}
+    />
+  );
+}
+
+function UncoveredPick({
+  message,
+  belowLimit,
+  close,
+  review,
+  chooseAnother,
+}: Pick<PaidPickProps, 'close' | 'review' | 'chooseAnother'> & {
+  message: string;
+  belowLimit: boolean;
+}) {
+  if (!belowLimit) return <FundingNotice message={message} close={close} />;
+  return (
+    <PickNotice
+      kind={PICK_NOTICE.LIMIT}
+      close={close}
+      run={(action) =>
+        action === PICK_ACTION.BILLING ? review() : chooseAnother()
+      }
+    />
   );
 }
 

@@ -6,6 +6,7 @@ import {
   WELCOME_STATUS,
   type LoginAction,
   type LoginState,
+  type Welcome,
 } from '@gyblos/config/desktop-login';
 import type { SolanaNetwork } from '@gyblos/config/network';
 import { BUYER_AUTH_LIMITS } from '@gyblos/protocol/buyer-auth';
@@ -79,10 +80,31 @@ async function copyDeviceCode(
   }
 }
 
+type ActiveLogin = Extract<LoginState, { phase: typeof S.ACTIVE }>;
+const live = (state: LoginState): state is ActiveLogin =>
+  state.phase === S.ACTIVE && state.expiresAt > Date.now();
+export const creditMode = (state: LoginState) =>
+  live(state) && state.useUsdc === false;
+
+function creditMemory(read: () => void) {
+  let credit: Welcome | undefined;
+  return {
+    note({ welcome, useUsdc }: ActiveLogin) {
+      if (welcome) credit = welcome;
+      else if (useUsdc === false) read();
+    },
+    granted: () =>
+      credit?.status === WELCOME_STATUS.GRANTED &&
+      credit.valueUsdMicros > 0 &&
+      credit.expiresAt > Date.now(),
+  };
+}
+
 export function loginSession(ports: LoginPorts) {
   let state: LoginState = { phase: S.CHECK };
   let opened = false;
   let closing = false;
+  const credit = creditMemory(() => ports.post(A.CREDIT_STATUS));
   const { clear, schedule, resume, retry } = accessTimers(
     () => !stopped() && opened && state.phase !== S.ENDING,
     () => ports.post(A.REFRESH),
@@ -99,7 +121,7 @@ export function loginSession(ports: LoginPorts) {
     state = next;
     ports.display(state);
   }
-  function active(next: Extract<LoginState, { phase: typeof S.ACTIVE }>) {
+  function active(next: ActiveLogin) {
     const remaining = next.expiresAt - Date.now();
     if (opened && remaining <= 0) {
       clear();
@@ -113,6 +135,7 @@ export function loginSession(ports: LoginPorts) {
     }
     display(next);
     schedule(next.expiresAt);
+    credit.note(next);
   }
   function accept(input: unknown) {
     if (state.phase === S.RECOVERY) return;
@@ -145,11 +168,8 @@ export function loginSession(ports: LoginPorts) {
       return !stopped() && copyDeviceCode(state, write);
     },
     stopped,
-    authorized: () =>
-      !stopped() &&
-      opened &&
-      state.phase === S.ACTIVE &&
-      state.expiresAt > Date.now(),
+    authorized: () => !stopped() && opened && live(state),
+    creditGranted: () => creditMode(state) && credit.granted(),
     resume,
     receive: checkedMessage(accept, disconnect),
     clear,

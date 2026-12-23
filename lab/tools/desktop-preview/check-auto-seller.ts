@@ -9,6 +9,7 @@ export async function checkAutoSeller(
   sendAction: string,
   partial = false,
   evidence?: 'zero' | 'unknown' | 'free',
+  refusal?: { title: string; retry: string },
 ) {
   const funding = window.desktopFunding;
   const buyer = window.desktopX402;
@@ -150,8 +151,8 @@ export async function checkAutoSeller(
   const trigger = await until('model menu', () =>
     form.querySelector<HTMLButtonElement>('.ui-model-trigger'),
   );
+  const dialog = () => document.querySelector<HTMLElement>('dialog[open]');
   async function selectAuto() {
-    const previous = document.querySelector('.toast')?.textContent;
     trigger.click();
     const row = await until('model row', () =>
       document.querySelector<HTMLButtonElement>(
@@ -166,23 +167,39 @@ export async function checkAutoSeller(
         ),
       ).find((strategy) => strategy.textContent.startsWith('Auto')),
     );
-    auto.click();
+    return resultOf(auto);
+  }
+  async function resultOf(button: HTMLButtonElement) {
+    const previous = document.querySelector('.toast')?.textContent;
+    const shown = dialog();
+    button.click();
     return until('selection result', () => {
+      const opened = dialog();
+      if (opened && opened !== shown) return opened.textContent;
       const notice = document.querySelector('.toast')?.textContent;
       return (
         notice && notice !== previous && !notice.includes('Checking') && notice
       );
     });
   }
+  async function retry() {
+    const shown = dialog();
+    if (!shown) return selectAuto();
+    const again = Array.from(
+      shown.querySelectorAll<HTMLButtonElement>('button'),
+    ).find((button) => button.textContent === refusal?.retry);
+    if (!again) throw new Error('Missing retry');
+    return resultOf(again);
+  }
   const decision = await selectAuto();
   if (evidence === 'zero' || evidence === 'unknown') {
     if (
-      !decision.includes('partial') ||
+      !decision.includes(refusal?.title ?? 'partial') ||
       !decision.includes('Try again') ||
       checked !== 1 ||
       sent ||
       draft.value !== 'Synthetic Auto turn' ||
-      document.querySelector('dialog[open]') ||
+      !!dialog() !== !!refusal ||
       !form.isConnected
     )
       throw new Error(
@@ -190,7 +207,7 @@ export async function checkAutoSeller(
       );
     const beforeRetry = checked;
     evidence = undefined;
-    const retried = await selectAuto();
+    const retried = await retry();
     if (
       !retried.includes('Auto selected') ||
       checked !== beforeRetry + 1 ||

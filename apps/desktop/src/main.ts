@@ -141,6 +141,12 @@ async function createDesktopServices(smoke: boolean): Promise<DesktopServices> {
         ),
   };
 }
+function creditPort(services: DesktopServices) {
+  return {
+    mode: async () => services.finishLogin?.credit.mode() === true,
+    granted: () => services.finishLogin?.credit.granted() === true,
+  };
+}
 function installDesktopServices(
   services: DesktopServices,
   window: BrowserWindow,
@@ -186,7 +192,7 @@ function installDesktopServices(
         wallet,
         selected,
         sink,
-        async () => services.finishLogin?.welcome() === true,
+        creditPort(services),
         authorized,
       );
       services.x402 = x402;
