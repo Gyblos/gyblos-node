@@ -1,4 +1,5 @@
 // Routes authenticated buyers to separate financial hosts while preserving one global foreground turn.
+import { TRANSPORT_LIMITS } from '@gyblos/config';
 import {
   batchSessionTerminal,
   type BatchSellerRegistry,
@@ -86,6 +87,10 @@ async function admit(state: State, peer: string) {
   await Promise.all(retired);
   if (!allowed) return batchFail(SESSION_CODES.BUSY);
 }
+const MAX_OPENINGS = Math.max(
+  1,
+  Math.floor(TRANSPORT_LIMITS.maxConcurrent / 2),
+);
 const servesAnother = (state: State) => state.turns.size > 0;
 function requireFree(state: State, peer: string) {
   if (state.closed) return batchFail(SESSION_CODES.UNAVAILABLE);
@@ -132,6 +137,7 @@ async function openBeside<T>(
   execute: () => Promise<T>,
 ) {
   requireFree(state, peer);
+  if (state.openings.size >= MAX_OPENINGS) return batchFail(SESSION_CODES.BUSY);
   return occupy(state.openings, peer, signal, execute);
 }
 async function close(state: State) {

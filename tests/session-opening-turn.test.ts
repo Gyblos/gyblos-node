@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { startSellerSessionHost } from '@gyblos/node/seller-session-directory';
 import type { BatchSellerRegistryEntry } from '@gyblos/payments-upto/batch-session';
@@ -151,6 +152,32 @@ void test('a new buyer opens its channel while the model answers or is being che
   assert.deepEqual(f.rig.calls, ['deposit']);
 });
 
+void test('a seller whose model failed takes no deposit', async (t) => {
+  const f = await twoBuyers(t);
+  t.after(f.host.close);
+  f.offers.down(true);
+  await assert.rejects(f.send(BATCH_METHODS.OPEN), {
+    code: PAID_EXECUTION_CODES.ENGINE,
+  });
+  assert.equal(f.creates(), 0);
+  assert.deepEqual(f.rig.calls, []);
+});
+
+void test('a second new buyer waits while the seller opens a channel for the first', async (t) => {
+  const f = await twoBuyers(t);
+  t.after(f.host.close);
+  const held = f.hold('opening');
+  const opening = f.send(BATCH_METHODS.OPEN);
+  await Promise.race([held.reached, opening]);
+  await assert.rejects(f.send(BATCH_METHODS.OPEN, OTHER), {
+    code: SESSION_CODES.BUSY,
+  });
+  assert.equal(f.creates(), 1);
+  assert.ok('terms' in (await f.send(BATCH_METHODS.PREPARE, OTHER)));
+  held.release();
+  assert.ok(opened(await opening));
+});
+
 void test('an opening in progress does not hold back another buyer and is not closed by it', async (t) => {
   const f = await twoBuyers(t);
   t.after(f.host.close);
@@ -162,6 +189,29 @@ void test('an opening in progress does not hold back another buyer and is not cl
   held.release();
   assert.ok(opened(await opening));
   assert.equal(dispose.mock.callCount(), 0);
+});
+
+void test('a buyer that comes back while the seller puts its old channel away waits for that first', async (t) => {
+  const f = await twoBuyers(t);
+  t.after(f.host.close);
+  assert.ok(opened(await f.send(BATCH_METHODS.OPEN)));
+  const started = batchDeferred<void>();
+  const away = batchDeferred<void>();
+  t.after(() => away.resolve());
+  const putAway = t.mock.method(f.rig.seller(), 'dispose', async () => {
+    started.resolve();
+    await away.promise;
+  });
+  const serving = f.send(BATCH_METHODS.PREPARE, OTHER);
+  await Promise.race([started.promise, serving]);
+  const returning = f.send(BATCH_METHODS.OPEN);
+  await delay(100);
+  assert.equal(f.creates(), 1);
+  away.resolve();
+  putAway.mock.restore();
+  assert.ok('terms' in (await serving));
+  await returning.catch(() => undefined);
+  assert.equal(f.creates(), 2);
 });
 
 void test('the seller holds one opening per buyer and refuses anything else from that buyer meanwhile', async (t) => {

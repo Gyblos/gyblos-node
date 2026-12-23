@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
+import { SELLER_LONG_REQUESTS } from '@gyblos/config/batch-session';
 import { startSellerSessionHost } from '@gyblos/node/seller-session-directory';
 import type { BatchSellerRegistry } from '@gyblos/payments-upto/batch-session';
 import {
@@ -122,6 +123,24 @@ void test('a seller serving another buyer still accepts the signature of a deliv
   assert.equal(f.rig.buyer.snapshot().cumulativeAtomic, '40');
   assert.equal(f.session.snapshot().cumulativeAtomic, '40');
   assert.equal(f.offers.generations(), 1);
+});
+
+void test('a buyer that pays each answer keeps asking the same seller', async (t) => {
+  const f = await batchPrepareFixture();
+  t.after(f.close);
+  let shared: Awaited<ReturnType<typeof sellerWith>> | undefined;
+  f.intercept(async (...args) => {
+    const { method } = args[0];
+    if (method === BATCH_METHODS.PREPARE || method === BATCH_METHODS.OPEN)
+      return f.service.exchange(...args);
+    shared ??= await sellerWith(t, f.rig, f.offers);
+    return shared.host.service.exchange(...args);
+  });
+  const questions = SELLER_LONG_REQUESTS.maxCuts + 1;
+  for (let index = 1; index <= questions; index++)
+    await f.buyer.execute(await f.offers.quote(index), f.offers.input);
+  assert.equal(f.offers.generations(), questions);
+  assert.equal(f.session.snapshot().cumulativeAtomic, String(questions * 40));
 });
 
 void test('a seller serving another buyer still accepts the signature of a part sent again', async (t) => {

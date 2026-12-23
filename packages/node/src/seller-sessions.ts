@@ -25,7 +25,7 @@ import type {
 } from '@gyblos/transport-iroh/batch-server';
 
 import { isBlockSeller } from './batch-block-ports';
-import { batchListedOffer, batchLiveOffer } from './batch-generation';
+import { batchLiveOffer } from './batch-generation';
 import { createSellerBatchSession } from './batch-seller';
 import { SELLER_CHANNEL_DIAGNOSTICS } from './constants';
 import {
@@ -143,19 +143,6 @@ async function refuseBusyOrRebind(
   await state.current!.session.dispose();
   state.current = undefined;
 }
-function requireOffer(
-  options: SellerSessionOptions,
-  request: BatchChannelRequest,
-  offer: Awaited<ReturnType<typeof verifyBatchQuote>>,
-  blockMode: boolean,
-) {
-  const listed =
-    request.method === BATCH_METHODS.OPEN ? batchListedOffer : batchLiveOffer;
-  const live = listed(offer, options.offers(), options.now());
-  if (blockMode && !live.meter.stablePrefix)
-    return batchFail(SESSION_CODES.UNAVAILABLE);
-  requireBlocksForLongRequest(request, live, blockMode);
-}
 async function operation(
   options: SellerSessionOptions,
   state: { current?: Binding },
@@ -193,7 +180,15 @@ async function operation(
     );
     signal.throwIfAborted();
     const opening = request.method === BATCH_METHODS.OPEN;
-    requireOffer(options, request, offer, Boolean(blockMode));
+    const live = batchLiveOffer(
+      offer,
+      options.offers(),
+      options.now(),
+      opening,
+    );
+    if (blockMode && !live.meter.stablePrefix)
+      return batchFail(SESSION_CODES.UNAVAILABLE);
+    requireBlocksForLongRequest(request, live, Boolean(blockMode));
     await refuseBusyOrRebind(state, replacing, opening);
     const check = () => {
       signal.throwIfAborted();
