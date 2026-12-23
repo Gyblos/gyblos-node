@@ -570,6 +570,7 @@
   "tests/lab/cli-e2e-promo-code.test.ts": 45000000000,
   "tests/lab/cli-e2e-promo-limits.test.ts": 78000000000,
   "tests/lab/cli-e2e-promo-paid.test.ts": 73000000000,
+  "tests/lab/cli-e2e-promo-routing.test.ts": 90000000000,
   "tests/lab/cli-e2e-renewal.test.ts": 11180086375,
   "tests/lab/cli-e2e-request-latency.test.ts": 45831240470,
   "tests/lab/cli-e2e-request-timing.test.ts": 12739224209,

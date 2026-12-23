@@ -3,6 +3,7 @@ import { priceGuard, withinPinnedMargin } from '@gyblos/core/price-guard';
 import type { KnownSeller } from '@gyblos/core/seller-selection';
 import {
   isFreePrices,
+  listedPrices,
   type BuyerQuoteWinner,
 } from '@gyblos/node/buyer-quote-execution';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
@@ -23,19 +24,18 @@ import type { ConfirmedListing } from './selection-config';
 import type { BuyerStartupOptions } from './session-requirements';
 import { refusePriceRise } from './session-seller-choice';
 
-export interface IndexListing {
+export interface IndexListing extends TokenPricesV2 {
   owner: string;
   nodeId: string;
   modelId: string;
   variant: string | null;
   quantization: string | null;
   contextTokens: number;
-  inputAtomicPerMtok: string;
-  outputAtomicPerMtok: string;
 }
 
 export interface GuardedWinner {
   nodeId: string;
+  listedPrices?: TokenPricesV2;
   listed?: readonly IndexListing[];
   indexPartial?: boolean;
   quote: {
@@ -181,7 +181,7 @@ export async function guardConfirmedListing<Winner extends GuardedWinner>(
   const rose = verdict.verdict === PRICE_GUARD_VERDICTS.RISE;
   const write = guard.accept
     ? stored === undefined || rose
-      ? live
+      ? { ...live, ...listedPrices(winner) }
       : undefined
     : stored === undefined
       ? reference

@@ -861,9 +861,11 @@ queue_wait_ms = 30000
 Rerouting rules:
 
 - A replacement's input and output prices must each be no higher than the
-  original verified quote, unless `allowHigherPriceFallback` is true. Even then,
-  it can't exceed the configured price ceilings or the per-request and total
-  budgets. With the default rule, a free request can't become a paid one.
+  original verified quote, unless `allowHigherPriceFallback` is true. If a promo
+  code lowered that quote, the limit is the price the seller lists: a code
+  lowers what is charged, never what the buyer accepts. Even then, it can't
+  exceed the configured price ceilings or the per-request and total budgets.
+  With the default rule, a free request can't become a paid one.
 - The same rule applies when a free seller's context cannot hold the
   conversation: selection skips it before anything is sent and looks for a
   replacement under the same price limit, in every `onBusy` mode.

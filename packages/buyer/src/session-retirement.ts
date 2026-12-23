@@ -8,6 +8,7 @@ import {
 } from '@gyblos/core/buyer-routing';
 import type { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
 import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
+import { listedPrices } from '@gyblos/node/buyer-quote-execution';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import type { RpcFetch } from '@gyblos/node/request-timing';
@@ -279,14 +280,11 @@ async function deprioritized<T>(
 function fallbackCeilings<T>(
   config: RetirementConfig,
   winner: Parameters<BuyerRoutePorts<T>['paid']>[0],
-  policy: Parameters<BuyerRoutePorts<T>['select']>[2],
+  { priceCeilings }: Parameters<BuyerRoutePorts<T>['select']>[2],
 ) {
-  if (config.session === undefined) return policy.priceCeilings;
-  return fallbackPriceCeilings(
-    parseBuyerRoutingPolicy(config.routing),
-    winner.quote.offer.prices,
-    policy.priceCeilings,
-  );
+  if (config.session === undefined) return priceCeilings;
+  const routing = parseBuyerRoutingPolicy(config.routing);
+  return fallbackPriceCeilings(routing, listedPrices(winner), priceCeilings);
 }
 async function alternative<T>(
   select: BuyerRoutePorts<T>['select'],

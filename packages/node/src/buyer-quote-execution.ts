@@ -16,6 +16,7 @@ import { markRequestWinner } from './request-timing';
 export interface BuyerQuoteWinner {
   nodeId: string;
   quote: SignedOfferV2;
+  listedPrices?: TokenPricesV2;
 }
 export interface BuyerQuoteDependencies<T> {
   enter(): () => void;
@@ -37,6 +38,15 @@ export interface BuyerQuoteDependencies<T> {
     signal: AbortSignal,
     progress: () => void,
   ): Promise<T | undefined>;
+}
+export function listedPrices({
+  quote,
+  listedPrices,
+}: {
+  quote: { offer: { prices: TokenPricesV2 } };
+  listedPrices?: TokenPricesV2;
+}): TokenPricesV2 {
+  return listedPrices ?? quote.offer.prices;
 }
 export function isFreePrices(prices: TokenPricesV2): boolean {
   return (
