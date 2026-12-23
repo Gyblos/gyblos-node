@@ -45,13 +45,6 @@ free = { daily_token_cap = 100000, per_buyer_cap = 2000 }
 - The counters live in memory and reset when the seller restarts. Per-buyer limits are best effort: someone
   can create another buyer identity.
 
-Gyblos probes free offers to publish probe figures for sellers with little traffic
-([Data and privacy](/en/reference/data-and-privacy#probe)). Each probe is one short request per model,
-at most once an hour, that asks for at most 64 output tokens. It counts like any buyer's request: its input
-and output tokens come out of your daily total, and the probe counts as one of your free buyers each day.
-When your daily or per-buyer limit refuses it, the probe skips your offer until its next run and does not
-retry.
-
 ## Answer and context length [#answer-and-context-length]
 
 Two optional settings decide how long a request can be:
@@ -130,14 +123,13 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
 - `context_tokens` is what buyers are told; it does not change Ollama. Ollama's OpenAI API serves the
   context its server is set to (`OLLAMA_CONTEXT_LENGTH`), which `ollama ps` shows while the model is
   loaded (on Docker, `docker compose exec ollama ollama ps`). Keep `context_tokens` at or below it.
-- Keep reasoning `off` on this engine until a release both bills streamed reasoning and gives buyers support for it. Turn thinking off in the model if it has a switch.
-  A non-`off` level makes the seller stream reasoning, which the product buyer refuses before it pays; a declared offer bills it as output tokens within the bill's cap; usage past
-  the cap is not paid. A recounted Qwen3 bill never includes hidden reasoning.
-- For a hosted model that thinks by default, set `thinking = "enable_thinking"` on the engine. For `off` the
-  seller sends `enable_thinking: false` at the top level of each request; a non-`off` level sends
-  `enable_thinking: true` with a `thinking_budget` of 1024, 2048 or 3072 tokens. Use it only with a provider
-  that accepts these fields: Alibaba Model Studio's compatible mode documents `enable_thinking` for hybrid
-  models, and a thinking-only model cannot turn thinking off. A config that still sets `disable_thinking` is refused.
+- Reasoning must be `off` on this engine. Turn thinking off in the model if it has a switch. On a
+  declared offer, hidden reasoning tokens the engine reports count against the bill's cap, and usage past
+  the cap is not paid; a recounted Qwen3 bill never includes them.
+- For a hosted model that thinks by default, set `disable_thinking = true` on the engine. The seller then
+  sends `enable_thinking: false` at the top level of each request. Use it only with a provider that accepts
+  that field: Alibaba Model Studio's compatible mode documents it for hybrid models, and a thinking-only model
+  cannot turn thinking off.
 - Buyers recount the tokens of catalog Qwen3 models only. The catalog's `gpt-oss-20b` and `gpt-oss-120b` cannot
   turn reasoning off, so this engine cannot serve them yet. For every other model, including the other
   catalog IDs, the usage is declared by the seller and capped by the text's size. Only buyers on

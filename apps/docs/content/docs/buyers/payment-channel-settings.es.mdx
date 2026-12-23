@@ -35,9 +35,7 @@ decimales en USDC. Cada comando y cada cambio en la app
 reescriben el archivo completo, así que edítalo solo con el comprador detenido y espera perder los comentarios
 que agregues a mano.
 
-La app de escritorio guarda los precios de cada listing que eliges como entradas `[[confirmed_listings]]` del mismo archivo, una por vendedor y modelo. Si eliges el mismo listing otra vez, sus precios se reemplazan. De forma predeterminada, la línea de comandos (`gyblos buyer chat` y `start`) y la ruta automática de la app de escritorio registran en esas mismas entradas el primer precio que revisan para cada vendedor y modelo. La línea de comandos reemplaza un precio guardado solo con `--accept-price-change`, y la ruta automática nunca lo reemplaza: un precio más alto se rechaza. Una escritura que encuentra su entrada cambiada desde que la pregunta la leyó se rechaza. El archivo guarda como máximo 256.
-
-En el CLI puedes autorizar `--price-tolerance 5` junto con `--seller` para permitir un margen fijo del 5 % sobre cada tarifa guardada. En Auto de pago, `--auto-price-ceilings` aplica los límites de entrada y salida configurados sin consultar ni modificar esas entradas. Ambas opciones solo se aplican al proceso actual.
+La app de escritorio guarda los precios de cada listing que eliges como entradas `[[confirmed_listings]]` del mismo archivo, una por vendedor y modelo. Si eliges el mismo listing otra vez, sus precios se reemplazan. La línea de comandos (`gyblos buyer chat` y `start`) y la ruta automática de la app de escritorio registran en esas mismas entradas el primer precio que revisan para cada vendedor y modelo. La línea de comandos reemplaza un precio guardado solo con `--accept-price-change`, y la ruta automática nunca lo reemplaza: un precio más alto se rechaza. Una escritura que encuentra su entrada cambiada desde que la pregunta la leyó se rechaza. El archivo guarda como máximo 256.
 
 ## Abrir canales automáticamente [#automatic]
 
@@ -91,8 +89,6 @@ gyblos buyer when-exhausted stop
 
 `continue` escribe `when_exhausted = "continue"` y `continue_budget_usdc`. El reemplazo es automático con el mismo vendedor mientras el límite permita otro depósito completo; el depósito nunca se reduce para que quepa. El comprador verifica primero la oferta, el saldo, el cierre, el cobro final y el reembolso; los pagos inciertos siguen bloqueando. Cuando hay un reemplazo, el resultado del turno incluye una señal informativa con el depósito nuevo y el vendedor; en la app de escritorio la respuesta muestra una nota como "Continued with a new 1.00 USDC channel with 1a2b…3c4d." Cuando el límite ya no cubre un reemplazo, las peticiones de pago se detienen antes de otro depósito; en la app de escritorio el turno indica que se alcanzó el límite y ofrece **Raise limit** (abre Settings) o **Ask me**. Con la apertura automática desactivada, una continuación espera la misma confirmación explícita que `ask`. Un cambio a otro vendedor que apruebas no es una continuación, pero su depósito cuenta para el mismo límite.
 
-Auto de pago comprueba los fondos de cada vendedor por turnos. Con la apertura automática activada y sin límite de continuación, puedes volver a elegir al mismo vendedor tras verificar la liquidación si el canal admite un reemplazo. La consulta de fondos no autoriza un depósito. El comprador comprueba la autorización cuando envías la solicitud.
-
 `ask` escribe solo `when_exhausted = "ask"`. Un reemplazo necesario se detiene antes de cualquier depósito o respuesta con un rechazo tipado de "confirmar reemplazo". En la app de escritorio el turno ofrece **Open a channel**: confirma el depósito en el diálogo y la app vuelve a enviar la pregunta, con permiso para abrir exactamente un canal nuevo con el mismo vendedor. **Cancel** no abre nada. La línea de comandos no tiene paso de confirmación, así que ahí `ask` rechaza todo reemplazo: ejecuta `gyblos buyer when-exhausted continue <total USDC>` para permitir más depósitos. Las claves API entregadas a herramientas de código no pueden confirmar.
 
 `stop` escribe solo `when_exhausted = "stop"`. Tus herramientas usan solo los canales que ya están abiertos, incluso tras reiniciar, y no se abre ningún canal nuevo. Cuando un canal se agota, se liquida o vence, las peticiones de pago a ese vendedor fallan antes de cualquier depósito o respuesta nueva. En la app de escritorio el turno lo indica y ofrece **Change setting**. Si un `config.toml` de una versión anterior aún tiene `channel_id`, la app de escritorio quita esa línea por sí sola al iniciar, y no necesitas hacer nada. `gyblos buyer` se niega a iniciar con un mensaje para quitar esa línea. Ejecutar cualquier comando de ajustes del comprador (`gyblos buyer when-exhausted`, `max-channels`, `auto` o `code`) reescribe el archivo sin ella e imprime `Removed the retired channel_id setting.`
@@ -111,15 +107,7 @@ En la app de escritorio, abre **Settings → Payment channels**, escribe un núm
 
 ## Cuando un canal vence [#expired]
 
-Tu comprador revisa los canales en grupos pequeños al iniciarse y cada minuto. También busca reembolsos de canales inactivos antes de que venzan. Si el vendedor cierra un canal preparado antes de que lo uses, el comprador verifica el reembolso completo. Con la apertura automática habilitada y dentro de tus límites, la siguiente pregunta puede abrir un canal nuevo. La revisión puede tardar más si la red está lenta o el canal está ocupado.
-
-Si el vendedor ya cerró un canal vencido, el comprador registra el reembolso y ese depósito deja de contar para tu límite, sin que hagas nada. Si el vendedor todavía no lo cerró diez minutos después de vencer, el comprador lo cierra por su cuenta: pide el cierre, espera el periodo de gracia del canal (15 minutos por defecto) y recupera la parte no gastada, pagando las comisiones de red. El comprador omite los canales con una solicitud en curso.
-
-Si el vendedor desaparece durante un pago, el comprador también puede iniciar el cierre automático diez minutos después del vencimiento. La solicitud interrumpida debe coincidir con la de tus registros locales. Pagas las comisiones de red en SOL. El vendedor conserva todo el periodo de gracia para reclamar el pago. Las nuevas solicitudes de pago siguen bloqueadas hasta que el comprador verifique el cargo final y el reembolso.
-
-Si una versión anterior del comprador envió la apertura de un canal sin registrar solicitudes, cargos ni reservas, el comprador puede comprobar si el depósito nunca llegó o si se devolvió por completo. Mientras persista la incertidumbre, el comprador no puede retirar fondos ni cerrar ese canal por inactividad.
-
-Si el vendedor cerró el canal después de que aprobaste un cargo y nunca llegó la confirmación, **Check channel status** en Billing puede verificar la liquidación final y registrar el reembolso. La comprobación no puede firmar ni reenviar un pago.
+Mientras el comprador está corriendo, revisa cada minuto los canales vencidos. Si el vendedor ya cerró uno, el comprador registra el reembolso y ese depósito deja de contar para tu límite, sin que hagas nada. Si el vendedor todavía no lo cerró diez minutos después de vencer, el comprador lo cierra por su cuenta: pide el cierre, espera el periodo de gracia del canal (15 minutos por defecto) y recupera la parte no gastada, pagando las comisiones de red. Nunca toca un canal con una petición en curso o un pago incierto, y las peticiones a otros vendedores siguen funcionando mientras tanto.
 
 ## Cerrar un canal [#close-a-channel]
 
@@ -141,11 +129,11 @@ Se le pide al vendedor que liquide ahora y tu reembolso llega de inmediato. Si e
 - **El vendedor solo puede reclamar lo que firmaste** por respuestas que recibiste, nunca más.
 - **El canal deja de usarse de inmediato.** Solo el reembolso espera a que termine la ventana; después el resto
   vuelve a tu billetera automáticamente mientras el comprador está en marcha (la app de escritorio o
-  `gyblos buyer start`). Si el comprador no está en marcha en ese momento, retoma las comprobaciones
-  la próxima vez que se inicia.
+  `gyblos buyer start`). Si el comprador no está en marcha en ese momento, termina en el primer minuto tras su
+  siguiente inicio.
 - **Requiere una pequeña comisión de red en SOL**, pagada desde tu billetera por las transacciones en la cadena.
 
-No puedes cerrar manualmente un canal con una petición en curso o un pago incierto.
+Nunca se cierra un canal con una petición en curso o un pago incierto.
 
 ## Relacionado
 

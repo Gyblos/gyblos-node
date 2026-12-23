@@ -25,8 +25,6 @@ Un token de propietario alcanza todas las rutas. Una clave de API delegada alcan
 | `GET /v1/gyblos/api-keys`             | La instantánea de claves                                                                                                        | `200` instantánea de claves                         |
 | `POST /v1/gyblos/api-keys`            | Crea o revoca una clave, requiere `If-Match` y un cuerpo JSON                                                                   | `200` instantánea de claves, más `created` al crear |
 
-En `POST /v1/gyblos/channel-eligibility`, la app de escritorio envía `gyblos-channel-picker: 1` para consultar si puedes volver a elegir al mismo vendedor tras verificar la liquidación con Continuar sin límite. Sin la cabecera, el canal usado sigue apareciendo cerrado. La cabecera no autoriza depósitos ni pagos.
-
 El documento de estado también anuncia en las cabeceras `gyblos-queued-cancellation`, `gyblos-pool-reconciliation` y `gyblos-paid-preparation` las rutas que sirve este comprador.
 
 ## Documento de política [#documento-de-política]

@@ -12,18 +12,6 @@ you authorize it.
 
 The startup bar fills from left to right. It shows 0%, 50% or 100% according to whether local preparation and the first window render have finished.
 
-## Sign in with GitHub [#sign-in]
-
-Desktop requires a GitHub account for both free and paid models.
-
-1. Choose **Continue with GitHub**, then **Copy** and **Open GitHub**. If the browser does not open, go to [GitHub device activation](https://github.com/login/device).
-2. Enter the code shown in Gyblos and approve the request. Only enter a code you requested yourself.
-3. Return to Gyblos. The first time, confirm your GitHub account ID with **Link this profile**. This also links existing API keys. You need the same account to reopen the profile.
-
-Gyblos renews your session automatically. In **Settings → Manage session**, choose **Sign out here** or **Sign out everywhere**. Desktop restarts and active answers may stop. Signing in does not grant credits. See [sign-in data](/en/reference/data-and-privacy#buyer-github).
-
-If GitHub is unavailable, choose **Help → Recover funds and close channels** and select **Mainnet** or **Testnet**. Unlock your wallet locally to manage backups or close channels. Chat and API keys stay locked. **Back to sign-in** restarts Gyblos.
-
 ## Download [#download]
 
 Get the file for your system from the
@@ -101,15 +89,10 @@ After you skip, the app works as usual: you can add funds and use paid sellers. 
 wallet has a checked recovery file, **Billing** shows a reminder; **Save recovery file**
 returns to the setup, and **Back to Gyblos** leaves it.
 
-If Gyblos finds a wallet on this computer, choose **Unlock wallet**. If macOS asks for your Mac
-password, enter it only in the system dialog. If Gyblos cannot check for an existing wallet, choose
-**Try again**. Signing in with GitHub does not recover wallet keys.
-
-To restore a backup, choose **Restore from file…** or **I have a recovery file**, then
-**Choose recovery file…**. Check the name, enter the password you chose when saving that file and
-select **Restore wallet**. Use **Change file** to choose a different file. During initial setup
-Gyblos selects the restored wallet and keeps any existing wallets. On an empty computer it installs
-only the restored wallet. The **Billing** reminder stays until you save its recovery file.
+**I have a recovery file** asks for its recovery password; **Open recovery file and restore…** then
+lets you choose the file and makes the restored wallet the active one. On a computer without a wallet,
+the app first creates a protected wallet, then adds the restored one. The reminder in
+**Billing** stays until you save a recovery file of the restored wallet.
 
 On Linux without GNOME Keyring or KWallet, setup shows that wallet storage is unavailable. Once you enable one, choose **Try again**.
 
@@ -179,7 +162,8 @@ Conversation history keeps partial answers, the payment method, and any newer dr
 
 The title bar shows the payment network. A new install opens on **Mainnet**, which pays with real USDC on Solana. The app remembers the network you choose, and an install that already used Testnet before mainnet became the default stays on Testnet.
 To test without real funds, choose **Testnet** (Solana devnet), which pays with test USDC from the Circle
-faucet. Switching networks restarts Gyblos. Each network needs its own session with the same GitHub account. Signing out here signs you out of both Desktop networks. If the switch fails, or does not finish within a minute, finish open payments and try again.
+faucet. Choosing the other network restarts the app's screens on that
+network. If the switch fails, or does not finish within a minute, finish open payments and try again.
 
 On Mainnet, **Add funds** shows your buyer wallet address, its balance, and how much is still needed to
 pay a seller. Send only USDC on Solana to that
@@ -193,18 +177,6 @@ Gyblos has not had an independent security audit. Anyone can sell. Each payment 
 channel, **In open channels** is the deposit your open channels still hold for sellers (a channel whose deposit is still pending is not counted), and **Spent** is what
 the current chat session and your API keys paid. Below **Paid models**, **Open channels** counts your open
 channels and what they hold; **View channels** opens **Billing → Channels**.
-
-In **Billing → Channels**, choose **Check status** on an **Opening** row when
-available. This checks a group of channels and refreshes the list. If the
-channel still shows **Opening**, you can check again later.
-
-If a channel still shows **Opening** or looks expired, choose **Check status** for
-that seller in **Models**. To check several sellers, use **Check channel status**
-when it appears in **Billing → Limits → Manage chat budget**. The buyer checks
-finalized records on the selected network and updates your budget if it confirms
-a return. Neither check sends a question or opens a channel. The budget check
-cannot sign a pending bill or start a withdrawal. If another check is running,
-try again after it finishes. Spending stays blocked while a payment is uncertain.
 
 **Billing → Channels** lists every payment channel your buyer holds, one per seller: the seller (its id
 opens the seller's page in the Explorer), the model your paid requests used on it (the latest, with **+N**
