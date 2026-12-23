@@ -106,15 +106,18 @@ function unpricedView(error: UnpricedSellerError): ChatErrorView {
       'This seller has no confirmed price for this buyer, and no complete discovery index read by this buyer lists it (none is configured, or the read stopped before the last page), so its price cannot be checked. Choose another seller. In the command line, pass --accept-price-change to pay its current price; `gyblos buyer sellers` lists the sellers.',
   };
 }
-const provenUncharged = (error: unknown) =>
+const provenUncharged = (error: unknown): boolean =>
   error instanceof UnsentOpeningError
     ? error.proven
     : error instanceof UnsentChannelRequestError
-      ? error.cause instanceof PaymentSessionError
+      ? error.cause instanceof PaymentSessionError ||
+        (error.cause instanceof UnsentOpeningError && error.cause.proven)
       : error instanceof UnsentSellerChoiceError ||
         error instanceof UnsentChannelLimitError ||
         error instanceof DeclinedChannelRequest ||
         error instanceof PaymentError ||
+        (error instanceof UnsentSessionPreflightError &&
+          error.code === SESSION_CODES.LIMIT) ||
         unaffordableSessionQuote(error);
 // Paid errors only; anything else is left to the free answer.
 export function classifyPaidError(

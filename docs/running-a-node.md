@@ -1355,11 +1355,11 @@ details matter when you change or debug the endpoint:
 - **Proved uncharged.** `gyblos_uncharged: true` is present only when the buyer
   established the failure itself and this question cost nothing: a channel that
   did not open, was refunded or is not confirmed yet, a channel or limit the
-  buyer checked before sending, or a refusal the buyer verified against its
-  channel. It speaks of the question, not of a channel deposit, which `code`
-  describes. Without the field, `code` may only repeat what the seller said, and
-  the desktop app says nothing for it about a deposit, a refund, a charge, a
-  limit or a closed channel.
+  buyer checked before sending, or a declined question for which the buyer had
+  approved no payment. It speaks of the question, not of a channel deposit,
+  which `code` describes. Without the field, `code` may only repeat what the
+  seller said, and the desktop app says nothing for it about a deposit, a
+  refund, a charge, a limit or a closed channel.
 - **Refusals.** `FREE_BUYER_INVALID_REQUEST` (400) names the field in
   `error.param` and says why in `error.message`, using fixed text or the
   operator's own limits, never the prompt. In the Anthropic format errors take

@@ -137,6 +137,7 @@ void test('what the buyer established itself carries the mark', () => {
     new UnsentSellerChoiceError(SESSION_CODES.REPLACEMENT_REQUIRED),
     new UnsentChannelLimitError('seller'),
     new UnsentSessionPreflightError(PAID_EXECUTION_CODES.BUDGET_EXHAUSTED),
+    new UnsentSessionPreflightError(SESSION_CODES.LIMIT),
     new PaymentError(PAYMENT_ERROR_CODES.JOURNAL_UNAVAILABLE),
     new UnsentChannelRequestError(
       'seller',
@@ -144,4 +145,26 @@ void test('what the buyer established itself carries the mark', () => {
     ),
   ])
     assert.equal(classifyPaidError(refusal)?.uncharged, true, refusal.message);
+});
+
+void test('a deposit still on its way keeps its reason when the question gave up waiting for it', async () => {
+  for (const [opening, proven, reason] of [
+    [
+      new UnsentOpeningError(SESSION_CODES.OPENING_PENDING),
+      true,
+      NEVER_SENT_REASON.DEPOSIT_PENDING,
+    ],
+    [
+      new UnsentOpeningError(SESSION_CODES.FEE_PAYER_RENT, false, false),
+      false,
+      NEVER_SENT_REASON.SELLER_UNAVAILABLE,
+    ],
+  ] as const)
+    assert.equal(
+      await shownReason(
+        new UnsentChannelRequestError('seller', opening),
+        proven,
+      ),
+      reason,
+    );
 });
