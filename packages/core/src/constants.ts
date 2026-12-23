@@ -257,6 +257,7 @@ export type BuyerRoutingCode =
 export const CHANNEL_ACTIONS = {
   HOLD: 'hold',
   PROBE: 'probe-opening',
+  RELEASE: 'release-unsent',
   CREDIT: 'credit-settlement',
   OBSERVE: 'observe-settlement',
   RECOVER: 'recover-expired',

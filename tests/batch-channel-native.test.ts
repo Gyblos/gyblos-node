@@ -16,9 +16,11 @@ import {
 } from '@gyblos/protocol/payment-session';
 import { createBatchChannelClient } from '@gyblos/transport-iroh/batch-client';
 
+import { batchDeferred } from './support/batch-deferred';
 import { batchStreamFixture } from './support/batch-stream-fixture';
 import { endpoint, within } from './support/native-fixture';
 import { NATIVE_CAPABILITY } from './support/native-runtime';
+import { until } from './support/rpc-route';
 
 const request: BatchChannelRequest = {
   version: BATCH_CHANNEL.version,
@@ -38,6 +40,7 @@ for (const scenario of ['peer-connection', 'global-request'] as const)
           ? await endpoint(undefined, [BATCH_CHANNEL.alpn])
           : buyer;
       let calls = 0;
+      const answering = batchDeferred<void>();
       const fixture = await batchStreamFixture();
       const call = scenario === 'global-request' ? fixture.request : request;
       const limits = {
@@ -58,6 +61,7 @@ for (const scenario of ['peer-connection', 'global-request'] as const)
                 await onDelta?.(fixture.value.text, BATCH_STREAM.events.DELTA);
                 return { value: fixture.value, bill: fixture.bill };
               }
+              await answering.promise;
               return {
                 snapshot: {
                   channelId: request.params.channelId,
@@ -85,7 +89,10 @@ for (const scenario of ['peer-connection', 'global-request'] as const)
         { now: () => fixture.request.params.quote.offer.issuedAt },
       );
       try {
-        await within(first.exchange(call));
+        const answered = within(first.exchange(call));
+        answered.catch(() => undefined);
+        if (scenario === 'global-request') await answered;
+        else await until(() => calls === 1);
         const repeated = within(
           second.exchange({ ...call, requestId: '34'.repeat(16) }),
         );
@@ -96,7 +103,10 @@ for (const scenario of ['peer-connection', 'global-request'] as const)
           });
         else await assert.rejects(repeated);
         assert.equal(calls, 1);
+        answering.resolve();
+        await answered;
       } finally {
+        answering.resolve();
         await first.close();
         await second.close();
         await first.settled();

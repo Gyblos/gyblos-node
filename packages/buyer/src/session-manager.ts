@@ -389,8 +389,8 @@ export function makeManager(
     previousSeller: () => previousSeller(policy, Date.now),
     questionFor: questionBoundFor(loadMeter),
     preparePaidChat: () => loadMeter().then(() => undefined),
-    prepareChoice: (expiresAt: number, signal: AbortSignal) =>
-      prepareChosenMeter(expiresAt, loadMeter, signal),
+    prepareChoice: (signal: AbortSignal) =>
+      prepareChosenMeter(loadMeter, signal),
     async preflight(...args: Parameters<typeof check>) {
       // A declared quote loads no meter; keep the one a recounted quote loaded.
       const meter = await check(...args);

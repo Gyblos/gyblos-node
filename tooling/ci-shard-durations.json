@@ -582,6 +582,8 @@
   "tests/lab/cli-e2e-seller-setup.test.ts": 24000000000,
   "tests/lab/cli-e2e-seller-verify.test.ts": 30000000000,
   "tests/lab/cli-e2e-sellers.test.ts": 23912216583,
+  "tests/lab/cli-e2e-send-while-opening.test.ts": 346000000000,
+  "tests/lab/cli-e2e-slow-chain-reopen.test.ts": 104000000000,
   "tests/lab/collector-acceptance.test.ts": 1264382500,
   "tests/lab/delegated-interrupted-close.test.ts": 5380249000,
   "tests/lab/delegated-interrupted-prefix-native.test.ts": 91893063000,
