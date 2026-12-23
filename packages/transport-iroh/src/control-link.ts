@@ -1,0 +1,136 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
+import type { Connection, Endpoint } from '@number0/iroh';
+
+import { CONTROL_CAPACITY } from '@gyblos/core/constants';
+import { CONTROL_CODES } from '@gyblos/protocol/constants';
+import { controlFail } from '@gyblos/protocol/control-validation';
+import { idleTimeout } from '@gyblos/runtime/idle-timeout';
+
+import { HTTP_OVER_IROH } from './constants';
+
+interface ControlLink {
+  users: Set<object>;
+  connection: Connection | undefined;
+  retired: number;
+  running: Promise<void>;
+  tokens: number;
+  refilledAt: number;
+}
+const LINKS = new WeakMap<Endpoint, Map<string, ControlLink>>();
+const RATE_PER_MS =
+  CONTROL_CAPACITY.peerRate / CONTROL_CAPACITY.millisecondsPerSecond;
+const BURST = CONTROL_CAPACITY.peerBurst - 1;
+
+function linkTo(endpoint: Endpoint, nodeId: string): ControlLink {
+  const sellers = LINKS.get(endpoint) ?? new Map<string, ControlLink>();
+  LINKS.set(endpoint, sellers);
+  const link = sellers.get(nodeId) ?? {
+    users: new Set(),
+    connection: undefined,
+    retired: 0,
+    running: Promise.resolve(),
+    tokens: BURST,
+    refilledAt: performance.now(),
+  };
+  sellers.set(nodeId, link);
+  return link;
+}
+
+export function joinControlLink(endpoint: Endpoint, nodeId: string) {
+  const link = linkTo(endpoint, nodeId);
+  const user = {};
+  link.users.add(user);
+  const others = () => link.users.size > Number(link.users.has(user));
+  return {
+    async run<T>(
+      dial: () => Promise<Connection>,
+      ask: (connection: Connection) => Promise<T>,
+      milliseconds: number,
+      signal: AbortSignal,
+    ): Promise<T> {
+      const leave = await turn(link, signal);
+      let timer: ReturnType<typeof idleTimeout> | undefined;
+      try {
+        await paced(link, signal);
+        timer = idleTimeout(() => retire(link), milliseconds);
+        const connection = await connected(link, dial);
+        if (signal.aborted) return controlFail(CONTROL_CODES.CANCELLED);
+        return await ask(connection).catch((error: unknown) => {
+          retire(link);
+          throw error;
+        });
+      } finally {
+        timer?.close();
+        leave();
+      }
+    },
+    cancel() {
+      if (!others()) retire(link);
+    },
+    leave() {
+      link.users.delete(user);
+      if (!others()) retire(link);
+    },
+    async settled() {
+      if (!others()) await link.running;
+    },
+  };
+}
+
+function retire(link: ControlLink) {
+  link.retired++;
+  link.connection?.close(HTTP_OVER_IROH.streamCloseCode, []);
+  link.connection = undefined;
+}
+
+async function connected(link: ControlLink, dial: () => Promise<Connection>) {
+  if (link.connection?.closeReason() === null) return link.connection;
+  const { retired } = link;
+  const connection = await dial();
+  if (link.retired !== retired) {
+    connection.close(HTTP_OVER_IROH.streamCloseCode, []);
+    return controlFail(CONTROL_CODES.CANCELLED);
+  }
+  link.connection = connection;
+  return connection;
+}
+
+function latch() {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { held, release };
+}
+
+async function turn(link: ControlLink, signal: AbortSignal) {
+  const { held, release: leave } = latch();
+  const before = link.running;
+  link.running = before.then(() => held);
+  const { held: aborted, release: stop } = latch();
+  signal.addEventListener('abort', stop, { once: true });
+  if (signal.aborted) stop();
+  await Promise.race([before, aborted]);
+  signal.removeEventListener('abort', stop);
+  if (!signal.aborted) return leave;
+  leave();
+  return controlFail(CONTROL_CODES.CANCELLED);
+}
+
+async function paced(link: ControlLink, signal: AbortSignal) {
+  const now = performance.now();
+  link.tokens = Math.min(
+    BURST,
+    link.tokens + (now - link.refilledAt) * RATE_PER_MS,
+  );
+  link.refilledAt = now;
+  link.tokens--;
+  if (link.tokens >= 0) return;
+  try {
+    await delay(-link.tokens / RATE_PER_MS, undefined, { signal });
+  } catch {
+    link.tokens++;
+    return controlFail(CONTROL_CODES.CANCELLED);
+  }
+}

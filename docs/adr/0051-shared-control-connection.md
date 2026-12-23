@@ -1,0 +1,42 @@
+# ADR 0051: Share one control connection per seller between questions
+
+- Status: Proposed
+- Date: 2026-12-22
+- Owners: Gyblos maintainers
+
+## Context
+
+A seller admits one control connection per buyer (`maxPeerConnections`) and one
+request at a time on it, and it accepts 5 control requests per second per buyer
+with a burst of 10 (`CONTROL_CAPACITY`). The buyer opened one control connection
+per question. Questions for the same model take turns to select a seller, but
+two questions for different models of one seller, or two reasoning levels, did
+not. The seller refused the second connection, the buyer counted that as a
+seller failure, and the seller was set aside for 30 seconds for every question,
+even with its payment channel open.
+
+## Decision
+
+Every control client of one buyer endpoint shares one connection per seller
+(`packages/transport-iroh/src/control-link.ts`):
+
+- requests take turns on the connection in arrival order. The turn covers only
+  the exchange with the seller, never the answer to a question;
+- each client keeps its own catalog, presence and promo code. Only the
+  connection is shared;
+- the connection closes when the last client leaves. A client that leaves or is
+  cancelled while others use the connection lets its request finish and drops
+  the result, because the seller closes the connection when a request is cut;
+- a request the seller does not answer within `queryMs` closes the connection,
+  and the next request dials again;
+- requests wait when they would exceed the rate the seller accepts, with one
+  request of margin.
+
+## Consequences
+
+- Questions for different models of one seller are quoted one after the other
+  over one handshake. The extra wait is one or two round trips per question.
+- A seller that stops answering delays the other questions to that seller by at
+  most `queryMs`. They would have waited for the same seller anyway.
+- The seller's limits do not change, so a buyer with this change works with
+  sellers that have not updated.
