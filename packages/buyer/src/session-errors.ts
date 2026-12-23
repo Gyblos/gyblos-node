@@ -106,8 +106,25 @@ function unpricedView(error: UnpricedSellerError): ChatErrorView {
       'This seller has no confirmed price for this buyer, and no complete discovery index read by this buyer lists it (none is configured, or the read stopped before the last page), so its price cannot be checked. Choose another seller. In the command line, pass --accept-price-change to pay its current price; `gyblos buyer sellers` lists the sellers.',
   };
 }
+const provenUncharged = (error: unknown) =>
+  error instanceof UnsentOpeningError
+    ? error.proven
+    : error instanceof UnsentChannelRequestError
+      ? error.cause instanceof PaymentSessionError
+      : error instanceof UnsentSellerChoiceError ||
+        error instanceof UnsentChannelLimitError ||
+        error instanceof DeclinedChannelRequest ||
+        error instanceof PaymentError ||
+        unaffordableSessionQuote(error);
 // Paid errors only; anything else is left to the free answer.
 export function classifyPaidError(
+  error: unknown,
+  dispatch?: ChatRequestDispatch,
+): ChatErrorView | undefined {
+  const view = paidErrorView(error, dispatch);
+  return view && provenUncharged(error) ? { ...view, uncharged: true } : view;
+}
+function paidErrorView(
   error: unknown,
   dispatch?: ChatRequestDispatch,
 ): ChatErrorView | undefined {
@@ -166,20 +183,13 @@ export function classifyPaidError(
   )
     return {
       ...unavailable(error.code, true),
-      ...(error.proven && { uncharged: true }),
       detail: error.proven
         ? 'The seller cannot open payment channels right now: its fee payer cannot pay the network rent, so the channel deposit failed. No funds moved. Choose another seller, or ask the seller to add SOL to its fee payer.'
         : 'The seller refused to open a payment channel: it says that its fee payer cannot pay the network rent. Your question was not sent. Choose another seller, or ask the seller to add SOL to its fee payer. The buyer checks the deposit on chain before it pays this seller again.',
     };
   if (error instanceof UnsentChannelRequestError)
     return unavailable(error.code, !dispatch?.asked);
-  if (isUnsentChannelError(error))
-    return {
-      ...unavailable(error.code, true),
-      ...(error instanceof UnsentOpeningError &&
-        error.code === SESSION_CODES.OPENING_ABSENT &&
-        error.proven && { uncharged: true }),
-    };
+  if (isUnsentChannelError(error)) return unavailable(error.code, true);
   if (error instanceof DeclinedChannelRequest)
     return unavailable(error.code, false);
   const keyError = buyerApiKeyErrorView(error);

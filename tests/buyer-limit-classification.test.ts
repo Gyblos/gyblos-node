@@ -18,7 +18,11 @@ void test('a zero per-response maximum keeps its unsent limit status and is not 
   assert.equal(view?.status, HTTP_STATUS.serviceUnavailable);
   assert.doesNotMatch(String(view?.detail ?? ''), /continuation/i);
   const desktop = desktopBuyerFailure(
-    { code: SESSION_CODES.LIMIT, [BUYER_API.NEVER_SENT_FIELD]: true },
+    {
+      code: view?.code,
+      [BUYER_API.NEVER_SENT_FIELD]: view?.neverSent,
+      [BUYER_API.UNCHARGED_FIELD]: view?.uncharged,
+    },
     policy,
   );
   assert.match(desktop.message, /per-request maximum/);
