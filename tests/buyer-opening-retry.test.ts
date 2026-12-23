@@ -272,7 +272,7 @@ void test('a remote refusal for the fee payer is final: the opening is neither r
   assert.equal(view?.code, SESSION_CODES.FEE_PAYER_RENT);
   assert.equal(view.neverSent, true);
   assert.doesNotMatch(view.detail ?? '', /funds moved|deposit failed/);
-  assert.match(view.detail ?? '', /another seller.*checks .* on chain/);
+  assert.match(view.detail ?? '', /was not sent.*another seller/);
   assert.equal(opens, 1);
   assert.equal(polled, 0);
   assert.equal(f.refusedOpenings(), 1);
