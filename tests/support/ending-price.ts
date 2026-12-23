@@ -96,9 +96,27 @@ export async function endingPrice(
     left = left.slice(1);
     f.a.time(f.a.now() + 30_001);
   };
+  let refused = false;
+  const reach = () => {
+    if (refused) throw new Error('synthetic connection refused');
+  };
   const buyer = createBuyerSessionPool({
     ...f.options,
     ...permissions,
+    endpoint: {
+      ...f.options.endpoint,
+      async connect(...args) {
+        reach();
+        const connection = await f.options.endpoint.connect(...args);
+        return {
+          ...connection,
+          async openBi() {
+            reach();
+            return connection.openBi();
+          },
+        };
+      },
+    },
     unsentRelease: (id) => state.selections.get(id)?.permission?.releaseUnsent,
     credentialId: (id) => state.selections.get(id)?.permission?.keyId,
     stopping: (id) => state.selections.get(id)?.stopping,
@@ -172,6 +190,9 @@ export async function endingPrice(
     winner,
     onDispatch: (run: (request: BatchChannelRequest) => void) =>
       void dispatched.push(run),
+    refuseConnections(value: boolean) {
+      refused = value;
+    },
     quotes: () => quotes,
     async armed() {
       const intent = randomUUID();

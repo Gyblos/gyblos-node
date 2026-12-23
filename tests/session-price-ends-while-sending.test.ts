@@ -123,6 +123,30 @@ for (const problem of ['the seller gives none', 'it is higher'] as const)
       await session.oneOpenChannel();
     });
 
+for (const [end, expected] of [
+  [BEFORE, true],
+  [ON_THE_WAY, false],
+] as const)
+  void test(`a question whose price ends ${end}, from a seller that then refuses the connection, ${expected ? 'was not sent' : 'may not be called not sent'}`, async (t) => {
+    const session = await endingPrice(t, false, [end]);
+    const { answer, dispatch } = await session.ask({}, () => {
+      session.refuseConnections(true);
+      return session.winner();
+    });
+    const view = shown(await failure(answer), dispatch);
+    if (expected)
+      assert.deepEqual(
+        [view.code, view.neverSent],
+        [PAID_EXECUTION_CODES.PEER, true],
+      );
+    else assert.deepEqual(view, DECLINED);
+    assert.equal(session.offer.generations(), 1);
+    session.refuseConnections(false);
+    const next = await session.ask();
+    assert.equal((await next.answer).text, 'ok!');
+    await session.oneOpenChannel();
+  });
+
 void test('a question that a person stops while the buyer checks its ended price is not asked again', async (t) => {
   const session = await endingPrice(t, false, [ON_THE_WAY]);
   session.onDispatch(({ method }) => {
