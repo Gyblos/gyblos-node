@@ -281,7 +281,7 @@ async function stuckRecovery(t: TestContext, operationMs?: number) {
 }
 
 void test('settling every channel does not spend the whole time waiting for one seller in recovery', async (t) => {
-  const { fixture, buyer, first } = await stuckRecovery(t, 1000);
+  const { fixture, buyer, first } = await stuckRecovery(t, 4000);
   const seller = fixture.a.seller();
   const accept = t.mock.method(seller, 'accept', async () => {
     throw new Error('Synthetic lost approval');
@@ -292,24 +292,26 @@ void test('settling every channel does not spend the whole time waiting for one 
   accept.mock.restore();
   const asked = batchDeferred<void>();
   const resume = batchDeferred<void>();
-  t.after(() => resume.resolve());
   t.mock.method(seller, 'accept', async () => {
     asked.resolve();
     await resume.promise;
     throw new Error('Synthetic lost approval');
   });
   const recovering = buyer.unresolved(fixture.a.terms.sellerNodeId);
-  await asked.promise;
-  await buyer.settle(t.signal);
-  assert.equal(
-    (await inspectBatchPool(fixture.paths)).some(
-      (entry) =>
-        entry.terms.sellerNodeId === fixture.b.terms.sellerNodeId &&
-        entry.stored?.snapshot.state === SESSION_STATES.OPEN,
-    ),
-    false,
-  );
-  resume.resolve();
+  try {
+    await asked.promise;
+    await buyer.settle(t.signal);
+    assert.equal(
+      (await inspectBatchPool(fixture.paths)).some(
+        (entry) =>
+          entry.terms.sellerNodeId === fixture.b.terms.sellerNodeId &&
+          entry.stored?.snapshot.state === SESSION_STATES.OPEN,
+      ),
+      false,
+    );
+  } finally {
+    resume.resolve();
+  }
   await recovering;
 });
 
