@@ -41,7 +41,7 @@ void test('model eligibility defaults to the four launch models and rejects malf
   assert.deepEqual(parseCreditConfig(REQUIRED)?.models, [
     'kimi-k3',
     'qwen3.8-flash',
-    'deepseek-v4.1-flash',
+    'deepseek-v4.1-flash-1214',
     'qwen4-35b-a3b',
   ]);
   assert.deepEqual(

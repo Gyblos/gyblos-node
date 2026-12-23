@@ -5,7 +5,7 @@ const MODEL_CATEGORIES_BY_ID = [
   ['REASONING', 'GPT_OSS_20B', "['reasoning']"],
   ['WRITING', 'LLAMA_3_3_70B', "['general']"],
   ['EVERYDAY', 'GEMMA_4_26B', "['general']"],
-  ['CODING', 'DEEPSEEK_V4_1_FLASH', "['coding', 'agentic']"],
+  ['CODING', 'DEEPSEEK_V4_1_FLASH_1214', "['coding', 'agentic']"],
 ] as const;
 
 export function categorizedConstants(source: string) {
