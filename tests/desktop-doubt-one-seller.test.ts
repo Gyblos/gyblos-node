@@ -12,10 +12,12 @@ import {
   type ManagedBuyerPorts,
 } from '@gyblos/desktop/x402-handlers';
 import {
+  DESKTOP_X402,
   paidSellerLimitNotice,
   parseX402Result,
   X402_ACTION,
 } from '@gyblos/desktop/x402-model';
+import { answerRecordable } from '@gyblos/desktop/x402-uncertain';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
@@ -163,6 +165,71 @@ void test('a spending record with an invalid question in doubt stops spending an
     await assert.rejects(open().reserve('next', policy, randomUUID()));
     assert.equal(await files.read(), text);
   }
+});
+
+void test('free answers leave room in the history for every question in doubt', async () => {
+  const { files, open, cut } = await ledger();
+  await cut(open(), 'cut', 'bb');
+  const saved = JSON.parse((await files.read()) ?? '');
+  const free = { ...policy, maxAtomic: '0' };
+  await files.write(
+    JSON.stringify({
+      ...saved,
+      summary: {
+        ...saved.summary,
+        records: Array.from(
+          { length: DESKTOP_X402.MAX_RECORDS - 1 },
+          (_, index) => ({
+            id: `free-${index}`,
+            policy: free,
+            sessionId: randomUUID(),
+            at: 1,
+            chargeAtomic: '0',
+            transaction: null,
+            free: true,
+          }),
+        ),
+      },
+    }),
+  );
+  const budget = open();
+  const summary = await budget.summary();
+  assert.equal(answerRecordable(summary, 'one-more'), false);
+  await assert.rejects(budget.recordFree('one-more', free));
+  assert.equal(
+    await budget.review(async () => ({
+      chargeAtomic: '40',
+      transaction: TRANSACTION,
+    })),
+    true,
+  );
+  assert.deepEqual((await budget.summary()).uncertain, undefined);
+});
+
+void test('a check that ends while another question is being sent still reports what it proved', async () => {
+  const { open, cut } = await ledger();
+  const budget = open();
+  await cut(budget, 'cut', 'bb');
+  await budget.reserve('live', policy, randomUUID());
+  assert.equal(
+    await budget.review(async () => {
+      await budget.cancelUnsent('live');
+      await budget.reserve('later', policy, randomUUID());
+      return { chargeAtomic: '40', transaction: TRANSACTION };
+    }),
+    false,
+  );
+  assert.equal((await budget.summary()).uncertain, undefined);
+});
+
+void test('a free question cannot take the name of a question in doubt', async () => {
+  const { open, cut } = await ledger();
+  const budget = open();
+  await cut(budget, 'cut', 'bb');
+  const summary = await budget.summary();
+  assert.equal(answerRecordable(summary, 'cut'), false);
+  assert.equal(answerRecordable(summary, 'other'), true);
+  await assert.rejects(budget.recordFree('cut', { ...policy, maxAtomic: '0' }));
 });
 
 async function window(

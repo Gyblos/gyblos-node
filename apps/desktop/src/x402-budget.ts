@@ -1,4 +1,3 @@
-// Durable reservation before transmission; uncertain requests remain blocked across restarts.
 // This permission bounds only chat requests made by this desktop, never other clients of the buyer.
 import { randomUUID } from 'node:crypto';
 
@@ -19,6 +18,7 @@ import {
 } from './x402-model';
 import { storedSummary } from './x402-stored';
 import {
+  answerRecordable,
   chargedSummary,
   parseUncertainCharges,
   uncertainSpending,
@@ -76,14 +76,13 @@ export class X402Budget {
     const state = await this.serial(async () =>
       this.recoverIfIdle(await this.load()),
     );
+    const unproven =
+      state.pending !== null &&
+      (!state.openingIntent || state.openingIntent !== this.liveIntent);
     const results = await Promise.all(
       state.uncertain.map((row) => this.reviewCharge(row, observe)),
     );
-    if (
-      state.pending &&
-      (!state.openingIntent || state.openingIntent !== this.liveIntent)
-    )
-      throw new LegacyPaymentReview();
+    if (unproven) throw new LegacyPaymentReview();
     return !state.pending && results.every(Boolean);
   }
   private reviewCharge(row: UncertainCharge, observe: ObserveCharge) {
@@ -244,11 +243,10 @@ export class X402Budget {
           confirmedPolicy.policyId !== summary.policy?.policyId) ||
         !summary.policy ||
         !x402Id(id) ||
-        [...summary.records, ...state.uncertain].some(
-          (record) => record.id === id,
-        ) ||
-        summary.records.length + state.uncertain.length >=
-          DESKTOP_X402.MAX_RECORDS
+        !answerRecordable(
+          { ...summary, ...uncertainSpending(state.uncertain) },
+          id,
+        )
       )
         throw new Error('Chat budget is unavailable or needs review');
       if (
@@ -279,7 +277,15 @@ export class X402Budget {
   recordFree(id: string, policy: BuyerApiPolicy) {
     return this.serial(async () => {
       const state = await this.load();
-      if (state.pending || this.failed || policy.maxAtomic !== '0')
+      if (
+        state.pending ||
+        this.failed ||
+        policy.maxAtomic !== '0' ||
+        !answerRecordable(
+          { ...state.summary, ...uncertainSpending(state.uncertain) },
+          id,
+        )
+      )
         throw new Error('Chat history is unavailable or needs review.');
       const record = {
         id,

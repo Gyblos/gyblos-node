@@ -156,15 +156,17 @@ balance again; reading the status also starts a stopped buyer. An unknown figure
 with no earlier amount reads "Unknown", never 0. If the chat has a spending
 limit, no error is shown, and the bar is not showing "Review payment", the bar
 shows the percent of it that is spent, and "Free models only" at a zero limit.
-"Review payment" appears whenever an unfinished payment needs review, with or
-without a limit. With no spending limit the bar shows no percent item. A pick
-the pool refuses opens one notice, and the pool's reason decides which one.
-**Channel spending limit reached** (`ChannelLimitNotice.tsx`) opens only when
-the continue limit you set does not cover the new deposit. It shows the limit,
-**Deposits in channels** (the full deposit of each open channel plus any locked
-deposit of a retired channel that the pool still counts; the bar's **In open
-channels** subtracts what the channels have spent), what is free under the limit
-and the minimum limit for one more channel. **Raise limit** runs
+"Review payment" appears, with or without a limit, only when an unfinished
+payment stops every new question; a question in doubt stops only its own seller
+and does not show it. The percent counts the most each question in doubt can
+cost. With no spending limit the bar shows no percent item. A pick the pool
+refuses opens one notice, and the pool's reason decides which one. **Channel
+spending limit reached** (`ChannelLimitNotice.tsx`) opens only when the continue
+limit you set does not cover the new deposit. It shows the limit, **Deposits in
+channels** (the full deposit of each open channel plus any locked deposit of a
+retired channel that the pool still counts; the bar's **In open channels**
+subtracts what the channels have spent), what is free under the limit and the
+minimum limit for one more channel. **Raise limit** runs
 `configure-when-exhausted` with the continue limit only after the user clicks
 it, checks that the saved value is the one requested, and then continues to the
 seller. **A channel is still opening** opens when the pool refuses the pick
@@ -324,20 +326,21 @@ pool again under the original deadline and leaves unsigned bills and uncertain
 requests blocked for their own seller. If another pass is running, try again
 after it finishes. When an API key reservation needs review, **Check status**
 first checks for finalized evidence and reconciles the reservation when
-possible. **Refresh wallet** only updates the observation. When the key ledger
-needs review, **Connect agents → Review payments** runs the same check first and
-opens **Billing** only if the review remains. Before sending to a pinned paid
-seller, Chat checks the channel again and keeps the draft if spending is
-blocked. A known short wallet does not block the send: when idle channels cannot
-free enough balance either, the buyer refuses it with
-`INSUFFICIENT_WALLET_BALANCE` before anything is signed, and the failed turn
-shows the balance and the network with **Copy wallet address**, **Refresh
-balance** and, once the balance can open a channel (at least 0.01 USDC, or the
-deposit), **Send again** for the kept draft. A draft that needs a new channel
-the balance cannot fund is refused before anything is sent. A locked wallet
-offers **Unlock wallet** and never asks for the backup. Choosing paid Auto with
-a short wallet also stays in Chat. If the wallet observation fails, the last
-verified balance and its time appear when available.
+possible. **Refresh wallet** only updates the observation. The app checks an API
+key reservation in doubt by itself, and the keys stay usable with other sellers
+meanwhile. **Connect agents → Review payments** appears only when the key ledger
+itself cannot be used; it runs the same check first and opens **Billing** if the
+review remains. Before sending to a pinned paid seller, Chat checks the channel
+again and keeps the draft if spending is blocked. A known short wallet does not
+block the send: when idle channels cannot free enough balance either, the buyer
+refuses it with `INSUFFICIENT_WALLET_BALANCE` before anything is signed, and the
+failed turn shows the balance and the network with **Copy wallet address**,
+**Refresh balance** and, once the balance can open a channel (at least 0.01
+USDC, or the deposit), **Send again** for the kept draft. A draft that needs a
+new channel the balance cannot fund is refused before anything is sent. A locked
+wallet offers **Unlock wallet** and never asks for the backup. Choosing paid
+Auto with a short wallet also stays in Chat. If the wallet observation fails,
+the last verified balance and its time appear when available.
 
 **Settings → Payment channels** holds the **Open payment channels
 automatically** switch and the **Deposit per channel** field (0.01 to 1 USDC,

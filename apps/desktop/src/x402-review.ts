@@ -67,7 +67,7 @@ export function chargeFollowUp(
     if (left.length === 0 || stopped() || timer) return;
     timer = setTimeout(() => {
       timer = undefined;
-      void run(observe);
+      if (!stopped()) void run(observe);
     }, wait);
     timer.unref();
     wait = Math.min(wait * 2, BUYER_PAYMENT_REVIEW.followUpMaxMs);

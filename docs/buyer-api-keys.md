@@ -235,8 +235,7 @@ When the seller confirms that its channel holds no reservation, the buyer
 releases the request and the key reservation and returns 503
 `PAID_EXECUTION_ENGINE_UNAVAILABLE`. When that confirmation is not possible, the
 buyer's bounded automatic check releases a request it never signed a voucher
-for, and **Connect agents → Review payments** in Desktop runs the same check.
-Nothing that could have been charged is released.
+for. Nothing that could have been charged is released.
 
 Once streaming starts, the HTTP status stays 200. Chat Completions sends a final
 data event with `error.code`. Anthropic Messages sends an `error` event with

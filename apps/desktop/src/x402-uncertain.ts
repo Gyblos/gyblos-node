@@ -63,6 +63,16 @@ export function parseUncertainCharges(
     throw new Error('Spending record unavailable');
   return rows;
 }
+export function answerRecordable(
+  { records, uncertain = [] }: Pick<X402Summary, 'records' | 'uncertain'>,
+  id: string,
+) {
+  const rows = [...records, ...uncertain];
+  return (
+    rows.length < DESKTOP_X402.MAX_RECORDS &&
+    rows.every((item) => item.id !== id)
+  );
+}
 export function uncertainSpending(rows: readonly UncertainCharge[]): {
   uncertain?: UncertainSpending[];
 } {

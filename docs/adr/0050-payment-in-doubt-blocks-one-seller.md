@@ -97,4 +97,10 @@ not be recorded yet.
 - An API key can be created while a reservation of another key is under review.
   The new key is refused for the same seller, not for others.
 - The desktop app applies the same rule to its own chat ledger: a question in
-  doubt keeps the most it can cost committed and does not stop the chat.
+  doubt keeps the most it can cost committed and does not stop the chat. The app
+  saves the reference of a question only after the buyer recorded it, so for
+  chat the missing record is proof at once: a question that no pool row, journal
+  or closed generation of its seller holds was never charged. This also holds
+  after the same seller answered another question.
+- An older version of the app ignores the list of chat questions in doubt and
+  drops it when it saves. The buyer's own records still protect the deposit.
