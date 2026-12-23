@@ -177,6 +177,8 @@ a page never restates them with its own markup.
   `DetailFrame`: a large mark, then the name of its list as the only link back,
   then the title. A section title never repeats the page title, and a section
   links to its full list through `Section`'s `more`.
+- The controls of a page title stand at its right; when they do not fit beside it,
+  they go under it and start at the left.
 - One range drives the whole page, in the page title or beside the first section
   it changes. A section never has its own range.
 - Money, prices, counts, percentages, times and speeds are written by the
@@ -264,7 +266,8 @@ preserve the public data contract.
   unavailable data according to the point's detail. Zero means an observed zero
   on a final covered day. They must be visually distinct.
 - A zero value must not be drawn as a positive-height bar. Use a baseline tick
-  or equivalent zero mark; missing observations use the established dashed mark.
+  or equivalent zero mark; missing observations use the established dashed mark,
+  with square corners: Chrome draws a rounded one as a solid line.
 - Count axes use integer ticks. Monetary axes are visible, compact and labeled
   in USDC; atomic units are converted for visual scale while exact labels retain
   full precision.
