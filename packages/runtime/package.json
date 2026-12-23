@@ -10,6 +10,7 @@
     "./ip-key": "./src/ip-key.ts",
     "./loopback-host": "./src/loopback-host.ts",
     "./memory": "./src/memory.ts",
+    "./open-file-holders": "./src/open-file-holders.ts",
     "./private-log": "./src/private-log.ts",
     "./private-log-file": "./src/private-log-file.ts",
     "./process": "./src/process.ts",

@@ -201,8 +201,9 @@ make a check pass, don't run setup into another home, and never run `docker comp
 ### `SEQUENCE_LOCK_PRESENT` [#leftover-sequence-lock]
 
 The seller was stopped at the exact moment it was writing its record counter, and it left behind a small file,
-`public-sequence-v2.lock`, that blocks every later start. The seller never removes it by itself, because another
-seller could be using it. You can remove this one file, with every seller stopped.
+`public-sequence-v2.lock`. The next start replaces it when nobody can be using it. This code means the seller could
+not be sure: for example, the home folder came from another computer, or the Docker container was created again. You can
+remove this one file, with every seller stopped.
 
 First, stop the seller: `docker compose stop seller` on Docker, `gyblos seller service uninstall` if it runs in the
 background on macOS or Linux, or Ctrl+C in its terminal. Then remove the lock.

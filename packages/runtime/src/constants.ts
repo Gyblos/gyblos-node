@@ -127,4 +127,14 @@ export const PROCESS_LOCK = {
   maxBytes: 1024,
   maxPid: 2_147_483_647,
   guardSuffix: '.takeover',
+  emptyGraceMs: 10_000,
+  maxLinks: 2,
+  holderCheckMs: 10_000,
 } as const;
+export const NO_HARD_LINK_CODES: ReadonlySet<string> = new Set([
+  'EPERM',
+  'ENOTSUP',
+  'EOPNOTSUPP',
+  'EXDEV',
+  'ENOSYS',
+]);

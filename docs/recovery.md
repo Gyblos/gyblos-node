@@ -180,6 +180,27 @@ same-seller channel rotation, protection against an older home backup and
 automatic top-up are not part of recovery. Older binaries do not recognize the
 terminal marker and keep blocking.
 
+## Left-over lock files
+
+A lock file names the process that holds it, and it appears under its name only
+once that owner is written, so a process killed at any moment never leaves one
+without an owner. The next buyer or seller on the same computer replaces a lock
+whose process ended.
+
+Versions up to 0.1.0-beta.19 could leave an empty lock file. An empty one is
+replaced only when all of this holds:
+
+- it is a private file of this account, and nothing has touched it for 10
+  seconds;
+- the system confirms that no process on this computer has it open (`lsof` on
+  macOS, `/proc` on Linux, an exclusive open on Windows).
+
+Otherwise the lock stays and the command is refused: its owner is alive or on
+another computer, its content is not an owner, or the system gave no clear
+answer. The buyer then names the file when it starts. Stop every buyer or seller
+that uses the home and try again. Ask before you delete a lock in the `payments`
+folder.
+
 ## Offline abrupt-exit acceptance
 
 The batch crash suite tests reusable-channel recovery offline (see

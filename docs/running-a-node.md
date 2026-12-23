@@ -292,9 +292,11 @@ that stop, so wait for the prompt.
 
 If a stop hangs, Ctrl-\\ (SIGQUIT) ends the process, but it can interrupt the
 withdrawal or a state write and leave a sequence lock. A crash, closing the
-terminal or `kill -9` can also leave a lock. Run `pnpm gyblos doctor` and follow
-the guarded [sequence recovery procedure](discovery.md#seller-duties). Never
-reset the persisted sequence high-water mark.
+terminal or `kill -9` can also leave a lock. The next start replaces it when
+nobody can be using it. If the seller still refuses, run `pnpm gyblos doctor`
+and follow the guarded
+[sequence recovery procedure](discovery.md#seller-duties). Never reset the
+persisted sequence high-water mark.
 
 ### Running the seller as a service
 

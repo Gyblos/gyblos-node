@@ -203,8 +203,9 @@ una llave para que una comprobación pase, no ejecutes setup en otro home y nunc
 ### `SEQUENCE_LOCK_PRESENT` [#lock-de-secuencia-abandonado]
 
 El vendedor se detuvo justo cuando escribía el contador de sus registros y dejó un archivo pequeño,
-`public-sequence-v2.lock`, que bloquea todos los inicios siguientes. El vendedor nunca lo quita solo, porque otro
-vendedor podría estar usándolo. Puedes quitar este único archivo, con todos los vendedores detenidos.
+`public-sequence-v2.lock`. El siguiente inicio lo reemplaza cuando nadie puede estar usándolo. Este código significa que
+el vendedor no pudo asegurarlo: por ejemplo, la carpeta home vino de otro computador o el contenedor de Docker se creó
+de nuevo. Puedes quitar este único archivo, con todos los vendedores detenidos.
 
 Primero detén el vendedor: `docker compose stop seller` en Docker, `gyblos seller service uninstall` si funciona en
 segundo plano en macOS o Linux, o Ctrl+C en su terminal. Después quita el lock.

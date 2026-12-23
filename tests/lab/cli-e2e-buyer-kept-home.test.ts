@@ -8,6 +8,7 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import { cliE2eHost, type CliE2eHost } from '../support/cli-e2e-host';
+import { leaveOldLock } from '../support/left-lock';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const NO_SETTINGS =
@@ -85,8 +86,8 @@ void test(
         writeFile(path, text, { mode: 0o600 });
       for (const [path, text] of [
         [runtimeLock, JSON.stringify({ pid: 1, host: 'renamed.invalid' })],
-        [runtimeLock, ''],
-        [`${runtimeLock}.takeover`, ''],
+        [runtimeLock, '{partial'],
+        [`${runtimeLock}.takeover`, '{partial'],
       ] as const) {
         await lock(path, text);
         if (path !== runtimeLock)
@@ -110,6 +111,10 @@ void test(
         await rm(path);
         await rm(runtimeLock, { force: true });
       }
+
+      await leaveOldLock(runtimeLock);
+      const withdraw = await buyer.run(['buyer', 'withdraw', '--yes']);
+      assert.ok(!withdraw.stderr.includes('lock file'), withdraw.stderr);
 
       const role = rolePathIn(
         buyer.env,

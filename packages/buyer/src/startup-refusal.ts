@@ -1,3 +1,5 @@
+import { NODE_ERROR_CODES } from '@gyblos/node/constants';
+import { NodeError } from '@gyblos/node/errors';
 import { loadRole, nodeSecret, rolePath } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
@@ -8,6 +10,7 @@ import {
   PAID_BUYER,
   type FreeBuyerStartupReason,
 } from './constants';
+import { blockedHomeLock } from './home-locks';
 import { paidToken } from './paid-token';
 import { BuyerSelectionError } from './selection-config';
 import {
@@ -68,6 +71,8 @@ export async function buyerSelection(overrides?: SelectionOverrides) {
   const merged = mergeSelectionOverrides(config, overrides);
   if (unknownPinnedSeller(merged, overrides))
     return refuse(FREE_BUYER_STARTUP.SELLER_UNKNOWN);
+  if (await blockedHomeLock(process.env, merged))
+    throw new NodeError(NODE_ERROR_CODES.BUYER_RUNTIME_UNAVAILABLE);
   try {
     return await prepareConfiguredBuyerSelection(process.env, merged);
   } catch (error) {

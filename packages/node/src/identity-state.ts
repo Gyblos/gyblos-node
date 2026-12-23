@@ -16,6 +16,10 @@ import {
   type IdentityState,
 } from '@gyblos/core/identity-policy';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
+import {
+  acquireProcessLock,
+  type ProcessLock,
+} from '@gyblos/runtime/private-file';
 
 import { assertRoleHome } from './home';
 import {
@@ -23,7 +27,6 @@ import {
   type BuyerIdentityAdmission,
 } from './identity-state-admission';
 import {
-  acquireIdentityLock,
   identityDirectory,
   readIdentityFile,
   syncIdentityDirectory,
@@ -76,11 +79,11 @@ export async function openBuyerIdentityState(
         release = resolve;
       });
       await previous;
-      let unlock;
+      let owner: ProcessLock | undefined;
       try {
         if (failed) identityStateUnavailable();
         await identityDirectory(directory);
-        unlock = await acquireIdentityLock(lock);
+        owner = await acquireProcessLock(lock);
         const bytes = await readIdentityFile(path);
         if (exists && bytes === undefined) identityStateUnavailable();
         const current =
@@ -124,7 +127,7 @@ export async function openBuyerIdentityState(
         return identityStateUnavailable();
       } finally {
         try {
-          await unlock?.();
+          await owner?.release();
         } catch {
           failed = true;
           identityStateUnavailable();

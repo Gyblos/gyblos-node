@@ -70,6 +70,7 @@
     "./free-startup": "./src/free-startup.ts",
     "./identity": "./src/identity.ts",
     "./selection-busy": "./src/selection-busy.ts",
+    "./home-locks": "./src/home-locks.ts",
     "./session-routing": "./src/session-routing.ts",
     "./session-startup-ports": "./src/session-startup-ports.ts",
     "./quote-startup": "./src/quote-startup.ts",

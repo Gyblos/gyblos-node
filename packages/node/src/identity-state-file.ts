@@ -120,20 +120,3 @@ export async function syncIdentityDirectory(directory: string) {
     await opened.close();
   }
 }
-export async function acquireIdentityLock(path: string) {
-  const file = await open(path, 'wx', FILE_MODES.privateFile);
-  try {
-    await checkedFile(file, path);
-  } catch (error) {
-    await file.close();
-    throw error;
-  }
-  return async () => {
-    try {
-      await checkedFile(file, path);
-      await rm(path);
-    } finally {
-      await file.close();
-    }
-  };
-}

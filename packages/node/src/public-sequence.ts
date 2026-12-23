@@ -1,5 +1,4 @@
 // Reserves durable public-v2 sequence numbers before any signing; never opens keys or payment state.
-// Per-update exclusive locks fail closed on contention/crash; an operator must inspect stale locks.
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, mkdir, open, rename, rm } from 'node:fs/promises';
@@ -21,6 +20,11 @@ import {
   controlInteger,
   controlObject,
 } from '@gyblos/protocol/control-validation';
+import {
+  acquireProcessLock,
+  processLockBlocked,
+  type ProcessLock,
+} from '@gyblos/runtime/private-file';
 import { hasPrivateMode } from '@gyblos/runtime/private-mode';
 import { holdShutdown } from '@gyblos/runtime/process';
 
@@ -137,18 +141,15 @@ export async function inspectSellerSequence(options: {
     if (error instanceof NodeError) throw error;
     unavailable();
   }
-  try {
-    await lstat(
+  return {
+    lockPresent: await processLockBlocked(
       rolePathIn(
         options.environment,
         P2P_ROLES.SELLER,
         ROLE_FILES.publicSequenceLock,
       ),
-    );
-    return { lockPresent: true };
-  } catch {
-    return { lockPresent: false };
-  }
+    ),
+  };
 }
 export async function openSellerSequence(options: {
   environment: HomeEnvironment;
@@ -177,13 +178,13 @@ export async function openSellerSequence(options: {
     return {
       next(minimum = 0): Promise<number> {
         const result = previous.then(async () => {
-          let handle;
+          let owner: ProcessLock | undefined;
           const release = holdShutdown();
           try {
             if (failed) unavailable();
             controlInteger(minimum);
             await privateDirectory(directory);
-            handle = await open(lock, 'wx', FILE_MODES.privateFile);
+            owner = await acquireProcessLock(lock);
             const current = await readSequence(path, options.nodeId);
             if (held !== null && (current === null || current < held))
               unavailable();
@@ -197,10 +198,7 @@ export async function openSellerSequence(options: {
             return unavailable();
           } finally {
             try {
-              if (handle) {
-                await handle.close();
-                await rm(lock);
-              }
+              await owner?.release();
             } catch {
               failed = true;
               unavailable();

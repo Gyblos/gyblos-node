@@ -4,6 +4,7 @@ import {
   BUYER_SETTINGS_MESSAGES,
   FREE_BUYER_STARTUP,
 } from '@gyblos/buyer/constants';
+import { blockedHomeLock } from '@gyblos/buyer/home-locks';
 import {
   ROLE_FILES,
   rolePathIn,
@@ -18,6 +19,7 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { PRIVATE_FILE_CODES } from '@gyblos/runtime/constants';
 import {
   checkPrivatePaymentPaths,
+  processLockBlocked,
   processLockHeld,
 } from '@gyblos/runtime/private-file';
 
@@ -28,8 +30,8 @@ export const UNREADABLE_RECORDS =
   'Your payment records (the `payments` folder in the buyer home) could not be read. Do not delete them: they track the money in your open channels. Stop every buyer, make sure the folder and its files belong to you and only you can open them (`chmod 700` for folders, `chmod 600` for files), then try again. If the records are damaged, `gyblos buyer withdraw` can still ask for your deposits back; it shows when to run it again. If none of this helps, ask in the Gyblos Telegram group (t.me/gyblos) before changing anything.';
 const ANOTHER_BUYER =
   'Another Gyblos buyer is running with this home. Stop it first: press Ctrl+C where `gyblos buyer start`, `free` or `chat` is running, or quit the desktop app. Then run this command again.';
-const LOCKED =
-  'The lock file `buyer-runtime.lock` in the `payments` folder of the buyer home could not be taken. Another buyer may be using this home, perhaps on another computer, or an earlier one ended without cleaning up. Stop every buyer that uses this home and run this command again. If it still fails, ask in the Gyblos Telegram group (t.me/gyblos) before deleting anything.';
+const locked = (file: string) =>
+  `The lock file ${file} of the buyer home could not be taken. Another buyer may be using this home, perhaps on another computer, or an earlier one ended without cleaning up. Stop every buyer that uses this home and run this command again. If it still fails, ask in the Gyblos Telegram group (t.me/gyblos) before deleting anything.`;
 
 const NO_BUYER: BuyerHomeFailure = {
   cause: BUYER_SETTINGS_MESSAGES.INIT_REQUIRED,
@@ -76,9 +78,17 @@ export async function busyBuyer(
       () => true,
       () => false,
     ));
+  const file = await blockedHomeLock(environment, {
+    discovery: true,
+    identity: true,
+  });
+  const lock =
+    (await processLockBlocked(runtimeLock)) || !file
+      ? '`buyer-runtime.lock` in the `payments` folder'
+      : `\`${file}\``;
   return readable
     ? {
-        cause: running ? ANOTHER_BUYER : LOCKED,
+        cause: running ? ANOTHER_BUYER : locked(lock),
         code: FREE_BUYER_STARTUP.JOURNAL,
         entry: CLI_FAILURE_CODES.ALREADY_RUNNING,
       }
