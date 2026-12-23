@@ -12,8 +12,8 @@ import { CLI_E2E_SLOW } from '../support/cli-e2e-slow';
 import { contractCompletion } from '../support/fake-openai';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
-const BUYERS = 5;
-const QUESTIONS = 5;
+const BUYERS = 3;
+const QUESTIONS = 7;
 const ANSWER_MS = [40, 130, 70, 190, 100, 160, 55] as const;
 
 void test(
@@ -43,10 +43,12 @@ void test(
           return { ...buyer, funded };
         }),
       );
+      for (const buyer of buyers)
+        assert.equal((await buyer.ask('first question')).status, 200);
       const delivered = await Promise.all(
         buyers.map(async (buyer, index) => {
-          let answers = 0;
-          for (let asked = 0; asked < QUESTIONS; asked++) {
+          let answers = 1;
+          for (let asked = 1; asked < QUESTIONS; asked++) {
             const reply = await buyer.ask(`question ${asked} of ${index}`);
             if (reply.status === 200) answers++;
           }
