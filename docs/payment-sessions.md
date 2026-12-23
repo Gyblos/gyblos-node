@@ -491,6 +491,25 @@ signed. It does so at most three times, and once more when a quote expires while
 the new deposit lands. Each new quote is compared with the first one: its
 maximum cannot rise, and its rates stay within what the question allowed.
 
+When the open channel cannot cover a question, the buyer closes it before it
+opens the next one with the same seller. If the seller does not finish that
+close within 20 seconds (`operationMs`), the question ends with
+`PAID_EXECUTION_TIMEOUT` and `gyblos_never_sent: true`, because it had not left
+the buyer. The old channel goes on closing, and the buyer opens no channel for
+that question. Until the close is final, a later question to the same seller
+asks for it again and can end unsent too; after that, it goes to a new channel.
+
+If the seller refuses that close, or answers it with something that does not
+match the channel, the question ends with `PAYMENT_SESSION_UNAVAILABLE` and the
+channel stays open. The buyer never repeats the code that the seller sent: a
+seller could otherwise make the buyer say that a deposit was refunded or that a
+channel had closed. A seller that answers busy makes the question wait instead.
+
+The buyer does not say that a question was not sent when the seller already
+received it, refused it as busy, and the next attempt then ended at the close of
+the spent channel. That answer carries `gyblos_never_sent: false`; nothing was
+charged, and an API key gets its reserved amount back.
+
 The command-line buyer refuses to start from a `config.toml` that still sets
 `total_deposit_usdc`, with `BUYER_TOTAL_DEPOSIT_RETIRED` and a message to remove
 that line; an older `selection.json` with a shared total is refused the same way

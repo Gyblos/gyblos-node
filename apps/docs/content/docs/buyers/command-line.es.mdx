@@ -335,7 +335,7 @@ el canal y su reembolso está en tu billetera, mientras el comprador espera que 
 
 | Estado      | Significado                                                                                                                            |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `opening`   | El depósito se está abriendo y aún no está confirmado.                                                                                 |
+| `opening`   | El depósito se está abriendo y aún no está confirmado. Una pregunta que lo espera no se ha enviado.                                    |
 | `open`      | Listo para respuestas de pago.                                                                                                         |
 | `expiring`  | Termina en menos de 10 minutos.                                                                                                        |
 | `expired`   | Terminó; normalmente el vendedor lo cierra y el depósito no usado vuelve a tu billetera.                                               |
@@ -372,7 +372,10 @@ Details: https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-chan
 Si el vendedor no responde, el comando lo dice y cierra ese canal en la cadena por su cuenta, como hace
 [`gyblos buyer withdraw`](#withdraw). Pide el cierre, muestra cuánto tiempo puede el vendedor reclamar aún lo
 gastado y termina con el código 2. Tras esa espera, el comprador termina el cierre por su cuenta mientras está en
-marcha (la app de escritorio o `gyblos buyer start`) y el resto del depósito vuelve a tu billetera. En mainnet pregunta antes de firmar; `--yes` se salta la pregunta.
+marcha (la app de escritorio o `gyblos buyer start`) y el resto del depósito vuelve a tu billetera.
+Si el cierre se envió pero la cadena no lo ha confirmado, el comando avisa de que puede no haber sido aceptado,
+también con el código 2. Un comprador en ejecución lo revisa y termina el cierre, y `gyblos buyer channels` muestra
+cuándo queda cerrado. En mainnet pregunta antes de firmar; `--yes` se salta la pregunta.
 
 Si el vendedor aún no recibió el pago de tu última respuesta, el comando envía primero ese pago y luego cierra. Si el
 pago sigue incierto, no se cierra nada y el comando lo dice: `gyblos buyer withdraw` cierra ese canal en la cadena y
