@@ -186,6 +186,14 @@ export function desktopBuyerFailure(
   const wallet = walletFailure(row);
   if (wallet) return wallet;
   if (
+    row[BUYER_API.UNCHARGED_FIELD] === true &&
+    row[BUYER_API.NEVER_SENT_FIELD] === false
+  )
+    return new DesktopBuyerFailure(
+      SESSION_CODES.REQUEST_DECLINED,
+      explanation(SESSION_CODES.REQUEST_DECLINED, undefined, false),
+    );
+  if (
     row.code === PAID_EXECUTION_CODES.PEER &&
     row[BUYER_API.NEVER_SENT_FIELD] === true
   )

@@ -45,6 +45,7 @@ export interface ChatErrorBody {
   code: ChatErrorCode;
   status: number;
   neverSent: boolean;
+  repeatable?: true;
   message: string;
   param: string | null;
   extra: Record<string, unknown>;

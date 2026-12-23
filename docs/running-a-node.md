@@ -1350,9 +1350,11 @@ details matter when you change or debug the endpoint:
   messages do not carry the question. A question that was sent, or whose state
   is unknown, gets `gyblos_never_sent: false`. An unexpected failure
   returns 500. Whenever the prompt may already have reached a seller, or the
-  request is the caller's fault, the error carries `x-should-retry: false`.
-  Clients that retry 5xx on their own must check it: a retry would resend the
-  prompt, possibly to another seller.
+  request is the caller's fault, the error carries `x-should-retry: false`. The
+  exception is a busy seller whose refusal the buyer proved uncharged: see
+  [payment sessions](payment-sessions.md#buyer-routing). Clients that retry 5xx
+  on their own must check it: a retry would resend the prompt, possibly to
+  another seller.
 - **Proved uncharged.** `gyblos_uncharged: true` is present only when a channel
   did not open (`PAYMENT_SESSION_OPENING_ABSENT`, or a seller without SOL) and
   the buyer proved on chain that its deposit moved no funds. Without the field,

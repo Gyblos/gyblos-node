@@ -547,6 +547,15 @@ received it, refused it as busy, and the next attempt then ended at the close of
 the spent channel. That answer carries `gyblos_never_sent: false`; nothing was
 charged, and an API key gets its reserved amount back.
 
+The same is true when every attempt ends in busy. A seller can say that it is
+busy after it received the question; the buyer then proves that nothing was
+charged before it waits or asks another seller. If nobody answers, the code is
+`BUYER_ROUTING_BUSY` (429) or `BUYER_ROUTING_QUEUE_TIMEOUT` (504) with
+`gyblos_never_sent: false` and `gyblos_uncharged: true`. Asking again is safe,
+so the answer has no `x-should-retry: false`, and the desktop app says that the
+seller declined the question before charging. When no seller received it, both
+codes still say `gyblos_never_sent: true`.
+
 When the seller refuses the connection before the question is written to it, the
 question ends with `PAID_EXECUTION_PEER_MISMATCH` and `gyblos_never_sent: true`.
 That covers preparing the channel, opening it, closing a spent one and sending

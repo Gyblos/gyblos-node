@@ -213,7 +213,8 @@ export function classifyPaidError(
     error instanceof UnsentSellerBusyError
   )
     return {
-      ...unavailable(error.code, true),
+      ...unavailable(error.code, !dispatch?.asked),
+      ...(dispatch?.asked && { uncharged: true, repeatable: true }),
       status:
         error.code === BUYER_ROUTING_CODES.BUSY
           ? HTTP_STATUS.tooManyRequests

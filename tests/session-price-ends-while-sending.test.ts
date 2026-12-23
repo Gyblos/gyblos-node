@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
-import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
+import {
+  BUYER_ROUTING_CODES,
+  SELLER_SELECTION_CODES,
+} from '@gyblos/core/constants';
 import { DeclinedChannelRequest } from '@gyblos/node/batch-buyer';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
@@ -184,14 +187,20 @@ void test('a question that a person stops as the buyer gives back its reservatio
 });
 
 for (const code of [SESSION_CODES.BUSY, PAID_EXECUTION_CODES.BUSY])
-  void test(`a question from the app that a busy seller refused (${code}) can be asked again with the same permission`, async (t) => {
+  void test(`a question from the app that a busy seller received and refused (${code}) is not called unsent or in doubt, and can be asked again with the same permission`, async (t) => {
     const session = await endingPrice(t, false, []);
     const intent = await session.armed();
     const reserve = t.mock.method(session.f.a.seller(), 'reserve', async () => {
       throw new BatchChannelError(code);
     });
-    const refused = await failure((await session.ask({ intent })).answer);
+    const full = await session.ask({ intent });
+    const refused = await failure(full.answer);
     assert.ok(refused instanceof UnsentSellerBusyError);
+    assert.deepEqual(shown(refused, full.dispatch), {
+      ...DECLINED,
+      code: BUYER_ROUTING_CODES.BUSY,
+    });
+    assert.equal(shown(refused).neverSent, true);
     assert.equal(reserve.mock.callCount(), 1);
     reserve.mock.restore();
     const { answer } = await session.ask({ intent });

@@ -2,7 +2,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { FREE_BUYER, PAID_BUYER_CODES } from '@gyblos/buyer/constants';
+import {
+  CHAT_ROUTES,
+  FREE_BUYER,
+  PAID_BUYER_CODES,
+} from '@gyblos/buyer/constants';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { delegatedFreeResends } from '@gyblos/buyer/quote-selection';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
@@ -77,6 +81,57 @@ void test('a local queue expiry is a typed unsent gateway timeout', () => {
   assert.equal(result?.code, BUYER_ROUTING_CODES.QUEUE_TIMEOUT);
   assert.equal(result?.neverSent, true);
 });
+
+for (const [code, status] of [
+  [BUYER_ROUTING_CODES.BUSY, HTTP_STATUS.tooManyRequests],
+  [BUYER_ROUTING_CODES.QUEUE_TIMEOUT, HTTP_STATUS.gatewayTimeout],
+] as const)
+  void test(`${code} after a seller received the question is not called unsent, says that nothing was charged and lets a tool ask again`, async (t) => {
+    const source = await freeSellerFixture();
+    const { quote, input } = await source.request();
+    const host = await startFreeBuyerHttp(
+      async () => {
+        throw new BuyerRoutingError(code);
+      },
+      { selection: quote.offer.selection, maxTokens: quote.offer.maxTokens },
+      {
+        port: 0,
+        token: OPERATOR_TOKEN,
+        classify: (error) =>
+          classifyPaidError(error, {
+            paid: true,
+            dispatched: true,
+            asked: true,
+          }),
+      },
+    );
+    t.after(host.close);
+    const model = quote.offer.selection.modelId;
+    const { messages } = input;
+    for (const [path, body] of [
+      [new URL(host.url).pathname, { messages, max_tokens: 1 }],
+      [CHAT_ROUTES.messages, { messages, max_tokens: 1 }],
+      [CHAT_ROUTES.responses, { input: messages }],
+    ] as const) {
+      const response = await operatorFetch(new URL(path, host.url), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model, ...body }),
+      });
+      const { error } = await response.json();
+      assert.deepEqual(
+        {
+          status: response.status,
+          stops: response.headers.get(FREE_BUYER.noRetryHeader),
+          code: error.code,
+          neverSent: error[BUYER_API.NEVER_SENT_FIELD],
+          uncharged: error[BUYER_API.UNCHARGED_FIELD],
+        },
+        { status, stops: null, code, neverSent: false, uncharged: true },
+        path,
+      );
+    }
+  });
 
 void test('a financial blocker during free reselection retains its code and disables SDK retry after a possible send', async (t) => {
   const policy = delegatedFreeResends(true);
