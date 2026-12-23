@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { modelTitle } from '@gyblos/desktop/model-title';
 
+import { usdcAmount } from './desktop-journey-amount';
 import {
   JOURNEY_FIGURES,
   JOURNEY_TEXT,
@@ -138,16 +139,17 @@ export function journeyChat(
         );
         result = await ask(model, question);
       }
-      const met =
-        [ANSWER, `${ANSWER} ${modelTitle(model)}`].includes(result.shown) &&
-        result.generated === 1;
-      if (met) network.charge(network.cost(model));
-      return report.expect(
+      const cost = usdcAmount(network.cost(model));
+      const shown = result.shown.replace(/ \d+ tokens /, ' ');
+      const arrived = result.shown.startsWith(ANSWER) && result.generated === 1;
+      if (arrived) network.charge(network.cost(model));
+      report.expect(
         `the answer to "${question}"`,
-        met,
+        arrived && shown === `${ANSWER} ${modelTitle(model)} ${cost} USDC`,
         `${result.shown || 'nothing'} (${result.generated} generated)`,
-        `${ANSWER} (1 generated)`,
+        `${ANSWER} ${modelTitle(model)} ${cost} USDC (1 generated)`,
       );
+      return arrived;
     },
   };
 }

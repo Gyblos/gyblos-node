@@ -85,7 +85,6 @@ export async function cliE2eHost(
   const issuer = acceptanceIssuer();
   const buyers: CliE2eProcess[] = [];
   const renewals: ((now: number) => Promise<void>)[] = [];
-  const signal = AbortSignal.timeout(hostMs);
   const workspaces: AcceptanceWorkspace[] = [];
   const processes: CliE2eProcess[] = [];
   const clockHome = await createAcceptanceWorkspace();
@@ -99,7 +98,7 @@ export async function cliE2eHost(
     indexOptions,
   );
   const registry = await createAcceptanceRegistry(
-    signal,
+    AbortSignal.timeout(hostMs),
     MAINNET_IDENTITY_REGISTRY,
   );
   const ports = cliE2ePorts();
