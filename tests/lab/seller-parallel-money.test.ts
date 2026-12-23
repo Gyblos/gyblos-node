@@ -14,10 +14,12 @@ import {
 } from '@gyblos/protocol/constants';
 
 import { blockTestMeter } from '../support/batch-block-product';
+import { batchDeferred } from '../support/batch-deferred';
 import { batchOfferFixture } from '../support/batch-iroh-offer';
 import { batchLoopback } from '../support/batch-loopback';
 import { sellerRegistryRig } from '../support/seller-session-registry';
 
+const TOGETHER_MS = 10_000;
 const chargeOf = (text: string) => (2 + text.length) * 8;
 
 function random(seed: number) {
@@ -70,6 +72,7 @@ async function stress(
   const limit = new GenerationSlots(slots);
   let running = 0;
   let most = 0;
+  const together = batchDeferred<void>();
   live.reserve = () => {
     const place = limit.take();
     if (!place) return undefined;
@@ -83,7 +86,13 @@ async function stress(
   offers[0]!.generate(async (input) => {
     running++;
     most = Math.max(most, running);
+    if (most > 1) together.resolve();
     try {
+      if (asking && buyers > 1)
+        await Promise.race([
+          together.promise,
+          delay(TOGETHER_MS, undefined, { ref: false }),
+        ]);
       const prompt = JSON.stringify(input.messages ?? input.prompt);
       const text = /<([^>]+)>/.exec(prompt)![1]!;
       const mode = /mode=(\w+)/.exec(prompt)![1]!;

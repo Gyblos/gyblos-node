@@ -1737,7 +1737,7 @@
   "tests/support/http-multiseller-ipc.ts": 1,
   "tests/support/http-multiseller-phase.ts": 1,
   "tests/support/http-multiseller-process.ts": 1,
-  "tests/support/http-multiseller-scenarios.ts": 4,
+  "tests/support/http-multiseller-scenarios.ts": 3,
   "tests/support/http-multiseller-seller.ts": 2,
   "tests/support/http-multiseller-wire.ts": 1,
   "tests/support/identity-accounts.ts": 5,
