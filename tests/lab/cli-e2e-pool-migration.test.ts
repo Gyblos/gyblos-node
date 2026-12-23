@@ -258,6 +258,7 @@ void test(
           ++steps < 4,
           'withdraw must finish in a bounded number of steps',
         );
+        await delay(CLI_E2E_FINALITY_MS);
         await host.advance(
           (BATCH_SESSION_DEFAULTS.withdrawDelaySeconds + 10) * 1000,
         );
