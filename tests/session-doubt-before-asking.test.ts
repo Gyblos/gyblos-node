@@ -54,8 +54,10 @@ async function asking(
     },
   });
   const signal = AbortSignal.timeout(3000);
-  const select = (current = signal) =>
-    ports.select(new Set(), current, { priceCeilings: prices });
+  const select = (
+    current = signal,
+    policy: Parameters<typeof ports.select>[2] = { priceCeilings: prices },
+  ) => ports.select(new Set(), current, policy);
   return { steps, ports, select, signal };
 }
 
@@ -89,6 +91,20 @@ for (const [name, unresolved] of [
     await select();
     assert.deepEqual(steps, ['review', DOUBTFUL, DOUBTFUL]);
   });
+
+void test('a pinned seller that fails is not followed by a wait for another one in doubt', async () => {
+  const { steps, select } = await asking([], () => new Promise(() => {}));
+  const pin = { priceCeilings: prices, pinnedNodeId: 'pinned' };
+  await assert.rejects(select(undefined, pin), FreeSelectionFailure);
+  assert.deepEqual(steps, []);
+});
+
+void test('a pinned seller in doubt is still reviewed before it is asked', async () => {
+  const { steps, select } = await asking([]);
+  const pin = { priceCeilings: prices, pinnedNodeId: DOUBTFUL };
+  assert.equal((await select(undefined, pin)).nodeId, DOUBTFUL);
+  assert.deepEqual(steps, ['review', DOUBTFUL]);
+});
 
 void test('a question cancelled during the review asks nobody', async () => {
   const { steps, select } = await asking([], () => new Promise(() => {}));
