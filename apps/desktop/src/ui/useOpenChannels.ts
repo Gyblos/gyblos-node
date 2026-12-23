@@ -99,11 +99,13 @@ export function useOpenChannels(
       (await window.desktopChannels?.list().catch(() => null)) ?? null;
     if (id !== sequence.current) return;
     settled.current = id;
+    const newest = reading.current;
+    const same = newest.balanceAtomic === listedWith.balanceAtomic;
     const key = channelMoneyKey(list);
     const started = balanceReadsStarted();
     setRead(({ moneyKey, changedAfter }) => ({
       list,
-      ...listedWith,
+      ...(same ? newest : listedWith),
       moneyKey: key ?? moneyKey,
       changedAfter: key !== null && key !== moneyKey ? started : changedAfter,
     }));

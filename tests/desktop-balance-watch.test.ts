@@ -30,9 +30,10 @@ class Page extends EventTarget {
 
 const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-function watched(t: TestContext) {
+function watched(t: TestContext, hidden = false) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const page = new Page();
+  page.hidden = hidden;
   const view = new EventTarget();
   const wallet = { atomic: '1000000' };
   let calls = 0;
@@ -147,6 +148,15 @@ void test('coming back to the window reads the balance once and at once', async 
   focus();
   assert.equal(await pass(59 * SECOND), 0);
   blur();
+  focus();
+  assert.equal(await pass(SECOND), 1);
+  assert.equal(await pass(5 * MINUTE), 1);
+});
+
+void test('a watch that starts while the window is hidden reads when it appears', async (t) => {
+  const { page, focus, pass } = watched(t, true);
+  assert.equal(await pass(5 * MINUTE), 0);
+  page.show(true);
   focus();
   assert.equal(await pass(SECOND), 1);
   assert.equal(await pass(5 * MINUTE), 1);

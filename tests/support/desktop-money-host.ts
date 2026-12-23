@@ -21,6 +21,7 @@ const UNLIMITED = [
   MONEY_CASE.WATCH_RETURN,
   MONEY_CASE.WATCH_OUTAGE,
   MONEY_CASE.WATCH_SLOW_LIST,
+  MONEY_CASE.WATCH_SLOW_REFUND,
 ] as const;
 
 function shortened(ms: number) {

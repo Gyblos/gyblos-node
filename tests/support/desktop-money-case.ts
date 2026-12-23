@@ -39,6 +39,7 @@ export const MONEY_CASE = {
   WATCH_BILLING: 'watch-billing',
   WATCH_OTHER_WALLET: 'watch-other-wallet',
   WATCH_SLOW_LIST: 'watch-slow-list',
+  WATCH_SLOW_REFUND: 'watch-slow-refund',
 } as const;
 export type MoneyCase = (typeof MONEY_CASE)[keyof typeof MONEY_CASE];
 export const MONEY_PAGE = {

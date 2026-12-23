@@ -71,7 +71,7 @@ export function watchBalance(
   let last: string | null = null;
   const watching = new AbortController();
   let reading = false;
-  let away = false;
+  let away = page.hidden;
   let returned = false;
   let quick = false;
   let next: ReturnType<typeof setTimeout> | undefined;

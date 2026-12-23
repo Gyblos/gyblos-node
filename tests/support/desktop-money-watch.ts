@@ -10,11 +10,17 @@ import {
 } from './desktop-money-case';
 import { seen, SETTLE_MS, sleep } from './desktop-money-host';
 
+const WATCHED = [
+  MONEY_CASE.WATCH_RETURN,
+  MONEY_CASE.WATCH_SLOW_LIST,
+  MONEY_CASE.WATCH_SLOW_REFUND,
+] as const;
+
 export function WatchedWallet({ payer }: { payer: string }) {
   const name = location.hash.slice(1);
-  const watched =
-    name === MONEY_CASE.WATCH_RETURN || name === MONEY_CASE.WATCH_SLOW_LIST;
-  useBalanceWatch(watched ? payer : undefined);
+  useBalanceWatch(
+    WATCHED.some((watched) => watched === name) ? payer : undefined,
+  );
   useChannels(() => {}, name === MONEY_CASE.WATCH_BILLING);
   return null;
 }
@@ -107,5 +113,18 @@ export const watchCases = (
     wallet.listMs = 3 * READ_MS;
     wallet.atomic = '5000000';
     await sleep(4 * SETTLE_MS);
+  },
+  [MONEY_CASE.WATCH_SLOW_REFUND]: async () => {
+    wallet.listMs = 3 * READ_MS;
+    wallet.atomic = '1000000';
+    wallet.channels = [moneyChannel(false)];
+    setBusy(true);
+    await sleep(3 * SETTLE_MS);
+    setBusy(false);
+    await sleep(3 * SETTLE_MS);
+    wallet.atomic = '1990000';
+    await sleep(3 * SETTLE_MS);
+    wallet.channels = [];
+    await sleep(3 * SETTLE_MS);
   },
 });

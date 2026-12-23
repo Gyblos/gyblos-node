@@ -368,3 +368,10 @@ void test('Total settles when listing the channels takes longer than the next ba
   const { frames } = await run(MONEY_CASE.WATCH_SLOW_LIST);
   assert.match(frames.at(-1)!, /Total USDC 5\.00 .*Available USDC 5\.00 /);
 });
+
+void test('a refund is never counted twice when listing the channels is slower than reading the balance', async () => {
+  const { frames } = await run(MONEY_CASE.WATCH_SLOW_REFUND);
+  assert.doesNotMatch(frames.join('\n'), /Total USDC 2\.98 /);
+  assert.ok(totals(frames).includes('Checking…'), frames.join('\n'));
+  assert.match(frames.at(-1)!, /Total USDC 1\.99 .*Available USDC 1\.99 /);
+});
