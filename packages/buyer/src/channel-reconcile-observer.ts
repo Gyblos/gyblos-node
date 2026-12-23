@@ -178,7 +178,7 @@ async function probeRow(
             diagnostics,
             new PaymentSessionError(SESSION_CODES.UNVERIFIED),
           ),
-        release: async (channelId) => {
+        release: async (channelId, landed) => {
           signal.throwIfAborted();
           const released = await options.release(
             row.terms.sellerNodeId,
@@ -186,7 +186,7 @@ async function probeRow(
             row.requestId,
             signal,
           );
-          if (released)
+          if (released && !landed)
             diagnostics.start().report({
               phase: BUYER_OPENING_RECONCILE_DIAGNOSTICS.phases.RECONCILE,
               code: SESSION_CODES.OPENING_ABSENT,

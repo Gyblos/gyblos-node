@@ -255,6 +255,11 @@ defaults below are configurable within hard ceilings
   and one active request per NodeId, two active requests globally, eight pending
   handshakes (two per source address), and 30 requests per NodeId within a
   shared 256-request minute.
+- A buyer that ends abruptly while a seller is still serving its paid request
+  cannot connect to that seller again until the dead connection times out, about
+  30 seconds. When nothing was being served, the new paid connection replaces
+  the dead one at once. A seller that has not updated applies the 30 seconds in
+  both cases.
 - Free challenges and failed requests count. About nine identities sending 30
   free requests each can deny new peers for the rest of the minute, with no
   payment. There is no Sybil resistance or availability guarantee.

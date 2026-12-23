@@ -8,7 +8,7 @@ import { SESSION_STATES, sessionFail } from '@gyblos/protocol/payment-session';
 import type { openingFor } from './batch-session-checks';
 import type { BatchStore } from './batch-session-store';
 import type { BatchRecord } from './batch-session-types';
-import { OPENING_RELEASE_FAILED } from './constants';
+import { BATCH_BUYER_CHECKPOINTS, OPENING_RELEASE_FAILED } from './constants';
 
 export type BatchOpening = ReturnType<typeof openingFor>;
 
@@ -160,7 +160,11 @@ export function emptyPreparation(record: BatchRecord) {
     record.cumulativeAtomic === '0' &&
     Object.keys(record.requests).length === 0 &&
     Object.keys(record.releasedRequests ?? {}).length === 0 &&
-    Object.keys(record.pending).length === 0 &&
+    Object.keys(record.pending).every(
+      (key) =>
+        key === BATCH_BUYER_CHECKPOINTS.OPENING_TRANSACTION ||
+        key === BATCH_BUYER_CHECKPOINTS.OPENING_VOUCHER,
+    ) &&
     record.closing === null &&
     record.settlement === null
   );

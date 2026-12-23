@@ -29,6 +29,7 @@ import {
   buyerConnection,
   buyerEndpoint,
   buyerToken,
+  currentChoice,
   policyForRoute,
   policyForSeller,
   readJson,
@@ -36,6 +37,7 @@ import {
   validateChoice,
   waitForPaidBuyer,
   type DesktopSellerChoice,
+  type RenewSellerChoice,
 } from './x402-http';
 import { DESKTOP_X402, PaidSellerLimitError } from './x402-model';
 import { finishChat, buyerResponseObject as object } from './x402-reply';
@@ -43,7 +45,7 @@ import { readBuyerStream } from './x402-stream';
 
 export { buyerEndpoint } from './x402-http';
 export { parseBuyerReply } from './x402-reply';
-export type { DesktopSellerChoice } from './x402-http';
+export type { DesktopSellerChoice, RenewSellerChoice } from './x402-http';
 export class X402Client {
   private connection: Awaited<ReturnType<typeof buyerConnection>> | null = null;
   private busy = false;
@@ -213,6 +215,7 @@ export class X402Client {
     choice?: DesktopSellerChoice,
     route?: NonNullable<BuyerApiPolicy['autoRoutes']>[number],
     replacementConfirmed = false,
+    renew?: RenewSellerChoice,
   ) {
     if (this.busy || this.closed || !this.connection)
       return Promise.reject(new Error('Local buyer is unavailable'));
@@ -231,6 +234,7 @@ export class X402Client {
       onDelta,
       choice,
       route,
+      renew,
     );
     this.pending = work;
     return work.finally(() => {
@@ -246,15 +250,16 @@ export class X402Client {
     prompt: string,
     external: DesktopChatRequest,
     onDelta?: (text: string) => void,
-    choice?: DesktopSellerChoice,
+    listed?: DesktopSellerChoice,
     route?: NonNullable<BuyerApiPolicy['autoRoutes']>[number],
+    renew?: RenewSellerChoice,
   ) {
     const current = await this.budget.summary();
     external.signal.throwIfAborted();
-    const seller = typeof choice === 'object' ? choice : undefined;
-    const free = choice === OFFER_PRICING_KINDS.FREE;
+    const seller = typeof listed === 'object' ? listed : undefined;
+    const free = listed === OFFER_PRICING_KINDS.FREE;
     external.welcomeOnly =
-      !!choice && !free && (await this.welcome(connection.policy));
+      !!listed && !free && (await this.welcome(connection.policy));
     if (free || external.welcomeOnly) {
       assertFreeBudget(current, id);
       const base = policyForSeller(connection.policy, seller);
@@ -267,17 +272,13 @@ export class X402Client {
         policy,
         external,
         onDelta,
-        choice,
+        listed,
         flags,
       );
     }
-    validateChoice(choice, connection.policy, current);
-    await waitForPaidBuyer(
-      connection,
-      this.request,
-      external.signal,
-      seller?.expiresAt,
-    );
+    validateChoice(listed, connection.policy, current);
+    await waitForPaidBuyer(connection, this.request, external.signal);
+    const choice = await currentChoice(listed, renew, external.signal);
     const intent =
       choice && connection.managed && this.budget.opening
         ? randomUUID()

@@ -37,12 +37,16 @@ import {
   poolResolver,
   withOpeningPorts,
 } from './channel-reconcile-opening-ports';
+import { waitForPreparation } from './opening-preparation';
 import { bounded } from './operation';
 import { opensNoChannel, replacementNeedsConsent } from './session-policy';
 import {
   catalog,
   maintained,
   manager,
+  previousLanded,
+  resolveUnsent,
+  resolveUnsentQuestion,
   type Options,
   type PoolState,
 } from './session-pool-state';
@@ -109,10 +113,15 @@ async function unresolved<Remote extends BatchDestination>(
       continue;
     }
     if (entry.uncertain || entry.requestId !== null || entry.stored?.pending) {
+      const action = channelAction(entry, state.options.now());
+      if (action === CHANNEL_ACTIONS.RELEASE)
+        await bounded(
+          state.admission.releaseEnded(entry.terms.sellerNodeId),
+          signal,
+        );
       if (
         state.admission.touching(entry.terms.sellerNodeId) ||
-        (entry.uncertain &&
-          channelAction(entry, state.options.now()) === CHANNEL_ACTIONS.RECOVER)
+        (entry.uncertain && action === CHANNEL_ACTIONS.RECOVER)
       )
         return state.admission.block(true);
       await state.admission.recover(async () => {
@@ -207,6 +216,9 @@ async function run<Remote extends BatchDestination>(
   onDelta?: (text: string) => Promise<void>,
 ) {
   const id = quote.offer.nodeId;
+  const { preparing } = state.admission;
+  for (let first = preparing.get(id); first; first = preparing.get(id))
+    await waitForPreparation(first, quote, state.options, signal);
   const lease = state.admission.enter(id, quote.offer.requestId);
   const current = AbortSignal.any([
     signal,
@@ -222,9 +234,7 @@ async function run<Remote extends BatchDestination>(
         if (lease.registered) {
           if (
             !lease.sent &&
-            (await state.admission.serial(async () =>
-              (await catalog(state)).resolve(id, lease.requestId),
-            ))
+            (await resolveUnsentQuestion(state, id, lease.requestId))
           ) {
             if (
               error instanceof BatchClientError &&
@@ -261,11 +271,7 @@ async function prepare<Remote extends BatchDestination>(
   return state.admission.prepare(id, quote.offer.requestId, async () => {
     try {
       await state.options.verify(quote, signal);
-      const existing = (await (await catalog(state)).list()).find(
-        (entry) => entry.terms.sellerNodeId === id,
-      );
-      if (existing?.stored?.openingPending)
-        await manager(state, existing).checkOpening(signal);
+      if (await previousLanded(state, quote, signal)) return false;
       const { terms, fresh, quoted } = await poolTerms(
         state,
         quote,
@@ -308,16 +314,18 @@ async function prepare<Remote extends BatchDestination>(
           await pool.begin(id, quote.offer.requestId);
           return allocated;
         });
-        await manager(state, entry, preparation).open(quote, signal);
+        const host = manager(state, entry, preparation);
+        await host.open(quote, signal);
         if (!(await (await catalog(state)).resolve(id, quote.offer.requestId)))
           return sessionFail(SESSION_CODES.UNVERIFIED);
+        await host.recordLanded();
         return true;
       } catch (error) {
-        const settled = await state.admission
-          .serial(async () =>
-            (await catalog(state)).resolve(id, quote.offer.requestId),
-          )
-          .catch(() => false);
+        const settled = await resolveUnsent(
+          state,
+          id,
+          quote.offer.requestId,
+        ).catch(() => false);
         if (!settled) state.admission.uncertain();
         throw error;
       }
@@ -359,7 +367,7 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
     },
     state.lifetime.signal,
   );
-  return withOpeningPorts(state.managers, resolve, {
+  return withOpeningPorts(state.managers, () => catalog(state), resolve, {
     returnExpired: state.reconciliation.run,
     reconcileNow: state.reconciliation.reconcileNow,
     checkBeforeExternalExecution: state.admission.check,
