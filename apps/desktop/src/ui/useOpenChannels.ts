@@ -24,6 +24,7 @@ type OpenChannels = {
   list: DesktopChannelList | null;
   balanceAtomic: string | null;
   balanceSince: number;
+  startedSince: number;
   moneyKey: string;
   changedAfter: number;
 };
@@ -31,6 +32,7 @@ const NONE_READ: OpenChannels = {
   list: null,
   balanceAtomic: null,
   balanceSince: 0,
+  startedSince: 0,
   moneyKey: '',
   changedAfter: 0,
 };
@@ -97,7 +99,7 @@ export function useOpenChannels(
     const listedWith = reading.current;
     const list =
       (await window.desktopChannels?.list().catch(() => null)) ?? null;
-    if (id !== sequence.current) return;
+    if (id !== sequence.current) return false;
     settled.current = id;
     const newest = reading.current;
     const same = newest.balanceAtomic === listedWith.balanceAtomic;
@@ -106,9 +108,11 @@ export function useOpenChannels(
     setRead(({ moneyKey, changedAfter }) => ({
       list,
       ...(same ? newest : listedWith),
+      startedSince: listedWith.balanceSince,
       moneyKey: key ?? moneyKey,
       changedAfter: key !== null && key !== moneyKey ? started : changedAfter,
     }));
+    return true;
   }, []);
   const poll = useCallback(() => {
     if (settled.current === sequence.current) void refresh();
@@ -123,7 +127,7 @@ export function useOpenChannels(
     if (enabled) return whenVisible(() => void refresh());
   }, [enabled, busy, payer, preparedAt, balanceAtomic, refresh]);
   useEffect(() => {
-    if (enabled && read.balanceSince !== balanceSince) return whenVisible(poll);
+    if (enabled && read.startedSince !== balanceSince) return whenVisible(poll);
   }, [enabled, read, balanceSince, poll]);
   usePreparedWatch(enabled, preparedAt, poll);
   const { list } = read;

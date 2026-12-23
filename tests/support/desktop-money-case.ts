@@ -40,6 +40,8 @@ export const MONEY_CASE = {
   WATCH_OTHER_WALLET: 'watch-other-wallet',
   WATCH_SLOW_LIST: 'watch-slow-list',
   WATCH_SLOW_REFUND: 'watch-slow-refund',
+  WATCH_HIDDEN_REFUND: 'watch-hidden-refund',
+  WATCH_CROSSED_LIST: 'watch-crossed-list',
 } as const;
 export type MoneyCase = (typeof MONEY_CASE)[keyof typeof MONEY_CASE];
 export const MONEY_PAGE = {

@@ -64,13 +64,14 @@ function useUnseenRefund(
   active: boolean,
   wallet: Pick<BuyerFunding, 'payer' | 'network'> | null,
   read: Reading,
-  poll: () => void,
+  { poll, refresh }: { poll: () => void; refresh: () => Promise<boolean> },
 ) {
   const [last, setLast] = useState<(LandedMoney & { since: number }) | null>(
     null,
   );
   const [lastOwner, setLastOwner] = useState<string | null>(null);
   const [doubted, setDoubted] = useState<string | null>(null);
+  const [due, setDue] = useState<string | null>(null);
   const [waived, setWaived] = useState<string | null>(null);
   const { balanceAtomic, landed, since } = read;
   const owner = wallet && wallet.payer + wallet.network;
@@ -92,12 +93,31 @@ function useUnseenRefund(
   if (confirmed?.since !== last?.since) setLast(confirmed);
   if (doubt !== doubted) setDoubted(doubt);
   if (doubt === null && waived !== null) setWaived(null);
+  if (doubt === null && due !== null) setDue(null);
   useEffect(() => {
     if (doubted === null) return;
-    const waive = () => setWaived(doubted);
-    const timer = setTimeout(waive, CHANNEL_ROWS.unseenRefundMs);
+    const timer = setTimeout(
+      () => setDue(doubted),
+      CHANNEL_ROWS.unseenRefundMs,
+    );
     return () => clearTimeout(timer);
   }, [doubted]);
+  const ending = active && doubted !== null && due === doubted;
+  useEffect(() => {
+    if (!ending) return;
+    let live = true;
+    const list = async () => {
+      const listed = await refresh();
+      if (!live) return;
+      if (listed) setWaived(doubted);
+      else await list();
+    };
+    const cancel = whenVisible(() => void list());
+    return () => {
+      live = false;
+      cancel();
+    };
+  }, [ending, doubted, refresh]);
   const waiting = active && unseen;
   useEffect(() => {
     if (!waiting) return;
@@ -193,7 +213,7 @@ export function useChatFunding({
     settled,
     agreed: settled && openChannels.balanceSince === since,
   };
-  const unseenRefund = useUnseenRefund(active, wallet, read, openChannels.poll);
+  const unseenRefund = useUnseenRefund(active, wallet, read, openChannels);
   const known = useKnownTotal(active, busy, wallet, {
     ...read,
     agreed: read.agreed && !unseenRefund,

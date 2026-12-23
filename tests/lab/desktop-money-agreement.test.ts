@@ -375,3 +375,16 @@ void test('a refund is never counted twice when listing the channels is slower t
   assert.ok(totals(frames).includes('Checking…'), frames.join('\n'));
   assert.match(frames.at(-1)!, /Total USDC 1\.99 .*Available USDC 1\.99 /);
 });
+
+void test('a refund that arrived before hiding the window is never counted twice after a long absence', async () => {
+  const { frames } = await run(MONEY_CASE.WATCH_HIDDEN_REFUND);
+  assert.ok(totals(frames).includes('Checking…'), frames.join('\n'));
+  assert.doesNotMatch(frames.join('\n'), /Total USDC 2\.98 /);
+  assert.match(frames.at(-1)!, /Total USDC 1\.99 .*Available USDC 1\.99 /);
+});
+
+void test('the channels are listed again when a balance read crossed a list in progress', async () => {
+  const { frames, listsAfter } = await run(MONEY_CASE.WATCH_CROSSED_LIST);
+  assert.match(frames.at(-1)!, /Total USDC 2\.99 .*in open channels 0\.99/);
+  assert.equal(listsAfter, 0);
+});
