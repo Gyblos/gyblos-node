@@ -136,3 +136,11 @@ function declaredOutputEstimate(result: Delivered) {
 export const declaredInflated = (usage: InferenceUsage, result: Delivered) =>
   usage.outputTokens >
   declaredOutputEstimate(result) * DECLARED_OVERBILL.maxRatio;
+
+export function declaredInputAboveCeiling(
+  input: InferenceBuildInput,
+  result: Pick<InferenceResult, 'usage'>,
+): boolean {
+  const { inputTokens } = result.usage;
+  return count(inputTokens) && inputTokens > inputCeiling(input);
+}
