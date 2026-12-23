@@ -29,8 +29,8 @@ Every control client of one buyer endpoint shares one connection per seller
   others use the connection lets its request finish and drops the result,
   because the seller closes the connection when a request is cut;
 - a request the seller does not answer within `queryMs` closes the connection,
-  and a request made after that dials again. A native dial cannot be cut short:
-  the next request waits for it to settle;
+  and a request made after that dials again. A native dial cannot be cut short,
+  so its connection is closed if it completes later;
 - the wait for a turn counts against each request's own deadline and against the
   quote window;
 - requests wait when they would exceed the rate the seller accepts, with one

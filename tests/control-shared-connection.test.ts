@@ -17,12 +17,12 @@ const QUERY_MS = 2000;
 
 function oneConnectionSeller(
   answerMs: (value: unknown) => number = () => 5,
-  dialMs = 1,
+  dialMs: (dial: number) => number = () => 1,
 ) {
   const seen = { dials: 0, open: 0, streams: 0, most: 0, asked: 0 };
   const connect = async () => {
     seen.dials++;
-    await delay(dialMs);
+    await delay(dialMs(seen.dials));
     if (seen.open) throw new Error('Synthetic refusal of a second connection');
     seen.open++;
     const closed = new AbortController();
@@ -174,6 +174,26 @@ void test('the last question to leave waits for the request it cut short', async
   await assert.rejects(waiting, { code: CONTROL_CODES.CANCELLED });
   await second.settled();
   assert.deepEqual([seen.streams, seen.open], [0, 0]);
+});
+
+void test('a connection attempt that hangs does not hold the next question, and closes when it completes', async () => {
+  const { seen, question } = oneConnectionSeller(
+    () => 1,
+    (dial) => (dial === 1 ? 300 : 1),
+  );
+  const stuck = question(40);
+  const next = question();
+  await assert.rejects(stuck.exchange({ stuck: true }), {
+    code: CONTROL_CODES.CANCELLED,
+  });
+  await stuck.close();
+  const started = performance.now();
+  assert.deepEqual(await next.exchange({ next: true }), { next: true });
+  assert.ok(performance.now() - started < 200);
+  await next.close();
+  assert.deepEqual([seen.dials, seen.open], [2, 0]);
+  await stuck.settled();
+  assert.deepEqual([seen.asked, seen.open], [1, 0]);
 });
 
 void test('a client that never asked anything does not keep the connection open', async () => {

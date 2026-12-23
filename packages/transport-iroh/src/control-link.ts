@@ -12,7 +12,8 @@ import { HTTP_OVER_IROH } from './constants';
 interface ControlLink {
   users: Set<object>;
   connection: Connection | undefined;
-  retired: number;
+  dials: Set<Promise<unknown>>;
+  retired: ReturnType<typeof latch>;
   running: Promise<void>;
   tokens: number;
   refilledAt: number;
@@ -28,7 +29,8 @@ function linkTo(endpoint: Endpoint, nodeId: string): ControlLink {
   const link = sellers.get(nodeId) ?? {
     users: new Set(),
     connection: undefined,
-    retired: 0,
+    dials: new Set(),
+    retired: latch(),
     running: Promise.resolve(),
     tokens: BURST,
     refilledAt: performance.now(),
@@ -73,13 +75,14 @@ export function joinControlLink(endpoint: Endpoint, nodeId: string) {
       if (!others()) retire(link);
     },
     async settled() {
-      if (!others()) await link.running;
+      if (!others()) await Promise.allSettled([link.running, ...link.dials]);
     },
   };
 }
 
 function retire(link: ControlLink) {
-  link.retired++;
+  link.retired.release();
+  link.retired = latch();
   link.connection?.close(HTTP_OVER_IROH.streamCloseCode, []);
   link.connection = undefined;
 }
@@ -87,13 +90,18 @@ function retire(link: ControlLink) {
 async function connected(link: ControlLink, dial: () => Promise<Connection>) {
   if (link.connection?.closeReason() === null) return link.connection;
   const { retired } = link;
-  const connection = await dial();
-  if (link.retired !== retired) {
+  const dialing = dial().then((connection) => {
+    if (link.retired === retired) return (link.connection = connection);
     connection.close(HTTP_OVER_IROH.streamCloseCode, []);
     return controlFail(CONTROL_CODES.CANCELLED);
-  }
-  link.connection = connection;
-  return connection;
+  });
+  link.dials.add(dialing);
+  const forget = () => link.dials.delete(dialing);
+  void dialing.then(forget, forget);
+  return Promise.race([
+    dialing,
+    retired.held.then(() => controlFail(CONTROL_CODES.CANCELLED)),
+  ]);
 }
 
 function latch() {
