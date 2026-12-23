@@ -610,6 +610,11 @@ about.
   this happens. An earlier seller has one busy code for everything: when nothing
   is reserved, the buyer keeps the channel and closes it only if the seller
   refuses the next request on it the same way.
+- A seller can also decline a request with `PAYMENT_SESSION_REQUEST_DECLINED`
+  because it is full. When the buyer did not stop the request itself and no text
+  was shown, it reads this as `PAID_EXECUTION_BUSY`: the request is released at
+  zero and waits for its turn. Today a seller sends this code only for a request
+  that its buyer stopped.
 - A busy refusal that arrives after part of the answer was shown proves nothing:
   the request stays in doubt.
 

@@ -54,6 +54,22 @@ for (const blocks of [true, false]) {
     assert.deepEqual(f.f.calls, ['deposit']);
   });
 
+  void test(`a question that a full seller declines waits for its turn on the same channel (blocks: ${blocks})`, async (t) => {
+    const { f, refuse, ask } = await refusing(blocks);
+    t.after(f.close);
+    await ask(1);
+    const { channelId } = f.f.buyer.snapshot();
+    refuse(BATCH_METHODS.EXECUTE, 3, SESSION_CODES.REQUEST_DECLINED);
+    for (const index of [2, 3, 4]) {
+      await assert.rejects(ask(index), waits);
+      assert.equal(f.f.buyer.snapshot().reservedAtomic, '0');
+    }
+    assert.equal(f.offers.generations(), 1);
+    await ask(5);
+    assert.equal(f.f.buyer.snapshot().channelId, channelId);
+    assert.deepEqual(f.f.calls, ['deposit']);
+  });
+
   void test(`a refused question is not left in doubt while the seller is still busy with another buyer (blocks: ${blocks})`, async (t) => {
     const { f, refuse, ask } = await refusing(blocks);
     t.after(f.close);

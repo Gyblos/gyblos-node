@@ -76,7 +76,12 @@ export async function verifyDecline<Remote extends BatchDestination>(
   const { channelId } = buyer.snapshot();
   const refused =
     failure instanceof BatchClientError && failure.remote && failure.sent;
-  const busy = refused && remoteBusy(failure);
+  const full =
+    refused &&
+    !shown &&
+    failure.code === SESSION_CODES.REQUEST_DECLINED &&
+    !context.options.stopping?.(request.requestId)?.halt.aborted;
+  const busy = full || (refused && remoteBusy(failure));
   const ownChannel = busy && failure.code === SESSION_CODES.BUSY;
   if (
     !refused ||

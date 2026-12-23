@@ -50,6 +50,10 @@ The buyer:
   many times this happens. An earlier seller has one busy code for everything,
   so with it the rule of [ADR 0050](0050-payment-in-doubt-blocks-one-seller.md)
   about a second refusal in a row still applies;
+- reads `PAYMENT_SESSION_REQUEST_DECLINED` the same way when it did not stop the
+  question itself. Sellers send that code only after a stop today. A beta.19
+  buyer releases a declined question at zero but keeps a busy one in doubt, so a
+  later seller can use this code to say that it is full;
 - waits for its turn as it already did for a busy seller. The terminal chat says
   once that the seller is busy.
 
