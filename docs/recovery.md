@@ -61,17 +61,21 @@ retains its grace period. For a retired generation, the full deposit counts
 against the continue limit and the signed watermark stays recorded until that
 proof; the proven settled charge then replaces the watermark in the catalog and
 the retired deposit stops counting. A seller close is reconciled without sending
-another buyer transaction. Finalized evidence outside the normal
-settle/distribute shape stays unrecovered with `PAYMENT_SESSION_UNVERIFIED` at
-the observation boundary. Missing evidence keeps the channel blocked. While the
-channel is open, an unanswered request is released only after the seller's
-snapshot shows the channel open with the buyer's total, so the seller has
-charged nothing the buyer does not know about. A failed attempt to reconnect to
-an unreachable seller reports `PAYMENT_SESSION_STATUS_UNKNOWN`. Expiry recovery
-skips reconnection for a matching interrupted request. Its default block is
-`PAYMENT_SESSION_UNVERIFIED` until settlement is verified. A crash between
-settling a retired generation and crediting it in the catalog leaves the buyer
-blocked until `gyblos buyer withdraw` runs again.
+another buyer transaction. When that close is on chain but not final, recovery
+marks the channel as closing and waits for finality; the background job returns
+instead and looks again after `settledRecheckSeconds`. After recovery closes a
+current channel, its seller can have a new one. Finalized evidence outside the
+normal settle/distribute shape stays unrecovered with
+`PAYMENT_SESSION_UNVERIFIED` at the observation boundary. Missing evidence keeps
+the channel blocked. While the channel is open, an unanswered request is
+released only after the seller's snapshot shows the channel open with the
+buyer's total, so the seller has charged nothing the buyer does not know about.
+A failed attempt to reconnect to an unreachable seller reports
+`PAYMENT_SESSION_STATUS_UNKNOWN`. Expiry recovery skips reconnection for a
+matching interrupted request. Its default block is `PAYMENT_SESSION_UNVERIFIED`
+until settlement is verified. A crash between settling a retired generation and
+crediting it in the catalog leaves the buyer blocked until
+`gyblos buyer withdraw` runs again.
 
 Local journals and the catalog are hints, not prerequisites. When the catalog or
 a channel journal refuses to open — rejected by local validation or unreadable

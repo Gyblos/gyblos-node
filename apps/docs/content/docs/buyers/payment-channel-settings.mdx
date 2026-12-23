@@ -112,6 +112,8 @@ Your buyer checks channels at startup and every minute in small groups. It also 
 
 When the seller has already closed an expired channel, the buyer records the refund and that deposit stops counting against your limit, with nothing for you to do. If the seller still hasn't closed it ten minutes after it expired, the buyer closes it on its own: it requests the close, waits out the channel's grace period (15 minutes by default) and gets the unspent part back, paying the network fees. The buyer skips channels with a request in flight.
 
+You don't have to wait for any of this to ask again. When you send a question to a seller whose channel expired, your buyer first makes sure that the old channel is closed and that its refund is final, and then opens a new channel for the question, under the same rule for new channels as above. If the seller closed the old channel while you were away, this takes about as long as opening any channel. If the seller has not closed it yet, the question also waits for that close.
+
 If the seller disappears during a payment, your buyer can also start closing the channel automatically ten minutes after expiry. The interrupted request must match the one in your local records. You pay network fees in SOL. The seller still has the full grace period to claim payment. New paid requests stay blocked until your buyer verifies the final charge and refund.
 
 If an earlier version of the buyer sent the opening transaction but recorded no usage request, charge or reservation, the buyer can still check whether the deposit never landed or was refunded in full. While the outcome is uncertain, the buyer cannot withdraw funds or close that channel for inactivity.
