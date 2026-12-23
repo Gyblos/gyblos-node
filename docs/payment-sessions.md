@@ -565,6 +565,13 @@ so the answer has no `x-should-retry: false`, and the desktop app says that the
 seller declined the question before charging. When no seller received it, both
 codes still say `gyblos_never_sent: true`.
 
+Any other failure that stops the next attempt before it is sent is reported with
+the same two fields and with `x-should-retry: false`. The code is
+`PAYMENT_SESSION_REQUEST_DECLINED`, unless the buyer has a reason of its own,
+for example a wallet without enough USDC. The desktop app frees the amount it
+held for the message whenever `gyblos_uncharged` is `true`. A payment that is
+still in doubt never gets that field.
+
 When the seller refuses the connection before the question is written to it, the
 question ends with `PAID_EXECUTION_PEER_MISMATCH` and `gyblos_never_sent: true`.
 That covers preparing the channel, opening it, closing a spent one and sending

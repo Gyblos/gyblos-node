@@ -6,7 +6,10 @@ import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
-import { OPENING_STATUS } from '@gyblos/protocol/payment-session';
+import {
+  OPENING_STATUS,
+  SESSION_CODES,
+} from '@gyblos/protocol/payment-session';
 
 import {
   blockTestMeter,
@@ -211,8 +214,10 @@ void test('a connection refused after the seller had received the question and w
       dispatched: true,
       asked: true,
     });
-    assert.equal(view?.code, PAID_EXECUTION_CODES.PEER);
-    assert.equal(view?.neverSent, false);
+    assert.deepEqual(
+      [view?.code, view?.neverSent, view?.uncharged],
+      [SESSION_CODES.REQUEST_DECLINED, false, true],
+    );
     return true;
   });
 });
