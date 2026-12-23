@@ -334,9 +334,11 @@ control queries never probe, warm or load the engine. A separate lifecycle:
 - checks memory headroom before and after, rejects new out-of-memory events, and
   verifies the startup model name, digest and context;
 - anchors a new four-minute observation to each successful warmup;
-- skips a check while inference is busy, and cancels a pending check when
-  inference starts: its late result is discarded, and the previous observation
-  keeps its own end;
+- skips a check while answers take every place, and renews the observation from
+  them instead: four minutes from the last text the engine produced, after it
+  names the same model;
+- cancels a pending check when inference needs its place: its late result is
+  discarded, and the previous observation keeps its own end;
 - gives each check a 90-second deadline and one work slot, held until the
   underlying work settles, with no queued backlog.
 

@@ -76,6 +76,12 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000, max_output_tokens = 81
 
 All offer keys are in the [configuration reference](/en/reference/configuration#offer-fields).
 
+## Several requests at once [#several-requests-at-once]
+
+By default each offer answers one request at a time. If your engine can work on several, `max_concurrent_requests`
+lets your seller answer up to 16. [How many requests at once](/en/sellers/requests-at-once) explains how to choose
+the number and what to set in your engine.
+
 ## Models and engines [#changing-the-model-or-engine]
 
 Changing `model` does not download a model or start an engine; the installer downloads only `qwen3:0.6b`.

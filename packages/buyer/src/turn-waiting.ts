@@ -1,0 +1,58 @@
+import { UnsentSellerBusyError } from '@gyblos/node/buyer-paid-error';
+import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
+
+import { patientWait, toldOnce } from './busy-wait';
+import { listingRenewal } from './listing-renewal';
+import type { RoutedModel } from './model-routes';
+
+export function turnWaiting(
+  config: Parameters<typeof patientWait>[0],
+  { onSellerBusy }: { onSellerBusy?: (() => void) | undefined },
+  model: RoutedModel | undefined,
+  { releaseConnection }: { releaseConnection: (nodeId: string) => void },
+) {
+  const sellerBusy = toldOnce(onSellerBusy);
+  const renewal = listingRenewal(undefined, patientWait(config), {
+    sellerBusy,
+    rest: (nodeIds) => nodeIds.forEach(releaseConnection),
+    sellerWait: (waiting) => {
+      if (!model?.dispatch?.dispatched) model?.sellerWait?.(waiting);
+    },
+  });
+  return { renewal, sellerBusy };
+}
+
+type Relist = NonNullable<BuyerRoutePorts<unknown>['relist']>;
+
+export function busySellers(
+  usable: () => Promise<string[]>,
+  { sawBusy }: { sawBusy?: (nodeId: string) => boolean },
+) {
+  const busy = new Set<string>();
+  let short: { error: unknown } | undefined;
+  return {
+    note(error: unknown) {
+      if (error instanceof UnsentSellerBusyError) busy.add(error.nodeId);
+    },
+    async cannotPay(refusing: string, error: unknown) {
+      const held = await usable().catch(() => []);
+      if (
+        !held.some((id) => id !== refusing && (busy.has(id) || sawBusy?.(id)))
+      )
+        throw error;
+      short = { error };
+    },
+    short: () => short !== undefined,
+    settle() {
+      short = undefined;
+    },
+    keepsPrice: () => !short || busy.size > 0,
+    relisting:
+      (relist: Relist): Relist =>
+      async (error, signal) => {
+        if (await relist(error, signal)) return true;
+        if (short) throw short.error;
+        return false;
+      },
+  };
+}

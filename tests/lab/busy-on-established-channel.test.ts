@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import type { EngineInput, EngineResult } from '@gyblos/protocol/engine';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { buyerChannel } from '../support/buyer-channel';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
@@ -17,7 +15,7 @@ import { sessionProductHost } from '../support/session-product-host';
 const deadline = () => AbortSignal.timeout(30000);
 
 void test(
-  'a busy seller on an established replacement channel keeps the ordinary refusal',
+  'a question for a busy seller with an established replacement channel waits for its turn',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: 90000 },
   async (t) => {
     const request = globalThis.fetch;
@@ -70,15 +68,9 @@ void test(
     await inferenceStarted;
     const loser = await second.ask(64, deadline());
     const loserText = await loser.clone().text();
-    const body: unknown = JSON.parse(loserText);
-    const code = (body as { error?: { code?: string } })?.error?.code ?? 'none';
-    await holder;
-    assert.equal(
-      code,
-      BUYER_SELECTION_CODES.NO_OFFER,
-      `code was ${code}: ${loserText}`,
-    );
-    assert.equal(loser.status, 503, loserText);
-    assert.notEqual(code, SESSION_CODES.CLOSED);
+    assert.equal((await holder).status, 200);
+    assert.equal(loser.status, 200, loserText);
+    assert.equal(served, 4);
+    assert.equal((await buyerChannel())?.snapshot.channelId, replacement);
   },
 );

@@ -23,6 +23,7 @@ import { cliE2eNow } from './cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
 import { chainReadMethods } from './cli-e2e-latency';
 import { installCliE2eTokenizer } from './cli-e2e-tokenizer';
+import { sampleEventLoop } from './concurrency-load/loop-sampler';
 
 const LOOPBACK_HOSTS: readonly string[] = ['127.0.0.1', 'localhost', '[::1]'];
 
@@ -148,6 +149,9 @@ export function installCliE2eHooks() {
       value: Number(readinessTickMs),
       enumerable: true,
     });
+  const loopFile = process.env[CLI_E2E_ENV.loopFile];
+  if (loopFile)
+    sampleEventLoop(loopFile, Number(process.env[CLI_E2E_ENV.loopMs]));
   if (process.env[CLI_E2E_ENV.terminal] === '1')
     Object.defineProperty(process.stdin, 'isTTY', { value: true });
   if (process.env[CLI_E2E_ENV.stderrTerminal] === '1')

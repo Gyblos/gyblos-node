@@ -13,7 +13,7 @@ charging (step 10).
 ## 1. Check what you need [#requirements]
 
 - **The Linux machine where vLLM runs**, x64 or arm64, with glibc (Ubuntu, Debian, Fedora and similar; not
-  Alpine). At least 1.5 GiB of memory must stay free with your model loaded.
+  Alpine). At least 0.5 GiB of memory must stay free with your model loaded.
 - **An ordinary user account** on that machine, not `root`. Use the same account for every command here.
 - **Node.js with npm**, only to install the command. The seller brings its own runtime.
 - **Outbound internet access** over HTTPS and UDP port 7842. The seller opens no listening port, so you change
@@ -425,8 +425,33 @@ going back to free, is in [Get paid](/en/sellers/get-paid).
 
 ## 11. Protect your GPU [#protect]
 
-The seller sends vLLM **one request at a time**, whatever the number of buyers. It doesn't use the rest of
-vLLM's capacity, and your own use of the same vLLM competes with it.
+### Serve several buyers at once [#several-requests]
+
+At first the seller sends vLLM **one request at a time**. vLLM can work on several, so you can raise it. This
+example allows 5, for free and paid requests together:
+
+```toml
+[limits]
+max_concurrent_requests = 5
+```
+
+To choose the number, look for this line in vLLM's startup log:
+
+```text
+Maximum concurrency for 65,536 tokens per request: 2.40x
+```
+
+It means that 2 requests fit if both fill the whole context. That is the safe number. Real requests are usually
+shorter, so you can start there and go up, to 16 at most, while the speed is still good. If vLLM's log shows
+`Preempt` warnings, the number is too high: answers get slower, but they don't fail.
+
+You don't need to change vLLM's own limit, `--max-num-seqs`, unless you set it below your number.
+
+After `gyblos seller service restart`, `gyblos seller status` shows `at once` with your number.
+[How many requests at once](/en/sellers/requests-at-once) explains what a buyer sees when your seller is full and why
+returning buyers get a faster start.
+
+### Limit what you give away [#free-limits]
 
 On a free offer, the limits in the `free` line decide how much you give away per UTC day:
 
@@ -479,7 +504,7 @@ To start again later, run `gyblos seller service install`. Your registration is 
 | `SELLER_OFFER_API_KEY_MISSING`         | The vLLM key isn't loaded. Check `seller.env`, and [load it](#api-key) before you run `gyblos doctor`                                                                                                                                          |
 | `ENGINE_UNAVAILABLE`                   | With `WAITING`, vLLM is probably still loading: wait. If it already answers, the address or the model name is wrong. Repeat the command in [step 1](#requirements) and compare the port and the `id`, then run `gyblos seller service restart` |
 | `ENGINE_INVALID_RESPONSE`              | vLLM's answer can't be used, often because it holds only hidden thinking, and `gyblos doctor` can still say `READY`. Check [Turn thinking off](#thinking), then run `gyblos seller service restart`                                            |
-| `SELLER_MEMORY_HEADROOM`               | Less than 1.5 GiB of memory is free. Free some; the seller tries again by itself. `gyblos doctor` doesn't check this                                                                                                                           |
+| `SELLER_MEMORY_HEADROOM`               | Less than 0.5 GiB of memory is free. Free some; the seller tries again by itself. `gyblos doctor` doesn't check this                                                                                                                           |
 | `SERVICE_COMMAND_FAILED`               | The system couldn't start the service. The line above the code shows the command that failed                                                                                                                                                   |
 | `SERVICE_ROOT_REFUSED`                 | You used `root` or `sudo`. Use your ordinary account                                                                                                                                                                                           |
 | `SERVICE_EPHEMERAL_INSTALL`            | You ran it with `npx`. Install it as in [step 2](#install)                                                                                                                                                                                     |

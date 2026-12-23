@@ -71,7 +71,15 @@ export async function executeApiKeyFree(
   execute: () => Promise<ChatResult | undefined>,
 ) {
   await reserveMaximum('0', operation, quote, signal);
-  const result = await execute();
+  const result = await execute().catch(async (error: unknown) => {
+    if (
+      error instanceof UnsentSellerBusyError &&
+      error.nodeId === quote.offer.nodeId &&
+      operation?.reserved()
+    )
+      await operation.releaseUnsent();
+    throw error;
+  });
   if (operation?.reserved()) {
     if (result === undefined) await operation.releaseUnsent();
     else await operation.complete('0', BUYER_KEY_CHARGE.SETTLED);

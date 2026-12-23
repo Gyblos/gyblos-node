@@ -36,6 +36,18 @@ seller busy and does not invalidate its catalog, its prices or a paid request.
 The seller also goes on signing its catalog again during a long check, so the
 catalog does not expire before the check does.
 
+The check takes one of the seller's slots
+([ADR 0049](0049-seller-generation-slots.md)). A question that finds no other
+free takes that one, so a check never makes the seller busy while the previous
+one is valid.
+
+Answers prove the engine too. When a check is due and no slot is free, the
+seller renews its observation from them: four minutes from the last text the
+engine produced, after the engine names the same model. An engine that names
+another model closes the seller, as a check would. An answer that fails proves
+nothing, and one that produces no text renews nothing, so a broken engine leaves
+the list as before.
+
 The rest of the rule stays:
 
 - A check that fails, finds another model or reaches its 90-second deadline
@@ -49,9 +61,11 @@ The rest of the rule stays:
   index, it answers `STALE` from then on. A seller with other offers lists only
   those meanwhile. If the engine has not finished a cancelled check at that
   moment, the seller says expired or `STALE`, and the new check waits for the
-  engine and the next tick.
-- A question cancels a running check. The cancelled result is discarded and the
-  previous check keeps its own end; it is not extended.
+  engine and the next tick. Until that moment it says busy.
+- A question cancels a running check, except, when a seller answers more than
+  one request at a time, the check that follows a failed answer. The cancelled
+  result is discarded and the previous check keeps its own end; it is not
+  extended.
 - One check at a time. Until the engine finishes a cancelled check, the seller
   starts no other, and gives no price once the question that cancelled it ended.
 
@@ -64,17 +78,20 @@ The rest of the rule stays:
   to fail, and questions, also ones the caller gives up, can cancel one check
   after another. The limit is therefore four minutes after the last good check;
   before, it was two minutes unless the seller was answering all the time. A
-  question that reaches a broken engine fails and is not charged, and that
-  failure closes the seller. A new buyer can still have opened a channel for it:
-  the deposit is made and stays in that channel, unspent, until it is used or
-  returned.
+  question that reaches a broken engine fails and is not charged. With one
+  request at a time, that failure closes the seller. With more, the check that
+  follows the failure is not cancelled by a question: it keeps its place until
+  it ends, and closes the seller if it fails. A new buyer can still have opened
+  a channel for it: the deposit is made and stays in that channel, unspent,
+  until it is used or returned.
 - The same limit holds for a model replaced behind the engine: answers until
   then come from the new model and are charged, and one that started before the
   limit runs to its end.
 - In a conversation whose gaps are always shorter than a check, every check is
-  cancelled until the previous one expires. The seller is then busy for one
-  check, about once every four minutes. Just before that, its prices last only
-  as long as the check does.
+  cancelled, and an answer in progress at one of the 10-second ticks of the last
+  two minutes renews the seller instead. If none is, the seller is busy for one
+  check, about once every four minutes, and just before that its prices last
+  only as long as the check does.
 - When a check succeeds, the catalog is signed again at once, as before. A price
   request that arrives in those milliseconds still gets `STALE`, and the buyer
   retries it ([ADR 0035](0035-renewing-catalog-retry-series.md)).

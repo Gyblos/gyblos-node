@@ -7,11 +7,11 @@ import {
 } from 'node:http';
 
 import {
+  BUYER_LIMITS,
   HTTP_STATUS,
   LOCALHOST,
   PORTS,
   ROUTES,
-  TRANSPORT_LIMITS,
 } from '@gyblos/config';
 import type { BuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
@@ -261,7 +261,7 @@ export function freeBuyerHandler(
   const observe = httpDiagnostics(diagnostics, onRequestTiming);
   let active = 0;
   const schedule = executionSlots(
-    settings.parallel ?? TRANSPORT_LIMITS.maxConcurrent,
+    settings.parallel ?? BUYER_LIMITS.maxConcurrent,
   );
   return async (request: IncomingMessage, response: ServerResponse) => {
     const diagnostic = observe();

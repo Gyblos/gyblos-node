@@ -1,5 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { UnsentSellerBusyError } from '@gyblos/node/buyer-paid-error';
+
+import { busyWait, type WaitNotices } from './busy-wait';
 import { BUYER_DISCOVERY, FREE_BUYER_CODES } from './constants';
 import { FreeBuyerError } from './free-chat-error';
 import { FreeSelectionFailure } from './free-execution';
@@ -13,15 +16,24 @@ const refused = (error: unknown) =>
 const unserved = (error: unknown) =>
   refused(error) || (error instanceof Error && refused(error.cause));
 
-export function listingRenewal(waitMs: number = BUYER_DISCOVERY.renewalWaitMs) {
+const REREAD = {
+  pageSize: BUYER_DISCOVERY.rereadPageSize,
+  timeoutMs: BUYER_DISCOVERY.rereadTimeoutMs,
+};
+
+export function listingRenewal(
+  waitMs: number = BUYER_DISCOVERY.renewalWaitMs,
+  wait = busyWait(),
+  told: WaitNotices = {},
+) {
   let unlisted = false;
   let waited = false;
   let looked = false;
   let refusal: { error: unknown } | undefined;
   let broken = false;
-  const defers = (error: unknown) => !waited && unlisted && unserved(error);
+  const awaits = (error: unknown) => !waited && unlisted && unserved(error);
   const relist = async (error: unknown, signal: AbortSignal) => {
-    if (!defers(error)) return false;
+    if (!awaits(error)) return false;
     waited = true;
     refusal = { error };
     await delay(waitMs, undefined, { signal }).catch(() =>
@@ -29,16 +41,28 @@ export function listingRenewal(waitMs: number = BUYER_DISCOVERY.renewalWaitMs) {
     );
     return true;
   };
+  const turn = async (error: unknown, signal: AbortSignal, notices = told) => {
+    if (await relist(error, signal)) return true;
+    if (error instanceof UnsentSellerBusyError) wait.mark(error.nodeId);
+    else if (!(error instanceof FreeSelectionFailure)) return false;
+    return wait.turn(error, signal, notices);
+  };
   const failed = (error: unknown): never => {
+    const busy = wait.refusal();
+    if (busy) throw busy.error;
     broken = refusal !== undefined;
     throw refusal ? refusal.error : error;
   };
   return {
-    defers,
+    defers: (error: unknown) =>
+      awaits(error) || (error instanceof FreeSelectionFailure && wait.open()),
     relist,
+    turn,
+    wait,
     reading: () => {
       if (broken) throw refusal?.error;
       return {
+        page: wait.page,
         unlisted: () => {
           unlisted = true;
         },
@@ -47,18 +71,21 @@ export function listingRenewal(waitMs: number = BUYER_DISCOVERY.renewalWaitMs) {
           looked = true;
           return first;
         },
-        ...(waited
-          ? {
-              pageSize: BUYER_DISCOVERY.rereadPageSize,
-              timeoutMs: BUYER_DISCOVERY.rereadTimeoutMs,
-            }
-          : {}),
+        ...(waited ? REREAD : {}),
       };
     },
     failed,
     served() {
       refusal = undefined;
       broken = false;
+    },
+    async serve<T>(signal: AbortSignal, select: () => Promise<T>) {
+      for (;;)
+        try {
+          return await select();
+        } catch (error) {
+          if (!(await turn(error, signal))) throw error;
+        }
     },
     async run<T>(signal: AbortSignal, select: () => Promise<T>) {
       try {
@@ -83,6 +110,6 @@ export function relisting<Route, Winner>(
   return (excluded, signal, route) => {
     renewal?.served();
     const attempt = () => select(excluded, signal, route);
-    return renewal ? renewal.run(signal, attempt) : attempt();
+    return renewal ? renewal.serve(signal, attempt) : attempt();
   };
 }

@@ -207,6 +207,11 @@ offers only; restart the buyer afterwards.
 | `BUYER_KEY_REVOKED`           | 403                                                         | The key was revoked; nothing was sent                                                                                                                                                                                                           |
 | `BUYER_KEY_NEEDS_REVIEW`      | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger could not be saved, or a reservation is unclear.                                                                                                                                                                                 |
 
+A seller can receive a request and refuse it because it is busy. If the wait
+then ends with `INSUFFICIENT_WALLET_BALANCE`, the body carries
+`gyblos_never_sent: false` and `gyblos_uncharged: true` instead: a seller
+received the request, and nothing was charged.
+
 A reservation under review stops requests to its own seller only. Other sellers,
 free or paid, keep answering, and the reserved amount stays counted against the
 key's limit. Automatic selection leaves that seller out while another one

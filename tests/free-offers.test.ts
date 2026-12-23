@@ -100,6 +100,19 @@ void test('a request id is single use across the seller’s offers', async () =>
   );
 });
 
+void test('a full seller refuses a free request without spending its id or its caps', async () => {
+  const run = await fixture();
+  const reserve = run.a.live.reserve;
+  let full = true;
+  run.a.live.reserve = () => (full ? undefined : reserve());
+  assert.equal(
+    (await run.execute(run.a.live, 1)).error?.code,
+    FREE_EXECUTION_CODES.BUSY,
+  );
+  full = false;
+  assert.equal((await run.execute(run.a.live, 1)).result?.text, 'answer');
+});
+
 void test('an offer not yet warmed is UNSUPPORTED, then served once it is added', async () => {
   const run = await fixture();
   assert.equal(

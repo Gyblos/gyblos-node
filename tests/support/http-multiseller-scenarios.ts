@@ -94,8 +94,7 @@ async function parallel(host: HttpMultisellerHost) {
   await generated(host, 1, 1);
   await cancelQueuedRequest(host);
   assert.equal((await host.inspect()).length, 2);
-  // Force the actual publisher's busy withdrawal rather than relying on a fast test run.
-  await host.waitListed(0);
+  await host.waitListed(2);
   await b!.call(HTTP_MULTI_METHODS.RELEASE);
   httpMultiAnswer(await second, 1);
   await a!.call(HTTP_MULTI_METHODS.RELEASE);
@@ -220,14 +219,21 @@ async function budget(host: HttpMultisellerHost) {
     host.index.counts().reads > beforeDiscovery,
     'The buyer must use discovery after startup',
   );
-  const second = await httpMultiChat(host);
-  assert.ok(second.response.status >= HTTP_STATUS.badRequest);
+  const waiter = httpMultiHttpObservation(host, 'waits-for-its-channel');
+  try {
+    const second = httpMultiChat(host, host.signal, 'waits-for-its-channel');
+    await httpMultiPhase(waiter.bodyRead, second, host.signal);
+    await a.call(HTTP_MULTI_METHODS.RELEASE);
+    httpMultiAnswer(await first, 0);
+    httpMultiAnswer(await second, 0);
+  } finally {
+    waiter.dispose();
+  }
   assert.equal(host.ledger.calls.length, 1);
   assert.equal((await host.inspect()).length, 1);
+  assert.equal((await a.health()).generations, 2);
   assert.equal((await host.sellers[1]!.health()).generations, 0);
-  await a.call(HTTP_MULTI_METHODS.RELEASE);
-  httpMultiAnswer(await first, 0);
-  return 1;
+  return 2;
 }
 export async function httpMultisellerScenario(
   kind: HttpMultiCase,

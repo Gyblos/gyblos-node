@@ -575,29 +575,29 @@ seller registration. On mainnet:
 
 ### Startup codes
 
-| Code                                                                               | Cause                                                                                                                                 |
-| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `NODE_CONFIG_INVALID`                                                              | The file or environment is invalid; run `gyblos config validate` for details                                                          |
-| `SELLER_SETTING_UNSUPPORTED`                                                       | The file sets `node.data_dir`, `node.rpc_url` or `node.payout_wallet`                                                                 |
-| `SELLER_ROLE_MISSING`                                                              | This home has no seller keys yet; `gyblos doctor` prints the setup command                                                            |
-| `SELLER_ROLE_NOT_SELLER`                                                           | This home holds a buyer role; a seller needs its own `GYBLOS_HOME`                                                                    |
-| `ROLE_KEYS_MISSING`                                                                | A key file of this home is missing; restore it from a backup, because setup cannot create the same key again                          |
-| `PAYMENT_SESSION_UNAVAILABLE`                                                      | The payment records are in use by another seller on the same home, or cannot be read. Never delete them                               |
-| `PAYMENT_SESSION_UNVERIFIED`, `PAYMENT_SESSION_BINDING`, `PAYMENT_SESSION_INVALID` | A payment record could not be verified: it may be missing or damaged, or Solana did not answer. Keep every file                       |
-| `SELLER_OFFERS_MISSING`                                                            | No file, or no `[[offers]]`                                                                                                           |
-| `SELLER_OFFER_MODEL_UNSUPPORTED`                                                   | The engine cannot serve this model                                                                                                    |
-| `SELLER_OFFER_ENGINE_UNSUPPORTED`                                                  | The engine URL or kind is not allowed for this engine                                                                                 |
-| `SELLER_OFFER_REASONING_UNSUPPORTED`                                               | A reasoning level other than `off`                                                                                                    |
-| `SELLER_OFFER_API_KEY_MISSING`                                                     | `api_key_env` is required, or names an unset or empty variable                                                                        |
-| `SELLER_OFFER_API_KEY_UNSAFE`                                                      | `api_key_env` names a `GYBLOS_*` variable or the relay token's variable                                                               |
-| `SELLER_PAID_EXECUTION_UNAVAILABLE`                                                | A paid offer, but the caller wired no payment server (a library caller of `@gyblos/node`)                                             |
-| `SELLER_PAYMENT_ROLE_MISSING`                                                      | A paid offer on a role without a payout and payment keys                                                                              |
-| `SELLER_PAYMENT_DESCRIPTION_INVALID`                                               | The payout is the fee payer or authorizer key                                                                                         |
-| `SELLER_PAYMENT_NETWORK_MISMATCH`                                                  | The role's RPC is not on `node.network`, or a mainnet role does not sell mainnet USDC                                                 |
-| `SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE`                                              | A payout, treasury or fee payer token account is missing and could not be created, or is frozen                                       |
-| `SELLER_MEMORY_HEADROOM`                                                           | While no offer is ready: this machine or the service memory limit has under 1.5 GiB free. The seller waits for it                     |
-| `SELLER_ENGINE_WARMUP_FAILED`                                                      | The private check of an engine failed for a reason without an `ENGINE_*` code; `engine-readiness.json` holds it                       |
-| `SELLER_RELAY_OFFLINE`                                                             | After the file is accepted: no Gyblos relay answered within 30 s. Check internet access (HTTPS and UDP 7842) or a refused relay token |
+| Code                                                                               | Cause                                                                                                                                              |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_CONFIG_INVALID`                                                              | The file or environment is invalid; run `gyblos config validate` for details                                                                       |
+| `SELLER_SETTING_UNSUPPORTED`                                                       | The file sets `node.data_dir`, `node.rpc_url` or `node.payout_wallet`                                                                              |
+| `SELLER_ROLE_MISSING`                                                              | This home has no seller keys yet; `gyblos doctor` prints the setup command                                                                         |
+| `SELLER_ROLE_NOT_SELLER`                                                           | This home holds a buyer role; a seller needs its own `GYBLOS_HOME`                                                                                 |
+| `ROLE_KEYS_MISSING`                                                                | A key file of this home is missing; restore it from a backup, because setup cannot create the same key again                                       |
+| `PAYMENT_SESSION_UNAVAILABLE`                                                      | The payment records are in use by another seller on the same home, or cannot be read. Never delete them                                            |
+| `PAYMENT_SESSION_UNVERIFIED`, `PAYMENT_SESSION_BINDING`, `PAYMENT_SESSION_INVALID` | A payment record could not be verified: it may be missing or damaged, or Solana did not answer. Keep every file                                    |
+| `SELLER_OFFERS_MISSING`                                                            | No file, or no `[[offers]]`                                                                                                                        |
+| `SELLER_OFFER_MODEL_UNSUPPORTED`                                                   | The engine cannot serve this model                                                                                                                 |
+| `SELLER_OFFER_ENGINE_UNSUPPORTED`                                                  | The engine URL or kind is not allowed for this engine                                                                                              |
+| `SELLER_OFFER_REASONING_UNSUPPORTED`                                               | A reasoning level other than `off`                                                                                                                 |
+| `SELLER_OFFER_API_KEY_MISSING`                                                     | `api_key_env` is required, or names an unset or empty variable                                                                                     |
+| `SELLER_OFFER_API_KEY_UNSAFE`                                                      | `api_key_env` names a `GYBLOS_*` variable or the relay token's variable                                                                            |
+| `SELLER_PAID_EXECUTION_UNAVAILABLE`                                                | A paid offer, but the caller wired no payment server (a library caller of `@gyblos/node`)                                                          |
+| `SELLER_PAYMENT_ROLE_MISSING`                                                      | A paid offer on a role without a payout and payment keys                                                                                           |
+| `SELLER_PAYMENT_DESCRIPTION_INVALID`                                               | The payout is the fee payer or authorizer key                                                                                                      |
+| `SELLER_PAYMENT_NETWORK_MISMATCH`                                                  | The role's RPC is not on `node.network`, or a mainnet role does not sell mainnet USDC                                                              |
+| `SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE`                                              | A payout, treasury or fee payer token account is missing and could not be created, or is frozen                                                    |
+| `SELLER_MEMORY_HEADROOM`                                                           | While no offer is ready: this machine or the service memory limit has under 1.5 GiB free (0.5 GiB for an `openai` engine). The seller waits for it |
+| `SELLER_ENGINE_WARMUP_FAILED`                                                      | The private check of an engine failed for a reason without an `ENGINE_*` code; `engine-readiness.json` holds it                                    |
+| `SELLER_RELAY_OFFLINE`                                                             | After the file is accepted: no Gyblos relay answered within 30 s. Check internet access (HTTPS and UDP 7842) or a refused relay token              |
 
 ## Seller limits
 
@@ -606,13 +606,38 @@ key keeps the built-in value. Each count is an integer from 1 to a hard ceiling,
 so a typo cannot let one seller exhaust its machine. A value out of range is
 `INVALID_LIMIT`, and startup stops with `NODE_CONFIG_INVALID`.
 
-| Key                          | Default | Ceiling | Meaning                                                                              |
-| ---------------------------- | ------- | ------- | ------------------------------------------------------------------------------------ |
-| `max_connections`            | 8       | 64      | Open buyer connections in total                                                      |
-| `requests_per_minute`        | 30      | 120     | Requests per buyer NodeId per minute                                                 |
-| `global_requests_per_minute` | 256     | 1024    | Requests per minute across all buyers                                                |
-| `max_free_buyers_per_day`    | 1024    | 65536   | Distinct buyers served free per UTC day, across all free offers                      |
-| `max_sessions`               | 16      | 16      | Open reusable payment sessions; see [payment sessions](payment-sessions.md#capacity) |
+| Key                          | Default | Ceiling | Meaning                                                                               |
+| ---------------------------- | ------- | ------- | ------------------------------------------------------------------------------------- |
+| `max_concurrent_requests`    | unset   | 16      | Requests answered at the same time, free and paid together; unset means one per offer |
+| `max_connections`            | 8       | 64      | Open buyer connections in total                                                       |
+| `requests_per_minute`        | 30      | 120     | Requests per buyer NodeId per minute                                                  |
+| `global_requests_per_minute` | 256     | 1024    | Requests per minute across all buyers                                                 |
+| `max_free_buyers_per_day`    | 1024    | 65536   | Distinct buyers served free per UTC day, across all free offers                       |
+| `max_sessions`               | 16      | 16      | Open reusable payment sessions; see [payment sessions](payment-sessions.md#capacity)  |
+
+`max_concurrent_requests` is one number for the whole seller: free, paid and
+welcome-credit requests share it, and a buyer still has one request at a time. A
+request that finds the seller full is refused before anything is reserved, and
+the seller stays listed. `1` means one request in total, even with several
+offers. The engine must accept at least as many requests, for example with
+`OLLAMA_NUM_PARALLEL`. Without the key, each offer answers one request at a time
+and different offers answer at the same time, so a seller counts as many
+requests as it has offers, up to 16. Above 1 request, omitted keys are derived
+from that number:
+
+- `max_connections` is 4 per request, and at least 8. An explicit value below 3
+  per request is `INVALID_LIMIT`: each request can use one connection to ask for
+  a price, one for the answer and one to stop it. Without
+  `max_concurrent_requests`, a lower value is accepted, and a
+  `global_requests_per_minute` in the file caps the derived connections.
+- `global_requests_per_minute` covers that pool, so it can exceed the 1,024
+  ceiling, which applies only to a value in the file. From 9 requests on, no
+  value in the file covers the default pool: leave the key out, or set a lower
+  `max_connections` or `requests_per_minute`.
+- The transport runs two operations per request. Answers, approvals and channel
+  openings share them; openings run beside the answers and use at most half.
+
+The reasons are in [ADR 0049](adr/0049-seller-generation-slots.md).
 
 `long_requests` is the one boolean key: `true` by default. `false` refuses paid
 requests above 128 output tokens or 64 KiB of input before any deposit, so
@@ -646,14 +671,18 @@ receipt calls), and each is attempted twice before its handshake (QUIC address
 validation). So the connection-attempt limits are four times the request rate
 per buyer (120 by default) and eight times before the handshake (256 per source
 and 2048 in total by default). They rise with a raised rate and never fall below
-their built-in values. Up to 8 handshakes are pending at once, whatever
-`max_connections` is, so a large pool fills gradually.
+their built-in values. Answering more than one request at a time raises only the
+total, through the global budget, and not the limits per buyer and per source:
+buyers connected directly from one address share about 32 free requests per
+minute, so raise `requests_per_minute` above 32 when many of yours do, together
+with `global_requests_per_minute` if it is in the file or the seller answers one
+request at a time. Relayed buyers are counted one by one. Up to 8 handshakes are
+pending at once, whatever `max_connections` is, so a large pool fills gradually.
 
 Fixed values, not configurable:
 
-- The seller runs one generation at a time. Each buyer has one request in
-  flight, and the seller at most two (one running, one queued; one for a free
-  offer).
+- Each buyer has one request in flight. A seller that answers one request at a
+  time also gives all paid calls one turn; with more, each buyer has its own.
 - Each buyer keeps one control and one data connection. Questions asked at the
   same time share the control connection and take turns on it. A buyer that
   switches a channel between checkpointed and whole-response requests closes one
@@ -679,18 +708,19 @@ reads, so a passing doctor and a starting seller never look at different files.
 It runs, read-only, the checks startup would fail on, and prints one line per
 check (`OK`, `WARN` or `FAIL`) with a static code and a hint:
 
-| Check       | What it verifies                                                                                                                                                                                                                                                                                                                                                   |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `config`    | The file and environment as seller startup reads them, with the same [startup codes](#startup-codes); file problems are listed with their key paths                                                                                                                                                                                                                |
-| `home`      | No legacy `.local` layout under the role or tokenizer directories                                                                                                                                                                                                                                                                                                  |
-| `role`      | The seller `role.json` exists and is valid (`ROLE_MISSING` prints the exact `gyblos setup` command)                                                                                                                                                                                                                                                                |
-| `keys`      | The owner and node key files are regular, non-symlinked files owned by you with mode 0600. Metadata only, so a corrupt key is found only at startup                                                                                                                                                                                                                |
-| `sequence`  | The seller directory is mode 0700 and its public-sequence file is valid for this node. A sequence lock that the seller will not replace fails, because it blocks every publication; inspect it, never delete it blindly                                                                                                                                            |
-| `tokenizer` | The pinned tokenizer files are present and match their hashes (`TOKENIZER_UNAVAILABLE` hints `node:tokenizer`); `NOT_NEEDED` when every offer's usage is declared by its provider                                                                                                                                                                                  |
-| `engine[N]` | One line per `[[offers]]` entry N, counted from 1: the engine answers at its URL with its model, without generating. Fails only when no offer's engine answers; otherwise warns (`ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`). A remote API is called only with `--online`, because the call carries its API key; without it the line warns `REMOTE_ENGINE_NOT_CHECKED` |
-| `relays`    | Relay URLs and token as the endpoint would build them; the token is never printed                                                                                                                                                                                                                                                                                  |
-| `payments`  | Only with a paid offer: the payout and payment keys, as startup checks them. With `--online`, also that the role's RPC serves the seller's network and the token accounts: warns `PAYMENT_ACCOUNTS_MISSING` (startup creates them) or `PAYMENT_ACCOUNTS_UNCHECKED` (no answer), fails `PAYMENT_ACCOUNTS_UNUSABLE` (frozen or not a token account)                  |
-| `clock`     | Only with `--online` and publication on: this clock against the discovery index's HTTP `Date` header. `CLOCK_SKEWED` warns when it is over 2 s off; buyers and the index refuse records issued over 5 s ahead, so turn on automatic time sync (NTP). `CLOCK_UNCHECKED` when the index gives no time or answers in over 1 s                                         |
+| Check         | What it verifies                                                                                                                                                                                                                                                                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `config`      | The file and environment as seller startup reads them, with the same [startup codes](#startup-codes); file problems are listed with their key paths                                                                                                                                                                                                                |
+| `home`        | No legacy `.local` layout under the role or tokenizer directories                                                                                                                                                                                                                                                                                                  |
+| `role`        | The seller `role.json` exists and is valid (`ROLE_MISSING` prints the exact `gyblos setup` command)                                                                                                                                                                                                                                                                |
+| `keys`        | The owner and node key files are regular, non-symlinked files owned by you with mode 0600. Metadata only, so a corrupt key is found only at startup                                                                                                                                                                                                                |
+| `sequence`    | The seller directory is mode 0700 and its public-sequence file is valid for this node. A sequence lock that the seller will not replace fails, because it blocks every publication; inspect it, never delete it blindly                                                                                                                                            |
+| `tokenizer`   | The pinned tokenizer files are present and match their hashes (`TOKENIZER_UNAVAILABLE` hints `node:tokenizer`); `NOT_NEEDED` when every offer's usage is declared by its provider                                                                                                                                                                                  |
+| `engine[N]`   | One line per `[[offers]]` entry N, counted from 1: the engine answers at its URL with its model, without generating. Fails only when no offer's engine answers; otherwise warns (`ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`). A remote API is called only with `--online`, because the call carries its API key; without it the line warns `REMOTE_ENGINE_NOT_CHECKED` |
+| `capacity[N]` | Only with `max_concurrent_requests` above 1 and a loopback `openai` engine that reports its own limit: llama.cpp (`total_slots` in `/props`) or SGLang (`max_running_requests` in `/server_info`). `ENGINE_LIMIT_LOWER` warns when that limit is lower. vLLM and Ollama report none, so there is no line for them                                                  |
+| `relays`      | Relay URLs and token as the endpoint would build them; the token is never printed                                                                                                                                                                                                                                                                                  |
+| `payments`    | Only with a paid offer: the payout and payment keys, as startup checks them. With `--online`, also that the role's RPC serves the seller's network and the token accounts: warns `PAYMENT_ACCOUNTS_MISSING` (startup creates them) or `PAYMENT_ACCOUNTS_UNCHECKED` (no answer), fails `PAYMENT_ACCOUNTS_UNUSABLE` (frozen or not a token account)                  |
+| `clock`       | Only with `--online` and publication on: this clock against the discovery index's HTTP `Date` header. `CLOCK_SKEWED` warns when it is over 2 s off; buyers and the index refuse records issued over 5 s ahead, so turn on automatic time sync (NTP). `CLOCK_UNCHECKED` when the index gives no time or answers in over 1 s                                         |
 
 For paid offers, `doctor --online` warns with `FEE_PAYER_UNFUNDED` below 0.01
 SOL on the seller's network if the token accounts are ready or missing. That

@@ -2,6 +2,7 @@
 export const DIAGNOSTICS = {
   minimumVmAvailableBytes: 1536 * 1024 * 1024,
   minimumCgroupHeadroomBytes: 1536 * 1024 * 1024,
+  loadedEngineHeadroomBytes: 512 * 1024 * 1024,
   kibibyte: 1024,
   memorySources: {
     linux: 'linux-memavailable',

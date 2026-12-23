@@ -1,5 +1,5 @@
 // Shared per-request routing over trusted selection/execution ports; no payment SDK or persistence.
-import { TRANSPORT_LIMITS } from '@gyblos/config';
+import { BUYER_LIMITS } from '@gyblos/config';
 import {
   BuyerRoutingError,
   fallbackPriceCeilings,
@@ -20,7 +20,7 @@ import {
   type BuyerQuoteDependencies,
   type BuyerQuoteWinner,
 } from './buyer-quote-execution';
-import { resumeDeferred, selectionExclusions } from './buyer-routing-defer';
+import { selectionExclusions } from './buyer-routing-defer';
 import {
   createBuyerQueue,
   createIdleWaiters,
@@ -45,6 +45,7 @@ import {
   selectionPolicy,
   skipDoubtful,
   unresolved,
+  waitAgain,
   waitForSeller,
   type RouteRequest,
 } from './buyer-routing-wait';
@@ -74,6 +75,7 @@ export interface BuyerRoutePorts<T> {
   sellerBusy?(): void;
   takeFreeResend?(): boolean;
   takeRefusal?(): boolean;
+  waitsForDeposit?(): boolean;
   relist?(error: unknown, signal: AbortSignal): Promise<boolean>;
   // Trusted execution port ends queue time immediately before its first possible prompt write.
   free(
@@ -149,18 +151,7 @@ async function select<T>(
     try {
       return await bounded(running, checking);
     } catch (error) {
-      const deferred = request.deferred?.[0];
-      if (
-        deferred &&
-        !(error instanceof UnsentSellerBusyError) &&
-        state.options.noCandidates?.(error)
-      ) {
-        checking.throwIfAborted();
-        resumeDeferred(request, deferred);
-        await idle(state, request, deferred.nodeId, signal, deferred.remote);
-        continue;
-      }
-      if (await request.ports.relist?.(error, checking)) continue;
+      if (await waitAgain(state, request, error, signal, checking)) continue;
       if (request.doubted && state.options.noCandidates?.(error))
         throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
       if (!(error instanceof UnsentSellerBusyError)) throw error;
@@ -234,6 +225,20 @@ async function busyWinner<T>(
   if (!(await idle(state, request, winner.nodeId, signal))) return undefined;
   return retrySeller(state, request, winner, signal);
 }
+function ceilingsAfter<T>(
+  state: State,
+  request: Request<T>,
+  winner: BuyerQuoteWinner,
+) {
+  const free = request.kind === OFFER_PRICING_KINDS.FREE;
+  return nextQuoteCeilings(
+    state.options.policy,
+    winner,
+    request.priceCeilings,
+    free && request.ports.takeFreeResend?.() === true,
+    request.ports.waitsForDeposit?.() === true,
+  );
+}
 async function attempt<T>(
   state: State,
   request: Request<T>,
@@ -242,7 +247,7 @@ async function attempt<T>(
   run: BuyerRoutePorts<T>['paid'],
 ) {
   const prices = limitPrices(winner);
-  request.retrying = undefined;
+  request.resumed = undefined;
   if (exceedsCeilings(winner, request.priceCeilings)) return busy();
   if (occupied(state, request, winner.nodeId))
     return busyWinner(state, request, winner, signal);
@@ -278,13 +283,7 @@ async function attempt<T>(
       request.priceCeilings,
     );
     if (result === undefined && !request.ports.takeRefusal?.())
-      request.priceCeilings = nextQuoteCeilings(
-        state.options.policy,
-        winner,
-        request.priceCeilings,
-        request.kind === OFFER_PRICING_KINDS.FREE &&
-          request.ports.takeFreeResend?.() === true,
-      );
+      request.priceCeilings = ceilingsAfter(state, request, winner);
     return result;
   } catch (error) {
     if (
@@ -333,13 +332,12 @@ function run<T>(
     {
       enter: () => {
         signal.throwIfAborted();
-        if (state.requests.size >= TRANSPORT_LIMITS.maxConcurrent)
-          return busy();
+        if (state.requests.size >= BUYER_LIMITS.maxConcurrent) return busy();
         state.requests.add(request.owner);
         return () => state.requests.delete(request.owner);
       },
       unresolved: () => onlyUnresolved(state, request),
-      retry: (nodeId) => request.retrying === nodeId,
+      retry: (nodeId) => request.resumed?.nodeId === nodeId,
       select: (excluded, current) => select(state, request, excluded, current),
       free: (winner, current, progress) => {
         request.progress = progress;

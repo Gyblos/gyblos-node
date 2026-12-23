@@ -71,7 +71,7 @@ void test('free HTTP refuses browser-reachable requests (Origin, non-JSON conten
 
 void test('free HTTP refuses a declared oversize body at once without holding an admission slot', async () => {
   const api = await import('@gyblos/buyer/free-http');
-  const { TRANSPORT_LIMITS } = await import('@gyblos/config');
+  const { BUYER_LIMITS } = await import('@gyblos/config');
   const { FREE_EXECUTION } = await import('@gyblos/protocol/constants');
   let calls = 0;
   const server = await api.startFreeBuyerHttp(
@@ -86,7 +86,7 @@ void test('free HTTP refuses a declared oversize body at once without holding an
   try {
     const statuses = await Promise.all(
       Array.from(
-        { length: TRANSPORT_LIMITS.maxConcurrent + 1 },
+        { length: BUYER_LIMITS.maxConcurrent + 1 },
         () =>
           new Promise<number>((resolve, reject) => {
             const request = httpRequest(
@@ -229,7 +229,7 @@ void test('free HTTP answers its own deadline with 504 and no-retry instead of a
 
 void test('free HTTP frees the admission slot when the deadline hits a stalled body upload', async () => {
   const api = await import('@gyblos/buyer/free-http');
-  const { TRANSPORT_LIMITS } = await import('@gyblos/config');
+  const { BUYER_LIMITS } = await import('@gyblos/config');
   const server = await api.startFreeBuyerHttp(async () => ANSWER, SETTINGS, {
     port: 0,
     token: OPERATOR_TOKEN,
@@ -239,7 +239,7 @@ void test('free HTTP frees the admission slot when the deadline hits a stalled b
   try {
     const statuses = await Promise.all(
       Array.from(
-        { length: TRANSPORT_LIMITS.maxConcurrent },
+        { length: BUYER_LIMITS.maxConcurrent },
         () =>
           new Promise<number>((resolve, reject) => {
             const request = httpRequest(
@@ -267,7 +267,7 @@ void test('free HTTP frees the admission slot when the deadline hits a stalled b
     for (const status of statuses) assert.equal(status, 504);
     await new Promise((resolve) => setTimeout(resolve, 50));
     const after = await Promise.all(
-      Array.from({ length: TRANSPORT_LIMITS.maxConcurrent }, () =>
+      Array.from({ length: BUYER_LIMITS.maxConcurrent }, () =>
         operatorFetch(server.url, {
           method: 'POST',
           headers: JSON_HEADERS,

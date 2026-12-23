@@ -69,6 +69,14 @@ export function fakeLiveOffer(
     meteringMode: CONTROL_METERING_MODES.RECOUNTED,
     readiness: () => ({ ...state }),
     engine,
+    reserve: () =>
+      state.busy
+        ? undefined
+        : {
+            engine: live.engine,
+            readiness: () => ({ ...live.readiness(), busy: false }),
+            release() {},
+          },
     meter: recountedMeter({
       input: (text) => text.length,
       chat: (messages) =>

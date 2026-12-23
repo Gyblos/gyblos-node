@@ -30,7 +30,7 @@ import {
   type ChatPayment,
   type ChatStreamFormat,
 } from './free-sse';
-import type { ChatRequestDispatch } from './model-routes';
+import { provenRefusal, type ChatRequestDispatch } from './model-routes';
 import { priceChangeWire } from './price-change-wire';
 import { slowSellerMessage } from './slow-seller';
 
@@ -136,10 +136,17 @@ export const chatErrorView = (
   error: unknown,
   classify?: ChatErrorClassifier,
   dispatch?: ChatRequestDispatch,
-) =>
-  classify?.(error, dispatch) ??
-  indexErrorView(error, dispatch) ??
-  freeErrorView(error);
+): ChatErrorView => {
+  const classified = classify?.(error, dispatch);
+  const view =
+    classified ?? indexErrorView(error, dispatch) ?? freeErrorView(error);
+  if (!dispatch?.asked) return view;
+  return {
+    ...view,
+    neverSent: false,
+    ...(!classified && provenRefusal(dispatch) && { uncharged: true }),
+  };
+};
 export function chatErrorMessage(
   view: ChatErrorView,
   retry = retrySeconds(view),
