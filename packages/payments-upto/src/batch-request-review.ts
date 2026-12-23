@@ -30,6 +30,7 @@ export async function finalizedRequestCharge(
   },
   policy: BuyerApiPolicy,
   signal?: AbortSignal,
+  pool?: BatchPoolPaths,
 ) {
   const readGeneration = async () => {
     const current = await readBatchRecord(paths);
@@ -47,9 +48,10 @@ export async function finalizedRequestCharge(
   )
     return undefined;
   if (
-    record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] ===
-      ref.requestId &&
-    !Object.hasOwn(record.requests, ref.requestId)
+    !Object.hasOwn(record.requests, ref.requestId) &&
+    (record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] ===
+      ref.requestId ||
+      (pool && (await unrecordedKeyCharge(pool, ref)) !== undefined))
   )
     return { chargeAtomic: '0', transaction: null };
   const confirmed =

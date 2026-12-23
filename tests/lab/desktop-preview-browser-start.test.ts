@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+
+import { render } from '../../lab/tools/desktop-preview/preview-render';
+
+const WIDTH = 720;
+const SILENT = '/devtools/browser/silent';
+const ANSWERS = '/devtools/browser/answers';
+const PAGE = new URL('about:blank');
+
+function standInSockets() {
+  let opened = 0;
+  class StandInSocket extends EventTarget {
+    constructor(url: string) {
+      super();
+      if (!url.endsWith(ANSWERS)) return;
+      opened++;
+      setImmediate(() => this.dispatchEvent(new Event('open')));
+    }
+    send() {
+      this.close();
+    }
+    close() {
+      setImmediate(() => this.dispatchEvent(new Event('close')));
+    }
+  }
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'WebSocket');
+  assert.ok(previous);
+  Object.defineProperty(globalThis, 'WebSocket', {
+    ...previous,
+    value: StandInSocket,
+  });
+  return {
+    opened: () => opened,
+    restore: () => Object.defineProperty(globalThis, 'WebSocket', previous),
+  };
+}
+
+const running = (pid: number) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+async function silentStarts(t: TestContext, count: number) {
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'gyb-browser-'));
+  const sockets = standInSockets();
+  const previous = process.env.CHROME_BIN;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.CHROME_BIN;
+    else process.env.CHROME_BIN = previous;
+    sockets.restore();
+    await rm(root, { recursive: true, force: true });
+  });
+  const starts = join(root, 'starts');
+  const browser = join(root, 'browser.sh');
+  const announce = (path: string) =>
+    `echo 'DevTools listening on ws://127.0.0.1:9${path}' >&2`;
+  await writeFile(
+    browser,
+    [
+      '#!/bin/sh',
+      `echo "$$ $*" >> '${starts}'`,
+      `if [ "$(wc -l < '${starts}')" -le ${count} ]; then`,
+      announce(SILENT),
+      'else',
+      announce(ANSWERS),
+      'fi',
+      'exec sleep 60',
+      '',
+    ].join('\n'),
+    { mode: 0o700 },
+  );
+  process.env.CHROME_BIN = browser;
+  return {
+    root,
+    opened: sockets.opened,
+    browsers: async () =>
+      (await readFile(starts, 'utf8'))
+        .trimEnd()
+        .split('\n')
+        .map((line) => ({
+          profile: /--user-data-dir=(\S+)/.exec(line)?.[1],
+          running: running(Number.parseInt(line, 10)),
+        })),
+  };
+}
+
+void test('a browser whose connection never opens is stopped and replaced once by a fresh browser', async (t) => {
+  const { root, opened, browsers } = await silentStarts(t, 1);
+  await assert.rejects(
+    render(root, PAGE, WIDTH),
+    /^Error: DevTools websocket closed$/,
+  );
+  assert.equal(opened(), 1);
+  const started = await browsers();
+  assert.deepEqual(
+    started.map((browser) => browser.running),
+    [false, false],
+  );
+  assert.notEqual(started[0]?.profile, started[1]?.profile);
+});
+
+void test('a second browser whose connection never opens ends the capture', async (t) => {
+  const { root, opened, browsers } = await silentStarts(t, 2);
+  await assert.rejects(
+    render(root, PAGE, WIDTH),
+    /^Error: DevTools websocket failed$/,
+  );
+  assert.equal(opened(), 0);
+  assert.deepEqual(
+    (await browsers()).map((browser) => browser.running),
+    [false, false],
+  );
+});
+
+void test('a failure after the connection opened never starts another browser', async (t) => {
+  const { root, opened, browsers } = await silentStarts(t, 0);
+  await assert.rejects(
+    render(root, PAGE, WIDTH),
+    /^Error: DevTools websocket closed$/,
+  );
+  assert.equal(opened(), 1);
+  assert.deepEqual(
+    (await browsers()).map((browser) => browser.running),
+    [false],
+  );
+});

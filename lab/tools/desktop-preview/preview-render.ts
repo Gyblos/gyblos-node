@@ -12,6 +12,7 @@ import {
 } from './devtools-socket';
 
 const CHROME_CLOSE_GRACE_MS = 500;
+const CHROME_CONNECT_ATTEMPTS = 2;
 const CHROME_EXIT_MS = 3000;
 const CHROME_KILL_GRACE_MS = 1000;
 const CHROME_STARTUP_MS = 30_000;
@@ -303,6 +304,22 @@ export async function captureScreenshot(
   );
 }
 
+async function connectedChrome(root: string, args: string[]) {
+  for (let attempt = 1; ; attempt++) {
+    const { child, websocket } = await chromeProcess(chromeExecutable(), [
+      ...args,
+      '--user-data-dir=' + join(root, 'browser-' + attempt),
+      'about:blank',
+    ]);
+    try {
+      return { child, devtools: await DevToolsSocket.connect(websocket) };
+    } catch (error) {
+      await stopChrome(undefined, child);
+      if (attempt === CHROME_CONNECT_ATTEMPTS) throw error;
+    }
+  }
+}
+
 async function withPreviewPage<T>(
   root: string,
   url: URL,
@@ -310,8 +327,7 @@ async function withPreviewPage<T>(
   reduceMotion: boolean,
   run: (devtools: DevToolsSocket, sessionId: string) => Promise<T>,
 ): Promise<T> {
-  const browser = join(root, 'browser');
-  const started = await chromeProcess(chromeExecutable(), [
+  const { child, devtools } = await connectedChrome(root, [
     '--headless',
     ...(reduceMotion ? ['--force-prefers-reduced-motion'] : []),
     '--disable-background-networking',
@@ -323,12 +339,8 @@ async function withPreviewPage<T>(
     '--remote-debugging-address=127.0.0.1',
     '--remote-debugging-port=0',
     '--window-size=' + width + ',' + WINDOW_HEIGHT,
-    '--user-data-dir=' + browser,
-    'about:blank',
   ]);
-  let devtools: DevToolsSocket | undefined;
   try {
-    devtools = await DevToolsSocket.connect(started.websocket);
     devtools.listen();
     const created = await commandRecord(devtools, 'Target.createTarget', {
       url: 'about:blank',
@@ -370,9 +382,9 @@ async function withPreviewPage<T>(
     return await run(devtools, sessionId);
   } finally {
     try {
-      await stopChrome(devtools, started.child);
+      await stopChrome(devtools, child);
     } finally {
-      devtools?.close();
+      devtools.close();
     }
   }
 }
