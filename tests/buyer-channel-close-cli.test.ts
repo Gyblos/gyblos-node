@@ -262,23 +262,15 @@ void test('a channel that is still opening is checked on chain and closes once i
     waiting.err.join(''),
     'The channel with seller 34343434 is still opening; nothing was closed. Try again in a minute.\n',
   );
+  const none = new PaymentSessionError(SESSION_CODES.INVALID);
+  const empty = run(f, ['3434'], { closeChannel: () => Promise.reject(none) });
+  assert.equal(await empty.code, undefined, empty.err.join(''));
+  assert.match(empty.out.join(''), /Nothing was left to withdraw on chain/);
   f.show();
   const closed = run(f, ['3434']);
   assert.equal(await closed.code, undefined, closed.err.join(''));
-  assert.deepEqual(closed.withdrawn, []);
+  assert.deepEqual([...empty.withdrawn, ...closed.withdrawn], []);
   assert.deepEqual(f.a.calls, ['deposit', 'refund']);
-});
-
-void test('a channel that the check finds without a deposit has nothing left to close', async (t) => {
-  const f = await opening(t);
-  const result = run(f, ['3434'], {
-    closeChannel: async () => {
-      throw new PaymentSessionError(SESSION_CODES.INVALID);
-    },
-  });
-  assert.equal(await result.code, undefined, result.err.join(''));
-  assert.deepEqual(result.withdrawn, []);
-  assert.match(result.out.join(''), /Nothing was left to withdraw on chain/);
 });
 
 void test('an unknown or ambiguous seller id is refused before the buyer starts', async (t) => {

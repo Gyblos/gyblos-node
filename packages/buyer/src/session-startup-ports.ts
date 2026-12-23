@@ -76,7 +76,6 @@ interface SessionPortDependencies {
   retries: ReturnType<typeof delegatedFreeResends>;
   long: ReturnType<typeof retiring.refusals>;
   select: BuyerRoutePorts<ChatResult>['select'];
-  sellerBusy?: () => void;
   listingGuard?: Parameters<typeof settleAnswer>[0];
   renewal?: ListingRenewal;
 }
@@ -289,7 +288,7 @@ export function sessionPorts(
   const ports = routePorts(dependencies);
   const defers = dependencies.renewal?.defers;
   const select = pinnedRouteSelect(dependencies, ports.select, defers);
-  return { ...ports, select, sellerBusy: dependencies.sellerBusy };
+  return { ...ports, select };
 }
 
 export function routePorts(
