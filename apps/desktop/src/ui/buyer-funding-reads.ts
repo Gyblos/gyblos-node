@@ -44,7 +44,8 @@ export function createSharedBalance() {
   let newest: SharedBalance | null = null;
   return {
     begin() {
-      const order = ++started;
+      started = Math.max(started + 1, Date.now());
+      const order = started;
       running.set(order, Math.min(order, ...running.values()));
       return order;
     },

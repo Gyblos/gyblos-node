@@ -55,13 +55,37 @@ type BuyerFundingSnapshot = OrderedFunding & {
 };
 type FundingReads = ReturnType<typeof createBuyerFundingReads<OrderedFunding>>;
 
-function useSharedSnapshot(snapshot: BuyerFundingSnapshot | undefined) {
+function useSharedSnapshot<T extends OrderedFunding>(snapshot: T | undefined) {
   const { subscribe, newest } = shared();
   const latest = useSyncExternalStore(subscribe, newest, newest);
   return useMemo(
     () => snapshot && withSharedBalance(snapshot, latest),
     [snapshot, latest],
   );
+}
+
+export function useUnreadWallet(
+  unread: boolean,
+  payer: string | undefined,
+  since: number,
+) {
+  const [own, setOwn] = useState<OrderedFunding>();
+  const [ownFor, setOwnFor] = useState(payer);
+  if (ownFor !== payer || (!unread && own)) {
+    setOwnFor(payer);
+    setOwn(undefined);
+  }
+  useEffect(() => {
+    if (!unread) return;
+    let live = true;
+    void observeBuyerFunding(payer).then((read) => {
+      if (live) setOwn(read);
+    });
+    return () => {
+      live = false;
+    };
+  }, [unread, payer, since]);
+  return useSharedSnapshot(unread ? own : undefined);
 }
 
 function useBalanceReread(key: string | null | undefined, reread: () => void) {
