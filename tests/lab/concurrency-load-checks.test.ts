@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { cliE2eUntil } from '../support/cli-e2e-wait';
 import {
   chargeChecks,
   type ChargeEvidence,
@@ -166,7 +167,11 @@ void test('a failed login renewal is counted and stopping waits for the one in f
     },
     1,
   );
-  while (!started) await delay(1);
+  await cliE2eUntil(
+    async () => started || undefined,
+    () => undefined,
+    'a login renewal has started',
+  );
   await clock.stop();
   assert.equal(ended, started);
   assert.equal(clock.failures(), started);
