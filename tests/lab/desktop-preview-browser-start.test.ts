@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { once } from 'node:events';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Duplex } from 'node:stream';
 import { test, type TestContext } from 'node:test';
 
 import { render } from '../../lab/tools/desktop-preview/preview-render';
@@ -13,38 +9,33 @@ import { render } from '../../lab/tools/desktop-preview/preview-render';
 const WIDTH = 720;
 const SILENT = '/devtools/browser/silent';
 const ANSWERS = '/devtools/browser/answers';
-const WEBSOCKET_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const PAGE = new URL('about:blank');
 
-async function devtoolsServer() {
-  const held = new Set<Duplex>();
+function standInSockets() {
   let opened = 0;
-  const server = createServer();
-  server.on('upgrade', (request, socket) => {
-    held.add(socket);
-    socket.on('error', () => undefined);
-    if (request.url !== ANSWERS) return;
-    opened++;
-    const accept = createHash('sha1')
-      .update(request.headers['sec-websocket-key'] + WEBSOCKET_GUID)
-      .digest('base64');
-    socket.write(
-      'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n' +
-        `Connection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
-    );
-    socket.once('data', () => socket.destroy());
-  });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const address = server.address();
-  assert.ok(address && typeof address === 'object');
-  return {
-    port: address.port,
-    opened: () => opened,
+  class StandInSocket extends EventTarget {
+    constructor(url: string) {
+      super();
+      if (!url.endsWith(ANSWERS)) return;
+      opened++;
+      setImmediate(() => this.dispatchEvent(new Event('open')));
+    }
+    send() {
+      this.close();
+    }
     close() {
-      for (const socket of held) socket.destroy();
-      server.close();
-    },
+      setImmediate(() => this.dispatchEvent(new Event('close')));
+    }
+  }
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'WebSocket');
+  assert.ok(previous);
+  Object.defineProperty(globalThis, 'WebSocket', {
+    ...previous,
+    value: StandInSocket,
+  });
+  return {
+    opened: () => opened,
+    restore: () => Object.defineProperty(globalThis, 'WebSocket', previous),
   };
 }
 
@@ -58,18 +49,18 @@ const running = (pid: number) => {
 
 async function silentStarts(t: TestContext, count: number) {
   const root = await mkdtemp(join(await realpath(tmpdir()), 'gyb-browser-'));
-  const devtools = await devtoolsServer();
+  const sockets = standInSockets();
   const previous = process.env.CHROME_BIN;
   t.after(async () => {
     if (previous === undefined) delete process.env.CHROME_BIN;
     else process.env.CHROME_BIN = previous;
-    devtools.close();
+    sockets.restore();
     await rm(root, { recursive: true, force: true });
   });
   const starts = join(root, 'starts');
   const browser = join(root, 'browser.sh');
   const announce = (path: string) =>
-    `echo 'DevTools listening on ws://127.0.0.1:${devtools.port}${path}' >&2`;
+    `echo 'DevTools listening on ws://127.0.0.1:9${path}' >&2`;
   await writeFile(
     browser,
     [
@@ -88,7 +79,7 @@ async function silentStarts(t: TestContext, count: number) {
   process.env.CHROME_BIN = browser;
   return {
     root,
-    opened: devtools.opened,
+    opened: sockets.opened,
     browsers: async () =>
       (await readFile(starts, 'utf8'))
         .trimEnd()
