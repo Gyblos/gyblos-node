@@ -40,6 +40,7 @@ type PickerProps = {
 export function ModelDropdown(props: PickerProps) {
   const { model, models, funding } = props;
   const [comparison, setComparison] = useState<string>();
+  const [opening, setOpening] = useState(0);
   const [addingFunds, setAddingFunds] = useState(false);
   const network =
     props.networkOnly ||
@@ -70,7 +71,10 @@ export function ModelDropdown(props: PickerProps) {
       )}
       <Dropdown
         panelClassName="preview-model-menu gy-picker"
-        onOpen={props.refreshFunding}
+        onOpen={() => {
+          setOpening(opening + 1);
+          props.refreshFunding?.();
+        }}
         searchLabel="Search models"
         label={
           props.label ??
@@ -83,6 +87,7 @@ export function ModelDropdown(props: PickerProps) {
       >
         {(close, query) => (
           <ModelMenu
+            opening={opening}
             model={model}
             models={ordered}
             auto={props.auto}

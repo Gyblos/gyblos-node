@@ -24,6 +24,7 @@ import { groupPrice, LISTED_FEE, usdPerMtok } from './model-price';
 import { modelTitle } from './model-title';
 import type { ModelOption } from './model-types';
 import { ModelMark } from './ModelMark';
+import { picksUnseen, turnedPaid, useShownModels } from './seller-pick';
 import { SellerChoices } from './SellerChoices';
 import { lowestRate, SellerStrategies } from './SellerStrategies';
 import { Swap } from './Swap';
@@ -38,6 +39,7 @@ type Filter = { publisher: string; favorites: boolean };
 const EVERY_MODEL: Filter = { publisher: '', favorites: false };
 
 export function ModelMenu({
+  opening,
   model,
   models,
   auto,
@@ -50,6 +52,7 @@ export function ModelMenu({
   onAddFunds,
   onBrowse,
 }: {
+  opening: number;
   model: ModelOption;
   models: readonly ModelOption[];
   auto?: AutoSeller;
@@ -67,6 +70,7 @@ export function ModelMenu({
   const [sellers, setSellers] = useState<string>();
   const [favorites, setFavorites] = useState(savedFavorites);
   const groups = menuGroups(models, model, auto?.buyerModels ?? []);
+  const seen = useShownModels(opening, groups);
   const needle = query.trim().toLowerCase();
   const shown = groups.filter(
     (group) =>
@@ -106,7 +110,8 @@ export function ModelMenu({
               onSellers={(next) => setSellers(next ? group.name : undefined)}
               onPick={() => {
                 close();
-                onSelect(group.offers[0].id);
+                if (picksUnseen(seen, group)) onCompare(group.name);
+                else onSelect(group.offers[0].id);
               }}
             />
           ))}
@@ -158,6 +163,7 @@ export function ModelMenu({
           <SellerStrategies
             name={open.name}
             offers={open.offers}
+            turnedPaid={turnedPaid(seen, open)}
             selected={model.id}
             choose={(id) => {
               close();

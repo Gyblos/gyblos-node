@@ -27,6 +27,7 @@ import { modelTitle } from './model-title';
 import type { CatalogModel } from './model-types';
 import { MotionPresence } from './Motion';
 import { Pagination } from './Pagination';
+import { useFreeShown } from './seller-pick';
 import { Button, List } from './UI';
 
 type Change = (next: Partial<CatalogFilters>) => void;
@@ -114,6 +115,7 @@ function SellerChoice({
   ...props
 }: Props & { groups: readonly CatalogGroup[]; close(): void }) {
   const offers = name ? sellerOffers(groups, props.models, name) : [];
+  const freeShown = useFreeShown(name, offers);
   return (
     <MotionPresence>
       {name && offers.length > 0 && (
@@ -122,6 +124,7 @@ function SellerChoice({
           name={name}
           policy={props.policy}
           offers={offers}
+          freeShown={freeShown}
           selected={props.selected}
           automatic={props.automatic}
           choose={(id) => {

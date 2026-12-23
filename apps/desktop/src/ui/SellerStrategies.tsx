@@ -71,6 +71,7 @@ export function lowestRate(offers: readonly ModelOption[]) {
 export function SellerStrategies({
   name,
   offers,
+  turnedPaid,
   auto,
   selected,
   choose,
@@ -78,6 +79,7 @@ export function SellerStrategies({
 }: {
   name: string;
   offers: readonly ModelOption[];
+  turnedPaid: boolean;
   auto?: { paid: boolean; choose(): void };
   selected: string;
   choose: (id: string) => void;
@@ -105,9 +107,11 @@ export function SellerStrategies({
         detail={
           lowest.free ? 'Free offer' : 'Lowest combined input and output rate'
         }
-        price={lowest.free ? 'Free' : priceRange(lowest)}
+        price={
+          lowest.free ? 'Free' : turnedPaid ? undefined : priceRange(lowest)
+        }
         checked={selected === lowest.id}
-        choose={() => choose(lowest.id)}
+        choose={turnedPaid ? undefined : () => choose(lowest.id)}
       />
       <Strategy icon={Lightning} label="Fastest" detail="No measured latency" />
       <Strategy

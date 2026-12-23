@@ -56,6 +56,12 @@ Holding Enter acts once: the window drops the repeated presses
 sends the draft or picks a paid offer. Shift+Enter still repeats new lines in
 the message box.
 
+A free choice never becomes a paid one by itself. If the free offer of a model
+leaves while its sellers window or the model menu is open, **Cheapest** stops
+being a choice there, and the model's row opens its sellers instead of picking
+the paid offer (`seller-pick.ts`). The window keeps that memory if the list of
+offers is empty for a moment.
+
 The status bar shows **Update to** when the latest GitHub release is newer than
 the app and includes a build for this platform. Pressing it opens a small window
 that downloads the update with a progress bar. **Restart app** then installs it
