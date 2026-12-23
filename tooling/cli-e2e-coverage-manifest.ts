@@ -116,6 +116,7 @@ const SERVICE_MANAGER =
 export const CLI_E2E_COVERAGE: CliE2eCoverage = {
   tests: {
     setup: ['tests/support/cli-e2e-host.ts', 'tests/lab/cli-e2e-help.test.ts'],
+    tokenizer: ['tests/lab/cli-e2e-channel-prepare.test.ts'],
     'buyer setup': ['tests/lab/cli-e2e-help.test.ts'],
     'seller start': [
       'tests/lab/cli-e2e-lifecycle.test.ts',
@@ -201,11 +202,6 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
       kind: OUT_OF_HARNESS,
       reason:
         'Prints the release version; the build job in .github/workflows/ci.yml runs the packaged gyblos --version and compares it with the build version.',
-    },
-    tokenizer: {
-      kind: OUT_OF_HARNESS,
-      reason:
-        'Downloads the pinned tokenizer over the network, which the E2E child forbids; tests/node-tokenizer.test.ts covers it.',
     },
   },
 };
