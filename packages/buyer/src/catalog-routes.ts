@@ -37,6 +37,7 @@ function solanaNetwork(value: string): SolanaNetwork {
 
 export interface CatalogRoutes {
   routes(): Promise<readonly ModelRoute[]>;
+  reread?(): Promise<unknown>;
 }
 
 type ModelSelection = ModelRoute['selection'];
@@ -135,6 +136,7 @@ function withConfiguredRoutes(
   return {
     routes: async () =>
       mergeConfiguredRoutes(await catalog.routes(), configured),
+    reread: catalog.reread,
   };
 }
 
@@ -246,6 +248,7 @@ export function createCatalogRoutes(settings: {
   let held: { until: number; routes: readonly ModelRoute[] } | undefined;
   let remembered: readonly AnnouncedModel[] = [];
   let retryAt = 0;
+  let rereadAt = 0;
   let pending: Promise<readonly ModelRoute[]> | undefined;
   const diagnostics = createDiagnostics({
     component: BUYER_CATALOG_DIAGNOSTICS.component,
@@ -297,6 +300,10 @@ export function createCatalogRoutes(settings: {
         : new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
     }
   };
+  const read = () =>
+    (pending ??= refresh().finally(() => {
+      pending = undefined;
+    }));
   return {
     routes() {
       const current = settings.now();
@@ -305,10 +312,13 @@ export function createCatalogRoutes(settings: {
         return held
           ? Promise.resolve(held.routes)
           : Promise.reject(new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE));
-      pending ??= refresh().finally(() => {
-        pending = undefined;
-      });
-      return pending;
+      return read();
+    },
+    async reread() {
+      const current = settings.now();
+      if (!pending && current < Math.max(retryAt, rereadAt)) return;
+      rereadAt = current + CATALOG_ROUTES.rereadMs;
+      await read();
     },
   };
 }
@@ -369,6 +379,25 @@ export async function listCatalogRoutes(
   );
   if (!routes.length) throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
   return routes;
+}
+
+export async function withReread<T>(
+  catalog: CatalogRoutes | undefined,
+  signal: AbortSignal,
+  attempt: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await attempt();
+  } catch (error) {
+    if (
+      !catalog?.reread ||
+      !(error instanceof FreeBuyerError) ||
+      error.code !== FREE_BUYER_CODES.MODEL
+    )
+      throw error;
+    await untilAborted(catalog.reread(), signal);
+    return attempt();
+  }
 }
 
 export async function routedSettings<

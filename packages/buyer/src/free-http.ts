@@ -32,7 +32,7 @@ import {
 
 import { buyerApiCaller } from './api-key-caller';
 import { buyerApiKeyExecutors } from './api-key-execution';
-import { routedSettings } from './catalog-routes';
+import { routedSettings, withReread } from './catalog-routes';
 import { admitChat } from './chat-admission';
 import {
   chatApi,
@@ -157,15 +157,21 @@ async function serveChat(
   const unwatch = scoped.watch(controller);
   cancellation?.register(scoped.entered, controller);
   try {
-    const { input, payload, route, model } = routedInput(
-      api,
-      await readBody(request, controller.signal),
-      await routedSettings(settings, controller.signal),
-      scoped.stream !== undefined,
-      selectedSellerAllowed,
-      request.headers[BUYER_API.EXPLICIT_FREE_HEADER] ===
-        OFFER_PRICING_KINDS.FREE,
-      cancellation?.sellerWait,
+    const body = await readBody(request, controller.signal);
+    const { input, payload, route, model } = await withReread(
+      settings.catalogRoutes,
+      controller.signal,
+      async () =>
+        routedInput(
+          api,
+          body,
+          await routedSettings(settings, controller.signal),
+          scoped.stream !== undefined,
+          selectedSellerAllowed,
+          request.headers[BUYER_API.EXPLICIT_FREE_HEADER] ===
+            OFFER_PRICING_KINDS.FREE,
+          cancellation?.sellerWait,
+        ),
     );
     if (
       route.openingIntent &&
