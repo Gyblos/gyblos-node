@@ -351,7 +351,7 @@ void test('a period without data is drawn as dots across its column, not as a da
     ...html.matchAll(/class="([^"]*repeating-linear-gradient[^"]*)"/g),
   ].map(([, classes = '']) => classes);
   assert.ok(marks.length, 'the page has a period without data');
-  for (const mark of marks) assert.match(mark, /w-\[min\(18px,100%\)\]/);
+  for (const mark of marks) assert.match(mark, /w-\[min\(18px,100%-2px\)\]/);
 });
 
 void test('the controls of a page title start at the left when they go under it', async () => {

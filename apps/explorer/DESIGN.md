@@ -266,8 +266,9 @@ preserve the public data contract.
   unavailable data according to the point's detail. Zero means an observed zero
   on a final covered day. They must be visually distinct.
 - A zero value must not be drawn as a positive-height bar. Use a baseline tick
-  or equivalent zero mark; missing observations use the established dashed mark,
-  with square corners: Chrome draws a rounded one as a solid line.
+  or equivalent zero mark; missing observations use the established dotted mark:
+  2 px dots with 2 px gaps across the period, up to 18 px wide. The dots are a
+  gradient, because Chrome draws a short dashed border as a solid line.
 - Count axes use integer ticks. Monetary axes are visible, compact and labeled
   in USDC; atomic units are converted for visual scale while exact labels retain
   full precision.
