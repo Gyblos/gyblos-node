@@ -10,7 +10,10 @@ import type {
   BatchStoredSession,
 } from '@gyblos/payments-upto/batch-session';
 import type { PaidChannelBlocker } from '@gyblos/protocol/buyer-api';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
 
 export interface ClosedSelection {
   picker?: boolean;
@@ -41,10 +44,19 @@ export function closedChannel(
   now: number,
 ) {
   const policy = selection.renewalPolicy;
+  const refused = () =>
+    unavailable(
+      stored.snapshot.state === SESSION_STATES.OPEN &&
+        now >= stored.terms.expiresAt
+        ? SESSION_CODES.EXPIRED
+        : SESSION_CODES.CLOSED,
+    );
   if (!stored.archivedProof && !closedWithoutProof(stored, matching, now))
-    return unavailable(SESSION_CODES.STATUS_UNKNOWN);
+    return stored.settled
+      ? refused()
+      : unavailable(SESSION_CODES.STATUS_UNKNOWN);
   if (!policy || opensNoChannel(policy) || !returningSeller(matching, now))
-    return unavailable(SESSION_CODES.CLOSED);
+    return refused();
   if (
     stored.snapshot.cumulativeAtomic !== '0' &&
     !(selection.replacementAuthorized ?? selection.picker) &&
@@ -52,7 +64,7 @@ export function closedChannel(
     (policy.renewalBudgetAtomic === undefined ||
       policy.renewalBudgetAtomic === NO_SPENDING_CAP_ATOMIC)
   )
-    return unavailable(SESSION_CODES.CLOSED);
+    return refused();
   return unavailable(
     replacementNeedsConsent(policy) && !selection.replacementConfirmed
       ? SESSION_CODES.REPLACEMENT_REQUIRED
