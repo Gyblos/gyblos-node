@@ -11,6 +11,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { chatApprovals, chatQuestions } from '../support/cli-e2e-chat';
+import { cliE2eSendSignal } from '../support/cli-e2e-clock';
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import {
   CLI_E2E_CONTEXT_TOKENS,
@@ -89,11 +90,10 @@ async function sellersFor(
 
 function holdNextDeposit(host: CliE2eHost) {
   let release = () => {};
-  let sending = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
-  const sent = new Promise<void>((resolve) => (sending = resolve));
+  const { arrive, arrived: sent } = cliE2eSendSignal();
   host.chain.beforeSend(async () => {
-    sending();
+    arrive();
     await held;
   });
   return { sent, release };

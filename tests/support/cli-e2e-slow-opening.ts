@@ -6,6 +6,7 @@ import { usdcToAtomic } from '@gyblos/node/node-config-price';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
+import { cliE2eSendSignal } from './cli-e2e-clock';
 import { sellerChoice } from './cli-e2e-cut-answer';
 import { cliE2eEarlierRecord } from './cli-e2e-earlier';
 import {
@@ -94,14 +95,13 @@ export function usable(answer: { status: number; body: unknown }) {
 export async function paysAfterEarlierRecord(keepsRequest: boolean) {
   const { host, first, second, buyer, deposits } = await slowChain();
   try {
-    const refused = new Promise<void>((resolve) =>
-      host.chain.beforeSend(async () => {
-        resolve();
-        throw new Error('synthetic refusal before sending');
-      }),
-    );
+    const refused = cliE2eSendSignal();
+    host.chain.beforeSend(async () => {
+      refused.arrive();
+      throw new Error('synthetic refusal before sending');
+    });
     await buyer.prepare(sellerChoice(first));
-    await refused;
+    await refused.arrived;
     await buyer.current().stop('SIGKILL');
     const channelId = await cliE2eEarlierRecord(
       buyer.home.environment,
