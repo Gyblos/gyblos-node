@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict';
+import { test, type TestContext } from 'node:test';
+
+import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import {
+  BATCH_METHODS,
+  BatchChannelError,
+} from '@gyblos/protocol/batch-channel';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+
+import { blockProduct } from './support/batch-block-product';
+import { batchPrepareFixture } from './support/batch-prepare';
+import { multisellerLoopback } from './support/multiseller-session';
+
+const ANSWER = 'ok!';
+const PRICE = '40';
+
+async function signedOnly(t: TestContext) {
+  const f = await batchPrepareFixture();
+  t.after(f.close);
+  const methods: string[] = [];
+  let refusing = true;
+  f.intercept(async (...args) => {
+    const { method } = args[0];
+    methods.push(method);
+    if (refusing && method === BATCH_METHODS.APPROVE)
+      throw new BatchChannelError(SESSION_CODES.BUSY);
+    return f.service.exchange(...args);
+  });
+  const answer = await f.buyer
+    .execute(await f.offers.quote(1), f.offers.input)
+    .catch(() => undefined);
+  methods.length = 0;
+  return {
+    ...f,
+    answer,
+    methods,
+    accept: () => {
+      refusing = false;
+    },
+  };
+}
+
+async function signedInPool(t: TestContext) {
+  const f = await multisellerLoopback(null);
+  const buyer = createBuyerSessionPool(f.options);
+  t.after(async () => {
+    await buyer.close();
+    await f.close();
+  });
+  const accept = t.mock.method(f.a.seller(), 'accept', async () => {
+    throw new BatchChannelError(SESSION_CODES.BUSY);
+  });
+  const ask = async (index: 0 | 1, request: number) =>
+    buyer.execute(
+      await f.offers[index]!.quote(request),
+      f.offers[index]!.input,
+      t.signal,
+    );
+  const row = async () =>
+    (await inspectBatchPool(f.paths)).find(
+      (entry) => entry.terms.sellerNodeId === f.a.terms.sellerNodeId,
+    );
+  return { f, buyer, ask, row, accept: () => accept.mock.restore() };
+}
+
+void test('an answer signed in a pool is delivered and its payment waits only at that seller', async (t) => {
+  const { f, buyer, ask, row, accept } = await signedInPool(t);
+  const { value, approval } = await ask(0, 1);
+  assert.equal(value.text, ANSWER);
+  assert.equal(approval.approvedAtomic, PRICE);
+  assert.equal((await row())?.stored?.pending, true);
+  assert.deepEqual(await buyer.doubtful(), [f.a.terms.sellerNodeId]);
+  assert.equal((await ask(1, 2)).value.text, ANSWER);
+  accept();
+  assert.equal(await buyer.unresolved(f.a.terms.sellerNodeId), false);
+  assert.equal(f.a.seller().snapshot().cumulativeAtomic, PRICE);
+  assert.equal((await ask(0, 3)).value.text, ANSWER);
+  assert.equal(f.a.seller().snapshot().cumulativeAtomic, '80');
+  assert.equal(f.offers[0]!.generations(), 2);
+});
+
+void test('the running buyer sends a pending signature again without another question', async (t) => {
+  const { f, buyer, ask, row, accept } = await signedInPool(t);
+  await buyer.followDoubts();
+  assert.equal((await ask(0, 1)).value.text, ANSWER);
+  accept();
+  await t.waitFor(async () => assert.equal((await row())?.requestId, null), {
+    timeout: 10_000,
+  });
+  assert.equal(f.a.seller().snapshot().cumulativeAtomic, PRICE);
+  assert.equal(f.offers[0]!.generations(), 1);
+});
+
+void test('closing one channel sends its pending signature before the close', async (t) => {
+  const { f, buyer, ask, accept } = await signedInPool(t);
+  await ask(0, 1).catch(() => undefined);
+  accept();
+  const closed = await buyer.closeChannel(f.a.terms.sellerNodeId, t.signal);
+  assert.equal(closed.settlement?.chargedAtomic, PRICE);
+  assert.equal(f.offers[0]!.generations(), 1);
+});
+
+void test('a close pays an answer whose signature had not reached the seller', async (t) => {
+  const f = await signedOnly(t);
+  f.accept();
+  const settled = await f.buyer.close();
+  assert.equal(settled.chargedAtomic, PRICE);
+  assert.deepEqual(f.methods, [BATCH_METHODS.APPROVE, BATCH_METHODS.CLOSE]);
+});
+
+void test('a close waits while the seller cannot take the pending signature', async (t) => {
+  const f = await signedOnly(t);
+  await assert.rejects(f.buyer.close(), { code: SESSION_CODES.BUSY });
+  assert.deepEqual(f.methods, [BATCH_METHODS.APPROVE]);
+  assert.deepEqual(f.rig.calls, ['deposit']);
+});
+
+void test('a seller that refuses a pending signature does not keep the channel open', async (t) => {
+  const f = await signedOnly(t);
+  f.intercept(async (...args) => {
+    f.methods.push(args[0].method);
+    if (args[0].method === BATCH_METHODS.APPROVE)
+      throw new BatchChannelError(SESSION_CODES.BINDING);
+    return f.service.exchange(...args);
+  });
+  assert.equal((await f.buyer.close()).chargedAtomic, '0');
+  assert.deepEqual(f.methods, [BATCH_METHODS.APPROVE, BATCH_METHODS.CLOSE]);
+});
+
+void test('a close sends the signature of a part before it closes the channel', async (t) => {
+  const f = await blockProduct();
+  t.after(f.close);
+  const lost = t.mock.method(f.f.seller(), 'acceptBlock', async () => {
+    throw new Error('synthetic lost signature');
+  });
+  await assert.rejects(
+    f.buyer.execute(await f.offers.quote(1), f.offers.input),
+  );
+  lost.mock.restore();
+  await f.buyer.settled();
+  await f.wire.settled();
+  const signed = f.f.buyer.snapshot().cumulativeAtomic;
+  assert.equal(signed, '32');
+  assert.equal(f.f.seller().snapshot().cumulativeAtomic, '0');
+  assert.equal((await f.buyer.close()).chargedAtomic, signed);
+  assert.equal(f.offers.generations(), 1);
+});

@@ -220,12 +220,10 @@ void test('an uncertain channel is refused before the buyer starts', async (t) =
   t.mock.method(f.a.seller(), 'accept', async () => {
     throw new Error('synthetic lost approval');
   });
-  await assert.rejects(
-    pool.execute(
-      await f.offers[0]!.quote(1),
-      f.offers[0]!.input,
-      new AbortController().signal,
-    ),
+  await pool.execute(
+    await f.offers[0]!.quote(1),
+    f.offers[0]!.input,
+    new AbortController().signal,
   );
   const result = run(f, ['3434']);
   assert.equal(await result.code, 1);

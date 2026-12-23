@@ -23,16 +23,13 @@ import {
   PAYMENT_SESSION,
   SESSION_CODES,
 } from '@gyblos/protocol/payment-session';
-import {
-  SESSION_BLOCK_KINDS,
-  SESSION_BLOCKS,
-} from '@gyblos/protocol/session-blocks';
 import { createDiagnostics } from '@gyblos/runtime/diagnostics';
 import {
   createBatchChannelClient,
   type BatchDestination,
 } from '@gyblos/transport-iroh/batch-client';
 
+import { sendAnswerApproval, sendBlockApproval } from './batch-approval';
 import { isBlockBuyer } from './batch-block-ports';
 import { closeBatchChannel, closeOperations } from './batch-buyer-close';
 import {
@@ -255,30 +252,15 @@ async function recover<Remote extends BatchDestination>(
       const recovered = await bounded(buyer.recoverBlockApproval(), signal);
       signal.throwIfAborted();
       if (recovered) {
-        const { intent, voucher } = recovered;
-        if (intent.terminal)
+        if (recovered.intent.terminal)
           context.options.onUndelivered?.(context.terms.sellerNodeId);
         try {
-          await context.client.resumeBlock(
-            {
-              version: SESSION_BLOCKS.version,
-              kind: SESSION_BLOCK_KINDS.APPROVAL,
-              channelId: voucher.channelId,
-              requestId: intent.bill.requestId,
-              requestDigest: intent.bill.requestDigest,
-              index: intent.index,
-              blockDigest: intent.digest,
-              voucher,
-            },
-            signal,
-          );
+          await sendBlockApproval(context, buyer, recovered, signal);
         } catch (error) {
           if (batchError(error).code !== SESSION_CODES.CLOSED) throw error;
           await closeBatchChannel(context, signal);
           return true;
         }
-        signal.throwIfAborted();
-        await buyer.acknowledgeBlock(intent);
       }
       // Interrupted generation cannot resume safely. Close this exact channel, never the prompt.
       if (!recovered?.intent.terminal) await closeBatchChannel(context, signal);
@@ -291,9 +273,7 @@ async function recover<Remote extends BatchDestination>(
   );
   signal.throwIfAborted();
   if (!approval) return false;
-  await context.approve(approval.bill, approval.voucher, signal);
-  signal.throwIfAborted();
-  await context.options.buyer.acknowledge(approval.bill.requestId);
+  await sendAnswerApproval(context, approval, signal);
   return true;
 }
 function requestTimeout(

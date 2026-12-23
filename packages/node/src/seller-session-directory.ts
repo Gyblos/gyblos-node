@@ -10,6 +10,7 @@ import {
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import type { SessionBlockApproval } from '@gyblos/protocol/session-blocks';
 import type { BatchExchangeTail } from '@gyblos/transport-iroh/batch-server';
 
 import {
@@ -31,6 +32,10 @@ export interface SellerSessionComposition {
 }
 type Common = Omit<SellerSessionOptions, 'buyerNodeId' | 'backend'>;
 type Options = Common & SellerSessionComposition;
+type ApproveRequest = Extract<
+  BatchChannelRequest,
+  { method: typeof BATCH_METHODS.APPROVE }
+>;
 interface State {
   options: Options;
   hosts: Map<string, SellerSessionHost>;
@@ -93,6 +98,30 @@ async function close(state: State) {
     [...state.hosts.values()].map((current) => current.close()),
   );
 }
+async function approve(
+  state: State,
+  current: SellerSessionHost,
+  request: ApproveRequest,
+  peer: string,
+  signal: AbortSignal,
+) {
+  const reply = await current.service.exchange(request, peer, signal);
+  const { bill, voucher } = request.params;
+  state.long.approved(peer, bill.requestId, voucher.channelId);
+  return reply;
+}
+async function resumeBlock(
+  state: State,
+  current: SellerSessionHost,
+  approval: SessionBlockApproval,
+  peer: string,
+  signal: AbortSignal,
+) {
+  if (!current.service.resumeBlock) return batchFail(SESSION_CODES.UNAVAILABLE);
+  const ack = await current.service.resumeBlock(approval, peer, signal);
+  state.long.approved(peer, approval.requestId, approval.channelId);
+  return ack;
+}
 function exchange(
   state: State,
   request: BatchChannelRequest,
@@ -101,6 +130,9 @@ function exchange(
   ...tail: BatchExchangeTail
 ) {
   const [onDelta, blocks, blockMode, route, onFragment] = tail;
+  const own = state.hosts.get(peer);
+  if (own && request.method === BATCH_METHODS.APPROVE)
+    return approve(state, own, request, peer, signal);
   return run(state, signal, async () => {
     signal.throwIfAborted();
     if (
@@ -130,12 +162,6 @@ function exchange(
         );
       });
       if (cut && current.chargedAtomic?.() === charged) cut.unpaid();
-      if (request.method === BATCH_METHODS.APPROVE)
-        state.long.approved(
-          peer,
-          request.params.bill.requestId,
-          request.params.voucher.channelId,
-        );
       return reply;
     } catch (error) {
       if (
@@ -179,20 +205,17 @@ export async function startSellerSessionHost(
       stop: state.stops.stop,
       exchange: (request, peer, signal, ...tail) =>
         exchange(state, request, peer, signal, ...tail),
-      resumeBlock: (approval, peer, signal) =>
-        run(state, signal, async () => {
-          if (
-            !state.hosts.has(peer) &&
-            !(await state.options.registry.backend(peer).inspect())?.recoverable
-          )
+      resumeBlock: (approval, peer, signal) => {
+        const own = state.hosts.get(peer);
+        if (own) return resumeBlock(state, own, approval, peer, signal);
+        return run(state, signal, async () => {
+          const backend = state.options.registry.backend(peer);
+          if (!(await backend.inspect())?.recoverable)
             return batchFail(SESSION_CODES.UNAVAILABLE);
           const current = await host(state, peer);
-          if (!current.service.resumeBlock)
-            return batchFail(SESSION_CODES.UNAVAILABLE);
-          const ack = await current.service.resumeBlock(approval, peer, signal);
-          state.long.approved(peer, approval.requestId, approval.channelId);
-          return ack;
-        }),
+          return resumeBlock(state, current, approval, peer, signal);
+        });
+      },
     },
     close: () => close(state),
   };

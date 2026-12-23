@@ -510,6 +510,13 @@ export const BUYER_CHANNEL_DIAGNOSTICS = {
   code: 'INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED',
 } as const;
 
+export const BUYER_APPROVAL_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'approve-answer',
+  phase: 'send',
+  code: 'ANSWER_APPROVAL_PENDING',
+} as const;
+
 export const BUYER_SELLER_PROOF_DIAGNOSTICS = {
   component: 'buyer-channel',
   operation: 'seller-proof',

@@ -118,9 +118,26 @@ async function execute<Remote extends BatchDestination>(
     signal,
     onDelta,
   );
-  if (!(await (await catalog(state)).resolve(entry.terms.sellerNodeId)))
-    return sessionFail(SESSION_CODES.UNVERIFIED);
+  const { sellerNodeId } = entry.terms;
+  const settled = await catalog(state)
+    .then((pool) => pool.resolve(sellerNodeId))
+    .catch(() => false);
+  if (!settled) state.admission.uncertain(sellerNodeId);
   return result;
+}
+async function closeChannel<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  nodeId: string,
+  signal: AbortSignal,
+) {
+  const signed = (await state.options.inspect()).some(
+    ({ terms, stored }) =>
+      terms.sellerNodeId === nodeId && stored?.pending && stored.recoverable,
+  );
+  if (signed) await bounded(settleDoubt(state, nodeId), signal);
+  return maintained(state, signal, (ports) =>
+    closeSeller(ports, nodeId, signal),
+  );
 }
 async function run<Remote extends BatchDestination>(
   state: PoolState<Remote>,
@@ -319,7 +336,7 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
     settle: (signal: AbortSignal) =>
       maintained(state, signal, (ports) => summarizePool(ports, signal, true)),
     closeChannel: (nodeId: string, signal: AbortSignal) =>
-      maintained(state, signal, (ports) => closeSeller(ports, nodeId, signal)),
+      closeChannel(state, nodeId, signal),
     close: () => (state.closing ??= closePool(state)),
   });
 }

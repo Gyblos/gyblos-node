@@ -37,6 +37,7 @@ import { sessionBlockRequestDigest as blockDigest } from '@gyblos/protocol/sessi
 import { createDiagnostics } from '@gyblos/runtime/diagnostics';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
+import { reportPendingApproval } from './batch-approval';
 import { runBuyerBlocks } from './batch-block-buyer';
 import { isBlockBuyer } from './batch-block-ports';
 import { executeOpenedBatchBuyer } from './batch-buyer-opened';
@@ -374,6 +375,7 @@ async function runBuyerSession<Remote extends BatchDestination>(
       },
       verifyUsage: steps.verifyUsage,
       accept: approve,
+      unsent: () => reportPendingApproval(context),
     },
     pending,
     signal,
