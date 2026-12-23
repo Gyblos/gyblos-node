@@ -341,15 +341,17 @@ void test('a chart title wraps instead of being cut', async () => {
   assert.doesNotMatch(title[1] ?? '', /\btruncate\b/);
 });
 
-void test('a period without data has square dashes, which every browser draws apart from a zero', async () => {
+void test('a period without data is drawn as dots across its column, not as a dashed border, which Chrome fills when it is short', async () => {
   const { pages } = await explorer.render(chartSources(MODEL.modelId), [
     '/stats?range=7',
   ]);
+  const html = pages[0] ?? '';
+  assert.doesNotMatch(html, /\bborder-dashed\b/);
   const marks = [
-    ...(pages[0] ?? '').matchAll(/class="([^"]*\bborder-dashed\b[^"]*)"/g),
+    ...html.matchAll(/class="([^"]*repeating-linear-gradient[^"]*)"/g),
   ].map(([, classes = '']) => classes);
   assert.ok(marks.length, 'the page has a period without data');
-  for (const mark of marks) assert.doesNotMatch(mark, /\brounded/);
+  for (const mark of marks) assert.match(mark, /w-\[min\(18px,100%\)\]/);
 });
 
 void test('the controls of a page title start at the left when they go under it', async () => {
