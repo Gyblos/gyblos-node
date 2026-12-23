@@ -31,7 +31,7 @@ export interface SellerPublicRecords {
   current(): SignedPublicV2;
   refresh(force?: boolean): Promise<SignedPublicV2>;
   presence(signal?: AbortSignal): Promise<SignedPublicV2>;
-  withdraw(): Promise<SignedPublicV2 | undefined>;
+  withdraw(published?: SignedPublicV2): Promise<SignedPublicV2 | undefined>;
 }
 export interface SellerRecordOptions {
   // Read on every signing: the catalog to sign now, or undefined when no model may be listed.
@@ -204,15 +204,15 @@ class SellerRecords implements SellerPublicRecords {
     }
   }
 
-  withdraw() {
-    const wasActive = this.active;
+  withdraw(published?: SignedPublicV2) {
+    const withdraws = this.active || published !== undefined;
     this.active = false;
     this.epoch++;
     return this.enqueue(async () => {
-      const held = this.catalog;
+      const held = published ?? this.catalog;
       const now = this.options.now();
       if (
-        !wasActive ||
+        !withdraws ||
         !held ||
         now >= held.record.expiresAt ||
         now < held.record.issuedAt

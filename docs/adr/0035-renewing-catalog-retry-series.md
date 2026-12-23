@@ -45,7 +45,8 @@ The index has the same gap. It clears a seller's presence when it accepts a new
 catalog, and lists the seller again when the matching presence arrives in a
 second request. The wait for this gap belongs to the request, not to one
 selection. Discovery only reports that a complete index read did not list the
-pinned seller, or one of the configured sellers when none is pinned. When the
+pinned seller, or one of the configured sellers when none is pinned, or that it
+listed nobody for the model when open discovery may use any seller. When the
 request is then about to be refused, because no seller can be used or because a
 pinned seller has no listed price yet, it waits `BUYER_DISCOVERY.renewalWaitMs`
 (1 second) and selects once more. The wait runs outside the router's selection
