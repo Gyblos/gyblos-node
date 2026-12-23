@@ -1,7 +1,7 @@
 # ADR 0039: Compare listed prices with reference prices in the private growth report
 
 - Status: Proposed
-- Date: 2026-12-21
+- Date: 2026-12-21, amended 2026-12-23
 - Owners: Gyblos maintainers
 
 ## Context
@@ -76,7 +76,7 @@ from another market is a buyer price too.
 - On 2026-12-23 the catalog replaced `deepseek-v4.1-flash` with
   `deepseek-v4.1-flash-1214`, because the undated name and each dated release
   are different models. The DeepSeek entry now names that release: the record's
-  Hugging Face ID is `deepseek-ai/DeepSeek-V4.1-Flash-1214`, the card that
+  Hugging Face ID is `deepseek-ai/DeepSeek-V4.1-Flash-1214`, the repository that
   `docs/configuration.md` cites.
 - `glm-5.3` and `qwen4-35b-a3b` are not cited in `docs/configuration.md`, so
   their match rests on the model name the index serves (GLM 5.3, Qwen4 35B A3B)
