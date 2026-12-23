@@ -17,7 +17,7 @@ function responseBody(init: RequestInit, result: unknown = DEVNET_GENESIS) {
 }
 const headers = { 'content-type': 'application/json' };
 function heldDeadline(t: TestContext) {
-  t.mock.method(performance, 'now', () => 0);
+  t.mock.method(performance, 'now', () => 1000);
   const deadline = new AbortController();
   const timeout = t.mock.method(AbortSignal, 'timeout', () => deadline.signal);
   return {
@@ -267,14 +267,14 @@ void test('invalid RPC URL and limit configuration fail before any fetch', async
 
 void test('an elapsed RPC deadline discards an already returned unread body when timer dispatch was blocked', async (t) => {
   const { createIdentityResolutionRpc } = await factory();
-  let now = 0;
+  let now = 1000;
   t.mock.method(performance, 'now', () => now);
   t.mock.method(AbortSignal, 'timeout', () => new AbortController().signal);
   let cancelled = 0;
   const rpc = createIdentityResolutionRpc(URL, {
     timeoutMs: 20,
     fetch: async () => {
-      now = 20;
+      now += 20;
       return new Response(
         new ReadableStream<Uint8Array>({
           cancel() {
