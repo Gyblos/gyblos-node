@@ -245,6 +245,7 @@ for (const [code, neverSent, reason] of [
             code,
             message: 'REMOTE_ERROR_CANARY',
             [BUYER_API.NEVER_SENT_FIELD]: neverSent,
+            ...(neverSent && { [BUYER_API.UNCHARGED_FIELD]: true }),
           },
         },
         { status: 502 },
