@@ -14,7 +14,11 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import type { OpeningProgress } from './batch-buyer-types';
-import { connectionLost, remoteBusy } from './buyer-paid-error';
+import {
+  connectionLost,
+  remoteBusy,
+  sellerUnreached,
+} from './buyer-paid-error';
 import { OPENING_PROGRESS_PHASES } from './constants';
 import { bounded, growingPause } from './operation';
 
@@ -163,7 +167,8 @@ export async function recoverBuyerOpening<T>(
           await evidence.refused().catch(() => undefined);
           throw error;
         }
-        if (knownOpen && remoteBusy(error)) throw error;
+        if (knownOpen && (remoteBusy(error) || sellerUnreached(error)))
+          throw error;
         if (knownOpen && batchError(error).code === SESSION_CODES.CLOSED)
           throw new UnsentSessionPreflightError(SESSION_CODES.CLOSED);
         signal.throwIfAborted();

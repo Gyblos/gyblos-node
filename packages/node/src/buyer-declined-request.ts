@@ -17,6 +17,7 @@ import {
 
 import { closeBatchChannel } from './batch-buyer-close';
 import type { BuyerBatchContext } from './batch-buyer-types';
+import { rejectUnreached } from './buyer-channel-prepare';
 import { remoteBusy, UnsentSellerBusyError } from './buyer-paid-error';
 import { growingPause } from './operation';
 
@@ -76,6 +77,7 @@ export async function verifyDecline<Remote extends BatchDestination>(
   shown: boolean,
 ): Promise<never> {
   const { buyer } = context.options;
+  rejectUnreached(context.terms.sellerNodeId, failure);
   const { channelId } = buyer.snapshot();
   const halt = context.options.stopping?.(request.requestId)?.halt;
   const refused =

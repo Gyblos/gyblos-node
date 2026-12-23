@@ -22,6 +22,7 @@ import { buyerQuestionDigest } from './batch-block-buyer';
 import {
   prepareNewChannel,
   RefusedChannelPreparation,
+  rejectUnreached,
   UnsentChannelRequestError,
   UnsentSellerChoiceError,
   verifyOpeningQuote,
@@ -230,6 +231,7 @@ async function settlePrevious<Remote extends BatchDestination>(
       remoteBusy(cause)
     )
       throw cause;
+    rejectUnreached(opened.terms.sellerNodeId, cause);
     throw new UnsentChannelRequestError(opened.terms.sellerNodeId, cause);
   }
 }

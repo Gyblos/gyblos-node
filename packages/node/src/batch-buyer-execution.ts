@@ -49,6 +49,7 @@ import {
 import {
   RefusedChannelPreparation,
   rejectRefusedQuestion,
+  rejectUnreached,
   UnsentChannelRequestError,
   UnsentLongRequestError,
 } from './buyer-channel-prepare';
@@ -291,6 +292,7 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
   ).catch(async (error: unknown) => {
     if (error instanceof UnsentOpeningError && error.canReleaseInference)
       await release?.().catch(() => undefined);
+    rejectUnreached(terms.sellerNodeId, error);
     throw error;
   });
   await verify(signal).catch(async (error: unknown) => {

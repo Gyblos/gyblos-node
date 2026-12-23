@@ -39,13 +39,15 @@ export function remoteBusy(error: unknown): boolean {
       error.code === PAID_EXECUTION_CODES.BUSY)
   );
 }
-export function connectionLost(error: unknown): boolean {
+export function connectionLost(error: unknown): error is BatchClientError {
   return (
     error instanceof BatchClientError &&
     !error.remote &&
     error.code === PAID_EXECUTION_CODES.INTERNAL
   );
 }
+export const sellerUnreached = (error: unknown) =>
+  connectionLost(error) && error.unreached;
 export class PaidUndeliveredError extends BatchClientError {
   constructor(
     failure: unknown,
