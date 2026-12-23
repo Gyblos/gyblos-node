@@ -249,6 +249,8 @@ export async function prepareNewChannel<Remote extends BatchDestination>(
     if (error instanceof BatchClientError) {
       if (error.code === PAID_EXECUTION_CODES.PEER)
         throw new UnsentChannelPeerError(terms.sellerNodeId);
+      if (error.code === PAID_EXECUTION_CODES.EXPIRED)
+        throw new UnopenedQuoteError(terms.sellerNodeId);
       if (remotePreparationBusy(error))
         throw new UnsentSellerBusyError(terms.sellerNodeId, true);
     }

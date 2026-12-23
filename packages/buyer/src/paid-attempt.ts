@@ -51,7 +51,7 @@ import {
 } from './constants';
 import { errorDiagnostic } from './diagnostics';
 import { FreeSelectionFailure } from './free-execution';
-import { UNOPENED_QUOTE_RETRIES } from './preparation-constants';
+import { UNOPENED_QUOTE_RETRIES } from './requote-constants';
 import { RetiredSellerChannel } from './session-retirement';
 import { refusePriceRise } from './session-seller-choice';
 import {
@@ -92,10 +92,17 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
         );
         throw terminalRequoteError(error, current.nodeId);
       }
-      if (!(error instanceof ExpiredFundedQuoteError)) throw error;
-      if (!(error instanceof UnopenedQuoteError))
-        return attempt(await requote(winner), unopened, true);
-      if (unopened === UNOPENED_QUOTE_RETRIES) throw error;
+      if (error instanceof ExpiredFundedQuoteError)
+        return attempt(
+          await requote(winner).catch(fundedRequoteFailure),
+          unopened,
+          true,
+        );
+      if (
+        !(error instanceof UnopenedQuoteError) ||
+        unopened === UNOPENED_QUOTE_RETRIES
+      )
+        throw error;
       return attempt(await requote(winner), unopened + 1, false);
     }
   };
@@ -115,13 +122,20 @@ export function terminalRequoteError(error: unknown, nodeId: string): unknown {
   return error;
 }
 
+function fundedRequoteFailure(error: unknown): never {
+  throw error instanceof UnsentSellerBusyError
+    ? new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED)
+    : error;
+}
+
 function requoteFailure(error: unknown): unknown {
   if (error instanceof InsufficientWalletBalanceError)
     return new FundedChannelShortfallError(error.shortfall);
   if (
-    error instanceof UnsentSellerChoiceError &&
-    (error.code === SESSION_CODES.PRICE_CHANGED ||
-      error.code === SESSION_CODES.BINDING)
+    error instanceof UnsentSellerBusyError ||
+    (error instanceof UnsentSellerChoiceError &&
+      (error.code === SESSION_CODES.PRICE_CHANGED ||
+        error.code === SESSION_CODES.BINDING))
   )
     return error;
   return new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);

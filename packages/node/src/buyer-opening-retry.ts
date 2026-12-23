@@ -6,6 +6,7 @@ import { BatchChannelError, batchError } from '@gyblos/protocol/batch-channel';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   OPENING_STATUS,
+  PaymentSessionError,
   SESSION_CODES,
   SESSION_STATES,
   type OpeningStatus,
@@ -21,7 +22,7 @@ type OpeningRecovery = NonNullable<SessionBuyer['openingRecovery']>;
 
 export class UnsentSessionPreflightError extends BatchChannelError {}
 export class ExpiredFundedQuoteError extends UnsentSessionPreflightError {}
-export class UnopenedQuoteError extends ExpiredFundedQuoteError {
+export class UnopenedQuoteError extends UnsentSessionPreflightError {
   constructor(
     readonly nodeId: string,
     code:
@@ -30,6 +31,15 @@ export class UnopenedQuoteError extends ExpiredFundedQuoteError {
   ) {
     super(code);
   }
+}
+export function rejectUnopenedQuote(nodeId: string) {
+  return (error: unknown): never => {
+    const ended =
+      error instanceof PaymentSessionError && error.cause ? error.cause : error;
+    if (batchError(ended).code === PAID_EXECUTION_CODES.EXPIRED)
+      throw new UnopenedQuoteError(nodeId);
+    throw error;
+  };
 }
 export class ClosedChannelQuoteError extends UnopenedQuoteError {
   constructor(nodeId: string) {

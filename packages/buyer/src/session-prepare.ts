@@ -28,11 +28,9 @@ import { selectWinner } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
 import { listingRenewal } from './listing-renewal';
 import { routedRequest } from './model-routes';
-import {
-  BUYER_CHANNEL_PREPARATION_DIAGNOSTICS,
-  UNOPENED_QUOTE_RETRIES,
-} from './preparation-constants';
+import { BUYER_CHANNEL_PREPARATION_DIAGNOSTICS } from './preparation-constants';
 import { automaticPoolRoute } from './quote-selection';
+import { UNOPENED_QUOTE_RETRIES } from './requote-constants';
 import { classifyPaidError } from './session-errors';
 import type { makeManager, SessionState } from './session-manager';
 import {

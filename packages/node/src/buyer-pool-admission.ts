@@ -22,7 +22,7 @@ import { UnsentSellerChoiceError } from './buyer-channel-prepare';
 import { UnsentSellerBusyError } from './buyer-paid-error';
 import { admitRetiredLegacy, closeCached } from './buyer-pool-return';
 import { checkWalletBalance, walletRefusal } from './buyer-wallet-check';
-import { createExpiries } from './channel-reconcile-job-checks';
+import { createExpiries, createReleases } from './channel-reconcile-job-checks';
 import { preparedOutcome, type SellerPreparation } from './opening-preparation';
 import { bounded, trackOperation } from './operation';
 import type { BuyerSessionBackend } from './session-backend';
@@ -93,8 +93,8 @@ function createSummaryGate(
     recovery: recoveries.recovery,
     releaseEnded: expiries.ended,
     checksOverlap: expiries.overlap,
-    checksEnded: expiries.overlapped,
-    releasing: expiries.releasing,
+    checksEnded: expiries.settled,
+    releases: createReleases(),
     summarizing: () => summarizing,
     maintainSeller: async <T>(run: () => Promise<T>): Promise<T> =>
       closing() ? forbid() : track(run()),

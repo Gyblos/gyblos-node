@@ -45,13 +45,17 @@ export async function poolTerms<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   quote: SignedOfferV2,
   signal: AbortSignal,
+  waitsForReleases: boolean,
 ) {
   while (true) {
     const checked = state.admission.checksOverlap();
+    const released = waitsForReleases && state.admission.releases.overlap();
     try {
       return await fundedTerms(state, quote, signal);
     } catch (error) {
-      if (!heldByCheck(error) || !checked()) throw error;
+      const freeing = released && released();
+      if (!heldByCheck(error) || !(checked() || freeing)) throw error;
+      if (freeing) await bounded(state.admission.releases.ended(), signal);
       const window = AbortSignal.any([
         signal,
         AbortSignal.timeout(state.operationMs),
@@ -72,7 +76,7 @@ async function fundedTerms<Remote extends BatchDestination>(
 ): Promise<QuotedTerms> {
   const result = await quotedTerms(state, quote, signal, released);
   if (!('release' in result)) return result;
-  await state.admission.releasing(result.release);
+  await state.admission.releases.run(result.release);
   return fundedTerms(state, quote, signal, true);
 }
 

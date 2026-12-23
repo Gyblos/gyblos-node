@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
+import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 
 import { batchDeferred } from './support/batch-deferred';
@@ -11,7 +12,7 @@ import { multisellerLoopback } from './support/multiseller-session';
 const DEPOSIT = 20_000;
 const SELLERS = 4;
 
-void test('two questions that choose the same idle deposit at the same moment are both answered', async (t) => {
+async function market(t: TestContext, deposits: number) {
   const sent = (name: string) =>
     f.rigs.flatMap((rig) => rig.calls).filter((call) => call === name).length;
   const f = await multisellerLoopback(
@@ -22,12 +23,40 @@ void test('two questions that choose the same idle deposit at the same moment ar
       buyerNodeId: '12'.repeat(32),
       sellers: ['34', '56', '78', '9a'].map((byte) => byte.repeat(32)),
     },
-    async () =>
-      String(DEPOSIT * (SELLERS / 2 - sent('deposit') + sent('refund'))),
+    async () => String(DEPOSIT * (deposits - sent('deposit') + sent('refund'))),
   );
   t.after(f.close);
   const [idle, other, third, fourth] = f.offers;
   assert.ok(idle && other && third && fourth);
+  const asking =
+    (buyer: ReturnType<typeof createBuyerSessionPool>) =>
+    async (offer: typeof idle, first: number, requoteMs = 0) => {
+      let quotes = first;
+      const winner = async () => {
+        if (quotes > first) await delay(requoteMs);
+        const quote = await offer.quote(quotes++);
+        return { nodeId: quote.offer.nodeId, quote };
+      };
+      return requotedPaidAttempt(
+        ({ quote }) => buyer.execute(quote, offer.input, t.signal),
+        await winner(),
+        winner,
+      );
+    };
+  const duringRelease = (run: () => Promise<unknown>) => {
+    const { observe } = f.a.sellerOptions;
+    let observed = 0;
+    f.a.sellerOptions.observe = async (id) => {
+      if (++observed === 2) await run();
+      return observe(id);
+    };
+  };
+  return { f, sent, idle, other, third, fourth, asking, duringRelease };
+}
+
+void test('two questions that choose the same idle deposit at the same moment are both answered', async (t) => {
+  const { f, sent, idle, other, third, fourth, asking, duringRelease } =
+    await market(t, SELLERS / 2);
   const chosen = batchDeferred<void>();
   let releasing = false;
   const buyer = createBuyerSessionPool({
@@ -48,31 +77,13 @@ void test('two questions that choose the same idle deposit at the same moment ar
     },
   });
   t.after(buyer.close);
-  const ask = (offer: typeof idle, first: number) => {
-    let quotes = first;
-    const winner = async () => {
-      const quote = await offer.quote(quotes++);
-      return { nodeId: quote.offer.nodeId, quote };
-    };
-    return winner().then((won) =>
-      requotedPaidAttempt(
-        ({ quote }) => buyer.execute(quote, offer.input, t.signal),
-        won,
-        winner,
-      ),
-    );
-  };
+  const ask = asking(buyer);
   await ask(idle, 1);
   await ask(other, 10);
-  const { observe } = f.a.sellerOptions;
-  let observed = 0;
-  f.a.sellerOptions.observe = async (id) => {
-    if (++observed === 2) {
-      chosen.resolve();
-      await delay(300);
-    }
-    return observe(id);
-  };
+  duringRelease(async () => {
+    chosen.resolve();
+    await delay(300);
+  });
   releasing = true;
   const asked = [ask(third, 20)];
   await asked[0];
@@ -83,3 +94,34 @@ void test('two questions that choose the same idle deposit at the same moment ar
   );
   assert.deepEqual([sent('deposit'), sent('refund')], [SELLERS, SELLERS / 2]);
 });
+
+for (const rival of ['question that may not free deposits', 'preparation'])
+  void test(`a ${rival} does not wait for the deposit another question is freeing, so that question keeps it`, async (t) => {
+    const { f, sent, idle, third, fourth, asking, duringRelease } =
+      await market(t, 1);
+    const spared = await fourth.quote(40);
+    const buyer = createBuyerSessionPool({
+      ...f.options,
+      freeIdle: (requestId) => requestId !== spared.offer.requestId,
+    });
+    t.after(buyer.close);
+    const ask = asking(buyer);
+    await ask(idle, 1);
+    let freeing = true;
+    let refused: Promise<boolean> | undefined;
+    duringRelease(async () => {
+      const other =
+        rival === 'preparation'
+          ? buyer.prepare(spared, t.signal)
+          : buyer.execute(spared, fourth.input, t.signal);
+      refused = other.then(
+        () => false,
+        (error) => error instanceof InsufficientWalletBalanceError && freeing,
+      );
+      await delay(500);
+      freeing = false;
+    });
+    assert.equal((await ask(third, 20, 500)).value.text, 'ok!');
+    assert.equal(await refused, true);
+    assert.deepEqual([sent('deposit'), sent('refund')], [2, 1]);
+  });

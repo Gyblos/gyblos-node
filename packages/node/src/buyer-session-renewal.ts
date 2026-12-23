@@ -1,11 +1,13 @@
 // Prepares replacement terms and finishes the previous channel before replacement authority begins.
 import { recountSessionInput } from '@gyblos/core/session-input';
 import {
+  BatchChannelError,
   matchBatchTerms,
   requiresAgentLimits,
 } from '@gyblos/protocol/batch-channel';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
   SESSION_STATES,
@@ -25,6 +27,7 @@ import {
   verifyOpeningQuote,
   type StartChannelWork,
 } from './buyer-channel-prepare';
+import { UnopenedQuoteError } from './buyer-opening-retry';
 import { UnsentSellerBusyError } from './buyer-routing';
 import type { Current, State } from './buyer-session';
 import {
@@ -245,6 +248,12 @@ async function verifyReplacementQuote<Remote extends BatchDestination>(
   try {
     await verifyOpeningQuote(state.options, quote, terms);
   } catch (error) {
+    if (
+      error instanceof BatchChannelError &&
+      !error.remote &&
+      error.code === PAID_EXECUTION_CODES.EXPIRED
+    )
+      throw new UnopenedQuoteError(quote.offer.nodeId);
     throw new UnsentChannelRequestError(quote.offer.nodeId, error);
   }
 }

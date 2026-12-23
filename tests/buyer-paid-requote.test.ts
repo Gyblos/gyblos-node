@@ -276,24 +276,38 @@ void test('a re-quote with an equal or lower maximum amount is accepted', async 
   }
 });
 
-void test('a busy seller on the re-quote ends the request as expired', async (t) => {
+void test('a busy seller on the re-quote ends the request as expired after a deposit, and is waited for as busy before one', async (t) => {
   const f = await batchConversation();
   t.after(f.close);
   const first = await f.quote(1);
   const nodeId = first.offer.nodeId;
+  const busy = new UnsentSellerBusyError(nodeId);
   const requote = paidRequote(
     async (): Promise<BuyerQuoteWinner> => {
-      throw new UnsentSellerBusyError(nodeId);
+      throw busy;
     },
     new AbortController().signal,
     false,
     noUnresolved,
   );
+  const asked = (ended: Error) =>
+    requotedPaidAttempt(
+      async () => {
+        throw ended;
+      },
+      { nodeId, quote: first },
+      requote,
+    );
+  const expired = new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
   await assert.rejects(
-    requote({ nodeId, quote: first }),
+    asked(expired),
     (error: unknown) =>
       error instanceof ExpiredFundedQuoteError &&
       error.code === PAID_EXECUTION_CODES.EXPIRED,
+  );
+  await assert.rejects(
+    asked(new ClosedChannelQuoteError(nodeId)),
+    (error: unknown) => error === busy,
   );
 });
 

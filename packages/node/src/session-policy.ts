@@ -223,10 +223,13 @@ export async function openingTerms(
   const full = newSessionTerms(quote, options.policy, options.now());
   const spendable = await spendableOf(pool, full, signal);
   if (spendable === null) return { terms: full };
-  let held = 0n;
-  for (const [id, atomic] of reserved)
-    if (id !== quote.offer.nodeId) held += atomic;
-  const available = BigInt(spendable) - held;
+  const free = (atomic: string) => {
+    let left = BigInt(atomic);
+    for (const [id, held] of reserved)
+      if (id !== quote.offer.nodeId) left -= held;
+    return left;
+  };
+  const available = free(spendable);
   const deposit = openingDepositAtomic(
     options.policy.depositAtomic,
     String(available),
@@ -240,7 +243,7 @@ export async function openingTerms(
         target: openingFloorAtomic(quote.offer.maxAtomic),
         refresh: async () => {
           const updated = await spendableOf(pool, full, signal);
-          return updated === null ? null : BigInt(updated) - held;
+          return updated === null ? null : free(updated);
         },
       },
     };

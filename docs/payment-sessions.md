@@ -451,34 +451,40 @@ its refund credited, a third seller can open.
 When the wallet cannot reach the opening floor for a new deposit, and
 `when_exhausted` is `continue` with `automatic` on, the buyer first observes its
 idle channels, least recently used first. For an unpinned request this runs only
-when no other seller holds a usable open channel. A channel the seller already
-settled counts as zero, because its refund is already in the wallet. The buyer
-then closes only as many of the others as the opening needs to reach the opening
-floor, not the full deposit. If the wallet balance plus their estimated refunds
-cannot reach the floor, none is closed. When a background check of a channel is
-running, the question waits for it, up to `operationMs`, and then looks again
-before it is refused for its balance. A refund can come in below its estimate;
-then the buyer may close further idle channels, and the question is refused if
-the floor is still not reached. If a close fails, the question is refused after
-earlier closes ran. An idle channel has no request, reservation, uncertain
-payment or pending state and is not opening or closing; the seller being opened
-is never closed. The `max_channels` and continue-limit checks run before any
-close. If an observation or a close fails or does not return in time, the
-question is not sent and is refused with HTTP 429 `PAID_BUYER_BALANCE_FREEING`
-and `gyblos_never_sent: true`. The idle channel may still be closing, and its
-refund returns to the wallet when the seller settles it. Send the question again
-later. Once the freed balance is in the wallet, the buyer asks the seller for a
-new quote before it opens the channel, because a quote lasts at most 30 seconds
-and can expire while the refund returns. Questions to other sellers do not wait
-for that refund. A second question that also needs an idle deposit waits for the
-first release, up to `operationMs`, and then looks again.
+when no other seller holds a usable open channel. A new quote for the same
+question does not change that. A channel the seller already settled counts as
+zero, because its refund is already in the wallet. The buyer then closes only as
+many of the others as the opening needs to reach the opening floor, not the full
+deposit. If the wallet balance plus their estimated refunds cannot reach the
+floor, none is closed. When a background check of a channel is running, the
+question waits for it, up to `operationMs`, and then looks again before it is
+refused for its balance. A refund can come in below its estimate; then the buyer
+may close further idle channels, and the question is refused if the floor is
+still not reached. If a close fails, the question is refused after earlier
+closes ran. An idle channel has no request, reservation, uncertain payment or
+pending state and is not opening or closing; the seller being opened is never
+closed. The `max_channels` and continue-limit checks run before any close. If an
+observation or a close fails or does not return in time, the question is not
+sent and is refused with HTTP 429 `PAID_BUYER_BALANCE_FREEING` and
+`gyblos_never_sent: true`. The idle channel may still be closing, and its refund
+returns to the wallet when the seller settles it. Send the question again later.
+Once the freed balance is in the wallet, the buyer asks the seller for a new
+quote before it opens the channel, because a quote lasts at most 30 seconds and
+can expire while the refund returns. Questions to other sellers do not wait for
+that refund. A second question that also needs an idle deposit releases another
+idle channel. If there is none, or if both choose the same one, it waits until
+the first release ends and then looks again. That refund is for the question
+that freed it: neither an unpinned request that may not free idle channels nor a
+channel opened ahead of a question waits for it.
 
 A question asks for a new quote whenever its quote ends before its channel is
 opened: a channel had to be closed, an idle deposit was freed, or the quote
-expired while the question waited. It does so at most three times, and once more
-when a quote expires while the new deposit lands. Each new quote is compared
-with the first one: its maximum cannot rise, and its rates stay within what the
-question allowed.
+expired while the question waited, while the seller prepared the channel or as
+the deposit was signed. A deposit that was signed and not sent is sent with the
+new quote; no second one is signed. It does so at most three times, and once
+more when a quote expires while the new deposit lands. Each new quote is
+compared with the first one: its maximum cannot rise, and its rates stay within
+what the question allowed.
 
 The command-line buyer refuses to start from a `config.toml` that still sets
 `total_deposit_usdc`, with `BUYER_TOTAL_DEPOSIT_RETIRED` and a message to remove

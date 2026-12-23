@@ -74,7 +74,12 @@ async function execute<Remote extends BatchDestination>(
     state.admission.ownsRequest,
   );
   await finishPreviousClose(state, quote, signal);
-  const { terms, fresh, quoted } = await poolTerms(state, quote, signal);
+  const { terms, fresh, quoted } = await poolTerms(
+    state,
+    quote,
+    signal,
+    state.options.freeIdle?.(quote.offer.requestId) !== false,
+  );
   const authority = channelTurnAuthority(
     state.options.authorizeRequest,
     quote,
@@ -179,7 +184,12 @@ async function prepare<Remote extends BatchDestination>(
       await state.options.verify(quote, signal);
       if (await previousLanded(state, quote, signal)) return false;
       await finishPreviousClose(state, quote, signal);
-      const { terms, fresh, quoted } = await poolTerms(state, quote, signal);
+      const { terms, fresh, quoted } = await poolTerms(
+        state,
+        quote,
+        signal,
+        false,
+      );
       if (!fresh) return false;
       if (
         opensNoChannel(state.options.policy) ||
