@@ -17,6 +17,11 @@ import { MAINNET_GENESIS, MAINNET_GYBLOS_TREASURY } from '@gyblos/config';
 import { cliE2eFinality } from './cli-e2e-finality';
 import { cliE2eLanding } from './cli-e2e-landing';
 import {
+  CLI_E2E_SLOW_CHAIN,
+  CLI_E2E_SLOW_TIMES,
+} from './cli-e2e-pass-constants';
+import { recordChain } from './cli-e2e-record';
+import {
   cliE2eRpcServer,
   option,
   RpcFailure,
@@ -288,6 +293,12 @@ export async function cliE2eChain(now = Date.now) {
   };
   const rpc = cliE2eRpcServer(methods, errors);
   const { server, url } = await rpc.listen();
+  recordChain();
+  if (CLI_E2E_SLOW_CHAIN) {
+    landing.after(CLI_E2E_SLOW_TIMES.landMs);
+    finality.after(CLI_E2E_SLOW_TIMES.finalMs);
+    rpc.replyAfter(CLI_E2E_SLOW_TIMES.replyMs);
+  }
   return {
     url,
     vm,

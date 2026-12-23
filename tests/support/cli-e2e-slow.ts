@@ -4,12 +4,11 @@ import {
   cliE2eHost,
   type CliE2eHost,
 } from './cli-e2e-host';
+import { CLI_E2E_SLOW_TIMES } from './cli-e2e-pass-constants';
 import { cliE2eStart } from './cli-e2e-process';
 
 export const CLI_E2E_SLOW = {
-  landMs: 2_000,
-  finalMs: 13_000,
-  replyMs: 150,
+  ...CLI_E2E_SLOW_TIMES,
   charge: 8n,
   deposit: 1_000_000n,
 } as const;

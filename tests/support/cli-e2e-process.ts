@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { CLI_E2E } from './cli-e2e-constants';
+import { recordCommand } from './cli-e2e-record';
 
 const CHILD = fileURLToPath(new URL('./cli-e2e-child.ts', import.meta.url));
 const DESKTOP_CHILD = fileURLToPath(
@@ -55,6 +56,7 @@ export function cliE2eStart(
       ...args,
     ],
     options,
+    args,
   );
 }
 
@@ -66,12 +68,14 @@ export function cliE2eProcess(
     env: NodeJS.ProcessEnv;
     answers?: readonly string[];
   },
+  words: readonly string[] = args,
 ) {
   const child = spawn(program, args, {
     cwd: options.cwd,
     env: options.env,
     stdio: ['pipe', 'pipe', 'pipe'],
   });
+  const recorded = recordCommand(words, child.stdin);
   let stdout = '';
   let stderr = '';
   const collect = (append: (text: string) => void) => (part: Buffer) => {
@@ -92,6 +96,7 @@ export function cliE2eProcess(
   child.stdout.on(
     'data',
     collect((text) => {
+      recorded.output(text, true);
       stdout += text;
       answer(stdout);
     }),
@@ -99,6 +104,7 @@ export function cliE2eProcess(
   child.stderr.on(
     'data',
     collect((text) => {
+      recorded.output(text, false);
       stderr += text;
       answer(stderr);
     }),
@@ -113,7 +119,10 @@ export function cliE2eProcess(
     }),
   );
   let finished: CliE2eOutcome | undefined;
-  void exited.then((outcome) => (finished = outcome));
+  void exited.then((outcome) => {
+    finished = outcome;
+    recorded.exit(outcome.code);
+  });
   return {
     child,
     exited,

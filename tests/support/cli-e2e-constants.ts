@@ -1,3 +1,7 @@
+import { CLI_E2E_PASS, CLI_E2E_SLOW_CHAIN } from './cli-e2e-pass-constants';
+
+const CASE_FACTOR = CLI_E2E_SLOW_CHAIN ? CLI_E2E_PASS.slowCaseFactor : 1;
+
 export const CLI_E2E_ENV = {
   issuer: 'CLI_E2E_PUBLIC_ISSUER',
   addresses: 'CLI_E2E_ADDRESSES_FILE',
@@ -28,8 +32,8 @@ export const CLI_E2E_WRITE_METHODS: readonly string[] = ['sendTransaction'];
 export const CLI_E2E = {
   externalBlocked: 'cli-e2e: external fetch blocked',
   stepMs: 60_000,
-  hostMs: 300_000,
-  caseMs: 180_000,
+  hostMs: 300_000 * CASE_FACTOR,
+  caseMs: 180_000 * CASE_FACTOR,
   readyMs: 60_000,
   pollMs: 50,
   killMs: 10_000,
