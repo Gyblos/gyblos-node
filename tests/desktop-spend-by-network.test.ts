@@ -78,27 +78,21 @@ function conversation(ids: readonly string[]) {
   return chat.getSnapshot().sessions;
 }
 
-void test('a conversation shows what it spent on each network', () => {
+void test('a conversation shows only what it spent on the network in use', () => {
   const answers = conversation(['a', 'b'])[0]!.messages.filter(
     ({ role }) => role === 'assistant',
   );
-  const records = [charge('a', '10', TEST), charge('b', '20')];
-  assert.equal(
-    conversationSpend(answers, records),
-    'Mainnet 0.00002 USDC, Testnet 0.00001 USDC',
-  );
-  assert.equal(
-    conversationSpend(answers, records.slice(1)),
-    '0.00002 USDC, 0.00001 USDC elsewhere',
-  );
-  assert.equal(conversationSpend(answers, []), '0.00002 USDC elsewhere');
+  const records = [charge('a', '10', TEST), charge('b', '20', TEST)];
+  assert.equal(conversationSpend(answers, records), '0.00003 USDC');
+  assert.equal(conversationSpend(answers, records.slice(1)), '0.00002 USDC');
+  assert.equal(conversationSpend(answers, []), 'Cost unavailable');
   assert.equal(conversationSpend(answers, undefined), 'Cost unavailable');
   const [first, last] = answers;
   assert.ok(first && last);
   const unknown = { id: last.id, model: last.model };
   assert.equal(
-    conversationSpend([first, unknown], []),
-    'At least 0.00001 USDC elsewhere',
+    conversationSpend([first, unknown], records.slice(0, 1)),
+    'At least 0.00001 USDC',
   );
   assert.equal(conversationSpend([unknown], []), 'Cost unavailable');
   assert.equal(

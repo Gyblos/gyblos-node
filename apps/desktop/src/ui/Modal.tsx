@@ -13,7 +13,10 @@ function openDialog(
   compact: boolean,
 ) {
   dialog?.showModal();
-  if (compact) dialog?.querySelector<HTMLInputElement>('input')?.focus();
+  const start = dialog?.querySelector<HTMLInputElement>(
+    compact ? 'input' : 'input[data-focus]',
+  );
+  if (compact || start) start?.focus();
   else if (
     document.activeElement ===
     dialog?.querySelector(':scope > header .ui-icon-button')
