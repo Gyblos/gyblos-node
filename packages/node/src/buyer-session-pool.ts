@@ -34,7 +34,11 @@ import {
 import { waitForPreparation } from './opening-preparation';
 import { bounded } from './operation';
 import { opensNoChannel, replacementNeedsConsent } from './session-policy';
-import { closedChannelError, finishPreviousClose } from './session-pool-closed';
+import {
+  closedBeforeQuestion,
+  closedChannelError,
+  finishPreviousClose,
+} from './session-pool-closed';
 import {
   checkBilling,
   checkDoubt,
@@ -108,7 +112,9 @@ async function execute<Remote extends BatchDestination>(
     const entry = await authority.start(() => allocateFunded(pool, terms));
     state.admission.reserved.delete(terms.sellerNodeId);
     signal.throwIfAborted();
-    await pool.begin(terms.sellerNodeId, quote.offer.requestId);
+    await pool
+      .begin(terms.sellerNodeId, quote.offer.requestId)
+      .catch(closedBeforeQuestion(terms.sellerNodeId));
     lease.registered = true;
     return entry;
   });
