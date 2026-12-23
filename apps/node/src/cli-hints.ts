@@ -18,10 +18,11 @@ import {
 import { RELAY_CONFIGURATION_CODES } from '@gyblos/transport-iroh/constants';
 
 import { commandsFor, solFunding } from './cli-next';
+import { SELLER_DOCS } from './constants';
 
 type HintedCode = DoctorResultCode | SessionCode;
 
-const SEE_STARTUP = 'see docs/configuration.md#seller-startup';
+const SEE_STARTUP = `see ${SELLER_DOCS.REJECTED}`;
 const KEYS_LOST =
   'a key file of this home is missing: restore it from your backup, because `gyblos setup` cannot create the same key again';
 const RECORDS_UNVERIFIED =
@@ -43,8 +44,7 @@ const HINTS: Readonly<Partial<Record<HintedCode, string>>> = {
   [DOCTOR_CODES.KEYS_MISSING]: KEYS_LOST,
   [DOCTOR_CODES.KEY_PERMISSIONS]:
     'key files must be regular single-link files owned by you, mode 0600 (on Windows: only your account may open the home, the seller folder and the keys; `gyblos setup` again restricts the seller folder and keys, and a GYBLOS_HOME others can open must be moved; this also shows when PowerShell is blocked and the permissions cannot be read)',
-  [DOCTOR_CODES.SEQUENCE_LOCK_PRESENT]:
-    'a leftover public-sequence lock blocks publishing; stop other sellers, then inspect it (docs/discovery.md)',
+  [DOCTOR_CODES.SEQUENCE_LOCK_PRESENT]: `a leftover public-sequence lock blocks publishing; stop every seller that uses this home, then follow ${SELLER_DOCS.SEQUENCE_LOCK}`,
   [NODE_ERROR_CODES.PUBLIC_SEQUENCE_UNAVAILABLE]:
     'the seller directory must be mode 0700 and its public-sequence file valid',
   [DOCTOR_CODES.TOKENIZER_UNAVAILABLE]: 'run `gyblos tokenizer`',

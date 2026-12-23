@@ -6,11 +6,8 @@ import {
 } from '@gyblos/node/buyer-channels';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 
-import {
-  CHANNELS_UNREADABLE,
-  closeMain,
-  type CloseDeps,
-} from './buyer-channel-close-cli';
+import { closeMain, type CloseDeps } from './buyer-channel-close-cli';
+import { missingBuyer, UNREADABLE_RECORDS } from './buyer-home-state';
 import { CLI_FAILURE_CODES } from './cli-constants';
 import { CHANNEL_LIST_ERRORS } from './cli-failure';
 import { jsonFailure, jsonRequested, jsonSuccess } from './cli-json';
@@ -66,23 +63,30 @@ export async function main(
     err(USAGE);
     return 1;
   }
+  const environment = deps.environment ?? process.env;
   let rows: BuyerChannelRow[];
   try {
-    rows = await listBuyerChannels(
-      deps.environment ?? process.env,
-      (deps.now ?? Date.now)(),
-    );
+    rows = await listBuyerChannels(environment, (deps.now ?? Date.now)());
   } catch {
     if (json)
       return jsonFailure(
         output,
         CLI_FAILURE_CODES.PRIVATE_FILE_UNREADABLE,
-        CHANNELS_UNREADABLE.trim(),
+        UNREADABLE_RECORDS,
         EXIT.failure,
         { code: CHANNEL_LIST_ERRORS.UNREADABLE },
       );
-    err(CHANNELS_UNREADABLE);
+    err(UNREADABLE_RECORDS + '\n');
     return 1;
+  }
+  const missing = rows.length ? undefined : await missingBuyer(environment);
+  if (missing && json)
+    return jsonFailure(output, missing.entry, missing.cause, EXIT.failure, {
+      code: CHANNEL_LIST_ERRORS.MISSING,
+    });
+  if (missing) {
+    err(missing.cause + '\n');
+    return EXIT.failure;
   }
   if (json) return jsonSuccess(output, { channels: rows });
   out(textRows(rows));

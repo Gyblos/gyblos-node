@@ -19,7 +19,10 @@ import {
 import { createDiagnosticLog } from '@gyblos/runtime/diagnostics';
 
 import { promoCommand } from '../apps/node/src/cli-promo';
-import { writeBuyerConfig } from './support/buyer-config';
+import {
+  saveBuyerSettingsFile,
+  writeBuyerConfig,
+} from './support/buyer-config';
 import { discoveryHome, discoveryRun } from './support/buyer-discovery';
 import { sellerHome } from './support/seller-promo-home';
 
@@ -74,6 +77,7 @@ ${run.known.catalog.nodeId.slice(0, 8)}  ${run.known.catalog.owner.slice(0, 8)} 
 void test('characterization: buyer channels text listing is unchanged', async (t) => {
   const home = await mkdtemp(join(tmpdir(), 'gyb-legacy-channels-'));
   t.after(() => rm(home, { recursive: true, force: true }));
+  await saveBuyerSettingsFile({ GYBLOS_HOME: home });
   const text = capture();
   const code = await channelsMain([], {
     ...text.deps,

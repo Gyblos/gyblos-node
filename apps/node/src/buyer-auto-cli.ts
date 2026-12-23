@@ -8,6 +8,8 @@ import {
   withAutoPrices,
 } from '@gyblos/buyer/auto-settings';
 import {
+  buyerConfigPaths,
+  loadBuyerSelectionConfig,
   readBuyerConfigDocument,
   writeBuyerConfigDocument,
 } from '@gyblos/buyer/buyer-config-file';
@@ -27,6 +29,7 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
 import { buyerHomeFailure, withCause } from './buyer-home-failure';
+import { missingPriceLimits } from './buyer-init-text';
 import { reportRetiredSettings } from './buyer-retired-notice';
 import { BUYER_SETTINGS_ERRORS, failureEntry } from './cli-failure';
 import { jsonArguments, jsonFailure, jsonSuccess } from './cli-json';
@@ -87,6 +90,17 @@ async function maxSpendUpdate(args: string[]) {
   const maxAtomic = maxSpendAtomic(args.length === 1 ? args[0] : undefined);
   return { maxAtomic, removed: await setBuyerMaxSpend(process.env, maxAtomic) };
 }
+async function missingToPay() {
+  const config = await loadBuyerSelectionConfig(process.env);
+  if (!config) return undefined;
+  const { sellers, discovery, pinnedNodeId, request } = config;
+  const pays = sellers.length
+    ? Object.values(request.priceCeilings).some((price) => price !== '0')
+    : discovery?.paidAuto === true || pinnedNodeId !== undefined;
+  return pays
+    ? undefined
+    : missingPriceLimits(config, buyerConfigPaths(process.env).config);
+}
 type SettingsCommand =
   | typeof BUYER_COMMANDS.AUTO
   | typeof BUYER_COMMANDS.WHEN_EXHAUSTED
@@ -107,6 +121,8 @@ async function configure(args: string[], mode: SettingsCommand, json: boolean) {
     console.log(
       `Spending maximum per answer saved: ${atomicToUsdc(BigInt(maxAtomic))} USDC.`,
     );
+    const missing = maxAtomic === '0' ? undefined : await missingToPay();
+    if (missing) console.log(`To also pay for answers: ${missing}`);
     return undefined;
   }
   if (mode === BUYER_COMMANDS.MAX_CHANNELS) {
