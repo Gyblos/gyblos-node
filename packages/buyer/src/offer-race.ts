@@ -7,11 +7,19 @@ import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { timedStep } from '@gyblos/runtime/request-timing';
 
 import { BUYER_SELECTION } from './constants';
+import type { BuyerSelectionConfig } from './selection-config';
 
 export interface WinningQuote {
   candidate: SellerCandidate;
   quote: SignedOfferV2;
 }
+export const markUnlisted = <Winner extends { nodeId: string }>(
+  { unlisted }: Pick<BuyerSelectionConfig, 'unlisted'>,
+  winner: Winner,
+) =>
+  unlisted?.has(winner.nodeId)
+    ? { ...winner, unlisted: true as const }
+    : winner;
 export const withListedPrices = <Winner>(
   winner: Winner,
   { candidate }: WinningQuote,

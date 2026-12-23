@@ -1,10 +1,21 @@
+import {
+  fallbackPriceCeilings,
+  parseBuyerRoutingPolicy,
+  type BuyerRoutingPolicy,
+} from '@gyblos/core/buyer-routing';
 import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
+import {
+  limitPrices,
+  type BuyerQuoteWinner,
+} from '@gyblos/node/buyer-quote-execution';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import {
   SESSION_CODES,
   UnsentChannelLimitError,
 } from '@gyblos/protocol/payment-session';
+
+import { unpinned } from './pinned-policy';
 
 export class FundedChannelShortfallError extends InsufficientWalletBalanceError {}
 
@@ -29,6 +40,57 @@ export function picker<T>(
       return undefined;
     });
 }
+type KeptWinner = { nodeId: string; unlisted?: true | undefined };
+export const unlisted = (winner: KeptWinner) => winner.unlisted === true;
+export function paysFromOpenChannel(
+  winner: KeptWinner,
+  requoted: boolean,
+  model?: { replacementConfirmed?: boolean },
+) {
+  return requoted || (unlisted(winner) && !model?.replacementConfirmed);
+}
+interface FallbackConfig {
+  session?: object;
+  routing?: BuyerRoutingPolicy;
+  pinnedNodeId?: string;
+}
+type Route = Parameters<BuyerRoutePorts<unknown>['select']>[2];
+export function fallbackCeilings(
+  config: FallbackConfig,
+  winner: BuyerQuoteWinner,
+  { priceCeilings }: Route,
+) {
+  if (config.session === undefined) return priceCeilings;
+  const routing = parseBuyerRoutingPolicy(config.routing);
+  return fallbackPriceCeilings(routing, limitPrices(winner), priceCeilings);
+}
+export async function withoutDeposit<T>(
+  { select, relist }: Pick<BuyerRoutePorts<T>, 'select' | 'relist'>,
+  config: FallbackConfig,
+  tried: ReadonlySet<string>,
+  winner: BuyerQuoteWinner,
+  signal: AbortSignal,
+  policy: Route,
+) {
+  const priceCeilings = fallbackCeilings(config, winner, policy);
+  if (!priceCeilings) return undefined;
+  const route = unpinned(config, winner.nodeId, policy);
+  const within = { ...route, priceCeilings };
+  const pinned = config.pinnedNodeId === winner.nodeId;
+  const others = picker(select, tried, signal);
+  try {
+    return await select(tried, signal, within);
+  } catch (error) {
+    signal.throwIfAborted();
+    if (!(await relist?.(error, signal)))
+      return pinned ? undefined : others(route);
+  }
+  const listed = new Set([...tried].filter((id) => id !== winner.nodeId));
+  const found = await picker(select, listed, signal)(within);
+  if (found && !(found.nodeId === winner.nodeId && unlisted(found)))
+    return found;
+  return (await others(within)) ?? (pinned ? undefined : others(route));
+}
 export async function withUsableChannel<T>(
   select: BuyerRoutePorts<T>['select'],
   usable: () => Promise<string[]>,
@@ -41,4 +103,27 @@ export async function withUsableChannel<T>(
     if (found?.nodeId === nodeId) return found;
   }
   return undefined;
+}
+export async function preferred<T>(
+  select: BuyerRoutePorts<T>['select'],
+  usable: () => Promise<string[]>,
+  ...[excluded, signal, policy]: Parameters<BuyerRoutePorts<T>['select']>
+) {
+  const found = await withUsableChannel(
+    select,
+    usable,
+    excluded,
+    signal,
+    policy,
+  );
+  if (found) return found;
+  return picker(
+    select,
+    excluded,
+    signal,
+  )(
+    policy.pinnedNodeId && excluded.has(policy.pinnedNodeId)
+      ? { ...policy, pinnedNodeId: undefined }
+      : policy,
+  );
 }

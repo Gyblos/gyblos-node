@@ -15,6 +15,7 @@ import {
   type SellerFailurePhase,
 } from './constants';
 import { staleSellerCatalog } from './control';
+import { askWithin } from './known-sellers';
 import type {
   BuyerControlClient,
   VerifiedSelectionDependencies,
@@ -158,18 +159,19 @@ function connectFailed(
   settling: Promise<unknown>[],
   { stats, snapshots, backoff }: VerifiedSelectionDependencies,
   now: number,
-  pinned: boolean,
+  { pinnedNodeId, unlisted }: BuyerSelectionConfig,
   signal?: AbortSignal,
 ) {
   if (signal?.aborted) return null;
   const client = clients.get(seller.nodeId);
-  if (client && !pinned) {
+  if (client && seller.nodeId !== pinnedNodeId) {
     clients.delete(seller.nodeId);
     const closing = client.close().catch(() => undefined);
     settling.push(closing);
     snapshots?.retire(seller.nodeId, closing);
   }
   snapshots?.drop(seller.nodeId);
+  if (unlisted?.has(seller.nodeId)) return null;
   return recordQuote(stats, seller.nodeId, false, 0, now, backoff);
 }
 
@@ -292,7 +294,7 @@ async function snapshotBatch(
   clients: Map<string, BuyerControlClient>,
   recalled: Map<string, SignedPublicV2>,
   now: () => number,
-  deadline: AbortSignal,
+  batchDeadline: AbortSignal,
   settling: Promise<unknown>[],
   skipped: Set<StaticControlSeller>,
   // The caller's own signal: its abort is a cancellation, while the snapshot deadline is a failure.
@@ -307,6 +309,7 @@ async function snapshotBatch(
           return undefined;
         }
         const failed = failureReporter(dependencies, seller, signal);
+        const deadline = askWithin(config, dependencies, seller, batchDeadline);
         try {
           if (pinned && !(await closedInTime(dependencies, seller, deadline)))
             return undefined;
@@ -345,7 +348,6 @@ async function snapshotBatch(
             ].some((code) => error.code === code)
           )
             throw error;
-          const code = failureCode(error);
           const retryAt = staleSellerCatalog(error)
             ? forgetStale(dependencies, seller.nodeId)
             : connectFailed(
@@ -354,10 +356,10 @@ async function snapshotBatch(
                 settling,
                 dependencies,
                 now(),
-                pinned,
+                config,
                 signal,
               );
-          failed(SELLER_FAILURE_PHASES.CONNECT, code, retryAt);
+          failed(SELLER_FAILURE_PHASES.CONNECT, failureCode(error), retryAt);
           return undefined;
         }
       }),

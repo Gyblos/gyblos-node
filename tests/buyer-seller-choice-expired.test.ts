@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 
+import { answeredSellers } from '@gyblos/buyer/known-sellers';
 import { sessionSelection } from '@gyblos/buyer/session-startup-ports';
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
@@ -15,6 +16,7 @@ const WAITED_MS = 22_000;
 async function chosenAfterWait(
   t: TestContext,
   change: Partial<BuyerSellerChoice> = {},
+  leaves = false,
 ) {
   const rig = await renewalRig(t, () => []);
   const { catalog, context: seller, request } = rig.run;
@@ -53,6 +55,17 @@ async function chosenAfterWait(
     expiresAt: seller.now() - WAITED_MS,
     ...change,
   };
+  const answers = answeredSellers(async () => [catalog.nodeId], seller.now);
+  await answers.known(new Set([catalog.nodeId]));
+  const offer = { owner: catalog.owner, nodeId: catalog.nodeId, selection };
+  await answers
+    .recording({ execute: async (_quote: { offer: typeof offer }) => {} })
+    .execute({ offer });
+  const known = async () => (await answers.known()).map(({ nodeId }) => nodeId);
+  if (leaves)
+    context.endpoint.connect = async () => {
+      throw new Error('Synthetic unreachable seller');
+    };
   const select = sessionSelection(
     context,
     { desktopChosenPrices: true },
@@ -62,9 +75,12 @@ async function chosenAfterWait(
     undefined,
     async () => undefined,
     choice,
+    undefined,
+    answers,
   );
   return {
     choice,
+    known,
     winner: select(new Set(), AbortSignal.timeout(10_000), {
       priceCeilings: ceilings,
     }),
@@ -84,4 +100,15 @@ void test('a chosen seller that raised its price while the question waited is re
 void test('a chosen seller that changed its model while the question waited is refused', async (t) => {
   const { winner } = await chosenAfterWait(t, { contextTokens: 7 });
   await assert.rejects(winner, { code: SESSION_CODES.BINDING });
+});
+
+void test('a chosen seller that answered and then left is forgotten, one that answers is not', async (t) => {
+  const kept = await chosenAfterWait(t);
+  await kept.winner;
+  assert.deepEqual(await kept.known(), [kept.choice.nodeId]);
+  t.mock.restoreAll();
+  const left = await chosenAfterWait(t, {}, true);
+  assert.deepEqual(await left.known(), [left.choice.nodeId]);
+  await assert.rejects(left.winner);
+  assert.deepEqual(await left.known(), []);
 });

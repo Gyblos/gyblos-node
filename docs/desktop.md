@@ -141,46 +141,71 @@ open channels · USDC** from one calculation with Billing: `composerFigures` in
 `composer-funding.ts` takes the wallet balance from the funding observation and
 the open-channel sum from `useOpenChannels`, which reads `desktop:channels-list`
 and is read again when a request starts or ends and when the wallet balance
-changes. Total is Available plus In open channels, and reads "Unknown" while a
-deposit is opening, because that deposit may still be in the wallet. When a
-deposit enters, opens in or leaves a channel, and when the first list names a
-live channel, Total waits for a balance read that started after the change
-(`moneyAgreement`), so a new deposit is never counted twice. A read that
-overlaps an older one counts as old, because the main process may answer both
-with the older result. If the new read fails, the balance is marked "· last
-checked" and the read is tried again at the pace below. Spending from an open
-channel moves no wallet money, so it needs no new balance read. While a channel
-is opening, the bar lists the channels again every ten seconds. When the buyer
-accepts to prepare the channel of a seller you picked, the bar lists them at
-once and then every five seconds for one minute, so the deposit shows before you
-ask anything. When a wallet balance read fails, `composerFigures` keeps the last
-verified balance from the observation, marked "· last checked", and Total reads
-"Unknown", because that amount plus a deposit made since it would count the
-deposit twice. `balanceRetryDelay` in `status-balance.ts` retries the read in
-the background after 5 seconds, 15 seconds, one minute and then every two
-minutes until the balance is known, also when no answer came at all, without
-clearing the figures shown (`BALANCE_RETRY` in `ui/constants.ts`). The main
-process asks the running buyer for the balance (`GET /v1/gyblos/balance`), so a
-signed-in mainnet buyer reads it through the
-[RPC proxy](rpc-proxy.md#buyer-routing); it reads the configured RPC itself only
-when the buyer does not answer. When the buyer starts paying from another
-wallet, for example after a restore, or stops while it switches, the main
-process tells the window (`desktop:x402-payer`), which reads the status and the
-balance again; reading the status also starts a stopped buyer. An unknown figure
-with no earlier amount reads "Unknown", never 0. If the chat has a spending
-limit, no error is shown, and the bar is not showing "Review payment", the bar
-shows the percent of it that is spent, and "Free models only" at a zero limit.
-"Review payment" appears, with or without a limit, only when an unfinished
-payment stops every new question; a question in doubt stops only its own seller
-and does not show it. The percent counts the most each question in doubt can
-cost. With no spending limit the bar shows no percent item. A pick the pool
-refuses opens one notice, and the pool's reason decides which one. **Channel
-spending limit reached** (`ChannelLimitNotice.tsx`) opens only when the continue
-limit you set does not cover the new deposit. It shows the limit, **Deposits in
-channels** (the full deposit of each open channel plus any locked deposit of a
-retired channel that the pool still counts; the bar's **In open channels**
-subtracts what the channels have spent), what is free under the limit and the
-minimum limit for one more channel. **Raise limit** runs
+changes. Total is Available plus In open channels. While a deposit is opening,
+the wallet balance may still include it, so the bar compares the balance with
+the last one it confirmed before the opening (`knownTotal`): the same balance
+means the deposit is still in the wallet, and Available leaves it out; a balance
+lower by exactly the deposit means it has left. In both cases Total stays the
+confirmed one. Total reads "Unknown" when anything else moved, when a channel is
+returning its money, when the app started during the opening, and one minute
+after the last reading that confirmed it. While Total is unknown during an
+opening, Available is the wallet balance as read, which may still include the
+deposit. The minute counts from the start of that balance read. While a question
+runs and no recent reading confirms the Total, the bar reads the wallet again,
+about once a minute at most. A balance cannot tell the deposit from another
+transfer of exactly the same amount made after that last reading. A seller can
+close an idle channel by itself, and its refund can reach the wallet before the
+app lists the channel as closed. When the balance grows by exactly what one or
+more listed channels would return (`refundUnseen`), Total reads "Checking…" and
+the bar lists the channels every ten seconds while Chat is open, until the list
+or the balance explains the amount. After twelve minutes (`unseenRefundMs`) the
+amount counts as other money: by then the reconciler has usually checked a
+channel idle for ten minutes on chain, but not when that check failed or a
+request there is unfinished. New readings do not restart that wait; another
+movement of money does. A top-up of that same amount, however small, waits the
+same way. The match is exact, so a refund is not recognized when it arrives
+together with another unexplained movement, when the seller settled less than
+the app recorded, or before the first reading after the app starts; Total then
+counts it twice until the app sees the channel closed. When a deposit enters,
+opens in or leaves a channel, and when the first list names a live channel,
+Total waits for a balance read that started after the change (`moneyAgreement`),
+so a new deposit is never counted twice. A read that overlaps an older one
+counts as old, because the main process may answer both with the older result.
+If the new read fails, the balance is marked "· last checked" and the read is
+tried again at the pace below. Spending from an open channel moves no wallet
+money, so it needs no new balance read. While a channel is opening, the bar
+lists the channels again every ten seconds. When the buyer accepts to prepare
+the channel of a seller you picked, the bar lists them at once and then every
+five seconds for one minute, so the deposit shows before you ask anything. When
+the picked seller cannot be checked, the bar reads the wallet balance alone and
+shows it; the seller stays unchecked, so the question is still held back. When a
+wallet balance read fails, `composerFigures` keeps the last verified balance
+from the observation, marked "· last checked", and Total reads "Unknown",
+because that amount plus a deposit made since it would count the deposit twice.
+`balanceRetryDelay` in `status-balance.ts` retries the read in the background
+after 5 seconds, 15 seconds, one minute and then every two minutes until the
+balance is known, also when no answer came at all, without clearing the figures
+shown (`BALANCE_RETRY` in `ui/constants.ts`). The main process asks the running
+buyer for the balance (`GET /v1/gyblos/balance`), so a signed-in mainnet buyer
+reads it through the [RPC proxy](rpc-proxy.md#buyer-routing); it reads the
+configured RPC itself only when the buyer does not answer. When the buyer starts
+paying from another wallet, for example after a restore, or stops while it
+switches, the main process tells the window (`desktop:x402-payer`), which reads
+the status and the balance again; reading the status also starts a stopped
+buyer. An unknown figure with no earlier amount reads "Unknown", never 0. If the
+chat has a spending limit, no error is shown, and the bar is not showing "Review
+payment", the bar shows the percent of it that is spent, and "Free models only"
+at a zero limit. "Review payment" appears, with or without a limit, only when an
+unfinished payment stops every new question; a question in doubt stops only its
+own seller and does not show it. The percent counts the most each question in
+doubt can cost. With no spending limit the bar shows no percent item. A pick the
+pool refuses opens one notice, and the pool's reason decides which one.
+**Channel spending limit reached** (`ChannelLimitNotice.tsx`) opens only when
+the continue limit you set does not cover the new deposit. It shows the limit,
+**Deposits in channels** (the full deposit of each open channel plus any locked
+deposit of a retired channel that the pool still counts; the bar's **In open
+channels** subtracts what the channels have spent), what is free under the limit
+and the minimum limit for one more channel. **Raise limit** runs
 `configure-when-exhausted` with the continue limit only after the user clicks
 it, checks that the saved value is the one requested, and then continues to the
 seller. **A channel is still opening** opens when the pool refuses the pick
@@ -852,6 +877,56 @@ a renderer that never calls the bridge, exits nonzero. The smoke has no relays,
 discovery, engine, wallet, payment or remote access, and reads no node data.
 Native failures are reported without raw SDK errors, identities or socket
 addresses.
+
+### Paid journey in the real app
+
+```sh
+pnpm desktop:journey
+```
+
+`desktop:journey` builds the app from the source and walks a buyer's paid
+journey in it: sign in, create and fund a wallet, choose a paid model and ask at
+once, ask again, change model and return, a seller that answers 400, a channel
+opened without asking, an app that dies during an opening, a channel closed from
+Billing, and the wallet restored from its file on a second computer. A second
+case gives a wallet only one deposit and asks two sellers in turn: the first
+channel closes on its own to pay for the second, and that money may count only
+once. A third stops an answer halfway and asks the same seller again. A fourth
+checks that the app never sends a draft or picks a paid offer by itself. It is
+run by hand, is expected to take about fifteen minutes, and CI skips it. Run one
+at a time.
+
+To run only one case, name it:
+
+```sh
+GYBLOS_DESKTOP_JOURNEY=1 node --import tsx --test \
+  --test-name-pattern="one deposit once" tests/lab/desktop-journey.test.ts
+```
+
+What a stopped answer costs is read from the seller's own record, not assumed.
+
+Only the edges are synthetic: GitHub sign-in, the chain, the sellers and their
+engine come from the CLI end-to-end tests, in a temporary home. The chain
+confirms a transaction after 2 seconds and finalizes it 13 seconds later. The
+app runs hidden and never takes the focus, reads no installed profile and
+reaches no outside address.
+
+After every step the run compares what the window says (balance, openings,
+channels, charges, returned money and texts) with what the synthetic chain and
+the sellers' own records hold. A figure has 25 seconds to catch up with the
+chain; "Unknown" money is a difference after 5 seconds, a stopped answer that
+does not know its charge after 10 seconds, money that could not be read after 5
+seconds, and more money than exists (by over 0.001 USDC) at once. Channel rows
+are compared by model, amounts and state, not by seller or end time. Any
+difference fails the run, even when the payment itself is right. When a case
+ends it prints its temporary directory, which keeps one numbered screenshot per
+view and `report.json`, with each difference as `read` and `expected`, and the
+machine load at each step. Look at the screenshots too: the run compares money
+and known texts, not layout. With a heavily loaded machine, repeat a timing
+difference before treating it as a defect.
+
+The run needs Electron's own download. If it is missing the run fails and names
+the command: `node apps/desktop/node_modules/electron/install.js`.
 
 `desktop:package` builds an unsigned app for one target under
 `apps/desktop/dist/packages/`, and its release archives with `.sha256` files

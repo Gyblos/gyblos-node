@@ -1,4 +1,5 @@
 import { MAINNET } from '@gyblos/config/network';
+import { requestBuyerFundingRefresh } from '@gyblos/desktop/buyer-funding-refresh';
 import { CHANNEL_ROWS } from '@gyblos/desktop/channel-rows';
 import type { DesktopChannel } from '@gyblos/desktop/channels-model';
 import { ComposerFunding } from '@gyblos/desktop/composer-funding-view';
@@ -8,7 +9,25 @@ import { useChatFunding } from '@gyblos/desktop/use-chat-funding';
 import { emptyX402 } from '@gyblos/desktop/x402-model';
 import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 
-import { MONEY_CASE, MONEY_PAGE } from './desktop-money-case';
+import {
+  moneyChannel as channel,
+  MONEY_CASE,
+  MONEY_PAGE,
+  OTHER_PAYER,
+  PAYER,
+  READ_MS,
+  wallet,
+} from './desktop-money-case';
+import {
+  delays,
+  installHost,
+  LONG_TIMER_MS,
+  seen,
+  SETTLE_MS,
+  SHORT_TIMER_MS,
+  sleep,
+} from './desktop-money-host';
+import { refundCases } from './desktop-money-refund';
 
 type ReactPorts = {
   createElement(
@@ -20,127 +39,21 @@ type ReactPorts = {
   createRoot(root: HTMLElement): { render(element: unknown): void };
 };
 
-const PAYER = 'BcCTMCyWh1GHxKTfavFh5tTJ1pRNwtkdiRnXH78MDEb';
-const OTHER_PAYER = 'So11111111111111111111111111111111111111112';
-const LIST_MS = 5;
-const READ_MS = 120;
-const LONG_TIMER_MS = 1000;
-const SHORT_TIMER_MS = 40;
-const SETTLE_MS = 600;
-const RETRY_MS = 1200;
-
-const channel = (
-  depositPending: boolean,
-  usedAtomic = depositPending ? '0' : '10000',
-): DesktopChannel => ({
-  sellerNodeId: 'ab'.repeat(32),
-  seller: PAYER,
-  channelId: PAYER,
-  state: depositPending
-    ? BUYER_CHANNEL_STATES.OPENING
-    : BUYER_CHANNEL_STATES.OPEN,
-  usedAtomic,
-  depositAtomic: '1000000',
-  depositPending,
-  refundSettled: false,
-  expiresAt: Number.MAX_SAFE_INTEGER,
-  returnsAtomic: null,
-  withdrawDelaySeconds: 0,
-  legacy: false,
-  withdrawRequested: false,
-  models: [],
-  closedAt: null,
-});
-
-const wallet: {
-  atomic: string | null;
-  silent: boolean;
-  channels: DesktopChannel[];
-  readMs: number;
-  misses: number;
-  payer: string;
-  listMs: number;
-} = {
-  atomic: '2000000',
-  silent: false,
-  channels: [],
-  readMs: READ_MS,
-  misses: 0,
-  payer: PAYER,
-  listMs: LIST_MS,
-};
-let lists = 0;
-let watched = 0;
-let reads = 0;
-let underlying: Promise<string | null> | undefined;
-function walletRead() {
-  reads++;
-  underlying ??= (async () => {
-    const { atomic, readMs } = wallet;
-    await sleep(readMs);
-    underlying = undefined;
-    return atomic;
-  })();
-  return underlying;
-}
-const delays: number[] = [];
-const nativeTimeout = window.setTimeout.bind(window);
-const nativeInterval = window.setInterval.bind(window);
-const sleep = (ms: number) =>
-  new Promise<void>((resolve) => {
-    nativeTimeout(resolve, ms);
-  });
-
-function installHost() {
-  Object.assign(window, {
-    setTimeout: (run: () => void, ms = 0) => {
-      if (ms < LONG_TIMER_MS) return nativeTimeout(run, ms);
-      return nativeTimeout(() => {
-        delays.push(ms);
-        run();
-      }, SHORT_TIMER_MS);
-    },
-    setInterval: (run: () => void, ms = 0) =>
-      nativeInterval(run, ms < LONG_TIMER_MS ? ms : SHORT_TIMER_MS),
-    desktopFunding: {
-      balance: async (): Promise<BuyerFunding | null> => {
-        const silent = wallet.silent || wallet.misses > 0;
-        if (wallet.misses > 0) wallet.misses--;
-        const atomic = await walletRead();
-        if (silent) return null;
-        return {
-          network: MAINNET,
-          payer: wallet.payer,
-          balanceAtomic: atomic,
-          faucetAvailable: false,
-          channelRemainingAtomic: null,
-          ...(atomic === null && { lastBalanceAtomic: '2000000' }),
-        };
-      },
-    },
-    desktopChannels: {
-      list: async () => {
-        lists++;
-        const channels = [...wallet.channels];
-        await sleep(wallet.listMs);
-        return { channels, solLamports: null };
-      },
-    },
-  });
-}
-
 let setBusy: (busy: boolean) => void = () => {};
 let setPayer: (payer: string) => void = () => {};
+let setActive: (active: boolean) => void = () => {};
 let setPreparedAt: (at: number) => void = () => {};
 function page({ createElement, useState }: ReactPorts) {
   const [busy, change] = useState(false);
   setBusy = change;
   const [payer, changePayer] = useState(wallet.payer);
   setPayer = changePayer;
+  const [active, changeActive] = useState(true);
+  setActive = changeActive;
   const [preparedAt, changePreparedAt] = useState(0);
   setPreparedAt = changePreparedAt;
   const { shown, loading } = useChatFunding({
-    active: true,
+    active,
     payer,
     offerId: 'offer',
     busy,
@@ -180,7 +93,26 @@ function page({ createElement, useState }: ReactPorts) {
   );
 }
 
+async function openOne() {
+  wallet.channels = [channel(true)];
+  setBusy(true);
+  await sleep(SETTLE_MS);
+}
+
+async function listAgain() {
+  setBusy(true);
+  await sleep(SETTLE_MS);
+  setBusy(false);
+  await sleep(SETTLE_MS);
+}
+
+async function openLong() {
+  await openOne();
+  await sleep(MONEY_PAGE.OPENING_LIMIT_MS + SETTLE_MS);
+}
+
 const cases: Record<string, () => Promise<void>> = {
+  ...refundCases(listAgain, (active) => setActive(active)),
   [MONEY_CASE.DEPOSIT]: async () => {
     setBusy(true);
     await sleep(SHORT_TIMER_MS);
@@ -272,7 +204,7 @@ const cases: Record<string, () => Promise<void>> = {
     await sleep(SHORT_TIMER_MS);
     setBusy(false);
     await sleep(SETTLE_MS);
-    reads = 0;
+    seen.reads = 0;
     setBusy(true);
     await sleep(SHORT_TIMER_MS);
     wallet.channels = [channel(false, '20000')];
@@ -287,13 +219,102 @@ const cases: Record<string, () => Promise<void>> = {
     await sleep(2 * SETTLE_MS);
   },
   [MONEY_CASE.PICK_IDLE]: async () => {
-    lists = 0;
+    seen.lists = 0;
     setPreparedAt(Date.now() - CHANNEL_ROWS.preparedWatchMs + SETTLE_MS / 2);
     await sleep(SETTLE_MS);
-    watched = lists;
+    seen.watched = seen.lists;
+  },
+  [MONEY_CASE.OPENING]: async () => {
+    await openOne();
+    wallet.atomic = '1000000';
+    setBusy(false);
+    await sleep(SETTLE_MS);
+    wallet.channels = [channel(false)];
+    wallet.chainAtomic = '1990000';
+    await sleep(SETTLE_MS);
+  },
+  [MONEY_CASE.OPENING_TOP_UP]: async () => {
+    await openOne();
+    wallet.atomic = '1000000';
+    setBusy(false);
+    await sleep(SETTLE_MS);
+    wallet.atomic = '2000000';
+    wallet.chainAtomic = '3000000';
+    setBusy(true);
+    await sleep(SHORT_TIMER_MS);
+    setBusy(false);
+    await sleep(SETTLE_MS);
+  },
+  [MONEY_CASE.OPENING_LONG]: openLong,
+  [MONEY_CASE.OPENING_CLOCK_BACK]: async () => {
+    seen.sleptMs = -CHANNEL_ROWS.openingTotalMs;
+    await openLong();
+  },
+  [MONEY_CASE.OPENING_AFTER_IDLE]: async () => {
+    await sleep(MONEY_PAGE.OPENING_LIMIT_MS);
+    wallet.atomic = '1000000';
+    wallet.chainAtomic = '1000000';
+    await openOne();
+  },
+  [MONEY_CASE.OPENING_AFTER_SLEEP]: async () => {
+    seen.sleptMs = CHANNEL_ROWS.openingTotalMs;
+    wallet.atomic = '1000000';
+    await openOne();
+  },
+  [MONEY_CASE.OPENING_OLD_READING]: async () => {
+    const settled = channel(false, '0');
+    wallet.channels = [{ ...settled, state: BUYER_CHANNEL_STATES.UNCERTAIN }];
+    setBusy(true);
+    await sleep(SETTLE_MS);
+    seen.sleptMs = CHANNEL_ROWS.openingTotalMs;
+    wallet.atomic = '1000000';
+    wallet.channels = [settled];
+    setBusy(false);
+    await sleep(READ_MS / 2);
+    wallet.channels = [settled, { ...channel(true), channelId: OTHER_PAYER }];
+    setBusy(true);
+    await sleep(SETTLE_MS);
+  },
+  [MONEY_CASE.OPENING_RENEWED]: async () => {
+    await sleep(MONEY_PAGE.OPENING_LIMIT_MS);
+    wallet.atomic = '3000000';
+    wallet.chainAtomic = '3000000';
+    setBusy(true);
+    await sleep(SETTLE_MS);
+    wallet.channels = [channel(true)];
+    setBusy(false);
+    await sleep(SETTLE_MS);
+  },
+  [MONEY_CASE.OPENING_AFTER_SPENT]: async () => {
+    wallet.atomic = '1000000';
+    wallet.chainAtomic = '1000000';
+    wallet.channels = [channel(false, '1000000'), channel(true)];
+    setBusy(true);
+    await sleep(SETTLE_MS);
+  },
+  [MONEY_CASE.OPENING_OTHER_WALLET]: async () => {
+    await openOne();
+    wallet.payer = OTHER_PAYER;
+    wallet.atomic = '2000000';
+    wallet.chainAtomic = '3000000';
+    setPayer(OTHER_PAYER);
+    await sleep(2 * SETTLE_MS);
+  },
+  [MONEY_CASE.SELLER_UNREAD]: async () => {
+    wallet.sellerSilent = true;
+    wallet.atomic = '1000000';
+    wallet.channels = [channel(false)];
+    wallet.chainAtomic = '1990000';
+    requestBuyerFundingRefresh();
+    await sleep(2 * SETTLE_MS);
+  },
+  [MONEY_CASE.BUYER_STOPPED]: async () => {
+    wallet.silent = true;
+    requestBuyerFundingRefresh();
+    await sleep(2 * SETTLE_MS);
   },
   [MONEY_CASE.OUTAGE]: async () => {
-    await sleep(RETRY_MS);
+    await sleep(2 * SETTLE_MS);
   },
 };
 
@@ -301,9 +322,9 @@ function text(id: string) {
   const section = document.getElementById(id);
   if (!section) return '';
   const walker = document.createTreeWalker(section, NodeFilter.SHOW_TEXT);
-  const parts: string[] = [];
-  while (walker.nextNode()) parts.push(walker.currentNode.nodeValue ?? '');
-  return parts.join(' ').replace(/\s+/g, ' ').trim();
+  let words = '';
+  while (walker.nextNode()) words += ' ' + (walker.currentNode.nodeValue ?? '');
+  return words.replace(/\s+/g, ' ').trim();
 }
 
 export async function startMoneyPage(react: ReactPorts) {
@@ -317,9 +338,12 @@ export async function startMoneyPage(react: ReactPorts) {
   root.id = 'root';
   document.body.append(root);
   const frames: string[] = [];
+  const chain: string[] = [];
   const note = () => {
     const frame = text('bar') + MONEY_PAGE.SEPARATOR + text('chat');
-    if (frames.at(-1) !== frame) frames.push(frame);
+    if (frames.at(-1) === frame) return;
+    frames.push(frame);
+    chain.push(wallet.chainAtomic);
   };
   new MutationObserver(note).observe(root, {
     childList: true,
@@ -330,19 +354,21 @@ export async function startMoneyPage(react: ReactPorts) {
   if (slowStart) await sleep(SHORT_TIMER_MS);
   else if (!outage) await sleep(SETTLE_MS);
   frames.length = 0;
+  chain.length = 0;
   note();
   await cases[name]?.();
   const output = document.createElement('script');
   output.type = 'application/json';
   output.id = MONEY_PAGE.RESULT_ID;
-  const settledLists = lists;
+  const settledLists = seen.lists;
   await sleep(LONG_TIMER_MS / 4);
   output.textContent = JSON.stringify({
     frames,
+    chain,
     delays,
-    reads,
-    watched,
-    listsAfter: lists - settledLists,
+    reads: seen.reads,
+    watched: seen.watched,
+    listsAfter: seen.lists - settledLists,
   });
   document.body.append(output);
   document.documentElement.dataset.probePassed = 'done';

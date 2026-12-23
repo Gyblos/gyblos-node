@@ -26,3 +26,10 @@ export async function settledConfig(
     question: { maxTokens: config.question.maxTokens, inputTokens },
   };
 }
+
+export function channelSeller({
+  request,
+  previousSeller,
+}: Pick<BuyerSelectionConfig, 'request' | 'previousSeller'>) {
+  return request.maxAtomic === '0' ? undefined : previousSeller;
+}

@@ -10,6 +10,7 @@ import { BUYER_OPENING_RECONCILE, PAID_BUYER_HTTP_MS } from './constants';
 import { withQuestion } from './free-route';
 import type { BuyerExecutionFactory } from './free-startup';
 import { requireBuyerIdentity } from './identity';
+import { answeredSellers } from './known-sellers';
 import { recordChosenListing } from './listing-record';
 import { listingRenewal } from './listing-renewal';
 import { routedRequest } from './model-routes';
@@ -44,6 +45,7 @@ function sessionExecutor(
   state: SessionState,
   buyer: string,
   router: ReturnType<typeof sessionRouter>,
+  answers: ReturnType<typeof answeredSellers>,
 ): Awaited<ReturnType<BuyerExecutionFactory>>['execute'] {
   const access = context.sessionAccess?.welcome;
   const prices = options.desktopChosenPrices;
@@ -71,7 +73,7 @@ function sessionExecutor(
     const renewal = listingRenewal();
     const sessionPort = sessionSelection(
       context,
-      options,
+      answers.watching(options),
       buyer,
       () => retries.request(request),
       input,
@@ -79,6 +81,7 @@ function sessionExecutor(
       manager.previousSeller,
       model?.sellerChoice,
       renewal,
+      answers,
     );
     let unfit = false;
     const chosen = Boolean(model?.sellerChoice);
@@ -166,6 +169,14 @@ function sessionChat(
   });
 }
 
+function recentSellers(state: SessionState) {
+  return answeredSellers(async () => {
+    const stopped = retiring.stoppedSellers(state);
+    const open = await retiring.usableChannels(state);
+    return open.filter((nodeId) => !stopped.includes(nodeId));
+  });
+}
+
 export async function startSessionQuoteRuntime(
   context: Context,
   options: BuyerStartupOptions,
@@ -177,11 +188,9 @@ export async function startSessionQuoteRuntime(
   requireBuyerIdentity(prepared.config, prepared.identity);
   const token = await endpointToken();
   const state: SessionState = { selections: new Map(), sending: new Map() };
-  const manager = makeManager(
-    context,
-    withOpeningActivity(state, options),
-    policy,
-    state,
+  const answers = recentSellers(state);
+  const manager = answers.recording(
+    makeManager(context, withOpeningActivity(state, options), policy, state),
   );
   const keyGate = startKeyGate(context, state, manager);
   state.releaseOpening = manager.resolveOpening;
@@ -203,8 +212,10 @@ export async function startSessionQuoteRuntime(
     state,
     buyer,
     router,
+    answers,
   );
   return {
+    known: answers.known,
     confirmKeyCharge: manager.confirmKeyCharge,
     keyFollowUp: manager.keyFollowUp,
     bindKeysBlocked: keyGate.bind,
