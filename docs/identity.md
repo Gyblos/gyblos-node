@@ -240,9 +240,11 @@ signatures, RPC URLs, keys or payment journals.
   removes security history.
 - Writes use an exclusive lock, a unique temporary file, file sync, atomic
   rename and parent sync where supported.
-- Contention, stale locks, malformed or unsafe files, failed writes and observed
-  rollback or disappearance fail closed. Symlinked path components, symlinks,
-  hard links and special files are refused; use a canonical home path.
+- A lock left by a process that ended is replaced; one that may be in use is not
+  ([left-over locks](recovery.md#left-over-lock-files)).
+- Contention, malformed or unsafe files, failed writes and observed rollback or
+  disappearance fail closed. Symlinked path components, symlinks, hard links and
+  special files are refused; use a canonical home path.
 
 > **Caution:** Don't clear the state file or lock to make a seller pass. The
 > buyer cannot detect a filesystem rollback or a full deletion across a fresh

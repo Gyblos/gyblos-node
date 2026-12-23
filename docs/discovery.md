@@ -179,16 +179,17 @@ and Administrators, read from their ACLs; directory synchronization is skipped.
 Updates run under an exclusive `discovery-state-v2.lock`. The buyer stops
 selection, and does not repair anything on its own, when:
 
-- the lock exists (the buyer never breaks it, even after a crash);
+- another process may hold the lock
+  ([left-over locks](recovery.md#left-over-lock-files));
 - the state is malformed, has unsafe permissions (or, on Windows, permissions
   that cannot be read), or cannot be persisted;
 - the state reaches 1 MiB, or 1,024 identities outside open discovery
   (tombstones and high-water marks are never pruned there).
 
-Repair is a deliberate operator step: stop every buyer that uses this home
-before you remove a leftover lock. Never delete the state file to clear an
-error, because that also drops the replay protection it holds. Power-loss
-durability on Windows is not established.
+Stop every buyer that uses this home before you remove a lock the buyer refuses
+to replace. Never delete the state file to clear an error, because that also
+drops the replay protection it holds. Power-loss durability on Windows is not
+established.
 
 ### Open discovery
 
@@ -352,13 +353,15 @@ hardware anti-rollback anchor.
 
 A crash, a forced kill (`kill -9`), Ctrl-\\, closing the terminal or power loss
 can leave `public-sequence-v2.lock` behind. Ctrl-C and a normal stop wait for
-the write in progress and remove it. The seller never breaks it on its own, and
-`gyblos doctor` reports `SEQUENCE_LOCK_PRESENT`. To recover:
+the write in progress and remove it. The seller replaces the lock when it can
+prove that nobody uses it ([left-over locks](recovery.md#left-over-lock-files)).
+Otherwise, for example after the home moved to another computer or its container
+was recreated, `gyblos doctor` reports `SEQUENCE_LOCK_PRESENT`. To recover:
 
 1. Stop every seller that uses this `GYBLOS_HOME`, including a lab harness. For
    example, check with `pgrep -fl 'gyblos|seller start'`.
 2. In the seller directory, remove `public-sequence-v2.lock` and any
-   `public-sequence-v2.json.*.tmp` beside it.
+   `public-sequence-v2.lock.*` or `public-sequence-v2.json.*.tmp` beside it.
 3. Run `gyblos doctor` again. `SEQUENCE_LOCK_PRESENT` no longer appears.
 
 Never edit or delete `public-sequence-v2.json` itself.

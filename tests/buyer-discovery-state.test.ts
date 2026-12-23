@@ -9,7 +9,6 @@ import {
   rm,
   stat,
   symlink,
-  utimes,
   writeFile,
 } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -24,6 +23,7 @@ import { homeLayout } from '@gyblos/config/home';
 import { CONTROL_CODES, PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
 
 import { discoveryHome, discoveryRun } from './support/buyer-discovery';
+import { abandonedLocks } from './support/left-lock';
 
 void test('discovery replay metadata survives restart and permits only identical equal-sequence refresh', async () => {
   const home = await discoveryHome();
@@ -208,27 +208,26 @@ void test('a held discovery lock fails closed and never removes another process 
     await home.close();
   }
 });
-void test('a lock left by a crashed observer is reclaimed once stale', async () => {
-  const home = await discoveryHome();
-  const run = await discoveryRun();
-  const path = join(
-    homeLayout(home.environment).roles.buyer,
-    BUYER_DISCOVERY.lockFile,
-  );
-  try {
-    await writeFile(path, '', { mode: 0o600 });
-    const stale = new Date(Date.now() - BUYER_DISCOVERY.lockStaleMs - 1_000);
-    await utimes(path, stale, stale);
-    assert.equal(await home.state.observe(run.known), true);
-    assert.equal(
-      home.state.eligible(run.config.sellers, run.context.now()).length,
-      1,
+for (const { name, leave } of abandonedLocks())
+  void test(`a discovery lock left ${name} is taken by the next buyer`, async () => {
+    const home = await discoveryHome();
+    const run = await discoveryRun();
+    const path = join(
+      homeLayout(home.environment).roles.buyer,
+      BUYER_DISCOVERY.lockFile,
     );
-  } finally {
-    await run.wire.close();
-    await home.close();
-  }
-});
+    try {
+      await leave(path);
+      assert.equal(await home.state.observe(run.known), true);
+      assert.equal(
+        home.state.eligible(run.config.sellers, run.context.now()).length,
+        1,
+      );
+    } finally {
+      await run.wire.close();
+      await home.close();
+    }
+  });
 void test('a fresh lock left in place is never removed by a failed claim', async () => {
   const home = await discoveryHome();
   const run = await discoveryRun();

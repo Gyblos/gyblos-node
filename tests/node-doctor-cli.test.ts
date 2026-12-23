@@ -33,6 +33,7 @@ import {
   snapshot,
   withOllama,
 } from './support/doctor-fixture';
+import { leaveLock, leaveOldLock, otherHostOwner } from './support/left-lock';
 import { FAKE_SECRET, REPOSITORY_ROOT } from './support/node-config-fixtures';
 
 void test('doctor: a ready free seller exits 0, prints its public identity and changes nothing', () =>
@@ -171,14 +172,17 @@ void test('doctor: an unsafe seller directory or leftover sequence lock is repor
       /FAIL\s+sequence\s+PUBLIC_SEQUENCE_UNAVAILABLE/,
     );
     await chmod(run.seller, 0o700);
-    await writeFile(join(run.seller, 'public-sequence-v2.lock'), '');
+    const lock = join(run.seller, 'public-sequence-v2.lock');
+    await leaveOldLock(lock);
+    assert.match(line((await doctor(run)).output, 'sequence'), /OK\s+sequence/);
+    await leaveLock(lock, otherHostOwner);
     const locked = await doctor(run);
     assert.match(
       line(locked.output, 'sequence'),
       /FAIL\s+sequence\s+SEQUENCE_LOCK_PRESENT/,
     );
     assert.equal(locked.code, 1);
-    await rm(join(run.seller, 'public-sequence-v2.lock'));
+    await rm(lock);
     await writeFile(
       join(run.seller, 'public-sequence-v2.json'),
       JSON.stringify({

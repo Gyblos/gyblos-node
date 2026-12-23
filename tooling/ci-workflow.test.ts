@@ -181,6 +181,8 @@ const WINDOWS_CLI_TESTS = [
   'tests/windows-acl.test.ts',
   'tests/buyer-discovery-windows.test.ts',
   'tests/windows-seller.test.ts',
+  'tests/process-lock-crash.test.ts',
+  'tests/open-file-holders.test.ts',
 ];
 
 void test('ci workflow: the Windows job runs on every change that reaches it outside post-merge', () => {

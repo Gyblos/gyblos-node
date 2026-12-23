@@ -288,7 +288,7 @@ async function startOwnedFreeBuyer(
   diagnostics?: DiagnosticSink,
 ) {
   const telemetryEnabled = await loadLocalTelemetry(process.env);
-  const prepared = await buyerSelection(options);
+  const prepared = await buyerSelection(options, options.recoveryOnly);
   prepared.buyerAccessToken = options.buyerAccessToken;
   const { request } = prepared.config;
   checkFreeRequest(request);

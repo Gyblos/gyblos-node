@@ -32,6 +32,15 @@ Every control client of one buyer endpoint shares one connection per seller
   and a request made after that dials again. A native dial cannot be cut short,
   so its connection is closed if it completes later. Only the client that
   started a dial waits for it when it closes;
+- when the connection drops or the stream ends before a complete answer, the
+  client repeats that request once on a new connection, inside the same
+  deadline. Each client does this once; every selection pass creates its own
+  client. A refusal with a reason, a complete but invalid answer, a cancelled
+  request and an expired deadline are never repeated. A seller that is over a
+  limit can close the connection without a reason; the buyer cannot tell that
+  from a drop, so it asks once more. Repeating is safe because the seller
+  reserves nothing for a quote, the buyer accepts one answer, and a promo code
+  stays valid for the buyer that used it;
 - the wait for a turn counts against each request's own deadline and against the
   quote window;
 - requests wait when they would exceed the rate the seller accepts, with one
@@ -44,5 +53,8 @@ Every control client of one buyer endpoint shares one connection per seller
 - A seller that stops answering fails the questions that were waiting behind the
   unanswered request too, and is set aside as before. Other sellers are not
   affected.
+- One dropped connection no longer sets a seller aside or ends a chat. Two in
+  one question still do. A seller can receive the same request twice, and each
+  counts against its request rate.
 - The seller's limits do not change, so a buyer with this change works with
   sellers that have not updated.

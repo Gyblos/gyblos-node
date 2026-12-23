@@ -42,7 +42,7 @@ const BUILD_ROOTS = [
 const WINDOWS_ROOTS = [
   /^tooling\/(?:native-build|npm-packages)/,
   /^apps\/node\/src\/cli\.ts$/,
-  /^tests\/(?:windows-acl|buyer-discovery-windows|windows-seller|free-execution-iroh|iroh-transport|node-startup-failure)\.test\.ts$/,
+  /^tests\/(?:windows-acl|buyer-discovery-windows|windows-seller|free-execution-iroh|iroh-transport|node-startup-failure|process-lock-crash|open-file-holders)\.test\.ts$/,
   /^tests\/lab\/seller-daemon-files\.test\.ts$/,
 ];
 

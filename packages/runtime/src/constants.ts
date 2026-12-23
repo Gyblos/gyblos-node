@@ -122,9 +122,20 @@ export const PRIVATE_FILE_CODES = {
   UNAVAILABLE: 'PRIVATE_FILE_UNAVAILABLE',
 } as const;
 export const PRIVATE_FILE_READ = { attempts: 5 } as const;
-// A process lock file holds only its owner record; the guard beside it serializes takeovers.
 export const PROCESS_LOCK = {
   maxBytes: 1024,
   maxPid: 2_147_483_647,
   guardSuffix: '.takeover',
+  successorSuffix: '.next',
+  emptyGraceMs: 10_000,
+  maxLinks: 2,
+  holderCheckMs: 10_000,
+  placeReadMs: 2_000,
 } as const;
+export const NO_HARD_LINK_CODES: ReadonlySet<string> = new Set([
+  'EPERM',
+  'ENOTSUP',
+  'EOPNOTSUPP',
+  'EXDEV',
+  'ENOSYS',
+]);
