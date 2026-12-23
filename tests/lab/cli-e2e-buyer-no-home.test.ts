@@ -15,7 +15,7 @@ type Run = (args: readonly string[]) => ReturnType<typeof cliE2eRun>;
 async function inEmptyHome(check: (run: Run) => Promise<void>) {
   const workspace = await createAcceptanceWorkspace();
   try {
-    await check((args) =>
+    const run: Run = (args) =>
       cliE2eRun(args, {
         cwd: workspace.root,
         env: cliE2eEnvironment({
@@ -24,7 +24,13 @@ async function inEmptyHome(check: (run: Run) => Promise<void>) {
           [CLI_E2E_ENV.terminal]: '1',
           [CLI_E2E_ENV.stderrTerminal]: '1',
         }),
-      }),
+      });
+    await check(run);
+    const doctor = await run(['buyer', 'doctor']);
+    assert.deepEqual([doctor.code, doctor.stderr], [1, '']);
+    assert.equal(
+      doctor.stdout.split('\n')[1],
+      `  FAIL  home       ${NO_BUYER}`,
     );
   } finally {
     await workspace.close();
@@ -57,7 +63,7 @@ async function refusesBoth(run: Run, args: readonly string[]) {
 }
 
 void test(
-  'buyer start, free, account and doctor commands answer an empty home with the same sentence and exit code',
+  'buyer start, free and account commands answer an empty home with the same sentence and exit code',
   { timeout: CLI_E2E.caseMs },
   () =>
     inEmptyHome(async (run) => {
@@ -72,12 +78,6 @@ void test(
         ['buyer', 'logout'],
       ])
         await refusesBoth(run, args);
-      const doctor = await run(['buyer', 'doctor']);
-      assert.deepEqual([doctor.code, doctor.stderr], [1, '']);
-      assert.equal(
-        doctor.stdout.split('\n')[1],
-        `  FAIL  home       ${NO_BUYER}`,
-      );
     }),
 );
 

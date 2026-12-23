@@ -54,6 +54,8 @@ void test(
       const id = seller.role.nodeId.slice(0, 8);
       await buyer.start();
       assert.equal((await buyer.ask(QUESTION)).execution, 'paid');
+      const money = async () => [await buyer.balance(), await buyer.pool()];
+      const before = await money();
 
       for (const args of [
         ['buyer', 'chat'],
@@ -83,6 +85,7 @@ void test(
         (await failure(buyer, ['buyer', 'channels', 'close', id])).code,
         running.code,
       );
+      assert.deepEqual(await money(), before);
       assert.equal((await buyer.current().stop()).code, 0);
       assert.equal((await buyer.run(['buyer', 'chat'], ['/exit'])).code, 0);
     } finally {

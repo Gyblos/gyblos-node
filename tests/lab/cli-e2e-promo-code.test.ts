@@ -60,12 +60,13 @@ async function promoHost(host: CliE2eHost) {
 }
 
 void test(
-  'buyer free: an offer that asks for a code refuses no code, the code of another seller and an expired one',
+  'buyer free: an offer that asks for a code refuses no code, the code of another seller and an expired one, then answers a valid one',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
     const host = await cliE2eHost();
     try {
-      const { seller, day, buyer, balance, later, ask } = await promoHost(host);
+      const { seller, day, week, buyer, balance, later, ask } =
+        await promoHost(host);
       const other = await host.seller(CLI_E2E_OFFERS.FREE);
       const foreign = await mintPromo(other, 10_000, 7);
 
@@ -81,6 +82,10 @@ void test(
         [10_000, 0],
         [10_000, 0],
       ]);
+
+      await savePromo(buyer, week);
+      await later(PAUSE_MS);
+      assert.deepEqual(await ask(), ANSWERED);
       assert.deepEqual(await redeemedPromos(other), [[10_000, 0]]);
       assert.deepEqual(await buyer.pool(), []);
       assert.equal(await buyer.balance(), balance);
