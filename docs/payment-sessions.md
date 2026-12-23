@@ -555,11 +555,15 @@ about.
 
 - If the seller no longer holds the request, the buyer releases it and keeps the
   channel.
-- If the seller still holds it, or answers the next request as busy because of
-  it, the buyer closes the channel with the total both agree on. The rest of the
-  deposit returns to the wallet and the next request opens a new channel. A
-  request refused this way was never sent. A seller that is busy with other
-  buyers uses another code, and its channel stays open.
+- If the seller still holds it, or answers the next request as busy with that
+  amount still reserved, the buyer closes the channel with the total both agree
+  on. The rest of the deposit returns to the wallet and the next request opens a
+  new channel. A request refused this way was never sent.
+- A seller can also answer busy for a moment because it is attending another
+  buyer. When nothing is reserved, the buyer keeps the channel and closes it
+  only if the seller refuses the next request on it the same way.
+- A busy refusal that arrives after part of the answer was shown proves nothing:
+  the request stays in doubt.
 
 Until that proof arrives, or the channel settles on chain, that seller stays
 blocked and nothing is released. A seller that answers with a different total or
@@ -819,9 +823,10 @@ and the refusal came before any generation. The next request reads the channel,
 finds it closed and opens a new one.
 
 Free execution loads no payment signer, paid tokenizer or payment RPC and
-creates no journal, deposit or settlement. It still reads payment state: an
-unresolved payment, unsafe state or another process's payment lock blocks free
-calls too. The buyer never clears or takes over a lock to run a free call.
+creates no journal, deposit or settlement. It still reads payment state: unsafe
+state or another process's payment lock blocks free calls too, and an unresolved
+payment blocks the free calls to its own seller. The buyer never clears or takes
+over a lock to run a free call.
 
 The buyer endpoint requires its private bearer token on every request, because
 it can spend. Tools use separate [bounded API keys](buyer-api-keys.md). A

@@ -30,6 +30,7 @@ export async function withBuyerApiKeys(
     runtime.bindKeysBlocked?.(
       (seller) => apiKeys.blocked(seller),
       () => apiKeys.reconcileAbandoned(),
+      () => apiKeys.reviewable().map((item) => item.sellerNodeId),
     );
     return {
       ...runtime,

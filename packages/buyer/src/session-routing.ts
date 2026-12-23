@@ -98,6 +98,15 @@ export function sellerDoubts(
     return keyInReview(nodeId);
   };
 }
+export function doubtfulWithKeys(
+  manager: { doubtful(): Promise<string[]> },
+  state: KeyReviewState,
+) {
+  return async () => [
+    ...(await manager.doubtful()),
+    ...(state.keySellers?.() ?? []),
+  ];
+}
 export function noCandidateLeft(error: unknown) {
   return error instanceof FreeSelectionFailure;
 }

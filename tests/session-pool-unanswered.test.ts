@@ -148,7 +148,7 @@ void test('a seller that still holds the cut question is asked to close that cha
   assert.equal(entry.stored.snapshot.cumulativeAtomic, cumulativeAtomic);
 });
 
-void test('a seller that refuses the next question as busy because it still holds the cut one closes that channel, and the refused question counts as never sent', async (t) => {
+void test('a seller that refuses two questions in a row as busy because it still holds the cut one closes that channel, and the refused questions count as never sent', async (t) => {
   const rig = await setup(t);
   const hung = await hangThirdRequest(t, rig);
   await hung.release('0');
@@ -157,14 +157,17 @@ void test('a seller that refuses the next question as busy because it still hold
   assert.equal(hung.seller.snapshot().state, SESSION_STATES.OPEN);
   const same = rig.fixture.offers[0]!;
   const generated = same.generations();
-  await assert.rejects(
-    rig.buyer.execute(
-      await same.quote(4),
-      same.input,
-      AbortSignal.timeout(WAIT_MS),
-    ),
-    (error) => error instanceof UnsentSellerBusyError && error.waitable,
-  );
+  for (const index of [4, 5]) {
+    assert.equal(hung.seller.snapshot().state, SESSION_STATES.OPEN);
+    await assert.rejects(
+      rig.buyer.execute(
+        await same.quote(index),
+        same.input,
+        AbortSignal.timeout(WAIT_MS),
+      ),
+      (error) => error instanceof UnsentSellerBusyError && error.waitable,
+    );
+  }
   assert.equal(same.generations(), generated);
   assert.equal(hung.seller.snapshot().state, SESSION_STATES.CLOSED);
   assert.equal(await bounded(poolUnresolved(rig.buyer)), false);

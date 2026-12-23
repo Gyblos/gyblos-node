@@ -6,6 +6,7 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
   SESSION_STATES,
+  type SessionBuyer,
   type SessionRequest,
 } from '@gyblos/protocol/payment-session';
 import {
@@ -37,20 +38,30 @@ function declinedCode(code: string): DeclinedCode | undefined {
     return SESSION_CODES.REQUEST_DECLINED;
   return undefined;
 }
+const emptyRefusals = new WeakMap<object, string>();
+function refusedAgain(buyer: SessionBuyer, held: boolean) {
+  const { channelId, cumulativeAtomic } = buyer.snapshot();
+  const refusal = `${channelId}:${cumulativeAtomic}`;
+  const again = held || emptyRefusals.get(buyer) === refusal;
+  if (again) emptyRefusals.delete(buyer);
+  else emptyRefusals.set(buyer, refusal);
+  return again;
+}
 export async function verifyDecline<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   request: SessionRequest,
   channelId: string,
   signal: AbortSignal,
   failure: unknown,
+  shown: boolean,
 ): Promise<never> {
   const { buyer } = context.options;
   const refused =
     failure instanceof BatchClientError && failure.remote && failure.sent;
-  const holdsEarlier = refused && failure.code === SESSION_CODES.BUSY;
+  const busy = refused && failure.code === SESSION_CODES.BUSY;
   if (
     !refused ||
-    !(holdsEarlier || declinedCode(failure.code)) ||
+    (busy ? shown : !declinedCode(failure.code)) ||
     !buyer.releaseDeclined
   )
     throw failure;
@@ -64,18 +75,18 @@ export async function verifyDecline<Remote extends BatchDestination>(
       !('snapshot' in result) ||
       result.snapshot.state !== SESSION_STATES.OPEN ||
       result.snapshot.channelId !== channelId ||
-      (!holdsEarlier && result.snapshot.reservedAtomic !== '0') ||
+      (!busy && result.snapshot.reservedAtomic !== '0') ||
       result.snapshot.cumulativeAtomic !== buyer.snapshot().cumulativeAtomic
     )
       throw failure;
     await buyer.releaseDeclined(channelId, request);
-    if (holdsEarlier) await closeBatchChannel(context, signal);
+    if (busy && refusedAgain(buyer, result.snapshot.reservedAtomic !== '0'))
+      await closeBatchChannel(context, signal);
   } catch {
     throw failure;
   }
   await context.options.onDeclined?.();
-  if (holdsEarlier)
-    throw new UnsentSellerBusyError(context.terms.sellerNodeId, true);
+  if (busy) throw new UnsentSellerBusyError(context.terms.sellerNodeId, true);
   throw new DeclinedChannelRequest(
     context.terms.sellerNodeId,
     declinedCode(failure.code),

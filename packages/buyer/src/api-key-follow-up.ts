@@ -2,9 +2,16 @@ import type { FollowedKeys, KeyFollowUp } from '@gyblos/node/buyer-api-keys';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import { bounded } from '@gyblos/node/operation';
 
+import type { CredentialGate } from './channel-reconcile-observer';
+
+export type SellerReconcile = (
+  signal: AbortSignal,
+  sellerNodeId?: string,
+) => Promise<unknown>;
 export interface KeyReviewState {
-  keysBlocked?: (sellerNodeId?: string) => Promise<boolean>;
+  keysBlocked?: CredentialGate;
   reviewKeys?: () => Promise<void>;
+  keySellers?: () => string[];
 }
 interface PoolRow {
   expiresAt: number;
@@ -29,7 +36,7 @@ export class KeyReviewFollowUp implements KeyFollowUp {
   private stopped = false;
   constructor(
     private readonly lookup: KeyPoolLookup,
-    private readonly reconcile?: (signal: AbortSignal) => Promise<unknown>,
+    private readonly reconcile?: SellerReconcile,
   ) {}
   followProven(sellerNodeId: string, requestId: string) {
     const id = JSON.stringify([sellerNodeId, requestId]);
@@ -95,7 +102,8 @@ export class KeyReviewFollowUp implements KeyFollowUp {
       await keys.reconcileAbandoned(true).catch(() => {});
     else if (this.reconcile) {
       const deadline = AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs);
-      await bounded(this.reconcile(deadline), deadline).catch(() => {});
+      for (const id of new Set(followed.map((row) => row.sellerNodeId)))
+        await bounded(this.reconcile(deadline, id), deadline).catch(() => {});
     }
     for (const row of this.followed(keys)) {
       const pace = this.pace(row);

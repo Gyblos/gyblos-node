@@ -31,6 +31,7 @@ import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
 import { catalogServed, catalogSettingsFor } from './catalog-routes';
+import type { CredentialGate } from './channel-reconcile-observer';
 import { ownedChat, type OwnedChat } from './chat-owned';
 import { FREE_BUYER_STARTUP } from './constants';
 import { configuredBuyerAccess } from './desktop-api';
@@ -88,8 +89,9 @@ export type BuyerExecutionFactory = (context: {
   token?: string;
   apiKeys?: BuyerApiKeys;
   bindKeysBlocked?(
-    blocked: (sellerNodeId?: string) => Promise<boolean>,
+    blocked: CredentialGate,
     review: () => Promise<void>,
+    sellers: () => string[],
   ): void;
   confirmKeyCharge?: ConfirmKeyCharge;
   keyFollowUp?: KeyFollowUp;

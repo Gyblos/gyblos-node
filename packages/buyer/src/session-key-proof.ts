@@ -12,15 +12,19 @@ import {
   unrecordedKeyCharge,
 } from '@gyblos/payments-upto/batch-session';
 
-import { KeyReviewFollowUp, type KeyPoolLookup } from './api-key-follow-up';
+import {
+  KeyReviewFollowUp,
+  type KeyPoolLookup,
+  type SellerReconcile,
+} from './api-key-follow-up';
 import type { BuyerExecutionFactory } from './free-startup';
 import type { BuyerStartupOptions } from './session-requirements';
 
 function keyProof(
   context: Parameters<BuyerExecutionFactory>[0],
   options: BuyerStartupOptions,
-  reconcile?: (signal: AbortSignal) => Promise<unknown>,
-  release?: (signal: AbortSignal) => Promise<unknown>,
+  reconcile?: SellerReconcile,
+  release?: SellerReconcile,
   followUp?: Pick<KeyReviewFollowUp, 'followProven'>,
 ): ConfirmKeyCharge {
   const historicalSettlement = historicalSettlementReader();
@@ -36,7 +40,7 @@ function keyProof(
         : pool.legacy;
     const buyerNodeId = context.endpoint.id().toString();
     return reviewPayment(async (signal) => {
-      await release?.(signal).catch(() => undefined);
+      await release?.(signal, ref.sellerNodeId).catch(() => undefined);
       const declined = await declinedKeyCharge(paths, ref, scope, buyerNodeId);
       if (declined !== undefined) return declined;
       if (earlierRun && (await unrecordedKeyCharge(pool, ref)) !== undefined)
@@ -59,8 +63,8 @@ function keyProof(
                 signal,
               ),
       );
-      if (charge === undefined) return charge;
-      await reconcile?.(signal);
+      if (charge === undefined) return undefined;
+      await reconcile?.(signal, ref.sellerNodeId);
       followUp?.followProven(ref.sellerNodeId, ref.requestId);
       return charge;
     }, deadline);
@@ -70,7 +74,7 @@ export function keyCharges(
   context: Parameters<BuyerExecutionFactory>[0],
   options: BuyerStartupOptions,
   renewal: boolean,
-  reconcile: (signal: AbortSignal) => Promise<unknown>,
+  reconcile: SellerReconcile,
 ) {
   const keyFollowUp = new KeyReviewFollowUp(keyPoolRows(), reconcile);
   return {
