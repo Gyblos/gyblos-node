@@ -90,17 +90,19 @@ listed one.
 
 A seller also says no for a moment while it is listed and free. About every two
 minutes, between two answers, it checks its engine: it answers busy during the
-check, and that its catalog changed until the new one is signed. A question that
-arrived then went to another seller at once and paid a second deposit. In two
-measured conversations that happened 117 and 207 seconds after the start. So the
-seller of the buyer's newest open channel, the one automatic paid selection
-already prefers, is asked again before another one is accepted: after 250 ms,
-750 ms and 2 seconds more, and never for longer than 6 seconds in all. The price
-already obtained from the other seller is kept, so if those attempts fail the
-question goes there without choosing again. For the next 30 seconds the buyer
-still asks the first seller first, but does not wait for it. The first seller is
-not set aside: its channel may be the only money the buyer has left. Free
-questions, pinned sellers and buyers without a channel are unchanged.
+check, and that its catalog changed until the new one is signed. (Sellers with
+[ADR 0055](0055-serving-during-an-engine-check.md) go on serving during most
+checks; this rule also covers earlier ones.) A question that arrived then went
+to another seller at once and paid a second deposit. In two measured
+conversations that happened 117 and 207 seconds after the start. So the seller
+of the buyer's newest open channel, the one automatic paid selection already
+prefers, is asked again before another one is accepted: after 250 ms, 750 ms and
+2 seconds more, and never for longer than 6 seconds in all. The price already
+obtained from the other seller is kept, so if those attempts fail the question
+goes there without choosing again. For the next 30 seconds the buyer still asks
+the first seller first, but does not wait for it. The first seller is not set
+aside: its channel may be the only money the buyer has left. Free questions,
+pinned sellers and buyers without a channel are unchanged.
 
 A configured seller whose remembered records are still current is used from
 those records, as before this decision, without the 3-second limit.
