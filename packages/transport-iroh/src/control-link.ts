@@ -40,7 +40,6 @@ function linkTo(endpoint: Endpoint, nodeId: string): ControlLink {
 export function joinControlLink(endpoint: Endpoint, nodeId: string) {
   const link = linkTo(endpoint, nodeId);
   const user = {};
-  link.users.add(user);
   const others = () => link.users.size > Number(link.users.has(user));
   return {
     async run<T>(
@@ -49,6 +48,7 @@ export function joinControlLink(endpoint: Endpoint, nodeId: string) {
       milliseconds: number,
       signal: AbortSignal,
     ): Promise<T> {
+      link.users.add(user);
       const leave = await turn(link, signal);
       let timer: ReturnType<typeof idleTimeout> | undefined;
       try {

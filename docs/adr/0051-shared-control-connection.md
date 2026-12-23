@@ -24,9 +24,10 @@ Every control client of one buyer endpoint shares one connection per seller
   the exchange with the seller, never the answer to a question;
 - each client keeps its own catalog, presence and promo code. Only the
   connection is shared;
-- the connection closes when the last client leaves. A client that leaves or is
-  cancelled while others use the connection lets its request finish and drops
-  the result, because the seller closes the connection when a request is cut;
+- a client uses the connection from its first request. The connection closes
+  when the last of them leaves. A client that leaves or is cancelled while
+  others use the connection lets its request finish and drops the result,
+  because the seller closes the connection when a request is cut;
 - a request the seller does not answer within `queryMs` closes the connection,
   and a request made after that dials again. A native dial cannot be cut short:
   the next request waits for it to settle;

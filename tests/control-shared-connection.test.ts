@@ -164,14 +164,26 @@ void test('the last question to leave waits for the request it cut short', async
   const second = question();
   const controller = new AbortController();
   const cancelled = first.exchange({ first: true }, controller.signal);
+  const waiting = second.exchange({ second: true });
   await delay(20);
   controller.abort();
   await assert.rejects(cancelled, { code: CONTROL_CODES.CANCELLED });
   await first.close();
   assert.equal(seen.streams, 1);
   await second.close();
+  await assert.rejects(waiting, { code: CONTROL_CODES.CANCELLED });
   await second.settled();
   assert.deepEqual([seen.streams, seen.open], [0, 0]);
+});
+
+void test('a client that never asked anything does not keep the connection open', async () => {
+  const { seen, question } = oneConnectionSeller();
+  const idle = question();
+  const asked = question();
+  assert.deepEqual(await asked.exchange({ one: 1 }), { one: 1 });
+  await asked.close();
+  assert.equal(seen.open, 0);
+  await idle.close();
 });
 
 void test('many questions at once stay inside the request rate a seller accepts', async (t) => {
