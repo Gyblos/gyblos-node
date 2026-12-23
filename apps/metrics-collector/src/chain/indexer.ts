@@ -73,6 +73,7 @@ async function readCursor(orm: CollectorDatabase): Promise<ChainCursorState> {
     backfillBefore: row?.backfillBefore ?? null,
     backfillFull: row?.backfillFull === 1,
     backfillDone: row?.backfillDone === 1,
+    readTo: row?.readTo ?? null,
   };
 }
 
@@ -152,6 +153,7 @@ export async function runChainIndex(
     backfillBefore: null,
     backfillFull: false,
     backfillDone: false,
+    readTo: null,
   };
   const run: ChainRun = {
     orm,

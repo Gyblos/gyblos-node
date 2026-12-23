@@ -4,6 +4,8 @@ import { NETWORKS } from '../lib/config';
 import { PAGES } from '../lib/constants';
 import { requestNetwork } from '../lib/request-network';
 import { CONTROL_BUTTON } from './board/button';
+import { Icon } from './board/icon';
+import { BackIcon } from './icons';
 import { OtherNetworkLink } from './other-network-link';
 import { WRAP } from './page-frame';
 import { LostRobot } from './robot';
@@ -40,6 +42,7 @@ export async function MissingPage({
       </p>
       <div className="mt-3 flex flex-wrap justify-center gap-2">
         <Link href={list.href} className={CONTROL_BUTTON}>
+          <Icon icon={BackIcon} className="size-3.5" />
           {list.label}
         </Link>
         {offered ? <OtherNetworkLink id={other.id} /> : null}

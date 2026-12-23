@@ -10,7 +10,7 @@ export function statsReader(
 ): StatsReader {
   const orm = createD1Orm(database);
   return {
-    ...dayStatsReader(orm),
+    ...dayStatsReader(orm, chain),
     ...windowReader(orm, chain),
     solana: chain,
   };
