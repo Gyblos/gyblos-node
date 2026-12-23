@@ -120,3 +120,23 @@ void test('opening the pool leaves the journal of a question that was recorded a
   t.after(pool.dispose);
   assert.deepEqual(await read(), journal);
 });
+
+for (const { left, pending } of [
+  {
+    left: 'refused by its seller',
+    pending: (channelId: string) => ({ [SENT]: `refused:${channelId}` }),
+  },
+  {
+    left: 'whose withdrawal had begun',
+    pending: () => ({ 'gyblos:withdrawal:intent': 'synthetic' }),
+  },
+])
+  void test(`opening the pool leaves the journal of an opening ${left} as it is`, async (t) => {
+    const { opening, journal, read, row } = await earlierJournal(t, false);
+    Object.assign(journal.pending, pending(journal.channelId));
+    await writeFile(channelPaths(opening.rig).state, JSON.stringify(journal));
+    const pool = await heldPool(opening.rig, NOW);
+    t.after(pool.dispose);
+    assert.equal((await row()).requestId, REQUEST_ID);
+    assert.deepEqual(await read(), journal);
+  });
