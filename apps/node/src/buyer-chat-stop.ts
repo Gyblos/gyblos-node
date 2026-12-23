@@ -28,7 +28,7 @@ export function interruptibleTurn(
 export function stoppedText(result: ChatTurnResult) {
   if (result.status === CHAT_TURN_STATUSES.COMPLETE)
     return 'Stopped. You pay for the text you received.';
-  return result.code === SESSION_CODES.REQUEST_DECLINED
+  return result.uncharged && result.code === SESSION_CODES.REQUEST_DECLINED
     ? 'Stopped. Nothing was charged.'
     : undefined;
 }

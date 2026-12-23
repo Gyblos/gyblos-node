@@ -90,15 +90,28 @@ void test('the JSON document of a stopped answer says so', async () => {
   assert.match(JSON.stringify(parsed), /"stopped":true/u);
 });
 
-void test('interrupting before any text says nothing was charged', async () => {
-  const run = await interrupted(
-    true,
-    event({
-      error: { code: 'PAYMENT_SESSION_REQUEST_DECLINED', message: 'declined' },
-    }),
-  );
+const declined = (proof: object) =>
+  event({
+    error: {
+      code: 'PAYMENT_SESSION_REQUEST_DECLINED',
+      message: 'declined',
+      ...proof,
+    },
+  });
+
+void test('interrupting before any text says nothing was charged once the buyer proved it', async () => {
+  const run = await interrupted(true, declined({ gyblos_uncharged: true }));
   assert.match(run.text, /Stopped\. Nothing was charged\.\n/u);
   assert.doesNotMatch(run.text, /may have been sent|Error:/u);
+});
+
+void test('interrupting an answer that only the seller calls declined never says that nothing was charged', async () => {
+  for (const proof of [{}, { gyblos_uncharged: false }]) {
+    const run = await interrupted(true, declined(proof));
+    assert.doesNotMatch(run.text, /Nothing was charged/u);
+    assert.match(run.text, /Error: PAYMENT_SESSION_REQUEST_DECLINED/u);
+    assert.match(run.text, /may have been sent/u);
+  }
 });
 
 void test('interrupting a question no seller is answering aborts it at once', async () => {
