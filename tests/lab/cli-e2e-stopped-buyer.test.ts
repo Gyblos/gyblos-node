@@ -6,6 +6,7 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 
 import { chatApprovals, chatQuestions } from '../support/cli-e2e-chat';
 import { CLI_E2E_ENV } from '../support/cli-e2e-constants';
+import { cliE2eListed } from '../support/cli-e2e-listed';
 import { cliE2eStart } from '../support/cli-e2e-process';
 import { cliE2eSellerJournal } from '../support/cli-e2e-seller-channel';
 import {
@@ -110,6 +111,7 @@ void test(
         'the seller to close the quiet channel',
       );
       assert.equal(closed.chargedAtomic, before.payment!.approvedAtomic);
+      await cliE2eListed(host, seller);
       await buyer.start();
       const after = await buyer.ask('after');
       answered(after);
