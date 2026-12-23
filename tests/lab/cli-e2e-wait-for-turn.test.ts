@@ -29,6 +29,8 @@ import { cliE2eUntil } from '../support/cli-e2e-wait';
 const ONE_AT_ONCE = '\n[limits]\nmax_concurrent_requests = 1\n';
 const FREE_MODEL = MODEL_IDS.GEMMA_4_26B;
 const QUIET_MS = 3_000;
+const FREED_MS = 8_000;
+const SOON_MS = 30_000;
 
 type Seller = Awaited<ReturnType<CliE2eHost['seller']>>;
 type Engine = ReturnType<typeof engineThatStalls>;
@@ -163,6 +165,44 @@ void test(
       assert.equal(first.generations(), untouched);
       cheap.finish();
       assert.match(await long.rest(), /\[DONE\]/u);
+    }),
+);
+
+void test(
+  'a question refused by a seller that gave its price goes to another seller as soon as one is free',
+  OPTIONS,
+  (t) =>
+    hosted(t, async (host, newEngine) => {
+      const [cheap, dear] = [newEngine(), newEngine()];
+      const first = await paidSeller(host, cheap);
+      const second = await paidSeller(host, dear);
+      const known = await started(host, [first]);
+      const other = await started(host, [second]);
+      const late = await started(host, [first, second], (config) => {
+        delete config.pinnedNodeId;
+      });
+      answered(await known.ask('open'));
+      answered(await other.ask('open'));
+      await occupy(dear, other);
+      const occupied = new Promise<void>((resolve, reject) => {
+        host.chain.beforeSend(async () => {
+          host.chain.beforeSend(async () => undefined);
+          await occupy(cheap, known).then(() => resolve(), reject);
+        });
+      });
+      const [kept, taken] = [first.generations(), second.generations()];
+      const asking = late.ask('refused after its price');
+      await occupied;
+      await delay(FREED_MS);
+      assert.equal(second.generations(), taken);
+      const freed = performance.now();
+      dear.finish();
+      answered(await asking);
+      const waited = performance.now() - freed;
+      t.diagnostic(`answered ${Math.round(waited)} ms after the place`);
+      assert.ok(waited < SOON_MS);
+      assert.equal(first.generations(), kept + 1);
+      assert.equal(second.generations(), taken + 1);
     }),
 );
 
