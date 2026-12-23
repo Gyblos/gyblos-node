@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 
+import { MOTION_CLEANUP_MS } from '@gyblos/desktop/ui-constants';
 import { DESKTOP } from '@gyblos/desktop/window-chrome';
 import { X402_ACTION } from '@gyblos/desktop/x402-model';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
@@ -65,6 +66,8 @@ void test('the desktop renderer fits its model picker and Limits controls at nat
 void test('the minimum-width probe measures the live pane while a slide snapshot is still entering', async () => {
   const { passed, skipped } = await minimumLayout(
     '<style>.slide-snapshot--in{animation-play-state:paused!important;animation-delay:-150ms!important}.slide-snapshot button[aria-label]{scale:2!important}</style>',
+    'check-minimum-layout.ts',
+    `skipTimers(${MOTION_CLEANUP_MS});checkMinimumLayout()`,
   );
   assert.equal(passed, String(DESKTOP.MIN_WIDTH));
   assert.ok(Number(skipped) > 0);

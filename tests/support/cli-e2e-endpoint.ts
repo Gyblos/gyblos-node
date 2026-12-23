@@ -16,6 +16,7 @@ import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 import type { BindEndpointOptions } from '@gyblos/transport-iroh/endpoint';
 
 import { CLI_E2E_ENV } from './cli-e2e-constants';
+import { cutControlFromFile } from './cli-e2e-control-cuts';
 import { dialThroughLocalRelay } from './cli-e2e-relay';
 
 export {
@@ -65,6 +66,7 @@ export async function bindEndpoint(
   }
   endpoint.online = async () => {};
   dialThroughLocalRelay(endpoint);
+  if (options.control) cutControlFromFile(endpoint);
   const file = process.env[CLI_E2E_ENV.addresses];
   if (options.control && file)
     await appendFile(

@@ -1,3 +1,11 @@
+export function skipTimers(skippedMs: number) {
+  const later = window.setTimeout.bind(window);
+  Object.defineProperty(window, 'setTimeout', {
+    value: (run: () => void, ms?: number) =>
+      ms === skippedMs ? 0 : later(run, ms),
+  });
+}
+
 export async function checkMinimumLayout() {
   const maxAttempts = 100;
   const pollMs = 50;

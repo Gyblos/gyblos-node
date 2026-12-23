@@ -551,6 +551,7 @@
   "tests/lab/cli-e2e-config-validate.test.ts": 20000000000,
   "tests/lab/cli-e2e-desktop-choice.test.ts": 17000000000,
   "tests/lab/cli-e2e-devnet-funder.test.ts": 1500000000,
+  "tests/lab/cli-e2e-dropped-price.test.ts": 10080434042,
   "tests/lab/cli-e2e-early-settle.test.ts": 18968349500,
   "tests/lab/cli-e2e-engine-loading.test.ts": 8524859750,
   "tests/lab/cli-e2e-first-day-engines.test.ts": 43000000000,

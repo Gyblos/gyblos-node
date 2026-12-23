@@ -27,6 +27,8 @@ import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { openBuyerIdentityState } from '@gyblos/node/identity-state';
 import { canonicalJson } from '@gyblos/protocol';
 
+import { abandonedLocks } from './support/left-lock';
+
 const scope = {
   network: DEVNET,
   program: '11111111111111111111111111111111',
@@ -176,6 +178,23 @@ void test('two live stores re-read the shared floor and a missing state fails cl
     await source.cleanup();
   }
 });
+for (const { name, leave } of abandonedLocks())
+  void test(`an identity lock left ${name} is taken by the next buyer`, async () => {
+    const source = await fixture();
+    try {
+      const store = await openBuyerIdentityState(source.environment, scope);
+      await leave(source.lock);
+      const decision = await store.evaluate({
+        nodeId,
+        owner,
+        lookup: bound(1n),
+      });
+      assert.equal(decision.ok, true);
+      await assert.rejects(readFile(source.lock), { code: 'ENOENT' });
+    } finally {
+      await source.cleanup();
+    }
+  });
 void test('held lock fails closed and never deletes a foreign lock', async () => {
   const source = await fixture();
   try {

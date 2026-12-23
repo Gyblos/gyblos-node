@@ -613,10 +613,11 @@ state is reported as `PAYMENT_SESSION_UNVERIFIED`. If the seller stays silent,
 or answers for another channel, the retries end as
 `PAYMENT_SESSION_STATUS_UNKNOWN`. Automatic selection leaves the seller out
 while another one qualifies. When it is the only one left, the buyer first waits
-up to 10 seconds for that proof and then asks it. A request fixed to it is
-refused unsent with that code. For a request the buyer never signed, `/settle`
-does not close the channel while the seller refuses the proof, stays silent, or
-answers for another channel.
+up to 10 seconds for that proof and then asks it. While the only other seller is
+busy, the buyer waits one second at most for that proof and then goes back to
+the busy one. A request fixed to it is refused unsent with that code. For a
+request the buyer never signed, `/settle` does not close the channel while the
+seller refuses the proof, stays silent, or answers for another channel.
 
 After a buyer is killed in the middle of an answer, the seller can keep the old
 connection, and answer busy, for about 30 seconds. An updated seller is free as
@@ -1226,9 +1227,10 @@ downgrade.
   [wire specification](../packages/protocol/SPEC.md) owns the formats.
 - Admission: endpoint connection and rate limits and request quotas apply before
   the session's own one-call budget. A new paid connection replaces the same
-  buyer's earlier one when that one has no request in progress. The seller's
-  worker belongs to the financial service, not the connection, so closing the
-  buyer's connection doesn't stop settlement.
+  buyer's earlier one when that one has no request in progress, or only the
+  request that buyer stopped. The seller's worker belongs to the financial
+  service, not the connection, so closing the buyer's connection doesn't stop
+  settlement.
 - Trust: hosts supply identity, catalog, request and budget verification and
   finalized-chain observers as trusted ports, never as callbacks from discovery.
   They verify the RPC genesis before providing chain signers. Mainnet terms are

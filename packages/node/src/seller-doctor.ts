@@ -190,7 +190,7 @@ async function roleChecks(environment: HomeEnvironment) {
       nodeId: config.nodeId,
     });
     // Every sequence allocation takes this lock exclusively, so a leftover one blocks all publishing.
-    sequence = inspected.lockPresent
+    sequence = inspected.lockBlocked
       ? fail(DOCTOR_CODES.SEQUENCE_LOCK_PRESENT)
       : OK;
   } catch (error) {
