@@ -172,7 +172,13 @@ export function classifyPaidError(
         ? 'The seller cannot open payment channels right now: its fee payer cannot pay the network rent, so the channel deposit failed. No funds moved. Choose another seller, or ask the seller to add SOL to its fee payer.'
         : 'This seller or model is not available for this request right now. Your message was not sent. Choose another seller or model.',
     };
-  if (isUnsentChannelError(error)) return unavailable(error.code, true);
+  if (isUnsentChannelError(error))
+    return {
+      ...unavailable(error.code, true),
+      ...(error instanceof UnsentOpeningError &&
+        error.code === SESSION_CODES.OPENING_ABSENT &&
+        error.proven && { uncharged: true }),
+    };
   if (error instanceof DeclinedChannelRequest)
     return unavailable(error.code, false);
   const keyError = buyerApiKeyErrorView(error);

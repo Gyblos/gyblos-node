@@ -140,7 +140,7 @@ void test('a never-sent reason survives the chat archive round trip', () => {
 
 void test('an absent or failed channel deposit is described as not gone through, with no funds moved', () => {
   const text = neverSentCopy(
-    neverSentFailure(SESSION_CODES.OPENING_ABSENT).failureReason,
+    neverSentFailure(SESSION_CODES.OPENING_ABSENT, UNCHARGED).failureReason,
   );
   assert.match(text ?? '', /did not go through, so no funds moved/);
   assert.doesNotMatch(text ?? '', /did not reach the chain/);
@@ -148,7 +148,7 @@ void test('an absent or failed channel deposit is described as not gone through,
 
 void test('the explanation for an absent or failed channel deposit does not claim it never reached the chain', () => {
   const message = desktopBuyerFailure(
-    { code: SESSION_CODES.OPENING_ABSENT },
+    { code: SESSION_CODES.OPENING_ABSENT, ...UNCHARGED },
     policy,
   ).message;
   assert.match(message, /did not go through, so no funds moved/);
@@ -166,13 +166,21 @@ void test('a seller without enough SOL for a channel is told so in plain words, 
   assert.doesNotMatch(text ?? '', /fee payer|network rent/i);
 });
 
-void test('a refusal for lack of SOL that the buyer did not check on chain never says that no funds moved', () => {
-  for (const proof of [{}, { [BUYER_API.UNCHARGED_FIELD]: false }]) {
-    const failure = neverSentFailure(SESSION_CODES.FEE_PAYER_RENT, proof);
-    assert.equal(
-      neverSentCopy(failure.failureReason),
-      'This seller or model is not available for this request right now. Your message was not sent. Choose another seller or model.',
-    );
-    assert.doesNotMatch(JSON.stringify(failure), /funds moved/);
-  }
+void test('an opening refusal that the buyer did not check on chain never says that no funds moved', () => {
+  for (const code of [
+    SESSION_CODES.FEE_PAYER_RENT,
+    SESSION_CODES.OPENING_ABSENT,
+  ])
+    for (const proof of [{}, { [BUYER_API.UNCHARGED_FIELD]: false }]) {
+      const failure = neverSentFailure(code, proof);
+      assert.equal(
+        neverSentCopy(failure.failureReason),
+        'This seller or model is not available for this request right now. Your message was not sent. Choose another seller or model.',
+      );
+      assert.doesNotMatch(JSON.stringify(failure), /funds moved/);
+      assert.doesNotMatch(
+        desktopBuyerFailure({ code, ...proof }, policy).message,
+        /funds moved/,
+      );
+    }
 });
