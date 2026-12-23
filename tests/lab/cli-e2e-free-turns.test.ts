@@ -8,6 +8,8 @@ import {
   CLI_E2E_PRICES,
   cliE2eHost,
 } from '../support/cli-e2e-host';
+import { assertCliE2eMoney, cliE2eMoney } from '../support/cli-e2e-money';
+import { CLI_E2E_SLOW } from '../support/cli-e2e-slow';
 import { PARTIAL, STOP_OPTIONS, stream } from '../support/cli-e2e-stop';
 import { chunk, contractCompletion, HEADERS } from '../support/fake-openai';
 
@@ -50,6 +52,8 @@ for (const offer of [CLI_E2E_OFFERS.FREE, CLI_E2E_OFFERS.PAID])
           buyers.push(buyer);
         }
         const [first, ...late] = buyers;
+        const funded = await first!.balance();
+        const before = host.chain.sent().length;
         const long = await stream(
           first!,
           'first',
@@ -69,6 +73,21 @@ for (const offer of [CLI_E2E_OFFERS.FREE, CLI_E2E_OFFERS.PAID])
         t.diagnostic(JSON.stringify(outcomes));
         for (const { status } of outcomes) assert.equal(status, 'fulfilled');
         assert.equal(seller.generations(), WAITING + 1);
+        const paid = offer === CLI_E2E_OFFERS.PAID;
+        assert.equal(
+          host.chain.sent().length - before,
+          paid ? buyers.length : 0,
+        );
+        if (paid)
+          for (const [index, buyer] of buyers.entries()) {
+            const money = await cliE2eMoney(host, buyer);
+            const { wallet, held, used, rows } = money;
+            t.diagnostic(
+              `buyer ${index}: ${rows.length} channel, wallet ${wallet}, deposit ${held}, charged ${used}`,
+            );
+            assert.equal(rows.length, 1);
+            assertCliE2eMoney(money, { funded, charged: CLI_E2E_SLOW.charge });
+          }
       } finally {
         await host.close();
       }
