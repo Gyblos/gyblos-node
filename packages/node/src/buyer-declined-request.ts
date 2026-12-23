@@ -91,11 +91,12 @@ async function verifyUnsent<Remote extends BatchDestination>(
 ): Promise<never> {
   rejectUnreached(context.terms.sellerNodeId, failure);
   const { buyer } = context.options;
-  if (failure.code !== PAID_EXECUTION_CODES.EXPIRED || !buyer.releaseDeclined)
-    throw failure;
-  await buyer.releaseDeclined(buyer.snapshot().channelId, request).catch(() => {
-    throw failure;
-  });
+  await buyer
+    .releaseDeclined?.(buyer.snapshot().channelId, request)
+    .catch(() => {
+      throw failure;
+    });
+  if (failure.code !== PAID_EXECUTION_CODES.EXPIRED) throw failure;
   return askAgain(
     context,
     request.requestId,

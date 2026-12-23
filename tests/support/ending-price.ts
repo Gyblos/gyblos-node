@@ -13,6 +13,7 @@ import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import {
   desktopPermissions,
   sessionTransport,
+  trustedQuote,
   type SessionState,
 } from '@gyblos/buyer/session-manager';
 import { executePaidSession } from '@gyblos/buyer/session-startup-ports';
@@ -41,6 +42,12 @@ export const PRICE_ENDS = {
   ON_THE_WAY: 'on its way to the seller',
 } as const;
 export type PriceEnd = (typeof PRICE_ENDS)[keyof typeof PRICE_ENDS];
+export const FAILS_AT = {
+  CHECK: 'the last check of the seller',
+  PERMISSION: 'the permission to send',
+  CONNECTION: 'the connection',
+} as const;
+type FailurePoint = (typeof FAILS_AT)[keyof typeof FAILS_AT];
 
 async function temporaryHome(t: TestContext) {
   const previous = process.env.GYBLOS_HOME;
@@ -56,9 +63,13 @@ async function temporaryHome(t: TestContext) {
 export function shown(error: unknown, dispatch?: ChatRequestDispatch) {
   const view = classifyPaidError(error, dispatch);
   assert.ok(view);
-  const { code, neverSent } = view;
+  const { code, neverSent, uncharged } = view;
   const { message } = desktopBuyerFailure(
-    { code, [BUYER_API.NEVER_SENT_FIELD]: neverSent },
+    {
+      code,
+      [BUYER_API.NEVER_SENT_FIELD]: neverSent,
+      [BUYER_API.UNCHARGED_FIELD]: uncharged,
+    },
     policy,
   );
   return { code, neverSent, message };
@@ -68,6 +79,7 @@ export async function endingPrice(
   t: TestContext,
   blocks: boolean,
   ends: PriceEnd[],
+  open = true,
 ) {
   await temporaryHome(t);
   const f = await multisellerLoopback(
@@ -96,22 +108,44 @@ export async function endingPrice(
     left = left.slice(1);
     f.a.time(f.a.now() + 30_001);
   };
+  let listed = true;
+  const trusted = trustedQuote(
+    {
+      prepared: {
+        config: { sellers: [{ nodeId: offer.base.nodeId }] },
+        discovery: { admits: async () => listed },
+      },
+    } as unknown as Parameters<typeof trustedQuote>[0],
+    state,
+  );
+  let last: BatchChannelRequest['method'] | undefined;
+  let broken: { at: FailurePoint; fail: () => void } | undefined;
   let refused = false;
-  const reach = () => {
-    if (refused) throw new Error('synthetic connection refused');
+  const reach = (at: FailurePoint) => {
+    if (refused && at === FAILS_AT.CONNECTION)
+      throw new Error('synthetic connection refused');
+    if (broken?.at !== at || last !== BATCH_METHODS.OPEN) return;
+    const { fail } = broken;
+    broken = undefined;
+    fail();
   };
   const buyer = createBuyerSessionPool({
     ...f.options,
     ...permissions,
+    verify: async (...quoted) => {
+      await f.options.verify();
+      reach(FAILS_AT.CHECK);
+      if (asked) await trusted(...quoted);
+    },
     endpoint: {
       ...f.options.endpoint,
       async connect(...args) {
-        reach();
+        reach(FAILS_AT.CONNECTION);
         const connection = await f.options.endpoint.connect(...args);
         return {
           ...connection,
           async openBi() {
-            reach();
+            reach(FAILS_AT.CONNECTION);
             return connection.openBi();
           },
         };
@@ -131,11 +165,13 @@ export async function endingPrice(
     beforeInference: async (...inference) => {
       await permissions.beforeInference(...inference);
       end(PRICE_ENDS.BEFORE);
+      reach(FAILS_AT.PERMISSION);
     },
     transport: {
       ...transport,
       beforeDispatch: (request) => {
         transport.beforeDispatch?.(request);
+        last = request.method;
         for (const each of dispatched) each(request);
         if (request.method === BATCH_METHODS.EXECUTE)
           end(PRICE_ENDS.ON_THE_WAY);
@@ -148,10 +184,14 @@ export async function endingPrice(
     const quote = await offer.quote(++quotes + 1, patch);
     return { nodeId: quote.offer.nodeId, quote };
   };
-  await buyer.execute((await winner()).quote, offer.input, t.signal);
+  if (open) await buyer.execute((await winner()).quote, offer.input, t.signal);
   asked = true;
   const ask = async (
-    by: { intent?: string; permission?: BuyerApiKeyOperation } = {},
+    by: {
+      intent?: string;
+      permission?: BuyerApiKeyOperation;
+      signal?: AbortSignal;
+    } = {},
     select = () => winner(),
   ) => {
     const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
@@ -167,7 +207,7 @@ export async function endingPrice(
           state,
           current,
           offer.input,
-          t.signal,
+          by.signal ?? t.signal,
           undefined,
           () => {},
           by.permission,
@@ -194,6 +234,12 @@ export async function endingPrice(
       refused = value;
     },
     quotes: () => quotes,
+    list(value: boolean) {
+      listed = value;
+    },
+    breaks(at: FailurePoint, fail: () => void) {
+      broken = { at, fail };
+    },
     async armed() {
       const intent = randomUUID();
       await desktopOpening(process.env).arm(intent);
