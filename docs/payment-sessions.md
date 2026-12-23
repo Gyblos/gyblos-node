@@ -488,8 +488,28 @@ chain before it sends one, and a buyer cannot take back a deposit it handed
 over, only wait until the chain proves that it can no longer land. A deposit
 that was signed and not sent is sent with the new quote; no second one is
 signed. It does so at most three times, and once more when a quote expires while
-the new deposit lands. Each new quote is compared with the first one: its
-maximum cannot rise, and its rates stay within what the question allowed.
+the new deposit lands or as the question goes out. Each new quote is compared
+with the first one: its maximum cannot rise, and its rates stay within what the
+question allowed.
+
+A quote can expire as the question goes out in two ways. The buyer can see it
+before it writes the question, and then nothing left the buyer. Or the seller
+can refuse the question because its quote expired on the way. In that case the
+buyer asks for a new quote only when it showed no text of the answer, the seller
+reports the channel open with nothing reserved, and the channel total is the one
+in the buyer's journal; the buyer signed nothing for that question. Otherwise
+the question stays in doubt, as with any other failure after it was sent.
+
+If there is no answer with the new quote either, the buyer says that the
+question was not sent only when no seller received it. If the seller received it
+the first or the second time, the answer is `PAYMENT_SESSION_REQUEST_DECLINED`
+with `gyblos_never_sent: false`: nothing was charged. A person who stops the
+question while the buyer checks a refusal ends it, and it is not sent again.
+
+The desktop app permits one send for each message. A refusal that charged
+nothing gives that permission back when the same question will be sent again,
+after an expired quote or a busy seller, unless the app has already taken the
+permission back.
 
 When the open channel cannot cover a question, the buyer closes it before it
 opens the next one with the same seller. If the seller does not finish that

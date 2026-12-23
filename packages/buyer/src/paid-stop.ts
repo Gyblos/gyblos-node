@@ -1,5 +1,6 @@
 import {
   DeclinedChannelRequest,
+  DeclinedExpiredQuote,
   type BuyerStopping,
 } from '@gyblos/node/batch-buyer';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
@@ -37,7 +38,9 @@ export function stoppableTurn(current: AbortSignal) {
       dispatched = true;
     },
     refused: (error: unknown, nodeId: string) =>
-      halt.signal.aborted && error instanceof UnsentSellerBusyError
+      halt.signal.aborted &&
+      (error instanceof UnsentSellerBusyError ||
+        error instanceof DeclinedExpiredQuote)
         ? new DeclinedChannelRequest(nodeId)
         : error,
     close({ selections, sending }: SessionState, id: string) {

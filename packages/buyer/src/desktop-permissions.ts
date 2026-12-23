@@ -28,9 +28,10 @@ export function desktopPermissions(state: SessionState, paidAuto: boolean) {
         desktopOpening(process.env).armed(intent)
       );
     },
-    onDeclined: async () => {
+    onDeclined: async (askedAgain) => {
       const intent = state.openingIntent?.getStore();
-      if (intent) await desktopOpening(process.env).declined(intent);
+      const opening = desktopOpening(process.env);
+      if (intent) await opening[askedAgain ? 'rearm' : 'declined'](intent);
     },
     beforeInference: async (id, ref, executionDigest) => {
       const selected = state.selections.get(id);

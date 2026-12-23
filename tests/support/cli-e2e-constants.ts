@@ -25,6 +25,8 @@ export const CLI_E2E_ENV = {
   refusedMethod: 'CLI_E2E_REFUSED_METHOD_FILE',
 } as const;
 
+export const CLI_E2E_PRICE_ENDED = 'price ended';
+
 export const CLI_E2E_WRITE_METHODS: readonly string[] = ['sendTransaction'];
 
 export const CLI_E2E = {

@@ -53,14 +53,14 @@ export function desktopOpening(
   const transition = async (
     id: string,
     next: (typeof STATES)[keyof typeof STATES],
-    from: (typeof STATES)[keyof typeof STATES] = STATES.ARMED,
+    from?: (typeof STATES)[keyof typeof STATES],
     ref?: DesktopRequestBinding,
   ) => {
     if (!isOpeningIntent(id)) return sessionFail(SESSION_CODES.INVALID);
     await ensurePrivatePaymentPaths(paths);
     const lock = await acquireProcessLock(paths.lock);
     try {
-      if (next !== STATES.ARMED) {
+      if (from) {
         const current = await readPrivateFile(paths.state, MAX_BYTES);
         if (next === STATES.RETIRED && current === next + id) return true;
         if (
@@ -82,6 +82,9 @@ export function desktopOpening(
       await lock.release();
     }
   };
+  const holds = async (state: string, id: string) =>
+    isOpeningIntent(id) &&
+    (await readPrivateFile(paths.state, MAX_BYTES)) === state + id;
   return {
     async whileArmed<T>(id: string, operation: () => Promise<T>) {
       if (!isOpeningIntent(id)) return sessionFail(SESSION_CODES.UNVERIFIED);
@@ -97,21 +100,12 @@ export function desktopOpening(
         await lock.release();
       }
     },
-    async armed(id: string) {
-      return (
-        isOpeningIntent(id) &&
-        (await readPrivateFile(paths.state, MAX_BYTES)) === STATES.ARMED + id
-      );
-    },
-    async retired(id: string) {
-      return (
-        isOpeningIntent(id) &&
-        (await readPrivateFile(paths.state, MAX_BYTES)) === STATES.RETIRED + id
-      );
-    },
+    armed: (id: string) => holds(STATES.ARMED, id),
+    retired: (id: string) => holds(STATES.RETIRED, id),
     declined: (id: string) => transition(id, STATES.RETIRED, STATES.USED),
     arm: (id: string) => transition(id, STATES.ARMED),
-    retire: (id: string) => transition(id, STATES.RETIRED),
+    rearm: (id: string) => transition(id, STATES.ARMED, STATES.USED),
+    retire: (id: string) => transition(id, STATES.RETIRED, STATES.ARMED),
     async reference(id: string) {
       if (!isOpeningIntent(id)) return undefined;
       const current = await readPrivateFile(paths.state, MAX_BYTES);
