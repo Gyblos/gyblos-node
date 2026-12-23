@@ -42,3 +42,26 @@ export async function withUsableChannel<T>(
   }
   return undefined;
 }
+export async function preferred<T>(
+  select: BuyerRoutePorts<T>['select'],
+  usable: () => Promise<string[]>,
+  ...[excluded, signal, policy]: Parameters<BuyerRoutePorts<T>['select']>
+) {
+  const found = await withUsableChannel(
+    select,
+    usable,
+    excluded,
+    signal,
+    policy,
+  );
+  if (found) return found;
+  return picker(
+    select,
+    excluded,
+    signal,
+  )(
+    policy.pinnedNodeId && excluded.has(policy.pinnedNodeId)
+      ? { ...policy, pinnedNodeId: undefined }
+      : policy,
+  );
+}

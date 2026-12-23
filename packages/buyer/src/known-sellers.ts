@@ -39,7 +39,7 @@ export function sameModel(first: ModelSelection, second: ModelSelection) {
   );
 }
 
-const KNOWN_SELLER = { listedMs: 600_000 } as const;
+const KNOWN_SELLER = { listedMs: 600_000, listed: 4096 } as const;
 const ANSWERED_CODES: ReadonlySet<string> = new Set(
   Object.values(CONTROL_CODES).filter(
     (code) => code !== CONTROL_CODES.CANCELLED,
@@ -59,7 +59,12 @@ export function answeredSellers(
   const see = (listed: ReadonlySet<string>) => {
     for (const [nodeId, at] of seen)
       if (!within(at, KNOWN_SELLER.listedMs)) seen.delete(nodeId);
-    for (const nodeId of listed) seen.set(nodeId, now());
+    for (const nodeId of listed) {
+      seen.delete(nodeId);
+      seen.set(nodeId, now());
+    }
+    for (const nodeId of [...seen.keys()].slice(0, -KNOWN_SELLER.listed))
+      seen.delete(nodeId);
   };
   const recent = () => {
     answers = answers.filter(
@@ -156,7 +161,12 @@ async function openKnown(
 ): Promise<StaticControlSeller | undefined> {
   if (!config.discovery?.open || !config.identity || !verifyIdentity) return;
   if (!openRelay) return;
-  const seller = { ...identity, relayUrl: openRelay, directAddresses: [] };
+  const seller = {
+    ...identity,
+    relayUrl: openRelay,
+    directAddresses: [],
+    unlisted: true as const,
+  };
   return (await verifyIdentity(seller, signal)) ? seller : undefined;
 }
 

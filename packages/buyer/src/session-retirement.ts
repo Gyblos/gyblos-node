@@ -29,6 +29,7 @@ import { pinnedFallback } from './pinned-policy';
 import { handOff, refuseStopped, stopGuard } from './session-retirement-kinds';
 import {
   picker,
+  preferred,
   sellerRefusal,
   withUsableChannel,
 } from './usable-channel-choice';
@@ -223,28 +224,14 @@ export async function usableChannels(state: RetirementState) {
       : [],
   );
 }
-async function preferred<T>(
-  select: BuyerRoutePorts<T>['select'],
-  usable: () => Promise<string[]>,
-  ...[excluded, signal, policy]: Parameters<BuyerRoutePorts<T>['select']>
+type KeptWinner = { nodeId: string; seller?: { unlisted?: true } };
+const unlisted = (winner: KeptWinner) => winner.seller?.unlisted === true;
+export function paysFromOpenChannel(
+  winner: KeptWinner,
+  requoted: boolean,
+  model?: { replacementConfirmed?: boolean },
 ) {
-  const found = await withUsableChannel(
-    select,
-    usable,
-    excluded,
-    signal,
-    policy,
-  );
-  if (found) return found;
-  return picker(
-    select,
-    excluded,
-    signal,
-  )(
-    policy.pinnedNodeId && excluded.has(policy.pinnedNodeId)
-      ? { ...policy, pinnedNodeId: undefined }
-      : policy,
-  );
+  return requoted || (unlisted(winner) && !model?.replacementConfirmed);
 }
 async function softlyAvoided(state: RetirementState, config: RetirementConfig) {
   const doubtful = (await config.doubtful?.()) ?? [];
@@ -276,6 +263,21 @@ async function deprioritized<T>(
       signal.throwIfAborted();
     }
   return attempt(hardAvoid);
+}
+function chooser<T>(
+  pick: BuyerRoutePorts<T>['select'],
+  state: RetirementState,
+  config: RetirementConfig,
+  omitted: () => Promise<Set<string>>,
+): BuyerRoutePorts<T>['select'] {
+  return async (...asked) =>
+    deprioritized(
+      pick,
+      pinnedFallback(config),
+      await omitted(),
+      await softlyAvoided(state, config),
+      ...asked,
+    );
 }
 function fallbackCeilings<T>(
   config: RetirementConfig,
@@ -345,6 +347,7 @@ export function refusals(
           signal,
           open,
         });
+      const choose = chooser(pick, state, config, omitted);
       return spareIdle(state, config.chosen, usable, () => policy, {
         ...ports,
         takeRefusal() {
@@ -355,16 +358,7 @@ export function refusals(
         async select(skipped, signal, route) {
           policy = route;
           const winner =
-            handOff(state, next) ??
-            (await deprioritized(
-              pick,
-              pinnedFallback(config),
-              await omitted(),
-              await softlyAvoided(state, config),
-              skipped,
-              signal,
-              route,
-            ));
+            handOff(state, next) ?? (await choose(skipped, signal, route));
           next = undefined;
           tried.add(winner.nodeId);
           return winner;
@@ -382,7 +376,10 @@ export function refusals(
                 error.nodeId !== winner.nodeId)
             )
               throw error;
-            next = await another(winner, signal, open);
+            next =
+              open && policy && unlisted(winner)
+                ? await picker(choose, tried, signal)(policy)
+                : await another(winner, signal, open);
             if (!next && open) throw error;
           }
           if (!next) {

@@ -74,6 +74,7 @@ export interface StaticControlSeller {
   directAddresses: string[];
   withdrawal?: SignedPublicV2;
   manualTrust?: boolean;
+  unlisted?: true;
 }
 export const BUYER_FAILOVER = { SAFE: 'safe', NEVER: 'never' } as const;
 export type BuyerFailover =

@@ -119,6 +119,55 @@ void test('routePorts: a re-quoted attempt does not inherit the replacement cons
   assert.deepEqual(requotedFlags, [false, true]);
 });
 
+void test('routePorts: a seller kept while the public list does not show it is paid only from the channel it has, unless the buyer confirmed a new deposit', async (t) => {
+  const setup = await routeSetup(t);
+  const { first, nodeId } = setup;
+  const asked = async (unlisted: boolean, replacementConfirmed?: true) => {
+    const coveredOnly: boolean[] = [];
+    const seller = {
+      owner: first.offer.owner,
+      nodeId,
+      relayUrl: null,
+      directAddresses: [],
+      ...(unlisted ? { unlisted: true as const } : {}),
+    };
+    const winner = { nodeId, quote: first, seller };
+    await assert.rejects(
+      portsFor(
+        setup,
+        {
+          preflight: async () => {},
+          checkChannel: async (...args) => {
+            coveredOnly.push(args[5] === true);
+          },
+          execute: async () => {
+            throw new Error('stop at the first attempt');
+          },
+          unresolved: async () => false,
+          pinned: async () => ({ blocker: null, channelRemainingAtomic: null }),
+          retired: async () => ({
+            blocker: null,
+            channelRemainingAtomic: null,
+          }),
+        },
+        {
+          selection: setup.request.selection,
+          maxTokens: 10,
+          dispatch: { paid: false, dispatched: false },
+          ...(replacementConfirmed && { replacementConfirmed }),
+        },
+        { selections: new Map(), sending: new Map() },
+        [],
+      ).paid(winner, new AbortController().signal, () => {}),
+      /stop at the first attempt/,
+    );
+    return coveredOnly;
+  };
+  assert.deepEqual(await asked(false), [false]);
+  assert.deepEqual(await asked(true), [true]);
+  assert.deepEqual(await asked(true, true), [false]);
+});
+
 void test('routePorts: a long request refused on the re-quoted attempt ends as UNAVAILABLE', async (t) => {
   const setup = await routeSetup(t);
   const { first, nodeId } = setup;

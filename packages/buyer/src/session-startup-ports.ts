@@ -24,7 +24,7 @@ import type { ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
 import { spareRequoted } from './idle-sparing';
-import type { KnownAnswers } from './known-sellers';
+import type { answeredSellers } from './known-sellers';
 import { relisting, type ListingRenewal } from './listing-renewal';
 import {
   attemptRouteStarted,
@@ -107,10 +107,11 @@ export function sessionSelection(
   previousSeller: ReturnType<typeof makeManager>['previousSeller'],
   choice?: BuyerSellerChoice,
   renewal?: ListingRenewal,
-  known?: KnownAnswers,
+  answers?: Pick<ReturnType<typeof answeredSellers>, 'known' | 'watching'>,
 ): BuyerRoutePorts<ChatResult>['select'] {
   const { prepared, endpoint, relayOnly } = context;
   const { promoCode } = prepared.config;
+  const known = answers?.known;
   const shared = { endpoint, buyer, relayOnly, renewal, promoCode, known };
   return (
     excluded: Set<string>,
@@ -146,7 +147,7 @@ export function sessionSelection(
       const ceilings = choiceLimits(options, choice, policy, request);
       return selectWinner(
         chosen.prepared,
-        shared,
+        { ...shared, ...answers?.watching({}) },
         excluded,
         current,
         { ...policy, priceCeilings: ceilings },
@@ -372,7 +373,7 @@ function paidRoute(
                 },
                 model?.dispatch,
                 model?.replacementConfirmed === true && !requoted,
-                requoted,
+                retiring.paysFromOpenChannel(attempt, requoted, model),
                 listingGuard,
               ).then(settleAnswer(listingGuard, attempt));
             },

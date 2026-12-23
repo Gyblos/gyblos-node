@@ -97,6 +97,20 @@ void test('a seller the public list stopped showing is known for ten minutes at 
   assert.deepEqual(await run.nodeIds(), [offer.nodeId]);
 });
 
+void test('the buyer remembers a bounded number of listed sellers, the last ones it saw', async () => {
+  const run = remembering();
+  await run.list(offer.nodeId);
+  await run.answer();
+  const others = Array.from({ length: 4095 }, (_, index) => `other-${index}`);
+  await run.list(...others);
+  assert.deepEqual(await run.nodeIds(), [offer.nodeId]);
+  await run.list(offer.nodeId);
+  await run.list(...others);
+  assert.deepEqual(await run.nodeIds(), [offer.nodeId]);
+  await run.list('one more');
+  assert.deepEqual(await run.nodeIds(), []);
+});
+
 void test('a seller that cannot be reached is forgotten, one that refuses is not', async () => {
   const run = remembering();
   const reported: string[] = [];
@@ -157,7 +171,9 @@ void test('an unlisted known seller stays a candidate only for its own model, a 
     );
     return found.sellers;
   };
-  const kept = [{ owner, nodeId, relayUrl: RELAY, directAddresses: [] }];
+  const kept = [
+    { owner, nodeId, relayUrl: RELAY, directAddresses: [], unlisted: true },
+  ];
   assert.deepEqual(await candidates(), kept);
   assert.deepEqual(checked, [owner]);
   assert.deepEqual(await candidates({ ...open, pinnedNodeId: nodeId }), kept);

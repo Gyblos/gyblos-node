@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
+import { PROTOCOL_FEE } from '@gyblos/config';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
+import { usdcToAtomic } from '@gyblos/node/node-config-price';
+import { grossAtomicPerMtok } from '@gyblos/protocol/payment-binding';
 
 import { repriceSeller } from '../support/cli-e2e-chat';
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import {
+  CLI_E2E_CONTEXT_TOKENS,
+  CLI_E2E_MODEL,
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
   cliE2eHost,
@@ -16,6 +22,7 @@ import {
   cliE2eIsListed,
   cliE2eListed,
 } from '../support/cli-e2e-listed';
+import { cliE2eTokenizer } from '../support/cli-e2e-tokenizer';
 import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { contractCompletion, type Completion } from '../support/fake-openai';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
@@ -162,4 +169,91 @@ void test(
       assert.equal(others[0]!.generations(), 1);
       assert.ok(spent < SHORT_MS, `${spent} ms`);
     }),
+);
+
+const listedPrice = (usd: string) =>
+  grossAtomicPerMtok(usdcToAtomic(usd).toString(), PROTOCOL_FEE.bps);
+
+const choose = (seller: Seller) => ({
+  owner: seller.role.owner,
+  nodeId: seller.role.nodeId,
+  modelId: CLI_E2E_MODEL,
+  variant: null,
+  quantization: null,
+  contextTokens: CLI_E2E_CONTEXT_TOKENS,
+  expiresAt: Date.now() + 600_000,
+  inputAtomicPerMtok: listedPrice(CLI_E2E_PRICES.HIGH.input),
+  outputAtomicPerMtok: listedPrice(CLI_E2E_PRICES.HIGH.output),
+});
+
+function twoQuestionChannels(host: CliE2eHost) {
+  return (config: BuyerSelectionConfig) => {
+    cliE2eAnySeller(host)(config);
+    config.request.maxAtomic = '9000';
+    config.request.priceCeilings = {
+      inputAtomicPerMtok: '200000000',
+      outputAtomicPerMtok: '400000000',
+    };
+    config.session = {
+      ...config.session!,
+      depositAtomic: '10000',
+      renewalBudgetAtomic: '100000',
+    };
+  };
+}
+
+void test(
+  'a seller missing from the public list whose channel cannot cover the question gets no new deposit',
+  CASE,
+  async () => {
+    let held: Promise<unknown> = Promise.resolve();
+    const tokenizer = await cliE2eTokenizer();
+    const host = await cliE2eHost(tokenizer.env);
+    const paid = () =>
+      host.seller(
+        CLI_E2E_OFFERS.PAID,
+        CLI_E2E_PRICES.HIGH,
+        undefined,
+        (response) => void held.then(() => contractCompletion('ok')(response)),
+      );
+    try {
+      const funded = await paid();
+      const spent = await paid();
+      const buyer = await host.buyer(
+        [funded, spent],
+        twoQuestionChannels(host),
+        { desktopChosenPrices: false },
+      );
+      for (const seller of [funded, spent]) await cliE2eListed(host, seller);
+      await buyer.start();
+      for (const seller of [funded, spent]) {
+        const reply = await buyer.ask('open', choose(seller));
+        assert.equal(reply.execution, 'paid', JSON.stringify(reply.error));
+        await cliE2eListed(host, seller);
+      }
+      let answer = () => {};
+      held = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      const last = buyer.ask('spend the channel', choose(spent));
+      await cliE2eUntil(
+        async () => !(await cliE2eIsListed(host, spent)) || undefined,
+        () => spent.current().finished()?.stderr,
+        'the answering seller to publish that it is busy',
+      );
+      host.index.slowPublications(SILENT_MS);
+      answer();
+      assert.equal((await last).execution, 'paid');
+      const sent = host.chain.sent().length;
+      const reply = await buyer.ask('any seller');
+      assert.equal(await cliE2eIsListed(host, spent), false);
+      assert.equal(reply.execution, 'paid', JSON.stringify(reply.error));
+      assert.equal(host.chain.sent().length, sent);
+      assert.equal(funded.generations(), 2);
+      assert.equal(spent.generations(), 2);
+    } finally {
+      await host.close();
+      await tokenizer.close();
+    }
+  },
 );

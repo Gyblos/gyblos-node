@@ -27,16 +27,17 @@ the gap between two records. It cannot cover half a minute.
 
 A seller stays known to a buyer process for 90 seconds after it answered a paid
 question, while the buyer has a usable channel with it: open, not expired, with
-no opening or funding pending, not retired and not stopped by the buyer. The 90
-seconds are the longest life of a presence
-(`PUBLIC_RECORD_LIMITS.presenceLifetimeMs`), so a known seller lasts as long
-after its answer as a listing would.
+no opening or funding pending, not retired and not stopped by the buyer. Money
+for the question must be in that channel: see below. The 90 seconds are the
+longest life of a presence (`PUBLIC_RECORD_LIMITS.presenceLifetimeMs`), so a
+known seller lasts as long after its answer as a listing would.
 
 The rule applies only if the buyer saw that seller on the public list within the
 last 10 minutes. Each answer starts the 90 seconds again, so without this bound
 a seller removed from the index could keep a conversation going until its
 channel ends. A free seller is listed again well before 10 minutes: its
-publication quota is per minute. Both times are kept in the process only.
+publication quota is per minute. Both times are kept in the process only, for
+the last 4,096 listed sellers.
 
 While a seller is known and a read of the index does not show it:
 
@@ -54,6 +55,12 @@ apply, price limits and confirmed prices apply to the signed quote, and a seller
 this request excluded is not brought back. A listed seller is used as listed,
 including when its listing no longer fits the request. A pin still wins.
 
+A seller the buyer did not configure is paid only from the channel it has. If
+that channel cannot cover the question, the buyer makes no new deposit with it:
+it chooses again among the other sellers, under the same limits, and with none
+left the question fails with `PAYMENT_SESSION_REPLACEMENT_REQUIRED`. A deposit
+the buyer confirmed for that question is honored.
+
 A seller that cannot be reached is forgotten at once, and the usual 30-second
 cooldown applies. A seller that answers with a refusal is not forgotten.
 
@@ -63,9 +70,13 @@ cooldown applies. A seller that answers with a refusal is not forgotten.
   channel and no second deposit.
 - A seller that left costs one question up to 3 seconds more. That question then
   goes to another seller or fails with its reason.
-- A seller an operator removes from the index can still answer a buyer that has
-  a channel with it, for 10 minutes at most after the buyer last saw it on the
-  list. The registry check still stops an identity that changed owner at once.
+- A seller an operator removes from the index can still answer a buyer that
+  found it there and has a channel with it, for 10 minutes at most after the
+  buyer last saw it on the list. The registry check still stops an identity that
+  changed owner, within the 5 minutes a registry answer is reused.
+- The 10 minutes do not bind a seller the buyer configured or chose by hand.
+  Such a seller already stayed a candidate without the list, while the records
+  the buyer remembers of it were current.
 - First questions, free questions, and a buyer process that has just started
   still depend on the index.
 - If the index cannot be read at all, selection fails as before.

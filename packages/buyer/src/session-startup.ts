@@ -81,7 +81,7 @@ function sessionExecutor(
       manager.previousSeller,
       model?.sellerChoice,
       renewal,
-      answers.known,
+      answers,
     );
     let unfit = false;
     const chosen = Boolean(model?.sellerChoice);
