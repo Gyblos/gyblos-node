@@ -235,7 +235,7 @@ export async function executePaidSession(
       ),
     );
   } catch (error) {
-    throw turn.refused(error, winner.nodeId);
+    throw turn.refused(error, winner.nodeId, dispatch);
   } finally {
     turn.close(state, id);
   }

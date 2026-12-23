@@ -37,12 +37,19 @@ export function stoppableTurn(current: AbortSignal) {
     dispatched() {
       dispatched = true;
     },
-    refused: (error: unknown, nodeId: string) =>
-      halt.signal.aborted &&
-      (error instanceof UnsentSellerBusyError ||
-        error instanceof DeclinedExpiredQuote)
+    refused(
+      error: unknown,
+      nodeId: string,
+      dispatch: ChatRequestDispatch | undefined,
+    ) {
+      const busy = error instanceof UnsentSellerBusyError;
+      if (dispatch && (busy || error instanceof DeclinedChannelRequest))
+        dispatch.refused = true;
+      return halt.signal.aborted &&
+        (busy || error instanceof DeclinedExpiredQuote)
         ? new DeclinedChannelRequest(nodeId)
-        : error,
+        : error;
+    },
     close({ selections, sending }: SessionState, id: string) {
       selections.delete(id);
       sending.delete(id);

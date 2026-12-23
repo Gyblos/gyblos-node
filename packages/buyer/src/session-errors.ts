@@ -46,7 +46,7 @@ import { FREE_BUYER_CODES, PAID_BUYER_CODES } from './constants';
 import { AfterFreeDispatch, FreeBuyerError } from './free-chat-error';
 import type { ChatErrorView } from './free-http';
 import { UnpricedSellerError } from './listing-record';
-import type { ChatRequestDispatch } from './model-routes';
+import { provenRefusal, type ChatRequestDispatch } from './model-routes';
 
 const unavailable = (
   code: ChatErrorView['code'],
@@ -155,33 +155,38 @@ export function classifyPaidError(
   dispatch?: ChatRequestDispatch,
 ): ChatErrorView | undefined {
   const view = paidErrorView(error, dispatch);
-  if (view?.neverSent && dispatch?.asked) return askedView(error, view);
+  if (view?.neverSent && dispatch?.asked)
+    return provenRefusal(dispatch)
+      ? refusedView(error, view)
+      : { ...view, neverSent: false };
   return view && provenUncharged(error) ? { ...view, uncharged: true } : view;
 }
 const busyRefusal = (error: unknown) =>
   error instanceof BuyerRoutingError || error instanceof UnsentSellerBusyError;
-const ownReason = (error: unknown) =>
-  (provenUncharged(error) && !(error instanceof UnsentPausedSellerError)) ||
-  busyRefusal(error) ||
-  error instanceof InsufficientWalletBalanceError ||
-  error instanceof PaidBuyerError;
-function askedView(error: unknown, view: ChatErrorView): ChatErrorView {
+const UNPROVEN_CLAIMS: readonly ChatErrorView['code'][] = [
+  SESSION_CODES.OPENING_ABSENT,
+  SESSION_CODES.OPENING_RETURNED,
+  SESSION_CODES.FEE_PAYER_RENT,
+  SESSION_CODES.LIMIT,
+  PAID_BUYER_CODES.BALANCE_FREEING,
+];
+const overclaims = (error: unknown, { code }: ChatErrorView) =>
+  error instanceof UnsentPausedSellerError ||
+  (UNPROVEN_CLAIMS.includes(code) && !provenUncharged(error));
+function refusedView(error: unknown, view: ChatErrorView): ChatErrorView {
   if (
     view.code === PAID_BUYER_CODES.UNRESOLVED ||
     view.code === BUYER_KEY_CODES.REVIEW
   )
     return { ...view, neverSent: false };
-  return ownReason(error)
-    ? {
-        ...view,
-        neverSent: false,
-        uncharged: true,
-        ...(busyRefusal(error) && { repeatable: true }),
-      }
-    : {
-        ...unavailable(SESSION_CODES.REQUEST_DECLINED, false),
-        uncharged: true,
-      };
+  return {
+    ...(overclaims(error, view)
+      ? unavailable(SESSION_CODES.REQUEST_DECLINED, false)
+      : view),
+    neverSent: false,
+    uncharged: true,
+    ...(busyRefusal(error) && { repeatable: true }),
+  };
 }
 function paidErrorView(
   error: unknown,
@@ -192,11 +197,17 @@ function paidErrorView(
       new FreeClientError(FREE_EXECUTION_CODES.LIMIT, false),
     );
   if (error instanceof AfterFreeDispatch) {
-    const view =
-      classifyPaidError(error.subsequent) ?? freeErrorView(error.subsequent);
+    const refused = provenRefusal(dispatch);
+    const paid = classifyPaidError(
+      error.subsequent,
+      refused ? dispatch : undefined,
+    );
+    const view = paid ?? freeErrorView(error.subsequent);
     return {
       ...view,
       neverSent: false,
+      ...(!paid && refused && { uncharged: true }),
+      repeatable: undefined,
       status:
         view.status === HTTP_STATUS.tooManyRequests
           ? HTTP_STATUS.serviceUnavailable
@@ -294,14 +305,20 @@ function paidErrorView(
   return undefined;
 }
 
-function paidTimeoutView(dispatch: ChatRequestDispatch | undefined) {
+function paidTimeoutView(
+  dispatch: ChatRequestDispatch | undefined,
+): ChatErrorView {
   if (dispatch && !dispatch.paid)
     return {
       ...unavailable(FREE_BUYER_CODES.TIMEOUT, false),
       status: HTTP_STATUS.gatewayTimeout,
+      ...(provenRefusal(dispatch) && { uncharged: true }),
     };
-  return unavailable(
-    PAID_EXECUTION_CODES.TIMEOUT,
-    dispatch?.dispatched === false,
-  );
+  return {
+    ...unavailable(
+      PAID_EXECUTION_CODES.TIMEOUT,
+      dispatch?.dispatched === false,
+    ),
+    ...(provenRefusal(dispatch) && { uncharged: true }),
+  };
 }

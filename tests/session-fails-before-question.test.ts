@@ -157,6 +157,18 @@ void test('a question that a seller refused for its price, and whose second send
   });
   const { code, neverSent } = shown(await failure(answer), dispatch);
   assert.deepEqual([code, neverSent], [SESSION_CODES.REQUEST_DECLINED, false]);
+  assert.equal(dispatch.refused, true);
+  await session.oneOpenChannel();
+});
+
+void test('a question that a seller refused for its price and that is sent again no longer counts as refused', async (t) => {
+  const session = await endingPrice(t, false, [PRICE_ENDS.ON_THE_WAY]);
+  const { answer, dispatch } = await session.ask({}, () => {
+    assert.equal(dispatch.refused, true);
+    return session.winner();
+  });
+  assert.equal((await answer).text, 'ok!');
+  assert.deepEqual([dispatch.asked, dispatch.refused], [true, undefined]);
   await session.oneOpenChannel();
 });
 
@@ -170,6 +182,7 @@ for (const fail of [unverified, unexpected])
     const error = await failure(answer);
     assert.equal(error instanceof UnsentChannelRequestError, false);
     assert.notEqual(shown(error, dispatch).neverSent, true);
+    assert.equal(dispatch.refused, undefined);
   });
 
 for (const open of [false, true])

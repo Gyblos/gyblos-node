@@ -219,11 +219,7 @@ export function desktopBuyerFailure(
     );
   const wallet = walletFailure(row);
   if (wallet) return wallet;
-  if (
-    Object.values(BUYER_ROUTING_CODES).some((code) => code === row.code) &&
-    row[BUYER_API.UNCHARGED_FIELD] === true &&
-    row[BUYER_API.NEVER_SENT_FIELD] === false
-  )
+  if (uncharged && row[BUYER_API.NEVER_SENT_FIELD] === false)
     return new DesktopBuyerFailure(
       SESSION_CODES.REQUEST_DECLINED,
       explanation(SESSION_CODES.REQUEST_DECLINED, undefined, false),

@@ -8,6 +8,8 @@ import {
   PAID_BUYER_CODES,
 } from '@gyblos/buyer/constants';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
+import type { ChatRequestDispatch } from '@gyblos/buyer/model-routes';
+import { stoppableTurn } from '@gyblos/buyer/paid-stop';
 import { delegatedFreeResends } from '@gyblos/buyer/quote-selection';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { HTTP_STATUS } from '@gyblos/config';
@@ -17,6 +19,10 @@ import { UnsentOpeningError } from '@gyblos/node/batch-buyer';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import {
+  BUYER_KEY_CODES,
+  BuyerApiKeyError,
+} from '@gyblos/protocol/buyer-api-keys';
 import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
@@ -35,6 +41,16 @@ void test('routing busy and independently proven unsent remote busy are classifi
     assert.equal(result?.code, BUYER_ROUTING_CODES.BUSY);
     assert.equal(result?.neverSent, true);
   }
+});
+void test('only a proven refusal of the seller marks the question as refused', () => {
+  const nodeId = '12'.repeat(32);
+  const refusal = new UnsentSellerBusyError(nodeId, true);
+  const dispatch: ChatRequestDispatch = { paid: true, dispatched: true };
+  const turn = stoppableTurn(new AbortController().signal);
+  turn.refused(new Error('synthetic failure'), nodeId, dispatch);
+  assert.equal(dispatch.refused, undefined);
+  assert.equal(turn.refused(refusal, nodeId, dispatch), refusal);
+  assert.equal(dispatch.refused, true);
 });
 void test('the real loopback buyer endpoint returns a static unsent routing-busy response', async (t) => {
   const source = await freeSellerFixture();
@@ -84,6 +100,32 @@ void test('a local queue expiry is a typed unsent gateway timeout', () => {
   assert.equal(result?.neverSent, true);
 });
 
+void test('an API key without budget keeps its own reason after a busy seller received the question', () => {
+  const view = classifyPaidError(new BuyerApiKeyError(BUYER_KEY_CODES.LIMIT), {
+    paid: true,
+    dispatched: true,
+    asked: true,
+    refused: true,
+  });
+  assert.deepEqual(
+    [view?.code, view?.neverSent, view?.uncharged],
+    [BUYER_KEY_CODES.LIMIT, false, true],
+  );
+});
+
+void test('a busy answer after a free seller received the question does not let a tool repeat it', () => {
+  const resends = delegatedFreeResends(true);
+  resends.onResend?.(new FreeClientError(FREE_EXECUTION_CODES.TIMEOUT, true));
+  const view = classifyPaidError(
+    resends.selectionError(new UnsentSellerBusyError('12'.repeat(32))),
+    { paid: false, dispatched: true, asked: true, refused: true },
+  );
+  assert.deepEqual(
+    [view?.neverSent, view?.uncharged, view?.repeatable],
+    [false, true, undefined],
+  );
+});
+
 void test('a question that a busy seller received is not called unsent when the next seller cannot open a channel', async (t) => {
   const source = await freeSellerFixture();
   const { quote, input } = await source.request();
@@ -94,6 +136,7 @@ void test('a question that a busy seller received is not called unsent when the 
           paid: true,
           dispatched: true,
           asked,
+          refused: asked,
         });
         throw new UnsentOpeningError(SESSION_CODES.OPENING_ABSENT);
       },
@@ -142,6 +185,7 @@ for (const [code, status] of [
             paid: true,
             dispatched: true,
             asked: true,
+            refused: true,
           }),
       },
     );

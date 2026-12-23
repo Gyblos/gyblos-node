@@ -565,12 +565,16 @@ so the answer has no `x-should-retry: false`, and the desktop app says that the
 seller declined the question before charging. When no seller received it, both
 codes still say `gyblos_never_sent: true`.
 
-Any other failure that stops the next attempt before it is sent is reported with
-the same two fields and with `x-should-retry: false`. The code is
-`PAYMENT_SESSION_REQUEST_DECLINED`, unless the buyer has a reason of its own,
-for example a wallet without enough USDC. The desktop app frees the amount it
-held for the message whenever `gyblos_uncharged` is `true`. A payment that is
-still in doubt never gets that field.
+The time limit, and any other failure that provably comes before the next
+attempt is sent, are reported with the same two fields and with
+`x-should-retry: false`. The code is the one of that failure, for example a
+wallet without enough USDC or the limit of an API key. It is
+`PAYMENT_SESSION_REQUEST_DECLINED` when the failure's own text would claim
+something about a deposit that is not proven. As soon as another seller receives
+the question, the earlier refusal no longer counts. The desktop app frees the
+amount it held for the message whenever `gyblos_uncharged` is `true`, and says
+that the seller declined the question before charging. A question that can still
+be charged never gets that field.
 
 When the seller refuses the connection before the question is written to it, the
 question ends with `PAID_EXECUTION_PEER_MISMATCH` and `gyblos_never_sent: true`.

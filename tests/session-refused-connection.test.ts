@@ -213,10 +213,11 @@ void test('a connection refused after the seller had received the question and w
       paid: true,
       dispatched: true,
       asked: true,
+      refused: true,
     });
     assert.deepEqual(
       [view?.code, view?.neverSent, view?.uncharged],
-      [SESSION_CODES.REQUEST_DECLINED, false, true],
+      [PAID_EXECUTION_CODES.PEER, false, true],
     );
     return true;
   });
