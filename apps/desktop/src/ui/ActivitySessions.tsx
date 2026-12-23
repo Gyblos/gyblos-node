@@ -2,7 +2,6 @@ import { useState, type ReactNode } from 'react';
 
 import { modelFamily } from '@gyblos/protocol/model-family';
 
-import { usdcDigits } from '../funding/model';
 import { X402_ACTION } from '../x402-model';
 import type { ChatSession } from './chat-state';
 import { chatUsage, type ChatUsage } from './chat-usage';
@@ -15,6 +14,7 @@ import { Section } from './Management';
 import { ModelMark } from './ModelMark';
 import { Pagination } from './Pagination';
 import { ScrollTable } from './ScrollTable';
+import { spendTotal } from './spend-total';
 import { Button, IconButton, SearchField, StatCard, StatGrid } from './UI';
 import {
   measuredMetric,
@@ -138,7 +138,7 @@ function ModelUsageTable({
               : '—'}
           </DataCell>
           <DataCell label="Cost">
-            {item.cost ? usdcDigits(String(item.cost)) + ' USDC' : 'Free'}
+            {item.charges.length ? spendTotal(item.charges) : 'Free'}
           </DataCell>
         </TableRow>
       ))}

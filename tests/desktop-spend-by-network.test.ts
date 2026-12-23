@@ -8,8 +8,10 @@ import {
   MAINNET_USDC,
 } from '@gyblos/config/network';
 import { ChatController } from '@gyblos/desktop/chat-controller';
+import { chatUsage } from '@gyblos/desktop/chat-usage';
 import { conversationSpend, spendTotal } from '@gyblos/desktop/spend-total';
-import type { X402Record } from '@gyblos/desktop/x402-model';
+import { modelUsage } from '@gyblos/desktop/usage-period';
+import { emptyX402, type X402Record } from '@gyblos/desktop/x402-model';
 import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
 import { policy } from './support/desktop-paid-chat';
@@ -108,5 +110,20 @@ void test('a conversation shows what it spent on each network', () => {
       [],
     ),
     'Free',
+  );
+});
+
+void test('usage by model keeps the network and token of every payment', () => {
+  const records = [charge('a', '10', TEST), charge('b', '20')];
+  const events = chatUsage(
+    conversation(['a', 'b']),
+    { state: { summary: { ...emptyX402(), available: true, records } } },
+    () => {},
+  );
+  const [row] = modelUsage(events, 0, 2);
+  assert.equal(row?.requests, 2);
+  assert.equal(
+    spendTotal(row?.charges ?? []),
+    'Mainnet 0.00002 USDC, Testnet 0.00001 USDC',
   );
 });

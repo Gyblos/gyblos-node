@@ -1,6 +1,7 @@
 import { USAGE_CALENDAR } from './constants';
 import { HISTORY_RANGE, type HistoryRange } from './history-constants';
 import { historyRangeStart } from './history-presentation';
+import type { SpendCharge } from './spend-total';
 
 export type UsageSource = 'Chat' | 'API';
 export type UsageEvent = {
@@ -78,10 +79,9 @@ export function measuredMetric(
   return { value, change: usageChange(value, previous) };
 }
 
-type RequestCost = {
+type RequestCost = SpendCharge & {
   model: string;
   at: number;
-  chargeAtomic: string;
   tokens: number | null;
 };
 
@@ -95,7 +95,7 @@ export function modelUsage(
     {
       model: string;
       requests: number;
-      cost: bigint;
+      charges: SpendCharge[];
       tokens: number;
       measured: number;
     }
@@ -105,12 +105,12 @@ export function modelUsage(
     const row = groups.get(event.model) ?? {
       model: event.model,
       requests: 0,
-      cost: 0n,
+      charges: [],
       tokens: 0,
       measured: 0,
     };
     row.requests++;
-    row.cost += BigInt(event.chargeAtomic);
+    if (event.chargeAtomic !== '0') row.charges.push(event);
     if (event.tokens !== null) {
       row.tokens += event.tokens;
       row.measured++;
