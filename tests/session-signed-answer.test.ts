@@ -24,6 +24,7 @@ import {
 import { batchPrepareFixture } from './support/batch-prepare';
 import { sessionRig } from './support/batch-session';
 import { multisellerLoopback } from './support/multiseller-session';
+import { refusedOpening } from './support/refused-opening';
 import { blockIntent } from './support/session-block-intent';
 
 type Pool = ReturnType<typeof createBuyerSessionPool>;
@@ -266,7 +267,7 @@ for (const [name, settle] of [
         },
         t.signal,
       ),
-      { code: SESSION_CODES.BINDING },
+      refusedOpening,
     );
     const row = (await inspectBatchPool(f.paths)).find(
       (entry) => entry.terms.sellerNodeId === f.a.terms.sellerNodeId,

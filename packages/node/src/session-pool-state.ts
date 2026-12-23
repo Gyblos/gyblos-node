@@ -65,6 +65,19 @@ export function resolveUnsent<Remote extends BatchDestination>(
     (await (state.pool ?? catalog(state))).resolve(id, requestId),
   );
 }
+export async function awaitsDeposit<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  id: string,
+) {
+  try {
+    return (await state.options.inspect()).some(
+      ({ terms, stored }) =>
+        terms.sellerNodeId === id && stored?.openingPending,
+    );
+  } catch {
+    return true;
+  }
+}
 export async function resolveUnsentQuestion<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   id: string,

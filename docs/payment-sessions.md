@@ -500,6 +500,17 @@ reports the channel open with nothing reserved, and the channel total is the one
 in the buyer's journal; the buyer signed nothing for that question. Otherwise
 the question stays in doubt, as with any other failure after it was sent.
 
+A seller whose listing ends while the channel opens is treated like a quote that
+expired: the buyer asks the same seller once more and sends the question on the
+channel that is already funded.
+
+Any other failure between the confirmed deposit and the question, for example a
+seller that can no longer be verified, a refused permission, a lost connection
+or a time limit, ends the question with `gyblos_never_sent: true`. The buyer
+knows it because it records the moment before it writes the question. The
+channel stays open for the next question, and an API key gets its reserved
+amount back.
+
 If there is no answer with the new quote either, the buyer says that the
 question was not sent only when no seller received it. If the seller received it
 the first or the second time, the answer is `PAYMENT_SESSION_REQUEST_DECLINED`

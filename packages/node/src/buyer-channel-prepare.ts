@@ -28,7 +28,11 @@ import {
   type BatchDestination,
 } from '@gyblos/transport-iroh/batch-client';
 
-import { UnopenedQuoteError } from './buyer-opening-retry';
+import {
+  UnopenedQuoteError,
+  UnsentOpeningError,
+  UnsentSessionPreflightError,
+} from './buyer-opening-retry';
 import { remoteBusy, UnsentSellerBusyError } from './buyer-paid-error';
 import type { BuyerSessionOptions } from './buyer-session';
 
@@ -194,6 +198,33 @@ export class UnsentChannelPeerError extends BatchChannelError {
   constructor(readonly nodeId: string) {
     super(PAID_EXECUTION_CODES.PEER);
   }
+}
+const SAID_UNSENT = [
+  UnsentChannelLimitError,
+  UnsentChannelPeerError,
+  UnsentOpeningError,
+  UnsentSellerChoiceError,
+  UnsentSessionPreflightError,
+];
+const timedOut = (cause: unknown) =>
+  cause instanceof DOMException && cause.name === 'TimeoutError';
+export function unsentQuestion(
+  nodeId: string,
+  error: unknown,
+  signal: AbortSignal,
+) {
+  const failed =
+    error instanceof PaymentSessionError || error instanceof BatchChannelError;
+  if (
+    SAID_UNSENT.some((kind) => error instanceof kind) ||
+    !(failed || timedOut(error))
+  )
+    return error;
+  const late = timedOut(error) || timedOut(signal.reason);
+  return new UnsentChannelRequestError(
+    nodeId,
+    late ? new BatchChannelError(PAID_EXECUTION_CODES.TIMEOUT) : error,
+  );
 }
 export type PreparedChannel = Awaited<ReturnType<typeof prepareNewChannel>>;
 export async function prepareNewChannel<Remote extends BatchDestination>(
