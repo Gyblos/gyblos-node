@@ -137,6 +137,7 @@ void test(
     assert.equal(fresh.status, 200, answer);
     assert.ok(answer.includes(httpMultiText(1)), answer);
     assert.ok(host.index.counts().reads > reads);
+    await httpMultiListedAgain(host, list, b.role.nodeId);
     const replay = await ask('interrupted question');
     assert.ok(!replay.ok);
     assert.match(await replay.text(), new RegExp(SESSION_CODES.STATUS_UNKNOWN));

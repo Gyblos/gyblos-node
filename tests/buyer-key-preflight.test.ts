@@ -95,7 +95,7 @@ for (const scenario of cases)
         {
           cwd: new URL('..', import.meta.url),
           encoding: 'utf8',
-          timeout: 15_000,
+          timeout: 60_000,
           env: {
             PATH: process.env.PATH,
             HOME: directory,

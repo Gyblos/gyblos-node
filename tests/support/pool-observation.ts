@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
 import { buyerChannelRows } from '@gyblos/node/buyer-channels';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { BUYER_CHANNEL_STATES, PAID_BUYER_CODES } from '@gyblos/node/constants';
@@ -33,6 +34,7 @@ const DOCUMENTED = new Set<string>([
   ...Object.values(SESSION_CODES),
   ...Object.values(PAID_EXECUTION_CODES),
   ...Object.values(PAID_BUYER_CODES),
+  BUYER_ROUTING_CODES.BUSY,
 ]);
 
 export function documented(error: unknown) {

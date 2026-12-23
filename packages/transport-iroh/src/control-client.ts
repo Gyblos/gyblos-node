@@ -6,7 +6,7 @@ import {
   CONTROL_CODES,
   CONTROL_LIMITS,
 } from '@gyblos/protocol/constants';
-import { controlFail } from '@gyblos/protocol/control-validation';
+import { ControlError, controlFail } from '@gyblos/protocol/control-validation';
 
 import {
   controlDeadline,
@@ -32,6 +32,20 @@ export function createControlTransport(
   const lifetime = new AbortController();
   const link = joinControlLink(endpoint, expectedNodeId);
   let querying = false;
+  let replaced = false;
+  const ask = (value: unknown, deadline: AbortSignal) =>
+    link.run(
+      () => endpoint.connect(remote, [...Buffer.from(CONTROL_ALPN)]),
+      (connection) =>
+        exchangeControlStream(
+          connection,
+          value,
+          expectedNodeId,
+          options.relayOnly,
+        ),
+      options.queryMs,
+      deadline,
+    );
   return {
     localNodeId: endpoint.id().toString(),
     remoteNodeId: expectedNodeId,
@@ -42,18 +56,12 @@ export function createControlTransport(
       try {
         return await controlDeadline(
           (deadline) =>
-            link.run(
-              () => endpoint.connect(remote, [...Buffer.from(CONTROL_ALPN)]),
-              (connection) =>
-                exchangeControlStream(
-                  connection,
-                  value,
-                  expectedNodeId,
-                  options.relayOnly,
-                ),
-              options.queryMs,
-              deadline,
-            ),
+            ask(value, deadline).catch((error: unknown) => {
+              if (replaced || deadline.aborted || error instanceof ControlError)
+                throw error;
+              replaced = true;
+              return ask(value, deadline);
+            }),
           options.queryMs,
           link.cancel,
           signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal,

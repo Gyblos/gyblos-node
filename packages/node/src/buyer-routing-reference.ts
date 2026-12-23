@@ -21,6 +21,7 @@ export interface BuyerRouteScope {
 export interface BuyerRouteSelection {
   // Host may ignore only a known busy cooldown while refreshing this exact queued seller.
   waitingFor?: string;
+  sellerBusy?: boolean;
   pinnedNodeId?: string;
   priceCeilings: TokenPricesV2;
   maxAtomic?: string;

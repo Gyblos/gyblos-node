@@ -186,6 +186,46 @@ same-seller channel rotation, protection against an older home backup and
 automatic top-up are not part of recovery. Older binaries do not recognize the
 terminal marker and keep blocking.
 
+## Left-over lock files
+
+A lock file names the process that holds it, and it appears under its name only
+once that owner is written, so a process killed at any moment never leaves one
+without an owner. The next buyer or seller on the same computer replaces a lock
+whose process ended. A physical Mac recognizes its own locks after its network
+name changes, and replaces one from before a restart even if its process number
+is in use again. A lock copied or restored from another physical Mac stays, even
+if both have the same name. On a file system without hard links the file is
+written in place, so a kill at that instant can still leave an empty one; the
+rules below apply to it.
+
+Versions up to 0.1.0-beta.19 could leave an empty lock file. An empty one is
+replaced only when all of this holds:
+
+- it is a private file of this account, and nothing has touched it for 10
+  seconds;
+- the system confirms that no process on this computer has it open (`lsof` on
+  macOS, `/proc` on Linux, an exclusive open on Windows).
+
+Otherwise the lock stays and the command is refused: its owner is alive or on
+another computer, its content is not an owner, or the system gave no clear
+answer. `gyblos buyer` then names the file when it starts. Stop every buyer or
+seller that uses the home and try again. Ask before you delete a lock in the
+`payments` folder.
+
+A container that starts again in less than 10 seconds after it took a lock can
+be refused once: on Linux, the process of an earlier container is judged only
+after its lock has been untouched for 10 seconds. Start it again.
+
+A kill can also leave a `.tmp` or `.next` file beside a lock. It blocks nothing,
+and the next process that replaces the lock removes the `.next` ones. It can
+leave a `.takeover` file too, which follows the same rules as a lock: it blocks
+only while its owner may be alive or cannot be judged, for example under another
+host name.
+
+Setup makes key files the same way. If an earlier version left an empty key
+file, run setup again: it replaces the file under the same two conditions, and
+never one that has any content. It holds `key-repair.lock` while it does so.
+
 ## Offline abrupt-exit acceptance
 
 The batch crash suite tests reusable-channel recovery offline (see

@@ -73,6 +73,7 @@
     "./channel-preparation": "./src/channel-preparation.ts",
     "./x402-uncertain": "./src/x402-uncertain.ts",
     "./x402-budget": "./src/x402-budget.ts",
+    "./x402-review": "./src/x402-review.ts",
     "./x402-client": "./src/x402-client.ts",
     "./x402-failure": "./src/x402-failure.ts",
     "./x402-model": "./src/x402-model.ts",

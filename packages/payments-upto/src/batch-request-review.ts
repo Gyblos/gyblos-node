@@ -19,34 +19,60 @@ import { BATCH_BUYER_CHECKPOINTS } from './constants';
 let historicalSettlement:
   ReturnType<typeof historicalSettlementReader> | undefined;
 
+interface RequestReference {
+  channelId: string;
+  sellerNodeId: string;
+  requestId: string;
+  baseAtomic: string;
+}
+async function requestRecord(
+  paths: BatchPaths,
+  ref: RequestReference,
+  policy: BuyerApiPolicy,
+) {
+  const current = await readBatchRecord(paths);
+  const record =
+    current?.channelId === ref.channelId
+      ? current
+      : current?.history?.find((entry) => entry.channelId === ref.channelId);
+  return record?.terms.buyer === policy.payer &&
+    record.terms.network === policy.network &&
+    record.terms.mint === policy.mint &&
+    record.terms.sellerNodeId === ref.sellerNodeId
+    ? record
+    : undefined;
+}
+export async function acceptedRequestCharge(
+  paths: BatchPaths,
+  ref: RequestReference,
+  policy: BuyerApiPolicy,
+) {
+  const record = await requestRecord(paths, ref, policy);
+  const request = record?.requests[ref.requestId];
+  if (!record || record.settlement || !request?.accepted || !request.bill)
+    return undefined;
+  const { chargedAtomic, cumulativeAtomic } = request.bill;
+  if (
+    BigInt(cumulativeAtomic) !==
+    BigInt(ref.baseAtomic) + BigInt(chargedAtomic)
+  )
+    return undefined;
+  return {
+    chargedAtomic,
+    cumulativeAtomic,
+    depositAtomic: record.terms.depositAtomic,
+  };
+}
 export async function finalizedRequestCharge(
   paths: BatchPaths,
   rpcUrl: string,
-  ref: {
-    channelId: string;
-    sellerNodeId: string;
-    requestId: string;
-    baseAtomic: string;
-  },
+  ref: RequestReference,
   policy: BuyerApiPolicy,
   signal?: AbortSignal,
   pool?: BatchPoolPaths,
 ) {
-  const readGeneration = async () => {
-    const current = await readBatchRecord(paths);
-    return current?.channelId === ref.channelId
-      ? current
-      : current?.history?.find((entry) => entry.channelId === ref.channelId);
-  };
-  let record = await readGeneration();
-  if (
-    !record ||
-    record.terms.buyer !== policy.payer ||
-    record.terms.network !== policy.network ||
-    record.terms.mint !== policy.mint ||
-    record.terms.sellerNodeId !== ref.sellerNodeId
-  )
-    return undefined;
+  let record = await requestRecord(paths, ref, policy);
+  if (!record) return undefined;
   if (
     !Object.hasOwn(record.requests, ref.requestId) &&
     (record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] ===
@@ -66,15 +92,8 @@ export async function finalizedRequestCharge(
       signal,
     ));
   if (!confirmed || confirmed.channelId !== ref.channelId) return undefined;
-  record = await readGeneration();
-  if (
-    !record ||
-    record.terms.buyer !== policy.payer ||
-    record.terms.network !== policy.network ||
-    record.terms.mint !== policy.mint ||
-    record.terms.sellerNodeId !== ref.sellerNodeId
-  )
-    return undefined;
+  record = await requestRecord(paths, ref, policy);
+  if (!record) return undefined;
   const request = record.requests[ref.requestId];
   const progress = record.blocks?.[ref.requestId];
   const authorized = progress
