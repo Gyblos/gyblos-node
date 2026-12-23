@@ -94,9 +94,14 @@ all the runtime process lock, which appears only with its owner written.
   an earlier version left on a Mac that then changed its name, because it does
   not say which computer made it. A recreated container has a new host name,
   unless it shares the network of another one.
-- Two computers with the same host name that share one folder can still take the
-  lock of each other when either has no identifier: Linux, Windows, a virtual
-  Mac, or a lock from an earlier version. The payment lock is one of them.
+- One folder shared by two computers is safe only between physical Macs that
+  both run this version and can read their identifier. In any other case two
+  computers with the same host name can take the lock of each other, the payment
+  lock included: Linux, Windows, a virtual Mac, an identifier that could not be
+  read, or an earlier version that made the lock or runs on the other computer.
+  An empty lock says nothing about its computer, and the proof that no process
+  has it open covers this one only, so a process of an earlier version that is
+  suspended on another computer for 10 seconds or more can lose it.
 - Linux does not show the open files of a process that hides them from its own
   user, such as a Node.js binary with file capabilities. Treating that as doubt
   would refuse every empty lock on common desktops, where such a process always
