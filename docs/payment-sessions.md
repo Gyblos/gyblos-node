@@ -202,7 +202,9 @@ Limits of the confirmed-price store:
 - With `--accept-price-change`, an accepted rise prints no line on stderr, and
   it replaces both stored prices with the current quote, so one price can go
   down with it. A price drop is reported once per question for as long as the
-  stored price stays above the live one. A first question whose index price is
+  stored price stays above the live one. When a promo code lowered the price,
+  the line names the code instead, and a code the seller refused is reported
+  with the listed price that was paid. A first question whose index price is
   above the live quote reports the drop and records the live price.
 - The desktop app's Auto route follows the automatic-route rules, but it has no
   accept option and no drop notice: a rise is refused as
@@ -513,15 +515,17 @@ with `gyblos buyer when-exhausted continue <total USDC>`.
   payer's own rent minimum refuses the opening with
   `PAYMENT_SESSION_FEE_PAYER_RENT` before it sends the deposit, including a
   stored opening retried later. Nothing reaches the chain, and the buyer reports
-  the refusal as never sent with a reason to choose another seller. If the
-  deposit was already sent and the chain finalizes it as failed for the same
-  reason, no funds move, and the buyer reports the same never-sent reason once
-  that failure is final. If an earlier deposit of the channel may still land,
-  the seller answers `PAYMENT_SESSION_UNAVAILABLE` instead, and the buyer checks
-  the chain before it retries. The check is read-only and runs before the
-  deposit of each channel, so a renewal is checked when its opening is sent;
-  `doctor --online` fails with `FEE_PAYER_RENT` until the fee payer holds the
-  amount.
+  the refusal as never sent with a reason to choose another seller. Until the
+  chain proves that no deposit landed, the reason says only what the seller
+  claimed, and the buyer checks the deposit on chain before it pays this seller
+  again. If the deposit was already sent and the chain finalizes it as failed
+  for the same reason, no funds move, and the buyer reports the same never-sent
+  reason once that failure is final. If an earlier deposit of the channel may
+  still land, the seller answers `PAYMENT_SESSION_UNAVAILABLE` instead, and the
+  buyer checks the chain before it retries. The check is read-only and runs
+  before the deposit of each channel, so a renewal is checked when its opening
+  is sent; `doctor --online` fails with `FEE_PAYER_RENT` until the fee payer
+  holds the amount.
 - `max_channels` (5 when omitted, at most 16; set it with
   `pnpm gyblos buyer max-channels <1-16>` while the buyer is stopped) caps the
   channels open at once: every row that isn't closed or returned counts, an
@@ -892,7 +896,12 @@ Selection errors:
   otherwise it is paid at the live rate. A live quote of zero for both input and
   output is answered on the free route, and nothing is paid.
 - `PINNED_SELLER_REJECTED`: the pinned seller failed a check, including price.
-  The buyer confirms the pinned seller's channel first: when its journal
+  `gyblos buyer start` (with `--prepare` too) and `gyblos buyer chat` say which
+  one and what to do: the price limits, the maximum per answer, the model, a
+  NodeId that was not found, or a seller that is not answering. For a seller the
+  buyer has not reached, they read the index again for at most 3 seconds. When
+  they can't tell, the general text stays. The desktop app keeps the general
+  text. The buyer confirms the pinned seller's channel first: when its journal
   records, or this buyer process observed, that channel closed or retired, the
   refusal is `PAYMENT_SESSION_CLOSED` instead.
 - `NO_SELLER_CANDIDATES`: no eligible seller offers the model, whatever the

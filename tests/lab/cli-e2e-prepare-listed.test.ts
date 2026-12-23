@@ -12,6 +12,7 @@ import {
   type CliE2eHost,
 } from '../support/cli-e2e-host';
 import { cliE2eAnySeller, cliE2eListed } from '../support/cli-e2e-listed';
+import { PINNED_TEXTS } from '../support/cli-e2e-refusals';
 import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
@@ -21,8 +22,7 @@ const NATIVE_CASE = {
   skip: NATIVE_CAPABILITY.transportSkip,
   timeout: CLI_E2E.caseMs,
 };
-const NOT_PREPARED =
-  'Channel not prepared: PINNED_SELLER_REJECTED. The pinned seller cannot serve this request.';
+const NOT_PREPARED = 'Channel not prepared: PINNED_SELLER_REJECTED. ';
 const BELOW_ONE_TOKEN_PAIR = '200';
 
 async function preparation(buyer: Buyer, nodeId: string) {
@@ -83,7 +83,7 @@ void test(
 );
 
 void test(
-  'start --seller --prepare deposits nothing for a listed seller that cannot answer within the prices, the maximum or the model of the buyer',
+  'start --seller --prepare deposits nothing for a listed seller that cannot answer within the prices, the maximum or the model of the buyer, and says which one and what to do',
   NATIVE_CASE,
   async () => {
     const host = await cliE2eHost();
@@ -127,7 +127,12 @@ void test(
       ];
       assert.deepEqual(
         results,
-        results.map(() => NOT_PREPARED),
+        [
+          PINNED_TEXTS.price,
+          PINNED_TEXTS.maximum,
+          PINNED_TEXTS.model,
+          PINNED_TEXTS.unknown,
+        ].map((text) => NOT_PREPARED + text),
       );
       assert.equal(host.chain.sent().length, sent);
       assert.equal(costly.generations(), answered);

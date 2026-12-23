@@ -56,6 +56,7 @@ import {
 import type { BuyerSessionAccess } from './free-http';
 import { refuse } from './free-startup';
 import type { ListingPrior } from './listing-record';
+import type { PromoNotice } from './promo-notice';
 import type { ConfirmedListing } from './selection-config';
 import type { SellerFailureReporter } from './seller-failures';
 import { unsentSessionPreflight } from './session-errors';
@@ -143,6 +144,13 @@ export interface BuyerStartupOptions {
   automaticChannels?: boolean;
   prepareChannel?: boolean;
   onPreparationFailure?: (reason: string) => void;
+  explainSellerRefusal?: boolean;
+  explainRefusal?: <Result>(
+    run: () => Promise<Result>,
+    signal: AbortSignal,
+  ) => Promise<Result>;
+  noteSellerFailure?: SellerFailureReporter;
+  onPromo?: (notice: PromoNotice) => void;
   // Tests inject a tokenizer; the default loads the pinned one from the home.
   meter?: () => Promise<RecountTokenizer>;
 }

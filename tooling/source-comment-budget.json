@@ -556,7 +556,7 @@
   "packages/buyer/src/free-receipt-runtime.ts": 3,
   "packages/buyer/src/free-receipts.ts": 2,
   "packages/buyer/src/free-route.ts": 5,
-  "packages/buyer/src/free-selection.ts": 15,
+  "packages/buyer/src/free-selection.ts": 14,
   "packages/buyer/src/free-sse.ts": 12,
   "packages/buyer/src/free-startup.ts": 9,
   "packages/buyer/src/free-telemetry.ts": 3,

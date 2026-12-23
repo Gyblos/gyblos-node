@@ -20,6 +20,7 @@ import {
   cliE2eHost,
   type CliE2eHost,
 } from '../support/cli-e2e-host';
+import { FEE_PAYER_REFUSAL } from '../support/cli-e2e-refusals';
 import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
@@ -276,10 +277,9 @@ void test(
           chatQuestions(QUESTION),
         );
       const refused = await chat(first);
-      assert.match(
-        refused.stdout + refused.stderr,
-        new RegExp(SESSION_CODES.FEE_PAYER_RENT),
-      );
+      const shown = refused.stdout + refused.stderr;
+      assert.match(shown, new RegExp(SESSION_CODES.FEE_PAYER_RENT));
+      assert.ok(shown.includes(FEE_PAYER_REFUSAL), shown);
       const paid = await chat(second);
       assert.equal(paid.code, 0, paid.stdout + paid.stderr);
       assert.equal(chatApprovals(paid.stdout)[0]?.depositAtomic, ONE_USDC);
