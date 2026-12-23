@@ -20,5 +20,5 @@ export function httpMultiListedAgain(
     });
     return rows.some((row) => row.nodeId === nodeId);
   };
-  return acceptanceWait(listed, host.signal, 2 * SELLER_DISCOVERY.tickMs);
+  return acceptanceWait(listed, host.signal, SELLER_DISCOVERY.tickMs / 2);
 }
