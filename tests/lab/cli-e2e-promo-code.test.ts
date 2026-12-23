@@ -9,7 +9,11 @@ import {
 
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import { cliE2eAskFree } from '../support/cli-e2e-free';
-import { CLI_E2E_OFFERS, cliE2eHost } from '../support/cli-e2e-host';
+import {
+  CLI_E2E_OFFERS,
+  cliE2eHost,
+  type CliE2eHost,
+} from '../support/cli-e2e-host';
 import { cliE2eListed } from '../support/cli-e2e-listed';
 import { cliE2eStart } from '../support/cli-e2e-process';
 import {
@@ -27,33 +31,43 @@ const PAUSE_MS = 8 * BUYER_SELECTION.cooldownMs;
 const REFUSED = [503, undefined, true, BUYER_SELECTION_CODES.NO_OFFER];
 const ANSWERED = [200, CONTRACT_TEXT.join(''), undefined, undefined];
 
+async function promoHost(host: CliE2eHost) {
+  const seller = await host.seller(CLI_E2E_OFFERS.FREE);
+  await requirePromo(seller);
+  const day = await mintPromo(seller, 10_000, 1);
+  const week = await mintPromo(seller, 10_000, 7);
+  const buyer = await host.buyer([seller]);
+  return {
+    seller,
+    day,
+    week,
+    buyer,
+    balance: await buyer.balance(),
+    later: async (ms: number) => {
+      await host.advance(ms);
+      await cliE2eListed(host, seller);
+    },
+    ask: (from = buyer) =>
+      cliE2eAskFree(
+        from,
+        cliE2eStart(['buyer', 'free'], {
+          cwd: from.home.root,
+          env: from.env,
+        }),
+        PROMO_QUESTION,
+      ),
+  };
+}
+
 void test(
-  'buyer free: an offer that asks for a code answers only the first buyer with a valid code of that seller',
+  'buyer free: an offer that asks for a code refuses no code, the code of another seller and an expired one',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
     const host = await cliE2eHost();
     try {
-      const seller = await host.seller(CLI_E2E_OFFERS.FREE);
+      const { seller, day, buyer, balance, later, ask } = await promoHost(host);
       const other = await host.seller(CLI_E2E_OFFERS.FREE);
-      await requirePromo(seller);
       const foreign = await mintPromo(other, 10_000, 7);
-      const day = await mintPromo(seller, 10_000, 1);
-      const week = await mintPromo(seller, 10_000, 7);
-      const buyer = await host.buyer([seller]);
-      const balance = await buyer.balance();
-      const later = async (ms: number) => {
-        await host.advance(ms);
-        await cliE2eListed(host, seller);
-      };
-      const ask = (from = buyer) =>
-        cliE2eAskFree(
-          from,
-          cliE2eStart(['buyer', 'free'], {
-            cwd: from.home.root,
-            env: from.env,
-          }),
-          PROMO_QUESTION,
-        );
 
       assert.deepEqual(await ask(), REFUSED);
       await savePromo(buyer, foreign);
@@ -67,7 +81,25 @@ void test(
         [10_000, 0],
         [10_000, 0],
       ]);
+      assert.deepEqual(await redeemedPromos(other), [[10_000, 0]]);
+      assert.deepEqual(await buyer.pool(), []);
+      assert.equal(await buyer.balance(), balance);
+    } finally {
+      await host.close();
+    }
+  },
+);
 
+void test(
+  'buyer free: a refused buyer is answered once it saves a valid code, and only the first buyer of that code',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const { seller, week, buyer, balance, later, ask } =
+        await promoHost(host);
+
+      assert.deepEqual(await ask(), REFUSED);
       await savePromo(buyer, week);
       await later(PAUSE_MS);
       assert.deepEqual(await ask(), ANSWERED);
@@ -84,7 +116,6 @@ void test(
         (await redeemedPromos(seller)).map(([, redeemed]) => redeemed).sort(),
         [0, 1],
       );
-      assert.deepEqual(await redeemedPromos(other), [[10_000, 0]]);
       assert.deepEqual(await buyer.pool(), []);
       assert.equal(await buyer.balance(), balance);
     } finally {
