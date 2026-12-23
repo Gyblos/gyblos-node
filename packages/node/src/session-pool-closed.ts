@@ -3,6 +3,11 @@ import {
   PaymentSessionError,
   SESSION_CODES,
 } from '@gyblos/protocol/payment-session';
+import {
+  createDiagnostics,
+  diagnosticCause,
+  type DiagnosticSink,
+} from '@gyblos/runtime/diagnostics';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import { openingSink } from './batch-buyer-execution';
@@ -13,6 +18,7 @@ import {
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
 import { endedChannel } from './buyer-pool-return';
+import { BUYER_PREVIOUS_CLOSE_DIAGNOSTICS } from './constants';
 import { bounded } from './operation';
 import { catalog, manager, type PoolState } from './session-pool-state';
 
@@ -50,6 +56,41 @@ async function closeCredited<Remote extends BatchDestination>(
   );
 }
 
+async function provenClose<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  quote: SignedOfferV2,
+  signal: AbortSignal,
+) {
+  let cause: unknown;
+  const credited = await closeCredited(state, quote, signal).catch(
+    (error: unknown) => {
+      cause = error;
+      return false;
+    },
+  );
+  if (!credited && !signal.aborted)
+    reportUnfinished(state.options.diagnostics, cause);
+  return credited;
+}
+
+function reportUnfinished(sink: DiagnosticSink | undefined, error?: unknown) {
+  const { component, operation, phases, codes } =
+    BUYER_PREVIOUS_CLOSE_DIAGNOSTICS;
+  createDiagnostics({
+    component,
+    operation,
+    phases: Object.values(phases),
+    codes: Object.values(codes),
+    sink,
+  })
+    .start()
+    .report({
+      phase: phases.CLOSE,
+      code: codes.UNFINISHED,
+      ...(error !== undefined && { cause: diagnosticCause(error) }),
+    });
+}
+
 export async function finishPreviousClose<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   quote: SignedOfferV2,
@@ -62,7 +103,7 @@ export async function finishPreviousClose<Remote extends BatchDestination>(
     state.options.retired?.(entry?.stored?.snapshot.channelId ?? '')
   )
     return;
-  const credited = await closeCredited(state, quote, signal).catch(() => false);
+  const credited = await provenClose(state, quote, signal);
   signal.throwIfAborted();
   if (credited) throw new ClosedChannelQuoteError(nodeId);
   throw new UnsentChannelRequestError(
@@ -80,7 +121,7 @@ export async function closedChannelError<Remote extends BatchDestination>(
   if (
     !(error instanceof UnsentSessionPreflightError) ||
     error.code !== SESSION_CODES.CLOSED ||
-    !(await closeCredited(state, quote, signal).catch(() => false))
+    !(await provenClose(state, quote, signal))
   )
     return error;
   return new ClosedChannelQuoteError(quote.offer.nodeId);

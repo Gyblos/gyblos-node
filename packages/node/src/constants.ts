@@ -545,6 +545,13 @@ export const BUYER_IDLE_DEPOSIT_DIAGNOSTICS = {
   },
 } as const;
 
+export const BUYER_PREVIOUS_CLOSE_DIAGNOSTICS = {
+  component: BUYER_IDLE_DEPOSIT_DIAGNOSTICS.component,
+  operation: 'finish-previous-close',
+  phases: BUYER_IDLE_DEPOSIT_DIAGNOSTICS.phases,
+  codes: { UNFINISHED: 'PREVIOUS_CLOSE_UNFINISHED' },
+} as const;
+
 export const BUYER_CHANNEL_STATES = {
   OPENING: 'opening',
   OPEN: 'open',
