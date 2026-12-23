@@ -26,6 +26,7 @@ import {
   paidPickMaximum,
   paidPickShortfall,
   paidPickStep,
+  paidPickWaitsForQuestion,
 } from './paid-pick';
 import { ChannelReviewDetails } from './SellerChannelReview';
 import { Button } from './UI';
@@ -40,12 +41,30 @@ interface SellerDialogProps {
   confirm(policyId: string): void;
   review(): void;
 }
-export function PaidSellerDialog(
-  props: SellerDialogProps & { addFunds(): void },
-) {
-  const policy = props.buyer.state.policy;
+interface PaidPickProps extends Omit<SellerDialogProps, 'confirm'> {
+  addFunds(): void;
+  confirm(policyId: string, waits: boolean): void;
+}
+function usePaidPick(picked: PaidPickProps) {
+  const policy = picked.buyer.state.policy;
   const configured = !!policy?.depositAtomic && !!policy.lifetimeMs;
-  const check = useBuyerFunding(policy?.payer, props.model.offerId, configured);
+  const check = useBuyerFunding(
+    policy?.payer,
+    picked.model.offerId,
+    configured,
+  );
+  const props = {
+    ...picked,
+    confirm: (policyId: string) =>
+      picked.confirm(
+        policyId,
+        paidPickWaitsForQuestion(check.funding, policy?.depositAtomic),
+      ),
+  };
+  return { props, policy, configured, check };
+}
+export function PaidSellerDialog(picked: PaidPickProps) {
+  const { props, policy, configured, check } = usePaidPick(picked);
   const { loading, refresh } = check;
   const funding = check.funding && fundedByIdle(check.funding);
   const pool = useOpenChannels(true, loading);

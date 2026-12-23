@@ -376,19 +376,19 @@ from idle channels with other sellers (`idleAtomic`, from `switchingCredit`),
 under the buyer's own rules: only with **Continue with the same seller** and
 automatic opening on, never a channel with an answer in progress, a payment in
 doubt or a past expiry, and only when the wallet plus those refunds reach 0.01
-USDC within the continue limit. The app closes nothing itself: the buyer closes
-those channels when the question is sent. Paid Auto does not count them, because
-an unpinned request closes no channel while another seller's is open. A known
-short wallet does not block the send: when idle channels cannot free enough
-balance either, the buyer refuses it with `INSUFFICIENT_WALLET_BALANCE` before
-anything is signed, and the failed turn shows the balance and the network with
-**Copy wallet address**, **Refresh balance** and, once the balance can open a
-channel (at least 0.01 USDC, or the deposit), **Send again** for the kept draft.
-A draft that needs a new channel the balance cannot fund is refused before
-anything is sent. A locked wallet offers **Unlock wallet** and never asks for
-the backup. Choosing paid Auto with a short wallet also stays in Chat. If the
-wallet observation fails, the last verified balance and its time appear when
-available.
+USDC within the continue limit. Picking the seller closes nothing, and the
+channel is not opened ahead: the buyer closes those channels and opens the new
+one when the question is sent. Paid Auto does not count them, because an
+unpinned request closes no channel while another seller's is open. A known short
+wallet does not block the send: when idle channels cannot free enough balance
+either, the buyer refuses it with `INSUFFICIENT_WALLET_BALANCE` before anything
+is signed, and the failed turn shows the balance and the network with **Copy
+wallet address**, **Refresh balance** and, once the balance can open a channel
+(at least 0.01 USDC, or the deposit), **Send again** for the kept draft. A draft
+that needs a new channel the balance cannot fund is refused before anything is
+sent. A locked wallet offers **Unlock wallet** and never asks for the backup.
+Choosing paid Auto with a short wallet also stays in Chat. If the wallet
+observation fails, the last verified balance and its time appear when available.
 
 **Settings → Payment channels** holds the **Open payment channels
 automatically** switch and the **Deposit per channel** field (0.01 to 1 USDC,
