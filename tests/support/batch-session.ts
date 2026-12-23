@@ -32,7 +32,7 @@ export async function sessionRig(nodes?: {
   payer?: Awaited<ReturnType<typeof generateKeyPairSigner>>;
   mint?: string;
   network?: string;
-  openingFunds?: () => Promise<void>;
+  openingFunds?: (ended: Promise<unknown>) => Promise<void>;
   productionIdleWindows?: boolean;
   lifetimeMs?: number;
 }) {

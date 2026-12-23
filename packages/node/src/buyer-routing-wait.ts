@@ -22,11 +22,12 @@ import type {
   BuyerRouteScope,
   BuyerRouteSelection,
 } from './buyer-routing-reference';
-import { PAID_BUYER_CODES } from './constants';
+import { BUYER_PAID_TIMEOUTS, PAID_BUYER_CODES } from './constants';
 import { bounded } from './operation';
 
 export interface RouteCore {
   options: {
+    now?(): number;
     policy: BuyerRoutingPolicy;
     pinnedNodeId?: string;
     unresolved(nodeId: string): Promise<boolean>;
@@ -37,7 +38,9 @@ export interface RouteCore {
   idlers: ReturnType<typeof createIdleWaiters>;
 }
 export interface RouteRequest extends BuyerRouteSelection, DeferringRequest {
-  ports: { sellerWait?(waiting: boolean): void };
+  ports: { sellerWait?(waiting: boolean): void; sellerBusy?(): void };
+  busyTold?: true;
+  refusedAt?: number;
   excluded: Set<string>;
   owner: symbol;
   scope?: BuyerRouteScope;
@@ -57,6 +60,16 @@ export function selectionPolicy(request: RouteRequest): BuyerRouteSelection {
 
 export function busy(): never {
   throw new BuyerRoutingError(BUYER_ROUTING_CODES.BUSY);
+}
+export function limitRefusals({ options }: RouteCore, request: RouteRequest) {
+  const { policy } = options;
+  const now = (options.now ?? Date.now)();
+  const limitMs =
+    policy.onBusy === BUYER_BUSY_POLICIES.WAIT
+      ? policy.queueWaitMs
+      : BUYER_PAID_TIMEOUTS.requestMs;
+  request.refusedAt ??= now;
+  if (now - request.refusedAt >= limitMs) return busy();
 }
 export function fallback(
   state: RouteCore,
@@ -150,6 +163,11 @@ async function requireSettled(
   if (await bounded(unresolved(state, nodeId), signal))
     throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
 }
+function tellBusy(request: RouteRequest) {
+  if (request.busyTold) return;
+  request.busyTold = true;
+  request.ports.sellerBusy?.();
+}
 export async function waitForSeller(
   state: RouteCore,
   request: RouteRequest,
@@ -163,7 +181,10 @@ export async function waitForSeller(
   )).signal;
   request.pinnedNodeId = nodeId;
   request.waitingFor = nodeId;
-  if (remote) state.queue.release(nodeId, request.owner);
+  if (remote) {
+    state.queue.release(nodeId, request.owner);
+    tellBusy(request);
+  }
   const observe =
     request.kind === undefined ? request.ports.sellerWait : undefined;
   observe?.(true);
@@ -196,6 +217,7 @@ export async function idle(
   const observe =
     request.kind === undefined ? request.ports.sellerWait : undefined;
   observe?.(true);
+  if (remote) tellBusy(request);
   try {
     if (remote) await waitForRemoteSeller(signal);
     await state.idlers.idle(nodeId, request.owner, signal);

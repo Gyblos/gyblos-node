@@ -59,9 +59,10 @@ as busy. The buyer then closes that channel with the total both agree on, gets
 the rest of the deposit back and opens a new channel for the next question. A
 seller can give the same refusal for a moment while it attends another buyer. So
 the buyer closes at once only when the seller's snapshot still reserves an
-amount; with nothing reserved it closes on the second refusal in a row. A
-refusal that arrives after text was shown proves nothing and leaves the question
-in doubt.
+amount; with nothing reserved it closes on the second refusal in a row.
+[ADR 0054](0054-seller-turn-covers-the-answer.md) limits that second case to
+sellers that do not say they are attending another buyer. A refusal that arrives
+after text was shown proves nothing and leaves the question in doubt.
 
 A channel closed after part of an answer was charged is a closed channel like
 any other: its charge is proven, its deposit is back, and the same seller can

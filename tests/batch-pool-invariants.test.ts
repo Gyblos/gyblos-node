@@ -7,7 +7,6 @@ import fc from 'fast-check';
 
 import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
-import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import {
@@ -58,10 +57,9 @@ for (const lost of [false, true])
         const { cumulativeAtomic, reservedAtomic } = await seller.snapshot();
         return [cumulativeAtomic, reservedAtomic !== '0'];
       };
-      const internal = `refused:${PAID_EXECUTION_CODES.INTERNAL}`;
       assert.equal(await executeStep(real, charged, 0, 10), 'admitted');
       await cp(files, older, { recursive: true });
-      assert.equal(await interruptStep(real, charged, 0, 11), internal);
+      assert.equal(await interruptStep(real, charged, 0, 11), 'admitted');
       const [once] = await held();
       assert.deepEqual(await held(), [once, true]);
       await shuttered(real);
@@ -69,7 +67,7 @@ for (const lost of [false, true])
       await cp(older, files, { recursive: true });
       await reopen(real);
       if (lost) {
-        assert.equal(await interruptStep(real, charged, 0, 12), internal);
+        assert.equal(await interruptStep(real, charged, 0, 12), 'admitted');
         assert.deepEqual(await held(), [once, true]);
       }
       assert.equal(await executeStep(real, charged, 0, 13), 'admitted');
@@ -170,16 +168,21 @@ void test('a retiring renewal after a settlement below its cumulative keeps the 
     const seller = sellerOf(real, 0);
     const offer = real.fixture.offers[0]!;
     setAcceptance(real, 0, true);
-    await assert.rejects(
-      real.buyer.execute(
-        await offer.quote(10),
-        offer.input,
-        AbortSignal.timeout(30_000),
-      ),
-      'the interrupted request leaves the row uncertain',
+    await real.buyer.execute(
+      await offer.quote(10),
+      offer.input,
+      AbortSignal.timeout(30_000),
     );
-    setAcceptance(real, 0, false);
+    const unacknowledged = (await real.pool.list()).find(
+      (entry) => entry.terms.sellerNodeId === seller,
+    )!;
+    assert.equal(
+      unacknowledged.uncertain,
+      true,
+      'the lost approval leaves the row uncertain',
+    );
     await real.buyer.settle(AbortSignal.timeout(30_000));
+    setAcceptance(real, 0, false);
     real.clock += 1;
     for (const rig of real.fixture.rigs) rig.time(real.clock);
     await real.buyer.close();

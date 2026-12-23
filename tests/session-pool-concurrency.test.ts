@@ -184,7 +184,6 @@ void test('uncertainty in A preserves an already sent B response and blocks only
     fixture.offers[0]!.input,
     AbortSignal.timeout(3000),
   );
-  const rejected = assert.rejects(a);
   await aStarted.promise;
   const b = buyer.execute(
     await fixture.offers[1]!.quote(2),
@@ -193,7 +192,7 @@ void test('uncertainty in A preserves an already sent B response and blocks only
   );
   await bStarted.promise;
   failA.resolve();
-  await rejected;
+  assert.equal((await a).value.text, 'ok!');
   assert.equal(await poolUnresolved(buyer), true);
   finishB.resolve();
   assert.equal((await b).value.text, 'ok!');

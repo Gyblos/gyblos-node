@@ -142,7 +142,8 @@ The seller is asked to settle now and your refund arrives right away. If the sel
   buyer isn't running at that moment, it resumes the checks the next time it starts.
 - **It needs a small SOL network fee**, paid from your wallet for the on-chain transactions.
 
-You cannot manually close a channel with a request in flight or an uncertain payment.
+You cannot manually close a channel with a request in flight. If an answer you already received still has a payment
+pending, the close sends that payment first.
 
 ## Related
 

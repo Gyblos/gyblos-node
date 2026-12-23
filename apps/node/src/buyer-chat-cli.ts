@@ -24,7 +24,7 @@ import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 
 import { chatInput } from './buyer-chat-input';
 import { CHAT_USAGE, textStream } from './buyer-chat-json';
-import { openingProgressLine } from './buyer-chat-progress';
+import { openingProgressLine, SELLER_BUSY_LINE } from './buyer-chat-progress';
 import {
   amountText,
   reportRejected,
@@ -347,6 +347,7 @@ export async function main(
     ...options?.buyerOptions,
     onOpeningProgress: (progress) =>
       progressOutput(openingProgressLine(progress)),
+    onSellerBusy: () => progressOutput(SELLER_BUSY_LINE),
     ...(parsed.values.seller !== undefined
       ? { pinnedNodeId: parsed.values.seller }
       : {}),

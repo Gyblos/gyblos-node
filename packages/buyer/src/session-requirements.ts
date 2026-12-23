@@ -129,6 +129,7 @@ export interface BuyerStartupOptions {
   allowPinnedMargin?: boolean;
   onPriceDrop?: (drop: PriceDrop) => void;
   onOpeningProgress?: (progress: OpeningProgress) => void;
+  onSellerBusy?: () => void;
   preparePaidTokenizer?: boolean;
   telemetry?: import('@gyblos/protocol/telemetry').TelemetrySink;
   pool?: (
