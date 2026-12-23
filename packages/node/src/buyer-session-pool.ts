@@ -119,8 +119,19 @@ async function execute<Remote extends BatchDestination>(
   const settled = await catalog(state)
     .then((pool) => pool.resolve(sellerNodeId))
     .catch(() => false);
-  if (!settled) state.admission.uncertain(sellerNodeId);
+  if (!settled) await doubt(state, sellerNodeId);
   return result;
+}
+async function doubt<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  id: string,
+) {
+  state.admission.uncertain(id);
+  await state.admission
+    .serial(async () => {
+      await (await catalog(state)).resolve(id);
+    })
+    .catch(() => undefined);
 }
 async function closeChannel<Remote extends BatchDestination>(
   state: PoolState<Remote>,
@@ -163,12 +174,7 @@ async function run<Remote extends BatchDestination>(
             if (remoteBusy(error)) throw new UnsentSellerBusyError(id, true);
             throw await closedChannelError(state, quote, current, error);
           }
-          state.admission.uncertain(id);
-          await state.admission
-            .serial(async () => {
-              await (await catalog(state)).resolve(id);
-            })
-            .catch(() => undefined);
+          await doubt(state, id);
         }
         throw error;
       } finally {

@@ -196,8 +196,7 @@ async function uncertain(host: HttpMultisellerHost, sent: boolean) {
   if (sent) await generated(host, 1, 1);
   else await httpMultiPhase(host.wire.paused, second, host.signal);
   await a!.call(HTTP_MULTI_METHODS.RELEASE);
-  const failed = await first;
-  assert.ok(failed.response.status >= HTTP_STATUS.badRequest);
+  httpMultiAnswer(await first, 0);
   host.wire.resume();
   if (sent) await b!.call(HTTP_MULTI_METHODS.RELEASE);
   httpMultiAnswer(await second, 1);
