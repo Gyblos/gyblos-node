@@ -39,14 +39,21 @@ const CATALOG_CODES: readonly string[] = [
   BUYER_API.CONTEXT_LENGTH_EXCEEDED,
 ];
 
-function neverSentFailure(code: unknown): {
+const UNCHARGED = { [BUYER_API.UNCHARGED_FIELD]: true };
+function neverSentFailure(
+  code: unknown,
+  proof = {},
+): {
   error?: string;
   failureReason?: string;
 } {
   return actionFailure(
     X402_ACTION.SEND,
     false,
-    desktopBuyerFailure({ code, [BUYER_API.NEVER_SENT_FIELD]: true }, policy),
+    desktopBuyerFailure(
+      { code, [BUYER_API.NEVER_SENT_FIELD]: true, ...proof },
+      policy,
+    ),
   );
 }
 
@@ -73,7 +80,7 @@ void test('free buyer never-sent codes stay on the static reference and never sh
 });
 
 void test('a fee payer that cannot pay rent is shown as its own never-sent reason', () => {
-  const failure = neverSentFailure(SESSION_CODES.FEE_PAYER_RENT);
+  const failure = neverSentFailure(SESSION_CODES.FEE_PAYER_RENT, UNCHARGED);
   assert.equal(failure.failureReason, NEVER_SENT_REASON.FEE_PAYER_RENT);
 });
 
@@ -150,11 +157,22 @@ void test('the explanation for an absent or failed channel deposit does not clai
 
 void test('a seller without enough SOL for a channel is told so in plain words, with no funds moved', () => {
   const text = neverSentCopy(
-    neverSentFailure(SESSION_CODES.FEE_PAYER_RENT).failureReason,
+    neverSentFailure(SESSION_CODES.FEE_PAYER_RENT, UNCHARGED).failureReason,
   );
   assert.equal(
     text,
     'This seller does not have enough SOL to open a payment channel. This is not a problem with your wallet, and no funds moved. Choose another seller.',
   );
   assert.doesNotMatch(text ?? '', /fee payer|network rent/i);
+});
+
+void test('a refusal for lack of SOL that the buyer did not check on chain never says that no funds moved', () => {
+  for (const proof of [{}, { [BUYER_API.UNCHARGED_FIELD]: false }]) {
+    const failure = neverSentFailure(SESSION_CODES.FEE_PAYER_RENT, proof);
+    assert.equal(
+      neverSentCopy(failure.failureReason),
+      'This seller or model is not available for this request right now. Your message was not sent. Choose another seller or model.',
+    );
+    assert.doesNotMatch(JSON.stringify(failure), /funds moved/);
+  }
 });

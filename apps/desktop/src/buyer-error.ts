@@ -210,7 +210,7 @@ export function desktopBuyerFailure(
   ].find((code) => code === reportedCode);
   const neverSent = row[BUYER_API.NEVER_SENT_FIELD] === true;
   const reasoned = neverSent
-    ? neverSentReasonFailure(code, reportedCode)
+    ? neverSentReasonFailure(code, reportedCode, row)
     : undefined;
   if (reasoned) return reasoned;
   if (code)
@@ -227,8 +227,14 @@ export function desktopBuyerFailure(
 function neverSentReasonFailure(
   code: BuyerCode | undefined,
   reportedCode: unknown,
+  row: Record<string, unknown>,
 ) {
-  const reason = neverSentReasonOf(reportedCode);
+  const known = neverSentReasonOf(reportedCode);
+  const reason =
+    known === NEVER_SENT_REASON.FEE_PAYER_RENT &&
+    row[BUYER_API.UNCHARGED_FIELD] !== true
+      ? NEVER_SENT_REASON.SELLER_UNAVAILABLE
+      : known;
   if (!reason) return undefined;
   return new DesktopBuyerFailure(
     code ?? CHAT_FAILURE.NOT_SENT,

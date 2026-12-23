@@ -36,7 +36,7 @@ The status document also advertises the routes this buyer serves in the `gyblos-
 
 ## Errors [#errors]
 
-Inference refusals keep the error shape of the route they answer, with the owning code, `param` and `gyblos_never_sent`; `x-should-retry: false` marks an answer a client should not retry. Owner management answers `{"error":{"code":"BUYER_KEY_INVALID"}}` for a malformed command, and a delegated key that calls the key routes gets `BUYER_KEY_UNAUTHORIZED`. The other owner routes refuse a delegated key with a bare `403`. A missing or unknown bearer token gets `401` with `www-authenticate: Bearer`.
+Inference refusals keep the error shape of the route they answer, with the owning code, `param` and `gyblos_never_sent`; `x-should-retry: false` marks an answer a client should not retry. `gyblos_uncharged: true` is added when a seller refuses a channel opening for lack of SOL and the buyer proved on chain that no funds moved. Without it, nothing is claimed. Owner management answers `{"error":{"code":"BUYER_KEY_INVALID"}}` for a malformed command, and a delegated key that calls the key routes gets `BUYER_KEY_UNAUTHORIZED`. The other owner routes refuse a delegated key with a bare `403`. A missing or unknown bearer token gets `401` with `www-authenticate: Bearer`.
 
 ## API key record [#api-key-record]
 

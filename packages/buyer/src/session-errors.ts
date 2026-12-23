@@ -167,6 +167,7 @@ export function classifyPaidError(
   )
     return {
       ...unavailable(error.code, true),
+      ...(error.proven && { uncharged: true }),
       detail: error.proven
         ? 'The seller cannot open payment channels right now: its fee payer cannot pay the network rent, so the channel deposit failed. No funds moved. Choose another seller, or ask the seller to add SOL to its fee payer.'
         : 'This seller or model is not available for this request right now. Your message was not sent. Choose another seller or model.',

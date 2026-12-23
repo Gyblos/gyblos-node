@@ -1352,6 +1352,10 @@ details matter when you change or debug the endpoint:
   the request is the caller's fault, the error carries `x-should-retry: false`.
   Clients that retry 5xx on their own must check it: a retry would resend the
   prompt, possibly to another seller.
+- **Proved uncharged.** `gyblos_uncharged: true` is present only when a seller
+  refused a channel opening for lack of SOL and the chain proved that the
+  deposit failed. Without the field nothing is claimed about the money, and the
+  desktop app does not say that no funds moved.
 - **Refusals.** `FREE_BUYER_INVALID_REQUEST` (400) names the field in
   `error.param` and says why in `error.message`, using fixed text or the
   operator's own limits, never the prompt. In the Anthropic format errors take

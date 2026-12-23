@@ -64,6 +64,7 @@
     "./free-sse": "./src/free-sse.ts",
     "./free-execution": "./src/free-execution.ts",
     "./free-receipt-runtime": "./src/free-receipt-runtime.ts",
+    "./chat-errors": "./src/chat-errors.ts",
     "./free-http": "./src/free-http.ts",
     "./free-parallel": "./src/free-parallel.ts",
     "./free-selection": "./src/free-selection.ts",
