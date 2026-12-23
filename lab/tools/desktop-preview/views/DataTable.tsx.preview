@@ -65,13 +65,15 @@ export function DataTable({
 }
 export function DataCell({
   label,
+  wide = false,
   children,
 }: {
   label: string;
+  wide?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <TableCell role="cell">
+    <TableCell role="cell" data-wide={wide || undefined}>
       <span className="ui-table-cell-label" aria-hidden="true">
         {label}
       </span>

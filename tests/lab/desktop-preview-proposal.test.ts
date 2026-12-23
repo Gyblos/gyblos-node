@@ -61,7 +61,7 @@ void test('copy actions share one component with hover, focus and a visible Copi
   assert.match(kit, /export function PreviewCopyButton\(/);
   assert.match(kit, /PREVIEW\.copyFeedbackMs/);
   assert.match(kit, /className="pk-copy-feedback" role="status"/);
-  assert.match(kit, /<Check size=\{\d+\}[^>]*\/>Copied/);
+  assert.match(kit, /<Tag tone=\{TONE\.SUCCESS\} done>Copied<\/Tag>/);
   const css = await read('preview.css');
   assert.match(css, /\.pk-copy:hover \{/);
   assert.match(

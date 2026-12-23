@@ -13,6 +13,7 @@ export async function probePreview({
   invoke,
   params,
   width,
+  reduceMotion = true,
 }: {
   root: string;
   dist: string;
@@ -20,6 +21,7 @@ export async function probePreview({
   invoke: string;
   params: Record<string, string>;
   width: number;
+  reduceMotion?: boolean;
 }) {
   const id = String(++serial);
   await writeFile(
@@ -45,7 +47,7 @@ export async function probePreview({
     join(root, 'browser-probe-' + id),
     url,
     width,
-    true,
+    reduceMotion,
   );
   return {
     passed: /data-probe-passed="([^"]+)"/.exec(stdout)?.[1],

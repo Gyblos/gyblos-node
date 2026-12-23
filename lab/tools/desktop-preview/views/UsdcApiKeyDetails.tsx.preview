@@ -59,7 +59,7 @@ function KeyUsage({
         />
       )}
       {(reserved > 0n || BigInt(key.approvedAtomic) > 0n) && (
-        <small>Usage pending settlement · See connection context</small>
+        <small>Usage pending settlement. See connection context</small>
       )}
     </div>
   );

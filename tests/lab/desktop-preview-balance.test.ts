@@ -94,15 +94,16 @@ void test('preview funding follows the preview network', async () => {
       previewFunding('payer').balance(),
     );
   for (const search of [
-    '?funding=ready&testnet=hidden',
-    '?funding=ready&network=mainnet',
+    '?funding=ready',
+    '?funding=ready&developer=on',
+    '?funding=ready&network=testnet',
   ]) {
     const mainnet = await observe(search);
     assert.equal(mainnet?.network, MAINNET);
     assert.equal(mainnet?.faucetAvailable, false);
     assert.equal(mainnet?.balanceAtomic, String(PREVIEW_FUNDING.READY_ATOMIC));
   }
-  const testnet = await observe('?funding=ready&network=testnet');
+  const testnet = await observe('?funding=ready&developer=on&network=testnet');
   assert.equal(testnet?.network, DEVNET);
   assert.equal(testnet?.faucetAvailable, true);
   assert.equal(testnet?.balanceAtomic, String(PREVIEW_FUNDING.READY_ATOMIC));
@@ -182,29 +183,17 @@ void test('preview refreshes the observed balance after a simulated top-up and w
   assert.match(dropdown, /onOpen=\{refreshFunding\}/);
 });
 
-void test('preview re-enabling testnet clears the hidden network flags', async () => {
+void test('turning developer mode off returns the preview to Mainnet', async () => {
   const settings = await view('Settings.tsx.preview');
-  const choose = settings.slice(settings.indexOf('function chooseShowTestnet'));
-  const functionEnd = choose.indexOf('window.dispatchEvent');
-  const toggle = choose.slice(0, functionEnd);
-  const showBranch = toggle.slice(0, toggle.indexOf('} else {'));
-  const hideBranch = toggle.slice(toggle.indexOf('} else {'));
-  assert.match(showBranch, /params\.delete\(PREVIEW_QUERY\.NETWORK\)/);
-  assert.match(showBranch, /params\.delete\(PREVIEW_QUERY\.TESTNET\)/);
-  assert.ok(
-    choose.indexOf('params.delete(PREVIEW_QUERY.NETWORK)') <
-      choose.indexOf('function BuyerPreferences'),
-  );
+  const start = settings.indexOf('function chooseDeveloperMode');
+  const choose = settings.slice(start, settings.indexOf('\n}\n', start));
   assert.match(
-    hideBranch,
-    /params\.set\(PREVIEW_QUERY\.NETWORK, PREVIEW_QUERY\.NETWORK_MAINNET\)/,
+    choose,
+    /params\.set\(PREVIEW_QUERY\.DEVELOPER, PREVIEW_QUERY\.DEVELOPER_ON\)/,
   );
-  assert.match(
-    hideBranch,
-    /params\.set\(PREVIEW_QUERY\.TESTNET, PREVIEW_QUERY\.TESTNET_HIDDEN\)/,
-  );
-  assert.doesNotMatch(showBranch, /params\.set\(PREVIEW_QUERY/);
-  assert.doesNotMatch(hideBranch, /params\.delete\(PREVIEW_QUERY/);
+  const off = choose.slice(choose.indexOf('} else {'));
+  assert.match(off, /params\.delete\(PREVIEW_QUERY\.DEVELOPER\)/);
+  assert.match(off, /params\.delete\(PREVIEW_QUERY\.NETWORK\)/);
 });
 
 void test('preview Available is the wallet balance, never reduced by open channels', async () => {

@@ -45,7 +45,7 @@ void test('every answer names the model that answered it with its lab mark', asy
   assert.equal(result.passed, 'yes');
 });
 
-void test('answer action buttons are 28 px in the shipped compact density', async () => {
+void test('answer action buttons are 24 px', async () => {
   const result = await probe(WIDE, "checkAnswerActions('size')");
   assert.equal(result.error, undefined, result.error);
   assert.equal(result.passed, 'yes');
@@ -57,14 +57,14 @@ void test('a disabled answer action on the latest answer stays dimmed', async ()
   assert.equal(result.passed, 'yes');
 });
 
-void test('wide answers show their actions on hover or focus, and the latest answer keeps them', async () => {
+void test('an answer shows only its model at rest and reveals the rest on focus', async () => {
   const result = await probe(WIDE, "checkAnswerActions('reveal')");
   assert.equal(result.error, undefined, result.error);
   assert.equal(result.passed, 'yes');
 });
 
-void test('narrow layouts keep the answer actions visible', async () => {
-  const result = await probe(NARROW, "checkAnswerActions('narrow')");
+void test('a narrow answer also shows only its model at rest', async () => {
+  const result = await probe(NARROW, "checkAnswerActions('reveal')");
   assert.equal(result.error, undefined, result.error);
   assert.equal(result.passed, 'yes');
 });

@@ -35,9 +35,7 @@ export async function checkPinnedSeller(
   }
   async function choosePaidSeller() {
     await until(() => !document.querySelector('dialog[open]'));
-    window.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }),
-    );
+    await click('Models');
     (
       await until(() =>
         Array.from(

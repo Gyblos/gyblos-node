@@ -76,17 +76,14 @@ void test('Billing shows opening deposits as opening money, never as 0.00', asyn
     screen: 'payments',
     [PREVIEW_POOL.QUERY]: PREVIEW_POOL.OPENING,
   });
-  assert.match(opening, /1\.50 opening [^.]*Not confirmed yet · 2 channels/);
-  assert.match(opening, /2 channels · 1\.50 USDC opening, not confirmed yet/);
+  assert.match(opening, /1\.50 opening [^.]*Not confirmed yet, 2 channels/);
+  assert.match(opening, /2 channels, 1\.50 USDC opening, not confirmed yet/);
   const mixed = await text({
     screen: 'payments',
     [PREVIEW_POOL.QUERY]: PREVIEW_POOL.MIXED,
   });
-  assert.match(mixed, /0\.75 [^.]*2 channels · 1\.00 more opening/);
-  assert.match(
-    mixed,
-    /2 channels · 0\.75 USDC held for sellers · 1\.00 opening/,
-  );
+  assert.match(mixed, /0\.75 [^.]*2 channels, 1\.00 more opening/);
+  assert.match(mixed, /2 channels, 0\.75 USDC held for sellers, 1\.00 opening/);
 });
 
 void test('Billing explains an empty wallet and spending it cannot show', async () => {

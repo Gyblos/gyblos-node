@@ -1,11 +1,9 @@
 // Validates synthetic browser fixtures against the unchanged desktop's public parsers; no network or keys.
 import assert from 'node:assert/strict';
-import { webcrypto } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { after, before, test } from 'node:test';
-import { runInNewContext } from 'node:vm';
 
 import { parseChatArchiveLoad } from '@gyblos/desktop/chat-archive-model';
 import { ONBOARDING_MARKER } from '@gyblos/desktop/onboarding-state';
@@ -18,6 +16,7 @@ import { parseWalletCollection } from '@gyblos/desktop/wallet-settings-model';
 import { parseX402Result, X402_ACTION } from '@gyblos/desktop/x402-model';
 import { CATALOG_STATE, parseNetworkCatalog } from '@gyblos/node/catalog-model';
 
+import { object, previewFixture } from '../support/desktop-preview-fixture';
 import { assertImportsInert } from '../support/inertness';
 
 let output = '';
@@ -37,63 +36,7 @@ before(async () => {
 after(async () => {
   if (temporary) await rm(temporary, { recursive: true, force: true });
 });
-function object(input: unknown): Record<string, unknown> {
-  assert.ok(input && typeof input === 'object');
-  return Object.fromEntries(Object.entries(input));
-}
-async function fixture(search = '?state=ready&connection-state=ready') {
-  const clipboardWrites: string[] = [];
-  const observations: boolean[] = [];
-  const window: Record<string, unknown> = { setTimeout, clearTimeout };
-  runInNewContext(await readFile(bridge, 'utf8'), {
-    window,
-    document: {
-      title: '',
-      documentElement: { dataset: {} },
-      querySelectorAll: () => [],
-    },
-    MutationObserver: class {
-      observe() {
-        observations.push(true);
-      }
-    },
-    location: { search },
-    localStorage: {
-      setItem: () => undefined,
-      removeItem: () => undefined,
-    },
-    crypto: webcrypto,
-    navigator: {
-      clipboard: {
-        writeText: async (text: string) => {
-          clipboardWrites.push(text);
-        },
-      },
-    },
-    structuredClone,
-    performance,
-    URL,
-    URLSearchParams,
-    TextEncoder,
-    TextDecoder,
-    AbortController,
-    AbortSignal,
-    console,
-  });
-  const call = async (
-    name: string,
-    method: string,
-    input?: unknown,
-  ): Promise<unknown> => {
-    const target = object(window[name]);
-    const action = target[method];
-    assert.equal(typeof action, 'function');
-    if (typeof action !== 'function') throw new Error('Missing preview bridge');
-    const value: unknown = await action(input);
-    return value;
-  };
-  return Object.assign(call, { clipboardWrites, observations });
-}
+const fixture = (search?: string) => previewFixture(bridge, search);
 void test('preview opens past the wallet gate unless an onboarding state is requested', async () => {
   const opened = await fixture();
   assert.equal(
@@ -163,6 +106,21 @@ void test('preview buyer status is runtime-loadable and keeps free replies trans
   assert.equal(result.summary.active, true);
   assert.equal(result.summary.records[0]?.transaction, null);
   assert.equal(result.summary.records[0]?.chargeAtomic, '0');
+});
+void test('example replies carry the age that the sidebar groups each chat by', async () => {
+  const { previewChatAgeDays } =
+    await import('../../lab/tools/desktop-preview/chat-seed');
+  for (const search of ['', '?review=ten-chats']) {
+    const call = await fixture(search);
+    const { records } = parseX402Result(
+      await call('desktopX402', 'run', { action: 'status' }),
+    ).summary;
+    for (const [index, { at }] of records.entries())
+      assert.equal(
+        Math.floor((Date.now() - at) / 86_400_000),
+        index === records.length - 1 ? 0 : previewChatAgeDays(index),
+      );
+  }
 });
 void test('preview network catalog passes the desktop contract with models offered by several sellers', async () => {
   const call = await fixture();
@@ -382,4 +340,18 @@ void test('reviewing an uncertain turn leaves its reservation and response count
   });
   assert.equal(parseX402Result(send).reply, undefined);
   assert.deepEqual((await state(X402_ACTION.STATUS)).summary, initial.summary);
+});
+
+void test('starting an unconfigured preview makes a free chat session available', async () => {
+  const call = await fixture('?connection-state=unconfigured&keys=empty');
+  const status = async () =>
+    parseX402Result(
+      await call('desktopX402', 'run', { action: X402_ACTION.STATUS }),
+    );
+  assert.equal((await status()).summary.active, false);
+  await call('desktopX402', 'run', { action: X402_ACTION.START_BUYER });
+  const started = await status();
+  assert.equal(started.summary.active, true);
+  assert.equal(started.policy?.maxAtomic, '0');
+  assert.equal(started.summary.policy?.policyId, started.policy?.policyId);
 });

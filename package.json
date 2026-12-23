@@ -130,6 +130,8 @@
     "x402-upto-metered": "workspace:*"
   },
   "devDependencies": {
+    "@hugeicons/core-free-icons": "4.5.0",
+    "@hugeicons/react": "1.1.11",
     "@ianvs/prettier-plugin-sort-imports": "4.7.1",
     "@opentelemetry/api": "1.10.0",
     "@opentelemetry/core": "3.2.0",
