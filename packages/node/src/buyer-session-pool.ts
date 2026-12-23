@@ -13,7 +13,7 @@ import {
   prepareOpening,
   verifyUnsentPoolQuote,
 } from './buyer-channel-prepare';
-import { remoteBusy } from './buyer-paid-error';
+import { connectionLost, remoteBusy } from './buyer-paid-error';
 import {
   allocateFunded,
   checkPoolInterrupted,
@@ -177,7 +177,9 @@ async function run<Remote extends BatchDestination>(
             (!lease.sent || error instanceof UnsentSellerBusyError) &&
             (await resolveUnsentQuestion(state, id, lease.requestId))
           ) {
-            if (remoteBusy(error)) throw new UnsentSellerBusyError(id, true);
+            const unreached = connectionLost(error) && !current.aborted;
+            if (remoteBusy(error) || unreached)
+              throw new UnsentSellerBusyError(id, true);
             throw await closedChannelError(state, quote, current, error);
           }
           await doubt(state, id);
