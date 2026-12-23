@@ -237,6 +237,8 @@ public tokenizer artifacts without an engine. Set `GYBLOS_TEST_TOKENIZER_HOME`
 to an owned `/tmp/gyb-paid-chat-tokenizer-*` (or `/private/tmp/...`) home
 prepared with `prepareModelTokenizer`. The test re-checks both artifact hashes
 and refuses any other location. Without the variable it is skipped.
+`tests/lab/cli-e2e-channel-prepare.test.ts` serves the same files to the real
+commands when the variable is set, and a small word counter otherwise.
 
 ### Delegated channel renewal with OpenCode and fetch
 

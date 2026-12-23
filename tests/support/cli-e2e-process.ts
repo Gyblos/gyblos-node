@@ -147,3 +147,8 @@ export async function cliE2eRun(
     clearTimeout(timer);
   }
 }
+
+export async function cliE2eSucceeds(...step: Parameters<typeof cliE2eRun>) {
+  const outcome = await cliE2eRun(...step);
+  assert.equal(outcome.code, 0, outcome.stderr);
+}
