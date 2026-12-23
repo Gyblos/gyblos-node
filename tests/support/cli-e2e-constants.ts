@@ -20,6 +20,7 @@ export const CLI_E2E_ENV = {
   sellerMessageMs: 'CLI_E2E_SELLER_MESSAGE_MS',
   readLog: 'CLI_E2E_READ_LOG',
   channelWindow: 'CLI_E2E_CHANNEL_WINDOW',
+  controlCuts: 'CLI_E2E_CONTROL_CUTS_FILE',
 } as const;
 
 export const CLI_E2E_WRITE_METHODS: readonly string[] = ['sendTransaction'];
