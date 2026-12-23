@@ -197,7 +197,7 @@ review the light theme; resize the window to 584 px to check the minimum width.
 
 ## Approved brand assets
 
-The browser build applies the approved brand kit 3.0.0 terminal symbol and the
+The browser build applies the approved brand kit 4.0.0 primary vortex and the
 published website's palette with darker layered surfaces proposed in this
 preview. `brand.json` records the source revision and token mapping;
 [DESIGN.md](DESIGN.md) holds the mockup tokens and shared components. Instrument
@@ -205,9 +205,9 @@ Sans remains the interface face; technical values keep JetBrains Mono. There is
 one blue, `#0a28f0`; reading text stays neutral. Semantic status colors and
 third-party artwork retain their existing meaning.
 
-The two terminal SVGs are supplied brand-kit artwork with unchanged geometry.
-The color tool marks are third-party artwork used unchanged: `codex-color.svg`
-is Lobe Icons `codex-color.svg` at commit `7d7d0379` (MIT), and
+The two vortex SVGs are supplied brand-kit artwork with unchanged geometry. The
+color tool marks are third-party artwork used unchanged: `codex-color.svg` is
+Lobe Icons `codex-color.svg` at commit `7d7d0379` (MIT), and
 `opencode-color.svg` is the opencode.ai favicon geometry (OpenCode, MIT; see
 `apps/desktop/public/assets/tools/opencode-LICENSE.txt`). Both builds use the
 artwork under `apps/desktop/public/assets/tools/`. Typography licenses and

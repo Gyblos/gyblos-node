@@ -23,7 +23,7 @@ Develop visual proposals in the isolated browser preview first:
 4. Port only the approved shared design to the desktop renderer, then open the app
    and compare it with the approved mockup at the same viewport size.
 
-The desktop uses the approved terminal mark and palette. The isolated preview supplies example records to exercise the same components. The Electron renderer obtains wallet, key, catalog and spending observations through its existing host bridges.
+The desktop uses the primary vortex of brand kit 4.0.0 and the approved palette. The isolated preview supplies example records to exercise the same components. The Electron renderer obtains wallet, key, catalog and spending observations through its existing host bridges.
 
 Failed Chat turns use the shared `Notice` component beside their recovery action. The notice stays with the question in history.
 
