@@ -43,6 +43,7 @@ export function busyWait(
   const patient = policy && policy.onBusy !== BUYER_BUSY_POLICIES.REJECT;
   const pages = new Map<string, { at: number; page: Promise<unknown> }>();
   const waited = new Set<string>();
+  const seen = new Set<string>();
   let until =
     now() + FREE_BUYER.requestMs - BUYER_ROUTING_DEFAULTS.queueReserveMs;
   let longestMs: number = queueFirstPollMs;
@@ -54,9 +55,17 @@ export function busyWait(
     (busy ||
       (waited.size > 0 && silent < BUYER_ROUTING_DEFAULTS.queueSilentPolls)) &&
     now() + longestMs < until;
+  const mark = (nodeId: string) => {
+    if (policy?.onBusy === BUYER_BUSY_POLICIES.WAIT && !waited.size)
+      until = Math.min(until, now() + policy.queueWaitMs);
+    busy = true;
+    waited.add(nodeId);
+  };
   return {
     open,
+    mark,
     refusal: () => last,
+    saw: (nodeId: string) => seen.has(nodeId),
     page<T>(key: string, read: () => Promise<T>): Promise<T> {
       if (!last) return read();
       const held = pages.get(key);
@@ -72,6 +81,7 @@ export function busyWait(
       return {
         onSellerFailure: (failure: SellerFailure) => {
           codes.set(failure.nodeId, failure.code);
+          if (failure.code === CONTROL_CODES.BUSY) seen.add(failure.nodeId);
           reportSellerFailure(report, failure);
         },
         unserved(
@@ -84,10 +94,7 @@ export function busyWait(
               code === CONTROL_CODES.BUSY ||
               (LAPSED.has(code) && waited.has(nodeId))
             ) {
-              if (policy.onBusy === BUYER_BUSY_POLICIES.WAIT && !waited.size)
-                until = Math.min(until, now() + policy.queueWaitMs);
-              busy = true;
-              waited.add(nodeId);
+              mark(nodeId);
             }
           if (!open()) return;
           for (const nodeId of waited) {

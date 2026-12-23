@@ -1,5 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { UnsentSellerBusyError } from '@gyblos/node/buyer-paid-error';
+
 import { busyWait, type WaitNotices } from './busy-wait';
 import { BUYER_DISCOVERY, FREE_BUYER_CODES } from './constants';
 import { FreeBuyerError } from './free-chat-error';
@@ -17,6 +19,7 @@ const unserved = (error: unknown) =>
 export function listingRenewal(
   waitMs: number = BUYER_DISCOVERY.renewalWaitMs,
   wait = busyWait(),
+  told: WaitNotices = {},
 ) {
   let unlisted = false;
   let waited = false;
@@ -33,14 +36,12 @@ export function listingRenewal(
     );
     return true;
   };
-  const turn = async (
-    error: unknown,
-    signal: AbortSignal,
-    notices?: WaitNotices,
-  ) =>
-    (await relist(error, signal)) ||
-    (error instanceof FreeSelectionFailure &&
-      (await wait.turn(error, signal, notices)));
+  const turn = async (error: unknown, signal: AbortSignal, notices = told) => {
+    if (await relist(error, signal)) return true;
+    if (error instanceof UnsentSellerBusyError) wait.mark(error.nodeId);
+    else if (!(error instanceof FreeSelectionFailure)) return false;
+    return wait.turn(error, signal, notices);
+  };
   const failed = (error: unknown): never => {
     const busy = wait.refusal();
     if (busy) throw busy.error;
@@ -109,6 +110,6 @@ export function relisting<Route, Winner>(
   return (excluded, signal, route) => {
     renewal?.served();
     const attempt = () => select(excluded, signal, route);
-    return renewal ? renewal.run(signal, attempt) : attempt();
+    return renewal ? renewal.serve(signal, attempt) : attempt();
   };
 }

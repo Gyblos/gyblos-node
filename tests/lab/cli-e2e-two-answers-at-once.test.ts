@@ -36,7 +36,7 @@ async function money(buyer: Buyer) {
 }
 
 void test(
-  'a seller of two answers at once stays listed while full, refuses a third for free and frees the place of a stopped one',
+  'a seller of two answers at once stays listed while full, keeps a third waiting for free and gives it the place of a stopped one',
   OPTIONS,
   async () => {
     const host = await cliE2eHost();
@@ -71,7 +71,7 @@ void test(
         answered(await buyer.ask('open'));
         buyers.push(buyer);
       }
-      const [stopping, staying, refused] = buyers as [Buyer, Buyer, Buyer];
+      const [stopping, staying, waiting] = buyers as [Buyer, Buyer, Buyer];
       engine.stall(true);
       const cut = new AbortController();
       const first = await stream(stopping, 'first', cut.signal);
@@ -95,11 +95,12 @@ void test(
         await delay(LOOK_MS);
       }
 
-      const unspent = await money(refused);
+      const unspent = await money(waiting);
       const generations = seller.generations();
-      const full = await refused.ask('third');
-      assert.equal(full.status, 503, JSON.stringify(full.error));
-      assert.deepEqual(await money(refused), unspent);
+      engine.stall(false);
+      const third = waiting.ask('third');
+      await delay(TWO_PUBLISH_CHECKS_MS);
+      assert.deepEqual(await money(waiting), unspent);
       assert.deepEqual(seller.generations(), generations);
 
       const { paid } = await money(stopping);
@@ -111,7 +112,7 @@ void test(
         'the stopped answer to be paid',
       );
       assert.equal((await money(stopping)).reserved, 0n);
-      engine.stall(false);
+      answered(await third);
       answered(await stopping.ask('again'));
 
       engine.finish();

@@ -4,7 +4,10 @@ import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import type { BuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import type { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
 import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
-import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
+import {
+  UnsentSellerBusyError,
+  type BuyerRoutePorts,
+} from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import type { RpcFetch } from '@gyblos/node/request-timing';
 import {
@@ -209,6 +212,7 @@ interface RetirementConfig {
   pinnedNodeId?: string;
   chosen?: boolean;
   doubtful?: () => Promise<string[]>;
+  sawBusy?: (nodeId: string) => boolean;
 }
 export async function usableChannels(state: RetirementState) {
   const { channels } = retirementOf(state);
@@ -315,6 +319,11 @@ export function refusals(
     route<T>(ports: BuyerRoutePorts<T>): BuyerRoutePorts<T> {
       const pick = stopGuard(state, ports.select, config);
       const tried = new Set<string>();
+      const busy = new Set<string>();
+      const paysSoon = async () =>
+        (await usable().catch(() => [])).some(
+          (nodeId) => busy.has(nodeId) || config.sawBusy?.(nodeId),
+        );
       let next: Awaited<ReturnType<typeof ports.select>> | undefined;
       let policy: Parameters<typeof ports.select>[2] | undefined;
       let refused = false;
@@ -352,6 +361,7 @@ export function refusals(
           try {
             return await ports.paid(winner, signal, ...rest);
           } catch (error) {
+            if (error instanceof UnsentSellerBusyError) busy.add(error.nodeId);
             if (recordUndelivered(state, winner.nodeId, error)) throw error;
             const open = sellerRefusal(error, winner.nodeId);
             if (!open && !retiredBy(error, winner)) throw error;
@@ -366,7 +376,11 @@ export function refusals(
                     policy,
                   )
                 : await another(winner, signal, open);
-            if (!next && open) throw error;
+            if (!next && open) {
+              if (!(await paysSoon())) throw error;
+              refused = true;
+              return undefined;
+            }
           }
           if (!next || next.nodeId === winner.nodeId) {
             const again = handOff(state, next) ?? winner;

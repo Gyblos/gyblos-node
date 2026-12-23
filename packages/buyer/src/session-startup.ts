@@ -71,7 +71,13 @@ function sessionExecutor(
       model?.sellerChoice,
       config.discovery?.paidAuto ? request.priceCeilings : undefined,
     );
-    const renewal = listingRenewal(undefined, patientWait(config));
+    const sellerBusy = toldOnce(options.onSellerBusy);
+    const renewal = listingRenewal(undefined, patientWait(config), {
+      sellerBusy,
+      sellerWait: (waiting) => {
+        if (!model?.dispatch?.dispatched) model?.sellerWait?.(waiting);
+      },
+    });
     const sessionPort = sessionSelection(
       context,
       answers.watching(options),
@@ -94,7 +100,12 @@ function sessionExecutor(
       chosen ? undefined : doubtfulWithKeys(manager, state),
       sellerDoubts(manager, state),
     );
-    const long = retiring.refusals(state, { ...config, chosen, doubtful });
+    const long = retiring.refusals(state, {
+      ...config,
+      chosen,
+      doubtful,
+      sawBusy: renewal.wait.saw,
+    });
     const ports = sessionPorts({
       context,
       manager,
@@ -111,12 +122,8 @@ function sessionExecutor(
       listingGuard,
       renewal,
     });
-    ports.sellerBusy = toldOnce(options.onSellerBusy);
-    ports.relist = (error, current) =>
-      renewal.turn(error, current, {
-        sellerBusy: ports.sellerBusy,
-        ...(!model?.dispatch?.dispatched && { sellerWait: model?.sellerWait }),
-      });
+    ports.sellerBusy = sellerBusy;
+    ports.relist = renewal.turn;
     const routed = await router
       .execute(ports, signal, chosenScope(request, prices, model?.sellerChoice))
       .catch(long.fail((error) => retries.selectionError(error, unfit)));
