@@ -141,7 +141,12 @@ export const chatErrorView = (
     classify?.(error, dispatch) ??
     indexErrorView(error, dispatch) ??
     freeErrorView(error);
-  return dispatch?.asked ? { ...view, neverSent: false } : view;
+  if (!dispatch?.asked) return view;
+  return {
+    ...view,
+    neverSent: false,
+    ...(error instanceof FreeSelectionFailure && { uncharged: true }),
+  };
 };
 export function chatErrorMessage(
   view: ChatErrorView,

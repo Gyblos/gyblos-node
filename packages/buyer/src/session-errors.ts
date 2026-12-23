@@ -29,6 +29,7 @@ import {
 } from '@gyblos/node/session-policy';
 import { BatchChannelError } from '@gyblos/protocol/batch-channel';
 import { isChannelBlocker } from '@gyblos/protocol/buyer-api';
+import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { PaymentError } from '@gyblos/protocol/payment';
@@ -154,7 +155,27 @@ export function classifyPaidError(
   dispatch?: ChatRequestDispatch,
 ): ChatErrorView | undefined {
   const view = paidErrorView(error, dispatch);
+  if (view?.neverSent && dispatch?.asked) return askedView(error, view);
   return view && provenUncharged(error) ? { ...view, uncharged: true } : view;
+}
+const ownReason = (error: unknown) =>
+  (provenUncharged(error) && !(error instanceof UnsentPausedSellerError)) ||
+  error instanceof BuyerRoutingError ||
+  error instanceof UnsentSellerBusyError ||
+  error instanceof InsufficientWalletBalanceError ||
+  error instanceof PaidBuyerError;
+function askedView(error: unknown, view: ChatErrorView): ChatErrorView {
+  if (
+    view.code === PAID_BUYER_CODES.UNRESOLVED ||
+    view.code === BUYER_KEY_CODES.REVIEW
+  )
+    return { ...view, neverSent: false };
+  return ownReason(error)
+    ? { ...view, neverSent: false, uncharged: true }
+    : {
+        ...unavailable(SESSION_CODES.REQUEST_DECLINED, false),
+        uncharged: true,
+      };
 }
 function paidErrorView(
   error: unknown,
@@ -211,7 +232,7 @@ function paidErrorView(
     };
   if (error instanceof UnsentOpeningError) return unsentOpeningView(error);
   if (error instanceof UnsentChannelRequestError)
-    return unavailable(error.code, !dispatch?.asked);
+    return unavailable(error.code, true);
   if (isUnsentChannelError(error)) return unavailable(error.code, true);
   if (error instanceof DeclinedChannelRequest)
     return unavailable(error.code, false);
@@ -227,8 +248,7 @@ function paidErrorView(
     error instanceof UnsentSellerBusyError
   )
     return {
-      ...unavailable(error.code, !dispatch?.asked),
-      ...(dispatch?.asked && { uncharged: true }),
+      ...unavailable(error.code, true),
       status:
         error.code === BUYER_ROUTING_CODES.BUSY
           ? HTTP_STATUS.tooManyRequests

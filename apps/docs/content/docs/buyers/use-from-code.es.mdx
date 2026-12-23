@@ -385,6 +385,8 @@ se cierra solo cuando el vendedor termina, y `usage` cuenta todo lo que generó.
 
 Si el plazo vence en la cola local, el error 504 incluye `gyblos_never_sent: true`. Puedes reintentar con seguridad.
 
+Un vendedor puede recibir una solicitud paga y rechazarla porque está ocupado. Si después la espera termina con un error 429 `BUYER_ROUTING_BUSY`, 504 `BUYER_ROUTING_QUEUE_TIMEOUT` o 402, el error trae `gyblos_never_sent: false` y `gyblos_uncharged: true`: un vendedor recibió la solicitud y no se cobró nada.
+
 En una solicitud paga, una vez iniciada la ruta de pago, si vence el plazo, el error es 504 `PAID_EXECUTION_TIMEOUT`; un plazo que venza antes de iniciar la ruta de pago sigue respondiendo `FREE_BUYER_TIMEOUT`. Su `gyblos_never_sent` es true solo cuando se comprueba que ningún vendedor recibió la solicitud. El comprador puede haber preparado o abierto ya el canal de pago, que no lleva la solicitud. Una solicitud enviada, o cuyo estado no se conoce, lleva `gyblos_never_sent: false` con `x-should-retry: false`, para que los SDK no reenvíen un prompt que quizá ya se pagó.
 
 Un fallo del canal de pago (503 con un código `PAYMENT_SESSION_`) también trae `gyblos_never_sent`. Es true solo cuando se sabe que tu pregunta no llegó a ningún vendedor; el depósito del canal puede estar ya en camino, y volver a preguntar al mismo vendedor lo aprovecha. Entonces los SDK pueden volver a enviar la solicitud por su cuenta. Si no, el error lleva `x-should-retry: false`.

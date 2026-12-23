@@ -2,12 +2,32 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { PAID_BUYER_CODES } from '@gyblos/buyer/constants';
+import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { DEVNET } from '@gyblos/config';
 import { BuyerRoutingError } from '@gyblos/core/buyer-routing';
-import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
+import {
+  BUYER_ROUTING_CODES,
+  SELLER_SELECTION_CODES,
+} from '@gyblos/core/constants';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
+import {
+  InsufficientWalletBalanceError,
+  PaidBuyerError,
+  UnsentBalanceFreeingError,
+} from '@gyblos/node/buyer-paid-error';
+import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
+import {
+  UnsentChannelRequestError,
+  UnsentPausedSellerError,
+} from '@gyblos/node/buyer-session';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import {
+  PaymentSessionError,
+  SESSION_CODES,
+} from '@gyblos/protocol/payment-session';
 
 import { devnetClient } from './support/desktop-network';
 
@@ -67,3 +87,112 @@ void test('desktop routing refusals release only proven unsent reservations and 
     }
   }
 });
+
+const SELLER = '12'.repeat(32);
+const lost = new PaymentSessionError(SESSION_CODES.UNVERIFIED);
+for (const [error, blocked, code] of [
+  [new UnsentSellerBusyError(SELLER), false, BUYER_ROUTING_CODES.BUSY],
+  [
+    new BuyerRoutingError(BUYER_ROUTING_CODES.QUEUE_TIMEOUT),
+    false,
+    BUYER_ROUTING_CODES.QUEUE_TIMEOUT,
+  ],
+  [
+    new FreeSelectionFailure({
+      ok: false,
+      code: SELLER_SELECTION_CODES.NO_CANDIDATES,
+    }),
+    false,
+    SELLER_SELECTION_CODES.NO_CANDIDATES,
+  ],
+  [
+    new InsufficientWalletBalanceError({
+      required_atomic: '10',
+      balance_atomic: '1',
+      network: DEVNET,
+      mint: '11111111111111111111111111111111',
+      deposit_address: '11111111111111111111111111111111',
+    }),
+    false,
+    PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE,
+  ],
+  [
+    new UnsentBalanceFreeingError(SELLER),
+    false,
+    SESSION_CODES.REQUEST_DECLINED,
+  ],
+  [
+    new UnsentPausedSellerError(SELLER, lost),
+    false,
+    SESSION_CODES.REQUEST_DECLINED,
+  ],
+  [
+    new UnsentChannelRequestError(SELLER, new Error('synthetic failure')),
+    false,
+    SESSION_CODES.REQUEST_DECLINED,
+  ],
+  [
+    new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED),
+    true,
+    PAID_BUYER_CODES.UNRESOLVED,
+  ],
+  [new Error('Synthetic uncertain failure'), true, undefined],
+] as const)
+  void test(`a question that a busy seller received and that ends as ${error.name} ${code ?? ''} is never called unsent and ${blocked ? 'holds' : 'frees'} the desktop budget`, async (t) => {
+    let calls = 0;
+    let saved: string | undefined;
+    const budget = new X402Budget({
+      read: async () => saved,
+      write: async (value) => {
+        saved = value;
+      },
+    });
+    const host = await startFreeBuyerHttp(
+      async (_input, _signal, _onDelta, model) => {
+        calls++;
+        assert.ok(model?.dispatch);
+        Object.assign(model.dispatch, {
+          paid: true,
+          dispatched: true,
+          asked: true,
+        });
+        throw error;
+      },
+      {
+        selection: { modelId: 'synthetic', variant: null, quantization: null },
+        maxTokens: 10,
+      },
+      {
+        port: 0,
+        token: 'synthetic-loopback-bearer-token',
+        classify: classifyPaidError,
+        desktopPolicy: {
+          network: DEVNET,
+          mint: '11111111111111111111111111111111',
+          payer: '11111111111111111111111111111111',
+          maxAtomic: '100',
+        },
+      },
+    );
+    const replies: Record<string, unknown>[] = [];
+    const client = devnetClient(budget, async (...request) => {
+      const response = await fetch(...request);
+      if (!response.ok) replies.push((await response.clone().json()).error);
+      return response;
+    });
+    t.after(async () => {
+      await client.close();
+      await host.close();
+    });
+    await client.connect(host.url, 'synthetic-loopback-bearer-token');
+    await client.authorize('100');
+    await assert.rejects(() => client.send('first', 'Synthetic question'));
+    const [reply] = replies;
+    assert.equal(reply?.[BUYER_API.NEVER_SENT_FIELD], false);
+    assert.equal(reply[BUYER_API.UNCHARGED_FIELD], blocked ? undefined : true);
+    if (code) assert.equal(reply.code, code);
+    assert.doesNotMatch(String(reply.message), /not sent|nothing was sent/i);
+    assert.equal((await budget.summary()).blocked, blocked);
+    await assert.rejects(() => client.send('second', 'Synthetic question'));
+    assert.equal(calls, blocked ? 1 : 2);
+  });
