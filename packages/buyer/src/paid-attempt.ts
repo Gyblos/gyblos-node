@@ -3,6 +3,7 @@ import {
   DeclinedExpiredQuote,
   ExpiredFundedQuoteError,
   UnopenedQuoteError,
+  UnsentChannelPeerError,
 } from '@gyblos/node/batch-buyer';
 import {
   InsufficientWalletBalanceError,
@@ -125,6 +126,8 @@ function receivedBefore(first: unknown, failure: unknown): unknown {
 export function terminalRequoteError(error: unknown, nodeId: string): unknown {
   if (error instanceof InsufficientWalletBalanceError)
     return new FundedChannelShortfallError(error.shortfall);
+  if (error instanceof UnsentSellerBusyError && error.unreached)
+    return new UnsentChannelPeerError(nodeId);
   if (
     error instanceof UnsentSellerBusyError ||
     error instanceof RetiredSellerChannel ||
