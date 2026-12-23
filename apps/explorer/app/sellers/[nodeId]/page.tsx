@@ -56,7 +56,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const known =
     !snapshot.error &&
     sellerProfile(nodeId, snapshot).status !== SELLER_STATUS.unknown;
-  const title = `Seller ${short(nodeId)} · ${SITE.name}`;
+  const title = `Seller ${short(nodeId)} | ${SITE.name}`;
   const description = `Status, uptime, models, prices, requests and payments of the Gyblos seller ${nodeId}.`;
   return {
     title,

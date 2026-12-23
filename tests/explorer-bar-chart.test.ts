@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  axisLabels,
   axisText,
   peakBar,
   scaleTop,
@@ -26,6 +27,14 @@ void test('the axis ends at a round value above the tallest bar with a round mid
     [0.001721, 0.002],
   ] as const)
     assert.equal(scaleTop(value), top, String(value));
+});
+
+void test('the axis keeps room for its longest label, which can be the middle one', () => {
+  assert.deepEqual(axisLabels(0.005, 'usdc'), {
+    labels: ['0', '$0.0025', '$0.005'],
+    longest: '$0.0025',
+  });
+  assert.equal(axisLabels(200, 'count').longest, '100');
 });
 
 void test('the axis and the readout never turn a small average into 0.0', () => {

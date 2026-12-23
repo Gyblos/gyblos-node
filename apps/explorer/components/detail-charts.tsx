@@ -1,4 +1,4 @@
-import { latencyPoints } from '../lib/chart-points';
+import { latencyChart } from '../lib/chart-points';
 import { DETAIL } from '../lib/constants';
 import { p95Text } from '../lib/figures';
 import type { Histogram } from '../lib/latency';
@@ -47,7 +47,7 @@ export function FirstTokenCard({
   free: Histogram | null;
 }) {
   const title = 'Requests by time to first token';
-  const points = latencyPoints(paid, free);
+  const { points, edges } = latencyChart(paid, free);
   const note = p95Text(paid, free);
   return (
     <BarChartCard
@@ -68,6 +68,7 @@ export function FirstTokenCard({
         kind="count"
         height={DETAIL.chartHeight}
         ticks={{ wide: 1, phone: points.length > ALL_LABELS_UP_TO ? 2 : 1 }}
+        edges={edges}
       />
     </BarChartCard>
   );

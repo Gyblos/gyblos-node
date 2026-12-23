@@ -28,6 +28,11 @@ const INVALID = /the buyer config\.toml is not valid/;
 const UNSAFE =
   /The buyer folder could not be checked safely\. Make sure it belongs to you and only you can open it/;
 
+const UNSAFE_FOLDER = {
+  text: UNSAFE,
+  code: 'CLI_PRIVATE_FILE_UNREADABLE',
+};
+
 const STOPPED_SETTINGS = [
   ['max', '0.4'],
   ['when-exhausted', 'ask'],
@@ -64,15 +69,12 @@ async function refuses(
 }
 
 void test(
-  'buyer commands name the running buyer, the invalid config or the unsafe folder that stopped them',
+  'buyer settings name the running buyer that stopped them',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
     const host = await cliE2eHost();
     try {
-      const seller = await host.seller(CLI_E2E_OFFERS.FREE);
-      const buyer = await host.buyer([seller]);
-      const valid = await readFile(buyer.configPath, 'utf8');
-
+      const buyer = await host.buyer([await host.seller(CLI_E2E_OFFERS.FREE)]);
       await buyer.start();
       await refuses(buyer, STOPPED_SETTINGS, {
         text: BUSY,
@@ -80,27 +82,63 @@ void test(
       });
       assert.equal((await buyer.current().stop()).code, 0);
       assert.equal((await buyer.run(['buyer', 'max', '0.4'])).code, 0);
+    } finally {
+      await host.close();
+    }
+  },
+);
 
+void test(
+  'buyer commands name the invalid config that stopped them',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const buyer = await host.buyer([await host.seller(CLI_E2E_OFFERS.FREE)]);
+      const valid = await readFile(buyer.configPath, 'utf8');
       await writeFile(buyer.configPath, valid + '\nunknown_setting = 1\n');
       await refuses(buyer, [...SETTINGS, ['sellers'], ['agent', 'codex']], {
         text: INVALID,
         code: 'CLI_CONFIG_INVALID',
       });
-      await writeFile(buyer.configPath, valid);
+    } finally {
+      await host.close();
+    }
+  },
+);
 
+void test(
+  'buyer settings name the unsafe folder that stopped them',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const buyer = await host.buyer([await host.seller(CLI_E2E_OFFERS.FREE)]);
       const home = dirname(buyer.configPath);
       await chmod(home, 0o750);
-      await refuses(buyer, [...SETTINGS, ['balance'], ['chat']], {
-        text: UNSAFE,
-        code: 'CLI_PRIVATE_FILE_UNREADABLE',
-      });
+      await refuses(buyer, SETTINGS, UNSAFE_FOLDER);
+      await chmod(home, FILE_MODES.privateDirectory);
+      assert.equal((await buyer.run(['buyer', 'code', 'off'])).code, 0);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'buyer balance, chat, start and free name the unsafe folder that stopped them',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const buyer = await host.buyer([await host.seller(CLI_E2E_OFFERS.FREE)]);
+      await chmod(dirname(buyer.configPath), 0o750);
+      await refuses(buyer, [['balance'], ['chat']], UNSAFE_FOLDER);
       for (const command of ['start', 'free']) {
         const started = await buyer.run(['buyer', command]);
         assert.equal(started.code, 1);
         assert.match(started.stderr, UNSAFE);
       }
-      await chmod(home, FILE_MODES.privateDirectory);
-      assert.equal((await buyer.run(['buyer', 'code', 'off'])).code, 0);
     } finally {
       await host.close();
     }
