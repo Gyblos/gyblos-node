@@ -41,12 +41,13 @@ export async function checkPayment(
 }
 
 export function chargeFollowUp(
-  budget: X402Budget,
+  budget: Pick<X402Budget, 'summary' | 'review'>,
   stopped: () => boolean,
   { review, changed }: { review?: ReviewCharge; changed?(): void } = {},
 ) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running = false;
+  let again = false;
   let wait: number = BUYER_PAYMENT_REVIEW.followUpMs;
   const uncertain = async () => (await budget.summary()).uncertain ?? [];
   const pass = async (observe: ReviewCharge) => {
@@ -61,10 +62,16 @@ export function chargeFollowUp(
   };
   const run = async (observe: ReviewCharge) => {
     running = true;
+    again = false;
     await pass(observe).catch(() => {});
     running = false;
     const left = await uncertain().catch(() => []);
     if (left.length === 0 || stopped() || timer) return;
+    if (again) {
+      wait = BUYER_PAYMENT_REVIEW.followUpMs;
+      if (!running) void run(observe);
+      return;
+    }
     timer = setTimeout(() => {
       timer = undefined;
       if (!stopped()) void run(observe);
@@ -73,6 +80,7 @@ export function chargeFollowUp(
     wait = Math.min(wait * 2, BUYER_PAYMENT_REVIEW.followUpMaxMs);
   };
   return (fresh = false) => {
+    if (running && fresh) again = true;
     if (!review || running || stopped()) return;
     if (timer && !fresh) return;
     clearTimeout(timer);

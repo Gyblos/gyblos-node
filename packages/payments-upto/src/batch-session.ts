@@ -12,6 +12,7 @@ export {
   openBatchSellerBackend,
 } from './batch-session-backend';
 export {
+  acceptedRequestCharge,
   declinedKeyCharge,
   finalizedRequestCharge,
   finalizedKeyCharge,

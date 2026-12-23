@@ -101,7 +101,8 @@ export class X402Budget {
     }
     const charge = await observe(row.ref, row.policy).catch(() => undefined);
     if (!charge) return false;
-    if (charge.transaction !== null) await this.settle(row, charge);
+    if (charge.transaction !== null || charge.sessionApproval)
+      await this.settle(row, charge);
     else if (charge.chargeAtomic === '0') await this.settle(row);
     else return false;
     return true;
