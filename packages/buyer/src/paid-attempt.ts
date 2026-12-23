@@ -1,5 +1,6 @@
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import {
+  DeclinedExpiredQuote,
   ExpiredFundedQuoteError,
   UnopenedQuoteError,
 } from '@gyblos/node/batch-buyer';
@@ -52,6 +53,7 @@ import {
 import { errorDiagnostic } from './diagnostics';
 import { FreeSelectionFailure } from './free-execution';
 import { UNOPENED_QUOTE_RETRIES } from './requote-constants';
+import { classifyPaidError } from './session-errors';
 import { RetiredSellerChannel } from './session-retirement';
 import { refusePriceRise } from './session-seller-choice';
 import {
@@ -92,12 +94,16 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
         );
         throw terminalRequoteError(error, current.nodeId);
       }
-      if (error instanceof ExpiredFundedQuoteError)
-        return attempt(
-          await requote(winner).catch(fundedRequoteFailure),
-          unopened,
-          true,
-        );
+      if (
+        error instanceof ExpiredFundedQuoteError ||
+        error instanceof DeclinedExpiredQuote
+      )
+        return requote(winner)
+          .catch(fundedRequoteFailure)
+          .then((next) => attempt(next, unopened, true))
+          .catch((failure: unknown) => {
+            throw receivedBefore(error, failure);
+          });
       if (
         !(error instanceof UnopenedQuoteError) ||
         unopened === UNOPENED_QUOTE_RETRIES
@@ -107,6 +113,13 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
     }
   };
   return attempt(winner, 0, false);
+}
+
+function receivedBefore(first: unknown, failure: unknown): unknown {
+  return first instanceof DeclinedExpiredQuote &&
+    classifyPaidError(failure)?.neverSent
+    ? first
+    : failure;
 }
 
 export function terminalRequoteError(error: unknown, nodeId: string): unknown {

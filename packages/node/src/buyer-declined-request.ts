@@ -18,6 +18,7 @@ import {
 import { closeBatchChannel } from './batch-buyer-close';
 import type { BuyerBatchContext } from './batch-buyer-types';
 import { rejectUnreached } from './buyer-channel-prepare';
+import { ExpiredFundedQuoteError } from './buyer-opening-retry';
 import { remoteBusy, UnsentSellerBusyError } from './buyer-paid-error';
 import { growingPause } from './operation';
 
@@ -31,6 +32,7 @@ export class DeclinedChannelRequest extends BatchChannelError {
     super(code);
   }
 }
+export class DeclinedExpiredQuote extends DeclinedChannelRequest {}
 function declinedCode(code: string): DeclinedCode | undefined {
   if (code === PAID_EXECUTION_CODES.ENGINE) return code;
   if (
@@ -69,6 +71,38 @@ async function provenSnapshot<Remote extends BatchDestination>(
       await pause();
     }
 }
+async function askAgain<Remote extends BatchDestination>(
+  { options }: BuyerBatchContext<Remote>,
+  requestId: string,
+  signal: AbortSignal,
+  expired: BatchChannelError,
+): Promise<never> {
+  await options.onDeclined?.(!signal.aborted);
+  await options
+    .unsentRelease?.(requestId)?.()
+    .catch(() => undefined);
+  throw expired;
+}
+async function verifyUnsent<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  request: SessionRequest,
+  signal: AbortSignal,
+  failure: BatchClientError,
+): Promise<never> {
+  rejectUnreached(context.terms.sellerNodeId, failure);
+  const { buyer } = context.options;
+  if (failure.code !== PAID_EXECUTION_CODES.EXPIRED || !buyer.releaseDeclined)
+    throw failure;
+  await buyer.releaseDeclined(buyer.snapshot().channelId, request).catch(() => {
+    throw failure;
+  });
+  return askAgain(
+    context,
+    request.requestId,
+    signal,
+    new ExpiredFundedQuoteError(failure.code),
+  );
+}
 export async function verifyDecline<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   request: SessionRequest,
@@ -76,17 +110,19 @@ export async function verifyDecline<Remote extends BatchDestination>(
   failure: unknown,
   shown: boolean,
 ): Promise<never> {
+  if (failure instanceof BatchClientError && !failure.remote && !failure.sent)
+    return verifyUnsent(context, request, signal, failure);
   const { buyer } = context.options;
-  rejectUnreached(context.terms.sellerNodeId, failure);
   const { channelId } = buyer.snapshot();
   const halt = context.options.stopping?.(request.requestId)?.halt;
   const refused =
     failure instanceof BatchClientError && failure.remote && failure.sent;
   const busy = refused && remoteBusy(failure);
+  const expired = refused && failure.code === PAID_EXECUTION_CODES.EXPIRED;
   const ownChannel = busy && failure.code === SESSION_CODES.BUSY;
   if (
     !refused ||
-    (busy ? shown : !declinedCode(failure.code)) ||
+    (busy || expired ? shown : !declinedCode(failure.code)) ||
     !buyer.releaseDeclined
   )
     throw failure;
@@ -111,11 +147,16 @@ export async function verifyDecline<Remote extends BatchDestination>(
       throw new DeclinedChannelRequest(context.terms.sellerNodeId);
     throw failure;
   }
-  await context.options.onDeclined?.();
-  if (busy && !halt?.aborted)
-    throw new UnsentSellerBusyError(context.terms.sellerNodeId, true);
-  throw new DeclinedChannelRequest(
-    context.terms.sellerNodeId,
-    declinedCode(failure.code),
-  );
+  const { sellerNodeId } = context.terms;
+  if (expired && !halt?.aborted)
+    return askAgain(
+      context,
+      request.requestId,
+      signal,
+      new DeclinedExpiredQuote(sellerNodeId),
+    );
+  const waits = busy && !halt?.aborted;
+  await context.options.onDeclined?.(waits);
+  if (waits) throw new UnsentSellerBusyError(sellerNodeId, true);
+  throw new DeclinedChannelRequest(sellerNodeId, declinedCode(failure.code));
 }

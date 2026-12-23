@@ -36,7 +36,7 @@ export interface BuyerBatchSessionOptions<Remote extends BatchDestination> {
   stopping?(requestId: string): BuyerStopping | undefined;
   financialPermission?<T>(run: () => Promise<T>): Promise<T>;
   unsentRelease?(requestId: string): (() => Promise<void>) | undefined;
-  onDeclined?(): Promise<void>;
+  onDeclined?(askedAgain: boolean): Promise<void>;
   onUndelivered?(nodeId: string): void;
   onOverbilled?(nodeId: string): void;
   onOpeningProgress?(progress: OpeningProgress): void;
