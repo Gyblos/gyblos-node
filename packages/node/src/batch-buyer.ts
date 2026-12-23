@@ -34,7 +34,7 @@ import {
 } from '@gyblos/transport-iroh/batch-client';
 
 import { isBlockBuyer } from './batch-block-ports';
-import { awaitBatchClose, closeBatchChannel } from './batch-buyer-close';
+import { closeBatchChannel, closeOperations } from './batch-buyer-close';
 import {
   batchBuyerSnapshot,
   runBuyerBatch,
@@ -368,19 +368,7 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
           ),
         signal,
       ),
-    close: (signal?: AbortSignal, deadlineMs?: number) =>
-      exclusive(
-        context,
-        (current) => closeBatchChannel(context, current, deadlineMs),
-        signal,
-      ),
-    awaitClose: (signal?: AbortSignal) =>
-      exclusive(
-        context,
-        (current) => awaitBatchClose(context, current),
-        signal,
-        false,
-      ),
+    ...closeOperations(context, exclusive),
     reconcile: (signal?: AbortSignal) =>
       exclusive(
         context,

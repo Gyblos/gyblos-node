@@ -12,6 +12,7 @@ import {
   openingProgress,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
+import { endedChannel } from './buyer-pool-return';
 import { catalog, manager, type PoolState } from './session-pool-state';
 
 async function sellerEntry<Remote extends BatchDestination>(
@@ -32,7 +33,12 @@ async function closeCredited<Remote extends BatchDestination>(
   if (!entry?.stored) return false;
   const settled = await openingProgress(
     openingSink(state.options.onOpeningProgress, offer.requestId),
-  ).during(() => manager(state, entry).awaitClose(signal));
+  ).during(() => {
+    const host = manager(state, entry);
+    return endedChannel(entry, state.options.now()) && !entry.stored?.settling
+      ? host.finishClose(signal)
+      : host.awaitClose(signal);
+  });
   return (
     settled !== undefined &&
     (await (
@@ -47,9 +53,15 @@ export async function finishPreviousClose<Remote extends BatchDestination>(
   signal: AbortSignal,
 ) {
   const { nodeId } = quote.offer;
-  if (!(await sellerEntry(state, nodeId))?.stored?.settling) return;
-  if (await closeCredited(state, quote, signal))
-    throw new ClosedChannelQuoteError(SESSION_CODES.CLOSED);
+  const entry = await sellerEntry(state, nodeId);
+  if (
+    !endedChannel(entry, state.options.now()) ||
+    state.options.retired?.(entry?.stored?.snapshot.channelId ?? '')
+  )
+    return;
+  const credited = await closeCredited(state, quote, signal).catch(() => false);
+  signal.throwIfAborted();
+  if (credited) throw new ClosedChannelQuoteError(SESSION_CODES.CLOSED);
   throw new UnsentChannelRequestError(
     nodeId,
     new PaymentSessionError(SESSION_CODES.CLOSED),

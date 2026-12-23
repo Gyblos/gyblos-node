@@ -1,0 +1,61 @@
+import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
+import { endedChannel, returningSeller } from '@gyblos/node/buyer-pool-return';
+import {
+  opensNoChannel,
+  replacementNeedsConsent,
+  type BuyerSessionPolicy,
+} from '@gyblos/node/session-policy';
+import type {
+  BatchPoolEntry,
+  BatchStoredSession,
+} from '@gyblos/payments-upto/batch-session';
+import type { PaidChannelBlocker } from '@gyblos/protocol/buyer-api';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+
+export interface ClosedSelection {
+  picker?: boolean;
+  replacementAuthorized?: boolean;
+  replacementConfirmed?: boolean;
+  renewalPolicy?: Pick<
+    BuyerSessionPolicy,
+    | 'depositAtomic'
+    | 'renewalBudgetAtomic'
+    | 'automaticChannels'
+    | 'whenExhausted'
+  >;
+}
+export function unavailable(blocker: PaidChannelBlocker | null) {
+  return { blocker, channelRemainingAtomic: null };
+}
+export function closedWithoutProof(
+  stored: BatchStoredSession,
+  row: BatchPoolEntry | undefined,
+  now: number,
+) {
+  return endedChannel(row, now) || (stored.settled && row?.legacy) === true;
+}
+export function closedChannel(
+  stored: BatchStoredSession,
+  matching: BatchPoolEntry | undefined,
+  selection: ClosedSelection,
+  now: number,
+) {
+  const policy = selection.renewalPolicy;
+  if (!stored.archivedProof && !closedWithoutProof(stored, matching, now))
+    return unavailable(SESSION_CODES.STATUS_UNKNOWN);
+  if (!policy || opensNoChannel(policy) || !returningSeller(matching, now))
+    return unavailable(SESSION_CODES.CLOSED);
+  if (
+    stored.snapshot.cumulativeAtomic !== '0' &&
+    !(selection.replacementAuthorized ?? selection.picker) &&
+    !replacementNeedsConsent(policy) &&
+    (policy.renewalBudgetAtomic === undefined ||
+      policy.renewalBudgetAtomic === NO_SPENDING_CAP_ATOMIC)
+  )
+    return unavailable(SESSION_CODES.CLOSED);
+  return unavailable(
+    replacementNeedsConsent(policy) && !selection.replacementConfirmed
+      ? SESSION_CODES.REPLACEMENT_REQUIRED
+      : null,
+  );
+}

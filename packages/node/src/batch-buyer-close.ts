@@ -39,7 +39,7 @@ function finalSettlement<Remote extends BatchDestination>(
   );
 }
 
-export async function awaitBatchClose<Remote extends BatchDestination>(
+async function awaitBatchClose<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   signal: AbortSignal,
 ) {
@@ -49,6 +49,27 @@ export async function awaitBatchClose<Remote extends BatchDestination>(
     signal,
     BATCH_SESSION_DEFAULTS.closedConfirmMs,
   );
+}
+
+async function finishBatchClose<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  signal: AbortSignal,
+) {
+  const settled = await context.options.buyer
+    .reconcile((id) => bounded(context.options.observe(id, signal), signal))
+    .catch(() => undefined);
+  if (settled) return settled;
+  signal.throwIfAborted();
+  try {
+    return await closeBatchChannel(context, signal);
+  } catch (error) {
+    if (!(error instanceof BatchChannelError) || !error.remote) throw error;
+    return finalSettlement(
+      context,
+      signal,
+      BATCH_SESSION_DEFAULTS.closedConfirmMs,
+    );
+  }
 }
 
 async function requestClose<Remote extends BatchDestination>(
@@ -91,4 +112,36 @@ export async function closeBatchChannel<Remote extends BatchDestination>(
   )
     return batchFail(SESSION_CODES.UNVERIFIED);
   return settled;
+}
+
+export function closeOperations<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  exclusive: <T>(
+    context: BuyerBatchContext<Remote>,
+    operation: (signal: AbortSignal) => Promise<T>,
+    external?: AbortSignal,
+    network?: boolean,
+  ) => Promise<T>,
+) {
+  return {
+    close: (signal?: AbortSignal, deadlineMs?: number) =>
+      exclusive(
+        context,
+        (current) => closeBatchChannel(context, current, deadlineMs),
+        signal,
+      ),
+    awaitClose: (signal?: AbortSignal) =>
+      exclusive(
+        context,
+        (current) => awaitBatchClose(context, current),
+        signal,
+        false,
+      ),
+    finishClose: (signal?: AbortSignal) =>
+      exclusive(
+        context,
+        (current) => finishBatchClose(context, current),
+        signal,
+      ),
+  };
 }
