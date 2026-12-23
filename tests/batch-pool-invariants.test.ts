@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { cp, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 import fc from 'fast-check';
 
 import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
+import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
@@ -14,7 +16,13 @@ import {
   poolReal,
   sellerOf,
 } from './support/pool-invariant-model';
-import { reopen, setAcceptance } from './support/pool-steps';
+import {
+  executeStep,
+  interruptStep,
+  reopen,
+  setAcceptance,
+  shuttered,
+} from './support/pool-steps';
 
 const RUNS = Number(process.env.GYBLOS_INVARIANTS_RUNS ?? 150);
 const SEED = process.env.GYBLOS_INVARIANTS_SEED;
@@ -35,6 +43,30 @@ void test('buyer pool invariants A1-A9 hold across every generated command seque
     }),
     { numRuns: RUNS, ...seed },
   );
+});
+
+void test('a buyer restored to older records is refused by the seller that still holds a question, and uses another one', async () => {
+  const opened = await poolReal();
+  try {
+    const { real } = opened;
+    const charged = new Set<string>();
+    const files = real.fixture.paths.directory;
+    const older = join(real.prefixes, 'older');
+    assert.equal(await executeStep(real, charged, 0, 10), 'admitted');
+    await cp(files, older, { recursive: true });
+    assert.match(await interruptStep(real, charged, 0, 11), /^refused:/);
+    await shuttered(real);
+    await rm(files, { recursive: true, force: true });
+    await cp(older, files, { recursive: true });
+    await reopen(real);
+    assert.equal(
+      await interruptStep(real, charged, 0, 12),
+      `refused:${BUYER_ROUTING_CODES.BUSY}`,
+    );
+    assert.equal(await executeStep(real, charged, 1, 13), 'admitted');
+  } finally {
+    await opened.close();
+  }
 });
 
 void test('the coherence oracle refuses a hand-edited journal, so every read above proves a transition', async () => {
