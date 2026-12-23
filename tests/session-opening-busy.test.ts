@@ -10,6 +10,7 @@ import {
   SESSION_CODES,
 } from '@gyblos/protocol/payment-session';
 
+import { blockProduct } from './support/batch-block-product';
 import { batchPrepareFixture } from './support/batch-prepare';
 
 void test('a deposit that reaches a seller busy with another buyer is handed over again and opens the channel once', async (t) => {
@@ -94,6 +95,43 @@ void test('a deposit whose connection the seller keeps closing is not handed ove
   assert.equal(handed, 3);
   assert.deepEqual(f.rig.calls, []);
 });
+
+for (const [name, start] of Object.entries({
+  question: (f, quote, signal) =>
+    f.buyer.execute(quote, f.offers.input, signal),
+  'channel prepared ahead': (f, quote, signal) => f.buyer.open(quote, signal),
+} satisfies Record<
+  string,
+  (
+    f: Awaited<ReturnType<typeof blockProduct>>,
+    quote: Awaited<ReturnType<(typeof f)['offers']['quote']>>,
+    signal: AbortSignal,
+  ) => Promise<unknown>
+>))
+  void test(`a deposit that cannot reach the seller is not handed over after its quote ends (${name})`, async (t) => {
+    const f = await blockProduct({ blocks: false });
+    t.after(f.close);
+    const quote = await f.offers.quote(1);
+    const { connect } = f.wire.endpoint;
+    let handed = 0;
+    f.wire.endpoint.connect = async (...args) => {
+      if (!handed) return connect(...args);
+      if (++handed === 3) f.f.time(quote.offer.expiresAt);
+      throw new Error('synthetic refused connection');
+    };
+    const { exchange } = f.service;
+    f.service.exchange = async (...args) => {
+      if (args[0].method !== BATCH_METHODS.OPEN) return exchange(...args);
+      handed = 1;
+      f.wire.reset();
+      throw new BatchChannelError(SESSION_CODES.UNAVAILABLE);
+    };
+    const signal = AbortSignal.timeout(8_000);
+    await assert.rejects(start(f, quote, signal));
+    assert.equal(signal.aborted, false);
+    assert.equal(handed, 3);
+    assert.deepEqual(f.f.calls, []);
+  });
 
 void test('a question for a channel already open is refused as busy, not sent, while the seller serves another buyer', async (t) => {
   const f = await batchPrepareFixture(async () => OPENING_STATUS.PRESENT);

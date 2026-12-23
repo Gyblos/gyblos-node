@@ -135,6 +135,7 @@ export async function openBuyerChannel<Remote extends BatchDestination>(
   signal: AbortSignal,
   payload: string,
 ) {
+  validateOfferV2Time(request.quote.offer, context.options.now());
   const snapshot = batchBuyerSnapshot(
     await context.rpc(
       BATCH_METHODS.OPEN,
@@ -277,7 +278,6 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
       const started = performance.now();
       await verify(signal).catch(unsent);
       return async () => {
-        validateOfferV2Time(quote.offer, options.now());
         await timedOpen(() =>
           openBuyerChannel(context, prepared, signal, payload),
         );

@@ -54,14 +54,16 @@ async function provenSnapshot<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   channelId: string,
   signal: AbortSignal,
+  halt: AbortSignal | undefined,
 ) {
+  const waiting = halt ? AbortSignal.any([signal, halt]) : signal;
   for (;;)
     try {
       return await context.rpc(BATCH_METHODS.SNAPSHOT, { channelId }, signal);
     } catch (error) {
       if (!remoteBusy(error)) throw error;
-      await delay(BATCH_SESSION_DEFAULTS.openingResendMs, undefined, {
-        signal,
+      await delay(BATCH_SESSION_DEFAULTS.busyResendMs, undefined, {
+        signal: waiting,
       });
     }
 }
@@ -74,14 +76,10 @@ export async function verifyDecline<Remote extends BatchDestination>(
 ): Promise<never> {
   const { buyer } = context.options;
   const { channelId } = buyer.snapshot();
+  const halt = context.options.stopping?.(request.requestId)?.halt;
   const refused =
     failure instanceof BatchClientError && failure.remote && failure.sent;
-  const full =
-    refused &&
-    !shown &&
-    failure.code === SESSION_CODES.REQUEST_DECLINED &&
-    !context.options.stopping?.(request.requestId)?.halt.aborted;
-  const busy = full || (refused && remoteBusy(failure));
+  const busy = refused && remoteBusy(failure);
   const ownChannel = busy && failure.code === SESSION_CODES.BUSY;
   if (
     !refused ||
@@ -90,12 +88,12 @@ export async function verifyDecline<Remote extends BatchDestination>(
   )
     throw failure;
   try {
-    const result = await provenSnapshot(context, channelId, signal);
+    const result = await provenSnapshot(context, channelId, signal, halt);
     if (
       !('snapshot' in result) ||
       result.snapshot.state !== SESSION_STATES.OPEN ||
       result.snapshot.channelId !== channelId ||
-      (!ownChannel && result.snapshot.reservedAtomic !== '0') ||
+      (!busy && result.snapshot.reservedAtomic !== '0') ||
       result.snapshot.cumulativeAtomic !== buyer.snapshot().cumulativeAtomic
     )
       throw failure;
@@ -104,12 +102,15 @@ export async function verifyDecline<Remote extends BatchDestination>(
       ownChannel &&
       refusedAgain(buyer, result.snapshot.reservedAtomic !== '0')
     )
-      await closeBatchChannel(context, signal);
+      await closeBatchChannel(context, signal).catch(() => undefined);
   } catch {
+    if (busy && halt?.aborted && !signal.aborted)
+      throw new DeclinedChannelRequest(context.terms.sellerNodeId);
     throw failure;
   }
   await context.options.onDeclined?.();
-  if (busy) throw new UnsentSellerBusyError(context.terms.sellerNodeId, true);
+  if (busy && !halt?.aborted)
+    throw new UnsentSellerBusyError(context.terms.sellerNodeId, true);
   throw new DeclinedChannelRequest(
     context.terms.sellerNodeId,
     declinedCode(failure.code),

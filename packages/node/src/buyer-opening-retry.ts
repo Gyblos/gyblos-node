@@ -90,7 +90,7 @@ function handOver<T>(
         return await send();
       } catch (error) {
         if (!remoteBusy(error) && !connectionLost(error)) throw error;
-        await delay(BATCH_SESSION_DEFAULTS.openingResendMs, undefined, {
+        await delay(BATCH_SESSION_DEFAULTS.busyResendMs, undefined, {
           signal,
         });
       }
@@ -197,6 +197,7 @@ export async function recoverBuyerOpening<T>(
     new UnsentOpeningError(SESSION_CODES.OPENING_PENDING)
   );
 }
+const waitedOpenings = new WeakSet<OpeningRecovery>();
 export async function observeOpening(
   evidence: OpeningRecovery,
   signal: AbortSignal,
@@ -211,11 +212,13 @@ export async function observeOpening(
     const status = await bounded(evidence.status(window), window).catch(
       () => OPENING_STATUS.UNKNOWN,
     );
-    if (status !== OPENING_STATUS.UNKNOWN) return status;
+    if (status !== OPENING_STATUS.UNKNOWN || waitedOpenings.has(evidence))
+      return status;
     progress.tick();
     await delay(waitMs, undefined, { signal: window }).catch(() => undefined);
     waitMs = Math.min(waitMs * 2, BATCH_SESSION_DEFAULTS.openingConfirmPollMs);
   }
+  if (!signal.aborted) waitedOpenings.add(evidence);
   return OPENING_STATUS.UNKNOWN;
 }
 function unsentOpening(status: OpeningStatus) {
