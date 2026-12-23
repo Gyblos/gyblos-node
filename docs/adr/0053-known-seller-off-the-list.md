@@ -30,7 +30,13 @@ question, while the buyer has a usable channel with it: open, not expired, with
 no opening or funding pending, not retired and not stopped by the buyer. The 90
 seconds are the longest life of a presence
 (`PUBLIC_RECORD_LIMITS.presenceLifetimeMs`), so a known seller lasts as long
-after its answer as a listing would. The memory is kept in the process only.
+after its answer as a listing would.
+
+The rule applies only if the buyer saw that seller on the public list within the
+last 10 minutes. Each answer starts the 90 seconds again, so without this bound
+a seller removed from the index could keep a conversation going until its
+channel ends. A free seller is listed again well before 10 minutes: its
+publication quota is per minute. Both times are kept in the process only.
 
 While a seller is known and a read of the index does not show it:
 
@@ -57,10 +63,9 @@ cooldown applies. A seller that answers with a refusal is not forgotten.
   channel and no second deposit.
 - A seller that left costs one question up to 3 seconds more. That question then
   goes to another seller or fails with its reason.
-- A seller an operator removes from the index can still answer, for up to 90
-  seconds after each answer, a buyer that has a channel with it. Each new answer
-  renews the time, so the conversation can go on until the channel closes. The
-  registry check still stops an identity that changed owner.
+- A seller an operator removes from the index can still answer a buyer that has
+  a channel with it, for 10 minutes at most after the buyer last saw it on the
+  list. The registry check still stops an identity that changed owner at once.
 - First questions, free questions, and a buyer process that has just started
   still depend on the index.
 - If the index cannot be read at all, selection fails as before.

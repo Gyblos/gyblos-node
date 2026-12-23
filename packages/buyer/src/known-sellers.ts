@@ -19,7 +19,9 @@ export interface KnownAnswer {
   selection: ModelSelection;
   answeredAt: number;
 }
-export type KnownAnswers = () => Promise<readonly KnownAnswer[]>;
+export type KnownAnswers = (
+  listed?: ReadonlySet<string>,
+) => Promise<readonly KnownAnswer[]>;
 
 interface ExecutingManager<
   Quote extends { offer: Omit<KnownAnswer, 'answeredAt'> },
@@ -37,6 +39,7 @@ export function sameModel(first: ModelSelection, second: ModelSelection) {
   );
 }
 
+const KNOWN_SELLER = { listedMs: 600_000 } as const;
 const ANSWERED_CODES: ReadonlySet<string> = new Set(
   Object.values(CONTROL_CODES).filter(
     (code) => code !== CONTROL_CODES.CANCELLED,
@@ -48,12 +51,21 @@ export function answeredSellers(
   now: () => number = Date.now,
 ) {
   let answers: readonly KnownAnswer[] = [];
-  const recent = () => {
+  const seen = new Map<string, number>();
+  const within = (since: number | undefined, lifeMs: number) => {
     const at = now();
+    return since !== undefined && since <= at && at < since + lifeMs;
+  };
+  const see = (listed: ReadonlySet<string>) => {
+    for (const [nodeId, at] of seen)
+      if (!within(at, KNOWN_SELLER.listedMs)) seen.delete(nodeId);
+    for (const nodeId of listed) seen.set(nodeId, now());
+  };
+  const recent = () => {
     answers = answers.filter(
-      ({ answeredAt }) =>
-        answeredAt <= at &&
-        at < answeredAt + PUBLIC_RECORD_LIMITS.presenceLifetimeMs,
+      ({ nodeId, answeredAt }) =>
+        within(answeredAt, PUBLIC_RECORD_LIMITS.presenceLifetimeMs) &&
+        within(seen.get(nodeId), KNOWN_SELLER.listedMs),
     );
     return answers;
   };
@@ -71,7 +83,10 @@ export function answeredSellers(
     ];
   };
   return {
-    known: async (): Promise<readonly KnownAnswer[]> => {
+    known: async (
+      listed: ReadonlySet<string> = new Set(),
+    ): Promise<readonly KnownAnswer[]> => {
+      see(listed);
       if (!recent().length) return [];
       const open = new Set(await usable().catch(() => []));
       return recent().filter(({ nodeId }) => open.has(nodeId));
@@ -113,8 +128,9 @@ export async function keepKnown(
   signal: AbortSignal,
 ) {
   const { request, pinnedNodeId, sellers } = config;
-  if (!options.known || request.maxAtomic === '0') return;
-  for (const { owner, nodeId, selection } of await options.known()) {
+  const answers = (await options.known?.(listed)) ?? [];
+  if (request.maxAtomic === '0') return;
+  for (const { owner, nodeId, selection } of answers) {
     if (
       !sameModel(selection, request.selection) ||
       listed.has(nodeId) ||

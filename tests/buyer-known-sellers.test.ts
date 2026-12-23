@@ -23,6 +23,7 @@ import {
 import { empty, listing, renewalRig, type Config } from './support/renewal-rig';
 
 const LIFE_MS = PUBLIC_RECORD_LIMITS.presenceLifetimeMs;
+const MINUTE_MS = 60_000;
 const RELAY = 'https://relay.test';
 const SELECTION = {
   modelId: 'example/model',
@@ -50,12 +51,14 @@ function remembering() {
     fail: () => manager.execute({ offer }, true),
     after: (ms: number) => (at += ms),
     channels: (nodeIds: string[]) => (usable = nodeIds),
+    list: (...nodeIds: string[]) => answers.known(new Set(nodeIds)),
     nodeIds: async () => (await answers.known()).map(({ nodeId }) => nodeId),
   };
 }
 
 void test('a seller is known for 90 s after its answer, and only with a usable channel', async () => {
   const run = remembering();
+  await run.list(offer.nodeId);
   assert.deepEqual(await run.nodeIds(), []);
   await assert.rejects(run.fail());
   assert.deepEqual(await run.nodeIds(), []);
@@ -72,6 +75,28 @@ void test('a seller is known for 90 s after its answer, and only with a usable c
   assert.deepEqual(await run.nodeIds(), []);
 });
 
+void test('a seller the public list stopped showing is known for ten minutes at most, however many answers it gives', async () => {
+  const run = remembering();
+  const talk = async (ms: number) => {
+    for (let spent = 0; spent < ms; spent += MINUTE_MS) {
+      run.after(MINUTE_MS);
+      await run.answer();
+    }
+  };
+  await run.answer();
+  assert.deepEqual(await run.nodeIds(), []);
+  await run.list(offer.nodeId);
+  await run.answer();
+  await talk(9 * MINUTE_MS);
+  await run.list('another');
+  assert.deepEqual(await run.nodeIds(), [offer.nodeId]);
+  await talk(MINUTE_MS);
+  assert.deepEqual(await run.nodeIds(), []);
+  await run.list(offer.nodeId);
+  await run.answer();
+  assert.deepEqual(await run.nodeIds(), [offer.nodeId]);
+});
+
 void test('a seller that cannot be reached is forgotten, one that refuses is not', async () => {
   const run = remembering();
   const reported: string[] = [];
@@ -86,6 +111,7 @@ void test('a seller that cannot be reached is forgotten, one that refuses is not
         phase: SELLER_FAILURE_PHASES.CONNECT,
         code,
       });
+  await run.list(offer.nodeId);
   await run.answer();
   failed(CONTROL_CODES.BUSY);
   failed(ERROR_DIAGNOSTICS.TIMEOUT, 'another');
@@ -165,23 +191,28 @@ void test('an unlisted known seller stays a candidate only for its own model, a 
 void test('a known seller the public list shows is used as listed', async (t) => {
   const host = await renewalRig(t, (run) => [listing(run)]);
   const { owner, nodeId } = host.run.catalog;
+  const shown: string[] = [];
   const found = await discoverBuyerSellers(host.config, host.home.state, {
     fetch: async () => listing(host.run)(),
     now: host.run.context.now,
-    known: async () => [
-      {
-        owner,
-        nodeId,
-        selection: host.config.request.selection,
-        answeredAt: 0,
-      },
-    ],
+    known: async (listed = new Set()) => {
+      shown.push(...listed);
+      return [
+        {
+          owner,
+          nodeId,
+          selection: host.config.request.selection,
+          answeredAt: 0,
+        },
+      ];
+    },
   });
   assert.deepEqual(
     found.sellers.map((seller) => seller.nodeId),
     [nodeId],
   );
   assert.equal(found.unlisted, undefined);
+  assert.deepEqual(shown, [nodeId]);
 });
 
 void test('only an unlisted seller is asked again for its records, within the quote window', () => {

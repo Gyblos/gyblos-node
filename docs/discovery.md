@@ -156,13 +156,14 @@ the gap. If the second read fails, the first refusal stands.
 A paying buyer does not depend on the list for a seller it is already using. For
 90 seconds after a seller answered a paid question, and while the buyer has a
 usable channel with it, the seller stays a candidate for that model when the
-index does not list it. The buyer asks the seller for its signed catalog and
-presence, within the quote window (3 seconds), and then for a price. The owner
-check, the replay state, the price limits and the signed quote work as for a
-listed seller. A seller that cannot be reached is forgotten at once. The memory
-is not stored: a buyer that has just started, a first question and a free
-question use the index only. The reasons are in
-[ADR 0053](adr/0053-known-seller-off-the-list.md).
+index does not list it. This needs the buyer to have seen the seller on the list
+within the last 10 minutes, so removing a seller from the index takes effect.
+The buyer asks the seller for its signed catalog and presence, within the quote
+window (3 seconds), and then for a price. The owner check, the replay state, the
+price limits and the signed quote work as for a listed seller. A seller that
+cannot be reached is forgotten at once. The memory is not stored: a buyer that
+has just started, a first question and a free question use the index only. The
+reasons are in [ADR 0053](adr/0053-known-seller-off-the-list.md).
 
 The index only supplies candidate NodeIds. The `[[sellers]]` list in
 `config.toml` stays an independent NodeId/endpoint list with expected owners.
