@@ -582,7 +582,8 @@ does not close the channel while the seller refuses the proof, stays silent, or
 answers for another channel.
 
 After a buyer is killed in the middle of an answer, the seller can keep the old
-connection, and answer busy, for about 30 seconds.
+connection, and answer busy, for about 30 seconds. An updated seller is free as
+soon as that buyer starts again and sends the stop notice.
 
 An answer that was cut after part of it was signed ends with the seller's close.
 Once that charge and refund are verified, the channel is a closed channel like
