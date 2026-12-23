@@ -318,12 +318,13 @@ export function refusals(
 ) {
   const omitted = async () =>
     new Set([...(await excluded()), ...undeliveredOf(state)]);
+  const busy = busySellers(usable, config);
   return {
     ...longRefusals(),
+    relisting: busy.relisting,
     route<T>(ports: BuyerRoutePorts<T>): BuyerRoutePorts<T> {
       const pick = stopGuard(state, ports.select, config);
       const tried = new Set<string>();
-      const busy = busySellers(usable, config);
       let next: Awaited<ReturnType<typeof ports.select>> | undefined;
       let policy: Parameters<typeof ports.select>[2] | undefined;
       let refused = false;
@@ -362,7 +363,7 @@ export function refusals(
           return winner;
         },
         async paid(winner, signal, ...rest) {
-          let waits = false;
+          busy.settle();
           refuseStopped(state, winner);
           try {
             return await ports.paid(winner, signal, ...rest);
@@ -372,16 +373,15 @@ export function refusals(
             const open = sellerRefusal(error, winner.nodeId);
             if (!open && !retiredBy(error, winner)) throw error;
             next = await another(winner, signal, open);
-            waits = !next && open;
-            if (waits && !(await busy.paysSoon(winner.nodeId))) throw error;
+            if (!next && open) await busy.cannotPay(winner.nodeId, error);
           }
-          if (!waits && (!next || next.nodeId === winner.nodeId)) {
+          if (!busy.short() && (!next || next.nodeId === winner.nodeId)) {
             const again = handOff(state, next) ?? winner;
             next = undefined;
             refuseStopped(state, again);
             return ports.paid(again, signal, ...rest);
           }
-          refused = true;
+          refused = busy.keepsPrice();
           return undefined;
         },
       });

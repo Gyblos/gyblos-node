@@ -182,7 +182,8 @@ class SellerReadiness {
       signal?.throwIfAborted();
       const result = await this.source.generate(this.evidence.watched(input));
       signal?.throwIfAborted();
-      this.evidence.worked();
+      if (result.text || result.toolCalls?.length || result.reasoning)
+        this.evidence.worked();
       return result;
     } catch (error) {
       if (!signal?.aborted && !isTransportReset(error)) this.doubt();

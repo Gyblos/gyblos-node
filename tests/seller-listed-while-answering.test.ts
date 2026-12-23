@@ -45,6 +45,7 @@ function world(
     checkMs: number;
     answerMs: () => number;
     stallsAfterMs?: number;
+    result?: EngineResult;
     served?: () => typeof model;
   },
 ) {
@@ -67,7 +68,7 @@ function world(
           await after(FRAGMENT_MS);
           if (spent < (options.stallsAfterMs ?? answerMs)) await onFragment?.();
         }
-        return RESULT;
+        return options.result ?? RESULT;
       },
     };
     const observation = observeControlReadiness(
@@ -172,6 +173,23 @@ for (const limit of [1, 2])
     );
     assert.equal(off, 0);
   });
+
+void test('an engine that only gives empty answers leaves the list', async (t) => {
+  const slots = new GenerationSlots(1);
+  const w = world(t, [{ perOffer: 1, slots }], {
+    checkMs: 3000,
+    answerMs: () => 1000,
+    stallsAfterMs: 0,
+    result: { ...RESULT, text: '' },
+  });
+  let listed = true;
+  while (w.seconds() < 1800 && listed) {
+    if (!slots.full) void ask(w.offers[0]!)?.catch(() => {});
+    await w.pass(1000);
+    listed = w.set.listed().length > 0;
+  }
+  assert.equal(listed, false);
+});
 
 void test('two 5-minute agent answers keep a seller with a limit of 2 listed', async (t) => {
   const slots = new GenerationSlots(2);
