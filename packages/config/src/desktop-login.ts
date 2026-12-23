@@ -168,8 +168,8 @@ export const WELCOME_NODES = [
     node: '3b3974a0d8eb07ef032b4b97f2b50ca3e7860e4bb8fc85270cfb0fbf848c19c9',
   },
   {
-    id: 'deepseek-v4.1-flash',
-    model: 'DeepSeek V4.1 Flash',
+    id: 'deepseek-v4.1-flash-1214',
+    model: 'DeepSeek V4.1 Flash 1214',
     node: '0829784ed818ce2874460881e32bfb05ef70e2245c08229b36c66a6f05e76b7f',
   },
   {

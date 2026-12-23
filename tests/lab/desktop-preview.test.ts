@@ -202,7 +202,7 @@ void test('preview build retains a desktop baseline and declares its brand propo
   const tokens = object(brand.themeTokens);
   assert.equal(tokens.blue, '#0a28f0');
   assert.equal(tokens.charcoal, '#141414');
-  assert.equal(brand.kitVersion, '3.0.0');
+  assert.equal(brand.kitVersion, '4.0.0');
   const baseline = object(manifest.baselineAssets);
   const preview = object(manifest.previewAssets);
   assert.equal(Object.keys(baseline).length, 2);

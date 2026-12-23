@@ -122,12 +122,12 @@ void test('the agent catalog lists the owner view: a paid-only model only while 
 });
 
 void test('the agent catalog lists a paid-only model with Paid Auto on', async (t) => {
-  const paid = await pricedSeller(MODEL_IDS.DEEPSEEK_V4_1_FLASH, '5');
+  const paid = await pricedSeller(MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214, '5');
   t.mock.method(Date, 'now', () => DISCOVERY_NOW);
   t.mock.method(globalThis, 'fetch', async (url: string | URL) =>
     new URL(url).pathname.endsWith('/models')
       ? jsonResponse(200, {
-          models: [{ id: MODEL_IDS.DEEPSEEK_V4_1_FLASH, sellers: 1 }],
+          models: [{ id: MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214, sellers: 1 }],
           generatedAt: DISCOVERY_NOW,
         })
       : jsonResponse(200, sellersBody([paid.signed])),
@@ -138,7 +138,7 @@ void test('the agent catalog lists a paid-only model with Paid Auto on', async (
   );
   assert.deepEqual(
     routes.map((route) => route.selection.modelId),
-    [MODEL_IDS.DEEPSEEK_V4_1_FLASH],
+    [MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214],
   );
 });
 

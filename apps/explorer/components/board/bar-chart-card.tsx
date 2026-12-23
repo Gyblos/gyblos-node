@@ -108,8 +108,10 @@ function Column({
     return (
       <span
         className={cx(
-          'h-0.5 w-[min(18px,36%)] rounded-[1px] opacity-45',
-          unknown ? 'border-t-2 border-dashed border-dim' : 'bg-dim',
+          'h-0.5 opacity-45',
+          unknown
+            ? 'w-[min(18px,100%-2px)] bg-[repeating-linear-gradient(90deg,currentColor_0_2px,transparent_2px_4px)] text-dim'
+            : 'w-[min(18px,36%)] rounded-[1px] bg-dim',
         )}
       />
     );

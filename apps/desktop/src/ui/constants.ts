@@ -211,8 +211,8 @@ export const MODELS: [CatalogModel, CatalogModel, ...CatalogModel[]] = [
   },
   {
     id: 'deepseek',
-    catalogId: MODEL_IDS.DEEPSEEK_V4_1_FLASH,
-    name: 'DeepSeek V4.1 Flash',
+    catalogId: MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
+    name: 'DeepSeek V4.1 Flash 1214',
     family: 'DeepSeek',
     category: MODEL_CATEGORY.CODING,
     context: '128K',
