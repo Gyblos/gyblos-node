@@ -19,6 +19,7 @@ import {
 
 export class DesktopChatRequest extends AbortController {
   welcomeOnly = false;
+  creditGranted = false;
   private cancelQueued?: () => Promise<boolean>;
   confirmed?: Promise<boolean>;
   constructor(private readonly replacementConfirmed = false) {
@@ -41,15 +42,19 @@ export class DesktopChatRequest extends AbortController {
   }
   async creditFailure(
     error: unknown,
-    modelId: string,
+    policy: BuyerApiPolicy,
+    route?: NonNullable<BuyerApiPolicy['autoRoutes']>[number],
     choice?: DesktopSellerChoice,
   ) {
     if (await this.confirmed) return this.unsentFailure();
-    const covered = WELCOME_NODES.some(
-      ({ id, node }) =>
-        id === modelId &&
-        (typeof choice !== 'object' || choice.nodeId === node),
-    );
+    const modelId = route?.modelId ?? policy.model;
+    const covered =
+      this.creditGranted &&
+      WELCOME_NODES.some(
+        ({ id, node }) =>
+          id === modelId &&
+          (typeof choice !== 'object' || choice.nodeId === node),
+      );
     if (!covered) return error;
     const known =
       error instanceof DesktopBuyerFailure &&

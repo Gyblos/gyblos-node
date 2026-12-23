@@ -127,6 +127,7 @@ async function sendWith({
   welcome = false,
   stopped = false,
   nodeId = WELCOME.node,
+  granted = true,
 }: {
   current?: Policy;
   summary?: Partial<ReturnType<typeof emptyX402>>;
@@ -134,6 +135,7 @@ async function sendWith({
   welcome?: boolean;
   stopped?: boolean;
   nodeId?: string;
+  granted?: boolean;
 }) {
   const ledger = budget();
   const read = ledger.summary.bind(ledger);
@@ -151,7 +153,7 @@ async function sendWith({
       ? SOLANA_NETWORKS.MAINNET
       : SOLANA_NETWORKS.DEVNET,
     undefined,
-    async () => welcome,
+    { mode: async () => welcome, granted: () => granted },
   );
   await client.connect(ENDPOINT, TOKEN, true);
   const frame = {};
@@ -282,6 +284,8 @@ void test('a question the welcome credit does not cover never names the credit',
   for (const choice of [
     { current: { ...mainnet, model: policy.model } },
     { current: mainnet, nodeId: 'a'.repeat(64) },
+    { current: mainnet, granted: false },
+    { current: mainnet, granted: false, stopped: true },
   ]) {
     const result = await sendWith({
       ...choice,

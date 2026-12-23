@@ -28,7 +28,7 @@ import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { DESKTOP_LOGIN as IPC } from './constants';
 import { desktopDiagnostics } from './desktop-diagnostics';
-import { allowedLoginAction, loginSession } from './login-model';
+import { allowedLoginAction, creditMode, loginSession } from './login-model';
 import { installRecoveryMenu } from './recovery-menu';
 import { prepareWalletProfile } from './wallet/lifecycle';
 import { DESKTOP_X402 } from './x402/constants';
@@ -112,17 +112,14 @@ export function registerLogin(
   const finish = connectLogin(window, session, logout, showBrowser);
   return Object.assign(finish, {
     authorized: session.authorized,
-    welcome: () => welcomeMode(session.read()),
+    credit: welcomeCredit(session),
   });
 }
-function welcomeMode(
-  current: ReturnType<ReturnType<typeof loginSession>['read']>,
-) {
-  return (
-    current.phase === S.ACTIVE &&
-    current.useUsdc === false &&
-    current.expiresAt > Date.now()
-  );
+function welcomeCredit(session: ReturnType<typeof loginSession>) {
+  return {
+    mode: () => creditMode(session.read()),
+    granted: session.creditGranted,
+  };
 }
 function connectLogin(
   window: BrowserWindow,

@@ -46,6 +46,10 @@ import { readBuyerStream } from './x402-stream';
 export { buyerEndpoint } from './x402-http';
 export { parseBuyerReply } from './x402-reply';
 export type { DesktopSellerChoice, RenewSellerChoice } from './x402-http';
+export interface CreditPort {
+  mode(): Promise<boolean>;
+  granted(): boolean;
+}
 export class X402Client {
   private connection: Awaited<ReturnType<typeof buyerConnection>> | null = null;
   private busy = false;
@@ -59,13 +63,13 @@ export class X402Client {
     private readonly request: typeof fetch = fetch,
     private readonly network: SolanaNetwork,
     private readonly sink?: import('@gyblos/runtime/diagnostics').DiagnosticSink,
-    private readonly credit?: () => Promise<boolean>,
+    private readonly credit?: CreditPort,
   ) {}
   async welcome(policy: BuyerApiPolicy) {
     return (
       this.managed() &&
       policy.network === MAINNET &&
-      (await this.credit?.()) === true
+      (await this.credit?.mode()) === true
     );
   }
   managed() {
@@ -260,11 +264,11 @@ export class X402Client {
     const free = listed === OFFER_PRICING_KINDS.FREE;
     external.welcomeOnly =
       !!listed && !free && (await this.welcome(connection.policy));
+    external.creditGranted = this.credit?.granted() === true;
     if (free || external.welcomeOnly) {
       assertFreeBudget(current, id);
       const base = policyForSeller(connection.policy, seller);
       const policy = { ...policyForRoute(base, route, !free), maxAtomic: '0' };
-      const flags = { explicitFree: free && !route };
       return this.executeReserved(
         connection,
         id,
@@ -273,10 +277,10 @@ export class X402Client {
         external,
         onDelta,
         listed,
-        flags,
+        { explicitFree: free && !route },
       ).catch(async (error: unknown) => {
         throw external.welcomeOnly
-          ? await external.creditFailure(error, policy.model, listed)
+          ? await external.creditFailure(error, policy, route, listed)
           : error;
       });
     }
