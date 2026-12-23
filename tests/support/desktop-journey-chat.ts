@@ -8,6 +8,8 @@ import type { JourneyScreen } from './desktop-journey-screen';
 const ANSWER = 'Hello world.';
 const READY = 'Enter to send';
 const STALE = /^(Refresh the model list|The selected seller or terms changed)/;
+const STOPPED = /stopped|interrupted/i;
+const UNSURE = /unknown|don't know/i;
 const TRIES = 3;
 const FURNITURE =
   /^(Activity|Waiting for response|Edit question|Edit in new chat|Review in Billing|Today|[\d.]+ s|\d{1,2}:\d{2} [AP]M)$/;
@@ -69,6 +71,10 @@ export function journeyChat(
     if (!started) throw new Error(`"${question}" never began its answer.`);
     await report.capture(screen, 'half-an-answer');
     await screen.click('Stop response');
+    await screen.until(async () => {
+      const shown = replyTo(await screen.text(), question);
+      return STOPPED.test(shown) && !UNSURE.test(shown);
+    }, JOURNEY_TIMES.settleMs);
     return reply(question);
   }
   async function ask(model: string, question: string) {

@@ -11,6 +11,7 @@ import {
 const CLICKABLE =
   'button,a,input,textarea,[role=button],[role=tab],[role=menuitemradio]';
 const MODEL_BUTTON = "button[aria-label^='Choose composer model']";
+const COMPOSER = '.chat-root:not([hidden]) textarea';
 const ATOMIC_DIGITS = 6;
 
 const position = (selector: string, label: string, exact: boolean) => `(() => {
@@ -133,7 +134,7 @@ export function journeyScreen(app: JourneyApp) {
       ),
     focusModelButton: () =>
       app.evaluate(`document.querySelector("${MODEL_BUTTON}")?.focus()`),
-    draft: () => read("document.querySelector('textarea')?.value ?? ''"),
+    draft: () => read(`document.querySelector('${COMPOSER}')?.value ?? ''`),
     note: () =>
       read("document.querySelector('.composer-note')?.innerText ?? ''"),
     model: () =>
@@ -154,7 +155,7 @@ export function journeyScreen(app: JourneyApp) {
       ),
     async open(view: 'Chat' | 'Billing') {
       if ((await dialog()) !== '') await press('Escape');
-      await clickUntil(view, view === 'Chat' ? 'textarea' : '[role=tab]', () =>
+      await clickUntil(view, view === 'Chat' ? COMPOSER : '[role=tab]', () =>
         click(view),
       );
     },
@@ -179,8 +180,8 @@ export function journeyScreen(app: JourneyApp) {
       await point('[data-strategy]', 'Cheapest', false);
     },
     focusComposer: () =>
-      point('textarea', 'Your message', true).then(() =>
-        app.evaluate("document.querySelector('textarea')?.select()"),
+      point(COMPOSER, 'Your message', true).then(() =>
+        app.evaluate(`document.querySelector('${COMPOSER}')?.select()`),
       ),
     async password(index: number, value: string) {
       const field = `document.querySelectorAll('input[type=password]')[${index}]`;

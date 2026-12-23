@@ -866,8 +866,9 @@ opened without asking, an app that dies during an opening, a channel closed from
 Billing, and the wallet restored from its file on a second computer. A second
 case gives a wallet only one deposit and asks two sellers in turn: the first
 channel closes on its own to pay for the second, and that money may count only
-once. A third stops an answer halfway and asks the same seller again. It is run
-by hand, takes about fifteen minutes, and CI skips it. Run one at a time.
+once. A third stops an answer halfway and asks the same seller again. A fourth
+checks that the app never sends a draft or picks a paid offer by itself. It is
+run by hand, takes about fifteen minutes, and CI skips it. Run one at a time.
 
 To run only one case, name it:
 
