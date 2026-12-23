@@ -131,6 +131,8 @@ export function journeyScreen(app: JourneyApp) {
       read(
         "document.activeElement?.getAttribute('aria-label') || document.activeElement?.tagName",
       ),
+    focusModelButton: () =>
+      app.evaluate(`document.querySelector("${MODEL_BUTTON}")?.focus()`),
     draft: () => read("document.querySelector('textarea')?.value ?? ''"),
     note: () =>
       read("document.querySelector('.composer-note')?.innerText ?? ''"),

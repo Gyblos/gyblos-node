@@ -49,6 +49,20 @@ async function heldEnter({ screen, report, network }: Journey) {
   await chat.answered(WAITED, 'one press of Enter');
 }
 
+async function heldOnTheModelButton({ screen, report }: Journey) {
+  await screen.focusModelButton();
+  await screen.holdEnter();
+  await delay(JOURNEY_TIMES.typedMs);
+  await report.capture(screen, 'holding-enter-on-the-model');
+  report.expect(
+    'the model menu after holding Enter on its button',
+    await screen.can('[data-model-row] .model-mark', ''),
+    'it closed: a model was picked',
+    'it opened and waits for a choice',
+  );
+  await screen.press('Escape');
+}
+
 async function untouched(journey: Journey, what: string, before: bigint) {
   const { screen, report, network, address } = journey;
   await delay(JOURNEY_TIMES.settleMs);
@@ -136,6 +150,9 @@ export async function unintendedSpendJourney(
   const { journey, step } = await begin(network, report);
   await step('hold Enter in quick actions with a draft written', () =>
     heldEnter(journey),
+  );
+  await step('hold Enter on the model button', () =>
+    heldOnTheModelButton(journey),
   );
   await step('the last free offer goes away in the sellers window', () =>
     sellersWindow(journey),
