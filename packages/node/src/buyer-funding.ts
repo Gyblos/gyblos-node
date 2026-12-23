@@ -1,4 +1,6 @@
 // Read-only desktop funding observations use the active buyer role, never the wallet selector.
+import { setTimeout as delay } from 'node:timers/promises';
+
 import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
 import { chainForMint } from '@gyblos/config/chain';
 import { type HomeEnvironment } from '@gyblos/config/home';
@@ -22,8 +24,13 @@ import type {
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
-import { BUYER_POOL_REFUSAL, type BuyerPoolRefusal } from './constants';
+import {
+  BUYER_PAYMENT_REVIEW,
+  BUYER_POOL_REFUSAL,
+  type BuyerPoolRefusal,
+} from './constants';
 import { loadRole } from './roles';
+import { sessionApproval } from './session-accounting';
 import { poolDepositLimit } from './session-policy';
 
 export {
@@ -103,6 +110,35 @@ export async function switchingCredit(
   return check.allowed ? null : poolLimitOf(check);
 }
 
+async function firstCharge<P, T>(
+  channels: readonly P[],
+  read: (paths: P) => Promise<T | undefined>,
+) {
+  for (const paths of channels) {
+    const charge = await read(paths);
+    if (charge) return charge;
+  }
+  return undefined;
+}
+
+async function acceptedDesktopCharge(
+  ...request: Parameters<typeof acceptedRequestCharge>
+) {
+  const accepted = await acceptedRequestCharge(...request).catch(
+    () => undefined,
+  );
+  if (!accepted) return undefined;
+  const { chargedAtomic, ...channel } = accepted;
+  return {
+    chargeAtomic: chargedAtomic,
+    transaction: null,
+    sessionApproval: sessionApproval({
+      approvedAtomic: chargedAtomic,
+      ...channel,
+    }),
+  };
+}
+
 export async function reviewDesktopCharge(
   environment: HomeEnvironment,
   ref: import('./desktop-opening').DesktopRequestBinding,
@@ -113,20 +149,26 @@ export async function reviewDesktopCharge(
   if (!role) return undefined;
   const pool = batchPoolPathsIn(environment);
   const channels = [pool.legacy, batchPoolChannelPaths(pool, ref.sellerNodeId)];
-  for (const paths of channels) {
-    const accepted = await acceptedRequestCharge(paths, ref, policy);
-    if (accepted) return accepted;
+  const accepted = () =>
+    firstCharge(channels, (paths) => acceptedDesktopCharge(paths, ref, policy));
+  const known = await accepted();
+  if (known) return known;
+  const chain = new AbortController();
+  const ended = signal ? AbortSignal.any([signal, chain.signal]) : chain.signal;
+  const settled = firstCharge(channels, (paths) =>
+    finalizedRequestCharge(paths, role.rpcUrl, ref, policy, ended, pool),
+  ).then((charge) => ({ charge }));
+  try {
+    for (;;) {
+      const read = await Promise.race([
+        settled,
+        delay(BUYER_PAYMENT_REVIEW.acceptedMs, undefined, { signal: ended }),
+      ]);
+      if (read) return read.charge;
+      const charge = await accepted();
+      if (charge) return charge;
+    }
+  } finally {
+    chain.abort();
   }
-  for (const paths of channels) {
-    const result = await finalizedRequestCharge(
-      paths,
-      role.rpcUrl,
-      ref,
-      policy,
-      signal,
-      pool,
-    );
-    if (result) return result;
-  }
-  return undefined;
 }

@@ -18,6 +18,7 @@ import {
   createSession,
   endActivity,
   failPaidRun,
+  recordCharges,
   restoredPaidDraft,
   startRun,
   stopRun,
@@ -270,6 +271,10 @@ export class ChatController {
       completePaidRun(session, id, done, metrics, this.activityClock),
     );
   }
+  recordCharges(records: Parameters<typeof recordCharges>[1]) {
+    const next = recordCharges(this.snapshot, records);
+    if (!this.restoring && next !== this.snapshot) this.publish(next);
+  }
   appendBuyer(sessionId: string, id: string, text: string, arrivedAt?: number) {
     if (!text) return;
     this.updatePayment(sessionId, id, (session) => ({
@@ -334,15 +339,9 @@ export class ChatController {
     update: (session: ChatSession) => ChatSession,
     includeStopped = false,
   ) {
-    this.publish({
-      ...this.snapshot,
-      sessions: this.snapshot.sessions.map((session) =>
-        session.id === sessionId &&
-        (includeStopped || session.paymentRun?.id === id)
-          ? update(session)
-          : session,
-      ),
-    });
+    this.updateSession(sessionId, (item) =>
+      includeStopped || item.paymentRun?.id === id ? update(item) : item,
+    );
   }
   private updateActive(update: (session: ChatSession) => ChatSession) {
     this.updateSession(this.snapshot.activeId, update);

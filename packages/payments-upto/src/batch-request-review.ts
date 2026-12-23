@@ -58,13 +58,9 @@ export async function acceptedRequestCharge(
   )
     return undefined;
   return {
-    chargeAtomic: chargedAtomic,
-    transaction: null,
-    sessionApproval: {
-      approvedAtomic: chargedAtomic,
-      cumulativeAtomic,
-      depositAtomic: record.terms.depositAtomic,
-    },
+    chargedAtomic,
+    cumulativeAtomic,
+    depositAtomic: record.terms.depositAtomic,
   };
 }
 export async function finalizedRequestCharge(

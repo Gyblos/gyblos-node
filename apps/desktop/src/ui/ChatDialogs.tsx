@@ -2,7 +2,6 @@ import { ChatCircle, Check, Plus } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { CHAT_STORAGE_STATE, DESKTOP_ACTIVITY } from '../constants';
-import type { X402Record } from '../x402-model';
 import { activityDate } from './activity-presentation';
 import { conversationSummary } from './chat-history';
 import type { ChatSession } from './chat-state';
@@ -99,12 +98,10 @@ export function ChatHistoryDialog({
 export function ChatMetricsDialog({
   details,
   session,
-  records,
   close,
 }: {
   details: string | null;
   session: ChatSession;
-  records?: readonly X402Record[];
   close(): void;
 }) {
   return (
@@ -114,7 +111,7 @@ export function ChatMetricsDialog({
           .filter((message) => message.id === details)
           .map((message) => (
             <Modal key={message.id} title="Response metrics" close={close}>
-              <ResponseMetrics message={message} records={records} />
+              <ResponseMetrics message={message} />
             </Modal>
           ))}
     </MotionPresence>

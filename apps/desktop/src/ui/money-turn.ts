@@ -17,14 +17,12 @@ export type MoneyTurnView = {
   actions: readonly MoneyTurnAction[];
 };
 
-export function moneyTurn(
-  {
-    failureReason,
-    model,
-    text,
-  }: Pick<ChatMessage, 'failureReason' | 'model' | 'text'>,
-  charged = false,
-): MoneyTurnView | undefined {
+export function moneyTurn({
+  failureReason,
+  model,
+  text,
+}: Pick<ChatMessage, 'failureReason' | 'model' | 'text'>):
+  MoneyTurnView | undefined {
   if (model.free) return undefined;
   const { CHANNELS, SELLERS, EDIT } = MONEY_TURN_ACTION;
   switch (failureReason) {
@@ -34,7 +32,7 @@ export function moneyTurn(
       return { text: MONEY_COPY.notPrepared, actions: [CHANNELS, EDIT] };
     case undefined:
     case CHAT_FAILURE.INTERRUPTED:
-      return text || charged
+      return text
         ? undefined
         : { text: MONEY_COPY.noAnswer, actions: [CHANNELS] };
     default:

@@ -20,11 +20,3 @@ export function chargeCost(
       : RESPONSE_COST_KIND.SETTLED,
   };
 }
-
-export function recordedCost(
-  messageId: string,
-  records: readonly X402Record[] = [],
-) {
-  const record = records.find((item) => item.id + '-assistant' === messageId);
-  return record && !record.free ? chargeCost(record, record.policy) : null;
-}

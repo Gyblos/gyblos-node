@@ -10,7 +10,6 @@ import {
   neverSentCopy,
   NOT_SENT_TEXT,
 } from '../never-sent';
-import { recordedCost } from '../x402-cost';
 import { X402_ACTION } from '../x402-model';
 import { sellerReviewBlocker, type ChatMessage } from './chat-state';
 import { BUTTON_VARIANT } from './constants';
@@ -47,9 +46,8 @@ function failureExplanation(
   message: ChatMessage,
   free: boolean,
   stopped: string | undefined,
-  charged: boolean,
 ) {
-  const unknown = charged ? '' : ' The final charge is unknown.';
+  const unknown = message.metrics?.cost ? '' : ' The final charge is unknown.';
   if (stopped) return stopped + ' No charge was made for this turn.';
   switch (message.failureReason) {
     case CHAT_FAILURE.FREE_LIMIT:
@@ -133,13 +131,9 @@ export function FailedTurn(props: FailedTurnProps) {
         onSendAgain={props.onSendAgain}
       />
     );
-  const charged = !!recordedCost(
-    props.message.id,
-    props.buyer?.state.summary.records,
-  );
-  const money = moneyTurn(props.message, charged);
+  const money = moneyTurn(props.message);
   if (money) return <MoneyTurn {...props} view={money} />;
-  return <RecoverableTurn {...props} charged={charged} />;
+  return <RecoverableTurn {...props} />;
 }
 
 function RecoverableTurn({
@@ -150,9 +144,9 @@ function RecoverableTurn({
   onConnections,
   onSellers,
   onEdit,
-  charged,
-}: FailedTurnProps & { charged: boolean }) {
+}: FailedTurnProps) {
   const reason = message.failureReason;
+  const charged = !!message.metrics?.cost;
   const declined = reason === CHAT_FAILURE.DECLINED;
   const shared =
     reason === CHAT_FAILURE.KEY_REVIEW_NOT_SENT ||
@@ -178,8 +172,8 @@ function RecoverableTurn({
   return (
     <>
       <Notice>
-        {failureExplanation(message, free, stopped, charged)}
-        {observation && !charged && ' ' + observation}
+        {failureExplanation(message, free, stopped)}
+        {observation && (shared || !charged) && ' ' + observation}
       </Notice>
       <div className="answer-actions">
         {channel ? (

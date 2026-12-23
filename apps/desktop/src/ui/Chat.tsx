@@ -181,6 +181,7 @@ export function Chat({
     modelId: model.id,
     sessions,
     loadingHistory,
+    records: x402?.state.summary.records,
     onBusyChange,
   });
   const navigation = useChatNavigation({
@@ -372,12 +373,7 @@ export function Chat({
         onNewConversation={() => reset()}
         onReviewX402={onReviewX402}
       />
-      <ChatMetricsDialog
-        details={details}
-        session={session}
-        records={x402?.state.summary.records}
-        close={clear}
-      />
+      <ChatMetricsDialog details={details} session={session} close={clear} />
       <ChatToolsDialog
         pendingSend={pendingSend}
         close={() => setPendingSend(null)}
