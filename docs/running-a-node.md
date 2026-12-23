@@ -1345,11 +1345,12 @@ details matter when you change or debug the endpoint:
   to retry. On a paid request, once the paid route has started (after preflight
   and channel checks) a deadline expiry answers 504 `PAID_EXECUTION_TIMEOUT`; a
   deadline before the paid route starts still answers `FREE_BUYER_TIMEOUT`.
-  `gyblos_never_sent` is true only when the request is proven not to have been
-  dispatched to any seller (no PREPARE, OPEN or EXECUTE write left the buyer); a
-  dispatched or unknown request gets `gyblos_never_sent: false`. An unexpected
-  failure returns 500. Whenever the prompt may already have reached a seller, or
-  the request is the caller's fault, the error carries `x-should-retry: false`.
+  `gyblos_never_sent` is true only when it is proven that no seller got the
+  question. The buyer may already have prepared or opened the channel: those
+  messages do not carry the question. A question that was sent, or whose state
+  is unknown, gets `gyblos_never_sent: false`. An unexpected failure
+  returns 500. Whenever the prompt may already have reached a seller, or the
+  request is the caller's fault, the error carries `x-should-retry: false`.
   Clients that retry 5xx on their own must check it: a retry would resend the
   prompt, possibly to another seller.
 - **Proved uncharged.** `gyblos_uncharged: true` is present only when the buyer

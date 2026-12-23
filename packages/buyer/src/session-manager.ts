@@ -96,7 +96,7 @@ export interface SessionState extends retiring.RetirementState, KeyReviewState {
   sending: Map<string, () => void>;
   meter?: ChatTokenizer;
 }
-function trustedQuote(
+export function trustedQuote(
   context: Context,
   state: SessionState,
 ): BuyerSession['verify'] {
@@ -112,10 +112,11 @@ function trustedQuote(
       !selected ||
       canonicalJson(selected.quote) !== canonicalJson(quote) ||
       !seller ||
-      !(await admitsWinner(prepared, selected, Date.now())) ||
       !(await verifyBuyerIdentity(prepared.identity, seller, signal))
     )
       return sessionFail(SESSION_CODES.UNVERIFIED);
+    if (!(await admitsWinner(prepared, selected, Date.now())))
+      return batchFail(PAID_EXECUTION_CODES.EXPIRED);
     signal.throwIfAborted();
   };
 }

@@ -99,7 +99,7 @@ void test('a deposit the buyer proved absent is the only one said to have moved 
   ])
     assert.equal(
       await shownReason(refusal, false),
-      NEVER_SENT_REASON.SELLER_UNAVAILABLE,
+      NEVER_SENT_REASON.NOT_PREPARED,
     );
 });
 
