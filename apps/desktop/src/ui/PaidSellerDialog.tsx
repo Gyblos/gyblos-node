@@ -8,6 +8,7 @@ import {
   autoFundingNotice,
   channelCovered,
   depositShortfall,
+  fundedByIdle,
   fundingAmount,
   pinnedFundingNotice,
   welcomeCovered,
@@ -45,7 +46,8 @@ export function PaidSellerDialog(
   const policy = props.buyer.state.policy;
   const configured = !!policy?.depositAtomic && !!policy.lifetimeMs;
   const check = useBuyerFunding(policy?.payer, props.model.offerId, configured);
-  const { funding, loading, refresh } = check;
+  const { loading, refresh } = check;
+  const funding = check.funding && fundedByIdle(check.funding);
   const pool = useOpenChannels(true, loading);
   const terms = { configured, maxAtomic: policy?.maxAtomic ?? '0' };
   if (paidPickStep(terms) === PAID_PICK_STEP.CONFIGURE)
@@ -105,7 +107,7 @@ export function PaidSellerDialog(
         refresh={refresh}
       />
     );
-  const shortfall = paidPickShortfall(funding, policy.depositAtomic);
+  const shortfall = paidPickShortfall(check.funding, policy.depositAtomic);
   if (available === false && shortfall)
     return (
       <InsufficientBalanceNotice

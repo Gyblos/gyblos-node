@@ -65,6 +65,7 @@ export function registerBuyerIpc({
     authorized,
     (payer) => client.walletBalance(payer),
     sink,
+    () => managed.channelSettings(),
   );
   const owner = frameOwner(window, authorized);
   const handle = createX402Handlers(
