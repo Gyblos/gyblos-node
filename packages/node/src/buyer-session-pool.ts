@@ -276,7 +276,14 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
       input: FreeExecutionBuildInput,
       keyId: string | undefined,
       signal: AbortSignal,
-    ) => checkPoolInterrupted(options.inspect(), input, keyId, signal),
+    ) =>
+      checkPoolInterrupted(
+        options.inspect(),
+        input,
+        keyId,
+        signal,
+        state.admission.ownsRequest,
+      ),
     ownsRequest: state.admission.ownsRequest,
     unresolved: (id: string) => settleDoubt(state, id),
     followDoubts: doubts.start,
@@ -290,8 +297,11 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
     prepare: (quote: SignedOfferV2, signal: AbortSignal) =>
       state.admission.track(prepare(state, quote, signal)),
     reconcile: (signal: AbortSignal, sellerNodeId?: string) =>
-      maintained(state, signal, (ports) =>
-        summarizePool(ports, signal, false, sellerNodeId),
+      maintained(
+        state,
+        signal,
+        (ports) => summarizePool(ports, signal, false, sellerNodeId),
+        sellerNodeId,
       ),
     settle: (signal: AbortSignal) =>
       maintained(state, signal, (ports) => summarizePool(ports, signal, true)),
