@@ -500,10 +500,16 @@ that question. Until the close is final, a later question to the same seller
 asks for it again and can end unsent too; after that, it goes to a new channel.
 
 If the seller refuses that close, or answers it with something that does not
-match the channel, the question ends with `PAYMENT_SESSION_UNAVAILABLE` and the
-channel stays open. The buyer never repeats the code that the seller sent: a
-seller could otherwise make the buyer say that a deposit was refunded or that a
-channel had closed. A seller that answers busy makes the question wait instead.
+match the channel, the question ends with `PAYMENT_SESSION_UNAVAILABLE`, and the
+buyer trusts only the chain to know whether the channel closed. If the seller
+says that it cannot verify the close, or reports amounts that the chain does not
+show, the buyer keeps reading the chain until the question ends. A seller that
+answers busy makes the question wait instead.
+
+The buyer never repeats the code that the seller sent for a question that was
+not sent, here or when it prepares the channel for a long question: a seller
+could otherwise make it say that a deposit was refunded or that a channel had
+closed. An expired quote is the exception: the buyer asks for a new one.
 
 The buyer does not say that a question was not sent when the seller already
 received it, refused it as busy, and the next attempt then ended at the close of

@@ -7,6 +7,7 @@ import {
   BATCH_CHANNEL,
   BATCH_METHODS,
   BatchChannelError,
+  batchError,
   batchFail,
   matchBatchTerms,
   verifyBatchQuote,
@@ -61,10 +62,11 @@ export class UnsentChannelRequestError extends Error {
     cause: unknown,
   ) {
     super('Channel request was not sent', { cause });
-    this.code =
-      cause instanceof BatchChannelError || cause instanceof PaymentSessionError
-        ? cause.code
-        : SESSION_CODES.UNAVAILABLE;
+    const own =
+      cause instanceof PaymentSessionError ||
+      (cause instanceof BatchChannelError &&
+        (!cause.remote || remoteBusy(cause)));
+    this.code = own ? cause.code : SESSION_CODES.UNAVAILABLE;
   }
 }
 
@@ -89,6 +91,8 @@ function refusedLongRequest(
 ) {
   if (signal.aborted) return error;
   if (remoteBusy(error)) return new UnsentSellerBusyError(nodeId, true);
+  if (batchError(error).code === PAID_EXECUTION_CODES.EXPIRED)
+    return new UnopenedQuoteError(nodeId);
   return new UnsentLongRequestError(nodeId, error);
 }
 
