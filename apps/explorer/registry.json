@@ -276,7 +276,7 @@
           "type": "registry:file"
         }
       ],
-      "registryDependencies": ["board-base", "icon"]
+      "registryDependencies": ["board-base"]
     },
     {
       "name": "select",

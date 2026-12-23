@@ -122,7 +122,9 @@ void test(
       ) as {
         optionalDependencies: Record<string, string>;
         bin: Record<string, string>;
+        homepage: string;
       };
+      assert.equal(main.homepage, 'https://gyblos.tech');
       assert.deepEqual(main.optionalDependencies, {
         [platformPackage(target)]: VERSION,
       });
@@ -132,7 +134,12 @@ void test(
           join(modules, platformPackage(target), 'package.json'),
           'utf8',
         ),
-      ) as { dependencies: Record<string, string>; files: string[] };
+      ) as {
+        dependencies: Record<string, string>;
+        files: string[];
+        homepage: string;
+      };
+      assert.equal(platform.homepage, 'https://gyblos.tech');
       assert.deepEqual(Object.keys(platform.dependencies), [
         NATIVE.irohPackage,
       ]);

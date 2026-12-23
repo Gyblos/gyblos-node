@@ -9,7 +9,6 @@ import {
 import {
   finalizedRequestCharge,
   inspectBatchPool,
-  poolFundingPending,
   poolSellerDeposit,
   rowlessDepositRefused,
   type BatchPoolEntry,
@@ -71,7 +70,7 @@ export async function switchingCredit(
   const paths = batchPoolPathsIn(environment);
   const entries = await inspectBatchPool(paths);
   const own = (row: BatchPoolEntry) => row.terms.sellerNodeId === seller.nodeId;
-  if (entries.some((row) => !own(row) && poolFundingPending(row)))
+  if (entries.some((row) => !own(row) && !row.stored))
     return { poolLimited: true, poolRefusal: BUYER_POOL_REFUSAL.PENDING };
   if (
     entries.some(
@@ -122,6 +121,7 @@ export async function reviewDesktopCharge(
       ref,
       policy,
       signal,
+      pool,
     );
     if (result) return result;
   }

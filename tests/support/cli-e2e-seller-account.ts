@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { FILE_MODES, LOCALHOST, ROLE_FILES, rolePathIn } from '@gyblos/config';
+import { FILE_MODES, LOCALHOST } from '@gyblos/config';
 import { solanaChain } from '@gyblos/config/chain';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { createMemoryGithubClaimStore } from '@gyblos/discovery-index/github-claim-store';
@@ -12,7 +12,6 @@ import { identityRegistry } from '@gyblos/identity/registry';
 import { readRegistryIdentity } from '@gyblos/identity/resolution';
 import { createIdentityResolutionRpc } from '@gyblos/identity/resolution-rpc';
 import { createAcceptanceWorkspace } from '@gyblos/lab-harness/acceptance/workspace';
-import { parseRoleConfig } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { CLI_E2E_ENV } from './cli-e2e-constants';
@@ -22,6 +21,7 @@ import { cliE2eRegistrationChain } from './cli-e2e-registration';
 import {
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
+  cliE2eRole,
   cliE2eSellerConfig,
   type CliE2eOffer,
 } from './cli-e2e-setup';
@@ -100,14 +100,7 @@ export async function cliE2eSellerAccount(options: CliE2eAccountOptions = {}) {
       answers: use.answers,
     });
   const role = async () => {
-    const saved = parseRoleConfig(
-      JSON.parse(
-        await readFile(
-          rolePathIn(home.environment, P2P_ROLES.SELLER, ROLE_FILES.roleConfig),
-          'utf8',
-        ),
-      ),
-    );
+    const saved = await cliE2eRole(home.environment, P2P_ROLES.SELLER);
     assert.ok(saved.role === P2P_ROLES.SELLER);
     return saved;
   };

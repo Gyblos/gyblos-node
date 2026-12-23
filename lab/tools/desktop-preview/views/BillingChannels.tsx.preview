@@ -1,4 +1,4 @@
-import { Coins, GearSix } from '@phosphor-icons/react';
+import { Coins, GearSix } from './Icons';
 import { useEffect, useState } from 'react';
 
 import { modelFamily } from '@gyblos/protocol/model-family';
@@ -7,6 +7,7 @@ import { PREVIEW_CHANNEL_STATE, PREVIEW_EXHAUSTED, PREVIEW_POOL } from '../../..
 import { ActionButton } from './ActionButton';
 import { BUTTON_VARIANT, UI_VIEW } from './constants';
 import { DataCell, TableRow } from './DataTable';
+import { InfoTip } from './Form';
 import { Facts, Pair, Section } from './Management';
 import { Modal } from './Modal';
 import { ModelMark } from './ModelMark';
@@ -18,7 +19,6 @@ import {
   PREVIEW_CLAIM_MINUTES,
   PREVIEW_COPY,
   PREVIEW_EXHAUSTED_OPTIONS,
-  previewChannelEnds,
   PreviewChannelTag,
   PreviewEmptyLine,
   previewChannelMoney,
@@ -36,7 +36,7 @@ import { ScrollTable } from './ScrollTable';
 import { Button } from './UI';
 import { useDesktopWallet } from './WalletState';
 
-const HEADINGS = ['Seller', 'Model', 'Used / deposit', 'Ends', 'State'] as const;
+const HEADINGS = ['Seller', 'Model', 'Used / deposit', 'State'] as const;
 const closable = ({ state }: PreviewChannel) =>
   state === PREVIEW_CHANNEL_STATE.OPEN || state === PREVIEW_CHANNEL_STATE.EXPIRING;
 const needsAction = (item: PreviewChannel) => closable(item) || item.state === PREVIEW_CHANNEL_STATE.NEEDS_SOL || item.state === PREVIEW_CHANNEL_STATE.OPENING;
@@ -44,24 +44,24 @@ const SOL_FEE = (PREVIEW_POOL.FEE_LAMPORTS / 1_000_000_000).toFixed(5) + ' SOL';
 
 function channelSummary(channels: readonly PreviewChannel[], max: number) {
   const live = previewLiveChannels(channels);
-  if (!live.length) return 'No open channels · up to ' + max + ' at once';
-  return live.length + ' of ' + max + ' channels in use · ' + previewChannelMoney(channels).summary;
+  if (!live.length) return 'No open channels, up to ' + max + ' at once';
+  return live.length + ' of ' + max + ' channels in use, ' + previewChannelMoney(channels).summary;
 }
 
 function SettingsSummary() {
   const max = usePreviewSetting('maxChannels');
   const choice = usePreviewSetting('whenExhausted');
-  const limit = BigInt(usePreviewSetting('continueAtomic'));
+  const limit = usePreviewSetting('continueAtomic');
   const title = PREVIEW_EXHAUSTED_OPTIONS.find((option) => option.value === choice)?.title ?? '';
   const parts = ['Up to ' + max + ' at once', title];
-  if (choice === PREVIEW_EXHAUSTED.CONTINUE) parts.push(previewUsdcDigits(limit) + ' USDC continue limit');
+  if (choice === PREVIEW_EXHAUSTED.CONTINUE && limit !== null) parts.push(previewUsdcDigits(BigInt(limit)) + ' USDC continue limit');
   return (
     <section className="ui-section" aria-label="Channel settings">
       <div className="preview-settings-rows">
         <div>
           <span>
             Channel settings
-            <small className="ui-help-text">{parts.join(' · ') + ' · Managed in Settings'}</small>
+            <small className="ui-help-text">{[...parts, 'Managed in Settings'].join('. ') + '.'}</small>
           </span>
           <ActionButton icon={<GearSix size={16} />} label="Open Settings" onClick={() => window.previewNavigate?.(UI_VIEW.SETTINGS)} />
         </div>
@@ -151,12 +151,11 @@ function ChannelRow({ channel, action, onRecover, onClose }: { channel: PreviewC
         </a>
       </th>
       <DataCell label="Model">
-        <span className="channel-model-cell"><ModelMark family={modelFamily(channel.model)} name={channel.model} />{channel.model}</span>
+        <span className="channel-model-cell"><ModelMark family={modelFamily(channel.model)} name={channel.model} /><span title={channel.model}>{channel.model}</span></span>
       </DataCell>
       <DataCell label="Used / deposit">
-        <span className="preview-tabular">{previewUsdcDigits(channel.usedAtomic)} / {previewUsdcDigits(channel.depositAtomic)} USDC</span>
+        <span className="preview-tabular">{previewUsdcDigits(channel.usedAtomic)} / {previewUsdcDigits(channel.depositAtomic)} <small>USDC</small></span>
       </DataCell>
-      <DataCell label="Ends"><span className="preview-tabular">{previewChannelEnds(channel)}</span></DataCell>
       <DataCell label="State"><PreviewChannelTag channel={channel} /></DataCell>
       {action && !needsAction(channel) && <td role="cell" />}
       {needsAction(channel) && (
@@ -203,8 +202,7 @@ export function BillingChannels() {
   const action = channels.some(needsAction);
   return (
     <>
-      <Section title="Channels">
-        <p className="ui-help-text">{PREVIEW_COPY.channelsHelp}</p>
+      <Section title="Channels" action={<InfoTip label="channels" tip={PREVIEW_COPY.channelsHelp} />} className="preview-titled-help">
         <p className="ui-help-text">{channelSummary(channels, max)}</p>
         {stop && <Notice tone={TONE.WARNING}>{PREVIEW_COPY.channelsStop}</Notice>}
         {needsSol && <Notice tone={TONE.WARNING}>{PREVIEW_COPY.channelsNeedSol}</Notice>}

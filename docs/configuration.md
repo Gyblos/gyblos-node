@@ -618,7 +618,7 @@ so a typo cannot let one seller exhaust its machine. A value out of range is
 requests above 128 output tokens or 64 KiB of input before any deposit, so
 buyers send them to another seller; shorter requests are unaffected. Any other
 type is `WRONG_TYPE`. See [payment sessions](payment-sessions.md#long-requests)
-for the deadlines and the per-buyer limit on unpaid long requests.
+for the deadlines and the per-buyer limit on unpaid requests.
 
 ```toml
 [limits]
@@ -654,12 +654,13 @@ Fixed values, not configurable:
 - The seller runs one generation at a time. Each buyer has one request in
   flight, and the seller at most two (one running, one queued; one for a free
   offer).
-- Each buyer keeps one control and one data connection. A buyer that switches a
-  channel between checkpointed and whole-response requests closes one data
-  connection before it opens the other. A new paid connection replaces the same
-  buyer's previous one when no request is being served on it, so a buyer that
-  ended without closing its connection can pay again at once. A connection with
-  a request in progress is never replaced.
+- Each buyer keeps one control and one data connection. Questions asked at the
+  same time share the control connection and take turns on it. A buyer that
+  switches a channel between checkpointed and whole-response requests closes one
+  data connection before it opens the other. A new paid connection replaces the
+  same buyer's previous one when no request is being served on it, so a buyer
+  that ended without closing its connection can pay again at once. A connection
+  with a request in progress is never replaced.
 - Wire sizes and deadlines protect the protocol, not capacity.
 
 `[limits]` is file-only: no `GYBLOS_*` variable sets it, and the buyer ignores

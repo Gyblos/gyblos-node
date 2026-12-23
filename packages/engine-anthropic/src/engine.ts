@@ -4,6 +4,7 @@
 // redirects. Thinking is never delivered. Failures follow the Engine port contract in
 // @gyblos/protocol/engine; provider bodies, headers and text never reach them.
 import {
+  BrokenStream,
   engineFailure,
   FrameFailure,
   statusFailure,
@@ -203,6 +204,9 @@ function applyEvent(event: JsonFields, completion: Completion) {
   }
 }
 
+const inputTokensOf = (completion: Completion) =>
+  Object.values(completion.input).reduce((sum, value) => sum + value, 0);
+
 async function readCompletion(
   body: ReadableStream<Uint8Array>,
   input: EngineInput,
@@ -215,6 +219,8 @@ async function readCompletion(
     const event = jsonFields(data);
     if (event.type === ANTHROPIC_EVENTS.MESSAGE_STOP) break;
     const fragment = applyEvent(event, completion);
+    if (event.type === ANTHROPIC_EVENTS.MESSAGE_START)
+      input.onRunningUsage?.({ inputTokens: inputTokensOf(completion) });
     if (
       event.type === ANTHROPIC_EVENTS.BLOCK_DELTA &&
       isJsonFields(event.delta) &&
@@ -242,21 +248,18 @@ async function readCompletion(
   }
   const { text, finish, output } = completion;
   const calls = orderedCalls(completion.calls);
-  if (!finish || (finish === TOOL_CALLS_DONE) !== calls.length > 0)
+  if (!finish) throw new BrokenStream();
+  if ((finish === TOOL_CALLS_DONE) !== calls.length > 0)
     throw new FrameFailure();
   const { input_tokens: fresh } = completion.input;
   // Declared usage is the provider's or nothing, and an answer that is only thinking is not served.
   if (fresh === undefined || output === undefined || (!text && !calls.length))
     throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
-  const inputTokens = Object.values(completion.input).reduce(
-    (sum, value) => sum + value,
-    0,
-  );
   return {
     text,
     finish,
     calls,
-    usage: { inputTokens, outputTokens: output },
+    usage: { inputTokens: inputTokensOf(completion), outputTokens: output },
   };
 }
 

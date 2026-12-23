@@ -119,7 +119,9 @@ export function knownShortRenewal(
   return observations.some((item) => !!item?.renewalDepositAtomic);
 }
 export function addFundsTitle(funding: BuyerFunding | null) {
-  return funding ? 'Add funds · ' + networkLabel(funding.network) : 'Add funds';
+  return funding
+    ? 'Add funds on ' + networkLabel(funding.network)
+    : 'Add funds';
 }
 export function pilotFunding(balanceAtomic: string) {
   const cap = BigInt(MAINNET_PILOT_MAX_USDC_ATOMIC);

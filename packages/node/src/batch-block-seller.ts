@@ -39,6 +39,7 @@ interface BlockOutput {
   session: SessionBlockSeller;
   peer: string;
   exchange: BatchBlockExchange;
+  halt?: AbortSignal;
   stablePrefix: NonNullable<LiveSellerOffer['meter']['stablePrefix']>;
   check: () => void;
   target: number;
@@ -121,7 +122,7 @@ async function deliverBlockDelta(
   state.check();
   guard();
   state.text += text;
-  for (;;) {
+  while (!state.halt?.aborted) {
     const prefix = state.stablePrefix(
       state.text,
       state.approvedTokens + state.target,
@@ -136,8 +137,12 @@ async function deliverBlockDelta(
     await sendBlock(state, prefix.characters + 1, prefix.tokens, null, guard);
   }
 }
+const deliveredText = (state: BlockOutput) =>
+  state.text.slice(0, state.delivered);
 async function completeBlocks(state: BlockOutput, value: ExecutionResult) {
   state.check();
+  if (state.halt?.aborted && value.text === deliveredText(state))
+    state.text = value.text;
   if (
     value.text !== state.text ||
     value.usage.inputTokens !== state.inputTokens ||
@@ -178,6 +183,7 @@ export async function createSellerBlockPlan(
   peer: string,
   signal: AbortSignal,
   exchange: BatchBlockExchange,
+  halt?: AbortSignal,
 ) {
   const session = options.session;
   const stablePrefix = live.meter.stablePrefix;
@@ -211,6 +217,7 @@ export async function createSellerBlockPlan(
     session,
     peer,
     exchange,
+    halt,
     stablePrefix,
     target,
     inputTokens,
@@ -236,6 +243,7 @@ export async function createSellerBlockPlan(
     session: adapted,
     delta: (text: string, guard: () => void) =>
       deliverBlockDelta(state, text, guard),
+    delivered: () => ({ text: deliveredText(state) }),
     complete: (value: ExecutionResult) => completeBlocks(state, value),
     release: () => session.releaseBlocks(pending.requestId),
   };

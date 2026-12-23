@@ -46,6 +46,7 @@ function mockedStartup() {
         questionFor:()=>undefined,
         reconcile:async()=>({}),
         settle:async()=>({}),
+        followDoubts:async()=>{},
         close:async()=>{},
       }}`,
   };

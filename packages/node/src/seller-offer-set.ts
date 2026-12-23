@@ -12,6 +12,7 @@ import {
 import type { Engine } from '@gyblos/protocol/engine';
 
 import type { ControlOffer, ControlOffers } from './control-offers';
+import type { DeclaredEstimate } from './declared-estimate';
 import type { FreeMeter } from './free-meter';
 import type { SellerCatalogOffer } from './seller-offer';
 
@@ -28,6 +29,7 @@ export interface LiveSellerOffer extends ControlOffer {
   // The readiness-tracking engine: generation marks this offer busy.
   engine: Engine;
   meter: FreeMeter;
+  estimate?: DeclaredEstimate;
   observation: SellerOfferObservation;
 }
 

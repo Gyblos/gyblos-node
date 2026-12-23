@@ -1,15 +1,14 @@
 import {
+  Check,
   CurrencyCircleDollar,
   Lightning,
   ShieldCheck,
   Sparkle,
   type Icon,
-} from '@phosphor-icons/react';
-
+} from './Icons';
 import { Modal } from './Modal';
 import { priceRange } from './model-price';
 import type { ModelOption } from './model-types';
-import { ModelMenuTrail } from './ModelMenuBadges';
 import { OfferTable } from './OfferTable';
 import { Tag } from './Tag';
 import { MenuItem } from './UI';
@@ -49,7 +48,13 @@ function Strategy({
           !choose && <Tag>Unavailable</Tag>
         )
       }
-      trailing={<ModelMenuTrail selected={checked} multiple={false} />}
+      trailing={
+        checked ? (
+          <Check size={16} aria-hidden="true" />
+        ) : (
+          <span className="preview-check-slot" aria-hidden="true" />
+        )
+      }
       onClick={choose}
     />
   );
@@ -73,7 +78,7 @@ export function SellerStrategies({
 }: {
   name: string;
   offers: readonly ModelOption[];
-  auto?: () => void;
+  auto?: { paid: boolean; choose(): void };
   selected: string;
   choose: (id: string) => void;
   compare: () => void;
@@ -85,12 +90,14 @@ export function SellerStrategies({
         icon={Sparkle}
         label="Auto"
         detail={
-          auto
-            ? 'Use the buyer’s automatic route'
-            : 'No automatic route for this model'
+          !auto
+            ? 'No automatic route for this model'
+            : auto.paid
+              ? 'Choose a seller within your limits'
+              : 'Free offers only'
         }
         checked={selected === 'auto/' + name}
-        choose={auto}
+        choose={auto?.choose}
       />
       <Strategy
         icon={CurrencyCircleDollar}
@@ -108,11 +115,13 @@ export function SellerStrategies({
         label="Most reliable"
         detail="No measured reliability"
       />
-      <MenuItem
-        footer
-        label={'Compare ' + offers.length + ' offers'}
-        onClick={compare}
-      />
+      {offers.length > 1 && (
+        <MenuItem
+          footer
+          label={'Compare ' + offers.length + ' offers'}
+          onClick={compare}
+        />
+      )}
     </>
   );
 }

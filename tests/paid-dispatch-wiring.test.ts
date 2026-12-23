@@ -67,7 +67,11 @@ void test('executePaidSession marks the request dispatched when the transport pr
     checkChannel: async () => {},
     execute: async (_quote, _input, signal) => {
       state.sending.get(id)?.();
-      await stalled(signal);
+      const stopping = state.selections.get(id)?.stopping;
+      assert.ok(stopping);
+      await stalled(stopping.halt);
+      assert.equal(signal.aborted, false);
+      stopping.cut?.();
       throw signal.reason;
     },
   };

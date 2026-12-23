@@ -1,4 +1,5 @@
 import type { BuyerFunding } from '../funding/model';
+import { committedAtomic } from '../x402-model';
 import { composerFigures, type ComposerLimit } from './composer-funding';
 import type { X402View } from './useX402';
 
@@ -35,27 +36,30 @@ export function ComposerFunding({
     heldAtomic: held,
     openingAtomic: opening,
     cap: capped
-      ? { spentAtomic: summary.spentAtomic, limitAtomic: summary.limitAtomic }
+      ? {
+          spentAtomic: String(committedAtomic(summary)),
+          limitAtomic: summary.limitAtomic,
+        }
       : null,
     blocked: summary.blocked || (summary.active && !matchingBudget),
   });
   return (
     <div className="pk-composer-tab">
       <ComposerFigure
-        label="Total · USDC"
+        label="Total USDC"
         value={figures.total}
         checking={pending || settling}
         checkingText="Checking…"
       />
       <ComposerFigure
-        label="Available · USDC"
+        label="Available USDC"
         value={figures.available}
         checking={pending}
         checkingText="Checking balance…"
         live
       />
       <ComposerFigure
-        label="In open channels · USDC"
+        label="USDC in open channels"
         value={figures.held}
         checking={pending}
         checkingText="Checking…"
@@ -84,7 +88,7 @@ function ComposerFigure({
       aria-live={live ? 'polite' : undefined}
       aria-busy={checking}
     >
-      {live && <span className="sr-only">Balance · last checked · </span>}
+      {live && <span className="sr-only">Balance, last checked, </span>}
       {label}{' '}
       <span className="pk-tab-value">
         {checking ? (

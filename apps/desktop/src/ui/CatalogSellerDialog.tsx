@@ -1,10 +1,14 @@
-import { Check, PushPin, Shuffle } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { BUTTON_VARIANT } from './constants';
+import { Check, PushPin, Shuffle } from './Icons';
 import { ChoiceMenu } from './Management';
 import { Modal } from './Modal';
+import { chatModelFamily } from './model-mark';
+import { LISTED_FEE } from './model-price';
+import { modelTitle } from './model-title';
 import type { ModelOption } from './model-types';
+import { ModelMark } from './ModelMark';
 import { OfferTable } from './OfferTable';
 import { SellerChannelReview } from './SellerChannelReview';
 import { lowestRate } from './SellerStrategies';
@@ -56,7 +60,16 @@ export function CatalogSellerDialog({
   if (review)
     return <SellerChannelReview model={review} policy={policy} close={close} />;
   return (
-    <Modal title={name} size="lg" close={close}>
+    <Modal
+      title={modelTitle(name)}
+      lead={
+        offers[0] && (
+          <ModelMark family={chatModelFamily(offers[0])} name={name} />
+        )
+      }
+      size="lg"
+      close={close}
+    >
       <div className="preview-seller-drawer">
         <CatalogSellerActions
           offers={offers}
@@ -78,20 +91,12 @@ export function CatalogSellerDialog({
             setStrategy(value);
           }}
         />
-        <div className="ui-toolbar">
-          <SearchField
-            label="Search sellers"
-            placeholder="Search sellers or quantization"
-            value={query}
-            onValueChange={setQuery}
-          />
-          <ChoiceMenu
-            label="Sort sellers"
-            value={sort}
-            options={['Price', 'Seller']}
-            onChange={setSort}
-          />
-        </div>
+        <SellerSearch
+          query={query}
+          sort={sort}
+          search={setQuery}
+          order={setSort}
+        />
         <OfferTable
           name={name}
           offers={filtered}
@@ -101,6 +106,35 @@ export function CatalogSellerDialog({
         />
       </div>
     </Modal>
+  );
+}
+
+function SellerSearch({
+  query,
+  sort,
+  search,
+  order,
+}: {
+  query: string;
+  sort: 'Price' | 'Seller';
+  search(value: string): void;
+  order(value: 'Price' | 'Seller'): void;
+}) {
+  return (
+    <div className="ui-toolbar">
+      <SearchField
+        label="Search sellers"
+        placeholder="Search sellers or quantization"
+        value={query}
+        onValueChange={search}
+      />
+      <ChoiceMenu
+        label="Sort sellers"
+        value={sort}
+        options={['Price', 'Seller']}
+        onChange={order}
+      />
+    </div>
   );
 }
 
@@ -125,8 +159,10 @@ function CatalogSellerActions(
         </Button>
       )}
       <span className="ui-help-text">
-        {props.offers.length} offers · advertised input / output per million
-        tokens
+        {props.offers.length === 1
+          ? '1 offer'
+          : props.offers.length + ' offers'}
+        , input / output per 1M tokens, {LISTED_FEE}
       </span>
       <Button
         variant={BUTTON_VARIANT.PRIMARY}
@@ -159,7 +195,6 @@ function StrategyControls({
 }) {
   return (
     <>
-      {' '}
       <div
         className="preview-strategy"
         role="group"
@@ -183,10 +218,10 @@ function StrategyControls({
           Cheapest
         </Button>
         <Button disabled>
-          Fastest <Tag>Unavailable</Tag>
+          Fastest <Tag>Soon</Tag>
         </Button>
         <Button disabled>
-          Most reliable <Tag>Unavailable</Tag>
+          Most reliable <Tag>Soon</Tag>
         </Button>
       </div>
       <div

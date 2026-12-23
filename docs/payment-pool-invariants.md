@@ -55,7 +55,7 @@ instead of surfacing as a refusal.
   and channel id never change.
 - **A5 uncertainty containment**: an uncertain row keeps its channel, leaves
   uncertainty with no unaccepted request left behind, and gains either nothing
-  or exactly one request's charge. Admission is gated upstream by
+  or exactly one request's charge. Admission is gated upstream, per seller, by
   `unresolved()`, so the suite asserts that gate's effect rather than the gate
   itself.
 - **A6 no credit from recovery**: prior spending never falls and never grows

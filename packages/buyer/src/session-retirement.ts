@@ -8,6 +8,7 @@ import {
 } from '@gyblos/core/buyer-routing';
 import type { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
 import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
+import { limitPrices } from '@gyblos/node/buyer-quote-execution';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import type { RpcFetch } from '@gyblos/node/request-timing';
@@ -204,6 +205,7 @@ interface RetirementConfig {
   session?: object;
   routing?: BuyerRoutingPolicy;
   chosen?: boolean;
+  doubtful?: () => Promise<string[]>;
 }
 async function usableChannels(state: RetirementState) {
   const { channels } = retirementOf(state);
@@ -244,19 +246,21 @@ async function preferred<T>(
       : policy,
   );
 }
+async function softlyAvoided(state: RetirementState, config: RetirementConfig) {
+  const doubtful = (await config.doubtful?.()) ?? [];
+  return [...retirementOf(state).channels.values(), ...doubtful];
+}
 async function deprioritized<T>(
-  state: RetirementState,
   select: BuyerRoutePorts<T>['select'],
   softPin: boolean,
   hard: ReadonlySet<string>,
+  soft: string[],
   ...[excluded, signal, policy]: Parameters<BuyerRoutePorts<T>['select']>
 ) {
   const pin = softPin ? undefined : policy.pinnedNodeId;
   const avoiding = (nodeId: string) => nodeId !== pin && !excluded.has(nodeId);
   const hardAvoid = [...hard].filter(avoiding);
-  const softAvoid = [...retirementOf(state).channels.values()].filter(
-    (nodeId) => avoiding(nodeId) && !hard.has(nodeId),
-  );
+  const softAvoid = soft.filter((id) => avoiding(id) && !hard.has(id));
   const attempt = (avoid: string[]) =>
     select(
       new Set([...excluded, ...avoid]),
@@ -276,14 +280,11 @@ async function deprioritized<T>(
 function fallbackCeilings<T>(
   config: RetirementConfig,
   winner: Parameters<BuyerRoutePorts<T>['paid']>[0],
-  policy: Parameters<BuyerRoutePorts<T>['select']>[2],
+  { priceCeilings }: Parameters<BuyerRoutePorts<T>['select']>[2],
 ) {
-  if (config.session === undefined) return policy.priceCeilings;
-  return fallbackPriceCeilings(
-    parseBuyerRoutingPolicy(config.routing),
-    winner.quote.offer.prices,
-    policy.priceCeilings,
-  );
+  if (config.session === undefined) return priceCeilings;
+  const routing = parseBuyerRoutingPolicy(config.routing);
+  return fallbackPriceCeilings(routing, limitPrices(winner), priceCeilings);
 }
 async function alternative<T>(
   select: BuyerRoutePorts<T>['select'],
@@ -356,10 +357,10 @@ export function refusals(
           const winner =
             handOff(state, next) ??
             (await deprioritized(
-              state,
               pick,
               pinnedFallback(config),
               await omitted(),
+              await softlyAvoided(state, config),
               skipped,
               signal,
               route,

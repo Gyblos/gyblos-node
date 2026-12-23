@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { BUYER_CHANNEL_DIAGNOSTICS } from '@gyblos/node/constants';
+import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
 import { blockProduct } from './support/batch-block-product';
@@ -22,6 +23,10 @@ void test('automatic renewal settles a delivered partial reply before the next a
   assert.equal(proof?.refundedAtomic, '968');
   assert.deepEqual(f.f.calls, ['deposit', 'refund']);
   assert.equal(f.offers.generations(), 1);
+  const stored = await inspectBatchSession(f.f.buyerOptions.paths);
+  assert.equal(stored?.interruptedQuestions?.length, 1);
+  assert.equal(stored.archivedProof, true);
+  assert.equal(stored.recoverable, false);
 });
 
 void test('a failed close preserves the interrupted stream error and reports only the static cleanup code', async (t) => {

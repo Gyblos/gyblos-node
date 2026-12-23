@@ -15,10 +15,15 @@ import {
 } from '@gyblos/protocol/batch-channel';
 import {
   ENGINE_DONE_REASONS,
+  ENGINE_ERROR_CODES,
   FREE_CHAT_ROLES,
 } from '@gyblos/protocol/constants';
+import { EngineError } from '@gyblos/protocol/engine';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
 
 import {
   blockProduct,
@@ -57,57 +62,84 @@ for (const blocks of [true, false])
     );
   });
 
-void test('a seller that keeps the failed request leaves the buyer to release it when reconciling', async (t) => {
-  const f = await blockProduct();
-  t.after(f.close);
-  const seller = f.f.seller();
-  seller.releaseUnbilled = async () => {
-    throw new Error('Synthetic older seller');
-  };
-  const failures: unknown[] = [];
-  const exchange = f.service.exchange;
-  f.service.exchange = (...args) =>
-    exchange(...args).catch((error: unknown) => {
-      failures.push(error);
-      throw error;
-    });
-  f.offers.generate(async () => {
-    throw new Error('Synthetic engine failure');
-  });
-  await assert.rejects(
-    f.buyer.execute(await f.offers.quote(1), f.offers.input),
-    (error: unknown) =>
-      error instanceof BatchChannelError &&
-      !(error instanceof DeclinedChannelRequest) &&
-      error.code === PAID_EXECUTION_CODES.ENGINE,
-  );
-  await f.buyer.settled();
-  await f.wire.settled();
-  assert.equal(failures.length, 1);
-  assert.equal(
-    Object.getOwnPropertyDescriptor(failures[0], SELLER_UNBILLED_RELEASE_FAILED)
-      ?.value,
+for (const [seller, olderSeller, lost, outcome] of [
+  [
+    'an earlier seller',
     true,
-  );
-  const request = f.f.buyer.pendingBlockRequest();
-  assert.ok(request);
-  assert.equal(f.f.buyer.snapshot().reservedAtomic, request.maxAtomic);
-  assert.equal(await f.buyer.reconcile(), undefined);
-  assert.equal(f.f.buyer.snapshot().reservedAtomic, '0');
-  assert.equal(f.f.buyer.pendingBlockRequest(), undefined);
-  assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '0');
-  configureBlockEngine(f.offers);
-  await assert.rejects(
-    f.buyer.execute(await f.offers.quote(2), f.offers.input),
-    { code: SESSION_CODES.BUSY },
-  );
-  assert.equal(await f.buyer.reconcile(), undefined);
-  assert.equal(f.f.buyer.snapshot().reservedAtomic, '0');
-  assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '0');
-  assert.equal(f.f.seller().snapshot().cumulativeAtomic, '0');
-});
+    0,
+    'gets its channel closed with the whole deposit back',
+  ],
+  ['an updated seller', false, 0, 'keeps its channel for the next question'],
+  ['an updated seller that misses one notice', false, 1, 'keeps it too'],
+] as const)
+  void test(`${seller} that kept the failed request ${outcome} when reconciling`, async (t) => {
+    const f = await blockProduct({ olderSeller });
+    t.after(f.close);
+    const seller = f.f.seller();
+    seller.releaseUnbilled = async () => {
+      throw new Error('Synthetic older seller');
+    };
+    const failures: unknown[] = [];
+    const exchange = f.service.exchange;
+    f.service.exchange = (...args) =>
+      exchange(...args).catch((error: unknown) => {
+        failures.push(error);
+        throw error;
+      });
+    f.offers.generate(async () => {
+      throw new Error('Synthetic engine failure');
+    });
+    await assert.rejects(
+      f.buyer.execute(await f.offers.quote(1), f.offers.input),
+      (error: unknown) =>
+        error instanceof BatchChannelError &&
+        !(error instanceof DeclinedChannelRequest) &&
+        error.code === PAID_EXECUTION_CODES.ENGINE,
+    );
+    await f.buyer.settled();
+    await f.wire.settled();
+    assert.equal(failures.length, 1);
+    assert.equal(
+      Object.getOwnPropertyDescriptor(
+        failures[0],
+        SELLER_UNBILLED_RELEASE_FAILED,
+      )?.value,
+      true,
+    );
+    const stop = f.service.stop;
+    let notices = 0;
+    if (stop)
+      f.service.stop = (...args) => {
+        if (notices++ < lost) throw new Error('Synthetic lost notice');
+        return stop(...args);
+      };
+    const request = f.f.buyer.pendingBlockRequest();
+    assert.ok(request);
+    assert.equal(f.f.buyer.snapshot().reservedAtomic, request.maxAtomic);
+    if (olderSeller) {
+      const closed = await f.buyer.reconcile();
+      assert.equal(closed?.chargedAtomic, '0');
+      assert.equal(closed.refundedAtomic, f.f.terms.depositAtomic);
+      assert.deepEqual(f.f.calls, ['deposit', 'refund']);
+      assert.equal(f.f.buyer.snapshot().state, SESSION_STATES.CLOSED);
+      assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '0');
+      assert.equal(f.f.seller().snapshot().cumulativeAtomic, '0');
+      return;
+    }
+    assert.equal(await f.buyer.reconcile(), undefined);
+    assert.equal(f.f.buyer.snapshot().reservedAtomic, '0');
+    assert.equal(f.f.buyer.pendingBlockRequest(), undefined);
+    assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '0');
+    configureBlockEngine(f.offers);
+    await f.buyer.execute(await f.offers.quote(2), f.offers.input);
+    const { cumulativeAtomic } = f.f.buyer.snapshot();
+    assert.notEqual(cumulativeAtomic, '0');
+    assert.equal(f.f.seller().snapshot().cumulativeAtomic, cumulativeAtomic);
+    assert.equal(f.f.seller().snapshot().reservedAtomic, '0');
+    assert.deepEqual(f.f.calls, ['deposit']);
+  });
 
-void test('request reuse cannot approve away output published before an engine failure', async (t) => {
+void test('request reuse cannot approve away output published before an invalid engine answer', async (t) => {
   const rig = await sessionRig({ depositAtomic: '10000' });
   t.after(rig.dispose);
   const offers = await batchOfferFixture(rig.terms, rig.owner, rig.now);
@@ -141,7 +173,7 @@ void test('request reuse cannot approve away output published before an engine f
     if (failures < 8) {
       failures++;
       await input.onText?.('x');
-      throw new Error('Synthetic engine failure');
+      throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
     }
     return {
       text: 'ok',
@@ -203,7 +235,7 @@ void test('request reuse cannot approve away output published before an engine f
       rig.terms.buyerNodeId,
       new AbortController().signal,
     ),
-    { code: SESSION_CODES.LIMIT },
+    { code: PAID_EXECUTION_CODES.BUDGET_EXHAUSTED },
   );
   for (const [index, previous] of executions.entries()) {
     const execution = buildBatchExecutionRequest(
@@ -215,8 +247,8 @@ void test('request reuse cannot approve away output published before an engine f
       },
     );
     await rig.buyer.begin(await batchSessionRequest(execution));
-    const outcome = await host.service
-      .exchange(
+    await assert.rejects(
+      host.service.exchange(
         parseBatchChannelRequest({
           version: BATCH_CHANNEL.version,
           requestId: execution.requestId,
@@ -226,34 +258,10 @@ void test('request reuse cannot approve away output published before an engine f
         rig.terms.buyerNodeId,
         new AbortController().signal,
         async () => {},
-      )
-      .then(
-        (completed) => ({ completed }),
-        (error: unknown) => ({ error }),
-      );
-    if ('error' in outcome) {
-      assert.ok(outcome.error instanceof BatchChannelError);
-      assert.equal(outcome.error.code, SESSION_CODES.BINDING);
-      assert.equal(await rig.buyer.releaseAbandoned?.(async () => true), true);
-      continue;
-    }
-    const completed = outcome.completed;
-    if (!('bill' in completed)) assert.fail('missing execution bill');
-    const voucher = await rig.buyer.approve(
-      completed.bill,
-      completed.bill.chargedAtomic,
+      ),
+      { code: PAID_EXECUTION_CODES.BUDGET_EXHAUSTED },
     );
-    await host.service.exchange(
-      parseBatchChannelRequest({
-        version: BATCH_CHANNEL.version,
-        requestId: (100 + index).toString(16).padStart(32, '0'),
-        method: BATCH_METHODS.APPROVE,
-        params: { bill: completed.bill, voucher },
-      }),
-      rig.terms.buyerNodeId,
-      new AbortController().signal,
-    );
-    await rig.buyer.acknowledge(completed.bill.requestId);
+    assert.equal(await rig.buyer.releaseAbandoned?.(async () => true), true);
   }
   assert.equal(offers.generations(), 8);
   await assert.rejects(
@@ -262,7 +270,7 @@ void test('request reuse cannot approve away output published before an engine f
       rig.terms.buyerNodeId,
       new AbortController().signal,
     ),
-    { code: SESSION_CODES.LIMIT },
+    { code: PAID_EXECUTION_CODES.BUDGET_EXHAUSTED },
   );
 });
 

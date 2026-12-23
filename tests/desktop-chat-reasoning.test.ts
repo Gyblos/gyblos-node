@@ -31,7 +31,7 @@ void test('preview reasoning uses binary and graded catalog capabilities and the
     REASONING_LEVELS.HIGH,
   ]);
   assert.equal(binary.value, REASONING_LEVELS.OFF);
-  assert.equal(reasoningLabel(binary.support, REASONING_LEVELS.HIGH), 'On');
+  assert.equal(reasoningLabel(REASONING_LEVELS.HIGH), 'High');
   assert.deepEqual(graded.support.levels, [
     REASONING_LEVELS.LOW,
     REASONING_LEVELS.MEDIUM,

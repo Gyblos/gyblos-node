@@ -1,11 +1,10 @@
 // Buyer navigation and local conversation history; never starts inference or payments.
-import { ChartBar, Key, Plus } from '@phosphor-icons/react';
-
 import { CHAT_STORAGE_STATE, type ChatArchiveState } from '../constants';
 import type { ChatController } from './chat-controller';
 import { AgentLogos } from './ConnectEntry';
 import { MAIN_NAV, SIDEBAR_ACTION, UI_VIEW } from './constants';
 import { ConversationHistory } from './ConversationHistory';
+import { ChartBar, MagnifyingGlass, PlugsConnected, Plus } from './Icons';
 import type { View } from './model-types';
 import { SidebarActionIcon } from './SidebarActionIcon';
 import { SidebarIcon } from './SidebarIcon';
@@ -19,6 +18,7 @@ type Props = {
   navigate: (view: View) => void;
   onNewChat: () => void;
   onOpenChat: (id: string) => void;
+  onQuickActions: () => void;
   notify: (message: string) => void;
 };
 
@@ -40,7 +40,7 @@ function NavigationItem({
       onClick={() => navigate(item.name)}
     >
       {item.name === UI_VIEW.CONNECT ? (
-        <Key size={18} aria-hidden="true" />
+        <PlugsConnected size={18} aria-hidden="true" />
       ) : item.name === UI_VIEW.ACTIVITY ? (
         <ChartBar size={18} aria-hidden="true" />
       ) : item.name === UI_VIEW.PAYMENTS ? (
@@ -90,13 +90,15 @@ function ConversationList({
         <Plus size={16} />
         <span>New chat</span>
       </Button>
-      <Button
-        className="ui-nav-row preview-agents-entry"
-        onClick={() => navigate(UI_VIEW.CONNECT)}
-      >
-        <AgentLogos />
-        <span>Connect agents</span>
-      </Button>
+      {view !== UI_VIEW.CONNECT && (
+        <Button
+          className="ui-nav-row preview-agents-entry"
+          onClick={() => navigate(UI_VIEW.CONNECT)}
+        >
+          <AgentLogos />
+          <span>Connect agents</span>
+        </Button>
+      )}
       <ConversationHistory
         chat={chat}
         chatVisible={view === UI_VIEW.CHAT}
@@ -112,6 +114,16 @@ export function BuyerSidebar(props: Props) {
   return (
     <aside id="app-sidebar" className="sidebar buyer-sidebar">
       <nav aria-label="Main navigation" className="preview-rail">
+        <IconButton
+          className="preview-rail-item"
+          label="Quick actions"
+          title="Quick actions"
+          aria-haspopup="dialog"
+          aria-keyshortcuts="Meta+K Control+K"
+          onClick={props.onQuickActions}
+        >
+          <MagnifyingGlass size={18} aria-hidden="true" />
+        </IconButton>
         {MAIN_NAV.map((item) => (
           <NavigationItem
             key={item.name}

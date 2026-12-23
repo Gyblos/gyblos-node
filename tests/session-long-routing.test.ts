@@ -31,6 +31,7 @@ import {
   multisellerLoopback,
   multisellerSession,
 } from './support/multiseller-session';
+import { poolUnresolved } from './support/pool-unresolved';
 
 const LONG = 'x'.repeat(70 * 1024);
 
@@ -59,7 +60,7 @@ void test('a busy seller refusing a long PREPARE on a reused pooled channel stay
     ),
     { name: 'UnsentSellerBusyError' },
   );
-  assert.equal(await buyer.unresolved(), false);
+  assert.equal(await poolUnresolved(buyer), false);
   assert.equal(offer.generations(), 1);
 });
 

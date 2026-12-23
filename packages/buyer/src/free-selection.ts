@@ -39,6 +39,7 @@ import {
 } from './identity';
 import { listingRenewal, type ListingRenewal } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
+import { withListedPrices } from './offer-race';
 import type { SellerBackoffMemory } from './selection-backoff';
 import { selectBusyAwareBuyerQuote } from './selection-busy';
 import { rememberedFor, type SnapshotCache } from './selection-cache';
@@ -352,7 +353,7 @@ export async function selectWinner(
   const winner = indexed.winner(result.winner, found);
   if (!(await permitsWinner(prepared, winner, now())))
     throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
-  return winner;
+  return withListedPrices(winner, result.winner);
 }
 
 // A winner for the request, preferring the seller that served its conversation before.

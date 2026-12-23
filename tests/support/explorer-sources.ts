@@ -72,6 +72,72 @@ function stats(path: string, query: URLSearchParams, state: State) {
     : { ...range, from, to, models: [] };
 }
 
+const FIRST_TOKEN = {
+  samples: 3,
+  p50Ms: null,
+  p95Ms: null,
+  bucketsMs: [100, 200, 500, 1000],
+  counts: [0, 2, 0, 1, 0],
+};
+const PAID_OUT = {
+  transactions: 1,
+  channels: 1,
+  payers: 1,
+  payees: 1,
+  instructions: {
+    open: 0,
+    settle: 0,
+    settleAndSeal: 0,
+    distribute: 1,
+    reclaim: 0,
+  },
+  usdc: {
+    depositedAtomic: '0',
+    settledAtomic: '4900',
+    gyblosFeesAtomic: '0',
+    programTreasuryAtomic: '0',
+    refundedAtomic: '0',
+    paidOutAtomic: '4900',
+  },
+};
+
+export function chartSources(modelId: string): Answer {
+  const answer = sources('populated');
+  assert.ok(answer);
+  return (url: URL) => {
+    if (!url.searchParams.has('start')) return answer(url);
+    const body = stats(url.pathname, url.searchParams, 'populated');
+    if (url.pathname === '/stats/models')
+      return {
+        ...body,
+        models: [
+          {
+            modelId,
+            variant: null,
+            quantization: null,
+            paid: null,
+            free: {
+              ...freeSide,
+              decode: null,
+              sellerLatency: { firstToken: FIRST_TOKEN },
+            },
+          },
+        ],
+      };
+    if (url.pathname === '/stats/chain')
+      return {
+        ...body,
+        buckets: windowBuckets(url.searchParams, 'populated', Date.now()).map(
+          (bucket) => ({
+            ...bucket,
+            gyblosClaimed: bucket.free ? PAID_OUT : null,
+          }),
+        ),
+      };
+    return answer(url);
+  };
+}
+
 export function sources(state: State): Answer | null {
   const generatedAt = Date.now();
   const modelId = 'qwen3-fixture-model';

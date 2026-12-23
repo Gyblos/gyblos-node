@@ -30,8 +30,8 @@ its deadline waiting for an execution slot returns HTTP 504 with
 1. The app starts its own local buyer. If it is not running, open **Billing →
    Limits → Manage chat budget** and choose **Retry local buyer** or **Connect a
    running buyer**.
-2. Open **API keys**.
-3. Choose **Create your first API key** or **New API key**, then enter a
+2. Open **Connect agents** and choose a tool.
+3. Choose **Create API key**, or **+** beside **API keys**, then enter a
    **Name** and a **Limit for this key** in the displayed asset. A limit of `0`
    allows free models only.
 4. Choose **Create API key**.
@@ -67,10 +67,10 @@ Clients send the key as a bearer token to the Base URL:
 curl "$BASE_URL/models" -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
-Replace `BASE_URL` with the Base URL shown in **API keys**, and set
-`GYBLOS_API_KEY` to the copied key. A client may send the same key in both
-`Authorization: Bearer` and `x-api-key`; sending two different credentials in
-one request is rejected.
+Replace `BASE_URL` with the Base URL shown for **Other tools** in **Connect
+agents**, and set `GYBLOS_API_KEY` to the copied key. A client may send the same
+key in both `Authorization: Bearer` and `x-api-key`; sending two different
+credentials in one request is rejected.
 
 The supported interfaces are OpenAI Chat Completions, OpenAI Responses and
 Anthropic Messages, including text history and streaming. Tool requests need a
@@ -80,9 +80,9 @@ its limit.
 
 ## Connect a coding agent
 
-1. In **API keys**, choose the tool under **Connect a tool** (or **Connect a
-   tool** in the dialog that a key's gear button opens, which selects that key).
-2. Pick the key under **Choose an API key**.
+1. In **Connect agents**, choose the tool under **Choose your coding tool** (or
+   the link button beside a key, which selects that key).
+2. Pick the key in the first step.
 3. Choose **Connect OpenCode**, **Connect Codex**, **Connect Pi** or **Connect
    Claude Code**. **Other tools** creates a key, copies it once in the **API key
    created** dialog, and then copies the Base URL.
@@ -200,17 +200,27 @@ afterwards.
 | ----------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `BUYER_KEY_LIMIT_REACHED`     | 400                                                         | The key's remaining limit cannot cover this request; nothing was sent                                                                                                                                                                           |
 | `PAID_BUYER_BALANCE_FREEING`  | 429                                                         | An idle channel could not be checked or closed in time, so the request was not sent; the channel may still be closing. Send the request again later.                                                                                            |
+| `PAID_BUYER_SELLER_PAUSED`    | 429                                                         | The seller is not taking paid questions from this buyer right now; nothing was sent. It takes them again within an hour. Use another seller until then.                                                                                         |
 | `INSUFFICIENT_WALLET_BALANCE` | 402                                                         | The wallet cannot fund the channel deposit; nothing was sent or signed. The body carries `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (public address) and `gyblos_never_sent: true`, with `x-should-retry: false` |
 | `BUYER_KEY_REVOKED`           | 403                                                         | The key was revoked; nothing was sent                                                                                                                                                                                                           |
-| `BUYER_KEY_NEEDS_REVIEW`      | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger requires review before accepting new requests.                                                                                                                                                                                   |
+| `BUYER_KEY_NEEDS_REVIEW`      | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger could not be saved, or a reservation is unclear.                                                                                                                                                                                 |
 
-The review covers the whole key ledger, not one key. While the ledger requires
-review, the buyer API does not probe pending channel openings for absence.
-Explicit recovery (the withdraw command) still runs that proof on them. Channel
-close refuses a channel that is still opening, so it does not run the proof on
-one. Every chat request that reaches execution is refused with
-`BUYER_KEY_NEEDS_REVIEW` before seller selection, including a request pinned to
-one seller and a request that does not use a key. A request rejected by
+A reservation under review stops requests to its own seller only. Other sellers,
+free or paid, keep answering, and the reserved amount stays counted against the
+key's limit. Automatic selection leaves that seller out while another one
+qualifies. A request fixed to that seller, with or without a key, first asks for
+its proof; without it, the request is refused before it is sent with 503
+`PAID_BUYER_UNRESOLVED_PAYMENT` and `gyblos_never_sent: true`. That refusal
+carries no `x-should-retry: false`, because the buyer clears the review by
+itself and a later retry can succeed. While a seller has a reservation under
+review, the buyer does not probe that seller's pending channel opening for
+absence. Explicit recovery (the withdraw command) still runs that proof on it.
+Channel close refuses a channel that is still opening, so it does not run the
+proof on one.
+
+`BUYER_KEY_NEEDS_REVIEW` is for the key ledger itself: when it cannot be saved,
+every chat request that reaches execution is refused with it before seller
+selection, including a request that does not use a key. A request rejected by
 validation or admission first gets its own error instead. The model list and
 token count routes are not chat requests and are not refused with
 `BUYER_KEY_NEEDS_REVIEW`.
@@ -226,8 +236,7 @@ When the seller confirms that its channel holds no reservation, the buyer
 releases the request and the key reservation and returns 503
 `PAID_EXECUTION_ENGINE_UNAVAILABLE`. When that confirmation is not possible, the
 buyer's bounded automatic check releases a request it never signed a voucher
-for, and **Connect agents → Review payments** in Desktop runs the same check.
-Nothing that could have been charged is released.
+for. Nothing that could have been charged is released.
 
 Once streaming starts, the HTTP status stays 200. Chat Completions sends a final
 data event with `error.code`. Anthropic Messages sends an `error` event with
@@ -287,35 +296,38 @@ same key.
 
 A cancellation proven to precede financial preparation and dispatch releases its
 own reservation. An interrupted paid reservation, a failed write or an
-inconsistent state fails closed. Unknown reservations also block operator
-inference and the creation of new keys. Revocation stays available and does not
-clear an obligation. The buyer checks the matching channel for finalized
-settlement after an interrupted request, at startup and on the next request.
-Checks start immediately and again at two and six seconds, with a ten-second
-deadline. While an abandoned reservation is still unproven and its channel has
-not expired, the buyer runs that full check again, with the same evidence, one
-check at a time, until the settlement is visible or the channel expires. For the
-first five minutes a check starts 15 seconds after the previous one ends; after
-that the wait doubles at each check up to five minutes, so a settlement that
-only shows later clears within about five minutes. Each such check contacts the
-seller and reads the network like the first one. When a check proves the charge
-but the channel itself still shows the request as uncertain, for example because
-a close is still in progress, the buyer keeps reconciling that channel on the
-same schedule, with the same evidence and locks, until the channel clears or
-expires; a reconciliation refused during a close simply waits for the next
-check, and the channel stays blocked meanwhile. A reservation whose channel has
-no readable expiry gets no follow-up check of its own, after three consecutive
-failed reads of the channel pool the buyer stops these checks until it restarts,
-and shutdown stops them; the next request, a manual check or the expiry
-reconciliation still applies. Each abandoned reservation can be released or
-charged its attributable amount when the settlement matches the private usage
-records. A settlement using an earlier recorded voucher can establish a full,
-partial or zero charge for a request with a verified execution digest and
-cumulative spending baseline. Older reservations without an execution digest
-require proof of zero charge. Missing or conflicting proof keeps spending paused
-for both Desktop and coding tools. The buyer operator can request another check
-from Payments. A status check cannot fund a replacement or resubmit the original
-prompt.
+inconsistent state fails closed. An unknown reservation blocks requests to its
+own seller, from every key and from the operator; requests to other sellers
+continue and new keys can be created. Its amount stays counted against the key's
+limit. Revocation stays available and does not clear an obligation. After a
+restart, a reservation whose question no pool row, journal or closed channel of
+its seller holds is released at zero: the buyer records a question before it
+sends it. The buyer checks the matching channel for finalized settlement after
+an interrupted request, at startup and on the next request. Checks start
+immediately and again at two and six seconds, with a ten-second deadline. While
+an abandoned reservation is still unproven and its channel has not expired, the
+buyer runs that full check again, with the same evidence, one check at a time,
+until the settlement is visible or the channel expires. For the first five
+minutes a check starts 15 seconds after the previous one ends; after that the
+wait doubles at each check up to five minutes, so a settlement that only shows
+later clears within about five minutes. Each such check contacts the seller and
+reads the network like the first one. When a check proves the charge but the
+channel itself still shows the request as uncertain, for example because a close
+is still in progress, the buyer keeps reconciling that channel on the same
+schedule, with the same evidence and locks, until the channel clears or expires;
+a reconciliation refused during a close simply waits for the next check, and the
+channel stays blocked meanwhile. A reservation whose channel has no readable
+expiry gets no follow-up check of its own, after three consecutive failed reads
+of the channel pool the buyer stops these checks until it restarts, and shutdown
+stops them; the next request, a manual check or the expiry reconciliation still
+applies. Each abandoned reservation can be released or charged its attributable
+amount when the settlement matches the private usage records. A settlement using
+an earlier recorded voucher can establish a full, partial or zero charge for a
+request with a verified execution digest and cumulative spending baseline. Older
+reservations without an execution digest require proof of zero charge. Missing
+or conflicting proof keeps spending with that seller paused for both Desktop and
+coding tools. The buyer operator can request another check from Payments. A
+status check cannot fund a replacement or resubmit the original prompt.
 
 > **Warning:** Never delete the permission ledger or its lock to resume
 > spending, and never restore an older copy. Doing so erases recorded

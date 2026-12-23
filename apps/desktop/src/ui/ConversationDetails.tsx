@@ -1,10 +1,11 @@
-import { X } from '@phosphor-icons/react';
 import { useSyncExternalStore } from 'react';
 
 import { RESPONSE_METRICS } from '../constants';
+import { AnswerModel } from './AnswerModel';
 import type { ChatController } from './chat-controller';
 import type { ChatSession } from './chat-state';
 import { CHAT_ROLE } from './constants';
+import { X } from './Icons';
 import { Facts, Pair } from './Management';
 import { IconButton } from './UI';
 
@@ -33,13 +34,40 @@ export function ConversationDetails({
       </header>
       {!session?.messages.length ? (
         <p className="ui-help-text">
-          Send a message to see its model and usage.
+          Send a message to see its model, seller and cost.
         </p>
       ) : (
         <ConversationFacts session={session} />
       )}
     </aside>
   );
+}
+
+const SPEND_DIGITS = 6;
+function spentOn(answers: ChatSession['messages']) {
+  const paid = answers.filter((message) => !message.model.free);
+  if (!paid.length) return 'Free';
+  const totals = new Map<string, number>();
+  for (const { metrics } of paid)
+    if (metrics?.cost)
+      totals.set(
+        metrics.cost.unit,
+        (totals.get(metrics.cost.unit) ?? 0) + Number(metrics.cost.amount),
+      );
+  if (!totals.size) return 'Cost unavailable';
+  const known = [...totals]
+    .map(
+      ([unit, amount]) =>
+        amount.toLocaleString('en-US', {
+          maximumFractionDigits: SPEND_DIGITS,
+        }) +
+        ' ' +
+        unit,
+    )
+    .join(', ');
+  return paid.every((message) => message.metrics?.cost)
+    ? known
+    : 'At least ' + known;
 }
 
 function ConversationFacts({ session }: { session: ChatSession }) {
@@ -57,10 +85,13 @@ function ConversationFacts({ session }: { session: ChatSession }) {
     tokens.every(
       (item) => item?.inputTokens != null && item?.outputTokens != null,
     );
-  const cost = last?.metrics?.cost;
   return (
     <Facts compact>
-      <Pair label="Model" value={last?.model.name ?? '—'} />
+      <Pair
+        label="Model"
+        value={last ? <AnswerModel model={last.model} /> : '—'}
+      />
+      <Pair label="Seller" value={last?.seller ?? '—'} />
       <Pair label="Messages" value={String(session.messages.length)} />
       <Pair
         label="Tokens"
@@ -69,7 +100,7 @@ function ConversationFacts({ session }: { session: ChatSession }) {
             ? tokens
                 .reduce((sum, metrics) => sum + (metrics?.inputTokens ?? 0), 0)
                 .toLocaleString() +
-              ' in · ' +
+              ' in, ' +
               tokens
                 .reduce((sum, metrics) => sum + (metrics?.outputTokens ?? 0), 0)
                 .toLocaleString() +
@@ -77,12 +108,9 @@ function ConversationFacts({ session }: { session: ChatSession }) {
             : '—'
         }
       />
+      <Pair label="Spend" value={spentOn(answers)} />
       <Pair
-        label="Last response cost"
-        value={cost ? cost.amount + ' ' + cost.unit : '—'}
-      />
-      <Pair
-        label="Avg. measured response"
+        label="Avg. response"
         value={
           times.length
             ? (

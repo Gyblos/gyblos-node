@@ -110,6 +110,9 @@ export function createBuyerQueue(
       }
       released();
     },
+    cancelSeller(nodeId: string, reason: unknown) {
+      waiters.get(nodeId)?.finish(reason);
+    },
     cancel(reason: unknown) {
       for (const controller of scopes.keys()) controller.abort(reason);
       for (const waiting of [...waiters.values()]) waiting.finish(reason);

@@ -1215,13 +1215,14 @@ stored rate without raising the baseline. Choose one option at most, including
 `--accept-price-change`. See [payment sessions](payment-sessions.md).
 
 With the default policy, the first price of a seller and model is written before
-its question is sent. With `--accept-price-change`, the first price and any
-accepted rise are written after the question is sent. A write names the row it
-replaces, and the file refuses it when that row has changed since the question
-read it, so two questions that start together cannot both record a price: the
-refused one is not sent, or, after it was sent, is not recorded. A full file
-refuses a question. An index read that stopped before its last page refuses a
-first question unless `--accept-price-change` is set.
+its question is sent. `start --prepare` writes it too, before any question. With
+`--accept-price-change`, the first price and any accepted rise are written after
+the question is sent. A write names the row it replaces, and the file refuses it
+when that row has changed since the question read it, so two questions that
+start together cannot both record a price: the refused one is not sent, or,
+after it was sent, is not recorded. A full file refuses a question. An index
+read that stopped before its last page refuses a first question unless
+`--accept-price-change` is set.
 
 How selection works: the buyer verifies catalog, presence and withdrawal
 signatures and bindings, picks candidates, then asks for signed quotes in
@@ -1687,9 +1688,10 @@ when no answer arrived, so repeated cancellations across cheap NodeIds can
 exhaust the shared daily budget.
 
 Buyer cancellation or a failed response write during generation leaves cached
-engine readiness intact. An engine failure or a seller deadline invalidates
-readiness. The seller rechecks as soon as the engine is idle, and quotes stay
-closed until a check succeeds.
+engine readiness intact. A seller that leaves discovery while it answers signs
+its catalog again as soon as the answer ends. An engine failure or a seller
+deadline invalidates readiness. The seller rechecks as soon as the engine is
+idle, and quotes stay closed until a check succeeds.
 
 Free quotes keep the shared quote shape: `authorizer` and `feePayer` hold the
 owner's address as placeholders, and both prices and `maxAtomic` are zero. These

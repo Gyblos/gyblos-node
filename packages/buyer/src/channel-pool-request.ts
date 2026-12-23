@@ -29,12 +29,11 @@ export function blocksPoolRequest(
   row: BatchPoolEntry,
   selection: PoolRequestSelection,
 ) {
-  if (!poolFundingPending(row)) return false;
+  if (row.terms.sellerNodeId !== selection.nodeId || !poolFundingPending(row))
+    return false;
   return (
     !row.requestId ||
     !selection.activeRequest?.(row.requestId, row.terms.sellerNodeId) ||
-    (row.terms.sellerNodeId === selection.nodeId &&
-      row.requestId !== selection.requestId &&
-      !opensHere(row, selection))
+    (row.requestId !== selection.requestId && !opensHere(row, selection))
   );
 }
