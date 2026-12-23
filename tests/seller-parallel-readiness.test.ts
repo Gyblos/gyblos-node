@@ -29,7 +29,7 @@ const RESULT: EngineResult = {
   },
 };
 
-function parallelSeller(start = 10_000, places = 5) {
+function parallelSeller(start = 10_000, places = 5, timeoutMs = 1000) {
   let now = start;
   let checks = 0;
   let outcome: ReturnType<typeof batchDeferred<Error | void>> | undefined;
@@ -59,7 +59,7 @@ function parallelSeller(start = 10_000, places = 5) {
       model,
       renewBeforeMs: 20,
       tickMs: 5,
-      timeoutMs: 1000,
+      timeoutMs,
       check: async () => {
         checks++;
         const failure = await outcome?.promise;
@@ -286,4 +286,19 @@ void test('a check that fails refuses a request that already had its place', asy
     { code: ENGINE_ERROR_CODES.UNAVAILABLE },
   );
   assert.equal(seller.generations(), 0);
+});
+
+void test('a check that hangs past its deadline leaves the only place expired, not busy, until the engine ends it', async (t) => {
+  const seller = parallelSeller(10_000, 1, 10);
+  t.after(() => seller.observed.stop());
+  const check = seller.holdCheck();
+  seller.setNow(10_090);
+  assert.equal(await seller.observed.tick(), false);
+  assert.equal(seller.observed.readiness().busy, false);
+  assert.equal(seller.ready(), false);
+  assert.equal(seller.observed.reserve(), undefined);
+  check.resolve();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(await seller.observed.tick(), true);
+  assert.equal(seller.ready(), true);
 });

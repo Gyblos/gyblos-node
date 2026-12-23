@@ -14,6 +14,16 @@ import {
 } from '@gyblos/transport-iroh/batch-server';
 import { ResponseWriteError } from '@gyblos/transport-iroh/control-io';
 
+export interface SellerReadinessRenewal {
+  model: EngineDescription;
+  // Must settle only when its underlying work settles, even after cancellation.
+  check: (
+    signal: AbortSignal,
+  ) => Promise<{ model: EngineDescription; offerExpiresAt: number }>;
+  tickMs?: number;
+  renewBeforeMs?: number;
+  timeoutMs?: number;
+}
 const DEADLINES: ReadonlySet<unknown> = new Set([
   PAID_EXECUTION_CODES.TIMEOUT,
   FREE_EXECUTION_CODES.TIMEOUT,

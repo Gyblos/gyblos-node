@@ -22,18 +22,9 @@ import {
   isTransportReset,
   sameModel,
   unlessAborted,
+  type SellerReadinessRenewal,
 } from './engine-evidence';
 
-export interface SellerReadinessRenewal {
-  model: EngineDescription;
-  // Must settle only when its underlying work settles, even after cancellation.
-  check: (
-    signal: AbortSignal,
-  ) => Promise<{ model: EngineDescription; offerExpiresAt: number }>;
-  tickMs?: number;
-  renewBeforeMs?: number;
-  timeoutMs?: number;
-}
 export interface GenerationHold {
   engine: Engine;
   readiness: () => QuoteReadiness;
@@ -101,6 +92,10 @@ class SellerReadiness {
   }
   private get stuck() {
     return this.draining + (this.heldCheck?.signal.aborted ? 1 : 0);
+  }
+  private get hung() {
+    const kept = this.place?.replaced && this.current();
+    return this.checking?.signal.aborted === true && !kept;
   }
   private get withheld() {
     return this.stuck >= this.capacity.perOffer && this.active <= this.draining;
@@ -239,7 +234,9 @@ class SellerReadiness {
     const { perOffer, slots } = this.capacity;
     return {
       generation: this.generation,
-      busy: slots?.full || (this.taken > this.stuck && this.taken >= perOffer),
+      busy:
+        (slots?.full && !this.hung) ||
+        (this.taken > this.stuck && this.taken >= perOffer),
       observedAt: this.observedAt,
       validUntil:
         this.stopped || this.draining >= perOffer || this.withheld
