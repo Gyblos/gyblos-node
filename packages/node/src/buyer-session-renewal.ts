@@ -22,6 +22,7 @@ import { buyerQuestionDigest } from './batch-block-buyer';
 import {
   prepareNewChannel,
   RefusedChannelPreparation,
+  rejectUnfinishedClose,
   UnsentChannelRequestError,
   UnsentSellerChoiceError,
   verifyOpeningQuote,
@@ -197,7 +198,8 @@ export async function prepareRenewal<Remote extends BatchDestination>(
         switching,
       }),
     );
-  if (!retired) await settlePrevious(snapshot, opened, signal, start);
+  if (!retired)
+    await settlePrevious(snapshot, opened, signal, start, switching);
   const terms = replacement();
   signal.throwIfAborted();
   await disconnectChannel(opened);
@@ -214,12 +216,15 @@ async function settlePrevious<Remote extends BatchDestination>(
   opened: Current<Remote>,
   signal: AbortSignal,
   start: StartChannelWork,
+  switching: boolean,
 ) {
-  if (!snapshot.channelId) return undefined;
-  return (
-    (await opened.host.reconcile(signal)) ??
-    start(() => opened.host.close(signal))
-  );
+  if (!snapshot.channelId) return;
+  try {
+    if (await opened.host.reconcile(signal)) return;
+    await start(() => opened.host.close(signal));
+  } catch (cause) {
+    rejectUnfinishedClose(opened.terms.sellerNodeId, cause, signal, switching);
+  }
 }
 
 async function checkReplacementLimits<Remote extends BatchDestination>(
