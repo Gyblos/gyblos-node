@@ -2,13 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { busyWait } from '@gyblos/buyer/busy-wait';
+import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { listingRenewal } from '@gyblos/buyer/listing-renewal';
 import { noCandidateLeft } from '@gyblos/buyer/session-routing';
 import { BUYER_ROUTING_DEFAULTS } from '@gyblos/config/buyer-routing';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
-import { createBuyerRouter } from '@gyblos/node/buyer-routing';
+import {
+  createBuyerRouter,
+  UnsentSellerBusyError,
+} from '@gyblos/node/buyer-routing';
 
 import { listing, renewalRig, type Page } from './support/renewal-rig';
 
@@ -269,4 +273,27 @@ void test('an index that fails during the wait does not end the question', async
   });
   assert.equal((await buyer.ask()).result, 'answered');
   assert.equal(buyer.paid(), 1);
+});
+
+void test('only a seller that said busy is called busy, not one that could not be reached and then gives no price', async (t) => {
+  const pause = async () => undefined;
+  const renewal = listingRenewal(
+    undefined,
+    busyWait(parseBuyerRoutingPolicy(undefined), { pause }),
+  );
+  let told = 0;
+  const turn = (error: Error) =>
+    renewal.turn(error, t.signal, { sellerBusy: () => told++ });
+  const noPrice = new FreeSelectionFailure({
+    ok: false,
+    code: BUYER_SELECTION_CODES.NO_OFFER,
+  });
+  assert.equal(
+    await turn(new UnsentSellerBusyError('seller-a', true, true)),
+    true,
+  );
+  assert.equal(await turn(noPrice), true);
+  assert.equal(told, 0);
+  assert.equal(await turn(new UnsentSellerBusyError('seller-a', true)), true);
+  assert.equal(told, 1);
 });

@@ -201,6 +201,7 @@ export async function endingPrice(
       intent?: string;
       permission?: BuyerApiKeyOperation;
       signal?: AbortSignal;
+      sellerWait?: (waiting: boolean) => void;
     } = {},
     select = () => winner(),
   ) => {
@@ -232,7 +233,7 @@ export async function endingPrice(
       await winner(),
       paidRequote(select, signal, false, buyer.unresolved),
       undefined,
-      (busy) => renewal.turn(busy, signal),
+      (busy) => renewal.turn(busy, signal, { sellerWait: by.sellerWait }),
     );
     return { dispatch, answer };
   };

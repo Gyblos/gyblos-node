@@ -46,7 +46,7 @@ async function thenBusy(
   const seller = session.f.a.seller();
   const reserve = seller.reserve.bind(seller);
   const before = session.quotes();
-  const met = { refused: 0, onRefusal: () => {} };
+  const met = { refused: 0 };
   t.mock.method(
     seller,
     'reserve',
@@ -54,7 +54,6 @@ async function thenBusy(
       if (session.quotes() < before + 2 || met.refused === times)
         return reserve(...args);
       met.refused++;
-      met.onRefusal();
       throw new BatchChannelError(PAID_EXECUTION_CODES.BUSY);
     },
   );
@@ -85,14 +84,15 @@ for (const open of [false, true])
 void test('cancelling ends the wait for a busy seller after a new price at once, and holds nothing', async (t) => {
   const { session, met } = await thenBusy(t, [BEFORE], false, Infinity);
   const caller = new AbortController();
-  met.onRefusal = () => {
-    if (met.refused === 2)
+  const sellerWait = (waiting: boolean) => {
+    if (waiting && met.refused === 2)
       setTimeout(() => caller.abort(new Error('left')), 50);
   };
   const key = await session.key();
   const { answer } = await session.ask({
     permission: key.operation(),
     signal: caller.signal,
+    sellerWait,
   });
   assert.match(String(await failure(answer)), /left/);
   assert.equal(met.refused, 2);

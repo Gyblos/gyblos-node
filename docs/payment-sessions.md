@@ -574,7 +574,8 @@ codes still say `gyblos_never_sent: true`.
 
 The time limit, and any other failure that provably comes before the next
 attempt is sent, are reported with the same two fields and with
-`x-should-retry: false`. The code is the one of that failure, for example a
+`x-should-retry: false`, except when no seller can be reached any more: asking
+again is safe then too. The code is the one of that failure, for example a
 wallet without enough USDC or the limit of an API key. It is
 `PAYMENT_SESSION_REQUEST_DECLINED` when the failure's own text would claim
 something about a deposit that is not proven. As soon as another seller receives

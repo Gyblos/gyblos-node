@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
+import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import {
+  BUYER_BUSY_POLICIES,
   BUYER_ROUTING_CODES,
   SELLER_SELECTION_CODES,
 } from '@gyblos/core/constants';
@@ -131,7 +133,16 @@ for (const [end, expected] of [
   [ON_THE_WAY, false],
 ] as const)
   void test(`a question whose price ends ${end}, from a seller that then refuses the connection, ${expected ? 'was not sent' : 'may not be called not sent'}`, async (t) => {
-    const session = await endingPrice(t, false, [end]);
+    const session = await endingPrice(
+      t,
+      false,
+      [end],
+      true,
+      parseBuyerRoutingPolicy({
+        onBusy: BUYER_BUSY_POLICIES.WAIT,
+        queueWaitMs: 1000,
+      }),
+    );
     const { answer, dispatch } = await session.ask({}, () => {
       session.refuseConnections(true);
       return session.winner();
