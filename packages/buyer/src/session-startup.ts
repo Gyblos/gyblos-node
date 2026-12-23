@@ -175,6 +175,7 @@ export async function startSessionQuoteRuntime(
   state.releaseOpening = manager.resolveOpening;
   state.releaseHeldOpening = manager.releaseHeldOpening;
   state.checkHeldOpening = manager.checkHeldOpening;
+  state.closedReview = manager;
   const preparing = startChannelPreparation(context, options, manager, state);
   const router = sessionRouter(
     context,

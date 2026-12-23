@@ -7,6 +7,11 @@ import { batchPoolPathsIn } from '@gyblos/config';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import {
+  BUYER_API,
+  parseBuyerApiPolicy,
+  type BuyerSellerChoice,
+} from '@gyblos/protocol/buyer-api';
+import {
   FREE_CHAT_ROLES,
   MODEL_IDS,
   OFFER_PRICING_KINDS,
@@ -146,97 +151,144 @@ void test(
   },
 );
 
-void test(
-  'after a settled interruption another paid seller answers at once and the same seller opens a new channel',
-  { skip: NATIVE_CAPABILITY.transportSkip },
-  async (t) => {
-    const request = globalThis.fetch;
-    const host = await httpMultisellerHost(
-      undefined,
-      null,
-      OFFER_PRICING_KINDS.PAID,
-    );
-    t.after(host.close);
-    const a = host.sellers[0]!;
-    const b = host.sellers[1]!;
-    let available = a.role.nodeId;
-    const list = host.index.storage.list.bind(host.index.storage);
-    host.index.storage.list = async (query) =>
-      (await list(query)).filter((row) => row.nodeId === available);
-    const { delegated } = await buyerClient(host, request, '100000');
-    const ask = (content: string, signal: AbortSignal = host.signal) =>
-      request(host.buyer().url, {
-        method: 'POST',
-        signal,
-        headers: {
-          authorization: 'Bearer ' + delegated,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: MODEL_IDS.QWEN3_0_6B,
-          messages: [{ role: FREE_CHAT_ROLES.USER, content }],
-          max_completion_tokens: 128,
-          stream: true,
-        }),
-      });
-    await a.call(HTTP_MULTI_METHODS.HOLD);
-    const cut = new AbortController();
-    t.after(() => cut.abort());
-    const response = await ask(
-      'interrupted question',
-      AbortSignal.any([host.signal, cut.signal]),
-    );
-    assert.equal(response.status, 200);
-    assert.ok(response.body);
-    const reader = response.body.getReader();
-    let text = '';
-    while (!text.includes(interruptedFragment.trim())) {
-      const chunk = await reader.read();
-      assert.ok(!chunk.done);
-      text += Buffer.from(chunk.value).toString();
-    }
-    cut.abort();
-    await acceptanceWait(
-      async () => (await a.health()).cancellations === 1,
-      host.signal,
-    );
-    await acceptanceWait(
-      async () =>
-        (await inspectBatchPool(batchPoolPathsIn(process.env))).every(
-          (row) => row.requestId === null && !row.uncertain,
-        ),
-      host.signal,
-      2 * BUYER_PAYMENT_REVIEW.deadlineMs + BUYER_PAYMENT_REVIEW.followUpMs,
-    );
-    await a.call(HTTP_MULTI_METHODS.RELEASE);
-    available = b.role.nodeId;
-    const other = await ask('question for another seller');
-    const otherAnswer = await other.text();
-    assert.equal(other.status, 200, otherAnswer);
-    assert.ok(streamed(otherAnswer).includes(httpMultiText(1)), otherAnswer);
-    available = a.role.nodeId;
-    const again = await ask('question for the same seller');
-    const sameAnswer = await again.text();
-    assert.equal(again.status, 200, sameAnswer);
-    assert.ok(
-      streamed(sameAnswer).includes(interruptedFragment.trim()),
-      sameAnswer,
-    );
-    assert.match(sameAnswer, /"finish_reason":"stop"/);
-    const replay = await ask('interrupted question');
-    assert.ok(!replay.ok);
-    assert.match(await replay.text(), new RegExp(SESSION_CODES.STATUS_UNKNOWN));
-    assert.deepEqual(
-      host.ledger.calls.map((call) => [call.seller, call.type]),
-      [
-        [a.role.nodeId, 'deposit'],
-        [a.role.nodeId, 'refund'],
-        [b.role.nodeId, 'deposit'],
-        [a.role.nodeId, 'deposit'],
-      ],
-    );
-  },
-);
+async function askSeller(
+  host: Awaited<ReturnType<typeof httpMultisellerHost>>,
+  owner: Awaited<ReturnType<typeof buyerClient>>['owner'],
+  seller: { nodeId: string; owner: string },
+  content: string,
+) {
+  const url = host.buyer().url;
+  const policy = parseBuyerApiPolicy(
+    await (await owner(new URL(BUYER_API.STATUS_PATH, url))).json(),
+  );
+  const { inputAtomicPerMtok, outputAtomicPerMtok } = host.catalogPrices.get(
+    seller.nodeId,
+  )!;
+  const choice: BuyerSellerChoice = {
+    modelId: MODEL_IDS.QWEN3_0_6B,
+    variant: null,
+    quantization: 'Q4_K_M',
+    owner: seller.owner,
+    nodeId: seller.nodeId,
+    contextTokens: 64000,
+    expiresAt: Date.now() + 60_000,
+    inputAtomicPerMtok,
+    outputAtomicPerMtok,
+  };
+  return owner(new URL(BUYER_API.CHANNEL_CHAT_PATH, url), {
+    method: 'POST',
+    signal: host.signal,
+    headers: {
+      'content-type': 'application/json',
+      'if-match': JSON.stringify(policy.policyId),
+    },
+    body: JSON.stringify({
+      [BUYER_API.SELLER_CHOICE_FIELD]: choice,
+      model: MODEL_IDS.QWEN3_0_6B,
+      messages: [{ role: FREE_CHAT_ROLES.USER, content }],
+      max_completion_tokens: 128,
+      stream: true,
+    }),
+  });
+}
+
+for (const chosen of [false, true])
+  void test(
+    `after a settled interruption another paid seller answers at once and the same seller${chosen ? ', now chosen by hand,' : ''} opens a new channel`,
+    { skip: NATIVE_CAPABILITY.transportSkip },
+    async (t) => {
+      const request = globalThis.fetch;
+      const host = await httpMultisellerHost(
+        undefined,
+        null,
+        OFFER_PRICING_KINDS.PAID,
+      );
+      t.after(host.close);
+      const a = host.sellers[0]!;
+      const b = host.sellers[1]!;
+      let available = a.role.nodeId;
+      const list = host.index.storage.list.bind(host.index.storage);
+      host.index.storage.list = async (query) =>
+        (await list(query)).filter((row) => row.nodeId === available);
+      const { delegated, owner } = await buyerClient(host, request, '100000');
+      const ask = (content: string, signal: AbortSignal = host.signal) =>
+        request(host.buyer().url, {
+          method: 'POST',
+          signal,
+          headers: {
+            authorization: 'Bearer ' + delegated,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({
+            model: MODEL_IDS.QWEN3_0_6B,
+            messages: [{ role: FREE_CHAT_ROLES.USER, content }],
+            max_completion_tokens: 128,
+            stream: true,
+          }),
+        });
+      await a.call(HTTP_MULTI_METHODS.HOLD);
+      const cut = new AbortController();
+      t.after(() => cut.abort());
+      const response = await ask(
+        'interrupted question',
+        AbortSignal.any([host.signal, cut.signal]),
+      );
+      assert.equal(response.status, 200);
+      assert.ok(response.body);
+      const reader = response.body.getReader();
+      let text = '';
+      while (!text.includes(interruptedFragment.trim())) {
+        const chunk = await reader.read();
+        assert.ok(!chunk.done);
+        text += Buffer.from(chunk.value).toString();
+      }
+      cut.abort();
+      await acceptanceWait(
+        async () => (await a.health()).cancellations === 1,
+        host.signal,
+      );
+      await acceptanceWait(
+        async () =>
+          (await inspectBatchPool(batchPoolPathsIn(process.env))).every(
+            (row) => row.requestId === null && !row.uncertain,
+          ),
+        host.signal,
+        2 * BUYER_PAYMENT_REVIEW.deadlineMs + BUYER_PAYMENT_REVIEW.followUpMs,
+      );
+      await a.call(HTTP_MULTI_METHODS.RELEASE);
+      available = b.role.nodeId;
+      const other = await ask('question for another seller');
+      const otherAnswer = await other.text();
+      assert.equal(other.status, 200, otherAnswer);
+      assert.ok(streamed(otherAnswer).includes(httpMultiText(1)), otherAnswer);
+      available = a.role.nodeId;
+      const again = chosen
+        ? await askSeller(host, owner, a.role, 'question for the same seller')
+        : await ask('question for the same seller');
+      const sameAnswer = await again.text();
+      assert.equal(again.status, 200, sameAnswer);
+      assert.ok(
+        streamed(sameAnswer).includes(interruptedFragment.trim()),
+        sameAnswer,
+      );
+      assert.match(sameAnswer, /"finish_reason":"stop"/);
+      const replay = await ask('interrupted question');
+      assert.ok(!replay.ok);
+      assert.match(
+        await replay.text(),
+        new RegExp(SESSION_CODES.STATUS_UNKNOWN),
+      );
+      assert.deepEqual(
+        host.ledger.calls.map((call) => [call.seller, call.type]),
+        [
+          [a.role.nodeId, 'deposit'],
+          [a.role.nodeId, 'refund'],
+          [b.role.nodeId, 'deposit'],
+          [a.role.nodeId, 'deposit'],
+        ],
+      );
+    },
+  );
 
 function lateCase(
   name: string,

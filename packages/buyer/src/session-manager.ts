@@ -34,7 +34,10 @@ import {
   sellerReplacementAuthorized,
 } from './channel-eligibility';
 import type { InspectBuyerChannel } from './channel-eligibility-http';
-import { reconciledEligibility } from './channel-reconcile-eligibility';
+import {
+  reconciledEligibility,
+  type ChannelReview,
+} from './channel-reconcile-eligibility';
 import {
   credentialGateFor,
   openingReconcilerFor,
@@ -86,6 +89,7 @@ export interface SessionState extends retiring.RetirementState, KeyReviewState {
   releaseOpening?: ReleaseOpening;
   releaseHeldOpening?: ReleaseHeld;
   checkHeldOpening?: CheckHeld;
+  closedReview?: ChannelReview;
   unsentOpenings?: UnsentOpeningFlights;
   openingIntent?: AsyncLocalStorage<string | undefined>;
   selections: Map<string, SelectionEntry>;
@@ -274,6 +278,7 @@ function checkSelectedChannel(
       ]),
       reconcile,
       credentialGateFor(state),
+      state.closedReview,
     );
     const eligible = requoted ? requotedChannel(result) : result;
     if (eligible.blocker === BUYER_KEY_CODES.REVIEW)

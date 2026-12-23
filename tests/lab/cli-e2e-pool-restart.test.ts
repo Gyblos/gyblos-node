@@ -147,7 +147,7 @@ void test(
 );
 
 void test(
-  'a buyer killed while the seller settles its exhausted channel stays blocked until withdraw records the seller close',
+  'a buyer killed while the seller settles its exhausted channel opens another one with that seller without a withdraw',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
     const host = await cliE2eHost();
@@ -162,27 +162,20 @@ void test(
       assert.equal(held[0]!.uncertain, true);
       await buyer.start();
       const generations = seller.generations();
-      assert.deepEqual(await buyer.ask('synthetic blocked question'), {
-        status: 503,
-        error: 'PAID_BUYER_UNRESOLVED_PAYMENT',
-        neverSent: true,
-      });
-      assert.equal(seller.generations(), generations);
-      assert.equal((await buyer.current().stop()).code, 0);
-      const sent = host.chain.sent().length;
-
-      const withdraw = await buyer.run(['buyer', 'withdraw', '--yes']);
-      assert.equal(withdraw.code, 0, withdraw.stdout + withdraw.stderr);
-      const [closed] = await buyer.pool();
-      assert.equal(
-        closed?.stored?.snapshot.channelId,
+      const reply = await served(buyer, 'synthetic question after restart');
+      assert.equal(reply.execution, 'paid', JSON.stringify(reply));
+      assert.equal(reply.payment?.cumulativeAtomic, String(CHARGE));
+      assert.equal(seller.generations(), generations + 1);
+      const pool = await buyer.pool();
+      assert.equal(pool.length, 1);
+      assert.notEqual(
+        pool[0]!.stored?.snapshot.channelId,
         exhausted?.stored?.snapshot.channelId,
       );
-      assert.equal(closed?.stored?.snapshot.state, 'closed');
-      assert.equal(closed?.uncertain, false);
-      assert.equal(closed?.refundedAtomic, String(SMALL_DEPOSIT - 2n * CHARGE));
-      assert.equal(host.chain.sent().length, sent);
-      assert.equal(await buyer.balance(), funded - 2n * CHARGE);
+      assert.equal(pool[0]!.uncertain, false);
+      assert.equal(pool[0]!.requestId, null);
+      assert.equal(await buyer.balance(), funded - 2n * CHARGE - SMALL_DEPOSIT);
+      assert.deepEqual(host.chain.errors(), []);
       assert.equal(host.externalBlocked(), false);
     } finally {
       await host.close();
