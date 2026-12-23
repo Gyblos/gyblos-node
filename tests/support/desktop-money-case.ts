@@ -19,6 +19,8 @@ export const MONEY_CASE = {
   OPENING_LONG: 'opening-long',
   OPENING_OTHER_WALLET: 'opening-other-wallet',
   OPENING_AFTER_IDLE: 'opening-after-idle',
+  OPENING_AFTER_SLEEP: 'opening-after-sleep',
+  OPENING_OLD_READING: 'opening-old-reading',
   OPENING_RENEWED: 'opening-renewed',
   OPENING_AFTER_SPENT: 'opening-after-spent',
   SELLER_UNREAD: 'seller-unread',
@@ -28,7 +30,7 @@ export type MoneyCase = (typeof MONEY_CASE)[keyof typeof MONEY_CASE];
 export const MONEY_PAGE = {
   SEPARATOR: ' | ',
   RESULT_ID: 'money-result',
-  OPENING_LIMIT_MS: 1800,
+  OPENING_LIMIT_MS: 4000,
 } as const;
 export const PAYER = 'BcCTMCyWh1GHxKTfavFh5tTJ1pRNwtkdiRnXH78MDEb';
 export const OTHER_PAYER = 'So11111111111111111111111111111111111111112';

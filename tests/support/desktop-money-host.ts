@@ -1,0 +1,77 @@
+import { MAINNET } from '@gyblos/config/network';
+import { CHANNEL_ROWS } from '@gyblos/desktop/channel-rows';
+import type { BuyerFunding } from '@gyblos/desktop/funding-model';
+
+import { MONEY_CASE, MONEY_PAGE, wallet } from './desktop-money-case';
+
+export const LONG_TIMER_MS = 1000;
+export const SHORT_TIMER_MS = 40;
+export const seen = { lists: 0, reads: 0, watched: 0, sleptMs: 0 };
+
+function shortened(ms: number) {
+  const limit = MONEY_PAGE.OPENING_LIMIT_MS;
+  const early = CHANNEL_ROWS.openingTotalMs - ms;
+  return early < limit && location.hash.slice(1) !== MONEY_CASE.OUTAGE
+    ? limit - early
+    : SHORT_TIMER_MS;
+}
+
+let underlying: Promise<string | null> | undefined;
+function walletRead() {
+  seen.reads++;
+  underlying ??= (async () => {
+    const { atomic, readMs } = wallet;
+    await sleep(readMs);
+    underlying = undefined;
+    return atomic;
+  })();
+  return underlying;
+}
+export const delays: number[] = [];
+const nativeNow = Date.now.bind(Date);
+const nativeTimeout = window.setTimeout.bind(window);
+const nativeInterval = window.setInterval.bind(window);
+export const sleep = (ms: number) =>
+  new Promise<void>((resolve) => void nativeTimeout(resolve, ms));
+
+export function installHost() {
+  Date.now = () => nativeNow() + seen.sleptMs;
+  Object.assign(window, {
+    setTimeout: (run: () => void, ms = 0) => {
+      if (ms < LONG_TIMER_MS) return nativeTimeout(run, ms);
+      return nativeTimeout(() => {
+        delays.push(ms);
+        run();
+      }, shortened(ms));
+    },
+    setInterval: (run: () => void, ms = 0) =>
+      nativeInterval(run, ms < LONG_TIMER_MS ? ms : SHORT_TIMER_MS),
+    desktopFunding: {
+      balance: async (offerId?: string): Promise<BuyerFunding | null> => {
+        const silent =
+          wallet.silent ||
+          wallet.misses > 0 ||
+          (wallet.sellerSilent && offerId !== undefined);
+        if (wallet.misses > 0) wallet.misses--;
+        const atomic = await walletRead();
+        if (silent) return null;
+        return {
+          network: MAINNET,
+          payer: wallet.payer,
+          balanceAtomic: atomic,
+          faucetAvailable: false,
+          channelRemainingAtomic: null,
+          ...(atomic === null && { lastBalanceAtomic: '2000000' }),
+        };
+      },
+    },
+    desktopChannels: {
+      list: async () => {
+        seen.lists++;
+        const channels = [...wallet.channels];
+        await sleep(wallet.listMs);
+        return { channels, solLamports: null };
+      },
+    },
+  });
+}

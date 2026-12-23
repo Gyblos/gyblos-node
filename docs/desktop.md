@@ -150,8 +150,9 @@ confirmed one. Total reads "Unknown" when anything else moved, when a channel is
 returning its money, when the app started during the opening, and one minute
 after the last reading that confirmed it. While Total is unknown during an
 opening, Available is the wallet balance as read, which may still include the
-deposit. When a question starts and no recent reading confirms the Total, the
-bar reads the wallet again. A balance cannot tell the deposit from another
+deposit. The minute counts from the start of that balance read. While a question
+runs and no recent reading confirms the Total, the bar reads the wallet again,
+about once a minute at most. A balance cannot tell the deposit from another
 transfer of exactly the same amount made after that last reading. When a deposit
 enters, opens in or leaves a channel, and when the first list names a live
 channel, Total waits for a balance read that started after the change

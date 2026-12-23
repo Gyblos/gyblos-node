@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 
 import type { BuyerFunding } from '../funding/model';
 import { CHANNEL_ROWS } from './channel-rows';
@@ -68,14 +68,14 @@ function useKnownTotal(
   if (owner !== knownFor) setKnownFor(owner);
   if (next !== known) setKnown(next);
   const confirmed = next?.since;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (confirmed === undefined) return;
-    const timer = setTimeout(
-      () => setExpired(confirmed),
-      CHANNEL_ROWS.openingTotalMs,
-    );
+    const expire = () => setExpired(confirmed);
+    const left = confirmed + CHANNEL_ROWS.openingTotalMs - Date.now();
+    if (left <= 0) return expire();
+    const timer = setTimeout(expire, left);
     return () => clearTimeout(timer);
-  }, [confirmed]);
+  }, [confirmed, opening]);
   const renew =
     active && busy && !opening && !next && wallet ? wallet.payer : null;
   useEffect(() => {

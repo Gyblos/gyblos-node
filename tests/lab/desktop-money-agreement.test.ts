@@ -223,11 +223,17 @@ void test('a channel that keeps opening too long goes back to an unknown Total',
 });
 
 void test('a Total confirmed long before the opening is not kept while it opens', async () => {
-  const { frames } = await run(MONEY_CASE.OPENING_AFTER_IDLE);
-  const opening = frames.filter((frame) => frame.includes('1.00 opening'));
-  assert.ok(opening.length > 0);
-  for (const frame of opening)
-    assert.match(frame, /Total USDC (Unknown|Checking…) /);
+  for (const name of [
+    MONEY_CASE.OPENING_AFTER_IDLE,
+    MONEY_CASE.OPENING_AFTER_SLEEP,
+    MONEY_CASE.OPENING_OLD_READING,
+  ]) {
+    const { frames } = await run(name);
+    const opening = frames.filter((frame) => frame.includes('1.00 opening'));
+    assert.ok(opening.length > 0, name);
+    for (const frame of opening)
+      assert.match(frame, /Total USDC (Unknown|Checking…) /, name);
+  }
 });
 
 void test('a question asked after a long pause reads the wallet again, so Total stays while its channel opens', async () => {
