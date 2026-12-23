@@ -3,8 +3,7 @@ import test from 'node:test';
 
 import { CONTROL_CAPACITY } from '@gyblos/core/constants';
 import { SELLER_LIMIT_CEILINGS } from '@gyblos/node/constants';
-import { sellerCapacity } from '@gyblos/node/control-readiness';
-import { sellerLimits } from '@gyblos/node/node-config-limits';
+import { sellerCapacity, sellerLimits } from '@gyblos/node/node-config-limits';
 
 void test('without a limit a seller has no shared slots and one paid turn', () => {
   assert.deepEqual(sellerCapacity(sellerLimits()), {

@@ -2,6 +2,7 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import {
+  batchSessionSpent,
   inspectBatchPool,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
@@ -29,6 +30,7 @@ export interface BuyerChannelRow {
   usedAtomic: string;
   depositAtomic: string;
   depositPending: boolean;
+  refundSettled: boolean;
   expiresAt: number;
   returnsAtomic: string | null;
   withdrawDelaySeconds: number;
@@ -91,12 +93,15 @@ function holdsNoChannel(entry: BatchPoolEntry) {
   );
 }
 
+function used({ stored }: BatchPoolEntry) {
+  return stored ? batchSessionSpent(stored) : '0';
+}
+
 function returns(entry: BatchPoolEntry, state: BuyerChannelState) {
   if (state === BUYER_CHANNEL_STATES.UNCERTAIN) return null;
   if (state === BUYER_CHANNEL_STATES.CLOSED && entry.refundedAtomic !== '0')
     return entry.refundedAtomic;
-  const used = BigInt(entry.stored?.snapshot.cumulativeAtomic ?? '0');
-  return String(BigInt(entry.terms.depositAtomic) - used);
+  return String(BigInt(entry.terms.depositAtomic) - BigInt(used(entry)));
 }
 
 export function buyerChannelRows(
@@ -112,9 +117,10 @@ export function buyerChannelRows(
         seller: entry.terms.owner,
         channelId: entry.stored?.snapshot.channelId ?? '',
         state,
-        usedAtomic: entry.stored?.snapshot.cumulativeAtomic ?? '0',
+        usedAtomic: used(entry),
         depositAtomic: entry.terms.depositAtomic,
         depositPending: depositPending(entry),
+        refundSettled: entry.stored?.settling === true,
         expiresAt: entry.terms.expiresAt,
         returnsAtomic: returns(entry, state),
         withdrawDelaySeconds: entry.terms.withdrawDelaySeconds,

@@ -5,6 +5,7 @@ import {
   BATCH_METHODS,
   buildBatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { parallelChannels } from '../support/seller-parallel-channels';
@@ -153,7 +154,7 @@ void test('two new buyers opening their channels at the same time both open and 
     assert.equal((await f.saved(buyer)).cumulativeAtomic, String(OPENING));
 });
 
-void test('a buyer beyond the operations a seller runs at once is refused until one of them ends', async (t) => {
+void test('a question beyond the operations a seller runs at once is refused as busy until one of them ends', async (t) => {
   const f = await parallelChannels(t, { buyers: 3, maxOperations: 2 });
   for (const buyer of [0, 1, 2]) await f.ask(buyer, 1, 'open');
   const gates = [f.hold('slow'), f.hold('quicker')];
@@ -165,11 +166,20 @@ void test('a buyer beyond the operations a seller runs at once is refused until 
       method: BATCH_METHODS.SNAPSHOT,
       params: { channelId: before.channelId },
     });
-  await assert.rejects(read(), { code: SESSION_CODES.BUSY });
+  const { offers } = f;
+  const question = buildBatchExecutionRequest(
+    before.channelId,
+    await offers[2]!.quote(2),
+    offers[2]!.input,
+  );
+  const send = () =>
+    f.exchange(2, { method: BATCH_METHODS.EXECUTE, params: question });
+  await assert.rejects(send(), { code: PAID_EXECUTION_CODES.BUSY });
+  await assert.doesNotReject(read());
   assert.deepEqual(await f.saved(2), before);
   gates[0]!.release();
   await within(answers[0]!);
-  await assert.doesNotReject(within(read()));
+  assert.ok('bill' in (await within(send())));
   gates[1]!.release();
   await within(answers[1]!);
 });

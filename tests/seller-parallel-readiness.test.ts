@@ -6,6 +6,7 @@ import { GenerationSlots } from '@gyblos/core/generation-slots';
 import { observeControlReadiness } from '@gyblos/node/control-readiness';
 import {
   ENGINE_DONE_REASONS,
+  ENGINE_ERROR_CODES,
   FREE_EXECUTION_CODES,
   MODEL_IDENTITIES,
 } from '@gyblos/protocol/constants';
@@ -28,9 +29,10 @@ const RESULT: EngineResult = {
   },
 };
 
-function parallelSeller(start = 10_000) {
+function parallelSeller(start = 10_000, places = 5) {
   let now = start;
   let checks = 0;
+  let outcome: ReturnType<typeof batchDeferred<Error | void>> | undefined;
   const running: (() => void)[] = [];
   const failing: ((error: Error) => void)[] = [];
   const model = { name: 'synthetic', digest: 'synthetic', contextTokens: 2048 };
@@ -60,10 +62,12 @@ function parallelSeller(start = 10_000) {
       timeoutMs: 1000,
       check: async () => {
         checks++;
+        const failure = await outcome?.promise;
+        if (failure) throw failure;
         return { model, offerExpiresAt: now + 100 };
       },
     },
-    { perOffer: 5, slots: new GenerationSlots(5) },
+    { perOffer: places, slots: new GenerationSlots(places) },
   );
   const generate = (signal?: AbortSignal) => {
     const work = observed.engine.generate({
@@ -84,6 +88,10 @@ function parallelSeller(start = 10_000) {
     fail: (index: number) => failing[index]!(new Error('Synthetic 429')),
     generations: () => running.length,
     checks: () => checks,
+    holdCheck: () => {
+      outcome = batchDeferred<Error | void>();
+      return outcome;
+    },
     now: () => now,
     setNow: (value: number) => {
       now = value;
@@ -176,4 +184,53 @@ void test('a neighbour finishing while a quote is signed does not make that quot
   await first;
   release.resolve();
   await assert.doesNotReject(quote);
+});
+
+void test('a running check leaves the other places of the seller open while the previous check is valid', async (t) => {
+  const seller = parallelSeller(10_000, 2);
+  t.after(() => seller.observed.stop());
+  const check = seller.holdCheck();
+  seller.setNow(10_090);
+  const checking = seller.observed.tick();
+  assert.equal(seller.ready(), true);
+  assert.equal(seller.observed.readiness().busy, false);
+  const hold = seller.observed.reserve();
+  assert.ok(hold);
+  assert.equal(seller.observed.readiness().busy, true);
+  assert.equal(seller.ready(), true);
+  hold.release();
+  check.resolve();
+  assert.equal(await checking, true);
+});
+
+void test('with one place a running check makes the seller busy, never expired', async (t) => {
+  const seller = parallelSeller(10_000, 1);
+  t.after(() => seller.observed.stop());
+  const check = seller.holdCheck();
+  seller.setNow(10_090);
+  const checking = seller.observed.tick();
+  assert.equal(seller.observed.readiness().busy, true);
+  assert.equal(seller.ready(), true);
+  assert.equal(seller.observed.reserve(), undefined);
+  check.resolve();
+  assert.equal(await checking, true);
+  assert.ok(seller.observed.reserve());
+});
+
+void test('a check that fails refuses a request that already had its place', async (t) => {
+  const seller = parallelSeller(10_000, 2);
+  t.after(() => seller.observed.stop());
+  const check = seller.holdCheck();
+  seller.setNow(10_090);
+  const checking = seller.observed.tick();
+  const hold = seller.observed.reserve();
+  assert.ok(hold);
+  check.resolve(new Error('Synthetic engine failure'));
+  assert.equal(await checking, false);
+  assert.equal(seller.ready(), false);
+  await assert.rejects(
+    hold.engine.generate({ prompt: 'synthetic', maxTokens: 1 }),
+    { code: ENGINE_ERROR_CODES.UNAVAILABLE },
+  );
+  assert.equal(seller.generations(), 0);
 });

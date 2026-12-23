@@ -19,7 +19,7 @@ export function thinkingPatch(target: string, base: string, source: string) {
         ],
         [
           '  if (!model.catalogId) return null;\n  const support = MODEL_CATALOG.find(\n    (item) => item.id === model.catalogId,\n  )?.reasoning;\n  if (!support || support.levels.length < 2) return null;\n',
-          '  const support = previewReasoningSupport(model.catalogId);\n  if (!support) return null;\n',
+          '  const support = previewReasoningSupport(model.catalogId);\n',
         ],
       ],
     );

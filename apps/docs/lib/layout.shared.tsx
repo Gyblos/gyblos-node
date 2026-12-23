@@ -100,8 +100,8 @@ export function baseOptions(locale: string): BaseLayoutProps {
     links: [
       {
         type: 'icon',
-        text: 'gyblos.com',
-        label: 'gyblos.com',
+        text: 'gyblos.tech',
+        label: 'gyblos.tech',
         icon: <WebsiteIcon />,
         url: locale === 'es' ? `${websiteUrl}/es` : websiteUrl,
         external: true,

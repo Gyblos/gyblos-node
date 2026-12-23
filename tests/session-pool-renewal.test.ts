@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { UnopenedQuoteError } from '@gyblos/node/batch-buyer';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { multisellerLoopback } from './support/multiseller-session';
@@ -13,6 +15,7 @@ async function exhaustedPool(
   renewalBudgetAtomic: string,
   both = false,
   renewalDeposit = '10000',
+  renewalMs = 0,
 ) {
   const f = await multisellerLoopback(renewalBudgetAtomic);
   t.after(f.close);
@@ -34,6 +37,10 @@ async function exhaustedPool(
             ...(await pool.backend(id)),
             availableBalance: async () => '1000000',
           }),
+          renew: async (...renewal) => {
+            await pool.renew(...renewal);
+            f.a.time(f.a.now() + renewalMs);
+          },
         };
       },
       policy: policy(depositAtomic),
@@ -81,4 +88,17 @@ void test('the live limit refuses a renewal whose new deposit plus the other sel
     after.map((row) => [row.requestId, row.uncertain]),
     before.map(() => [null, false]),
   );
+});
+
+void test('a question whose quote ends while the spent channel is closed and replaced asks for a new quote before it opens the next one', async (t) => {
+  const { f, offer, ask } = await exhaustedPool(
+    t,
+    '20000',
+    false,
+    '10000',
+    CONTROL_LIMITS.quoteLifetimeMs,
+  );
+  await assert.rejects(ask(), UnopenedQuoteError);
+  assert.deepEqual(f.a.calls, ['deposit', 'refund']);
+  assert.equal(offer.generations(), 1);
 });

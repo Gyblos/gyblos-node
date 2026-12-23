@@ -11,7 +11,11 @@ import {
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
-import { batchOpeningAbsent, replaceableOpening } from './batch-opening-proof';
+import {
+  batchOpeningAbsent,
+  openingClaimed,
+  replaceableOpening,
+} from './batch-opening-proof';
 import {
   admitRenewal,
   fundDeposit,
@@ -21,6 +25,7 @@ import {
   spendableAtomic,
   type PoolContext,
 } from './batch-pool-authority';
+import { markInterruptedOpenings } from './batch-pool-interrupted';
 import {
   budget,
   covers,
@@ -50,9 +55,13 @@ import type {
 } from './batch-pool-types';
 import { termsFor } from './batch-session-checks';
 import { untilPublication } from './batch-session-io';
-import { emptyPreparation } from './batch-session-opening-release';
+import {
+  emptyPreparation,
+  neverRecorded,
+} from './batch-session-opening-release';
 import { inspectBatchSession, storedBatchSession } from './batch-session-state';
 import { serial } from './batch-session-store';
+import type { UnconfirmedDeposit } from './batch-session-types';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
 export async function inspectBatchPool(
@@ -199,35 +208,17 @@ async function resolve(
     record.state === SESSION_STATES.CLOSED && record.settlement !== null;
   const accepted =
     row.requestId !== null && record.requests[row.requestId]?.accepted === true;
-  const pristine =
-    record.hints === null &&
-    record.opening === null &&
-    Object.keys(record.requests).length === 0;
-  // The marker precedes begin(), which persists this request before any prompt write.
+  const unused = Object.keys(record.requests).length === 0;
+  const pristine = emptyPreparation(record);
   const checking =
     unsentRequestId ??
-    (record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] === record.channelId
-      ? row.requestId
-      : undefined);
+    (unused || openingClaimed(record) ? row.requestId : undefined);
   const declined =
     row.requestId !== null &&
     record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] ===
       row.requestId &&
     !Object.hasOwn(record.requests, row.requestId);
-  const unsent =
-    checking === row.requestId &&
-    typeof checking === 'string' &&
-    !Object.hasOwn(record.requests, checking) &&
-    Object.keys(record.pending).every(
-      (key) =>
-        key === BATCH_BUYER_CHECKPOINTS.OPENING_SENT ||
-        (unsentRequestId !== undefined &&
-          key === BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST &&
-          record.pending[key] !== unsentRequestId),
-    ) &&
-    (pristine ||
-      (record.state === SESSION_STATES.OPEN &&
-        Object.values(record.requests).every((request) => request.accepted)));
+  const unsent = checking === row.requestId && neverRecorded(record, checking);
   if (
     batchOpeningAbsent(record) === undefined &&
     !closed &&
@@ -259,11 +250,12 @@ async function resolve(
   return true;
 }
 async function liveRows(
-  paths: BatchPoolOptions['paths'],
+  options: BatchPoolOptions,
   store: PoolContext['store'],
 ) {
   try {
-    return await poolLive(paths, store.read().entries);
+    await markInterruptedOpenings(options, store.read().entries);
+    return await poolLive(options.paths, store.read().entries);
   } catch (error) {
     await store.dispose();
     throw error;
@@ -291,7 +283,7 @@ export async function openBatchBuyerPool(
     if (!row) return sessionFail(SESSION_CODES.BINDING);
     return row;
   };
-  const live = await liveRows(options.paths, store);
+  const live = await liveRows(options, store);
   const context: PoolContext = {
     hints: new Map(),
     options,
@@ -330,6 +322,8 @@ export async function openBatchBuyerPool(
           Object.hasOwn(record.requests, requestId)
         )
           return sessionFail(SESSION_CODES.UNVERIFIED);
+        if (record.state === SESSION_STATES.CLOSING)
+          return sessionFail(SESSION_CODES.CLOSED);
         await store.update((next) => {
           const row = next.entries.find(
             (entry) => entry.terms.sellerNodeId === id,
@@ -375,21 +369,21 @@ function balanceReaders(
     availableBalance: (terms, signal) =>
       exclusive(() => poolAvailableBalance(options, terms, signal)),
     spendableBalance: (terms, signal) =>
-      exclusive(async () => {
-        const balance = await poolAvailableBalance(options, terms, signal);
-        return balance === null
-          ? null
-          : spendableAtomic(context, terms.sellerNodeId, balance);
-      }),
+      exclusive(() =>
+        spendableAtomic(context, terms.sellerNodeId, (unconfirmed) =>
+          poolAvailableBalance(options, terms, signal, unconfirmed),
+        ),
+      ),
   };
 }
 async function poolAvailableBalance(
   options: BatchPoolOptions,
   terms: PaymentSessionTerms,
   signal: AbortSignal,
+  unconfirmed?: readonly UnconfirmedDeposit[],
 ) {
   const backend = await options.backend(
     batchPoolChannelPaths(options.paths, terms.sellerNodeId),
   );
-  return backend.availableBalance?.(terms, signal) ?? null;
+  return backend.availableBalance?.(terms, signal, unconfirmed) ?? null;
 }

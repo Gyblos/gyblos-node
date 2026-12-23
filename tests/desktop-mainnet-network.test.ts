@@ -255,7 +255,7 @@ void test('the mainnet catalog reads the mainnet index and shows only mainnet US
 void test('mainnet USDC policies are accepted and shown in USDC, other mainnet mints are not', () => {
   assert.equal(x402Policy(mainnetPolicy()).network, MAINNET);
   assert.throws(() => x402Policy({ ...mainnetPolicy(), mint: DEVNET_USDC }));
-  assert.equal(x402Amount('1500000', { mint: MAINNET_USDC }), '1.500000');
+  assert.equal(x402Amount('1500000', { mint: MAINNET_USDC }), '1.5');
   assert.equal(
     usdcApiAmount('1500000', { network: MAINNET, mint: MAINNET_USDC, payer }),
     '1.5 USDC',

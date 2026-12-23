@@ -43,8 +43,10 @@ import {
   closeSuccess,
   type CloseReport,
 } from './buyer-channel-close-json';
-import { startupMessage } from './buyer-free-main';
+import { startupFailure } from './buyer-free-main';
+import { missingBuyer, UNREADABLE_RECORDS } from './buyer-home-state';
 import { mainnetQuestion, terminalConfirm } from './buyer-withdraw-paid';
+import { CLI_FAILURE_CODES } from './cli-constants';
 import { CHANNEL_CLOSE_ERRORS, withdrawCode } from './cli-failure';
 import { jsonRequested, stdoutOutput } from './cli-json';
 import {
@@ -57,8 +59,6 @@ import {
 
 const CLOSE_USAGE = `Usage: gyblos buyer channels ${BUYER_CHANNELS_COMMANDS.CLOSE} <seller id prefix> [--yes] [--json]\n`;
 const SELLER_ID_PREFIX = /^[0-9a-f]+$/;
-export const CHANNELS_UNREADABLE =
-  'the payment channels could not be read; try again.\n';
 const openingRefusal = (seller: string) =>
   `The channel with seller ${seller} is still opening; nothing was closed. Try again in a minute.\n`;
 const uncertainRefusal = (seller: string) =>
@@ -121,27 +121,28 @@ async function reportStopFailure(deps: CloseDeps) {
   }
 }
 
-function refusedState(row: BuyerChannelRow, seller: string, fail: CloseFail) {
-  if (row.state === BUYER_CHANNEL_STATES.UNCERTAIN)
-    return fail(CHANNEL_CLOSE_ERRORS.UNCERTAIN, uncertainRefusal(seller));
-  if (row.state === BUYER_CHANNEL_STATES.OPENING)
-    return fail(CHANNEL_CLOSE_ERRORS.OPENING, openingRefusal(seller));
-  return undefined;
-}
-
 async function cooperative(
   deps: CloseDeps,
   row: BuyerChannelRow,
   seller: string,
   fail: CloseFail,
-): Promise<BuyerChannelClose | number> {
+): Promise<BuyerChannelClose | number | undefined> {
   let host: CloseHost;
   try {
     host = await (deps.start ?? startOwnBuyer)();
   } catch (error) {
+    const { entry, message } = await startupFailure(
+      error,
+      deps.environment ?? process.env,
+    );
+    const unreadable = entry === CLI_FAILURE_CODES.PRIVATE_FILE_UNREADABLE;
     return fail(
-      CHANNEL_CLOSE_ERRORS.START,
-      `${startupMessage(error)}\nNothing was closed. With every buyer stopped, \`gyblos buyer withdraw\` can also close it on chain.\n`,
+      entry === CLI_FAILURE_CODES.ALREADY_RUNNING
+        ? CHANNEL_CLOSE_ERRORS.RUNNING
+        : unreadable
+          ? CHANNEL_CLOSE_ERRORS.UNREADABLE
+          : CHANNEL_CLOSE_ERRORS.START,
+      `${message}\nNothing was closed. With every buyer stopped, \`gyblos buyer withdraw\` can also close it on chain.\n`,
     );
   }
   try {
@@ -156,6 +157,11 @@ async function cooperative(
     );
   } catch (error) {
     const code = error instanceof PaymentSessionError ? error.code : undefined;
+    if (
+      code === SESSION_CODES.INVALID &&
+      row.state === BUYER_CHANNEL_STATES.OPENING
+    )
+      return undefined;
     return fail(
       code === SESSION_CODES.BUSY
         ? code
@@ -236,13 +242,7 @@ async function fallback(
         : PAID_WITHDRAW_CODES.FAILED;
     return fail(withdrawCode(message), message + '\n');
   }
-  if (result.step === WITHDRAW_STEPS.NOTHING) {
-    report.outcome = 'nothing';
-    io.out(
-      'Nothing was left to withdraw on chain for this channel; run `gyblos buyer channels` to see its state.\n',
-    );
-    return undefined;
-  }
+  if (result.step === WITHDRAW_STEPS.NOTHING) return nothingLeft(io, report);
   const wait =
     result.retryAfterSeconds === null
       ? ''
@@ -304,8 +304,12 @@ export async function closeMain(
       (deps.now ?? Date.now)(),
     );
   } catch {
-    return fail(CHANNEL_CLOSE_ERRORS.UNREADABLE, CHANNELS_UNREADABLE);
+    return fail(CHANNEL_CLOSE_ERRORS.UNREADABLE, UNREADABLE_RECORDS + '\n');
   }
+  const missing = rows.length
+    ? undefined
+    : await missingBuyer(deps.environment ?? process.env);
+  if (missing) return fail(CHANNEL_CLOSE_ERRORS.MISSING, missing.cause + '\n');
   const found = rows.filter((row) => row.sellerNodeId.startsWith(parsed.query));
   if (found.length !== 1)
     return fail(
@@ -319,8 +323,6 @@ export async function closeMain(
   const row = found[0]!;
   const seller = row.sellerNodeId.slice(0, ID_PREFIX_CHARS);
   report.seller = seller;
-  const refused = refusedState(row, seller, fail);
-  if (refused !== undefined) return refused;
   if (row.state === BUYER_CHANNEL_STATES.CLOSED) {
     report.outcome = 'closed';
     report.returnsAtomic = row.returnsAtomic ?? '0';
@@ -344,6 +346,14 @@ export async function closeMain(
   return failed ? code : succeed(code);
 }
 
+function nothingLeft(io: Output, report: CloseReport) {
+  report.outcome = 'nothing';
+  io.out(
+    'Nothing was left to withdraw on chain for this channel; run `gyblos buyer channels` to see its state.\n',
+  );
+  return undefined;
+}
+
 async function closeRow(
   deps: CloseDeps,
   json: boolean,
@@ -356,6 +366,7 @@ async function closeRow(
 ) {
   const closed = await cooperative(deps, row, seller, fail);
   if (typeof closed === 'number') return closed;
+  if (!closed) return nothingLeft(io, report);
   if (!closed.settlement)
     return fallback(
       deps,

@@ -36,10 +36,16 @@ export type OpeningHints = Map<
   { readonly signature: string; readonly rpc?: symbol }
 >;
 
+export interface UnconfirmedDeposit {
+  channelId: string;
+  depositAtomic: string;
+  openSlot: string;
+}
 export interface BatchBuyerBackend {
   availableBalance?(
     terms: PaymentSessionTerms,
     signal: AbortSignal,
+    unconfirmed?: readonly UnconfirmedDeposit[],
   ): Promise<string | null>;
   inspect(): Promise<BatchStoredSession | undefined>;
   create(terms: PaymentSessionTerms): Promise<SessionBuyer>;
@@ -169,7 +175,7 @@ export interface BatchSellerOptions extends BatchCommonOptions {
   // Created for an opening: a released session takes its slot back now, before the opening is stored.
   reclaimReleasedSlot?: boolean;
   verifiedOpening?: BatchDepositPayload;
-  openingFunds?: () => Promise<void>;
+  openingFunds?: (ended: Promise<unknown>) => Promise<void>;
   idleMs?: number;
   unusedIdleMs?: number;
   minSettlementAtomic?: string;
@@ -180,6 +186,7 @@ export interface BatchSellerOptions extends BatchCommonOptions {
 
 export interface BatchSellerContext {
   blockExecutions: Set<string>;
+  wholeExecutions: Set<string>;
   options: BatchSellerOptions;
   store: import('./batch-session-store').BatchStore;
   requirements: PaymentRequirements;

@@ -12,10 +12,10 @@ import {
 } from '@gyblos/protocol/control-validation';
 
 import { type ExplorerNetwork } from './config';
-import { ALL_TIME, UNITS } from './constants';
+import { UNITS } from './constants';
 import type { OfferedModel } from './discovery-shape';
 import { fetchJson } from './fetch-json';
-import type { RangeDays } from './range';
+import { modelKey } from './offers';
 import { requestNow } from './request-now';
 import { flag, record, SourceShapeError } from './validate';
 
@@ -23,7 +23,6 @@ type Identity = Pick<OfferedModel, 'modelId' | 'variant' | 'quantization'>;
 interface HistoryQuery {
   model?: Identity;
   nodeId?: string;
-  days: RangeDays;
 }
 export interface OfferPricePoint {
   at: number;
@@ -105,23 +104,8 @@ function addOffer(
   series.set(key, group);
 }
 
-function historyWindow(
-  days: RangeDays,
-  now: number,
-  retainedFrom: number,
-  snapshot: number,
-) {
-  const from =
-    days === ALL_TIME
-      ? retainedFrom
-      : Math.max(retainedFrom, now - days * UNITS.msPerDay);
-  const to = Math.min(now, snapshot);
-  if (to < from) throw new SourceShapeError('offer history coverage');
-  return { from, to };
-}
-
 export async function getOfferPriceHistory(
-  { model, nodeId, days }: HistoryQuery,
+  { model, nodeId }: HistoryQuery,
   network: ExplorerNetwork,
 ): Promise<OfferPriceHistory> {
   try {
@@ -131,22 +115,22 @@ export async function getOfferPriceHistory(
         ? controlIdentifier(model?.modelId)
         : controlHex(nodeId);
     const now = requestNow();
-    const count =
-      days === ALL_TIME ? DISCOVERY_READ_LIMITS.maxOfferHistoryDays : days;
+    const count = DISCOVERY_READ_LIMITS.maxOfferHistoryDays;
     const url = `${network.discoveryUrl}/offers/history?${field}=${encodeURIComponent(value)}&days=${count}`;
     const source = record(
       await fetchJson(url, 'offer history'),
       'offer history',
     );
-    const retainedFrom = controlInteger(source.from);
+    const from = controlInteger(source.from);
     const snapshot = controlInteger(source.generatedAt);
     if (
       source[field] !== value ||
       source.days !== count ||
-      snapshot - retainedFrom !== count * UNITS.msPerDay
+      snapshot - from !== count * UNITS.msPerDay
     )
       throw new SourceShapeError('offer history window');
-    const { from, to } = historyWindow(days, now, retainedFrom, snapshot);
+    const to = Math.min(now, snapshot);
+    if (to < from) throw new SourceShapeError('offer history coverage');
     const periods = controlArray(
       source.periods,
       DISCOVERY_READ_LIMITS.maxOfferHistoryPeriods,
@@ -192,4 +176,32 @@ export async function getOfferPriceHistory(
       to: 0,
     };
   }
+}
+
+export function priceSince(
+  history: {
+    error: boolean;
+    truncated: boolean;
+    from: number;
+    series: readonly (Identity & Pick<OfferPriceSeries, 'nodeId' | 'points'>)[];
+  },
+  nodeId: string,
+  offer: Identity & Pick<OfferedModel, 'pricing'>,
+): { at: number; exact: boolean } | null {
+  if (history.error) return null;
+  const key = modelKey(offer);
+  const input = BigInt(offer.pricing.inputAtomicPerMtok);
+  const output = BigInt(offer.pricing.outputAtomicPerMtok);
+  const newestFirst = history.series
+    .filter((item) => item.nodeId === nodeId && modelKey(item) === key)
+    .flatMap((item) => item.points)
+    .sort((left, right) => right.at - left.at);
+  const changed = newestFirst.findIndex(
+    (point) => point.input !== input || point.output !== output,
+  );
+  const same = changed < 0 ? newestFirst : newestFirst.slice(0, changed);
+  const at = same.at(-1)?.at;
+  if (at === undefined) return null;
+  const started = !history.truncated && at > history.from;
+  return { at, exact: changed >= 0 || started };
 }

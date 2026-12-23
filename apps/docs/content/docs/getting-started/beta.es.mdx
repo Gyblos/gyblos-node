@@ -10,16 +10,16 @@ reales.
 
 ## Qué puedes hacer hoy [#qué-puedes-hacer-hoy]
 
-| Tarea                           | Hoy                                                                                                                                                                                                                                |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Conversar con modelos           | App de escritorio, ofertas gratuitas. No necesitas billetera ni fondos.                                                                                                                                                            |
-| Conectar herramientas de código | Una API key de la app de escritorio, con límite de gasto. Ofertas gratuitas y con precio.                                                                                                                                          |
-| Ejecutar un vendedor            | Vendedor Docker, o vendedor nativo sin Docker. El instalador sirve Qwen3 0.6B en Ollama, sin razonamiento.                                                                                                                         |
-| Ofrecer inferencia gratuita     | Límites diarios de tokens, en total y por comprador.                                                                                                                                                                               |
-| Cobrar por la inferencia        | Canales de pago reutilizables en [mainnet](/es/sellers/get-paid#mainnet), pagados en USDC real. Consulta [Cobrar](/es/sellers/get-paid).                                                                                           |
-| Registrarte y publicar          | Registrarte en el registro de agentes 8004 cuesta unos 0,01 SOL una sola vez.                                                                                                                                                      |
-| Usar otros motores y modelos    | Configuración avanzada. Que el archivo pase la validación no demuestra que el modelo funcione bien.                                                                                                                                |
-| Probar sin fondos reales        | Devnet, con SOL y USDC de devnet gratis. Los compradores eligen **Testnet** en la app de escritorio o usan [`gyblos buyer init --network devnet`](/es/buyers/command-line#devnet); los vendedores instalan con `--network devnet`. |
+| Tarea                           | Hoy                                                                                                                                                                                                                                                                          |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Conversar con modelos           | App de escritorio, ofertas gratuitas. Inicias sesión con GitHub; no necesitas billetera ni fondos.                                                                                                                                                                           |
+| Conectar herramientas de código | Una API key de la app de escritorio, con límite de gasto. Ofertas gratuitas y con precio.                                                                                                                                                                                    |
+| Ejecutar un vendedor            | Vendedor Docker, o vendedor nativo sin Docker. El instalador sirve Qwen3 0.6B en Ollama, sin razonamiento.                                                                                                                                                                   |
+| Ofrecer inferencia gratuita     | Límites diarios de tokens, en total y por comprador.                                                                                                                                                                                                                         |
+| Cobrar por la inferencia        | Canales de pago reutilizables en [mainnet](/es/sellers/get-paid#mainnet), pagados en USDC real. Consulta [Cobrar](/es/sellers/get-paid).                                                                                                                                     |
+| Registrarte y publicar          | Registrarte en el registro de agentes 8004 cuesta unos 0,01 SOL una sola vez.                                                                                                                                                                                                |
+| Usar otros motores y modelos    | Configuración avanzada. Que el archivo pase la validación no demuestra que el modelo funcione bien.                                                                                                                                                                          |
+| Probar sin fondos reales        | Devnet, con SOL y USDC de devnet gratis. Los compradores activan **Developer mode** en Settings de la app de escritorio y eligen **Testnet**, o usan [`gyblos buyer init --network devnet`](/es/buyers/command-line#devnet); los vendedores instalan con `--network devnet`. |
 
 Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede vender. Cada canal de pago se abre con 1 USDC. Por seguridad, 1 USDC también es el máximo por ahora; puedes bajarlo hasta 0.01 USDC. Está previsto poder elegir un monto mayor. Guarda en una billetera de mainnet solo lo que necesitas.
 
@@ -33,7 +33,8 @@ Para la [app de escritorio](/es/buyers/desktop-app):
 
 - macOS en Apple Silicon (M1 o posterior) o Linux (x64). No hay versión para Mac
   con Intel.
-- Acceso a internet hacia el índice de descubrimiento, Solana y los relays de Gyblos.
+- Una cuenta de GitHub, para los modelos gratuitos y de pago. Consulta [Inicia sesión con GitHub](/es/buyers/desktop-app#sign-in).
+- Acceso a internet hacia GitHub, el índice de descubrimiento, Solana, y los relays y servicios de Gyblos.
 
 Para [conectar tus herramientas de código](/es/buyers/use-from-code) no necesitas nada más: la app te da la
 API key y la Base URL.

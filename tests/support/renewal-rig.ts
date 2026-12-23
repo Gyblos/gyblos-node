@@ -10,6 +10,7 @@ import {
   freeBuyerDependencies,
   selectWinner,
 } from '@gyblos/buyer/free-selection';
+import { type KnownAnswers } from '@gyblos/buyer/known-sellers';
 import { type ListingRenewal } from '@gyblos/buyer/listing-renewal';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 
@@ -81,11 +82,12 @@ export async function renewalRig(
       route?: Parameters<typeof selectWinner>[5];
       excluded?: ReadonlySet<string>;
       signal?: AbortSignal;
+      known?: KnownAnswers;
     } = {},
   ) =>
     selectWinner(
       prepared,
-      { ...options, renewal },
+      { ...options, renewal, known: needs.known },
       needs.excluded ?? new Set(),
       needs.signal ?? new AbortController().signal,
       needs.request ?? config.request,

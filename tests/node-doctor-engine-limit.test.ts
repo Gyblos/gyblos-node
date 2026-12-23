@@ -4,7 +4,14 @@ import { createServer, type Server, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { doctor, line, scenario, type Fixture } from './support/doctor-fixture';
+import {
+  doctor,
+  freeToml,
+  line,
+  scenario,
+  withOllama,
+  type Fixture,
+} from './support/doctor-fixture';
 import { FAKE_SECRET } from './support/node-config-fixtures';
 
 const KEY = { ENGINE_API_KEY: `${FAKE_SECRET}-engine-key` };
@@ -154,4 +161,23 @@ void test('doctor: a refused, redirected, endless or oversized limit answer chan
         server.close();
       }
     }
+  }));
+
+void test('doctor: shows how many requests the seller answers at once, and that the engine must match', () =>
+  scenario({}, async (run) => {
+    await withOllama(run);
+    await writeFile(
+      join(run.root, 'config.toml'),
+      `${freeToml(run)}\n[limits]\nmax_concurrent_requests = 5\n`,
+    );
+    const several = await doctor(run);
+    assert.equal(several.code, 0, several.output);
+    assert.match(several.output, /at once\s+5 answers in total; .*engine/);
+    assert.match(several.output, /connections 20 total/);
+    await writeFile(
+      join(run.root, 'config.toml'),
+      `${freeToml(run)}\n[limits]\nmax_concurrent_requests = 1\n`,
+    );
+    const one = await doctor(run);
+    assert.match(one.output, /at once\s+1 answer in total$/m);
   }));

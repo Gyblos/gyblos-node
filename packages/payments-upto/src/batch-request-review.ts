@@ -1,3 +1,7 @@
+import {
+  batchPoolChannelPaths,
+  type BatchPoolPaths,
+} from '@gyblos/config/home-payments';
 import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import type { BuyerKeyScope } from '@gyblos/protocol/buyer-api-keys';
 import type {
@@ -6,6 +10,7 @@ import type {
 } from '@gyblos/protocol/payment-session';
 
 import { blockCharge } from './batch-block-state';
+import { inspectBatchPool } from './batch-pool';
 import { readBatchRecord } from './batch-session-state';
 import type { BatchPaths, BatchRecord } from './batch-session-types';
 import { historicalSettlementReader } from './channel-reconcile-evidence-observer';
@@ -14,37 +19,65 @@ import { BATCH_BUYER_CHECKPOINTS } from './constants';
 let historicalSettlement:
   ReturnType<typeof historicalSettlementReader> | undefined;
 
+interface RequestReference {
+  channelId: string;
+  sellerNodeId: string;
+  requestId: string;
+  baseAtomic: string;
+}
+async function requestRecord(
+  paths: BatchPaths,
+  ref: RequestReference,
+  policy: BuyerApiPolicy,
+) {
+  const current = await readBatchRecord(paths);
+  const record =
+    current?.channelId === ref.channelId
+      ? current
+      : current?.history?.find((entry) => entry.channelId === ref.channelId);
+  return record?.terms.buyer === policy.payer &&
+    record.terms.network === policy.network &&
+    record.terms.mint === policy.mint &&
+    record.terms.sellerNodeId === ref.sellerNodeId
+    ? record
+    : undefined;
+}
+export async function acceptedRequestCharge(
+  paths: BatchPaths,
+  ref: RequestReference,
+  policy: BuyerApiPolicy,
+) {
+  const record = await requestRecord(paths, ref, policy);
+  const request = record?.requests[ref.requestId];
+  if (!record || record.settlement || !request?.accepted || !request.bill)
+    return undefined;
+  const { chargedAtomic, cumulativeAtomic } = request.bill;
+  if (
+    BigInt(cumulativeAtomic) !==
+    BigInt(ref.baseAtomic) + BigInt(chargedAtomic)
+  )
+    return undefined;
+  return {
+    chargedAtomic,
+    cumulativeAtomic,
+    depositAtomic: record.terms.depositAtomic,
+  };
+}
 export async function finalizedRequestCharge(
   paths: BatchPaths,
   rpcUrl: string,
-  ref: {
-    channelId: string;
-    sellerNodeId: string;
-    requestId: string;
-    baseAtomic: string;
-  },
+  ref: RequestReference,
   policy: BuyerApiPolicy,
   signal?: AbortSignal,
+  pool?: BatchPoolPaths,
 ) {
-  const readGeneration = async () => {
-    const current = await readBatchRecord(paths);
-    return current?.channelId === ref.channelId
-      ? current
-      : current?.history?.find((entry) => entry.channelId === ref.channelId);
-  };
-  let record = await readGeneration();
+  let record = await requestRecord(paths, ref, policy);
+  if (!record) return undefined;
   if (
-    !record ||
-    record.terms.buyer !== policy.payer ||
-    record.terms.network !== policy.network ||
-    record.terms.mint !== policy.mint ||
-    record.terms.sellerNodeId !== ref.sellerNodeId
-  )
-    return undefined;
-  if (
-    record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] ===
-      ref.requestId &&
-    !Object.hasOwn(record.requests, ref.requestId)
+    !Object.hasOwn(record.requests, ref.requestId) &&
+    (record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] ===
+      ref.requestId ||
+      (pool && (await unrecordedKeyCharge(pool, ref)) !== undefined))
   )
     return { chargeAtomic: '0', transaction: null };
   const confirmed =
@@ -59,15 +92,8 @@ export async function finalizedRequestCharge(
       signal,
     ));
   if (!confirmed || confirmed.channelId !== ref.channelId) return undefined;
-  record = await readGeneration();
-  if (
-    !record ||
-    record.terms.buyer !== policy.payer ||
-    record.terms.network !== policy.network ||
-    record.terms.mint !== policy.mint ||
-    record.terms.sellerNodeId !== ref.sellerNodeId
-  )
-    return undefined;
+  record = await requestRecord(paths, ref, policy);
+  if (!record) return undefined;
   const request = record.requests[ref.requestId];
   const progress = record.blocks?.[ref.requestId];
   const authorized = progress
@@ -216,5 +242,30 @@ export async function declinedKeyCharge(
     Object.hasOwn(record.requests, ref.requestId)
   )
     return undefined;
+  return String(0n);
+}
+
+export async function unrecordedKeyCharge(
+  pool: BatchPoolPaths,
+  {
+    requestId,
+    sellerNodeId,
+  }: Pick<KeyReservation, 'requestId' | 'sellerNodeId'>,
+) {
+  const rows = await inspectBatchPool(pool);
+  if (rows.some((row) => row.requestId === requestId)) return undefined;
+  for (const paths of [
+    batchPoolChannelPaths(pool, sellerNodeId),
+    pool.legacy,
+  ]) {
+    const record = await readBatchRecord(paths);
+    if (
+      record &&
+      [record, ...(record.history ?? [])].some((entry) =>
+        Object.hasOwn(entry.requests, requestId),
+      )
+    )
+      return undefined;
+  }
   return String(0n);
 }

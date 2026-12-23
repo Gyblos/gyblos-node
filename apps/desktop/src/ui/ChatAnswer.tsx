@@ -1,6 +1,5 @@
 // Presents a response on the shared reading surface with the Gyblos generation signal.
 // Execution, clipboard state and session transitions remain with the caller.
-import { ArrowClockwise, Check, Copy, Info } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 
 import { AnswerModel } from './AnswerModel';
@@ -14,7 +13,9 @@ import {
 } from './chat-state';
 import { AssistantProgress } from './ChatMessageParts';
 import { ContinuedNote } from './ExhaustedTurn';
+import { Check, Copy, Info, PencilSimple } from './Icons';
 import { MessageText } from './MessageText';
+import { ResponseSummary } from './ResponseSummary';
 import { SIGNAL_STATE } from './Signal';
 import { SignalFace } from './SignalFace';
 import { TurnActivity } from './TurnActivity';
@@ -46,9 +47,12 @@ function AnswerActions({
   return (
     <div className="answer-actions">
       {message.text && <AnswerModel model={message.model} />}
+      {message.state === MESSAGE_STATE.COMPLETE && (
+        <ResponseSummary message={message} />
+      )}
       {!recovery && message.state !== MESSAGE_STATE.COMPLETE && (
         <span className="answer-state" role="status">
-          {message.text ? 'Stopped · partial response' : 'Stopped'}
+          {message.text ? 'Stopped, partial response' : 'Stopped'}
         </span>
       )}
       {message.text && (
@@ -66,10 +70,11 @@ function AnswerActions({
       {!recovery && canReuse && (
         <IconButton
           label="Reuse question"
+          title="Edit question before sending"
           disabled={reuseDisabled}
           onClick={onReuse}
         >
-          <ArrowClockwise size={16} weight="light" />
+          <PencilSimple size={16} weight="light" />
         </IconButton>
       )}
       {responseDetailsAvailable(message) && (

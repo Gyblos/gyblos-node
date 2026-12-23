@@ -156,7 +156,7 @@ void test(
         .catch((error: unknown) => error);
       await cliE2eUntil(
         async () => (busy.generations() > 0 ? true : undefined),
-        () => buyer.current().stderr(),
+        () => buyer.current().stderr() || undefined,
         'the held request reaches the seller',
       );
       await cliE2eUntil(

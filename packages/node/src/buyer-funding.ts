@@ -1,4 +1,6 @@
 // Read-only desktop funding observations use the active buyer role, never the wallet selector.
+import { setTimeout as delay } from 'node:timers/promises';
+
 import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
 import { chainForMint } from '@gyblos/config/chain';
 import { type HomeEnvironment } from '@gyblos/config/home';
@@ -7,11 +9,12 @@ import {
   batchPoolPathsIn,
 } from '@gyblos/config/home-payments';
 import {
+  acceptedRequestCharge,
   finalizedRequestCharge,
   inspectBatchPool,
-  poolFundingPending,
   poolSellerDeposit,
   rowlessDepositRefused,
+  type BatchPoolEntry,
   type PoolSellerDeposit,
 } from '@gyblos/payments-upto/batch-session';
 import type {
@@ -21,9 +24,23 @@ import type {
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
-import { BUYER_POOL_REFUSAL, type BuyerPoolRefusal } from './constants';
+import type { ChannelWhenExhausted } from './buyer-init-constants';
+import {
+  idleOpenChannels,
+  refundableAtomic,
+} from './channel-reconcile-job-idle';
+import {
+  BUYER_PAYMENT_REVIEW,
+  BUYER_POOL_REFUSAL,
+  type BuyerPoolRefusal,
+} from './constants';
 import { loadRole } from './roles';
-import { poolDepositLimit } from './session-policy';
+import { sessionApproval } from './session-accounting';
+import {
+  mayFreeIdleDeposits,
+  openingFloorAtomic,
+  poolDepositLimit,
+} from './session-policy';
 
 export {
   buyerSolBalance,
@@ -61,24 +78,59 @@ function poolLimitOf(check: PoolSellerDeposit): BuyerPoolLimit {
     poolCommittedAtomic: check.committedAtomic,
   };
 }
+interface ShortWallet {
+  availableAtomic: string;
+  whenExhausted: ChannelWhenExhausted;
+  now: number;
+}
+interface IdleCredit {
+  idleAtomic: string;
+}
+function idleCredit(
+  entries: readonly BatchPoolEntry[],
+  { automaticChannels }: BuyerApiPolicy,
+  sellerNodeId: string,
+  { availableAtomic, whenExhausted, now }: ShortWallet,
+) {
+  const missing = openingFloorAtomic('0') - BigInt(availableAtomic);
+  if (
+    missing <= 0n ||
+    !mayFreeIdleDeposits({ whenExhausted, automaticChannels })
+  )
+    return undefined;
+  let idle = 0n;
+  let deposits = 0n;
+  const query = { sellerNodeId, now, busy: () => false };
+  for (const entry of idleOpenChannels(entries, query)) {
+    if (idle >= missing) break;
+    idle += refundableAtomic(entry);
+    deposits += BigInt(entry.terms.depositAtomic);
+  }
+  return idle >= missing ? { idleAtomic: String(idle), deposits } : undefined;
+}
 export async function switchingCredit(
   environment: HomeEnvironment,
   policy: BuyerApiPolicy,
   seller: BuyerSellerChoice,
-): Promise<BuyerPoolLimit | null> {
+  wallet?: ShortWallet,
+): Promise<Partial<BuyerPoolLimit & IdleCredit> | null> {
   if (!policy.depositAtomic) return null;
   const paths = batchPoolPathsIn(environment);
   const entries = await inspectBatchPool(paths);
-  if (entries.some(poolFundingPending))
+  const own = (row: BatchPoolEntry) => row.terms.sellerNodeId === seller.nodeId;
+  if (entries.some((row) => !own(row) && !row.stored))
     return { poolLimited: true, poolRefusal: BUYER_POOL_REFUSAL.PENDING };
   if (
     entries.some(
       (row) =>
-        row.terms.sellerNodeId === seller.nodeId &&
-        row.stored?.snapshot.state === SESSION_STATES.OPEN,
+        own(row) &&
+        (row.requestId !== null ||
+          row.stored?.snapshot.state === SESSION_STATES.OPEN),
     )
   )
     return null;
+  const idle = wallet && idleCredit(entries, policy, seller.nodeId, wallet);
+  const counted = idle && { idleAtomic: idle.idleAtomic };
   const cap = poolDepositLimit(policy);
   if (cap === undefined || cap === NO_SPENDING_CAP_ATOMIC) {
     const hasRow = entries.some(
@@ -89,15 +141,46 @@ export async function switchingCredit(
           poolLimited: true,
           poolRefusal: BUYER_POOL_REFUSAL.SELLER_CHANNEL,
         }
-      : null;
+      : (counted ?? null);
   }
-  const check = await poolSellerDeposit(
-    paths,
-    seller.nodeId,
-    cap,
-    policy.depositAtomic,
+  const deposit = policy.depositAtomic;
+  const allowed = (total: string) =>
+    poolSellerDeposit(paths, seller.nodeId, total, deposit);
+  const check = await allowed(cap);
+  if (check.allowed) return counted ?? null;
+  const limit = poolLimitOf(check);
+  return idle && (await allowed(String(BigInt(cap) + idle.deposits))).allowed
+    ? { ...limit, ...counted }
+    : limit;
+}
+
+async function firstCharge<P, T>(
+  channels: readonly P[],
+  read: (paths: P) => Promise<T | undefined>,
+) {
+  for (const paths of channels) {
+    const charge = await read(paths);
+    if (charge) return charge;
+  }
+  return undefined;
+}
+
+async function acceptedDesktopCharge(
+  ...request: Parameters<typeof acceptedRequestCharge>
+) {
+  const accepted = await acceptedRequestCharge(...request).catch(
+    () => undefined,
   );
-  return check.allowed ? null : poolLimitOf(check);
+  if (!accepted) return undefined;
+  const { chargedAtomic, ...channel } = accepted;
+  return {
+    chargeAtomic: chargedAtomic,
+    transaction: null,
+    sessionApproval: sessionApproval({
+      approvedAtomic: chargedAtomic,
+      ...channel,
+    }),
+  };
 }
 
 export async function reviewDesktopCharge(
@@ -109,18 +192,27 @@ export async function reviewDesktopCharge(
   const role = await localFundingRole(environment, policy);
   if (!role) return undefined;
   const pool = batchPoolPathsIn(environment);
-  for (const paths of [
-    pool.legacy,
-    batchPoolChannelPaths(pool, ref.sellerNodeId),
-  ]) {
-    const result = await finalizedRequestCharge(
-      paths,
-      role.rpcUrl,
-      ref,
-      policy,
-      signal,
-    );
-    if (result) return result;
+  const channels = [pool.legacy, batchPoolChannelPaths(pool, ref.sellerNodeId)];
+  const accepted = () =>
+    firstCharge(channels, (paths) => acceptedDesktopCharge(paths, ref, policy));
+  const known = await accepted();
+  if (known) return known;
+  const chain = new AbortController();
+  const ended = signal ? AbortSignal.any([signal, chain.signal]) : chain.signal;
+  const settled = firstCharge(channels, (paths) =>
+    finalizedRequestCharge(paths, role.rpcUrl, ref, policy, ended, pool),
+  ).then((charge) => ({ charge }));
+  try {
+    for (;;) {
+      const read = await Promise.race([
+        settled,
+        delay(BUYER_PAYMENT_REVIEW.acceptedMs, undefined, { signal: ended }),
+      ]);
+      if (read) return read.charge;
+      const charge = await accepted();
+      if (charge) return charge;
+    }
+  } finally {
+    chain.abort();
   }
-  return undefined;
 }

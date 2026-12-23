@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { DEVNET_USDC } from '@gyblos/config';
 import { runCli } from '@gyblos/node-app/cli';
 import { DOCTOR_CODES, DOCTOR_STATUS } from '@gyblos/node/constants';
 import { engineStatuses } from '@gyblos/node/seller-doctor';
@@ -32,6 +33,7 @@ import {
   snapshot,
   withOllama,
 } from './support/doctor-fixture';
+import { leaveLock, leaveOldLock, otherHostOwner } from './support/left-lock';
 import { FAKE_SECRET, REPOSITORY_ROOT } from './support/node-config-fixtures';
 
 void test('doctor: a ready free seller exits 0, prints its public identity and changes nothing', () =>
@@ -87,25 +89,6 @@ void test('doctor: prints the [limits] the seller will serve with', () =>
     assert.doesNotMatch(invalid.output, /Limits/);
   }));
 
-void test('doctor: shows how many requests the seller answers at once, and that the engine must match', () =>
-  scenario({}, async (run) => {
-    await withOllama(run);
-    await writeFile(
-      join(run.root, 'config.toml'),
-      `${freeToml(run)}\n[limits]\nmax_concurrent_requests = 5\n`,
-    );
-    const several = await doctor(run);
-    assert.equal(several.code, 0, several.output);
-    assert.match(several.output, /at once\s+5 answers in total; .*engine/);
-    assert.match(several.output, /connections 20 total/);
-    await writeFile(
-      join(run.root, 'config.toml'),
-      `${freeToml(run)}\n[limits]\nmax_concurrent_requests = 1\n`,
-    );
-    const one = await doctor(run);
-    assert.match(one.output, /at once\s+1 answer in total$/m);
-  }));
-
 void test('doctor: an empty home fails the role check with a setup hint and exits 1', () =>
   scenario({ role: false }, async (run) => {
     await withOllama(run);
@@ -115,7 +98,17 @@ void test('doctor: an empty home fails the role check with a setup hint and exit
     assert.match(line(result.output, 'keys'), /WARN\s+keys\s+NOT_CHECKED/);
     assert.match(
       result.output,
-      /`pnpm gyblos setup --role seller --mint MINT`/,
+      /ROLE_MISSING\s+config\.toml is missing or invalid: correct it, or write a new one with `pnpm gyblos seller init`, then run `pnpm gyblos doctor` again: it prints the setup command$/m,
+    );
+    assert.match(
+      result.output,
+      /SELLER_OFFERS_MISSING\s+without a config\.toml, run `pnpm gyblos seller init`; with one, add an \[\[offers\]\] entry to it$/m,
+    );
+    assert.doesNotMatch(result.output, /gyblos setup --role/);
+    await writeFile(join(run.root, 'config.toml'), freeToml(run));
+    assert.match(
+      (await doctor(run)).output,
+      new RegExp(`\`pnpm gyblos setup --role seller --mint ${DEVNET_USDC}\``),
     );
     assert.doesNotMatch(result.output, /--pay-to/);
     assert.match(result.output, /NOT READY/);
@@ -180,14 +173,17 @@ void test('doctor: an unsafe seller directory or leftover sequence lock is repor
       /FAIL\s+sequence\s+PUBLIC_SEQUENCE_UNAVAILABLE/,
     );
     await chmod(run.seller, 0o700);
-    await writeFile(join(run.seller, 'public-sequence-v2.lock'), '');
+    const lock = join(run.seller, 'public-sequence-v2.lock');
+    await leaveOldLock(lock);
+    assert.match(line((await doctor(run)).output, 'sequence'), /OK\s+sequence/);
+    await leaveLock(lock, otherHostOwner);
     const locked = await doctor(run);
     assert.match(
       line(locked.output, 'sequence'),
       /FAIL\s+sequence\s+SEQUENCE_LOCK_PRESENT/,
     );
     assert.equal(locked.code, 1);
-    await rm(join(run.seller, 'public-sequence-v2.lock'));
+    await rm(lock);
     await writeFile(
       join(run.seller, 'public-sequence-v2.json'),
       JSON.stringify({

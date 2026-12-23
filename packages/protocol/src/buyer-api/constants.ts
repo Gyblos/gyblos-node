@@ -5,6 +5,7 @@ export const BUYER_API = {
   CHANNEL_ELIGIBILITY_PATH: '/v1/gyblos/channel-eligibility',
   CHANNEL_PREPARE_PATH: '/v1/gyblos/prepare-channel',
   STATUS_PATH: '/v1/gyblos/status',
+  BALANCE_PATH: '/v1/gyblos/balance',
   RECONCILE_POOL_HEADER: 'gyblos-pool-reconciliation',
   RECONCILE_POOL_PATH: '/v1/gyblos/reconcile-pool',
   PAID_PREPARATION_PATH: '/v1/gyblos/prepare-paid-chat',

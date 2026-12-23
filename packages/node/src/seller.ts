@@ -34,7 +34,6 @@ import {
   SELLER_DAEMON_STATES,
   SELLER_PUBLIC_RECORDS,
 } from './constants';
-import { sellerCapacity } from './control-readiness';
 import { prepareSellerControl } from './control-startup';
 import { createLocalDiagnostics } from './diagnostics-startup';
 import {
@@ -45,6 +44,7 @@ import type { createSellerEngine } from './engine-registry';
 import { NodeError, startupErrorCode, type StartupErrorCode } from './errors';
 import { createSellerFreeOffers } from './free-offers';
 import { assertRoleHome } from './home';
+import { sellerCapacity } from './node-config-limits';
 import { loadPromoRedemptions } from './promo-redemptions';
 import { openSellerSequence } from './public-sequence';
 import { createSellerPublisher, publishSellerRecord } from './publisher';
@@ -54,6 +54,7 @@ import {
 } from './receipt-uploader-startup';
 import { createSellerReceiptRuntime, openReceiptStore } from './receipts';
 import {
+  assertRoleKeys,
   loadRole,
   nodeSecret,
   rolePath,
@@ -160,9 +161,12 @@ export async function startSeller(
       });
     };
     await stage('configuration');
-    const config = await loadRole(P2P_ROLES.SELLER);
+    const config = await loadRole(P2P_ROLES.SELLER).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      throw new NodeError(NODE_ERROR_CODES.SELLER_ROLE_MISSING);
+    });
     if (config.role !== P2P_ROLES.SELLER)
-      throw new Error('Seller role required.');
+      throw new NodeError(NODE_ERROR_CODES.SELLER_ROLE_NOT_SELLER);
     // Settings refuse missing offers, and paid offers unless a payment server can be built.
     const settings = await loadSellerSettings(process.env, undefined, {
       paidSelling: options.payments !== undefined,
@@ -170,6 +174,7 @@ export async function startSeller(
     const sellsPaid = settings.offers.some(
       ({ offer }) => offer.kind === OFFER_PRICING_KINDS.PAID,
     );
+    await assertRoleKeys(config, process.env, sellsPaid);
     // Seller events (latency, route, refusals, failures) also go to the metrics uploader.
     const observations = uploadObservationBuffer(
       process.env,
@@ -450,12 +455,13 @@ export async function startSeller(
     }
     // A refresh refused by a concurrent change is retried at the next change or tick; it must not
     // invalidate the offer whose tick ran it. Any other failure still does.
-    offers.start(() =>
-      control.records.refresh().catch((error: unknown) => {
+    offers.start(async () => {
+      await control.records.refresh().catch((error: unknown) => {
         if (!(error instanceof ControlError && TRANSIENT.has(error.code)))
           throw error;
-      }),
-    );
+      });
+      void publication?.resume();
+    });
     disposers.push(() => offers.stop());
     const offerTicket = EndpointTicket.fromAddr(endpointAddress).toString();
     const writeReady = () =>

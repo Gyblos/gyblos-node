@@ -32,6 +32,7 @@ import {
 
 import { buyerApiCaller } from './api-key-caller';
 import { buyerApiKeyExecutors } from './api-key-execution';
+import { withReread } from './catalog-reread';
 import { routedSettings } from './catalog-routes';
 import { admitChat } from './chat-admission';
 import {
@@ -64,6 +65,7 @@ import {
 } from './free-sse';
 import { httpDiagnostics, httpRequestLifecycle } from './http-diagnostics';
 import { listModels } from './model-list';
+import { namesNoModel } from './model-routes';
 import { bearerAuthorizer } from './paid-token';
 import {
   localIdentity,
@@ -132,6 +134,33 @@ function stopping(scoped: ChatExecutors, stops: string[] | undefined) {
     stream: stream && stoppingStream(stream, stops),
   };
 }
+async function chatInput(
+  request: IncomingMessage,
+  settings: ChatSettings,
+  streaming: boolean,
+  api: ChatApi,
+  signal: AbortSignal,
+  selectedSellerAllowed: boolean,
+  sellerWait?: (waiting: boolean) => void,
+) {
+  const body = await readBody(request, signal);
+  const named = selectedSellerAllowed || !namesNoModel(body);
+  return withReread(
+    named ? settings.catalogRoutes : undefined,
+    signal,
+    async () =>
+      routedInput(
+        api,
+        body,
+        await routedSettings(settings, signal),
+        streaming,
+        selectedSellerAllowed,
+        request.headers[BUYER_API.EXPLICIT_FREE_HEADER] ===
+          OFFER_PRICING_KINDS.FREE,
+        sellerWait,
+      ),
+  );
+}
 async function serveChat(
   request: IncomingMessage,
   response: ServerResponse,
@@ -157,14 +186,13 @@ async function serveChat(
   const unwatch = scoped.watch(controller);
   cancellation?.register(scoped.entered, controller);
   try {
-    const { input, payload, route, model } = routedInput(
-      api,
-      await readBody(request, controller.signal),
-      await routedSettings(settings, controller.signal),
+    const { input, payload, route, model } = await chatInput(
+      request,
+      settings,
       scoped.stream !== undefined,
+      api,
+      controller.signal,
       selectedSellerAllowed,
-      request.headers[BUYER_API.EXPLICIT_FREE_HEADER] ===
-        OFFER_PRICING_KINDS.FREE,
       cancellation?.sellerWait,
     );
     if (
@@ -332,13 +360,14 @@ export async function startFreeBuyerHttp(
         response.writeHead(HTTP_STATUS.serviceUnavailable).end();
         return;
       }
-      inflight++;
+      const work = request.url !== BUYER_API.BALANCE_PATH;
+      if (work) inflight++;
       try {
         await runWithRequestTimer(createRequestTimer(), () =>
           handle(request, response),
         );
       } finally {
-        inflight--;
+        if (work) inflight--;
       }
     },
   );

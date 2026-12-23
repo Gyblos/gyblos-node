@@ -1,10 +1,14 @@
 // Actual in-memory discovery handler behind an owned loopback HTTP server; no deployed index access.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { HTTP_STATUS, LOCALHOST } from '@gyblos/config';
 import type { SolanaNetwork } from '@gyblos/config/network';
-import { createDiscoveryIndex } from '@gyblos/discovery-index/app';
+import {
+  createDiscoveryIndex,
+  type DiscoveryIndexOptions,
+} from '@gyblos/discovery-index/app';
 import { PUBLISH_MODES } from '@gyblos/discovery-index/constants';
 import { createMemoryStorage } from '@gyblos/discovery-index/storage';
 
@@ -13,17 +17,26 @@ import { HTTP_MULTI } from './http-multiseller-constants';
 export async function httpMultiIndex(
   network?: SolanaNetwork,
   now: () => number = Date.now,
+  extra: Pick<
+    DiscoveryIndexOptions,
+    'registrations' | 'registry' | 'claims' | 'gistFetch' | 'profiles'
+  > & { registeredMayPublish?: boolean } = {},
 ) {
   const nodeIds = new Set<string>();
+  const { registeredMayPublish, ...options } = extra;
   const storage = createMemoryStorage();
   const app = createDiscoveryIndex({
     storage,
     now,
     development: true,
-    publishers: { mode: PUBLISH_MODES.ALLOWLIST, nodeIds },
+    ...(!registeredMayPublish && {
+      publishers: { mode: PUBLISH_MODES.ALLOWLIST, nodeIds },
+    }),
     ...(network && { network }),
+    ...options,
   });
   let available = true;
+  let publicationMs = 0;
   let reads = 0;
   let writes = 0;
   let forbidden = 0;
@@ -52,7 +65,10 @@ export async function httpMultiIndex(
           outgoing.writeHead(HTTP_STATUS.serviceUnavailable).end();
           return;
         }
-      } else writes++;
+      } else {
+        writes++;
+        await delay(publicationMs);
+      }
       const result = await app.request(
         new Request(origin + incoming.url, {
           method: incoming.method,
@@ -78,6 +94,9 @@ export async function httpMultiIndex(
     origin,
     available: (value: boolean) => {
       available = value;
+    },
+    slowPublications: (ms: number) => {
+      publicationMs = ms;
     },
     baseUrl: origin + '/v1',
     storage,

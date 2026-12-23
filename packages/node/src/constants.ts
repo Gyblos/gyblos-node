@@ -27,6 +27,9 @@ export const NODE_ERROR_CODES = {
   TOKENIZER_DOWNLOAD_FAILED: 'TOKENIZER_DOWNLOAD_FAILED',
   TOKENIZER_DOWNLOAD_TOO_LARGE: 'TOKENIZER_DOWNLOAD_TOO_LARGE',
   INVALID_ROLE_CONFIGURATION: 'INVALID_ROLE_CONFIGURATION',
+  SELLER_ROLE_MISSING: 'SELLER_ROLE_MISSING',
+  SELLER_ROLE_NOT_SELLER: 'SELLER_ROLE_NOT_SELLER',
+  ROLE_KEYS_MISSING: 'ROLE_KEYS_MISSING',
   INVALID_OFFER_TRUST: 'INVALID_OFFER_TRUST',
   INVALID_SIGNED_OFFER: 'INVALID_SIGNED_OFFER',
   LEGACY_LOCAL_LAYOUT: 'LEGACY_LOCAL_LAYOUT',
@@ -210,6 +213,25 @@ export const FREE_METERING = {
   declaredMaxTokenBytes: 32,
 } as const;
 
+export const STOPPED_ENGINE_GRACE_MS = 250;
+
+export const BUYER_STOP = {
+  noticeMs: 1000,
+  retryMs: 50,
+  settleMs: 5000,
+} as const;
+
+export const DECLARED_LEARNING = {
+  unitsPerToken: 5,
+  minUnitsPerToken: 2,
+  maxUnitsPerToken: 5.5,
+  minSampleUnits: 200,
+  memoryUnits: 200_000,
+  maxBuyers: 64,
+  lastAsciiCode: 0x7f,
+  firstWideCode: 0x2e80,
+} as const;
+
 export const DECLARED_OVERBILL = {
   maxRatio: 2,
 } as const;
@@ -247,6 +269,7 @@ export const SELLER_LIMIT_CEILINGS = {
 } as const;
 
 export const POOL_CONNECTIONS_PER_SLOT = 4;
+export const MIN_CONNECTIONS_PER_SLOT = 3;
 export const OPERATIONS_PER_SLOT = 2;
 
 // config.toml prices are USDC per million tokens; protocol v2 will charge atomic units (10^-6 USDC) per
@@ -427,6 +450,8 @@ export const GENESIS_READ_MS = 10000;
 // Buyer orchestration values shared by every host, with no process or network actions.
 export const BUYER_PAYMENT_REVIEW = {
   offsetsMs: [0, 2000, 6000],
+  acceptedMs: 500,
+  busySellerMs: 1000,
   deadlineMs: 10000,
   followUpMs: 15000,
   followUpReadFailures: 3,
@@ -453,6 +478,7 @@ export const PAID_BUYER_CODES = {
   PAYER_LOCKED: 'PAID_BUYER_PAYER_LOCKED',
   INSUFFICIENT_WALLET_BALANCE: 'INSUFFICIENT_WALLET_BALANCE',
   BALANCE_FREEING: 'PAID_BUYER_BALANCE_FREEING',
+  SELLER_PAUSED: 'PAID_BUYER_SELLER_PAUSED',
 } as const;
 export type PaidBuyerCode =
   (typeof PAID_BUYER_CODES)[keyof typeof PAID_BUYER_CODES];
@@ -490,6 +516,13 @@ export const BUYER_CHANNEL_DIAGNOSTICS = {
   code: 'INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED',
 } as const;
 
+export const BUYER_APPROVAL_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'approve-answer',
+  phase: 'send',
+  code: 'ANSWER_APPROVAL_PENDING',
+} as const;
+
 export const BUYER_SELLER_PROOF_DIAGNOSTICS = {
   component: 'buyer-channel',
   operation: 'seller-proof',
@@ -524,6 +557,13 @@ export const BUYER_IDLE_DEPOSIT_DIAGNOSTICS = {
     CLOSE_FAILED: 'IDLE_DEPOSIT_CLOSE_FAILED',
     CLOSE_UNSETTLED: 'IDLE_DEPOSIT_CLOSE_UNSETTLED',
   },
+} as const;
+
+export const BUYER_PREVIOUS_CLOSE_DIAGNOSTICS = {
+  component: BUYER_IDLE_DEPOSIT_DIAGNOSTICS.component,
+  operation: 'finish-previous-close',
+  phases: BUYER_IDLE_DEPOSIT_DIAGNOSTICS.phases,
+  codes: { UNFINISHED: 'PREVIOUS_CLOSE_UNFINISHED' },
 } as const;
 
 export const BUYER_CHANNEL_STATES = {
@@ -650,6 +690,7 @@ export const SELLER_CHANNEL_DIAGNOSTICS = {
   unbilledReleaseFailedCode: 'SELLER_UNBILLED_RELEASE_FAILED',
   chainStaleCode: 'SELLER_CHAIN_STALE',
 } as const;
+export const SELLER_ENGINE_FAILURE = Symbol.for('gyblos.seller.engineFailure');
 export const SELLER_UNBILLED_RELEASE_FAILED = Symbol.for(
   'gyblos.seller.unbilledReleaseFailed',
 );

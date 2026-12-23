@@ -26,6 +26,7 @@ import {
 } from '@gyblos/buyer/session-startup-ports';
 import { HTTP_STATUS } from '@gyblos/config';
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
+import { DeclinedChannelRequest } from '@gyblos/node/batch-buyer';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { ROLE_CONFIG_SCHEMA_VERSION } from '@gyblos/node/constants';
 import type { RoleConfig } from '@gyblos/node/roles';
@@ -67,7 +68,11 @@ void test('executePaidSession marks the request dispatched when the transport pr
     checkChannel: async () => {},
     execute: async (_quote, _input, signal) => {
       state.sending.get(id)?.();
-      await stalled(signal);
+      const stopping = state.selections.get(id)?.stopping;
+      assert.ok(stopping);
+      await stalled(stopping.halt);
+      assert.equal(signal.aborted, false);
+      stopping.cut?.();
       throw signal.reason;
     },
   };
@@ -95,6 +100,35 @@ void test('executePaidSession marks the request dispatched when the transport pr
   assert.equal(view?.code, PAID_EXECUTION_CODES.TIMEOUT);
   assert.equal(view?.neverSent, false);
 });
+
+for (const stopped of [true, false])
+  void test(`a question its seller refused as busy ${stopped ? 'ends when a person stopped it meanwhile' : 'can be asked again'}`, async (t) => {
+    const f = await batchConversation();
+    t.after(f.close);
+    const quote = await f.quote(1);
+    const { nodeId, requestId } = quote.offer;
+    const state: SessionState = { selections: new Map(), sending: new Map() };
+    await assert.rejects(
+      executePaidSession(
+        {
+          unresolved: async () => false,
+          preflight: async () => {},
+          checkChannel: async () => {},
+          execute: async () => {
+            state.sending.get(requestId)?.();
+            if (stopped)
+              assert.equal(state.selections.get(requestId)?.stop?.(), true);
+            throw new UnsentSellerBusyError(nodeId, true);
+          },
+        },
+        state,
+        { nodeId, quote },
+        CONVERSATION_INPUT,
+        t.signal,
+      ),
+      stopped ? DeclinedChannelRequest : UnsentSellerBusyError,
+    );
+  });
 
 void test('executePaidSession with no seller write leaves never_sent provably true', async (t) => {
   const f = await batchConversation();

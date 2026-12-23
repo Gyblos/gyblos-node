@@ -17,6 +17,21 @@ import {
 } from '@solana/kit';
 import { FailedTransactionMetadata, type LiteSVM } from 'litesvm';
 
+function chainError(result: FailedTransactionMetadata) {
+  const failure = result.err();
+  if (typeof failure !== 'object' || !('err' in failure))
+    return 'SanitizeFailure';
+  const detail = failure.err();
+  return {
+    InstructionError: [
+      failure.index,
+      typeof detail === 'object' && 'code' in detail
+        ? { Custom: detail.code }
+        : 'GenericError',
+    ],
+  };
+}
+
 export function nativeHistory(
   vm: Pick<LiteSVM, 'getAccount' | 'getClock' | 'getTransaction'>,
 ) {
@@ -56,7 +71,7 @@ export function nativeHistory(
   };
   type Observed = ReturnType<typeof before> & {
     post: ReturnType<typeof balances>;
-    err: string | null;
+    err: ReturnType<typeof chainError> | null;
   };
   const records = new Map<Signature, Observed>();
   return {
@@ -82,7 +97,7 @@ export function nativeHistory(
         post: balances(observed.keys),
         err:
           result instanceof FailedTransactionMetadata
-            ? result.err().toString()
+            ? chainError(result)
             : null,
       });
     },

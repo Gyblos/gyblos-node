@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { BillingBalance, ChannelsSummary } from './BillingBalance';
 import { BillingChannels } from './BillingChannels';
+import { channelMoneyKey } from './channel-rows';
 import type { ChatController } from './chat-controller';
 import { Modal } from './Modal';
 import { PaidModels } from './PaidModels';
@@ -18,6 +19,7 @@ import { WalletDetails } from './WalletDetails';
 import { BillingCredit } from './WelcomeCredit';
 
 type Props = {
+  initialTab?: Tab;
   chat: ChatController;
   onOpenChat(id: string): void;
   x402?: X402View;
@@ -28,19 +30,18 @@ type Props = {
   onAddFunds(): void;
   notify(message: string): void;
 };
-const CHANNEL_TABS: readonly Tab[] = ['overview', 'channels'];
+const channelTab = (tab: Tab) => tab === 'overview' || tab === 'channels';
 
 export function Payments(props: Props) {
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<Tab>(props.initialTab ?? 'overview');
   const [walletOpen, setWalletOpen] = useState(false);
+  const channels = useChannels(props.notify, channelTab(tab), props.x402);
   const observation = useBuyerFunding(
     props.x402?.state.policy?.payer,
     undefined,
     tab === 'overview' || walletOpen,
-    { followRefresh: true },
+    { followRefresh: true, rereadOn: channelMoneyKey(channels.list) },
   );
-  const enabled = CHANNEL_TABS.includes(tab);
-  const channels = useChannels(props.notify, enabled, props.x402);
   return (
     <PagePanel>
       <TabBar tab={tab} onTab={setTab} />
@@ -71,6 +72,7 @@ export function Payments(props: Props) {
             <PaidModels
               key={props.x402?.state.policy?.policyId}
               buyer={props.x402}
+              channels={channels.list}
               notify={props.notify}
             />
             <ChannelsSummary channels={channels} onTab={setTab} />

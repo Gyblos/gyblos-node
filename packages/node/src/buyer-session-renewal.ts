@@ -1,11 +1,13 @@
 // Prepares replacement terms and finishes the previous channel before replacement authority begins.
 import { recountSessionInput } from '@gyblos/core/session-input';
 import {
+  BatchChannelError,
   matchBatchTerms,
   requiresAgentLimits,
 } from '@gyblos/protocol/batch-channel';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
   SESSION_STATES,
@@ -25,6 +27,7 @@ import {
   verifyOpeningQuote,
   type StartChannelWork,
 } from './buyer-channel-prepare';
+import { UnopenedQuoteError } from './buyer-opening-retry';
 import { UnsentSellerBusyError } from './buyer-routing';
 import type { Current, State } from './buyer-session';
 import {
@@ -172,7 +175,6 @@ export async function prepareRenewal<Remote extends BatchDestination>(
       options.now(),
       switching,
       canRenew,
-      stored?.settledPartial === true,
       retired,
     );
   const verify = (terms: PaymentSessionTerms) =>
@@ -183,7 +185,7 @@ export async function prepareRenewal<Remote extends BatchDestination>(
     throw new UnsentChannelLimitError(quote.offer.nodeId);
   const replacement = () =>
     newSessionTerms(quote, options.policy, options.now());
-  if (snapshot.state !== SESSION_STATES.CLOSED || stored.settledPartial) {
+  if (snapshot.state !== SESSION_STATES.CLOSED) {
     const expected = replacement();
     if (switching || replacementConfigured(options.policy))
       await checkWallet(state, opened, expected, signal, retired, switching);
@@ -246,6 +248,12 @@ async function verifyReplacementQuote<Remote extends BatchDestination>(
   try {
     await verifyOpeningQuote(state.options, quote, terms);
   } catch (error) {
+    if (
+      error instanceof BatchChannelError &&
+      !error.remote &&
+      error.code === PAID_EXECUTION_CODES.EXPIRED
+    )
+      throw new UnopenedQuoteError(quote.offer.nodeId);
     throw new UnsentChannelRequestError(quote.offer.nodeId, error);
   }
 }
@@ -274,21 +282,19 @@ function checkRenewalTerms(
   now: number,
   switching: boolean,
   canRenew: boolean,
-  settledPartial: boolean,
   retired: boolean,
 ) {
   if (
     !canRenew ||
     (switching && !retired) ||
-    (snapshot.state !== SESSION_STATES.OPEN &&
-      !(settledPartial && snapshot.state === SESSION_STATES.CLOSED)) ||
+    snapshot.state !== SESSION_STATES.OPEN ||
     snapshot.reservedAtomic !== '0'
   )
     throw new UnsentSellerChoiceError(
       SESSION_CODES.STATUS_UNKNOWN,
       proposed.sellerNodeId,
     );
-  if (!settledPartial && !retired && now >= previous.expiresAt)
+  if (!retired && now >= previous.expiresAt)
     throw new UnsentSellerChoiceError(
       SESSION_CODES.EXPIRED,
       proposed.sellerNodeId,

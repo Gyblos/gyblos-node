@@ -14,7 +14,7 @@ import {
 } from '@gyblos/protocol/batch-channel';
 import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import type { Engine, EngineResult } from '@gyblos/protocol/engine';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
 import { batchOfferFixture } from './support/batch-iroh-offer';
 import { sessionRig } from './support/batch-session';
@@ -166,7 +166,7 @@ void test('cancelled paid requests keep the engine within the limit until it sto
   }
   assert.equal(engine.running(), LIMIT);
   await assert.rejects(ask(LIMIT, 1, new AbortController().signal), {
-    code: SESSION_CODES.REQUEST_DECLINED,
+    code: PAID_EXECUTION_CODES.BUSY,
   });
   const untouched = sellers[LIMIT]!.rig.seller();
   assert.equal(untouched.snapshot().reservedAtomic, '0');
@@ -179,4 +179,37 @@ void test('cancelled paid requests keep the engine within the limit until it sto
   engine.stopAll();
   assert.ok('bill' in (await next));
   assert.equal(engine.slots.full, false);
+});
+
+void test('a question that loses the last slot after the offer looked free is refused as busy with nothing reserved', async (t) => {
+  const rig = await sessionRig({ depositAtomic: '10000' });
+  t.after(rig.dispose);
+  await rig.open();
+  const quotes = await batchOfferFixture(rig.terms, rig.owner, rig.now);
+  const service = createSellerBatchSession({
+    session: rig.seller(),
+    terms: rig.terms,
+    now: rig.now,
+    offers: () => [{ ...quotes.live, reserve: () => undefined }],
+  });
+  const before = rig.seller().snapshot();
+  await assert.rejects(
+    service.exchange(
+      parseBatchChannelRequest({
+        version: BATCH_CHANNEL.version,
+        requestId: 'fe'.repeat(16),
+        method: BATCH_METHODS.EXECUTE,
+        params: buildBatchExecutionRequest(
+          before.channelId,
+          await quotes.quote(1),
+          quotes.input,
+        ),
+      }),
+      rig.terms.buyerNodeId,
+      new AbortController().signal,
+    ),
+    { code: PAID_EXECUTION_CODES.BUSY },
+  );
+  assert.equal(quotes.generations(), 0);
+  assert.deepEqual(rig.seller().snapshot(), before);
 });

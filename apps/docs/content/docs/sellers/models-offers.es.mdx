@@ -138,7 +138,9 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   mientras el modelo está cargado (en Docker, `docker compose exec ollama ollama ps`). Deja `context_tokens` igual o por debajo.
 - En este motor mantén el razonamiento en `off` hasta que una versión a la vez facture el razonamiento transmitido y dé soporte de razonamiento al comprador.
   Apaga el pensamiento en el modelo si tiene ese interruptor. Un nivel distinto de `off` hace que el vendedor transmita el razonamiento, que el comprador del producto rechaza antes de pagar; una oferta declarada lo factura como tokens de salida dentro del tope del
-  cobro; el uso que pase del tope no se paga. Un cobro recontado de Qwen3 nunca incluye el razonamiento oculto.
+  cobro; el uso que pase del tope no se paga. Un cobro recontado de Qwen3 nunca incluye el razonamiento oculto. En una oferta
+  de uso declarado servida con `off`, el vendedor descarta el razonamiento que el proveedor igual envíe, pero el conteo del proveedor
+  puede incluirlo, así que el comprador puede pagarlo dentro de ese tope.
 - En un modelo alojado que piensa por defecto, pon `thinking = "enable_thinking"` en el motor. Para `off` el
   vendedor envía `enable_thinking: false` en el nivel superior de cada solicitud; un nivel distinto de `off`
   envía `enable_thinking: true` con un `thinking_budget` de 1024, 2048 o 3072 tokens. Úsalo solo con un
@@ -146,7 +148,7 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   para modelos híbridos, y un modelo solo de pensamiento no puede apagarlo. Una configuración que todavía
   ponga `disable_thinking` se rechaza.
 - Los compradores recuentan los tokens solo de los modelos Qwen3 del catálogo. `gpt-oss-20b` y `gpt-oss-120b` del catálogo no
-  pueden apagar el razonamiento, así que este motor todavía no los sirve. Para cualquier otro modelo,
+  pueden apagar el razonamiento, así que los compradores de Gyblos hoy los rechazan. Para cualquier otro modelo,
   incluidos los demás IDs del catálogo, el uso lo declara el vendedor, con un tope por el tamaño
   del texto. Solo los compradores en 0.1.0-beta.13 o posterior aceptan esa oferta.
 - Las etiquetas `qwen3:4b` y `qwen3:30b-a3b` de Ollama no son alias del catálogo: pueden nombrar

@@ -21,6 +21,7 @@ import {
   observeControlReadiness,
   type GenerationCapacity,
 } from './control-readiness';
+import { createDeclaredEstimate } from './declared-estimate';
 import type {
   EngineDependencies,
   OfferMetering,
@@ -78,6 +79,7 @@ const MAY_STILL_LOAD: ReadonlySet<StartupErrorCode | undefined> = new Set([
   ENGINE_ERROR_CODES.TIMEOUT,
   ENGINE_ERROR_CODES.INTERRUPTED,
   ENGINE_ERROR_CODES.RATE_LIMITED,
+  ENGINE_ERROR_CODES.REJECTED,
   NODE_ERROR_CODES.SELLER_MEMORY_HEADROOM,
 ]);
 const mayStillLoad = (error: unknown) =>
@@ -179,6 +181,9 @@ export async function liveSellerOffer(
     engine: observation.engine,
     reserve: observation.reserve,
     meter: await offerMeter(prepared.metering),
+    ...(prepared.metering.mode === CONTROL_METERING_MODES.DECLARED
+      ? { estimate: createDeclaredEstimate() }
+      : {}),
     observation,
   };
   checkedControlOffer(live);

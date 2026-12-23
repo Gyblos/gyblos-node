@@ -1,14 +1,22 @@
 // Schedules bounded public announcements with injected transport; never infers, pays or reserves capacity.
 // Shutdown disables local snapshots first, then attempts one higher withdrawal; expiry covers failed delivery.
-import { NODE_ENVIRONMENT, SELLER_DISCOVERY } from '@gyblos/config';
+import {
+  DISCOVERY_PUBLISH_QUOTA,
+  NODE_ENVIRONMENT,
+  SELLER_DISCOVERY,
+} from '@gyblos/config';
 import {
   DiscoveryError,
   publishRecord,
   type DiscoveryErrorCode,
   type PublishRecordInput,
 } from '@gyblos/discovery-http';
+import { CONTROL_CODES } from '@gyblos/protocol/constants';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
-import { controlInteger } from '@gyblos/protocol/control-validation';
+import {
+  ControlError,
+  controlInteger,
+} from '@gyblos/protocol/control-validation';
 import { sellerVersionProof } from '@gyblos/protocol/seller-version';
 import type { Signer } from '@gyblos/protocol/signing';
 
@@ -45,6 +53,7 @@ export interface SellerPublisherOptions {
 }
 export type SellerPublicationError =
   DiscoveryErrorCode | typeof NODE_ERROR_CODES.DISCOVERY_PUBLISH_FAILED;
+const PUBLICATIONS = { LISTING: 3, REPEAT: 8 } as const;
 function wait(milliseconds: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
     if (signal.aborted) {
@@ -70,6 +79,9 @@ class SellerPublisher {
   private stopping: Promise<void> | undefined;
   private stopped = false;
   private sent: SignedPublicV2 | undefined;
+  private listed = false;
+  private announced: SignedPublicV2 | undefined;
+  private published: number[] = [];
   private forceCatalog = false;
   private failures = 0;
   private retryAt = 0;
@@ -123,11 +135,10 @@ class SellerPublisher {
     if (this.stopped) return false;
     try {
       if (!this.options.canPublish()) {
-        const withdrawal = await this.options.records.withdraw();
+        const withdrawal = await this.withdraw();
         this.sent = undefined;
-        this.forceCatalog = true;
-        if (withdrawal)
-          await this.options.publish(withdrawal, this.controller.signal);
+        this.listed = false;
+        if (withdrawal) await this.publish(withdrawal, this.controller.signal);
         this.status = this.lastError
           ? SELLER_PUBLICATION_STATES.DEGRADED
           : SELLER_PUBLICATION_STATES.IDLE;
@@ -135,8 +146,12 @@ class SellerPublisher {
       }
       if (this.now() < this.retryAt) return false;
       const catalog = await this.options.records.refresh(this.forceCatalog);
+      const repeat = this.listed && catalog === this.sent;
+      if (!this.room(repeat ? PUBLICATIONS.REPEAT : PUBLICATIONS.LISTING))
+        return this.listed;
       if (catalog !== this.sent) {
-        await this.options.publish(catalog, this.controller.signal);
+        this.announced = catalog;
+        await this.publish(catalog, this.controller.signal);
         if (this.stopped) return false;
         this.sent = catalog;
       }
@@ -144,8 +159,9 @@ class SellerPublisher {
         this.controller.signal,
       );
       if (this.stopped) return false;
-      await this.options.publish(presence, this.controller.signal);
+      await this.publish(presence, this.controller.signal);
       if (this.stopped) return false;
+      this.listed = true;
       this.forceCatalog = false;
       this.failures = 0;
       this.retryAt = 0;
@@ -153,14 +169,38 @@ class SellerPublisher {
       this.status = SELLER_PUBLICATION_STATES.RUNNING;
       return true;
     } catch (error) {
-      if (!this.stopped) this.failure(error);
+      this.listed = false;
+      const busy =
+        error instanceof ControlError && error.code === CONTROL_CODES.BUSY;
+      if (!this.stopped && !busy) this.failure(error);
       return false;
     }
+  }
+  private publish(record: SignedPublicV2, signal: AbortSignal) {
+    this.published.push(this.now());
+    return this.options.publish(record, signal);
+  }
+  private room(records: number) {
+    const now = this.now();
+    this.published = this.published.filter(
+      (at) => at <= now && at > now - DISCOVERY_PUBLISH_QUOTA.windowMs,
+    );
+    return this.published.length + records <= DISCOVERY_PUBLISH_QUOTA.limit;
+  }
+  private async withdraw() {
+    const { announced } = this;
+    this.announced = undefined;
+    const withdrawal = await this.options.records.withdraw(announced);
+    return announced && withdrawal;
   }
   tick(): Promise<boolean> {
     const result = this.operation.then(() => this.step());
     this.operation = result;
     return result;
+  }
+  async resume() {
+    if (this.loop && !this.listed && this.options.canPublish())
+      await this.tick();
   }
   start() {
     if (this.loop || this.stopped) return;
@@ -175,7 +215,7 @@ class SellerPublisher {
     if (this.stopping) return this.stopping;
     this.stopped = true;
     // Invalidate quotes before waiting for a slow/in-flight publication to cancel.
-    const retiring = this.options.records.withdraw().catch((error) => {
+    const retiring = this.withdraw().catch((error) => {
       this.failure(error);
       return undefined;
     });
@@ -186,7 +226,7 @@ class SellerPublisher {
       const withdrawal = await retiring;
       if (withdrawal) {
         try {
-          await this.options.publish(
+          await this.publish(
             withdrawal,
             AbortSignal.timeout(SELLER_DISCOVERY.requestMs),
           );

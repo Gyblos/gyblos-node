@@ -341,22 +341,26 @@ model with only a thinking on/off switch uses `off` and `high`.
 
 A paid offer runs with reasoning `off` in this release. A non-`off` level makes
 the seller stream the reasoning, and a paid declared offer bills that streamed
-reasoning as output tokens. Under `off`, reasoning the engine emits is refused,
-so the answer fails rather than being billed. Buyers that cannot show streamed
-reasoning refuse it, so keep `off` until a release both bills streamed reasoning
-and gives buyers support for it. The bill is at most the UTF-8 bytes of the
-delivered text, streamed reasoning and tool calls, plus 64 tokens for the answer
-and for each tool call, and at most the request's `maxTokens`. The charge never
-exceeds `maxAtomic`. A count above twice Gyblos's estimate of the answer is
-still paid, but the buyer then stops choosing that seller for later paid
-requests (see [limitations](limitations.md)). A recounted offer, the catalog's
-Qwen3 hybrids, bills the tokenizer's count of the delivered output, so hidden
-thinking it emits is never counted. Offer defaults keep thinking off where a
-model allows it, although the Qwen3 cards default to thinking on. gpt-oss always
-reasons; its vendor default is `medium`, and the offer default is `low`, though
-no engine serves it yet, because it cannot turn reasoning off. "Not verified"
-means the vendor's levels do not map one-to-one onto the closed set, so the
-catalog holds `null` for them.
+reasoning as output tokens. Under `off`, the `openai` and `anthropic` engines
+ignore reasoning the provider sends anyway in its own field: it is never
+delivered and the visible answer is served. The `ollama` engine fails the answer
+instead. On a declared offer the provider's count still includes the ignored
+reasoning, so it is billed within the limits below. An answer with only hidden
+reasoning fails. Buyers that cannot show streamed reasoning refuse it, so keep
+`off` until a release both bills streamed reasoning and gives buyers support for
+it. The bill is at most the UTF-8 bytes of the delivered text, streamed
+reasoning and tool calls, plus 64 tokens for the answer and for each tool call,
+and at most the request's `maxTokens`. The charge never exceeds `maxAtomic`. A
+count above twice Gyblos's estimate of the answer is still paid, but the buyer
+then stops choosing that seller for later paid requests (see
+[limitations](limitations.md)). A recounted offer, the catalog's Qwen3 hybrids,
+bills the tokenizer's count of the delivered output, so hidden thinking it emits
+is never counted. Offer defaults keep thinking off where a model allows it,
+although the Qwen3 cards default to thinking on. gpt-oss always reasons; its
+vendor default is `medium`, and the offer default is `low`, though Gyblos buyers
+refuse it today, because it cannot turn reasoning off. "Not verified" means the
+vendor's levels do not map one-to-one onto the closed set, so the catalog holds
+`null` for them.
 
 The catalog alias for Qwen3 30B is the hybrid `qwen3:30b-a3b-q4_K_M`. Ollama's
 bare `qwen3:30b-a3b` tag points at a thinking-only build that cannot turn
@@ -398,17 +402,18 @@ entry its plugin cannot serve stops startup with that entry's code. Startup
 warms the offers one at a time and starts as soon as one is ready. While none is
 ready, `gyblos seller start` keeps waiting for an engine that may still be
 loading (`ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`, `ENGINE_INTERRUPTED`,
-`ENGINE_RATE_LIMITED`) or for memory (`SELLER_MEMORY_HEADROOM`): it tries again
-after 5 seconds, then at growing intervals of at most a minute, without a time
-limit. A wrong URL or model name looks the same as an engine that is loading, so
-the log and `gyblos seller status` (`WAITING`) show the code and what to check.
-The file is read once, so restart the seller after fixing it. With several
-offers, the seller waits while any of them may still load, and shows first a
-code that waiting cannot fix. When none may still load, startup stops. Once
-started, it warms the offers that were not ready again every minute in the
-background. The signed catalog lists only the offers that are ready: an offer
-leaves it while it renews or after a failed check, and returns with its next
-good observation.
+`ENGINE_RATE_LIMITED`, `ENGINE_REQUEST_REJECTED`) or for memory
+(`SELLER_MEMORY_HEADROOM`): it tries again after 5 seconds, then at growing
+intervals of at most a minute, without a time limit. A wrong URL or model name
+looks the same as an engine that is loading, so the log and
+`gyblos seller status` (`WAITING`) show the code and what to check. A rejected
+request also keeps waiting, although it usually needs a settings fix. The file
+is read once, so restart the seller after fixing it. With several offers, the
+seller waits while any of them may still load, and shows first a code that
+waiting cannot fix. When none may still load, startup stops. Once started, it
+warms the offers that were not ready again every minute in the background. The
+signed catalog lists only the offers that are ready: an offer leaves it while it
+renews or after a failed check, and returns with its next good observation.
 
 The daemon prints a startup refusal as one line with its code, the `[[offers]]`
 entry it concerns and a hint. `gyblos seller status` shows the code until a
@@ -424,9 +429,10 @@ start succeeds.
 
 Every engine refuses plain `http` to `localhost`, `host.docker.internal` or any
 host other than a literal loopback address, and a URL with a query or fragment,
-with `SELLER_OFFER_ENGINE_UNSUPPORTED`. A LAN server needs `https`. Every engine
+with `SELLER_OFFER_ENGINE_UNSUPPORTED`. A LAN server needs `https`. An engine
 serves reasoning `["off"]` only (`SELLER_OFFER_REASONING_UNSUPPORTED`
-otherwise).
+otherwise), except `openai` with `thinking` set and a model other than the
+catalog's Qwen3 hybrids.
 
 `ollama`:
 
@@ -569,24 +575,29 @@ seller registration. On mainnet:
 
 ### Startup codes
 
-| Code                                  | Cause                                                                                                                                              |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NODE_CONFIG_INVALID`                 | The file or environment is invalid; run `gyblos config validate` for details                                                                       |
-| `SELLER_SETTING_UNSUPPORTED`          | The file sets `node.data_dir`, `node.rpc_url` or `node.payout_wallet`                                                                              |
-| `SELLER_OFFERS_MISSING`               | No file, or no `[[offers]]`                                                                                                                        |
-| `SELLER_OFFER_MODEL_UNSUPPORTED`      | The engine cannot serve this model                                                                                                                 |
-| `SELLER_OFFER_ENGINE_UNSUPPORTED`     | The engine URL or kind is not allowed for this engine                                                                                              |
-| `SELLER_OFFER_REASONING_UNSUPPORTED`  | A reasoning level other than `off`                                                                                                                 |
-| `SELLER_OFFER_API_KEY_MISSING`        | `api_key_env` is required, or names an unset or empty variable                                                                                     |
-| `SELLER_OFFER_API_KEY_UNSAFE`         | `api_key_env` names a `GYBLOS_*` variable or the relay token's variable                                                                            |
-| `SELLER_PAID_EXECUTION_UNAVAILABLE`   | A paid offer, but the caller wired no payment server (a library caller of `@gyblos/node`)                                                          |
-| `SELLER_PAYMENT_ROLE_MISSING`         | A paid offer on a role without a payout and payment keys                                                                                           |
-| `SELLER_PAYMENT_DESCRIPTION_INVALID`  | The payout is the fee payer or authorizer key                                                                                                      |
-| `SELLER_PAYMENT_NETWORK_MISMATCH`     | The role's RPC is not on `node.network`, or a mainnet role does not sell mainnet USDC                                                              |
-| `SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE` | A payout, treasury or fee payer token account is missing and could not be created, or is frozen                                                    |
-| `SELLER_MEMORY_HEADROOM`              | While no offer is ready: this machine or the service memory limit has under 1.5 GiB free (0.5 GiB for an `openai` engine). The seller waits for it |
-| `SELLER_ENGINE_WARMUP_FAILED`         | The private check of an engine failed for a reason without an `ENGINE_*` code; `engine-readiness.json` holds it                                    |
-| `SELLER_RELAY_OFFLINE`                | After the file is accepted: no Gyblos relay answered within 30 s. Check internet access (HTTPS and UDP 7842) or a refused relay token              |
+| Code                                                                               | Cause                                                                                                                                              |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_CONFIG_INVALID`                                                              | The file or environment is invalid; run `gyblos config validate` for details                                                                       |
+| `SELLER_SETTING_UNSUPPORTED`                                                       | The file sets `node.data_dir`, `node.rpc_url` or `node.payout_wallet`                                                                              |
+| `SELLER_ROLE_MISSING`                                                              | This home has no seller keys yet; `gyblos doctor` prints the setup command                                                                         |
+| `SELLER_ROLE_NOT_SELLER`                                                           | This home holds a buyer role; a seller needs its own `GYBLOS_HOME`                                                                                 |
+| `ROLE_KEYS_MISSING`                                                                | A key file of this home is missing; restore it from a backup, because setup cannot create the same key again                                       |
+| `PAYMENT_SESSION_UNAVAILABLE`                                                      | The payment records are in use by another seller on the same home, or cannot be read. Never delete them                                            |
+| `PAYMENT_SESSION_UNVERIFIED`, `PAYMENT_SESSION_BINDING`, `PAYMENT_SESSION_INVALID` | A payment record could not be verified: it may be missing or damaged, or Solana did not answer. Keep every file                                    |
+| `SELLER_OFFERS_MISSING`                                                            | No file, or no `[[offers]]`                                                                                                                        |
+| `SELLER_OFFER_MODEL_UNSUPPORTED`                                                   | The engine cannot serve this model                                                                                                                 |
+| `SELLER_OFFER_ENGINE_UNSUPPORTED`                                                  | The engine URL or kind is not allowed for this engine                                                                                              |
+| `SELLER_OFFER_REASONING_UNSUPPORTED`                                               | A reasoning level other than `off`                                                                                                                 |
+| `SELLER_OFFER_API_KEY_MISSING`                                                     | `api_key_env` is required, or names an unset or empty variable                                                                                     |
+| `SELLER_OFFER_API_KEY_UNSAFE`                                                      | `api_key_env` names a `GYBLOS_*` variable or the relay token's variable                                                                            |
+| `SELLER_PAID_EXECUTION_UNAVAILABLE`                                                | A paid offer, but the caller wired no payment server (a library caller of `@gyblos/node`)                                                          |
+| `SELLER_PAYMENT_ROLE_MISSING`                                                      | A paid offer on a role without a payout and payment keys                                                                                           |
+| `SELLER_PAYMENT_DESCRIPTION_INVALID`                                               | The payout is the fee payer or authorizer key                                                                                                      |
+| `SELLER_PAYMENT_NETWORK_MISMATCH`                                                  | The role's RPC is not on `node.network`, or a mainnet role does not sell mainnet USDC                                                              |
+| `SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE`                                              | A payout, treasury or fee payer token account is missing and could not be created, or is frozen                                                    |
+| `SELLER_MEMORY_HEADROOM`                                                           | While no offer is ready: this machine or the service memory limit has under 1.5 GiB free (0.5 GiB for an `openai` engine). The seller waits for it |
+| `SELLER_ENGINE_WARMUP_FAILED`                                                      | The private check of an engine failed for a reason without an `ENGINE_*` code; `engine-readiness.json` holds it                                    |
+| `SELLER_RELAY_OFFLINE`                                                             | After the file is accepted: no Gyblos relay answered within 30 s. Check internet access (HTTPS and UDP 7842) or a refused relay token              |
 
 ## Seller limits
 
@@ -611,15 +622,15 @@ the seller stays listed. `1` means one request in total, even with several
 offers. The engine must accept at least as many requests, for example with
 `OLLAMA_NUM_PARALLEL`. Above 1, omitted keys are derived from it:
 
-- `max_connections` is 4 per request, and at least 8. An explicit value below 2
-  per request is `INVALID_LIMIT`: new buyers could hardly ask for a quote while
-  the seller is full.
+- `max_connections` is 4 per request, and at least 8. An explicit value below 3
+  per request is `INVALID_LIMIT`: each request can use one connection to ask for
+  a price, one for the answer and one to stop it.
 - `global_requests_per_minute` covers that pool, so it can exceed the 1,024
   ceiling, which applies only to a value in the file. From 9 requests on, no
   value in the file covers the default pool: leave the key out, or set a lower
   `max_connections` or `requests_per_minute`.
 - The transport runs two operations per request, so approvals have room while
-  answers run. Channel openings run one after another and use at most half of
+  answers run. Channel openings run beside the answers and use at most half of
   the operations.
 
 The reasons are in [ADR 0049](adr/0049-seller-generation-slots.md).
@@ -628,7 +639,7 @@ The reasons are in [ADR 0049](adr/0049-seller-generation-slots.md).
 requests above 128 output tokens or 64 KiB of input before any deposit, so
 buyers send them to another seller; shorter requests are unaffected. Any other
 type is `WRONG_TYPE`. See [payment sessions](payment-sessions.md#long-requests)
-for the deadlines and the per-buyer limit on unpaid long requests.
+for the deadlines and the per-buyer limit on unpaid requests.
 
 ```toml
 [limits]
@@ -668,9 +679,13 @@ Fixed values, not configurable:
 
 - Each buyer has one request in flight. Without `max_concurrent_requests`, each
   offer runs one generation at a time and all paid calls take one turn.
-- Each buyer keeps one control and one data connection. A buyer that switches a
-  channel between checkpointed and whole-response requests closes one data
-  connection before it opens the other.
+- Each buyer keeps one control and one data connection. Questions asked at the
+  same time share the control connection and take turns on it. A buyer that
+  switches a channel between checkpointed and whole-response requests closes one
+  data connection before it opens the other. A new paid connection replaces the
+  same buyer's previous one when no request is being served on it, so a buyer
+  that ended without closing its connection can pay again at once. A connection
+  with a request in progress is never replaced.
 - Wire sizes and deadlines protect the protocol, not capacity.
 
 `[limits]` is file-only: no `GYBLOS_*` variable sets it, and the buyer ignores
@@ -693,9 +708,9 @@ check (`OK`, `WARN` or `FAIL`) with a static code and a hint:
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `config`      | The file and environment as seller startup reads them, with the same [startup codes](#startup-codes); file problems are listed with their key paths                                                                                                                                                                                                                |
 | `home`        | No legacy `.local` layout under the role or tokenizer directories                                                                                                                                                                                                                                                                                                  |
-| `role`        | The seller `role.json` exists and is valid (`ROLE_MISSING` hints `node:setup`)                                                                                                                                                                                                                                                                                     |
+| `role`        | The seller `role.json` exists and is valid (`ROLE_MISSING` prints the exact `gyblos setup` command)                                                                                                                                                                                                                                                                |
 | `keys`        | The owner and node key files are regular, non-symlinked files owned by you with mode 0600. Metadata only, so a corrupt key is found only at startup                                                                                                                                                                                                                |
-| `sequence`    | The seller directory is mode 0700 and its public-sequence file is valid for this node. A leftover sequence lock fails, because it blocks every publication; inspect it, never delete it blindly                                                                                                                                                                    |
+| `sequence`    | The seller directory is mode 0700 and its public-sequence file is valid for this node. A sequence lock that the seller will not replace fails, because it blocks every publication; inspect it, never delete it blindly                                                                                                                                            |
 | `tokenizer`   | The pinned tokenizer files are present and match their hashes (`TOKENIZER_UNAVAILABLE` hints `node:tokenizer`); `NOT_NEEDED` when every offer's usage is declared by its provider                                                                                                                                                                                  |
 | `engine[N]`   | One line per `[[offers]]` entry N, counted from 1: the engine answers at its URL with its model, without generating. Fails only when no offer's engine answers; otherwise warns (`ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`). A remote API is called only with `--online`, because the call carries its API key; without it the line warns `REMOTE_ENGINE_NOT_CHECKED` |
 | `capacity[N]` | Only with `max_concurrent_requests` above 1 and a loopback `openai` engine that reports its own limit: llama.cpp (`total_slots` in `/props`) or SGLang (`max_running_requests` in `/server_info`). `ENGINE_LIMIT_LOWER` warns when that limit is lower. vLLM and Ollama report none, so there is no line for them                                                  |

@@ -4,48 +4,65 @@ description: What the check marks, names and amounts in the Gyblos explorer mean
 ---
 
 The [Gyblos explorer](https://explorer.gyblos.com) shows the sellers, models, usage and payments of the
-network. This page explains what its marks and amounts mean. The **?** next to a section title in the
-explorer shows a short version of it.
+network. This page explains what its marks and amounts mean.
 
 ## Pages [#pages]
 
-| Page            | What it shows                                                                                                    |
-| --------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Network (`/`)   | Recorded tokens and requests, sellers online per day, payments to sellers, current offers and recent operations. |
-| `/sellers`      | Every seller online now, and the ones offline or not published.                                                  |
-| `/models`       | Each model offered now, its lowest paid prices, and what was served over the range.                              |
-| `/transactions` | Every Gyblos channel transaction, newest first.                                                                  |
-| `/stats`        | Usage and payments over the range, with their period tables and unserved demand.                                 |
+| Page            | What it shows                                                                                                          |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Network (`/`)   | Sellers online now, activity over the range, the most used models and the latest payouts.                              |
+| `/sellers`      | Every offer from a seller online now, sellers online over the range, USDC paid per seller, and the sellers not online. |
+| `/models`       | Each model on offer or served over the range, output prices, and the models buyers asked for with no seller online.    |
+| `/transactions` | Gyblos channel transactions of the range, newest first, all or one type.                                               |
+| `/stats`        | Usage and payments over the range, with one table row per bar.                                                         |
 
-Times such as update times, transaction times and offer periods are shown in your browser's time zone. A single time carries its UTC offset; times in tables and charts use the zone named in the footer (and next to the switch on wide screens). The **Local** and **UTC** switch in the header changes this for every page, including where charts and tables start each day; the explorer remembers the choice in a cookie (see [data and privacy](/en/reference/data-and-privacy#explorer-time-zone)).
+Select a seller, a model, a transaction, a channel or an address to open its own page. The search field in the header
+finds any of them: type part of a model name, a node ID, an address or a signature. Channels and
+transactions are searched among the latest 50 transactions; a complete channel address finds any channel.
 
-The **Network** selector in the header chooses which Solana network every page shows, mainnet or devnet. Each network has its own sellers, models, usage and payments, read from its own discovery index and metrics collector, and Solana Explorer links open on that network. Changing the network on a transaction, seller or model page opens that list on the new network, with the page's range, because the record may exist only on the other one. On any other page, the page stays but starts again at the first page of its transactions and tables. The explorer opens on mainnet and remembers a devnet choice in a cookie (see [data and privacy](/en/reference/data-and-privacy#explorer-network)). A link can name the network with `?network=devnet` or `?network=mainnet`: it opens on that network and the explorer remembers it as your choice. Any other value is ignored.
+On narrow screens the page links move to a bar at the bottom, and each table becomes a list with its main figures; open a row to see the rest.
 
-Every period ends now. **24h** covers the last 24 hours, **7d** and **30d** the last 7 and 30 days, and **All** the whole published history. Charts and tables split the period in your zone: by hour for **24h**, by day for **7d** and **30d**, and by week for **All** (by month once the history passes 100 weeks, and by year past 100 months). The first day of **7d** and **30d** is usually partial and says from what time; the last bar is the hour, day or week in progress, marked "so far". During the first minute of each hour the period ends at the top of the hour, so there is no "so far" bar yet. Periods follow whole hours: in a zone whose offset is not a whole hour, such as UTC+5:30 or UTC+5:45, each day starts at the whole UTC hour that holds local midnight. An observed zero and a period without observations have different marks. Payouts and settlements show a recorded amount whenever one is available. An empty period shows zero only when the chain index has read through it.
+## Range and times [#range]
 
-Some figures are published by UTC day only, so they use the last complete UTC days and their sections say so: buyers, unserved demand, buyer first token and, on model pages, engine speed. For **24h** they cover the last complete UTC day. Stats keeps them in their own tables: **By complete UTC day** lists distinct buyers (free and paid) and the share of executions that went through a relay for each UTC day, and Payments counts the transactions of the whole payments program, anyone's traffic, per UTC day. A seller page has its own **By complete UTC day** table with its buyers. The unserved demand change compares with the complete UTC days of equal length just before; **All** has no comparison.
+One range drives the whole page: **24h**, **7d**, **30d** or **All**, the full published history. Every range ends now. Charts and tables split it in your zone: by hour for **24h**, by day for **7d** and **30d**, and by week for **All** (by month once the history passes 100 weeks, and by year past 100 months). The first day of **7d** and **30d** is usually partial and says from what time; the last bar is the hour, day or week in progress, marked "so far". Ranges follow whole hours: in a zone whose UTC offset is not whole hours, such as UTC+5:30 or UTC+5:45, each day starts at the whole UTC hour that contains local midnight.
 
-On Network, select tokens, requests or seller payouts. The chart follows the page period unless you change its own selector. **Full breakdown** opens that metric and period in Stats, one row per bar. The tokens table divides the total into input and output, the requests table into free and paid. Payments shows the amount received by sellers separately from settlements. Usage and Payments share the period selector. All-time totals show no change, because there is no earlier period to compare them with. For **24h**, **7d** and **30d**, changes compare the latest period of the same length that has fully elapsed (ending at the last complete hour) with the one just before it, and only when both are fully captured and the earlier one starts after the collector began capturing. On the seller payouts chart, a bar the chain index has not read yet says "not indexed".
+Times are shown in your browser's time zone. The footer names the zone and lets you switch between it and UTC on every page, including where charts and tables start each day; the explorer remembers the choice in a cookie (see [data and privacy](/en/reference/data-and-privacy#explorer-time-zone)).
 
-In the Models table, **Tokens per second p50** is the median speed after the first token, measured by the seller on completed streaming answers in the period. It is a lower bound: `≥ 200 tok/s` means at least that.
+Buyers and **Asked for, no seller online** are published by UTC day only, so they use the last full UTC days and say so. For **24h** they cover the last full UTC day.
 
-Current offers have their own update time. Open the model, seller or wallet address from an offer row, or the individual operation from its transaction row. Tables keep their headers and pagination; on narrow screens the period tables let you choose a column group or all columns.
+In a chart, a bar can carry a note: "so far" for the period in progress, "pending" for one the collector has not counted yet (up to 10 minutes after new requests; its bar may still show the earlier count), "not captured" for one before the collector started, and "not indexed" for payments the chain index has not read. A period without observations shows a dashed mark; an observed zero shows a solid one.
 
-Every model shows its lab and its family's logo. A model Gyblos has classified also shows its categories, such as `coding` or `reasoning`, on its page and in the Models table; they describe the model, not a seller's offer. The explorer reads lab, family and categories from the discovery index's model catalog; a model the catalog does not list yet keeps the lab and logo read from its id, without categories. The family name (such as Llama or Gemma) is added after the lab when the model id names that family, or when Gyblos classified the model.
+## Networks [#networks]
 
-On `/models`, the choices above the table (**All**, **General**, **Coding** and so on) show only the models of one category. They list only the categories of the models in the table and appear only when at least one of them has a category. The choice is kept in the address as `?category=coding`, so a link opens the same filtered table; changing it goes back to the first page of the table and keeps its period and order. Categories come from the current discovery catalog, so a model with activity in the range but no current offer shows no category and is listed only under **All**. An unknown category shows every model. A link to a known category that no model in the table has keeps it selected and shows an empty table; when no model in the table has a category (for example while the discovery index cannot be read), the choices are hidden and every model shows.
+The **Network** selector in the header chooses which Solana network every page shows, mainnet or devnet. Each network has its own sellers, models, usage and payments, read from its own discovery index and metrics collector, and Solana Explorer links open on that network. Changing the network on a transaction, channel, seller or model page opens that list on the new network (a channel page opens the transactions), with the page's range, because the record may exist only on the other one. On any other page, the page stays but starts again at the first page of its transactions and tables. The explorer opens on mainnet and remembers a devnet choice in a cookie (see [data and privacy](/en/reference/data-and-privacy#explorer-network)). A link can name the network with `?network=devnet` or `?network=mainnet`: it opens on that network and the explorer remembers it as your choice. Any other value is ignored.
 
-Each model page opens with the model's logo and id, then a summary card: lab and family, variant and quantization, categories and links to its other variants, with four current figures: sellers offering it (free and paid, with their average 7-day uptime), the lowest paid input and output prices per million tokens, and the largest context. If the discovery index cannot be read, these figures say so instead of showing zeros. **Activity** follows the page's period. Requests, success, output tokens and the sellers that served it show free and paid apart, each with its change against the previous period of equal length (no comparison for **All**); seller first token and time per token show their p50 and p95, and tokens per second their p50 and p5, free and paid, without a change, and authorized USDC is paid only: it counts a paid request only when both nodes signed its receipt and the receipt names an on-chain Gyblos payment channel with the same payer and USDC mint. Only receipts for that same channel, payer and mint count toward the channel's deposit cap. Below are: unserved demand per complete UTC day for the model, across all its variants (a day counts as zero only when it is complete and fewer than 20 models had unserved requests; otherwise a day without the model is a gap); the share of requests by time to the first token; and the split of input, output and reasoning tokens. A table lists receipts, outcomes and observations. Current offers show each seller's 7-day uptime. Published prices start with the median paid input and output price per day in your zone (hover for the lowest and highest) and how many sellers had an offer that day; when the index returned only part of the history, the older days are gaps. Then come each seller's own periods. The explorer reads the collector's leaderboard of the 100 most used models: for a model outside them the activity figures are empty, while unserved demand still shows. An address whose exact model identity is neither currently offered or cataloged nor present in published activity or price history for the page period shows a neutral not-listed page without the text of the address, and an unlisted model's page metadata is generic and not indexed.
+## Figures [#figures]
 
-A seller page's **Models** table lists, per model for that seller, its context and paid input and output prices, then free and paid requests, success, seller first token and time per token (p50 and p95), tokens per second (p50 and p5) and the end-to-end first token (p50 and p95): the time from the buyer's app receiving a request to the first answer text, as reported by buyers, so it includes choosing the seller and opening the payment channel. Nobody verifies it, and a seller or a buyer with many requests can move it. A dash means no buyer reported one.
+Paid and free usage always appear side by side, paid in blue and free in violet, and are never added into one figure.
 
-Model and seller pages show published input and output prices in USDC per million tokens. Each bar is one indexed offer period. The selector switches between sellers or model variants and context sizes. Fixed ranges end now and cover the selected number of days. All covers up to 92 days of retained index history. A partial-history notice means that older matching periods may be missing.
+- **Requests** and **tokens** come from signed receipts. In the Sellers list, **Requests** and **Received** cover the whole seller over the range, including models it no longer offers. A seller with several offers shows them only on its first row of each page.
+- **Success** is completed requests divided by completed plus failed ones. Requests the buyer cancelled do not count.
+- **First token** is the median time to the first token, measured by the seller. On seller and model pages, a chart groups the requests by that time and gives the time that 95% of them stayed under (**p95**). `≥ 60 s` means the longest time measured or more.
+- **Tokens/s** is the median speed after the first token, measured by the seller on completed streaming answers. It is a lower bound: `≥ 200` means at least that.
+- **Uptime, 7 days** is the share of the last 7 days the seller was online.
+- **Received** adds up the payouts to the owner address a seller declared. The seller chooses that address, so it is not verified. **Paid to sellers** adds up the payouts of every Gyblos channel, including those to addresses that no listed seller declares; the list on the Sellers page shows only the addresses that received the most. `≥` means that some payouts are missing from the sum, such as one that paid several channels at once. **Settled**, **Fees**, **Back to buyers** and **Channels opened** carry it too while part of the range has not been read from the chain. A new settlement or payout can take about 30 minutes to appear, longer when many channels are active. While a channel can still pay, "Payouts read up to 20:31" beside **Paid to sellers** and a seller's **Payments** says up to when the payouts of those channels have been read.
+- **Fees** are the Gyblos fee plus the payments program's own fee.
 
-A seller counts as online when the discovery index lists it. Column headers with arrows cycle through descending, ascending and default order. Dates and demand start with the newest days and highest demand respectively. For a fixed period, the comparison uses the immediately preceding period of equal length.
+Prices are USDC per million tokens, and a price of zero reads "Free". A dash means there is nothing to show or the figure is not known.
 
-**Sellers online** on Network shows, for each day in your zone, the average number of NodeIds with an accepted presence in each 5-minute slot. It has its own **7d**, **30d** and **90d** selector (30d by default) and does not follow the page period; its last bar is today, marked "so far". It is close to, but not the same as, the count of sellers online now, which also needs a current catalog. Hovering a day shows its peak and how many slots the index watched. "no index heartbeat" marks a day before the index recorded that it was running (or today, before its first heartbeat): its average counts slots with no recorded presence as zero, so it can read low, and such a day with no sellers at all is a gap, not a zero. A past day not summarized yet shows "pending", and a day that ended less than 15 minutes ago is still "so far" (during the first minute after midnight it is the last bar). The headline averages the full days shown, without today.
+**Sellers online** over time is the average number of node IDs with an accepted presence in each 5-minute slot. It is close to, but not the same as, the count of sellers online now, which also needs a current catalog. It covers up to 92 days. "no index heartbeat" marks a period before the index recorded that it was running: its average counts slots with no recorded presence as zero, so it can read low.
 
-In the requests charts on Stats, hovering a bar shows how complete it is: "so far" for the hour or day in progress, "pending" for a period the collector has not counted yet (for up to 10 minutes after new requests; its bar may still show the earlier count), and "not captured" for a period before the collector started, which is not a zero. A bar without a note is final, so an empty one is a real zero.
+A seller counts as online when the discovery index lists it. When the explorer could not refresh the index, it says "Sellers and models as of" with the time of its last read. A section whose source cannot be read says "Source unavailable." instead of showing zeros.
+
+## Models [#models]
+
+Every model shows its lab and its family's logo. A model Gyblos has classified also has categories, such as `coding` or `reasoning`; they describe the model, not a seller's offer. On `/models`, the category choice shows only the models of one category and appears only when a listed model has one. The choice is kept in the address as `?category=coding`, so a link opens the same table. Categories come from the current catalog, so a model with activity but no current offer appears only under **All**.
+
+**Asked for, no seller online** lists the models that buyers requested while no online seller offered them.
+
+A model page shows the lowest paid prices offered now, with "from" when another seller charges more, what your own requests would cost with the cheapest seller for them, its usage over the range, and every seller that offers it now. **Same price since** is the day the seller's current price started; "or before" means it may be older than the price history the explorer read, which covers up to 92 days. The requests chart appears only when the sellers on the page account for every request of the model. The collector publishes the 100 most used models, so a model outside them has no usage figures.
+
+An address whose exact model is neither on offer, in the catalog nor in the published activity shows a neutral not-listed page without the text of the address.
 
 ## Check mark and names [#verified]
 
@@ -59,53 +76,67 @@ another seller can use the same name. The ✓ always belongs to the GitHub accou
 
 ## Buyers [#buyers]
 
-The Buyers card in Usage on Stats counts distinct buyers of all time: free buyers
-by NodeId and paid buyers by wallet (or by NodeId when the receipt names no wallet), never added
-together. For **24h**, **7d** or **30d**, the card also shows newly seen buyers over the last 1, 7 or 30 complete UTC days. A buyer counts from its first receipt reported by the seller and not disputed by the buyer, and stays counted even if that receipt is disputed later. Both are counted up to the end of yesterday (UTC), so today's new buyers appear
-tomorrow. A count below 5, zero included, is shown as "< 5". See
+Stats counts distinct buyers: free buyers by NodeId and paid buyers by wallet (or by NodeId when the
+receipt names no wallet), never added together. **All** shows every buyer so far; **24h**, **7d** and
+**30d** show the new buyers of the last 1, 7 or 30 full UTC days. A buyer counts from its first receipt
+reported by the seller and not disputed by the buyer, and stays counted even if that receipt is disputed
+later. Both are counted up to the end of yesterday (UTC), so today's new buyers appear tomorrow. A count
+below 5, zero included, is shown as "< 5". See
 [Data and privacy](/en/reference/data-and-privacy#receipts) for what these counts can and cannot hide.
 
 ## Channel transactions [#channel-transactions]
 
-The page numbers let you jump directly to a page of operations and show how many pages match the current recipient filter.
+Each row is one change to a Gyblos payment channel, newest first, 20 per page. Choose a range, and one type or
+all of them: **Deposit** includes top-ups, and close requests and closings show only under **All**. The number next to
+the title counts the transactions that match. The amount depends on the type:
 
-Each row is one change to a Gyblos payment channel. The amount depends on the type:
+| Type            | Amount                                                                                                    |
+| --------------- | --------------------------------------------------------------------------------------------------------- |
+| Deposit, Top-up | What the buyer put into the channel.                                                                      |
+| Settled         | What was newly settled. A note on its page says when it also closed the channel.                          |
+| Close requested | None. The buyer asked to close the channel.                                                               |
+| Closed          | None. The channel takes no more payments.                                                                 |
+| Paid out        | What the seller side received (payee and payout recipients). It is green unless it paid several channels. |
+| Rent returned   | Any USDC that went back to the buyer when the channel's account was closed, usually none.                 |
 
-| Type            | Amount                                                                                                |
-| --------------- | ----------------------------------------------------------------------------------------------------- |
-| Deposit, Top-up | What the buyer put into the channel.                                                                  |
-| Settle          | What was newly settled.                                                                               |
-| Paid out        | What the seller side received (payee and payout recipients). It is green, unless it is a batch total. |
-| Refunded        | What went back to the buyer.                                                                          |
-
-Next to a payout, its own columns show the rest of its split:
+For a payout, **Fees** is the Gyblos fee plus the program fee, and **Back to buyer** is what went back to the buyer.
+Open the row to see the whole deposit, how much of it was spent and how it was split:
 
 - **Gyblos fee**: the Gyblos protocol fee.
-- **Program**: the payment program's own treasury, for rounding remainders or a share it could
+- **Program fee**: the payment program's own treasury, for rounding remainders or a share it could
   not deliver. It is not a Gyblos fee.
-- **To buyer**: what went back to the buyer.
 
-USDC that left the channel to no party the channel names has no column: a note under the amount says
-how much is unclassified. When a refund row's transaction also paid sellers, a note under the refund says
-how much went to sellers.
+USDC that left the channel to no party the channel names is given as unclassified in a note on that page.
 
-One transaction can pay out several channels. Its batch total is shown on its first row, and the other
-rows point to that transaction. Don't add the amounts up: you would count the same USDC more than once.
+One transaction can pay out several channels. Its total is shown on its first row, marked "Several
+channels", and the other rows show no amount. Don't add up amounts of different types: you would count the
+same USDC more than once.
 
-## A seller's transactions [#seller-transactions]
+The seller shows when the channel's payout recipient is the owner address of exactly one listed seller.
+Otherwise the row shows that address.
 
-A seller's page lists the channels whose payout recipient is the owner address the seller declared. The
-seller chooses that address, so it is not verified. When another listed seller declares the same address,
-the explorer says so, and the channels may belong to either seller. The amounts read as in
+## A payment channel [#channel]
+
+A channel's page tells its story from the deposit to the payout: each transaction with its amount and time, and
+how long passed between them. Its title says how much of the deposit was spent. While the channel is open,
+it says only what was deposited and what was already settled, because the seller settles what the buyer spent later. Once the
+channel is paid out, the page shows how the deposit was split, as on the page of the payout. A payout made together
+with other channels says "Several channels" instead of an amount.
+
+## A seller's payments [#seller-transactions]
+
+A seller's page lists the latest transactions of the channels whose payout recipient is the owner address
+the seller declared, and links to all of them. The seller chooses that address, so it is not verified. When another
+listed seller declares the same address, the explorer says so, and the payments may belong to either seller.
+The address is published only while the seller is online, so an offline seller's page lists no payments. The amounts read as in
 [Channel transactions](#channel-transactions).
 
-## A buyer's channels [#buyer-channels]
+## Addresses [#buyer-channels]
 
-An address page lists, under **Payment channels**, the Gyblos channels that address opened as the buyer,
-newest first, 10 per page. **Deposit** is the USDC it put in, **Spent** what the seller settled from it,
-and **Refund** the unspent deposit, which goes back to the buyer when the closed channel is paid out. **State** is Open, Closing (the buyer
-asked to close) or Closed. **Transaction** opens the closing transaction on Solana Explorer: **Settle**
-when the seller settled and closed the channel, **Withdraw** when the buyer withdrew it. The seller shows
-as a listed seller when the channel's payout recipient is the owner address of exactly one listed seller,
-and links to that seller's page. The list is read from the metrics collector and is as complete as its
+An address page shows the USDC the address received from Gyblos channels, how many payouts and transactions it had, and,
+under **Channels as a buyer**, the Gyblos channels it opened as the buyer, newest first.
+**Deposit** is the USDC it put in, **Spent** what the seller settled from it,
+and **Back to buyer** the unspent deposit, which goes back to the buyer when the closed channel is paid out. **State** is Open, Closing (the buyer
+asked to close) or Closed. **Closing transaction** opens on Solana Explorer the transaction that settled
+and closed the channel, or the one in which the buyer withdrew it. The list is read from the metrics collector and is as complete as its
 chain index.

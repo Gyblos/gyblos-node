@@ -30,21 +30,24 @@ import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serializ
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { nodeKeySigner } from '@gyblos/node/roles';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
-import { BUYER_API, type BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
-import { cliE2eAsk } from './cli-e2e-ask';
+import { cliE2eQuestions } from './cli-e2e-ask';
 import { cliE2eChain } from './cli-e2e-chain';
 import { cliE2eClock } from './cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
+import { engineQuestions } from './cli-e2e-engine';
 import { readChainLog } from './cli-e2e-latency';
 import { cliE2ePorts } from './cli-e2e-port';
 import {
   cliE2eEnvironment,
   cliE2eRun,
   cliE2eStart,
+  cliE2eSucceeds,
   type CliE2eProcess,
 } from './cli-e2e-process';
+import { cliE2eRelay } from './cli-e2e-relay';
 import {
   CLI_E2E_MODEL,
   CLI_E2E_OFFERS,
@@ -52,6 +55,7 @@ import {
   cliE2eBuyerInitAnswers,
   cliE2eRole,
   cliE2eSellerConfig,
+  type CliE2eBuyerOptions,
   type CliE2eEngine,
   type CliE2eOffer,
   type CliE2ePrice,
@@ -77,25 +81,29 @@ export {
 export async function cliE2eHost(
   extra: Readonly<Record<string, string>> = {},
   initialSellerRoot?: string,
+  indexOptions?: Parameters<typeof httpMultiIndex>[2],
   hostMs: number = CLI_E2E.hostMs,
 ) {
   const issuer = acceptanceIssuer();
   const buyers: CliE2eProcess[] = [];
   const renewals: ((now: number) => Promise<void>)[] = [];
-  const signal = AbortSignal.timeout(hostMs);
   const workspaces: AcceptanceWorkspace[] = [];
   const processes: CliE2eProcess[] = [];
   const clockHome = await createAcceptanceWorkspace();
   workspaces.push(clockHome);
   const clock = await cliE2eClock(clockHome.root);
+  const relay = cliE2eRelay(join(clockHome.root, 'relay-peers.json'));
   const chain = await cliE2eChain(clock.now);
-  const index = await httpMultiIndex(SOLANA_NETWORKS.MAINNET, clock.now);
+  const index = await httpMultiIndex(
+    SOLANA_NETWORKS.MAINNET,
+    clock.now,
+    indexOptions,
+  );
   const registry = await createAcceptanceRegistry(
-    signal,
+    AbortSignal.timeout(hostMs),
     MAINNET_IDENTITY_REGISTRY,
   );
   const ports = cliE2ePorts();
-  const buyerPort = await ports.reserve();
   const workspace = async () => {
     const created = await createAcceptanceWorkspace();
     workspaces.push(created);
@@ -132,11 +140,10 @@ export async function cliE2eHost(
       [CLI_E2E_ENV.clock]: clock.path,
       ...extra,
     });
-    const setup = await cliE2eRun(
+    await cliE2eSucceeds(
       ['setup', '--role', P2P_ROLES.SELLER, '--mint', MAINNET_USDC],
       { cwd: home.root, env },
     );
-    assert.equal(setup.code, 0, setup.stderr);
     const role = await cliE2eRole(home.environment, P2P_ROLES.SELLER);
     assert.ok(role.role === P2P_ROLES.SELLER && role.facilitator);
     assert.equal(role.rpcUrl, chain.url);
@@ -152,19 +159,18 @@ export async function cliE2eHost(
     );
     await writeFile(
       env.GYBLOS_CONFIG!,
-      options.config?.(index.baseUrl, engine.base) ??
-        cliE2eSellerConfig(
-          SOLANA_NETWORKS.MAINNET,
-          index.baseUrl,
-          engine.base,
-          offer,
-          price,
-          options,
-        ),
-      {
-        mode: FILE_MODES.privateFile,
-      },
+      cliE2eSellerConfig(
+        SOLANA_NETWORKS.MAINNET,
+        index.baseUrl,
+        engine.base,
+        offer,
+        price,
+        options,
+      ),
+      { mode: FILE_MODES.privateFile },
     );
+    if (options.beforeStart)
+      await cliE2eSucceeds(options.beforeStart, { cwd: home.root, env });
     const statusPath = rolePathIn(
       home.environment,
       P2P_ROLES.SELLER,
@@ -193,6 +199,7 @@ export async function cliE2eHost(
     const lines = (await readFile(addresses, 'utf8')).trim().split('\n');
     const directAddresses: unknown = JSON.parse(lines.at(-1)!);
     assert.ok(Array.isArray(directAddresses));
+    await relay.add(role.nodeId, directAddresses.map(String));
     return {
       home,
       role,
@@ -209,31 +216,26 @@ export async function cliE2eHost(
         cliE2eRun(args, { cwd: home.root, env }),
       status: async (): Promise<unknown> =>
         JSON.parse(await readFile(statusPath, 'utf8')),
-      generations: () =>
-        engine.seen.filter((seen) => seen.url === '/v1/chat/completions')
-          .length,
+      generations: () => engineQuestions(engine.seen),
       chainLog: () => readChainLog(env[CLI_E2E_ENV.readLog]!),
     };
   }
   type Seller = Awaited<ReturnType<typeof seller>>;
 
   async function buyer(
-    sellers: readonly Seller[],
+    sellers: readonly Pick<Seller, 'role' | 'directAddresses'>[],
     adjust: (config: BuyerSelectionConfig) => void = () => {},
-    options: {
-      desktopChosenPrices?: boolean;
-      usdcAtomic?: bigint;
-      ownPort?: boolean;
-    } = {},
+    options: CliE2eBuyerOptions = {},
   ) {
     const home = await workspace();
-    const port = options.ownPort ? await ports.reserve() : buyerPort;
+    const buyerPort = await ports.reserve();
     const env = cliE2eEnvironment({
       ...home.environment,
       HOME: home.root,
       GYBLOS_RPC_URL: chain.url,
       [CLI_E2E_ENV.issuer]: issuer.publicKey,
-      [CLI_E2E_ENV.buyerPort]: String(port),
+      [CLI_E2E_ENV.buyerPort]: String(buyerPort),
+      [CLI_E2E_ENV.relayPeers]: relay.path,
       [CLI_E2E_ENV.terminal]: '1',
       [CLI_E2E_ENV.clock]: clock.path,
       [CLI_E2E_ENV.readLog]: join(home.root, 'chain-reads.log'),
@@ -242,11 +244,9 @@ export async function cliE2eHost(
       ...extra,
     });
     const first = sellers[0]!;
-    const answers = cliE2eBuyerInitAnswers(
-      first.role,
-      index.baseUrl,
-      registry.url,
-    );
+    const answers =
+      options.answers ??
+      cliE2eBuyerInitAnswers(first.role, index.baseUrl, registry.url);
     const init = await cliE2eRun(
       ['buyer', 'init', '--advanced', '--network', 'mainnet'],
       {
@@ -281,7 +281,7 @@ export async function cliE2eHost(
       mode: FILE_MODES.privateFile,
     });
     let running: CliE2eProcess | undefined;
-    const url = `http://${LOCALHOST}:${port}`;
+    const url = `http://${LOCALHOST}:${buyerPort}`;
     const token = async () =>
       (
         await readFile(
@@ -302,7 +302,7 @@ export async function cliE2eHost(
     };
     renewals.push(async (now) => {
       await issuer.login(home.environment, now);
-      if (running && !running.finished())
+      if (running && !running.finished() && !running.child.killed)
         assert.ok(await accepts(CHAT_ROUTES.models));
     });
     const start = async (args: readonly string[] = [], root?: string) => {
@@ -323,14 +323,7 @@ export async function cliE2eHost(
       );
       return started;
     };
-    const ask = async (content: string, choice?: BuyerSellerChoice) =>
-      cliE2eAsk(
-        url,
-        `${PAID_BUYER.authScheme} ${await token()}`,
-        CLI_E2E_MODEL,
-        content,
-        choice,
-      );
+    const pool = () => inspectBatchPool(batchPoolPathsIn(home.environment));
     return {
       home,
       role,
@@ -339,14 +332,14 @@ export async function cliE2eHost(
       configText,
       configPath,
       start,
-      ask,
+      ...cliE2eQuestions({ url, token, pool }),
       url,
       token,
       current: () => {
         assert.ok(running);
         return running;
       },
-      pool: () => inspectBatchPool(batchPoolPathsIn(home.environment)),
+      pool,
       balance: () => chain.balance(role.buyer),
       run: (
         args: readonly string[],
@@ -375,7 +368,14 @@ export async function cliE2eHost(
   return {
     chain,
     index,
+    issuer,
+    ports,
     registry,
+    relay,
+    child: {
+      [CLI_E2E_ENV.issuer]: issuer.publicKey,
+      [CLI_E2E_ENV.clock]: clock.path,
+    },
     seller,
     buyer,
     close,
@@ -387,7 +387,7 @@ export async function cliE2eHost(
       await clock.advance(
         ms,
         renewals,
-        buyers.some((buyer) => !buyer.finished()),
+        buyers.some((buyer) => !buyer.finished() && !buyer.child.killed),
       );
       chain.sync();
     },

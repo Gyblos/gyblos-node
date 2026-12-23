@@ -20,18 +20,17 @@ that batches requests, such as vLLM, sat mostly idle (#1103).
   settles, not when the request returns, so a buyer that cancels and asks again
   cannot put more calls on the engine than the limit.
 - An `EXECUTE` that finds its offer busy or the seller full is refused with
-  `PAYMENT_SESSION_REQUEST_DECLINED`, not `BUSY`. Released buyers already check
-  that code against the channel and free their reservation. Quotes, `PREPARE`
-  and a paid call that finds the turn taken still answer `BUSY`. There is no
-  waiting queue: a waiting request would hold a transport place that approvals
-  need.
+  `PAID_EXECUTION_BUSY`, the code of a question that has to wait for its turn
+  ([ADR 0054](0054-seller-turn-covers-the-answer.md)). The buyer checks it
+  against the channel, frees its reservation and waits. There is no waiting
+  queue: a waiting request would hold a transport place that approvals need.
 - With more than one slot, paid calls take one turn per buyer instead of one
-  turn for the seller. Openings take turns across buyers, because each one
-  checks the fee payer's balance before it spends from it; a waiting opening
-  moves no money. Openings, running or waiting, use at most half of the paid
-  operations, so answers and approvals keep the other half; one more is refused
-  with `BUSY`. `PREPARE` does not wait for them: every request prepares first,
-  and it would delay buyers that already have a channel.
+  turn for the seller. Openings of different buyers run at the same time, beside
+  the answers, and the check of the fee payer's balance counts all of them. They
+  use at most half of the paid operations, so answers and approvals keep the
+  other half; one more is refused with `BUSY` and its buyer hands the same
+  deposit over again. `PREPARE` does not wait for them: every request prepares
+  first, and it would delay buyers that already have a channel.
 - With more than one slot, an offer's readiness check runs beside the answers
   and takes a place on that offer. A failed request starts a check instead of
   taking the offer down; the offer leaves only if the check fails. Each offer
@@ -41,7 +40,8 @@ that batches requests, such as vLLM, sat mostly idle (#1103).
   the catalog of every other buyer stale.
 - `[limits] max_concurrent_requests` sets the limit, from 1 to 16, the most
   payment sessions a seller keeps open. Above one, the seller gets two transport
-  operations and, unless the file sets it, four connections per request. The
+  operations and, unless the file sets it, four connections per request. A file
+  may lower them to three: a price, an answer and the notice that stops it. The
   derived global request budget covers those connections even above its file
   ceiling, which guards against typing errors.
 - The catalog lists the offers whose own observation is valid now. Its
@@ -52,17 +52,22 @@ that batches requests, such as vLLM, sat mostly idle (#1103).
 
 ## Consequences
 
-- With no limit configured there are no slots: only a running engine or a
-  readiness check makes an offer busy, and readiness, the global paid turn and
-  publishing behave as before. The catalog is then busy only when every listed
-  offer is, or, with none listed, while one is checking.
+- With no limit configured there are no slots: only a running engine, or a
+  readiness check once the previous one has expired
+  ([ADR 0055](0055-serving-during-an-engine-check.md)), makes an offer busy, and
+  readiness, the global paid turn and publishing behave as before. The catalog
+  is then busy only when every listed offer is, or, with none listed, while one
+  is checking.
 - A limit of one keeps the global paid turn and the renewal between answers, but
   all offers share the one slot and the seller stays listed while it answers.
 - A readiness check takes a slot like a request, so the engine never gets more
-  calls than the limit. An offer that finds no slot for its check takes the next
-  one that frees.
-- An opening on a slow chain delays the openings behind it. Other paid calls
-  keep half of the operations and are refused only when those are taken too.
+  calls than the limit. While it runs, the offer keeps its catalog and prices,
+  but a request that finds every slot taken is refused as busy; it does not
+  cancel the check. An offer that finds no slot for its check takes the next one
+  that frees.
+- An opening on a slow chain does not delay another one until half of the
+  operations are openings. Other paid calls keep the other half and are refused
+  only when those are taken too.
 - Receipts of answers that finish together are written one after another, and
   each may wait for the others.
 - An engine that ignores cancellation keeps its slot until it finishes.

@@ -4,48 +4,66 @@ description: Qué significan las marcas de verificación, los nombres y los mont
 ---
 
 El [explorador de Gyblos](https://explorer.gyblos.com) muestra los vendedores, modelos, uso y pagos de la
-red. Esta página explica qué significan sus marcas y montos. El **?** junto al título de una sección del
-explorador muestra una versión corta.
+red. Esta página explica qué significan sus marcas y montos.
 
 ## Páginas [#paginas]
 
-| Página          | Qué muestra                                                                                                                  |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Red (`/`)       | Tokens y solicitudes registrados, vendedores en línea por día, pagos a vendedores, ofertas actuales y operaciones recientes. |
-| `/sellers`      | Cada vendedor en línea ahora, y los que están desconectados o sin publicar.                                                  |
-| `/models`       | Cada modelo ofrecido ahora, sus precios pagados más bajos y lo servido en el rango.                                          |
-| `/transactions` | Cada transacción de canal de Gyblos, de la más nueva a la más vieja.                                                         |
-| `/stats`        | Uso y pagos en el rango, con sus tablas por período y la demanda sin atender.                                                |
+| Página          | Qué muestra                                                                                                                                                |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Network (`/`)   | Los vendedores en línea ahora, la actividad del rango, los modelos más usados y los últimos pagos.                                                         |
+| `/sellers`      | Cada oferta de un vendedor en línea ahora, los vendedores en línea durante el rango, los USDC pagados por vendedor y los vendedores que no están en línea. |
+| `/models`       | Cada modelo ofrecido o servido en el rango, los precios de salida y los modelos que pidieron los compradores sin que hubiera un vendedor en línea.         |
+| `/transactions` | Las transacciones de canales de Gyblos del rango, de la más nueva a la más vieja, todas o de un tipo.                                                      |
+| `/stats`        | El uso y los pagos del rango, con una fila de tabla por barra.                                                                                             |
 
-Las horas, como las de actualización, las de las transacciones y los períodos de las ofertas, se muestran en la zona horaria de tu navegador. Cada hora suelta lleva su diferencia respecto a UTC; las horas de tablas y gráficos usan la zona que indica el pie de página (y, en pantallas anchas, junto al selector). El selector **Local** y **UTC** del encabezado cambia esto en todas las páginas, incluido dónde empieza cada día en los gráficos y las tablas, y el explorador recuerda tu elección en una cookie (consulta [datos y privacidad](/es/reference/data-and-privacy#zona-horaria-del-explorador)).
+Elige un vendedor, un modelo, una transacción, un canal o una dirección para abrir su propia página. El buscador del
+encabezado encuentra cualquiera de ellos: escribe parte del nombre de un modelo, un node ID, una dirección o una firma.
+Los canales y las transacciones se buscan entre las últimas 50 transacciones; la dirección completa de un canal
+encuentra cualquier canal.
 
-El selector **Network** del encabezado elige qué red de Solana muestran todas las páginas, mainnet o devnet. Cada red tiene sus propios vendedores, modelos, uso y pagos, leídos de su propio índice de descubrimiento y su propio recolector de métricas, y los enlaces a Solana Explorer se abren en esa red. Cambiar la red en la página de una transacción, un vendedor o un modelo abre esa lista en la nueva red, con el rango de la página, porque el registro puede existir solo en la otra. En cualquier otra página, la página se mantiene pero vuelve a la primera página de sus transacciones y tablas. El explorador se abre en mainnet y recuerda en una cookie si eliges devnet (consulta [datos y privacidad](/es/reference/data-and-privacy#red-del-explorador)). Un enlace puede indicar la red con `?network=devnet` o `?network=mainnet`: se abre en esa red y el explorador la recuerda como tu elección. Cualquier otro valor se ignora.
+En pantallas estrechas, los enlaces de las páginas pasan a una barra inferior y cada tabla se convierte en una lista con sus cifras principales; abre una fila para ver el resto.
 
-Todos los períodos terminan ahora. **24h** abarca las últimas 24 horas, **7d** y **30d** los últimos 7 y 30 días, y **All** todo el historial publicado. Los gráficos y las tablas dividen el período en tu zona: por hora en **24h**, por día en **7d** y **30d**, y por semana en **All** (por mes cuando el historial supera las 100 semanas, y por año pasados los 100 meses). El primer día de **7d** y **30d** suele ser parcial e indica desde qué hora; la última barra es la hora, el día o la semana en curso, marcada "so far". Durante el primer minuto de cada hora, el período termina en la hora en punto, así que todavía no hay barra "so far". Los períodos siguen horas completas: en una zona cuya diferencia con UTC no es de horas enteras, como UTC+5:30 o UTC+5:45, cada día empieza en la hora UTC completa que contiene la medianoche local. Un cero observado y un período sin observaciones tienen marcas distintas. Los pagos y las liquidaciones muestran el importe registrado cuando está disponible. Un período vacío muestra cero solo si el índice de la cadena ya lo leyó completo.
+## Rango y horas [#rango]
 
-Algunas cifras se publican solo por día UTC, así que usan los últimos días UTC completos y sus secciones lo indican: compradores, demanda sin atender, primer token del comprador y, en las páginas de modelo, velocidad del motor. En **24h** abarcan el último día UTC completo. Stats las muestra en tablas propias: **By complete UTC day** lista los compradores distintos (gratuitos y de pago) y la proporción de ejecuciones que pasaron por un relay en cada día UTC, y Payments cuenta las transacciones de todo el programa de pagos, el tráfico de cualquiera, por día UTC. La página de un vendedor tiene su propia tabla **By complete UTC day** con sus compradores. La variación de la demanda sin atender compara con los días UTC completos de igual duración inmediatamente anteriores; en **All** no hay comparación.
+Un solo rango controla toda la página: **24h**, **7d**, **30d** o **All**, todo el historial publicado. Todos los rangos terminan ahora. Los gráficos y las tablas lo dividen en tu zona: por hora en **24h**, por día en **7d** y **30d**, y por semana en **All** (por mes cuando el historial supera las 100 semanas, y por año pasados los 100 meses). El primer día de **7d** y **30d** suele ser parcial e indica desde qué hora; la última barra es la hora, el día o la semana en curso, marcada "so far". Los rangos siguen horas completas: en una zona cuya diferencia con UTC no es de horas enteras, como UTC+5:30 o UTC+5:45, cada día empieza en la hora UTC completa que contiene la medianoche local.
 
-En Network, selecciona tokens, solicitudes o pagos a vendedores. El gráfico sigue el período de la página hasta que cambias su selector. **Full breakdown** abre la misma métrica y el mismo período en Stats, con una fila por barra. La tabla de tokens desglosa el total en entrada y salida, y la de solicitudes en gratuitas y de pago. Payments muestra por separado lo recibido por vendedores y lo liquidado. Usage y Payments comparten el selector de período. En **All**, los totales incluyen todo el historial y no muestran variación, porque no hay un período anterior con el cual compararlos. En **24h**, **7d** y **30d**, las variaciones comparan el último período de igual duración que ya terminó (hasta la última hora completa) con el inmediatamente anterior, y solo cuando ambos están capturados por completo y el anterior empieza después de que el recolector comenzó a capturar. En el gráfico de pagos a vendedores, una barra que el índice de la cadena aún no leyó dice "not indexed".
+Las horas se muestran en la zona horaria de tu navegador. El pie de página nombra la zona y permite cambiar entre ella y UTC en todas las páginas, incluido dónde empieza cada día en los gráficos y las tablas; el explorador recuerda tu elección en una cookie (consulta [datos y privacidad](/es/reference/data-and-privacy#zona-horaria-del-explorador)).
 
-En la tabla Models, **Tokens per second p50** es la velocidad mediana después del primer token, medida por el vendedor en las respuestas en streaming completadas del período. Es un mínimo: `≥ 200 tok/s` significa al menos esa velocidad.
+Los compradores y **Asked for, no seller online** se publican solo por día UTC, así que usan los últimos días UTC completos y lo indican. En **24h** abarcan el último día UTC completo.
 
-Las ofertas vigentes indican su propia hora de actualización. Desde una oferta puedes abrir el modelo, el vendedor o la dirección de la billetera. Desde una fila de transacción puedes abrir la operación individual. Las tablas conservan sus encabezados y paginación. En pantallas estrechas, las tablas por período permiten elegir un grupo de columnas o verlas todas.
+En un gráfico, una barra puede llevar una nota: "so far" para el período en curso, "pending" para uno que el recolector todavía no contó (hasta 10 minutos después de nuevas solicitudes; su barra puede seguir mostrando la cifra anterior), "not captured" para uno anterior al inicio del recolector y "not indexed" para pagos que el índice de la cadena aún no leyó. Un período sin observaciones muestra una marca discontinua; un cero observado, una continua.
 
-Cada modelo muestra su laboratorio y el logo de su familia. Un modelo que Gyblos clasificó también muestra sus categorías, como `coding` o `reasoning`, en su página y en la tabla de Models; describen el modelo, no la oferta de un vendedor. El explorador lee el laboratorio, la familia y las categorías del catálogo de modelos del índice de descubrimiento; un modelo que el catálogo aún no lista conserva el laboratorio y el logo deducidos de su id, sin categorías. El nombre de la familia (como Llama o Gemma) aparece después del laboratorio cuando el id del modelo nombra esa familia o cuando Gyblos clasificó el modelo.
+## Redes [#redes]
 
-En `/models`, las opciones sobre la tabla (**All**, **General**, **Coding**, etc.) muestran solo los modelos de una categoría. Solo aparecen las categorías de los modelos de la tabla, y las opciones se muestran solo si al menos uno de ellos tiene categoría. La elección queda en la dirección como `?category=coding`, así que un enlace abre la misma tabla filtrada; al cambiarla, la tabla vuelve a su primera página y conserva su período y su orden. Las categorías vienen del catálogo actual del índice de descubrimiento, así que un modelo con actividad en el período pero sin oferta vigente no muestra categoría y solo aparece en **All**. Una categoría desconocida muestra todos los modelos. Un enlace a una categoría conocida que ningún modelo de la tabla tiene la deja elegida y muestra la tabla vacía; cuando ningún modelo de la tabla tiene categoría (por ejemplo, mientras no se puede leer el índice de descubrimiento), las opciones se ocultan y se muestran todos los modelos.
+El selector **Network** del encabezado elige qué red de Solana muestran todas las páginas, mainnet o devnet. Cada red tiene sus propios vendedores, modelos, uso y pagos, leídos de su propio índice de descubrimiento y su propio recolector de métricas, y los enlaces a Solana Explorer se abren en esa red. Cambiar la red en la página de una transacción, un canal, un vendedor o un modelo abre esa lista en la nueva red (la de un canal abre las transacciones), con el rango de la página, porque el registro puede existir solo en la otra. En cualquier otra página, la página se mantiene pero vuelve a la primera página de sus transacciones y tablas. El explorador se abre en mainnet y recuerda en una cookie si eliges devnet (consulta [datos y privacidad](/es/reference/data-and-privacy#red-del-explorador)). Un enlace puede indicar la red con `?network=devnet` o `?network=mainnet`: se abre en esa red y el explorador la recuerda como tu elección. Cualquier otro valor se ignora.
 
-La página de cada modelo empieza con su logo y su id, y luego una tarjeta de resumen: laboratorio y familia, variante y cuantización, categorías y enlaces a sus otras variantes, con cuatro cifras actuales: vendedores que lo ofrecen (gratis y pagados, con su uptime promedio de 7 días), los precios pagados más bajos de entrada y de salida por millón de tokens y el contexto máximo. Si no se puede leer el índice de descubrimiento, estas cifras lo indican en vez de mostrar ceros. **Activity** sigue el período de la página. Solicitudes, éxito, tokens de salida y vendedores que lo sirvieron se muestran separados en gratis y pagado, cada uno con su cambio contra el período anterior de igual duración (sin comparación con **All**); el primer token del vendedor y el tiempo por token muestran su p50 y p95, y los tokens por segundo su p50 y p5, gratis y pagado, sin cambio, y el USDC autorizado es solo pagado: cuenta una solicitud pagada solo si ambos nodos firmaron su recibo y el recibo nombra un canal de pago de Gyblos en cadena con el mismo pagador y mint de USDC. Solo los recibos de ese mismo canal, pagador y mint cuentan para el límite del depósito del canal. Debajo están: la demanda no atendida por día UTC completo del modelo, sumando todas sus variantes (un día cuenta como cero solo si está completo y menos de 20 modelos tuvieron solicitudes sin atender; si no, un día sin el modelo es un hueco); la proporción de solicitudes según el tiempo hasta el primer token; y la división entre tokens de entrada, salida y razonamiento. Una tabla detalla recibos, resultados y observaciones. Las ofertas actuales muestran el uptime de 7 días de cada vendedor. Los precios publicados empiezan con el precio pagado mediano de entrada y de salida por día en tu zona (al pasar el cursor, el más bajo y el más alto) y cuántos vendedores tenían una oferta ese día; si el índice devolvió solo parte del historial, los días más antiguos son huecos. Después vienen los períodos de cada vendedor. El explorador lee la tabla de los 100 modelos más usados del recolector: para un modelo fuera de ella, las cifras de actividad quedan vacías, aunque la demanda no atendida sí se muestra. Una dirección cuya identidad exacta de modelo no está ni ofrecida o catalogada ahora ni presente en la actividad o el historial de precios publicados en el período de la página muestra una página neutra de no-listado sin el texto de la dirección, y los metadatos de la página de un modelo no listado son genéricos y no se indexan.
+## Cifras [#cifras]
 
-La tabla **Models** de la página de un vendedor lista, por modelo para ese vendedor, su contexto y sus precios pagados de entrada y de salida, y luego, gratis y de pago, solicitudes, éxito, primer token del vendedor y tiempo por token (p50 y p95), tokens por segundo (p50 y p5) y el primer token de extremo a extremo (p50 y p95): el tiempo desde que la app del comprador recibe una solicitud hasta el primer texto de la respuesta, según lo informan los compradores, así que incluye elegir al vendedor y abrir el canal de pago. Nadie lo verifica, y un vendedor o un comprador con muchas solicitudes puede moverlo. Un guion significa que ningún comprador lo informó.
+El uso de pago y el gratuito siempre aparecen lado a lado, el de pago en azul y el gratuito en violeta, y nunca se suman en una sola cifra.
 
-Las páginas de modelo y vendedor muestran los precios publicados de entrada y salida en USDC por millón de tokens. Cada barra representa un período de oferta indexado. El selector permite cambiar de vendedor o de variante de modelo y tamaño de contexto. Los rangos fijos terminan ahora y abarcan la cantidad de días seleccionada. All abarca hasta 92 días de histórico conservado por el índice. Si el histórico es parcial, pueden faltar períodos anteriores.
+- **Requests** (solicitudes) y **tokens** vienen de recibos firmados. En la lista de Sellers, **Requests** y **Received** abarcan a todo el vendedor en el rango, incluidos los modelos que ya no ofrece. Un vendedor con varias ofertas los muestra solo en su primera fila de cada página.
+- **Success** (éxito) es la cantidad de solicitudes completadas dividida por las completadas más las fallidas. Las que canceló el comprador no cuentan.
+- **First token** es el tiempo mediano hasta el primer token, medido por el vendedor. En las páginas de vendedor y de modelo, un gráfico agrupa las solicitudes según ese tiempo e indica el tiempo que el 95 % no superó (**p95**). `≥ 60 s` significa el mayor tiempo medido o más.
+- **Tokens/s** es la velocidad mediana después del primer token, medida por el vendedor en las respuestas en streaming completadas. Es un mínimo: `≥ 200` significa al menos esa velocidad.
+- **Uptime, 7 days** es la parte de los últimos 7 días en que el vendedor estuvo en línea.
+- **Received** suma los pagos a la dirección de dueño que declaró un vendedor. El vendedor elige esa dirección, así que no está verificada. **Paid to sellers** suma los pagos de todos los canales de Gyblos, incluidos los que van a direcciones que ningún vendedor listado declara; la lista de la página Sellers muestra solo las direcciones que más recibieron. `≥` significa que faltan pagos en la suma, como uno que pagó varios canales a la vez. **Settled**, **Fees**, **Back to buyers** y **Channels opened** también lo llevan mientras falta leer de la cadena una parte del rango. Una liquidación o un pago nuevos pueden tardar unos 30 minutos en aparecer, o más cuando hay muchos canales activos. Mientras algún canal todavía puede pagar, "Payouts read up to 20:31" junto a **Paid to sellers** y a los **Payments** de un vendedor dice hasta qué hora se han leído los pagos de esos canales.
+- **Fees** es la comisión de Gyblos más la comisión propia del programa de pagos.
 
-Un vendedor cuenta como en línea cuando aparece en el índice de descubrimiento. Los encabezados con flechas alternan entre orden descendente, ascendente y predeterminado. Las fechas y la demanda empiezan por los días más recientes y la mayor demanda, respectivamente. Para un período fijo, la comparación usa el período inmediatamente anterior de igual duración.
+Los precios están en USDC por millón de tokens, y un precio de cero dice "Free". Un guion significa que no hay nada que mostrar o que la cifra no se conoce.
 
-**Sellers online** en Red muestra, para cada día en tu zona, el promedio de NodeIds con una presencia aceptada en cada franja de 5 minutos. Tiene su propio selector **7d**, **30d** y **90d** (30d por defecto) y no sigue el período de la página; su última barra es hoy, marcada "so far". Es parecido, pero no igual, a la cifra de vendedores en línea ahora, que además exige un catálogo vigente. Al pasar el cursor sobre un día se ven su máximo y cuántas franjas vigiló el índice. "no index heartbeat" marca un día anterior a que el índice registrara que estaba funcionando (o hoy, antes de su primer latido): su promedio cuenta como cero las franjas sin presencia registrada, así que puede salir bajo, y un día así sin ningún vendedor es un hueco, no un cero. Un día pasado que aún no se resumió muestra "pending", y un día que terminó hace menos de 15 minutos sigue marcado "so far" (durante el primer minuto después de la medianoche es la última barra). La cifra principal promedia los días completos que se muestran, sin contar hoy.
+**Sellers online** en el tiempo es el promedio de node IDs con una presencia aceptada en cada franja de 5 minutos. Es parecido, pero no igual, a la cantidad de vendedores en línea ahora, que además exige un catálogo vigente. Abarca hasta 92 días. "no index heartbeat" marca un período anterior a que el índice registrara que estaba funcionando: su promedio cuenta como cero las franjas sin presencia registrada, así que puede salir bajo.
 
-En los gráficos de solicitudes de Stats, al pasar el cursor sobre una barra se ve qué tan completa está: "so far" para la hora o el día en curso, "pending" para un período que el recolector todavía no contó (hasta 10 minutos después de nuevas solicitudes; su barra puede seguir mostrando la cifra anterior) y "not captured" para un período anterior al inicio del recolector, que no es un cero. Una barra sin nota está completa, así que una vacía es un cero real.
+Un vendedor cuenta como en línea cuando aparece en el índice de descubrimiento. Cuando el explorador no pudo actualizar el índice, dice "Sellers and models as of" con la hora de su última lectura. Una sección cuya fuente no se puede leer dice "Source unavailable." en vez de mostrar ceros.
+
+## Modelos [#modelos]
+
+Cada modelo muestra su laboratorio y el logo de su familia. Un modelo que Gyblos clasificó también tiene categorías, como `coding` o `reasoning`; describen el modelo, no la oferta de un vendedor. En `/models`, el selector de categoría muestra solo los modelos de una categoría y aparece solo cuando un modelo de la lista tiene alguna. La elección queda en la dirección como `?category=coding`, así que un enlace abre la misma tabla. Las categorías vienen del catálogo actual, así que un modelo con actividad pero sin oferta vigente solo aparece en **All**.
+
+**Asked for, no seller online** lista los modelos que los compradores pidieron sin que un vendedor en línea los ofreciera.
+
+La página de un modelo muestra los precios de pago más bajos que se ofrecen ahora, con "from" cuando otro vendedor cobra más, cuánto costarían tus propias solicitudes con el vendedor más barato para ellas, su uso en el rango y cada vendedor que lo ofrece ahora. **Same price since** es el día en que empezó el precio actual del vendedor; "or before" significa que puede ser más antiguo que el historial de precios que leyó el explorador, que abarca hasta 92 días. El gráfico de solicitudes aparece solo cuando los vendedores de la página explican todas las solicitudes del modelo. El recolector publica los 100 modelos más usados, así que un modelo fuera de ellos no tiene cifras de uso.
+
+Una dirección cuyo modelo exacto no está en oferta, ni en el catálogo, ni en la actividad publicada muestra una página neutra de no-listado sin el texto de la dirección.
 
 ## Marca de verificación y nombres [#verificado]
 
@@ -61,56 +79,69 @@ nombre.
 
 ## Compradores [#compradores]
 
-La tarjeta Buyers de la sección Usage en Stats cuenta los compradores distintos de todo el
-historial: los gratuitos por NodeId y los de pago por billetera (o por NodeId cuando el recibo no nombra
-billetera), sin sumarlos nunca. En **24h**, **7d** o **30d** también se muestran los compradores nuevos de los últimos 1, 7 o 30 días UTC completos. Un comprador cuenta desde su primer recibo informado por el vendedor y no disputado por el comprador, y sigue contado aunque ese recibo se dispute después. Los dos se cuentan hasta el
-final de ayer (UTC), así que los compradores nuevos de hoy aparecen mañana. Un conteo menor que 5,
-incluido el cero, se muestra como "< 5". Consulta
+Stats cuenta los compradores distintos: los gratuitos por NodeId y los de pago por billetera (o por NodeId
+cuando el recibo no nombra billetera), sin sumarlos nunca. **All** muestra todos los compradores hasta ahora; **24h**, **7d**
+y **30d** muestran los compradores nuevos de los últimos 1, 7 o 30 días UTC completos. Un comprador cuenta
+desde su primer recibo informado por el vendedor y no disputado por el comprador, y sigue contado aunque
+ese recibo se dispute después. Los dos se cuentan hasta el final de ayer (UTC), así que los compradores
+nuevos de hoy aparecen mañana. Un conteo menor que 5, incluido el cero, se muestra como "< 5". Consulta
 [Datos y privacidad](/es/reference/data-and-privacy#recibos) para ver qué pueden y qué no pueden ocultar
 estos conteos.
 
 ## Transacciones de canales [#transacciones-de-canales]
 
-Los números permiten saltar directamente a una página de operaciones y ver cuántas páginas coinciden con el filtro de destinatario.
+Cada fila es un cambio en un canal de pago de Gyblos, de la más nueva a la más vieja y 20 por página. Elige un
+rango, y un tipo o todos: **Deposit** incluye los Top-up, y las solicitudes de cierre y los cierres aparecen
+solo en **All**. El número junto al título cuenta las transacciones que coinciden. El monto depende del tipo:
 
-Cada fila es un cambio en un canal de pago de Gyblos. El monto depende del tipo:
+| Tipo            | Monto                                                                                                          |
+| --------------- | -------------------------------------------------------------------------------------------------------------- |
+| Deposit, Top-up | Lo que el comprador puso en el canal.                                                                          |
+| Settled         | Lo nuevo que se liquidó. Una nota en su página dice cuándo también cerró el canal.                             |
+| Close requested | Ninguno. El comprador pidió cerrar el canal.                                                                   |
+| Closed          | Ninguno. El canal ya no acepta más pagos.                                                                      |
+| Paid out        | Lo que recibió el lado del vendedor (beneficiario y destinatarios). Va en verde, salvo si pagó varios canales. |
+| Rent returned   | Los USDC que volvieron al comprador al cerrarse la cuenta del canal, por lo general ninguno.                   |
 
-| Tipo            | Monto                                                                                                           |
-| --------------- | --------------------------------------------------------------------------------------------------------------- |
-| Deposit, Top-up | Lo que el comprador puso en el canal.                                                                           |
-| Settle          | Lo nuevo que se liquidó.                                                                                        |
-| Paid out        | Lo que recibió el lado del vendedor (beneficiario y destinatarios). Va en verde, salvo si es un total del lote. |
-| Refunded        | Lo que volvió al comprador.                                                                                     |
-
-Junto a un pago, sus propias columnas muestran el resto del reparto:
+En un pago, **Fees** es la comisión de Gyblos más la del programa, y **Back to buyer** es lo que volvió al
+comprador. Abre la fila para ver el depósito completo, cuánto se gastó y cómo se repartió:
 
 - **Gyblos fee**: la comisión del protocolo Gyblos.
-- **Program**: la tesorería propia del programa de pagos, para restos de redondeo o una parte que
+- **Program fee**: la tesorería propia del programa de pagos, para restos de redondeo o una parte que
   no pudo entregar. No es una comisión de Gyblos.
-- **To buyer**: lo que volvió al comprador.
 
-El USDC que salió del canal hacia nadie que el canal nombre no tiene columna: una nota bajo el monto dice
-cuánto quedó sin clasificar. Cuando la transacción de una fila de reembolso también pagó a vendedores, una
-nota bajo el reembolso dice cuánto fue a los vendedores.
+Los USDC que salieron del canal hacia nadie que el canal nombre aparecen como no clasificados en una nota de esa página.
 
-Una transacción puede pagar varios canales. Su total del lote aparece en su primera fila, y las demás filas
-apuntan a esa transacción. No sumes los montos: contarías el mismo USDC más de una vez.
+Una transacción puede pagar varios canales. Su total aparece en su primera fila, marcada "Several
+channels", y las demás filas no muestran monto. No sumes montos de tipos distintos: contarías el mismo USDC más
+de una vez.
 
-## Transacciones de un vendedor [#transacciones-del-vendedor]
+El vendedor aparece cuando el destinatario del pago del canal es la dirección de dueño de exactamente un
+vendedor listado. Si no, la fila muestra esa dirección.
 
-La página de un vendedor lista los canales cuyo destinatario de pago es la dirección de dueño que declaró
-el vendedor. El vendedor elige esa dirección, así que no está verificada. Si otro vendedor listado declara
-la misma dirección, el explorador lo avisa, y los canales pueden ser de cualquiera de los dos. Los montos se
-leen como en [Transacciones de canales](#transacciones-de-canales).
+## Un canal de pago [#canal]
 
-## Canales de un comprador [#canales-del-comprador]
+La página de un canal cuenta su historia desde el depósito hasta el pago: cada transacción con su monto y su hora,
+y cuánto tiempo pasó entre ellas. Su título dice cuánto del depósito se gastó. Mientras el canal está abierto, dice
+solo lo que se depositó y lo que ya se liquidó, porque el vendedor liquida después lo que gastó el comprador.
+Cuando el canal se paga, la página muestra cómo se repartió el depósito, igual que la página de ese pago. Un pago
+hecho junto con otros canales dice "Several channels" en lugar de un monto.
 
-La página de una dirección lista, en **Payment channels**, los canales de Gyblos que esa dirección abrió
-como comprador, del más reciente al más antiguo, 10 por página. **Deposit** es el USDC que depositó,
-**Spent** lo que el vendedor liquidó de él y **Refund** el depósito no gastado, que vuelve al comprador
-cuando se paga el canal cerrado. **State** es Open, Closing (el comprador pidió cerrarlo) o Closed. **Transaction** abre la
-transacción de cierre en Solana Explorer: **Settle** cuando el vendedor liquidó y cerró el canal,
-**Withdraw** cuando el comprador lo retiró. El vendedor aparece como vendedor listado cuando el
-destinatario del pago del canal es la dirección de dueño de exactamente un vendedor listado, y enlaza a la
-página de ese vendedor. La lista se lee del recolector de métricas y está tan completa como su índice de
-la cadena.
+## Pagos de un vendedor [#transacciones-del-vendedor]
+
+La página de un vendedor lista las últimas transacciones de los canales cuyo destinatario de pago es la
+dirección de dueño que declaró el vendedor, y enlaza a todas. El vendedor elige esa dirección, así que no
+está verificada. Si otro vendedor listado declara la misma dirección, el explorador lo avisa, y los pagos pueden ser
+de cualquiera de los dos. La dirección se publica solo mientras el vendedor está en línea, así que la
+página de un vendedor desconectado no lista pagos. Los montos se leen como en
+[Transacciones de canales](#transacciones-de-canales).
+
+## Direcciones [#canales-del-comprador]
+
+La página de una dirección muestra los USDC que recibió de canales de Gyblos, cuántos pagos y
+transacciones tuvo y, en **Channels as a buyer**, los canales de Gyblos que abrió como comprador, del más
+reciente al más antiguo. **Deposit** es el USDC que depositó, **Spent** lo que el vendedor liquidó de él y
+**Back to buyer** el depósito no gastado, que vuelve al comprador cuando se paga el canal cerrado.
+**State** es Open, Closing (el comprador pidió cerrarlo) o Closed. **Closing transaction** abre en Solana
+Explorer la transacción que liquidó y cerró el canal, o aquella en que el comprador lo retiró. La lista se
+lee del recolector de métricas y está tan completa como su índice de la cadena.

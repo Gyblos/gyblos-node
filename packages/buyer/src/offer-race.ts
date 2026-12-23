@@ -1,16 +1,29 @@
 // Races already selected candidates before authorization, preserving exact-level priority.
 // No payment, transport retries, persistence or seller selection belongs here.
+import { tokenPricesOf } from '@gyblos/core/promo-codes';
 import type { SellerCandidate } from '@gyblos/core/seller-selection';
 import { REQUEST_TIMING } from '@gyblos/node/request-timing-constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { timedStep } from '@gyblos/runtime/request-timing';
 
 import { BUYER_SELECTION } from './constants';
+import type { BuyerSelectionConfig } from './selection-config';
 
 export interface WinningQuote {
   candidate: SellerCandidate;
   quote: SignedOfferV2;
 }
+export const markUnlisted = <Winner extends { nodeId: string }>(
+  { unlisted }: Pick<BuyerSelectionConfig, 'unlisted'>,
+  winner: Winner,
+) =>
+  unlisted?.has(winner.nodeId)
+    ? { ...winner, unlisted: true as const }
+    : winner;
+export const withListedPrices = <Winner>(
+  winner: Winner,
+  { candidate }: WinningQuote,
+) => ({ ...winner, listedPrices: tokenPricesOf(candidate.listing) });
 export class QuoteTimeout extends Error {}
 interface RaceRun {
   request: (

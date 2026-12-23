@@ -2,6 +2,7 @@
 import {
   SESSION_CODES,
   sessionFail,
+  type SessionRequest,
   type SessionVoucher,
 } from '@gyblos/protocol/payment-session';
 import {
@@ -19,8 +20,8 @@ import {
   sameBlock,
 } from './batch-block-operations';
 import { voucherFor } from './batch-session-checks';
-import { active } from './batch-session-common';
-import type { BatchSellerContext } from './batch-session-types';
+import { active, reserve } from './batch-session-common';
+import type { BatchRecord, BatchSellerContext } from './batch-session-types';
 import { waitBatch } from './batch-session-wait';
 
 export async function resumeSellerBlock(
@@ -113,6 +114,34 @@ export async function acceptSellerBlock(
   if (intent.terminal) context.blockExecutions.delete(intent.bill.requestId);
 }
 
+function releaseRequest(
+  state: BatchRecord,
+  request: BatchRecord['requests'][string],
+) {
+  state.releasedRequests ??= {};
+  state.releasedRequests[request.requestId] = request.requestDigest;
+  delete state.requests[request.requestId];
+  if (state.blocks) delete state.blocks[request.requestId];
+}
+
+export async function reserveSuperseding(
+  { store, options, blockExecutions, wholeExecutions }: BatchSellerContext,
+  next: SessionRequest,
+  blocks: boolean,
+) {
+  await reserve(store, next, options.now(), blocks, undefined, (state) => {
+    for (const request of Object.values(state.requests))
+      if (
+        !request.accepted &&
+        !state.blocks?.[request.requestId]?.accepted &&
+        !blockExecutions.has(request.requestId) &&
+        !wholeExecutions.has(request.requestId)
+      )
+        releaseRequest(state, request);
+  });
+  (blocks ? blockExecutions : wholeExecutions).add(next.requestId);
+}
+
 export async function releaseUnbilledSeller(
   context: BatchSellerContext,
   requestId: string,
@@ -129,10 +158,7 @@ export async function releaseUnbilledSeller(
       progress?.pending
     )
       return;
-    state.releasedRequests ??= {};
-    state.releasedRequests[request.requestId] = request.requestDigest;
-    delete state.requests[requestId];
-    if (state.blocks) delete state.blocks[requestId];
+    releaseRequest(state, request);
     released = true;
   });
   if (released) context.blockExecutions.delete(requestId);

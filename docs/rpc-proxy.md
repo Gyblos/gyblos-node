@@ -58,8 +58,12 @@ treats every non-2xx answer as "not forwarded" and falls back to its own RPC
 
 A signed-in mainnet buyer whose RPC URL is `MAINNET_RPC_URL` sends the reads of
 its paid path through the proxy: the wallet check before a deposit, opening a
-channel, the channel checks and settlement observation. `routedRpc` in
-`packages/buyer/src/rpc-route.ts` builds that fetch once at buyer startup:
+channel, the channel checks and settlement observation. The wallet balance that
+the desktop app shows takes the same route, with or without paid requests: the
+buyer reads it for the app (`packages/buyer/src/wallet-balance.ts`). Each
+balance read is four calls, two of them genesis checks that the Worker answers
+from its memo. `routedRpc` in `packages/buyer/src/rpc-route.ts` builds that
+fetch once at buyer startup:
 
 - The RPC token comes from `POST /v1/sessions/rpc` with the stored refresh token
   and a node proof. The buyer verifies it against `BUYER_AUTH_KEYS`, requires
@@ -89,12 +93,12 @@ channel, the channel checks and settlement observation. `routedRpc` in
   time. A `sendTransaction` neither opens nor follows this pause.
   `packages/buyer/src/rpc-proxy-breaker.ts` holds it, in memory only.
 - The fetch reaches the channel backend (`buyerSessionPoolChain`), the channel
-  observer and the channel checks through the `rpcFetch` startup option. The
-  opening absence proof and the hints that bound it (`absenceRpc`), the opening
-  reconciler, the channel refresh between questions (ADR 0040), withdrawal,
-  recovery and API key charge reads keep a direct client on the configured URL,
-  so no proxy answer becomes opening or settlement evidence (ADR 0032,
-  Consequences).
+  observer, the channel checks and the wallet balance reader through the
+  `rpcFetch` startup option. The opening absence proof and the hints that bound
+  it (`absenceRpc`), the opening reconciler, the channel refresh between
+  questions (ADR 0040), withdrawal, recovery and API key charge reads keep a
+  direct client on the configured URL, so no proxy answer becomes opening or
+  settlement evidence (ADR 0032, Consequences).
 - A failed token request and each fallback leave a content-free `debug`
   diagnostic (component `buyer-rpc-route`; see [diagnostics](diagnostics.md)).
 

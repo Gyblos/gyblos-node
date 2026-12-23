@@ -1,7 +1,7 @@
 // Bounds decoded registry responses before SDK parsing using synthetic fetch streams only.
 // No real RPC, global fetch replacement, identity files, signers or payment calls.
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 
 import { DEVNET_GENESIS } from '@gyblos/config';
 
@@ -16,6 +16,15 @@ function responseBody(init: RequestInit, result: unknown = DEVNET_GENESIS) {
   return JSON.stringify({ jsonrpc: '2.0', id: payload.id, result });
 }
 const headers = { 'content-type': 'application/json' };
+function heldDeadline(t: TestContext) {
+  t.mock.method(performance, 'now', () => 1000);
+  const deadline = new AbortController();
+  const timeout = t.mock.method(AbortSignal, 'timeout', () => deadline.signal);
+  return {
+    end: () => deadline.abort(),
+    requested: () => timeout.mock.calls.map((call) => call.arguments),
+  };
+}
 void test('bounded RPC reads exact-limit JSON incrementally without whole-body Response helpers', async () => {
   const { createIdentityResolutionRpc } = await factory();
   const rpc = createIdentityResolutionRpc(URL, {
@@ -145,12 +154,14 @@ void test('HTTP errors cancel their body without buffering arbitrary provider er
   });
   assert.equal(cancels, 1);
 });
-void test('absolute RPC timeout cuts off a stalled body and does not wait for its cancellation', async () => {
+void test('absolute RPC timeout cuts off a stalled body and does not wait for its cancellation', async (t) => {
   const { createIdentityResolutionRpc } = await factory();
+  const deadline = heldDeadline(t);
   let cancels = 0;
   const body = new ReadableStream<Uint8Array>(
     {
       pull() {
+        setImmediate(deadline.end);
         return new Promise<void>(() => {});
       },
       cancel() {
@@ -164,15 +175,11 @@ void test('absolute RPC timeout cuts off a stalled body and does not wait for it
     timeoutMs: 30,
     fetch: async () => new Response(body, { headers }),
   });
-  const operation = rpc.getGenesisHash().send();
-  // Keep the synthetic process alive while AbortSignal.timeout's timer is unreferenced.
-  const keepAlive = setTimeout(() => {}, 1000);
-  try {
-    await assert.rejects(operation, { code: 'IDENTITY_READ_TIMEOUT' });
-    assert.equal(cancels, 1);
-  } finally {
-    clearTimeout(keepAlive);
-  }
+  await assert.rejects(rpc.getGenesisHash().send(), {
+    code: 'IDENTITY_READ_TIMEOUT',
+  });
+  assert.deepEqual(deadline.requested(), [[30]]);
+  assert.equal(cancels, 1);
 });
 void test('caller cancellation cuts off RPC body reads and sanitizes arbitrary abort reasons', async () => {
   const { createIdentityResolutionRpc } = await factory();
@@ -208,37 +215,37 @@ void test('caller cancellation cuts off RPC body reads and sanitizes arbitrary a
   });
   assert.equal(cancelled, 1);
 });
-void test('a late fetch result is discarded after RPC timeout rather than parsed or trusted', async () => {
+void test('a late fetch result is discarded after RPC timeout rather than parsed or trusted', async (t) => {
   const { createIdentityResolutionRpc } = await factory();
+  const deadline = heldDeadline(t);
   let release = (_response: Response) => {};
   const later = new Promise<Response>((resolve) => {
     release = resolve;
   });
   const rpc = createIdentityResolutionRpc(URL, {
     timeoutMs: 20,
-    fetch: async () => later,
+    fetch: async () => {
+      setImmediate(deadline.end);
+      return later;
+    },
   });
-  const keepAlive = setTimeout(() => {}, 1000);
-  try {
-    await assert.rejects(rpc.getGenesisHash().send(), {
-      code: 'IDENTITY_READ_TIMEOUT',
-    });
-    let cancels = 0;
-    release(
-      new Response(
-        new ReadableStream<Uint8Array>({
-          cancel() {
-            cancels++;
-          },
-        }),
-        { headers },
-      ),
-    );
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    assert.equal(cancels, 1);
-  } finally {
-    clearTimeout(keepAlive);
-  }
+  await assert.rejects(rpc.getGenesisHash().send(), {
+    code: 'IDENTITY_READ_TIMEOUT',
+  });
+  assert.deepEqual(deadline.requested(), [[20]]);
+  let cancels = 0;
+  release(
+    new Response(
+      new ReadableStream<Uint8Array>({
+        cancel() {
+          cancels++;
+        },
+      }),
+      { headers },
+    ),
+  );
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(cancels, 1);
 });
 void test('invalid RPC URL and limit configuration fail before any fetch', async () => {
   const { createIdentityResolutionRpc } = await factory();
@@ -258,16 +265,16 @@ void test('invalid RPC URL and limit configuration fail before any fetch', async
     );
 });
 
-void test('an elapsed RPC deadline discards an already returned unread body when timer dispatch was blocked', async () => {
+void test('an elapsed RPC deadline discards an already returned unread body when timer dispatch was blocked', async (t) => {
   const { createIdentityResolutionRpc } = await factory();
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  t.mock.method(AbortSignal, 'timeout', () => new AbortController().signal);
   let cancelled = 0;
   const rpc = createIdentityResolutionRpc(URL, {
     timeoutMs: 20,
     fetch: async () => {
-      const end = performance.now() + 40;
-      while (performance.now() < end) {
-        /* Synthetic blocked timer dispatch. */
-      }
+      now += 20;
       return new Response(
         new ReadableStream<Uint8Array>({
           cancel() {

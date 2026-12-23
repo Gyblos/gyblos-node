@@ -131,6 +131,14 @@ void test('a seller keeps waiting for an engine that is still loading, with a bo
   assert.equal(run.delays.at(-1), SELLER_READINESS.retryMs);
 });
 
+void test('a seller keeps waiting when an engine rejects its first check', async () => {
+  const run = waitingRun({ 'acme-a': [ENGINE_ERROR_CODES.REJECTED, 'ok'] });
+  const { ready, pending } = await run.start();
+  assert.equal(ready.length, 1);
+  assert.equal(pending.length, 0);
+  assert.deepEqual(run.codes, [ENGINE_ERROR_CODES.REJECTED]);
+});
+
 void test('a seller waits for memory that a loading engine is using', async () => {
   let reads = 0;
   const run = waitingRun({ 'acme-a': ['ok'] }, async () =>

@@ -233,6 +233,7 @@ void test('a chain window answers Gyblos-claimed activity per hour-grid bucket, 
       {
         backfillDone: true,
         updatedAt: 1000,
+        payoutsReadTo: null,
         historyFloorMs: CHAIN_INDEX.historyFloorMs,
       },
     ],

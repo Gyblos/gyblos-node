@@ -45,16 +45,22 @@ Authorized sessions contain `status: authorized`, the decimal `accountId`
 string, `accessToken`, `expiresAt`, `refreshToken` and `refreshExpiresAt`. Both
 timestamps are UTC epoch milliseconds. Bind the local profile to the confirmed
 account and never reassign a wallet on account mismatch. Use one refresh at a
-time and save the rotated token atomically. A lost rotation can require another
-sign-in.
+time and save the rotated token atomically. The buyer checks for renewal with 60
+seconds remaining. At 45 seconds the desktop reuses a fresh saved session or
+waits for an ongoing rotation of the same profile. After a temporary failure,
+the desktop retries after ten seconds. On resume it checks the wall clock and
+renews overdue access before allowing new paid actions. An issuer rejection
+requires another sign-in. A lost rotation can also require another sign-in.
 
 The access token is a compact EdDSA JWT. Its canonical header fixes `typ` to
 `gyblos-buyer+jwt` and carries the configured `kid`. The claims bind issuer
 `gyblos-buyer-auth`, audience `gyblos-inference` and subject to the buyer node.
-The five-minute window starts at `iat` and excludes `exp`, in Unix seconds. Use
-the verifier from `@gyblos/protocol/buyer-auth` with trusted keys and the
-authenticated peer ID. A credential alone does not prove control of a node or
-authorize payment. Never extend a deadline to allow clock skew.
+The five-minute window starts at `iat` and excludes `exp`, in Unix seconds. For
+both access and RPC tokens, the verifier accepts an `iat` up to five seconds
+ahead of its clock. This never extends `exp`, the desktop timer or the refresh
+lifetime. Use the verifier from `@gyblos/protocol/buyer-auth` with trusted keys
+and the authenticated peer ID. A credential alone does not prove control of a
+node or authorize payment. Never extend a deadline to allow clock skew.
 
 The RPC token is a second compact EdDSA JWT for the [RPC proxy](rpc-proxy.md)
 only. Its header fixes `typ` to `gyblos-rpc+jwt`, and its claims bind issuer

@@ -27,7 +27,6 @@ interface ChannelRow {
     settlementRefundAtomic?: string;
     released?: boolean;
     empty?: boolean;
-    settledPartial?: boolean;
     lastActivity: number;
   };
 }
@@ -55,7 +54,6 @@ export function idleReleaseAllowed(row: ChannelRow, now: number) {
   return (
     !row.uncertain &&
     stored?.snapshot.state === SESSION_STATES.OPEN &&
-    !stored.settledPartial &&
     !stored.openingPending &&
     !stored.openingReturned &&
     now < row.terms.expiresAt
@@ -104,13 +102,30 @@ function expiredRequestAction(row: ChannelRow, now: number) {
     : CHANNEL_ACTIONS.HOLD;
 }
 
+function unwrittenRequest(row: ChannelRow) {
+  const { stored } = row;
+  return (
+    !row.legacy &&
+    row.ready &&
+    row.uncertain &&
+    row.requestId !== null &&
+    (stored?.empty ||
+      (stored?.snapshot.state === SESSION_STATES.OPEN &&
+        (stored.snapshot.cumulativeAtomic === '0' || stored.openingPending) &&
+        !stored.pending))
+  );
+}
+
 export function channelAction(
   row: ChannelRow,
   now: number,
   review?: { seller?: string },
+  idleMs: number = BATCH_SESSION_DEFAULTS.idleMs,
 ): ChannelAction {
   if (!review && row.uncertain && row.requestId !== null)
-    return expiredRequestAction(row, now);
+    return unwrittenRequest(row)
+      ? CHANNEL_ACTIONS.RELEASE
+      : expiredRequestAction(row, now);
   if (review && review.seller === undefined && row.stored?.approvedRequestId)
     return approvedBillAction(row);
   const opening = row.stored;
@@ -144,7 +159,10 @@ export function channelAction(
       return CHANNEL_ACTIONS.CREDIT;
   }
   const stored = eligibleChannel(row);
-  if (!stored) return CHANNEL_ACTIONS.HOLD;
+  if (!stored)
+    return unwrittenRequest(row)
+      ? CHANNEL_ACTIONS.RELEASE
+      : CHANNEL_ACTIONS.HOLD;
   const { terms } = row;
   const { state } = stored.snapshot;
   if (row.uncertain)
@@ -161,16 +179,14 @@ export function channelAction(
       ? CHANNEL_ACTIONS.CREDIT
       : CHANNEL_ACTIONS.HOLD;
   if (state === SESSION_STATES.CLOSING)
-    return review ? CHANNEL_ACTIONS.HOLD : CHANNEL_ACTIONS.RECOVER;
-  if (stored.openingPending) return CHANNEL_ACTIONS.PROBE;
+    return review ? CHANNEL_ACTIONS.OBSERVE : CHANNEL_ACTIONS.RECOVER;
+  if (stored.openingPending && stored.snapshot.cumulativeAtomic === '0')
+    return CHANNEL_ACTIONS.PROBE;
   if (state !== SESSION_STATES.OPEN) return CHANNEL_ACTIONS.HOLD;
   if (review) return CHANNEL_ACTIONS.OBSERVE;
   if (now >= terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs)
     return CHANNEL_ACTIONS.RECOVER;
-  if (
-    now >= terms.expiresAt ||
-    now - stored.lastActivity >= BATCH_SESSION_DEFAULTS.idleMs
-  )
+  if (now >= terms.expiresAt || now - stored.lastActivity >= idleMs)
     return CHANNEL_ACTIONS.OBSERVE;
   return CHANNEL_ACTIONS.HOLD;
 }

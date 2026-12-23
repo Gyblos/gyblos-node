@@ -7,7 +7,7 @@ import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import { BUYER_ROUTING_DEFAULTS } from '@gyblos/config/buyer-routing';
 import {
   DOCTOR_CODES,
-  OPERATIONS_PER_SLOT,
+  MIN_CONNECTIONS_PER_SLOT,
   POOL_CONNECTIONS_PER_SLOT,
   SELLER_LIMIT_CEILINGS,
 } from '@gyblos/node/constants';
@@ -76,7 +76,7 @@ void test('docs: the requests-at-once guide states the key, bounds and default o
       .split('\n- ')
       .find((item) => item.startsWith('`max_connections`'));
     assert.ok(pool?.includes(` ${POOL_CONNECTIONS_PER_SLOT} `));
-    assert.ok(pool?.includes(` ${OPERATIONS_PER_SLOT} `));
+    assert.ok(pool?.includes(` ${MIN_CONNECTIONS_PER_SLOT} `));
   }
   const contributor = await read('docs/configuration.md');
   assert.match(contributor, new RegExp(`\`${KEY}\` +\\| [^|]+\\| ${MOST} `));
@@ -89,7 +89,8 @@ void test('docs: the pages about a full seller state how long the buyer skips it
         /\s+/g,
         ' ',
       );
-      assert.ok(text.includes(rest(BUYER_SELECTION.cooldownMs / 1000)), page);
+      if (page.startsWith('sellers/'))
+        assert.ok(text.includes(rest(BUYER_SELECTION.cooldownMs / 1000)), page);
       assert.ok(
         text.includes(poll(BUYER_ROUTING_DEFAULTS.queuePollMs / 1000)),
         page,

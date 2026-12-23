@@ -1,8 +1,7 @@
 // Presents planned web services without claiming they are connected.
 // These previews do not accept credentials or call third-party services.
-import { Check, Wrench } from '@phosphor-icons/react';
-
 import { Dropdown } from './Dropdown';
+import { Check, Wrench } from './Icons';
 import { ServiceLogo } from './ServiceLogo';
 import { TOOLS, type ToolId } from './tools';
 import { Badge, MenuItem } from './UI';
@@ -53,7 +52,7 @@ export function ToolsDropdown({
                     available
                       ? tool.capability
                       : !connected.includes(tool.id)
-                        ? `${tool.capability} · Not connected`
+                        ? `${tool.capability}, Not connected`
                         : 'Unavailable for this model'
                   }
                   badge={

@@ -109,10 +109,9 @@ export async function nativeVm(
     .withSigverify(true)
     .withBlockhashCheck(true);
   svm.addProgram(address(UPTO_PROGRAM.id), bytes);
-  const clock = svm.getClock();
-  clock.slot = 400_000_000n;
-  clock.unixTimestamp = BigInt(now() / 1000);
-  svm.setClock(clock);
+  const setClock = (next: { slot?: bigint; unixTimestamp?: bigint }) =>
+    svm.setClock(Object.assign(svm.getClock(), next));
+  setClock({ slot: 400_000_000n, unixTimestamp: BigInt(now() / 1000) });
   const history = nativeHistory(svm);
   let blockHeight = 1000n;
   let lastValidBlockHeight = 500_000_000n;
@@ -137,11 +136,8 @@ export async function nativeVm(
   let inclusion: number | undefined;
   let confirmationLost = false;
   const wires: string[] = [];
-  const time = (seconds: number) => {
-    const current = svm.getClock();
-    current.unixTimestamp = BigInt(seconds);
-    svm.setClock(current);
-  };
+  const time = (seconds: number) =>
+    setClock({ unixTimestamp: BigInt(seconds) });
   function execute(transaction: Transaction) {
     const before = history.before(transaction);
     const result = svm.sendTransaction(transaction);
@@ -340,10 +336,9 @@ export async function nativeVm(
       svm.expireBlockhash();
       blockHeight = lastValidBlockHeight + 1n;
       lastValidBlockHeight = blockHeight + 150n;
-      const current = svm.getClock();
-      current.slot = blockHeight + 1n;
-      svm.setClock(current);
+      setClock({ slot: blockHeight + 1n });
     },
+    nextSlot: () => setClock({ slot: svm.getClock().slot + 1n }),
     balance,
     setLamports: (owner: string, value: bigint) => {
       const found = svm.getAccount(address(owner));

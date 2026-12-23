@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { PassThrough, Readable, Writable } from 'node:stream';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { main, runTerminal } from '@gyblos/node-app/buyer-chat-cli';
 
@@ -38,6 +39,99 @@ void test('terminal starts and closes its owned buyer using injected input and o
   assert.equal(started, 1);
   assert.equal(closed, 1);
   assert.match(output.join(''), /synthetic/);
+});
+
+void test('a question piped to a terminal output is sent byte for byte, even when the buyer starts slowly', async () => {
+  const question = 'Explain this log: \u001b[31mERROR\u001b[0m\u001b[3D';
+  const sent: string[] = [];
+  const output = Object.assign(
+    new Writable({
+      write(_chunk, _encoding, done) {
+        done();
+      },
+    }),
+    { isTTY: true, columns: 80 },
+  );
+  await runTerminal(
+    async () => {
+      await delay(50);
+      return {
+        chat: {
+          model: 'synthetic',
+          maxTokens: 8,
+          maxAtomic: '0',
+          request: async (_url, init) => {
+            sent.push(
+              typeof init?.body === 'string' ? init.body : typeof init?.body,
+            );
+            return new Response(null, { status: 503 });
+          },
+        },
+        close: async () => {},
+      };
+    },
+    Readable.from([question + '\n']),
+    output,
+  );
+  assert.equal(sent.length, 1);
+  const body = JSON.parse(sent[0]!) as { messages: { content: string }[] };
+  assert.equal(body.messages.at(-1)?.content, question);
+});
+
+void test('piped questions are all sent while somebody reads and stop after the reader leaves', async () => {
+  const answer = [
+    { choices: [{ delta: { content: 'answer' }, finish_reason: null }] },
+    {
+      choices: [{ delta: {}, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 2, completion_tokens: 3 },
+    },
+  ]
+    .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+    .join('');
+  for (const flags of [[], ['--json']])
+    for (const [leaves, expected] of [
+      [false, 3],
+      [true, 1],
+    ] as const) {
+      let sent = 0;
+      let closed = 0;
+      const output = new Writable({
+        write(_chunk, _encoding, done) {
+          done(
+            leaves && sent > 0
+              ? Object.assign(new Error('synthetic'), { code: 'EPIPE' })
+              : null,
+          );
+        },
+      });
+      output.on('error', () => undefined);
+      await main(
+        {
+          input: Readable.from(['one\ntwo\nthree\n']),
+          output,
+          progress: () => undefined,
+          start: async () => ({
+            chat: {
+              model: 'synthetic',
+              maxTokens: 8,
+              maxAtomic: '0',
+              request: async () => {
+                sent++;
+                return new Response(`${answer}data: [DONE]\n\n`, {
+                  headers: { 'content-type': 'text/event-stream' },
+                });
+              },
+            },
+            close: async () => {
+              closed++;
+            },
+          }),
+        },
+        flags,
+      );
+      assert.deepEqual([flags, leaves, sent], [flags, leaves, expected]);
+      assert.equal(closed, 1);
+    }
 });
 
 void test('main runs the terminal and closes its buyer with injected services', async () => {

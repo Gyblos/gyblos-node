@@ -11,32 +11,16 @@ import { zoneFormat } from './format';
 
 export type RangeDays = (typeof RANGE.presets)[number];
 
-export const displayRange = (days: RangeDays) =>
-  days === ALL_TIME
-    ? 'all time'
-    : days === 1
-      ? 'last 24 hours'
-      : `last ${days} days`;
-
 export const rangeValue = (days: RangeDays) =>
   days === 1 ? RANGE.dayParam : String(days);
 
-export const previousRange = (days: RangeDays) =>
-  days === 1 ? 'previous 24 hours' : `previous ${days} days`;
-
-export type RangeSection = keyof typeof RANGE.sections;
-export const RANGE_SECTIONS = Object.keys(RANGE.sections) as RangeSection[];
-
-const RANGE_PARAMS = [
-  RANGE.param,
-  ...RANGE_SECTIONS.map((section) => RANGE.sections[section].param),
-];
-
 export function hasRangeAlias(read: (param: string) => unknown) {
-  return RANGE_PARAMS.some((param) => {
-    const value = read(param);
-    return value === RANGE.legacyRange || value === '1';
-  });
+  const value = read(RANGE.param);
+  return (
+    value === RANGE.legacyRange ||
+    value === '1' ||
+    RANGE.legacyParams.some((param) => read(param) !== undefined)
+  );
 }
 
 export const presetRange = (value: unknown): RangeDays | undefined =>
@@ -51,6 +35,14 @@ export function parseRange(value: unknown): RangeDays {
   return presetRange(value) ?? RANGE.defaultDays;
 }
 
+export function readRange(read: (param: string) => unknown): RangeDays {
+  for (const param of RANGE.legacyParams) {
+    const days = presetRange(read(param));
+    if (days) return days;
+  }
+  return parseRange(read(RANGE.param));
+}
+
 export interface StatsWindow {
   start: number;
   end: number;
@@ -63,7 +55,6 @@ export interface Slot {
   end: number;
   day: string;
   tick: string;
-  band: string;
   note?: string;
 }
 
@@ -155,24 +146,6 @@ export function rollingWindow(
 
 const allStart = (end: number) => Math.min(WINDOW.allStartMs, end - HOUR);
 
-export function calendarDays(
-  count: number,
-  now: number,
-  zone: string,
-): StatsWindow {
-  const end = windowEnd(now);
-  const cuts = dayCuts(end - (count + 1) * UNITS.msPerDay, end, zone).slice(
-    -count,
-  );
-  return {
-    start: cuts[0]!,
-    end,
-    cuts: cuts.slice(1),
-    all: false,
-    unit: UNIT.DAY,
-  };
-}
-
 export const lifetimeWindow = (now: number): StatsWindow => ({
   start: allStart(windowEnd(now)),
   end: windowEnd(now),
@@ -180,28 +153,6 @@ export const lifetimeWindow = (now: number): StatsWindow => ({
   all: true,
   unit: UNIT.YEAR,
 });
-
-export function elapsedWindow(window: StatsWindow, now: number): StatsWindow {
-  const shift = window.end > now ? HOUR : 0;
-  return {
-    start: window.start - shift,
-    end: window.end - shift,
-    cuts: [],
-    all: false,
-    unit: window.unit,
-  };
-}
-
-export function previousWindow(window: StatsWindow): StatsWindow {
-  const length = window.end - window.start;
-  return {
-    start: window.start - length,
-    end: window.start,
-    cuts: [],
-    all: false,
-    unit: window.unit,
-  };
-}
 
 export function windowQuery(window: StatsWindow, withCuts = true): string {
   const P = WINDOW.params;
@@ -257,25 +208,7 @@ export function windowSlots(
           : unit === UNIT.MONTH || unit === UNIT.YEAR
             ? label
             : day.slice(MONTH_DAY_START),
-      band:
-        unit === UNIT.HOUR
-          ? day
-          : unit === UNIT.DAY
-            ? day.slice(0, MONTH_LENGTH)
-            : day.slice(0, YEAR_LENGTH),
       ...(note ? { note } : {}),
     };
   });
-}
-
-export function daySlots(from: number, to: number, zone: string) {
-  const start = Math.floor(from / HOUR) * HOUR;
-  const end = Math.max(hourCeil(to - 1), start + HOUR);
-  const { opening } = localDays(zone);
-  const points = [start, ...dayCuts(start, end, zone), end];
-  return points.slice(1).map((last, index) => ({
-    start: points[index]!,
-    end: last,
-    day: opening(points[index]!),
-  }));
 }

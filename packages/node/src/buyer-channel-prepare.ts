@@ -27,7 +27,8 @@ import {
   type BatchDestination,
 } from '@gyblos/transport-iroh/batch-client';
 
-import { UnsentSellerBusyError } from './buyer-routing';
+import { UnopenedQuoteError } from './buyer-opening-retry';
+import { remoteBusy, UnsentSellerBusyError } from './buyer-paid-error';
 import type { BuyerSessionOptions } from './buyer-session';
 
 export class RefusedChannelPreparation extends BatchChannelError {}
@@ -41,16 +42,6 @@ export function verifyOpeningQuote<Remote extends BatchDestination>(
     terms,
     options.endpoint.id().toString(),
     options.now(),
-  );
-}
-export function remotePreparationBusy(
-  error: unknown,
-): error is BatchClientError {
-  return (
-    error instanceof BatchClientError &&
-    error.remote &&
-    (error.code === SESSION_CODES.BUSY ||
-      error.code === PAID_EXECUTION_CODES.BUSY)
   );
 }
 export class UnsentSellerChoiceError extends PaymentSessionError {
@@ -84,15 +75,36 @@ export class UnsentLongRequestError extends UnsentChannelRequestError {
   }
 }
 
-export function refusedLongRequest(
+export class UnsentPausedSellerError extends UnsentLongRequestError {
+  constructor(nodeId: string, cause: unknown) {
+    super(nodeId, cause);
+    this.name = 'UnsentPausedSellerError';
+  }
+}
+
+function refusedLongRequest(
   nodeId: string,
   error: unknown,
   signal: AbortSignal,
 ) {
   if (signal.aborted) return error;
-  if (remotePreparationBusy(error))
-    return new UnsentSellerBusyError(nodeId, true);
+  if (remoteBusy(error)) return new UnsentSellerBusyError(nodeId, true);
   return new UnsentLongRequestError(nodeId, error);
+}
+
+export function rejectRefusedQuestion(
+  nodeId: string,
+  error: unknown,
+  signal: AbortSignal,
+  extended: boolean,
+) {
+  if (
+    error instanceof BatchClientError &&
+    error.remote &&
+    error.code === PAID_EXECUTION_CODES.BUDGET_EXHAUSTED
+  )
+    throw new UnsentPausedSellerError(nodeId, error);
+  if (extended) throw refusedLongRequest(nodeId, error, signal);
 }
 
 async function withChannelAuthorization<T>(
@@ -146,12 +158,11 @@ export async function verifyUnsentPoolQuote(
   try {
     return await verifyBatchQuote(quote, terms, peer, now);
   } catch (error) {
-    if (
-      error instanceof BatchChannelError &&
-      !error.remote &&
-      error.code === SESSION_CODES.LIMIT
-    )
+    if (!(error instanceof BatchChannelError) || error.remote) throw error;
+    if (error.code === SESSION_CODES.LIMIT)
       throw new UnsentChannelLimitError(quote.offer.nodeId);
+    if (error.code === PAID_EXECUTION_CODES.EXPIRED)
+      throw new UnopenedQuoteError(quote.offer.nodeId);
     throw error;
   }
 }
@@ -227,10 +238,12 @@ export async function prepareNewChannel<Remote extends BatchDestination>(
     if (error instanceof BatchClientError) {
       if (error.code === PAID_EXECUTION_CODES.PEER)
         throw new UnsentChannelPeerError(terms.sellerNodeId);
-      if (remotePreparationBusy(error))
+      if (error.code === PAID_EXECUTION_CODES.EXPIRED)
+        throw new UnopenedQuoteError(terms.sellerNodeId);
+      if (remoteBusy(error))
         throw new UnsentSellerBusyError(terms.sellerNodeId, true);
     }
-    if (extended) throw refusedLongRequest(terms.sellerNodeId, error, signal);
+    rejectRefusedQuestion(terms.sellerNodeId, error, signal, extended);
     throw error;
   } finally {
     await client.close();

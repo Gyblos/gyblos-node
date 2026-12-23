@@ -270,9 +270,9 @@ reason.
   count should go down. A new `pending` entry needs a reason in the pull
   request.
 - `out-of-harness`: the local harness cannot run the command by design, because
-  it needs the network, an operating-system service manager or a release
-  artifact, or because it is a process entry point rather than a user command
-  (such as `--version`). The reason says where the command is covered instead.
+  it needs the network or a release artifact, or because it is a process entry
+  point rather than a user command (such as `--version`). The reason says where
+  the command is covered instead.
 
 ## Running it
 
@@ -286,10 +286,7 @@ commands. It also counts the source files the literal rule read and the reviewed
 sites and owner tables it checked. The check is part of `pnpm lint`, so
 `pnpm check` runs it.
 
-The manifest covers 9 commands. The seller and buyer cases exercise `setup`,
-`seller start`, `buyer init`, `buyer start`, `buyer chat`,
-`buyer when-exhausted`, `buyer withdraw`, `buyer channels close` and
-`buyer agent`. Another 19 commands are pending and 9 are out of harness.
+This page repeats no count: run the command to see the current ones.
 
 The end-to-end cases themselves run in the lab suite:
 

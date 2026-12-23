@@ -6,12 +6,14 @@ import type { IncomingAddr } from '@number0/iroh';
 
 import { TRANSPORT_LIMITS, type TransportLimits } from '@gyblos/config';
 import { CONTROL_ALPN, RECEIPT_CHANNEL } from '@gyblos/protocol/constants';
+import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 
 import { createConnectionRate } from './connection-rate';
 import { CONNECTION_FAMILIES, type ConnectionFamily } from './constants';
 
 export function connectionFamily(alpn: string): ConnectionFamily {
   if (alpn === RECEIPT_CHANNEL.alpn) return CONNECTION_FAMILIES.RECEIPT;
+  if (alpn === SESSION_STOP.alpn) return CONNECTION_FAMILIES.STOP;
   return alpn === CONTROL_ALPN
     ? CONNECTION_FAMILIES.CONTROL
     : CONNECTION_FAMILIES.DATA;
@@ -71,8 +73,9 @@ export function createConnectionAdmission(
     },
     // The per-peer connection-rate budget and the global pool are shared across families; only the
     // per-peer connection cap is per family.
-    established(peer: string, family: ConnectionFamily) {
+    established(peer: string, family: ConnectionFamily, replace?: () => void) {
       if (!rate.peer(peer)) return undefined;
+      replace?.();
       const key = `${family}:${peer}`;
       if (
         established >= limits.maxConnections ||

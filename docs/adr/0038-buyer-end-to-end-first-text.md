@@ -45,7 +45,9 @@ drops text is not the seller's delay.
   hourly rows, which day ranges read. `AGGREGATES.formulaVersion` 8 recomputes
   every day once.
 - The seller stats answers carry `firstText` per model side (p50 and p95 as
-  bucket upper bounds), and the explorer's seller models table shows it.
+  bucket upper bounds). The explorer's seller models table showed it until the
+  redesign of 2026-12-22; it now shows only the seller's own first token, and
+  the figure stays in the public stats API.
 
 Signed receipts, signing domains and canonical encodings do not change; the new
 field is a telemetry event field.
@@ -59,8 +61,8 @@ field is a telemetry event field.
   seller's own claim, so a seller can add samples for itself through buyer keys
   it controls. Anyone making many requests to a seller, including from many
   NodeIds, can outnumber the honest samples of a seller with little traffic and
-  move its p50 and p95. The data and privacy reference and the explorer
-  reference say the figure is reported by buyers and not verified.
+  move its p50 and p95. The data and privacy reference says the figure is
+  reported by buyers and not verified.
 - It includes time a seller does not control (selection, quotes, channel
   opening, chain reads). It describes what buyers wait for at that seller, not
   only the seller's speed; the seller's own first token and decode speed stay

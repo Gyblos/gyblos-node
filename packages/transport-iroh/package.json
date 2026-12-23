@@ -25,7 +25,9 @@
     "./receipt-server": "./src/receipt-server.ts",
     "./receipt-service": "./src/receipt-service.ts",
     "./batch-server": "./src/batch-server.ts",
-    "./batch-client": "./src/batch-client.ts"
+    "./batch-client": "./src/batch-client.ts",
+    "./batch-stop-client": "./src/batch-stop-client.ts",
+    "./batch-stop-server": "./src/batch-stop-server.ts"
   },
   "dependencies": {
     "@gyblos/config": "workspace:*",

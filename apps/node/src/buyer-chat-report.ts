@@ -93,6 +93,7 @@ export function reportTurn(
   result: ChatTurnResult,
   sink: ChatSink,
   timing?: DiagnosticTiming | null,
+  stopped?: string,
 ) {
   const { write, json, usdc } = sink;
   write('\n');
@@ -105,6 +106,7 @@ export function reportTurn(
           text: result.text,
           usage: result.usage ?? null,
           payment: result.payment ?? null,
+          ...(stopped === undefined ? {} : { stopped: true }),
           ...(timing === undefined ? {} : { timing }),
         }),
       );
@@ -113,14 +115,16 @@ export function reportTurn(
         output,
         failureDocument(
           chatFailureEntry(result.code),
-          turnMessage(result),
+          stopped ?? turnMessage(result),
           turnDetail(result, timing),
         ),
       );
     return;
   }
-  if (result.code) write(`Error: ${result.code}\n`);
+  if (stopped) write(`${stopped}\n`);
+  else if (result.code) write(`Error: ${result.code}\n`);
   if (result.wallet) write(walletShortfallText(result.wallet));
+  else if (result.reason && !stopped) write(`${result.reason}\n`);
   if (result.usage)
     write(
       `Tokens: ${result.usage.input} input, ${result.usage.output} output\n`,

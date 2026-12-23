@@ -26,7 +26,12 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { BUYER_COMMANDS } from './command-constants';
 import { BUYER_SETTINGS_MESSAGES, isFreeAtomic } from './constants';
-import { BUYER_DOCTOR_CHECKS } from './doctor-constants';
+import {
+  BUYER_DOCTOR_CHECKS,
+  DAMAGED_BUYER_ROLE,
+  MISSING_BUYER_ROLE,
+  UNSAFE_BUYER_HOME,
+} from './doctor-constants';
 import { buyerProfile } from './profile-session';
 import {
   parseBuyerSelectionConfig,
@@ -226,20 +231,18 @@ async function buyerHome(
 > {
   const missing = { message: BUYER_SETTINGS_MESSAGES.INIT_REQUIRED };
   const checked = await checkBuyerInit(environment).catch(() => undefined);
-  if (!checked)
-    return {
-      message:
-        'The buyer folder could not be checked safely. Make sure it belongs to you and only you can open it (`chmod 700`); its settings and keys were left as they are.',
-    };
-  if (!checked.exists) return missing;
-  const role = await loadRole(P2P_ROLES.BUYER, environment).catch(
-    () => undefined,
-  );
-  if (role?.role !== P2P_ROLES.BUYER) return missing;
-  const network = await roleNetwork(P2P_ROLES.BUYER, environment).catch(
-    () => undefined,
-  );
-  return network === undefined ? missing : { role, network };
+  if (!checked) return { message: UNSAFE_BUYER_HOME };
+  try {
+    const network = await roleNetwork(P2P_ROLES.BUYER, environment);
+    if (!checked.exists) return missing;
+    if (network === undefined) return { message: MISSING_BUYER_ROLE };
+    const role = await loadRole(P2P_ROLES.BUYER, environment);
+    return role.role === P2P_ROLES.BUYER
+      ? { role, network }
+      : { message: DAMAGED_BUYER_ROLE };
+  } catch {
+    return { message: DAMAGED_BUYER_ROLE };
+  }
 }
 
 async function readConfig(

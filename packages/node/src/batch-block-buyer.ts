@@ -30,6 +30,7 @@ import type {
 } from '@gyblos/transport-iroh/batch-client';
 
 import { isBlockBuyer } from './batch-block-ports';
+import { stoppableContext } from './batch-buyer-stop';
 import type { BuyerBatchContext } from './batch-buyer-types';
 import {
   publishBuyerSessionReceipt,
@@ -77,9 +78,9 @@ function failedBlocks<Remote extends BatchDestination>(
   callbacks: ReturnType<typeof blockCallbacks>,
   buyer: SessionBlockBuyer,
   baseAtomic: string,
-  request: BatchExecutionRequest,
   pending: SessionRequest,
   signal: AbortSignal,
+  shown: () => boolean,
 ) {
   const { options, terms } = context;
   return async (error: unknown): Promise<never> => {
@@ -102,7 +103,7 @@ function failedBlocks<Remote extends BatchDestination>(
       await context.closeInterrupted();
       throw error;
     }
-    return verifyDecline(context, pending, request.channelId, signal, error);
+    return verifyDecline(context, pending, signal, error, shown());
   };
 }
 function blockCallbacks<Remote extends BatchDestination>(
@@ -235,7 +236,7 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
     baseAtomic,
     check,
   );
-  const result = await context
+  const result = await stoppableContext(context, request)
     .rpc(
       BATCH_METHODS.EXECUTE,
       request,
@@ -252,9 +253,9 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
         callbacks,
         buyer,
         baseAtomic,
-        request,
         pending,
         signal,
+        () => first !== null,
       ),
     );
   markRequestLastByte(first !== null);

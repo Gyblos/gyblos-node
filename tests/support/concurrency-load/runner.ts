@@ -57,21 +57,17 @@ async function startBuyers(
 ) {
   const buyers: Buyer[] = [];
   for (let index = 0; index < options.buyers; index++) {
-    const buyer = await host.buyer(
-      [seller],
-      (config) => {
-        config.request.maxTokens = options.maxTokens;
-        config.request.selection = {
-          ...config.request.selection,
-          modelId: loadModel(options, index),
-          ...(options.engine === LOAD_ENGINES.OLLAMA
-            ? { quantization: MODEL.quantization }
-            : {}),
-        };
-        if (!isPaidBuyer(options, index)) config.request.maxAtomic = '0';
-      },
-      { ownPort: true },
-    );
+    const buyer = await host.buyer([seller], (config) => {
+      config.request.maxTokens = options.maxTokens;
+      config.request.selection = {
+        ...config.request.selection,
+        modelId: loadModel(options, index),
+        ...(options.engine === LOAD_ENGINES.OLLAMA
+          ? { quantization: MODEL.quantization }
+          : {}),
+      };
+      if (!isPaidBuyer(options, index)) config.request.maxAtomic = '0';
+    });
     if (options.tokenizer)
       await copyTokenizer(options.tokenizer, buyer.home.environment);
     await buyer.start();
@@ -105,6 +101,7 @@ export function startLoadRig() {
       [CLI_E2E_ENV.loopFile]: LOOP_FILE,
       [CLI_E2E_ENV.loopMs]: String(LOAD.sampleMs),
     },
+    undefined,
     undefined,
     LOAD.rigMs,
   );

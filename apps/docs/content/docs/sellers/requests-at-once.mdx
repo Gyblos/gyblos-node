@@ -29,8 +29,9 @@ If the file already has a `[limits]` section, add only the second line to it. Th
 
 When every place is taken, your seller doesn't give a price. The buyer hasn't sent its question yet and pays nothing.
 The Gyblos app and the command line try another seller of the same model, unless the buyer picked yours by hand in the
-app. If no other seller can answer, the request ends with an error, and they can skip your seller for about 30 seconds
-before they try it again. Your seller stays in the public list.
+app. A buyer that has a payment channel with you asks you again for about 3 seconds first. If no other seller can
+answer, the request ends with an error, and they can skip your seller for about 30 seconds before they try it again.
+Your seller stays in the public list.
 
 Two cases are different:
 
@@ -38,9 +39,8 @@ Two cases are different:
   2 seconds until the request reaches its time limit. The same happens if a paid request already had your price when
   your last place was taken, and no other seller can answer it. If the buyer picked your seller by hand in the app, it
   may ask only once more.
-- **The refusal comes later.** Your last place can also be taken just before the answer starts or, for a paid
-  question, while the buyer's channel opens. That question ends with an error and isn't charged. A channel that was
-  already open keeps its deposit.
+- **The refusal comes later.** Your last place can also be taken just before a paid answer starts. The question isn't
+  charged, the buyer's channel stays open, and the buyer asks again until the request reaches its time limit.
 
 ## How it differs from `max_sessions` [#max-sessions]
 
@@ -51,6 +51,12 @@ Two cases are different:
 
 A buyer with an open channel that isn't asking anything takes no place. So 16 buyers can hold a channel with a
 seller that answers 5 at once.
+
+## Connections [#connections]
+
+You don't need to set `max_connections`: it becomes 4 for each request, and at least 8. If you do set it, use at least 3
+for each request, or your seller won't start (`INVALID_LIMIT`). Each request can use three connections: one to
+ask for a price, one for the answer and one to stop it.
 
 ## Set your engine [#set-your-engine]
 

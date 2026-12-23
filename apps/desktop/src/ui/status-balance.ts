@@ -2,6 +2,7 @@ import { USDC_ATOMIC_UNITS_PER_USDC } from '@gyblos/node/constants';
 import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
 
 import type { BuyerFunding } from '../funding/model';
+import { MONEY_COPY } from '../money-copy';
 import { BALANCE_RETRY, USDC_DISPLAY } from './constants';
 
 const ATOMIC_DIGITS = /^\d+$/;
@@ -27,9 +28,10 @@ function lastKnownAtomic(funding: Balance) {
 export function balanceRetryDelay(
   funding: Pick<BuyerFunding, 'balanceAtomic'> | null,
   retries: number,
+  payer: string | undefined,
 ) {
-  if (funding === null || funding.balanceAtomic !== null) return null;
-  return BALANCE_RETRY.delaysMs[retries] ?? null;
+  if (funding ? funding.balanceAtomic !== null : !payer) return null;
+  return BALANCE_RETRY.delaysMs[retries] ?? BALANCE_RETRY.steadyMs;
 }
 
 export function statusBalanceKnown(funding: Balance) {
@@ -51,6 +53,13 @@ export function statusBalanceDigits(funding: Balance) {
   return atomic === null ? null : centsDigits(atomic);
 }
 
+export function availableDetail(funding: Balance, loading: boolean) {
+  if (loading) return 'Checking balance…';
+  const atomic = knownAtomic(funding);
+  if (atomic === null) return 'Balance unavailable';
+  return BigInt(atomic) > 0n ? 'Ready to use' : MONEY_COPY.noBalance;
+}
+
 export function statusBalanceLabel(funding: Balance, loading: boolean) {
   const digits = statusBalanceDigits(funding);
   if (digits !== null) {
@@ -61,7 +70,7 @@ export function statusBalanceLabel(funding: Balance, loading: boolean) {
   if (last !== null) {
     const amount = centsDigits(last) + ' USDC';
     return {
-      text: amount + ' · last checked',
+      text: amount + ', last checked',
       announce: amount + ', last checked',
     };
   }

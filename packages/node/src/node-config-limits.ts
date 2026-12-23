@@ -6,8 +6,10 @@ import {
 } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { FREE_EXECUTION_ADMISSION } from '@gyblos/core/constants';
+import { GenerationSlots } from '@gyblos/core/generation-slots';
 
 import {
+  MIN_CONNECTIONS_PER_SLOT,
   NODE_CONFIG_ISSUE_CODES,
   OPERATIONS_PER_SLOT,
   POOL_CONNECTIONS_PER_SLOT,
@@ -153,7 +155,7 @@ export function readLimits(
   if (
     requests > 1 &&
     read.maxConnections !== undefined &&
-    read.maxConnections < requests * OPERATIONS_PER_SLOT
+    read.maxConnections < requests * MIN_CONNECTIONS_PER_SLOT
   )
     return issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_LIMIT, [
       ...path,
@@ -171,4 +173,16 @@ export function readLimits(
       BUDGET_KEYS.find((key) => section[key] !== undefined)!,
     ]);
   return withoutUndefined(read);
+}
+
+export function sellerCapacity({
+  maxConcurrentRequests: limit,
+  transport,
+}: SellerLimits) {
+  const perOffer = limit ?? 1;
+  return {
+    perOffer,
+    slots: limit === undefined ? undefined : new GenerationSlots(limit),
+    operations: perOffer > 1 ? transport.maxConcurrent : 1,
+  };
 }

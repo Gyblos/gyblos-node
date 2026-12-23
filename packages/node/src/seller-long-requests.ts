@@ -1,22 +1,24 @@
 import { SELLER_LONG_REQUESTS } from '@gyblos/config/batch-session';
 import {
   BATCH_METHODS,
+  batchError,
   batchFail,
   requiresAgentLimits,
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
+import type { BatchStreamTextEvent } from '@gyblos/protocol/batch-stream';
+import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
 import { inferenceAllowsToolCalls } from '@gyblos/protocol/inference';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import type { BatchBlockExchange } from '@gyblos/transport-iroh/batch-server';
 
+import { SELLER_ENGINE_FAILURE } from './constants';
 import type { LiveSellerOffer } from './seller-offer-set';
 
-const SELLER_FAULTS: readonly string[] = [
-  PAID_EXECUTION_CODES.ENGINE,
-  PAID_EXECUTION_CODES.INTERNAL,
-  SESSION_CODES.UNAVAILABLE,
-  SESSION_CODES.BUSY,
-  SESSION_CODES.REQUEST_DECLINED,
+const PAID_QUESTIONS: readonly string[] = [
+  BATCH_METHODS.PREPARE,
+  BATCH_METHODS.EXECUTE,
 ];
 
 interface Cut {
@@ -43,6 +45,11 @@ export function isLongRequest(request: BatchChannelRequest) {
     requiresAgentLimits(request.params.input)
   );
 }
+
+export const mayRunLong = (request: BatchChannelRequest) =>
+  isLongRequest(request) ||
+  (request.method === BATCH_METHODS.EXECUTE &&
+    inferenceAllowsToolCalls(request.params.input));
 
 export function requireBlocksForLongRequest(
   request: BatchChannelRequest,
@@ -163,10 +170,7 @@ export function createLongRequestBudget(enabled: boolean, now: () => number) {
   return {
     admit(request: BatchChannelRequest, peer: string) {
       const long = isLongRequest(request);
-      const wholeTool =
-        request.method === BATCH_METHODS.EXECUTE &&
-        inferenceAllowsToolCalls(request.params.input);
-      if (!long && !wholeTool) return undefined;
+      if (!long && !PAID_QUESTIONS.includes(request.method)) return undefined;
       if (long && !enabled) return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
       pruneCuts(cuts, unapproved, now);
       const unpaid = (cuts.get(peer) ?? []).reduce(
@@ -174,14 +178,10 @@ export function createLongRequestBudget(enabled: boolean, now: () => number) {
         0,
       );
       if (unpaid >= SELLER_LONG_REQUESTS.unpaidBudgetMs)
-        return batchFail(SESSION_CODES.LIMIT);
+        return batchFail(PAID_EXECUTION_CODES.BUDGET_EXHAUSTED);
       if (request.method !== BATCH_METHODS.EXECUTE) return undefined;
       const started = now();
       return {
-        failed(code: string, published = false) {
-          if (published || !SELLER_FAULTS.includes(code))
-            recordUnapproved(cuts, unapproved, peer, started, request, now);
-        },
         unpaid() {
           recordUnapproved(cuts, unapproved, peer, started, request, now);
         },
@@ -190,5 +190,61 @@ export function createLongRequestBudget(enabled: boolean, now: () => number) {
     approved(peer: string, requestId: string, channelId: string) {
       approveCut(cuts, unapproved, peer, requestId, channelId);
     },
+  };
+}
+
+const SELLER_FAULTS: readonly string[] = [
+  PAID_EXECUTION_CODES.ENGINE,
+  PAID_EXECUTION_CODES.INTERNAL,
+  SESSION_CODES.UNAVAILABLE,
+  SESSION_CODES.BUSY,
+];
+
+const invalidAnswer = (error: unknown) =>
+  error instanceof Error &&
+  SELLER_ENGINE_FAILURE in error &&
+  error[SELLER_ENGINE_FAILURE] === ENGINE_ERROR_CODES.INVALID_RESPONSE;
+
+export function observeOutput(
+  onDelta:
+    ((text: string, event: BatchStreamTextEvent) => Promise<void>) | undefined,
+  blocks: BatchBlockExchange | undefined,
+  long: boolean,
+) {
+  let published = false;
+  let undelivered = false;
+  const deliver = async (text: boolean, delivery: () => Promise<void>) => {
+    if (text) published = true;
+    try {
+      await delivery();
+    } catch (error) {
+      undelivered = true;
+      throw error;
+    }
+  };
+  return {
+    cut(error: unknown, signal: AbortSignal, halt: AbortSignal | undefined) {
+      const { code } = batchError(error);
+      if (signal.aborted || undelivered) return true;
+      if (halt?.aborted && code === SESSION_CODES.REQUEST_DECLINED)
+        return false;
+      if (code === PAID_EXECUTION_CODES.TIMEOUT) return long || published;
+      return (
+        published && (!SELLER_FAULTS.includes(code) || invalidAnswer(error))
+      );
+    },
+    onDelta: onDelta
+      ? (text: string, event: BatchStreamTextEvent) =>
+          deliver(Boolean(text), () => onDelta(text, event))
+      : undefined,
+    blocks: blocks
+      ? (
+          checkpoint: Parameters<BatchBlockExchange>[0],
+          accept: Parameters<BatchBlockExchange>[1],
+        ) =>
+          deliver(!checkpoint.terminal && Boolean(checkpoint.text), () =>
+            blocks(checkpoint, accept),
+          )
+      : undefined,
   };
 }

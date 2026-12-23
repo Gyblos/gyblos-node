@@ -19,6 +19,7 @@ import type { BatchRecord } from './batch-session-types';
 import {
   BATCH_BUYER_CHECKPOINTS,
   BATCH_OPENING_FAILURE,
+  OPENING_REFUSED_PREFIX,
   type BatchOpeningFailureReason,
 } from './constants';
 
@@ -140,6 +141,21 @@ export function batchOpeningAbsent(
   return proof;
 }
 
+export const unsentOpenings = new Set<string>();
+export const refusedOpeningMark = (channelId: string) =>
+  OPENING_REFUSED_PREFIX + channelId;
+export function openingRefused({ pending, channelId }: BatchRecord) {
+  return (
+    pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] ===
+    refusedOpeningMark(channelId)
+  );
+}
+export function openingClaimed(record: BatchRecord) {
+  return (
+    openingRefused(record) ||
+    record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] === record.channelId
+  );
+}
 export function returnedOpening(record: BatchRecord) {
   return (
     !!record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] &&

@@ -2,10 +2,13 @@ import { BUYER_COMMANDS } from '@gyblos/buyer/command-constants';
 import { BUYER_SETTINGS_MESSAGES } from '@gyblos/buyer/constants';
 import { PromoSettingsError, setPromoCode } from '@gyblos/buyer/promo-settings';
 
+import { buyerHomeFailure, withCause } from './buyer-home-failure';
 import { reportRetiredSettings } from './buyer-retired-notice';
 import { failureEntry, PROMO_CODE_ERRORS } from './cli-failure';
 import { jsonArguments, jsonFailure, jsonSuccess } from './cli-json';
 import { ARGUMENT_VALUES, EXIT } from './constants';
+
+const NOT_SAVED = 'Could not save the promo code.';
 
 function promoCodeOf(error: unknown) {
   if (!(error instanceof PromoSettingsError)) return undefined;
@@ -43,15 +46,22 @@ export async function main(args: string[]) {
         : 'Promo code saved. Restart the buyer to apply it.',
     );
   } catch (error) {
+    const known = promoCodeOf(error);
+    const home =
+      known === undefined
+        ? await buyerHomeFailure(error, process.env)
+        : undefined;
+    const failure = known ?? home?.code;
     const message =
       error instanceof PromoSettingsError
         ? error.message
-        : 'Could not save the promo code.';
-    const failure = promoCodeOf(error);
+        : home
+          ? withCause(NOT_SAVED, home)
+          : NOT_SAVED;
     if (json) {
       process.exitCode = jsonFailure(
         output,
-        failureEntry(failure),
+        home?.entry ?? failureEntry(failure),
         message,
         EXIT.failure,
         { code: failure ?? null },

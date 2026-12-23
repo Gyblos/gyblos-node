@@ -16,6 +16,7 @@ import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import type {
   ModelSelection,
   SignedOfferV2,
+  TokenPricesV2,
 } from '@gyblos/protocol/control-types';
 import {
   buildFreeExecutionRequest,
@@ -50,6 +51,7 @@ export class FreeSelectionFailure extends Error {
   constructor(
     readonly decision: Exclude<SelectionDecision, { ok: true }>,
     readonly retryAt?: number,
+    readonly detail?: string,
   ) {
     super(decision.code);
     this.name = 'FreeSelectionFailure';
@@ -72,6 +74,9 @@ export interface FreeWinner {
   quote: SignedOfferV2;
   // How to reach a seller found only in the index (open discovery); configured sellers are looked up.
   seller?: StaticControlSeller;
+  listedPrices?: TokenPricesV2;
+  promoAccepted?: boolean;
+  unlisted?: true | undefined;
   listed?: readonly IndexListing[];
   indexPartial?: boolean;
 }

@@ -1,6 +1,5 @@
 // Runs a private buyer and presents its actual startup policy; never retries a sent prompt.
 import { stderr, stdin, stdout } from 'node:process';
-import { createInterface } from 'node:readline/promises';
 import type { Readable, Writable } from 'node:stream';
 import { parseArgs } from 'node:util';
 
@@ -23,8 +22,9 @@ import { prepareBuyerConversation } from '@gyblos/core/buyer-conversation';
 import type { ChatMessage } from '@gyblos/protocol/chat';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 
+import { chatInput } from './buyer-chat-input';
 import { CHAT_USAGE, textStream } from './buyer-chat-json';
-import { openingProgressLine } from './buyer-chat-progress';
+import { openingProgressLine, SELLER_BUSY_LINE } from './buyer-chat-progress';
 import {
   amountText,
   reportRejected,
@@ -32,8 +32,14 @@ import {
   settleChat,
 } from './buyer-chat-report';
 import { uncertainMessage, walletExitCode } from './buyer-chat-shortfall';
+import {
+  interruptedTwice,
+  interruptibleTurn,
+  stoppedText,
+  type StopAnswer,
+} from './buyer-chat-stop';
 import { turnTimingFor, type TurnTiming } from './buyer-chat-timing';
-import { startupMessage } from './buyer-free-main';
+import { startupFailure } from './buyer-free-main';
 import {
   listingFlags,
   listingOptions,
@@ -53,6 +59,7 @@ export interface ChatSessionOptions {
   network?: SolanaNetwork;
   usdc?: boolean;
   request: typeof fetch;
+  stop?: StopAnswer;
   read: () => Promise<string | undefined>;
   write: (text: string) => void;
   document?: (text: string) => void;
@@ -71,6 +78,7 @@ type ChatStarter = (options: { port: number }) => Promise<{
     network?: SolanaNetwork;
     usdc?: boolean;
     request: typeof fetch;
+    stop?: StopAnswer;
     timing?: TurnTiming;
   };
   close(): Promise<void>;
@@ -86,49 +94,41 @@ type PaymentInspector = (
     }
   | undefined
 >;
-const isTerminal = (stream: object) =>
-  'isTTY' in stream && stream.isTTY === true;
 export async function runTerminal(
   start: ChatStarter,
   inputStream: Readable,
   output: Writable,
   signal?: AbortSignal,
   inspect?: PaymentInspector,
-  document?: (text: string) => void,
+  documents?: Writable,
+  interrupted?: () => void,
 ): Promise<number | undefined> {
   if (signal?.aborted) return;
   const controller = new AbortController();
-  const input = createInterface({
-    input: inputStream,
+  const input = chatInput(
+    inputStream,
     output,
-    ...(document
-      ? { terminal: isTerminal(inputStream) && isTerminal(output) }
-      : {}),
-  });
+    documents ?? output,
+    controller.signal,
+  );
   const abort = () => {
     controller.abort();
     input.close();
   };
   signal?.addEventListener('abort', abort, { once: true });
   if (signal?.aborted) abort();
-  input.on('SIGINT', abort);
+  input.onInterrupt(interrupted ?? abort);
   let exitCode: number | undefined;
   try {
     exitCode = await runOwnedChat(
       start,
-      async () => {
-        try {
-          return await input.question('\nYou: ', { signal: controller.signal });
-        } catch {
-          return undefined;
-        }
-      },
+      () => input.read(),
       (text) => {
         output.write(text);
       },
       controller.signal,
       inspect,
-      document,
+      documents && ((text) => void documents.write(text)),
     );
   } finally {
     signal?.removeEventListener('abort', abort);
@@ -235,6 +235,7 @@ export async function chatSession(
       reportRejected(options, CONVERSATION_REJECTED);
       continue;
     }
+    const turn = interruptibleTurn(options.signal, options.stop);
     const input = {
       model: options.model,
       maxTokens: options.maxTokens,
@@ -243,12 +244,12 @@ export async function chatSession(
       paid,
       automatic: options.automatic,
       write: options.write,
-      signal: options.signal,
+      signal: turn.signal,
     };
     options.timing?.begin();
-    const result = await (options.turn
-      ? options.turn(input)
-      : chatTurn(input, options.request));
+    const result = await (
+      options.turn ? options.turn(input) : chatTurn(input, options.request)
+    ).finally(turn.close);
     if (result.status === CHAT_TURN_STATUSES.REJECTED) {
       reportRejected(options, '\nQuestion rejected before sending.\n');
       continue;
@@ -262,8 +263,9 @@ export async function chatSession(
       options.timing === undefined
         ? undefined
         : ((await options.timing.next()) ?? null);
-    reportTurn(result, options, timing);
-    if (result.status === CHAT_TURN_STATUSES.UNCERTAIN) {
+    const stopped = turn.stopped() ? stoppedText(result) : undefined;
+    reportTurn(result, options, timing, stopped);
+    if (result.status === CHAT_TURN_STATUSES.UNCERTAIN && !stopped) {
       if (!options.json) options.write(uncertainMessage(result.neverSent));
       return {
         requestDigest: paid ? result.requestDigest : undefined,
@@ -331,9 +333,8 @@ export async function main(
   argv?: readonly string[],
 ) {
   const json = jsonRequested(argv ?? []);
-  const output = {
-    stdout: (text: string) => (options?.output ?? stdout).write(text),
-  };
+  const answers = options?.output ?? stdout;
+  const output = { stdout: (text: string) => answers.write(text) };
   const parsed = parseChatArgs(argv);
   if (!parsed || !validListingFlags(parsed.values)) {
     usageFailure(output, json);
@@ -346,6 +347,7 @@ export async function main(
     ...options?.buyerOptions,
     onOpeningProgress: (progress) =>
       progressOutput(openingProgressLine(progress)),
+    onSellerBusy: () => progressOutput(SELLER_BUSY_LINE),
     ...(parsed.values.seller !== undefined
       ? { pinnedNodeId: parsed.values.seller }
       : {}),
@@ -354,8 +356,8 @@ export async function main(
     ...listingOptions(parsed.values, progressOutput),
   };
   const controller = new AbortController();
-  const cancel = () => controller.abort();
-  process.once('SIGINT', cancel);
+  const cancel = interruptedTwice(() => controller.abort());
+  process.on('SIGINT', cancel);
   try {
     const signal = options?.signal
       ? AbortSignal.any([controller.signal, options.signal])
@@ -375,22 +377,21 @@ export async function main(
     const exitCode = await runTerminal(
       start,
       options?.input ?? stdin,
-      json ? errors : (options?.output ?? stdout),
+      json ? errors : answers,
       signal,
       undefined,
-      json ? output.stdout : undefined,
+      json ? answers : undefined,
+      cancel,
     );
     if (exitCode !== undefined) process.exitCode = exitCode;
   } catch (error) {
+    const { entry, message, reason } = await startupFailure(error);
     if (json)
-      jsonFailure(
-        output,
-        CLI_FAILURE_CODES.CONFIG_INVALID,
-        startupMessage(error),
-        EXIT.failure,
-        { code: FREE_BUYER_CODES.CONFIG },
-      );
-    else console.error(startupMessage(error));
+      jsonFailure(output, entry, message, EXIT.failure, {
+        code: FREE_BUYER_CODES.CONFIG,
+        reason,
+      });
+    else console.error(message);
     process.exitCode = EXIT.failure;
   } finally {
     process.off('SIGINT', cancel);

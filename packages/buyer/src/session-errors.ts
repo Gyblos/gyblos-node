@@ -19,6 +19,7 @@ import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import {
   UnsentChannelRequestError,
   UnsentLongRequestError,
+  UnsentPausedSellerError,
   UnsentSellerChoiceError,
 } from '@gyblos/node/buyer-session';
 import { bounded } from '@gyblos/node/operation';
@@ -147,11 +148,18 @@ export function classifyPaidError(
       detail:
         'The available funds or spending limits cannot cover this request. Check the wallet balance, renewal budget and deposit cap before sending again.',
     };
+  if (error instanceof UnsentPausedSellerError)
+    return {
+      ...unavailable(PAID_BUYER_CODES.SELLER_PAUSED, true),
+      status: HTTP_STATUS.tooManyRequests,
+      detail:
+        'This seller is not taking paid questions from this buyer right now. Nothing was sent or charged. It will take them again within an hour; until then, use another seller.',
+    };
   if (error instanceof UnsentLongRequestError)
     return {
       ...unavailable(error.code, true),
       detail:
-        'The seller did not accept a long request (more than 128 output tokens or 64 KiB of input). It may run an older Gyblos version that must be updated, have long requests turned off, require paying in parts on a channel opened without them, or be pausing long requests from this buyer after unpaid cuts. Ask for 128 output tokens or fewer with a shorter input, or use another seller.',
+        'The seller did not accept a long request (more than 128 output tokens or 64 KiB of input). It may run an older Gyblos version that must be updated, have long requests turned off, or require paying in parts on a channel opened without them. Ask for 128 output tokens or fewer with a shorter input, or use another seller.',
     };
   if (
     error instanceof UnsentOpeningError &&
@@ -159,8 +167,9 @@ export function classifyPaidError(
   )
     return {
       ...unavailable(error.code, true),
-      detail:
-        'The seller cannot open payment channels right now: its fee payer cannot pay the network rent, so the channel deposit failed. No funds moved. Choose another seller, or ask the seller to add SOL to its fee payer.',
+      detail: error.proven
+        ? 'The seller cannot open payment channels right now: its fee payer cannot pay the network rent, so the channel deposit failed. No funds moved. Choose another seller, or ask the seller to add SOL to its fee payer.'
+        : 'The seller refused to open a payment channel: it says that its fee payer cannot pay the network rent. Your question was not sent. Choose another seller, or ask the seller to add SOL to its fee payer. The buyer checks the deposit on chain before it pays this seller again.',
     };
   if (isUnsentChannelError(error)) return unavailable(error.code, true);
   if (error instanceof DeclinedChannelRequest)

@@ -7,7 +7,13 @@ import {
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
-import { batchOpeningAbsent, replaceableOpening } from './batch-opening-proof';
+import {
+  batchOpeningAbsent,
+  openingRefused,
+  replaceableOpening,
+  unfundedOpening,
+  unsentOpenings,
+} from './batch-opening-proof';
 import { budget, covers, noteLive, type PoolLive } from './batch-pool-live';
 import {
   openPoolStore,
@@ -19,8 +25,11 @@ import type { BatchPoolOptions, PoolRow } from './batch-pool-types';
 import { termsFor } from './batch-session-checks';
 import { sameBatchParties } from './batch-session-history';
 import { emptyPreparation } from './batch-session-opening-release';
-import { storedBatchSession } from './batch-session-state';
-import type { OpeningHints } from './batch-session-types';
+import type {
+  BatchRecord,
+  OpeningHints,
+  UnconfirmedDeposit,
+} from './batch-session-types';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
 export interface PoolContext {
@@ -91,34 +100,53 @@ export async function replacePoolEntry(
   }
   return rowFor(checked.sellerNodeId);
 }
-async function inFlightAtomic(context: PoolContext, sellerNodeId: string) {
-  let total = 0n;
+function mayStillLand(row: PoolRow, record: BatchRecord) {
+  return (
+    !openingRefused(record) &&
+    (row.requestId !== null ||
+      (!!record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] &&
+        !unsentOpenings.has(record.channelId)) ||
+      !!record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST])
+  );
+}
+async function depositsInFlight(context: PoolContext, sellerNodeId: string) {
+  let unsigned = 0n;
+  const unconfirmed: UnconfirmedDeposit[] = [];
   for (const row of context.store.read().entries) {
     if (
       row.terms.sellerNodeId === sellerNodeId ||
       context.live.unfunded.has(row.terms.sellerNodeId)
     )
       continue;
-    const stored = row.ready
-      ? storedBatchSession(await poolChild(context.options.paths, row))
+    const { depositAtomic } = row.terms;
+    const record = row.ready
+      ? await poolChild(context.options.paths, row)
       : undefined;
-    if (
-      !stored ||
-      (stored.snapshot.state === SESSION_STATES.OPENING &&
-        !stored.notCreated &&
-        !stored.released)
+    if (record && (record.released || batchOpeningAbsent(record))) continue;
+    if (!record || record.state === SESSION_STATES.OPENING)
+      unsigned += BigInt(depositAtomic);
+    else if (
+      record.hints &&
+      unfundedOpening(record) &&
+      mayStillLand(row, record)
     )
-      total += BigInt(row.terms.depositAtomic);
+      unconfirmed.push({
+        channelId: record.channelId,
+        depositAtomic,
+        openSlot: record.hints.slot,
+      });
   }
-  return String(total);
+  return { unsignedAtomic: String(unsigned), unconfirmed };
 }
 export async function spendableAtomic(
   context: PoolContext,
   sellerNodeId: string,
-  balance: string,
+  read: (unconfirmed: readonly UnconfirmedDeposit[]) => Promise<string | null>,
 ) {
-  const free =
-    BigInt(balance) - BigInt(await inFlightAtomic(context, sellerNodeId));
+  const held = await depositsInFlight(context, sellerNodeId);
+  const balance = await read(held.unconfirmed);
+  if (balance === null) return null;
+  const free = BigInt(balance) - BigInt(held.unsignedAtomic);
   return String(free > 0n ? free : 0n);
 }
 export async function fundDeposit(
@@ -126,10 +154,8 @@ export async function fundDeposit(
   terms: PaymentSessionTerms,
 ) {
   if (!context.options.fund) return;
-  await context.options.fund(
-    terms,
-    await inFlightAtomic(context, terms.sellerNodeId),
-  );
+  const held = await depositsInFlight(context, terms.sellerNodeId);
+  await context.options.fund(terms, held.unsignedAtomic, held.unconfirmed);
 }
 
 function renewalSpent(
@@ -178,6 +204,13 @@ export async function admitRenewal(
   context.rowFor(id);
   checkRenewalLimit(context, id, retire, termsFor(terms).depositAtomic);
 }
+function withdrawalOpen({ settlement, pending }: BatchRecord) {
+  return (
+    settlement === null &&
+    (Object.hasOwn(pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL) ||
+      Object.hasOwn(pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT))
+  );
+}
 export async function renewPoolEntry(
   context: PoolContext,
   id: string,
@@ -202,8 +235,7 @@ export async function renewPoolEntry(
   if (
     ((row.requestId !== null || row.uncertain) && !unsent) ||
     old.state === SESSION_STATES.CLOSING ||
-    Object.hasOwn(old.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL) ||
-    Object.hasOwn(old.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT) ||
+    withdrawalOpen(old) ||
     old.channelId !== expectedChannelId ||
     checked.sellerNodeId !== row.terms.sellerNodeId ||
     !sameBatchParties(row.terms, checked) ||

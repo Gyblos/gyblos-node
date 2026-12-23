@@ -92,6 +92,7 @@ export function createSellerFreeOffers(
         capabilities: live.capabilities,
         engine: live.engine,
         meter: live.meter,
+        estimate: live.estimate,
         readiness: live.readiness,
         reserve: live.reserve,
       }),

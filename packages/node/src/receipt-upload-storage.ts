@@ -6,6 +6,7 @@ import {
   controlHex,
   controlInteger,
 } from '@gyblos/protocol/control-validation';
+import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
 import { RECEIPT_STORAGE, RECEIPT_UPLOAD } from './constants';
 import { assertRoleHome } from './home';
@@ -15,7 +16,6 @@ import {
   receiptBoundary,
   receiptDirectory,
   receiptFileRevision,
-  receiptLock,
   receiptSignal,
   receiptUnavailable,
   writeReceiptFile,
@@ -206,7 +206,7 @@ export function receiptJournal(options: ReceiptStoreOptions) {
   ) {
     const update = async () => {
       await read(signal);
-      const release = await receiptLock(context.paths.lock);
+      const lock = await acquireProcessLock(context.paths.lock);
       try {
         const previous = await read(signal);
         const trimmed = trimUploaded(
@@ -216,7 +216,7 @@ export function receiptJournal(options: ReceiptStoreOptions) {
         );
         return await run(trimmed.state, trimmed.evicted, signal);
       } finally {
-        await release();
+        await lock.release();
       }
     };
     return queued(() => receiptBoundary(update));

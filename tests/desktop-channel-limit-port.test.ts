@@ -54,7 +54,7 @@ void test('the opening notice is driven by the pool state, not the limit flag', 
   const hook = await read('apps/desktop/src/ui/useOpenChannels.ts');
   assert.match(
     hook,
-    /opening: list \? hasOpeningChannel\(list\.channels\) : false/,
+    /const opening = list \? hasOpeningChannel\(list\.channels\) : false;/,
   );
 });
 
@@ -83,8 +83,8 @@ void test('the composer and the limit notice read the same open-channel amount f
     hook,
     /heldAtomic: list \? String\(openChannelsAtomic\(list\.channels\)\) : null/,
   );
-  const chat = await read('apps/desktop/src/ui/Chat.tsx');
-  assert.match(chat, /held=\{openChannels\.heldAtomic\}/);
+  const chat = await read('apps/desktop/src/ui/useChatFunding.ts');
+  assert.match(chat, /held: openChannels\.heldAtomic,/);
   const composer = await read('apps/desktop/src/ui/ComposerFunding.tsx');
   assert.doesNotMatch(composer, /reduce\(|BigInt\(/);
 });

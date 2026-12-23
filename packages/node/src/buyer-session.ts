@@ -31,7 +31,7 @@ import {
   type PreparedChannel,
   type StartChannelWork,
 } from './buyer-channel-prepare';
-import { UnsentOpeningError } from './buyer-opening-retry';
+import { UnopenedQuoteError, UnsentOpeningError } from './buyer-opening-retry';
 import type { SummaryResult } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
 import {
@@ -49,6 +49,7 @@ import {
   disconnectChannel,
   disposeAbsent,
   heldOpeningPorts,
+  waitBeforeQuestion,
 } from './channel-reconcile-opening-state';
 import { bounded } from './operation';
 import { sessionApproval } from './session-accounting';
@@ -67,6 +68,7 @@ export {
   UnsentSellerChoiceError,
   UnsentChannelRequestError,
   UnsentLongRequestError,
+  UnsentPausedSellerError,
 } from './buyer-channel-prepare';
 export interface BuyerSessionOptions<Remote extends BatchDestination> {
   // Known capability of the financial adapter. Unspecified adapters negotiate after construction.
@@ -78,6 +80,7 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   diagnostics?: BuyerBatchSessionOptions<Remote>['diagnostics'];
   credentialId?: BuyerBatchSessionOptions<Remote>['credentialId'];
   unsentRelease?: BuyerBatchSessionOptions<Remote>['unsentRelease'];
+  stopping?: BuyerBatchSessionOptions<Remote>['stopping'];
   onDeclined?: BuyerBatchSessionOptions<Remote>['onDeclined'];
   onOverbilled?: BuyerBatchSessionOptions<Remote>['onOverbilled'];
   onOpeningProgress?: BuyerBatchSessionOptions<Remote>['onOpeningProgress'];
@@ -209,6 +212,7 @@ async function run<Remote extends BatchDestination>(
     opened.terms.owner !== quote.offer.owner;
   if (switching && !(await switchingPermitted(options, opened, quote)))
     throw new UnsentSellerBusyError(quote.offer.nodeId);
+  await waitBeforeQuestion(state, opened, quote, signal);
   const renew = () =>
     renewable(state, opened, quote, signal, switching, start, extended);
   const ready = options.financialPermission
@@ -264,12 +268,12 @@ async function renewable<Remote extends BatchDestination>(
     extended,
     start,
   ).catch((cause: unknown) => {
+    if (signal.aborted || !switching) throw cause;
     if (
-      signal.aborted ||
-      !switching ||
       cause instanceof BuyerApiKeyError ||
       cause instanceof UnsentLongRequestError ||
       cause instanceof UnsentSellerBusyError ||
+      cause instanceof UnopenedQuoteError ||
       cause instanceof UnsentChannelLimitError
     )
       throw cause;
@@ -372,7 +376,7 @@ export function createBuyerSessionManager<Remote extends BatchDestination>(
       const opened = await current(state, undefined, signal);
       return checkPreviousOpening(state, opened, signal);
     },
-    ...heldOpeningPorts(state),
+    ...heldOpeningPorts(state, (signal) => current(state, undefined, signal)),
     async reconcile(signal: AbortSignal) {
       const stored = await bounded(options.inspect(signal), signal);
       if (!stored || stored.notCreated) return undefined;

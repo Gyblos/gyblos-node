@@ -28,6 +28,7 @@ import type { BuyerDiscoveryConfig } from './discovery-config';
 import { verifyOpen, type OpenOptions, type OpenRun } from './discovery-open';
 import { readIndexPages } from './discovery-pages';
 import type { BuyerDiscoveryState } from './discovery-storage';
+import { keepKnown, readListed, type KnownAnswers } from './known-sellers';
 import {
   BuyerSelectionError,
   type BuyerSelectionConfig,
@@ -107,6 +108,8 @@ export interface DiscoverOptions extends OpenOptions {
   verified?: (seller: KnownSeller) => void;
   indexRead?: (complete: boolean) => void;
   unlisted?: () => void;
+  known?: KnownAnswers;
+  lookAgain?: () => boolean;
   pageSize?: number;
 }
 
@@ -241,7 +244,9 @@ function awaitsListing(
   const pinned = config.pinnedNodeId;
   const missing = ({ nodeId }: Pick<StaticControlSeller, 'nodeId'>) =>
     !listed.has(nodeId);
-  if (!pinned) return accepted.some(missing);
+  if (!pinned && accepted.some(missing)) return true;
+  if (!pinned)
+    return Boolean(config.discovery?.open && options.openRelay && !listed.size);
   return (
     !listed.has(pinned) &&
     (config.sellers.some(({ nodeId }) => nodeId === pinned)
@@ -267,6 +272,7 @@ export async function discoverBuyerSellers(
     discovered: new Map(),
     memory: openMemory(state),
     lookups: 0,
+    kept: new Set(),
     now: now(),
   };
   const remembered: KnownSeller[] = [];
@@ -299,9 +305,12 @@ export async function discoverBuyerSellers(
     signal.throwIfAborted();
   };
   try {
-    const complete = await readAllPages(config, options, now, signal, visit);
+    const pages = (from: DiscoverOptions, end: AbortSignal) =>
+      readAllPages(config, from, now, end, visit);
+    const complete = await readListed(config, options, listed, pages, signal);
     if (complete && awaitsListing(config, options, accepted, listed))
       options.unlisted?.();
+    await keepKnown(config, options, accepted, listed, run, signal);
     const drawn =
       config.discovery.open && options.openRelay
         ? drawOpen(
@@ -331,6 +340,7 @@ export async function discoverBuyerSellers(
     state,
     [...accepted, ...run.discovered.values()],
     now(),
+    run,
   );
 }
 
@@ -340,13 +350,26 @@ function eligibleConfig(
   state: BuyerDiscoveryState,
   candidates: StaticControlSeller[],
   now: number,
+  { kept, hidden }: Pick<OpenRun, 'kept' | 'hidden'>,
 ): BuyerSelectionConfig {
-  const eligible = new Set(
+  const current = new Set(
     state.eligible(candidates, now).map((seller) => seller.nodeId),
   );
+  const eligible = new Set([...kept, ...current]);
   const configured = new Set(config.sellers.map((seller) => seller.nodeId));
+  const unlisted = new Set(
+    [...kept, ...(hidden ?? [])].filter(
+      (nodeId) =>
+        eligible.has(nodeId) &&
+        (!configured.has(nodeId) ||
+          !current.has(nodeId) ||
+          hidden?.has(nodeId)),
+    ),
+  );
+  for (const nodeId of unlisted) hidden?.add(nodeId);
   return {
     ...config,
+    ...(unlisted.size ? { unlisted } : {}),
     sellers: [
       ...config.sellers,
       ...candidates.filter((seller) => !configured.has(seller.nodeId)),

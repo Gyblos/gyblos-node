@@ -36,7 +36,7 @@
       "vars": {
         "CREDIT_AUTH_PUBLIC_KEY": "5Kdan61HgBTPvYszQhbSYv6616JYJZJr2VHQ4cWpBAC3",
         "CREDIT_GRANT_PUBLIC_KEY": "BNTpwPzpFZAPg6d7Z7qefYBDfszjRLR9wunoynr7aac6",
-        "CREDIT_MODELS": "kimi-k3,glm-5.3,deepseek-v4.1-flash,qwen4-35b-a3b",
+        "CREDIT_MODELS": "kimi-k3,qwen3.8-flash,deepseek-v4.1-flash,qwen4-35b-a3b",
         "CREDIT_DESIGNATED_SELLERS": "3PsASsSvZbcvMM1w4vPFhNFX3ZwznULkwUMjxa8hu5jj,4zBsMY5RDLUC9bmrsceDdHgYiqKhHsYGxmAoKruYUvVN,YrwPpho5L8MVEpbuT3rDuFR4EBYLb5o9byvTFts1NTg,9XYmgjcATGJg5BSzC4m7U1nin7NQAQASLdFtVjkRWb4e",
       },
       "ratelimits": [

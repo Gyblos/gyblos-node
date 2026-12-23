@@ -21,7 +21,9 @@ La app requiere una cuenta de GitHub para los modelos gratuitos y de pago.
 2. Introduce el código que aparece en Gyblos y autoriza la solicitud. Usa solo un código que hayas solicitado tú.
 3. Vuelve a Gyblos. La primera vez, confirma el identificador de tu cuenta con **Link this profile**. Se vinculan también las API keys existentes. Necesitarás la misma cuenta para volver a abrir el perfil.
 
-Gyblos renueva la sesión automáticamente. En **Settings → Manage session**, elige **Sign out here** para cerrar la sesión local o **Sign out everywhere** para cerrarlas todas. La app se reinicia y las respuestas en curso pueden interrumpirse. Iniciar sesión no otorga créditos. Consulta [los datos de inicio de sesión](/es/reference/data-and-privacy#buyer-github).
+Gyblos renueva la sesión automáticamente. Si falla la conexión, Gyblos vuelve a intentarlo. Al reactivarse el equipo, Gyblos comprueba la sesión antes de permitir nuevas solicitudes de pago. Si el servidor rechaza la sesión, vuelve a iniciar sesión.
+
+En **Settings → Manage session**, elige **Sign out here** para cerrar la sesión local o **Sign out everywhere** para cerrarlas todas. La app se reinicia y las respuestas en curso pueden interrumpirse. Iniciar sesión no otorga créditos. Consulta [los datos de inicio de sesión](/es/reference/data-and-privacy#buyer-github).
 
 Actualiza Gyblos antes de iniciar sesión o renovar el acceso. La clave local del nodo firma la solicitud automáticamente. Conserva tu perfil y su clave. Si la sesión venció, vuelve a iniciar sesión.
 
@@ -117,7 +119,10 @@ Para restaurar una copia, elige **Restore from file…** o **I have a recovery f
 **Choose recovery file…**. Comprueba el nombre, escribe la contraseña que elegiste al guardar
 ese archivo y pulsa **Restore wallet**. **Change file** permite elegir otro archivo. La configuración
 inicial activa la billetera restaurada y conserva las anteriores. En un equipo vacío solo instala
-la billetera restaurada. El aviso en **Billing** sigue hasta que guardes su archivo de recuperación.
+la billetera restaurada. El archivo con el que restauraste cuenta como comprobado, así que **Billing**
+no muestra el aviso para esa billetera; conserva el archivo y su contraseña. Una billetera que
+restauraste con una versión anterior mantiene el aviso hasta que compruebes su archivo o guardes uno
+nuevo.
 
 En Linux sin GNOME Keyring ni KWallet, la configuración muestra que el almacenamiento de la billetera no
 está disponible. Cuando actives uno, elige **Try again**.
@@ -131,7 +136,7 @@ La respuesta aparece a medida que llega el texto. La app busca un vendedor regis
 gratis, comprueba su identidad y solo entonces envía tu mensaje. El modelo por defecto es `qwen3-0.6b`. La
 app necesita llegar al índice de descubrimiento, al RPC de Solana de la red elegida y a la red; si no hay ningún
 vendedor disponible, recibes un error, nunca una respuesta inventada. En Mainnet, con la sesión iniciada, la app hace
-las lecturas de Solana de las preguntas pagadas a través del [proxy RPC de Gyblos](/es/reference/data-and-privacy#proxy-rpc)
+las lecturas de Solana de las preguntas pagadas y del saldo de tu billetera a través del [proxy RPC de Gyblos](/es/reference/data-and-privacy#proxy-rpc)
 y vuelve al RPC público si falla.
 
 Si detienes una pregunta de pago mientras todavía espera detrás de otra solicitud, por ejemplo una de un
@@ -144,21 +149,34 @@ Mientras una respuesta está en curso, el botón de enviar pasa a ser **Stop res
 como completa.
 
 Si el vendedor rechaza la pregunta antes de cobrarte, elige **Edit question**. Si ya escribiste otro
-borrador, **Edit in new chat** conserva ambos textos. Si el comprador verifica que detuvo la pregunta antes de enviarla, Chat confirma que no hubo un cobro por ese turno y explica el motivo con el siguiente paso, por ejemplo elegir otro vendedor. Si el vendedor no tiene SOL suficiente para abrir un canal de pago, elige **Review sellers**. Un motivo que Chat no reconoce muestra la referencia `BUYER_NOT_SENT_UNMAPPED`; repórtala. Una respuesta de pago interrumpida indica si el
-importe final sigue sin conocerse. Usa **Check status** o **Review in Billing** para revisar el presupuesto.
-Una reserva anterior de una API key puede pausar el escritorio y las herramientas conectadas antes de enviar tu pregunta. En ese caso, Chat indica que este turno no tuvo ningún cargo y permite consultar si el registro de API keys permite nuevas solicitudes. El comprador pide a las herramientas conectadas que suspendan los reintentos automáticos mientras el registro requiere revisión. Cada herramienta controla sus propios reintentos.
+borrador, **Edit in new chat** conserva ambos textos. Si el comprador verifica que detuvo la pregunta antes de enviarla, Chat confirma que no hubo un cobro por ese turno y explica el motivo con el siguiente paso, por ejemplo elegir otro vendedor. También puede pedirte que vuelvas a elegir el modelo cuando hay que confirmar tu elección, que enciendas **Use paid models** o que revises un pago anterior en **Billing**. Si el vendedor no tiene SOL suficiente para abrir un canal de pago, elige **Review sellers**. Un motivo que Chat no reconoce muestra la referencia `BUYER_NOT_SENT_UNMAPPED`; repórtala. Una respuesta de pago interrumpida indica si el
+importe final sigue sin conocerse. Usa **Check status** o **Review in Billing** para revisar el presupuesto. La app comprueba el cobro por sí sola: cuando el vendedor ya aceptó el cobro que la app aprobó, ese aviso desaparece, aparece **Edit question** y **Response details** muestra el importe. Entonces **Spent** lo incluye. Si se cortó la conexión, el cobro puede incluir una última parte de la respuesta que no llegó.
+
+Si no llegó ninguna respuesta, Chat dice que aún no sabe si la pregunta se cobró; cuando el cobro queda registrado, muestra el importe. Si tu crédito de bienvenida cubría la pregunta, Chat dice que no se cobró nada a tu billetera. Si la app no pudo confirmar tu canal o preparar el pago, Chat dice que ese intento no se envió ni se cobró y que tu depósito puede estar ya en un canal. Cuando Chat aún no sabe si se te cobró, o no pudo confirmar tu canal o preparar el pago, elige **Check channels** para abrir **Billing → Channels** antes de volver a enviar la pregunta. Cuando no se puede confirmar el canal con un vendedor, también puedes elegir **Choose another seller**.
+
+Una reserva anterior de una API key cuyo cobro aún no se conoce pausa solo las preguntas a su propio vendedor; los demás siguen respondiendo en Chat y en las herramientas conectadas. Si le preguntas a ese vendedor, Chat indica que este turno no tuvo ningún cargo y permite consultar si ese vendedor ya puede recibir solicitudes. El comprador revisa la reserva por sí solo.
 Si el canal impide el envío, abre **Billing → Limits → Manage chat budget** para revisar su estado o **Review sellers** para comprobar un cambio de condiciones o un reemplazo.
 
-Si la sesión ya no está activa, abre **API keys** para revisar el gasto de las API keys. En respuestas de pago interrumpidas, **Check status** puede actualizar el registro local de gastos cuando hay evidencia del pago. El estado de la sesión por sí solo no confirma el cobro de una respuesta concreta.
+Si la sesión ya no está activa, abre **Connect agents** para revisar el gasto de las API keys. En respuestas de pago interrumpidas, **Check status** puede actualizar el registro local de gastos cuando hay evidencia del pago. El estado de la sesión por sí solo no confirma el cobro de una respuesta concreta.
 
 El vendedor que ejecuta el modelo puede leer tus mensajes, y también su proveedor de motor, si usa uno. No
 envíes contraseñas, llaves ni otros secretos. Consulta [Datos y privacidad](/es/reference/data-and-privacy).
 
+## Elige un modelo [#elegir-un-modelo]
+
+**Models** muestra todos los modelos que tu comprador puede usar, con su contexto, número de ofertas y precio
+por millón de tokens. Usa **Free** y **Favorites**, o los menús de laboratorio, contexto y orden, para acortar
+la lista. La estrella guarda un favorito en este computador. **Compare** pone dos o tres modelos lado a lado.
+Elige un modelo para ver sus vendedores. Si una oferta gratis desaparece mientras eliges, la app nunca te pasa a una de pago: la eliges tú. El menú de modelos del Chat tiene los mismos favoritos y un filtro por
+laboratorio.
+
+**Quick actions**, la lupa de la barra lateral o ⌘K en macOS (Ctrl+K en Linux), encuentra una pantalla, un modelo o un chat guardado.
+
 ## Usa Gyblos desde otras herramientas [#llaves-de-api]
 
-**API keys** da a tus agentes de código y programas acceso a Gyblos a través de la app, con una API key
+**Connect agents** da a tus agentes de código y programas acceso a Gyblos a través de la app, con una API key
 y un límite de gasto. Las herramientas usan las API OpenAI Chat Completions, OpenAI Responses y Anthropic
-Messages, y **Connect a tool** configura OpenCode, pi, Codex CLI y Claude Code por ti. El Chat tiene su
+Messages, y la app configura OpenCode, pi, Codex CLI y Claude Code por ti. El Chat tiene su
 propio presupuesto y no usa el límite de una key.
 
 Para crear una key y conectar tus herramientas, consulta
@@ -206,8 +224,8 @@ tus herramientas conectadas pueden pagar, y tu mensaje no se envía. En Linux, p
 Keyring o KWallet, igual que la billetera.
 
 Para chatear con un vendedor pagado, abre el menú de modelos del chat para ver las ofertas gratis y pagadas de la red, y elige una oferta de pago. La app no pide nada más: paga el precio que muestra la lista de modelos, con el depósito y la duración del canal guardados y el máximo por respuesta de **Billing → Limits** (1 USDC si no hay uno guardado, o el depósito del canal si es menor). Una elección de pago necesita una cartera con el depósito, o al menos 0.01 USDC, o un canal abierto; si no, la app te pide añadir fondos. Una respuesta que la cartera no puede cubrir se rechaza antes de enviar nada. Si el vendedor sube sus tarifas por encima del precio mostrado, la solicitud se rechaza antes de enviar nada, y la app ofrece **Review sellers**; la lista de modelos muestra entonces las tarifas nuevas. Una tarifa más baja se cobra a esa tarifa más baja. Si ambas bajan a cero, la respuesta es gratis y no se cobra nada. El límite de gasto es opcional y está desactivado por defecto: tu saldo en la cartera es el límite, salvo que configures un continue limit en **Settings → Payment channels**. Un vendedor cuyo canal abierto todavía cubre una respuesta sigue respondiendo aunque el continue limit ya se haya usado; el límite solo frena un depósito nuevo. También puedes fijar un presupuesto total del chat en **Billing → Limits → Manage chat budget**. Cada clave API conserva su límite de gasto obligatorio. Si el resultado de una solicitud pagada es incierto, la app bloquea los mensajes nuevos hasta que lo
-revises en **Billing → Limits → Manage chat budget**. Detener una respuesta no prueba que no hubo cobro.
-Encima del campo de mensaje, la barra muestra **Total**, **Available** e **In open channels** en USDC. **Available** es tu saldo en la billetera; **In open channels** es el depósito que aún retienen tus canales abiertos, y **Total** es la suma de ambos. Un canal cuyo depósito todavía está pendiente aparece en la lista, pero no se cuenta. Si la lectura del saldo de la billetera falla, la app conserva el último importe verificado, marcado como **· last checked**, y reintenta dos veces en segundo plano. Mientras ese importe esté marcado como **· last checked**, **Total** se muestra como **Unknown**. Una cifra que la app no puede leer y para la que no tiene un importe anterior se muestra como **Unknown**, nunca como 0. Si el chat tiene un límite de gasto, no se muestra ningún error y la barra no muestra **Review payment**, la barra muestra cuánto se ha gastado. **Review payment** aparece siempre que un pago sin terminar necesita revisión, con o sin límite. Si la pool rechaza un canal nuevo porque el continue limit que configuraste no lo cubre, la app muestra **Channel spending limit reached** con el límite, los depósitos que retienen tus canales abiertos y lo que queda libre. **Raise limit** guarda un límite nuevo solo cuando tú lo eliges y después continúa con el vendedor. Si la pool rechaza porque otra solicitud todavía se confirma, la app muestra **An earlier request is not finished**, o **A channel is still opening** mientras un canal sigue abriéndose. Si el último canal de este vendedor no está terminado o su historial está lleno, la app muestra **This seller can't open a new channel yet**; elige otro vendedor. Si la pool supera su límite y este vendedor no tiene un canal en ella, la app muestra primero **Channel spending limit reached**; después de que subas el límite, **This seller can't open a new channel yet** aparece solo si el historial guardado de este vendedor sigue rechazando un canal nuevo. **Review channels** abre **Billing → Channels**. **Check again** solo lee el estado actual; nunca reintenta un depósito.
+revises en **Billing → Limits → Manage chat budget**. Cuando detienes una respuesta de pago, pagas tu pregunta y el texto que alcanzó a llegar.
+Encima del campo de mensaje, la barra muestra **Total**, **Available** e **In open channels** en USDC. **Available** es tu saldo en la billetera; **In open channels** es el depósito que aún retienen tus canales abiertos, y **Total** es la suma de ambos. Mientras un depósito no esté confirmado, la barra lo muestra aparte, por ejemplo **1.00 opening**, **Available** no lo incluye y **Total** se mantiene igual. Si mientras tanto se mueve otro dinero, o pasa más de un minuto desde que la app confirmó tu saldo por última vez, **Total** muestra **Unknown** hasta que el canal se abra, y **Available** puede incluir todavía ese depósito. Cuando tu billetera recibe justo lo que devolvería un canal abierto, puede que el vendedor lo haya cerrado antes de que la app lo note; **Total** muestra **Checking…** hasta que la app haya revisado el canal, normalmente doce minutos como máximo, para no contar dos veces el mismo dinero. Si llega otro dinero al mismo tiempo, o el vendedor cobró menos de lo que la app registró, la app puede no notarlo y contarlo dos veces hasta que revise el canal. Si la lectura del saldo de la billetera falla, la app conserva el último importe verificado, marcado como **· last checked**, y sigue reintentando en segundo plano. Mientras ese importe esté marcado como **· last checked**, **Total** se muestra como **Unknown**. Una cifra que la app no puede leer y para la que no tiene un importe anterior se muestra como **Unknown**, nunca como 0. Si el chat tiene un límite de gasto, no se muestra ningún error y la barra no muestra **Review payment**, la barra muestra cuánto se ha gastado. **Review payment** aparece siempre que un pago sin terminar necesita revisión, con o sin límite. Si la pool rechaza un canal nuevo porque el continue limit que configuraste no lo cubre, la app muestra **Channel spending limit reached** con el límite, los depósitos que retienen tus canales abiertos y lo que queda libre. **Raise limit** guarda un límite nuevo solo cuando tú lo eliges y después continúa con el vendedor. Si la pool rechaza porque otra solicitud todavía se confirma, la app muestra **An earlier request is not finished**, o **A channel is still opening** mientras un canal sigue abriéndose. Si el último canal de este vendedor no está terminado o su historial está lleno, la app muestra **This seller can't open a new channel yet**; elige otro vendedor. Si la pool supera su límite y este vendedor no tiene un canal en ella, la app muestra primero **Channel spending limit reached**; después de que subas el límite, **This seller can't open a new channel yet** aparece solo si el historial guardado de este vendedor sigue rechazando un canal nuevo. **Review channels** abre **Billing → Channels**. **Check again** solo lee el estado actual; nunca reintenta un depósito.
 Para la configuración de los canales detrás de las respuestas de pago (apertura automática, depósito por canal y
 qué ocurre cuando un canal se agota), consulta [Configuración de canales de pago](/es/buyers/payment-channel-settings).
 
@@ -220,8 +238,8 @@ El historial conserva las respuestas parciales, el método de pago y cualquier b
 
 ### Mainnet y Testnet [#redes]
 
-La barra de título muestra la red de pago. Una instalación nueva abre en **Mainnet**, que paga con USDC real en Solana. La app recuerda la red que eliges, y una instalación que ya usaba Testnet antes de que mainnet fuera la red por defecto sigue en Testnet.
-Para probar sin fondos reales, elige **Testnet** (devnet de Solana), que paga con USDC de prueba del faucet de
+Una instalación nueva abre en **Mainnet**, que paga con USDC real en Solana. Para ver y cambiar la red de pago en la barra de título, activa **Settings → Developer mode**. En Testnet la barra de título siempre la muestra. La app recuerda la red que eliges, y una instalación que ya usaba Testnet antes de que mainnet fuera la red por defecto sigue en Testnet.
+Para probar sin fondos reales, activa **Developer mode** y elige **Testnet** (devnet de Solana), que paga con USDC de prueba del faucet de
 Circle. Al cambiar de red, Gyblos se reinicia. Cada red necesita su propia sesión con la misma cuenta de GitHub. Cerrar sesión en este equipo afecta a ambas redes de la app.
 Si el cambio falla o no termina en un minuto, termina los pagos abiertos y vuelve a intentarlo.
 
@@ -234,9 +252,13 @@ Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede 
 ### Canales [#canales]
 
 **Billing → Overview** muestra tu saldo en USDC: **Available** es lo que tu billetera tiene fuera de
-cualquier canal, **In open channels** es el depósito que tus canales abiertos aún guardan para los vendedores (un canal cuyo depósito todavía está pendiente no se cuenta), y
-**Spent** es lo que pagaron la sesión de chat actual y tus claves de API. Debajo de **Paid models**, **Open
+cualquier canal, **In open channels** es el depósito que tus canales abiertos aún guardan para los vendedores (un depósito que todavía no está confirmado se muestra aparte, como **opening**), y
+**Spent** es lo que pagaron la sesión de chat actual y tus claves de API. La sesión de chat suma cada respuesta pagada desde que abriste la app o, mientras haya un presupuesto de chat activo, lo que gastó ese presupuesto. Mientras se confirma el cobro de una respuesta anterior, **Spent** muestra lo que ya se conoce y la línea de abajo indica lo máximo que se puede sumar. Si ese máximo aún no se conoce o no se pudo leer el gasto, **Spent** no muestra una cifra y la línea de abajo lo dice. Debajo de **Paid models**, **Open
 channels** cuenta tus canales abiertos y lo que guardan; **View channels** abre **Billing → Channels**.
+
+La app actualiza el saldo de tu billetera cuando vuelves a su ventana, cada cinco segundos mientras **Add funds** está
+abierta y cada cinco minutos mientras la ventana está a la vista. Si **Add funds** lleva diez minutos abierta sin cambios,
+vuelve a leerlo cada cinco minutos. No actualiza el saldo mientras la ventana está oculta o minimizada. **Refresh**, en la barra de estado, lo lee al momento.
 
 En **Billing → Channels**, elige **Check status** en la fila que muestra
 **Opening** cuando aparezca el botón. Se consulta un grupo de canales y se
@@ -248,8 +270,9 @@ cuando aparezca en **Billing → Limits → Manage chat budget**. El comprador r
 los registros definitivos de la red elegida y actualiza tu presupuesto si confirma
 una devolución. Ninguna de las dos consultas envía una pregunta ni abre un canal.
 La consulta del presupuesto no puede firmar una factura pendiente ni iniciar un
-retiro. Si hay otra consulta en curso, vuelve a intentarlo cuando termine.
-Mientras un pago siga sin confirmarse, el gasto permanece bloqueado.
+retiro. Si hay otra consulta en curso, esta espera su turno unos segundos; si aun así
+no puede hacerse, vuelve a intentarlo.
+Un pago sin confirmar bloquea solo a su vendedor. La app reserva en tu presupuesto de chat lo máximo que puede costar, lo consulta por su cuenta, y puedes seguir con otros vendedores.
 
 **Billing → Channels** muestra cada canal de pago de tu comprador, uno por vendedor: el vendedor (su id
 abre la página del vendedor en el Explorer), el modelo que usaron tus peticiones de pago en él (el más
@@ -343,13 +366,17 @@ Limits → Manage chat budget**. Después de su primer pago, sigue pagando desde
 pagar, mantenla activa. Si el comprador local se reinicia mientras otra billetera está activa, no puede
 pagar.
 
-Si usaste una versión anterior, su comprador guardaba una llave en un archivo sin protección dentro de
-`gyblos-desktop`. El primer desbloqueo que apruebes agrega esa llave, y los fondos de su dirección, a tus billeteras
-protegidas como otra billetera, y luego borra el archivo. Mientras el archivo pueda leerse, la billetera queda bloqueada al abrir la app. Esa llave pasa a ser tu billetera activa, así
-que el comprador local sigue pagando desde la misma dirección. Guarda un archivo de recuperación de ella
-antes de agregar fondos. Si la app no puede leer o trasladar el archivo, lo deja donde está y lo vuelve a intentar en
-el siguiente desbloqueo aprobado. Después de este traslado, una versión anterior de la app ya no puede pagar con
-esa llave.
+Si tu comprador dejó una llave en un archivo sin protección en `gyblos-desktop`, la billetera queda
+bloqueada al iniciar la app mientras esta pueda leer el archivo. En el primer desbloqueo que apruebes,
+la app agrega la llave a tus billeteras protegidas y borra el archivo. Si no puede leer o trasladar
+la llave, deja el archivo en su sitio y vuelve a intentarlo en el siguiente desbloqueo que apruebes.
+
+La dirección sigue siendo la misma. Si restauras otra billetera durante la configuración inicial,
+la billetera restaurada queda activa. Comprueba la dirección activa antes de agregar
+fondos y guarda un archivo de recuperación de cualquier otra billetera que tenga fondos.
+
+Después del traslado, solo las versiones que dependen del archivo antiguo pierden acceso a esa llave.
+La beta.19 puede leerla en la misma biblioteca de billeteras protegidas.
 
 ### Muestra tu llave privada [#llave-privada]
 

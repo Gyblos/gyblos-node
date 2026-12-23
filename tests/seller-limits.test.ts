@@ -120,11 +120,39 @@ void test('max_concurrent_requests raises what a full seller needs, and explicit
   assert.equal(connectedBuyers(most), 64);
 
   const explicit = settings(
-    'max_concurrent_requests = 5\nmax_connections = 10\nglobal_requests_per_minute = 300',
+    'max_concurrent_requests = 5\nmax_connections = 15\nglobal_requests_per_minute = 450',
   );
   assert.equal(explicit.transport.maxConcurrent, 10);
-  assert.equal(explicit.transport.maxConnections, 10);
-  assert.equal(explicit.transport.globalRequestsPerWindow, 300);
+  assert.equal(explicit.transport.maxConnections, 15);
+  assert.equal(explicit.transport.globalRequestsPerWindow, 450);
+});
+
+void test('the smallest accepted pool holds three connections for every request', () => {
+  for (const requests of [2, 5, 16]) {
+    const file = (connections: number) =>
+      `max_concurrent_requests = ${requests}\nmax_connections = ${connections}`;
+    const accepted = (connections: number) =>
+      parseNodeConfig(
+        `${BASE}${FREE_SELLER_OFFER}[limits]\n${file(connections)}\n`,
+      ).ok;
+    let connections = 1;
+    while (!accepted(connections)) connections++;
+    const admission = createConnectionAdmission(
+      () => 0,
+      settings(file(connections)).transport,
+    );
+    const buyers = Array.from({ length: requests }, (_, index) => `${index}`);
+    for (const family of [
+      CONNECTION_FAMILIES.DATA,
+      CONNECTION_FAMILIES.CONTROL,
+      CONNECTION_FAMILIES.STOP,
+    ])
+      for (const buyer of buyers)
+        assert.ok(
+          admission.established(buyer, family),
+          `${family} refused with ${requests} requests and ${connections} connections`,
+        );
+  }
 });
 
 void test('max_concurrent_requests = 1 changes no other limit', () => {
@@ -143,7 +171,7 @@ void test('every accepted [limits] file admits a full connection pool', () => {
     'max_connections = 1\nrequests_per_minute = 120\nglobal_requests_per_minute = 120',
     'max_concurrent_requests = 2',
     'max_concurrent_requests = 16\nrequests_per_minute = 120',
-    'max_concurrent_requests = 3\nmax_connections = 6',
+    'max_concurrent_requests = 3\nmax_connections = 9',
     'max_concurrent_requests = 1\nmax_connections = 1',
   ]) {
     const limits = settings(toml);
@@ -175,7 +203,7 @@ void test('[limits] refuses values outside the ceilings and budgets that cannot 
     ['max_concurrent_requests = 0', 'limits.max_concurrent_requests'],
     ['max_concurrent_requests = 17', 'limits.max_concurrent_requests'],
     [
-      'max_concurrent_requests = 5\nmax_connections = 9',
+      'max_concurrent_requests = 5\nmax_connections = 14',
       'limits.max_connections',
     ],
     [
