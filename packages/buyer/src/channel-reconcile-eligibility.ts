@@ -12,6 +12,7 @@ import type {
   ObserveChannel,
   ReconcileOpening,
 } from './channel-reconcile-observer';
+import { BUYER_OPENING_RECONCILE } from './constants';
 
 export interface ChannelReview {
   reconcileNow(seller: string, signal: AbortSignal): Promise<void>;
@@ -45,25 +46,32 @@ export async function reconciledEligibility(
         await reconcile(pool, entries, { ...selection, keysBlocked }, signal);
     }
   }
-  const read = async () =>
+  const read = async (current: AbortSignal) =>
     paidChannelEligibility(
       environment,
       {
         ...selection,
         credentialBlocked:
           selection.credentialBlocked ||
-          (await bounded(keysBlocked(selection.nodeId), signal)),
+          (await bounded(keysBlocked(selection.nodeId), current)),
       },
       now,
       observe,
-      signal,
+      current,
     );
-  const found = await read();
+  const found = await read(signal);
   if (!closed || found.blocker !== SESSION_CODES.CLOSED) return found;
-  await bounded(closed.reconcileNow(selection.nodeId, signal), signal).catch(
-    () => signal.throwIfAborted(),
-  );
-  return read();
+  const review = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(BUYER_OPENING_RECONCILE.budgetMs),
+  ]);
+  try {
+    await bounded(closed.reconcileNow(selection.nodeId, review), review);
+    return await bounded(read(review), review);
+  } catch {
+    signal.throwIfAborted();
+    return found;
+  }
 }
 
 export function poolOpeningProbe(

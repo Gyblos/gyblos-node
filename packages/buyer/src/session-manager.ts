@@ -35,13 +35,13 @@ import {
 } from './channel-eligibility';
 import type { InspectBuyerChannel } from './channel-eligibility-http';
 import {
+  poolOpeningProbe,
   reconciledEligibility,
   type ChannelReview,
 } from './channel-reconcile-eligibility';
 import {
   credentialGateFor,
   openingReconcilerFor,
-  poolOpeningProbe,
   type CheckHeld,
   type ReleaseHeld,
   type ReleaseOpening,

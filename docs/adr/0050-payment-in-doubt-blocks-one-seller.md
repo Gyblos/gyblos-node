@@ -31,8 +31,9 @@ A payment in doubt blocks new questions to its own seller, and to no other.
   against the wallet, the continue limit and `max_channels`, also while the
   wallet still shows a deposit that is on its way. An API key keeps the amount
   it reserved for the question.
-- **The question:** it is never sent again automatically, and the same text with
-  the same key is refused after an interrupted answer was charged.
+- **The question:** it is never sent again automatically. Once part of its
+  answer was charged, the same text with the same key is refused by every paid
+  seller, while the payment is in doubt and after it is settled.
 - **Records:** no journal, reservation or lock is cleared without proof.
 - **Recovery:** the buyer asks the seller by itself, at startup and in the
   background, after one second at first and at most one minute apart. A new
@@ -55,8 +56,11 @@ The doubt ends with one of these proofs:
 With proof 2 the seller may still hold the cut question and refuse the next one
 as busy. The buyer then closes that channel with the total both agree on, gets
 the rest of the deposit back and opens a new channel for the next question. A
-seller that is busy with other buyers is told apart by its code, and its channel
-is not closed.
+seller can give the same refusal for a moment while it attends another buyer. So
+the buyer closes at once only when the seller's snapshot still reserves an
+amount; with nothing reserved it closes on the second refusal in a row. A
+refusal that arrives after text was shown proves nothing and leaves the question
+in doubt.
 
 A channel closed after part of an answer was charged is a closed channel like
 any other: its charge is proven, its deposit is back, and the same seller can

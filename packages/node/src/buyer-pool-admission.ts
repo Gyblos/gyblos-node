@@ -95,9 +95,10 @@ function createExpiries() {
     },
   };
 }
-type PoolTouch = <R>(
+export type PoolTouch = <R>(
   sellerNodeId: string,
   work: () => Promise<R>,
+  signal?: AbortSignal,
 ) => Promise<R>;
 
 function createSummaryGate(
@@ -110,9 +111,9 @@ function createSummaryGate(
   const recoveries = createRecoveries();
   const touched = new Set<string>();
   let summarizing = false;
-  const touch: PoolTouch = async (sellerNodeId, work) => {
-    if (recoveries.recovering(sellerNodeId))
-      await recoveries.recovered(sellerNodeId);
+  const touch: PoolTouch = async (sellerNodeId, work, signal) => {
+    const recovered = recoveries.recovered(sellerNodeId);
+    if (recovered) await (signal ? bounded(recovered, signal) : recovered);
     if (
       touched.has(sellerNodeId) ||
       leases.has(sellerNodeId) ||
@@ -251,13 +252,19 @@ export async function checkPoolInterrupted(
   input: FreeExecutionBuildInput,
   keyId: string | undefined,
   signal: AbortSignal,
+  ownsRequest?: (id: string | null, sellerNodeId: string) => boolean,
 ) {
   const digest = buyerQuestionDigest(input.messages, keyId);
-  for (const entry of await bounded(entries, signal))
-    if (entry.stored?.interruptedQuestions?.includes(digest))
+  for (const { requestId, stored, terms } of await bounded(entries, signal))
+    if (
+      stored?.interruptedQuestions?.includes(digest) ||
+      (ownsRequest &&
+        stored?.partialQuestion === digest &&
+        !ownsRequest(requestId, terms.sellerNodeId))
+    )
       throw new UnsentSellerChoiceError(
         SESSION_CODES.STATUS_UNKNOWN,
-        entry.terms.sellerNodeId,
+        terms.sellerNodeId,
       );
 }
 export async function checkChannelCount(

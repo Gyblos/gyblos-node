@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Flow } from './animated-number';
 import { TONE_CLASS, type SidesFigure, type Tone } from './constants';
 import { cx } from './cx';
+import { IconLabel, type Drawing } from './icon';
 
 const COLUMNS: Record<number, string> = {
   4: 'grid-cols-2 md:grid-cols-4',
@@ -40,6 +41,10 @@ export function SideLegend() {
   );
 }
 
+export function CardNote({ children }: { children: ReactNode }) {
+  return <span className="shrink-0 text-xs text-muted">{children}</span>;
+}
+
 export function Sides({ value }: { value: SidesFigure | null }) {
   if (!value) return <Flow figure={null} />;
   if ('single' in value) return <Flow figure={value.single} />;
@@ -68,6 +73,7 @@ export const FACT_VALUE =
   'text-lg font-medium tracking-[-0.02em] whitespace-nowrap md:text-xl';
 
 export interface StripItem {
+  icon?: Drawing;
   label: string;
   value: ReactNode;
   note?: ReactNode;
@@ -82,9 +88,13 @@ export function FigureStrip({ items }: { items: readonly StripItem[] }) {
         COLUMNS[items.length] ?? COLUMNS[4],
       )}
     >
-      {items.map(({ label, value, note }) => (
+      {items.map(({ icon, label, value, note }) => (
         <div key={label} className={cx('min-w-0 bg-panel', FACT_PAD)}>
-          <dt className="truncate text-muted">{label}</dt>
+          <dt className="text-muted">
+            <IconLabel icon={icon} iconClass="max-lg:hidden" truncate>
+              {label}
+            </IconLabel>
+          </dt>
           <dd className={FACT_VALUE}>
             {value}
             {note ? (

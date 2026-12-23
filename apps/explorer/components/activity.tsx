@@ -19,6 +19,7 @@ import { readOnline, readPeriod, type Period } from './activity-report';
 import { ActivityTabs, type ActivityView } from './activity-tabs';
 import type { ChartSeries } from './board/bar-chart-card';
 import type { FlowKind } from './board/constants';
+import { payoutsRead } from './payouts-read';
 import { Unavailable } from './ui';
 
 export const SIDE_SERIES: readonly ChartSeries[] = [
@@ -92,6 +93,7 @@ export async function Activity({ query }: { query: ExplorerQuery }) {
     onlineView(query),
   ]);
   if (!period.usage && period.chain.error) return <Unavailable />;
+  const note = await payoutsRead(period.chain);
   const views: ActivityView[] = [
     {
       metric: 'tokens',
@@ -111,7 +113,7 @@ export async function Activity({ query }: { query: ExplorerQuery }) {
         (side) => side.requests,
       ),
     },
-    { metric: 'paidOut', label: 'Paid to sellers', ...paidView(period) },
+    { metric: 'paidOut', label: 'Paid to sellers', note, ...paidView(period) },
     { metric: 'online', label: 'Sellers online', ...online },
   ];
   return (

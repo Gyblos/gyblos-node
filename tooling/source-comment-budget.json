@@ -725,7 +725,7 @@
   "packages/node/src/operation.ts": 2,
   "packages/node/src/buyer-paid-error.ts": 1,
   "packages/node/src/buyer-pool-admission.ts": 1,
-  "packages/node/src/buyer-quote-execution.ts": 4,
+  "packages/node/src/buyer-quote-execution.ts": 3,
   "packages/node/src/buyer-routing-queue.ts": 1,
   "packages/node/src/buyer-routing-reference.ts": 6,
   "packages/node/src/buyer-routing.ts": 3,

@@ -80,6 +80,7 @@ function failedBlocks<Remote extends BatchDestination>(
   request: BatchExecutionRequest,
   pending: SessionRequest,
   signal: AbortSignal,
+  shown: () => boolean,
 ) {
   const { options, terms } = context;
   return async (error: unknown): Promise<never> => {
@@ -102,7 +103,14 @@ function failedBlocks<Remote extends BatchDestination>(
       await context.closeInterrupted();
       throw error;
     }
-    return verifyDecline(context, pending, request.channelId, signal, error);
+    return verifyDecline(
+      context,
+      pending,
+      request.channelId,
+      signal,
+      error,
+      shown(),
+    );
   };
 }
 function blockCallbacks<Remote extends BatchDestination>(
@@ -255,6 +263,7 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
         request,
         pending,
         signal,
+        () => first !== null,
       ),
     );
   markRequestLastByte(first !== null);

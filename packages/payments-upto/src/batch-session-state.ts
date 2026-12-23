@@ -31,6 +31,7 @@ export interface BatchStoredSession {
   settled?: true;
   settlementRefundAtomic?: string;
   interruptedQuestions?: string[];
+  partialQuestion?: string;
   renewalLimitReached?: true;
   pendingRequestId?: string;
   approvedRequestId?: string;
@@ -120,6 +121,19 @@ export function renewalLimitReached(record: BatchRecord) {
       : BATCH_RENEWAL_STATE.closingBytes,
   );
 }
+function chargedPartial(record: Pick<BatchRecord, 'requests' | 'blocks'>) {
+  const pending = Object.values(record.requests).filter(
+    (request) => !request.accepted,
+  );
+  if (pending.length !== 1) return undefined;
+  const progress = record.blocks?.[pending[0]!.requestId];
+  return progress?.questionDigest &&
+    progress.accepted &&
+    !progress.accepted.terminal &&
+    BigInt(progress.accepted.bill.chargedAtomic) > 0n
+    ? { ...progress, accepted: progress.accepted }
+    : undefined;
+}
 function settledPartial(
   record: BatchRecord | NonNullable<BatchRecord['history']>[number],
 ) {
@@ -131,24 +145,19 @@ function settledPartial(
     record.voucher.maxClaimableAmount !== record.cumulativeAtomic
   )
     return undefined;
-  const pending = Object.values(record.requests).filter(
-    (request) => !request.accepted,
-  );
-  if (pending.length !== 1) return undefined;
-  const progress = record.blocks?.[pending[0]!.requestId];
-  if (
-    !progress?.questionDigest ||
-    progress.pending ||
-    !progress.accepted ||
-    progress.accepted.terminal ||
-    progress.accepted.bill.cumulativeAtomic !== record.cumulativeAtomic ||
-    BigInt(progress.accepted.bill.chargedAtomic) === 0n
-  )
-    return undefined;
-  return progress.questionDigest;
+  const progress = chargedPartial(record);
+  return progress &&
+    !progress.pending &&
+    progress.accepted.bill.cumulativeAtomic === record.cumulativeAtomic
+    ? progress.questionDigest
+    : undefined;
 }
 export function storedBatchSession(record: BatchRecord): BatchStoredSession {
   const partial = settledPartial(record);
+  const partialQuestion =
+    record.state === SESSION_STATES.CLOSED
+      ? undefined
+      : chargedPartial(record)?.questionDigest;
   const interruptedQuestions = (record.history ?? []).flatMap(
     (entry) => settledPartial(entry) ?? [],
   );
@@ -196,6 +205,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     ...(interrupted && { pendingRequestId: interrupted.requestId }),
     ...(approvedRequestId && { approvedRequestId }),
     ...(interruptedQuestions.length && { interruptedQuestions }),
+    ...(partialQuestion && { partialQuestion }),
     ...(retiredSellerNodeIds.length && { retiredSellerNodeIds }),
     ...(returnedOpening(record) && { openingReturned: true as const }),
     ...(record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] && {

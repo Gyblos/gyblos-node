@@ -286,6 +286,7 @@ void test('GET /v1/stats/chain answers every day with program counts, Gyblos det
       {
         backfillDone: true,
         updatedAt: 1000,
+        payoutsReadTo: null,
         historyFloorMs: CHAIN_INDEX.historyFloorMs,
       },
     ],

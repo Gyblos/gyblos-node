@@ -40,7 +40,6 @@ import {
   doubtfulSellers,
   followDoubts,
   settleDoubt,
-  settleDoubts,
 } from './session-pool-doubt';
 import {
   catalog,
@@ -71,6 +70,7 @@ async function execute<Remote extends BatchDestination>(
     input,
     state.options.credentialId?.(quote.offer.requestId),
     signal,
+    state.admission.ownsRequest,
   );
   const { terms, fresh, quoted } = await poolTerms(state, quote, signal);
   const authority = channelTurnAuthority(
@@ -278,8 +278,7 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
       signal: AbortSignal,
     ) => checkPoolInterrupted(options.inspect(), input, keyId, signal),
     ownsRequest: state.admission.ownsRequest,
-    unresolved: (id?: string) =>
-      id === undefined ? settleDoubts(state) : settleDoubt(state, id),
+    unresolved: (id: string) => settleDoubt(state, id),
     followDoubts: doubts.start,
     doubtful: () => doubtfulSellers(state),
     execute: (
@@ -290,8 +289,10 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
     ) => run(state, quote, input, signal, onDelta),
     prepare: (quote: SignedOfferV2, signal: AbortSignal) =>
       state.admission.track(prepare(state, quote, signal)),
-    reconcile: (signal: AbortSignal) =>
-      maintained(state, signal, (ports) => summarizePool(ports, signal, false)),
+    reconcile: (signal: AbortSignal, sellerNodeId?: string) =>
+      maintained(state, signal, (ports) =>
+        summarizePool(ports, signal, false, sellerNodeId),
+      ),
     settle: (signal: AbortSignal) =>
       maintained(state, signal, (ports) => summarizePool(ports, signal, true)),
     closeChannel: (nodeId: string, signal: AbortSignal) =>

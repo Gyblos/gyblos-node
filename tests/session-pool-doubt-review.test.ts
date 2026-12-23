@@ -1,0 +1,295 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+
+import { reconciledEligibility } from '@gyblos/buyer/channel-observer';
+import { doubtfulWithKeys } from '@gyblos/buyer/session-routing';
+import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
+import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import {
+  BATCH_METHODS,
+  BatchChannelError,
+} from '@gyblos/protocol/batch-channel';
+import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
+
+import {
+  blockProduct,
+  blockTestMeter,
+  configureBlockEngine,
+} from './support/batch-block-product';
+import { batchDeferred } from './support/batch-deferred';
+import { sessionRig } from './support/batch-session';
+import { multisellerLoopback } from './support/multiseller-session';
+
+async function refusingProduct(t: TestContext, blocks: boolean) {
+  const f = await blockProduct({ blocks });
+  t.after(f.close);
+  const exchange = f.service.exchange;
+  let refusals = 0;
+  f.service.exchange = async (...args) => {
+    if (args[0].method === BATCH_METHODS.EXECUTE && refusals > 0) {
+      refusals--;
+      throw new BatchChannelError(SESSION_CODES.BUSY);
+    }
+    return exchange(...args);
+  };
+  return {
+    f,
+    refuse: (times: number) => (refusals = times),
+    ask: async (index: number) =>
+      f.buyer.execute(await f.offers.quote(index), f.offers.input),
+  };
+}
+
+for (const blocks of [true, false])
+  void test(`a seller busy for a moment with another buyer keeps its channel open (blocks: ${blocks})`, async (t) => {
+    const { f, refuse, ask } = await refusingProduct(t, blocks);
+    await ask(1);
+    const channelId = f.f.buyer.snapshot().channelId;
+    for (const index of [2, 4]) {
+      refuse(1);
+      await assert.rejects(
+        ask(index),
+        (error) => error instanceof UnsentSellerBusyError && error.waitable,
+      );
+      assert.equal(f.f.buyer.snapshot().reservedAtomic, '0');
+      await ask(index + 1);
+    }
+    assert.equal(f.f.buyer.snapshot().channelId, channelId);
+    assert.deepEqual(f.f.calls, ['deposit']);
+  });
+
+void test('a seller that refuses twice in a row without holding anything gets its channel closed', async (t) => {
+  const { f, refuse, ask } = await refusingProduct(t, true);
+  await ask(1);
+  refuse(2);
+  await assert.rejects(ask(2), UnsentSellerBusyError);
+  assert.deepEqual(f.f.calls, ['deposit']);
+  await assert.rejects(ask(3), UnsentSellerBusyError);
+  assert.deepEqual(f.f.calls, ['deposit', 'refund']);
+});
+
+for (const blocks of [true, false])
+  void test(`a busy refusal after text was shown leaves the question in doubt (blocks: ${blocks})`, async (t) => {
+    const f = await blockProduct({ blocks });
+    t.after(f.close);
+    const exchange = f.service.exchange;
+    f.service.exchange = (...args) =>
+      exchange(...args).catch((error: unknown) => {
+        if (args[0].method === BATCH_METHODS.EXECUTE)
+          throw new BatchChannelError(SESSION_CODES.BUSY);
+        throw error;
+      });
+    f.offers.generate(async (input) => {
+      await input.onText?.(blocks ? 'aa ' : 'a');
+      throw new Error('Synthetic engine interruption');
+    });
+    let shown = '';
+    await assert.rejects(
+      f.buyer.execute(
+        await f.offers.quote(1),
+        f.offers.input,
+        undefined,
+        async (text) => {
+          shown += text;
+        },
+      ),
+      (error) => !(error instanceof UnsentSellerBusyError),
+    );
+    assert.notEqual(shown, '');
+    assert.notEqual(f.f.buyer.snapshot().reservedAtomic, '0');
+    assert.deepEqual(f.f.calls, ['deposit']);
+  });
+
+const said = (content: string) => ({
+  messages: [{ role: FREE_CHAT_ROLES.USER, content }],
+  maxTokens: 10,
+});
+
+void test('a question with a paid part in doubt is not sold again by another seller, also after a restart', async (t) => {
+  const fixture = await multisellerLoopback(
+    null,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    true,
+  );
+  t.after(fixture.close);
+  const [first, second] = fixture.offers;
+  for (const offers of fixture.offers) configureBlockEngine(offers);
+  const seller = fixture.a.seller();
+  first!.generate(async (input) => {
+    await input.onText?.('aa ');
+    for (const method of ['snapshot', 'close', 'accept'] as const)
+      t.mock.method(seller, method, () => {
+        throw new Error('seller unreachable');
+      });
+    throw new Error('Synthetic engine interruption');
+  });
+  const options = { ...fixture.options, meter: blockTestMeter };
+  const buyer = createBuyerSessionPool(options);
+  t.after(buyer.close);
+  const cut = said('the question that was cut');
+  await assert.rejects(buyer.execute(await first!.quote(1), cut, t.signal));
+  const [row] = await inspectBatchPool(fixture.paths);
+  assert.notEqual(row?.stored?.snapshot.cumulativeAtomic, '0');
+  await assert.rejects(buyer.execute(await second!.quote(2), cut, t.signal), {
+    code: SESSION_CODES.STATUS_UNKNOWN,
+  });
+  assert.equal(second!.generations(), 0);
+  await buyer.execute(await second!.quote(3), said('another one'), t.signal);
+  assert.equal(second!.generations(), 1);
+  await buyer.close();
+  const restarted = createBuyerSessionPool(options);
+  t.after(restarted.close);
+  await assert.rejects(
+    restarted.execute(await second!.quote(4), cut, t.signal),
+    { code: SESSION_CODES.STATUS_UNKNOWN },
+  );
+  assert.equal(second!.generations(), 1);
+});
+
+void test('two equal questions asked at once to two sellers both run', async (t) => {
+  const fixture = await multisellerLoopback(
+    null,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    true,
+  );
+  t.after(fixture.close);
+  const [first, second] = fixture.offers;
+  for (const offers of fixture.offers) configureBlockEngine(offers);
+  const shown = batchDeferred<void>();
+  const resume = batchDeferred<void>();
+  const buyer = createBuyerSessionPool({
+    ...fixture.options,
+    meter: blockTestMeter,
+  });
+  t.after(buyer.close);
+  const same = said('the same question');
+  const running = buyer.execute(
+    await first!.quote(1),
+    same,
+    t.signal,
+    async () => {
+      shown.resolve();
+      await resume.promise;
+    },
+  );
+  await shown.promise;
+  const other = buyer.execute(await second!.quote(2), same, t.signal);
+  await other.finally(() => resume.resolve());
+  await running;
+  assert.equal(second!.generations(), 1);
+});
+
+async function stuckRecovery(t: TestContext, operationMs?: number) {
+  const fixture = await multisellerLoopback(null);
+  const buyer = createBuyerSessionPool({
+    ...fixture.options,
+    ...(operationMs && { operationMs }),
+  });
+  t.after(async () => {
+    await buyer.close();
+    await fixture.close();
+  });
+  const [first, second] = fixture.offers;
+  await buyer.execute(await first!.quote(1), first!.input, t.signal);
+  await buyer.execute(await second!.quote(2), second!.input, t.signal);
+  return { fixture, buyer, first: first!, second: second! };
+}
+
+void test('settling every channel does not spend the whole time waiting for one seller in recovery', async (t) => {
+  const { fixture, buyer, first } = await stuckRecovery(t, 1000);
+  const seller = fixture.a.seller();
+  const accept = t.mock.method(seller, 'accept', async () => {
+    throw new Error('Synthetic lost approval');
+  });
+  await assert.rejects(
+    buyer.execute(await first.quote(3), first.input, t.signal),
+  );
+  accept.mock.restore();
+  const asked = batchDeferred<void>();
+  const resume = batchDeferred<void>();
+  t.after(() => resume.resolve());
+  t.mock.method(seller, 'accept', async () => {
+    asked.resolve();
+    await resume.promise;
+    throw new Error('Synthetic lost approval');
+  });
+  const recovering = buyer.unresolved(fixture.a.terms.sellerNodeId);
+  await asked.promise;
+  await buyer.settle(t.signal);
+  assert.equal(
+    (await inspectBatchPool(fixture.paths)).some(
+      (entry) =>
+        entry.terms.sellerNodeId === fixture.b.terms.sellerNodeId &&
+        entry.stored?.snapshot.state === SESSION_STATES.OPEN,
+    ),
+    false,
+  );
+  resume.resolve();
+  await recovering;
+});
+
+void test('reconciling one seller leaves the other sellers free to answer', async (t) => {
+  const { fixture, buyer, second } = await stuckRecovery(t);
+  fixture.stall(fixture.b.terms.sellerNodeId);
+  const observed = fixture.observations.get(fixture.b.terms.sellerNodeId) ?? 0;
+  await buyer.reconcile(t.signal, fixture.a.terms.sellerNodeId);
+  assert.equal(
+    fixture.observations.get(fixture.b.terms.sellerNodeId) ?? 0,
+    observed,
+  );
+  fixture.stall(undefined);
+  await buyer.execute(await second.quote(3), second.input, t.signal);
+});
+
+void test('a channel already known as closed is reported at once when its review does not answer', async (t) => {
+  const rig = await sessionRig();
+  t.after(rig.dispose);
+  await rig.open();
+  await rig.serve(1, '40');
+  await rig.seller().close();
+  await rig.buyer.reconcile(rig.sellerOptions.observe);
+  const { buyer: payer, network, mint, sellerNodeId, owner } = rig.terms;
+  const controller = new AbortController();
+  const limit = setTimeout(() => controller.abort(), 9000);
+  t.after(() => clearTimeout(limit));
+  const result = await reconciledEligibility(
+    { GYBLOS_HOME: join(rig.root) },
+    {
+      payer,
+      network,
+      mint,
+      nodeId: sellerNodeId,
+      owner,
+      replacementAuthorized: false,
+    },
+    rig.now,
+    async () => SESSION_STATES.CLOSED,
+    controller.signal,
+    undefined,
+    async () => false,
+    { reconcileNow: () => new Promise(() => {}) },
+  );
+  assert.equal(result.blocker, SESSION_CODES.CLOSED);
+});
+
+void test('automatic selection also leaves out a seller whose only doubt is a key reservation', async () => {
+  const sellers = doubtfulWithKeys(
+    { doubtful: async () => ['pool'] },
+    { keySellers: () => ['key'] },
+  );
+  assert.deepEqual(await sellers(), ['pool', 'key']);
+  const unbound = doubtfulWithKeys({ doubtful: async () => ['pool'] }, {});
+  assert.deepEqual(await unbound(), ['pool']);
+});

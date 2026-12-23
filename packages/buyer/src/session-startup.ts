@@ -23,7 +23,12 @@ import {
   type BuyerStartupOptions,
 } from './session-requirements';
 import * as retiring from './session-retirement';
-import { chosenScope, sellerDoubts, sessionRouter } from './session-routing';
+import {
+  chosenScope,
+  doubtfulWithKeys,
+  sellerDoubts,
+  sessionRouter,
+} from './session-routing';
 import { sessionPorts, sessionSelection } from './session-startup-ports';
 import { welcomeBudget, welcomeRoute } from './welcome-execution';
 
@@ -78,7 +83,7 @@ function sessionExecutor(
     );
     let unfit = false;
     const chosen = Boolean(model?.sellerChoice);
-    const doubtful = chosen ? undefined : manager.doubtful;
+    const doubtful = chosen ? undefined : doubtfulWithKeys(manager, state);
     const long = retiring.refusals(state, { ...config, chosen, doubtful });
     const ports = sessionPorts({
       context,
@@ -115,9 +120,11 @@ function startKeyGate(
     bind: (
       blocked: NonNullable<SessionState['keysBlocked']>,
       review: () => Promise<void>,
+      sellers: () => string[],
     ) => {
       state.keysBlocked = blocked;
       state.reviewKeys = review;
+      state.keySellers = sellers;
       const report = reportOpeningFailure(context.diagnostics);
       void manager
         .returnExpired(
@@ -177,11 +184,8 @@ export async function startSessionQuoteRuntime(
   state.checkHeldOpening = manager.checkHeldOpening;
   state.closedReview = manager;
   const preparing = startChannelPreparation(context, options, manager, state);
-  const router = sessionRouter(
-    context,
-    sellerDoubts(manager, state).unresolved,
-  );
-  void manager.followDoubts().catch(reportOpeningFailure(context.diagnostics));
+  const router = sessionRouter(context, sellerDoubts(manager, state));
+  void manager.followDoubts().catch(() => undefined);
   const inspect = (run: () => ReturnType<typeof manager.reconcile>) => {
     if (router.activeRequests()) return sessionFail(SESSION_CODES.BUSY);
     return run();

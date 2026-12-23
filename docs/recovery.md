@@ -163,16 +163,17 @@ stays until its seller or the chain proves its outcome; if neither does,
 Meanwhile only that seller is blocked. A refused release is retried on the next
 check. Requests owned by a live local request, and sellers that are retired in
 this process, are not probed, so this check leaves a pending opening of such a
-seller unchanged. While the buyer's key ledger requires review, this check
-probes no opening: the key state is read again before each probe and before the
-eligibility result, so a ledger that turns to review during a check stops the
-next probe. If this process still holds the opening's journal open, its own
-session runs the same status check on that journal and closes it only after a
-proven absence, then the probe runs again. All probes of one check share one
-budget of five seconds, so a slow RPC cannot hold a spend decision longer. Any
-uncertain result keeps that seller blocked. The check never signs or broadcasts
-a transaction; it writes the absence checkpoint to the buyer's journal before it
-releases, or records a deposit that finalized history proves landed.
+seller unchanged. While a seller has a key reservation under review, this check
+does not probe that seller's opening: the key state is read again before each
+probe and before the eligibility result, so a review that starts during a check
+stops the next probe of that seller. If this process still holds the opening's
+journal open, its own session runs the same status check on that journal and
+closes it only after a proven absence, then the probe runs again. All probes of
+one check share one budget of five seconds, so a slow RPC cannot hold a spend
+decision longer. Any uncertain result keeps that seller blocked. The check never
+signs or broadcasts a transaction; it writes the absence checkpoint to the
+buyer's journal before it releases, or records a deposit that finalized history
+proves landed.
 
 A buyer that starts again while its deposit is on its way can ask every seller.
 A question to the seller being opened, or a new preparation of it, waits up to

@@ -10,6 +10,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { batchDeferred } from './support/batch-deferred';
 import { multisellerLoopback } from './support/multiseller-session';
+import { poolUnresolved } from './support/pool-unresolved';
 
 function completed() {
   return {
@@ -101,7 +102,7 @@ void test('preflight reports no unresolved obligation for a live owned request a
   );
   await started.promise;
   try {
-    assert.equal(await buyer.unresolved(), false);
+    assert.equal(await poolUnresolved(buyer), false);
     await assert.rejects(buyer.settle(AbortSignal.timeout(1000)), {
       code: SESSION_CODES.BUSY,
     });
@@ -126,7 +127,7 @@ void test('remote busy before a prompt clears only its unsent intent and permits
     ),
     { name: 'UnsentSellerBusyError' },
   );
-  assert.equal(await buyer.unresolved(), false);
+  assert.equal(await poolUnresolved(buyer), false);
   assert.equal(fixture.offers[0]!.generations(), 0);
   assert.deepEqual(fixture.a.calls, []);
   fixture.offers[0]!.busy(false);
@@ -144,7 +145,7 @@ void test('remote busy before a prompt clears only its unsent intent and permits
     ),
     { name: 'UnsentSellerBusyError' },
   );
-  assert.equal(await buyer.unresolved(), false);
+  assert.equal(await poolUnresolved(buyer), false);
   await buyer.execute(
     await fixture.offers[1]!.quote(4),
     fixture.offers[1]!.input,
@@ -193,7 +194,7 @@ void test('uncertainty in A preserves an already sent B response and blocks only
   await bStarted.promise;
   failA.resolve();
   await rejected;
-  assert.equal(await buyer.unresolved(), true);
+  assert.equal(await poolUnresolved(buyer), true);
   finishB.resolve();
   assert.equal((await b).value.text, 'ok!');
   await assert.rejects(
