@@ -39,6 +39,7 @@ import {
   deferLocal,
   fallback,
   idle,
+  limitRefusals,
   occupied,
   onlyUnresolved,
   selectionPolicy,
@@ -296,6 +297,7 @@ async function attempt<T>(
       throw error;
     }
     signal.throwIfAborted();
+    limitRefusals(state, request);
     if (state.options.policy.onBusy === BUYER_BUSY_POLICIES.WAIT)
       return await refreshWaiting(state, request, winner, signal, true);
     if (!error.waitable) {

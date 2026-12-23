@@ -22,11 +22,12 @@ import type {
   BuyerRouteScope,
   BuyerRouteSelection,
 } from './buyer-routing-reference';
-import { PAID_BUYER_CODES } from './constants';
+import { BUYER_PAID_TIMEOUTS, PAID_BUYER_CODES } from './constants';
 import { bounded } from './operation';
 
 export interface RouteCore {
   options: {
+    now?(): number;
     policy: BuyerRoutingPolicy;
     pinnedNodeId?: string;
     unresolved(nodeId: string): Promise<boolean>;
@@ -39,6 +40,7 @@ export interface RouteCore {
 export interface RouteRequest extends BuyerRouteSelection, DeferringRequest {
   ports: { sellerWait?(waiting: boolean): void; sellerBusy?(): void };
   busyTold?: true;
+  refusedAt?: number;
   excluded: Set<string>;
   owner: symbol;
   scope?: BuyerRouteScope;
@@ -58,6 +60,16 @@ export function selectionPolicy(request: RouteRequest): BuyerRouteSelection {
 
 export function busy(): never {
   throw new BuyerRoutingError(BUYER_ROUTING_CODES.BUSY);
+}
+export function limitRefusals({ options }: RouteCore, request: RouteRequest) {
+  const { policy } = options;
+  const now = (options.now ?? Date.now)();
+  const limitMs =
+    policy.onBusy === BUYER_BUSY_POLICIES.WAIT
+      ? policy.queueWaitMs
+      : BUYER_PAID_TIMEOUTS.requestMs;
+  request.refusedAt ??= now;
+  if (now - request.refusedAt >= limitMs) return busy();
 }
 export function fallback(
   state: RouteCore,
