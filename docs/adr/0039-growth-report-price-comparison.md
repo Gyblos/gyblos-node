@@ -73,6 +73,11 @@ from another market is a buyer price too.
   and Kimi the version is accepted on the card identity, not on a dated check.
   The DeepSeek entry was `no_exact_listing` before, because the served version
   was not recorded; it is matched now on that card identity.
+- On 2026-12-23 the catalog replaced `deepseek-v4.1-flash` with
+  `deepseek-v4.1-flash-1214`, because the undated name and each dated release
+  are different models. The DeepSeek entry now names that release: the record's
+  Hugging Face ID is `deepseek-ai/DeepSeek-V4.1-Flash-1214`, the card that
+  `docs/configuration.md` cites.
 - `glm-5.3` and `qwen4-35b-a3b` are not cited in `docs/configuration.md`, so
   their match rests on the model name the index serves (GLM 5.3, Qwen4 35B A3B)
   and the record's Hugging Face ID (`zai-org/GLM-5.3`, `Qwen/Qwen4-35B-A3B`).

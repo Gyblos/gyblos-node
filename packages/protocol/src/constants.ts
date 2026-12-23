@@ -122,7 +122,7 @@ export type DataRetention =
 export const MODEL_IDS = {
   QWEN3_30B_A3B: 'qwen3-30b-a3b',
   QWEN3_235B_A22B: 'qwen3-235b-a22b',
-  DEEPSEEK_V4_1_FLASH: 'deepseek-v4.1-flash',
+  DEEPSEEK_V4_1_FLASH_1214: 'deepseek-v4.1-flash-1214',
   KIMI_K3: 'kimi-k3',
   GLM_5_3_FLASH: 'glm-5.3-flash',
   GPT_OSS_120B: 'gpt-oss-120b',

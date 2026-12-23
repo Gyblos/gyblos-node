@@ -43,7 +43,7 @@ void test('reasoning hides unknown and non-thinking models', () => {
   for (const model of [
     { ...qwen, catalogId: undefined },
     { ...qwen, catalogId: MODEL_IDS.LLAMA_3_3_70B },
-    { ...qwen, catalogId: MODEL_IDS.DEEPSEEK_V4_1_FLASH },
+    { ...qwen, catalogId: MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214 },
   ])
     assert.equal(chatReasoningChoice(model, null), null);
 });
