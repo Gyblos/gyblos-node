@@ -307,7 +307,7 @@ cases when the native transport is unavailable. The migration cases also need
   pushes to them; it is one member of the `pnpm lint` check that the `static`
   and `static-tools` jobs split. The `check` job requires both. Which branches
   require `check` is set by the branch rulesets.
-- Up to three Linux `lab` shards run `tests/lab/**/*.test.ts`: every file for
+- Up to five Linux `lab` shards run `tests/lab/**/*.test.ts`: every file for
   `main` and the nightly run, and
   [the files the change affects](ci-tiers.md#tests-follow-the-change) for a pull
   request into `develop` and its merge queue entry. For a push to `develop` they
