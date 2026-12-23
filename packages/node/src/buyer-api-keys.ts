@@ -308,6 +308,7 @@ export class BuyerApiKeys {
     let finished = false;
     let reserved = false;
     let maximum: string | undefined;
+    let freeing: Promise<void> | undefined;
     return {
       keyId,
       signal: controller.signal,
@@ -331,6 +332,7 @@ export class BuyerApiKeys {
         if (finished || reserved) return buyerKeyFail();
         if (this.inReview(quote.sellerNodeId)) await this.reconcileAbandoned();
         await this.reserve(id, keyId, quote, controller);
+        freeing = undefined;
         reserved = true;
         maximum = quote.maxAtomic;
       },
@@ -356,7 +358,8 @@ export class BuyerApiKeys {
       // Only composition with authoritative proof of no financial obligation may release this.
       releaseUnsent: async () => {
         if (finished || !reserved) return buyerKeyFail(BUYER_KEY_CODES.REVIEW);
-        await this.complete(id, '0', BUYER_KEY_CHARGE.SETTLED);
+        freeing ??= this.complete(id, '0', BUYER_KEY_CHARGE.SETTLED);
+        await freeing;
         reserved = false;
         maximum = undefined;
       },

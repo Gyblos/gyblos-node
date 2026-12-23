@@ -31,9 +31,12 @@ async function refusingSeller(t: TestContext, blocks = false) {
   });
   if (blocks) for (const each of f.offers) configureBlockEngine(each);
   let refuseAt = 0;
+  let away = false;
+  let stays = false;
   let live: { close(code: bigint, reason: number[]): void } | undefined;
   const refused = () => {
     refuseAt = 0;
+    away = stays;
     live?.close(0n, []);
     return new Error('synthetic connection refused');
   };
@@ -48,13 +51,13 @@ async function refusingSeller(t: TestContext, blocks = false) {
     endpoint: {
       ...f.options.endpoint,
       async connect(...args) {
-        if (refuseAt === 1) throw refused();
+        if (away || refuseAt === 1) throw refused();
         const connection = await f.options.endpoint.connect(...args);
         live = connection;
         return {
           ...connection,
           async openBi() {
-            if (refuseAt > 0 && --refuseAt === 0) throw refused();
+            if (away || (refuseAt > 0 && --refuseAt === 0)) throw refused();
             return connection.openBi();
           },
         };
@@ -80,13 +83,18 @@ async function refusingSeller(t: TestContext, blocks = false) {
     (await f.options.inspect())[0]?.stored?.snapshot.cumulativeAtomic;
   return {
     f,
+    buyer,
     offer,
     ask,
     askBeyondDeposit,
     prepare,
     spent,
-    refuse: (step: number) => {
+    refuse: (step: number, forGood = false) => {
       refuseAt = step;
+      stays = forGood;
+    },
+    comeBack: () => {
+      away = stays = false;
     },
     cut: async () => live?.close(0n, []),
   };
@@ -131,6 +139,45 @@ for (const blocks of [false, true])
       assert.equal(offer.generations(), 2);
       assert.equal(Number(await spent()), 2 * Number(before));
     });
+
+for (const blocks of [false, true])
+  for (const step of ['PREPARE', 'OPEN', 'EXECUTE'] as const)
+    void test(`a seller that refuses the connection at ${step} of a later question${blocks ? ' paid in parts' : ''} and stays away leaves no payment in doubt`, async (t) => {
+      const seller = await refusingSeller(t, blocks);
+      const { f, buyer, offer, ask, refuse } = seller;
+      await ask(1);
+      refuse(STEPS[step], true);
+      for (const again of [2, 3]) {
+        await assert.rejects(ask(again), neverReached);
+        const [row] = await f.options.inspect();
+        assert.deepEqual(
+          [
+            row?.requestId,
+            row?.uncertain,
+            row?.stored?.snapshot.reservedAtomic,
+          ],
+          [null, false, '0'],
+        );
+        assert.equal(await buyer.unresolved(offer.base.nodeId), false);
+      }
+      seller.comeBack();
+      await ask(4);
+      assert.equal(offer.generations(), 2);
+      assert.deepEqual(f.a.calls, ['deposit']);
+    });
+
+for (const blocks of [false, true])
+  void test(`a channel${blocks ? ' paid in parts' : ''} whose seller refused a question and stays away can still be closed`, async (t) => {
+    const { f, buyer, offer, ask, refuse } = await refusingSeller(t, blocks);
+    await ask(1);
+    refuse(STEPS.EXECUTE, true);
+    await assert.rejects(ask(2), neverReached);
+    const [channel] = await f.options.inspect();
+    assert.equal(
+      (await buyer.closeChannel(offer.base.nodeId, t.signal))?.channelId,
+      channel?.stored?.snapshot.channelId,
+    );
+  });
 
 void test('a connection refused at OPEN of the first question on a channel opened ahead says that it was not sent', async (t) => {
   const { f, offer, ask, prepare, spent, refuse } = await refusingSeller(t);

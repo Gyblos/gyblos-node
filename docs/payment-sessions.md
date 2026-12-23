@@ -568,10 +568,16 @@ codes still say `gyblos_never_sent: true`.
 When the seller refuses the connection before the question is written to it, the
 question ends with `PAID_EXECUTION_PEER_MISMATCH` and `gyblos_never_sent: true`.
 That covers preparing the channel, opening it, closing a spent one and sending
-the question. For a new channel, the buyer first hands the deposit over again
-until the quote ends. A refusal while the signature of an answer is sent is not
-reported that way: the answer is delivered and its payment stays pending with
-that seller.
+the question. The question leaves nothing pending in the buyer's journal, so the
+channel can be used or closed even if the seller does not come back. A refusal
+while the signature of an answer is sent is not reported that way: the answer is
+delivered and its payment stays pending with that seller.
+
+A new channel is different once its deposit is signed: the buyer hands the
+deposit over again until the quote ends. If the seller still refuses, the buyer
+looks for the deposit on the chain, and the question ends with
+`PAYMENT_SESSION_OPENING_ABSENT` or `PAYMENT_SESSION_OPENING_PENDING`, also with
+`gyblos_never_sent: true`.
 
 The command-line buyer refuses to start from a `config.toml` that still sets
 `total_deposit_usdc`, with `BUYER_TOTAL_DEPOSIT_RETIRED` and a message to remove

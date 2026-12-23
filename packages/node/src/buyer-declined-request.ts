@@ -89,13 +89,13 @@ async function verifyUnsent<Remote extends BatchDestination>(
   signal: AbortSignal,
   failure: BatchClientError,
 ): Promise<never> {
-  rejectUnreached(context.terms.sellerNodeId, failure);
   const { buyer } = context.options;
   await buyer
     .releaseDeclined?.(buyer.snapshot().channelId, request)
     .catch(() => {
       throw failure;
     });
+  rejectUnreached(context.terms.sellerNodeId, failure);
   if (failure.code !== PAID_EXECUTION_CODES.EXPIRED) throw failure;
   return askAgain(
     context,

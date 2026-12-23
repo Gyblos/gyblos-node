@@ -13,10 +13,12 @@ import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { HTTP_STATUS } from '@gyblos/config';
 import { BuyerRoutingError } from '@gyblos/core/buyer-routing';
 import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
+import { UnsentOpeningError } from '@gyblos/node/batch-buyer';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
@@ -80,6 +82,44 @@ void test('a local queue expiry is a typed unsent gateway timeout', () => {
   assert.equal(result?.status, HTTP_STATUS.gatewayTimeout);
   assert.equal(result?.code, BUYER_ROUTING_CODES.QUEUE_TIMEOUT);
   assert.equal(result?.neverSent, true);
+});
+
+void test('a question that a busy seller received is not called unsent when the next seller cannot open a channel', async (t) => {
+  const source = await freeSellerFixture();
+  const { quote, input } = await source.request();
+  for (const asked of [undefined, true] as const) {
+    const host = await startFreeBuyerHttp(
+      async (_input, _signal, _delta, model) => {
+        Object.assign(model!.dispatch!, {
+          paid: true,
+          dispatched: true,
+          asked,
+        });
+        throw new UnsentOpeningError(SESSION_CODES.OPENING_ABSENT);
+      },
+      { selection: quote.offer.selection, maxTokens: quote.offer.maxTokens },
+      { port: 0, token: OPERATOR_TOKEN, classify: classifyPaidError },
+    );
+    t.after(host.close);
+    const response = await operatorFetch(host.url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: quote.offer.selection.modelId,
+        messages: input.messages,
+        max_tokens: 1,
+      }),
+    });
+    const { error } = await response.json();
+    assert.deepEqual(
+      [error[BUYER_API.NEVER_SENT_FIELD], error[BUYER_API.UNCHARGED_FIELD]],
+      [!asked, true],
+    );
+    assert.equal(
+      response.headers.get(FREE_BUYER.noRetryHeader),
+      asked ? 'false' : null,
+    );
+  }
 });
 
 for (const [code, status] of [
