@@ -3,6 +3,7 @@ import { priceGuard, withinPinnedMargin } from '@gyblos/core/price-guard';
 import type { KnownSeller } from '@gyblos/core/seller-selection';
 import {
   isFreePrices,
+  limitPrices,
   type BuyerQuoteWinner,
 } from '@gyblos/node/buyer-quote-execution';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
@@ -23,19 +24,18 @@ import type { ConfirmedListing } from './selection-config';
 import type { BuyerStartupOptions } from './session-requirements';
 import { refusePriceRise } from './session-seller-choice';
 
-export interface IndexListing {
+export interface IndexListing extends TokenPricesV2 {
   owner: string;
   nodeId: string;
   modelId: string;
   variant: string | null;
   quantization: string | null;
   contextTokens: number;
-  inputAtomicPerMtok: string;
-  outputAtomicPerMtok: string;
 }
 
 export interface GuardedWinner {
   nodeId: string;
+  listedPrices?: TokenPricesV2;
   listed?: readonly IndexListing[];
   indexPartial?: boolean;
   quote: {
@@ -117,7 +117,8 @@ function referenceFor<Winner extends GuardedWinner>(
     throw new UnpricedSellerError(winner.nodeId);
   const rows = (winner.listed ?? []).filter((row) => sameSeller(row, live));
   const [row] = rows;
-  if (rows.length === 0 && (guard.accept || !guard.pinned)) return live;
+  if (rows.length === 0 && (guard.accept || !guard.pinned))
+    return guard.accept ? live : { ...live, ...limitPrices(winner) };
   if (rows.length === 0) throw new UnpricedSellerError(winner.nodeId);
   const terms = new Set(
     rows.map((entry) =>
@@ -151,8 +152,7 @@ function liveListing(winner: GuardedWinner): ConfirmedListing {
     owner: offer.owner,
     nodeId: winner.nodeId,
     modelId: offer.selection.modelId,
-    inputAtomicPerMtok: offer.prices.inputAtomicPerMtok,
-    outputAtomicPerMtok: offer.prices.outputAtomicPerMtok,
+    ...offer.prices,
   };
 }
 

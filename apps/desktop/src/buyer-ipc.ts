@@ -76,6 +76,10 @@ export function registerBuyerIpc({
       ...managed,
       review: (ref, policy, signal) =>
         reviewDesktopCharge(environment, ref, policy, signal),
+      changed: () => {
+        if (!owner.destroyed())
+          window.webContents.mainFrame.send(DESKTOP_X402.PAYER_CHANNEL);
+      },
     },
     paidCopy(client, wallet),
     (progress) =>

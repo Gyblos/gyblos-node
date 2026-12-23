@@ -63,7 +63,7 @@ export const effectiveZone = (preference: TimeZonePreference): string =>
 export const zoneLabel = (format: ZoneFormat, at: number): string =>
   format.zone === TIME_ZONE.utc
     ? format.zone
-    : `${format.zone} · ${format.offset(at)}`;
+    : `${format.zone}, ${format.offset(at)}`;
 
 export const switchLabel = (current: string, other: string, label: string) =>
   `${current} — times in ${label}. Switch to ${other}`;

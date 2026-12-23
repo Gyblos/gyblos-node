@@ -182,7 +182,7 @@
   "apps/desktop/src/window-chrome.ts": 1,
   "apps/desktop/src/worker-result.ts": 2,
   "apps/desktop/src/worker.ts": 2,
-  "apps/desktop/src/x402-budget.ts": 7,
+  "apps/desktop/src/x402-budget.ts": 6,
   "apps/desktop/src/x402-client.ts": 2,
   "apps/desktop/src/x402-handlers.ts": 1,
   "apps/desktop/src/x402-host.ts": 2,

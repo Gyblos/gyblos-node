@@ -73,7 +73,7 @@ function MetricTab({
       data-active={active ? '' : undefined}
       onClick={onSelect}
       className={cx(
-        'group/tab relative grid grid-cols-[minmax(0,1fr)_auto] items-end rounded-lg bg-panel text-left outline-none focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-inset md:rounded-b-none md:bg-transparent',
+        'group/tab relative grid grid-cols-[minmax(0,1fr)_auto] content-start items-end rounded-lg bg-panel text-left outline-none focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-inset md:rounded-b-none md:bg-transparent',
         'data-active:bg-raised md:data-active:bg-panel md:group-data-slide/slide:data-active:bg-transparent',
         FACT_PAD,
       )}

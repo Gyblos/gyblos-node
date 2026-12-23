@@ -136,7 +136,7 @@ export function usdcApiAmount(atomic: string, scope: BuyerKeyScope) {
 export function usdcApiKeyBadge(state: UsdcApiState, key: BuyerApiKeySummary) {
   return key.revoked
     ? 'Revoked'
-    : !state.snapshot || state.error || state.snapshot.blocked
+    : !state.snapshot || state.error || state.snapshot.stopped
       ? 'Needs review'
       : key.limitAtomic === '0'
         ? 'Free only'
@@ -152,7 +152,7 @@ export function usdcApiKeyListDetail(
   state: UsdcApiState,
   key: BuyerApiKeySummary,
 ) {
-  if (!state.snapshot || state.error || state.snapshot.blocked)
+  if (!state.snapshot || state.error || state.snapshot.stopped)
     return 'Status unavailable';
   const scope = state.snapshot.scope;
   return `${usdcApiAmount(key.spentAtomic, scope)} / ${usdcApiAmount(key.limitAtomic, scope)} · ${usdcApiKeyBadge(state, key)}`;

@@ -31,6 +31,7 @@ import {
   buyerKeyReviewQueue,
   buyerKeyState,
   keyReservation,
+  keysSnapshot,
   parseCompletedKey,
   provenKeyCharge,
   unusedKey,
@@ -135,18 +136,13 @@ export class BuyerApiKeys {
     return !key || key.revoked || key.limitAtomic === '0';
   }
   snapshot(): Promise<BuyerApiKeysSnapshot> {
-    return this.serial(async () => ({
-      version: BUYER_API_KEYS.VERSION,
-      scope: structuredClone(this.state.scope),
-      keys: this.state.keys.map(({ digest: _digest, ...key }) =>
-        structuredClone(key),
-      ),
-      blocked: this.closed || this.failed || this.inReview(),
-    }));
+    return this.serial(async () =>
+      keysSnapshot(this.state, this.inReview(), this.closed || this.failed),
+    );
   }
   create(name: string, limitAtomic: string) {
     return this.serial(async () => {
-      this.assertReady();
+      this.writable();
       if (
         !buyerAtomic(limitAtomic) ||
         !name.trim() ||

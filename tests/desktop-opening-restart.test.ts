@@ -62,21 +62,20 @@ void test('Payments checks the finalized charge for the original dispatched chat
   await new X402Budget(files, opening).reserve('message-id', policy, intent);
   await opening.consume(intent, binding);
   const restarted = new X402Budget(files, opening);
-  let reads = 0;
-  const unavailable = async () => {
-    reads++;
-    return undefined;
-  };
+  const unavailable = async () => undefined;
   assert.deepEqual(
     await Promise.all([
-      restarted.review(unavailable, true),
-      restarted.review(unavailable, true),
+      restarted.review(unavailable),
+      restarted.review(unavailable),
     ]),
     [false, false],
   );
-  assert.equal(await restarted.review(unavailable, true), false);
-  assert.equal(reads, 1);
-  assert.equal((await restarted.summary()).blocked, true);
+  const doubted = await restarted.summary();
+  assert.equal(doubted.blocked, false);
+  assert.deepEqual(
+    doubted.uncertain?.map((item) => item.id),
+    ['message-id'],
+  );
   assert.equal(
     await restarted.review(async (ref) => {
       assert.deepEqual(ref, binding);
@@ -84,7 +83,9 @@ void test('Payments checks the finalized charge for the original dispatched chat
     }),
     true,
   );
-  assert.equal((await restarted.summary()).blocked, false);
+  const settled = await restarted.summary();
+  assert.equal(settled.blocked, false);
+  assert.deepEqual(settled.uncertain ?? [], []);
 });
 
 void test('Payments records the confirmed desktop charge when another seller still needs review', async (t) => {
