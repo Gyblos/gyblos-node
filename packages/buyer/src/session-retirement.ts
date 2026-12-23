@@ -320,9 +320,11 @@ export function refusals(
       const pick = stopGuard(state, ports.select, config);
       const tried = new Set<string>();
       const busy = new Set<string>();
-      const paysSoon = async () =>
+      const paysSoon = async (refusing: string) =>
         (await usable().catch(() => [])).some(
-          (nodeId) => busy.has(nodeId) || config.sawBusy?.(nodeId),
+          (nodeId) =>
+            nodeId !== refusing &&
+            (busy.has(nodeId) || config.sawBusy?.(nodeId)),
         );
       let next: Awaited<ReturnType<typeof ports.select>> | undefined;
       let policy: Parameters<typeof ports.select>[2] | undefined;
@@ -377,7 +379,7 @@ export function refusals(
                   )
                 : await another(winner, signal, open);
             if (!next && open) {
-              if (!(await paysSoon())) throw error;
+              if (!(await paysSoon(winner.nodeId))) throw error;
               refused = true;
               return undefined;
             }
