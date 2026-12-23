@@ -136,6 +136,21 @@ shown while a payment is being checked") or when the spending cannot be read
 text. In other cases, such as before the first read, the figure is missing
 without a reason.
 
+The window also reads the balance by itself, so a top-up shows without
+**Refresh** (`watchBalance` in `balance-watch.ts`, started once by
+`useBalanceWatch` in `desktop-app.tsx`; the times are `BALANCE_WATCH` in
+`ui/constants.ts`). It reads when you return to the window, every five seconds
+while **Add funds** is open and every minute otherwise. After ten minutes with
+**Add funds** open and no change in the balance, it reads every minute too. A
+read never starts while the previous one of the watch is running, and a failed
+one leaves the figures as they are. A hidden or minimized window reads nothing:
+the watch stops, and the retries after a failure and the reads after a question
+or a channel change wait until the window is visible (`whenVisible`). Each read
+is four RPC calls, two of which count against the daily budget of the
+[RPC proxy](rpc-proxy.md#bindings-and-secrets). While Chat is open, each new
+reading also lists the channels, which reads the SOL balance with two more calls
+to the configured RPC.
+
 **The Chat composer bar** shows **Total · USDC**, **Available · USDC** and **In
 open channels · USDC** from one calculation with Billing: `composerFigures` in
 `composer-funding.ts` takes the wallet balance from the funding observation and

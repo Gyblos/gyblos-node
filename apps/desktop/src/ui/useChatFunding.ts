@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 
 import type { BuyerFunding } from '../funding/model';
+import { whenVisible, whenVisibleAfter } from './balance-watch';
 import { CHANNEL_ROWS } from './channel-rows';
 import {
   knownTotal,
@@ -28,7 +29,7 @@ function useNewerBalance(
   useEffect(() => {
     if (!behind) return;
     let live = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancel = () => {};
     const read = async (retries: number) => {
       await balanceReadsIdle();
       if (!live) return;
@@ -37,12 +38,12 @@ function useNewerBalance(
       if (funding?.balanceAtomic == null) setFailedAfter(changedAfter);
       const delay = balanceRetryDelay(null, retries, payer);
       if (delay !== null)
-        timer = setTimeout(() => void read(retries + 1), delay);
+        cancel = whenVisibleAfter(delay, () => void read(retries + 1));
     };
-    void read(0);
+    cancel = whenVisible(() => void read(0));
     return () => {
       live = false;
-      clearTimeout(timer);
+      cancel();
     };
   }, [behind, changedAfter, payer]);
   return failedAfter;
@@ -132,7 +133,7 @@ function useKnownTotal(
   const renew =
     active && busy && !opening && !next && wallet ? wallet.payer : null;
   useEffect(() => {
-    if (renew) void observeBuyerFunding(renew);
+    if (renew) return whenVisible(() => void observeBuyerFunding(renew));
   }, [renew]);
   return opening ? next : null;
 }

@@ -10,6 +10,7 @@ import {
 } from 'react';
 
 import type { BuyerFunding } from '../funding/model';
+import { whenVisible, whenVisibleAfter } from './balance-watch';
 import {
   createBuyerFundingReads,
   createSharedBalance,
@@ -94,7 +95,7 @@ function useBalanceReread(key: string | null | undefined, reread: () => void) {
     if (seen.current.key === key) return;
     const { known } = seen.current;
     seen.current = { key, known: known || key != null };
-    if (known && key != null) reread();
+    if (known && key != null) return whenVisible(reread);
   }, [key, reread]);
 }
 
@@ -134,8 +135,7 @@ function useBalanceRetry(
     );
     if (delay === null) return;
     retry.current.count += 1;
-    const timer = setTimeout(reread, delay);
-    return () => clearTimeout(timer);
+    return whenVisibleAfter(delay, reread);
   }, [snapshot, enabled, payer, offerId, attempt, reread]);
 }
 

@@ -32,6 +32,9 @@ export const MONEY_CASE = {
   EQUAL_TOP_UP: 'equal-top-up',
   SELLER_UNREAD: 'seller-unread',
   BUYER_STOPPED: 'buyer-stopped',
+  WATCH_RETURN: 'watch-return',
+  WATCH_OUTAGE: 'watch-outage',
+  WATCH_DEPOSIT: 'watch-deposit',
 } as const;
 export type MoneyCase = (typeof MONEY_CASE)[keyof typeof MONEY_CASE];
 export const MONEY_PAGE = {

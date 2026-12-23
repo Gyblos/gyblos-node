@@ -409,7 +409,9 @@ transacciones), tu dirección IP, el ID de nodo de tu comprador y el ID de tu cu
 relacionar tu billetera con tu cuenta de GitHub. No guarda cuerpos de consultas, direcciones ni claves en sus
 registros; cuenta las llamadas por dirección IP, nodo y cuenta para aplicar sus límites. El proveedor ve las
 consultas y la dirección del proxy, no la tuya. Para usar el proxy, el comprador pide al servicio de inicio de sesión
-un token RPC de corta duración más o menos cada cuatro minutos mientras hace estas lecturas.
+un token RPC de corta duración más o menos cada cuatro minutos mientras hace estas lecturas. Mientras la ventana de la app
+está a la vista, la app lee el saldo de la billetera cada minuto, cada cinco segundos mientras **Add funds** está abierta
+y cuando vuelves a la ventana; con la ventana oculta o minimizada no lo lee.
 
 Cuando el proxy rechaza una consulta o no responde, el comprador envía la misma consulta al RPC público. Si el
 proxy falla, tarda demasiado o limita al comprador, este deja de usarlo durante cinco minutos: el RPC público recibe

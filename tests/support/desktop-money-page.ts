@@ -28,6 +28,7 @@ import {
   sleep,
 } from './desktop-money-host';
 import { refundCases } from './desktop-money-refund';
+import { watchCases, WatchedWallet } from './desktop-money-watch';
 
 type ReactPorts = {
   createElement(
@@ -62,6 +63,7 @@ function page({ createElement, useState }: ReactPorts) {
   return createElement(
     'main',
     null,
+    createElement(WatchedWallet, { payer }),
     createElement(
       'section',
       { id: 'bar' },
@@ -113,6 +115,7 @@ async function openLong() {
 
 const cases: Record<string, () => Promise<void>> = {
   ...refundCases(listAgain, (active) => setActive(active)),
+  ...watchCases((busy) => setBusy(busy)),
   [MONEY_CASE.DEPOSIT]: async () => {
     setBusy(true);
     await sleep(SHORT_TIMER_MS);
@@ -368,6 +371,7 @@ export async function startMoneyPage(react: ReactPorts) {
     delays,
     reads: seen.reads,
     watched: seen.watched,
+    quiet: seen.quiet,
     listsAfter: seen.lists - settledLists,
   });
   document.body.append(output);

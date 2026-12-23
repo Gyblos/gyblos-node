@@ -88,10 +88,11 @@ async function run(name: MoneyCase) {
   assert.ok('chain' in result && Array.isArray(result.chain));
   assert.ok('delays' in result && Array.isArray(result.delays));
   assert.ok('listsAfter' in result && 'reads' in result);
-  assert.ok('watched' in result);
+  assert.ok('watched' in result && 'quiet' in result);
   return {
     reads: result.reads,
     watched: result.watched,
+    quiet: result.quiet,
     listsAfter: result.listsAfter,
     frames: result.frames.map(String),
     chain: result.chain.map(String),
@@ -316,4 +317,30 @@ void test('a buyer that does not answer still shows no wallet balance', async ()
     frames.at(-1)!,
     /Balance unavailable .*Total USDC Unknown .*Available USDC Unknown /,
   );
+});
+
+void test('money that arrived while the window was hidden shows on return, without a wrong Total', async () => {
+  const { frames, quiet, watched } = await run(MONEY_CASE.WATCH_RETURN);
+  assert.ok(Number(quiet) > 1, 'a visible window read the balance');
+  assert.equal(watched, 0, 'a hidden window read the balance');
+  assert.equal(frames.filter((frame) => frame.includes('2.00')).length, 1);
+  assert.deepEqual(
+    totals(frames).filter((total) => total !== 'Checking…'),
+    ['2.00', '5.00'],
+  );
+  assert.match(frames.at(-1)!, /^5\.00 USDC .*Available USDC 5\.00 /);
+});
+
+void test('a failed balance is not retried while the window is hidden', async () => {
+  const { frames, watched } = await run(MONEY_CASE.WATCH_OUTAGE);
+  assert.equal(watched, 0, 'a hidden window read the balance');
+  assert.match(frames.join('\n'), /last checked/);
+  assert.match(frames.at(-1)!, /^5\.00 USDC .*Available USDC 5\.00 /);
+});
+
+void test('a deposit that ends while the window is hidden is read on return and never counted twice', async () => {
+  const { frames, watched } = await run(MONEY_CASE.WATCH_DEPOSIT);
+  assert.equal(watched, 0, 'a hidden window read the balance');
+  assert.doesNotMatch(frames.join('\n'), /2\.99/);
+  assert.match(frames.at(-1)!, /Total USDC 1\.99 .*Available USDC 1\.00 /);
 });

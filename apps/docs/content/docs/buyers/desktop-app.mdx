@@ -241,6 +241,10 @@ channel, **In open channels** is the deposit your open channels still hold for s
 the current chat session and your API keys paid. The chat session adds every answer paid since you opened the app or, while a chat budget is active, what that budget spent. If a payment is still being checked or the spending could not be read, **Spent** shows no figure and the line below it says so. Below **Paid models**, **Open channels** counts your open
 channels and what they hold; **View channels** opens **Billing → Channels**.
 
+The app updates your wallet balance when you return to its window, every five seconds while **Add funds** is open and
+every minute while the window is visible. After ten minutes with **Add funds** open and no change, it goes back to every
+minute. It reads nothing while the window is hidden or minimized. **Refresh** in the status bar reads it at once.
+
 In **Billing → Channels**, choose **Check status** on an **Opening** row when
 available. This checks a group of channels and refreshes the list. If the
 channel still shows **Opening**, you can check again later.

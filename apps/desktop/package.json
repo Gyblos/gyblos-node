@@ -56,6 +56,8 @@
     "./answer-model": "./src/ui/AnswerModel.tsx",
     "./status-tone": "./src/ui/status-tone.ts",
     "./status-balance": "./src/ui/status-balance.ts",
+    "./balance-watch": "./src/ui/balance-watch.ts",
+    "./use-balance-watch": "./src/ui/useBalanceWatch.ts",
     "./paid-models": "./src/ui/paid-models.ts",
     "./paid-pick": "./src/ui/paid-pick.ts",
     "./composer-funding": "./src/ui/composer-funding.ts",
