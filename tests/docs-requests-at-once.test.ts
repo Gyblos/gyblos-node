@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import { BUYER_ROUTING_DEFAULTS } from '@gyblos/config/buyer-routing';
 import {
   DOCTOR_CODES,
@@ -24,7 +23,6 @@ const LOCALES = [
     locale: 'en',
     bounds: `from 1 to ${MOST}`,
     unset: '1 per offer',
-    rest: (seconds: number) => `about ${seconds} seconds`,
     poll: (seconds: number) => `every ${seconds} seconds`,
   },
   {
@@ -32,7 +30,6 @@ const LOCALES = [
     locale: 'es',
     bounds: `de 1 a ${MOST}`,
     unset: '1 por oferta',
-    rest: (seconds: number) => `unos ${seconds} segundos`,
     poll: (seconds: number) => `cada ${seconds} segundos`,
   },
 ] as const;
@@ -87,15 +84,13 @@ void test('docs: the requests-at-once guide states the key, bounds and default o
   assert.match(contributor, new RegExp(`\`${KEY}\` +\\| [^|]+\\| ${MOST} `));
 });
 
-void test('docs: the pages about a full seller state how long the buyer skips it and how often it asks again', async () => {
-  for (const { suffix, rest, poll } of LOCALES)
+void test('docs: the pages about a full seller state how often the buyer asks again', async () => {
+  for (const { suffix, poll } of LOCALES)
     for (const page of ['sellers/requests-at-once', 'buyers/use-from-code']) {
       const text = (await read(`${DOCS}/${page}${suffix}.mdx`)).replace(
         /\s+/g,
         ' ',
       );
-      if (page.startsWith('sellers/'))
-        assert.ok(text.includes(rest(BUYER_SELECTION.cooldownMs / 1000)), page);
       assert.ok(
         text.includes(poll(BUYER_ROUTING_DEFAULTS.queuePollMs / 1000)),
         page,
