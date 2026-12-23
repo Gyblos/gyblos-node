@@ -30,8 +30,9 @@ The seller declares the bill and the buyer verifies it, as in a complete answer:
   Messages stream). For text without a count, it estimates tokens from the
   characters and token counts of complete answers of the same offer, kept in
   memory with input and output apart. Each buyer's answers give one ratio, and
-  the estimate uses the middle one, so no single buyer sets the count for
-  others. Before the first complete answer it assumes five characters per token.
+  the estimate uses the middle one. From three buyers up, no single buyer sets
+  the count for others. Before the first complete answer it assumes five
+  characters per token.
 - A count that includes output the buyer did not receive, such as an unfinished
   tool call, is not used. The last count before it stands.
 - The bill never exceeds the requested or quoted maximum, and passes the same
@@ -66,7 +67,8 @@ with extremes of −38 % and +22 %, so it costs about the same as letting it end
 - An earlier seller refuses the notice protocol. The buyer then cuts the
   connection within a second, as an earlier buyer does.
 - Once the buyer signs the last block of an answer, a stop no longer cuts the
-  connection, so signed text is always delivered.
+  connection, and it never cuts one while a signed block waits for its text. A
+  stop therefore never prevents the delivery of signed text.
 - When the buyer's program or connection dies, nothing is signed or charged. A
   returning buyer sends the notice for that request before asking the seller for
   proof, and its new connection replaces its own quiet one, so it does not wait

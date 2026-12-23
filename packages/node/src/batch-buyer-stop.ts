@@ -54,14 +54,28 @@ function stopExecution<Remote extends BatchDestination>(
   let signing = false;
   let late = false;
   let last = false;
+  let graceUsed = false;
+  let ended = false;
+  let timer: NodeJS.Timeout | undefined;
   const fail = () => {
     late = signing;
     if (signing) return;
     cut.abort();
     cancel?.();
   };
-  let timer: NodeJS.Timeout | undefined;
-  let ended = false;
+  const refuse = () => {
+    graceUsed = true;
+    fail();
+  };
+  const signed = () => {
+    if (last || ended) return;
+    signing = false;
+    if (!late) return;
+    if (graceUsed) return fail();
+    graceUsed = true;
+    late = false;
+    timer = setTimeout(fail, BUYER_STOP.settleMs);
+  };
   const notify = async () => {
     const client = stopClient(context);
     try {
@@ -74,7 +88,7 @@ function stopExecution<Remote extends BatchDestination>(
       )
         await sleep(BUYER_STOP.retryMs);
     } catch {
-      if (!ended) fail();
+      if (!ended) refuse();
     } finally {
       client.close();
     }
@@ -96,8 +110,7 @@ function stopExecution<Remote extends BatchDestination>(
         } catch {
           stop();
         }
-        if (!last) signing = false;
-        if (late) fail();
+        signed();
       },
     blocks: (client: BatchBlockClient): BatchBlockClient => ({
       ...client,

@@ -633,8 +633,7 @@ sellers before buyers when rolling out these higher bounds
   payment counts until the buyer approves its bill. After 10 minutes in one
   hour, the seller refuses that buyer's paid requests with
   `PAID_EXECUTION_BUDGET_EXHAUSTED` until the hour passes, and the buyer reports
-  `PAID_BUYER_SELLER_PAUSED`. The count is per NodeId and in memory, so a seller
-  restart starts again.
+  `PAID_BUYER_SELLER_PAUSED`. The count is per NodeId and in memory.
 - Nothing reaches the HTTP client before the first text, so a client must wait
   up to the absolute deadline for response headers. Node's `fetch` gives up on
   headers after 5 minutes by default; raise that limit for long agent requests.
@@ -673,7 +672,8 @@ the answer.
 - The buyer waits up to one second for each reply to the notice and up to five
   for the bill. If the seller doesn't know the notice or doesn't answer, the
   buyer cuts the connection. It never cuts it while a signed block is waiting
-  for its text.
+  for its text. If the five seconds end during that wait, the buyer waits up to
+  five more after the text arrives.
 
 If the connection or the buyer's program ends before a bill is signed, nothing
 new is approved. The buyer sends the notice for that request when it returns,

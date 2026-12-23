@@ -84,7 +84,7 @@ export class UnsentLongRequestError extends UnsentChannelRequestError {
   }
 }
 
-export class UnsentPausedSellerError extends UnsentChannelRequestError {
+export class UnsentPausedSellerError extends UnsentLongRequestError {
   constructor(nodeId: string, cause: unknown) {
     super(nodeId, cause);
     this.name = 'UnsentPausedSellerError';

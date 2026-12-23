@@ -164,7 +164,7 @@ void test('only the buyer that asked can stop its own running question', async (
   assert.equal(f.stop(target, f.peer), false);
 });
 
-void test('a clean stop never counts as unpaid, with or without text', async (t) => {
+void test('a buyer that stops its answers keeps being served, with or without text', async (t) => {
   const f = await seller(t);
   for (let index = 0; index <= SELLER_LONG_REQUESTS.maxCuts; index++) {
     const started = batchDeferred<void>();

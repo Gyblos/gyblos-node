@@ -272,6 +272,53 @@ void test('a stop never interrupts the signature of the last block', async (t) =
   assert.deepEqual([undelivered, cuts], [[], []]);
 });
 
+for (const [seller, olderSeller, delayMs, outcome] of [
+  ['the seller still bills the stop', false, 5200, ['aa ', '40', 0]],
+  ['an older seller is cut at once', true, 1200, ['aa ', '32', 1]],
+] as const)
+  void test(`a stop waits for a slow signed block, then ${seller}`, async (t) => {
+    const { f, cuts, ask } = await stopping({ olderSeller });
+    t.after(f.close);
+    f.offers.generate(speak(['aa ', 'b']));
+    const { exchange } = f.service;
+    f.service.exchange = (request, peer, signal, onDelta, blocks, ...tail) =>
+      exchange(
+        request,
+        peer,
+        signal,
+        onDelta,
+        blocks &&
+          ((checkpoint, accept) =>
+            blocks(checkpoint, async (voucher) => {
+              if (!checkpoint.terminal) {
+                first.stop();
+                await sleep(delayMs);
+              }
+              await accept(voucher);
+            })),
+        ...tail,
+      );
+    let received = '';
+    let delivered = 0;
+    const first = await ask(1, async (text) => {
+      received += text;
+      delivered = performance.now();
+    });
+    const [result] = await Promise.allSettled([first.answer]);
+    assert.ok(performance.now() - delivered < 1000);
+    assert.equal(result.status, olderSeller ? 'rejected' : 'fulfilled');
+    assert.deepEqual(
+      [received, f.f.buyer.snapshot().cumulativeAtomic, cuts.length],
+      outcome,
+    );
+    if (olderSeller) return;
+    settled(f, '40');
+    f.service.exchange = exchange;
+    f.offers.generate(async () => answer('aa '));
+    assert.equal((await (await ask(2)).answer).text, 'aa ');
+    assert.deepEqual(f.f.calls, ['deposit']);
+  });
+
 void test('a stop before any text is recorded as cancelled, not as an engine failure', async (t) => {
   const records: TelemetryEvent[] = [];
   const { f, ask } = await stopping({

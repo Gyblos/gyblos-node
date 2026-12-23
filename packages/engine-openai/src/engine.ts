@@ -271,7 +271,7 @@ async function readCompletion(
     }
     if (reported && !final)
       input.onRunningUsage?.(
-        completion.undelivered
+        completion.undelivered || !(fragments.text || fragments.reasoning)
           ? { inputTokens: reported.inputTokens }
           : reported,
       );

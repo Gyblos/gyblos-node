@@ -93,7 +93,7 @@ void test('a vLLM server is asked for running counts and gives them after each t
   assert.deepEqual(asked(), [
     { include_usage: true, continuous_usage_stats: true },
   ]);
-  assert.deepEqual(events, ['one ', 1, 'two', 2, 3]);
+  assert.deepEqual(events, ['one ', 1, 'two', 2, undefined]);
   assert.equal(result.usage.outputTokens, 3);
   assert.equal(result.usage.reasoningTokens, 1);
 });

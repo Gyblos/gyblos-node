@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
+import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
+import { refusals } from '@gyblos/buyer/session-retirement';
+import { noCandidateLeft } from '@gyblos/buyer/session-routing';
 import { desktopBuyerFailure } from '@gyblos/desktop/buyer-error';
+import { createBuyerRouter } from '@gyblos/node/buyer-routing';
 import { UnsentPausedSellerError } from '@gyblos/node/buyer-session';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import {
@@ -18,13 +23,53 @@ import {
   blockProduct,
   configureBlockEngine,
 } from './support/batch-block-product';
+import { batchQuote } from './support/batch-quote';
 import { policy } from './support/desktop-stream';
+import { none, POOL, prices } from './support/session-retirement';
+
+async function askSellers(sellers: string[], failure: UnsentPausedSellerError) {
+  const { quote } = await batchQuote();
+  const router = createBuyerRouter({
+    policy: POOL.routing,
+    priceCeilings: prices,
+    unresolved: async () => false,
+    reference: async () => quote.offer.prices,
+    noCandidates: noCandidateLeft,
+  });
+  const long = refusals({}, POOL, async () => [], none);
+  const ports = long.route<string>({
+    free: async () => assert.fail('free route'),
+    select: async (excluded) => {
+      const nodeId = sellers.find((id) => !excluded.has(id));
+      if (!nodeId)
+        throw new FreeSelectionFailure({
+          ok: false,
+          code: BUYER_SELECTION_CODES.NO_OFFER,
+        });
+      return { nodeId, quote };
+    },
+    takeRefusal: long.takeRefusal,
+    paid: ({ nodeId }) =>
+      long.paid(nodeId, async () => {
+        if (nodeId === failure.nodeId) throw failure;
+        return nodeId;
+      }),
+  });
+  try {
+    return await router.execute(ports, AbortSignal.timeout(3000)).then(
+      ({ result }) => result,
+      long.fail((error) => error),
+    );
+  } finally {
+    await router.close();
+  }
+}
 
 for (const [kind, content] of [
   ['short', 'question'],
   ['long', 'x'.repeat(70 * 1024)],
 ] as const)
-  void test(`a seller at its limit refuses a ${kind} question before it is sent and says when to ask again`, async (t) => {
+  void test(`a seller at its limit refuses a ${kind} question before it is sent, and the next seller takes it`, async (t) => {
     const f = await blockProduct();
     t.after(f.close);
     configureBlockEngine(f.offers);
@@ -68,6 +113,11 @@ for (const [kind, content] of [
     assert.ok(failure instanceof UnsentPausedSellerError);
     assert.equal(failure.nodeId, quote.offer.nodeId);
     assert.equal(executed, 0);
+    assert.equal(await askSellers([failure.nodeId, 'next'], failure), 'next');
+    await assert.rejects(
+      askSellers([failure.nodeId], failure),
+      (error) => error === failure,
+    );
     paused = false;
     await f.buyer.execute(await f.offers.quote(3), f.offers.input);
     assert.equal(executed, 1);
