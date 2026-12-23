@@ -495,8 +495,9 @@ When the open channel cannot cover a question, the buyer closes it before it
 opens the next one with the same seller. If the seller does not finish that
 close within 20 seconds (`operationMs`), the question ends with
 `PAID_EXECUTION_TIMEOUT` and `gyblos_never_sent: true`, because it had not left
-the buyer. The old channel goes on closing. The buyer does not close it again or
-open a channel for that question; a later question goes to the new channel.
+the buyer. The old channel goes on closing, and the buyer opens no channel for
+that question. Until the close is final, a later question to the same seller
+asks for it again and can end unsent too; after that, it goes to a new channel.
 
 When the seller refuses the connection before the question is written to it, the
 question ends with `PAID_EXECUTION_PEER_MISMATCH` and `gyblos_never_sent: true`.
