@@ -193,9 +193,10 @@ once that owner is written, so a process killed at any moment never leaves one
 without an owner. The next buyer or seller on the same computer replaces a lock
 whose process ended. A physical Mac recognizes its own locks after its network
 name changes, and replaces one from before a restart even if its process number
-is in use again. On a file system without hard links the file is written in
-place, so a kill at that instant can still leave an empty one; the rules below
-apply to it.
+is in use again. A lock copied or restored from another physical Mac stays, even
+if both have the same name. On a file system without hard links the file is
+written in place, so a kill at that instant can still leave an empty one; the
+rules below apply to it.
 
 Versions up to 0.1.0-beta.19 could leave an empty lock file. An empty one is
 replaced only when all of this holds:

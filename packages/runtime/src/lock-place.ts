@@ -68,7 +68,9 @@ const sameMachine = (owner: Recorded, here: Here) =>
   here.machine !== undefined && owner.machine === here.machine;
 
 export function samePlace(owner: Recorded, here: Here) {
-  return owner.host === here.host || sameMachine(owner, here);
+  return here.machine !== undefined && typeof owner.machine === 'string'
+    ? owner.machine === here.machine
+    : owner.host === here.host;
 }
 
 export function restartedSince(owner: Recorded, here: Here) {
