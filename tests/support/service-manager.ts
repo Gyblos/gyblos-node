@@ -91,7 +91,6 @@ async function start(definition: Definition) {
       TMPDIR: process.env.TMPDIR,
       ...definition.environment,
     },
-    detached: true,
     stdio: ['ignore', log, log],
   });
   closeSync(log);
@@ -99,7 +98,7 @@ async function start(definition: Definition) {
   child.unref();
 }
 
-export async function stopService(signal: NodeJS.Signals) {
+async function stopService(signal: NodeJS.Signals) {
   const pid = await runningPid();
   if (!pid) return false;
   process.kill(pid, signal);

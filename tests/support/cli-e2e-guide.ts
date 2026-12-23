@@ -8,6 +8,7 @@ const PAGES = 'apps/docs/content/docs';
 const BLOCK = /^```(\w+)\n([\s\S]*?)^```$/gm;
 const SHELLS = ['sh', 'powershell'];
 const COMMAND = 'gyblos ';
+const WRITTEN = /^\s*(?:sudo |\$ )?gyblos /gm;
 
 export async function cliE2eGuide(page: string) {
   const text = await readFile(
@@ -23,6 +24,11 @@ export async function cliE2eGuide(page: string) {
     .flatMap((block) => block.lines)
     .filter((line) => line.startsWith(COMMAND))
     .map((line) => line.trim().replaceAll(/ +/g, ' '));
+  assert.equal(
+    commands.length,
+    text.match(WRITTEN)?.length,
+    `${page} has a gyblos command this reader does not follow`,
+  );
   let next = 0;
   const take = (command: string) => {
     assert.equal(command, commands[next], `guide command ${next + 1}`);

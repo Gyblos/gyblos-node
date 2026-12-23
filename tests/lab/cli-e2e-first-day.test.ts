@@ -102,9 +102,11 @@ void test(
       for (const shown of [role.nodeId, role.owner, role.facilitator])
         assert.ok(ready.includes(shown), ready);
 
-      await seller.serving(guide.words('gyblos seller service install'));
+      guide.words('gyblos seller service install');
+      await seller.install();
       assert.match(await step('gyblos seller status'), /Result: RUNNING/);
-      await seller.serving(guide.words('gyblos seller service restart'));
+      guide.words('gyblos seller service restart');
+      await seller.restart();
 
       seller.registration.fund();
       const registered = await step(
@@ -123,7 +125,8 @@ void test(
         registered,
       );
       await seller.edit('publish = false', guide.setting('publish = '));
-      await seller.serving(guide.words('gyblos seller service restart'));
+      guide.words('gyblos seller service restart');
+      await seller.restart();
       guide.elsewhere('gyblos seller status --online');
       await firstDayListed(seller);
       const name = await seller.run(['seller', 'name', 'First day']);
@@ -136,7 +139,7 @@ void test(
       });
       const before = await firstDayFreeAnswer(buyer, chat);
       const counted = await step('gyblos seller status');
-      assert.match(counted, /last 24h.*1/, counted);
+      assert.match(counted, /last 24h\s+1 completed, 0 failed/, counted);
 
       await step(
         'gyblos seller rpc set',
@@ -151,7 +154,8 @@ void test(
         (await step('gyblos doctor --online')).trimEnd(),
         /Result: READY.*$/,
       );
-      await seller.serving(guide.words('gyblos seller service restart'));
+      guide.words('gyblos seller service restart');
+      await seller.restart();
       for (const limit of [
         ['max', '0.5'],
         ['auto', '0.2', '0.5'],

@@ -105,6 +105,27 @@ export async function cliE2eFirstDay() {
   };
   const serviceLog = () =>
     readFile(join(account.root, 'service-manager.log'), 'utf8').catch(() => '');
+  const serving = async (args: readonly string[]) => {
+    const before = (await bound()).length;
+    const done = await run(args);
+    assert.equal(done.code, 0, done.stdout + done.stderr);
+    const status = await cliE2eUntil(
+      async () => {
+        if ((await bound()).length === before) return undefined;
+        const shown = await run(['seller', 'status']);
+        return shown.code === 0 ? shown.stdout : undefined;
+      },
+      () => undefined,
+      `the seller runs after ${args.join(' ')}`,
+    ).catch(async (error: unknown) =>
+      assert.fail(`${String(error)}\n${await serviceLog()}`),
+    );
+    const direct: unknown = JSON.parse((await bound()).at(-1)!);
+    assert.ok(Array.isArray(direct));
+    await host.relay.add((await role()).nodeId, direct.map(String));
+    return status;
+  };
+  const service = { run, serving };
   return {
     host,
     registration,
@@ -112,34 +133,17 @@ export async function cliE2eFirstDay() {
     configPath,
     role,
     run,
-    serviceLog,
     async edit(from: string | RegExp, to: string) {
       const text = await readFile(configPath, 'utf8');
       const edited = text.replace(from, () => to);
       assert.notEqual(edited, text, `settings without ${String(from)}`);
       await writeFile(configPath, edited);
     },
-    async serving(args: readonly string[]) {
-      const before = (await bound()).length;
-      const done = await run(args);
-      assert.equal(done.code, 0, done.stdout + done.stderr);
-      const status = await cliE2eUntil(
-        async () => {
-          if ((await bound()).length === before) return undefined;
-          const shown = await run(['seller', 'status']);
-          return shown.code === 0 ? shown.stdout : undefined;
-        },
-        () => undefined,
-        `the seller runs after ${args.join(' ')}`,
-      );
-      const direct: unknown = JSON.parse((await bound()).at(-1)!);
-      assert.ok(Array.isArray(direct));
-      await host.relay.add((await role()).nodeId, direct.map(String));
-      return status;
-    },
+    install: () => service.serving(['seller', 'service', 'install']),
+    restart: () => service.serving(['seller', 'service', 'restart']),
     async close() {
       try {
-        await run(['seller', 'service', 'uninstall']);
+        await service.run(['seller', 'service', 'uninstall']);
       } finally {
         for (const close of [host.close, registration.close, account.close])
           await close();

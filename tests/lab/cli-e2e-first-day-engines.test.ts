@@ -70,11 +70,14 @@ async function sellsForFree(
     await ok(['seller', 'register'], { answers: ['yes'] }),
     /Registered: this seller may now publish\./,
   );
-  await seller.serving(['seller', 'service', 'install']);
+  await seller.install();
   await firstDayListed(seller);
   const buyer = await firstDayBuyer(seller, use.model);
   await firstDayFreeAnswer(buyer, ['buyer', 'chat', '--seller', role.nodeId]);
-  assert.match(await ok(['seller', 'status']), /last 24h.*1/);
+  assert.match(
+    await ok(['seller', 'status']),
+    /last 24h\s+1 completed, 0 failed/,
+  );
   assert.deepEqual(seller.host.chain.errors(), []);
 }
 
