@@ -28,6 +28,7 @@ export const BUYER_API = {
   ERROR_CODE_FIELD: 'gyblos_code',
   CONTEXT_LENGTH_EXCEEDED: 'context_length_exceeded',
   NEVER_SENT_FIELD: 'gyblos_never_sent',
+  UNCHARGED_FIELD: 'gyblos_uncharged',
   VERSION: 2,
   POLICY_CHANGED_STATUS: 412,
   POLICY_CHANGED_CODE: 'BUYER_POLICY_CHANGED',
