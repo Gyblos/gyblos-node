@@ -13,6 +13,7 @@ import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { contractCompletion, type Completion } from '../support/fake-openai';
 
 const EXTRA_MS = 3000;
+const PUBLICATION_MS = 250;
 
 void test(
   'a seller from the public list that published while it was answering takes the next question at once',
@@ -60,6 +61,43 @@ void test(
         `before ${Math.round(plain)} ms, after ${Math.round(next)} ms`,
       );
       assert.ok(next - plain < EXTRA_MS, `${next} after ${plain}`);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'the next question waits for the only seller of the public list when the answer ends before it is listed again',
+  { timeout: CLI_E2E.hostMs },
+  async () => {
+    let held: Promise<unknown> = Promise.resolve();
+    const host = await cliE2eHost();
+    try {
+      const seller = await host.seller(
+        CLI_E2E_OFFERS.PAID,
+        CLI_E2E_PRICES.LOW,
+        undefined,
+        (response) => void held.then(() => contractCompletion('ok')(response)),
+      );
+      const buyer = await host.buyer([seller], cliE2eAnySeller(host));
+      await cliE2eListed(host, seller);
+      await buyer.start();
+      host.index.slowPublications(PUBLICATION_MS);
+      let answer = () => {};
+      held = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      const during = buyer.ask('during');
+      await cliE2eUntil(
+        async () => ((await cliE2eIsListed(host, seller)) ? undefined : true),
+        () => seller.current().finished()?.stderr,
+        'the seller to publish that it is busy',
+      );
+      answer();
+      assert.equal((await during).execution, 'paid');
+      const next = await buyer.ask('at once');
+      assert.equal(next.execution, 'paid', JSON.stringify(next.error));
     } finally {
       await host.close();
     }

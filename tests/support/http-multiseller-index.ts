@@ -1,6 +1,7 @@
 // Actual in-memory discovery handler behind an owned loopback HTTP server; no deployed index access.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { HTTP_STATUS, LOCALHOST } from '@gyblos/config';
 import type { SolanaNetwork } from '@gyblos/config/network';
@@ -35,6 +36,7 @@ export async function httpMultiIndex(
     ...options,
   });
   let available = true;
+  let publicationMs = 0;
   let reads = 0;
   let writes = 0;
   let forbidden = 0;
@@ -63,7 +65,10 @@ export async function httpMultiIndex(
           outgoing.writeHead(HTTP_STATUS.serviceUnavailable).end();
           return;
         }
-      } else writes++;
+      } else {
+        writes++;
+        await delay(publicationMs);
+      }
       const result = await app.request(
         new Request(origin + incoming.url, {
           method: incoming.method,
@@ -89,6 +94,9 @@ export async function httpMultiIndex(
     origin,
     available: (value: boolean) => {
       available = value;
+    },
+    slowPublications: (ms: number) => {
+      publicationMs = ms;
     },
     baseUrl: origin + '/v1',
     storage,

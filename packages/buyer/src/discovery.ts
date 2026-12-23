@@ -241,7 +241,14 @@ function awaitsListing(
   const pinned = config.pinnedNodeId;
   const missing = ({ nodeId }: Pick<StaticControlSeller, 'nodeId'>) =>
     !listed.has(nodeId);
-  if (!pinned) return accepted.some(missing);
+  if (!pinned && accepted.some(missing)) return true;
+  if (!pinned)
+    return Boolean(
+      config.discovery?.open &&
+      options.openRelay &&
+      !options.excluded?.size &&
+      !listed.size,
+    );
   return (
     !listed.has(pinned) &&
     (config.sellers.some(({ nodeId }) => nodeId === pinned)
