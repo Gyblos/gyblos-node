@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { executeApiKey } from '@gyblos/buyer/api-key-execution';
+import { emptyUsdcApi, usdcApiKeyBadge } from '@gyblos/desktop/usdc-api-model';
 import {
   createBuyerApiKeys,
   type ConfirmKeyCharge,
@@ -9,6 +10,7 @@ import {
 import {
   BUYER_KEY_CHARGE,
   BUYER_KEY_CODES,
+  parseBuyerApiKeysSnapshot,
 } from '@gyblos/protocol/buyer-api-keys';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 
@@ -69,6 +71,20 @@ void test('a reservation in doubt blocks only its own seller and stays counted a
   const [summary] = (await keys.snapshot()).keys;
   assert.equal(summary?.spentAtomic, '15');
   assert.equal(summary.reservedAtomic, '60');
+});
+
+void test('a new key can be created while an earlier reservation is in doubt', async (t) => {
+  const { keys } = await killedDuringQuestion();
+  t.after(() => keys.close());
+  const { id } = await keys.create('Another tool', '100');
+  const snapshot = parseBuyerApiKeysSnapshot(await keys.snapshot());
+  assert.equal(snapshot.blocked, true);
+  assert.equal(snapshot.stopped, undefined);
+  assert.equal(snapshot.keys.at(-1)?.id, id);
+  assert.equal(
+    usdcApiKeyBadge({ ...emptyUsdcApi(), snapshot }, snapshot.keys.at(-1)!),
+    'Active',
+  );
 });
 
 void test('a question for another seller does not wait for the proof of the seller in doubt', async (t) => {

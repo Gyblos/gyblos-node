@@ -10,6 +10,7 @@ export function BudgetReview({
   copyError: string;
 }) {
   const { summary } = buyer.state;
+  const unconfirmed = summary.blocked || !!summary.uncertain;
   return (
     <>
       {(buyer.state.error || copyError || summary.blocked) && (
@@ -19,15 +20,14 @@ export function BudgetReview({
             'An unfinished payment needs review. New messages are blocked.'}
         </p>
       )}
-      {(summary.blocked || buyer.state.canCheckChannels) &&
-        summary.available && (
-          <Button
-            disabled={buyer.busy}
-            onClick={() => void buyer.run({ action: X402_ACTION.REVIEW })}
-          >
-            {summary.blocked ? 'Check payment status' : 'Check channel status'}
-          </Button>
-        )}
+      {(unconfirmed || buyer.state.canCheckChannels) && summary.available && (
+        <Button
+          disabled={buyer.busy}
+          onClick={() => void buyer.run({ action: X402_ACTION.REVIEW })}
+        >
+          {unconfirmed ? 'Check payment status' : 'Check channel status'}
+        </Button>
+      )}
     </>
   );
 }

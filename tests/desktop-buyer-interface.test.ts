@@ -225,7 +225,7 @@ void test('key setup uses the selected key and connects each coding tool in one 
   assert.doesNotMatch(keys, /GYBLOS_API_KEY|KeyConfiguration/);
   assert.match(
     keys,
-    /const connectLocked =\s+busy \|\|\s+!!snapshot\?\.blocked \|\|\s+\(!!state\.error && state\.error !== connection\.error\);/,
+    /const connectLocked =\s+busy \|\|\s+!!snapshot\?\.stopped \|\|\s+\(!!state\.error && state\.error !== connection\.error\);/,
   );
   assert.match(
     keys,
