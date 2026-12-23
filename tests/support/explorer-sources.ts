@@ -127,10 +127,12 @@ export function chartSources(modelId: string): Answer {
     if (url.pathname === '/stats/chain')
       return {
         ...body,
-        buckets: body.buckets?.map((bucket) => ({
-          ...bucket,
-          gyblosClaimed: bucket.free ? PAID_OUT : null,
-        })),
+        buckets: windowBuckets(url.searchParams, 'populated', Date.now()).map(
+          (bucket) => ({
+            ...bucket,
+            gyblosClaimed: bucket.free ? PAID_OUT : null,
+          }),
+        ),
       };
     return answer(url);
   };
