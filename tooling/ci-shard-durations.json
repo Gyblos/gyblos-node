@@ -604,6 +604,8 @@
   "tests/lab/delegated-interrupted-close.test.ts": 5380249000,
   "tests/lab/delegated-interrupted-prefix-native.test.ts": 91893063000,
   "tests/lab/desktop-continue-limit.test.ts": 300000000,
+  "tests/lab/desktop-journey-checks.test.ts": 300000000,
+  "tests/lab/desktop-journey.test.ts": 300000000,
   "tests/lab/desktop-money-agreement.test.ts": 300000000,
   "tests/lab/desktop-preview-balance.test.ts": 306968500,
   "tests/lab/desktop-preview-catalog.test.ts": 260348500,
