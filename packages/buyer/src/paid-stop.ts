@@ -1,4 +1,8 @@
-import type { BuyerStopping } from '@gyblos/node/batch-buyer';
+import {
+  DeclinedChannelRequest,
+  type BuyerStopping,
+} from '@gyblos/node/batch-buyer';
+import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import type { SessionApproval } from '@gyblos/node/session-accounting';
 
@@ -32,7 +36,15 @@ export function stoppableTurn(current: AbortSignal) {
     dispatched() {
       dispatched = true;
     },
-    close: () => current.removeEventListener('abort', cancel),
+    refused: (error: unknown, nodeId: string) =>
+      halt.signal.aborted && error instanceof UnsentSellerBusyError
+        ? new DeclinedChannelRequest(nodeId)
+        : error,
+    close({ selections, sending }: SessionState, id: string) {
+      selections.delete(id);
+      sending.delete(id);
+      current.removeEventListener('abort', cancel);
+    },
   };
 }
 
