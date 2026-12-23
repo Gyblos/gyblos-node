@@ -49,6 +49,7 @@ export function endedChannel(entry: BatchPoolEntry | undefined, now: number) {
     entry.legacy ||
     entry.requestId !== null ||
     entry.uncertain ||
+    stored.notCreated ||
     stored.retiredSellerNodeIds !== undefined
   )
     return false;
