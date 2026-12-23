@@ -2,8 +2,9 @@ export async function checkAnswerActions(scenario: string) {
   const maxAttempts = 200;
   const pollMs = 40;
   const inputSettleMs = 50;
-  const controlPx = 28;
-  const expectedModel = 'qwen3-0.6b';
+  const controlPx = 24;
+  const savedModel = 'Qwen3 0.6B';
+  const selectedModel = 'Qwen3 30B-A3B';
   const disabledOpacity = '0.4';
   async function waitFor<T>(
     read: () => T | null | undefined | false,
@@ -24,6 +25,50 @@ export async function checkAnswerActions(scenario: string) {
     );
   const opacity = (element: Element) => getComputedStyle(element).opacity;
 
+  if (scenario === 'spacing') {
+    const approvedGapPx = 4;
+    const buttons = await waitFor(() => {
+      const found = document.querySelectorAll(
+        '.chat-answer .answer-actions > button:not(.ui-icon-button)',
+      );
+      return found.length > 1 && [...found];
+    }, 'The turn has fewer than two text buttons');
+    const [first, second] = buttons.map((item) => item.getBoundingClientRect());
+    if (!first || !second || second.left - first.right !== approvedGapPx)
+      throw new Error('The buttons of a turn that needs attention touch');
+    document.documentElement.dataset.probePassed = 'yes';
+    return;
+  }
+  if (scenario === 'held-enter') {
+    const input = await waitFor(
+      () =>
+        document.querySelector<HTMLTextAreaElement>(
+          'textarea[aria-label="Your message"]:not(:disabled)',
+        ),
+      'The composer is missing',
+    );
+    input.focus();
+    document.execCommand('insertText', false, 'A draft.');
+    await new Promise((resolve) => setTimeout(resolve, inputSettleMs));
+    const before = answers().length;
+    const enter = (repeat: boolean) =>
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          repeat,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    enter(true);
+    await new Promise((resolve) => setTimeout(resolve, inputSettleMs));
+    if (input.value !== 'A draft.' || answers().length !== before)
+      throw new Error('A held Enter sent the draft');
+    enter(false);
+    await waitFor(() => answers().length > before, 'One Enter sent nothing');
+    document.documentElement.dataset.probePassed = 'yes';
+    return;
+  }
   if (answers().length < 2) {
     const input = await waitFor(
       () =>
@@ -68,6 +113,7 @@ export async function checkAnswerActions(scenario: string) {
       const name = label
         .querySelector<HTMLElement>('.pk-answer-model-name')
         ?.textContent.trim();
+      const expectedModel = answer === latest ? selectedModel : savedModel;
       if (name !== expectedModel)
         throw new Error(
           'An answer names ' + name + ' instead of ' + expectedModel,
@@ -91,18 +137,21 @@ export async function checkAnswerActions(scenario: string) {
     );
     if (!target) throw new Error('Missing a latest answer action');
     target.disabled = true;
+    actions(latest)[1]?.focus();
     await waitFor(
       () => opacity(target) === disabledOpacity,
       'A disabled answer action on the latest answer looks enabled',
     );
   } else if (scenario === 'reveal') {
-    for (const answer of earlier)
-      for (const action of actions(answer))
-        if (opacity(action) !== '0')
-          throw new Error('An earlier answer shows its actions at rest');
-    for (const action of actions(latest))
-      if (opacity(action) !== '1')
-        throw new Error('The latest answer hides its actions');
+    for (const answer of list) {
+      const model = answer.querySelector('.pk-answer-model');
+      if (!model || opacity(model) !== '1')
+        throw new Error('An answer hides its model');
+      const figures = answer.querySelector('.preview-response-summary');
+      for (const part of [...actions(answer), ...(figures ? [figures] : [])])
+        if (opacity(part) !== '0')
+          throw new Error('An answer shows more than its model at rest');
+    }
     const first = earlier[0];
     if (!first) throw new Error('Missing an earlier answer');
     const target = actions(first)[0];
@@ -117,11 +166,6 @@ export async function checkAnswerActions(scenario: string) {
       () => opacity(target) === '0',
       'Leaving the answer keeps its actions visible',
     );
-  } else if (scenario === 'narrow') {
-    for (const answer of list)
-      for (const action of actions(answer))
-        if (opacity(action) !== '1')
-          throw new Error('A narrow layout hides an answer action');
   } else {
     throw new Error('Unknown scenario: ' + scenario);
   }

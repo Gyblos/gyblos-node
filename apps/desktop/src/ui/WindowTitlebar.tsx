@@ -1,11 +1,5 @@
 // Shared window header. Navigation and panel actions never invoke inference or payment services.
 import {
-  ArrowLeft,
-  ArrowRight,
-  Info,
-  SidebarSimple,
-} from '@phosphor-icons/react';
-import {
   useLayoutEffect,
   useRef,
   useSyncExternalStore,
@@ -22,6 +16,8 @@ import type { ChatController } from './chat-controller';
 import { MAIN_NAV, UI_VIEW } from './constants';
 import { ConversationMenu } from './ConversationMenu';
 import { useDesktopNetwork } from './DesktopNetworkState';
+import { networkSelectorVisible, useDeveloperMode } from './developer-mode';
+import { ArrowLeft, ArrowRight, Info, SidebarSimple } from './Icons';
 import type { View } from './model-types';
 import type { Navigation } from './navigation-state';
 import { IconButton } from './UI';
@@ -71,11 +67,13 @@ function useTitleBounds() {
 }
 function PaymentNetworkLabel({ notify }: { notify(message: string): void }) {
   const { network, pending, switchable, select } = useDesktopNetwork();
+  const developer = useDeveloperMode();
   const choose = (next: SolanaNetwork) => {
     void select(next).then((selected) => {
       if (!selected) notify(NETWORK_SWITCH_FAILED);
     });
   };
+  if (!networkSelectorVisible(developer, network)) return null;
   return (
     <div
       className="preview-network"

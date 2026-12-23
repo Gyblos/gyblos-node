@@ -95,7 +95,7 @@ void test('an answer shows the model that answered with its lab mark', () => {
   );
   assert.match(
     html,
-    /^<span class="pk-answer-model"><span class="model-mark" data-model="qwen3-0\.6b" aria-hidden="true">[\s\S]*?<\/span><span class="pk-answer-model-name">qwen3-0\.6b<\/span><\/span>$/,
+    /^<span class="pk-answer-model"><span class="model-mark" data-family="qwen" data-model="qwen3-0\.6b" aria-hidden="true">[\s\S]*?<\/span><span class="pk-answer-model-name" title="qwen3-0\.6b">Qwen3 0\.6B<\/span><\/span>$/,
   );
 });
 

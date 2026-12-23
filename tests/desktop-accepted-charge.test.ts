@@ -228,7 +228,7 @@ const record = {
   free: false,
   policy,
 };
-const COST = { amount: '0.000010', unit: 'USDC', kind: 'recorded' };
+const COST = { amount: '0.00001', unit: 'USDC', kind: 'recorded' };
 function stoppedTurn(text: string) {
   const chat = new ChatController('chat');
   const model = { id: 'm', name: 'm', free: false };

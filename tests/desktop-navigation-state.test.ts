@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { BILLING_TABS } from '@gyblos/desktop/catalog-state';
 import {
   back,
   createNavigation,
@@ -11,6 +10,7 @@ import {
   navigate,
   UI_VIEW,
 } from '@gyblos/desktop/navigation-state';
+import { BILLING_TABS } from '@gyblos/desktop/ui-constants';
 
 void test('history shortcuts preserve editing and open dialog keyboard behavior', () => {
   const event = {

@@ -529,16 +529,6 @@ html .app.desktop-frame .preview-status-trigger:hover {
   font-size: 13px;
   color: var(--muted);
 }
-.preview-metric-icon {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  margin-bottom: 14px;
-  color: var(--ink);
-  background: var(--raised);
-  border-radius: 7px;
-}
 .preview-metric-card dd {
   margin: 0;
   display: flex;
@@ -591,7 +581,6 @@ html .app.desktop-frame .preview-status-trigger:hover {
   .preview-metric-card dd > span {
     white-space: nowrap;
   }
-  .preview-metric-icon,
   .preview-metric-card dd {
     margin: 0;
   }
@@ -1698,14 +1687,6 @@ html .app.desktop-frame .content .preview-model-summary {
   gap: 4px;
   min-width: 0;
 }
-.desktop-frame .preview-model-mode:not(:empty) {
-  padding: 2px 8px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--muted);
-  font-size: 11px;
-  white-space: nowrap;
-}
 .desktop-frame .preview-model-stats small {
   color: var(--muted);
   font-size: 11px;
@@ -1718,8 +1699,7 @@ html .app.desktop-frame .content .preview-model-summary {
   html .app.desktop-frame .content .preview-model-summary {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
   }
-  .desktop-frame .preview-model-summary .preview-model-stats,
-  .desktop-frame .preview-model-summary .preview-model-mode {
+  .desktop-frame .preview-model-summary .preview-model-stats {
     display: none;
   }
 }
@@ -2299,8 +2279,7 @@ html .app.desktop-frame .composer-bottom .ui-composer-action {
   white-space: nowrap;
 }
 .desktop-frame .pk-code-title::before {
-  content: '·';
-  margin-right: 8px;
+  content: none;
 }
 html .app.desktop-frame .pk-code-copy {
   display: inline-flex;
@@ -2483,14 +2462,6 @@ html
   height: 18px;
   padding: 0 6px;
   font-size: 11px;
-}
-html .app.desktop-frame .pk-badge-line .pk-tag {
-  height: 16px;
-  padding: 0 5px;
-  border-radius: var(--pk-radius-tag);
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-  color: color-mix(in srgb, var(--muted) 55%, var(--ink));
 }
 html .app.desktop-frame .ui-badge {
   height: 20px;
@@ -2859,9 +2830,7 @@ html[data-density='compact']
   ) {
   font-size: var(--ui-font);
 }
-html[data-density='compact']
-  .app.desktop-frame
-  :is(.pk-tag, .ui-badge):not(.pk-badge-line .pk-tag) {
+html[data-density='compact'] .app.desktop-frame :is(.pk-tag, .ui-badge) {
   gap: 4px;
   height: 18px;
   padding: 0 6px;
@@ -2876,15 +2845,6 @@ html[data-density='compact']
   .app.desktop-frame
   .ui-icon-tile
   :is(.model-artwork, .model-mark, svg) {
-  width: 16px;
-  height: 16px;
-}
-html[data-density='compact'] .app.desktop-frame .preview-metric-icon {
-  width: 24px;
-  height: 24px;
-  margin-bottom: 10px;
-}
-html[data-density='compact'] .app.desktop-frame .preview-metric-icon svg {
   width: 16px;
   height: 16px;
 }

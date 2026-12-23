@@ -1,7 +1,7 @@
 import { usdcDigits } from '../funding/model';
 
 const FULL_PERCENT = 100n;
-const LAST_CHECKED = ' · last checked';
+const LAST_CHECKED = ', last checked';
 
 export type ComposerCap = { spentAtomic: string; limitAtomic: string };
 export type ComposerLimit =

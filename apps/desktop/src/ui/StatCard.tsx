@@ -1,7 +1,7 @@
-import { ChartBar, Question, type Icon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 
 import { USAGE_CALENDAR } from './constants';
+import { Question } from './Icons';
 import { IconButton } from './UI';
 
 const MIN_VISIBLE_CHANGE = 0.1;
@@ -23,7 +23,6 @@ export function StatGrid({ children }: { children: ReactNode }) {
 export function StatCard({
   label,
   value,
-  icon: IconComponent = ChartBar,
   change,
   comparison = 'Change from the same portion of the previous period',
   detail,
@@ -31,7 +30,6 @@ export function StatCard({
 }: {
   label: string;
   value: string | number | null;
-  icon?: Icon;
   change?: number | null;
   comparison?: string;
   detail?: string;
@@ -40,9 +38,6 @@ export function StatCard({
   return (
     <dl className="preview-metric-card">
       <dt>
-        <span className="preview-metric-icon" aria-hidden="true">
-          <IconComponent size={17} />
-        </span>
         {label}
         {help && (
           <IconButton
@@ -60,23 +55,18 @@ export function StatCard({
             ? metricNumber.format(value)
             : (value ?? '—')}
         </span>
-        <small
-          className="preview-metric-change"
-          data-direction={
-            change == null || change === 0 ? 'flat' : change > 0 ? 'up' : 'down'
-          }
-          title={change == null ? 'Percentage change unavailable' : comparison}
-        >
-          {change == null
-            ? '—'
-            : change !== 0 && Math.abs(change) < MIN_VISIBLE_CHANGE
+        {change != null && (
+          <small
+            className="preview-metric-change"
+            data-direction={change === 0 ? 'flat' : change > 0 ? 'up' : 'down'}
+            title={comparison}
+          >
+            {change !== 0 && Math.abs(change) < MIN_VISIBLE_CHANGE
               ? (change > 0 ? '+' : '−') + '<0.1%'
               : metricPercent.format(change / USAGE_CALENDAR.percentScale)}
-          <span className="sr-only">
-            {' '}
-            {change == null ? 'Percentage change unavailable' : comparison}
-          </span>
-        </small>
+            <span className="sr-only"> {comparison}</span>
+          </small>
+        )}
         {detail && <small className="preview-metric-detail">{detail}</small>}
       </dd>
     </dl>

@@ -1,8 +1,7 @@
 // Local source-backed service marks shared by connection lists and chat menus.
 // Unknown/custom tools retain a generic SVG icon rather than invented branding.
-import { PlugsConnected } from '@phosphor-icons/react';
-
 import { AGENT_CLIENT } from '../constants';
+import { PlugsConnected } from './Icons';
 
 const SERVICE_MARKS: Record<string, { file: string; monochrome?: boolean }> = {
   [AGENT_CLIENT.CLAUDE_CODE]: { file: 'claudecode-color' },

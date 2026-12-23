@@ -1,7 +1,6 @@
 // Presents payment choices without creating sessions or accessing wallet state.
-import { CurrencyCircleDollar } from '@phosphor-icons/react';
-
 import { PAYMENT_METHOD, type PaymentMethod } from '../constants';
+import { CurrencyCircleDollar } from './Icons';
 import { ChoiceCard } from './UI';
 
 export function PaymentMethodSelector({

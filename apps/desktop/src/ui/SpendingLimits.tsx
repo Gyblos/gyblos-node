@@ -1,4 +1,3 @@
-import { Gauge, Key } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
@@ -11,6 +10,7 @@ import { x402BudgetInput } from '../x402-model';
 import { ActionButton } from './ActionButton';
 import { AmountField } from './AmountField';
 import { ChannelContinuation } from './ChannelContinuation';
+import { Gauge, Key } from './Icons';
 import { Modal } from './Modal';
 import { chatSpentAtomic } from './spent-detail';
 import { TONE, type Tone } from './status-tone';
@@ -316,15 +316,15 @@ function SpendingBreakdown({
     <section className="preview-panel" aria-label="Spending breakdown">
       <h3>Spending</h3>
       <div className="preview-panel-row">
-        <span>Chat · current session</span>
+        <span>Chat, current session</span>
         <strong>{money(chat)}</strong>
       </div>
       <div className="preview-panel-row">
-        <span>API keys · lifetime</span>
+        <span>API keys, lifetime</span>
         <strong>{money(keySpent)}</strong>
       </div>
       <div className="preview-panel-row">
-        <span>Remaining · chat</span>
+        <span>Remaining in chat</span>
         <strong>
           {chat === null
             ? 'Unavailable'

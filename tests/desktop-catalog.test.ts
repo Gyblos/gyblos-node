@@ -3,61 +3,29 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  MAIN_NAV,
-  matchesCatalog,
-  MODEL_FILTER,
-  MODELS,
-  UI_VIEW,
-} from '@gyblos/desktop/catalog-state';
-import {
   authorizeDemo,
   DEMO_ACCOUNT,
   DEMO_AUTH,
 } from '@gyblos/desktop/demo-account';
 import { chatModelFamily } from '@gyblos/desktop/model-mark';
 import { TOOLS } from '@gyblos/desktop/tools';
+import { MAIN_NAV, MODELS, UI_VIEW } from '@gyblos/desktop/ui-constants';
 
 void test('desktop full catalog exposes all five model families with a lab mark', () => {
   assert.equal(MODELS.length, 5);
   assert.equal(new Set(MODELS.map((item) => item.id)).size, 5);
   for (const item of MODELS) assert.notEqual(chatModelFamily(item), null);
 });
-void test('desktop catalog searches model and family without case or outer whitespace', () => {
-  assert.deepEqual(
-    MODELS.filter((item) => matchesCatalog(item, ' OPENAI ', MODEL_FILTER.ALL)),
-    [MODELS[1]],
-  );
-});
-void test('desktop catalog free filter excludes paid illustrative offers', () => {
-  assert.deepEqual(
-    MODELS.filter((item) => matchesCatalog(item, '', MODEL_FILTER.FREE)),
-    MODELS.slice(0, 2),
-  );
-});
-void test('desktop catalog category and search combine rather than override each other', () => {
-  assert.equal(
-    MODELS.filter((item) =>
-      matchesCatalog(item, 'deepseek', MODEL_FILTER.CODING),
-    ).length,
-    1,
-  );
-  assert.equal(
-    MODELS.filter((item) =>
-      matchesCatalog(item, 'deepseek', MODEL_FILTER.REASONING),
-    ).length,
-    0,
-  );
-});
 void test('desktop buyer navigation has one stable destination per task', () => {
   assert.deepEqual(
     MAIN_NAV.map((item) => [item.name, item.label]),
     [
-      [UI_VIEW.CHAT, 'Chat'],
+      [UI_VIEW.CONNECT, 'Connect agents'],
       [UI_VIEW.MODELS, 'Models'],
-      [UI_VIEW.TOOLS, 'Plugins'],
-      [UI_VIEW.CONNECT, 'API keys'],
+      [UI_VIEW.CHAT, 'Chat'],
       [UI_VIEW.ACTIVITY, 'Usage'],
       [UI_VIEW.PAYMENTS, 'Billing'],
+      [UI_VIEW.TOOLS, 'Plugins'],
     ],
   );
 });

@@ -153,10 +153,18 @@ export async function checkAutoSeller(
   async function selectAuto() {
     const previous = document.querySelector('.toast')?.textContent;
     trigger.click();
+    const row = await until('model row', () =>
+      document.querySelector<HTMLButtonElement>(
+        '[data-model-row="' + model + '"]',
+      ),
+    );
+    row.click();
     const auto = await until('Auto seller', () =>
       Array.from(
-        document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'),
-      ).find((row) => row.textContent.includes('Auto · ' + model)),
+        document.querySelectorAll<HTMLButtonElement>(
+          '.preview-seller-flyout [data-strategy]:not(:disabled)',
+        ),
+      ).find((strategy) => strategy.textContent.startsWith('Auto')),
     );
     auto.click();
     return until('selection result', () => {

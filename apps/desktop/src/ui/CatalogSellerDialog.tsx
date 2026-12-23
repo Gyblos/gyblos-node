@@ -1,11 +1,20 @@
-import { Check, PushPin, Shuffle } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { BUTTON_VARIANT } from './constants';
+import { Check, PushPin, Shuffle } from './Icons';
 import { ChoiceMenu } from './Management';
 import { Modal } from './Modal';
+import { chatModelFamily } from './model-mark';
+import { LISTED_FEE } from './model-price';
+import { modelTitle } from './model-title';
 import type { ModelOption } from './model-types';
+import { ModelMark } from './ModelMark';
 import { OfferTable } from './OfferTable';
+import {
+  SELLER_STRATEGY,
+  type SellerStrategy,
+  type useSellerPick,
+} from './seller-pick';
 import { SellerChannelReview } from './SellerChannelReview';
 import { lowestRate } from './SellerStrategies';
 import { TONE } from './status-tone';
@@ -19,8 +28,7 @@ type Props = {
     'payer' | 'maxAtomic'
   > | null;
   offers: readonly ModelOption[];
-  selected: string;
-  automatic: boolean;
+  pick: ReturnType<typeof useSellerPick<ModelOption>>;
   auto?: () => void;
   choose(id: string): void;
   close(): void;
@@ -29,25 +37,15 @@ export function CatalogSellerDialog({
   name,
   offers,
   policy,
-  selected,
-  automatic,
+  pick,
   auto,
   choose,
   close,
 }: Props) {
-  const [offerId, setOfferId] = useState<string>(() =>
-    !automatic && offers.some((o) => o.id === selected) ? selected : '',
-  );
-  const [strategy, setStrategy] = useState<'Auto' | 'Cheapest'>(() =>
-    auto ? 'Auto' : 'Cheapest',
-  );
+  const { manual, choice, expired, strategy, pickOffer, pickStrategy } = pick;
   const [reviewId, setReviewId] = useState<string>();
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<'Price' | 'Seller'>('Price');
-  const manual = offers.find((o) => o.id === offerId);
-  const expired = Boolean(offerId && !manual);
-  const cheapest = lowestRate(offers);
-  const choice = manual ?? (strategy === 'Cheapest' ? cheapest : undefined);
   const filtered = matchingOffers(offers, name, sort, query);
   const review = reviewId
     ? offers.find((offer) => offer.offerId === reviewId && !offer.free)
@@ -56,7 +54,16 @@ export function CatalogSellerDialog({
   if (review)
     return <SellerChannelReview model={review} policy={policy} close={close} />;
   return (
-    <Modal title={name} size="lg" close={close}>
+    <Modal
+      title={modelTitle(name)}
+      lead={
+        offers[0] && (
+          <ModelMark family={chatModelFamily(offers[0])} name={name} />
+        )
+      }
+      size="lg"
+      close={close}
+    >
       <div className="preview-seller-drawer">
         <CatalogSellerActions
           offers={offers}
@@ -73,34 +80,52 @@ export function CatalogSellerDialog({
           choice={choice}
           strategy={strategy}
           automaticAvailable={!!auto}
-          change={(value) => {
-            setOfferId('');
-            setStrategy(value);
-          }}
+          change={pickStrategy}
         />
-        <div className="ui-toolbar">
-          <SearchField
-            label="Search sellers"
-            placeholder="Search sellers or quantization"
-            value={query}
-            onValueChange={setQuery}
-          />
-          <ChoiceMenu
-            label="Sort sellers"
-            value={sort}
-            options={['Price', 'Seller']}
-            onChange={setSort}
-          />
-        </div>
+        <SellerSearch
+          query={query}
+          sort={sort}
+          search={setQuery}
+          order={setSort}
+        />
         <OfferTable
           name={name}
           offers={filtered}
           selected={choice?.id}
-          choose={setOfferId}
+          choose={pickOffer}
           icon={Check}
         />
       </div>
     </Modal>
+  );
+}
+
+function SellerSearch({
+  query,
+  sort,
+  search,
+  order,
+}: {
+  query: string;
+  sort: 'Price' | 'Seller';
+  search(value: string): void;
+  order(value: 'Price' | 'Seller'): void;
+}) {
+  return (
+    <div className="ui-toolbar">
+      <SearchField
+        label="Search sellers"
+        placeholder="Search sellers or quantization"
+        value={query}
+        onValueChange={search}
+      />
+      <ChoiceMenu
+        label="Sort sellers"
+        value={sort}
+        options={['Price', 'Seller']}
+        onChange={order}
+      />
+    </div>
   );
 }
 
@@ -125,8 +150,10 @@ function CatalogSellerActions(
         </Button>
       )}
       <span className="ui-help-text">
-        {props.offers.length} offers · advertised input / output per million
-        tokens
+        {props.offers.length === 1
+          ? '1 offer'
+          : props.offers.length + ' offers'}
+        , input / output per 1M tokens, {LISTED_FEE}
       </span>
       <Button
         variant={BUTTON_VARIANT.PRIMARY}
@@ -153,40 +180,39 @@ function StrategyControls({
   manual?: ModelOption;
   expired: boolean;
   choice?: ModelOption;
-  strategy: 'Auto' | 'Cheapest';
+  strategy: SellerStrategy;
   automaticAvailable: boolean;
-  change(value: 'Auto' | 'Cheapest'): void;
+  change(value: SellerStrategy): void;
 }) {
   return (
     <>
-      {' '}
       <div
         className="preview-strategy"
         role="group"
         aria-label="Seller selection"
       >
         <Button
-          aria-pressed={!manual && strategy === 'Auto'}
+          aria-pressed={!manual && strategy === SELLER_STRATEGY.AUTO}
           disabled={!automaticAvailable}
           onClick={() => {
-            change('Auto');
+            change(SELLER_STRATEGY.AUTO);
           }}
         >
           Auto
         </Button>
         <Button
-          aria-pressed={!manual && strategy === 'Cheapest'}
+          aria-pressed={!manual && strategy === SELLER_STRATEGY.CHEAPEST}
           onClick={() => {
-            change('Cheapest');
+            change(SELLER_STRATEGY.CHEAPEST);
           }}
         >
           Cheapest
         </Button>
         <Button disabled>
-          Fastest <Tag>Unavailable</Tag>
+          Fastest <Tag>Soon</Tag>
         </Button>
         <Button disabled>
-          Most reliable <Tag>Unavailable</Tag>
+          Most reliable <Tag>Soon</Tag>
         </Button>
       </div>
       <div
@@ -200,7 +226,7 @@ function StrategyControls({
           <strong>
             {manual
               ? 'Selected offer'
-              : strategy === 'Auto'
+              : strategy === SELLER_STRATEGY.AUTO
                 ? 'Gyblos picks the seller'
                 : 'Lowest combined input and output rate'}
           </strong>
