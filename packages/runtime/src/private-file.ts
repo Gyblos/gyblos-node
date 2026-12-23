@@ -517,56 +517,68 @@ async function instanceAt(path: string) {
     .digest('hex');
 }
 
-async function sweep(path: string, dead: Stats) {
+async function instanceIfDead(path: string) {
+  const instance = await instanceAt(path);
+  if (!(await abandoned(path, await lstat(path)))) return fail();
+  if ((await instanceAt(path)) !== instance) return fail();
+  return instance;
+}
+
+async function withdraw(path: string, created: Created) {
+  await sameFile(created.file, path, PROCESS_LOCK.maxBytes)
+    .then(() => unlink(path))
+    .catch(() => {});
+  OWN_FILES.delete(created.id);
+  await created.file.close();
+}
+
+async function sweep(path: string, replaced: Stats) {
   const directory = dirname(path);
   const prefix = `${basename(path)}.`;
   for (const name of await readdir(directory)) {
     if (!name.startsWith(prefix)) continue;
     const left = join(directory, name);
-    if (
+    const unused = async () =>
       name.endsWith(PROCESS_LOCK.successorSuffix) ||
       (left === guardOf(path) && !(await lockFileBlocked(left))) ||
       (PRIVATE_TEMPORARY_SUFFIX.test(name) &&
-        identity(await lstat(left)) === identity(dead))
-    )
-      await unlink(left).catch(() => {});
+        identity(await lstat(left)) === identity(replaced));
+    await unused()
+      .then((remove) => (remove ? unlink(left) : undefined))
+      .catch(() => {});
   }
 }
 
-async function succeed(
-  path: string,
-  dead: string,
-  claim: string,
-  claimed: Created,
-) {
+async function replaceDead(path: string, dead: string, claim: string) {
+  const guard = await create(guardOf(path));
   try {
-    const inspected = await lstat(path);
+    if (!guard) await instanceIfDead(guardOf(path));
+    const replaced = await lstat(path);
     if ((await instanceAt(path)) !== dead) fail();
     await rename(claim, path);
-    await sweep(path, inspected).catch(() => {});
-    return claimed;
-  } catch (error) {
-    await sameFile(claimed.file, claim, PROCESS_LOCK.maxBytes)
-      .then(() => unlink(claim))
-      .catch(() => {});
-    OWN_FILES.delete(claimed.id);
-    await claimed.file.close();
-    throw error;
+    await sweep(path, replaced).catch(() => {});
+  } finally {
+    if (guard) await withdraw(guardOf(path), guard);
   }
 }
 
 async function takeOver(path: string, tag?: string): Promise<Created> {
-  if (await lockFileBlocked(guardOf(path))) fail();
-  const dead = await instanceAt(path);
-  let last = path;
+  const dead = await instanceIfDead(path);
   let instance = dead;
   for (;;) {
-    if (await lockFileBlocked(last)) fail();
     const claim = `${path}.${instance}${PROCESS_LOCK.successorSuffix}`;
     const claimed = await create(claim, tag);
-    if (claimed) return succeed(path, dead, claim, claimed);
-    instance = await instanceAt(claim);
-    last = claim;
+    if (!claimed) {
+      instance = await instanceIfDead(claim);
+      continue;
+    }
+    try {
+      await replaceDead(path, dead, claim);
+      return claimed;
+    } catch (error) {
+      await withdraw(claim, claimed);
+      throw error;
+    }
   }
 }
 

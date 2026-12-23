@@ -120,12 +120,10 @@ async function writeSequence(
     await rm(temporary, { force: true });
   }
 }
-// Read-only form of the checks openSellerSequence runs first: it never creates the directory, writes the
-// file or takes the lock. Returns whether a leftover lock (which an operator must inspect) is present.
 export async function inspectSellerSequence(options: {
   environment: HomeEnvironment;
   nodeId: string;
-}): Promise<{ lockPresent: boolean }> {
+}): Promise<{ lockBlocked: boolean }> {
   try {
     controlHex(options.nodeId, PUBLIC_RECORD_LIMITS.publicKeyBytes);
     await assertPrivateDirectory(homeLayout(options.environment).roles.seller);
@@ -142,7 +140,7 @@ export async function inspectSellerSequence(options: {
     unavailable();
   }
   return {
-    lockPresent: await processLockBlocked(
+    lockBlocked: await processLockBlocked(
       rolePathIn(
         options.environment,
         P2P_ROLES.SELLER,

@@ -35,9 +35,14 @@ all the runtime process lock, which appears only with its owner written.
   creates a claim, `<lock>.<digest>.next`, where the digest names that exact
   dead file and its content. Only one process can create it. It then checks that
   the dead lock is still there and renames the claim over it. If a claimant
-  dies, its claim is a dead lock too and has one successor of its own. The new
-  holder removes the claims left behind. A takeover guard left by an earlier
-  version still blocks while its owner may be alive.
+  dies, its claim is a dead lock too and has one successor of its own. A file is
+  judged dead only if it is the same before and after the check, so a claim that
+  was withdrawn or was still being written has no successor. The new holder
+  removes the claims left behind.
+- **Earlier versions** take over under the guard, so the claimant also holds the
+  guard, `<lock>.takeover`, while it checks and renames. A guard that is there
+  already stays: it blocks while its owner may be alive, and a dead one keeps
+  earlier versions out until the new holder removes it.
 - **Dead** means that its owner is a process of this computer that ended. On
   Linux the owner also records its process namespace: a process number from
   another namespace says nothing until the file has been untouched for 10
@@ -60,9 +65,10 @@ all the runtime process lock, which appears only with its owner written.
   so a key file is complete or absent. It takes no lock for that: setups running
   at once use the key that got the name first, and a lock left by a container
   that no longer exists would block every later setup. An empty key file is
-  replaced with the same proof as an empty lock. Setup reaches a key only while
-  `role.json` does not record it, so no address was ever shown for it. A key
-  file with any content is never replaced.
+  replaced with the same proof as an empty lock, under `key-repair.lock`: only
+  that rare repair can meet a lock from a lost container. Setup reaches a key
+  only while `role.json` does not record it, so no address was ever shown for
+  it. A key file with any content is never replaced.
 
 ## Consequences
 
@@ -82,8 +88,8 @@ all the runtime process lock, which appears only with its owner written.
 ## Alternatives considered
 
 - Drop an empty lock once it is old. A suspended owner would lose its lock.
-- Keep the takeover guard and make it replaceable. The guard needs a guard of
-  its own; tests that interleave three processes at each file operation found
-  two holders.
+- Keep the takeover guard as the only protection and make it replaceable. The
+  guard needs a guard of its own; tests that interleave three processes at each
+  file operation found two holders.
 - Operating system locks (`flock`). Node.js does not offer them, and earlier
   versions would not honor them.

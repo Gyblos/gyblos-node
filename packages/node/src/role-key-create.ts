@@ -9,6 +9,7 @@ import {
   PRIVATE_TEMPORARY_SUFFIX,
   privateTemporaryPath,
 } from '@gyblos/runtime/private-file';
+import { WINDOWS } from '@gyblos/runtime/private-mode';
 
 const errorCode = (error: unknown) =>
   error instanceof Error && 'code' in error ? String(error.code) : '';
@@ -29,11 +30,22 @@ async function writeKey(path: string, text: string) {
   }
 }
 
+async function syncFolder(path: string) {
+  if (WINDOWS) return;
+  const folder = await open(path, 'r');
+  try {
+    await folder.sync();
+  } finally {
+    await folder.close();
+  }
+}
+
 async function publishKey(staged: string, path: string, text: string) {
   try {
-    await link(staged, path).catch((error: unknown) => {
+    await link(staged, path).catch(async (error: unknown) => {
       if (!NO_HARD_LINK_CODES.has(errorCode(error))) throw error;
-      return writeKey(path, text);
+      await unlink(staged);
+      await writeKey(path, text);
     });
   } catch (error) {
     if (errorCode(error) !== 'EEXIST') throw error;
@@ -78,6 +90,7 @@ export async function ensureRoleKey(
       await writeKey(staged, text);
       if (found) await replaceEmptyKey(staged, path);
       else await publishKey(staged, path, text);
+      await syncFolder(dirname(path)).catch(() => {});
     } finally {
       await unlink(staged).catch(() => {});
     }

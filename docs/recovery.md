@@ -209,12 +209,16 @@ answer. `gyblos buyer` then names the file when it starts. Stop every buyer or
 seller that uses the home and try again. Ask before you delete a lock in the
 `payments` folder.
 
+A container that starts again in less than 10 seconds after it took a lock can
+be refused once: on Linux, the process of an earlier container is judged only
+after its lock has been untouched for 10 seconds. Start it again.
+
 A kill can also leave a `.tmp` or `.next` file beside a lock. It blocks nothing,
 and the next process that replaces the lock removes the `.next` ones.
 
 Setup makes key files the same way. If an earlier version left an empty key
 file, run setup again: it replaces the file under the same two conditions, and
-never one that has any content.
+never one that has any content. It holds `key-repair.lock` while it does so.
 
 ## Offline abrupt-exit acceptance
 

@@ -24,7 +24,7 @@ async function next() {
 let contended = '';
 async function turn(path: unknown = contended) {
   if (!contended || !String(path).startsWith(contended)) return;
-  if (/\.(?:tmp|stale)$/.test(String(path))) return;
+  if (String(path).endsWith('.tmp')) return;
   answer('turn');
   await next();
 }

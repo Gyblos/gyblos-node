@@ -128,7 +128,7 @@ for (const { name, leave } of abandonedLocks())
         ),
       );
       assert.deepEqual(await inspectSellerSequence(run.options), {
-        lockPresent: false,
+        lockBlocked: false,
       });
       const next = await (await openSellerSequence(run.options)).next();
       assert.ok(next > first);

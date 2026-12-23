@@ -787,7 +787,7 @@
   "packages/node/src/observation-buffer.ts": 7,
   "packages/node/src/policy-free.ts": 5,
   "packages/node/src/public-records.ts": 4,
-  "packages/node/src/public-sequence.ts": 4,
+  "packages/node/src/public-sequence.ts": 2,
   "packages/node/src/publisher.ts": 7,
   "packages/node/src/reading-speed.ts": 7,
   "packages/node/src/receipt-buyer.ts": 4,

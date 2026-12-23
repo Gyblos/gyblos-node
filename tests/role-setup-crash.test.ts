@@ -8,7 +8,7 @@ import {
   utimes,
   writeFile,
 } from 'node:fs/promises';
-import { basename, dirname } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
 
 import { FILE_MODES } from '@gyblos/config';
@@ -61,6 +61,16 @@ for (const role of ROLES)
               if (before[index])
                 assert.equal(await readFile(path, 'utf8'), before[index]);
             assert.equal((await publicRole(role)).nodeId, config.nodeId);
+            const used = await Promise.all(
+              paths.map((path) => readFile(path, 'utf8')),
+            );
+            const folder = dirname(paths[0]!);
+            for (const name of await readdir(folder))
+              if (name.endsWith('.tmp'))
+                assert.ok(
+                  !used.includes(await readFile(join(folder, name), 'utf8')),
+                  `second copy of a used key at ${step}`,
+                );
           },
         }),
     );
