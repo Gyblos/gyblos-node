@@ -515,8 +515,10 @@ content is not encrypted.
   arrived (see Block checkpoints in [payment sessions](payment-sessions.md)).
   The chat saves the amount with the turn (`recordCharge` in `chat-state.ts`),
   so a turn with partial text stops saying that its charge is unknown, and the
-  response and conversation details show the amount. A turn with no text keeps
-  its notice. Without that acceptance, the review still waits for the channel's
+  response and conversation details show the amount. **Spend** in conversation
+  details adds real and Testnet USDC apart; an amount paid outside the selected
+  network's payment history reads "elsewhere". A turn with no text keeps its
+  notice. Without that acceptance, the review still waits for the channel's
   settlement.
 - A question the app itself stops before sending, or that the buyer proves it
   never sent, is never shown as an unknown charge, also while another payment is

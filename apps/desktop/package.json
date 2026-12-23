@@ -47,6 +47,7 @@
     "./quick-actions": "./src/ui/quick-actions.ts",
     "./held-enter": "./src/ui/held-enter.ts",
     "./seller-pick": "./src/ui/seller-pick.ts",
+    "./spend-total": "./src/ui/spend-total.ts",
     "./chat-usage": "./src/ui/chat-usage.ts",
     "./menu-keyboard": "./src/ui/menu-keyboard.ts",
     "./response-summary": "./src/ui/ResponseSummary.tsx",
