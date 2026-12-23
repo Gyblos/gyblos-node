@@ -129,13 +129,15 @@ void test('control reads cached readiness without describing or invoking the eng
   assert.equal(observed.readiness().busy, false);
 });
 
-void test('absolute stream timeout releases admission and never publishes a late signature', async () => {
+void test('absolute stream timeout releases admission and never publishes a late signature', async (context) => {
   const { createSellerControlService } = await import('@gyblos/node/control');
   const { serveControlStream } =
     await import('@gyblos/transport-iroh/control-server');
   const { encodeControlFrame } =
     await import('@gyblos/protocol/control-framing');
   const source = await controlFixture();
+  const queryMs = 30;
+  context.mock.timers.enable({ apis: ['setTimeout'] });
   let resume = () => {};
   let finish = () => {};
   const held = new Promise<void>((resolve) => {
@@ -148,6 +150,7 @@ void test('absolute stream timeout releases admission and never publishes a late
     context: source.context,
     nodeSigner: source.nodeSigner,
     ownerSigner: async (bytes) => {
+      context.mock.timers.tick(queryMs);
       await held;
       const signature = await source.ownerSigner(bytes);
       finish();
@@ -179,7 +182,7 @@ void test('absolute stream timeout releases admission and never publishes a late
         async finish() {},
       },
     },
-    { ...service, queryMs: 30 },
+    { ...service, queryMs },
     session,
     source.request.params.buyerNodeId,
     () => {
