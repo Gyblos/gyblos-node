@@ -16,7 +16,7 @@ import {
 import type { OpeningProgress } from './batch-buyer-types';
 import { connectionLost, remoteBusy } from './buyer-paid-error';
 import { OPENING_PROGRESS_PHASES } from './constants';
-import { bounded, busyPause } from './operation';
+import { bounded, growingPause } from './operation';
 
 type OpeningPhaseProgress = Omit<OpeningProgress, 'requestId'>;
 type OpeningRecovery = NonNullable<SessionBuyer['openingRecovery']>;
@@ -85,7 +85,11 @@ function handOver<T>(
   signal: AbortSignal,
 ): () => Promise<T> {
   return async () => {
-    const pause = busyPause(signal);
+    const pause = growingPause(
+      BATCH_SESSION_DEFAULTS.busyResendMs,
+      BATCH_SESSION_DEFAULTS.busyResendMaxMs,
+      signal,
+    );
     for (;;)
       try {
         return await send();

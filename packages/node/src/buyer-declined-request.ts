@@ -1,3 +1,4 @@
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
   BATCH_METHODS,
   BatchChannelError,
@@ -17,7 +18,7 @@ import {
 import { closeBatchChannel } from './batch-buyer-close';
 import type { BuyerBatchContext } from './batch-buyer-types';
 import { remoteBusy, UnsentSellerBusyError } from './buyer-paid-error';
-import { busyPause } from './operation';
+import { growingPause } from './operation';
 
 type DeclinedCode =
   typeof SESSION_CODES.REQUEST_DECLINED | typeof PAID_EXECUTION_CODES.ENGINE;
@@ -54,7 +55,11 @@ async function provenSnapshot<Remote extends BatchDestination>(
   signal: AbortSignal,
   halt: AbortSignal | undefined,
 ) {
-  const pause = busyPause(halt ? AbortSignal.any([signal, halt]) : signal);
+  const pause = growingPause(
+    BATCH_SESSION_DEFAULTS.busyResendMs,
+    BATCH_SESSION_DEFAULTS.busyResendMaxMs,
+    halt ? AbortSignal.any([signal, halt]) : signal,
+  );
   for (;;)
     try {
       return await context.rpc(BATCH_METHODS.SNAPSHOT, { channelId }, signal);

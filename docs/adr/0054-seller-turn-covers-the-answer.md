@@ -33,7 +33,9 @@ with one of those waits and asks again. Two things now go beside the turn:
   Openings use at most half of the seller's places, and at least one. Another
   new buyer is refused as busy and hands its deposit over again. The check of
   the fee payer's SOL counts every opening in progress. A seller whose model
-  failed takes no deposit, and one that is checking its model answers busy.
+  failed takes no deposit. One that is checking its model takes it only while
+  its previous check is still valid
+  ([ADR 0055](0055-serving-during-an-engine-check.md)).
 
 A question that has to wait for its turn is refused with its own code,
 `PAID_EXECUTION_BUSY`. It is not the code for a channel that already has a
@@ -50,7 +52,8 @@ The buyer:
   paid cannot be shown. The buyer asks the seller what it has accepted, and if
   that part is not in it, never sends its signature again and closes the channel
   without paying for the part. Once the chain proves that close, the buyer owes
-  nothing for the part, and the same seller can open a new channel;
+  nothing for the part and the same seller can open a new channel. A buyer that
+  is still running does not choose that seller again until it restarts;
 - hands the same signed deposit over again when the seller answers busy or
   closes the connection, after half a second at first and every two seconds
   later, so that several waiting buyers leave the seller free to answer. It

@@ -637,7 +637,8 @@ Once that charge and refund are verified, the channel is a closed channel like
 any other: automatic selection can use any seller, paid or free, and the same
 seller can open a new channel. The interrupted question itself stays refused for
 the same key. The same holds when the last part was signed but never shown nor
-paid; if nothing of that answer was charged, the question can be asked again.
+paid; if nothing of that answer was charged, the question can be asked again. A
+buyer that is still running does not choose that seller again until it restarts.
 
 The seller keeps an unaccepted request until the same buyer sends its next one
 on that channel. A buyer can't start another request while it holds a signature
@@ -1039,7 +1040,7 @@ busy:
    the buyer asks for a new quote on it. A seller opens a new buyer's channel
    also while it answers another buyer. Openings use at most half of the
    seller's places, one per buyer, and it takes no deposit while its model has
-   failed or is being checked. When the seller answers busy or closes the
+   failed or has no valid check. When the seller answers busy or closes the
    connection, the buyer hands over the same signed deposit again, after half a
    second at first and every two seconds later, until the quote ends, and then
    looks for it on chain. Only the first question waits for that,
