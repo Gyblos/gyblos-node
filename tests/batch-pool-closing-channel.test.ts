@@ -20,6 +20,20 @@ import {
   repeatStep,
 } from './support/pool-steps';
 
+async function markClosing(
+  paths: Parameters<typeof batchPoolChannelPaths>[0],
+  seller: string,
+) {
+  const { state } = batchPoolChannelPaths(paths, seller);
+  const record: unknown = JSON.parse(await readFile(state, 'utf8'));
+  assert.ok(typeof record === 'object' && record !== null);
+  await writeFile(
+    state,
+    JSON.stringify({ ...record, state: SESSION_STATES.CLOSING }),
+    { mode: 0o600 },
+  );
+}
+
 void test('a channel that is closing takes no new question and closes once the chain confirms it', async (t) => {
   const { real, close } = await poolReal();
   t.after(close);
@@ -43,14 +57,7 @@ void test('a question that finds its retired channel still closing is refused as
   const first = createBuyerSessionPool(f.options);
   await first.execute(await offer.quote(1), offer.input, t.signal);
   await first.close();
-  const { state } = batchPoolChannelPaths(f.paths, f.a.terms.sellerNodeId);
-  const record: unknown = JSON.parse(await readFile(state, 'utf8'));
-  assert.ok(typeof record === 'object' && record !== null);
-  await writeFile(
-    state,
-    JSON.stringify({ ...record, state: SESSION_STATES.CLOSING }),
-    { mode: 0o600 },
-  );
+  await markClosing(f.paths, f.a.terms.sellerNodeId);
   const [before] = await f.options.inspect();
   const buyer = createBuyerSessionPool({
     ...f.options,
@@ -65,4 +72,17 @@ void test('a question that finds its retired channel still closing is refused as
       error.code === SESSION_CODES.CLOSED,
   );
   assert.deepEqual(await f.options.inspect(), [before]);
+});
+
+void test('a closing channel with a question in doubt still answers that it is in doubt', async (t) => {
+  const { real, close } = await poolReal();
+  t.after(close);
+  assert.equal(await executeStep(real, new Set(), 0, 10), 'admitted');
+  const seller = sellerOf(real, 0);
+  await real.pool.begin(seller, 'cd'.repeat(16));
+  await markClosing(real.fixture.paths, seller);
+  assert.equal(
+    await repeatStep(real, 0),
+    `refused:${SESSION_CODES.UNVERIFIED}`,
+  );
 });

@@ -313,10 +313,7 @@ export async function openBatchBuyerPool(
       exclusive(async () => {
         const row = rowFor(id);
         const record = await poolChild(options.paths, row);
-        if (
-          batchOpeningAbsent(record) ||
-          record.state === SESSION_STATES.CLOSING
-        )
+        if (batchOpeningAbsent(record))
           return sessionFail(SESSION_CODES.CLOSED);
         if (
           row.requestId !== null ||
@@ -325,6 +322,8 @@ export async function openBatchBuyerPool(
           Object.hasOwn(record.requests, requestId)
         )
           return sessionFail(SESSION_CODES.UNVERIFIED);
+        if (record.state === SESSION_STATES.CLOSING)
+          return sessionFail(SESSION_CODES.CLOSED);
         await store.update((next) => {
           const row = next.entries.find(
             (entry) => entry.terms.sellerNodeId === id,
