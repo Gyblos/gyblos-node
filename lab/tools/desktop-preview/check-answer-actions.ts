@@ -39,6 +39,36 @@ export async function checkAnswerActions(scenario: string) {
     document.documentElement.dataset.probePassed = 'yes';
     return;
   }
+  if (scenario === 'held-enter') {
+    const input = await waitFor(
+      () =>
+        document.querySelector<HTMLTextAreaElement>(
+          'textarea[aria-label="Your message"]:not(:disabled)',
+        ),
+      'The composer is missing',
+    );
+    input.focus();
+    document.execCommand('insertText', false, 'A draft.');
+    await new Promise((resolve) => setTimeout(resolve, inputSettleMs));
+    const before = answers().length;
+    const enter = (repeat: boolean) =>
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          repeat,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    enter(true);
+    await new Promise((resolve) => setTimeout(resolve, inputSettleMs));
+    if (input.value !== 'A draft.' || answers().length !== before)
+      throw new Error('A held Enter sent the draft');
+    enter(false);
+    await waitFor(() => answers().length > before, 'One Enter sent nothing');
+    document.documentElement.dataset.probePassed = 'yes';
+    return;
+  }
   if (answers().length < 2) {
     const input = await waitFor(
       () =>

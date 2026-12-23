@@ -76,3 +76,9 @@ void test('two text buttons under an answer keep the approved space between them
   assert.equal(result.error, undefined, result.error);
   assert.equal(result.passed, 'yes');
 });
+
+void test('a held Enter keeps the draft in the rendered app and one press sends it', async () => {
+  const result = await probe(WIDE, "checkAnswerActions('held-enter')");
+  assert.equal(result.error, undefined, result.error);
+  assert.equal(result.passed, 'yes');
+});

@@ -51,6 +51,11 @@ inference. Chat, private key export and API key handlers remain unregistered.
 **Quick actions** (the sidebar's magnifier, ⌘K or Ctrl+K) finds a screen, a
 model or a saved chat.
 
+Holding Enter acts once: the window drops the repeated presses
+(`ignoreHeldEnter`), so an Enter that closes a dialog or opens a menu never also
+sends the draft or picks a paid offer. Shift+Enter still repeats new lines in
+the message box.
+
 The status bar shows **Update to** when the latest GitHub release is newer than
 the app and includes a build for this platform. Pressing it opens a small window
 that downloads the update with a progress bar. **Restart app** then installs it
