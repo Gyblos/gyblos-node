@@ -313,7 +313,10 @@ export async function openBatchBuyerPool(
       exclusive(async () => {
         const row = rowFor(id);
         const record = await poolChild(options.paths, row);
-        if (batchOpeningAbsent(record))
+        if (
+          batchOpeningAbsent(record) ||
+          record.state === SESSION_STATES.CLOSING
+        )
           return sessionFail(SESSION_CODES.CLOSED);
         if (
           row.requestId !== null ||
