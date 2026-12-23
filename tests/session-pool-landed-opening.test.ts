@@ -18,6 +18,7 @@ import {
 import type { SessionBlockBuyer } from '@gyblos/protocol/session-blocks';
 
 import { multisellerLoopback } from './support/multiseller-session';
+import { poolUnresolved } from './support/pool-unresolved';
 
 async function openingPool(
   t: TestContext,
@@ -300,7 +301,7 @@ for (const [history, check] of [
       const restarted = createBuyerSessionPool(fixture.options);
       t.after(restarted.close);
       if (check === 'job') await restarted.returnExpired(t.signal);
-      else assert.equal(await restarted.unresolved(), false);
+      else assert.equal(await poolUnresolved(restarted), false);
       assert.equal((await row())?.requestId, null);
       assert.equal((await row())?.uncertain, false);
       await restarted.execute(await second.quote(4), second.input, t.signal);
@@ -331,7 +332,7 @@ void test(
     await restarted.returnExpired(t.signal);
     assert.equal((await row())?.requestId, 'e'.repeat(32));
     assert.equal((await row())?.uncertain, true);
-    assert.equal(await restarted.unresolved(), false);
+    assert.equal(await poolUnresolved(restarted), false);
     assert.equal((await row())?.requestId, null);
     assert.equal((await row())?.uncertain, false);
   },
@@ -374,7 +375,7 @@ void test(
     t.after(restarted.close);
     const job = restarted.returnExpired(t.signal);
     await arrived;
-    const question = restarted.unresolved();
+    const question = poolUnresolved(restarted);
     setTimeout(release, 100);
     assert.equal(await question, false);
     await job;

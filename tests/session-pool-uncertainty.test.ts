@@ -9,6 +9,7 @@ import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { multisellerLoopback } from './support/multiseller-session';
+import { poolUnresolved } from './support/pool-unresolved';
 
 void test('failed delivery in A retains its commitment and blocks only A without retry', async (t) => {
   const fixture = await multisellerLoopback();
@@ -27,7 +28,7 @@ void test('failed delivery in A retains its commitment and blocks only A without
       new AbortController().signal,
     ),
   );
-  assert.equal(await buyer.unresolved(), true);
+  assert.equal(await poolUnresolved(buyer), true);
   const seller = fixture.a.terms.sellerNodeId;
   assert.equal(await buyer.unresolved(seller), true);
   assert.equal(await buyer.unresolved(fixture.b.terms.sellerNodeId), false);
@@ -161,7 +162,7 @@ void test('a request that fails before its execution is dispatched leaves the po
   const [after] = await inspectBatchPool(fixture.paths);
   assert.equal(after?.uncertain, false);
   assert.equal(after?.requestId, null);
-  assert.equal(await buyer.unresolved(), false);
+  assert.equal(await poolUnresolved(buyer), false);
   await buyer.execute(await offer.quote(3), offer.input, signal);
   const [served] = await inspectBatchPool(fixture.paths);
   assert.equal(

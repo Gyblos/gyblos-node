@@ -16,6 +16,7 @@ import type {
 } from '@gyblos/runtime/diagnostics';
 
 import { multisellerLoopback } from './support/multiseller-session';
+import { poolUnresolved } from './support/pool-unresolved';
 import { observedSettlement } from './support/settlement-observation';
 
 const WAIT_MS = 30_000;
@@ -117,7 +118,7 @@ void test('the seller confirms an unanswered request before the pool releases it
     return snapshot();
   });
   await hung.release();
-  assert.equal(await bounded(rig.buyer.unresolved()), false);
+  assert.equal(await bounded(poolUnresolved(rig.buyer)), false);
   assert.ok(confirmations > 0, 'the seller must confirm the outcome first');
   const [entry] = await inspectBatchPool(rig.fixture.paths);
   assert.equal(entry!.requestId, null);
@@ -136,7 +137,7 @@ void test('a seller that still holds the cut question is asked to close that cha
   const { cumulativeAtomic } = hung.seller.snapshot();
   await hung.release();
   assert.notEqual(hung.seller.snapshot().reservedAtomic, '0');
-  assert.equal(await bounded(rig.buyer.unresolved()), false);
+  assert.equal(await bounded(poolUnresolved(rig.buyer)), false);
   assert.equal(hung.seller.snapshot().state, SESSION_STATES.CLOSED);
   const entry = (await inspectBatchPool(rig.fixture.paths)).find(
     (row) => row.terms.sellerNodeId === rig.fixture.a.terms.sellerNodeId,
@@ -152,7 +153,7 @@ void test('a seller that refuses the next question as busy because it still hold
   const hung = await hangThirdRequest(t, rig);
   await hung.release('0');
   assert.equal(hung.seller.snapshot().reservedAtomic, '0');
-  assert.equal(await bounded(rig.buyer.unresolved()), false);
+  assert.equal(await bounded(poolUnresolved(rig.buyer)), false);
   assert.equal(hung.seller.snapshot().state, SESSION_STATES.OPEN);
   const same = rig.fixture.offers[0]!;
   const generated = same.generations();
@@ -166,7 +167,7 @@ void test('a seller that refuses the next question as busy because it still hold
   );
   assert.equal(same.generations(), generated);
   assert.equal(hung.seller.snapshot().state, SESSION_STATES.CLOSED);
-  assert.equal(await bounded(rig.buyer.unresolved()), false);
+  assert.equal(await bounded(poolUnresolved(rig.buyer)), false);
   const [entry] = await inspectBatchPool(rig.fixture.paths);
   assert.equal(entry!.requestId, null);
   assert.equal(entry!.uncertain, false);
@@ -182,10 +183,10 @@ void test('an unreachable seller keeps only itself blocked with a distinct statu
     return snapshot();
   });
   await hung.release();
-  assert.equal(await bounded(rig.buyer.unresolved()), true);
+  assert.equal(await bounded(poolUnresolved(rig.buyer)), true);
   await onlyItsSellerWaits(rig, SESSION_CODES.STATUS_UNKNOWN);
   answering = true;
-  assert.equal(await bounded(rig.buyer.unresolved()), false);
+  assert.equal(await bounded(poolUnresolved(rig.buyer)), false);
 });
 
 void test('a question for another seller does not wait for a silent seller in doubt', async (t) => {
@@ -222,7 +223,7 @@ void test('an unreachable seller is reported as a seller-proof diagnostic withou
     throw new Error('seller unreachable');
   });
   await hung.release();
-  assert.equal(await bounded(rig.buyer.unresolved()), true);
+  assert.equal(await bounded(poolUnresolved(rig.buyer)), true);
   const reported = records.filter(
     (record) => record.operation === BUYER_SELLER_PROOF_DIAGNOSTICS.operation,
   );
@@ -261,7 +262,7 @@ void test('a silent seller does not stop the buyer from observing its chain befo
   });
   await hung.release();
   const observed = rig.fixture.observations.get(sellerId) ?? 0;
-  assert.equal(await bounded(rig.buyer.unresolved()), true);
+  assert.equal(await bounded(poolUnresolved(rig.buyer)), true);
   assert.ok(
     (rig.fixture.observations.get(sellerId) ?? 0) > observed,
     'the chain must be observed even when the seller is silent',
@@ -280,7 +281,7 @@ void test('a seller with a different total keeps the unanswered request and only
     };
   });
   await hung.release();
-  assert.equal(await bounded(rig.buyer.unresolved()), true);
+  assert.equal(await bounded(poolUnresolved(rig.buyer)), true);
   await onlyItsSellerWaits(rig, SESSION_CODES.UNVERIFIED);
 });
 
@@ -318,7 +319,7 @@ void test('a finalized refund on the chain clears the unanswered request even wh
     'the finalized refund must be summarized',
   );
   assert.equal(attempts, BATCH_SESSION_DEFAULTS.sellerProofAttempts);
-  assert.equal(await bounded(rig.buyer.unresolved()), false);
+  assert.equal(await bounded(poolUnresolved(rig.buyer)), false);
   assert.equal((await entryFor()).requestId, null);
 });
 
@@ -331,7 +332,7 @@ void test('a seller that reports the channel closed does not release the unanswe
     state: SESSION_STATES.CLOSED,
   }));
   await hung.release();
-  assert.equal(await bounded(rig.buyer.unresolved()), true);
+  assert.equal(await bounded(poolUnresolved(rig.buyer)), true);
   await onlyItsSellerWaits(rig, SESSION_CODES.UNVERIFIED);
 });
 
@@ -344,7 +345,7 @@ void test('a seller that answers for another channel does not release the unansw
     channelId: rig.fixture.a.terms.mint,
   }));
   await hung.release();
-  assert.equal(await bounded(rig.buyer.unresolved()), true);
+  assert.equal(await bounded(poolUnresolved(rig.buyer)), true);
   await onlyItsSellerWaits(rig, SESSION_CODES.STATUS_UNKNOWN);
 });
 
@@ -385,7 +386,7 @@ void test('a diagnostics sink that throws does not change the unreachable-seller
     throw new Error('seller unreachable');
   });
   await hung.release();
-  assert.equal(await bounded(rig.buyer.unresolved()), true);
+  assert.equal(await bounded(poolUnresolved(rig.buyer)), true);
   assert.equal(attempts, BATCH_SESSION_DEFAULTS.sellerProofAttempts);
   await onlyItsSellerWaits(rig, SESSION_CODES.STATUS_UNKNOWN);
 });

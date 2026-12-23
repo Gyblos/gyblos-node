@@ -10,6 +10,7 @@ import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 
 import { batchDeferred } from './support/batch-deferred';
 import { multisellerLoopback } from './support/multiseller-session';
+import { poolUnresolved } from './support/pool-unresolved';
 
 void test('a stale preflight scan cannot clear uncertainty observed after it inspected live A', async (t) => {
   const fixture = await multisellerLoopback();
@@ -131,5 +132,5 @@ void test('a stale preflight scan cannot clear uncertainty observed after it ins
     'a newer uncertain obligation must survive the stale scan',
   );
   assert.equal(delivered, false);
-  assert.equal(await buyer.unresolved(), true);
+  assert.equal(await poolUnresolved(buyer), true);
 });

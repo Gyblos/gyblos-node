@@ -86,22 +86,16 @@ export function referencePrices(
     : undefined;
 }
 export function sellerDoubts(
-  manager: {
-    unresolved(nodeId: string): Promise<boolean>;
-    doubtful(): Promise<string[]>;
-  },
+  manager: { unresolved(nodeId: string): Promise<boolean> },
   state: KeyReviewState,
 ) {
   const keyInReview = async (nodeId: string) =>
     (await state.keysBlocked?.(nodeId)) === true;
-  return {
-    doubtful: manager.doubtful,
-    async unresolved(nodeId: string) {
-      if (await manager.unresolved(nodeId)) return true;
-      if (!(await keyInReview(nodeId))) return false;
-      await state.reviewKeys?.();
-      return keyInReview(nodeId);
-    },
+  return async (nodeId: string) => {
+    if (await manager.unresolved(nodeId)) return true;
+    if (!(await keyInReview(nodeId))) return false;
+    await state.reviewKeys?.();
+    return keyInReview(nodeId);
   };
 }
 export function noCandidateLeft(error: unknown) {

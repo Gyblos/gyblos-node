@@ -40,7 +40,6 @@ import {
   doubtfulSellers,
   followDoubts,
   settleDoubt,
-  settleDoubts,
 } from './session-pool-doubt';
 import {
   catalog,
@@ -278,8 +277,7 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
       signal: AbortSignal,
     ) => checkPoolInterrupted(options.inspect(), input, keyId, signal),
     ownsRequest: state.admission.ownsRequest,
-    unresolved: (id?: string) =>
-      id === undefined ? settleDoubts(state) : settleDoubt(state, id),
+    unresolved: (id: string) => settleDoubt(state, id),
     followDoubts: doubts.start,
     doubtful: () => doubtfulSellers(state),
     execute: (

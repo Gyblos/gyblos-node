@@ -177,10 +177,7 @@ export async function startSessionQuoteRuntime(
   state.checkHeldOpening = manager.checkHeldOpening;
   state.closedReview = manager;
   const preparing = startChannelPreparation(context, options, manager, state);
-  const router = sessionRouter(
-    context,
-    sellerDoubts(manager, state).unresolved,
-  );
+  const router = sessionRouter(context, sellerDoubts(manager, state));
   void manager.followDoubts().catch(reportOpeningFailure(context.diagnostics));
   const inspect = (run: () => ReturnType<typeof manager.reconcile>) => {
     if (router.activeRequests()) return sessionFail(SESSION_CODES.BUSY);

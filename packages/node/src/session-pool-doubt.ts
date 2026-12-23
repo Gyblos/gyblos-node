@@ -101,16 +101,6 @@ export function settleDoubt<Remote extends BatchDestination>(
 ): Promise<boolean> {
   return state.admission.settling(id, () => settle(state, id));
 }
-export async function settleDoubts<Remote extends BatchDestination>(
-  state: PoolState<Remote>,
-) {
-  if (await state.options.unresolved()) return true;
-  const entries = await state.options.inspect();
-  const results = await Promise.all(
-    entries.map((entry) => settleDoubt(state, entry.terms.sellerNodeId)),
-  );
-  return results.some(Boolean);
-}
 export async function doubtfulSellers<Remote extends BatchDestination>({
   admission,
   options,
