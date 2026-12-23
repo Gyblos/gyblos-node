@@ -35,6 +35,10 @@ export const MONEY_CASE = {
   WATCH_RETURN: 'watch-return',
   WATCH_OUTAGE: 'watch-outage',
   WATCH_DEPOSIT: 'watch-deposit',
+  WATCH_LISTS: 'watch-lists',
+  WATCH_BILLING: 'watch-billing',
+  WATCH_OTHER_WALLET: 'watch-other-wallet',
+  WATCH_SLOW_LIST: 'watch-slow-list',
 } as const;
 export type MoneyCase = (typeof MONEY_CASE)[keyof typeof MONEY_CASE];
 export const MONEY_PAGE = {

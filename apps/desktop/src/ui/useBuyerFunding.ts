@@ -79,11 +79,15 @@ export function useUnreadWallet(
   useEffect(() => {
     if (!unread) return;
     let live = true;
-    void observeBuyerFunding(payer).then((read) => {
-      if (live) setOwn(read);
-    });
+    const cancel = whenVisible(
+      () =>
+        void observeBuyerFunding(payer).then((read) => {
+          if (live) setOwn(read);
+        }),
+    );
     return () => {
       live = false;
+      cancel();
     };
   }, [unread, payer, since]);
   return useSharedSnapshot(unread ? own : undefined);
@@ -178,8 +182,9 @@ export function useBuyerFunding(
     return newest?.funding ?? null;
   }, [payer, offerId, reads, read]);
   useLayoutEffect(() => {
-    if (enabled) void verify();
+    const cancel = enabled ? whenVisible(() => void verify()) : undefined;
     return () => {
+      cancel?.();
       reads.cancel();
     };
   }, [enabled, verify, reads]);

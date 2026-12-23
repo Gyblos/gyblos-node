@@ -88,11 +88,12 @@ async function run(name: MoneyCase) {
   assert.ok('chain' in result && Array.isArray(result.chain));
   assert.ok('delays' in result && Array.isArray(result.delays));
   assert.ok('listsAfter' in result && 'reads' in result);
-  assert.ok('watched' in result && 'quiet' in result);
+  assert.ok('watched' in result && 'quiet' in result && 'listed' in result);
   return {
     reads: result.reads,
     watched: result.watched,
     quiet: result.quiet,
+    listed: result.listed,
     listsAfter: result.listsAfter,
     frames: result.frames.map(String),
     chain: result.chain.map(String),
@@ -339,8 +340,31 @@ void test('a failed balance is not retried while the window is hidden', async ()
 });
 
 void test('a deposit that ends while the window is hidden is read on return and never counted twice', async () => {
-  const { frames, watched } = await run(MONEY_CASE.WATCH_DEPOSIT);
+  const { frames, listed, watched } = await run(MONEY_CASE.WATCH_DEPOSIT);
   assert.equal(watched, 0, 'a hidden window read the balance');
+  assert.equal(listed, 0, 'a hidden window listed the channels');
   assert.doesNotMatch(frames.join('\n'), /2\.99/);
   assert.match(frames.at(-1)!, /Total USDC 1\.99 .*Available USDC 1\.00 /);
+});
+
+for (const [screen, name] of [
+  ['Chat with a channel opening', MONEY_CASE.WATCH_LISTS],
+  ['Billing', MONEY_CASE.WATCH_BILLING],
+] as const)
+  void test(`${screen} stops listing channels while the window is hidden`, async () => {
+    const { listed, quiet } = await run(name);
+    assert.equal(listed, 0, 'a hidden window listed the channels');
+    assert.ok(Number(quiet) > 1, 'it listed again on return');
+  });
+
+void test('a wallet that changes while the window is hidden is read on return', async () => {
+  const { frames, listed, watched } = await run(MONEY_CASE.WATCH_OTHER_WALLET);
+  assert.equal(watched, 0, 'a hidden window read the balance');
+  assert.equal(listed, 0, 'a hidden window listed the channels');
+  assert.match(frames.at(-1)!, /^5\.00 USDC .*Available USDC 5\.00 /);
+});
+
+void test('Total settles when listing the channels takes longer than the next balance read', async () => {
+  const { frames } = await run(MONEY_CASE.WATCH_SLOW_LIST);
+  assert.match(frames.at(-1)!, /Total USDC 5\.00 .*Available USDC 5\.00 /);
 });

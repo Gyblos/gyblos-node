@@ -1,11 +1,21 @@
 import { useBalanceWatch } from '@gyblos/desktop/use-balance-watch';
+import { useChannels } from '@gyblos/desktop/use-channels';
 
-import { MONEY_CASE, moneyChannel, wallet } from './desktop-money-case';
+import {
+  MONEY_CASE,
+  moneyChannel,
+  OTHER_PAYER,
+  READ_MS,
+  wallet,
+} from './desktop-money-case';
 import { seen, SETTLE_MS, sleep } from './desktop-money-host';
 
 export function WatchedWallet({ payer }: { payer: string }) {
-  const watched = location.hash.slice(1) === MONEY_CASE.WATCH_RETURN;
+  const name = location.hash.slice(1);
+  const watched =
+    name === MONEY_CASE.WATCH_RETURN || name === MONEY_CASE.WATCH_SLOW_LIST;
   useBalanceWatch(watched ? payer : undefined);
+  useChannels(() => {}, name === MONEY_CASE.WATCH_BILLING);
   return null;
 }
 
@@ -17,16 +27,29 @@ function show(visible: boolean) {
   document.dispatchEvent(new Event('visibilitychange'));
 }
 
+async function countHidden(change = () => {}) {
+  seen.reads = 0;
+  seen.lists = 0;
+  change();
+  await sleep(SETTLE_MS);
+  seen.watched = seen.reads;
+  seen.listed = seen.lists;
+}
+
 async function hide() {
   show(false);
   await sleep(SETTLE_MS);
-  seen.reads = 0;
+  await countHidden();
+}
+
+async function comeBack() {
+  show(true);
   await sleep(SETTLE_MS);
-  seen.watched = seen.reads;
 }
 
 export const watchCases = (
   setBusy: (busy: boolean) => void,
+  setPayer: (payer: string) => void,
 ): Record<string, () => Promise<void>> => ({
   [MONEY_CASE.WATCH_RETURN]: async () => {
     seen.reads = 0;
@@ -34,8 +57,7 @@ export const watchCases = (
     seen.quiet = seen.reads;
     await hide();
     wallet.atomic = '5000000';
-    show(true);
-    await sleep(SETTLE_MS);
+    await comeBack();
     show(false);
   },
   [MONEY_CASE.WATCH_OUTAGE]: async () => {
@@ -46,20 +68,44 @@ export const watchCases = (
     await sleep(SETTLE_MS);
     await hide();
     wallet.atomic = '5000000';
-    show(true);
-    await sleep(SETTLE_MS);
+    await comeBack();
   },
   [MONEY_CASE.WATCH_DEPOSIT]: async () => {
     setBusy(true);
     await sleep(SETTLE_MS);
     show(false);
-    seen.reads = 0;
-    wallet.atomic = '1000000';
-    wallet.channels = [moneyChannel(false)];
-    setBusy(false);
+    await countHidden(() => {
+      wallet.atomic = '1000000';
+      wallet.channels = [moneyChannel(false)];
+      setBusy(false);
+    });
+    await comeBack();
+  },
+  [MONEY_CASE.WATCH_OTHER_WALLET]: async () => {
+    await hide();
+    await countHidden(() => {
+      wallet.payer = OTHER_PAYER;
+      wallet.atomic = '5000000';
+      setPayer(OTHER_PAYER);
+    });
+    await comeBack();
+  },
+  [MONEY_CASE.WATCH_LISTS]: async () => {
+    wallet.channels = [moneyChannel(true)];
+    setBusy(true);
     await sleep(SETTLE_MS);
-    seen.watched = seen.reads;
-    show(true);
-    await sleep(SETTLE_MS);
+    await hide();
+    await comeBack();
+    seen.quiet = seen.lists;
+  },
+  [MONEY_CASE.WATCH_BILLING]: async () => {
+    await hide();
+    await comeBack();
+    seen.quiet = seen.lists;
+  },
+  [MONEY_CASE.WATCH_SLOW_LIST]: async () => {
+    wallet.listMs = 3 * READ_MS;
+    wallet.atomic = '5000000';
+    await sleep(4 * SETTLE_MS);
   },
 });

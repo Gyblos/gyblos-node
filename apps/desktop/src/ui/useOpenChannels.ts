@@ -1,6 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import type { DesktopChannelList } from '../channels-model';
+import { everyWhileVisible, whenVisible } from './balance-watch';
 import {
   CHANNEL_ROWS,
   channelMoneyKey,
@@ -64,8 +71,13 @@ export function useOpenChannels(
   }
   const sequence = useRef(0);
   const settled = useRef(0);
+  const reading = useRef({ balanceAtomic, balanceSince });
+  useLayoutEffect(() => {
+    reading.current = { balanceAtomic, balanceSince };
+  }, [balanceAtomic, balanceSince]);
   const refresh = useCallback(async () => {
     const id = ++sequence.current;
+    const listedWith = reading.current;
     const list =
       (await window.desktopChannels?.list().catch(() => null)) ?? null;
     if (id !== sequence.current) return;
@@ -74,12 +86,11 @@ export function useOpenChannels(
     const started = balanceReadsStarted();
     setRead(({ moneyKey, changedAfter }) => ({
       list,
-      balanceAtomic,
-      balanceSince,
+      ...listedWith,
       moneyKey: key ?? moneyKey,
       changedAfter: key !== null && key !== moneyKey ? started : changedAfter,
     }));
-  }, [balanceAtomic, balanceSince]);
+  }, []);
   const poll = useCallback(() => {
     if (settled.current === sequence.current) void refresh();
   }, [refresh]);
@@ -90,17 +101,20 @@ export function useOpenChannels(
     [payer],
   );
   useEffect(() => {
-    if (enabled) void refresh();
-  }, [enabled, busy, payer, preparedAt, refresh]);
+    if (enabled) return whenVisible(() => void refresh());
+  }, [enabled, busy, payer, preparedAt, balanceAtomic, refresh]);
+  useEffect(() => {
+    if (enabled && read.balanceSince !== balanceSince) return whenVisible(poll);
+  }, [enabled, read, balanceSince, poll]);
   useEffect(() => {
     if (!enabled) return;
     const until = preparedAt + CHANNEL_ROWS.preparedWatchMs;
     if (Date.now() >= until) return;
-    const timer = setInterval(() => {
-      if (Date.now() >= until) clearInterval(timer);
+    const stop = everyWhileVisible(CHANNEL_ROWS.preparedPollMs, () => {
+      if (Date.now() >= until) stop();
       else poll();
-    }, CHANNEL_ROWS.preparedPollMs);
-    return () => clearInterval(timer);
+    });
+    return stop;
   }, [enabled, preparedAt, poll]);
   const { list } = read;
   const money = channelMoney(list);
@@ -108,8 +122,7 @@ export function useOpenChannels(
   const waiting = enabled && (opening || BigInt(openingAtomic ?? '0') > 0n);
   useEffect(() => {
     if (!waiting) return;
-    const timer = setInterval(poll, CHANNEL_ROWS.pollMs);
-    return () => clearInterval(timer);
+    return everyWhileVisible(CHANNEL_ROWS.pollMs, poll);
   }, [waiting, poll]);
   return {
     ...money,

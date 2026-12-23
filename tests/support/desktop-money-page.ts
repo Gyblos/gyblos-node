@@ -115,7 +115,10 @@ async function openLong() {
 
 const cases: Record<string, () => Promise<void>> = {
   ...refundCases(listAgain, (active) => setActive(active)),
-  ...watchCases((busy) => setBusy(busy)),
+  ...watchCases(
+    (busy) => setBusy(busy),
+    (payer) => setPayer(payer),
+  ),
   [MONEY_CASE.DEPOSIT]: async () => {
     setBusy(true);
     await sleep(SHORT_TIMER_MS);
@@ -372,6 +375,7 @@ export async function startMoneyPage(react: ReactPorts) {
     reads: seen.reads,
     watched: seen.watched,
     quiet: seen.quiet,
+    listed: seen.listed,
     listsAfter: seen.lists - settledLists,
   });
   document.body.append(output);

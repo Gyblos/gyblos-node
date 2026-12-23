@@ -63,6 +63,7 @@
     "./composer-funding": "./src/ui/composer-funding.ts",
     "./composer-funding-view": "./src/ui/ComposerFunding.tsx",
     "./use-chat-funding": "./src/ui/useChatFunding.ts",
+    "./use-channels": "./src/ui/useChannels.ts",
     "./status-balance-view": "./src/ui/StatusBalance.tsx",
     "./chat-send": "./src/ui/chat-send.ts",
     "./chat-send-state": "./src/ui/chat-send-state.ts",

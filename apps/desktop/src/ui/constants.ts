@@ -18,7 +18,7 @@ export const BALANCE_RETRY = {
 export const BALANCE_WATCH = {
   returnMs: 100,
   addingFundsMs: 5_000,
-  visibleMs: 60_000,
+  visibleMs: 300_000,
   quietMs: 600_000,
 } as const;
 

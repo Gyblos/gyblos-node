@@ -140,16 +140,21 @@ The window also reads the balance by itself, so a top-up shows without
 **Refresh** (`watchBalance` in `balance-watch.ts`, started once by
 `useBalanceWatch` in `desktop-app.tsx`; the times are `BALANCE_WATCH` in
 `ui/constants.ts`). It reads when you return to the window, every five seconds
-while **Add funds** is open and every minute otherwise. After ten minutes with
-**Add funds** open and no change in the balance, it reads every minute too. A
-read never starts while the previous one of the watch is running, and a failed
-one leaves the figures as they are. A hidden or minimized window reads nothing:
-the watch stops, and the retries after a failure and the reads after a question
-or a channel change wait until the window is visible (`whenVisible`). Each read
-is four RPC calls, two of which count against the daily budget of the
-[RPC proxy](rpc-proxy.md#bindings-and-secrets). While Chat is open, each new
-reading also lists the channels, which reads the SOL balance with two more calls
-to the configured RPC.
+while **Add funds** is open and every five minutes otherwise. After ten minutes
+with **Add funds** open and no change in the balance, it reads every five
+minutes too. A read never starts while the previous one of the watch is running,
+returning again within five seconds waits for the rest of them, and a failed
+read leaves the figures as they are. In a hidden or minimized window the balance
+and the channel list are not read in the background: the watch and the list
+polls of Chat and Billing stop, and the retries after a failure and the reads
+after a question, a channel change or a wallet change wait until the window is
+visible (`whenVisible`). An action you started, such as sending a question or
+closing a channel, still finishes its own checks, and a recovery in progress
+keeps being checked. Each balance read is four RPC calls, two of which count
+against the daily budget of the [RPC proxy](rpc-proxy.md#bindings-and-secrets):
+24 per hour with the window visible. Listing the channels, which Chat does after
+each new reading and Billing every ten seconds, reads the SOL balance with two
+calls to the configured RPC, outside the proxy.
 
 **The Chat composer bar** shows **Total · USDC**, **Available · USDC** and **In
 open channels · USDC** from one calculation with Billing: `composerFigures` in

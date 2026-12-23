@@ -1,7 +1,11 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 
 import type { BuyerFunding } from '../funding/model';
-import { whenVisible, whenVisibleAfter } from './balance-watch';
+import {
+  everyWhileVisible,
+  whenVisible,
+  whenVisibleAfter,
+} from './balance-watch';
 import { CHANNEL_ROWS } from './channel-rows';
 import {
   knownTotal,
@@ -33,6 +37,10 @@ function useNewerBalance(
     const read = async (retries: number) => {
       await balanceReadsIdle();
       if (!live) return;
+      if (document.hidden) {
+        cancel = whenVisible(() => void read(retries));
+        return;
+      }
       const { funding } = await observeBuyerFunding(payer);
       if (!live) return;
       if (funding?.balanceAtomic == null) setFailedAfter(changedAfter);
@@ -93,8 +101,7 @@ function useUnseenRefund(
   const waiting = active && unseen;
   useEffect(() => {
     if (!waiting) return;
-    const timer = setInterval(poll, CHANNEL_ROWS.pollMs);
-    return () => clearInterval(timer);
+    return everyWhileVisible(CHANNEL_ROWS.pollMs, poll);
   }, [waiting, poll]);
   return unseen;
 }
