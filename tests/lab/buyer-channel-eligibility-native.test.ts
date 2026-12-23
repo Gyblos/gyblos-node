@@ -352,7 +352,7 @@ void test(
 );
 
 void test(
-  'a quote that expires during confirmed close leaves an unfunded replacement usable by the next request',
+  'a question whose quote expires during confirmed close is quoted again and answered on the unfunded replacement',
   { skip: NATIVE_CAPABILITY.transportSkip },
   async (t) => {
     const request = globalThis.fetch;
@@ -382,16 +382,14 @@ void test(
         return recordSettlement(...args);
       },
     );
-    const stale = await ask(4096);
-    assert.equal(stale.ok, false);
-    const stored = await buyerChannel();
-    assert.equal(stored?.empty, true);
-    assert.equal((await stale.json()).error[BUYER_API.NEVER_SENT_FIELD], true);
-    assert.equal(host.engine.attempts(), 1);
-    assert.deepEqual(host.finance.calls, ['deposit', 'refund']);
-    const fresh = await ask(64);
-    assert.equal(fresh.status, 200, await fresh.clone().text());
+    const requoted = await ask(4096);
+    assert.equal(requoted.status, 200, await requoted.clone().text());
+    assert.equal(offset, 60000);
     assert.equal(host.engine.attempts(), 2);
+    assert.deepEqual(host.finance.calls, ['deposit', 'refund', 'deposit']);
+    const next = await ask(64);
+    assert.equal(next.status, 200, await next.clone().text());
+    assert.equal(host.engine.attempts(), 3);
     assert.deepEqual(host.finance.calls, ['deposit', 'refund', 'deposit']);
   },
 );
