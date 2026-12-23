@@ -1,19 +1,23 @@
 import { useSyncExternalStore } from 'react';
 
 import { RESPONSE_METRICS } from '../constants';
+import type { X402Record } from '../x402-model';
 import { AnswerModel } from './AnswerModel';
 import type { ChatController } from './chat-controller';
 import type { ChatSession } from './chat-state';
 import { CHAT_ROLE } from './constants';
 import { X } from './Icons';
 import { Facts, Pair } from './Management';
+import { conversationSpend } from './spend-total';
 import { IconButton } from './UI';
 
 export function ConversationDetails({
   chat,
+  records,
   close,
 }: {
   chat: ChatController;
+  records: readonly X402Record[] | undefined;
   close(): void;
 }) {
   const { sessions, activeId } = useSyncExternalStore(
@@ -37,40 +41,19 @@ export function ConversationDetails({
           Send a message to see its model, seller and cost.
         </p>
       ) : (
-        <ConversationFacts session={session} />
+        <ConversationFacts session={session} records={records} />
       )}
     </aside>
   );
 }
 
-const SPEND_DIGITS = 6;
-function spentOn(answers: ChatSession['messages']) {
-  const paid = answers.filter((message) => !message.model.free);
-  if (!paid.length) return 'Free';
-  const totals = new Map<string, number>();
-  for (const { metrics } of paid)
-    if (metrics?.cost)
-      totals.set(
-        metrics.cost.unit,
-        (totals.get(metrics.cost.unit) ?? 0) + Number(metrics.cost.amount),
-      );
-  if (!totals.size) return 'Cost unavailable';
-  const known = [...totals]
-    .map(
-      ([unit, amount]) =>
-        amount.toLocaleString('en-US', {
-          maximumFractionDigits: SPEND_DIGITS,
-        }) +
-        ' ' +
-        unit,
-    )
-    .join(', ');
-  return paid.every((message) => message.metrics?.cost)
-    ? known
-    : 'At least ' + known;
-}
-
-function ConversationFacts({ session }: { session: ChatSession }) {
+function ConversationFacts({
+  session,
+  records,
+}: {
+  session: ChatSession;
+  records: readonly X402Record[] | undefined;
+}) {
   const answers =
     session?.messages.filter(
       (message) => message.role === CHAT_ROLE.ASSISTANT,
@@ -108,7 +91,7 @@ function ConversationFacts({ session }: { session: ChatSession }) {
             : '—'
         }
       />
-      <Pair label="Spend" value={spentOn(answers)} />
+      <Pair label="Spend" value={conversationSpend(answers, records)} />
       <Pair
         label="Avg. response"
         value={

@@ -449,12 +449,13 @@ export async function startSeller(
     }
     // A refresh refused by a concurrent change is retried at the next change or tick; it must not
     // invalidate the offer whose tick ran it. Any other failure still does.
-    offers.start(() =>
-      control.records.refresh().catch((error: unknown) => {
+    offers.start(async () => {
+      await control.records.refresh().catch((error: unknown) => {
         if (!(error instanceof ControlError && TRANSIENT.has(error.code)))
           throw error;
-      }),
-    );
+      });
+      void publication?.resume();
+    });
     disposers.push(() => offers.stop());
     const offerTicket = EndpointTicket.fromAddr(endpointAddress).toString();
     const writeReady = () =>

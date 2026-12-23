@@ -150,6 +150,34 @@ void test('a pinned seller found only in the index is reported unless this reque
   );
 });
 
+void test('an empty list is reported when any seller of the public list may answer', async (t) => {
+  const host = await rig(t, (run) => [empty, empty, empty, listing(run)]);
+  const { pinnedNodeId: _pinned, ...any } = host.config;
+  const open: Config = {
+    ...any,
+    sellers: [],
+    identity: { rpcUrl: 'https://rpc.test' },
+    discovery: { ...host.config.discovery, open: true },
+  };
+  const options = {
+    verifyIdentity: async () => true,
+    openRelay: 'https://relay.test',
+  };
+  assert.equal(await host.unlisted(open, options), true);
+  assert.equal(
+    await host.unlisted(open, {
+      ...options,
+      excluded: new Set(['b'.repeat(64)]),
+    }),
+    true,
+  );
+  assert.equal(
+    await host.unlisted(open, { verifyIdentity: async () => true }),
+    false,
+  );
+  assert.equal(await host.unlisted(open, options), false);
+});
+
 void test('a partial read reports nobody', async (t) => {
   const host = await rig(t, () => [() => discoveryResponse([], 'more')]);
   assert.equal(

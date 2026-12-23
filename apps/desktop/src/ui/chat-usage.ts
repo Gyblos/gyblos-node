@@ -1,14 +1,15 @@
 import { PAYMENT_METHOD } from '../constants';
 import type { ChatSession } from './chat-state';
 import { CHAT_ROLE } from './constants';
+import type { SpendCharge } from './spend-total';
 import type { UsageEvent } from './usage-period';
 import type { X402View } from './useX402';
 
-export type ChatUsage = UsageEvent & { model: string; chargeAtomic: string };
+export type ChatUsage = UsageEvent & SpendCharge & { model: string };
 
 export function chatUsage(
   conversations: readonly ChatSession[],
-  x402: X402View | undefined,
+  x402: { state: Pick<X402View['state'], 'summary'> } | undefined,
   onOpenChat: (id: string) => void,
 ): ChatUsage[] {
   const summary = x402?.state.summary;
@@ -41,6 +42,7 @@ export function chatUsage(
       source: 'Chat',
       model: match?.model ?? model,
       chargeAtomic: record.chargeAtomic,
+      policy: record.policy,
       tokens:
         metrics?.inputTokens != null && metrics.outputTokens != null
           ? metrics.inputTokens + metrics.outputTokens

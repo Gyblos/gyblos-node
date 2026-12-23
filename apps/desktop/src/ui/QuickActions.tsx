@@ -76,7 +76,7 @@ export function QuickActions(props: Props) {
   return (
     <Modal title="Quick actions" size="sm" close={props.close}>
       <SearchField
-        autoFocus
+        data-focus
         label="Search quick actions"
         placeholder="Search pages, models or chats"
         value={query}

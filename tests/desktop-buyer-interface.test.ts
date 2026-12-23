@@ -191,7 +191,10 @@ void test('the chat picker refreshes its balance on open', async () => {
     'apps/desktop/src/ui/ModelDropdown.tsx',
     'utf8',
   );
-  assert.match(picker, /onOpen=\{props.refreshFunding\}/);
+  assert.match(
+    picker,
+    /onOpen=\{\(\) => \{[^}]*props\.refreshFunding\?\.\(\);\s*\}\}/,
+  );
 });
 
 void test('history search consumes Escape before the window stop shortcut', async () => {

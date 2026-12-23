@@ -508,6 +508,11 @@ export function DesktopApp() {
           {view === UI_VIEW.CHAT && contextOpen && (
             <ConversationDetails
               chat={chatController}
+              records={
+                x402.state.summary.available
+                  ? x402.state.summary.records
+                  : undefined
+              }
               close={() => {
                 setContextOpen(false);
                 requestAnimationFrame(() =>

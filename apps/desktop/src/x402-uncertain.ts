@@ -3,6 +3,7 @@ import {
   isOpeningIntent,
   type DesktopRequestBinding,
 } from '@gyblos/node/desktop-opening';
+import type { SessionApproval } from '@gyblos/node/session-accounting';
 import { buyerAtomic, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
 import {
@@ -24,6 +25,7 @@ export interface UncertainCharge {
 export interface ObservedCharge {
   chargeAtomic: string;
   transaction: string | null;
+  sessionApproval?: SessionApproval;
 }
 export type ObserveCharge = (
   ref: DesktopRequestBinding,

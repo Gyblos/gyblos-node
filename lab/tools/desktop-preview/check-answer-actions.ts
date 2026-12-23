@@ -25,6 +25,50 @@ export async function checkAnswerActions(scenario: string) {
     );
   const opacity = (element: Element) => getComputedStyle(element).opacity;
 
+  if (scenario === 'spacing') {
+    const approvedGapPx = 4;
+    const buttons = await waitFor(() => {
+      const found = document.querySelectorAll(
+        '.chat-answer .answer-actions > button:not(.ui-icon-button)',
+      );
+      return found.length > 1 && [...found];
+    }, 'The turn has fewer than two text buttons');
+    const [first, second] = buttons.map((item) => item.getBoundingClientRect());
+    if (!first || !second || second.left - first.right !== approvedGapPx)
+      throw new Error('The buttons of a turn that needs attention touch');
+    document.documentElement.dataset.probePassed = 'yes';
+    return;
+  }
+  if (scenario === 'held-enter') {
+    const input = await waitFor(
+      () =>
+        document.querySelector<HTMLTextAreaElement>(
+          'textarea[aria-label="Your message"]:not(:disabled)',
+        ),
+      'The composer is missing',
+    );
+    input.focus();
+    document.execCommand('insertText', false, 'A draft.');
+    await new Promise((resolve) => setTimeout(resolve, inputSettleMs));
+    const before = answers().length;
+    const enter = (repeat: boolean) =>
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          repeat,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    enter(true);
+    await new Promise((resolve) => setTimeout(resolve, inputSettleMs));
+    if (input.value !== 'A draft.' || answers().length !== before)
+      throw new Error('A held Enter sent the draft');
+    enter(false);
+    await waitFor(() => answers().length > before, 'One Enter sent nothing');
+    document.documentElement.dataset.probePassed = 'yes';
+    return;
+  }
   if (answers().length < 2) {
     const input = await waitFor(
       () =>

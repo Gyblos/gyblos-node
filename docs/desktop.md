@@ -51,6 +51,17 @@ inference. Chat, private key export and API key handlers remain unregistered.
 **Quick actions** (the sidebar's magnifier, ⌘K or Ctrl+K) finds a screen, a
 model or a saved chat.
 
+Holding Enter acts once: the window drops the repeated presses
+(`ignoreHeldEnter`), so an Enter that closes a dialog or opens a menu never also
+sends the draft or picks a paid offer. Shift+Enter still repeats new lines in
+the message box.
+
+A free choice never becomes a paid one by itself. If the free offer of a model
+leaves while its sellers window or the model menu is open, **Cheapest** stops
+being a choice there, and the model's row opens its sellers instead of picking
+the paid offer (`seller-pick.ts`). The window keeps the choice and that memory
+if the list of offers is empty for a moment.
+
 The status bar shows **Update to** when the latest GitHub release is newer than
 the app and includes a build for this platform. Pressing it opens a small window
 that downloads the update with a progress bar. **Restart app** then installs it
@@ -474,16 +485,17 @@ content is not encrypted.
   `BUYER_NOT_SENT_UNMAPPED`, never the remote text. When an earlier key
   reservation caused the refusal, the turn retains its spending review action.
   Editing a declined question preserves an existing draft in its conversation. A
-  budget status check cannot establish a charge for the specific turn. Check
-  status on a key review reads whether the authenticated key ledger currently
-  allows requests. A key review refusal asks clients to stop automatic retries.
-  Each client controls its retry behavior. Before streaming starts, a review
-  refusal returns HTTP 503 for Chat Completions and Anthropic Messages or HTTP
-  400 for Responses, with `x-should-retry: false` in each case. A stream that
-  has already started keeps HTTP 200 and signals the failure in its final event.
-  For interrupted paid responses it can reconcile local spending records against
-  verified payment evidence. When the original session is unavailable, review
-  the payment history in Billing → History.
+  budget status check does not itself establish a charge for the specific turn;
+  the review of a stopped paid answer below does. Check status on a key review
+  reads whether the authenticated key ledger currently allows requests. A key
+  review refusal asks clients to stop automatic retries. Each client controls
+  its retry behavior. Before streaming starts, a review refusal returns HTTP 503
+  for Chat Completions and Anthropic Messages or HTTP 400 for Responses, with
+  `x-should-retry: false` in each case. A stream that has already started keeps
+  HTTP 200 and signals the failure in its final event. For interrupted paid
+  responses it can reconcile local spending records against verified payment
+  evidence. When the original session is unavailable, review the payment history
+  in Billing → History.
 - A paid turn whose money is in doubt shows one notice that says what is known
   (`moneyTurn` in `money-turn.ts`, texts in `money-copy.ts`). An unconfirmed
   channel (`PAYMENT_SESSION_STATUS_UNKNOWN`) and a payment that could not be
@@ -491,7 +503,22 @@ content is not encrypted.
   charged and that the deposit may already be in a channel. An interrupted turn
   with no text says the charge is not known yet. **Check channels** opens
   **Billing → Channels** and sends nothing. A turn that kept partial text shows
-  **Check status** and **Review in Billing** instead.
+  **Check status** and **Review in Billing** instead, or **Edit question** once
+  its charge is recorded.
+- A stopped paid answer is under review until its charge is known. When the
+  buyer approved a charge and the seller accepted it, the buyer's own channel
+  record holds that amount, so the review records it as spent without reading
+  the chain and without waiting for the channel to close
+  (`acceptedRequestCharge` in `batch-request-review.ts`). The record is the same
+  channel approval a finished answer gets: it is the most the seller can settle
+  for that question. The amount can include a last part of the answer that never
+  arrived (see Block checkpoints in [payment sessions](payment-sessions.md)).
+  The chat saves the amount with the turn (`recordCharge` in `chat-state.ts`),
+  so a turn with partial text stops saying that its charge is unknown, and the
+  response and conversation details show the amount. **Spend** in conversation
+  details adds only the payments recorded on the selected network. A turn with
+  no text keeps its notice. Without that acceptance, the review still waits for
+  the channel's settlement.
 - A question the app itself stops before sending, or that the buyer proves it
   never sent, is never shown as an unknown charge, also while another payment is
   under review.

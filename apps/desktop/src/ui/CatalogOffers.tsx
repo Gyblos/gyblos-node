@@ -27,6 +27,8 @@ import { modelTitle } from './model-title';
 import type { CatalogModel } from './model-types';
 import { MotionPresence } from './Motion';
 import { Pagination } from './Pagination';
+import { SELLER_STRATEGY, useSellerPick } from './seller-pick';
+import { lowestRate } from './SellerStrategies';
 import { Button, List } from './UI';
 
 type Change = (next: Partial<CatalogFilters>) => void;
@@ -107,39 +109,60 @@ export function CatalogOffers(props: Props) {
   );
 }
 
-function SellerChoice({
+type SellerChoiceProps = Props & {
+  groups: readonly CatalogGroup[];
+  close(): void;
+};
+
+function SellerChoice(props: SellerChoiceProps) {
+  return (
+    <MotionPresence>
+      {props.name && (
+        <SellerWindow key={props.name} {...props} name={props.name} />
+      )}
+    </MotionPresence>
+  );
+}
+
+function SellerWindow({
   name,
   groups,
   close,
   ...props
-}: Props & { groups: readonly CatalogGroup[]; close(): void }) {
-  const offers = name ? sellerOffers(groups, props.models, name) : [];
+}: SellerChoiceProps & { name: string }) {
+  const offers = sellerOffers(groups, props.models, name);
+  const auto = props.buyerModels.includes(name);
+  const inUse =
+    !props.automatic && offers.some(({ id }) => id === props.selected);
+  const pick = useSellerPick(
+    offers,
+    offers.length ? lowestRate(offers) : undefined,
+    {
+      offerId: inUse ? props.selected : '',
+      strategy: auto ? SELLER_STRATEGY.AUTO : SELLER_STRATEGY.CHEAPEST,
+    },
+  );
+  if (!offers.length) return null;
   return (
-    <MotionPresence>
-      {name && offers.length > 0 && (
-        <CatalogSellerDialog
-          key={name}
-          name={name}
-          policy={props.policy}
-          offers={offers}
-          selected={props.selected}
-          automatic={props.automatic}
-          choose={(id) => {
-            close();
-            props.onSelect(id);
-          }}
-          close={close}
-          auto={
-            props.buyerModels.includes(name)
-              ? () => {
-                  close();
-                  props.onAuto(name);
-                }
-              : undefined
-          }
-        />
-      )}
-    </MotionPresence>
+    <CatalogSellerDialog
+      name={name}
+      policy={props.policy}
+      offers={offers}
+      pick={pick}
+      choose={(id) => {
+        close();
+        props.onSelect(id);
+      }}
+      close={close}
+      auto={
+        auto
+          ? () => {
+              close();
+              props.onAuto(name);
+            }
+          : undefined
+      }
+    />
   );
 }
 

@@ -10,6 +10,11 @@ import { modelTitle } from './model-title';
 import type { ModelOption } from './model-types';
 import { ModelMark } from './ModelMark';
 import { OfferTable } from './OfferTable';
+import {
+  SELLER_STRATEGY,
+  type SellerStrategy,
+  type useSellerPick,
+} from './seller-pick';
 import { SellerChannelReview } from './SellerChannelReview';
 import { lowestRate } from './SellerStrategies';
 import { TONE } from './status-tone';
@@ -23,8 +28,7 @@ type Props = {
     'payer' | 'maxAtomic'
   > | null;
   offers: readonly ModelOption[];
-  selected: string;
-  automatic: boolean;
+  pick: ReturnType<typeof useSellerPick<ModelOption>>;
   auto?: () => void;
   choose(id: string): void;
   close(): void;
@@ -33,25 +37,15 @@ export function CatalogSellerDialog({
   name,
   offers,
   policy,
-  selected,
-  automatic,
+  pick,
   auto,
   choose,
   close,
 }: Props) {
-  const [offerId, setOfferId] = useState<string>(() =>
-    !automatic && offers.some((o) => o.id === selected) ? selected : '',
-  );
-  const [strategy, setStrategy] = useState<'Auto' | 'Cheapest'>(() =>
-    auto ? 'Auto' : 'Cheapest',
-  );
+  const { manual, choice, expired, strategy, pickOffer, pickStrategy } = pick;
   const [reviewId, setReviewId] = useState<string>();
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<'Price' | 'Seller'>('Price');
-  const manual = offers.find((o) => o.id === offerId);
-  const expired = Boolean(offerId && !manual);
-  const cheapest = lowestRate(offers);
-  const choice = manual ?? (strategy === 'Cheapest' ? cheapest : undefined);
   const filtered = matchingOffers(offers, name, sort, query);
   const review = reviewId
     ? offers.find((offer) => offer.offerId === reviewId && !offer.free)
@@ -86,10 +80,7 @@ export function CatalogSellerDialog({
           choice={choice}
           strategy={strategy}
           automaticAvailable={!!auto}
-          change={(value) => {
-            setOfferId('');
-            setStrategy(value);
-          }}
+          change={pickStrategy}
         />
         <SellerSearch
           query={query}
@@ -101,7 +92,7 @@ export function CatalogSellerDialog({
           name={name}
           offers={filtered}
           selected={choice?.id}
-          choose={setOfferId}
+          choose={pickOffer}
           icon={Check}
         />
       </div>
@@ -189,9 +180,9 @@ function StrategyControls({
   manual?: ModelOption;
   expired: boolean;
   choice?: ModelOption;
-  strategy: 'Auto' | 'Cheapest';
+  strategy: SellerStrategy;
   automaticAvailable: boolean;
-  change(value: 'Auto' | 'Cheapest'): void;
+  change(value: SellerStrategy): void;
 }) {
   return (
     <>
@@ -201,18 +192,18 @@ function StrategyControls({
         aria-label="Seller selection"
       >
         <Button
-          aria-pressed={!manual && strategy === 'Auto'}
+          aria-pressed={!manual && strategy === SELLER_STRATEGY.AUTO}
           disabled={!automaticAvailable}
           onClick={() => {
-            change('Auto');
+            change(SELLER_STRATEGY.AUTO);
           }}
         >
           Auto
         </Button>
         <Button
-          aria-pressed={!manual && strategy === 'Cheapest'}
+          aria-pressed={!manual && strategy === SELLER_STRATEGY.CHEAPEST}
           onClick={() => {
-            change('Cheapest');
+            change(SELLER_STRATEGY.CHEAPEST);
           }}
         >
           Cheapest
@@ -235,7 +226,7 @@ function StrategyControls({
           <strong>
             {manual
               ? 'Selected offer'
-              : strategy === 'Auto'
+              : strategy === SELLER_STRATEGY.AUTO
                 ? 'Gyblos picks the seller'
                 : 'Lowest combined input and output rate'}
           </strong>
