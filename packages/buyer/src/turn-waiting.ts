@@ -6,12 +6,14 @@ import type { RoutedModel } from './model-routes';
 
 export function turnWaiting(
   config: Parameters<typeof patientWait>[0],
-  onSellerBusy: (() => void) | undefined,
+  { onSellerBusy }: { onSellerBusy?: (() => void) | undefined },
   model: RoutedModel | undefined,
+  { releaseConnection }: { releaseConnection: (nodeId: string) => void },
 ) {
   const sellerBusy = toldOnce(onSellerBusy);
   const renewal = listingRenewal(undefined, patientWait(config), {
     sellerBusy,
+    rest: (nodeIds) => nodeIds.forEach(releaseConnection),
     sellerWait: (waiting) => {
       if (!model?.dispatch?.dispatched) model?.sellerWait?.(waiting);
     },

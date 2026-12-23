@@ -38,6 +38,7 @@ async function waitingBuyer(
   let clock = 0;
   const pauses: number[] = [];
   const waiting: boolean[] = [];
+  const resting: string[][] = [];
   const freeAt = options.busyPolls ?? 3;
   rig.run.setReadiness({ busy: freeAt > 0 });
   const renewal = listingRenewal(
@@ -74,6 +75,7 @@ async function waitingBuyer(
           renewal.turn(error, current, {
             sellerWait: (value) => waiting.push(value),
             sellerBusy: () => told++,
+            rest: (nodeIds) => void resting.push([...nodeIds]),
           }),
         free: async () => assert.fail('priced quote'),
         paid: async () => {
@@ -88,6 +90,7 @@ async function waitingBuyer(
     ask,
     pauses,
     waiting,
+    resting,
     paid: () => paid,
     told: () => told,
   };
@@ -100,6 +103,8 @@ void test('a question whose only seller is busy waits its turn and is answered o
   assert.equal(buyer.pauses.length, 6);
   assert.equal(buyer.waiting.length, 12);
   assert.equal(buyer.waiting.at(-1), false);
+  const [seller] = buyer.rig.stats().keys();
+  assert.deepEqual(buyer.resting, Array(6).fill([seller]));
   assert.ok(buyer.told() > 0);
 });
 

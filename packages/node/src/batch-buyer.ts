@@ -364,6 +364,10 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
         signal,
         false,
       ),
+    releaseConnection() {
+      if (context.active) return;
+      for (const client of context.clients()) client.release(true);
+    },
     disconnect: async () => {
       context.lifetime.abort();
       await Promise.all(context.clients().map((client) => client.close()));

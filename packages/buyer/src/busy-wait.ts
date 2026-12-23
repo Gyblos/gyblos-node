@@ -19,6 +19,7 @@ import {
 export interface WaitNotices {
   sellerWait?: ((waiting: boolean) => void) | undefined;
   sellerBusy?: (() => void) | undefined;
+  rest?: ((nodeIds: ReadonlySet<string>) => void) | undefined;
 }
 const LAPSED: ReadonlySet<SellerFailure['code']> = new Set([
   CONTROL_CODES.STALE,
@@ -144,12 +145,13 @@ export function busyWait(
     async turn(
       error: unknown,
       signal: AbortSignal,
-      { sellerWait, sellerBusy }: WaitNotices = {},
+      { sellerWait, sellerBusy, rest }: WaitNotices = {},
     ) {
       if (!sellers.open) return false;
       last = { error };
       sellers.asking();
       if (sellers.wereBusy) sellerBusy?.();
+      rest?.(sellers.nodeIds);
       sellerWait?.(true);
       try {
         await pause(sellers.pollMs * (1 - queuePollSpread * random()), signal);

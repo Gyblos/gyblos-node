@@ -79,7 +79,7 @@ function sessionExecutor(
       Boolean(permission && context.dependencies.resendAfterSend),
     );
     const listingGuard = guardFor(options, config, request, model);
-    const waiting = turnWaiting(config, options.onSellerBusy, model);
+    const waiting = turnWaiting(config, options, model, manager);
     const { renewal } = waiting;
     const sessionPort = sessionSelection(
       context,
