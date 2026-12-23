@@ -185,8 +185,8 @@ export function UsdcApiKeys({
   const key = snapshot?.keys.find((item) => item.id === id);
   const active = snapshot?.keys.filter((item) => !item.revoked) ?? [];
   const guideKey = active.find((item) => item.id === guideId) ?? active[0];
-  const locked = busy || !!state.error || !!snapshot?.blocked;
-  const connectLocked = busy || !!snapshot?.blocked || (!!state.error && state.error !== connection.error);
+  const locked = busy || !!state.error || !!snapshot?.stopped;
+  const connectLocked = busy || !!snapshot?.stopped || (!!state.error && state.error !== connection.error);
   useEffect(() => setKeyCopied(false), [guideKey?.id, tool]);
   useEffect(() => setConnection({}), [tool]);
   const connect = (keyId: string) =>
@@ -279,7 +279,7 @@ export function UsdcApiKeys({
           />
         ) : (
           <>
-            {snapshot.blocked && (
+            {snapshot.stopped && (
               <StatePanel
                 title="Spending needs review"
                 description="Resolve the pending operation to use your keys."

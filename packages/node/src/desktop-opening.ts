@@ -26,7 +26,7 @@ export interface DesktopRequestBinding {
   requestId: string;
   baseAtomic: string;
 }
-function binding(value: unknown): DesktopRequestBinding {
+export function desktopRequestBinding(value: unknown): DesktopRequestBinding {
   const row = controlObject(value, [
     'channelId',
     'sellerNodeId',
@@ -72,7 +72,9 @@ export function desktopOpening(
       await lock.verify();
       await writePrivateFile(
         paths.state,
-        next + id + (ref ? '\n' + JSON.stringify(binding(ref)) : ''),
+        next +
+          id +
+          (ref ? '\n' + JSON.stringify(desktopRequestBinding(ref)) : ''),
         MAX_BYTES,
       );
       return true;
@@ -101,6 +103,12 @@ export function desktopOpening(
         (await readPrivateFile(paths.state, MAX_BYTES)) === STATES.ARMED + id
       );
     },
+    async retired(id: string) {
+      return (
+        isOpeningIntent(id) &&
+        (await readPrivateFile(paths.state, MAX_BYTES)) === STATES.RETIRED + id
+      );
+    },
     declined: (id: string) => transition(id, STATES.RETIRED, STATES.USED),
     arm: (id: string) => transition(id, STATES.ARMED),
     retire: (id: string) => transition(id, STATES.RETIRED),
@@ -109,7 +117,7 @@ export function desktopOpening(
       const current = await readPrivateFile(paths.state, MAX_BYTES);
       const prefix = STATES.USED + id + '\n';
       return current?.startsWith(prefix)
-        ? binding(JSON.parse(current.slice(prefix.length)))
+        ? desktopRequestBinding(JSON.parse(current.slice(prefix.length)))
         : undefined;
     },
     async consume(id: string, ref?: DesktopRequestBinding) {

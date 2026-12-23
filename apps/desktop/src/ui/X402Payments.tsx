@@ -8,6 +8,7 @@ import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { solanaClusterLabel } from '../network-view';
 import { fundingAllowed } from '../wallet/model';
 import {
+  committedAtomic,
   DESKTOP_X402,
   effectiveX402Policy,
   X402_ACTION,
@@ -272,7 +273,7 @@ function X402ActiveBudget({
               ? 'Under review'
               : x402Amount(
                   String(
-                    BigInt(summary.limitAtomic) - BigInt(summary.spentAtomic),
+                    BigInt(summary.limitAtomic) - committedAtomic(summary),
                   ),
                   policy,
                 )}

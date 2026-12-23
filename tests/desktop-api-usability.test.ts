@@ -8,6 +8,7 @@ import {
   desktopBuyerFailure,
 } from '@gyblos/desktop/buyer-error';
 import { CHAT_FAILURE } from '@gyblos/desktop/chat-archive-model';
+import { UsdcApiKeyDetails } from '@gyblos/desktop/usdc-api-key-details';
 import {
   emptyUsdcApi,
   USDC_API_ACTION,
@@ -26,6 +27,7 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { desktopAgentFixture } from './support/desktop-agent';
+import { renderView } from './support/desktop-markup';
 import { devnetClient } from './support/desktop-network';
 import { chunk, frame, policy } from './support/desktop-stream';
 
@@ -89,7 +91,10 @@ void test('a zero-budget key is labelled free-only while revoked and uncertain s
   );
   assert.equal(
     usdcApiKeyBadge(
-      { ...state, snapshot: { ...state.snapshot!, blocked: true } },
+      {
+        ...state,
+        snapshot: { ...state.snapshot!, blocked: true, stopped: true },
+      },
       key,
     ),
     'Needs review',
@@ -354,4 +359,27 @@ void test('Desktop preserves explicit delivery certainty only for bound buyer pr
   );
   assert.ok(uncertain instanceof DesktopBuyerFailure);
   assert.equal(uncertain.neverSent, false);
+});
+
+void test('the details of a key stay usable while a payment of one seller is in doubt', async (t) => {
+  const fixture = await desktopAgentFixture();
+  t.after(() => fixture.close());
+  const state = await fixture.run(USDC_API_ACTION.COPY_URL);
+  const { id } = state.snapshot!.keys[0]!;
+  const details = (review: { stopped?: true }) =>
+    renderView(UsdcApiKeyDetails, {
+      api: {
+        state: {
+          ...state,
+          snapshot: { ...state.snapshot!, blocked: true, ...review },
+        },
+        busy: false,
+        run: async () => null,
+        dismissCreated: async () => {},
+      },
+      id,
+      onConnect: () => {},
+    });
+  assert.doesNotMatch(details({}), /need(?:s)? review|disabled/i);
+  assert.match(details({ stopped: true }), /Recorded amounts need review/);
 });
