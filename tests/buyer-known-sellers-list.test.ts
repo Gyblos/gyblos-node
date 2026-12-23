@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { BUYER_DISCOVERY } from '@gyblos/buyer/constants';
+import {
+  BUYER_DISCOVERY,
+  ERROR_DIAGNOSTICS,
+  SELLER_FAILURE_PHASES,
+} from '@gyblos/buyer/constants';
 import { connectFreeControl } from '@gyblos/buyer/control';
 import { discoverBuyerSellers } from '@gyblos/buyer/discovery';
 import { answeredSellers } from '@gyblos/buyer/known-sellers';
@@ -78,7 +82,11 @@ void test('a configured seller used only because it just answered keeps its chan
   usable = [nodeId];
   await answers
     .watching<{ onSellerFailure?: SellerFailureReporter }>({})
-    .onSellerFailure?.({ nodeId, phase: 'CONNECT', code: 'TIMEOUT' });
+    .onSellerFailure?.({
+      nodeId,
+      phase: SELLER_FAILURE_PHASES.CONNECT,
+      code: ERROR_DIAGNOSTICS.TIMEOUT,
+    });
   assert.equal((await winner()).unlisted, true);
   at += 2 * MINUTE_MS;
   assert.equal((await winner()).unlisted, true);
