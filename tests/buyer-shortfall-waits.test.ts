@@ -6,6 +6,7 @@ import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import * as retiring from '@gyblos/buyer/session-retirement';
 import { noCandidateLeft } from '@gyblos/buyer/session-routing';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
+import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
 import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import {
   createBuyerRouter,
@@ -46,6 +47,7 @@ async function shortOfMoney(
   busyAt: string,
   times: Record<string, bigint> = {},
   sellers = ['A', 'B'],
+  onBusy?: string,
 ) {
   const { quote } = await batchQuote();
   const quoteOf = (nodeId: string) => ({
@@ -53,7 +55,7 @@ async function shortOfMoney(
     quote: priced(quote, times[nodeId] ?? 1n),
   });
   const router = createBuyerRouter({
-    policy: parseBuyerRoutingPolicy(undefined),
+    policy: parseBuyerRoutingPolicy(onBusy && { onBusy }),
     priceCeilings: prices,
     unresolved: async () => false,
     reference: async (nodeId) => quoteOf(nodeId).quote.offer.prices,
@@ -125,6 +127,19 @@ for (const [busyAt, order] of [
     assert.equal((await asking).result, ANSWER);
     assert.deepEqual(paid, order);
   });
+
+void test('a buyer set to wait also waits for the seller that holds its deposit', async (t) => {
+  const { WAIT } = BUYER_BUSY_POLICIES;
+  const { asking, paid } = await shortOfMoney(
+    t,
+    BUSY_AT.PRICE,
+    {},
+    ['B', 'A'],
+    WAIT,
+  );
+  assert.equal((await asking).result, ANSWER);
+  assert.deepEqual(paid, ['B', 'A']);
+});
 
 void test('a buyer whose deposit is with a seller that is not busy hears that the wallet cannot pay another', async (t) => {
   const { asking, paid } = await shortOfMoney(t, BUSY_AT.NEVER);

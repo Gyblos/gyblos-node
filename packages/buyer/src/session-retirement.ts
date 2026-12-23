@@ -349,6 +349,7 @@ export function refusals(
             });
       return spareIdle(state, config.chosen, usable, () => policy, {
         ...ports,
+        waitsForDeposit: busy.short,
         takeRefusal() {
           if (!refused) return ports.takeRefusal?.() ?? false;
           refused = false;

@@ -145,6 +145,10 @@ void test('a seller with no place left is replaced, at most twice, and its answe
   const refused = rig(full);
   await assert.rejects(executeBuyerFree(INPUT, refused.dependencies), error);
   assert.deepEqual(refused.asked, ['a', 'b', 'c']);
+  const lost = sent(FREE_EXECUTION_CODES.TIMEOUT);
+  const mixed = rig({ ...full, c: { error: lost } });
+  await assert.rejects(executeBuyerFree(INPUT, mixed.dependencies), lost);
+  assert.deepEqual(mixed.asked, ['a', 'b', 'c']);
   const kept = rig({ a: { error } }, 'off');
   await assert.rejects(executeBuyerFree(INPUT, kept.dependencies), error);
   assert.deepEqual(kept.asked, ['a']);
@@ -240,6 +244,34 @@ void test('after a resend, every other seller busy with other requests is busy, 
   await assert.rejects(executeBuyerFree(INPUT, busy), {
     code: FREE_BUYER_CODES.BUSY,
   });
+});
+
+void test('a prompt that goes through a key also counts every seller that read it', async () => {
+  const policy = delegatedFreeResends(true);
+  const failed = sent(FREE_EXECUTION_CODES.TIMEOUT);
+  const answer = answered(FREE_EXECUTION_CODES.BUSY);
+  for (const nodeId of ['a', 'b'])
+    await assert.rejects(
+      policy.lost.counted(() =>
+        executeSelectedBuyerFree(
+          INPUT,
+          {
+            resendAfterSend: true,
+            select: async () => assert.fail('nothing to select'),
+            execute: async () => {
+              throw answer;
+            },
+          },
+          { nodeId, quote: QUOTE },
+          new AbortController().signal,
+        ),
+      ),
+    );
+  assert.equal(policy.onResend, undefined);
+  const other = delegatedFreeResends(true);
+  other.onResend?.(failed);
+  other.onResend?.(failed);
+  assert.equal(other.onResend, undefined);
 });
 
 void test('a delegated selected free quote permits one more selection only before visible output', async () => {

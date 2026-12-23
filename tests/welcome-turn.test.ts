@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 
+import { freeErrorView } from '@gyblos/buyer/chat-errors';
+import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import type { prepareSellerChannel } from '@gyblos/buyer/session-prepare';
 import { executeWelcome, welcomeRoute } from '@gyblos/buyer/welcome-execution';
 import { MAINNET, MAINNET_USDC } from '@gyblos/config';
 import { WELCOME_NODES } from '@gyblos/config/desktop-login';
+import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { setupRole } from '@gyblos/node/roles';
 import {
   ENGINE_DONE_REASONS,
@@ -13,6 +16,7 @@ import {
   P2P_ROLES,
 } from '@gyblos/protocol/constants';
 import type { FreeExecutionRequest } from '@gyblos/protocol/free-execution';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { catalogDigestV2, signPublicV2 } from '@gyblos/protocol/public-v2';
 import {
   bytesHex,
@@ -177,6 +181,40 @@ void test('a welcome credit answer that already started is never asked again', a
   const question = await creditQuestion(t, { losses: 1, partial: true });
   await assert.rejects(question.ask(), { code: FREE_EXECUTION_CODES.BUSY });
   assert.equal(question.sent.length, 1);
+});
+
+void test('a welcome credit question a seller already read is never called unsent', async () => {
+  const { request } = await welcomeFixture();
+  const { offer } = request.quote;
+  let asked = 0;
+  const error: unknown = await executeWelcome({
+    signal: new AbortController().signal,
+    input: INPUT,
+    sign: buyer.signer,
+    nodeId: offer.nodeId,
+    modelId: offer.selection.modelId,
+    balance: async () => ({
+      grant: request.credit!.grant,
+      valueUsdMicros: BUDGET,
+    }),
+    select: async () => {
+      if (asked > 0)
+        throw new UnsentSellerChoiceError(
+          SESSION_CODES.UNVERIFIED,
+          offer.nodeId,
+        );
+      return { nodeId: offer.nodeId, quote: request.quote };
+    },
+    beforeExecute() {},
+    turn: async () => true,
+    async execute() {
+      asked++;
+      throw refusedPlace();
+    },
+  }).catch((cause: unknown) => cause);
+  assert.equal(asked, 1);
+  const view = classifyPaidError(error) ?? freeErrorView(error);
+  assert.equal(view.neverSent, false);
 });
 
 void test('a welcome credit question that finds the seller full spends its credit once', async () => {

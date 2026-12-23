@@ -2,14 +2,27 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 
 import { busyWait } from '@gyblos/buyer/busy-wait';
-import { executeBuyerFree } from '@gyblos/buyer/free-execution';
+import { freeErrorView } from '@gyblos/buyer/chat-errors';
+import {
+  executeBuyerFree,
+  FreeSelectionFailure,
+} from '@gyblos/buyer/free-execution';
 import { listingRenewal } from '@gyblos/buyer/listing-renewal';
 import { delegatedFreeResends } from '@gyblos/buyer/quote-selection';
+import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { freeSessionExecution } from '@gyblos/buyer/session-free';
 import { noCandidateLeft } from '@gyblos/buyer/session-routing';
 import { BUYER_ROUTING_DEFAULTS } from '@gyblos/config/buyer-routing';
-import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
+import {
+  BuyerRoutingError,
+  parseBuyerRoutingPolicy,
+} from '@gyblos/core/buyer-routing';
+import {
+  BUYER_ROUTING_CODES,
+  SELLER_SELECTION_CODES,
+} from '@gyblos/core/constants';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
+import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import { createBuyerRouter } from '@gyblos/node/buyer-routing';
 import {
   ENGINE_DONE_REASONS,
@@ -53,7 +66,11 @@ async function freeSeller(t: TestContext, losses: number, partial = false) {
 async function throughRouter(
   t: TestContext,
   losses: number,
-  { key = false, partial = false } = {},
+  {
+    key = false,
+    partial = false,
+    then,
+  }: { key?: boolean; partial?: boolean; then?: Error } = {},
 ) {
   const { rig, state, dependencies } = await freeSeller(t, losses, partial);
   const router = createBuyerRouter({
@@ -95,6 +112,7 @@ async function throughRouter(
     .execute(
       {
         select: (excluded, signal, route) => {
+          if (then && state.executions > 0) throw then;
           if (permission) held.push(permission.reserved());
           return rig.select(renewal, { excluded, signal, route });
         },
@@ -137,6 +155,30 @@ void test('text already delivered ends the question with the answer of the selle
   assert.equal(outcome.code, FREE_EXECUTION_CODES.BUSY);
   assert.equal(executions, 1);
 });
+
+const ENDS = {
+  'the seller cooling down': new FreeSelectionFailure(
+    { ok: false, code: SELLER_SELECTION_CODES.NO_CANDIDATES },
+    Date.now() + 60_000,
+  ),
+  'the queue running out of time': new BuyerRoutingError(
+    BUYER_ROUTING_CODES.QUEUE_TIMEOUT,
+  ),
+  'a short wallet': new InsufficientWalletBalanceError({
+    required_atomic: '1000000',
+    balance_atomic: '0',
+    network: 'network',
+    mint: 'mint',
+    deposit_address: 'buyer',
+  }),
+};
+for (const [name, then] of Object.entries(ENDS))
+  void test(`a prompt a seller already read is never called unsent when the wait ends with ${name}`, async (t) => {
+    const { outcome, executions } = await throughRouter(t, 1, { then });
+    assert.equal(executions, 1);
+    const view = classifyPaidError(outcome) ?? freeErrorView(outcome);
+    assert.equal(view.neverSent, false);
+  });
 
 void test('a question that keeps losing its place ends as busy, never as not sent', async (t) => {
   const { outcome, executions } = await throughRouter(t, Infinity);

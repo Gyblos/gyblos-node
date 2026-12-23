@@ -145,7 +145,6 @@ export async function executeBuyerFree(
     let resent: FreeClientError | undefined;
     let unfit = false;
     let fitted = false;
-    let resends = 0;
     const lost = lostPlaces();
     const renewal = dependencies.renewal?.();
     while (!signal.aborted) {
@@ -185,8 +184,7 @@ export async function executeBuyerFree(
           signal,
           onDelta,
           () => dispatchSent(model?.dispatch),
-          dependencies.resendAfterSend === true &&
-            resends < FREE_BUYER.maxResends,
+          dependencies.resendAfterSend === true && lost.mayResend(),
         );
         if (result instanceof Unfit) {
           unfit = true;
@@ -197,7 +195,7 @@ export async function executeBuyerFree(
           lost.add(result, renewal?.wait);
         } else if (result instanceof Resent) {
           resent = result.error;
-          resends++;
+          lost.resent();
         } else if (result) return result;
       } finally {
         dependencies.done?.(winner);
@@ -219,7 +217,7 @@ function selectionEnd(
 ) {
   const busy =
     error instanceof FreeBuyerError && error.code === FREE_BUYER_CODES.BUSY;
-  if (sent && !busy) return sent;
+  if (sent && (!busy || placeTaken(sent))) return sent;
   const cooling =
     error instanceof FreeSelectionFailure && error.retryAt !== undefined;
   if (unfit && !busy && !cooling) return contextFull();

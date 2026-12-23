@@ -136,10 +136,13 @@ export const chatErrorView = (
   error: unknown,
   classify?: ChatErrorClassifier,
   dispatch?: ChatRequestDispatch,
-) =>
-  classify?.(error, dispatch) ??
-  indexErrorView(error, dispatch) ??
-  freeErrorView(error);
+): ChatErrorView => {
+  const view =
+    classify?.(error, dispatch) ??
+    indexErrorView(error, dispatch) ??
+    freeErrorView(error);
+  return dispatch?.asked ? { ...view, neverSent: false } : view;
+};
 export function chatErrorMessage(
   view: ChatErrorView,
   retry = retrySeconds(view),

@@ -227,7 +227,8 @@ function paidErrorView(
     error instanceof UnsentSellerBusyError
   )
     return {
-      ...unavailable(error.code, true),
+      ...unavailable(error.code, !dispatch?.asked),
+      ...(dispatch?.asked && { uncharged: true }),
       status:
         error.code === BUYER_ROUTING_CODES.BUSY
           ? HTTP_STATUS.tooManyRequests

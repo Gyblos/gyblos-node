@@ -2,13 +2,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { chatErrorView } from '@gyblos/buyer/chat-errors';
 import { FREE_BUYER, PAID_BUYER_CODES } from '@gyblos/buyer/constants';
+import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { delegatedFreeResends } from '@gyblos/buyer/quote-selection';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { HTTP_STATUS } from '@gyblos/config';
 import { BuyerRoutingError } from '@gyblos/core/buyer-routing';
-import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
+import {
+  BUYER_ROUTING_CODES,
+  SELLER_SELECTION_CODES,
+} from '@gyblos/core/constants';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
@@ -28,6 +33,24 @@ void test('routing busy and independently proven unsent remote busy are classifi
     assert.equal(result?.status, HTTP_STATUS.tooManyRequests);
     assert.equal(result?.code, BUYER_ROUTING_CODES.BUSY);
     assert.equal(result?.neverSent, true);
+  }
+});
+void test('a paid question that a busy seller already received is never called unsent, however its wait ends', () => {
+  for (const error of [
+    new UnsentSellerBusyError('12'.repeat(32)),
+    new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED),
+    new FreeSelectionFailure({
+      ok: false,
+      code: SELLER_SELECTION_CODES.NO_CANDIDATES,
+    }),
+  ]) {
+    const dispatch = { paid: true, dispatched: true };
+    const shown = (asked?: true) =>
+      chatErrorView(error, classifyPaidError, {
+        ...dispatch,
+        ...(asked && { asked }),
+      }).neverSent;
+    assert.deepEqual([shown(), shown(true)], [true, false], error.name);
   }
 });
 void test('the real loopback buyer endpoint returns a static unsent routing-busy response', async (t) => {

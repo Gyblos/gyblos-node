@@ -28,6 +28,7 @@ export function lostPlaces() {
   const lost = new Set<string>();
   const returning = new Set<string>();
   let times = 0;
+  let resends = 0;
   let answer: FreeClientError | undefined;
   const add = (taken: TakenPlace, wait?: { mark(nodeId: string): void }) => {
     wait?.mark(taken.nodeId);
@@ -35,7 +36,7 @@ export function lostPlaces() {
     asked.add(taken.nodeId);
     if (
       ++times > BUYER_ROUTING_DEFAULTS.maxLostPlaces ||
-      asked.size > FREE_BUYER.maxResends
+      asked.size + resends > FREE_BUYER.maxResends
     )
       throw answer;
     returning.delete(taken.nodeId);
@@ -44,6 +45,8 @@ export function lostPlaces() {
   return {
     answer: () => answer,
     add,
+    mayResend: () => asked.size + resends < FREE_BUYER.maxResends,
+    resent: () => void resends++,
     async counted<T>(run: () => Promise<T>) {
       try {
         return await run();

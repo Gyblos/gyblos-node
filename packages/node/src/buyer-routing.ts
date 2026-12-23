@@ -75,6 +75,7 @@ export interface BuyerRoutePorts<T> {
   sellerBusy?(): void;
   takeFreeResend?(): boolean;
   takeRefusal?(): boolean;
+  waitsForDeposit?(): boolean;
   relist?(error: unknown, signal: AbortSignal): Promise<boolean>;
   // Trusted execution port ends queue time immediately before its first possible prompt write.
   free(
@@ -224,6 +225,20 @@ async function busyWinner<T>(
   if (!(await idle(state, request, winner.nodeId, signal))) return undefined;
   return retrySeller(state, request, winner, signal);
 }
+function ceilingsAfter<T>(
+  state: State,
+  request: Request<T>,
+  winner: BuyerQuoteWinner,
+) {
+  const free = request.kind === OFFER_PRICING_KINDS.FREE;
+  return nextQuoteCeilings(
+    state.options.policy,
+    winner,
+    request.priceCeilings,
+    free && request.ports.takeFreeResend?.() === true,
+    request.ports.waitsForDeposit?.() === true,
+  );
+}
 async function attempt<T>(
   state: State,
   request: Request<T>,
@@ -268,13 +283,7 @@ async function attempt<T>(
       request.priceCeilings,
     );
     if (result === undefined && !request.ports.takeRefusal?.())
-      request.priceCeilings = nextQuoteCeilings(
-        state.options.policy,
-        winner,
-        request.priceCeilings,
-        request.kind === OFFER_PRICING_KINDS.FREE &&
-          request.ports.takeFreeResend?.() === true,
-      );
+      request.priceCeilings = ceilingsAfter(state, request, winner);
     return result;
   } catch (error) {
     if (

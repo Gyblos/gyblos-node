@@ -24,11 +24,7 @@ import type { Signer } from '@gyblos/protocol/signing';
 import { executeApiKeyFree } from './api-key-execution';
 import { FREE_BUYER_CODES } from './constants';
 import { FreeBuyerError } from './free-chat-error';
-import {
-  selectionExhausted,
-  type FreeBuyerDependencies,
-  type FreeWinner,
-} from './free-execution';
+import type { FreeBuyerDependencies, FreeWinner } from './free-execution';
 import { selectWinner } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
 import { lostPlaces, placeTaken, TakenPlace } from './free-turn';
@@ -36,6 +32,7 @@ import { estimatedInputTokens, fittedAnswer } from './input-size';
 import { dispatchSent, routedRequest } from './model-routes';
 import type { SessionRequest } from './profile-login';
 import type { BuyerProfile } from './profile-session';
+import { afterTaken } from './quote-selection';
 import type { makeManager } from './session-manager';
 import type { BuyerStartupOptions } from './session-requirements';
 import {
@@ -113,7 +110,7 @@ export async function executeWelcome(options: Spend) {
       .select(credit.valueUsdMicros)
       .catch((error: unknown) => {
         const answer = lost.answer();
-        throw answer && selectionExhausted(error, answer) ? answer : error;
+        throw answer ? afterTaken(answer, error) : error;
       });
     const response = await spendOnce(options, credit, winner).catch(
       (error: unknown) => {

@@ -1,6 +1,5 @@
 import { BuyerRoutingError } from '@gyblos/core/buyer-routing';
 import {
-  BUYER_ROUTING_CODES,
   PRICE_GUARD_VERDICTS,
   SELLER_SELECTION_CODES,
 } from '@gyblos/core/constants';
@@ -14,9 +13,9 @@ import {
 } from '@gyblos/node/buyer-quote-execution';
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
-import type { FreeClientError } from '@gyblos/transport-iroh/free-client';
+import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
-import { BUYER_SELECTION, FREE_BUYER } from './constants';
+import { BUYER_SELECTION } from './constants';
 import { AfterFreeDispatch } from './free-chat-error';
 import {
   FreeSelectionFailure,
@@ -188,14 +187,17 @@ export function affordableRouteSelect<
     );
 }
 
-const busy = (error: unknown) =>
-  error instanceof UnsentSellerBusyError ||
-  (error instanceof BuyerRoutingError &&
-    error.code === BUYER_ROUTING_CODES.BUSY);
+export function afterTaken(taken: FreeClientError, error: unknown) {
+  if (error instanceof FreeClientError && error.sent) return error;
+  return selectionExhausted(error, taken) ||
+    error instanceof UnsentSellerBusyError ||
+    error instanceof BuyerRoutingError
+    ? taken
+    : new AfterFreeDispatch(error);
+}
 
 export function delegatedFreeResends(enabled: boolean) {
   const lost = lostPlaces();
-  let retries = 0;
   let pending = false;
   let failure: FreeClientError | undefined;
   return {
@@ -210,18 +212,17 @@ export function delegatedFreeResends(enabled: boolean) {
     },
     selectionError(error: unknown, unfit = false) {
       const taken = lost.answer();
-      if (!failure && taken && (selectionExhausted(error) || busy(error)))
-        return taken;
+      if (!failure && taken) return afterTaken(taken, error);
       if (!failure) return unfit ? unfitOutcome(error) : error;
       const outcome = unfitOutcome(error, failure);
       return outcome === failure ? failure : new AfterFreeDispatch(outcome);
     },
     get onResend() {
-      if (!enabled || retries >= FREE_BUYER.maxResends) return undefined;
+      if (!enabled || !lost.mayResend()) return undefined;
       return (error: FreeClientError) => {
         failure = error;
         pending = true;
-        retries++;
+        lost.resent();
       };
     },
   };
