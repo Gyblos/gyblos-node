@@ -54,6 +54,7 @@ class SellerReadiness {
   private generation = 1;
   private observedAt: number;
   private validUntil: number;
+  private failed = false;
   private stopped = false;
   private running = false;
   private checking: AbortController | undefined;
@@ -85,7 +86,7 @@ class SellerReadiness {
       generate: async (input) => {
         const { signal } = input;
         signal?.throwIfAborted();
-        if (this.draining || this.checking?.signal.aborted)
+        if (this.draining || this.failed || this.checking?.signal.aborted)
           throw new EngineError(ENGINE_ERROR_CODES.UNAVAILABLE);
         this.active++;
         this.generation++;
@@ -133,6 +134,10 @@ class SellerReadiness {
     this.validUntil = 0;
     this.generation++;
   }
+  private fail() {
+    this.failed = true;
+    this.invalidate();
+  }
   async tick(): Promise<boolean> {
     const renewal = this.renewal;
     const now = this.now();
@@ -156,7 +161,7 @@ class SellerReadiness {
       });
     });
     const timer = setTimeout(() => {
-      this.invalidate();
+      this.fail();
       controller.abort();
     }, renewal.timeoutMs ?? SELLER_READINESS.timeoutMs);
     const clearDeadline = () => clearTimeout(timer);
@@ -171,7 +176,7 @@ class SellerReadiness {
         () => false,
       )
       .then((passed) => {
-        if (!passed && !controller.signal.aborted) this.invalidate();
+        if (!passed && !controller.signal.aborted) this.fail();
         return passed;
       })
       .finally(() => {
@@ -205,6 +210,7 @@ class SellerReadiness {
       result.model.contextTokens !== expected.contextTokens
     )
       return false;
+    this.failed = false;
     this.observedAt = now;
     this.validUntil = result.offerExpiresAt;
     this.generation++;
@@ -233,10 +239,9 @@ class SellerReadiness {
     };
     const schedule = () => {
       if (this.stopped || this.loop) return;
-      this.loop = setTimeout(
-        run,
-        this.renewal!.tickMs ?? SELLER_READINESS.tickMs,
-      );
+      const tickMs = this.renewal!.tickMs ?? SELLER_READINESS.tickMs;
+      const left = this.validUntil - this.now();
+      this.loop = setTimeout(run, left > 0 ? Math.min(left, tickMs) : tickMs);
     };
     this.wake = () => {
       if (this.stopped || !this.loop) return;

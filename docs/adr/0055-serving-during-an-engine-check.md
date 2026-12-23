@@ -40,10 +40,14 @@ The rest of the rule stays:
 
 - A check that fails, finds another model or reaches its 90-second deadline
   closes the seller at once, even if the previous check had time left. A price
-  given before that is refused before anything is charged.
-- When the previous check has expired, the seller refuses, and it answers busy
-  while the new check runs. It says busy, not expired, although its catalog has
-  expired too, so a buyer with a channel waits for it.
+  given before that is refused before anything is charged, also when the paid
+  request had already been accepted and only had to reach the engine.
+- When the previous check has expired, the seller refuses, and a new check
+  starts at that moment instead of at the next 10-second tick. It says busy, not
+  expired, although its catalog has expired too, so a buyer with a channel waits
+  for it. If the check takes long enough for the seller to withdraw from the
+  index, it answers `STALE` from then on. A seller with other offers lists only
+  those meanwhile.
 - A question cancels a running check. The cancelled result is discarded and the
   previous check keeps its own end; it is not extended.
 - One check at a time. Until the engine finishes a cancelled check, the seller
@@ -53,16 +57,22 @@ The rest of the rule stays:
 
 - A check in the gap between two answers no longer costs a second deposit or a
   refused question.
-- If the engine breaks, the seller can go on giving prices until the running
-  check fails: at most its deadline of 90 seconds. Between two checks this was
-  already so for up to two minutes. A question sent to a broken engine fails and
-  is not charged, and that failure closes the seller.
-- The same holds for a model replaced behind the engine: it is found when the
-  check ends, not when it starts.
+- If the engine breaks, the seller goes on giving prices until a check fails or
+  the previous one ends, whichever is first. A check that hangs takes 90 seconds
+  to fail, and questions, also ones the caller gives up, can cancel one check
+  after another. The limit is therefore four minutes after the last good check;
+  before, it was two minutes unless the seller was answering all the time. A
+  question that reaches a broken engine fails and is not charged, and that
+  failure closes the seller. A new buyer can still have opened a channel for it:
+  the deposit is made and stays in that channel, unspent, until it is used or
+  returned.
+- The same limit holds for a model replaced behind the engine: answers until
+  then come from the new model and are charged, and one that started before the
+  limit runs to its end.
 - In a conversation whose gaps are always shorter than a check, every check is
-  cancelled until the previous one expires. The seller then checks as soon as
-  the current answer ends and is busy for that one check, about once every four
-  minutes.
+  cancelled until the previous one expires. The seller is then busy for one
+  check, about once every four minutes. Just before that, its prices last only
+  as long as the check does.
 - When a check succeeds, the catalog is signed again at once, as before. A price
   request that arrives in those milliseconds still gets `STALE`, and the buyer
   retries it ([ADR 0035](0035-renewing-catalog-retry-series.md)).

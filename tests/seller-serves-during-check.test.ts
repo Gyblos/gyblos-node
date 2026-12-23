@@ -127,6 +127,59 @@ void test('a check that reaches its deadline closes the seller although the prev
   const { done } = await check.begin();
   assert.equal(await done, false);
   assert.equal(await price(), CONTROL_CODES.EXPIRED);
+  check.finish();
+  await delay(0);
+  assert.equal(await price(), CONTROL_CODES.EXPIRED);
+});
+
+void test('a question that reaches the engine after its check failed is not answered, and the next good check opens it', async (t) => {
+  const { check, live } = await checkedSeller(t);
+  const failing = await check.begin();
+  check.finish(new Error('Synthetic dead engine'));
+  assert.equal(await failing.done, false);
+  await assert.rejects(live.engine.generate(QUESTION), {
+    code: ENGINE_ERROR_CODES.UNAVAILABLE,
+  });
+  const passing = await check.begin();
+  check.finish();
+  assert.equal(await passing.done, true);
+  await live.engine.generate(QUESTION);
+});
+
+void test('a check starts when the previous one ends in a pause, without waiting for the next tick', async (t) => {
+  const leftMs = 40;
+  const { check, live, pass, price, records, set } = await checkedSeller(t, {
+    tickMs: 60_000,
+  });
+  pass(CHECK_LEFT_MS - leftMs);
+  set.start(() => records.refresh());
+  await live.engine.generate(QUESTION);
+  await records.refresh();
+  assert.equal(check.started(), 0);
+  pass(leftMs);
+  await until(() => check.started() === 1);
+  assert.equal(await price(), CONTROL_CODES.BUSY);
+});
+
+void test('one loop keeps running after a long check', async (t) => {
+  const tickMs = 10;
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { check, set } = await checkedSeller(t, { tickMs });
+  let refreshed = 0;
+  const turn = async () => {
+    t.mock.timers.tick(tickMs);
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  set.start(async () => {
+    refreshed++;
+  });
+  for (let count = 0; count < 4; count++) await turn();
+  check.finish();
+  await turn();
+  const before = refreshed;
+  for (let count = 0; count < 3; count++) await turn();
+  assert.equal(refreshed - before, 3);
+  assert.equal(check.started(), 1);
 });
 
 void test('during a long check the catalog is signed again before it expires, and no second check starts', async (t) => {

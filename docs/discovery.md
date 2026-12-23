@@ -344,11 +344,12 @@ A running check closes nothing while the previous observation is still valid:
 the catalog, presence, quotes and paid requests are served as before it. After a
 failed check, a check that reached its deadline, expiry or shutdown, local
 catalogs, presence and quotes fail closed at once, and a paid request with a
-price given earlier is refused before anything is charged. A check that runs
-with no valid observation left reports `BUSY`. The publisher retires on its next
-tick. See [ADR 0055](adr/0055-serving-during-an-engine-check.md). Recovery needs
-a higher catalog tied to the new observation. These observations say the model
-was ready recently; they don't reserve capacity or guarantee admission.
+price given earlier is refused before anything is charged. When an observation
+ends without a new one, a check starts at once, and the seller reports `BUSY`
+while it runs. The publisher retires on its next tick. See
+[ADR 0055](adr/0055-serving-during-an-engine-check.md). Recovery needs a higher
+catalog tied to the new observation. These observations say the model was ready
+recently; they don't reserve capacity or guarantee admission.
 
 ### Shutdown and withdrawal
 

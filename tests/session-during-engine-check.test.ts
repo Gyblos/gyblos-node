@@ -15,11 +15,14 @@ async function paidSeller(t: TestContext) {
     check.finish();
     await check.observation.stop();
   });
-  const refused = async (id: number, code: string) => {
+  const refused = async (
+    quote: Awaited<ReturnType<typeof f.offers.quote>>,
+    code: string,
+  ) => {
     const before = f.f.buyer.snapshot().cumulativeAtomic;
     const generations = f.offers.generations();
     await assert.rejects(
-      f.buyer.execute(await f.offers.quote(id), f.offers.input),
+      f.buyer.execute(quote, f.offers.input),
       (error: unknown) =>
         error instanceof BatchChannelError && error.code === code,
     );
@@ -62,9 +65,10 @@ for (const [name, result] of [
     const { buyer, offers, check, refused } = await paidSeller(t);
     await buyer.execute(await offers.quote(1), offers.input);
     const { done } = await check.begin();
+    const quote = await offers.quote(2);
     check.finish(result);
     assert.equal(await done, false);
-    await refused(2, PAID_EXECUTION_CODES.ENGINE);
+    await refused(quote, PAID_EXECUTION_CODES.ENGINE);
   });
 
 void test('a paid question is refused while a check runs past the end of the previous one', async (t) => {
@@ -72,5 +76,5 @@ void test('a paid question is refused while a check runs past the end of the pre
   await buyer.execute(await offers.quote(1), offers.input);
   await check.begin();
   f.time(f.now() + CHECK_LEFT_MS);
-  await refused(2, PAID_EXECUTION_CODES.BUSY);
+  await refused(await offers.quote(2), PAID_EXECUTION_CODES.BUSY);
 });
