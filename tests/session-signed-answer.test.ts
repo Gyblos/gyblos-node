@@ -129,21 +129,48 @@ void test('a seller that refuses a pending signature does not keep the channel o
   assert.deepEqual(f.methods, [BATCH_METHODS.APPROVE, BATCH_METHODS.CLOSE]);
 });
 
-void test('a close sends the signature of a part before it closes the channel', async (t) => {
+async function lostPart(t: TestContext, lost: (terminal: boolean) => boolean) {
   const f = await blockProduct();
   t.after(f.close);
-  const lost = t.mock.method(f.f.seller(), 'acceptBlock', async () => {
-    throw new Error('synthetic lost signature');
-  });
-  await assert.rejects(
-    f.buyer.execute(await f.offers.quote(1), f.offers.input),
+  const seller = f.f.seller();
+  const accept = seller.acceptBlock.bind(seller);
+  const refusing = t.mock.method(
+    seller,
+    'acceptBlock',
+    async (...args: Parameters<typeof accept>) => {
+      if (lost(args[0].terminal)) throw new Error('synthetic lost signature');
+      return accept(...args);
+    },
   );
-  lost.mock.restore();
+  let shown = '';
+  await assert.rejects(
+    f.buyer.execute(
+      await f.offers.quote(1),
+      f.offers.input,
+      t.signal,
+      async (text) => {
+        shown += text;
+      },
+    ),
+  );
+  refusing.mock.restore();
   await f.buyer.settled();
   await f.wire.settled();
-  const signed = f.f.buyer.snapshot().cumulativeAtomic;
-  assert.equal(signed, '32');
-  assert.equal(f.f.seller().snapshot().cumulativeAtomic, '0');
-  assert.equal((await f.buyer.close()).chargedAtomic, signed);
+  const settled = await f.buyer.close();
   assert.equal(f.offers.generations(), 1);
+  return { shown, chargedAtomic: settled.chargedAtomic };
+}
+
+void test('a part that was signed is shown when its signature is lost, and the close charges it', async (t) => {
+  assert.deepEqual(await lostPart(t, () => true), {
+    shown: 'aa ',
+    chargedAtomic: '32',
+  });
+});
+
+void test('a close does not charge a last part that was signed but never shown', async (t) => {
+  assert.deepEqual(await lostPart(t, (terminal) => terminal), {
+    shown: 'aa bb ',
+    chargedAtomic: '56',
+  });
 });

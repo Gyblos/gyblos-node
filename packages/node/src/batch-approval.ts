@@ -78,7 +78,10 @@ async function pendingApproval<Remote extends BatchDestination>(
   const { buyer } = context.options;
   if (context.blockMode && isBlockBuyer(buyer)) {
     const block = await bounded(buyer.recoverBlockApproval(), signal);
-    if (block) return () => sendBlockApproval(context, buyer, block, signal);
+    if (block)
+      return block.intent.terminal
+        ? undefined
+        : () => sendBlockApproval(context, buyer, block, signal);
   }
   const answer = await bounded(buyer.recoverApproval(), signal);
   return answer && (() => sendAnswerApproval(context, answer, signal));
