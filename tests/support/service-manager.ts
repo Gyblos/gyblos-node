@@ -8,6 +8,7 @@ import { SERVICE } from '@gyblos/node-app/constants';
 import { isMain } from '@gyblos/runtime';
 
 const POLL_MS = 50;
+const STOP_MS = 50_000;
 const PID_FILE = '.service-manager.pid';
 const LOG_FILE = 'service-manager.log';
 const STRING = /<string>([^<]*)<\/string>/g;
@@ -102,7 +103,12 @@ async function stopService(signal: NodeJS.Signals) {
   const pid = await runningPid();
   if (!pid) return false;
   process.kill(pid, signal);
-  while (await runningPid()) await delay(POLL_MS);
+  const deadline = Date.now() + STOP_MS;
+  while (await runningPid()) {
+    if (Date.now() > deadline)
+      throw new Error('Timed out waiting: the service stops');
+    await delay(POLL_MS);
+  }
   await rm(join(home(), PID_FILE), { force: true });
   return true;
 }

@@ -50,7 +50,20 @@ export async function cliE2eClock(directory: string) {
 export function cliE2eSendGate(skip = 0) {
   let arrive = () => {};
   let release = () => {};
-  const arrived = new Promise<void>((resolve) => (arrive = resolve));
+  const arrived = new Promise<void>((resolve, reject) => {
+    const limit = setTimeout(
+      () =>
+        reject(
+          new Error('Timed out waiting: a transaction reaches the send gate'),
+        ),
+      CLI_E2E.stepMs,
+    );
+    arrive = () => {
+      clearTimeout(limit);
+      resolve();
+    };
+  });
+  arrived.catch(() => undefined);
   const released = new Promise<void>((resolve) => (release = resolve));
   let open = false;
   let passed = 0;

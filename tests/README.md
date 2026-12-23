@@ -49,6 +49,11 @@ that runs about 20 of them is already too long. Check the time in the `lab` job
 log of the pull request. When a case is over half, split it into one case per
 cause, each with its own host and all of its checks. Do not raise the limit.
 
+Every wait needs its own limit that fails with a message, such as `cliE2eUntil`.
+When a case passes its `timeout`, its `finally` does not run, so a wait without
+a limit keeps the whole file running until CI cancels the group. Lint rejects a
+`while` loop that only sleeps, with no deadline and no signal.
+
 ## Layout
 
 Node finds test files by glob; there is no allowlist. Every case is a top-level
