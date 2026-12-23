@@ -54,6 +54,7 @@ export interface RouteRequest extends BuyerRouteSelection, DeferringRequest {
   startedAt: number;
   refusedAt?: number;
   unreached?: boolean;
+  busySeller?: string;
   excluded: Set<string>;
   owner: symbol;
   scope?: BuyerRouteScope;
@@ -74,6 +75,13 @@ export function selectionPolicy(request: RouteRequest): BuyerRouteSelection {
 export function busy(): never {
   throw new BuyerRoutingError(BUYER_ROUTING_CODES.BUSY);
 }
+function noteRefusal(
+  request: RouteRequest,
+  { nodeId, unreached }: UnsentSellerBusyError,
+) {
+  request.unreached = unreached;
+  if (!unreached) request.busySeller = nodeId;
+}
 export function limitRefusals(
   { options }: RouteCore,
   request: RouteRequest,
@@ -85,8 +93,9 @@ export function limitRefusals(
   const now = (options.now ?? Date.now)();
   const waits = onBusy === BUYER_BUSY_POLICIES.WAIT;
   request.refusedAt ??= now;
-  request.unreached = refusal.unreached;
-  if (refusal.unreached) {
+  noteRefusal(request, refusal);
+  const { busySeller = refusal.nodeId } = request;
+  if (refusal.unreached && busySeller === refusal.nodeId) {
     const end = waits
       ? request.refusedAt + queueWaitMs
       : request.startedAt + requestMs - queueReserveMs;
@@ -286,6 +295,7 @@ export async function waitAgain(
   const rest = async (told: unknown) =>
     (await request.ports.relist?.(told, checking)) === true;
   if (error instanceof UnsentSellerBusyError) {
+    noteRefusal(request, error);
     if (deferAgain(request)) {
       request.refusal = error;
       return true;

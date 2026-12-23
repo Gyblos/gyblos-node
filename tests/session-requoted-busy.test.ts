@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
-import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
+import {
+  requotedPaidAttempt,
+  terminalRequoteError,
+} from '@gyblos/buyer/paid-attempt';
+import { delegatedFreeResends } from '@gyblos/buyer/quote-selection';
+import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import {
   BUYER_BUSY_POLICIES,
@@ -14,8 +19,10 @@ import {
   BATCH_METHODS,
   BatchChannelError,
 } from '@gyblos/protocol/batch-channel';
+import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import {
   endingPrice,
@@ -159,4 +166,40 @@ void test('a channel that cannot cover the question after the wait for a busy se
       error.shortfall === short.shortfall,
   );
   assert.deepEqual([ends.length, waits], [0, 1]);
+});
+
+for (const [what, unreached] of [
+  ['is busy', false],
+  ['cannot be reached', true],
+] as const)
+  void test(`a question that a free seller received first, and whose seller ${what} until the end after a new price, says that nothing was charged`, () => {
+    const busy = new UnsentSellerBusyError('seller-a', true, unreached);
+    const resends = delegatedFreeResends(true);
+    const lost = new FreeClientError(FREE_EXECUTION_CODES.TIMEOUT, true);
+    resends.onResend?.(lost);
+    const ended = resends.selectionError(
+      terminalRequoteError(busy, 'seller-a'),
+    );
+    const sent = { paid: true, dispatched: true };
+    const unasked = classifyPaidError(ended, sent);
+    assert.deepEqual([unasked?.neverSent, unasked?.uncharged], [false, true]);
+    const doubted = classifyPaidError(ended, { ...sent, asked: true });
+    assert.deepEqual(
+      [doubted?.neverSent, doubted?.uncharged],
+      [false, undefined],
+    );
+  });
+
+void test('a tool may ask again when a busy seller received the question and could not be reached after a new price', () => {
+  const busy = new UnsentSellerBusyError('seller-a', true, true);
+  const view = classifyPaidError(terminalRequoteError(busy, 'seller-a'), {
+    paid: true,
+    dispatched: true,
+    asked: true,
+    refused: true,
+  });
+  assert.deepEqual(
+    [view?.neverSent, view?.uncharged, view?.repeatable],
+    [false, true, true],
+  );
 });

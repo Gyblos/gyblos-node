@@ -589,9 +589,10 @@ buyer asks another seller or waits, as it does for a busy one
 ([Buyer routing](#buyer-routing)). If its settings refuse to wait, or the last
 seller it tried still refuses when the wait ends, the question ends with
 `PAID_EXECUTION_PEER_MISMATCH` and `gyblos_never_sent: true`. The wait ends 20
-seconds before the 180-second limit, or after `queue_wait_ms` with `wait`. If
-the limit itself comes while the buyer is still connecting, the code is the one
-of that limit: `PAID_EXECUTION_TIMEOUT` or `BUYER_ROUTING_QUEUE_TIMEOUT`. The
+seconds before the 180-second limit, or after `queue_wait_ms` with `wait`; when
+another seller said that it is busy, the buyer waits until the limit. If the
+limit itself comes while the buyer is still connecting, the code is the one of
+that limit: `PAID_EXECUTION_TIMEOUT` or `BUYER_ROUTING_QUEUE_TIMEOUT`. The
 terminal chat does not say that such a seller is busy. This covers preparing the
 channel, opening it, closing a spent one and sending the question. The question
 leaves nothing pending in the buyer's journal, so the channel can be used or

@@ -22,12 +22,14 @@ import { prices } from './support/session-retirement';
 
 const TICK_MS = 50;
 const SELLER = 'seller-a';
+const BUSY_SELLER = 'seller-b';
 
 async function simulatedWait(
   t: TestContext,
   policy: unknown,
   pinned: boolean,
   connectMs: number,
+  busyMs?: number,
 ) {
   const { quote } = await batchQuote();
   t.mock.timers.enable({
@@ -55,6 +57,8 @@ async function simulatedWait(
   const began = Date.now();
   const seen = { tries: 0, busy: 0, ms: 0 };
   let error: unknown;
+  let answeredBy: string | undefined;
+  const sellers = busyMs ? [BUSY_SELLER, SELLER] : [SELLER];
   const ended = router
     .execute(
       {
@@ -63,35 +67,46 @@ async function simulatedWait(
           renewal.turn(failure, signal, { sellerBusy: () => seen.busy++ }),
         sellerBusy: () => seen.busy++,
         async select(excluded) {
-          if (!excluded.has(SELLER)) return { nodeId: SELLER, quote };
+          const nodeId = sellers.find((id) => !excluded.has(id));
+          if (nodeId) return { nodeId, quote };
           throw new FreeSelectionFailure({
             ok: false,
             code: BUYER_SELECTION_CODES.NO_OFFER,
           });
         },
-        async paid(_winner, signal) {
+        async paid({ nodeId }, signal) {
           seen.tries++;
           await new Promise<void>((resolve) => setTimeout(resolve, connectMs));
           signal.throwIfAborted();
-          throw new UnsentSellerBusyError(SELLER, true, true);
+          if (nodeId === SELLER)
+            throw new UnsentSellerBusyError(SELLER, true, true);
+          if (Date.now() - began < busyMs!)
+            throw new UnsentSellerBusyError(nodeId, true);
+          return nodeId;
         },
       },
       new AbortController().signal,
     )
     .then(
-      () => assert.fail('nobody answers'),
+      ({ result }) => {
+        answeredBy = result as string;
+      },
       (failure: unknown) => {
         error = failure;
         seen.ms = Date.now() - began;
       },
     );
-  while (!error && Date.now() - began < 2 * BUYER_PAID_TIMEOUTS.requestMs) {
+  while (
+    !error &&
+    !answeredBy &&
+    Date.now() - began < 2 * BUYER_PAID_TIMEOUTS.requestMs
+  ) {
     for (let turns = 0; turns < 4; turns++)
       await new Promise((resolve) => setImmediate(resolve));
     t.mock.timers.tick(TICK_MS);
   }
   await ended;
-  return { view: classifyPaidError(error), ...seen };
+  return { view: classifyPaidError(error), answeredBy, ...seen };
 }
 
 const WAIT = { onBusy: BUYER_BUSY_POLICIES.WAIT };
@@ -117,3 +132,10 @@ for (const pinned of [false, true])
       assert.ok(end.ms > 0.85 * limitMs, `ended after ${end.ms} ms`);
       assert.equal(end.busy, 0);
     });
+
+void test('a busy seller is waited for until the time limit although another one cannot be reached', async (t) => {
+  const busyMs = 0.95 * BUYER_PAID_TIMEOUTS.requestMs;
+  const end = await simulatedWait(t, undefined, false, 50, busyMs);
+  assert.equal(end.answeredBy, BUSY_SELLER);
+  assert.equal(end.busy > 0, true);
+});

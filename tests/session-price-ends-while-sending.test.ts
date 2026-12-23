@@ -21,6 +21,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { BLOCK_TEXT } from './support/batch-block-product';
 import {
   endingPrice,
+  FAILS_AT,
   failure,
   PRICE_ENDS,
   shown,
@@ -216,5 +217,33 @@ for (const code of [SESSION_CODES.BUSY, PAID_EXECUTION_CODES.BUSY])
     reserve.mock.restore();
     const { answer } = await session.ask({ intent });
     assert.equal((await answer).text, 'ok!');
+    await session.oneOpenChannel();
+  });
+
+for (const [when, ends] of [
+  ['on an open channel', []],
+  ['after a new price', [BEFORE]],
+] as const)
+  void test(`a question from the app whose connection is refused once ${when} is answered with the same permission`, async (t) => {
+    const session = await endingPrice(t, false, [...ends]);
+    const intent = await session.armed();
+    const refuseOnce = () =>
+      session.breaks(FAILS_AT.CONNECTION, () => {
+        throw new Error('synthetic connection refused');
+      });
+    if (!ends.length) {
+      refuseOnce();
+      const { answer } = await session.ask({ intent });
+      const refused = await failure(answer);
+      assert.ok(refused instanceof UnsentSellerBusyError && refused.unreached);
+    }
+    let prices = 0;
+    const { answer } = await session.ask({ intent }, () => {
+      if (++prices === 1) refuseOnce();
+      return session.winner();
+    });
+    assert.equal((await answer).text, 'ok!');
+    assert.equal(prices, ends.length && 2);
+    assert.equal(session.offer.generations(), 2);
     await session.oneOpenChannel();
   });
