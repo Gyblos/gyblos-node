@@ -39,8 +39,8 @@ const DROPS = [
 ];
 const FRESH: readonly ControlCut[] = [CONTROL_CUTS.DIAL, CONTROL_CUTS.OPENED];
 
-async function cutRun(work: (run: Run) => Promise<void>) {
-  const run = await cutControlFixture();
+async function cutRun(work: (run: Run) => Promise<void>, repeated = false) {
+  const run = await cutControlFixture(repeated);
   try {
     await within(run.client.getCatalog());
     await work(run);
@@ -91,6 +91,18 @@ for (const cut of DROPS) {
       }),
   );
 }
+
+void test(
+  'a refused connection that reaches the seller twice is still one attempt of the buyer',
+  NATIVE,
+  () =>
+    cutRun(async (run) => {
+      const before = await arm(run, CONTROL_CUTS.DIAL, 3);
+      await assert.rejects(within(ASK[CONTROL_METHODS.OFFER](run)));
+      assert.equal(run.cuts.length, 1);
+      assert.equal(run.seen().connections - before.connections, 2);
+    }, true),
+);
 
 void test('a refusal with a reason is not asked again', NATIVE, () =>
   cutRun(async (run) => {
