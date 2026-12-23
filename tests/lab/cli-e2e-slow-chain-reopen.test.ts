@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { chatAnswerCount, chatQuestions } from '../support/cli-e2e-chat';
+import { cliE2eSendSignal } from '../support/cli-e2e-clock';
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import { assertCliE2eMoney, cliE2eMoney } from '../support/cli-e2e-money';
 import {
@@ -19,17 +20,16 @@ for (const signal of ['SIGINT', 'SIGKILL'] as const)
     async () => {
       const { host, buyer, funded, deposits } = await cliE2eSlowHost();
       try {
-        const sending = new Promise<void>((resolve) =>
-          host.chain.beforeSend(async () => resolve()),
-        );
         const chat = cliE2eChat(buyer);
         await cliE2eUntil(
           chat.prompted,
           () => chat.finished()?.stderr,
           'the chat prompt',
         );
+        const sending = cliE2eSendSignal();
+        host.chain.beforeSend(async () => sending.arrive());
         chat.say('synthetic question');
-        await sending;
+        await sending.arrived;
         await chat.stop(signal);
         const again = await buyer.run(
           ['buyer', 'chat'],

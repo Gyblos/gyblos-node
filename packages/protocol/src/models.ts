@@ -101,7 +101,7 @@ export const MODEL_CATALOG: readonly Readonly<CatalogModel>[] = Object.freeze([
     tokenizer: qwen3('235B-A22B', '8efa61729e24bd65b1d152b5ab5409052aa80e65'),
     reasoning: THINKING_SWITCH,
   }),
-  entry(MODEL_IDS.DEEPSEEK_V4_1_FLASH),
+  entry(MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214),
   entry(MODEL_IDS.KIMI_K3),
   entry(MODEL_IDS.GLM_5_3_FLASH),
   entry(MODEL_IDS.GPT_OSS_120B, { reasoning: GPT_OSS_EFFORT }),

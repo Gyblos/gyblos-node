@@ -3,7 +3,7 @@ import {
   SELLER_SELECTION_CODES,
 } from '@gyblos/core/constants';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
-import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import { BUYER_API, isChannelBlocker } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
@@ -190,6 +190,24 @@ const REASON_ENTRIES: readonly (readonly [CatalogCode, NeverSentReason])[] = [
 ];
 const REASON_BY_CODE = new Map<string, NeverSentReason>(REASON_ENTRIES);
 const REASONS: ReadonlySet<string> = new Set(Object.values(REASON));
+const SAYS_ONLY_NOT_SENT: ReadonlySet<NeverSentReason> = new Set([
+  REASON.SELLER_UNAVAILABLE,
+  REASON.NOT_PREPARED,
+  REASON.SELLER_PRICE,
+  REASON.BUSY,
+  REASON.TIMED_OUT,
+  REASON.REQUEST_REFUSED,
+  REASON.SINGLE_MESSAGE,
+  REASON.REQUEST_TOO_LARGE,
+  REASON.KEY_LIMIT,
+  REASON.KEY_REFUSED,
+  REASON.PAYMENT_REVIEW,
+  REASON.PAYER_LOCKED,
+  REASON.LOCAL_BUYER,
+  REASON.CANCELLED,
+  REASON.FREE_ALLOWANCE,
+  REASON.SELLER_PAUSED,
+]);
 
 export function isNeverSentReason(value: unknown): value is NeverSentReason {
   return typeof value === 'string' && REASONS.has(value);
@@ -197,6 +215,17 @@ export function isNeverSentReason(value: unknown): value is NeverSentReason {
 
 export function neverSentReasonOf(code: unknown): NeverSentReason | undefined {
   return typeof code === 'string' ? REASON_BY_CODE.get(code) : undefined;
+}
+
+export function provenReasonOf(
+  code: unknown,
+  uncharged: boolean,
+): NeverSentReason | undefined {
+  if (!uncharged && isChannelBlocker(code)) return REASON.SELLER_UNAVAILABLE;
+  const reason = neverSentReasonOf(code);
+  return !reason || uncharged || SAYS_ONLY_NOT_SENT.has(reason)
+    ? reason
+    : REASON.SELLER_UNAVAILABLE;
 }
 
 export function neverSentCopy(reason: unknown): string | undefined {

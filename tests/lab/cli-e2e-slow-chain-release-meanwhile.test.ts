@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
 
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import { sellerChoice } from '../support/cli-e2e-cut-answer';
@@ -11,6 +10,7 @@ import {
 } from '../support/cli-e2e-host';
 import { paidReply } from '../support/cli-e2e-seller-failures';
 import { CLI_E2E_SLOW, cliE2eSlow } from '../support/cli-e2e-slow';
+import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const { deposit } = CLI_E2E_SLOW;
@@ -43,8 +43,16 @@ void test(
         'synthetic question that needs a deposit',
         sellerChoice(fresh, LOW),
       );
-      released.catch(() => undefined);
-      while (host.chain.sent().length === before) await delay(50);
+      let ended: string | undefined;
+      released.then(
+        (reply) => (ended = paidReply(buyer, reply)),
+        (error: unknown) => (ended = String(error)),
+      );
+      await cliE2eUntil(
+        async () => host.chain.sent().length > before || undefined,
+        () => ended,
+        'the deposit of the idle seller starts returning',
+      );
       const closing = performance.now();
       const other = await buyer.ask(
         'synthetic question meanwhile',

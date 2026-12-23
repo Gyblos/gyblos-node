@@ -11,7 +11,8 @@ export type Selection = {
 
 type Manifest = { dir: string; exports: unknown };
 
-export const SHARD_COUNT = 3;
+export const TEST_SHARD_COUNT = 3;
+export const LAB_SHARD_COUNT = 5;
 const SHARD_SECONDS = 600;
 const NANOSECONDS = 1e9;
 const ROOT_MARK = '<root>';
@@ -240,7 +241,8 @@ export function shardIndexes(
   lab: boolean,
   durations: Readonly<Record<string, number>>,
 ): number[] {
-  const indexes = Array.from({ length: SHARD_COUNT }, (_, index) => index + 1);
+  const count = lab ? LAB_SHARD_COUNT : TEST_SHARD_COUNT;
+  const indexes = Array.from({ length: count }, (_, index) => index + 1);
   if (selection.tests === 'all') return indexes;
   const chosen = selection.tests.filter(
     (path) => path.startsWith('tests/lab/') === lab,

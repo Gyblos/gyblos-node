@@ -1,11 +1,11 @@
 {
-  "version": "3.0.0",
-  "source": "Gyblos brand kit 3.0.0",
+  "version": "4.0.0",
+  "source": "Gyblos brand kit 4.0.0",
   "files": [
     {
       "file": "app/brand/gyblos-brand-tokens.css",
-      "sha256": "9c97a06436f468e45c87ac41f427cb7669ad1d36749ee7f239160b7cb4406074",
-      "sourceSha256": "430006051e93c890b7490077b3a2d15391649de35e7744f29bd685e5c3708458"
+      "sha256": "92c05585aaf0b934b40b40fede54f1cd91918427d0076302f5ca0997d6d27de3",
+      "sourceSha256": "0676cf817ad00d4c1b376935ff8fd604ecfc8721f4b92196b056e85b881afaaf"
     },
     {
       "file": "app/brand/InstrumentSans-Regular.ttf",
@@ -29,15 +29,15 @@
     },
     {
       "file": "public/brand/gyblos-wordmark-solid-dark.svg",
-      "sha256": "a47f8d76770fdb99356386876b99ed423a62e18ee011fe69d676b5330950d217"
+      "sha256": "52ae8bcefc4e373825b61162188090f1243a29f0636c23cc8d3fc8a92c8b8848"
     },
     {
       "file": "public/brand/gyblos-wordmark-solid-light.svg",
-      "sha256": "fb9cbb0e977b2e1184d02b6170c06970bb4e328edc75083dab9d43a3f1d52a94"
+      "sha256": "41fb57ac5ee9c06ae198751178c833bcedbc3ec32e9f7fb69a863e90ea31133d"
     },
     {
       "file": "public/favicon.svg",
-      "sha256": "4c59e327728475105078875d507771365be202378a974ef9caea87e985126ee7"
+      "sha256": "c2236462418803ab2795ab31ef81605a9900ff35c4673c837fb901a5bcd3dfde"
     },
     {
       "file": "public/brand/InstrumentSans-OFL.txt",
@@ -48,12 +48,8 @@
       "sha256": "a76abf002c49097d146e86740a3105a5d00450b1592e820a1109a8c5680cd697"
     },
     {
-      "file": "public/brand/GeistMono-OFL.txt",
-      "sha256": "1781d2806a07d91c4edf4740b88449fab7d0eadad53f7c351b94cd4d4eb8c00f"
-    },
-    {
       "file": "public/brand/gyblos-brand-attribution.txt",
-      "sha256": "eb7e5be1634bc597228eb945fee8c09d6eccd0ddf63d17635f1e84ca34e95e50"
+      "sha256": "cd001b0f9a3543a691b716a4ead7ad12383399e5ebd8fca8928163d5757283cf"
     }
   ]
 }

@@ -1,4 +1,3 @@
-// The desktop uses the terminal mark approved in the preview in both themes.
 import { SIGNAL_STATE, type SignalState } from './constants';
 
 export { SIGNAL_STATE } from './constants';

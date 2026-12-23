@@ -44,8 +44,8 @@ export function PageFrame({
       ) : (
         <div className="flex flex-wrap items-center gap-2 pt-6 pb-3.5 md:min-h-22 md:pt-9 md:pb-5">
           <h1 className="text-xl font-medium">{title}</h1>
-          <span className="text-dim">{note}</span>
-          <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
+          <span className="grow text-dim">{note}</span>
+          <div className="flex max-w-full flex-wrap items-center gap-2">
             {actions}
           </div>
         </div>
