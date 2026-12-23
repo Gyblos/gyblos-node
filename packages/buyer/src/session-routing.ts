@@ -117,14 +117,20 @@ export function reviewedSelection<T>(
 ): Pick<BuyerRoutePorts<T>, 'select'> & { doubtful?: typeof sellers } {
   if (!sellers) return { select };
   let doubts: string[] = [];
+  let othersFailed = false;
+  let reviewed = false;
   const settled = async (nodeId: string) => {
     if (await unresolved(nodeId)) sessionFail(SESSION_CODES.UNVERIFIED);
   };
   return {
-    doubtful: async () => (doubts = await sellers()),
+    async doubtful() {
+      othersFailed = false;
+      return (doubts = await sellers());
+    },
     async select(excluded, signal, policy) {
       const asked = doubts.filter((nodeId) => !excluded.has(nodeId));
-      if (asked.length > 0)
+      if (asked.length > 0 && othersFailed && !reviewed) {
+        reviewed = true;
         await bounded(
           Promise.any(asked.map(settled)),
           AbortSignal.any([
@@ -132,7 +138,13 @@ export function reviewedSelection<T>(
             AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs),
           ]),
         ).catch(() => signal.throwIfAborted());
-      return select(excluded, signal, policy);
+      }
+      try {
+        return await select(excluded, signal, policy);
+      } catch (error) {
+        othersFailed = asked.length === 0;
+        throw error;
+      }
     },
   };
 }

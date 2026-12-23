@@ -1,61 +1,101 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
+import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
+import {
+  refusals,
+  RetiredSellerChannel,
+} from '@gyblos/buyer/session-retirement';
 import { reviewedSelection } from '@gyblos/buyer/session-routing';
 
 import { batchQuote } from './support/batch-quote';
-import { prices } from './support/session-retirement';
+import { none, POOL, prices } from './support/session-retirement';
 
 const DOUBTFUL = 'doubtful';
 
-async function selection(unresolved: (nodeId: string) => Promise<boolean>) {
+async function asking(
+  sellers: string[],
+  unresolved: () => Promise<boolean> = async () => false,
+  usable: string[] = [],
+) {
   const { quote } = await batchQuote();
   const steps: string[] = [];
   const reviewed = reviewedSelection<string>(
-    async (excluded) => {
-      steps.push(excluded.has(DOUBTFUL) ? 'ask the others' : 'ask it');
-      return { nodeId: DOUBTFUL, quote };
+    async (excluded, _signal, { pinnedNodeId }) => {
+      const nodeId = [...sellers, DOUBTFUL].find(
+        (id) => !excluded.has(id) && (!pinnedNodeId || id === pinnedNodeId),
+      );
+      if (!nodeId)
+        throw new FreeSelectionFailure({
+          ok: false,
+          code: BUYER_SELECTION_CODES.NO_OFFER,
+        });
+      steps.push(nodeId);
+      return { nodeId, quote };
     },
     async () => [DOUBTFUL],
-    async (nodeId) => {
+    async () => {
       steps.push('review');
-      return unresolved(nodeId);
+      return unresolved();
     },
   );
-  const ask = (excluded: string[], signal = AbortSignal.timeout(3000)) =>
-    reviewed.select(new Set(excluded), signal, { priceCeilings: prices });
-  return { steps, reviewed, ask };
+  const ports = refusals(
+    {},
+    { ...POOL, doubtful: reviewed.doubtful },
+    async () => usable,
+    none,
+  ).route<string>({
+    free: async () => assert.fail('free route'),
+    select: reviewed.select,
+    paid: async ({ nodeId }) => {
+      if (nodeId === 'refuses') throw new RetiredSellerChannel(nodeId);
+      return nodeId;
+    },
+  });
+  const signal = AbortSignal.timeout(3000);
+  const select = (current = signal) =>
+    ports.select(new Set(), current, { priceCeilings: prices });
+  return { steps, ports, select, signal };
 }
 
-void test('a seller in doubt is reviewed only before it is asked itself', async () => {
-  const { steps, reviewed, ask } = await selection(async () => false);
-  await ask([]);
-  assert.deepEqual(await reviewed.doubtful?.(), [DOUBTFUL]);
-  await ask([DOUBTFUL]);
-  assert.deepEqual(steps, ['ask it', 'ask the others']);
-  await ask([]);
-  assert.deepEqual(steps.slice(2), ['review', 'ask it']);
+void test('a seller in doubt is not reviewed while another one takes the question', async () => {
+  const { steps, select } = await asking(['healthy']);
+  assert.equal((await select()).nodeId, 'healthy');
+  assert.deepEqual(steps, ['healthy']);
 });
 
-void test('a seller that stays in doubt is still asked', async () => {
-  for (const outcome of [
-    async () => true,
-    async () => Promise.reject(new Error('synthetic review failure')),
-  ]) {
-    const { steps, reviewed, ask } = await selection(outcome);
-    await reviewed.doubtful?.();
-    await ask([]);
-    assert.deepEqual(steps, ['review', 'ask it']);
-  }
-});
+for (const usable of [[], ['gone', 'other']])
+  void test(`a seller that refuses is replaced without waiting for one in doubt (open channels: ${usable.length})`, async () => {
+    const { steps, ports, select, signal } = await asking(
+      ['refuses', 'healthy'],
+      () => new Promise(() => {}),
+      usable,
+    );
+    await ports.paid(await select(), signal);
+    assert.equal((await select()).nodeId, 'healthy');
+    assert.equal(steps.includes('review'), false);
+  });
+
+for (const [name, unresolved] of [
+  ['clears', async () => false],
+  ['stays in doubt', async () => true],
+  ['fails', async () => Promise.reject(new Error('synthetic review failure'))],
+] as const)
+  void test(`the only seller left is asked after one review that ${name}`, async () => {
+    const { steps, select } = await asking([], unresolved);
+    assert.equal((await select()).nodeId, DOUBTFUL);
+    assert.deepEqual(steps, ['review', DOUBTFUL]);
+    await select();
+    assert.deepEqual(steps, ['review', DOUBTFUL, DOUBTFUL]);
+  });
 
 void test('a question cancelled during the review asks nobody', async () => {
-  const { steps, reviewed, ask } = await selection(() => new Promise(() => {}));
-  await reviewed.doubtful?.();
+  const { steps, select } = await asking([], () => new Promise(() => {}));
   const cancel = new AbortController();
-  const asking = ask([], cancel.signal);
-  cancel.abort(new Error('synthetic cancel'));
-  await assert.rejects(asking, { message: 'synthetic cancel' });
+  const chosen = select(cancel.signal);
+  setTimeout(() => cancel.abort(new Error('synthetic cancel')), 50);
+  await assert.rejects(chosen, { message: 'synthetic cancel' });
   assert.deepEqual(steps, ['review']);
 });
 
