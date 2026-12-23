@@ -1,5 +1,5 @@
 // Usage counts come from acknowledged replies and completed API requests.
-import { ArrowUpRight, ChatCircle, Code, Stack } from '@phosphor-icons/react';
+import { ArrowsClockwise, ArrowUpRight } from './Icons';
 import { useState } from 'react';
 import { X402_ACTION } from '../x402-model';
 import { PAYMENT_METHOD } from '../constants';
@@ -11,14 +11,25 @@ import { HISTORY_RANGE_OPTIONS, historyDate, historyRangeStart } from './history
 import { ChoiceMenu, Section } from './Management';
 import { Pagination } from './Pagination';
 import { ScrollTable } from './ScrollTable';
-import { Badge, Button, IconButton, SearchField, StatCard, StatGrid } from './UI';
+import { modelFamily } from '@gyblos/protocol/model-family';
+import { ModelMark } from './ModelMark';
+import { Button, IconButton, SearchField, StatCard, StatGrid } from './UI';
 import type { X402View } from './useX402';
 
-import { measuredMetric, previousUsageTotals, usageReport, type UsageEvent, type UsageSource } from '../../../../lab/tools/desktop-preview/usage';
-import { FilterChips, previewConversationRemoved } from './PreviewKit';
+import { atomicToUsdc } from '@gyblos/node/node-config-price';
+import { modelUsage, measuredMetric, previousUsageTotals, usageReport, type UsageEvent, type UsageSource } from '../../../../lab/tools/desktop-preview/usage';
+import { FilterChips, previewConversationRemoved, usePreviewApiRequests } from './PreviewKit';
+import { useUsdcApiKeys } from './useUsdcApiKeys';
 
 const numbers = new Intl.NumberFormat();
 const dates = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
+
+const VIEW = { ACTIVITY: 'activity', MODELS: 'models' } as const;
+type View = (typeof VIEW)[keyof typeof VIEW];
+const VIEW_OPTIONS = [
+  { value: VIEW.ACTIVITY, label: 'By chat or key' },
+  { value: VIEW.MODELS, label: 'By model' },
+] as const;
 
 export function ActivitySessions({ conversations, x402, onOpenChat }: {
   conversations: ChatSession[]; x402?: X402View; onOpenChat(id: string): void;
@@ -26,12 +37,16 @@ export function ActivitySessions({ conversations, x402, onOpenChat }: {
   const [source, setSource] = useState<'All sources' | UsageSource>('All sources');
   const [range, setRange] = useState<HistoryRange>(HISTORY_RANGE.MONTH);
   const [query, setQuery] = useState('');
+  const [view, setView] = useState<View>(() => new URLSearchParams(location.search).get('view') === VIEW.MODELS ? VIEW.MODELS : VIEW.ACTIVITY);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(HISTORY.PAGE_SIZES[0]);
-  const events: UsageEvent[] = [];
+  const keys = useUsdcApiKeys().state.snapshot;
+  const events: (UsageEvent & {model: string; chargeAtomic: string})[] = usePreviewApiRequests().map(request => ({
+    id: request.keyId, title: request.keyName, at: request.at, source: 'API', tokens: request.tokens, model: request.model, chargeAtomic: request.chargeAtomic,
+  }));
   const byMessage = new Map(conversations.flatMap(chat => chat.messages
     .filter(message => message.role === CHAT_ROLE.ASSISTANT && message.paymentMethod === PAYMENT_METHOD.USDC)
-    .map(message => [message.id, {chat, metrics: message.metrics}] as const)));
+    .map(message => [message.id, {chat, metrics: message.metrics, model: message.model.name}] as const)));
   for (const record of x402?.state.summary.records ?? []) {
     const match = byMessage.get(record.id + '-assistant');
     const metrics = match?.metrics;
@@ -39,6 +54,8 @@ export function ActivitySessions({ conversations, x402, onOpenChat }: {
       id: 'usdc-' + (match?.chat.id ?? record.sessionId),
       title: match?.chat.title ?? record.policy.model,
       at: record.at, source: 'Chat',
+      model: match?.model ?? record.policy.model,
+      chargeAtomic: record.chargeAtomic,
       tokens: metrics?.inputTokens != null && metrics.outputTokens != null
         ? metrics.inputTokens + metrics.outputTokens : null,
       ...(match && !previewConversationRemoved(match.chat.id) && {open: () => onOpenChat(match.chat.id)}),
@@ -46,49 +63,63 @@ export function ActivitySessions({ conversations, x402, onOpenChat }: {
   }
   const now = Date.now();
   const start = historyRangeStart(range, now);
-  const { rows, totals } = usageReport(events, range, now);
+  const { totals } = usageReport(events, range, now);
   const previous = previousUsageTotals(events, range, now);
-  const apiAvailable = true;
+  const apiAvailable = !!keys;
   const chatAvailable = x402?.state.summary.available === true;
   const count = totals.Chat + totals.API;
   const needle = query.trim().toLowerCase();
-  const filtered = rows.filter(row => (source === 'All sources' || row.source === source)
-    && row.title.toLowerCase().includes(needle));
+  const matches = events.filter(event => (source === 'All sources' || event.source === source)
+    && (event.title + ' ' + event.model).toLowerCase().includes(needle));
+  const filtered = usageReport(matches, range, now).rows;
+  const models = modelUsage(matches, start, now);
+  const empty = (columns: number) => <TableRow><td colSpan={columns}>{needle || source !== 'All sources' ? <Button onClick={() => {setQuery(''); setSource('All sources'); setPage(1);}}>No matches, clear filters</Button> : 'No requests in this period.'}</td></TableRow>;
   const current = Math.min(page, Math.max(1, Math.ceil(filtered.length / size)));
   return <Section title="Usage history" action={<FilterChips segmented label="Usage period" options={HISTORY_RANGE_OPTIONS} value={range}
     onChange={value => {setRange(value); setPage(1);}} />}>
     <div className="preview-usage-overview">
       <p className="ui-help-text">{range === HISTORY_RANGE.ALL ? 'All recorded dates' : dates.formatRange(start, now)}</p>
       <StatGrid>
-        <StatCard label="Tokens used" help="Input and output tokens across chats and API keys in the selected period." icon={Stack} {...measuredMetric(chatAvailable,
+        <StatCard label="Tokens used" help="Input and output tokens across chats and API keys in the selected period." {...measuredMetric(chatAvailable,
           count && !totals.measured ? null : totals.tokens,
           previous && previous.measured === previous.Chat + previous.API && totals.measured === count
             ? previous.tokens : null)} />
-        <StatCard label="Chat requests" help="Replies requested from the desktop chat in the selected period." icon={ChatCircle}
+        <StatCard label="Chat requests" help="Replies requested from the desktop chat in the selected period."
           {...measuredMetric(chatAvailable, totals.Chat, previous?.Chat ?? null)} />
-        <StatCard label="API requests" help="Requests sent by coding tools with your API keys in the selected period." icon={Code}
+        <StatCard label="API requests" help="Requests sent by coding tools with your API keys in the selected period."
           {...measuredMetric(apiAvailable, totals.API, previous?.API ?? null)} />
       </StatGrid>
       {totals.measured < count && <small className="ui-help-text">Token counts available for {numbers.format(totals.measured)} of {numbers.format(count)} requests.</small>}
     </div>
+    <FilterChips label="Group usage by" options={VIEW_OPTIONS} value={view} onChange={value => {setView(value); setPage(1);}} />
     <div className="ui-toolbar">
-      <SearchField label="Search activity" placeholder="Search chats or sessions" value={query} onValueChange={v => {setQuery(v); setPage(1);}} />
+      <SearchField label="Search activity" placeholder="Search chats, keys or models" value={query} onValueChange={v => {setQuery(v); setPage(1);}} />
       <ChoiceMenu label="Usage source" options={['All sources', 'Chat', 'API']} value={source} onChange={v => {setSource(v); setPage(1);}} />
-      <Button onClick={() => {void x402?.run({action: X402_ACTION.STATUS});}}>Refresh</Button>
+      <Button onClick={() => {void x402?.run({action: X402_ACTION.STATUS});}}><ArrowsClockwise size={15} aria-hidden="true" /> Refresh</Button>
     </div>
-    <ScrollTable regionLabel="Usage history table" caption="Recorded chat replies and API requests"
-      headings={['Chat or session', 'Source', 'Requests', 'Tokens', 'Last activity', 'Details']} resetKey={[query, source, range, current, size].join('|')}>
-      {filtered.slice((current - 1) * size, current * size).map(row => <TableRow key={row.source + row.id}>
-        <th scope="row"><span className="preview-chat-title" title={row.title}>{row.title}</span></th>
-        <DataCell label="Source"><Badge>{row.source}</Badge></DataCell>
-        <DataCell label="Requests">{numbers.format(row.count)}</DataCell>
-        <DataCell label="Tokens">{row.measured ? numbers.format(row.tokens) : '—'}</DataCell>
-        <DataCell label="Last activity">{historyDate(row.at)}</DataCell>
-        <DataCell label="Details">{row.open ? <IconButton title="View details" label={'View ' + row.title} onClick={row.open}><ArrowUpRight size={14}/></IconButton> : '—'}</DataCell>
-      </TableRow>)}
-      {!filtered.length && <TableRow><td colSpan={6}>No matching activity.</td></TableRow>}
-    </ScrollTable>
-    {filtered.length >= HISTORY.PAGE_SIZES[0] && <Pagination label="Usage pagination" page={current} pageSize={size} total={filtered.length}
+    {view === VIEW.MODELS
+      ? <ScrollTable regionLabel="Usage history table" caption="Usage by model" headings={['Model', 'Requests', 'Tokens', 'Cost']} resetKey={[query, source, range, view].join('|')}>
+          {models.map(item => <TableRow key={item.model}>
+            <th scope="row"><span className="channel-model-cell"><ModelMark family={modelFamily(item.model)} name={item.model} />{item.model}</span></th>
+            <DataCell label="Requests">{numbers.format(item.requests)}</DataCell>
+            <DataCell label="Tokens">{item.measured ? numbers.format(item.tokens) + (item.measured < item.requests ? '+' : '') : '—'}</DataCell>
+            <DataCell label="Cost">{item.cost ? atomicToUsdc(item.cost) + ' USDC' : 'Free'}</DataCell>
+          </TableRow>)}
+          {!models.length && empty(4)}
+        </ScrollTable>
+      : <ScrollTable regionLabel="Usage history table" caption="Recorded chat replies and API requests"
+          headings={['Chat or API key', 'Source', 'Requests', 'Tokens', 'Last activity', 'Details']} resetKey={[query, source, range, view, current, size].join('|')}>
+          {filtered.slice((current - 1) * size, current * size).map(row => <TableRow key={row.source + row.id}>
+            <th scope="row"><span className="preview-chat-title" title={row.title}>{row.title}</span></th>
+            <DataCell label="Source">{row.source}</DataCell>
+            <DataCell label="Requests">{numbers.format(row.count)}</DataCell>
+            <DataCell label="Tokens">{row.measured ? numbers.format(row.tokens) : '—'}</DataCell>
+            <DataCell label="Last activity">{historyDate(row.at)}</DataCell>
+            <DataCell label="Details">{row.open && <IconButton title="View details" label={'View ' + row.title} onClick={row.open}><ArrowUpRight size={14}/></IconButton>}</DataCell>
+          </TableRow>)}
+          {!filtered.length && empty(6)}
+        </ScrollTable>}
+    {view === VIEW.ACTIVITY && filtered.length >= HISTORY.PAGE_SIZES[0] && <Pagination label="Usage pagination" page={current} pageSize={size} total={filtered.length}
       onPage={setPage} onPageSize={v => {setSize(v); setPage(1);}} />}
   </Section>;
 }

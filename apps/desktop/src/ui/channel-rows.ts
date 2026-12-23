@@ -115,12 +115,12 @@ function tagText(view: ChannelView, returns: string, minutes: number) {
     [CHANNEL_VIEW.EXPIRED]: 'Returns ' + usdc + ' soon',
     [CHANNEL_VIEW.RETURNING]: 'Returning ' + usdc,
     [CHANNEL_VIEW.CLOSED]:
-      BigInt(returns) > 0n ? 'Returned ' + usdc : 'Closed · all used',
+      BigInt(returns) > 0n ? 'Returned ' + usdc : 'Closed, all used',
     [CHANNEL_VIEW.UNCERTAIN]: 'Checking last payment',
     [CHANNEL_VIEW.NEEDS_SOL]: 'Needs SOL to return ' + usdc,
     [CHANNEL_VIEW.CLOSING]: 'Closing…',
     [CHANNEL_VIEW.NO_ANSWER]:
-      'No answer · ' + usdc + ' back in about ' + minutes + ' min',
+      'No answer, ' + usdc + ' back in about ' + minutes + ' min',
   }[view];
 }
 
@@ -239,19 +239,19 @@ function channelMoney(rows: readonly DesktopChannel[]) {
   if (!opening) return held;
   return opening.only
     ? opening.digits + CHANNEL_COPY.openingOnly
-    : held + ' · ' + opening.digits + CHANNEL_COPY.openingFigure;
+    : held + ', ' + opening.digits + CHANNEL_COPY.openingFigure;
 }
 
 export function channelSummary(rows: readonly DesktopChannel[], max: number) {
   const { count } = channelHoldings(rows);
-  if (!count) return 'No open channels · up to ' + max + ' at once';
-  return count + ' of ' + max + ' channels in use · ' + channelMoney(rows);
+  if (!count) return 'No open channels, up to ' + max + ' at once';
+  return count + ' of ' + max + ' channels in use, ' + channelMoney(rows);
 }
 
 export function channelsOverview(rows: readonly DesktopChannel[]) {
   const { count, channels } = channelHoldings(rows);
   if (!count) return CHANNEL_COPY.noneOpen;
-  return channels + ' · ' + channelMoney(rows);
+  return channels + ', ' + channelMoney(rows);
 }
 
 export function channelsOverviewView(
@@ -274,7 +274,7 @@ export function channelsOverviewView(
       }
     : {
         held,
-        detail: channels + ' · ' + opening.digits + CHANNEL_COPY.openingMore,
+        detail: channels + ', ' + opening.digits + CHANNEL_COPY.openingMore,
         row,
       };
 }
@@ -308,5 +308,5 @@ export function channelSettingsSummary(settings: ChannelSettings | undefined) {
   const limitAtomic = continueLimitShown(settings.continueBudgetAtomic);
   if (settings.whenExhausted === CHANNEL_WHEN_EXHAUSTED.CONTINUE && limitAtomic)
     parts.push(usdcDigits(limitAtomic) + ' USDC continue limit');
-  return [...parts, 'Managed in Settings'].join(' · ');
+  return [...parts, 'managed in Settings'].join(', ');
 }

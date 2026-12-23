@@ -58,8 +58,8 @@ function KeyUsage({
         BigInt(key.approvedAtomic) > 0n ||
         BigInt(key.settledAtomic) > 0n) && (
         <small>
-          {amount(key.settledAtomic, scope)} settled ·{' '}
-          {amount(key.approvedAtomic, scope)} approved ·{' '}
+          {amount(key.settledAtomic, scope)} settled,{' '}
+          {amount(key.approvedAtomic, scope)} approved,{' '}
           {amount(key.reservedAtomic, scope)} reserved.
         </small>
       )}
@@ -174,8 +174,9 @@ export function UsdcApiKeyDetails({
         value={state.url}
         actionLabel="Copy Base URL"
         disabled={busy || !known || key.revoked}
-        onCopy={() => {
-          void run({ action: USDC_API_ACTION.COPY_URL, id });
+        onCopy={async () => {
+          const result = await run({ action: USDC_API_ACTION.COPY_URL, id });
+          return !!result && !result.error;
         }}
       />
       <KeyUsage keyStatus={key} scope={scope} known={known} />
@@ -216,7 +217,7 @@ function KeySummary({
         label: status,
         tone: statusTone(status),
       }}
-      meta={'API key · ' + x402Asset(scope)}
+      meta={'API key, ' + x402Asset(scope)}
       totals={[
         {
           label: 'Used',

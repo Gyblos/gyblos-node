@@ -1,6 +1,5 @@
-import { GithubLogo } from '@phosphor-icons/react';
-
 import { DESKTOP_LINKS } from '../links/model';
+import { GithubLogo } from './Icons';
 import { Button } from './UI';
 
 export function ReportBugButton() {

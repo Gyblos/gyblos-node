@@ -27,23 +27,10 @@ export function chatReasoningChoice(
         : support.defaultReasoning,
   };
 }
-export function reasoningLabel(
-  support: Readonly<ReasoningSupport> | null,
-  value: ReasoningLevel,
-) {
-  if (
-    support?.levels.includes(REASONING_LEVELS.OFF) &&
-    value === REASONING_LEVELS.HIGH
-  )
-    return 'On';
-  switch (value) {
-    case REASONING_LEVELS.OFF:
-      return 'Off';
-    case REASONING_LEVELS.LOW:
-      return 'Low';
-    case REASONING_LEVELS.MEDIUM:
-      return 'Medium';
-    case REASONING_LEVELS.HIGH:
-      return 'High';
-  }
-}
+const LABELS: Record<ReasoningLevel, string> = {
+  [REASONING_LEVELS.OFF]: 'Off',
+  [REASONING_LEVELS.LOW]: 'Low',
+  [REASONING_LEVELS.MEDIUM]: 'Medium',
+  [REASONING_LEVELS.HIGH]: 'High',
+};
+export const reasoningLabel = (level: ReasoningLevel) => LABELS[level];

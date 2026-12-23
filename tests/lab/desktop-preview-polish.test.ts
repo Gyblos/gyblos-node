@@ -46,10 +46,7 @@ void test('preview dialogs share small, medium and large sizes that shrink with 
 });
 
 void test('metric cards explain their numbers with a help button and primary actions use high contrast', async () => {
-  const card = await readFile(
-    'lab/tools/desktop-preview/views/StatCard.tsx.preview',
-    'utf8',
-  );
+  const card = await readFile('apps/desktop/src/ui/StatCard.tsx', 'utf8');
   assert.match(card, /help\?: string;/);
   assert.match(
     card,

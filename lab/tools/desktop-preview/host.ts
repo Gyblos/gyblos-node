@@ -35,8 +35,10 @@ import { BUYER_API_KEYS } from '@gyblos/protocol/buyer-api-keys';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
 import { accountBudgetSnapshot, accountLimitError } from './account-budget';
-import { previewAgentSetup } from './agent-setup';
+import { previewAgentModel, previewAgentSetup } from './agent-setup';
 import {
+  exampleAnswer,
+  previewChatAgeDays,
   previewChatSeed,
   previewChatTitles,
   seedContinuedTurn,
@@ -45,7 +47,7 @@ import {
   seedThinkingAnswer,
   sharedReviewFailure,
 } from './chat-seed';
-import { PREVIEW, PREVIEW_FAILURE } from './constants';
+import { PREVIEW, PREVIEW_FAILURE, PREVIEW_ONBOARDING } from './constants';
 import { exampleKeys } from './example-keys';
 import {
   previewChannelBudgetAtomic,
@@ -71,7 +73,7 @@ export function createPreviewHost(search: string) {
   const ready = query.get('connection-state') !== 'unconfigured';
   const example = '00000000-0000-4000-8000-000000000001';
   const now = Date.now();
-  const model = 'qwen3-0.6b';
+  const model = previewAgentModel;
   const chatModel = {
     id: model,
     catalogId: MODEL_IDS.QWEN3_0_6B,
@@ -103,12 +105,11 @@ export function createPreviewHost(search: string) {
   let continueAtomic: string | null = previewChannelLimitReviewed(query)
     ? previewChannelBudgetAtomic(query)
     : null;
-  let keys = exampleKeys(query.get('keys') === 'empty');
+  const fresh = query.get(PREVIEW_ONBOARDING.QUERY) === PREVIEW_ONBOARDING.NEW;
+  let keys = exampleKeys(fresh || query.get('keys') === 'empty');
   let setup: UsdcApiState['setup'];
   const clone = <T>(value: T) => structuredClone(value);
-  const answer =
-    'This is the desktop interface with example data.\n\nYour **API key** and **Base URL** are in API keys. The key’s spend limit is shared across its tools and models.\n\n- Open your preferred coding tool.\n- Follow its configuration guide.\n- Review usage in Usage and payments in Billing.';
-
+  const answer = exampleAnswer(model);
   const conversations = new ChatController('preview-first-chat');
   const records: X402Record[] = [];
   function recordFreeReply(id: string, at: number) {
@@ -125,7 +126,7 @@ export function createPreviewHost(search: string) {
   const tenChats = query.get('review') === 'ten-chats';
   const titles = previewChatTitles(tenChats);
   const seeded: string[] = [];
-  function exampleChat(title: string, receiptId: string) {
+  function exampleChat(title: string, receiptId: string, ageDays: number) {
     const conversationId = conversations.getSnapshot().activeId;
     seeded.push(conversationId);
     conversations.startPayment(title, chatModel, receiptId, sessionId);
@@ -149,15 +150,11 @@ export function createPreviewHost(search: string) {
     );
     recordFreeReply(
       receiptId,
-      tenChats
-        ? now -
-            (titles.length - records.length) * PREVIEW.dayMs -
-            PREVIEW.minuteMs
-        : now - PREVIEW.minuteMs,
+      now - ageDays * PREVIEW.dayMs - PREVIEW.minuteMs,
     );
   }
-  for (const title of titles) {
-    exampleChat(title, crypto.randomUUID());
+  for (const [index, title] of titles.entries()) {
+    exampleChat(title, crypto.randomUUID(), previewChatAgeDays(index));
     conversations.newChat(crypto.randomUUID());
   }
   Object.assign(window, { previewChatSeed: previewChatSeed(seeded) });
@@ -184,6 +181,7 @@ export function createPreviewHost(search: string) {
     exampleChat(
       'How can I use Gyblos in my coding tools?',
       'preview-free-reply',
+      0,
     );
   let archive = projectChatArchive(conversations.getSnapshot());
 
@@ -276,6 +274,10 @@ export function createPreviewHost(search: string) {
         request.action === X402_ACTION.START_BUYER ||
         request.action === X402_ACTION.CONNECT
       ) {
+        if (!connected && policy.maxAtomic === '0') {
+          active = true;
+          authorized = true;
+        }
         connected = true;
         selectedHome = true;
       }
@@ -326,8 +328,6 @@ export function createPreviewHost(search: string) {
           ? previewShortWalletSendGate(query, request)
           : previewExhaustedSendGate(request);
         if (gate) return { ...buyerState(), ...gate };
-      }
-      if (request.action === X402_ACTION.SEND) {
         await new Promise((resolve) =>
           window.setTimeout(resolve, PREVIEW.replyDelayMs),
         );

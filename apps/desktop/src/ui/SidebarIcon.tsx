@@ -1,5 +1,7 @@
-// Animates meaningful parts of the existing Phosphor SVG navigation icons.
 // Keeps artwork local and decorative; buttons own labels, focus and navigation.
+import { useId, type ReactNode } from 'react';
+
+import { UI_VIEW } from './constants';
 import {
   ChartLineUp,
   ChatCircle,
@@ -7,10 +9,7 @@ import {
   PlugsConnected,
   Wallet,
   Wrench,
-} from '@phosphor-icons/react';
-import { useId, type ReactNode } from 'react';
-
-import { UI_VIEW } from './constants';
+} from './Icons';
 
 const GLYPHS = {
   [UI_VIEW.CHAT]: ChatCircle,

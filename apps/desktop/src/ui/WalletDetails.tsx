@@ -1,10 +1,3 @@
-import {
-  Archive,
-  ArrowCounterClockwise,
-  CheckCircle,
-  Plus,
-  Warning,
-} from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
@@ -18,6 +11,13 @@ import {
 import { BuyerFundingAddress } from './BuyerFunding';
 import { BUTTON_VARIANT } from './constants';
 import { CopyButton } from './CopyButton';
+import {
+  Archive,
+  ArrowCounterClockwise,
+  CheckCircle,
+  Plus,
+  Warning,
+} from './Icons';
 import { MotionPresence } from './Motion';
 import { Badge, Button, List, ListRow, Note, RowCopy } from './UI';
 import type { useBuyerFunding } from './useBuyerFunding';
@@ -266,7 +266,7 @@ function BuyerWallet({
               ? loading
                 ? 'Checking balance…'
                 : funding?.lastBalanceAtomic !== undefined
-                  ? fundingAmount(funding.lastBalanceAtomic) + ' · last checked'
+                  ? fundingAmount(funding.lastBalanceAtomic) + ', last checked'
                   : 'Unavailable'
               : fundingAmount(funding.balanceAtomic)}
           </strong>
