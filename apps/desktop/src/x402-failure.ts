@@ -1,9 +1,17 @@
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { BuyerSessionRequired, DesktopBuyerFailure } from './buyer-error';
+import {
+  BuyerSessionRequired,
+  CreditTurnFailure,
+  DesktopBuyerFailure,
+} from './buyer-error';
 import type { ChannelSettings } from './channel-settings';
-import { CHAT_FAILURE, chatFailureReason } from './constants';
+import {
+  CHAT_FAILURE,
+  chatFailureReason,
+  type ChatFailureReason,
+} from './constants';
 import { NEVER_SENT_REASON } from './never-sent';
 import { LegacyPaymentReview } from './x402-budget';
 import { PaidSellerLimitError, StaleSellerOffer } from './x402-model';
@@ -65,11 +73,18 @@ export function actionFailure(
   error: unknown,
   channels?: ChannelSettings,
   automatic = true,
-) {
+): { error?: string; failureReason?: ChatFailureReason } {
+  if (error instanceof CreditTurnFailure)
+    return {
+      ...actionFailure(action, blocked, error.cause, channels, automatic),
+      failureReason: CHAT_FAILURE.WELCOME_CREDIT,
+    };
   const failure = { error: actionError(action, blocked, error) };
   if (action !== X402_ACTION.SEND) return failure;
   if (error instanceof StaleSellerOffer)
     return { ...failure, failureReason: CHAT_FAILURE.STALE_OFFER };
+  if (error instanceof PaidSellerLimitError && error.reason)
+    return { ...failure, failureReason: error.reason };
   if (
     error instanceof PaidSellerLimitError ||
     error instanceof BuyerSessionRequired

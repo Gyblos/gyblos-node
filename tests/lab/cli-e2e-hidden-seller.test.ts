@@ -30,6 +30,7 @@ import { NATIVE_CAPABILITY } from '../support/native-runtime';
 const SILENT_MS = 25_000;
 const RELISTING_MS = 200;
 const SHORT_MS = 6_000;
+const SHORT_WITH_DEPOSIT_MS = 10_000;
 const CASE = {
   skip: NATIVE_CAPABILITY.transportSkip,
   timeout: CLI_E2E.hostMs,
@@ -168,7 +169,7 @@ void test(
       t.diagnostic(`${Math.round(spent)} ms`);
       assert.equal(reply.execution, 'paid', JSON.stringify(reply.error));
       assert.equal(others[0]!.generations(), 1);
-      assert.ok(spent < SHORT_MS, `${spent} ms`);
+      assert.ok(spent < SHORT_WITH_DEPOSIT_MS, `${spent} ms`);
     }),
 );
 

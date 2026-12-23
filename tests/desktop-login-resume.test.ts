@@ -5,6 +5,8 @@ import {
   LOGIN_ACTION as A,
   LOGIN_REFRESH_EARLY_MS,
   LOGIN_STATE as S,
+  WELCOME_STATUS as W,
+  type Welcome,
 } from '@gyblos/config/desktop-login';
 import { loginSession } from '@gyblos/desktop/login-model';
 import { BUYER_AUTH_LIMITS } from '@gyblos/protocol/buyer-auth';
@@ -94,4 +96,46 @@ void test('an already expired reply queued across sleep cannot strand the next r
   assert.deepEqual(events, ['unlock', A.REFRESH, A.REFRESH]);
   fresh();
   assert.equal(bridge.authorized(), true);
+});
+
+void test('the welcome credit counts as granted only while its last known status says so', (t) => {
+  const { bridge, events } = setup(t);
+  const day = 86_400_000;
+  const active = (useUsdc: boolean, welcome?: Welcome) =>
+    bridge.receive({
+      phase: S.ACTIVE,
+      accountId: '42',
+      expiresAt: Date.now() + BUYER_AUTH_LIMITS.accessMs,
+      useUsdc,
+      ...(welcome && { welcome }),
+    });
+  const credit = (valueUsdMicros: number): Welcome => ({
+    status: W.GRANTED,
+    valueUsdMicros,
+    expiresAt: Date.now() + day,
+  });
+  const reads = () => events.filter((item) => item === A.CREDIT_STATUS).length;
+  active(true);
+  assert.equal(reads(), 0);
+  active(false);
+  assert.equal(reads(), 1);
+  assert.equal(bridge.creditGranted(), false);
+  active(false, credit(5));
+  assert.equal(reads(), 1);
+  assert.equal(bridge.creditGranted(), true);
+  active(false);
+  assert.equal(bridge.creditGranted(), true);
+  for (const status of [W.EXPIRED, W.UNAVAILABLE] as const) {
+    active(false, credit(5));
+    active(false, { status });
+    assert.equal(bridge.creditGranted(), false);
+  }
+  active(false, credit(0));
+  assert.equal(bridge.creditGranted(), false);
+  active(false, credit(5));
+  active(true);
+  assert.equal(bridge.creditGranted(), false);
+  active(false, credit(5));
+  t.mock.timers.setTime(Date.now() + day);
+  assert.equal(bridge.creditGranted(), false);
 });

@@ -6,6 +6,11 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 
+import {
+  PICK_ACTION,
+  PICK_NOTICE,
+  PICK_NOTICE_COPY,
+} from '@gyblos/desktop/pick-notice';
 import { MOTION_CLEANUP_MS } from '@gyblos/desktop/ui-constants';
 import { DESKTOP } from '@gyblos/desktop/window-chrome';
 import { X402_ACTION } from '@gyblos/desktop/x402-model';
@@ -17,6 +22,10 @@ import { buildPreview } from './build';
 import { PREVIEW_FAILURE } from './constants';
 import { render } from './preview-render';
 
+const PARTIAL_NOTICE = {
+  title: PICK_NOTICE_COPY[PICK_NOTICE.AUTO_PARTIAL].title,
+  retry: PICK_ACTION.RETRY,
+};
 async function minimumLayout(
   head = '',
   probeName = 'check-minimum-layout.ts',
@@ -305,6 +314,7 @@ for (const [description, input, output, affordable, partial, evidence] of [
       X402_ACTION.SEND,
       partial,
       evidence,
+      ...(evidence === 'zero' ? [PARTIAL_NOTICE] : []),
     ];
     const result = await minimumLayout(
       '',

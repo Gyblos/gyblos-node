@@ -10,6 +10,7 @@ import {
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { DesktopBuyerFailure } from './buyer-error';
+import { NEVER_SENT_REASON } from './never-sent';
 import { PaidSellerLimitError } from './x402-model';
 
 const SHOWN_PRICE_KEYS = ['inputAtomicPerMtok', 'outputAtomicPerMtok'];
@@ -24,7 +25,10 @@ function shownPrices(value: unknown): TokenPricesV2 {
       outputAtomicPerMtok: controlAtomic(row.outputAtomicPerMtok),
     };
   } catch {
-    throw new PaidSellerLimitError(SELECT_AGAIN);
+    throw new PaidSellerLimitError(
+      SELECT_AGAIN,
+      NEVER_SENT_REASON.CHOOSE_AGAIN,
+    );
   }
 }
 

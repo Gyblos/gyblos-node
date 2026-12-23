@@ -14,6 +14,7 @@ import {
   type ChannelSetting,
   type ChannelSettings,
 } from './channel-settings';
+import { NEVER_SENT_REASON } from './never-sent';
 import type { X402Budget } from './x402-budget';
 import type {
   DesktopSellerChoice,
@@ -140,6 +141,7 @@ async function selectedOffer(
     )
       throw new PaidSellerLimitError(
         'Select Auto again for the current buyer.',
+        NEVER_SENT_REASON.CHOOSE_AGAIN,
       );
     const route = policy.autoRoutes?.find(
       (item) => item.modelId === input.model,
@@ -147,17 +149,24 @@ async function selectedOffer(
     if (!route)
       throw new PaidSellerLimitError(
         'This buyer cannot serve the selected model.',
+        NEVER_SENT_REASON.MODEL_UNAVAILABLE,
       );
     if (policy.maxAtomic === '0') return undefined;
     return policy.paidAuto === true ? BUYER_API.AUTO : OFFER_PRICING_KINDS.FREE;
   }
   if (input.freeOnly === true) {
     if (input.offerId || !policy || input.policyId !== policy.policyId)
-      throw new PaidSellerLimitError('Select the free model again.');
+      throw new PaidSellerLimitError(
+        'Select the free model again.',
+        NEVER_SENT_REASON.CHOOSE_AGAIN,
+      );
     return OFFER_PRICING_KINDS.FREE;
   }
   if (!input.offerId && policy && policy.maxAtomic !== '0')
-    throw new PaidSellerLimitError('Select a seller before sending.');
+    throw new PaidSellerLimitError(
+      'Select a seller before sending.',
+      NEVER_SENT_REASON.CHOOSE_AGAIN,
+    );
   const selected =
     typeof input.offerId === 'string'
       ? await resolveOffer?.(input.offerId)
@@ -169,6 +178,7 @@ async function selectedOffer(
   if (selected && (!input.policyId || input.policyId !== policy?.policyId))
     throw new PaidSellerLimitError(
       'Select the seller again to confirm the current channel terms.',
+      NEVER_SENT_REASON.CHOOSE_AGAIN,
     );
   if (selected) requireShownPrice(input.shownPrices, selected);
   return selected;
@@ -183,6 +193,7 @@ async function selectionFor(
   if (client.policy()?.policyId !== policy?.policyId)
     throw new PaidSellerLimitError(
       'The buyer changed. Select the model again.',
+      NEVER_SENT_REASON.CHOOSE_AGAIN,
     );
   return {
     selected,
