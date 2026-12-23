@@ -258,9 +258,9 @@ or uncertain proof blocks replacement. Replacement never replays a failed
 inference or changes the seller or payment roles.
 
 A seller answers a close when its transaction is confirmed, which can be before
-it is final. The buyer marks the channel as closing and keeps reading the
-chain until the settlement is final; a failed read does not end the wait. After
-a close that the seller answered, the wait is at most `maxOpeningConfirmMs`.
+it is final. The buyer marks the channel as closing and keeps reading the chain
+until the settlement is final; a failed read does not end the wait. After a
+close that the seller answered, the wait is at most `maxOpeningConfirmMs`.
 
 The next quote reserves the most that question can cost: its input plus up to
 4096 output tokens, at the seller's listing prices, never above the configured
