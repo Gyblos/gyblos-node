@@ -184,6 +184,40 @@ void test(
 );
 
 void test(
+  'withdraw records a close the seller made while the buyer was off, with the exact amount returned',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const { buyer, funded, exhausted } = await exhaustible(host);
+      const { held, sent } = await killDuringSend(
+        host,
+        buyer,
+        0,
+        'synthetic question after exhaustion',
+      );
+      assert.equal(held[0]!.uncertain, true);
+
+      const withdraw = await buyer.run(['buyer', 'withdraw', '--yes']);
+      assert.equal(withdraw.code, 0, withdraw.stdout + withdraw.stderr);
+      const [closed] = await buyer.pool();
+      assert.equal(
+        closed?.stored?.snapshot.channelId,
+        exhausted?.stored?.snapshot.channelId,
+      );
+      assert.equal(closed?.stored?.snapshot.state, 'closed');
+      assert.equal(closed?.uncertain, false);
+      assert.equal(closed?.refundedAtomic, String(SMALL_DEPOSIT - 2n * CHARGE));
+      assert.equal(host.chain.sent().length, sent + 1);
+      assert.equal(await buyer.balance(), funded - 2n * CHARGE);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
   'a buyer killed while its replacement deposit lands serves the next request on that replacement after restart',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {

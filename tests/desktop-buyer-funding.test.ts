@@ -212,7 +212,7 @@ void test('funds already committed to the matching live seller channel are avail
 });
 
 for (const selectedSeller of [true, false]) {
-  void test(`a pending ${selectedSeller ? 'selected' : 'different'} pool seller blocks the adopted root's displayed credit`, async (t) => {
+  void test(`a pending ${selectedSeller ? 'selected' : 'different'} pool seller ${selectedSeller ? 'hides' : 'leaves'} the adopted root's displayed credit`, async (t) => {
     const { rig, environment, policy, seller } = await fundedChannel(t);
     const pool = await openBatchBuyerPool({
       paths: batchPoolPathsIn(environment),
@@ -228,7 +228,7 @@ for (const selectedSeller of [true, false]) {
     await pool.begin(target, 'af'.repeat(16));
     assert.equal(
       await channelFundingRemaining(environment, policy, seller),
-      null,
+      selectedSeller ? null : '960',
     );
     const live = await paidChannelEligibility(
       environment,

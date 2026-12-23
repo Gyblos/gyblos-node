@@ -63,6 +63,11 @@ any other: its charge is proven, its deposit is back, and the same seller can
 open a new one. Before, the buyer looked only for free sellers until the old
 channel expired.
 
+A seller may also close a channel while the buyer is off, for example when the
+channel ran out. When the chain shows that close and the journal does not, the
+buyer records it before it answers for that seller, so the next question opens a
+new channel. Before, it refused that seller until a withdraw or the expiry.
+
 A key's reservation that an earlier run left behind is released at zero when no
 pool row, journal or closed generation of that seller holds its question. The
 buyer records a question before it sends it, so the missing record is the proof.

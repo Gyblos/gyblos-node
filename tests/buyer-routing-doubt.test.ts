@@ -5,8 +5,8 @@ import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
 import {
   createBuyerRouter,
-  type BuyerRouteScope,
   type BuyerRoutePorts,
+  type BuyerRouteScope,
 } from '@gyblos/node/buyer-routing';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 
