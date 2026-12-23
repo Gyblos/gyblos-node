@@ -31,7 +31,10 @@ import {
 } from '@gyblos/protocol/batch-channel';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
-import { SESSION_STATES } from '@gyblos/protocol/payment-session';
+import {
+  OPENING_STATUS,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
 
 import { blockTestMeter, configureBlockEngine } from './batch-block-product';
 import { policy } from './desktop-paid-chat';
@@ -91,6 +94,9 @@ export async function endingPrice(
     blocks,
   );
   t.after(f.close);
+  Object.assign(f.a.buyerOptions, {
+    openingStatus: async () => OPENING_STATUS.PRESENT,
+  });
   const offer = f.offers[0]!;
   if (blocks) configureBlockEngine(offer);
   const state: SessionState = {
