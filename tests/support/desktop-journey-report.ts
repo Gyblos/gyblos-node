@@ -3,6 +3,8 @@ import { loadavg } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { modelTitle } from '@gyblos/desktop/model-title';
+
 import { usdcAmount } from './desktop-journey-amount';
 import {
   JOURNEY_TIMES,
@@ -12,7 +14,9 @@ import {
 import { JOURNEY_MODELS, type JourneyNetwork } from './desktop-journey-network';
 import type { JourneyScreen } from './desktop-journey-screen';
 
-const PAID: ReadonlySet<string> = new Set(Object.values(JOURNEY_MODELS));
+const PAID: ReadonlySet<string> = new Set(
+  Object.values(JOURNEY_MODELS).map(modelTitle),
+);
 
 type Truth = Awaited<ReturnType<JourneyNetwork['truth']>>;
 interface Span {

@@ -57,6 +57,13 @@ export interface JourneyState {
   paths: Record<string, string>;
 }
 
+export const JOURNEY_FIGURES = {
+  total: 'Total USDC',
+  available: 'Available USDC',
+  held: 'USDC in open channels',
+  spent: 'Spent USDC',
+} as const;
+
 export const JOURNEY_DEPOSIT = 1_000_000n;
 
 export const JOURNEY_TIMES = {

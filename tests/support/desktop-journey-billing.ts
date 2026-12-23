@@ -1,5 +1,5 @@
 import { usdcAmount } from './desktop-journey-amount';
-import { JOURNEY_TIMES } from './desktop-journey-constants';
+import { JOURNEY_FIGURES, JOURNEY_TIMES } from './desktop-journey-constants';
 import type { JourneyReport } from './desktop-journey-report';
 import type { JourneyScreen } from './desktop-journey-screen';
 
@@ -34,11 +34,12 @@ function rows(text: string) {
     .trim();
 }
 
+const value = (text: string, label: string) =>
+  new RegExp(`${label}\\n([^\\n]+)`).exec(text)?.[1] ?? 'absent';
+
 export function journeyBilling(screen: JourneyScreen, report: JourneyReport) {
   async function overview(truth: { available: bigint; held: bigint }) {
     await screen.open('Billing');
-    const value = (text: string, label: string) =>
-      new RegExp(`${label} · USDC\\n([^\\n]+)`).exec(text)?.[1] ?? 'absent';
     const expected = [
       usdcAmount(truth.available, true),
       usdcAmount(truth.held),
@@ -46,10 +47,11 @@ export function journeyBilling(screen: JourneyScreen, report: JourneyReport) {
     let shown = '';
     const met = await screen.until(async () => {
       const text = await screen.text();
-      const opening = /channels · ([\d.]+ more opening)/.exec(text)?.[1];
-      shown = [value(text, 'Available'), value(text, 'In open channels')].join(
-        ' | ',
-      );
+      const opening = /channels?, ([\d.]+ more opening)/.exec(text)?.[1];
+      shown = [
+        value(text, JOURNEY_FIGURES.available),
+        value(text, JOURNEY_FIGURES.held),
+      ].join(' | ');
       if (opening) shown += ` + ${opening}`;
       return shown === expected;
     }, JOURNEY_TIMES.settleMs);
@@ -70,13 +72,12 @@ export function journeyBilling(screen: JourneyScreen, report: JourneyReport) {
     ) {
       const billing = await overview(truth);
       await report.capture(screen, `${name}-billing`);
-      const spent = /Spent · USDC\n([^\n]+)/.exec(billing)?.[1] ?? 'absent';
-      report.expect(
-        'Billing: Spent',
-        !charged || spent === usdcAmount(charged),
-        spent,
-        usdcAmount(charged),
-      );
+      let spent = value(billing, JOURNEY_FIGURES.spent);
+      const known = await screen.until(async () => {
+        spent = value(await screen.text(), JOURNEY_FIGURES.spent);
+        return !charged || spent === usdcAmount(charged);
+      }, JOURNEY_TIMES.settleMs);
+      report.expect('Billing: Spent', known, spent, usdcAmount(charged));
       report.expect(
         'Billing: Paid models, with a paid channel open',
         !ledger.size || !billing.includes('Free models only'),

@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { JOURNEY_TIMES } from './desktop-journey-constants';
+import { JOURNEY_FIGURES, JOURNEY_TIMES } from './desktop-journey-constants';
 import type { JourneyNetwork } from './desktop-journey-network';
 import type { JourneyReport } from './desktop-journey-report';
 import type { JourneyScreen } from './desktop-journey-screen';
@@ -13,7 +13,7 @@ const FURNITURE =
   /^(Activity|Waiting for response|Edit question|Edit in new chat|Review in Billing|Today|[\d.]+ s|\d{1,2}:\d{2} [AP]M)$/;
 
 function replyTo(text: string, question: string) {
-  const conversation = text.split('\nTotal · USDC\n')[0]!;
+  const conversation = text.split(`\n${JOURNEY_FIGURES.total}\n`)[0]!;
   const at = conversation.lastIndexOf(`\n${question}\n`);
   if (at < 0) return '';
   return conversation
@@ -93,7 +93,7 @@ export function journeyChat(
         );
         await screen.until(listed, JOURNEY_TIMES.answerMs);
       }
-      await screen.click(model, { selector: '[data-model-row]', exact: false });
+      await screen.chooseRow(model);
       const closed = await screen.until(
         async () => (await screen.dialog()) === '',
         JOURNEY_TIMES.sentMs,

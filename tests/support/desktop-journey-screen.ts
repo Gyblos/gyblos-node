@@ -3,6 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { JourneyApp } from './desktop-journey-app';
 import {
   JOURNEY_COMMANDS,
+  JOURNEY_FIGURES,
   JOURNEY_TIMES,
   type JourneyFunding,
 } from './desktop-journey-constants';
@@ -35,17 +36,22 @@ function atomic(value: string | undefined) {
 
 export function parseJourneyFunding(text: string): JourneyFunding {
   const line = (label: string) =>
-    new RegExp(`${label} · USDC\\n([^\\n]+)`).exec(text)?.[1];
-  const held = line('In open channels');
+    new RegExp(`${label}\\n([^\\n]+)`).exec(text)?.[1];
+  const held = line(JOURNEY_FIGURES.held);
   const opening = /\+ ([\d.]+) opening/.exec(held ?? '')?.[1];
   const status = /\n([\d.]+ USDC)\nGyblos /.exec(text)?.[1];
   return {
-    total: atomic(line('Total')),
-    available: atomic(line('Available')),
+    total: atomic(line(JOURNEY_FIGURES.total)),
+    available: atomic(line(JOURNEY_FIGURES.available)),
     held: atomic(held),
     opening: opening === undefined ? 0n : (atomic(opening) ?? 0n),
     status: status ?? null,
-    shown: [line('Total'), line('Available'), held, status]
+    shown: [
+      line(JOURNEY_FIGURES.total),
+      line(JOURNEY_FIGURES.available),
+      held,
+      status,
+    ]
       .map((value) => value ?? 'absent')
       .join(' | '),
   };
@@ -151,6 +157,13 @@ export function journeyScreen(app: JourneyApp) {
           exact: false,
         }),
       ),
+    chooseRow: async (model: string) => {
+      await click('', {
+        selector: `[data-model-row=${JSON.stringify(model)}]`,
+        exact: false,
+      });
+      await point('[data-strategy]', 'Cheapest', false);
+    },
     focusComposer: () =>
       point('textarea', 'Your message', true).then(() =>
         app.evaluate("document.querySelector('textarea')?.select()"),
