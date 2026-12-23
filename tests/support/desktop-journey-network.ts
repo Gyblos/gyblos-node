@@ -26,7 +26,7 @@ import { contractCompletion, type Completion } from './fake-openai';
 export const JOURNEY_MODELS = {
   FIRST: MODEL_IDS.LLAMA_3_3_70B,
   SECOND: MODEL_IDS.GEMMA_4_26B,
-  WAITED: MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+  WAITED: MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
   INTERRUPTED: MODEL_IDS.KIMI_K3,
 } as const;
 const FREE_MODEL = MODEL_IDS.INKLING_2_MINI;

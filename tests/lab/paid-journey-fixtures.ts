@@ -14,9 +14,9 @@ export const LLAMA: journey.JourneyModel = {
 };
 export const DEEPSEEK: journey.JourneyPaidModel = {
   id: 'deepseek-v4-1-flash',
-  name: 'DeepSeek V4.1 Flash',
+  name: 'DeepSeek V4.1 Flash 1214',
   publisher: 'DeepSeek',
-  modelId: MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+  modelId: MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
   seller: 'Seller 4b91…1f32',
   price: { input: 140_000, output: 280_000 },
   raisedPrice: journey.JOURNEY_RAISED_PRICE,

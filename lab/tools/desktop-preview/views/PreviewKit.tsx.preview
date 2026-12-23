@@ -2070,12 +2070,12 @@ function journeyCatalogModel(catalogId: string): CatalogModel {
   if (!model) throw new Error('Journey model is missing from the desktop catalog');
   return model;
 }
-const JOURNEY_DEEPSEEK = journeyCatalogModel(MODEL_IDS.DEEPSEEK_V4_1_FLASH);
+const JOURNEY_DEEPSEEK = journeyCatalogModel(MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214);
 const JOURNEY_PAID_MODEL: JourneyPaidModel = {
   id: 'deepseek-v4-1-flash',
   name: JOURNEY_DEEPSEEK.name,
   publisher: JOURNEY_DEEPSEEK.family,
-  modelId: MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+  modelId: MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
   seller: 'Seller 4b91…1f32',
   price: {
     input: Math.round(JOURNEY_DEEPSEEK.input * PREVIEW_FUNDING.ATOMIC_PER_USDC),

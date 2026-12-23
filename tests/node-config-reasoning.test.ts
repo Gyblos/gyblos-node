@@ -71,7 +71,7 @@ void test('unverified catalog models and custom models accept any levels with a 
   const result = parseNodeConfig(
     BASE +
       offer({ model: 'kimi-k3', extra: 'reasoning = ["off", "low"]' }) +
-      offer({ model: 'deepseek-v4.1-flash' }) +
+      offer({ model: 'deepseek-v4.1-flash-1214' }) +
       offer({ model: 'acme/chat-large', extra: 'custom = true' }) +
       offer({ model: 'gpt-oss-120b', extra: 'reasoning = ["high"]' }),
   );

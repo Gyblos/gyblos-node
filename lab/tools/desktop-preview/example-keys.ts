@@ -8,7 +8,7 @@ const KEY_ID = {
 } as const;
 
 const KEY_MODEL = {
-  CODING: 'DeepSeek V4.1 Flash',
+  CODING: 'DeepSeek V4.1 Flash 1214',
   LAPTOP: 'Qwen3 Coder 30B-A3B',
 } as const;
 

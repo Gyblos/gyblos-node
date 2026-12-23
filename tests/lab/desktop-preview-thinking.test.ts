@@ -248,7 +248,7 @@ void test('the thinking demo is a paid declared GLM offer, and a recounted qwen3
     defaultReasoning: REASONING_LEVELS.OFF,
   });
   assert.deepEqual(
-    previewReasoningSupport(MODEL_IDS.DEEPSEEK_V4_1_FLASH),
+    previewReasoningSupport(MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214),
     previewReasoningSupport(undefined),
   );
 });

@@ -24,7 +24,7 @@ const prices = (input: string, output: string): TokenPricesV2 => ({
 const STARTUP = prices('5000000', '5000000');
 const LISTED = prices('8000000', '8000000');
 const CHOICE: BuyerRouteScope = {
-  key: 'deepseek-v4.1-flash',
+  key: 'deepseek-v4.1-flash-1214',
   priceCeilings: LISTED,
 };
 
