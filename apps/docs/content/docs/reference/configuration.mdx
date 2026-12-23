@@ -105,7 +105,8 @@ prints the effective limits. They are separate from the token caps of each offer
 
 `max_concurrent_requests` counts free, paid and welcome-credit requests together; `1` means one in total. Your
 engine must accept as many: see [How many requests at once](/en/sellers/requests-at-once).
-Above 1, two defaults rise if you leave them out:
+Without it, a seller with several offers answers one request for each. When your seller can answer more than one,
+two defaults rise if you leave them out:
 
 - `max_connections` becomes 4 for each request, and at least 8. If you set it, use at
   least 3 for each request: see [Connections](/en/sellers/requests-at-once#connections).
@@ -114,7 +115,7 @@ Above 1, two defaults rise if you leave them out:
 
 Buyers that connect directly from the same IP address share about 32 free requests per minute. If many of yours
 do, for example from one office, raise `requests_per_minute` above 32. If you set
-`global_requests_per_minute`, or don't use `max_concurrent_requests` above 1, raise the global limit too.
+`global_requests_per_minute`, or your seller answers one request at a time, raise the global limit too.
 
 `long_requests` is the one boolean key in `[limits]`, `true` by default. Set it to `false` to refuse paid
 requests above 128 output tokens or 64 KiB of input; buyers then send those requests to another seller.

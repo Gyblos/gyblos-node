@@ -106,8 +106,9 @@ de cada oferta.
 
 `max_concurrent_requests` cuenta juntas las solicitudes gratuitas, pagadas y con crédito de bienvenida; `1` significa
 una en total. Tu motor debe aceptar la misma cantidad: consulta
-[Cuántas solicitudes a la vez](/es/sellers/requests-at-once). Por encima de 1, dos valores
-por defecto suben si los omites:
+[Cuántas solicitudes a la vez](/es/sellers/requests-at-once).
+Sin ella, un vendedor con varias ofertas responde una solicitud por cada una. Cuando tu vendedor puede responder más de
+una, dos valores por defecto suben si los omites:
 
 - `max_connections` pasa a 4 por cada solicitud, y al menos 8. Si lo defines, usa al
   menos 3 por cada solicitud: consulta [Conexiones](/es/sellers/requests-at-once#conexiones).
@@ -116,8 +117,7 @@ por defecto suben si los omites:
 
 Los compradores que se conectan directamente desde la misma dirección IP comparten unas 32 solicitudes gratuitas
 por minuto. Si eso pasa con muchos de los tuyos, por ejemplo en una oficina, sube `requests_per_minute` a más de 32.
-Si defines `global_requests_per_minute`, o no usas `max_concurrent_requests` por encima de 1, sube también el límite
-global.
+Si defines `global_requests_per_minute`, o tu vendedor responde una solicitud a la vez, sube también el límite global.
 
 `long_requests` es la única clave booleana de `[limits]`, `true` por defecto. Con `false` tu vendedor rechaza
 las solicitudes pagadas de más de 128 tokens de salida o 64 KiB de entrada, y los compradores las envían a

@@ -620,18 +620,22 @@ welcome-credit requests share it, and a buyer still has one request at a time. A
 request that finds the seller full is refused before anything is reserved, and
 the seller stays listed. `1` means one request in total, even with several
 offers. The engine must accept at least as many requests, for example with
-`OLLAMA_NUM_PARALLEL`. Above 1, omitted keys are derived from it:
+`OLLAMA_NUM_PARALLEL`. Without the key, each offer answers one request at a time
+and different offers answer at the same time, so a seller counts as many
+requests as it has offers, up to 16. Above 1 request, omitted keys are derived
+from that number:
 
 - `max_connections` is 4 per request, and at least 8. An explicit value below 3
   per request is `INVALID_LIMIT`: each request can use one connection to ask for
-  a price, one for the answer and one to stop it.
+  a price, one for the answer and one to stop it. Without
+  `max_concurrent_requests`, a lower value is accepted, and a
+  `global_requests_per_minute` in the file caps the derived connections.
 - `global_requests_per_minute` covers that pool, so it can exceed the 1,024
   ceiling, which applies only to a value in the file. From 9 requests on, no
   value in the file covers the default pool: leave the key out, or set a lower
   `max_connections` or `requests_per_minute`.
-- The transport runs two operations per request, so approvals have room while
-  answers run. Channel openings run beside the answers and use at most half of
-  the operations.
+- The transport runs two operations per request. Answers, approvals and channel
+  openings share them; openings run beside the answers and use at most half.
 
 The reasons are in [ADR 0049](adr/0049-seller-generation-slots.md).
 
@@ -667,18 +671,18 @@ receipt calls), and each is attempted twice before its handshake (QUIC address
 validation). So the connection-attempt limits are four times the request rate
 per buyer (120 by default) and eight times before the handshake (256 per source
 and 2048 in total by default). They rise with a raised rate and never fall below
-their built-in values. `max_concurrent_requests` above 1 raises only the total,
-through the global budget, and not the limits per buyer and per source: buyers
-connected directly from one address share about 32 free requests per minute, so
-raise `requests_per_minute` above 32 when many of yours do, together with
-`global_requests_per_minute` if it is in the file or `max_concurrent_requests`
-is not above 1. Relayed buyers are counted one by one. Up to 8 handshakes are
+their built-in values. Answering more than one request at a time raises only the
+total, through the global budget, and not the limits per buyer and per source:
+buyers connected directly from one address share about 32 free requests per
+minute, so raise `requests_per_minute` above 32 when many of yours do, together
+with `global_requests_per_minute` if it is in the file or the seller answers one
+request at a time. Relayed buyers are counted one by one. Up to 8 handshakes are
 pending at once, whatever `max_connections` is, so a large pool fills gradually.
 
 Fixed values, not configurable:
 
-- Each buyer has one request in flight. Without `max_concurrent_requests`, each
-  offer runs one generation at a time and all paid calls take one turn.
+- Each buyer has one request in flight. A seller that answers one request at a
+  time also gives all paid calls one turn; with more, each buyer has its own.
 - Each buyer keeps one control and one data connection. Questions asked at the
   same time share the control connection and take turns on it. A buyer that
   switches a channel between checkpointed and whole-response requests closes one

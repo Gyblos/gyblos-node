@@ -36,9 +36,17 @@ seller busy and does not invalidate its catalog, its prices or a paid request.
 The seller also goes on signing its catalog again during a long check, so the
 catalog does not expire before the check does.
 
-With `max_concurrent_requests` set, the check also takes one of the seller's
-slots ([ADR 0049](0049-seller-generation-slots.md)). The seller is then busy
-during a check only when no other slot is free.
+The check takes one of the seller's slots
+([ADR 0049](0049-seller-generation-slots.md)). A question that finds no other
+free takes that one, so a check never makes the seller busy while the previous
+one is valid.
+
+Answers prove the engine too. When a check is due and no slot is free, the
+seller renews its observation from them: four minutes from the last text the
+engine produced, after the engine names the same model. An engine that names
+another model closes the seller, as a check would. An answer that fails proves
+nothing, and one that produces no text renews nothing, so a broken engine leaves
+the list as before.
 
 The rest of the rule stays:
 
@@ -53,7 +61,7 @@ The rest of the rule stays:
   index, it answers `STALE` from then on. A seller with other offers lists only
   those meanwhile. If the engine has not finished a cancelled check at that
   moment, the seller says expired or `STALE`, and the new check waits for the
-  engine and the next tick.
+  engine and the next tick. Until that moment it says busy.
 - A question cancels a running check. The cancelled result is discarded and the
   previous check keeps its own end; it is not extended.
 - One check at a time. Until the engine finishes a cancelled check, the seller
@@ -76,9 +84,10 @@ The rest of the rule stays:
   then come from the new model and are charged, and one that started before the
   limit runs to its end.
 - In a conversation whose gaps are always shorter than a check, every check is
-  cancelled until the previous one expires. The seller is then busy for one
-  check, about once every four minutes. Just before that, its prices last only
-  as long as the check does.
+  cancelled, and an answer in progress at one of the 10-second ticks of the last
+  two minutes renews the seller instead. If none is, the seller is busy for one
+  check, about once every four minutes, and just before that its prices last
+  only as long as the check does.
 - When a check succeeds, the catalog is signed again at once, as before. A price
   request that arrives in those milliseconds still gets `STALE`, and the buyer
   retries it ([ADR 0035](0035-renewing-catalog-retry-series.md)).

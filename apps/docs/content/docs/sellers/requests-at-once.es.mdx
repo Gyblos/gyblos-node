@@ -20,28 +20,23 @@ Si el archivo ya tiene una sección `[limits]`, agrégale solo la segunda línea
 - Es un solo número para todo el vendedor, de 1 a 16. Lo comparten las solicitudes gratuitas, pagadas y con crédito
   de bienvenida de todas las ofertas.
 - Cada comprador sigue recibiendo una respuesta a la vez.
-- Tu vendedor revisa el motor de cada oferta de vez en cuando. Si configuras este número, esa revisión también
-  ocupa un lugar por un momento.
+- Tu vendedor revisa el motor de cada oferta de vez en cuando. Esa revisión usa un lugar libre, y una solicitud que
+  necesita ese lugar la cancela.
 - `1` significa una solicitud en total, aunque tengas varias ofertas.
-- Sin este ajuste, cada oferta responde una solicitud a la vez, y las pagadas se turnan incluso entre ofertas.
+- Sin este ajuste, cada oferta responde una solicitud a la vez, y ofertas distintas pueden responder al mismo
+  tiempo.
 
 ## Qué ve un comprador cuando no quedan lugares [#sin-lugares]
 
 Cuando todos los lugares están ocupados, tu vendedor no da un precio. El comprador todavía no envió su pregunta y no
-paga nada. La app y la línea de comandos de Gyblos prueban con otro vendedor del mismo modelo, salvo que el comprador
-haya elegido el tuyo a mano en la app. Un comprador que tiene un canal de pago contigo te vuelve a preguntar primero
-durante unos 3 segundos. Si ningún otro puede responder, la solicitud termina con un error, y pueden saltarse a tu
-vendedor unos 30 segundos antes de volver a probarlo. Tu vendedor sigue en la lista pública.
+paga nada. La app y la línea de comandos de Gyblos prueban con otro vendedor del mismo modelo que pueda responder ya,
+salvo que el comprador haya elegido el tuyo. Un comprador que tiene un canal de pago contigo te vuelve a preguntar primero durante unos 3 segundos.
 
-Hay dos casos distintos:
+Si ningún otro vendedor puede responder, el comprador te espera. Vuelve a preguntarle a tu vendedor cada 2 segundos como
+máximo, hasta que tenga un lugar o la solicitud llegue a su límite de tiempo. Tu vendedor sigue en la lista pública.
 
-- **El comprador te espera.** Si el comprador puso tu vendedor en `pinned_node_id`, vuelve a preguntarle cada
-  2 segundos hasta que la solicitud llega a su límite de tiempo. Lo mismo pasa si una solicitud de pago ya tenía tu
-  precio cuando se ocupó tu último lugar y ningún otro vendedor puede responderla. Si el comprador eligió tu vendedor a
-  mano en la app, puede que le pregunte solo una vez más.
-- **El rechazo llega más tarde.** Tu último lugar también puede ocuparse justo antes de que empiece una respuesta de
-  pago. La pregunta no se cobra, el canal del comprador sigue abierto y el comprador vuelve a preguntar hasta que la
-  solicitud llega a su límite de tiempo.
+Tu último lugar también puede ocuparse justo antes de que empiece una respuesta de pago. La pregunta no se cobra, el
+canal del comprador sigue abierto y el comprador espera de la misma manera.
 
 ## En qué se diferencia de `max_sessions` [#max-sessions]
 

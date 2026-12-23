@@ -20,27 +20,22 @@ If the file already has a `[limits]` section, add only the second line to it. Th
 - It is one number for the whole seller, from 1 to 16. Free, paid and welcome-credit requests of every offer
   share it.
 - Each buyer still gets one answer at a time.
-- Your seller checks each offer's engine now and then. When you set this number, that check also takes a
-  place for a moment.
+- Your seller checks each offer's engine now and then. That check uses a free place, and a request that needs the
+  place cancels it.
 - `1` means one request in total, even with several offers.
-- Without it, each offer answers one request at a time, and paid requests take turns even across offers.
+- Without it, each offer answers one request at a time, and different offers can answer at the same time.
 
 ## What a buyer sees when you are full [#when-full]
 
 When every place is taken, your seller doesn't give a price. The buyer hasn't sent its question yet and pays nothing.
-The Gyblos app and the command line try another seller of the same model, unless the buyer picked yours by hand in the
-app. A buyer that has a payment channel with you asks you again for about 3 seconds first. If no other seller can
-answer, the request ends with an error, and they can skip your seller for about 30 seconds before they try it again.
-Your seller stays in the public list.
+The Gyblos app and the command line try another seller of the same model that can answer now, unless the buyer picked
+yours. A buyer that has a payment channel with you asks you again for about 3 seconds first.
 
-Two cases are different:
+If no other seller can answer, the buyer waits for you. It asks your seller again every 2 seconds at most, until your
+seller has a place or the request reaches its time limit. Your seller stays in the public list.
 
-- **The buyer waits for you.** If the buyer set your seller as `pinned_node_id`, it asks your seller again every
-  2 seconds until the request reaches its time limit. The same happens if a paid request already had your price when
-  your last place was taken, and no other seller can answer it. If the buyer picked your seller by hand in the app, it
-  may ask only once more.
-- **The refusal comes later.** Your last place can also be taken just before a paid answer starts. The question isn't
-  charged, the buyer's channel stays open, and the buyer asks again until the request reaches its time limit.
+Your last place can also be taken just before a paid answer starts. The question isn't charged, the buyer's channel
+stays open, and the buyer waits in the same way.
 
 ## How it differs from `max_sessions` [#max-sessions]
 
