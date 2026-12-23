@@ -1,3 +1,7 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+
 // Rejects with the signal's reason once it aborts; the operation may still finish in the background.
 export function bounded<T>(
   operation: Promise<T>,
@@ -25,6 +29,14 @@ export async function disposeWhenReady<T extends { dispose(): Promise<void> }>(
   if (!ready)
     void resource?.then((late) => late.dispose()).catch(() => undefined);
   await ready?.dispose();
+}
+
+export function busyPause(signal: AbortSignal) {
+  let waitMs: number = BATCH_SESSION_DEFAULTS.busyResendMs;
+  return async () => {
+    await delay(waitMs, undefined, { signal });
+    waitMs = Math.min(waitMs * 2, BATCH_SESSION_DEFAULTS.busyResendMaxMs);
+  };
 }
 
 export function trackOperation<T>(

@@ -1040,10 +1040,11 @@ busy:
    also while it answers another buyer. Openings use at most half of the
    seller's places, one per buyer, and it takes no deposit while its model has
    failed or is being checked. When the seller answers busy or closes the
-   connection, the buyer hands over the same signed deposit every half second
-   until the quote ends, and then looks for it on chain. Only the first question
-   waits for that, `maxOpeningConfirmMs` at most: later ones check the chain
-   once and, while it does not show the deposit, are never sent.
+   connection, the buyer hands over the same signed deposit again, after half a
+   second at first and every two seconds later, until the quote ends, and then
+   looks for it on chain. Only the first question waits for that,
+   `maxOpeningConfirmMs` at most: later ones check the chain once and, while it
+   does not show the deposit, are never sent.
 3. **Reserve.** For each request the seller verifies the funded channel and
    reserves the request's ceiling. Request identifiers are single-use, and each
    channel runs one request at a time.

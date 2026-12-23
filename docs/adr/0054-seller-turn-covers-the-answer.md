@@ -51,10 +51,11 @@ The buyer:
   that part is not in it, never sends its signature again and closes the channel
   without paying for the part. Once the chain proves that close, the buyer owes
   nothing for the part, and the same seller can open a new channel;
-- hands the same signed deposit over again, every half second, when the seller
-  answers busy or closes the connection. It stops when the quote ends and then
-  looks for the deposit on chain, as after any lost reply. It never signs a
-  second deposit for it;
+- hands the same signed deposit over again when the seller answers busy or
+  closes the connection, after half a second at first and every two seconds
+  later, so that several waiting buyers leave the seller free to answer. It
+  stops when the quote ends and then looks for the deposit on chain, as after
+  any lost reply. It never signs a second deposit for it;
 - after `PAID_EXECUTION_BUSY`, asks for the state of its channel until the
   seller answers, releases the question at zero and keeps the channel, however
   many times this happens. An earlier seller has one busy code for everything,

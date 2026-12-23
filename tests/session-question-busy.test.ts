@@ -14,6 +14,9 @@ import { blockProduct } from './support/batch-block-product';
 type Method = (typeof BATCH_METHODS)[keyof typeof BATCH_METHODS];
 type Code = ConstructorParameters<typeof BatchChannelError>[0];
 
+const BUSY_MS = 4_000;
+const MOST_READS = 5;
+
 async function refusing(blocks: boolean) {
   const f = await blockProduct({ blocks });
   const exchange = f.service.exchange;
@@ -78,3 +81,25 @@ for (const blocks of [true, false]) {
     }
   });
 }
+
+void test('the state of a refused question is asked for less often the longer the seller stays busy', async (t) => {
+  const { f, refuse, ask } = await refusing(false);
+  t.after(f.close);
+  await ask(1);
+  refuse(BATCH_METHODS.EXECUTE, 1);
+  const { exchange } = f.service;
+  let asked = 0;
+  let first: number | undefined;
+  f.service.exchange = async (...args) => {
+    if (args[0].method === BATCH_METHODS.SNAPSHOT) {
+      asked++;
+      first ??= performance.now();
+      if (performance.now() - first < BUSY_MS)
+        throw new BatchChannelError(SESSION_CODES.BUSY);
+    }
+    return exchange(...args);
+  };
+  await assert.rejects(ask(2), waits);
+  assert.ok(asked <= MOST_READS, `asked ${asked} times`);
+  assert.equal(f.f.buyer.snapshot().reservedAtomic, '0');
+});

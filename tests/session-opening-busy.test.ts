@@ -13,6 +13,9 @@ import {
 import { blockProduct } from './support/batch-block-product';
 import { batchPrepareFixture } from './support/batch-prepare';
 
+const BUSY_MS = 4_000;
+const MOST_SENDS = 5;
+
 void test('a deposit that reaches a seller busy with another buyer is handed over again and opens the channel once', async (t) => {
   let landed = false;
   const f = await batchPrepareFixture(async () =>
@@ -37,6 +40,34 @@ void test('a deposit that reaches a seller busy with another buyer is handed ove
   );
   assert.equal(answer.text, 'ok!');
   assert.deepEqual(payloads, [payloads[0], payloads[0]]);
+  assert.deepEqual(f.rig.calls, ['deposit']);
+});
+
+void test('a deposit is handed over less often the longer the seller stays busy', async (t) => {
+  let landed = false;
+  const f = await batchPrepareFixture(async () =>
+    landed ? OPENING_STATUS.PRESENT : OPENING_STATUS.UNKNOWN,
+  );
+  t.after(f.close);
+  let handed = 0;
+  let first: number | undefined;
+  f.intercept(async (...args) => {
+    if (args[0].method === BATCH_METHODS.OPEN) {
+      handed++;
+      first ??= performance.now();
+      if (performance.now() - first < BUSY_MS)
+        throw new BatchChannelError(SESSION_CODES.BUSY);
+      landed = true;
+    }
+    return f.service.exchange(...args);
+  });
+  const answer = await f.buyer.execute(
+    await f.offers.quote(1),
+    f.offers.input,
+    AbortSignal.timeout(15_000),
+  );
+  assert.equal(answer.text, 'ok!');
+  assert.ok(handed <= MOST_SENDS, `handed over ${handed} times`);
   assert.deepEqual(f.rig.calls, ['deposit']);
 });
 
