@@ -62,6 +62,7 @@ void test('doctor: a ready free seller exits 0, prints its public identity and c
     assert.match(result.output, new RegExp(`owner\\s+${run.owner}`));
     assert.match(result.output, /offer\[1\] free qwen3-0\.6b/);
     assert.match(result.output, /publish\s+off/);
+    assert.match(result.output, /at once\s+1 answer per offer$/m);
     assert.match(result.output, /connections 8 total/);
     assert.match(result.output, /requests\s+30\/min per buyer, 256\/min total/);
     assert.match(result.output, /free buyers 1024\/day across all offers/);

@@ -1,5 +1,3 @@
-// Routes authenticated buyers to separate financial hosts while preserving one global foreground turn.
-import { TRANSPORT_LIMITS } from '@gyblos/config';
 import {
   batchSessionTerminal,
   type BatchSellerRegistry,
@@ -15,6 +13,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { SessionBlockApproval } from '@gyblos/protocol/session-blocks';
 import type { BatchExchangeTail } from '@gyblos/transport-iroh/batch-server';
 
+import { OPERATIONS_PER_SLOT } from './constants';
 import {
   createLongRequestBudget,
   mayRunLong,
@@ -31,6 +30,7 @@ export interface SellerSessionComposition {
   registry: BatchSellerRegistry;
   longRequests?: boolean;
   requireBuyerAccess?: boolean;
+  maxOperations?: number;
 }
 type Common = Omit<SellerSessionOptions, 'buyerNodeId' | 'backend'>;
 type Options = Common & SellerSessionComposition;
@@ -87,11 +87,11 @@ async function admit(state: State, peer: string) {
   await Promise.all(retired);
   if (!allowed) return batchFail(SESSION_CODES.BUSY);
 }
-const MAX_OPENINGS = Math.max(
-  1,
-  Math.floor(TRANSPORT_LIMITS.maxConcurrent / 2),
-);
-const servesAnother = (state: State) => state.turns.size > 0;
+const operations = (state: State) => state.options.maxOperations ?? 1;
+const places = (state: State) =>
+  Math.max(OPERATIONS_PER_SLOT, operations(state));
+const allTaken = (state: State) =>
+  state.turns.size + state.openings.size >= places(state);
 function requireFree(state: State, peer: string) {
   if (state.closed) return batchFail(SESSION_CODES.UNAVAILABLE);
   if (state.turns.has(peer) || state.openings.has(peer))
@@ -122,7 +122,7 @@ async function run<T>(
   method?: BatchChannelRequest['method'],
 ) {
   requireFree(state, peer);
-  if (servesAnother(state))
+  if (state.turns.size >= operations(state) || allTaken(state))
     return batchFail(
       method === BATCH_METHODS.EXECUTE
         ? PAID_EXECUTION_CODES.BUSY
@@ -137,7 +137,8 @@ async function openBeside<T>(
   execute: () => Promise<T>,
 ) {
   requireFree(state, peer);
-  if (state.openings.size >= MAX_OPENINGS) return batchFail(SESSION_CODES.BUSY);
+  if (state.openings.size >= places(state) / 2 || allTaken(state))
+    return batchFail(SESSION_CODES.BUSY);
   return occupy(state.openings, peer, signal, execute);
 }
 async function close(state: State) {

@@ -56,7 +56,8 @@ Intel Macs and Linux with musl (Alpine) need Docker. On a Mac with Apple Silicon
 faster, because Docker cannot use the GPU. See [Seller quickstart](/en/sellers/beta-guide) for each path.
 
 With a local engine, the seller advertises its offer only while at least **1.5 GiB** of memory stays free
-beyond the seller itself. Below that it keeps running but stays unlisted. The model needs memory too.
+beyond the seller itself, or **0.5 GiB** when the engine is of kind `openai`, such as vLLM. Below that it keeps
+running but stays unlisted. The model needs memory too.
 
 On Linux, membership in the `docker` group gives an account root-level control of the machine. When the
 installer cannot use Docker it suggests adding your account to that group. Do that only if this account

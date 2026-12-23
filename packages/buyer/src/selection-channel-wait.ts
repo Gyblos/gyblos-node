@@ -57,8 +57,7 @@ export function channelWait(
         return result;
       const { stats, snapshots, now = Date.now } = dependencies;
       const tired = snapshots && waited.get(snapshots);
-      if (result.ok && tired?.nodeId === nodeId && now() < tired.until)
-        return result;
+      if (tired?.nodeId === nodeId && now() < tired.until) return result;
       const before = stats.get(nodeId);
       const until = performance.now() + CHANNEL_WAIT.limitMs;
       for (const waitMs of CHANNEL_WAIT.pausesMs) {
@@ -78,7 +77,7 @@ export function channelWait(
       if (signal?.aborted) return result;
       if (before) stats.set(nodeId, before);
       else stats.delete(nodeId);
-      if (result.ok && snapshots && occupied(true))
+      if (snapshots && occupied(result.ok))
         waited.set(snapshots, {
           nodeId,
           until: now() + BUYER_SELECTION.cooldownMs,

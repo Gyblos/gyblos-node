@@ -70,15 +70,11 @@ async function hiddenSeller(
     });
     const opening = buyer.ask('open');
     const known = await cliE2eUntil(
-      async () => {
-        for (const seller of paid)
-          if (!(await cliE2eIsListed(host, seller))) return seller;
-        return undefined;
-      },
+      async () => paid.find((seller) => seller.generations() > 0),
       () => paid[0]!.current().finished()?.stderr,
-      'the answering seller to publish that it is busy',
+      'one seller to be answering',
     );
-    host.index.slowPublications(SILENT_MS);
+    host.index.hide(known.role.nodeId, SILENT_MS);
     answer();
     const reply = await opening;
     assert.equal(reply.execution, 'paid', JSON.stringify(reply.error));
@@ -239,11 +235,11 @@ void test(
       });
       const last = buyer.ask('spend the channel', choose(spent));
       await cliE2eUntil(
-        async () => !(await cliE2eIsListed(host, spent)) || undefined,
+        async () => spent.generations() === 2 || undefined,
         () => spent.current().finished()?.stderr,
-        'the answering seller to publish that it is busy',
+        'the seller to be answering',
       );
-      host.index.slowPublications(SILENT_MS);
+      host.index.hide(spent.role.nodeId, SILENT_MS);
       answer();
       assert.equal((await last).execution, 'paid');
       const sent = host.chain.sent().length;
@@ -287,11 +283,11 @@ void test(
       });
       const last = buyer.ask('spend the channel');
       await cliE2eUntil(
-        async () => !(await cliE2eIsListed(host, seller)) || undefined,
+        async () => seller.generations() === 2 || undefined,
         () => seller.current().finished()?.stderr,
-        'the answering seller to publish that it is busy',
+        'the seller to be answering',
       );
-      host.index.slowPublications(RELISTING_MS);
+      host.index.hide(seller.role.nodeId, RELISTING_MS);
       answer();
       assert.equal((await last).execution, 'paid');
       assert.deepEqual(await channels(), [spent]);

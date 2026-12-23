@@ -12,17 +12,24 @@ import {
   UnsentSellerBusyError,
   type BuyerRoutePorts,
 } from '@gyblos/node/buyer-routing';
+import { BUYER_PAID_TIMEOUTS } from '@gyblos/node/constants';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
 import { batchDeferred } from './support/batch-deferred';
 import { multisellerSession } from './support/multiseller-session';
 
-async function fixture(policy: unknown = undefined, pinned = false) {
+async function fixture(
+  policy: unknown = undefined,
+  pinned = false,
+  now?: () => number,
+  noCandidates?: () => boolean,
+) {
   const source = await multisellerSession();
   const quotes = await Promise.all(
     source.offers.map((offer, index) => offer.quote(index + 1)),
   );
   const router = createBuyerRouter({
-    now: source.a.now,
+    now: now ?? source.a.now,
     policy: parseBuyerRoutingPolicy(policy),
     pinnedNodeId: pinned ? quotes[0]!.offer.nodeId : undefined,
     priceCeilings: {
@@ -30,6 +37,7 @@ async function fixture(policy: unknown = undefined, pinned = false) {
       outputAtomicPerMtok: '9000000',
     },
     unresolved: async () => false,
+    noCandidates,
     reference: async () => quotes[0]!.offer.prices,
   });
   const ports: BuyerRoutePorts<string> = {
@@ -145,6 +153,34 @@ void test('reject and a protected pin refuse a busy winner instead of selecting 
     );
   }
 });
+for (const [name, policy, asked] of [
+  ['refuses to wait', { onBusy: BUYER_BUSY_POLICIES.REJECT }, 1],
+  ['waited until its limit', {}, 2],
+] as const)
+  void test(`a buyer that ${name} says that a seller it could not connect to was not reached, not that it is busy`, async (t) => {
+    let calls = 0;
+    const host = await fixture(
+      policy,
+      true,
+      () => (calls * BUYER_PAID_TIMEOUTS.requestMs) / 2,
+      () => false,
+    );
+    t.after(host.close);
+    await assert.rejects(
+      host.router.execute(
+        {
+          ...host.ports,
+          paid: async (winner) => {
+            calls++;
+            throw new UnsentSellerBusyError(winner.nodeId, true, true);
+          },
+        },
+        AbortSignal.timeout(9000),
+      ),
+      { code: PAID_EXECUTION_CODES.PEER, neverSent: true },
+    );
+    assert.equal(calls, asked);
+  });
 void test('explicit pinned fallback removes the pin and remote preflight busy never executes the original prompt', async (t) => {
   const host = await fixture({ allowPinnedFallback: true }, true);
   t.after(host.close);

@@ -124,6 +124,20 @@ void test('seller status: an active service with a ready daemon is RUNNING, with
     assert.doesNotMatch(result.output, /22{8}|synthetic\/model/);
   }));
 
+void test('seller status shows how many requests the running seller answers at once, when one was set', () =>
+  withHome(async (home) => {
+    await installUnit(home);
+    await daemonReady(home, undefined, { maxConcurrentRequests: 5 });
+    const set = await status(home, system(home));
+    assert.match(set.stdout, /at once\s+up to 5 answers$/m);
+    for (const fields of [{}, { maxConcurrentRequests: '5; rm' }]) {
+      await daemonReady(home, undefined, fields);
+      const unset = await status(home, system(home));
+      assert.equal(unset.code, 0, unset.output);
+      assert.doesNotMatch(unset.stdout, /at once/);
+    }
+  }));
+
 void test('seller status: an inactive unit is STOPPED; an active one is STARTING until the daemon is ready', () =>
   withHome(async (home) => {
     await daemonReady(home, [{ listed: false }]);

@@ -1,7 +1,3 @@
-// config.toml [limits]: the seller capacity values an operator may tune, each between 1 and a hard
-// ceiling, and together within the global request budget. Request concurrency and per-buyer
-// connections stay fixed: the managed engine runs one generation at a time, so each buyer has one
-// request in flight and the seller at most two (one running, one queued).
 import {
   ATTEMPTS_PER_REQUEST,
   CONNECTIONS_PER_REQUEST,
@@ -10,8 +6,15 @@ import {
 } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { FREE_EXECUTION_ADMISSION } from '@gyblos/core/constants';
+import { GenerationSlots } from '@gyblos/core/generation-slots';
 
-import { NODE_CONFIG_ISSUE_CODES, SELLER_LIMIT_CEILINGS } from './constants';
+import {
+  MIN_CONNECTIONS_PER_SLOT,
+  NODE_CONFIG_ISSUE_CODES,
+  OPERATIONS_PER_SLOT,
+  POOL_CONNECTIONS_PER_SLOT,
+  SELLER_LIMIT_CEILINGS,
+} from './constants';
 import {
   flag,
   integer,
@@ -24,6 +27,7 @@ import {
 } from './node-config-fields';
 
 export interface NodeLimits {
+  maxConcurrentRequests?: number;
   maxConnections?: number;
   requestsPerMinute?: number;
   globalRequestsPerMinute?: number;
@@ -33,6 +37,7 @@ export interface NodeLimits {
 }
 
 export interface SellerLimits {
+  maxConcurrentRequests?: number;
   transport: TransportLimits;
   maxFreeBuyers: number;
   maxSessions: number;
@@ -41,6 +46,7 @@ export interface SellerLimits {
 const LONG_REQUESTS_KEY = 'long_requests';
 
 const LIMIT_KEYS = {
+  max_concurrent_requests: 'maxConcurrentRequests',
   max_connections: 'maxConnections',
   requests_per_minute: 'requestsPerMinute',
   global_requests_per_minute: 'globalRequestsPerMinute',
@@ -69,15 +75,40 @@ function limit(
 
 // The values the seller serves with: the file's [limits] over the built-in defaults. "Per minute" holds
 // because the rate window (TRANSPORT_LIMITS.rateWindowMs) is fixed at one minute.
-export function sellerLimits(limits: NodeLimits = {}): SellerLimits {
+export function sellerLimits(
+  limits: NodeLimits = {},
+  offers = 1,
+): SellerLimits {
+  const { maxConcurrentRequests } = limits;
+  const requests = requestsAtOnce(maxConcurrentRequests, offers);
   const requestsPerWindow =
     limits.requestsPerMinute ?? TRANSPORT_LIMITS.requestsPerWindow;
+  const maxConnections =
+    limits.maxConnections ??
+    Math.max(
+      TRANSPORT_LIMITS.maxConnections,
+      Math.min(
+        requests * POOL_CONNECTIONS_PER_SLOT,
+        maxConcurrentRequests === undefined && limits.globalRequestsPerMinute
+          ? Math.floor(limits.globalRequestsPerMinute / requestsPerWindow)
+          : Number.POSITIVE_INFINITY,
+      ),
+    );
   const globalRequestsPerWindow =
-    limits.globalRequestsPerMinute ?? TRANSPORT_LIMITS.globalRequestsPerWindow;
+    limits.globalRequestsPerMinute ??
+    Math.max(
+      TRANSPORT_LIMITS.globalRequestsPerWindow,
+      requests > 1 ? maxConnections * requestsPerWindow : 0,
+    );
   return {
+    ...(maxConcurrentRequests === undefined ? {} : { maxConcurrentRequests }),
     transport: {
       ...TRANSPORT_LIMITS,
-      maxConnections: limits.maxConnections ?? TRANSPORT_LIMITS.maxConnections,
+      maxConcurrent: Math.max(
+        TRANSPORT_LIMITS.maxConcurrent,
+        requests * OPERATIONS_PER_SLOT,
+      ),
+      maxConnections,
       requestsPerWindow,
       globalRequestsPerWindow,
       // Connection attempts scale with what one request costs (see CONNECTIONS_PER_REQUEST), so they
@@ -128,6 +159,16 @@ export function readLimits(
     issues,
   );
   if (!issues.cleanSince(mark)) return undefined;
+  const requests = read.maxConcurrentRequests ?? 1;
+  if (
+    requests > 1 &&
+    read.maxConnections !== undefined &&
+    read.maxConnections < requests * MIN_CONNECTIONS_PER_SLOT
+  )
+    return issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_LIMIT, [
+      ...path,
+      'max_connections',
+    ]);
   // Every connected buyer reserves its per-minute requests from the global budget, so the budget must
   // cover a full pool; otherwise later buyers are refused and one buyer can hold the whole budget.
   const effective = sellerLimits(read).transport;
@@ -140,4 +181,20 @@ export function readLimits(
       BUDGET_KEYS.find((key) => section[key] !== undefined)!,
     ]);
   return withoutUndefined(read);
+}
+
+const requestsAtOnce = (limit: number | undefined, offers: number) =>
+  limit ?? Math.min(offers, SELLER_LIMIT_CEILINGS.maxConcurrentRequests);
+
+export function sellerCapacity(
+  { maxConcurrentRequests: limit, transport }: SellerLimits,
+  offers = 1,
+) {
+  const requests = requestsAtOnce(limit, offers);
+  return {
+    perOffer: limit ?? 1,
+    slots: limit === undefined ? undefined : new GenerationSlots(limit),
+    requests,
+    operations: requests > 1 ? transport.maxConcurrent : 1,
+  };
 }

@@ -207,7 +207,6 @@ const SAYS_ONLY_THAT_IT_WAS_NOT_SENT = [
   'The seller declined this request before charging you. You can send another message using this channel.',
   'The seller quote expired before payment. Refresh the listing and send your message again.',
   'The app could not download or verify the files it needs to count tokens. Check your internet connection and try again. No payment was made.',
-  'The selected seller could not open a payment channel. Choose another seller.',
   'Not enough USDC to open a channel. Your message was not sent.',
   'This seller or model is not available for this request right now. Your message was not sent. Choose another seller or model.',
   'The payment could not be prepared. Your question was not sent or charged. Your deposit may already be in a channel.',
@@ -300,6 +299,32 @@ void test('what the buyer checked itself keeps its own sentence', () => {
     'The seller declined this request before charging you. You can send another message using this channel.',
   );
 });
+
+for (const code of [
+  BUYER_ROUTING_CODES.BUSY,
+  BUYER_ROUTING_CODES.QUEUE_TIMEOUT,
+  SESSION_CODES.LIMIT,
+  SESSION_CODES.OPENING_ABSENT,
+  SESSION_CODES.OPENING_PENDING,
+  SESSION_CODES.OPENING_RETURNED,
+  SESSION_CODES.UNAVAILABLE,
+  PAID_EXECUTION_CODES.PEER,
+  PAID_EXECUTION_CODES.TIMEOUT,
+  PAID_EXECUTION_CODES.ENGINE,
+  PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE,
+  FREE_BUYER_CODES.UNAVAILABLE,
+  FREE_EXECUTION_CODES.LIMIT,
+  SELLER_SELECTION_CODES.NO_CANDIDATES,
+])
+  void test(`a question that a seller refused without a charge and that ends as ${code} never leaves its charge in doubt`, () => {
+    assert.equal(
+      neverSentFailure(code, {
+        [BUYER_API.NEVER_SENT_FIELD]: false,
+        ...UNCHARGED,
+      }).failureReason,
+      CHAT_FAILURE.DECLINED,
+    );
+  });
 
 void test('a deposit still pending never says that a question which may have left was not sent', () => {
   assert.doesNotMatch(

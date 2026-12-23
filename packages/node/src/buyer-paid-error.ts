@@ -39,13 +39,15 @@ export function remoteBusy(error: unknown): boolean {
       error.code === PAID_EXECUTION_CODES.BUSY)
   );
 }
-export function connectionLost(error: unknown): boolean {
+export function connectionLost(error: unknown): error is BatchClientError {
   return (
     error instanceof BatchClientError &&
     !error.remote &&
     error.code === PAID_EXECUTION_CODES.INTERNAL
   );
 }
+export const sellerUnreached = (error: unknown) =>
+  connectionLost(error) && error.unreached;
 export class PaidUndeliveredError extends BatchClientError {
   constructor(
     failure: unknown,
@@ -59,13 +61,19 @@ export class PaidUndeliveredError extends BatchClientError {
   }
 }
 export class UnsentSellerBusyError extends Error {
-  readonly code = BUYER_ROUTING_CODES.BUSY;
+  readonly code:
+    typeof BUYER_ROUTING_CODES.BUSY | typeof PAID_EXECUTION_CODES.PEER;
   readonly neverSent = true;
   constructor(
     readonly nodeId: string,
     readonly waitable = false,
+    readonly unreached = false,
   ) {
-    super(BUYER_ROUTING_CODES.BUSY);
+    const code = unreached
+      ? PAID_EXECUTION_CODES.PEER
+      : BUYER_ROUTING_CODES.BUSY;
+    super(code);
+    this.code = code;
     this.name = 'UnsentSellerBusyError';
   }
 }

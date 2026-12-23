@@ -81,7 +81,9 @@ interface RunningCounts {
   enabled?: boolean;
 }
 
-function authorization(settings: OpenAiEngineSettings): Record<string, string> {
+export function authorization(
+  settings: Pick<OpenAiEngineSettings, 'apiKey'>,
+): Record<string, string> {
   return settings.apiKey ? { authorization: `Bearer ${settings.apiKey}` } : {};
 }
 

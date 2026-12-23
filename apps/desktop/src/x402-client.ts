@@ -368,7 +368,8 @@ export class X402Client {
         !intent &&
         !external.welcomeOnly &&
         choice !== OFFER_PRICING_KINDS.FREE &&
-        error[BUYER_API.NEVER_SENT_FIELD] === true &&
+        (error[BUYER_API.NEVER_SENT_FIELD] === true ||
+          error[BUYER_API.UNCHARGED_FIELD] === true) &&
         error.code !== PAID_BUYER_CODES.UNRESOLVED
       )
         await this.budget.cancelUnsent(id);

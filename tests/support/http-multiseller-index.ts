@@ -1,7 +1,6 @@
 // Actual in-memory discovery handler behind an owned loopback HTTP server; no deployed index access.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { setTimeout as delay } from 'node:timers/promises';
 
 import { HTTP_STATUS, LOCALHOST } from '@gyblos/config';
 import type { SolanaNetwork } from '@gyblos/config/network';
@@ -24,7 +23,15 @@ export async function httpMultiIndex(
 ) {
   const nodeIds = new Set<string>();
   const { registeredMayPublish, ...options } = extra;
-  const storage = createMemoryStorage();
+  const memory = createMemoryStorage();
+  const hidden = new Map<string, number>();
+  const storage: typeof memory = {
+    ...memory,
+    list: async (query) =>
+      (await memory.list(query)).filter(
+        ({ nodeId }) => performance.now() >= (hidden.get(nodeId) ?? 0),
+      ),
+  };
   const app = createDiscoveryIndex({
     storage,
     now,
@@ -36,7 +43,6 @@ export async function httpMultiIndex(
     ...options,
   });
   let available = true;
-  let publicationMs = 0;
   let reads = 0;
   let writes = 0;
   let forbidden = 0;
@@ -67,7 +73,6 @@ export async function httpMultiIndex(
         }
       } else {
         writes++;
-        await delay(publicationMs);
       }
       const result = await app.request(
         new Request(origin + incoming.url, {
@@ -95,8 +100,8 @@ export async function httpMultiIndex(
     available: (value: boolean) => {
       available = value;
     },
-    slowPublications: (ms: number) => {
-      publicationMs = ms;
+    hide: (nodeId: string, ms: number) => {
+      hidden.set(nodeId, performance.now() + ms);
     },
     baseUrl: origin + '/v1',
     storage,

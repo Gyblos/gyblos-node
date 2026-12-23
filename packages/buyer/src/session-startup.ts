@@ -12,8 +12,7 @@ import type { BuyerExecutionFactory } from './free-startup';
 import { requireBuyerIdentity } from './identity';
 import { answeredSellers } from './known-sellers';
 import { recordChosenListing } from './listing-record';
-import { listingRenewal } from './listing-renewal';
-import { routedRequest } from './model-routes';
+import { routedRequest, type RoutedModel } from './model-routes';
 import { withOpeningActivity } from './opening-activity';
 import { stopAnswers } from './paid-stop';
 import { delegatedFreeResends } from './quote-selection';
@@ -34,9 +33,25 @@ import {
   sessionRouter,
 } from './session-routing';
 import { sessionPorts, sessionSelection } from './session-startup-ports';
+import { turnWaiting } from './turn-waiting';
 import { welcomeBudget, welcomeRoute } from './welcome-execution';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
+
+function guardFor(
+  options: BuyerStartupOptions,
+  { pinnedNodeId, discovery }: Context['prepared']['config'],
+  { maxAtomic, priceCeilings }: ReturnType<typeof routedRequest>,
+  model: RoutedModel | undefined,
+) {
+  return listingGuardFor(
+    options,
+    pinnedNodeId,
+    maxAtomic,
+    model?.sellerChoice,
+    discovery?.paidAuto ? priceCeilings : undefined,
+  );
+}
 
 function sessionExecutor(
   context: Context,
@@ -49,7 +64,7 @@ function sessionExecutor(
 ): Awaited<ReturnType<BuyerExecutionFactory>>['execute'] {
   const access = context.sessionAccess?.welcome;
   const prices = options.desktopChosenPrices;
-  const welcome = welcomeRoute(context, manager, buyer, prices);
+  const welcome = welcomeRoute(context, manager, buyer, options);
   return async (input, signal, onDelta, model, permission) => {
     const config = context.prepared.config;
     const base = routedRequest(config.request, model);
@@ -63,14 +78,9 @@ function sessionExecutor(
     const retries = delegatedFreeResends(
       Boolean(permission && context.dependencies.resendAfterSend),
     );
-    const listingGuard = listingGuardFor(
-      options,
-      config.pinnedNodeId,
-      request.maxAtomic,
-      model?.sellerChoice,
-      config.discovery?.paidAuto ? request.priceCeilings : undefined,
-    );
-    const renewal = listingRenewal();
+    const listingGuard = guardFor(options, config, request, model);
+    const waiting = turnWaiting(config, options, model, manager);
+    const { renewal } = waiting;
     const sessionPort = sessionSelection(
       context,
       answers.watching(options),
@@ -93,7 +103,12 @@ function sessionExecutor(
       chosen ? undefined : doubtfulWithKeys(manager, state),
       sellerDoubts(manager, state),
     );
-    const long = retiring.refusals(state, { ...config, chosen, doubtful });
+    const long = retiring.refusals(state, {
+      ...config,
+      chosen,
+      doubtful,
+      sawBusy: renewal.wait.saw,
+    });
     const ports = sessionPorts({
       context,
       manager,
@@ -110,7 +125,8 @@ function sessionExecutor(
       listingGuard,
       renewal,
     });
-    ports.sellerBusy = options.onSellerBusy;
+    const relist = long.relisting(renewal.turn);
+    Object.assign(ports, { sellerBusy: waiting.sellerBusy, relist });
     const routed = await router
       .execute(ports, signal, chosenScope(request, prices, model?.sellerChoice))
       .catch(long.fail((error) => retries.selectionError(error, unfit)));

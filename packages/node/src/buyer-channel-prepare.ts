@@ -33,7 +33,12 @@ import {
   UnsentOpeningError,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
-import { remoteBusy, UnsentSellerBusyError } from './buyer-paid-error';
+import {
+  connectionLost,
+  remoteBusy,
+  sellerUnreached,
+  UnsentSellerBusyError,
+} from './buyer-paid-error';
 import type { BuyerSessionOptions } from './buyer-session';
 
 export class RefusedChannelPreparation extends BatchChannelError {}
@@ -106,6 +111,7 @@ export function rejectRefusedQuestion(
   signal: AbortSignal,
   extended: boolean,
 ) {
+  rejectUnreached(nodeId, error);
   if (
     error instanceof BatchClientError &&
     error.remote &&
@@ -127,6 +133,7 @@ export function rejectUnfinishedClose(
     !(cause instanceof BatchChannelError)
   )
     throw cause;
+  if (!switching) rejectUnreached(nodeId, cause);
   const failure =
     !cause.remote && cause.code === PAID_EXECUTION_CODES.TIMEOUT
       ? cause
@@ -198,6 +205,10 @@ export class UnsentChannelPeerError extends BatchChannelError {
   constructor(readonly nodeId: string) {
     super(PAID_EXECUTION_CODES.PEER);
   }
+}
+export function rejectUnreached(nodeId: string, error: unknown) {
+  if (sellerUnreached(error))
+    throw new UnsentSellerBusyError(nodeId, true, true);
 }
 const SAID_UNSENT = [
   UnsentChannelLimitError,
@@ -294,8 +305,9 @@ export async function prepareNewChannel<Remote extends BatchDestination>(
         throw new UnsentChannelPeerError(terms.sellerNodeId);
       if (error.code === PAID_EXECUTION_CODES.EXPIRED)
         throw new UnopenedQuoteError(terms.sellerNodeId);
-      if (remoteBusy(error))
-        throw new UnsentSellerBusyError(terms.sellerNodeId, true);
+      const unreached = connectionLost(error) && !signal.aborted;
+      if (remoteBusy(error) || unreached)
+        throw new UnsentSellerBusyError(terms.sellerNodeId, true, unreached);
     }
     rejectRefusedQuestion(terms.sellerNodeId, error, signal, extended);
     throw error;

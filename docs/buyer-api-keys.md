@@ -204,8 +204,13 @@ offers only; restart the buyer afterwards.
 | `PAID_BUYER_BALANCE_FREEING`  | 429                                                         | An idle channel could not be checked or closed in time, so the request was not sent; the channel may still be closing. Send the request again later.                                                                                            |
 | `PAID_BUYER_SELLER_PAUSED`    | 429                                                         | The seller is not taking paid questions from this buyer right now; nothing was sent. It takes them again within an hour. Use another seller until then.                                                                                         |
 | `INSUFFICIENT_WALLET_BALANCE` | 402                                                         | The wallet cannot fund the channel deposit; nothing was sent or signed. The body carries `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (public address) and `gyblos_never_sent: true`, with `x-should-retry: false` |
-| `BUYER_KEY_REVOKED`           | 403                                                         | The key was revoked; nothing was sent                                                                                                                                                                                                           |
+| `BUYER_KEY_REVOKED`           | 403                                                         | The key was revoked; nothing was charged                                                                                                                                                                                                        |
 | `BUYER_KEY_NEEDS_REVIEW`      | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger could not be saved, or a reservation is unclear.                                                                                                                                                                                 |
+
+A seller can receive a request and refuse it because it is busy. If the wait
+then ends with `INSUFFICIENT_WALLET_BALANCE`, the body carries
+`gyblos_never_sent: false` and `gyblos_uncharged: true` instead: a seller
+received the request, and nothing was charged.
 
 A reservation under review stops requests to its own seller only. Other sellers,
 free or paid, keep answering, and the reserved amount stays counted against the

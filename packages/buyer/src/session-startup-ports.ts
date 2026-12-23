@@ -113,11 +113,7 @@ export function sessionSelection(
   const { promoCode } = prepared.config;
   const known = answers?.known;
   const shared = { endpoint, buyer, relayOnly, renewal, promoCode, known };
-  return (
-    excluded: Set<string>,
-    current: AbortSignal,
-    route: Parameters<BuyerRoutePorts<ChatResult>['select']>[2],
-  ) => {
+  return (excluded: Set<string>, current, route) => {
     const request = getRequest();
     const policy = {
       ...request,
@@ -235,7 +231,7 @@ export async function executePaidSession(
       ),
     );
   } catch (error) {
-    throw turn.refused(error, winner.nodeId);
+    throw turn.refused(error, winner.nodeId, dispatch);
   } finally {
     turn.close(state, id);
   }
@@ -395,6 +391,7 @@ function paidRoute(
           ),
         ),
         context.diagnostics,
+        renewal && ((busy) => renewal.turn(busy, current)),
       );
     });
 }

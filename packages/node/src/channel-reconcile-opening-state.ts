@@ -206,5 +206,10 @@ export function heldOpeningPorts<Remote extends BatchDestination>(
       requested: () => Promise<boolean>,
     ) => checkHeldOpening(state, signal, requested),
     releaseHeldOpening: (signal: AbortSignal) => releaseHeld(state, signal),
+    releaseConnection: () =>
+      void state.current?.then(
+        ({ host }) => host.releaseConnection(),
+        () => undefined,
+      ),
   };
 }

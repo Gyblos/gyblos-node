@@ -219,14 +219,20 @@ export function desktopBuyerFailure(
     );
   const wallet = walletFailure(row);
   if (wallet) return wallet;
+  if (uncharged && row[BUYER_API.NEVER_SENT_FIELD] === false)
+    return new DesktopBuyerFailure(
+      SESSION_CODES.REQUEST_DECLINED,
+      explanation(SESSION_CODES.REQUEST_DECLINED, undefined, false),
+    );
   if (
     row.code === PAID_EXECUTION_CODES.PEER &&
     row[BUYER_API.NEVER_SENT_FIELD] === true
   )
     return new DesktopBuyerFailure(
       PAID_EXECUTION_CODES.PEER,
-      'The selected seller could not open a payment channel. Choose another seller.',
+      neverSentText(NEVER_SENT_REASON.SELLER_UNAVAILABLE),
       true,
+      NEVER_SENT_REASON.SELLER_UNAVAILABLE,
     );
   const reportedCode =
     row.code === BUYER_API.CONTEXT_LENGTH_EXCEEDED &&

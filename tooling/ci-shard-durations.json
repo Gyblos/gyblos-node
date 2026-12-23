@@ -559,6 +559,7 @@
   "tests/lab/cli-e2e-engine-loading.test.ts": 21000000000,
   "tests/lab/cli-e2e-first-day-engines.test.ts": 109000000000,
   "tests/lab/cli-e2e-first-day.test.ts": 89000000000,
+  "tests/lab/cli-e2e-free-turns.test.ts": 105000000000,
   "tests/lab/cli-e2e-help.test.ts": 30000000000,
   "tests/lab/cli-e2e-hidden-seller.test.ts": 187000000000,
   "tests/lab/cli-e2e-hosted-thinking.test.ts": 14000000000,
@@ -1013,5 +1014,17 @@
   "tests/lab/cli-e2e-uncertain-seller.test.ts": 46000000000,
   "tests/lab/cli-e2e-uncertain-seller-off.test.ts": 84000000000,
   "tests/lab/cli-e2e-uncertain-several-sellers.test.ts": 28000000000,
-  "tests/lab/cli-e2e-uncertain-channel-record.test.ts": 56000000000
+  "tests/lab/cli-e2e-uncertain-channel-record.test.ts": 56000000000,
+  "tests/lab/cli-e2e-two-answers-at-once.test.ts": 32000000000,
+  "tests/lab/cli-e2e-wait-for-turn.test.ts": 126000000000,
+  "tests/lab/concurrency-load-checks.test.ts": 1000000000,
+  "tests/lab/concurrency-load-receipts.test.ts": 1000000000,
+  "tests/lab/concurrency-load-rig.test.ts": 3000000000,
+  "tests/lab/concurrency-load.test.ts": 60000000000,
+  "tests/lab/seller-opening-places.test.ts": 4000000000,
+  "tests/lab/seller-parallel-channels.test.ts": 13480872452,
+  "tests/lab/seller-parallel-foreign-channel.test.ts": 4000000000,
+  "tests/lab/seller-parallel-money.test.ts": 36000000000,
+  "tests/lab/seller-parallel-openings.test.ts": 2548913125,
+  "tests/lab/seller-startup-requests-at-once.test.ts": 3055667209
 }

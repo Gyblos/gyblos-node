@@ -21,7 +21,7 @@ import { ControlError } from '@gyblos/protocol/control-validation';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import { saveJson } from '@gyblos/runtime';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
-import { assertMemoryHeadroom, memorySnapshot } from '@gyblos/runtime/memory';
+import { memorySnapshot } from '@gyblos/runtime/memory';
 import { withDeadline } from '@gyblos/transport-iroh/deadline';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
@@ -44,6 +44,7 @@ import type { createSellerEngine } from './engine-registry';
 import { NodeError, startupErrorCode, type StartupErrorCode } from './errors';
 import { createSellerFreeOffers } from './free-offers';
 import { assertRoleHome } from './home';
+import { sellerCapacity } from './node-config-limits';
 import { loadPromoRedemptions } from './promo-redemptions';
 import { openSellerSequence } from './public-sequence';
 import { createSellerPublisher, publishSellerRecord } from './publisher';
@@ -62,6 +63,7 @@ import {
 } from './roles';
 import { SellerOfferSet } from './seller-offer-set';
 import {
+  assertOffersHeadroom,
   liveSellerOffer,
   prepareSellerOffers,
   retrySellerOffers,
@@ -200,7 +202,9 @@ export async function startSeller(
     });
     await stage('private-engine-warmup');
     // The seller runs its engines; startup only warms each at its offer URL and never starts one.
+    const capacity = sellerCapacity(settings.limits, settings.offers.length);
     const offerDependencies = {
+      capacity,
       create: options.createEngine,
       fetch: globalThis.fetch,
       environment: process.env,
@@ -247,6 +251,7 @@ export async function startSeller(
           ...paid.sessions,
           requireBuyerAccess: options.buyerAuthKeys !== undefined,
           longRequests: settings.limits.longRequests,
+          maxOperations: capacity.operations,
           receipts: (index) => ({
             publisher: receipts.paidPublisher,
             engineKind: settings.offers[index]!.engine.engine.kind,
@@ -313,8 +318,7 @@ export async function startSeller(
       throw new NodeError(NODE_ERROR_CODES.SELLER_RELAY_OFFLINE, { cause });
     }
     const endpointAddress = endpoint.addr();
-    if (ready.some((warmed) => warmed.prepared.readiness.localResources))
-      assertMemoryHeadroom(await memorySnapshot());
+    await assertOffersHeadroom(ready, memorySnapshot);
     assertReadinessCurrent(offers.readiness().validUntil, Date.now());
     const endpointInfo = {
       relayUrl: endpointAddress.relayUrl(),
@@ -336,6 +340,7 @@ export async function startSeller(
       nodeId: config.nodeId,
       store: receiptStore,
       signer: nodeSigner,
+      slots: capacity.requests,
     });
     disposers.push(receipts.close);
     // Sends this seller's receipts to the metrics collector; failures only delay, never block serving.
@@ -402,6 +407,7 @@ export async function startSeller(
           ledger: new FreeSellerLedger(
             startedAt,
             settings.limits.maxFreeBuyers,
+            capacity.operations,
           ),
         }),
         batchSessions: sessions?.service,
@@ -466,6 +472,7 @@ export async function startSeller(
         nodeId: config.nodeId,
         relayOnly,
         offers: offerStatus(settings, offers),
+        maxConcurrentRequests: settings.limits.maxConcurrentRequests,
         offerTicket,
         ...(publication
           ? { publication: { lastError: publicationError } }

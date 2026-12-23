@@ -414,5 +414,5 @@ exists and the new home is missing; see
 
 Named values follow their readers. HTTP-over-Iroh framing limits and stream
 deadlines are `transport-iroh` constants. Operator-tunable capacity, rate,
-timeout and port values stay in `config` (`TRANSPORT_LIMITS`,
+timeout and port values stay in `config` (`TRANSPORT_LIMITS`, `BUYER_LIMITS`,
 `TRANSPORT_TIMEOUTS`, `PORTS`).

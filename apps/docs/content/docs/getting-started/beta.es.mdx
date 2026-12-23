@@ -57,8 +57,8 @@ nativo es más rápido, porque Docker no puede usar la GPU. Consulta la guía [I
 para cada camino.
 
 Con un motor local, el vendedor anuncia su oferta solo mientras quede libre al menos **1,5 GiB** de memoria
-además del propio vendedor. Por debajo de eso sigue en marcha, pero sin publicarse. El modelo también
-necesita memoria.
+además del propio vendedor, o **0,5 GiB** si el motor es de tipo `openai`, como vLLM. Por debajo de eso sigue en
+marcha, pero sin publicarse. El modelo también necesita memoria.
 
 En Linux, pertenecer al grupo `docker` da a una cuenta control de nivel root sobre el equipo. Cuando el
 instalador no puede usar Docker, te sugiere añadir tu cuenta a ese grupo. Hazlo solo si esa cuenta puede
