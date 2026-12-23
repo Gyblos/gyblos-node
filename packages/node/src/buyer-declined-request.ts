@@ -50,12 +50,12 @@ function refusedAgain(buyer: SessionBuyer, held: boolean) {
 export async function verifyDecline<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   request: SessionRequest,
-  channelId: string,
   signal: AbortSignal,
   failure: unknown,
   shown: boolean,
 ): Promise<never> {
   const { buyer } = context.options;
+  const { channelId } = buyer.snapshot();
   const refused =
     failure instanceof BatchClientError && failure.remote && failure.sent;
   const busy = refused && failure.code === SESSION_CODES.BUSY;

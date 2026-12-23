@@ -152,16 +152,18 @@ function settledPartial(
     ? progress.questionDigest
     : undefined;
 }
-export function storedBatchSession(record: BatchRecord): BatchStoredSession {
-  const partial = settledPartial(record);
+function openPartial(record: BatchRecord) {
   const partialQuestion =
     record.state === SESSION_STATES.CLOSED
       ? undefined
       : chargedPartial(record)?.questionDigest;
-  const interruptedQuestions = (record.history ?? []).flatMap(
+  return partialQuestion ? { partialQuestion } : {};
+}
+export function storedBatchSession(record: BatchRecord): BatchStoredSession {
+  const partial = settledPartial(record);
+  const interruptedQuestions = [...(record.history ?? []), record].flatMap(
     (entry) => settledPartial(entry) ?? [],
   );
-  if (partial) interruptedQuestions.push(partial);
   const retiredSellerNodeIds = [
     ...new Set(
       (record.history ?? []).flatMap((entry) =>
@@ -205,7 +207,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     ...(interrupted && { pendingRequestId: interrupted.requestId }),
     ...(approvedRequestId && { approvedRequestId }),
     ...(interruptedQuestions.length && { interruptedQuestions }),
-    ...(partialQuestion && { partialQuestion }),
+    ...openPartial(record),
     ...(retiredSellerNodeIds.length && { retiredSellerNodeIds }),
     ...(returnedOpening(record) && { openingReturned: true as const }),
     ...(record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] && {

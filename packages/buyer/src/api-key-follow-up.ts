@@ -8,6 +8,11 @@ export type SellerReconcile = (
   signal: AbortSignal,
   sellerNodeId?: string,
 ) => Promise<unknown>;
+export type BindKeyReview = (
+  blocked: CredentialGate,
+  review: () => Promise<void>,
+  sellers: () => string[],
+) => void;
 export interface KeyReviewState {
   keysBlocked?: CredentialGate;
   reviewKeys?: () => Promise<void>;

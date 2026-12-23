@@ -185,12 +185,11 @@ void test(
     await sent();
     stop.abort();
     await assert.rejects(asked, { code: PAID_EXECUTION_CODES.CANCELLED });
-    const { a, b } = fixture;
-    assert.throws(
-      () => buyer.checkBeforeExternalExecution(a.terms.sellerNodeId),
-      { code: SESSION_CODES.UNVERIFIED },
-    );
-    buyer.checkBeforeExternalExecution(b.terms.sellerNodeId);
+    const { sellerNodeId } = fixture.a.terms;
+    assert.throws(() => buyer.checkBeforeExternalExecution(sellerNodeId), {
+      code: SESSION_CODES.UNVERIFIED,
+    });
+    buyer.checkBeforeExternalExecution(fixture.b.terms.sellerNodeId);
   },
 );
 
