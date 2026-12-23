@@ -12,6 +12,10 @@ import {
   type SellerFailureReporter,
 } from './seller-failures';
 
+const CHANNEL_WAITS_MS = BUYER_SELECTION.renewalWaitsMs.filter(
+  (waitMs) => waitMs < BUYER_SELECTION.windowMs,
+);
+
 export async function retryBusySnapshot<T>(
   read: () => Promise<T>,
   deadline: AbortSignal,
@@ -77,7 +81,7 @@ export function channelWait(
     ) {
       if (!nodeId || (result.ok && result.winner.candidate.nodeId === nodeId))
         return result;
-      for (const waitMs of BUYER_SELECTION.channelWaitsMs) {
+      for (const waitMs of CHANNEL_WAITS_MS) {
         if (signal?.aborted || !occupied(result.ok)) break;
         await pause(waitMs, signal);
         if (signal?.aborted) break;

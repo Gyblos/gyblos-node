@@ -11,7 +11,7 @@ import { selectionFixture } from './support/buyer-selection';
 
 type Code = (typeof CONTROL_CODES)[keyof typeof CONTROL_CODES];
 type Method = 'getCatalog' | 'getPresence' | 'requestOffer';
-const [first, second, third] = BUYER_SELECTION.channelWaitsMs;
+const [first, second, third] = BUYER_SELECTION.renewalWaitsMs;
 
 async function market(t: test.TestContext) {
   const held = await selectionFixture();

@@ -107,10 +107,10 @@ export async function selectVerifiedBuyerQuote(
   try {
     const renewing = new Set<string>();
     const renewed = new Set<string>();
-    const once = () =>
+    const once = (own = config, limit = {}) =>
       selectOnce(
-        config,
-        { ...active, renewing, renewed },
+        own,
+        { ...active, ...limit, renewing, renewed },
         stale,
         settling,
         signal,
@@ -132,14 +132,7 @@ export async function selectVerifiedBuyerQuote(
     }
     result = await wait.settle(
       result,
-      (own) =>
-        selectOnce(
-          own,
-          { ...active, snapshotMs: BUYER_SELECTION.windowMs },
-          stale,
-          settling,
-          signal,
-        ),
+      (own) => once(own, { snapshotMs: BUYER_SELECTION.windowMs }),
       pause,
       signal,
     );

@@ -88,6 +88,19 @@ that answers with a refusal is not forgotten. One that sends its records and
 then does not answer the price request is set aside for 30 seconds, like a
 listed one.
 
+A seller also says no for a moment while it is listed and free. About every two
+minutes, between two answers, it checks its engine: it answers busy during the
+check, and that its catalog changed until the new one is signed. A question that
+arrived then went to another seller at once and paid a second deposit. In two
+measured conversations that happened 117 and 207 seconds after the start. So the
+seller of the buyer's newest usable channel, the one automatic paid selection
+already prefers, is asked again before another one is accepted: after 250 ms,
+750 ms and 2 seconds more. The price already obtained from the other seller is
+kept, so if those three attempts fail the question goes there without choosing
+again. A busy answer from that seller to a price request no longer sets it aside
+for 30 seconds. Free questions, pinned sellers and buyers without a channel are
+unchanged.
+
 A configured seller whose remembered records are still current is used from
 those records, as before this decision, without the 3-second limit.
 
@@ -108,6 +121,9 @@ those records, as before this decision, without the 3-second limit.
 - A seller removed from the index costs its buyer one second more per question
   from minute 5 to minute 10. That second is waited inside the selection queue,
   so another question of the same buyer that is choosing a seller waits too.
+- When the seller with the channel is really busy with somebody else, the
+  question that moves to another seller takes about 3 seconds more. The next
+  ones prefer the new seller, whose channel is the newest.
 - First questions, free questions, and a buyer process that has just started
   still depend on the index.
 - If the index cannot be read at all, selection fails as before.
