@@ -96,6 +96,11 @@ async function openOne() {
   await sleep(SETTLE_MS);
 }
 
+async function openLong() {
+  await openOne();
+  await sleep(MONEY_PAGE.OPENING_LIMIT_MS + SETTLE_MS);
+}
+
 const cases: Record<string, () => Promise<void>> = {
   [MONEY_CASE.DEPOSIT]: async () => {
     setBusy(true);
@@ -229,9 +234,10 @@ const cases: Record<string, () => Promise<void>> = {
     setBusy(false);
     await sleep(SETTLE_MS);
   },
-  [MONEY_CASE.OPENING_LONG]: async () => {
-    await openOne();
-    await sleep(MONEY_PAGE.OPENING_LIMIT_MS + SETTLE_MS);
+  [MONEY_CASE.OPENING_LONG]: openLong,
+  [MONEY_CASE.OPENING_CLOCK_BACK]: async () => {
+    seen.sleptMs = -CHANNEL_ROWS.openingTotalMs;
+    await openLong();
   },
   [MONEY_CASE.OPENING_AFTER_IDLE]: async () => {
     await sleep(MONEY_PAGE.OPENING_LIMIT_MS);

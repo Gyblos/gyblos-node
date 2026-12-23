@@ -215,11 +215,14 @@ void test('money that arrives while a channel opens leaves Total unknown instead
 });
 
 void test('a channel that keeps opening too long goes back to an unknown Total', async () => {
-  const { frames } = await run(MONEY_CASE.OPENING_LONG);
-  assert.ok(
-    frames.some((frame) => /Total USDC 2\.00 .*1\.00 opening/.test(frame)),
-  );
-  assert.match(frames.at(-1)!, /Total USDC Unknown .*1\.00 opening/);
+  for (const name of [MONEY_CASE.OPENING_LONG, MONEY_CASE.OPENING_CLOCK_BACK]) {
+    const { frames } = await run(name);
+    assert.ok(
+      frames.some((frame) => /Total USDC 2\.00 .*1\.00 opening/.test(frame)),
+      name,
+    );
+    assert.match(frames.at(-1)!, /Total USDC Unknown .*1\.00 opening/, name);
+  }
 });
 
 void test('a Total confirmed long before the opening is not kept while it opens', async () => {

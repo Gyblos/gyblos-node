@@ -17,6 +17,7 @@ export const MONEY_CASE = {
   OPENING: 'opening',
   OPENING_TOP_UP: 'opening-top-up',
   OPENING_LONG: 'opening-long',
+  OPENING_CLOCK_BACK: 'opening-clock-back',
   OPENING_OTHER_WALLET: 'opening-other-wallet',
   OPENING_AFTER_IDLE: 'opening-after-idle',
   OPENING_AFTER_SLEEP: 'opening-after-sleep',

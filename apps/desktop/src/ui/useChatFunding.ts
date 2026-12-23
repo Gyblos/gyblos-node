@@ -71,7 +71,8 @@ function useKnownTotal(
   useLayoutEffect(() => {
     if (confirmed === undefined) return;
     const expire = () => setExpired(confirmed);
-    const left = confirmed + CHANNEL_ROWS.openingTotalMs - Date.now();
+    const age = Math.max(0, Date.now() - confirmed);
+    const left = CHANNEL_ROWS.openingTotalMs - age;
     if (left <= 0) return expire();
     const timer = setTimeout(expire, left);
     return () => clearTimeout(timer);
