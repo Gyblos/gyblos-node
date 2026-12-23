@@ -179,7 +179,7 @@ void test('the last question to leave waits for the request it cut short', async
 void test('a connection attempt that hangs does not hold the next question, and closes when it completes', async () => {
   const { seen, question } = oneConnectionSeller(
     () => 1,
-    (dial) => (dial === 1 ? 300 : 1),
+    (dial) => (dial === 1 ? 2000 : 1),
   );
   const stuck = question(40);
   const next = question();
@@ -189,8 +189,9 @@ void test('a connection attempt that hangs does not hold the next question, and 
   await stuck.close();
   const started = performance.now();
   assert.deepEqual(await next.exchange({ next: true }), { next: true });
-  assert.ok(performance.now() - started < 200);
   await next.close();
+  await next.settled();
+  assert.ok(performance.now() - started < 1000);
   assert.deepEqual([seen.dials, seen.open], [2, 0]);
   await stuck.settled();
   assert.deepEqual([seen.asked, seen.open], [1, 0]);

@@ -12,7 +12,6 @@ import { HTTP_OVER_IROH } from './constants';
 interface ControlLink {
   users: Set<object>;
   connection: Connection | undefined;
-  dials: Set<Promise<unknown>>;
   retired: ReturnType<typeof latch>;
   running: Promise<void>;
   tokens: number;
@@ -29,7 +28,6 @@ function linkTo(endpoint: Endpoint, nodeId: string): ControlLink {
   const link = sellers.get(nodeId) ?? {
     users: new Set(),
     connection: undefined,
-    dials: new Set(),
     retired: latch(),
     running: Promise.resolve(),
     tokens: BURST,
@@ -42,6 +40,7 @@ function linkTo(endpoint: Endpoint, nodeId: string): ControlLink {
 export function joinControlLink(endpoint: Endpoint, nodeId: string) {
   const link = linkTo(endpoint, nodeId);
   const user = {};
+  const dials = new Set<Promise<unknown>>();
   const others = () => link.users.size > Number(link.users.has(user));
   return {
     async run<T>(
@@ -56,7 +55,7 @@ export function joinControlLink(endpoint: Endpoint, nodeId: string) {
       try {
         await paced(link, signal);
         timer = idleTimeout(() => retire(link), milliseconds);
-        const connection = await connected(link, dial);
+        const connection = await connected(link, dial, dials);
         if (signal.aborted) return controlFail(CONTROL_CODES.CANCELLED);
         return await ask(connection).catch((error: unknown) => {
           retire(link);
@@ -75,7 +74,8 @@ export function joinControlLink(endpoint: Endpoint, nodeId: string) {
       if (!others()) retire(link);
     },
     async settled() {
-      if (!others()) await Promise.allSettled([link.running, ...link.dials]);
+      if (!others()) await link.running;
+      await Promise.allSettled(dials);
     },
   };
 }
@@ -87,7 +87,11 @@ function retire(link: ControlLink) {
   link.connection = undefined;
 }
 
-async function connected(link: ControlLink, dial: () => Promise<Connection>) {
+async function connected(
+  link: ControlLink,
+  dial: () => Promise<Connection>,
+  dials: Set<Promise<unknown>>,
+) {
   if (link.connection?.closeReason() === null) return link.connection;
   const { retired } = link;
   const dialing = dial().then((connection) => {
@@ -95,8 +99,8 @@ async function connected(link: ControlLink, dial: () => Promise<Connection>) {
     connection.close(HTTP_OVER_IROH.streamCloseCode, []);
     return controlFail(CONTROL_CODES.CANCELLED);
   });
-  link.dials.add(dialing);
-  const forget = () => link.dials.delete(dialing);
+  dials.add(dialing);
+  const forget = () => dials.delete(dialing);
   void dialing.then(forget, forget);
   return Promise.race([
     dialing,
