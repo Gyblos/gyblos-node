@@ -714,7 +714,8 @@ the answer.
   for the bill. If the seller doesn't know the notice or doesn't answer, the
   buyer cuts the connection. It never cuts it while a signed block is waiting
   for its text. If the five seconds end during that wait, the buyer waits up to
-  five more after the text arrives.
+  five more after the text arrives. If another block is being signed when those
+  end, the buyer also waits for that block's text.
 
 If the connection or the buyer's program ends before a bill is signed, nothing
 new is approved. The buyer sends the notice for that request when it returns,

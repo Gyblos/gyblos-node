@@ -64,7 +64,7 @@ with extremes of −38 % and +22 %, so it costs about the same as letting it end
 
 - Both sides are paid and charged for what was delivered, and the next question
   runs on the same channel.
-- A seller that answers the notice drops the unsigned request on the next one
+- A seller that confirms that the request has ended drops it on the next one
   ([ADR 0046](0046-next-request-releases-unsigned.md)), so the buyer keeps that
   channel. An earlier seller that still holds the request has its channel closed
   as in [ADR 0050](0050-payment-in-doubt-blocks-one-seller.md).
