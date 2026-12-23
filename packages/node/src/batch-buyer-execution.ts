@@ -22,7 +22,11 @@ import type {
   FreeExecutionResult,
 } from '@gyblos/protocol/free-execution';
 import { inferenceAllowsToolCalls } from '@gyblos/protocol/inference';
-import { parseOfferSignatureV2, parseOfferV2 } from '@gyblos/protocol/offer-v2';
+import {
+  parseOfferSignatureV2,
+  parseOfferV2,
+  validateOfferV2Time,
+} from '@gyblos/protocol/offer-v2';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
@@ -273,6 +277,7 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
       const started = performance.now();
       await verify(signal).catch(unsent);
       return async () => {
+        validateOfferV2Time(quote.offer, options.now());
         await timedOpen(() =>
           openBuyerChannel(context, prepared, signal, payload),
         );

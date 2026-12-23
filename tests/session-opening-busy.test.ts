@@ -39,6 +39,62 @@ void test('a deposit that reaches a seller busy with another buyer is handed ove
   assert.deepEqual(f.rig.calls, ['deposit']);
 });
 
+void test('a deposit whose connection the seller closes is handed over again and opens the channel once', async (t) => {
+  let landed = false;
+  const f = await batchPrepareFixture(async () =>
+    landed ? OPENING_STATUS.PRESENT : OPENING_STATUS.UNKNOWN,
+  );
+  t.after(f.close);
+  const payloads: string[] = [];
+  f.intercept(async (...args) => {
+    const [request] = args;
+    if (request.method === BATCH_METHODS.OPEN) {
+      payloads.push(request.params.payload);
+      if (payloads.length === 1) {
+        f.dropConnection();
+        throw new BatchChannelError(SESSION_CODES.UNAVAILABLE);
+      }
+      landed = true;
+    }
+    return f.service.exchange(...args);
+  });
+  const answer = await f.buyer.execute(
+    await f.offers.quote(1),
+    f.offers.input,
+    AbortSignal.timeout(5_000),
+  );
+  assert.equal(answer.text, 'ok!');
+  assert.deepEqual(payloads, [payloads[0], payloads[0]]);
+  assert.deepEqual(f.rig.calls, ['deposit']);
+});
+
+void test('a deposit whose connection the seller keeps closing is not handed over after its quote ends', async (t) => {
+  let ended = false;
+  const f = await batchPrepareFixture(async () =>
+    ended ? OPENING_STATUS.ABSENT : OPENING_STATUS.UNKNOWN,
+  );
+  t.after(f.close);
+  const quote = await f.offers.quote(1);
+  let handed = 0;
+  f.intercept(async (...args) => {
+    const [request] = args;
+    if (request.method !== BATCH_METHODS.OPEN)
+      return f.service.exchange(...args);
+    if (++handed === 3) {
+      f.rig.time(quote.offer.expiresAt);
+      ended = true;
+    }
+    f.dropConnection();
+    throw new BatchChannelError(SESSION_CODES.UNAVAILABLE);
+  });
+  await assert.rejects(
+    f.buyer.execute(quote, f.offers.input, AbortSignal.timeout(8_000)),
+    { code: SESSION_CODES.OPENING_ABSENT },
+  );
+  assert.equal(handed, 3);
+  assert.deepEqual(f.rig.calls, []);
+});
+
 void test('a question for a channel already open is refused as busy, not sent, while the seller serves another buyer', async (t) => {
   const f = await batchPrepareFixture(async () => OPENING_STATUS.PRESENT);
   t.after(f.close);

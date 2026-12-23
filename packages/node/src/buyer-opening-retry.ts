@@ -14,7 +14,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import type { OpeningProgress } from './batch-buyer-types';
-import { remoteBusy } from './buyer-paid-error';
+import { connectionLost, remoteBusy } from './buyer-paid-error';
 import { OPENING_PROGRESS_PHASES } from './constants';
 import { bounded } from './operation';
 
@@ -89,7 +89,7 @@ function handOver<T>(
       try {
         return await send();
       } catch (error) {
-        if (!remoteBusy(error)) throw error;
+        if (!remoteBusy(error) && !connectionLost(error)) throw error;
         await delay(BATCH_SESSION_DEFAULTS.openingResendMs, undefined, {
           signal,
         });
