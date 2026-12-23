@@ -349,14 +349,19 @@ function eligibleConfig(
   now: number,
   kept: ReadonlySet<string>,
 ): BuyerSelectionConfig {
-  const eligible = new Set([
-    ...kept,
-    ...state.eligible(candidates, now).map((seller) => seller.nodeId),
-  ]);
+  const current = new Set(
+    state.eligible(candidates, now).map((seller) => seller.nodeId),
+  );
+  const eligible = new Set([...kept, ...current]);
   const configured = new Set(config.sellers.map((seller) => seller.nodeId));
+  const unlisted = new Set(
+    [...kept].filter(
+      (nodeId) => !configured.has(nodeId) || !current.has(nodeId),
+    ),
+  );
   return {
     ...config,
-    ...(kept.size ? { unlisted: kept } : {}),
+    ...(unlisted.size ? { unlisted } : {}),
     sellers: [
       ...config.sellers,
       ...candidates.filter((seller) => !configured.has(seller.nodeId)),

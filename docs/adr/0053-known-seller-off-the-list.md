@@ -61,13 +61,18 @@ it chooses again among the other sellers, under the same limits, and with none
 left the question fails with `PAYMENT_SESSION_REPLACEMENT_REQUIRED`. A deposit
 the buyer confirmed for that question is honored.
 
-A seller that cannot be reached is forgotten at once, and the usual 30-second
-cooldown applies. A seller that answers with a refusal is not forgotten.
+A seller that cannot be reached is forgotten at once, without the usual
+30-second cooldown, so it is used again as soon as the index lists it. A seller
+that answers with a refusal is not forgotten.
+
+A configured seller whose remembered records are still current is used from
+those records, as before this decision, without the 3-second limit.
 
 ## Consequences
 
 - A conversation continues while its seller is off the list, with the same
-  channel and no second deposit.
+  channel and no second deposit. Several questions at once can still open a
+  channel with another seller, as they do when the seller is listed.
 - A seller that left costs one question up to 3 seconds more. That question then
   goes to another seller or fails with its reason.
 - A seller an operator removes from the index can still answer a buyer that

@@ -159,18 +159,19 @@ function connectFailed(
   settling: Promise<unknown>[],
   { stats, snapshots, backoff }: VerifiedSelectionDependencies,
   now: number,
-  pinned: boolean,
+  { pinnedNodeId, unlisted }: BuyerSelectionConfig,
   signal?: AbortSignal,
 ) {
   if (signal?.aborted) return null;
   const client = clients.get(seller.nodeId);
-  if (client && !pinned) {
+  if (client && seller.nodeId !== pinnedNodeId) {
     clients.delete(seller.nodeId);
     const closing = client.close().catch(() => undefined);
     settling.push(closing);
     snapshots?.retire(seller.nodeId, closing);
   }
   snapshots?.drop(seller.nodeId);
+  if (unlisted?.has(seller.nodeId)) return null;
   return recordQuote(stats, seller.nodeId, false, 0, now, backoff);
 }
 
@@ -347,7 +348,6 @@ async function snapshotBatch(
             ].some((code) => error.code === code)
           )
             throw error;
-          const code = failureCode(error);
           const retryAt = staleSellerCatalog(error)
             ? forgetStale(dependencies, seller.nodeId)
             : connectFailed(
@@ -356,10 +356,10 @@ async function snapshotBatch(
                 settling,
                 dependencies,
                 now(),
-                pinned,
+                config,
                 signal,
               );
-          failed(SELLER_FAILURE_PHASES.CONNECT, code, retryAt);
+          failed(SELLER_FAILURE_PHASES.CONNECT, failureCode(error), retryAt);
           return undefined;
         }
       }),

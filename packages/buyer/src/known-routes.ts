@@ -27,7 +27,11 @@ function knownRoute(
     quantization !== null &&
     routableName(modelId) &&
     !taken(modelId) &&
-    !routes.some((route) => route.selection.modelId === modelId);
+    !routes.some(
+      (route) =>
+        route.selection.modelId === modelId &&
+        route.id === catalogRouteName(route.selection),
+    );
   return [
     {
       id,

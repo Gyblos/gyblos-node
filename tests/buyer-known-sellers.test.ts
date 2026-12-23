@@ -6,6 +6,7 @@ import {
   ERROR_DIAGNOSTICS,
   SELLER_FAILURE_PHASES,
 } from '@gyblos/buyer/constants';
+import { connectFreeControl } from '@gyblos/buyer/control';
 import { discoverBuyerSellers } from '@gyblos/buyer/discovery';
 import { withKnownRoutes } from '@gyblos/buyer/known-routes';
 import {
@@ -14,12 +15,15 @@ import {
   type KnownAnswer,
 } from '@gyblos/buyer/known-sellers';
 import type { ModelRoute } from '@gyblos/buyer/model-routes';
+import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
+import type { LocalSellerStats } from '@gyblos/buyer/selection-stats';
 import type { SellerFailure } from '@gyblos/buyer/seller-failures';
 import {
   CONTROL_CODES,
   PUBLIC_RECORD_LIMITS,
 } from '@gyblos/protocol/constants';
 
+import { memoryEndpoint } from './support/memory-endpoint';
 import { empty, listing, renewalRig, type Config } from './support/renewal-rig';
 
 const LIFE_MS = PUBLIC_RECORD_LIMITS.presenceLifetimeMs;
@@ -231,7 +235,7 @@ void test('a known seller the public list shows is used as listed', async (t) =>
   assert.deepEqual(shown, [nodeId]);
 });
 
-void test('only an unlisted seller is asked again for its records, within the quote window', () => {
+void test('only an unlisted seller is asked again for its records, within the quote window', async () => {
   const dropped: string[] = [];
   const snapshots = { drop: (nodeId: string) => void dropped.push(nodeId) };
   const { signal } = new AbortController();
@@ -240,8 +244,16 @@ void test('only an unlisted seller is asked again for its records, within the qu
     askWithin(config, { snapshots }, { nodeId }, signal);
   assert.equal(within('listed'), signal);
   assert.deepEqual(dropped, []);
-  assert.notEqual(within('hidden'), signal);
+  const short = askWithin(
+    config,
+    { snapshots, windowMs: 1 },
+    { nodeId: 'hidden' },
+    signal,
+  );
   assert.deepEqual(dropped, ['hidden']);
+  await new Promise((resolve) => {
+    short.addEventListener('abort', resolve, { once: true });
+  });
   assert.ok(BUYER_SELECTION.windowMs < BUYER_SELECTION.snapshotMs);
 });
 
@@ -280,4 +292,80 @@ void test('the model of a known seller stays in the model list, without taking a
     sibling,
     { ...kept, aliases: [] },
   ]);
+});
+
+void test('the bare name of a hidden model stays when the buyer has its own name for it', async () => {
+  const own: ModelRoute = {
+    id: 'my-model',
+    aliases: [],
+    selection: SELECTION,
+    maxTokens: 64,
+  };
+  const names = await withKnownRoutes(
+    { routes: async () => [own] },
+    async () => [{ ...offer, answeredAt: 0 }],
+    32,
+  ).routes();
+  assert.deepEqual(
+    names.map(({ id, aliases }) => [id, aliases]),
+    [
+      ['my-model', []],
+      ['example/model@q4', ['example/model']],
+    ],
+  );
+});
+
+void test('a configured seller whose remembered records are current is used as before while the public list does not show it', async (t) => {
+  const host = await renewalRig(t, () => []);
+  const { owner, nodeId } = host.run.catalog;
+  const find = (page: typeof empty) =>
+    discoverBuyerSellers(host.config, host.home.state, {
+      fetch: async () => page(),
+      now: host.run.context.now,
+      known: async () => [
+        {
+          owner,
+          nodeId,
+          selection: host.config.request.selection,
+          answeredAt: 0,
+        },
+      ],
+    });
+  await find(listing(host.run));
+  const found = await find(empty);
+  assert.deepEqual(
+    found.sellers.map((seller) => seller.nodeId),
+    [nodeId],
+  );
+  assert.equal(found.unlisted, undefined);
+});
+
+void test('an unlisted seller that cannot be reached is not set aside for when it is listed again', async (t) => {
+  const host = await renewalRig(t, () => []);
+  const { nodeId } = host.run.catalog;
+  const { buyer } = host.run.request.params;
+  const endpoint = memoryEndpoint(host.run);
+  const stats = new Map<string, LocalSellerStats>();
+  const ask = (unlisted: boolean, reachable: boolean) =>
+    selectVerifiedBuyerQuote(
+      { ...host.config, ...(unlisted && { unlisted: new Set([nodeId]) }) },
+      {
+        buyer,
+        stats,
+        now: host.run.context.now,
+        connect: async (seller) => {
+          if (!reachable) throw new Error('Synthetic unreachable seller');
+          return connectFreeControl(
+            seller,
+            { endpoint, relayOnly: false, buyer },
+            host.run.context.now,
+          );
+        },
+      },
+    );
+  assert.equal((await ask(true, false)).ok, false);
+  assert.equal(stats.get(nodeId)?.cooldownUntil ?? null, null);
+  assert.equal((await ask(false, true)).ok, true);
+  assert.equal((await ask(false, false)).ok, false);
+  assert.ok(stats.get(nodeId)?.cooldownUntil);
 });
