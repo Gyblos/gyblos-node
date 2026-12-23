@@ -37,9 +37,10 @@ import {
   requireBuyerIdentity,
   verifyBuyerIdentity,
 } from './identity';
+import type { KnownAnswers } from './known-sellers';
 import { listingRenewal, type ListingRenewal } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
-import { withListedPrices } from './offer-race';
+import { markUnlisted, withListedPrices } from './offer-race';
 import type { SellerBackoffMemory } from './selection-backoff';
 import { selectBusyAwareBuyerQuote } from './selection-busy';
 import { rememberedFor, type SnapshotCache } from './selection-cache';
@@ -182,6 +183,7 @@ export interface FreeSelectionOptions {
   // Repeated failures of each seller, for longer cooldowns; the free buyer keeps one for its lifetime.
   backoff?: SellerBackoffMemory;
   renewal?: ListingRenewal;
+  known?: KnownAnswers;
 }
 export { restoredSellerAddress, sellerAddress } from './seller-address';
 export { relayAllowed } from './seller-address';
@@ -298,7 +300,7 @@ export async function selectWinner(
       ...indexed,
     },
     route?.open ? excluded : undefined,
-    options.renewal,
+    options,
   );
   const unsaved = unsavedStats(prepared);
   const before = new Map([...prepared.stats.rows, ...unsaved]);
@@ -353,7 +355,7 @@ export async function selectWinner(
   const winner = indexed.winner(result.winner, found);
   if (!(await permitsWinner(prepared, winner, now())))
     throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
-  return withListedPrices(winner, result.winner);
+  return withListedPrices(markUnlisted(config, winner), result.winner);
 }
 
 // A winner for the request, preferring the seller that served its conversation before.

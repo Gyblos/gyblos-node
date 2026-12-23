@@ -108,6 +108,7 @@ export interface BuyerSelectionConfig {
   warmSeller?: string;
   promoCode?: string;
   question?: QuestionBound;
+  unlisted?: ReadonlySet<string>;
 }
 function parseRequest(value: unknown): SellerRequest {
   const row = controlObject(value, [

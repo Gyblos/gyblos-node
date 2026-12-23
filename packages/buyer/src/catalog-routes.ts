@@ -43,7 +43,7 @@ export interface CatalogRoutes {
 
 type ModelSelection = ModelRoute['selection'];
 
-function catalogRouteName(
+export function catalogRouteName(
   model: Pick<AnnouncedModel, 'modelId' | 'variant' | 'quantization'>,
 ): string {
   const variant = model.variant ? ':' + model.variant : '';
@@ -59,7 +59,7 @@ function sameSelection(first: ModelSelection, second: ModelSelection): boolean {
   );
 }
 
-function routableName(id: string): boolean {
+export function routableName(id: string): boolean {
   return (
     id.length <= BUYER_MODELS.nameCharacters &&
     BUYER_MODELS.namePattern.test(id)

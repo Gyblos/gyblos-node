@@ -153,6 +153,22 @@ each distinct answer for 10 seconds and could otherwise return the same gap. If
 another buyer already asked for that page during the gap, it can still return
 the gap. If the second read fails, the first refusal stands.
 
+A paying buyer does not depend on the list for a seller it is already using. For
+90 seconds after a seller answered a paid question, and while the buyer has a
+usable channel with it, the seller stays a candidate for that model when the
+index does not list it. This needs the buyer to have seen the seller on the list
+within the last 10 minutes, so removing a seller from the index takes effect.
+After 5 minutes without seeing it, the buyer waits one second and reads the
+index once more before it chooses. The buyer asks the seller for its signed
+catalog and presence, within the quote window (3 seconds), and then for a price.
+The owner check, the replay state, the price limits and the signed quote work as
+for a listed seller. A seller that cannot be reached is forgotten at once. A
+channel that cannot cover the question is not renewed while the seller is off
+the list: the question goes to another seller, or waits one second for the list
+to show this one again. The memory is not stored: a buyer that has just started,
+a first question and a free question use the index only. The reasons are in
+[ADR 0053](adr/0053-known-seller-off-the-list.md).
+
 The index only supplies candidate NodeIds. The `[[sellers]]` list in
 `config.toml` stays an independent NodeId/endpoint list with expected owners.
 With `identity` configured, the buyer checks each owner in the 8004 agent

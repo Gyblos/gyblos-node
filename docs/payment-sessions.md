@@ -955,6 +955,15 @@ Rerouting rules:
   budgets. If a promo code lowered that quote, the limit is the price the seller
   lists: a code lowers what is charged, never what the buyer accepts. With the
   default rule, a free request can't become a paid one.
+- A seller used while the index does not list it, whose channel cannot cover the
+  question, is replaced under the same price limit first. If nobody fits it, a
+  dearer seller within the configured limits is used, never instead of a pinned
+  seller ([ADR 0053](adr/0053-known-seller-off-the-list.md)).
+- With `paid_auto`, the seller of the buyer's newest open channel is asked again
+  when it answers busy, or that its catalog just changed: after 250 ms, 750 ms
+  and 2 seconds more, within 6 seconds in all. Only then does the question go to
+  another seller, which may need a new deposit
+  ([ADR 0053](adr/0053-known-seller-off-the-list.md)).
 - The same rule applies when a free seller's context cannot hold the
   conversation: selection skips it before anything is sent and looks for a
   replacement under the same price limit, in every `onBusy` mode.

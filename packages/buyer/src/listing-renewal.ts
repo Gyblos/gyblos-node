@@ -16,6 +16,7 @@ const unserved = (error: unknown) =>
 export function listingRenewal(waitMs: number = BUYER_DISCOVERY.renewalWaitMs) {
   let unlisted = false;
   let waited = false;
+  let looked = false;
   let refusal: { error: unknown } | undefined;
   let broken = false;
   const defers = (error: unknown) => !waited && unlisted && unserved(error);
@@ -40,6 +41,11 @@ export function listingRenewal(waitMs: number = BUYER_DISCOVERY.renewalWaitMs) {
       return {
         unlisted: () => {
           unlisted = true;
+        },
+        lookAgain: () => {
+          const first = !looked;
+          looked = true;
+          return first;
         },
         ...(waited
           ? {
