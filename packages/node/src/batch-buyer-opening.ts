@@ -7,12 +7,11 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 import {
   openBuyerChannel,
   openingSink,
-  openSessionBuyer,
   verifyBuyerQuote,
-  verifyOpeningTime,
   verifyPreparation,
 } from './batch-buyer-execution';
 import type { BuyerBatchContext } from './batch-buyer-types';
+import { openSessionBuyer } from './batch-opening-sign';
 import {
   recoverBuyerOpening,
   rejectUnopenedQuote,
@@ -37,10 +36,12 @@ export async function runBuyerOpening<Remote extends BatchDestination>(
     options.buyer,
     async () => {
       signal.throwIfAborted();
-      const payload = await openSessionBuyer(options.buyer, blockMode, () => {
-        signal.throwIfAborted();
-        verifyOpeningTime(quote, terms.expiresAt, options.now());
-      }).catch(unsent);
+      const payload = await openSessionBuyer(
+        context,
+        quote,
+        blockMode,
+        signal,
+      ).catch(unsent);
       const channelId = options.buyer.snapshot().channelId;
       await verify(signal).catch(unsent);
       return () =>
