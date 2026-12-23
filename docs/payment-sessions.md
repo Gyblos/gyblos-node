@@ -257,8 +257,8 @@ closing the old channel. It then verifies the final charge and refund. Missing
 or uncertain proof blocks replacement. Replacement never replays a failed
 inference or changes the seller or payment roles.
 
-A seller answers a close when its transaction is confirmed, about 13 seconds
-before it is final. The buyer marks the channel as closing and keeps reading the
+A seller answers a close when its transaction is confirmed, which can be before
+it is final. The buyer marks the channel as closing and keeps reading the
 chain until the settlement is final; a failed read does not end the wait. After
 a close that the seller answered, the wait is at most `maxOpeningConfirmMs`.
 
