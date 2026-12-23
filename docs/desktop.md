@@ -136,6 +136,26 @@ shown while a payment is being checked") or when the spending cannot be read
 text. In other cases, such as before the first read, the figure is missing
 without a reason.
 
+The window also reads the balance by itself, so a top-up shows without
+**Refresh** (`watchBalance` in `balance-watch.ts`, started once by
+`useBalanceWatch` in `desktop-app.tsx`; the times are `BALANCE_WATCH` in
+`ui/constants.ts`). It reads when you return to the window, every five seconds
+while **Add funds** is open and every five minutes otherwise. After ten minutes
+with **Add funds** open and no change in the balance, it reads every five
+minutes too. A read never starts while the previous one of the watch is running,
+returning again within five seconds waits for the rest of them, and a failed
+read leaves the figures as they are. In a hidden or minimized window the balance
+and the channel list are not read in the background: the watch and the list
+polls of Chat and Billing stop, and the retries after a failure and the reads
+after a question, a channel change or a wallet change wait until the window is
+visible (`whenVisible`). An action you started, such as sending a question or
+closing a channel, still finishes its own checks, and a recovery in progress
+keeps being checked. Each balance read is four RPC calls, two of which count
+against the daily budget of the [RPC proxy](rpc-proxy.md#bindings-and-secrets):
+24 per hour with the window visible. Listing the channels, which Chat does after
+each new reading and Billing every ten seconds, reads the SOL balance with two
+calls to the configured RPC, outside the proxy.
+
 **The Chat composer bar** shows **Total · USDC**, **Available · USDC** and **In
 open channels · USDC** from one calculation with Billing: `composerFigures` in
 `composer-funding.ts` takes the wallet balance from the funding observation and
@@ -370,16 +390,25 @@ key reservation in doubt by itself, and the keys stay usable with other sellers
 meanwhile. **Connect agents → Review payments** appears only when the key ledger
 itself cannot be used; it runs the same check first and opens **Billing** if the
 review remains. Before sending to a pinned paid seller, Chat checks the channel
-again and keeps the draft if spending is blocked. A known short wallet does not
-block the send: when idle channels cannot free enough balance either, the buyer
-refuses it with `INSUFFICIENT_WALLET_BALANCE` before anything is signed, and the
-failed turn shows the balance and the network with **Copy wallet address**,
-**Refresh balance** and, once the balance can open a channel (at least 0.01
-USDC, or the deposit), **Send again** for the kept draft. A draft that needs a
-new channel the balance cannot fund is refused before anything is sent. A locked
-wallet offers **Unlock wallet** and never asks for the backup. Choosing paid
-Auto with a short wallet also stays in Chat. If the wallet observation fails,
-the last verified balance and its time appear when available.
+again and keeps the draft if spending is blocked. When a paid seller is picked
+and the wallet is short of 0.01 USDC, the app adds what the buyer could recover
+from idle channels with other sellers (`idleAtomic`, from `switchingCredit`),
+under the buyer's own rules: only with **Continue with the same seller** and
+automatic opening on, never a channel with an answer in progress, a payment in
+doubt or a past expiry, and only when the wallet plus those refunds reach 0.01
+USDC within the continue limit. Picking the seller closes nothing, and the
+channel is not opened ahead: the buyer closes those channels and opens the new
+one when the question is sent. Paid Auto does not count them, because an
+unpinned request closes no channel while another seller's is open. A known short
+wallet does not block the send: when idle channels cannot free enough balance
+either, the buyer refuses it with `INSUFFICIENT_WALLET_BALANCE` before anything
+is signed, and the failed turn shows the balance and the network with **Copy
+wallet address**, **Refresh balance** and, once the balance can open a channel
+(at least 0.01 USDC, or the deposit), **Send again** for the kept draft. A draft
+that needs a new channel the balance cannot fund is refused before anything is
+sent. A locked wallet offers **Unlock wallet** and never asks for the backup.
+Choosing paid Auto with a short wallet also stays in Chat. If the wallet
+observation fails, the last verified balance and its time appear when available.
 
 **Settings → Payment channels** holds the **Open payment channels
 automatically** switch and the **Deposit per channel** field (0.01 to 1 USDC,

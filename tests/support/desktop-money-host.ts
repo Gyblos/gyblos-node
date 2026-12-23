@@ -7,13 +7,29 @@ import { MONEY_CASE, MONEY_PAGE, wallet } from './desktop-money-case';
 export const LONG_TIMER_MS = 1000;
 export const SHORT_TIMER_MS = 40;
 export const SETTLE_MS = 600;
-export const seen = { lists: 0, reads: 0, watched: 0, sleptMs: 0 };
+export const seen = {
+  lists: 0,
+  reads: 0,
+  watched: 0,
+  quiet: 0,
+  listed: 0,
+  sleptMs: 0,
+};
+
+const UNLIMITED = [
+  MONEY_CASE.OUTAGE,
+  MONEY_CASE.WATCH_RETURN,
+  MONEY_CASE.WATCH_OUTAGE,
+  MONEY_CASE.WATCH_SLOW_LIST,
+  MONEY_CASE.WATCH_SLOW_REFUND,
+] as const;
 
 function shortened(ms: number) {
   const limit = MONEY_PAGE.OPENING_LIMIT_MS;
   if (ms === CHANNEL_ROWS.unseenRefundMs) return limit;
   const early = CHANNEL_ROWS.openingTotalMs - ms;
-  return early < limit && location.hash.slice(1) !== MONEY_CASE.OUTAGE
+  const name = location.hash.slice(1);
+  return early < limit && !UNLIMITED.some((other) => other === name)
     ? limit - early
     : SHORT_TIMER_MS;
 }

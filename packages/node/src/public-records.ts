@@ -93,7 +93,9 @@ class SellerRecords implements SellerPublicRecords {
   current(): SignedPublicV2 {
     if (this.failed || !this.active || !this.catalog)
       return controlFail(CONTROL_CODES.STALE);
-    validatePublicV2Time(this.catalog.record, this.options.now());
+    const now = this.options.now();
+    if (this.options.validUntil() <= now) this.assertObservation();
+    validatePublicV2Time(this.catalog.record, now);
     this.assertObservation(this.observationGeneration);
     if (this.catalog.record.expiresAt > this.options.validUntil())
       return controlFail(CONTROL_CODES.STALE);
