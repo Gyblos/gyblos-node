@@ -127,8 +127,13 @@ const unsentOpeningDetails: Partial<Record<ChatErrorView['code'], string>> = {
     'The channel deposit was returned to the wallet. Ask again to open a channel.',
 };
 function unsentOpeningView(error: UnsentOpeningError): ChatErrorView {
+  const uncharged =
+    error.proven &&
+    (error.code === SESSION_CODES.FEE_PAYER_RENT ||
+      error.code === SESSION_CODES.OPENING_ABSENT);
   return {
     ...unavailable(error.code, true),
+    ...(uncharged && { uncharged }),
     detail:
       error.code === SESSION_CODES.FEE_PAYER_RENT && !error.proven
         ? 'The seller refused to open a payment channel: it says that its fee payer cannot pay the network rent. Your question was not sent. Choose another seller, or ask the seller to add SOL to its fee payer. The buyer checks the deposit on chain before it pays this seller again.'

@@ -200,6 +200,7 @@ export function desktopBuyerFailure(
     typeof row[BUYER_API.NEVER_SENT_FIELD] === 'boolean'
       ? FREE_EXECUTION_CODES.LIMIT
       : row.code;
+  const unproven = unprovenOpening(reportedCode, row);
   const code = [
     CHAT_FAILURE.KEY_REVIEW,
     BUYER_ROUTING_CODES.BUSY,
@@ -212,10 +213,10 @@ export function desktopBuyerFailure(
     SESSION_CODES.LIMIT,
     ...Object.values(FREE_EXECUTION_CODES),
     ...Object.values(SELLER_SELECTION_CODES),
-  ].find((code) => code === reportedCode);
+  ].find((code) => code === reportedCode && !unproven);
   const neverSent = row[BUYER_API.NEVER_SENT_FIELD] === true;
   const reasoned = neverSent
-    ? neverSentReasonFailure(code, reportedCode)
+    ? neverSentReasonFailure(code, reportedCode, unproven)
     : undefined;
   if (reasoned) return reasoned;
   if (code)
@@ -229,11 +230,22 @@ export function desktopBuyerFailure(
     : new Error('Buyer did not complete the request');
 }
 
+function unprovenOpening(code: unknown, row: Record<string, unknown>) {
+  return (
+    (code === SESSION_CODES.FEE_PAYER_RENT ||
+      code === SESSION_CODES.OPENING_ABSENT) &&
+    row[BUYER_API.UNCHARGED_FIELD] !== true
+  );
+}
+
 function neverSentReasonFailure(
   code: BuyerCode | undefined,
   reportedCode: unknown,
+  unproven: boolean,
 ) {
-  const reason = neverSentReasonOf(reportedCode);
+  const reason = unproven
+    ? NEVER_SENT_REASON.SELLER_UNAVAILABLE
+    : neverSentReasonOf(reportedCode);
   if (!reason) return undefined;
   return new DesktopBuyerFailure(
     code ?? CHAT_FAILURE.NOT_SENT,
