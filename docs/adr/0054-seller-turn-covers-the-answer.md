@@ -22,25 +22,33 @@ busy meanwhile. Two of the things it refused do not use the model:
 
 ## Decision
 
-The turn covers the answer and what needs the model. Everything else goes beside
-it:
+The turn covers the answer, and as before the price quote, the check that comes
+before a deposit and the close of a channel. A buyer that finds the seller busy
+with one of those waits and asks again. Two things now go beside the turn:
 
 - The seller takes a signature, whole or for a part of an answer, and tells a
   buyer the state of its channel at any moment. The lock of each buyer still
   orders what happens on its own channel.
-- The seller opens the channel of a new buyer beside the answer in progress. It
-  holds one opening per buyer. The check of the fee payer's SOL counts every
-  opening in progress, so several at once cannot count the same SOL.
-- A question that has to wait for its turn is refused with its own code,
-  `PAID_EXECUTION_BUSY`. It is not the code for a channel that already has a
-  question, `PAYMENT_SESSION_BUSY`.
+- The seller opens the channel of a new buyer beside the answer in progress.
+  Openings use at most half of the exchanges that the seller serves at once, and
+  at least one, so an opening never takes the last place from an answer or a
+  signature. Another new buyer is refused as busy and hands its deposit over
+  again. The check of the fee payer's SOL counts every opening in progress.
+- A seller whose model failed takes no deposit.
+
+A question that has to wait for its turn is refused with its own code,
+`PAID_EXECUTION_BUSY`. It is not the code for a channel that already has a
+question, `PAYMENT_SESSION_BUSY`.
 
 The buyer:
 
 - delivers an answer that it checked and signed even when the seller does not
-  acknowledge the signature. The payment stays pending with that seller only.
-  The buyer sends the same signature again before its next question to that
-  seller, and before it asks for a close;
+  acknowledge the signature. In an answer charged in parts this covers each
+  ordinary part; the text of a last part that the seller holds back until it is
+  paid cannot be shown, and the buyer does not sign for it again on close. The
+  payment stays pending with that seller only. The buyer sends the same
+  signature again before its next question to that seller, and before it asks
+  for a close;
 - hands the same signed deposit over again, every half second, when the seller
   answers busy or closes the connection. It stops when the quote ends and then
   looks for the deposit on chain, as after any lost reply. It never signs a
@@ -50,10 +58,12 @@ The buyer:
   many times this happens. An earlier seller has one busy code for everything,
   so with it the rule of [ADR 0050](0050-payment-in-doubt-blocks-one-seller.md)
   about a second refusal in a row still applies;
-- reads `PAYMENT_SESSION_REQUEST_DECLINED` the same way when it did not stop the
-  question itself. Sellers send that code only after a stop today. A beta.19
-  buyer releases a declined question at zero but keeps a busy one in doubt, so a
-  later seller can use this code to say that it is full;
+- never sends again a question that was stopped while it waited for that state;
+- waits only once for a deposit that the chain does not show yet. Later
+  questions check it one time and go to another seller, or end at once with
+  `PAYMENT_SESSION_OPENING_PENDING`, never sent;
+- ends a question that its only seller keeps refusing as busy after the time of
+  one request;
 - waits for its turn as it already did for a busy seller. The terminal chat says
   once that the seller is busy.
 

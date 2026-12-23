@@ -361,8 +361,11 @@ was spent and exits with code 2. After that wait the buyer finishes the close by
 app or `gyblos buyer start`) and the rest of the deposit comes back to your wallet.
 On mainnet it asks before it signs; `--yes` skips the question.
 
-This command skips channels with uncertain payments. Run `gyblos buyer withdraw` to reconcile it first. A channel
-that is still opening is refused too, and a closed one only shows what returned to your wallet.
+If the seller has not taken the payment of your last answer yet, the command sends that payment first and then
+closes. If the payment stays uncertain, nothing is closed and the command says so: `gyblos buyer withdraw` closes
+that channel on chain and returns its deposit. For a channel that is still opening, the command checks the
+chain: it closes the channel if its deposit is there, and otherwise asks you to try again in a minute. A closed one
+only shows what returned to your wallet.
 
 ## Recover a deposit [#withdraw]
 

@@ -370,8 +370,10 @@ Si el vendedor no responde, el comando lo dice y cierra ese canal en la cadena p
 gastado y termina con el código 2. Tras esa espera, el comprador termina el cierre por su cuenta mientras está en
 marcha (la app de escritorio o `gyblos buyer start`) y el resto del depósito vuelve a tu billetera. En mainnet pregunta antes de firmar; `--yes` se salta la pregunta.
 
-Este comando omite los canales con pagos inciertos. Ejecuta antes `gyblos buyer withdraw` para conciliarlo. Un canal que
-aún se está abriendo también se rechaza, y uno cerrado solo muestra lo que volvió a tu billetera.
+Si el vendedor aún no recibió el pago de tu última respuesta, el comando envía primero ese pago y luego cierra. Si el
+pago sigue incierto, no se cierra nada y el comando lo dice: `gyblos buyer withdraw` cierra ese canal en la cadena y
+devuelve su depósito. Si el canal todavía se está abriendo, el comando revisa la cadena: lo cierra si su depósito
+ya está, y si no, te pide probar de nuevo en un minuto. Uno cerrado solo muestra lo que volvió a tu billetera.
 
 ## Recupera un depósito [#withdraw]
 
