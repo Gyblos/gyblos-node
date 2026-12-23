@@ -7,6 +7,7 @@ import {
   batchPoolPathsIn,
 } from '@gyblos/config/home-payments';
 import {
+  acceptedRequestCharge,
   finalizedRequestCharge,
   inspectBatchPool,
   poolSellerDeposit,
@@ -111,10 +112,12 @@ export async function reviewDesktopCharge(
   const role = await localFundingRole(environment, policy);
   if (!role) return undefined;
   const pool = batchPoolPathsIn(environment);
-  for (const paths of [
-    pool.legacy,
-    batchPoolChannelPaths(pool, ref.sellerNodeId),
-  ]) {
+  const channels = [pool.legacy, batchPoolChannelPaths(pool, ref.sellerNodeId)];
+  for (const paths of channels) {
+    const accepted = await acceptedRequestCharge(paths, ref, policy);
+    if (accepted) return accepted;
+  }
+  for (const paths of channels) {
     const result = await finalizedRequestCharge(
       paths,
       role.rpcUrl,

@@ -3,6 +3,8 @@ import type { CSSProperties } from 'react';
 
 import { RESPONSE_COST_KIND, RESPONSE_METRICS } from '../constants';
 import { generationSpeed } from '../response-metrics';
+import { recordedCost } from '../x402-cost';
+import type { X402Record } from '../x402-model';
 import type { ChatMessage } from './chat-state';
 import { chatModelFamily } from './model-mark';
 import { ModelMark } from './ModelMark';
@@ -52,10 +54,16 @@ function TokenUsage({ message }: { message: ChatMessage }) {
     </section>
   );
 }
-export function ResponseMetrics({ message }: { message: ChatMessage }) {
+export function ResponseMetrics({
+  message,
+  records,
+}: {
+  message: ChatMessage;
+  records?: readonly X402Record[];
+}) {
   const metrics = message.metrics;
   const speed = generationSpeed(metrics);
-  const charge = metrics?.cost;
+  const charge = metrics?.cost ?? recordedCost(message.id, records);
   return (
     <section
       className="ui-section ui-response-metrics"

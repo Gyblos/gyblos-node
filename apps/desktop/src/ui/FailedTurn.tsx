@@ -10,6 +10,7 @@ import {
   neverSentCopy,
   NOT_SENT_TEXT,
 } from '../never-sent';
+import { recordedCost } from '../x402-cost';
 import { X402_ACTION } from '../x402-model';
 import { sellerReviewBlocker, type ChatMessage } from './chat-state';
 import { BUTTON_VARIANT } from './constants';
@@ -46,7 +47,9 @@ function failureExplanation(
   message: ChatMessage,
   free: boolean,
   stopped: string | undefined,
+  charged: boolean,
 ) {
+  const unknown = charged ? '' : ' The final charge is unknown.';
   if (stopped) return stopped + ' No charge was made for this turn.';
   switch (message.failureReason) {
     case CHAT_FAILURE.FREE_LIMIT:
@@ -54,18 +57,21 @@ function failureExplanation(
         (message.text
           ? 'This response is incomplete because the stream reached an output limit. Ask for a shorter answer or choose a model with a higher limit.'
           : 'Shorten the question or choose a model with a higher limit.') +
-        (free ? '' : ' The final charge is unknown.')
+        (free ? '' : unknown)
       );
     case CHAT_FAILURE.KEY_REVIEW_NOT_SENT:
       return 'An API key spending review paused Desktop and connected tools before this question was sent. No charge was made for this turn.';
     case CHAT_FAILURE.KEY_REVIEW:
-      return 'An API key spending review paused Desktop and connected tools for this request. The final charge is unknown.';
+      return (
+        'An API key spending review paused Desktop and connected tools for this request.' +
+        unknown
+      );
     case CHAT_FAILURE.DECLINED:
       return 'The seller declined this question before charging you.';
     default:
       return free
         ? 'The free response was interrupted. Any text shown is incomplete.'
-        : 'The USDC response was interrupted. The final charge is unknown.';
+        : 'The USDC response was interrupted.' + unknown;
   }
 }
 
@@ -127,9 +133,13 @@ export function FailedTurn(props: FailedTurnProps) {
         onSendAgain={props.onSendAgain}
       />
     );
-  const money = moneyTurn(props.message);
+  const charged = !!recordedCost(
+    props.message.id,
+    props.buyer?.state.summary.records,
+  );
+  const money = moneyTurn(props.message, charged);
   if (money) return <MoneyTurn {...props} view={money} />;
-  return <RecoverableTurn {...props} />;
+  return <RecoverableTurn {...props} charged={charged} />;
 }
 
 function RecoverableTurn({
@@ -140,7 +150,8 @@ function RecoverableTurn({
   onConnections,
   onSellers,
   onEdit,
-}: FailedTurnProps) {
+  charged,
+}: FailedTurnProps & { charged: boolean }) {
   const reason = message.failureReason;
   const declined = reason === CHAT_FAILURE.DECLINED;
   const shared =
@@ -167,8 +178,8 @@ function RecoverableTurn({
   return (
     <>
       <Notice>
-        {failureExplanation(message, free, stopped)}
-        {observation && ' ' + observation}
+        {failureExplanation(message, free, stopped, charged)}
+        {observation && !charged && ' ' + observation}
       </Notice>
       <div className="answer-actions">
         {channel ? (
@@ -182,7 +193,7 @@ function RecoverableTurn({
           <Button variant={BUTTON_VARIANT.SECONDARY} onClick={onSellers}>
             Review sellers
           </Button>
-        ) : declined || stopped || (free && !shared) ? (
+        ) : declined || stopped || ((free || charged) && !shared) ? (
           <Button variant={BUTTON_VARIANT.SECONDARY} onClick={onEdit}>
             {separateDraft ? 'Edit in new chat' : 'Edit question'}
           </Button>

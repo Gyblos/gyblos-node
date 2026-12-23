@@ -372,7 +372,12 @@ export function Chat({
         onNewConversation={() => reset()}
         onReviewX402={onReviewX402}
       />
-      <ChatMetricsDialog details={details} session={session} close={clear} />
+      <ChatMetricsDialog
+        details={details}
+        session={session}
+        records={x402?.state.summary.records}
+        close={clear}
+      />
       <ChatToolsDialog
         pendingSend={pendingSend}
         close={() => setPendingSend(null)}

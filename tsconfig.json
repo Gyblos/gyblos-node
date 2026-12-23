@@ -24,6 +24,7 @@
     "apps/desktop/src/ui/DataTable.tsx",
     "apps/desktop/src/ui/FailedTurn.tsx",
     "apps/desktop/src/ui/MoneyTurn.tsx",
+    "apps/desktop/src/ui/ResponseMetrics.tsx",
     "apps/desktop/src/ui/ShortWalletTurn.tsx",
     "apps/desktop/src/ui/ExhaustedTurn.tsx",
     "apps/desktop/src/ui/Notice.tsx",

@@ -43,6 +43,7 @@
     "./code-highlight": "./src/ui/code-highlight.ts",
     "./message-text": "./src/ui/MessageText.tsx",
     "./failed-turn": "./src/ui/FailedTurn.tsx",
+    "./response-metrics-view": "./src/ui/ResponseMetrics.tsx",
     "./answer-model": "./src/ui/AnswerModel.tsx",
     "./status-tone": "./src/ui/status-tone.ts",
     "./status-balance": "./src/ui/status-balance.ts",

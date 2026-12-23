@@ -488,6 +488,14 @@ content is not encrypted.
   with no text says the charge is not known yet. **Check channels** opens
   **Billing → Channels** and sends nothing. A turn that kept partial text shows
   **Check status** and **Review in Billing** instead.
+- A stopped paid answer is under review until its charge is known. When the
+  seller accepted the charge for the delivered text, the buyer's own channel
+  record holds the exact amount, so the review records it as spent without
+  reading the chain and without waiting for the channel to close
+  (`acceptedRequestCharge` in `batch-request-review.ts`). The record is the same
+  channel approval a finished answer gets. The turn then stops saying that its
+  charge is unknown, and **Response details** shows the amount. Without that
+  acceptance, the review still waits for the channel's settlement.
 - A question the app itself stops before sending, or that the buyer proves it
   never sent, is never shown as an unknown charge, also while another payment is
   under review.
