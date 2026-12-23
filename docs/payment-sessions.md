@@ -1026,10 +1026,10 @@ busy:
    channel. If the quote ends during those reads, the channel still opens and
    the buyer asks for a new quote on it. A seller opens a new buyer's channel
    also while it answers another buyer. Openings use at most half of the
-   exchanges it serves at once, one per buyer, and it takes no deposit while its
-   model has failed. When the seller answers busy or closes the connection, the
-   buyer hands over the same signed deposit every half second until the quote
-   ends, and then looks for it on chain. Only the first question waits for that,
+   seller's places, one per buyer, and it takes no deposit while its model has
+   failed. When the seller answers busy or closes the connection, the buyer
+   hands over the same signed deposit every half second until the quote ends,
+   and then looks for it on chain. Only the first question waits for that,
    `maxOpeningConfirmMs` at most: later ones check the chain once and, while it
    does not show the deposit, are never sent.
 3. **Reserve.** For each request the seller verifies the funded channel and

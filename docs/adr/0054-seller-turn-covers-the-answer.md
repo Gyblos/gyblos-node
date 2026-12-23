@@ -30,11 +30,11 @@ with one of those waits and asks again. Two things now go beside the turn:
   buyer the state of its channel at any moment. The lock of each buyer still
   orders what happens on its own channel.
 - The seller opens the channel of a new buyer beside the answer in progress.
-  Openings use at most half of the exchanges that the seller serves at once, and
-  at least one, so an opening never takes the last place from an answer or a
-  signature. Another new buyer is refused as busy and hands its deposit over
-  again. The check of the fee payer's SOL counts every opening in progress.
-- A seller whose model failed takes no deposit.
+  Openings use at most half of the seller's places, and at least one, so an
+  opening never takes the last place from an answer or a signature. Another new
+  buyer is refused as busy and hands its deposit over again. The check of the
+  fee payer's SOL counts every opening in progress. A seller whose model failed
+  takes no deposit.
 
 A question that has to wait for its turn is refused with its own code,
 `PAID_EXECUTION_BUSY`. It is not the code for a channel that already has a
@@ -60,7 +60,7 @@ The buyer:
   about a second refusal in a row still applies;
 - never sends again a question that was stopped while it waited for that state;
 - waits only once for a deposit that the chain does not show yet. Later
-  questions check it one time and go to another seller, or end at once with
+  questions check it one time and, while it does not show, end at once with
   `PAYMENT_SESSION_OPENING_PENDING`, never sent;
 - ends a question that its only seller keeps refusing as busy after the time of
   one request;
