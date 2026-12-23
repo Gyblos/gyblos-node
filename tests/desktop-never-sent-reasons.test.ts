@@ -300,6 +300,19 @@ void test('what the buyer checked itself keeps its own sentence', () => {
   );
 });
 
+void test('only a seller that was busy turns a sent and uncharged question into a declined one', () => {
+  const sent = { [BUYER_API.NEVER_SENT_FIELD]: false, ...UNCHARGED };
+  const message = (code: string) =>
+    desktopBuyerFailure({ code, ...sent }, policy).message;
+  for (const code of [
+    BUYER_ROUTING_CODES.BUSY,
+    BUYER_ROUTING_CODES.QUEUE_TIMEOUT,
+  ])
+    assert.equal(message(code), message(SESSION_CODES.REQUEST_DECLINED));
+  for (const code of [SESSION_CODES.OPENING_PENDING, SESSION_CODES.LIMIT])
+    assert.notEqual(message(code), message(SESSION_CODES.REQUEST_DECLINED));
+});
+
 void test('a deposit still pending never says that a question which may have left was not sent', () => {
   assert.doesNotMatch(
     desktopBuyerFailure(

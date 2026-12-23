@@ -244,6 +244,7 @@ export async function endingPrice(
       listed = value;
     },
     breaks(at: FailurePoint, fail: () => void) {
+      last = undefined;
       broken = { at, fail };
     },
     async armed() {

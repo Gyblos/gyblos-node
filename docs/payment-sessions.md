@@ -504,19 +504,20 @@ A seller whose listing ends while the channel opens is treated like a quote that
 expired: the buyer asks the same seller once more and sends the question on the
 channel that is already funded.
 
-When the connection is lost as the buyer goes to send the question, after the
-seller answered that the channel is open, the question ends with
-`gyblos_never_sent: true`. The buyer knows it because it records the moment
-before it writes the question. The channel stays open for the next question, and
-an API key gets its reserved amount back.
+A failure after the seller answered that the channel is open, and before the
+question goes out, ends the question with `gyblos_never_sent: true`: a lost
+connection, the last check of the seller, a refused permission, or a question
+that is stopped or whose time runs out. The buyer knows it because it records
+the moment before it writes the question. The channel stays open for the next
+question. An API key gets its reserved amount back at once, also when the
+question ends while its channel opens, because the messages that open a channel
+do not carry the question.
 
-Other failures at that moment still carry `gyblos_never_sent: false`, although
-the question did not leave: the last check of the seller, a refused permission,
-and a question that is stopped or whose time runs out. The amount reserved for
-an API key can then stay held until the buyer restarts. On a channel that was
-already used, a connection that is lost before the seller answers that it is
-open carries `gyblos_never_sent: true`, but the amount reserved for an API key
-can stay held in the same way.
+Two cases still carry `gyblos_never_sent: false` although the question did not
+leave: it is stopped, or its time runs out, while the deposit of a new channel
+is not confirmed, or while the buyer connects to send it. In the second case an
+API key gets its amount back a few seconds later, when the buyer has checked its
+journal.
 
 If there is no answer with the new quote either, the buyer says that the
 question was not sent only when no seller received it. If the seller received it
