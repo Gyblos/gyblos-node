@@ -6,7 +6,7 @@ import { Badge, PagePanel } from './UI';
 export function Applications() {
   return (
     <PagePanel>
-      <p className="ui-help-text">Plugins · coming soon</p>
+      <p className="ui-help-text">Plugins are coming soon</p>
       <div className="applications-grid" aria-label="Plugins">
         {TOOLS.map((tool) => (
           <article className="application-card" key={tool.id}>

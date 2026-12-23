@@ -175,7 +175,7 @@ void test('engine failure without a delta refunds the whole reservation', async 
   assert.equal(remaining(credit), BUDGET);
 });
 
-void test('disconnect during prompt processing accounts for the measured input', async () => {
+void test('disconnect before any text refunds the whole reservation', async () => {
   const { serve, request, peer, live, credit, controller } = await setup();
   live.engine.generate = async () => {
     controller.abort();
@@ -188,10 +188,11 @@ void test('disconnect during prompt processing accounts for the measured input',
     async () => {},
   );
   assert.equal(response.error?.code, FREE_EXECUTION_CODES.CANCELLED);
-  assert.equal(remaining(credit), BUDGET - 6);
+  assert.equal(remaining(credit), BUDGET);
+  assert.equal(credit.dump('credit_reservations')[0]?.state, 'reported');
 });
 
-void test('a missing provider total leaves the reservation open on disconnect', async () => {
+void test('a disconnect without a provider total reports the text delivered', async () => {
   const { serve, request, peer, live, credit, controller, diagnostics, calls } =
     await setup();
   live.meter = DECLARED_METER;
@@ -205,9 +206,15 @@ void test('a missing provider total leaves the reservation open on disconnect', 
     },
   );
   assert.ok(response.error);
-  assert.deepEqual(calls, [FREE_CREDIT.reservePath, 'generate', 'ans']);
-  assert.equal(remaining(credit), BUDGET - 1000);
-  assert.match(JSON.stringify(diagnostics), /CREDIT_REPORT_FAILED/u);
+  assert.deepEqual(calls, [
+    FREE_CREDIT.reservePath,
+    'generate',
+    'ans',
+    FREE_CREDIT.reportPath,
+  ]);
+  assert.equal(remaining(credit), BUDGET - 4);
+  assert.equal(credit.dump('credit_reservations')[0]?.state, 'reported');
+  assert.doesNotMatch(JSON.stringify(diagnostics), /CREDIT_REPORT_FAILED/u);
 });
 
 void test('a short stream budget leaves time to refund without generating', async () => {
@@ -274,6 +281,14 @@ void test('v4 transmits credit deltas during generation and a matching terminal 
   assert.equal(last.response.result?.text, 'answer');
 });
 
+const CUT_COST = {
+  final: 18,
+  running: 4,
+  missing: 18,
+  oversize: 4,
+  overbudget: 85,
+  reasoning: 4,
+} as const;
 for (const scenario of [
   'final',
   'running',
@@ -282,9 +297,8 @@ for (const scenario of [
   'overbudget',
   'reasoning',
 ] as const) {
-  const finish = scenario === 'final';
   void test(
-    'streaming credit settles only final OpenAI usage on ' + scenario,
+    'streaming credit settles a cut OpenAI answer on ' + scenario,
     async () => {
       const {
         serve,
@@ -353,13 +367,9 @@ for (const scenario of [
       assert.equal(calls[1], 'answer');
       if (scenario === 'missing') assert.equal(calls[2], '!');
       assert.doesNotMatch(JSON.stringify(diagnostics), /privateprivate/u);
-      if (!finish)
-        assert.match(JSON.stringify(diagnostics), /CREDIT_REPORT_FAILED/u);
-      assert.equal(remaining(credit), BUDGET - (finish ? 18 : 1000));
-      assert.equal(
-        credit.dump('credit_reservations')[0]?.state,
-        finish ? 'reported' : 'reserved',
-      );
+      assert.doesNotMatch(JSON.stringify(diagnostics), /CREDIT_REPORT_FAILED/u);
+      assert.equal(remaining(credit), BUDGET - CUT_COST[scenario]);
+      assert.equal(credit.dump('credit_reservations')[0]?.state, 'reported');
       assert.ok(result.error);
     },
   );

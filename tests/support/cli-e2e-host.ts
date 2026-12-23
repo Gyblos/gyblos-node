@@ -80,11 +80,11 @@ export async function cliE2eHost(
   extra: Readonly<Record<string, string>> = {},
   initialSellerRoot?: string,
   indexOptions?: Parameters<typeof httpMultiIndex>[2],
+  hostMs: number = CLI_E2E.hostMs,
 ) {
   const issuer = acceptanceIssuer();
   const buyers: CliE2eProcess[] = [];
   const renewals: ((now: number) => Promise<void>)[] = [];
-  const signal = AbortSignal.timeout(CLI_E2E.hostMs);
   const workspaces: AcceptanceWorkspace[] = [];
   const processes: CliE2eProcess[] = [];
   const clockHome = await createAcceptanceWorkspace();
@@ -98,7 +98,7 @@ export async function cliE2eHost(
     indexOptions,
   );
   const registry = await createAcceptanceRegistry(
-    signal,
+    AbortSignal.timeout(hostMs),
     MAINNET_IDENTITY_REGISTRY,
   );
   const ports = cliE2ePorts();
@@ -305,7 +305,7 @@ export async function cliE2eHost(
     };
     renewals.push(async (now) => {
       await issuer.login(home.environment, now);
-      if (running && !running.finished())
+      if (running && !running.finished() && !running.child.killed)
         assert.ok(await accepts(CHAT_ROUTES.models));
     });
     const start = async (args: readonly string[] = [], root?: string) => {
@@ -371,6 +371,8 @@ export async function cliE2eHost(
   return {
     chain,
     index,
+    issuer,
+    ports,
     registry,
     relay,
     child: {
@@ -385,7 +387,7 @@ export async function cliE2eHost(
       await clock.advance(
         ms,
         renewals,
-        buyers.some((buyer) => !buyer.finished()),
+        buyers.some((buyer) => !buyer.finished() && !buyer.child.killed),
       );
       chain.sync();
     },

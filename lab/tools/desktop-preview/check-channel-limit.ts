@@ -113,7 +113,7 @@ export async function checkChannelLimit(scenario: string) {
     )?.[1];
     const composerHeld = await waitFor(
       () =>
-        /In open channels · USDC\s*([\d.]+)/.exec(
+        /USDC in open channels\s*([\d.]+)/.exec(
           document.querySelector('.pk-composer-tab')?.textContent ?? '',
         )?.[1],
       'The composer never shows its open-channel amount',

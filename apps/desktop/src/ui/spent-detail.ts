@@ -14,7 +14,8 @@ export function chatSpentAtomic(
     !usdcMint(policy.mint) ||
     error ||
     !summary.available ||
-    summary.blocked
+    summary.blocked ||
+    summary.uncertain
   )
     return null;
   if (summary.active)
@@ -48,7 +49,7 @@ export function spentDetail({
   const { policy, summary, error } = buyer;
   if (known || !settled) return MONEY_COPY.spent;
   if (
-    (summary.available && summary.blocked) ||
+    (summary.available && (summary.blocked || summary.uncertain)) ||
     (!keys.error && keys.snapshot?.blocked)
   )
     return MONEY_COPY.spentReview;

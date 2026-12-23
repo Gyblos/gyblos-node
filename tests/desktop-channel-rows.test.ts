@@ -43,6 +43,7 @@ const row = (patch: Partial<DesktopChannel> = {}): DesktopChannel => ({
   usedAtomic: '250000',
   depositAtomic: '1000000',
   depositPending: false,
+  refundSettled: false,
   expiresAt: NOW + 42 * MINUTE,
   returnsAtomic: '750000',
   withdrawDelaySeconds: 900,
@@ -113,7 +114,7 @@ void test('every channel state reads with the approved wording and progress spin
   assert.equal(
     tag(CHANNEL_VIEW.CLOSED, { returnsAtomic: '0', usedAtomic: '1000000' })
       .text,
-    'Closed · all used',
+    'Closed, all used',
   );
   assert.equal(tag(CHANNEL_VIEW.UNCERTAIN).text, 'Checking last payment');
   assert.equal(tag(CHANNEL_VIEW.UNCERTAIN, { returnsAtomic: null }).busy, true);
@@ -125,7 +126,7 @@ void test('every channel state reads with the approved wording and progress spin
   assert.equal(tag(CHANNEL_VIEW.CLOSING).text, 'Closing…');
   assert.equal(
     tag(CHANNEL_VIEW.NO_ANSWER).text,
-    'No answer · 0.75 USDC back in about 15 min',
+    'No answer, 0.75 USDC back in about 15 min',
   );
 });
 
@@ -169,7 +170,7 @@ void test('ends reads ahead, ended or closed, and returned channels hide after 2
 });
 
 void test('the summary counts live channels and what they hold for sellers', () => {
-  assert.equal(channelSummary([], 5), 'No open channels · up to 5 at once');
+  assert.equal(channelSummary([], 5), 'No open channels, up to 5 at once');
   assert.equal(
     channelSummary(
       [
@@ -179,7 +180,7 @@ void test('the summary counts live channels and what they hold for sellers', () 
       ],
       5,
     ),
-    '2 of 5 channels in use · 1.15 USDC held for sellers',
+    '2 of 5 channels in use, 1.15 USDC held for sellers',
   );
 });
 
@@ -216,14 +217,14 @@ void test('the Overview channels row says how many channels are open and what th
   );
   assert.equal(
     channelsOverview([row()]),
-    '1 channel · 0.75 USDC held for sellers',
+    '1 channel, 0.75 USDC held for sellers',
   );
   assert.equal(
     channelsOverview([
       row(),
       row({ state: BUYER_CHANNEL_STATES.EXPIRED, usedAtomic: '610000' }),
     ]),
-    '2 channels · 1.14 USDC held for sellers',
+    '2 channels, 1.14 USDC held for sellers',
   );
 });
 
@@ -244,7 +245,7 @@ void test('the Overview card and row read Checking channels until a list arrives
     {
       held: '0.75',
       detail: '1 channel',
-      row: '1 channel · 0.75 USDC held for sellers',
+      row: '1 channel, 0.75 USDC held for sellers',
     },
   );
   assert.equal(
@@ -283,7 +284,7 @@ void test('the channel settings line names the limit, the choice and the continu
       continueBudgetAtomic: '2000000',
       maxChannels: 5,
     }),
-    'Up to 5 at once · Continue with the same seller · 2.00 USDC continue limit · Managed in Settings',
+    'Up to 5 at once, Continue with the same seller, 2.00 USDC continue limit, managed in Settings',
   );
   assert.equal(
     channelSettingsSummary({
@@ -291,7 +292,7 @@ void test('the channel settings line names the limit, the choice and the continu
       continueBudgetAtomic: NO_SPENDING_CAP_ATOMIC,
       maxChannels: 5,
     }),
-    'Up to 5 at once · Continue with the same seller · Managed in Settings',
+    'Up to 5 at once, Continue with the same seller, managed in Settings',
   );
   assert.equal(
     channelSettingsSummary({
@@ -299,7 +300,7 @@ void test('the channel settings line names the limit, the choice and the continu
       continueBudgetAtomic: null,
       maxChannels: 3,
     }),
-    'Up to 3 at once · Stop: only use my open channels · Managed in Settings',
+    'Up to 3 at once, Stop: only use my open channels, managed in Settings',
   );
 });
 
@@ -356,6 +357,12 @@ void test('an opening whose deposit is not confirmed on chain stays listed but i
   assert.equal(openingChannelsAtomic([opening]), 1000000n);
   assert.equal(openingChannelsAtomic([open, opening]), 1000000n);
   assert.equal(openingChannelsAtomic([open]), 0n);
+});
+
+void test('a deposit that already came back is neither opening nor in open channels', () => {
+  const returned = row({ depositPending: true, refundSettled: true });
+  assert.equal(openingChannelsAtomic([returned]), 0n);
+  assert.equal(openChannelsAtomic([returned]), 0n);
 });
 
 void test('an uncertain request whose first payment is not recorded is not held, while a channel whose first payment is recorded still is', () => {

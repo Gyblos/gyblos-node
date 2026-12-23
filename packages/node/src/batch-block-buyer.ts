@@ -30,6 +30,7 @@ import type {
 } from '@gyblos/transport-iroh/batch-client';
 
 import { isBlockBuyer } from './batch-block-ports';
+import { stoppableContext } from './batch-buyer-stop';
 import type { BuyerBatchContext } from './batch-buyer-types';
 import {
   publishBuyerSessionReceipt,
@@ -235,7 +236,7 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
     baseAtomic,
     check,
   );
-  const result = await context
+  const result = await stoppableContext(context, request)
     .rpc(
       BATCH_METHODS.EXECUTE,
       request,

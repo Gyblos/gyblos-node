@@ -30,6 +30,29 @@ void test('interactive controls share one coarse-pointer height', () => {
   assert.ok(menu.includes('min-h-8 pointer-fine:min-h-0'));
 });
 
+void test('the selected option of a segmented control has the same gap on every side', () => {
+  const track = read(
+    'boardui/components/base/segmented-control/segmented-control.tsx',
+  );
+  assert.match(track, /SOLID_TRACK = 'bg-segmented-control-background p-0\.5'/);
+  const control = read('components/board/segmented-control.tsx');
+  assert.match(control, /className="h-8 items-center border border-edge"/);
+  const [, option] = /className="h-\[(\d+)px\] /.exec(control) ?? [];
+  const [box, border, gap] = [32, 1, 2];
+  assert.equal(Number(option), box - 2 * (border + gap));
+});
+
+void test('the options of a segmented control are words only', () => {
+  assert.doesNotMatch(read('components/board/segmented-control.tsx'), /icon/i);
+});
+
+void test('a strip of six figures gives each one half of a phone', () => {
+  assert.match(
+    read('components/board/figure-strip.tsx'),
+    /6: 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-6'/,
+  );
+});
+
 void test('phones reach every page from a bottom tab bar with touch-size targets', () => {
   const nav = read('components/site-nav.tsx');
   assert.match(nav, /sticky bottom-0 [^"]*env\(safe-area-inset-bottom\)/);

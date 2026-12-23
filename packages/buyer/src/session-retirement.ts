@@ -1,11 +1,7 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
-import {
-  fallbackPriceCeilings,
-  parseBuyerRoutingPolicy,
-  type BuyerRoutingPolicy,
-} from '@gyblos/core/buyer-routing';
+import type { BuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import type { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
 import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
@@ -27,21 +23,28 @@ import { longRefusals } from './long-refusals';
 import { pinnedFallback } from './pinned-policy';
 import { handOff, refuseStopped, stopGuard } from './session-retirement-kinds';
 import {
-  picker,
+  fallbackCeilings,
+  preferred,
   sellerRefusal,
+  unlisted,
+  withoutDeposit,
   withUsableChannel,
 } from './usable-channel-choice';
+
+export { paysFromOpenChannel } from './usable-channel-choice';
 
 export class RetiredSellerChannel extends Error {
   constructor(readonly nodeId: string) {
     super('Retired seller channel');
   }
 }
+const retiredBy = (error: unknown, { nodeId }: { nodeId: string }) =>
+  error instanceof RetiredSellerChannel && error.nodeId === nodeId;
 export interface RetirementState {
   retirement?: { channels: Map<string, string>; discovered: Set<string> };
   undelivered?: Set<string>;
   overbilled?: Set<string>;
-  sparing?: Set<string>;
+  sparing?: Set<Set<string>>;
 }
 function undeliveredOf(state: RetirementState) {
   return (state.undelivered ??= new Set());
@@ -203,10 +206,11 @@ export async function journalExcluded(
 interface RetirementConfig {
   session?: object;
   routing?: BuyerRoutingPolicy;
+  pinnedNodeId?: string;
   chosen?: boolean;
   doubtful?: () => Promise<string[]>;
 }
-async function usableChannels(state: RetirementState) {
+export async function usableChannels(state: RetirementState) {
   const { channels } = retirementOf(state);
   const entries = await inspectBatchPool(batchPoolPathsIn(process.env), {
     includeLegacy: false,
@@ -220,29 +224,6 @@ async function usableChannels(state: RetirementState) {
     Date.now() < row.terms.expiresAt
       ? [row.terms.sellerNodeId]
       : [],
-  );
-}
-async function preferred<T>(
-  select: BuyerRoutePorts<T>['select'],
-  usable: () => Promise<string[]>,
-  ...[excluded, signal, policy]: Parameters<BuyerRoutePorts<T>['select']>
-) {
-  const found = await withUsableChannel(
-    select,
-    usable,
-    excluded,
-    signal,
-    policy,
-  );
-  if (found) return found;
-  return picker(
-    select,
-    excluded,
-    signal,
-  )(
-    policy.pinnedNodeId && excluded.has(policy.pinnedNodeId)
-      ? { ...policy, pinnedNodeId: undefined }
-      : policy,
   );
 }
 async function softlyAvoided(state: RetirementState, config: RetirementConfig) {
@@ -276,17 +257,20 @@ async function deprioritized<T>(
     }
   return attempt(hardAvoid);
 }
-function fallbackCeilings<T>(
+function chooser<T>(
+  pick: BuyerRoutePorts<T>['select'],
+  state: RetirementState,
   config: RetirementConfig,
-  winner: Parameters<BuyerRoutePorts<T>['paid']>[0],
-  policy: Parameters<BuyerRoutePorts<T>['select']>[2],
-) {
-  if (config.session === undefined) return policy.priceCeilings;
-  return fallbackPriceCeilings(
-    parseBuyerRoutingPolicy(config.routing),
-    winner.quote.offer.prices,
-    policy.priceCeilings,
-  );
+  omitted: () => Promise<Set<string>>,
+): BuyerRoutePorts<T>['select'] {
+  return async (...asked) =>
+    deprioritized(
+      pick,
+      pinnedFallback(config),
+      await omitted(),
+      await softlyAvoided(state, config),
+      ...asked,
+    );
 }
 async function alternative<T>(
   select: BuyerRoutePorts<T>['select'],
@@ -347,6 +331,7 @@ export function refusals(
           signal,
           open,
         });
+      const choose = chooser(pick, state, config, omitted);
       return spareIdle(state, config.chosen, usable, () => policy, {
         ...ports,
         takeRefusal() {
@@ -357,16 +342,7 @@ export function refusals(
         async select(skipped, signal, route) {
           policy = route;
           const winner =
-            handOff(state, next) ??
-            (await deprioritized(
-              pick,
-              pinnedFallback(config),
-              await omitted(),
-              await softlyAvoided(state, config),
-              skipped,
-              signal,
-              route,
-            ));
+            handOff(state, next) ?? (await choose(skipped, signal, route));
           next = undefined;
           tried.add(winner.nodeId);
           return winner;
@@ -378,18 +354,25 @@ export function refusals(
           } catch (error) {
             if (recordUndelivered(state, winner.nodeId, error)) throw error;
             const open = sellerRefusal(error, winner.nodeId);
-            if (
-              !open &&
-              (!(error instanceof RetiredSellerChannel) ||
-                error.nodeId !== winner.nodeId)
-            )
-              throw error;
-            next = await another(winner, signal, open);
+            if (!open && !retiredBy(error, winner)) throw error;
+            next =
+              policy && unlisted(winner)
+                ? await withoutDeposit(
+                    { select: choose, relist: ports.relist },
+                    config,
+                    tried,
+                    winner,
+                    signal,
+                    policy,
+                  )
+                : await another(winner, signal, open);
             if (!next && open) throw error;
           }
-          if (!next) {
-            refuseStopped(state, winner);
-            return ports.paid(winner, signal, ...rest);
+          if (!next || next.nodeId === winner.nodeId) {
+            const again = handOff(state, next) ?? winner;
+            next = undefined;
+            refuseStopped(state, again);
+            return ports.paid(again, signal, ...rest);
           }
           refused = true;
           return undefined;

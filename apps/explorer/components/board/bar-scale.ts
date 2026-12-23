@@ -25,6 +25,16 @@ export function axisText(value: number, kind: FlowKind): string {
   return money ? `$${text}` : text;
 }
 
+export function axisLabels(top: number, kind: FlowKind) {
+  const labels = CHART_SCALE.gridLines.map((share) =>
+    axisText(top * share, kind),
+  );
+  const longest = labels.reduce((long, label) =>
+    label.length > long.length ? label : long,
+  );
+  return { labels, longest };
+}
+
 interface Measured {
   values: readonly (number | null)[];
 }

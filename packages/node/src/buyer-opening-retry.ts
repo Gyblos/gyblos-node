@@ -3,8 +3,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BatchChannelError, batchError } from '@gyblos/protocol/batch-channel';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   OPENING_STATUS,
+  PaymentSessionError,
   SESSION_CODES,
   SESSION_STATES,
   type OpeningStatus,
@@ -20,6 +22,30 @@ type OpeningRecovery = NonNullable<SessionBuyer['openingRecovery']>;
 
 export class UnsentSessionPreflightError extends BatchChannelError {}
 export class ExpiredFundedQuoteError extends UnsentSessionPreflightError {}
+export class UnopenedQuoteError extends UnsentSessionPreflightError {
+  constructor(
+    readonly nodeId: string,
+    code:
+      | typeof PAID_EXECUTION_CODES.EXPIRED
+      | typeof SESSION_CODES.CLOSED = PAID_EXECUTION_CODES.EXPIRED,
+  ) {
+    super(code);
+  }
+}
+export function rejectUnopenedQuote(nodeId: string) {
+  return (error: unknown): never => {
+    const ended =
+      error instanceof PaymentSessionError && error.cause ? error.cause : error;
+    if (batchError(ended).code === PAID_EXECUTION_CODES.EXPIRED)
+      throw new UnopenedQuoteError(nodeId);
+    throw error;
+  };
+}
+export class ClosedChannelQuoteError extends UnopenedQuoteError {
+  constructor(nodeId: string) {
+    super(nodeId, SESSION_CODES.CLOSED);
+  }
+}
 
 export class UnsentOpeningError extends BatchChannelError {
   constructor(
@@ -29,6 +55,7 @@ export class UnsentOpeningError extends BatchChannelError {
       | typeof SESSION_CODES.OPENING_RETURNED
       | typeof SESSION_CODES.FEE_PAYER_RENT,
     readonly acknowledged = false,
+    readonly proven = true,
   ) {
     super(code);
   }
@@ -45,8 +72,9 @@ function refusedForFunds<T>(send: () => Promise<T>): () => Promise<T> {
     try {
       return await send();
     } catch (error) {
-      if (batchError(error).code === SESSION_CODES.FEE_PAYER_RENT)
-        throw new UnsentOpeningError(SESSION_CODES.FEE_PAYER_RENT);
+      const { code } = batchError(error);
+      if (code === SESSION_CODES.FEE_PAYER_RENT)
+        throw new UnsentOpeningError(code, false, false);
       throw error;
     }
   };

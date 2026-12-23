@@ -10,10 +10,12 @@ import { BUYER_OPENING_RECONCILE, PAID_BUYER_HTTP_MS } from './constants';
 import { withQuestion } from './free-route';
 import type { BuyerExecutionFactory } from './free-startup';
 import { requireBuyerIdentity } from './identity';
+import { answeredSellers } from './known-sellers';
 import { recordChosenListing } from './listing-record';
 import { listingRenewal } from './listing-renewal';
 import { routedRequest } from './model-routes';
 import { withOpeningActivity } from './opening-activity';
+import { stopAnswers } from './paid-stop';
 import { delegatedFreeResends } from './quote-selection';
 import { classifyPaidError } from './session-errors';
 import { makeManager, type SessionState } from './session-manager';
@@ -27,6 +29,7 @@ import * as retiring from './session-retirement';
 import {
   chosenScope,
   doubtfulWithKeys,
+  reviewedSelection,
   sellerDoubts,
   sessionRouter,
 } from './session-routing';
@@ -42,6 +45,7 @@ function sessionExecutor(
   state: SessionState,
   buyer: string,
   router: ReturnType<typeof sessionRouter>,
+  answers: ReturnType<typeof answeredSellers>,
 ): Awaited<ReturnType<BuyerExecutionFactory>>['execute'] {
   const access = context.sessionAccess?.welcome;
   const prices = options.desktopChosenPrices;
@@ -69,7 +73,7 @@ function sessionExecutor(
     const renewal = listingRenewal();
     const sessionPort = sessionSelection(
       context,
-      options,
+      answers.watching(options),
       buyer,
       () => retries.request(request),
       input,
@@ -77,14 +81,18 @@ function sessionExecutor(
       manager.previousSeller,
       model?.sellerChoice,
       renewal,
-    );
-    const select = withQuestion(
-      sessionPort,
-      manager.questionFor(input, request.selection.modelId),
+      answers,
     );
     let unfit = false;
     const chosen = Boolean(model?.sellerChoice);
-    const doubtful = chosen ? undefined : doubtfulWithKeys(manager, state);
+    const { select, doubtful } = reviewedSelection(
+      withQuestion(
+        sessionPort,
+        manager.questionFor(input, request.selection.modelId),
+      ),
+      chosen ? undefined : doubtfulWithKeys(manager, state),
+      sellerDoubts(manager, state),
+    );
     const long = retiring.refusals(state, { ...config, chosen, doubtful });
     const ports = sessionPorts({
       context,
@@ -143,6 +151,7 @@ function sessionChat(
   policy: NonNullable<Context['prepared']['config']['session']>,
   token: Awaited<ReturnType<typeof endpointToken>>,
   settle: () => ReturnType<ReturnType<typeof makeManager>['settle']>,
+  stop: () => boolean,
 ) {
   const { prepared, role } = context;
   return (url: string) => ({
@@ -155,6 +164,15 @@ function sessionChat(
       { ...policy, settle },
     ),
     ...paidChatMode(role.mint),
+    stop,
+  });
+}
+
+function recentSellers(state: SessionState) {
+  return answeredSellers(async () => {
+    const stopped = retiring.stoppedSellers(state);
+    const open = await retiring.usableChannels(state);
+    return open.filter((nodeId) => !stopped.includes(nodeId));
   });
 }
 
@@ -169,11 +187,9 @@ export async function startSessionQuoteRuntime(
   requireBuyerIdentity(prepared.config, prepared.identity);
   const token = await endpointToken();
   const state: SessionState = { selections: new Map(), sending: new Map() };
-  const manager = makeManager(
-    context,
-    withOpeningActivity(state, options),
-    policy,
-    state,
+  const answers = recentSellers(state);
+  const manager = answers.recording(
+    makeManager(context, withOpeningActivity(state, options), policy, state),
   );
   const keyGate = startKeyGate(context, state, manager);
   state.releaseOpening = manager.resolveOpening;
@@ -195,8 +211,10 @@ export async function startSessionQuoteRuntime(
     state,
     buyer,
     router,
+    answers,
   );
   return {
+    known: answers.known,
     confirmKeyCharge: manager.confirmKeyCharge,
     keyFollowUp: manager.keyFollowUp,
     bindKeysBlocked: keyGate.bind,
@@ -217,8 +235,13 @@ export async function startSessionQuoteRuntime(
     requestMs: PAID_BUYER_HTTP_MS,
     classify: classifyPaidError,
     execute,
-    chat: sessionChat(context, policy, token, () =>
-      inspect(() => manager.settle(AbortSignal.timeout(PAID_BUYER_HTTP_MS))),
+    chat: sessionChat(
+      context,
+      policy,
+      token,
+      () =>
+        inspect(() => manager.settle(AbortSignal.timeout(PAID_BUYER_HTTP_MS))),
+      stopAnswers(state),
     ),
     inspect: (_digest, signal = AbortSignal.timeout(PAID_BUYER_HTTP_MS)) =>
       inspect(() => manager.reconcile(signal)),

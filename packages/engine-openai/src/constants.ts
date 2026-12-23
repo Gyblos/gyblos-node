@@ -38,6 +38,7 @@ export const OPENAI_FINISH_REASONS = {
   length: ENGINE_DONE_REASONS.LENGTH,
   model_length: ENGINE_DONE_REASONS.LENGTH,
 } as const;
+export const OPENAI_RUNNING_COUNTS_OWNER = 'vllm';
 export const OPENAI_STREAM_END = '[DONE]';
 export const OPENAI_THINKING_SWITCHES = {
   ENABLE_THINKING: 'enable_thinking',

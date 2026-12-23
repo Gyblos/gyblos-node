@@ -27,6 +27,7 @@ import type { createBuyerControlClient } from './control';
 import type { WinningQuote } from './offer-race';
 import { selectionBackoff, type SellerBackoff } from './selection-backoff';
 import type { SnapshotCache } from './selection-cache';
+import { channelWait } from './selection-channel-wait';
 import {
   BuyerSelectionError,
   type BuyerSelectionConfig,
@@ -92,23 +93,25 @@ export async function selectVerifiedBuyerQuote(
     dependencies.onSellerFailure,
     signal,
   );
-  const active = {
+  const stale = new Set<string>();
+  const observed = {
     ...dependencies,
     backoff: pending.backoff,
     onSellerFailure: pending.onSellerFailure,
   };
+  const wait = channelWait(config, observed, stale);
+  const active = { ...observed, onSellerFailure: wait.onSellerFailure };
   let alternativeNodeId: string | undefined;
   // One caller owns both catalog attempts and work retired before deferred failure reports.
   const settling: Promise<unknown>[] = [];
   const finish = await dependencies.refresh?.begin(config.pinnedNodeId, signal);
   try {
-    const stale = new Set<string>();
     const renewing = new Set<string>();
     const renewed = new Set<string>();
-    const once = () =>
+    const once = (own = config, limit = {}) =>
       selectOnce(
-        config,
-        { ...active, renewing, renewed },
+        own,
+        { ...active, ...limit, renewing, renewed },
         stale,
         settling,
         signal,
@@ -128,6 +131,12 @@ export async function selectVerifiedBuyerQuote(
       renewing.clear();
       result = await once();
     }
+    result = await wait.settle(
+      result,
+      (own, snapshotMs) => once(own, { snapshotMs }),
+      pause,
+      signal,
+    );
     if (result.ok) {
       alternativeNodeId = result.winner.candidate.nodeId;
       keepWarm(config, dependencies, alternativeNodeId);

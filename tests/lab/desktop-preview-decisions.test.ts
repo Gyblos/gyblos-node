@@ -48,7 +48,7 @@ void test('preview suggests the closest free model by family, then size', async 
   assert.equal(similarFreeModel(unsized, 'Mystery')?.id, 'alpha');
 });
 
-void test('preview spending limit starts unset and zero allows free models only', async () => {
+void test('preview spending limit starts unset and zero is not a limit', async () => {
   const { accountBudgetSnapshot } =
     await import('../../lab/tools/desktop-preview/account-budget');
   assert.equal(accountBudgetSnapshot('0', [], false).limited, false);
@@ -122,25 +122,22 @@ void test('preview keeps a pinned seller first and announces its replacement whe
   assert.match(row, /sellers\.filter\(\(s\) => s\.online\)/);
 });
 
-void test('preview disables paid-only models without funds unless the free fallback is on', async () => {
+void test('preview opens Top up on paid-only models without funds; the free fallback gates only the click', async () => {
   const dropdown = await view('ModelDropdown.tsx.preview');
   assert.match(
     dropdown,
-    /broke && !fallback && !list\.some\(\(item\) => item\.free\)/,
+    /const topUpRow = broke && !list\.some\(\(item\) => item\.free\)/,
   );
-  assert.match(dropdown, /disabled=\{locked\}/);
-  assert.match(
-    dropdown,
-    /title=\{locked \? PREVIEW_COPY\.needsFunds : undefined\}/,
-  );
+  assert.match(dropdown, /const topUpClick = topUpRow && !fallback;/);
+  assert.doesNotMatch(dropdown, /disabled=\{locked\}/);
 });
 
-void test('preview hides Testnet behind a developer setting', async () => {
+void test('preview shows the network selector only in developer mode', async () => {
   const network = await view('NetworkSwitch.tsx.preview');
-  assert.match(network, /usePreviewSetting\('showTestnet'\)/);
+  assert.match(network, /!usePreviewSetting\('developerMode'\)\) return null;/);
   assert.doesNotMatch(network, /until Dec 9|turned off on December 9/);
   const settings = await view('Settings.tsx.preview');
-  assert.match(settings, /<Switch label="Show Testnet"/);
+  assert.match(settings, /<Switch label="Developer mode"/);
   assert.match(settings, /~\/\.gyblos\/buyer\/config\.toml/);
 });
 
@@ -208,11 +205,11 @@ void test('preview settings read review states from the URL and write them to th
   assert.match(kit, /freeFallback: query\.get\('fallback'\) === 'on'/);
   assert.match(
     kit,
-    /showTestnet: query\.get\(PREVIEW_QUERY\.TESTNET\) !==\s*PREVIEW_QUERY\.TESTNET_HIDDEN/,
+    /developerMode: query\.get\(PREVIEW_QUERY\.DEVELOPER\) === PREVIEW_QUERY\.DEVELOPER_ON/,
   );
   assert.match(kit, /PREVIEW_COPY\.fallbackNext\(free\.name\)/);
   const settings = await view('Settings.tsx.preview');
-  for (const key of ['show_testnet = ', 'free_fallback = ', 'mode = "'])
+  for (const key of ['developer_mode = ', 'free_fallback = ', 'mode = "'])
     assert.ok(settings.includes(key), key);
   const row = await view('ModelRow.tsx.preview');
   assert.match(row, /const index = READY\.indexOf\(choice\.strategy\);/);
@@ -271,7 +268,8 @@ void test('preview menus, number fields and model rows follow the shared compone
     2,
   );
   const dropdown = await view('ModelDropdown.tsx.preview');
-  assert.match(dropdown, /<ModelMenuBadges offers=\{list\}/);
+  assert.doesNotMatch(dropdown, /ModelMenuBadges/);
+  assert.match(dropdown, /from ' \+ offerPrice\(lowest\)/);
   const desktop = await readFile(
     'apps/desktop/src/ui/ModelDropdown.tsx',
     'utf8',
@@ -292,9 +290,13 @@ void test('model picker lets Paid speak for itself and sizes the seller flyout t
   assert.doesNotMatch(css, /\.pk-balance-line\[data-empty\] > svg/);
 });
 
-void test('model picker announces Needs funds only on rows that are actually disabled', async () => {
+void test('model picker announces Needs funds only on paid rows that open Top up', async () => {
   const dropdown = await view('ModelDropdown.tsx.preview');
-  assert.match(dropdown, /<ModelMenuBadges [^>]+locked=\{locked\} \/>/);
+  assert.doesNotMatch(dropdown, /ModelMenuBadges/);
+  assert.match(
+    dropdown,
+    /aria-description=\{topUpRow \? 'Needs funds. Top up' : undefined\}/,
+  );
   assert.match(
     dropdown,
     /title=\{\s*soon\s*\? PREVIEW_COPY\.sellerModeSoon\s*: locked\s*\? PREVIEW_COPY\.needsFunds\s*: detail\s*\}/,
@@ -385,12 +387,8 @@ void test('account spending limit form uses the shared number field', async () =
   assert.doesNotMatch(x402, /<FormInput id="account-budget"/);
 });
 
-void test('preview payment labels hide the network for both devnet and mainnet USDC', async () => {
-  const { transformBrand } =
-    await import('../../lab/tools/desktop-preview/brand-build');
-  const file = 'apps/desktop/src/x402-model.ts';
-  const model =
-    transformBrand(await readFile(file, 'utf8'), file, 'apps/desktop') ?? '';
+void test('payment labels hide the network for both devnet and mainnet USDC', async () => {
+  const model = await readFile('apps/desktop/src/x402-model.ts', 'utf8');
   assert.match(model, /Unsupported payment network/);
-  assert.doesNotMatch(model, /USDC · (devnet|mainnet)/);
+  assert.doesNotMatch(model, /'USDC[^']+(devnet|mainnet)'/);
 });

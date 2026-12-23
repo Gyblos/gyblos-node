@@ -10,6 +10,7 @@ import {
 } from '@gyblos/config';
 import {
   BoundFailure,
+  BrokenStream,
   callerCallback,
   engineFailure,
   FrameFailure,
@@ -92,7 +93,7 @@ function frameEvent(line: string): Record<string, unknown> {
   try {
     event = JSON.parse(line);
   } catch {
-    throw new FrameFailure();
+    throw new BrokenStream();
   }
   if (!event || typeof event !== 'object' || Array.isArray(event))
     throw new FrameFailure();
@@ -158,7 +159,7 @@ async function readGeneration(
       try {
         buffer += decoder.decode(part.value, { stream: !part.done });
       } catch {
-        throw new FrameFailure();
+        throw new BrokenStream();
       }
       if (buffer.length > MODEL_LIMITS.maxFrameCharacters)
         throw new BoundFailure();
@@ -194,7 +195,7 @@ async function readGeneration(
       if (part.done) break;
     }
     if (buffer.trim() || !terminal || !attempt.fragments)
-      throw new FrameFailure();
+      throw new BrokenStream();
     return await finishGeneration(text, terminal, tools, async () => {
       if (splitter) await deliver(splitter.held());
     });

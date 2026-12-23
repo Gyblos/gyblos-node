@@ -55,7 +55,8 @@ import {
 } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
-import { dispatchWrite, type ChatRequestDispatch } from './model-routes';
+import { dispatchWrite } from './model-routes';
+import { selectionPorts, type TurnPorts } from './paid-stop';
 import { pinnedFallback } from './pinned-policy';
 import { pinnedConfirmation, retiredConfirmation } from './pinned-selection';
 import { channelRefusal, requotedChannel } from './requoted-channel';
@@ -81,8 +82,7 @@ type SelectionEntry = Awaited<ReturnType<typeof selectWinner>> & {
   permission?: BuyerApiKeyOperation;
   replacementConfirmed?: boolean;
   progress?: () => void;
-  dispatch?: ChatRequestDispatch;
-};
+} & TurnPorts;
 
 export interface SessionState extends retiring.RetirementState, KeyReviewState {
   activeRequest?: (id: string, seller: string) => boolean;
@@ -330,7 +330,7 @@ export function makeManager(
   const common: BuyerSession = {
     policy,
     diagnostics: context.diagnostics,
-    unsentRelease: (id) => state.selections.get(id)?.permission?.releaseUnsent,
+    ...selectionPorts(state),
     onOpeningProgress: options.onOpeningProgress,
     ...desktopPermissions(state, prepared.config.discovery?.paidAuto === true),
     openingSupportsBlocks: options.pool === undefined ? true : undefined,
@@ -347,7 +347,6 @@ export function makeManager(
     ...retiring.undeliveredPort(state),
     ...retiring.overbilledPort(state),
     authorizeRequest: sessionAuthorization(state),
-    credentialId: (id) => state.selections.get(id)?.permission?.keyId,
     verify: trustedQuote(context, state),
     receipt: sessionReceipts(context, state),
   };

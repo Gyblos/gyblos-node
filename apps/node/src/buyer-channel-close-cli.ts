@@ -59,8 +59,6 @@ import {
 
 const CLOSE_USAGE = `Usage: gyblos buyer channels ${BUYER_CHANNELS_COMMANDS.CLOSE} <seller id prefix> [--yes] [--json]\n`;
 const SELLER_ID_PREFIX = /^[0-9a-f]+$/;
-export const CHANNELS_UNREADABLE =
-  'the payment channels could not be read; try again.\n';
 export const openingRefusal = (seller: string) =>
   `The channel with seller ${seller} is still opening; nothing was closed. A running buyer (\`gyblos buyer start\` or the desktop app) finishes the opening, and \`gyblos buyer withdraw\` checks a deposit that never arrived. Try again in a minute.\n`;
 const uncertainRefusal = (seller: string) =>

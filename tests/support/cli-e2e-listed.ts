@@ -7,17 +7,19 @@ import { cliE2eUntil } from './cli-e2e-wait';
 
 type Seller = Awaited<ReturnType<CliE2eHost['seller']>>;
 
+export async function cliE2eIsListed(host: CliE2eHost, seller: Seller) {
+  const rows = await host.index.storage.list({
+    model: CLI_E2E_MODEL,
+    now: host.now(),
+    limit: BUYER_DISCOVERY.pageSize,
+    after: null,
+  });
+  return rows.some((row) => row.nodeId === seller.role.nodeId);
+}
+
 export function cliE2eListed(host: CliE2eHost, seller: Seller) {
   return cliE2eUntil(
-    async () =>
-      (
-        await host.index.storage.list({
-          model: CLI_E2E_MODEL,
-          now: host.now(),
-          limit: BUYER_DISCOVERY.pageSize,
-          after: null,
-        })
-      ).some((row) => row.nodeId === seller.role.nodeId) || undefined,
+    async () => (await cliE2eIsListed(host, seller)) || undefined,
     () => seller.current().finished()?.stderr,
     'seller listed at the host clock',
   );

@@ -1,3 +1,4 @@
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 
@@ -24,6 +25,9 @@ export const CHANNEL_ROWS = {
   pollMs: 10_000,
   preparedPollMs: 5000,
   preparedWatchMs: 60_000,
+  openingTotalMs: 60_000,
+  unseenRefundMs:
+    BATCH_SESSION_DEFAULTS.idleMs + 2 * BATCH_SESSION_DEFAULTS.expiredCheckMs,
   hexRadix: 16,
   hexDigits: 2,
 } as const;
@@ -115,12 +119,12 @@ function tagText(view: ChannelView, returns: string, minutes: number) {
     [CHANNEL_VIEW.EXPIRED]: 'Returns ' + usdc + ' soon',
     [CHANNEL_VIEW.RETURNING]: 'Returning ' + usdc,
     [CHANNEL_VIEW.CLOSED]:
-      BigInt(returns) > 0n ? 'Returned ' + usdc : 'Closed · all used',
+      BigInt(returns) > 0n ? 'Returned ' + usdc : 'Closed, all used',
     [CHANNEL_VIEW.UNCERTAIN]: 'Checking last payment',
     [CHANNEL_VIEW.NEEDS_SOL]: 'Needs SOL to return ' + usdc,
     [CHANNEL_VIEW.CLOSING]: 'Closing…',
     [CHANNEL_VIEW.NO_ANSWER]:
-      'No answer · ' + usdc + ' back in about ' + minutes + ' min',
+      'No answer, ' + usdc + ' back in about ' + minutes + ' min',
   }[view];
 }
 
@@ -185,18 +189,27 @@ const unspentAtomic = (rows: readonly DesktopChannel[]) =>
   );
 
 export function openChannelsAtomic(rows: readonly DesktopChannel[]) {
-  return unspentAtomic(liveChannels(rows).filter((row) => !row.depositPending));
+  return unspentAtomic(landedChannels(rows));
 }
 
 export function openingChannelsAtomic(rows: readonly DesktopChannel[]) {
-  return unspentAtomic(liveChannels(rows).filter((row) => row.depositPending));
+  return unspentAtomic(
+    liveChannels(rows).filter(
+      (row) => row.depositPending && !row.refundSettled,
+    ),
+  );
 }
 
 export function channelMoneyKey(list: DesktopChannelList | null) {
   if (!list) return null;
   return liveChannels(list.channels)
     .map((row) =>
-      [row.channelId, row.depositAtomic, row.depositPending].join(':'),
+      [
+        row.channelId,
+        row.depositAtomic,
+        row.depositPending,
+        row.refundSettled,
+      ].join(':'),
     )
     .sort()
     .join(' ');
@@ -204,6 +217,22 @@ export function channelMoneyKey(list: DesktopChannelList | null) {
 
 export function hasOpeningChannel(rows: readonly DesktopChannel[]) {
   return rows.some((row) => row.state === BUYER_CHANNEL_STATES.OPENING);
+}
+
+export const landedChannels = (rows: readonly DesktopChannel[]) =>
+  liveChannels(rows).filter((row) => !row.depositPending && !row.refundSettled);
+
+export function landedChannelsKey(rows: readonly DesktopChannel[]) {
+  return landedChannels(rows)
+    .map((row) => row.channelId)
+    .sort()
+    .join(' ');
+}
+
+export function hasReturningChannel(rows: readonly DesktopChannel[]) {
+  return liveChannels(rows).some(
+    (row) => !row.depositPending && !channelClosable(row),
+  );
 }
 
 export function channelHoldings(rows: readonly DesktopChannel[]) {
@@ -230,19 +259,19 @@ function channelMoney(rows: readonly DesktopChannel[]) {
   if (!opening) return held;
   return opening.only
     ? opening.digits + CHANNEL_COPY.openingOnly
-    : held + ' · ' + opening.digits + CHANNEL_COPY.openingFigure;
+    : held + ', ' + opening.digits + CHANNEL_COPY.openingFigure;
 }
 
 export function channelSummary(rows: readonly DesktopChannel[], max: number) {
   const { count } = channelHoldings(rows);
-  if (!count) return 'No open channels · up to ' + max + ' at once';
-  return count + ' of ' + max + ' channels in use · ' + channelMoney(rows);
+  if (!count) return 'No open channels, up to ' + max + ' at once';
+  return count + ' of ' + max + ' channels in use, ' + channelMoney(rows);
 }
 
 export function channelsOverview(rows: readonly DesktopChannel[]) {
   const { count, channels } = channelHoldings(rows);
   if (!count) return CHANNEL_COPY.noneOpen;
-  return channels + ' · ' + channelMoney(rows);
+  return channels + ', ' + channelMoney(rows);
 }
 
 export function channelsOverviewView(
@@ -265,7 +294,7 @@ export function channelsOverviewView(
       }
     : {
         held,
-        detail: channels + ' · ' + opening.digits + CHANNEL_COPY.openingMore,
+        detail: channels + ', ' + opening.digits + CHANNEL_COPY.openingMore,
         row,
       };
 }
@@ -299,5 +328,5 @@ export function channelSettingsSummary(settings: ChannelSettings | undefined) {
   const limitAtomic = continueLimitShown(settings.continueBudgetAtomic);
   if (settings.whenExhausted === CHANNEL_WHEN_EXHAUSTED.CONTINUE && limitAtomic)
     parts.push(usdcDigits(limitAtomic) + ' USDC continue limit');
-  return [...parts, 'Managed in Settings'].join(' · ');
+  return [...parts, 'managed in Settings'].join(', ');
 }

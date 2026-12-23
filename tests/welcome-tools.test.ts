@@ -80,11 +80,8 @@ for (const valid of [true, false]) {
       assert.deepEqual(visible, ['answer']);
       assert.ok(response.error);
       assert.equal(response.result, undefined);
-      assert.equal(remaining(credit), BUDGET - (valid ? 26 : 1000));
-      assert.equal(
-        credit.dump('credit_reservations')[0]?.state,
-        valid ? 'reported' : 'reserved',
-      );
+      assert.equal(remaining(credit), BUDGET - (valid ? 26 : 16));
+      assert.equal(credit.dump('credit_reservations')[0]?.state, 'reported');
       assert.doesNotMatch(JSON.stringify(diagnostics), /get_time|xxxx|answer/u);
     },
   );

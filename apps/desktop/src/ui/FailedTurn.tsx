@@ -47,6 +47,7 @@ function failureExplanation(
   free: boolean,
   stopped: string | undefined,
 ) {
+  const unknown = message.metrics?.cost ? '' : ' The final charge is unknown.';
   if (stopped) return stopped + ' No charge was made for this turn.';
   switch (message.failureReason) {
     case CHAT_FAILURE.FREE_LIMIT:
@@ -54,18 +55,21 @@ function failureExplanation(
         (message.text
           ? 'This response is incomplete because the stream reached an output limit. Ask for a shorter answer or choose a model with a higher limit.'
           : 'Shorten the question or choose a model with a higher limit.') +
-        (free ? '' : ' The final charge is unknown.')
+        (free ? '' : unknown)
       );
     case CHAT_FAILURE.KEY_REVIEW_NOT_SENT:
       return 'An API key spending review paused Desktop and connected tools before this question was sent. No charge was made for this turn.';
     case CHAT_FAILURE.KEY_REVIEW:
-      return 'An API key spending review paused Desktop and connected tools for this request. The final charge is unknown.';
+      return (
+        'An API key spending review paused Desktop and connected tools for this request.' +
+        unknown
+      );
     case CHAT_FAILURE.DECLINED:
       return 'The seller declined this question before charging you.';
     default:
       return free
         ? 'The free response was interrupted. Any text shown is incomplete.'
-        : 'The USDC response was interrupted. The final charge is unknown.';
+        : 'The USDC response was interrupted.' + unknown;
   }
 }
 
@@ -83,7 +87,7 @@ function useRecoveryStatus(shared: boolean, buyer?: X402View) {
     const budgetStatus =
       status?.error || !status?.summary.available
         ? 'The status check was unavailable.'
-        : status.summary.blocked
+        : status.summary.blocked || status.summary.uncertain
           ? 'The desktop budget still has spending under review.'
           : 'The desktop budget reports no pending review.';
     setObservation(
@@ -142,6 +146,7 @@ function RecoverableTurn({
   onEdit,
 }: FailedTurnProps) {
   const reason = message.failureReason;
+  const charged = !!message.metrics?.cost;
   const declined = reason === CHAT_FAILURE.DECLINED;
   const shared =
     reason === CHAT_FAILURE.KEY_REVIEW_NOT_SENT ||
@@ -168,7 +173,7 @@ function RecoverableTurn({
     <>
       <Notice>
         {failureExplanation(message, free, stopped)}
-        {observation && ' ' + observation}
+        {observation && (shared || !charged) && ' ' + observation}
       </Notice>
       <div className="answer-actions">
         {channel ? (
@@ -182,7 +187,7 @@ function RecoverableTurn({
           <Button variant={BUTTON_VARIANT.SECONDARY} onClick={onSellers}>
             Review sellers
           </Button>
-        ) : declined || stopped || (free && !shared) ? (
+        ) : declined || stopped || ((free || charged) && !shared) ? (
           <Button variant={BUTTON_VARIANT.SECONDARY} onClick={onEdit}>
             {separateDraft ? 'Edit in new chat' : 'Edit question'}
           </Button>

@@ -1,11 +1,3 @@
-import {
-  Copy,
-  DotsThree,
-  PencilSimple,
-  Plus,
-  PushPin,
-  Trash,
-} from '@phosphor-icons/react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import type { ChatController } from './chat-controller';
@@ -14,6 +6,7 @@ import type { ChatSession } from './chat-state';
 import { BUTTON_VARIANT } from './constants';
 import { Dropdown } from './Dropdown';
 import { FormActions, FormField, FormInput } from './Form';
+import { Copy, DotsThree, PencilSimple, Plus, PushPin, Trash } from './Icons';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { Button, MenuItem } from './UI';

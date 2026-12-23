@@ -1,11 +1,26 @@
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 
 interface Sparing {
-  sparing?: Set<string>;
+  sparing?: Set<Set<string>>;
+}
+
+function sparedQuotes(state: Sparing, requestId: string) {
+  return [...(state.sparing ?? [])].find((quotes) => quotes.has(requestId));
 }
 
 export function idleFreeing(state: Sparing) {
-  return (requestId: string) => !state.sparing?.has(requestId);
+  return (requestId: string) => !sparedQuotes(state, requestId);
+}
+export function spareRequoted<
+  Winner extends { quote: { offer: { requestId: string } } },
+>(state: Sparing, requote: (first: Winner) => Promise<Winner>) {
+  return async (first: Winner) => {
+    const next = await requote(first);
+    sparedQuotes(state, first.quote.offer.requestId)?.add(
+      next.quote.offer.requestId,
+    );
+    return next;
+  };
 }
 async function openElsewhere(
   usable: () => Promise<string[]>,
@@ -29,13 +44,13 @@ export function spareIdle<T>(
         !(await openElsewhere(usable, winner.nodeId))
       )
         return ports.paid(winner, ...rest);
-      const requestId = winner.quote.offer.requestId;
+      const quotes = new Set([winner.quote.offer.requestId]);
       const sparing = (state.sparing ??= new Set());
-      sparing.add(requestId);
+      sparing.add(quotes);
       try {
         return await ports.paid(winner, ...rest);
       } finally {
-        sparing.delete(requestId);
+        sparing.delete(quotes);
       }
     },
   };

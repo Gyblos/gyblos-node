@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { cp, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 import fc from 'fast-check';
 
 import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import {
@@ -14,7 +16,13 @@ import {
   poolReal,
   sellerOf,
 } from './support/pool-invariant-model';
-import { reopen, setAcceptance } from './support/pool-steps';
+import {
+  executeStep,
+  interruptStep,
+  reopen,
+  setAcceptance,
+  shuttered,
+} from './support/pool-steps';
 
 const RUNS = Number(process.env.GYBLOS_INVARIANTS_RUNS ?? 150);
 const SEED = process.env.GYBLOS_INVARIANTS_SEED;
@@ -36,6 +44,45 @@ void test('buyer pool invariants A1-A9 hold across every generated command seque
     { numRuns: RUNS, ...seed },
   );
 });
+
+for (const lost of [false, true])
+  void test(`a buyer restored to older records is answered on the same channel by the seller that still held a question (approval lost again: ${lost})`, async () => {
+    const opened = await poolReal();
+    try {
+      const { real } = opened;
+      const charged = new Set<string>();
+      const files = real.fixture.paths.directory;
+      const older = join(real.prefixes, 'older');
+      const seller = real.fixture.rigs[0]!.seller();
+      const held = async () => {
+        const { cumulativeAtomic, reservedAtomic } = await seller.snapshot();
+        return [cumulativeAtomic, reservedAtomic !== '0'];
+      };
+      const internal = `refused:${PAID_EXECUTION_CODES.INTERNAL}`;
+      assert.equal(await executeStep(real, charged, 0, 10), 'admitted');
+      await cp(files, older, { recursive: true });
+      assert.equal(await interruptStep(real, charged, 0, 11), internal);
+      const [once] = await held();
+      assert.deepEqual(await held(), [once, true]);
+      await shuttered(real);
+      await rm(files, { recursive: true, force: true });
+      await cp(older, files, { recursive: true });
+      await reopen(real);
+      if (lost) {
+        assert.equal(await interruptStep(real, charged, 0, 12), internal);
+        assert.deepEqual(await held(), [once, true]);
+      }
+      assert.equal(await executeStep(real, charged, 0, 13), 'admitted');
+      const paid = BigInt(String(once)) * (lost ? 3n : 2n);
+      assert.deepEqual(await held(), [String(paid), false]);
+      const [row, ...others] = await real.pool.list();
+      assert.equal(others.length, 0);
+      assert.equal(row?.stored?.snapshot.cumulativeAtomic, String(paid));
+      assert.equal(await executeStep(real, charged, 1, 14), 'admitted');
+    } finally {
+      await opened.close();
+    }
+  });
 
 void test('the coherence oracle refuses a hand-edited journal, so every read above proves a transition', async () => {
   const opened = await poolReal();

@@ -31,7 +31,7 @@ import {
   type PreparedChannel,
   type StartChannelWork,
 } from './buyer-channel-prepare';
-import { UnsentOpeningError } from './buyer-opening-retry';
+import { UnopenedQuoteError, UnsentOpeningError } from './buyer-opening-retry';
 import type { SummaryResult } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
 import {
@@ -68,6 +68,7 @@ export {
   UnsentSellerChoiceError,
   UnsentChannelRequestError,
   UnsentLongRequestError,
+  UnsentPausedSellerError,
 } from './buyer-channel-prepare';
 export interface BuyerSessionOptions<Remote extends BatchDestination> {
   // Known capability of the financial adapter. Unspecified adapters negotiate after construction.
@@ -79,6 +80,7 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   diagnostics?: BuyerBatchSessionOptions<Remote>['diagnostics'];
   credentialId?: BuyerBatchSessionOptions<Remote>['credentialId'];
   unsentRelease?: BuyerBatchSessionOptions<Remote>['unsentRelease'];
+  stopping?: BuyerBatchSessionOptions<Remote>['stopping'];
   onDeclined?: BuyerBatchSessionOptions<Remote>['onDeclined'];
   onOverbilled?: BuyerBatchSessionOptions<Remote>['onOverbilled'];
   onOpeningProgress?: BuyerBatchSessionOptions<Remote>['onOpeningProgress'];
@@ -266,12 +268,12 @@ async function renewable<Remote extends BatchDestination>(
     extended,
     start,
   ).catch((cause: unknown) => {
+    if (signal.aborted || !switching) throw cause;
     if (
-      signal.aborted ||
-      !switching ||
       cause instanceof BuyerApiKeyError ||
       cause instanceof UnsentLongRequestError ||
       cause instanceof UnsentSellerBusyError ||
+      cause instanceof UnopenedQuoteError ||
       cause instanceof UnsentChannelLimitError
     )
       throw cause;

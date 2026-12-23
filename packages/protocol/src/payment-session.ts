@@ -96,6 +96,7 @@ export interface SessionSeller {
 }
 export interface SellerProof {
   channelId: string;
+  requestId: string;
   cumulativeAtomic: string;
 }
 export interface SessionBuyer {
@@ -118,6 +119,7 @@ export interface SessionBuyer {
   reconcile(
     observe: (channelId: string) => Promise<SessionSettlement | undefined>,
   ): Promise<SessionSettlement | undefined>;
+  closing?(): Promise<void>;
   recoverApproval(): Promise<
     { bill: SessionBill; voucher: SessionVoucher } | undefined
   >;

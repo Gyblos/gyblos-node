@@ -5,6 +5,9 @@ import {
   CHANNEL_ROWS,
   channelMoneyKey,
   hasOpeningChannel,
+  hasReturningChannel,
+  landedChannels,
+  landedChannelsKey,
   openChannelsAtomic,
   openingChannelsAtomic,
 } from './channel-rows';
@@ -13,15 +16,30 @@ import { balanceReadsStarted } from './useBuyerFunding';
 type OpenChannels = {
   list: DesktopChannelList | null;
   balanceAtomic: string | null;
+  balanceSince: number;
   moneyKey: string;
   changedAfter: number;
 };
 const NONE_READ: OpenChannels = {
   list: null,
   balanceAtomic: null,
+  balanceSince: 0,
   moneyKey: '',
   changedAfter: 0,
 };
+
+function channelMoney(list: DesktopChannelList | null) {
+  const rows = list?.channels;
+  const opening = list ? hasOpeningChannel(list.channels) : false;
+  return {
+    heldAtomic: list ? String(openChannelsAtomic(list.channels)) : null,
+    openingAtomic: rows ? String(openingChannelsAtomic(rows)) : null,
+    opening,
+    channels: rows ? landedChannelsKey(rows) : '',
+    landed: rows ? landedChannels(rows) : [],
+    returning: !!rows && hasReturningChannel(rows),
+  };
+}
 
 export function useOpenChannels(
   enabled: boolean,
@@ -29,10 +47,12 @@ export function useOpenChannels(
   {
     payer,
     balanceAtomic = null,
+    balanceSince = 0,
     preparedAt = 0,
   }: {
     payer?: string;
     balanceAtomic?: string | null;
+    balanceSince?: number;
     preparedAt?: number;
   } = {},
 ) {
@@ -55,10 +75,14 @@ export function useOpenChannels(
     setRead(({ moneyKey, changedAfter }) => ({
       list,
       balanceAtomic,
+      balanceSince,
       moneyKey: key ?? moneyKey,
       changedAfter: key !== null && key !== moneyKey ? started : changedAfter,
     }));
-  }, [balanceAtomic]);
+  }, [balanceAtomic, balanceSince]);
+  const poll = useCallback(() => {
+    if (settled.current === sequence.current) void refresh();
+  }, [refresh]);
   useEffect(
     () => () => {
       sequence.current++;
@@ -74,29 +98,25 @@ export function useOpenChannels(
     if (Date.now() >= until) return;
     const timer = setInterval(() => {
       if (Date.now() >= until) clearInterval(timer);
-      else if (settled.current === sequence.current) void refresh();
+      else poll();
     }, CHANNEL_ROWS.preparedPollMs);
     return () => clearInterval(timer);
-  }, [enabled, preparedAt, refresh]);
+  }, [enabled, preparedAt, poll]);
   const { list } = read;
-  const opening = list ? hasOpeningChannel(list.channels) : false;
-  const openingAtomic = list
-    ? String(openingChannelsAtomic(list.channels))
-    : null;
+  const money = channelMoney(list);
+  const { opening, openingAtomic } = money;
   const waiting = enabled && (opening || BigInt(openingAtomic ?? '0') > 0n);
   useEffect(() => {
     if (!waiting) return;
-    const timer = setInterval(() => {
-      if (settled.current === sequence.current) void refresh();
-    }, CHANNEL_ROWS.pollMs);
+    const timer = setInterval(poll, CHANNEL_ROWS.pollMs);
     return () => clearInterval(timer);
-  }, [waiting, refresh]);
+  }, [waiting, poll]);
   return {
-    heldAtomic: list ? String(openChannelsAtomic(list.channels)) : null,
-    openingAtomic,
-    opening,
+    ...money,
     refresh,
+    poll,
     changedAfter: read.changedAfter,
     balanceAtomic: read.balanceAtomic,
+    balanceSince: read.balanceSince,
   };
 }

@@ -15,6 +15,7 @@ import type { MemorySnapshot } from '@gyblos/runtime/memory';
 import { NODE_ERROR_CODES } from './constants';
 import { checkedControlOffer } from './control-offers';
 import { observeControlReadiness } from './control-readiness';
+import { createDeclaredEstimate } from './declared-estimate';
 import type {
   EngineDependencies,
   OfferMetering,
@@ -158,6 +159,9 @@ export async function liveSellerOffer(
     readingTokensPerSecond: reading.tokensPerSecond,
     engine: reading.engine,
     meter: await offerMeter(prepared.metering),
+    ...(prepared.metering.mode === CONTROL_METERING_MODES.DECLARED
+      ? { estimate: createDeclaredEstimate() }
+      : {}),
     observation,
   };
   checkedControlOffer(live);

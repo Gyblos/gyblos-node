@@ -130,16 +130,18 @@ selection; it never switches the buyer to a different payment path. The rest of
 `config.toml` is described in
 [running-a-node.md](running-a-node.md#optional-buyer-config-toml-and-discovery).
 
-While a seller renews its catalog, the index lists it again only when the
-matching presence arrives. A request that meets this gap waits one second and
-selects once more before it is refused. It does so only when both are true:
+While a seller renews its catalog, or returns after an answer that hid it, the
+index lists it again only when the matching presence arrives. A request that
+meets this gap waits one second and selects once more before it is refused. It
+does so only when both are true:
 
 - the request is about to be refused because no seller can be used, or because
   the pinned seller has no listed price and the buyer never confirmed one. This
   includes Paid Auto after it skipped every listed seller, and the new quote a
   paid question needs when its first one expired; and
 - during this request, a complete index read did not list the pinned seller, or
-  one of the configured sellers when none is pinned.
+  one of the configured sellers when none is pinned. When open discovery may use
+  any seller, a read that lists nobody for the model also counts.
 
 A request that finds a seller, or that waits for one that is busy with another
 request, never waits for the index. The wait happens once per request. It does
@@ -150,6 +152,22 @@ then has 3 seconds and asks for 199 entries per page, because the index keeps
 each distinct answer for 10 seconds and could otherwise return the same gap. If
 another buyer already asked for that page during the gap, it can still return
 the gap. If the second read fails, the first refusal stands.
+
+A paying buyer does not depend on the list for a seller it is already using. For
+90 seconds after a seller answered a paid question, and while the buyer has a
+usable channel with it, the seller stays a candidate for that model when the
+index does not list it. This needs the buyer to have seen the seller on the list
+within the last 10 minutes, so removing a seller from the index takes effect.
+After 5 minutes without seeing it, the buyer waits one second and reads the
+index once more before it chooses. The buyer asks the seller for its signed
+catalog and presence, within the quote window (3 seconds), and then for a price.
+The owner check, the replay state, the price limits and the signed quote work as
+for a listed seller. A seller that cannot be reached is forgotten at once. A
+channel that cannot cover the question is not renewed while the seller is off
+the list: the question goes to another seller, or waits one second for the list
+to show this one again. The memory is not stored: a buyer that has just started,
+a first question and a free question use the index only. The reasons are in
+[ADR 0053](adr/0053-known-seller-off-the-list.md).
 
 The index only supplies candidate NodeIds. The `[[sellers]]` list in
 `config.toml` stays an independent NodeId/endpoint list with expected owners.
@@ -179,16 +197,17 @@ and Administrators, read from their ACLs; directory synchronization is skipped.
 Updates run under an exclusive `discovery-state-v2.lock`. The buyer stops
 selection, and does not repair anything on its own, when:
 
-- the lock exists (the buyer never breaks it, even after a crash);
+- another process may hold the lock
+  ([left-over locks](recovery.md#left-over-lock-files));
 - the state is malformed, has unsafe permissions (or, on Windows, permissions
   that cannot be read), or cannot be persisted;
 - the state reaches 1 MiB, or 1,024 identities outside open discovery
   (tombstones and high-water marks are never pruned there).
 
-Repair is a deliberate operator step: stop every buyer that uses this home
-before you remove a leftover lock. Never delete the state file to clear an
-error, because that also drops the replay protection it holds. Power-loss
-durability on Windows is not established.
+Stop every buyer that uses this home before you remove a lock the buyer refuses
+to replace. Never delete the state file to clear an error, because that also
+drops the replay protection it holds. Power-loss durability on Windows is not
+established.
 
 ### Open discovery
 
@@ -297,7 +316,9 @@ inference or payment, and never change the paid route.
 
 | Behavior                  | Value                                                                    |
 | ------------------------- | ------------------------------------------------------------------------ |
-| Publish check             | every 10 seconds                                                         |
+| Publish check             | every 10 seconds, and when an answer that hid the seller ends            |
+| Index quota               | at most 10 records in 60 seconds, with room kept for a withdrawal        |
+| Repeat presence           | sent when a renewal, a withdrawal and a return would still fit           |
 | Request deadline          | 5 seconds, covering headers and body                                     |
 | Backoff after a failure   | 10, 20, 40, then 60 seconds (capped)                                     |
 | Uncertain acknowledgement | the next attempt signs a fresh, higher-sequence catalog (never a replay) |
@@ -350,13 +371,15 @@ hardware anti-rollback anchor.
 
 A crash, a forced kill (`kill -9`), Ctrl-\\, closing the terminal or power loss
 can leave `public-sequence-v2.lock` behind. Ctrl-C and a normal stop wait for
-the write in progress and remove it. The seller never breaks it on its own, and
-`gyblos doctor` reports `SEQUENCE_LOCK_PRESENT`. To recover:
+the write in progress and remove it. The seller replaces the lock when it can
+prove that nobody uses it ([left-over locks](recovery.md#left-over-lock-files)).
+Otherwise, for example after the home moved to another computer or its container
+was recreated, `gyblos doctor` reports `SEQUENCE_LOCK_PRESENT`. To recover:
 
 1. Stop every seller that uses this `GYBLOS_HOME`, including a lab harness. For
    example, check with `pgrep -fl 'gyblos|seller start'`.
 2. In the seller directory, remove `public-sequence-v2.lock` and any
-   `public-sequence-v2.json.*.tmp` beside it.
+   `public-sequence-v2.lock.*` or `public-sequence-v2.json.*.tmp` beside it.
 3. Run `gyblos doctor` again. `SEQUENCE_LOCK_PRESENT` no longer appears.
 
 Never edit or delete `public-sequence-v2.json` itself.

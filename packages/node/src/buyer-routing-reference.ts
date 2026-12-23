@@ -8,7 +8,7 @@ import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
 import { PaidBuyerError } from './buyer-paid-error';
-import type { BuyerQuoteWinner } from './buyer-quote-execution';
+import { limitPrices, type BuyerQuoteWinner } from './buyer-quote-execution';
 import { PAID_BUYER_CODES } from './constants';
 
 // The exact listing one request prices (its selection, reasoning, network and asset), as an opaque key.
@@ -21,6 +21,7 @@ export interface BuyerRouteScope {
 export interface BuyerRouteSelection {
   // Host may ignore only a known busy cooldown while refreshing this exact queued seller.
   waitingFor?: string;
+  sellerBusy?: boolean;
   pinnedNodeId?: string;
   priceCeilings: TokenPricesV2;
   maxAtomic?: string;
@@ -40,7 +41,7 @@ export function createRoutingReferences(now: () => number = Date.now) {
       key: string | undefined;
       issuedAt: number;
       expiresAt: number;
-      prices: BuyerQuoteWinner['quote']['offer']['prices'];
+      prices: TokenPricesV2;
     }
   >();
   return {
@@ -51,7 +52,7 @@ export function createRoutingReferences(now: () => number = Date.now) {
         key,
         issuedAt: offer.issuedAt,
         expiresAt: offer.expiresAt,
-        prices: { ...offer.prices },
+        prices: { ...limitPrices(winner) },
       });
     },
     get(nodeId: string, owner: symbol | undefined, key?: string) {
@@ -73,20 +74,21 @@ export function createRoutingReferences(now: () => number = Date.now) {
 
 export function nextQuoteCeilings(
   policy: BuyerRoutingPolicy,
-  prices: TokenPricesV2,
+  winner: BuyerQuoteWinner,
   current: TokenPricesV2,
   freeResend: boolean,
 ) {
-  if (freeResend) return prices;
+  if (freeResend) return winner.quote.offer.prices;
   if (policy.onBusy === BUYER_BUSY_POLICIES.WAIT)
     throw new PaidBuyerError(PAID_BUYER_CODES.UNAVAILABLE);
-  return fallbackPriceCeilings(policy, prices, current)!;
+  return fallbackPriceCeilings(policy, limitPrices(winner), current)!;
 }
 
 export function exceedsCeilings(
-  prices: TokenPricesV2,
+  winner: BuyerQuoteWinner,
   ceilings: TokenPricesV2,
 ) {
+  const { prices } = winner.quote.offer;
   return (
     BigInt(prices.inputAtomicPerMtok) > BigInt(ceilings.inputAtomicPerMtok) ||
     BigInt(prices.outputAtomicPerMtok) > BigInt(ceilings.outputAtomicPerMtok)

@@ -1,26 +1,12 @@
-import {
-  CaretDown,
-  Check,
-  GearSix,
-  Key,
-  LinkSimple,
-  PlugsConnected,
-  Plus,
-} from '@phosphor-icons/react';
 // Buyer-owned USDC key management uses shared forms and financial facts; no wallet keys enter the view.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 
-import {
-  AGENT_TOOLS,
-  type AgentTool,
-} from '@gyblos/node/agent-setup-constants';
 import {
   BUYER_API_KEYS,
   type BuyerApiKeySummary,
   type BuyerKeyScope,
 } from '@gyblos/protocol/buyer-api-keys';
 
-import type { AgentSetupPreview } from '../agent-setup-model';
 import { usdcMint } from '../network/model';
 import {
   usdcApiAmount as amount,
@@ -30,22 +16,16 @@ import {
   usdcApiNotice,
 } from '../usdc-api-model';
 import { x402Asset, x402BudgetInput } from '../x402-model';
+import { AgentTools, toolNames, useAgentGuide } from './AgentTools';
 import { AmountEditor } from './AmountEditor';
-import { CODE_LANGUAGE } from './code-highlight';
-import { CodeBlock } from './CodeBlock';
+import { ApiKeyTable } from './ApiKeyTable';
 import { BUTTON_VARIANT } from './constants';
-import { DataCell, TableRow } from './DataTable';
-import { Dropdown } from './Dropdown';
 import { CopyField, FormActions, FormField, FormInput } from './Form';
+import { PlugsConnected } from './Icons';
 import { StatePanel } from './Management';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
-import { Notice } from './Notice';
-import { ScrollTable } from './ScrollTable';
-import { ServiceLogo } from './ServiceLogo';
-import { TONE } from './status-tone';
-import { Tag } from './Tag';
-import { Badge, Button, IconButton, MenuItem } from './UI';
+import { Button } from './UI';
 import { UsdcApiKeyDetails } from './UsdcApiKeyDetails';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
 import { WorkspaceLayout } from './WorkspaceLayout';
@@ -65,15 +45,17 @@ const KEY_PRESETS = [
   { value: '1', label: '1' },
 ];
 function NewKey({
+  suggested,
   create,
   disabled,
   scope,
 }: {
+  suggested: string;
   scope: BuyerKeyScope;
   create: (name: string, limit: string) => void;
   disabled: boolean;
 }) {
-  const [name, setName] = useState('');
+  const [name, setName] = useState(suggested);
   const [limit, setLimit] = useState<string>(
     usdcMint(scope.mint) ? USDC_API.DEFAULT_LIMIT : '0',
   );
@@ -144,37 +126,13 @@ function UsdcKeyContext({
       <section className="ui-context-section">
         <h3>Access</h3>
         <p className="ui-help-text">
-          This computer · Keep Gyblos open. The key permission and consumption
+          This computer. Keep Gyblos open. The key permission and consumption
           survive a restart.
         </p>
       </section>
     </>
   );
 }
-const toolNames = {
-  [AGENT_TOOLS.OPENCODE]: 'OpenCode',
-  [AGENT_TOOLS.CODEX]: 'Codex',
-  [AGENT_TOOLS.CLAUDE_CODE]: 'Claude Code',
-  [AGENT_TOOLS.PI]: 'Pi',
-  other: 'Other tools',
-};
-const connectedHint = {
-  [AGENT_TOOLS.OPENCODE]:
-    'Done. Open OpenCode and choose a Gyblos model with /models.',
-  [AGENT_TOOLS.CODEX]:
-    'Done. Start Codex with codex --profile gyblos-<model> for the model you want.',
-  [AGENT_TOOLS.PI]: 'Done. Open pi and choose a Gyblos model with /model.',
-  [AGENT_TOOLS.CLAUDE_CODE]:
-    'Done. Start Claude Code with this command. Your usual Claude Code settings stay as they are.',
-};
-type ToolChoice = AgentTool | 'other';
-const TOOL_CHOICES = [
-  AGENT_TOOLS.OPENCODE,
-  AGENT_TOOLS.CLAUDE_CODE,
-  AGENT_TOOLS.CODEX,
-  AGENT_TOOLS.PI,
-  'other',
-] as const;
 type KeyView = 'list' | 'detail' | 'new' | 'created';
 export function UsdcApiKeys({
   onPayments,
@@ -190,28 +148,10 @@ export function UsdcApiKeys({
   const snapshot = state.snapshot;
   const [view, setView] = useState<KeyView>('list');
   const [id, setId] = useState('');
-  const [guideId, setGuideId] = useState('');
-  const [tool, setTool] = useState<ToolChoice>(AGENT_TOOLS.OPENCODE);
-  const [configured, setConfigured] = useState<ReadonlySet<ToolChoice>>(
-    () => new Set(),
-  );
-  const [connection, setConnection] = useState<{
-    setup?: AgentSetupPreview;
-    error?: string;
-  }>({});
-  const agent = tool === 'other' ? undefined : tool;
-
+  const guide = useAgentGuide(api);
   const key = snapshot?.keys.find((item) => item.id === id);
-  const active = snapshot?.keys.filter((item) => !item.revoked) ?? [];
-  const guideKey = active.find((item) => item.id === guideId) ?? active[0];
-  const locked = busy || !!state.error || !!snapshot?.blocked;
-  const connectLocked =
-    busy ||
-    !!snapshot?.blocked ||
-    (!!state.error && state.error !== connection.error);
+  const locked = busy || !!state.error || !!snapshot?.stopped;
   const notice = usdcApiNotice(state);
-  useEffect(() => setConfigured(new Set()), [state.policyId, guideKey?.id]);
-  useEffect(() => setConnection({}), [tool, state.policyId, guideKey?.id]);
   useEffect(() => {
     if (view !== 'created') return;
     const createdId = id;
@@ -221,57 +161,16 @@ export function UsdcApiKeys({
     setId(keyId);
     setView(next);
   };
-  const markConfigured = (choice: ToolChoice) =>
-    setConfigured((current) => new Set(current).add(choice));
-  const connect = (keyId: string, choice: AgentTool) =>
-    void run({
-      action: USDC_API_ACTION.WRITE_AGENT,
-      id: keyId,
-      tool: choice,
-    }).then((result) => {
-      const setup = result?.setup?.tool === choice ? result.setup : undefined;
-      if (setup && !result?.error) {
-        markConfigured(choice);
-        setConnection({ setup });
-      } else
-        setConnection({
-          error:
-            result?.error ?? toolNames[choice] + ' could not be connected.',
-        });
-    });
   const choose = (keyId: string) => {
-    setGuideId(keyId);
+    guide.setKey(keyId);
     setView('list');
-    const guide = document.getElementById('preview-tool-guide');
-    guide?.scrollIntoView({ block: 'nearest' });
-    guide?.focus({ preventScroll: true });
+    const panel = document.getElementById('preview-tool-guide');
+    panel?.scrollIntoView({ block: 'nearest' });
+    panel?.focus({ preventScroll: true });
   };
   const close = () => setView('list');
   const newDisabled =
     locked || (snapshot?.keys.length ?? 0) >= BUYER_API_KEYS.MAX_KEYS;
-  const newButton = snapshot?.keys.length ? (
-    <IconButton
-      label="New API key"
-      disabled={newDisabled}
-      onClick={() => setView('new')}
-    >
-      <Plus size={18} />
-    </IconButton>
-  ) : (
-    <Button
-      variant={BUTTON_VARIANT.PRIMARY}
-      disabled={newDisabled}
-      onClick={() => setView('new')}
-    >
-      <Plus size={16} />
-      Create your first API key
-    </Button>
-  );
-  const done = (value: boolean, icon: ReactNode) => (
-    <span aria-hidden="true">
-      {value ? <Check size={13} weight="bold" /> : icon}
-    </span>
-  );
   return (
     <WorkspaceLayout
       context={
@@ -289,7 +188,7 @@ export function UsdcApiKeys({
           />
         ) : (
           <>
-            {snapshot.blocked && (
+            {snapshot.stopped && (
               <StatePanel
                 title="Spending needs review"
                 description="Resolve the pending operation to use your keys."
@@ -299,7 +198,7 @@ export function UsdcApiKeys({
                       void run({
                         action: USDC_API_ACTION.CHECK_PAYMENTS,
                       }).then((result) => {
-                        if (!result || result.snapshot?.blocked) onPayments();
+                        if (!result || result.snapshot?.stopped) onPayments();
                       })
                     }
                   >
@@ -308,317 +207,38 @@ export function UsdcApiKeys({
                 }
               />
             )}
-            <section className="ui-section">
-              <div className="ui-section-title">
-                <h2>API keys</h2>
-                {newButton}
-              </div>
-              <p className="ui-help-text">
-                One key per tool or computer. Each key has its own limit; usage
-                and spending for every key are in Usage and Billing.
-              </p>
-              {snapshot.keys.length > 0 && (
-                <ScrollTable
-                  regionLabel="API key list"
-                  resetKey="keys"
-                  caption="API keys"
-                  headings={[
-                    'Name',
-                    'API key',
-                    'State',
-                    'Used / limit',
-                    'Actions',
-                  ]}
-                >
-                  {snapshot.keys.map((item) => (
-                    <TableRow role="row" key={item.id}>
-                      <DataCell label="Name">
-                        <div className="preview-table-identity">
-                          <strong>{item.name}</strong>
-                        </div>
-                      </DataCell>
-                      <DataCell label="API key">
-                        <code>{usdcApiKeyPreview(item)}</code>
-                      </DataCell>
-                      <DataCell label="State">
-                        <Tag
-                          tone={item.revoked ? TONE.NEUTRAL : TONE.SUCCESS}
-                          dot
-                        >
-                          {item.revoked ? 'Revoked' : 'Active'}
-                        </Tag>
-                      </DataCell>
-                      <DataCell label="Used / limit">
-                        {amount(item.spentAtomic, snapshot.scope).split(' ')[0]}{' '}
-                        / {amount(item.limitAtomic, snapshot.scope)}
-                      </DataCell>
-                      <DataCell label="Actions">
-                        <div className="ui-inline-actions">
-                          {!item.revoked && (
-                            <IconButton
-                              label={'Connect a tool with ' + item.name}
-                              disabled={locked}
-                              onClick={() => choose(item.id)}
-                            >
-                              <LinkSimple size={14} aria-hidden="true" />
-                            </IconButton>
-                          )}
-                          <IconButton
-                            label={'Manage ' + item.name}
-                            onClick={() => go('detail', item.id)}
-                          >
-                            <GearSix size={14} aria-hidden="true" />
-                          </IconButton>
-                        </div>
-                      </DataCell>
-                    </TableRow>
-                  ))}
-                </ScrollTable>
-              )}
-            </section>
-            <section
-              className="ui-section"
-              aria-labelledby="preview-tools-heading"
-            >
-              <div className="preview-section-intro">
-                <h2 id="preview-tools-heading">Connect a tool</h2>
-                <p className="ui-help-text">
-                  Pick a tool and a key. The tool sends requests to Gyblos on
-                  this computer and pays inside that key&apos;s limit.
-                </p>
-              </div>
-              <div
-                className="preview-tool-grid"
-                role="group"
-                aria-label="Choose a tool"
-              >
-                {TOOL_CHOICES.map((choice) => (
-                  <button
-                    type="button"
-                    key={choice}
-                    className="preview-tool-card"
-                    aria-pressed={tool === choice}
-                    onClick={() => setTool(choice)}
-                  >
-                    <span className="preview-tool-logo">
-                      <ServiceLogo service={toolNames[choice]} />
-                    </span>
-                    <strong>{toolNames[choice]}</strong>
-                    <Tag
-                      tone={
-                        configured.has(choice) ? TONE.SUCCESS : TONE.NEUTRAL
-                      }
-                      dot={configured.has(choice)}
-                    >
-                      {configured.has(choice) ? 'Configured' : 'Not set up'}
-                    </Tag>
-                  </button>
-                ))}
-              </div>
-            </section>
-            <section
-              id="preview-tool-guide"
-              className="preview-tool-guide"
-              tabIndex={-1}
-              aria-labelledby="preview-guide-heading"
-            >
-              <header>
-                <span className="preview-tool-logo">
-                  <ServiceLogo service={toolNames[tool]} />
-                </span>
-                <div>
-                  <h2 id="preview-guide-heading">
-                    {tool === 'other'
-                      ? 'Connect another tool'
-                      : 'Set up ' + toolNames[tool]}
-                  </h2>
-                  <small>
-                    {tool === 'other'
-                      ? 'Any tool that speaks OpenAI Chat Completions, Responses or Anthropic Messages.'
-                      : 'Two steps. The key stays on this computer.'}
-                  </small>
-                </div>
-              </header>
-              <ol
-                className="preview-steps"
-                aria-label={'Steps to connect ' + toolNames[tool]}
-              >
-                {agent ? (
-                  <li data-done={!!guideKey}>
-                    {done(!!guideKey, <Key size={14} />)}
-                    <div>
-                      <strong>Choose an API key</strong>
-                      <small>Each key has its own USDC limit.</small>
-                      {guideKey ? (
-                        <div className="preview-guide-key">
-                          <Dropdown
-                            label={`API key: ${guideKey.name}`}
-                            className="preview-guide-key-trigger"
-                            trigger={
-                              <>
-                                <Key size={14} aria-hidden="true" />
-                                <span>{guideKey.name}</span>
-                                <CaretDown size={12} aria-hidden="true" />
-                              </>
-                            }
-                          >
-                            {(close) =>
-                              active.map((item) => (
-                                <MenuItem
-                                  key={item.id}
-                                  role="menuitemradio"
-                                  checked={item.id === guideKey.id}
-                                  label={item.name}
-                                  detail={`${amount(item.spentAtomic, snapshot.scope).split(' ')[0]} / ${amount(item.limitAtomic, snapshot.scope)} used`}
-                                  trailing={
-                                    item.id === guideKey.id ? (
-                                      <Check size={14} aria-hidden="true" />
-                                    ) : undefined
-                                  }
-                                  onClick={() => {
-                                    setGuideId(item.id);
-                                    close();
-                                  }}
-                                />
-                              ))
-                            }
-                          </Dropdown>
-                          <span className="ui-help-text">
-                            {
-                              amount(
-                                guideKey.spentAtomic,
-                                snapshot.scope,
-                              ).split(' ')[0]
-                            }{' '}
-                            / {amount(guideKey.limitAtomic, snapshot.scope)}{' '}
-                            used
-                          </span>
-                        </div>
-                      ) : (
-                        <FormActions align="start">
-                          <Button
-                            variant={BUTTON_VARIANT.PRIMARY}
-                            disabled={newDisabled}
-                            onClick={() => setView('new')}
-                          >
-                            <Plus size={16} />
-                            Create an API key
-                          </Button>
-                        </FormActions>
-                      )}
-                    </div>
-                  </li>
-                ) : (
-                  <li>
-                    {done(false, <Key size={14} />)}
-                    <div>
-                      <strong>Create an API key</strong>
-                      <small>
-                        Copy the full key when it is created. It is not shown
-                        again.
-                      </small>
-                      <FormActions align="start">
-                        <Button
-                          variant={BUTTON_VARIANT.PRIMARY}
-                          disabled={newDisabled}
-                          onClick={() => setView('new')}
-                        >
-                          <Plus size={16} />
-                          Create an API key
-                        </Button>
-                      </FormActions>
-                    </div>
-                  </li>
-                )}
-                {agent && (
-                  <li data-done={!!connection.setup}>
-                    {done(!!connection.setup, <PlugsConnected size={14} />)}
-                    <div>
-                      <strong>{'Connect ' + toolNames[agent]}</strong>
-                      <small>
-                        {agent === AGENT_TOOLS.CLAUDE_CODE
-                          ? 'Gyblos saves its own Claude Code settings and keeps the key in a private file that only you can read.'
-                          : 'Gyblos adds itself to ' +
-                            toolNames[agent] +
-                            ' and keeps the key in a private file that only you can read.'}
-                      </small>
-                      {connection.setup && (
-                        <>
-                          <Notice tone={TONE.SUCCESS}>
-                            {connectedHint[agent]}
-                          </Notice>
-                          {connection.setup.command && (
-                            <CodeBlock
-                              language={CODE_LANGUAGE.SHELL}
-                              title="Start Claude Code"
-                              code={connection.setup.command}
-                            />
-                          )}
-                          <p className="ui-help-text">
-                            Settings: {connection.setup.path} · Key file:{' '}
-                            {connection.setup.keyFile}
-                          </p>
-                        </>
-                      )}
-                      {connection.error && (
-                        <Notice tone={TONE.DANGER}>{connection.error}</Notice>
-                      )}
-                      {guideKey && (
-                        <FormActions align="start">
-                          <Button
-                            variant={
-                              connection.setup
-                                ? undefined
-                                : BUTTON_VARIANT.PRIMARY
-                            }
-                            disabled={connectLocked}
-                            onClick={() => connect(guideKey.id, agent)}
-                          >
-                            <PlugsConnected size={16} aria-hidden="true" />
-                            {connection.setup
-                              ? 'Connect again'
-                              : 'Connect ' + toolNames[agent]}
-                          </Button>
-                        </FormActions>
-                      )}
-                    </div>
-                  </li>
-                )}
-                {!agent && (
-                  <li data-done={configured.has('other')}>
-                    {done(
-                      configured.has('other'),
-                      <PlugsConnected size={14} />,
-                    )}
-                    <div>
-                      <strong>Copy the Base URL</strong>
-                      <small>Use it as the OpenAI or Anthropic base URL.</small>
-                      <CopyField
-                        label="Base URL"
-                        id="preview-base-url"
-                        value={state.url ?? ''}
-                        actionLabel="Copy Base URL"
-                        disabled={!state.url || locked || !guideKey}
-                        onCopy={() => {
-                          if (!guideKey) return;
-                          void run({
-                            action: USDC_API_ACTION.COPY_URL,
-                            id: guideKey.id,
-                          }).then((result) => {
-                            if (result && !result.error)
-                              markConfigured('other');
-                          });
-                        }}
-                      />
-                    </div>
-                  </li>
-                )}
-              </ol>
-            </section>
+            <AgentTools
+              guide={guide}
+              snapshot={snapshot}
+              url={state.url}
+              locked={locked}
+              newDisabled={newDisabled}
+              onNew={() => setView('new')}
+            />
+            {snapshot.keys.length > 0 && (
+              <ApiKeyTable
+                snapshot={snapshot}
+                locked={locked}
+                newDisabled={newDisabled}
+                onNew={() => setView('new')}
+                onConnect={choose}
+                onManage={(keyId) => go('detail', keyId)}
+              />
+            )}
             <MotionPresence>
               {view === 'new' && (
-                <Modal title="Create an API key" close={close}>
+                <Modal
+                  title={
+                    guide.tool === 'other'
+                      ? 'Create an API key'
+                      : 'New API key for ' + toolNames[guide.tool]
+                  }
+                  close={close}
+                >
                   <NewKey
+                    suggested={
+                      guide.tool === 'other' ? '' : toolNames[guide.tool]
+                    }
                     scope={snapshot.scope}
                     disabled={locked}
                     create={(name, limitAtomic) => {
@@ -634,7 +254,7 @@ export function UsdcApiKeys({
                             ),
                         );
                         if (created && !result?.error) {
-                          setGuideId(created.id);
+                          guide.setKey(created.id);
                           go('created', created.id);
                         }
                       });
@@ -669,7 +289,7 @@ export function UsdcApiKeys({
             </MotionPresence>
           </>
         )}
-        {notice && !connection.error && <p role="alert">{notice}</p>}
+        {notice && !guide.connection.error && <p role="alert">{notice}</p>}
       </div>
     </WorkspaceLayout>
   );
@@ -702,8 +322,12 @@ function KeyCreated({
         value={usdcApiKeyPreview(keyStatus)}
         actionLabel="Copy API key"
         disabled={busy || !state.copyable.includes(keyStatus.id)}
-        onCopy={() => {
-          void run({ action: USDC_API_ACTION.COPY_KEY, id: keyStatus.id });
+        onCopy={async () => {
+          const result = await run({
+            action: USDC_API_ACTION.COPY_KEY,
+            id: keyStatus.id,
+          });
+          return !!result && !result.error;
         }}
       />
       <FormActions>

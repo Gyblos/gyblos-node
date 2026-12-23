@@ -30,8 +30,8 @@ its deadline waiting for an execution slot returns HTTP 504 with
 1. The app starts its own local buyer. If it is not running, open **Billing →
    Limits → Manage chat budget** and choose **Retry local buyer** or **Connect a
    running buyer**.
-2. Open **API keys**.
-3. Choose **Create your first API key** or **New API key**, then enter a
+2. Open **Connect agents** and choose a tool.
+3. Choose **Create API key**, or **+** beside **API keys**, then enter a
    **Name** and a **Limit for this key** in the displayed asset. A limit of `0`
    allows free models only.
 4. Choose **Create API key**.
@@ -67,10 +67,10 @@ Clients send the key as a bearer token to the Base URL:
 curl "$BASE_URL/models" -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
-Replace `BASE_URL` with the Base URL shown in **API keys**, and set
-`GYBLOS_API_KEY` to the copied key. A client may send the same key in both
-`Authorization: Bearer` and `x-api-key`; sending two different credentials in
-one request is rejected.
+Replace `BASE_URL` with the Base URL shown for **Other tools** in **Connect
+agents**, and set `GYBLOS_API_KEY` to the copied key. A client may send the same
+key in both `Authorization: Bearer` and `x-api-key`; sending two different
+credentials in one request is rejected.
 
 The supported interfaces are OpenAI Chat Completions, OpenAI Responses and
 Anthropic Messages, including text history and streaming. Tool requests need a
@@ -80,9 +80,9 @@ its limit.
 
 ## Connect a coding agent
 
-1. In **API keys**, choose the tool under **Connect a tool** (or **Connect a
-   tool** in the dialog that a key's gear button opens, which selects that key).
-2. Pick the key under **Choose an API key**.
+1. In **Connect agents**, choose the tool under **Choose your coding tool** (or
+   the link button beside a key, which selects that key).
+2. Pick the key in the first step.
 3. Choose **Connect OpenCode**, **Connect Codex**, **Connect Pi** or **Connect
    Claude Code**. **Other tools** creates a key, copies it once in the **API key
    created** dialog, and then copies the Base URL.
@@ -190,9 +190,11 @@ with another seller within the wallet balance, the continue limit and
 `max_channels`. With continuation enabled by the owner, a delegated request can
 replace an exhausted healthy channel with the same seller, subject to the
 continue limit (live channels only), the full per-channel deposit and the key's
-remaining allowance. Other replacements require owner review.
-`pnpm buyer:auto off` returns Auto to free offers only; restart the buyer
-afterwards.
+remaining allowance. With a continue limit it can also open a new channel with a
+seller whose channel was closed or expired; without one, that waits for a
+question from the owner, unless the closed channel was never charged. Other
+replacements require owner review. `pnpm buyer:auto off` returns Auto to free
+offers only; restart the buyer afterwards.
 
 ## Errors a client sees
 
@@ -200,6 +202,7 @@ afterwards.
 | ----------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `BUYER_KEY_LIMIT_REACHED`     | 400                                                         | The key's remaining limit cannot cover this request; nothing was sent                                                                                                                                                                           |
 | `PAID_BUYER_BALANCE_FREEING`  | 429                                                         | An idle channel could not be checked or closed in time, so the request was not sent; the channel may still be closing. Send the request again later.                                                                                            |
+| `PAID_BUYER_SELLER_PAUSED`    | 429                                                         | The seller is not taking paid questions from this buyer right now; nothing was sent. It takes them again within an hour. Use another seller until then.                                                                                         |
 | `INSUFFICIENT_WALLET_BALANCE` | 402                                                         | The wallet cannot fund the channel deposit; nothing was sent or signed. The body carries `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (public address) and `gyblos_never_sent: true`, with `x-should-retry: false` |
 | `BUYER_KEY_REVOKED`           | 403                                                         | The key was revoked; nothing was sent                                                                                                                                                                                                           |
 | `BUYER_KEY_NEEDS_REVIEW`      | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger could not be saved, or a reservation is unclear.                                                                                                                                                                                 |
@@ -213,9 +216,8 @@ its proof; without it, the request is refused before it is sent with 503
 carries no `x-should-retry: false`, because the buyer clears the review by
 itself and a later retry can succeed. While a seller has a reservation under
 review, the buyer does not probe that seller's pending channel opening for
-absence. Explicit recovery (the withdraw command) still runs that proof on it.
-Channel close refuses a channel that is still opening, so it does not run the
-proof on one.
+absence. Explicit recovery (the withdraw command) and channel close still run
+that proof on it.
 
 `BUYER_KEY_NEEDS_REVIEW` is for the key ledger itself: when it cannot be saved,
 every chat request that reaches execution is refused with it before seller
@@ -235,8 +237,7 @@ When the seller confirms that its channel holds no reservation, the buyer
 releases the request and the key reservation and returns 503
 `PAID_EXECUTION_ENGINE_UNAVAILABLE`. When that confirmation is not possible, the
 buyer's bounded automatic check releases a request it never signed a voucher
-for, and **Connect agents → Review payments** in Desktop runs the same check.
-Nothing that could have been charged is released.
+for. Nothing that could have been charged is released.
 
 Once streaming starts, the HTTP status stays 200. Chat Completions sends a final
 data event with `error.code`. Anthropic Messages sends an `error` event with
@@ -297,8 +298,8 @@ same key.
 A cancellation proven to precede financial preparation and dispatch releases its
 own reservation. An interrupted paid reservation, a failed write or an
 inconsistent state fails closed. An unknown reservation blocks requests to its
-own seller, from every key and from the operator, and the creation of new keys;
-requests to other sellers continue. Its amount stays counted against the key's
+own seller, from every key and from the operator; requests to other sellers
+continue and new keys can be created. Its amount stays counted against the key's
 limit. Revocation stays available and does not clear an obligation. After a
 restart, a reservation whose question no pool row, journal or closed channel of
 its seller holds is released at zero: the buyer records a question before it

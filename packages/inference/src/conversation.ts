@@ -11,6 +11,7 @@ import {
   EngineError,
   type ChatTokenizer,
   type Engine,
+  type EngineInput,
   type EngineResult,
   type EngineUsage,
 } from '@gyblos/protocol/engine';
@@ -82,6 +83,7 @@ interface GenerationOptions {
   generated?: (durationNs: number) => void;
   onFinalUsage?: (usage: InferenceResult['usage']) => void;
   onFragment?: () => Promise<void>;
+  onRunningUsage?: EngineInput['onRunningUsage'];
 }
 export async function generateInference(
   options: GenerationOptions,
@@ -100,6 +102,7 @@ export async function generateInference(
       : {}),
     signal: options.signal,
     ...(options.onFragment && { onFragment: options.onFragment }),
+    ...(options.onRunningUsage && { onRunningUsage: options.onRunningUsage }),
     ...(options.onFinalUsage &&
       options.meter.mode === CONTROL_METERING_MODES.DECLARED && {
         onFinalMetering(generated: string, reported: EngineUsage) {

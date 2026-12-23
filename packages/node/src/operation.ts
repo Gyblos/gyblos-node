@@ -26,3 +26,15 @@ export async function disposeWhenReady<T extends { dispose(): Promise<void> }>(
     void resource?.then((late) => late.dispose()).catch(() => undefined);
   await ready?.dispose();
 }
+
+export function trackOperation<T>(
+  pending: Set<Promise<unknown>>,
+  operation: Promise<T>,
+) {
+  pending.add(operation);
+  void operation.then(
+    () => pending.delete(operation),
+    () => pending.delete(operation),
+  );
+  return operation;
+}

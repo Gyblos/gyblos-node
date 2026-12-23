@@ -9,9 +9,9 @@ download, first launch and everyday use, and
 [apps/desktop/DESIGN.md](../apps/desktop/DESIGN.md) owns the visual system.
 
 The app is experimental. It pays on Solana devnet (**Testnet**) or Solana
-mainnet (**Mainnet**), chosen in the title bar. Release packages are signed once
-the signing accounts are set up ([desktop-signing.md](desktop-signing.md));
-until then they are unsigned.
+mainnet (**Mainnet**), chosen in the title bar when **Settings → Developer
+mode** is on. Release packages are signed once the signing accounts are set up
+([desktop-signing.md](desktop-signing.md)); until then they are unsigned.
 
 ## Desktop sign-in
 
@@ -38,15 +38,29 @@ inference. Chat, private key export and API key handlers remain unregistered.
 
 ## Screens
 
-| Screen   | What it does                                                                                     |
-| -------- | ------------------------------------------------------------------------------------------------ |
-| Chat     | Saved conversations and drafts; the composer picks model, thinking, tools and payment method     |
-| Models   | Searchable model list with a network check against the discovery index                           |
-| Plugins  | Web tools; unavailable services show as unavailable                                              |
-| API keys | Buyer API keys, their Base URL and limits, and agent setup ([buyer API keys](buyer-api-keys.md)) |
-| Usage    | Chat and agent usage history; pick 24h, 7d, 30d or All                                           |
-| Billing  | Overview and wallet access, payment channels, payment history and spending limits                |
-| Settings | Appearance, payment channels, the buyer promo code, the design-system preview and versions       |
+| Screen         | What it does                                                                                               |
+| -------------- | ---------------------------------------------------------------------------------------------------------- |
+| Connect agents | Agent setup, buyer API keys, their Base URL and limits ([buyer API keys](buyer-api-keys.md))               |
+| Models         | Searchable model list with filters, favorites, comparison and a network check against the discovery index  |
+| Chat           | Saved conversations and drafts; the composer picks model, thinking, tools and payment method               |
+| Usage          | Chat usage history by chat or by model; pick 24h, 7d, 30d or All                                           |
+| Billing        | Overview and wallet access, payment channels, payment history and spending limits                          |
+| Plugins        | Web tools; unavailable services show as unavailable                                                        |
+| Settings       | Appearance, payment channels, the buyer promo code, Developer mode, the design-system preview and versions |
+
+**Quick actions** (the sidebar's magnifier, ⌘K or Ctrl+K) finds a screen, a
+model or a saved chat.
+
+Holding Enter acts once: the window drops the repeated presses
+(`ignoreHeldEnter`), so an Enter that closes a dialog or opens a menu never also
+sends the draft or picks a paid offer. Shift+Enter still repeats new lines in
+the message box.
+
+A free choice never becomes a paid one by itself. If the free offer of a model
+leaves while its sellers window or the model menu is open, **Cheapest** stops
+being a choice there, and the model's row opens its sellers instead of picking
+the paid offer (`seller-pick.ts`). The window keeps the choice and that memory
+if the list of offers is empty for a moment.
 
 The status bar shows **Update to** when the latest GitHub release is newer than
 the app and includes a build for this platform. Pressing it opens a small window
@@ -127,38 +141,65 @@ open channels · USDC** from one calculation with Billing: `composerFigures` in
 `composer-funding.ts` takes the wallet balance from the funding observation and
 the open-channel sum from `useOpenChannels`, which reads `desktop:channels-list`
 and is read again when a request starts or ends and when the wallet balance
-changes. Total is Available plus In open channels, and reads "Unknown" while a
-deposit is opening, because that deposit may still be in the wallet. When a
-deposit enters, opens in or leaves a channel, and when the first list names a
-live channel, Total waits for a balance read that started after the change
-(`moneyAgreement`), so a new deposit is never counted twice. A read that
-overlaps an older one counts as old, because the main process may answer both
-with the older result. If the new read fails, the balance is marked "· last
-checked" and the read is tried again at the pace below. Spending from an open
-channel moves no wallet money, so it needs no new balance read. While a channel
-is opening, the bar lists the channels again every ten seconds. When the buyer
-accepts to prepare the channel of a seller you picked, the bar lists them at
-once and then every five seconds for one minute, so the deposit shows before you
-ask anything. When a wallet balance read fails, `composerFigures` keeps the last
-verified balance from the observation, marked "· last checked", and Total reads
-"Unknown", because that amount plus a deposit made since it would count the
-deposit twice. `balanceRetryDelay` in `status-balance.ts` retries the read in
-the background after 5 seconds, 15 seconds, one minute and then every two
-minutes until the balance is known, also when no answer came at all, without
-clearing the figures shown (`BALANCE_RETRY` in `ui/constants.ts`). The main
-process asks the running buyer for the balance (`GET /v1/gyblos/balance`), so a
-signed-in mainnet buyer reads it through the
-[RPC proxy](rpc-proxy.md#buyer-routing); it reads the configured RPC itself only
-when the buyer does not answer. When the buyer starts paying from another
-wallet, for example after a restore, or stops while it switches, the main
-process tells the window (`desktop:x402-payer`), which reads the status and the
-balance again; reading the status also starts a stopped buyer. An unknown figure
-with no earlier amount reads "Unknown", never 0. If the chat has a spending
-limit, no error is shown, and the bar is not showing "Review payment", the bar
-shows the percent of it that is spent, and "Free models only" at a zero limit.
-"Review payment" appears whenever an unfinished payment needs review, with or
-without a limit. With no spending limit the bar shows no percent item. A pick
-the pool refuses opens one notice, and the pool's reason decides which one.
+changes. Total is Available plus In open channels. While a deposit is opening,
+the wallet balance may still include it, so the bar compares the balance with
+the last one it confirmed before the opening (`knownTotal`): the same balance
+means the deposit is still in the wallet, and Available leaves it out; a balance
+lower by exactly the deposit means it has left. In both cases Total stays the
+confirmed one. Total reads "Unknown" when anything else moved, when a channel is
+returning its money, when the app started during the opening, and one minute
+after the last reading that confirmed it. While Total is unknown during an
+opening, Available is the wallet balance as read, which may still include the
+deposit. The minute counts from the start of that balance read. While a question
+runs and no recent reading confirms the Total, the bar reads the wallet again,
+about once a minute at most. A balance cannot tell the deposit from another
+transfer of exactly the same amount made after that last reading. A seller can
+close an idle channel by itself, and its refund can reach the wallet before the
+app lists the channel as closed. When the balance grows by exactly what one or
+more listed channels would return (`refundUnseen`), Total reads "Checking…" and
+the bar lists the channels every ten seconds while Chat is open, until the list
+or the balance explains the amount. After twelve minutes (`unseenRefundMs`) the
+amount counts as other money: by then the reconciler has usually checked a
+channel idle for ten minutes on chain, but not when that check failed or a
+request there is unfinished. New readings do not restart that wait; another
+movement of money does. A top-up of that same amount, however small, waits the
+same way. The match is exact, so a refund is not recognized when it arrives
+together with another unexplained movement, when the seller settled less than
+the app recorded, or before the first reading after the app starts; Total then
+counts it twice until the app sees the channel closed. When a deposit enters,
+opens in or leaves a channel, and when the first list names a live channel,
+Total waits for a balance read that started after the change (`moneyAgreement`),
+so a new deposit is never counted twice. A read that overlaps an older one
+counts as old, because the main process may answer both with the older result.
+If the new read fails, the balance is marked "· last checked" and the read is
+tried again at the pace below. Spending from an open channel moves no wallet
+money, so it needs no new balance read. While a channel is opening, the bar
+lists the channels again every ten seconds. When the buyer accepts to prepare
+the channel of a seller you picked, the bar lists them at once and then every
+five seconds for one minute, so the deposit shows before you ask anything. When
+the picked seller cannot be checked, the bar reads the wallet balance alone and
+shows it; the seller stays unchecked, so the question is still held back. When a
+wallet balance read fails, `composerFigures` keeps the last verified balance
+from the observation, marked "· last checked", and Total reads "Unknown",
+because that amount plus a deposit made since it would count the deposit twice.
+`balanceRetryDelay` in `status-balance.ts` retries the read in the background
+after 5 seconds, 15 seconds, one minute and then every two minutes until the
+balance is known, also when no answer came at all, without clearing the figures
+shown (`BALANCE_RETRY` in `ui/constants.ts`). The main process asks the running
+buyer for the balance (`GET /v1/gyblos/balance`), so a signed-in mainnet buyer
+reads it through the [RPC proxy](rpc-proxy.md#buyer-routing); it reads the
+configured RPC itself only when the buyer does not answer. When the buyer starts
+paying from another wallet, for example after a restore, or stops while it
+switches, the main process tells the window (`desktop:x402-payer`), which reads
+the status and the balance again; reading the status also starts a stopped
+buyer. An unknown figure with no earlier amount reads "Unknown", never 0. If the
+chat has a spending limit, no error is shown, and the bar is not showing "Review
+payment", the bar shows the percent of it that is spent, and "Free models only"
+at a zero limit. "Review payment" appears, with or without a limit, only when an
+unfinished payment stops every new question; a question in doubt stops only its
+own seller and does not show it. The percent counts the most each question in
+doubt can cost. With no spending limit the bar shows no percent item. A pick the
+pool refuses opens one notice, and the pool's reason decides which one.
 **Channel spending limit reached** (`ChannelLimitNotice.tsx`) opens only when
 the continue limit you set does not cover the new deposit. It shows the limit,
 **Deposits in channels** (the full deposit of each open channel plus any locked
@@ -321,11 +362,13 @@ and refreshes the observation. **Check channel status** in the chat budget
 requests a bounded pool check. Both can record a verified return without opening
 a channel, sending a question or starting a withdrawal. A budget check reads the
 pool again under the original deadline and leaves unsigned bills and uncertain
-requests blocked. If another pass is running, try again after it finishes. When
-an API key reservation needs review, **Check status** first checks for finalized
-evidence and reconciles the reservation when possible. **Refresh wallet** only
-updates the observation. When the key ledger needs review, **Connect agents →
-Review payments** runs the same check first and opens **Billing** only if the
+requests blocked for their own seller. If another pass is running, try again
+after it finishes. When an API key reservation needs review, **Check status**
+first checks for finalized evidence and reconciles the reservation when
+possible. **Refresh wallet** only updates the observation. The app checks an API
+key reservation in doubt by itself, and the keys stay usable with other sellers
+meanwhile. **Connect agents → Review payments** appears only when the key ledger
+itself cannot be used; it runs the same check first and opens **Billing** if the
 review remains. Before sending to a pinned paid seller, Chat checks the channel
 again and keeps the draft if spending is blocked. A known short wallet does not
 block the send: when idle channels cannot free enough balance either, the buyer
@@ -395,8 +438,9 @@ buyer stops choosing that seller for later paid requests until it restarts or
 the bounded list releases it. Its free offers stay available. Finishing does not
 submit a deferred aggregate payment or prove a refund.
 
-The title bar's **Payment network** switch reads and changes the network through
-the `window.desktopNetwork` bridge (`network-model.ts`), held by one
+The title bar's **Payment network** switch, shown with Developer mode on or
+while on Testnet, reads and changes the network through the
+`window.desktopNetwork` bridge (`network-model.ts`), held by one
 `DesktopNetworkProvider` store per renderer. After a successful switch the main
 process reloads the window, because the window cancels navigation the renderer
 starts; if that reload does not finish (`DESKTOP_NETWORK.RELOAD_MS`), the app
@@ -431,10 +475,13 @@ mainnet USDC mints are labelled USDC; other assets show atomic units.
 - Metadata and the Chat route require bearer authentication, reject any
   `Origin`, and bind each request to the buyer's policy identifier. A restarted
   or reconfigured buyer cannot run under an old approval.
-- The host saves a private Chat permission and reservation before each send.
-  Unfinished or unverified payments block new messages and closing, including
-  after a restart. Only buyer proof that a request was never sent releases its
-  reservation.
+- The host saves a private Chat permission and reservation before each send. A
+  question whose charge is unknown blocks only its own seller, including after a
+  restart. The most it can cost stays committed against the chat budget, and the
+  app checks it in the background until its charge is proven. A budget record
+  that cannot be read, or an unfinished question of an old version without a
+  payment reference, still blocks every new message. Only buyer proof that a
+  request was never sent releases its reservation.
 - There is no automatic prompt retry, and the app never removes or retries a
   financial journal entry. Resolve uncertain payments with the buyer
   [recovery](recovery.md) commands. Commands that sign, such as
@@ -463,16 +510,17 @@ content is not encrypted.
   `BUYER_NOT_SENT_UNMAPPED`, never the remote text. When an earlier key
   reservation caused the refusal, the turn retains its spending review action.
   Editing a declined question preserves an existing draft in its conversation. A
-  budget status check cannot establish a charge for the specific turn. Check
-  status on a key review reads whether the authenticated key ledger currently
-  allows requests. A key review refusal asks clients to stop automatic retries.
-  Each client controls its retry behavior. Before streaming starts, a review
-  refusal returns HTTP 503 for Chat Completions and Anthropic Messages or HTTP
-  400 for Responses, with `x-should-retry: false` in each case. A stream that
-  has already started keeps HTTP 200 and signals the failure in its final event.
-  For interrupted paid responses it can reconcile local spending records against
-  verified payment evidence. When the original session is unavailable, review
-  the payment history in Billing → History.
+  budget status check does not itself establish a charge for the specific turn;
+  the review of a stopped paid answer below does. Check status on a key review
+  reads whether the authenticated key ledger currently allows requests. A key
+  review refusal asks clients to stop automatic retries. Each client controls
+  its retry behavior. Before streaming starts, a review refusal returns HTTP 503
+  for Chat Completions and Anthropic Messages or HTTP 400 for Responses, with
+  `x-should-retry: false` in each case. A stream that has already started keeps
+  HTTP 200 and signals the failure in its final event. For interrupted paid
+  responses it can reconcile local spending records against verified payment
+  evidence. When the original session is unavailable, review the payment history
+  in Billing → History.
 - A paid turn whose money is in doubt shows one notice that says what is known
   (`moneyTurn` in `money-turn.ts`, texts in `money-copy.ts`). An unconfirmed
   channel (`PAYMENT_SESSION_STATUS_UNKNOWN`) and a payment that could not be
@@ -480,7 +528,22 @@ content is not encrypted.
   charged and that the deposit may already be in a channel. An interrupted turn
   with no text says the charge is not known yet. **Check channels** opens
   **Billing → Channels** and sends nothing. A turn that kept partial text shows
-  **Check status** and **Review in Billing** instead.
+  **Check status** and **Review in Billing** instead, or **Edit question** once
+  its charge is recorded.
+- A stopped paid answer is under review until its charge is known. When the
+  buyer approved a charge and the seller accepted it, the buyer's own channel
+  record holds that amount, so the review records it as spent without reading
+  the chain and without waiting for the channel to close
+  (`acceptedRequestCharge` in `batch-request-review.ts`). The record is the same
+  channel approval a finished answer gets: it is the most the seller can settle
+  for that question. The amount can include a last part of the answer that never
+  arrived (see Block checkpoints in [payment sessions](payment-sessions.md)).
+  The chat saves the amount with the turn (`recordCharge` in `chat-state.ts`),
+  so a turn with partial text stops saying that its charge is unknown, and the
+  response and conversation details show the amount. **Spend** in conversation
+  details adds only the payments recorded on the selected network. A turn with
+  no text keeps its notice. Without that acceptance, the review still waits for
+  the channel's settlement.
 - A question the app itself stops before sending, or that the buyer proves it
   never sent, is never shown as an unknown charge, also while another payment is
   under review.
@@ -814,6 +877,56 @@ a renderer that never calls the bridge, exits nonzero. The smoke has no relays,
 discovery, engine, wallet, payment or remote access, and reads no node data.
 Native failures are reported without raw SDK errors, identities or socket
 addresses.
+
+### Paid journey in the real app
+
+```sh
+pnpm desktop:journey
+```
+
+`desktop:journey` builds the app from the source and walks a buyer's paid
+journey in it: sign in, create and fund a wallet, choose a paid model and ask at
+once, ask again, change model and return, a seller that answers 400, a channel
+opened without asking, an app that dies during an opening, a channel closed from
+Billing, and the wallet restored from its file on a second computer. A second
+case gives a wallet only one deposit and asks two sellers in turn: the first
+channel closes on its own to pay for the second, and that money may count only
+once. A third stops an answer halfway and asks the same seller again. A fourth
+checks that the app never sends a draft or picks a paid offer by itself. It is
+run by hand, is expected to take about fifteen minutes, and CI skips it. Run one
+at a time.
+
+To run only one case, name it:
+
+```sh
+GYBLOS_DESKTOP_JOURNEY=1 node --import tsx --test \
+  --test-name-pattern="one deposit once" tests/lab/desktop-journey.test.ts
+```
+
+What a stopped answer costs is read from the seller's own record, not assumed.
+
+Only the edges are synthetic: GitHub sign-in, the chain, the sellers and their
+engine come from the CLI end-to-end tests, in a temporary home. The chain
+confirms a transaction after 2 seconds and finalizes it 13 seconds later. The
+app runs hidden and never takes the focus, reads no installed profile and
+reaches no outside address.
+
+After every step the run compares what the window says (balance, openings,
+channels, charges, returned money and texts) with what the synthetic chain and
+the sellers' own records hold. A figure has 25 seconds to catch up with the
+chain; "Unknown" money is a difference after 5 seconds, a stopped answer that
+does not know its charge after 10 seconds, money that could not be read after 5
+seconds, and more money than exists (by over 0.001 USDC) at once. Channel rows
+are compared by model, amounts and state, not by seller or end time. Any
+difference fails the run, even when the payment itself is right. When a case
+ends it prints its temporary directory, which keeps one numbered screenshot per
+view and `report.json`, with each difference as `read` and `expected`, and the
+machine load at each step. Look at the screenshots too: the run compares money
+and known texts, not layout. With a heavily loaded machine, repeat a timing
+difference before treating it as a defect.
+
+The run needs Electron's own download. If it is missing the run fails and names
+the command: `node apps/desktop/node_modules/electron/install.js`.
 
 `desktop:package` builds an unsigned app for one target under
 `apps/desktop/dist/packages/`, and its release archives with `.sha256` files

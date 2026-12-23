@@ -74,6 +74,7 @@ export const BUYER_MODELS = {
 } as const;
 export const CATALOG_ROUTES = {
   refreshMs: NETWORK_CATALOG.REFRESH_MS,
+  rereadMs: 10_000,
   retryMs: 5_000,
   readMs: 30_000,
 } as const;
@@ -125,7 +126,6 @@ export const BUYER_SELECTION = {
 export const BUYER_DISCOVERY = {
   stateFile: 'discovery-state-v2.json',
   lockFile: 'discovery-state-v2.lock',
-  lockStaleMs: 30_000,
   schemaVersion: 1,
   maxPages: 8,
   wrapStart: { radix: 16, digits: 8, nodeIdDigits: 64 },

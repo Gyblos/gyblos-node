@@ -110,7 +110,8 @@ void test('pool does not credit a native refund whose final proof is temporarily
     now: rig.options.now,
     backend: async () => assert.fail('Recovery must not open another channel'),
   };
-  const recover = () => recoverBatchPool({ ...rig.options, paths });
+  const recover = () =>
+    recoverBatchPool({ ...rig.options, paths, waitForFinal: false });
   await recover();
   await recover();
   rig.grace();

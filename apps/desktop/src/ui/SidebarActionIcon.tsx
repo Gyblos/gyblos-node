@@ -1,4 +1,7 @@
 // Decorative sidebar choreography moves meaningful icon parts without changing the hit target.
+import { useId, type ReactNode } from 'react';
+
+import { SIDEBAR_ACTION, SIDEBAR_TYPING_POSITIONS } from './constants';
 import {
   ChatCircle,
   GearSix,
@@ -9,10 +12,7 @@ import {
   Wallet,
   Wrench,
   X,
-} from '@phosphor-icons/react';
-import { useId, type ReactNode } from 'react';
-
-import { SIDEBAR_ACTION, SIDEBAR_TYPING_POSITIONS } from './constants';
+} from './Icons';
 
 const GLYPHS = {
   [SIDEBAR_ACTION.CREATE]: Plus,

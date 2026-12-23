@@ -132,31 +132,6 @@ export async function readReceiptFile(path: string) {
     await file.close();
   }
 }
-export async function receiptLock(path: string) {
-  const file = await open(
-    path,
-    constants.O_CREAT |
-      constants.O_EXCL |
-      constants.O_WRONLY |
-      constants.O_NOFOLLOW |
-      constants.O_NONBLOCK,
-    FILE_MODES.privateFile,
-  );
-  try {
-    await checked(file, path);
-  } catch (error) {
-    await file.close();
-    throw error;
-  }
-  return async () => {
-    try {
-      await checked(file, path);
-      await unlink(path);
-    } finally {
-      await file.close();
-    }
-  };
-}
 export async function writeReceiptFile(
   path: string,
   text: string,

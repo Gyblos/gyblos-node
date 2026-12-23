@@ -152,6 +152,7 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
     doctor: ['tests/lab/cli-e2e-seller-doctor.test.ts'],
     'config validate': ['tests/lab/cli-e2e-config-validate.test.ts'],
     'buyer code': [
+      'tests/lab/cli-e2e-promo-paid.test.ts',
       'tests/lab/cli-e2e-promo-code.test.ts',
       'tests/lab/cli-e2e-buyer-causes.test.ts',
     ],

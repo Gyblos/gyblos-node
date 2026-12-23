@@ -1,4 +1,3 @@
-import { CheckSquare, Square } from '@phosphor-icons/react';
 import type { Paragraph, PhrasingContent, Root, RootContent } from 'mdast';
 import {
   Children,
@@ -19,6 +18,7 @@ import { DESKTOP_LINK } from '../links/model';
 import { codeLanguageFromName, type CodeLanguage } from './code-highlight';
 import { CodeBlock } from './CodeBlock';
 import { DataCell, TableRow } from './DataTable';
+import { CheckSquare, Square } from './Icons';
 import { stabilizeStreamingMarkdown } from './markdown-stream';
 import { ScrollTable } from './ScrollTable';
 

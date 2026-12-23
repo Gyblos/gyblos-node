@@ -25,11 +25,11 @@ import {
   spendableAtomic,
   type PoolContext,
 } from './batch-pool-authority';
+import { markInterruptedOpenings } from './batch-pool-interrupted';
 import {
   budget,
   covers,
   holdsNoDeposit,
-  markInterruptedOpenings,
   noteLive,
   poolLive,
   returnedRow,
@@ -322,6 +322,8 @@ export async function openBatchBuyerPool(
           Object.hasOwn(record.requests, requestId)
         )
           return sessionFail(SESSION_CODES.UNVERIFIED);
+        if (record.state === SESSION_STATES.CLOSING)
+          return sessionFail(SESSION_CODES.CLOSED);
         await store.update((next) => {
           const row = next.entries.find(
             (entry) => entry.terms.sellerNodeId === id,

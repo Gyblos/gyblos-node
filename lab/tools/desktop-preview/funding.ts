@@ -29,13 +29,19 @@ import {
   PREVIEW_QUERY,
   PREVIEW_REFRESH,
   PREVIEW_SHORT_WALLET,
+  type PreviewExhausted,
   type PreviewExhaustedChoice,
 } from './constants';
 import { PREVIEW_MONEY_TURN, previewMoneyTurn } from './money-messages';
 
 declare global {
   interface Window {
-    previewFunds?: { atomic: number; open: boolean; channelOpen?: boolean };
+    previewFunds?: {
+      atomic: number;
+      open: boolean;
+      channelOpen?: boolean;
+      host?: 'chat' | 'payments';
+    };
   }
 }
 
@@ -50,12 +56,16 @@ export function previewChannelDepositAtomic(query: URLSearchParams) {
 }
 
 export function previewContinueAtomic(query: URLSearchParams) {
+  const unset =
+    query.get('review') === PREVIEW_FAILURE.CONTINUE_LIMIT
+      ? String(PREVIEW_CONTINUE.REACHED_ATOMIC)
+      : null;
   const limit = query.get(PREVIEW_CONTINUE.QUERY);
-  if (!limit) return String(PREVIEW_CONTINUE.DEFAULT_ATOMIC);
+  if (!limit) return unset;
   try {
     return String(usdcToAtomic(limit));
   } catch {
-    return String(PREVIEW_CONTINUE.DEFAULT_ATOMIC);
+    return unset;
   }
 }
 
@@ -66,6 +76,20 @@ export function previewMaxChannels(query: URLSearchParams) {
     count <= PREVIEW_POOL.MAX_LIMIT
     ? count
     : PREVIEW_POOL.MAX_DEFAULT;
+}
+
+export function previewExhaustedAfterLimit(
+  exhausted: PreviewExhausted | undefined,
+  nextAtomic: string,
+): PreviewExhausted | undefined {
+  if (!exhausted || exhausted.limit === undefined) return exhausted;
+  const next = BigInt(nextAtomic);
+  const limit = BigInt(exhausted.limit);
+  if (exhausted.state === PREVIEW_EXHAUSTED_STATE.LIMIT && next > limit)
+    return { ...exhausted, state: PREVIEW_EXHAUSTED_STATE.CONTINUED };
+  if (exhausted.state === PREVIEW_EXHAUSTED_STATE.CONTINUED && next <= limit)
+    return { ...exhausted, state: PREVIEW_EXHAUSTED_STATE.LIMIT };
+  return exhausted;
 }
 
 export function previewExhaustedFixture(
@@ -82,7 +106,11 @@ export function previewExhaustedFixture(
           ? PREVIEW_EXHAUSTED_STATE.STOP
           : null;
   if (!state) return;
-  Object.assign(window, { previewExhausted: { state, seller } });
+  const limit =
+    state === PREVIEW_EXHAUSTED_STATE.LIMIT
+      ? previewContinueAtomic(query)
+      : undefined;
+  Object.assign(window, { previewExhausted: { state, seller, limit } });
 }
 
 export function previewExhaustedDefault(
@@ -150,9 +178,9 @@ export function previewFundingAtomic(mode: string | null) {
 
 export function previewMainnet() {
   const query = new URLSearchParams(location.search);
-  return (
-    query.get(PREVIEW_QUERY.NETWORK) === PREVIEW_QUERY.NETWORK_MAINNET ||
-    query.get(PREVIEW_QUERY.TESTNET) === PREVIEW_QUERY.TESTNET_HIDDEN
+  return !(
+    query.get(PREVIEW_QUERY.DEVELOPER) === PREVIEW_QUERY.DEVELOPER_ON &&
+    query.get(PREVIEW_QUERY.NETWORK) === PREVIEW_QUERY.NETWORK_TESTNET
   );
 }
 
@@ -225,7 +253,9 @@ export function previewPoolLimit(
   const fixture = window.previewChannelLimit;
   if (!fixture) return null;
   if (fixture.state === PREVIEW_CHANNEL_LIMIT_STATE.LIMIT) {
-    const limit = BigInt(continueAtomic ?? previewContinueAtomic(query));
+    const saved = continueAtomic ?? previewContinueAtomic(query);
+    if (saved === null) return null;
+    const limit = BigInt(saved);
     const deposit = BigInt(
       window.previewSettings?.channelDepositAtomic ??
         previewChannelDepositAtomic(query),
@@ -263,6 +293,7 @@ function previewChannel(
     usedAtomic,
     depositAtomic: PREVIEW_CHANNEL_LIST.DEPOSIT_ATOMIC,
     depositPending: state === BUYER_CHANNEL_STATES.OPENING,
+    refundSettled: false,
     expiresAt: Date.now() + PREVIEW_CHANNEL_LIST.EXPIRES_IN_MS,
     returnsAtomic: null,
     withdrawDelaySeconds: 0,

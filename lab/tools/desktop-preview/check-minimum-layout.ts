@@ -1,3 +1,11 @@
+export function skipTimers(skippedMs: number) {
+  const later = window.setTimeout.bind(window);
+  Object.defineProperty(window, 'setTimeout', {
+    value: (run: () => void, ms?: number) =>
+      ms === skippedMs ? 0 : later(run, ms),
+  });
+}
+
 export async function checkMinimumLayout() {
   const maxAttempts = 100;
   const pollMs = 50;
@@ -63,13 +71,12 @@ export async function checkMinimumLayout() {
   if (!menu) throw new Error('Missing model menu');
   if (menu.querySelector('.pk-balance-line'))
     throw new Error('Duplicated picker balance');
-  const labels = Array.from(
-    actions.querySelectorAll('.dropdown-footer'),
-    (item) => item.textContent?.trim(),
+  const labels = Array.from(actions.querySelectorAll('button'), (item) =>
+    item.getAttribute('aria-label'),
   );
   if (labels.join('|') !== 'Add funds|View all models')
     throw new Error('Missing compact funds actions');
-  for (const action of Array.from(actions.querySelectorAll('.dropdown-footer')))
+  for (const action of Array.from(actions.querySelectorAll('button')))
     fits(action, menu);
   if (!release) throw new Error('Missing balance release');
   const long = { ...settled, balanceAtomic: '1234567890123456789' };
@@ -218,7 +225,7 @@ export async function checkMinimumLayout() {
     '.pk-composer-tab .pk-tab-item[aria-live="polite"][aria-busy="false"]',
   );
   if (
-    !refreshed.textContent?.includes('Balance · last checked ·') ||
+    !refreshed.textContent?.includes('Balance, last checked,') ||
     !refreshed.textContent.includes('3.00')
   )
     throw new Error('Missing accessible refreshed balance');

@@ -45,17 +45,16 @@ and choose **Save**.
 
 ## Create an API key [#create-an-api-key]
 
-1. In the app, open **API keys**. If it asks you to connect your buyer, choose **Open Billing** and
+1. In the app, open **Connect agents**. If it asks you to connect your buyer, choose **Open Billing** and
    start it there.
-2. Choose **Create your first API key** or **New API key**, enter a **Name** and a **Limit for this key**, then choose **Create API key**.
+2. Under **Choose your coding tool**, choose your tool. Choose **Create API key**, or **+** beside **API keys** if you already have one, enter a **Name** and a **Limit for this key**, then choose **Create API key**.
    The limit is the total this key may spend, in USDC on the selected network: test USDC on Testnet, real
    USDC on Mainnet. It never resets and can't be raised later.
    A limit of `0` allows free models only.
 3. The **API key created** dialog shows the key masked. Choose **Copy API key** now: it is the only time
-   the full key is copied. For OpenCode, Codex CLI, pi or Claude Code, choose **Connect a tool** and continue
-   with [Connect a coding agent](#connect-a-coding-agent). For other tools, choose **Other tools** under
-   **Connect a tool**, then **Create an API key** and **Copy API key** in the dialog that opens, and
-   **Copy Base URL**. Paste the key straight into your tool. A copied key is cleared from the clipboard after
+   the full key is copied. For OpenCode, Codex CLI, pi or Claude Code, continue
+   with [Connect a coding agent](#connect-a-coding-agent). For any other tool, choose **Other tools**,
+   then **Create API key** and **Copy API key** in the dialog that opens, and **Copy Base URL**. Paste the key straight into your tool. A copied key is cleared from the clipboard after
    30 seconds.
 
 The app never shows the full key again. The full key can be copied only while its create dialog is open and within 10 minutes after creation. A key appears as a masked preview, `gyb_••••abcd`, with its last
@@ -72,9 +71,9 @@ it changed, update your tool or choose **Connect again**.
 
 The app connects OpenCode, Codex CLI, pi and Claude Code for you, with every model it can use:
 
-1. In **API keys**, choose the tool under **Connect a tool**, or choose **Connect a tool** in the dialog that a key's gear
-   button (**Manage**) opens.
-2. Under **Choose an API key**, pick the key the tool will use.
+1. In **Connect agents**, choose the tool under **Choose your coding tool**. The link button beside a key does the
+   same with that key already selected.
+2. In the first step, pick the key the tool will use.
 3. Choose **Connect OpenCode**, **Connect Codex**, **Connect Pi** or **Connect Claude Code**.
 
 The app saves the key in a private key file in its data folder as soon as you create it, `agent-keys/<key ID>.key`.
@@ -323,7 +322,7 @@ What happens when a seller fails depends on how far the answer got:
 | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Before any text reached your tool                                      | Gyblos sends the request to another seller of the same model, at most three in total, within 180 seconds                                                                                                                                                                                                                                                                                                                                                               |
 | After text reached your tool                                           | The request ends with an error; the answer is not restarted elsewhere                                                                                                                                                                                                                                                                                                                                                                                                  |
-| The seller answers busy before any text was sent                       | Gyblos tries another seller of the same model; with none, it asks the same seller again every 2 seconds until your request is cancelled or reaches its deadline                                                                                                                                                                                                                                                                                                        |
+| The seller answers busy before any text was sent                       | If your buyer has a payment channel with that seller, Gyblos asks it again for about 3 seconds first. Then it tries another seller of the same model; with none, it asks the same seller again every 2 seconds until your request is cancelled or reaches its deadline                                                                                                                                                                                                 |
 | The seller itself answers with an error (daily limit, engine failure)  | The request ends with that error                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | The seller reports more than twice Gyblos's own estimate of its answer | The answer is delivered and billed within your limits. Gyblos stops choosing that seller for later paid requests, and its free offers stay available, until your buyer restarts or sixteen other overbilled sellers have since been stopped. Paid requests go to another seller of the same model. A paid request pinned to that seller is refused, unless your buyer lets a pinned request move to another seller. If no other seller is available, the request fails |
 
@@ -365,10 +364,11 @@ finishes, and `usage` counts everything it generated.
 | 400 `BUYER_KEY_LIMIT_REACHED`                                                        | The key's remaining limit can't cover this request; nothing was sent. Create a new key                                                                                                                                                                   |
 | 402 `INSUFFICIENT_WALLET_BALANCE`                                                    | The wallet can't fund the channel deposit; nothing was sent or signed. The error carries `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (the wallet's public address), `gyblos_never_sent: true`, and `x-should-retry: false` |
 | 429 `PAID_BUYER_BALANCE_FREEING`                                                     | An idle channel could not be checked or closed in time to free its deposit, so the request was not sent; the channel may still be closing. Send the request again later. The error carries `gyblos_never_sent: true`                                     |
+| 429 `PAID_BUYER_SELLER_PAUSED`                                                       | The chosen seller isn't taking paid questions from you right now, so the request was not sent. It takes them again within an hour; until then, use another seller. The error carries `gyblos_never_sent: true`                                           |
 | 403 `BUYER_KEY_REVOKED`                                                              | The key was revoked; nothing was sent                                                                                                                                                                                                                    |
 | 404                                                                                  | The app can't use that model; the message lists the ones it can                                                                                                                                                                                          |
 | 503                                                                                  | No seller is available. `Retry-After` suggests when to try again; retrying is your decision                                                                                                                                                              |
-| 503 (Chat Completions, Anthropic Messages), 400 (Responses) `BUYER_KEY_NEEDS_REVIEW` | The API key ledger requires review. Choose **Review payments** in **Connect agents**.                                                                                                                                                                    |
+| 503 (Chat Completions, Anthropic Messages), 400 (Responses) `BUYER_KEY_NEEDS_REVIEW` | The charge of this request is not known yet, or the API key ledger requires review. The buyer checks an unknown charge by itself. If **Connect agents** shows **Review payments**, choose it.                                                            |
 | 504                                                                                  | The local queue deadline expired or the seller timed out                                                                                                                                                                                                 |
 
 If the deadline expires in the local queue, the 504 error includes `gyblos_never_sent: true`. You can retry safely.
@@ -386,6 +386,8 @@ When a seller's engine fails before sending any output, the buyer releases that 
 Once streaming starts, the HTTP status stays 200. Chat Completions sends a final data event with `error.code`. Anthropic Messages sends an `error` event with `error.code`. Responses sends a `response.failed` event with `response.error.gyblos_code`.
 
 If the buyer confirms a cancellation before payment preparation and dispatch, the reserved allowance becomes available again.
+
+When your tool closes the connection during a paid answer, the answer stops there. You pay for your question and the text your buyer had already received, and the key is charged that amount instead of the maximum. If no text had arrived, nothing is charged. This needs a seller on a current version.
 
 Errors use each API's own shape, so SDKs raise their usual exceptions. For other problems, see
 [Troubleshooting](/en/help/troubleshooting#buyer-and-desktop).

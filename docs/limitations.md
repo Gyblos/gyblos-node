@@ -112,15 +112,11 @@ For seller fees and channel closure, see
 - A recounted paid request that offers callable tools uses whole-response
   execution because tool output cannot be certified in blocks. The seller spends
   the generation before any approval, and a disconnecting or malicious buyer can
-  leave that answer unpaid. The per-buyer budget counts an unpaid long or
-  callable-tool execution's duration, at least 75 seconds, except a seller-side
-  engine or internal failure before output reached the buyer. A request that
-  reaches its time limit counts even when no output reached the buyer. The
-  seller refuses those requests from that buyer after 10 counted minutes in one
-  hour; one execution can still run up to its deadline before it counts. Other
-  short requests do not use that budget. At any length, the seller does not
-  start that buyer's next request on the channel while the answer awaits
-  approval.
+  leave that answer unpaid. The
+  [per-buyer budget](payment-sessions.md#long-requests) limits this; one
+  execution can still run up to its deadline before it counts. At any length,
+  the seller does not start that buyer's next request on the channel while the
+  answer awaits approval.
 - A seller offline through the whole forced-close grace can lose signed earnings
   it never claimed.
 - There is no rollback defense for a restored journal, and no validation on a
@@ -283,8 +279,17 @@ details.
 - There is no DHT or decentralized discovery; buyers rely on an index and their
   own record verification.
 - Unreachable withdrawal delivery relies on signed-record expiry.
-- Deleting or restoring the local public sequence state and automatic crash-lock
-  recovery are unsupported. Windows power-loss durability is unverified.
+- Deleting or restoring the local public sequence state is unsupported. A lock
+  from another computer, from a container with another host name, or from a Mac
+  whose name then changed if it is virtual or ran a version up to 0.1.0-beta.19,
+  is never replaced on its own
+  ([left-over locks](recovery.md#left-over-lock-files)). Do not share one
+  `GYBLOS_HOME` between computers. Two with the same host name can take the lock
+  of each other, unless both are physical Macs that run a version after
+  0.1.0-beta.19 and can read their hardware identifier. An empty lock of a
+  version up to 0.1.0-beta.19 can also be taken from another computer, under any
+  name, while its process is suspended. Windows power-loss durability is
+  unverified.
 - Readiness checks are skipped while inference runs. An engine that ignores
   abort holds the single check slot and keeps availability closed until it
   settles.

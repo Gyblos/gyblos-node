@@ -164,6 +164,11 @@ unreadable file falls back to the defaults and never stops a withdraw.
   observing or closing an idle channel throws, and
   `IDLE_DEPOSIT_CLOSE_UNSETTLED` when its close returns no settlement in time.
   The record holds no error text.
+- **Earlier closes a buyer could not finish.** Component `buyer-channel`,
+  operation `finish-previous-close`, phase `close`: `PREVIOUS_CLOSE_UNFINISHED`
+  when a question needs the earlier channel of its seller closed and the close
+  cannot be proven. The question is refused as never sent. The record holds the
+  typed cause when there is one, and no error text, seller address or amount.
 - **Buyer payment channel preparations.** Component `buyer-channel`, operation
   `prepare-channel`, phase `prepare`: when a preparation started by the desktop
   or `gyblos buyer start --prepare` fails while the buyer is running, it records
@@ -262,8 +267,9 @@ unreadable file falls back to the defaults and never stops a withdraw.
   (the provider refused the request, HTTP 400 or 422), `ENGINE_AUTH_FAILED` (the
   key), `ENGINE_QUOTA_EXHAUSTED` (no credit), `ENGINE_RATE_LIMITED`,
   `ENGINE_UNAVAILABLE` (no connection, a server error or any other refusal),
-  `ENGINE_INTERRUPTED`, `ENGINE_TIMEOUT` or `ENGINE_INVALID_RESPONSE`. The
-  provider's status, body and message are never recorded.
+  `ENGINE_INTERRUPTED` (the stream broke after some text), `ENGINE_TIMEOUT` or
+  `ENGINE_INVALID_RESPONSE` (the answer cannot be served, before or after text).
+  The provider's status, body and message are never recorded.
 
   `SELLER_CHAIN_STALE` (`error`) marks a paid request refused when it is
   reserved (plain or block mode) because the seller has not seen the channel

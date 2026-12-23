@@ -48,6 +48,11 @@ export interface X402Record {
   free: boolean;
   policy: BuyerApiPolicy;
 }
+export interface UncertainSpending {
+  id: string;
+  sessionId: string;
+  maxAtomic: string;
+}
 export interface X402Summary {
   available: boolean;
   active: boolean;
@@ -57,6 +62,19 @@ export interface X402Summary {
   limitAtomic: string;
   spentAtomic: string;
   records: X402Record[];
+  uncertain?: UncertainSpending[];
+}
+export function committedAtomic({
+  sessionId,
+  spentAtomic,
+  uncertain = [],
+}: Pick<X402Summary, 'sessionId' | 'spentAtomic' | 'uncertain'>) {
+  return uncertain
+    .filter((item) => item.sessionId === sessionId)
+    .reduce(
+      (total, item) => total + BigInt(item.maxAtomic),
+      BigInt(spentAtomic),
+    );
 }
 export function paidChatSessionOpen(summary: {
   active: boolean;
@@ -110,7 +128,7 @@ export function paidSellerLimitNotice(
     return 'Finish the previous chat budget in Billing before using this buyer.';
   if (
     !credit &&
-    BigInt(budget.limitAtomic) - BigInt(budget.spentAtomic) <
+    BigInt(budget.limitAtomic) - committedAtomic(budget) <
       BigInt(policy.maxAtomic)
   )
     return 'Increase the budget in Billing. The remaining balance must cover the per-request maximum.';
@@ -135,7 +153,7 @@ export function x402Id(value: unknown): value is string {
 export function x402Policy(input: unknown) {
   const policy = parseBuyerApiPolicy(input);
   if (policy.network !== DEVNET && !usdcNetwork(policy))
-    throw new Error('Only Solana devnet and mainnet USDC are supported');
+    throw new Error('Unsupported payment network');
   return policy;
 }
 export function spendingPolicy(input: unknown) {
@@ -210,6 +228,12 @@ function parseRecord(input: unknown): X402Record {
     policy: spendingPolicy(record.policy),
   };
 }
+function parseUncertain(input: unknown): UncertainSpending {
+  const { id, sessionId, maxAtomic } = (input ?? {}) as Record<string, unknown>;
+  if (!x402Id(id) || !x402Id(sessionId) || !buyerAtomic(maxAtomic))
+    throw new Error('Invalid payment');
+  return { id, sessionId, maxAtomic };
+}
 export function parseX402Summary(input: unknown): X402Summary {
   if (!input || typeof input !== 'object') throw new Error('Invalid session');
   const value = input as Record<string, unknown>;
@@ -221,7 +245,8 @@ export function parseX402Summary(input: unknown): X402Summary {
     !buyerAtomic(value.spentAtomic) ||
     (value.sessionId !== null && !x402Id(value.sessionId)) ||
     !Array.isArray(value.records) ||
-    value.records.length > DESKTOP_X402.MAX_RECORDS
+    value.records.length > DESKTOP_X402.MAX_RECORDS ||
+    (value.uncertain !== undefined && !Array.isArray(value.uncertain))
   )
     throw new Error('Invalid session');
   const policy = value.policy === null ? null : spendingPolicy(value.policy);
@@ -258,6 +283,7 @@ export function parseX402Summary(input: unknown): X402Summary {
     limitAtomic: value.limitAtomic,
     spentAtomic: value.spentAtomic,
     records,
+    ...(value.uncertain && { uncertain: value.uncertain.map(parseUncertain) }),
   };
 }
 export function effectiveX402Policy(
@@ -269,8 +295,8 @@ export function effectiveX402Policy(
     : connected;
 }
 export function x402Asset(policy: Pick<BuyerApiPolicy, 'mint'>) {
-  if (policy.mint === DEVNET_USDC) return 'USDC · devnet';
-  return usdcMint(policy.mint) ? 'USDC · mainnet' : 'test-token atomic units';
+  if (policy.mint === DEVNET_USDC) return 'USDC';
+  return usdcMint(policy.mint) ? 'USDC' : 'test-token atomic units';
 }
 export function x402Amount(
   atomic: string,
@@ -282,15 +308,9 @@ export function x402Amount(
     String(BigInt(atomic) / scale) +
     '.' +
     String(BigInt(atomic) % scale).padStart(DESKTOP_X402.ATOMIC_DECIMALS, '0')
-  );
-}
-export function x402ShortAmount(
-  atomic: string,
-  policy: Pick<BuyerApiPolicy, 'mint'>,
-) {
-  const [whole = '', fraction] = x402Amount(atomic, policy).split('.');
-  const decimals = fraction?.replace(/0+$/, '');
-  return decimals ? whole + '.' + decimals : whole;
+  )
+    .replace(/0+$/, '')
+    .replace(/\.$/, '');
 }
 export function x402BudgetInput(
   value: string,

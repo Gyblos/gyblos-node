@@ -1,5 +1,10 @@
 import type { BuyerFunding } from '../funding/model';
-import { composerFigures, type ComposerLimit } from './composer-funding';
+import { committedAtomic } from '../x402-model';
+import {
+  composerFigures,
+  type ComposerLimit,
+  type KnownTotal,
+} from './composer-funding';
 import type { X402View } from './useX402';
 
 const DEGREES_PER_PERCENT = 3.6;
@@ -10,17 +15,21 @@ export function ComposerFunding({
   funding,
   held,
   opening = null,
+  known = null,
   settling = false,
+  reading = false,
 }: {
   buyer: X402View;
   checking: boolean;
   funding: BuyerFunding | null;
   held: string | null;
   opening?: string | null;
+  known?: KnownTotal | null;
   settling?: boolean;
+  reading?: boolean;
 }) {
   const { policy, summary, error } = buyer.state;
-  const pending = checking || (!policy && !error && !buyer.settled);
+  const pending = checking || reading || (!policy && !error && !buyer.settled);
   const matchingBudget =
     !!policy && summary.policy?.policyId === policy.policyId;
   const capped =
@@ -34,28 +43,32 @@ export function ComposerFunding({
     lastBalanceAtomic: funding?.lastBalanceAtomic ?? null,
     heldAtomic: held,
     openingAtomic: opening,
+    known,
     cap: capped
-      ? { spentAtomic: summary.spentAtomic, limitAtomic: summary.limitAtomic }
+      ? {
+          spentAtomic: String(committedAtomic(summary)),
+          limitAtomic: summary.limitAtomic,
+        }
       : null,
     blocked: summary.blocked || (summary.active && !matchingBudget),
   });
   return (
     <div className="pk-composer-tab">
       <ComposerFigure
-        label="Total · USDC"
+        label="Total USDC"
         value={figures.total}
         checking={pending || settling}
         checkingText="Checking…"
       />
       <ComposerFigure
-        label="Available · USDC"
+        label="Available USDC"
         value={figures.available}
         checking={pending}
         checkingText="Checking balance…"
         live
       />
       <ComposerFigure
-        label="In open channels · USDC"
+        label="USDC in open channels"
         value={figures.held}
         checking={pending}
         checkingText="Checking…"
@@ -84,7 +97,7 @@ function ComposerFigure({
       aria-live={live ? 'polite' : undefined}
       aria-busy={checking}
     >
-      {live && <span className="sr-only">Balance · last checked · </span>}
+      {live && <span className="sr-only">Balance, last checked, </span>}
       {label}{' '}
       <span className="pk-tab-value">
         {checking ? (

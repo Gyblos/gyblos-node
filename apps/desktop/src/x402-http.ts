@@ -19,6 +19,7 @@ import {
   StaleSellerOffer,
   x402Policy,
 } from './x402-model';
+import { answerRecordable } from './x402-uncertain';
 
 export type RenewSellerChoice = () => Promise<DesktopSellerChoice | undefined>;
 export type DesktopSellerChoice =
@@ -253,12 +254,7 @@ export function assertFreeBudget(
   current: Awaited<ReturnType<X402Budget['summary']>>,
   id: string,
 ) {
-  if (
-    !current.available ||
-    current.blocked ||
-    current.records.some((item) => item.id === id) ||
-    current.records.length >= DESKTOP_X402.MAX_RECORDS
-  )
+  if (!current.available || current.blocked || !answerRecordable(current, id))
     throw new Error('Chat history is unavailable or needs review.');
 }
 export function validateChoice(

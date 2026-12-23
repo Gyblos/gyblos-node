@@ -618,7 +618,7 @@ so a typo cannot let one seller exhaust its machine. A value out of range is
 requests above 128 output tokens or 64 KiB of input before any deposit, so
 buyers send them to another seller; shorter requests are unaffected. Any other
 type is `WRONG_TYPE`. See [payment sessions](payment-sessions.md#long-requests)
-for the deadlines and the per-buyer limit on unpaid long requests.
+for the deadlines and the per-buyer limit on unpaid requests.
 
 ```toml
 [limits]
@@ -685,7 +685,7 @@ check (`OK`, `WARN` or `FAIL`) with a static code and a hint:
 | `home`      | No legacy `.local` layout under the role or tokenizer directories                                                                                                                                                                                                                                                                                                  |
 | `role`      | The seller `role.json` exists and is valid (`ROLE_MISSING` prints the exact `gyblos setup` command)                                                                                                                                                                                                                                                                |
 | `keys`      | The owner and node key files are regular, non-symlinked files owned by you with mode 0600. Metadata only, so a corrupt key is found only at startup                                                                                                                                                                                                                |
-| `sequence`  | The seller directory is mode 0700 and its public-sequence file is valid for this node. A leftover sequence lock fails, because it blocks every publication; inspect it, never delete it blindly                                                                                                                                                                    |
+| `sequence`  | The seller directory is mode 0700 and its public-sequence file is valid for this node. A sequence lock that the seller will not replace fails, because it blocks every publication; inspect it, never delete it blindly                                                                                                                                            |
 | `tokenizer` | The pinned tokenizer files are present and match their hashes (`TOKENIZER_UNAVAILABLE` hints `node:tokenizer`); `NOT_NEEDED` when every offer's usage is declared by its provider                                                                                                                                                                                  |
 | `engine[N]` | One line per `[[offers]]` entry N, counted from 1: the engine answers at its URL with its model, without generating. Fails only when no offer's engine answers; otherwise warns (`ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`). A remote API is called only with `--online`, because the call carries its API key; without it the line warns `REMOTE_ENGINE_NOT_CHECKED` |
 | `relays`    | Relay URLs and token as the endpoint would build them; the token is never printed                                                                                                                                                                                                                                                                                  |

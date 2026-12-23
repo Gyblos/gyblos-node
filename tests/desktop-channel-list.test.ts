@@ -21,6 +21,7 @@ const ROW = {
   usedAtomic: '250000',
   depositAtomic: '1000000',
   depositPending: false,
+  refundSettled: false,
   expiresAt: 10_000_000,
   returnsAtomic: '750000',
   withdrawDelaySeconds: 900,

@@ -23,6 +23,7 @@ import { buyerChannel } from '../support/buyer-channel';
 import { HTTP_MULTI_METHODS } from '../support/http-multiseller-constants';
 import { httpMultisellerHost } from '../support/http-multiseller-host';
 import { httpMultiText } from '../support/http-multiseller-http';
+import { httpMultiListedAgain } from '../support/http-multiseller-listed';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import { interruptedFragment } from '../support/opencode-interruption';
 import { buyerClient } from '../support/session-product-client';
@@ -136,6 +137,7 @@ void test(
     assert.equal(fresh.status, 200, answer);
     assert.ok(answer.includes(httpMultiText(1)), answer);
     assert.ok(host.index.counts().reads > reads);
+    await httpMultiListedAgain(host, list, b.role.nodeId);
     const replay = await ask('interrupted question');
     assert.ok(!replay.ok);
     assert.match(await replay.text(), new RegExp(SESSION_CODES.STATUS_UNKNOWN));
@@ -262,6 +264,8 @@ for (const chosen of [false, true])
       assert.equal(other.status, 200, otherAnswer);
       assert.ok(streamed(otherAnswer).includes(httpMultiText(1)), otherAnswer);
       available = a.role.nodeId;
+      await b.call(HTTP_MULTI_METHODS.STOP);
+      await httpMultiListedAgain(host, list, a.role.nodeId);
       const again = chosen
         ? await askSeller(host, owner, a.role, 'question for the same seller')
         : await ask('question for the same seller');
@@ -272,6 +276,7 @@ for (const chosen of [false, true])
         sameAnswer,
       );
       assert.match(sameAnswer, /"finish_reason":"stop"/);
+      await httpMultiListedAgain(host, list, a.role.nodeId);
       const replay = await ask('interrupted question');
       assert.ok(!replay.ok);
       assert.match(

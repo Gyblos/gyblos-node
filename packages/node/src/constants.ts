@@ -211,6 +211,25 @@ export const FREE_METERING = {
   declaredMaxTokenBytes: 32,
 } as const;
 
+export const STOPPED_ENGINE_GRACE_MS = 250;
+
+export const BUYER_STOP = {
+  noticeMs: 1000,
+  retryMs: 50,
+  settleMs: 5000,
+} as const;
+
+export const DECLARED_LEARNING = {
+  unitsPerToken: 5,
+  minUnitsPerToken: 2,
+  maxUnitsPerToken: 5.5,
+  minSampleUnits: 200,
+  memoryUnits: 200_000,
+  maxBuyers: 64,
+  lastAsciiCode: 0x7f,
+  firstWideCode: 0x2e80,
+} as const;
+
 export const DECLARED_OVERBILL = {
   maxRatio: 2,
 } as const;
@@ -426,6 +445,8 @@ export const GENESIS_READ_MS = 10000;
 // Buyer orchestration values shared by every host, with no process or network actions.
 export const BUYER_PAYMENT_REVIEW = {
   offsetsMs: [0, 2000, 6000],
+  acceptedMs: 500,
+  busySellerMs: 1000,
   deadlineMs: 10000,
   followUpMs: 15000,
   followUpReadFailures: 3,
@@ -452,6 +473,7 @@ export const PAID_BUYER_CODES = {
   PAYER_LOCKED: 'PAID_BUYER_PAYER_LOCKED',
   INSUFFICIENT_WALLET_BALANCE: 'INSUFFICIENT_WALLET_BALANCE',
   BALANCE_FREEING: 'PAID_BUYER_BALANCE_FREEING',
+  SELLER_PAUSED: 'PAID_BUYER_SELLER_PAUSED',
 } as const;
 export type PaidBuyerCode =
   (typeof PAID_BUYER_CODES)[keyof typeof PAID_BUYER_CODES];
@@ -523,6 +545,13 @@ export const BUYER_IDLE_DEPOSIT_DIAGNOSTICS = {
     CLOSE_FAILED: 'IDLE_DEPOSIT_CLOSE_FAILED',
     CLOSE_UNSETTLED: 'IDLE_DEPOSIT_CLOSE_UNSETTLED',
   },
+} as const;
+
+export const BUYER_PREVIOUS_CLOSE_DIAGNOSTICS = {
+  component: BUYER_IDLE_DEPOSIT_DIAGNOSTICS.component,
+  operation: 'finish-previous-close',
+  phases: BUYER_IDLE_DEPOSIT_DIAGNOSTICS.phases,
+  codes: { UNFINISHED: 'PREVIOUS_CLOSE_UNFINISHED' },
 } as const;
 
 export const BUYER_CHANNEL_STATES = {

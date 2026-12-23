@@ -90,11 +90,14 @@ export function modelView(
   };
 }
 
+const LAB_SEPARATOR = ' · ';
+
 export function modelMaker(view: Pick<ModelView, 'lab' | 'familyName'>) {
-  const { lab, familyName } = view;
-  return familyName && !lab.toLowerCase().includes(familyName.toLowerCase())
-    ? `${lab} · ${familyName}`
-    : lab;
+  const [maker = '', line = null] = view.lab.split(LAB_SEPARATOR);
+  const family = view.familyName ?? line;
+  return family && !maker.toLowerCase().includes(family.toLowerCase())
+    ? `${family} by ${maker}`
+    : maker;
 }
 
 export function categoryFilter<Row extends { modelId: string }>(

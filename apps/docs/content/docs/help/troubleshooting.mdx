@@ -201,8 +201,9 @@ make a check pass, don't run setup into another home, and never run `docker comp
 ### `SEQUENCE_LOCK_PRESENT` [#leftover-sequence-lock]
 
 The seller was stopped at the exact moment it was writing its record counter, and it left behind a small file,
-`public-sequence-v2.lock`, that blocks every later start. The seller never removes it by itself, because another
-seller could be using it. You can remove this one file, with every seller stopped.
+`public-sequence-v2.lock`. The next start replaces it when nobody can be using it. This code means the seller could
+not be sure: for example, the home folder came from another computer, or the Docker container was created again. You can
+remove this one file, with every seller stopped.
 
 First, stop the seller: `docker compose stop seller` on Docker, `gyblos seller service uninstall` if it runs in the
 background on macOS or Linux, or Ctrl+C in its terminal. Then remove the lock.
@@ -247,8 +248,8 @@ channel or a channel with verified final settlement cannot fund another turn.
 Check its status under **Billing → Limits → Manage chat budget** before authorizing a new deposit. An uncertain
 channel stays blocked while the buyer checks the evidence; coding tools keep
 using other sellers. A delegated key under review pauses only the seller of that
-request. In **Connect agents**,
-**Review payments** checks it and releases a request that was never charged. A
+request. The buyer checks it by itself and releases a request that was never
+charged. A
 seller engine failure before any output is released automatically and does not
 pause your keys. A status check never sends the question or creates a deposit.
 

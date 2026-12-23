@@ -19,6 +19,7 @@ import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import {
   UnsentChannelRequestError,
   UnsentLongRequestError,
+  UnsentPausedSellerError,
   UnsentSellerChoiceError,
 } from '@gyblos/node/buyer-session';
 import { bounded } from '@gyblos/node/operation';
@@ -128,7 +129,10 @@ const unsentOpeningDetails: Partial<Record<ChatErrorView['code'], string>> = {
 function unsentOpeningView(error: UnsentOpeningError): ChatErrorView {
   return {
     ...unavailable(error.code, true),
-    detail: unsentOpeningDetails[error.code],
+    detail:
+      error.code === SESSION_CODES.FEE_PAYER_RENT && !error.proven
+        ? 'This seller or model is not available for this request right now. Your message was not sent. Choose another seller or model.'
+        : unsentOpeningDetails[error.code],
   };
 }
 // Paid errors only; anything else is left to the free answer.
@@ -172,11 +176,18 @@ export function classifyPaidError(
       detail:
         'The available funds or spending limits cannot cover this request. Check the wallet balance, renewal budget and deposit cap before sending again.',
     };
+  if (error instanceof UnsentPausedSellerError)
+    return {
+      ...unavailable(PAID_BUYER_CODES.SELLER_PAUSED, true),
+      status: HTTP_STATUS.tooManyRequests,
+      detail:
+        'This seller is not taking paid questions from this buyer right now. Nothing was sent or charged. It will take them again within an hour; until then, use another seller.',
+    };
   if (error instanceof UnsentLongRequestError)
     return {
       ...unavailable(error.code, true),
       detail:
-        'The seller did not accept a long request (more than 128 output tokens or 64 KiB of input). It may run an older Gyblos version that must be updated, have long requests turned off, require paying in parts on a channel opened without them, or be pausing long requests from this buyer after unpaid cuts. Ask for 128 output tokens or fewer with a shorter input, or use another seller.',
+        'The seller did not accept a long request (more than 128 output tokens or 64 KiB of input). It may run an older Gyblos version that must be updated, have long requests turned off, or require paying in parts on a channel opened without them. Ask for 128 output tokens or fewer with a shorter input, or use another seller.',
     };
   if (error instanceof UnsentOpeningError) return unsentOpeningView(error);
   if (isUnsentChannelError(error)) return unavailable(error.code, true);
