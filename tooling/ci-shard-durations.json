@@ -549,6 +549,7 @@
   "tests/lab/cli-e2e-chosen-seller.test.ts": 26000000000,
   "tests/lab/cli-e2e-clock-transition.test.ts": 1876088104,
   "tests/lab/cli-e2e-clock.test.ts": 542095833,
+  "tests/lab/cli-e2e-close-pending-signature.test.ts": 100000000000,
   "tests/lab/cli-e2e-config-validate.test.ts": 20000000000,
   "tests/lab/cli-e2e-delivered-is-charged.test.ts": 23000000000,
   "tests/lab/cli-e2e-desktop-choice.test.ts": 17000000000,

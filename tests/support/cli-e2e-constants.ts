@@ -21,6 +21,7 @@ export const CLI_E2E_ENV = {
   readLog: 'CLI_E2E_READ_LOG',
   channelWindow: 'CLI_E2E_CHANNEL_WINDOW',
   controlCuts: 'CLI_E2E_CONTROL_CUTS_FILE',
+  refusedMethod: 'CLI_E2E_REFUSED_METHOD_FILE',
 } as const;
 
 export const CLI_E2E_WRITE_METHODS: readonly string[] = ['sendTransaction'];

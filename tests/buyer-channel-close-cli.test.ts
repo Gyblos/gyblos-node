@@ -13,13 +13,16 @@ import {
   type BatchRecoveryResult,
 } from '@gyblos/payments-upto/batch-session';
 import {
+  OPENING_STATUS,
   PaymentSessionError,
   SESSION_CODES,
   SESSION_STATES,
+  type OpeningStatus,
 } from '@gyblos/protocol/payment-session';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { multisellerLoopback } from './support/multiseller-session';
+import { until } from './support/rpc-route';
 
 const explain = (minutes: number) =>
   `The seller is asked to settle now and your refund arrives right away. If the seller doesn't answer, your wallet closes the channel on chain: the seller has ${minutes} minutes to claim what you already spent, then the rest comes back to your wallet. This needs a small SOL network fee.\n`;
@@ -41,6 +44,20 @@ async function opened(t: TestContext, second = '56'.repeat(32)) {
   await pool.execute(await f.offers[1]!.quote(2), f.offers[1]!.input, signal);
   await pool.close();
   return f;
+}
+
+async function opening(t: TestContext) {
+  const f = await multisellerLoopback(null);
+  t.after(f.close);
+  let shown: OpeningStatus = OPENING_STATUS.UNKNOWN;
+  Object.assign(f.a.buyerOptions, { openingStatus: async () => shown });
+  const pool = createBuyerSessionPool(f.options);
+  const preparing = pool.prepare(await f.offers[0]!.quote(1), t.signal);
+  preparing.catch(() => undefined);
+  await until(async () => f.a.calls.includes('deposit'));
+  await pool.close();
+  await assert.rejects(preparing);
+  return { ...f, show: () => (shown = OPENING_STATUS.PRESENT) };
 }
 
 function run(
@@ -210,14 +227,11 @@ void test('a channel with a request in flight is not closed', async (t) => {
   );
 });
 
-void test('an uncertain channel is refused before the buyer starts', async (t) => {
+void test('a channel with a pending signature closes once the seller takes it, and not before', async (t) => {
   const f = await multisellerLoopback();
   const pool = createBuyerSessionPool(f.options);
-  t.after(async () => {
-    await pool.close();
-    await f.close();
-  });
-  t.mock.method(f.a.seller(), 'accept', async () => {
+  t.after(f.close);
+  const refusing = t.mock.method(f.a.seller(), 'accept', async () => {
     throw new Error('synthetic lost approval');
   });
   await pool.execute(
@@ -225,14 +239,46 @@ void test('an uncertain channel is refused before the buyer starts', async (t) =
     f.offers[0]!.input,
     new AbortController().signal,
   );
-  const result = run(f, ['3434']);
-  assert.equal(await result.code, 1);
-  assert.equal(result.started(), 0);
-  assert.deepEqual(result.withdrawn, []);
+  await pool.close();
+  const refused = run(f, ['3434']);
+  assert.equal(await refused.code, 1);
+  assert.deepEqual(refused.withdrawn, []);
   assert.equal(
-    result.err.join(''),
+    refused.err.join(''),
     'The channel with seller 34343434 has an uncertain payment; nothing was closed. Reconcile it first with `gyblos buyer withdraw`.\n',
   );
+  refusing.mock.restore();
+  const closed = run(f, ['3434']);
+  assert.equal(await closed.code, undefined, closed.err.join(''));
+  assert.deepEqual(closed.withdrawn, []);
+  assert.deepEqual(f.a.calls, ['deposit', 'refund']);
+});
+
+void test('a channel that is still opening is checked on chain and closes once its deposit shows', async (t) => {
+  const f = await opening(t);
+  const waiting = run(f, ['3434']);
+  assert.equal(await waiting.code, 1);
+  assert.equal(
+    waiting.err.join(''),
+    'The channel with seller 34343434 is still opening; nothing was closed. Try again in a minute.\n',
+  );
+  f.show();
+  const closed = run(f, ['3434']);
+  assert.equal(await closed.code, undefined, closed.err.join(''));
+  assert.deepEqual(closed.withdrawn, []);
+  assert.deepEqual(f.a.calls, ['deposit', 'refund']);
+});
+
+void test('a channel that the check finds without a deposit has nothing left to close', async (t) => {
+  const f = await opening(t);
+  const result = run(f, ['3434'], {
+    closeChannel: async () => {
+      throw new PaymentSessionError(SESSION_CODES.INVALID);
+    },
+  });
+  assert.equal(await result.code, undefined, result.err.join(''));
+  assert.deepEqual(result.withdrawn, []);
+  assert.match(result.out.join(''), /Nothing was left to withdraw on chain/);
 });
 
 void test('an unknown or ambiguous seller id is refused before the buyer starts', async (t) => {

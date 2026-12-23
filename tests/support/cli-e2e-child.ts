@@ -47,6 +47,8 @@ export function installCliE2eHooks() {
   const issuer = process.env[CLI_E2E_ENV.issuer];
   if (issuer) trustAcceptanceIssuer(issuer);
   const shim = new URL('./cli-e2e-endpoint.ts', import.meta.url).href;
+  const refusals = new URL('./cli-e2e-refused-methods.ts', import.meta.url)
+    .href;
   registerHooks({
     resolve(specifier, context, next) {
       if (
@@ -54,6 +56,12 @@ export function installCliE2eHooks() {
         context.parentURL !== shim
       )
         return { url: shim, shortCircuit: true };
+      if (
+        process.env[CLI_E2E_ENV.refusedMethod] &&
+        specifier === './seller-session-directory' &&
+        context.parentURL !== refusals
+      )
+        return { url: refusals, shortCircuit: true };
       return next(specifier, context);
     },
   });
