@@ -167,9 +167,9 @@ void test('an empty list is reported when any seller of the public list may answ
   assert.equal(
     await host.unlisted(open, {
       ...options,
-      excluded: new Set([host.run.catalog.nodeId]),
+      excluded: new Set(['b'.repeat(64)]),
     }),
-    false,
+    true,
   );
   assert.equal(
     await host.unlisted(open, { verifyIdentity: async () => true }),

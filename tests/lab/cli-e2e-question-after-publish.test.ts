@@ -13,7 +13,7 @@ import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { contractCompletion, type Completion } from '../support/fake-openai';
 
 const EXTRA_MS = 3000;
-const PUBLICATION_MS = 250;
+const PUBLICATION_MS = 150;
 
 void test(
   'a seller from the public list that published while it was answering takes the next question at once',

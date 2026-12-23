@@ -243,12 +243,7 @@ function awaitsListing(
     !listed.has(nodeId);
   if (!pinned && accepted.some(missing)) return true;
   if (!pinned)
-    return Boolean(
-      config.discovery?.open &&
-      options.openRelay &&
-      !options.excluded?.size &&
-      !listed.size,
-    );
+    return Boolean(config.discovery?.open && options.openRelay && !listed.size);
   return (
     !listed.has(pinned) &&
     (config.sellers.some(({ nodeId }) => nodeId === pinned)

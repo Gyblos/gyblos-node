@@ -141,8 +141,7 @@ does so only when both are true:
   paid question needs when its first one expired; and
 - during this request, a complete index read did not list the pinned seller, or
   one of the configured sellers when none is pinned. When open discovery may use
-  any seller, a read that lists nobody for the model also counts, unless this
-  request already tried a seller.
+  any seller, a read that lists nobody for the model also counts.
 
 A request that finds a seller, or that waits for one that is busy with another
 request, never waits for the index. The wait happens once per request. It does
