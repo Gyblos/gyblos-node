@@ -41,8 +41,9 @@ For seller fees and channel closure, see
 **Uncertain outcomes**
 
 - A timeout, a 503 or a missing history entry doesn't prove that no payment
-  happened. Uncertain payments block new ones until reconciled. There is no
-  automatic retry or provider switch after settlement was attempted.
+  happened. An uncertain payment blocks new questions to its seller until
+  reconciled, and its deposit stays committed. There is no automatic retry or
+  provider switch after settlement was attempted.
 - A buyer can be charged and still not receive the answer, for example after a
   disconnect.
 - A lost reply to a closure or refund send keeps the signed transaction's
@@ -61,7 +62,7 @@ For seller fees and channel closure, see
   the same user, and no multi-host lock. An interrupted `recovery.lock` needs
   manual investigation.
 - A full or read-only disk can lose a call row; the earlier journal then still
-  blocks new payments.
+  blocks new payments to that seller.
 
 **Test scope**
 

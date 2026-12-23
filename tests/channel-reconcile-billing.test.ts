@@ -239,6 +239,7 @@ for (const race of ['revision', 'lease', 'external', 'keys', 'cancel']) {
   void test(`Billing retains the admission block during a concurrent change (${race})`, async (t) => {
     const f = await multisellerLoopback();
     t.after(f.close);
+    const blocked = f.b.terms.sellerNodeId;
     const started = batchDeferred<void>();
     const resume = batchDeferred<void>();
     const stop = new AbortController();
@@ -263,7 +264,7 @@ for (const race of ['revision', 'lease', 'external', 'keys', 'cancel']) {
       },
     });
     t.after(manager.close);
-    assert.equal(await manager.unresolved(), true);
+    assert.equal(await manager.unresolved(blocked), true);
     external = race === 'external';
     keys = race === 'keys';
     const review = manager.reconcileNow(undefined, stop.signal);
@@ -272,7 +273,7 @@ for (const race of ['revision', 'lease', 'external', 'keys', 'cancel']) {
       await started.promise;
       if (race === 'revision') {
         external = true;
-        assert.equal(await manager.unresolved(), true);
+        assert.equal(await manager.unresolved(blocked), true);
         external = false;
       }
       if (race === 'lease') {

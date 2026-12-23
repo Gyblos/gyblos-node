@@ -15,7 +15,6 @@ import {
   type ListingRenewal,
 } from '@gyblos/buyer/listing-renewal';
 import { pinnedSelection } from '@gyblos/buyer/pinned-selection';
-import { selectForSettledPartial } from '@gyblos/buyer/quote-selection';
 import type { ConfirmedListing } from '@gyblos/buyer/selection-config';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
@@ -292,48 +291,6 @@ void test('a pinned seller still unlisted after the second read is refused as un
     );
     assert.deepEqual(recorded, []);
   }
-});
-
-void test('a question on a settled partial channel finds its paid seller after the gap', async (t) => {
-  const host = await rig(t, (run) => [empty, empty, listing(run)]);
-  const { nodeId } = host.run.catalog;
-  const signal = new AbortController().signal;
-  const renewal = listingRenewal(WAIT_MS);
-  const winner = await renewal.run(signal, () =>
-    selectForSettledPartial(
-      host.config.request,
-      {},
-      nodeId,
-      new Set(),
-      signal,
-      (request, route) => host.select(renewal, { request, route }),
-    ),
-  );
-  assert.equal(winner.nodeId, nodeId);
-  assert.deepEqual(host.reads, [FIRST, FIRST, SECOND]);
-});
-
-void test('a second read that failed is not repeated by the fallback selection', async (t) => {
-  const outage: Page = () => {
-    throw new Error('synthetic index outage');
-  };
-  const host = await rig(t, () => [empty, empty, outage]);
-  const signal = new AbortController().signal;
-  const renewal = listingRenewal(WAIT_MS);
-  await assert.rejects(
-    renewal.run(signal, () =>
-      selectForSettledPartial(
-        host.config.request,
-        {},
-        host.run.catalog.nodeId,
-        new Set(),
-        signal,
-        (request, route) => host.select(renewal, { request, route }),
-      ),
-    ),
-    FreeSelectionFailure,
-  );
-  assert.deepEqual(host.reads, [FIRST, FIRST, SECOND]);
 });
 
 void test('a refusal that will be retried is neither counted nor checked against the channel', async () => {

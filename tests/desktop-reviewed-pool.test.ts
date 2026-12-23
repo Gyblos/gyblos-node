@@ -8,6 +8,7 @@ import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import {
+  inspectBatchPool,
   openBatchBuyerPool,
   poolSellerDeposit,
 } from '@gyblos/payments-upto/batch-session';
@@ -23,7 +24,7 @@ async function poolAllowsSellerDeposit(
   return (await poolSellerDeposit(...args)).allowed;
 }
 
-void test('review reconciles a settled interrupted pool row before selecting the next paid seller', async (t) => {
+void test('review reconciles a settled interrupted pool row while another paid seller stays available', async (t) => {
   const rig = await sessionRig({ depositAtomic: '10000' });
   t.after(rig.dispose);
   await rig.open();
@@ -38,8 +39,8 @@ void test('review reconciles a settled interrupted pool row before selecting the
   });
   t.after(pool.dispose);
   const id = rig.terms.sellerNodeId;
-  const next = () =>
-    poolAllowsSellerDeposit(paths, '56'.repeat(32), total, '10000');
+  const inDoubt = async () =>
+    (await inspectBatchPool(paths)).some((row) => row.uncertain);
   const interrupted = rig.request(2, '100');
   await pool.begin(id, interrupted.requestId);
   await rig.buyer.begin(interrupted);
@@ -83,12 +84,16 @@ void test('review reconciles a settled interrupted pool row before selecting the
   const policy = client.policy();
   assert.ok(policy);
   await assert.rejects(client.reconcileReviewedPool(policy));
-  assert.equal(await next(), false);
+  assert.equal(await inDoubt(), true);
+  assert.equal(
+    await poolAllowsSellerDeposit(paths, '56'.repeat(32), total, '10000'),
+    true,
+  );
   rig.time(rig.terms.expiresAt);
   await rig.seller().close();
-  assert.equal(await next(), false);
+  assert.equal(await inDoubt(), true);
   await client.reconcileReviewedPool(policy);
-  assert.equal(await next(), true);
+  assert.equal(await inDoubt(), false);
 });
 
 void test('checking a clean pool credits an expired seller refund before selecting another seller', async (t) => {

@@ -311,15 +311,15 @@ in atomic units (millionths of a USDC) and times in milliseconds. Each row also 
 paid requests used on the channel, most recent first, `closedAt`, when the channel was first seen closed
 (`null` until then), and `depositPending`, which is `true` while the deposit is pending (not counted as held).
 
-| State       | Meaning                                                                                                      |
-| ----------- | ------------------------------------------------------------------------------------------------------------ |
-| `opening`   | The deposit is being opened and is not confirmed yet.                                                        |
-| `open`      | Ready for paid answers.                                                                                      |
-| `expiring`  | Ends within 10 minutes.                                                                                      |
-| `expired`   | Ended; the seller normally closes it and the unused deposit returns to your wallet.                          |
-| `returning` | Being closed, or ended more than 10 minutes ago without a seller close, so a running buyer forces the close. |
-| `closed`    | Closed; the amount shown has returned to your wallet.                                                        |
-| `uncertain` | A paid request's outcome is not known yet; new requests wait until it is resolved. Its return is `unknown`.  |
+| State       | Meaning                                                                                                          |
+| ----------- | ---------------------------------------------------------------------------------------------------------------- |
+| `opening`   | The deposit is being opened and is not confirmed yet.                                                            |
+| `open`      | Ready for paid answers.                                                                                          |
+| `expiring`  | Ends within 10 minutes.                                                                                          |
+| `expired`   | Ended; the seller normally closes it and the unused deposit returns to your wallet.                              |
+| `returning` | Being closed, or ended more than 10 minutes ago without a seller close, so a running buyer forces the close.     |
+| `closed`    | Closed; the amount shown has returned to your wallet.                                                            |
+| `uncertain` | A paid request's outcome is not known yet; only this seller waits until it is resolved. Its return is `unknown`. |
 
 ## Close a channel now [#close-channel]
 

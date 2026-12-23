@@ -17,6 +17,7 @@ import { acquireProcessLock } from '@gyblos/runtime/private-file';
 import { adoptedPool } from './support/adopted-pool';
 import { batchDeferred } from './support/batch-deferred';
 import { multisellerLoopback } from './support/multiseller-session';
+import { poolUnresolved } from './support/pool-unresolved';
 
 async function expiredPool(t: { after(run: () => Promise<void>): void }) {
   const f = await multisellerLoopback(null);
@@ -63,7 +64,7 @@ void test('an expired channel the seller has not closed yet stays open and unblo
   assert.equal(after?.stored?.snapshot.state, SESSION_STATES.OPEN);
   assert.equal(after?.refundedAtomic, '0');
   assert.equal(after?.uncertain, false);
-  assert.equal(await buyer.unresolved(), false);
+  assert.equal(await poolUnresolved(buyer), false);
 });
 
 void test('an unexpired channel is never touched by the expiry check', async (t) => {
@@ -309,7 +310,7 @@ void test('the admission check before a paid request keeps an adopted single-slo
   f.a.time(f.a.terms.expiresAt + 1);
   await f.a.seller().close();
   await buyer.returnExpired(signal);
-  assert.equal(await buyer.unresolved(), false);
+  assert.equal(await poolUnresolved(buyer), false);
   assert.equal(
     (await inspectBatchPool(f.paths, { includeLegacy: true })).filter(
       (row) => row.legacy,

@@ -145,7 +145,7 @@ its final charge is unknown. Use **Check status** or **Review in Billing** to in
 
 If no answer arrived at all, Chat says that it doesn't know yet whether the question was charged. If the app couldn't confirm your channel or prepare the payment, Chat says that the attempt was not sent or charged and that your deposit may already be in a channel. In these cases choose **Check channels** to open **Billing → Channels** before you send the question again. When the channel with a seller can't be confirmed, you can also choose **Choose another seller**.
 
-An earlier API key reservation can pause Desktop and connected tools before your question is sent. In that case, Chat shows that this turn incurred no charge and lets you check whether the API key ledger currently allows new requests. The buyer asks connected tools to stop automatic retries while review is required. Each tool controls its own retry behavior.
+An earlier API key reservation whose charge isn't known yet pauses questions to its own seller only; other sellers keep answering in Chat and in connected tools. If you ask that seller, Chat shows that this turn incurred no charge and lets you check whether that seller can take new requests. The buyer checks the reservation by itself.
 For a channel refusal, open **Billing → Limits → Manage chat budget** to review its status or **Review sellers** to check changed terms or a replacement.
 
 If that session is no longer active, open **API keys** to review API key spending. For interrupted paid answers, **Check status** can update the local spending record when payment evidence is available. A session status alone cannot establish the charge for a particular answer.
