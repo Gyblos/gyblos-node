@@ -191,9 +191,11 @@ terminal marker and keep blocking.
 A lock file names the process that holds it, and it appears under its name only
 once that owner is written, so a process killed at any moment never leaves one
 without an owner. The next buyer or seller on the same computer replaces a lock
-whose process ended. On a file system without hard links the file is written in
-place, so a kill at that instant can still leave an empty one; the rules below
-apply to it.
+whose process ended. A Mac recognizes its own locks after its network name
+changes. On macOS, and on Linux with an `/etc/machine-id`, a lock from before a
+restart is replaced even if its process number is in use again. On a file system
+without hard links the file is written in place, so a kill at that instant can
+still leave an empty one; the rules below apply to it.
 
 Versions up to 0.1.0-beta.19 could leave an empty lock file. An empty one is
 replaced only when all of this holds:

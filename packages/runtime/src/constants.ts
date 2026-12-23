@@ -130,6 +130,7 @@ export const PROCESS_LOCK = {
   emptyGraceMs: 10_000,
   maxLinks: 2,
   holderCheckMs: 10_000,
+  placeReadMs: 2_000,
 } as const;
 export const NO_HARD_LINK_CODES: ReadonlySet<string> = new Set([
   'EPERM',

@@ -8,6 +8,7 @@
     "./constants": "./src/constants.ts",
     "./diagnostics": "./src/diagnostics.ts",
     "./ip-key": "./src/ip-key.ts",
+    "./lock-place": "./src/lock-place.ts",
     "./loopback-host": "./src/loopback-host.ts",
     "./memory": "./src/memory.ts",
     "./open-file-holders": "./src/open-file-holders.ts",

@@ -30,6 +30,12 @@ import {
   PRIVATE_FILE_READ,
   PROCESS_LOCK,
 } from './constants';
+import {
+  lockPlace,
+  restartedSince,
+  samePlace,
+  type LockPlace,
+} from './lock-place';
 import { openOnlyHere } from './open-file-holders';
 import { hasPrivateMode, WINDOWS } from './private-mode';
 import {
@@ -369,6 +375,8 @@ export interface ProcessLockOwner {
 
 interface RecordedOwner extends ProcessLockOwner {
   space?: unknown;
+  machine?: unknown;
+  boot?: unknown;
 }
 
 // Lock paths this process holds or is acquiring, so it never acquires one twice.
@@ -403,12 +411,18 @@ async function ownFile(inspected: Stats) {
   }
 }
 
+let place: Promise<LockPlace> | undefined;
+const here = async () => ({
+  ...(await (place ??= lockPlace())),
+  host: hostname(),
+});
 const processSpace = () => readlink('/proc/self/ns/pid').catch(() => undefined);
 const untouched = (inspected: Stats) =>
   Date.now() - inspected.mtimeMs >= PROCESS_LOCK.emptyGraceMs;
 
 async function stale(owner: RecordedOwner, inspected: Stats) {
-  if (owner.host !== hostname()) return false;
+  const current = await here();
+  if (!samePlace(owner, current)) return false;
   if (
     owner.space !== undefined &&
     owner.space !== (await processSpace()) &&
@@ -416,7 +430,7 @@ async function stale(owner: RecordedOwner, inspected: Stats) {
   )
     return false;
   if (owner.pid === process.pid) return !(await ownFile(inspected));
-  return !alive(owner.pid);
+  return restartedSince(owner, current) || !alive(owner.pid);
 }
 async function ownerAt(path: string): Promise<RecordedOwner | undefined> {
   const text = await readLinkedFile(
@@ -444,6 +458,8 @@ async function ownerAt(path: string): Promise<RecordedOwner | undefined> {
     host: owner.host,
     ...(tag === undefined ? {} : { tag }),
     ...('space' in owner ? { space: owner.space } : {}),
+    ...('machine' in owner ? { machine: owner.machine } : {}),
+    ...('boot' in owner ? { boot: owner.boot } : {}),
   };
 }
 
@@ -457,7 +473,7 @@ export function processLockLiveOwner(path: string) {
     );
     if (!inspected) return undefined;
     const owner = await ownerAt(path);
-    if (!owner || owner.host !== hostname()) return undefined;
+    if (!owner || !samePlace(owner, await here())) return undefined;
     if (await stale(owner, inspected)) return undefined;
     const { pid, host, tag } = owner;
     return tag === undefined ? { pid, host } : { pid, host, tag };
@@ -635,9 +651,10 @@ async function create(
   );
   if (taken) return undefined;
   const space = await processSpace();
+  const { hardware: _hardware, ...location } = await here();
   const owner = {
     pid: process.pid,
-    host: hostname(),
+    ...location,
     id: randomUUID(),
     ...(space === undefined ? {} : { space }),
     ...(tag === undefined ? {} : { tag }),

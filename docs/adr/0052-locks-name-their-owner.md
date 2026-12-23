@@ -43,19 +43,30 @@ all the runtime process lock, which appears only with its owner written.
   guard, `<lock>.takeover`, while it checks and renames. A guard that is there
   already stays: it blocks while its owner may be alive, and a dead one keeps
   earlier versions out until the new holder removes it.
-- **Dead** means that its owner is a process of this computer that ended. On
-  Linux the owner also records its process namespace: a process number from
-  another namespace says nothing until the file has been untouched for 10
-  seconds.
+- **Dead** means that its owner is a process of this computer that ended. The
+  computer is known by its host name. A Mac can change that name with the
+  network, so there the owner also records a digest of the hardware identifier,
+  which is enough on its own. macOS and Linux owners record the computer
+  (`/etc/machine-id` on Linux) and its boot session too: an owner of the same
+  computer from an earlier boot ended, even if its process number is in use
+  again. On Linux the computer's identifier never replaces the host name,
+  because containers of one image can share it. On Linux the owner also records
+  its process namespace: a process number from another namespace says nothing
+  until the file has been untouched for 10 seconds.
 - **Empty** locks come from an earlier version. One is replaced only with proof
-  that no process has it open. That version keeps the file open from the moment
-  it creates it, and nobody else can create it while it exists, so an empty lock
-  that no process has open has no owner. The proof is `lsof` on macOS, `/proc`
-  on Linux and an exclusive open on Windows. On macOS and Linux the answer must
-  also list the checking process itself, so a tool that answers nothing proves
-  nothing. The file must also have been untouched for 10 seconds. Age is never
-  the proof; it covers processes the system does not show, such as another
-  container on the same volume, which only leave the file empty for a moment.
+  that no process has it open. That version keeps the file open while it works
+  under the lock, and nobody else can create it while it exists, so an empty
+  lock that no process has open protects no work. There is one short exception
+  on release: the seller's earlier version closes its public sequence lock just
+  before it removes it. If that seller is suspended at that point for 10 seconds
+  or more while a new version starts on the same home, the new seller can stop
+  with `PUBLIC_SEQUENCE_UNAVAILABLE`. No sequence number is used twice. The
+  proof is `lsof` on macOS, `/proc` on Linux and an exclusive open on Windows.
+  On macOS and Linux the answer must also list the checking process itself, so a
+  tool that answers nothing proves nothing. The file must also have been
+  untouched for 10 seconds. Age is never the proof; it covers processes the
+  system does not show, such as another container on the same volume, which only
+  leave the file empty for a moment.
 - **In any other case the lock stays.** The buyer checks the identity and
   discovery locks before it starts and refuses, instead of failing each
   question. The command line names the file; the desktop app shows its general
@@ -73,8 +84,10 @@ all the runtime process lock, which appears only with its owner written.
 ## Consequences
 
 - A kill at any step no longer needs a person to delete a file.
-- A lock left by a computer with another host name still needs one. A recreated
-  container has a new host name, unless it shares the network of another one.
+- A lock left under another host name still needs one, except on the same Mac.
+  So does one that an earlier version left on a Mac that then changed its name,
+  because it does not say which computer made it. A recreated container has a
+  new host name, unless it shares the network of another one.
 - Linux does not show the open files of a process that hides them from its own
   user, such as a Node.js binary with file capabilities. Treating that as doubt
   would refuse every empty lock on common desktops, where such a process always

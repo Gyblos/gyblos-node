@@ -284,7 +284,8 @@ details.
   own record verification.
 - Unreachable withdrawal delivery relies on signed-record expiry.
 - Deleting or restoring the local public sequence state is unsupported. A lock
-  from another computer, or from a container with another host name, is never
+  from another computer, from a container with another host name, or from a
+  version up to 0.1.0-beta.19 on a Mac whose name then changed, is never
   replaced on its own ([left-over locks](recovery.md#left-over-lock-files)).
   Windows power-loss durability is unverified.
 - Readiness checks are skipped while inference runs. An engine that ignores
