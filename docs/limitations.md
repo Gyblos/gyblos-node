@@ -283,8 +283,13 @@ details.
   from another computer, from a container with another host name, or from a Mac
   whose name then changed if it is virtual or ran a version up to 0.1.0-beta.19,
   is never replaced on its own
-  ([left-over locks](recovery.md#left-over-lock-files)). Windows power-loss
-  durability is unverified.
+  ([left-over locks](recovery.md#left-over-lock-files)). Do not share one
+  `GYBLOS_HOME` between computers. Two with the same host name can take the lock
+  of each other, unless both are physical Macs that run a version after
+  0.1.0-beta.19 and can read their hardware identifier. An empty lock of a
+  version up to 0.1.0-beta.19 can also be taken from another computer, under any
+  name, while its process is suspended. Windows power-loss durability is
+  unverified.
 - Readiness checks are skipped while inference runs. An engine that ignores
   abort holds the single check slot and keeps availability closed until it
   settles.

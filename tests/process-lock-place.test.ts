@@ -92,8 +92,21 @@ void test('a lock of another computer is not recovered by its identifier or its 
     );
   }));
 
-void test('the identifier stands in for the name, and only a known computer restarts', () => {
+void test('two Macs with one name and one folder do not take the lock of each other', () =>
+  withRecord(async (path, owner) => {
+    const left = { ...owner, pid: dead() };
+    const unidentified = { host: owner.host, pid: left.pid };
+    assert.equal(await recovered(path, { ...left, machine: 'other' }), !mac);
+    assert.equal(await recovered(path, left), true);
+    assert.equal(await recovered(path, unidentified), true);
+  }));
+
+void test('a known identifier decides alone, and only a known computer restarts', () => {
   const here = { host: 'a', machine: 'm', boot: 'b' };
+  assert.equal(samePlace({ host: 'a', machine: 'n' }, here), false);
+  assert.equal(samePlace({ host: 'a' }, here), true);
+  assert.equal(samePlace({ host: 'a', machine: null }, here), true);
+  assert.equal(samePlace({ host: 'a', machine: 'n' }, { host: 'a' }), true);
   assert.equal(samePlace({ host: 'z', machine: 'm' }, here), true);
   assert.equal(samePlace({ host: 'z', machine: 'n' }, here), false);
   assert.equal(samePlace({ host: 'z' }, { host: 'a' }), false);
