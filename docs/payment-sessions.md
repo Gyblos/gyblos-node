@@ -810,8 +810,10 @@ increase, the signed quote's maximum for the request and the deposit:
   `PAYMENT_SESSION_UNVERIFIED`. In each case the signed amount stays signed, the
   delegated key that sent it is charged that amount, and the channel takes the
   next request.
-- If the connection breaks between the signature and the reveal, recovery
-  confirms the signed amount and that block's content is lost.
+- If the connection breaks between the signature and the reveal, that block's
+  content is lost. The buyer asks the seller what it has accepted. If that block
+  is not in it, the buyer never sends its signature again and closes the channel
+  without paying for the block.
 - When the seller has accepted the signature and the reveal then fails or
   doesn't arrive, the buyer stops choosing that seller for the rest of its
   runtime.
@@ -1036,11 +1038,11 @@ busy:
    the buyer asks for a new quote on it. A seller opens a new buyer's channel
    also while it answers another buyer. Openings use at most half of the
    seller's places, one per buyer, and it takes no deposit while its model has
-   failed. When the seller answers busy or closes the connection, the buyer
-   hands over the same signed deposit every half second until the quote ends,
-   and then looks for it on chain. Only the first question waits for that,
-   `maxOpeningConfirmMs` at most: later ones check the chain once and, while it
-   does not show the deposit, are never sent.
+   failed or is being checked. When the seller answers busy or closes the
+   connection, the buyer hands over the same signed deposit every half second
+   until the quote ends, and then looks for it on chain. Only the first question
+   waits for that, `maxOpeningConfirmMs` at most: later ones check the chain
+   once and, while it does not show the deposit, are never sent.
 3. **Reserve.** For each request the seller verifies the funded channel and
    reserves the request's ceiling. Request identifiers are single-use, and each
    channel runs one request at a time.

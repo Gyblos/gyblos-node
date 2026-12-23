@@ -1,4 +1,7 @@
-import { BatchChannelError } from '@gyblos/protocol/batch-channel';
+import {
+  BATCH_METHODS,
+  BatchChannelError,
+} from '@gyblos/protocol/batch-channel';
 import {
   SESSION_CODES,
   type SessionBuyer,
@@ -22,6 +25,23 @@ type SignedBlock = NonNullable<
 type SignedAnswer = NonNullable<
   Awaited<ReturnType<SessionBuyer['recoverApproval']>>
 >;
+
+export async function sellerHoldsBlock<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  { intent, voucher }: SignedBlock,
+  signal: AbortSignal,
+) {
+  const reply = await context.rpc(
+    BATCH_METHODS.SNAPSHOT,
+    { channelId: voucher.channelId },
+    signal,
+  );
+  return (
+    'snapshot' in reply &&
+    BigInt(reply.snapshot.cumulativeAtomic) >=
+      BigInt(intent.bill.cumulativeAtomic)
+  );
+}
 
 export async function sendBlockApproval<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,

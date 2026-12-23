@@ -30,11 +30,10 @@ with one of those waits and asks again. Two things now go beside the turn:
   buyer the state of its channel at any moment. The lock of each buyer still
   orders what happens on its own channel.
 - The seller opens the channel of a new buyer beside the answer in progress.
-  Openings use at most half of the seller's places, and at least one, so an
-  opening never takes the last place from an answer or a signature. Another new
-  buyer is refused as busy and hands its deposit over again. The check of the
-  fee payer's SOL counts every opening in progress. A seller whose model failed
-  takes no deposit.
+  Openings use at most half of the seller's places, and at least one. Another
+  new buyer is refused as busy and hands its deposit over again. The check of
+  the fee payer's SOL counts every opening in progress. A seller whose model
+  failed takes no deposit, and one that is checking its model answers busy.
 
 A question that has to wait for its turn is refused with its own code,
 `PAID_EXECUTION_BUSY`. It is not the code for a channel that already has a
@@ -43,12 +42,14 @@ question, `PAYMENT_SESSION_BUSY`.
 The buyer:
 
 - delivers an answer that it checked and signed even when the seller does not
-  acknowledge the signature. In an answer charged in parts this covers each
-  ordinary part; the text of a last part that the seller holds back until it is
-  paid cannot be shown, and the buyer does not sign for it again on close. The
-  payment stays pending with that seller only. The buyer sends the same
-  signature again before its next question to that seller, and before it asks
-  for a close;
+  acknowledge the signature. The payment stays pending with that seller only.
+  The buyer sends the same signature again before its next question to that
+  seller, and before it asks for a close. In an answer charged in parts this
+  covers each ordinary part that finished being signed before the question's
+  time ran out. The text of a last part that the seller holds back until it is
+  paid cannot be shown. The buyer asks the seller what it has accepted, and if
+  that part is not in it, never sends its signature again and closes the channel
+  without paying for the part;
 - hands the same signed deposit over again, every half second, when the seller
   answers busy or closes the connection. It stops when the quote ends and then
   looks for the deposit on chain, as after any lost reply. It never signs a
@@ -71,8 +72,9 @@ The buyer:
 
 - Several buyers that ask one seller at the same time are charged exactly for
   the answers they receive.
-- A new buyer opens its channel while the seller answers somebody else, and only
-  its question waits for the turn.
+- A new buyer opens its channel while the seller answers somebody else. The
+  quote and the check before the deposit still wait for the turn, and so does
+  its question.
 - A quote or an open channel does not promise the turn.
 - An answer can be shown while its payment still waits for the seller. If the
   seller never takes the signature and closes the channel, it loses that

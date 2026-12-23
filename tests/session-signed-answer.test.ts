@@ -9,10 +9,15 @@ import {
 } from '@gyblos/protocol/batch-channel';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { blockProduct } from './support/batch-block-product';
+import {
+  blockProduct,
+  blockTestMeter,
+  configureBlockEngine,
+} from './support/batch-block-product';
 import { batchPrepareFixture } from './support/batch-prepare';
 import { multisellerLoopback } from './support/multiseller-session';
 
+type Pool = ReturnType<typeof createBuyerSessionPool>;
 const ANSWER = 'ok!';
 const PRICE = '40';
 
@@ -173,4 +178,97 @@ void test('a close does not charge a last part that was signed but never shown',
     shown: 'aa bb ',
     chargedAtomic: '56',
   });
+});
+
+for (const [name, settle] of [
+  [
+    'closing one channel',
+    async (pool: Pool, seller: string, signal: AbortSignal) => {
+      const { settlement } = await pool.closeChannel(seller, signal);
+      return settlement?.chargedAtomic;
+    },
+  ],
+  [
+    'checking a pending payment',
+    async (pool: Pool, seller: string) => {
+      assert.equal(await pool.unresolved(seller), false);
+      return undefined;
+    },
+  ],
+] as const)
+  void test(`${name} does not charge a last part that was signed but never shown`, async (t) => {
+    const f = await multisellerLoopback(
+      null,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      true,
+    );
+    for (const offers of f.offers) configureBlockEngine(offers);
+    const pool = createBuyerSessionPool({
+      ...f.options,
+      meter: blockTestMeter,
+    });
+    t.after(async () => {
+      await pool.close();
+      await f.close();
+    });
+    const seller = f.a.seller();
+    const accept = seller.acceptBlock.bind(seller);
+    const lost = t.mock.method(
+      seller,
+      'acceptBlock',
+      async (...args: Parameters<typeof accept>) => {
+        if (args[0].terminal) throw new Error('synthetic lost signature');
+        return accept(...args);
+      },
+    );
+    let shown = '';
+    await assert.rejects(
+      pool.execute(
+        await f.offers[0]!.quote(1),
+        f.offers[0]!.input,
+        t.signal,
+        async (text) => {
+          shown += text;
+        },
+      ),
+    );
+    lost.mock.restore();
+    assert.equal(shown, 'aa bb ');
+    const charged = await settle(pool, f.a.terms.sellerNodeId, t.signal);
+    assert.ok(charged === undefined || charged === '56');
+    assert.equal(seller.snapshot().cumulativeAtomic, '56');
+  });
+
+void test('a part that was signed is shown when the question is cancelled right after', async (t) => {
+  const f = await blockProduct();
+  t.after(f.close);
+  const cancel = new AbortController();
+  const approve = f.f.buyer.approveBlock.bind(f.f.buyer);
+  t.mock.method(
+    f.f.buyer,
+    'approveBlock',
+    async (...args: Parameters<typeof approve>) => {
+      const voucher = await approve(...args);
+      cancel.abort();
+      return voucher;
+    },
+  );
+  let shown = '';
+  await assert.rejects(
+    f.buyer.execute(
+      await f.offers.quote(1),
+      f.offers.input,
+      cancel.signal,
+      async (text) => {
+        shown += text;
+      },
+    ),
+  );
+  await f.buyer.settled();
+  await f.wire.settled();
+  assert.equal((await f.buyer.close()).chargedAtomic, '32');
+  assert.equal(shown, 'aa ');
 });

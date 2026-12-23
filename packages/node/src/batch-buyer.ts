@@ -29,7 +29,11 @@ import {
   type BatchDestination,
 } from '@gyblos/transport-iroh/batch-client';
 
-import { sendAnswerApproval, sendBlockApproval } from './batch-approval';
+import {
+  sellerHoldsBlock,
+  sendAnswerApproval,
+  sendBlockApproval,
+} from './batch-approval';
 import { isBlockBuyer } from './batch-block-ports';
 import { closeBatchChannel, closeOperations } from './batch-buyer-close';
 import {
@@ -251,9 +255,11 @@ async function recover<Remote extends BatchDestination>(
       }
       const recovered = await bounded(buyer.recoverBlockApproval(), signal);
       signal.throwIfAborted();
-      if (recovered) {
-        if (recovered.intent.terminal)
-          context.options.onUndelivered?.(context.terms.sellerNodeId);
+      const hidden = recovered?.intent.terminal;
+      if (hidden) context.options.onUndelivered?.(context.terms.sellerNodeId);
+      const held =
+        hidden && (await sellerHoldsBlock(context, recovered, signal));
+      if (recovered && (held || !hidden)) {
         try {
           await sendBlockApproval(context, buyer, recovered, signal);
         } catch (error) {
@@ -263,7 +269,7 @@ async function recover<Remote extends BatchDestination>(
         }
       }
       // Interrupted generation cannot resume safely. Close this exact channel, never the prompt.
-      if (!recovered?.intent.terminal) await closeBatchChannel(context, signal);
+      if (!held) await closeBatchChannel(context, signal);
       return true;
     }
   }

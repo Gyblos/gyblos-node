@@ -110,26 +110,27 @@ async function approveBlock(
     usage: block.usage,
     terminal: block.kind === SESSION_BLOCK_KINDS.SEALED,
   };
-  const voucher = await state.stage(
-    state.options.approve(intent, state.check),
-    BATCH_SESSION_DEFAULTS.operationMs,
-  );
-  state.check();
-  if (
-    voucher.channelId !== state.binding.channelId ||
-    voucher.maxClaimableAmount !== block.bill.cumulativeAtomic
-  )
-    return batchFail(SESSION_CODES.BINDING);
-  const approval = {
-    version: SESSION_BLOCKS.version,
-    ...state.binding,
-    index: state.index,
-    kind: SESSION_BLOCK_KINDS.APPROVAL,
-    blockDigest: digest,
-    voucher,
-  };
-  const bytes = encodeSessionBlock(approval);
+  const signing = state.options.approve(intent, state.check);
   try {
+    const voucher = await state.stage(
+      signing,
+      BATCH_SESSION_DEFAULTS.operationMs,
+    );
+    state.check();
+    if (
+      voucher.channelId !== state.binding.channelId ||
+      voucher.maxClaimableAmount !== block.bill.cumulativeAtomic
+    )
+      return batchFail(SESSION_CODES.BINDING);
+    const approval = {
+      version: SESSION_BLOCKS.version,
+      ...state.binding,
+      index: state.index,
+      kind: SESSION_BLOCK_KINDS.APPROVAL,
+      blockDigest: digest,
+      voucher,
+    };
+    const bytes = encodeSessionBlock(approval);
     state.outgoing(bytes.length);
     await state.stage(
       state.stream.send.writeAll([...bytes]),
@@ -146,16 +147,17 @@ async function approveBlock(
     state.check();
   } catch (error) {
     if (block.kind === SESSION_BLOCK_KINDS.CHECKPOINT)
-      await signedText(state.onDelta, block.text);
+      await signedText(state.onDelta, block.text, signing);
     throw error;
   }
 }
 async function signedText(
   onDelta: (text: string) => Promise<void>,
   text: string,
+  signing: Promise<unknown>,
 ) {
   await controlDeadline(
-    () => onDelta(text),
+    () => signing.then(() => onDelta(text)),
     IROH_DEADLINES.egressMs,
     () => undefined,
   ).catch(() => undefined);
