@@ -232,6 +232,20 @@ void test('docs export: the sidebar follows the public seller and buyer paths', 
   }
 });
 
+void test('docs export: every page links straight to the website in its own language', async () => {
+  for (const path of await pages()) {
+    const { locale, html } = route(path);
+    const links = [
+      ...(await read(`${html}.html`)).matchAll(/<a\b[^>]*href="([^"]+)"/g),
+    ].map(([, href]) => href);
+    const website =
+      locale === 'es' ? 'https://gyblos.tech/es' : 'https://gyblos.tech';
+    assert.ok(links.includes(website), `${html}: no link to ${website}`);
+    for (const old of ['https://gyblos.com', 'https://gyblos.com/es'])
+      assert.ok(!links.includes(old), `${html}: still links to ${old}`);
+  }
+});
+
 void test('docs export: troubleshooting has nested sections and retains previous deep links', async () => {
   for (const locale of ['en', 'es']) {
     const output = await read(`${locale}/help/troubleshooting.html`);
