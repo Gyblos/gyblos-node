@@ -1,14 +1,23 @@
 // Schedules bounded public announcements with injected transport; never infers, pays or reserves capacity.
 // Shutdown disables local snapshots first, then attempts one higher withdrawal; expiry covers failed delivery.
-import { NODE_ENVIRONMENT, SELLER_DISCOVERY } from '@gyblos/config';
+import {
+  DISCOVERY_PUBLISH_QUOTA,
+  NODE_ENVIRONMENT,
+  SELLER_DISCOVERY,
+} from '@gyblos/config';
 import {
   DiscoveryError,
   publishRecord,
   type DiscoveryErrorCode,
   type PublishRecordInput,
 } from '@gyblos/discovery-http';
+import { CONTROL_CODES, PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
-import { controlInteger } from '@gyblos/protocol/control-validation';
+import {
+  ControlError,
+  controlInteger,
+} from '@gyblos/protocol/control-validation';
+import { catalogDigestV2 } from '@gyblos/protocol/public-v2';
 import { sellerVersionProof } from '@gyblos/protocol/seller-version';
 import type { Signer } from '@gyblos/protocol/signing';
 
@@ -45,6 +54,7 @@ export interface SellerPublisherOptions {
 }
 export type SellerPublicationError =
   DiscoveryErrorCode | typeof NODE_ERROR_CODES.DISCOVERY_PUBLISH_FAILED;
+const PUBLICATIONS = { LISTING: 3, REPEAT: 5 } as const;
 function wait(milliseconds: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
     if (signal.aborted) {
@@ -70,6 +80,9 @@ class SellerPublisher {
   private stopping: Promise<void> | undefined;
   private stopped = false;
   private sent: SignedPublicV2 | undefined;
+  private listed = false;
+  private announced: string | undefined;
+  private published: number[] = [];
   private forceCatalog = false;
   private failures = 0;
   private retryAt = 0;
@@ -125,8 +138,9 @@ class SellerPublisher {
       if (!this.options.canPublish()) {
         const withdrawal = await this.options.records.withdraw();
         this.sent = undefined;
-        if (withdrawal)
-          await this.options.publish(withdrawal, this.controller.signal);
+        this.listed = false;
+        if (withdrawal && this.withdraws(withdrawal))
+          await this.publish(withdrawal, this.controller.signal);
         this.status = this.lastError
           ? SELLER_PUBLICATION_STATES.DEGRADED
           : SELLER_PUBLICATION_STATES.IDLE;
@@ -134,8 +148,11 @@ class SellerPublisher {
       }
       if (this.now() < this.retryAt) return false;
       const catalog = await this.options.records.refresh(this.forceCatalog);
+      if (!this.room(this.listed ? PUBLICATIONS.REPEAT : PUBLICATIONS.LISTING))
+        return this.listed;
       if (catalog !== this.sent) {
-        await this.options.publish(catalog, this.controller.signal);
+        this.announced = await catalogDigestV2(catalog.record);
+        await this.publish(catalog, this.controller.signal);
         if (this.stopped) return false;
         this.sent = catalog;
       }
@@ -143,8 +160,9 @@ class SellerPublisher {
         this.controller.signal,
       );
       if (this.stopped) return false;
-      await this.options.publish(presence, this.controller.signal);
+      await this.publish(presence, this.controller.signal);
       if (this.stopped) return false;
+      this.listed = true;
       this.forceCatalog = false;
       this.failures = 0;
       this.retryAt = 0;
@@ -152,9 +170,29 @@ class SellerPublisher {
       this.status = SELLER_PUBLICATION_STATES.RUNNING;
       return true;
     } catch (error) {
-      if (!this.stopped) this.failure(error);
+      this.listed = false;
+      const busy =
+        error instanceof ControlError && error.code === CONTROL_CODES.BUSY;
+      if (!this.stopped && !busy) this.failure(error);
       return false;
     }
+  }
+  private publish(record: SignedPublicV2, signal: AbortSignal) {
+    this.published.push(this.now());
+    return this.options.publish(record, signal);
+  }
+  private room(records: number) {
+    const now = this.now();
+    this.published = this.published.filter(
+      (at) => at <= now && at > now - DISCOVERY_PUBLISH_QUOTA.windowMs,
+    );
+    return this.published.length + records <= DISCOVERY_PUBLISH_QUOTA.limit;
+  }
+  private withdraws({ record }: SignedPublicV2) {
+    return (
+      record.kind === PUBLIC_RECORD_KINDS.WITHDRAWAL &&
+      record.catalogDigest === this.announced
+    );
   }
   tick(): Promise<boolean> {
     const result = this.operation.then(() => this.step());
@@ -162,7 +200,8 @@ class SellerPublisher {
     return result;
   }
   async resume() {
-    if (this.loop && !this.sent && this.options.canPublish()) await this.tick();
+    if (this.loop && !this.listed && this.options.canPublish())
+      await this.tick();
   }
   start() {
     if (this.loop || this.stopped) return;
@@ -186,9 +225,9 @@ class SellerPublisher {
       await this.operation;
       await this.loop;
       const withdrawal = await retiring;
-      if (withdrawal) {
+      if (withdrawal && this.withdraws(withdrawal)) {
         try {
-          await this.options.publish(
+          await this.publish(
             withdrawal,
             AbortSignal.timeout(SELLER_DISCOVERY.requestMs),
           );

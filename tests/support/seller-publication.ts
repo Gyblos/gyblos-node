@@ -9,10 +9,10 @@ import type { Signer } from '@gyblos/protocol/signing';
 
 import { controlFixture } from './control-fixture';
 
-export async function sellerPublicationFixture(identity?: {
-  nodeId: string;
-  signer: Signer;
-}) {
+export async function sellerPublicationFixture(
+  identity?: { nodeId: string; signer: Signer },
+  { catalogMs = 6000, readiness = false } = {},
+) {
   const source = await controlFixture();
   if (identity) {
     source.catalog.nodeId = identity.nodeId;
@@ -33,7 +33,8 @@ export async function sellerPublicationFixture(identity?: {
     signer: source.nodeSigner,
     now: source.context.now,
     validUntil: () => source.context.readiness().validUntil,
-    catalogMs: 6000,
+    ...(readiness ? { readiness: () => source.context.readiness() } : {}),
+    catalogMs,
     renewBeforeMs: 2000,
   });
   return {

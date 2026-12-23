@@ -254,6 +254,7 @@ void test('a refused publication reports its static code once per change, and re
 void test('a seller that withdrew while it was busy is published again as soon as it is free, and only then', async () => {
   const run = await sellerPublicationFixture();
   const sent: string[] = [];
+  const records: SignedPublicV2[] = [];
   let free = true;
   const publisher = createSellerPublisher({
     records: run.records,
@@ -262,6 +263,7 @@ void test('a seller that withdrew while it was busy is published again as soon a
     tickMs: 60_000,
     publish: async (record) => {
       sent.push(record.record.kind);
+      records.push(record);
     },
   });
   const listed = [PUBLIC_RECORD_KINDS.CATALOG, PUBLIC_RECORD_KINDS.PRESENCE];
@@ -275,13 +277,53 @@ void test('a seller that withdrew while it was busy is published again as soon a
     assert.deepEqual(sent, []);
     free = false;
     await publisher.tick();
-    await run.records.refresh();
+    const signed = await run.records.refresh();
     await publisher.resume();
     assert.deepEqual(sent, [PUBLIC_RECORD_KINDS.WITHDRAWAL]);
     free = true;
     await publisher.resume();
     await publisher.resume();
     assert.deepEqual(sent, [PUBLIC_RECORD_KINDS.WITHDRAWAL, ...listed]);
+    assert.equal(records.at(-2), signed);
+  } finally {
+    await publisher.stop();
+    await run.close();
+  }
+});
+
+void test('a question that arrives while the seller is being published again does not delay the next publication', async () => {
+  const run = await sellerPublicationFixture(undefined, { readiness: true });
+  const sent: string[] = [];
+  let interrupt = false;
+  const publisher = createSellerPublisher({
+    records: run.records,
+    canPublish: () => !run.context.readiness().busy,
+    now: run.context.now,
+    tickMs: 60_000,
+    publish: async (record) => {
+      sent.push(record.record.kind);
+      if (interrupt) run.setReadiness({ busy: true });
+    },
+  });
+  try {
+    publisher.start();
+    await publisher.tick();
+    run.setReadiness({ busy: true });
+    await publisher.tick();
+    run.setReadiness({ busy: false });
+    await run.records.refresh();
+    sent.length = 0;
+    interrupt = true;
+    await publisher.resume();
+    assert.deepEqual(sent, [PUBLIC_RECORD_KINDS.CATALOG]);
+    interrupt = false;
+    run.setReadiness({ busy: false });
+    await publisher.resume();
+    assert.deepEqual(sent, [
+      PUBLIC_RECORD_KINDS.CATALOG,
+      PUBLIC_RECORD_KINDS.PRESENCE,
+    ]);
+    assert.deepEqual(publisher.health().failures, 0);
   } finally {
     await publisher.stop();
     await run.close();

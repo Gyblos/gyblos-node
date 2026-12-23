@@ -297,7 +297,8 @@ inference or payment, and never change the paid route.
 
 | Behavior                  | Value                                                                    |
 | ------------------------- | ------------------------------------------------------------------------ |
-| Publish check             | every 10 seconds                                                         |
+| Publish check             | every 10 seconds, and when an answer that hid the seller ends            |
+| Index quota               | at most 10 records in 60 seconds, with room kept for a withdrawal        |
 | Request deadline          | 5 seconds, covering headers and body                                     |
 | Backoff after a failure   | 10, 20, 40, then 60 seconds (capped)                                     |
 | Uncertain acknowledgement | the next attempt signs a fresh, higher-sequence catalog (never a replay) |
