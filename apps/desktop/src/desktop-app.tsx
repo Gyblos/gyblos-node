@@ -726,9 +726,9 @@ export function DesktopApp() {
               navigate(UI_VIEW.PAYMENTS);
             }}
             close={() => setPaidModel(null)}
-            confirm={(policyId) => {
+            confirm={(policyId, waits) => {
               setConfirmedPolicy(policyId);
-              preparation.select(paidModel.offerId);
+              preparation.select(waits ? undefined : paidModel.offerId);
               setModel(paidModel);
               setPaidModel(null);
               setToast('Model selected');
