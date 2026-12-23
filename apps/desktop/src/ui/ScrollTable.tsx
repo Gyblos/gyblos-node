@@ -1,8 +1,8 @@
 // Keeps large histories in a keyboard-accessible scroll region with sticky headers.
-import { ArrowLeft, ArrowRight } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { DataTable } from './DataTable';
+import { ArrowLeft, ArrowRight } from './Icons';
 
 export function ScrollTable({
   children,

@@ -29,17 +29,12 @@ import type { X402View } from './useX402';
 import { useDesktopWallet } from './WalletState';
 
 function useCopyPolicy(buyer: X402View, policyId?: string) {
-  const [copyError, setCopyError] = useState('');
-  const copy = (
+  return async (
     action: typeof X402_ACTION.COPY_PAYER | typeof X402_ACTION.COPY_MINT,
   ) => {
-    void buyer
-      .run({ action, policyId })
-      .then((result) =>
-        setCopyError(result && !result.error ? '' : 'Copy unavailable'),
-      );
+    const result = await buyer.run({ action, policyId });
+    return !!result && !result.error;
   };
-  return { copyError, copy };
 }
 export function X402Payments({
   buyer,
@@ -54,11 +49,11 @@ export function X402Payments({
   const wallet = useDesktopWallet();
   const activePolicy = effectiveX402Policy(summary, policy);
   const shownPolicy = activePolicy ?? policy;
-  const { copyError, copy } = useCopyPolicy(buyer, activePolicy?.policyId);
+  const copy = useCopyPolicy(buyer, activePolicy?.policyId);
   return (
     <section className="ui-form" aria-label="x402 chat budget">
       <div className="ui-toolbar">
-        <h2>Chat budget · x402</h2>
+        <h2>Chat budget, x402</h2>
         {shownPolicy && (
           <Badge>{solanaClusterLabel(shownPolicy.network)}</Badge>
         )}
@@ -67,7 +62,7 @@ export function X402Payments({
       {activePolicy && (
         <div className="ui-form">
           <p>
-            {activePolicy.model} · {x402Asset(activePolicy)}
+            {activePolicy.model}, {x402Asset(activePolicy)}
           </p>
           {fundingAllowed(wallet, activePolicy.payer) && (
             <CopyField
@@ -107,7 +102,7 @@ export function X402Payments({
             authorizing a new one.
           </p>
         )}
-      <BudgetReview buyer={buyer} copyError={copyError} />
+      <BudgetReview buyer={buyer} />
       <X402History buyer={buyer} />
     </section>
   );
@@ -218,7 +213,7 @@ function X402Authorize({
     >
       <FormField
         htmlFor="x402-budget"
-        label={'Optional chat budget · ' + x402Asset(policy)}
+        label={'Optional chat budget, ' + x402Asset(policy)}
       >
         <FormInput
           id="x402-budget"
@@ -316,7 +311,7 @@ export function X402History({ buyer }: { buyer: X402View }) {
   const current = Math.min(page, Math.max(1, Math.ceil(records.length / size)));
   return records.length ? (
     <section aria-label="x402 payments" className="ui-form">
-      <h3>x402 payments · Chat</h3>
+      <h3>x402 payments, Chat</h3>
       <DataTable
         caption="Verified x402 chat payments"
         headings={['Date', 'Usage', 'Amount', 'Payment ID']}

@@ -1,11 +1,10 @@
-import { Wallet } from '@phosphor-icons/react';
-
 import { DEVNET } from '@gyblos/config/network';
 
 import { fundingAmount } from '../funding/model';
-import { BUTTON_VARIANT, COPY_VARIANT } from './constants';
+import { BUTTON_VARIANT } from './constants';
 import { CopyButton } from './CopyButton';
 import { ValueField } from './Form';
+import { Wallet } from './Icons';
 import { Tag } from './Tag';
 import { Button } from './UI';
 import type { useBuyerFunding } from './useBuyerFunding';
@@ -68,7 +67,6 @@ export function WalletOverview({
               key={address}
               value={address}
               label="Copy wallet address"
-              variant={COPY_VARIANT.TEXT}
               writeText={copyAddress}
             />
           </ValueField>

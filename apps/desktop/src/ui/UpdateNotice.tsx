@@ -1,5 +1,4 @@
 // Displays host-validated update metadata; only the host opens the fixed release page.
-import { ArrowCircleUp } from '@phosphor-icons/react';
 import { useCallback, useEffect, useState } from 'react';
 
 import { DESKTOP_UPDATE } from '../constants';
@@ -11,6 +10,7 @@ import type {
 import { observeDesktopUpdates } from '../update-session';
 import { BUTTON_VARIANT } from './constants';
 import { FormActions } from './Form';
+import { ArrowCircleUp } from './Icons';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { Button } from './UI';

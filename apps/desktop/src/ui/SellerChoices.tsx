@@ -2,90 +2,122 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
 
 import { MENU_GEOMETRY } from './constants';
 import { moveMenuFocus } from './menu-keyboard';
+import { modelTitle } from './model-title';
+
+const FLYOUT = { GUTTER: 12, MIN_WIDTH: 200 } as const;
 
 export function SellerChoices({
   name,
-  flyout,
+  count,
   onDismiss,
   children,
 }: {
   name: string;
-  flyout: boolean;
+  count: number;
   onDismiss(): void;
   children: ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
+  const dismiss = useRef(onDismiss);
+  dismiss.current = onDismiss;
   useLayoutEffect(() => {
-    const menu = panel.current;
-    const trigger =
-      menu?.parentElement?.querySelector<HTMLElement>('[data-model-row]');
-    if (!flyout || !menu || !trigger) return;
-    const parent = trigger.closest<HTMLElement>('.preview-model-menu');
-    if (!parent) return;
-    parent.dataset.split = 'true';
-    const position = () => positionChoices(menu, parent);
-    menu.showPopover();
-    position();
-    menu
-      .querySelector<HTMLElement>(
-        '[aria-checked="true"]:not(:disabled),[role="menuitemradio"]:not(:disabled)',
-      )
-      ?.focus();
-    window.addEventListener('resize', position);
-    window.addEventListener('scroll', position, true);
-    return () => {
-      menu.hidePopover();
-      delete parent.dataset.split;
-      parent.dispatchEvent(new Event(MENU_GEOMETRY.REPOSITION));
-      window.removeEventListener('resize', position);
-      window.removeEventListener('scroll', position, true);
-    };
-  }, [flyout, name]);
+    const flyout = panel.current;
+    const menu = flyout?.parentElement?.closest<HTMLElement>(
+      '.preview-model-menu',
+    );
+    if (!flyout || !menu) return;
+    return attachFlyout(menu, flyout, () => dismiss.current());
+  }, []);
   return (
     <div
       ref={panel}
-      role={flyout ? 'menu' : 'group'}
-      aria-label={'Seller for ' + name}
-      popover={flyout ? 'auto' : undefined}
-      className={
-        flyout
-          ? 'compact-dropdown preview-seller-flyout'
-          : 'seller-menu-choices'
-      }
-      onToggle={(event) => {
-        if (flyout && event.newState === 'closed') onDismiss();
-      }}
+      role="menu"
+      aria-label={'Seller for ' + modelTitle(name)}
+      popover="manual"
+      className="compact-dropdown preview-seller-flyout"
+      onToggle={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
-        if (event.key === 'ArrowLeft' || (flyout && event.key === 'Escape')) {
-          event.preventDefault();
-          event.stopPropagation();
-          event.currentTarget.parentElement
-            ?.querySelector<HTMLElement>('[data-model-row]')
-            ?.focus();
-          onDismiss();
-        } else if (flyout) {
+        if (event.key !== 'ArrowLeft' && event.key !== 'Escape') {
           moveMenuFocus(event);
           event.stopPropagation();
+          return;
         }
+        event.preventDefault();
+        event.stopPropagation();
+        event.currentTarget.parentElement
+          ?.querySelector<HTMLElement>(
+            '[data-model-row="' + CSS.escape(name) + '"]',
+          )
+          ?.focus();
+        onDismiss();
       }}
     >
-      {flyout && (
-        <div className="preview-flyout-title">
-          <strong>{name}</strong>
-          <small>Choose a seller</small>
-        </div>
-      )}
+      <p className="preview-flyout-title">
+        <strong>{modelTitle(name)}</strong>
+        <small>{count === 1 ? '1 offer' : count + ' offers'}</small>
+      </p>
       {children}
     </div>
   );
 }
 
-function positionChoices(menu: HTMLElement, parent: HTMLElement) {
-  parent.dispatchEvent(new Event(MENU_GEOMETRY.REPOSITION));
-  const box = parent.getBoundingClientRect();
-  menu.style.width = box.width + 'px';
-  menu.style.left = box.right + MENU_GEOMETRY.FLYOUT_GAP + 'px';
-  menu.style.top = parent.style.top;
-  menu.style.bottom = parent.style.bottom;
-  menu.style.maxHeight = parent.style.maxHeight;
+function attachFlyout(
+  menu: HTMLElement,
+  flyout: HTMLElement,
+  dismiss: () => void,
+) {
+  const reposition = () =>
+    menu.dispatchEvent(new Event(MENU_GEOMETRY.REPOSITION));
+  const room = () =>
+    window.innerWidth -
+    menu.getBoundingClientRect().right -
+    MENU_GEOMETRY.FLYOUT_GAP -
+    FLYOUT.GUTTER;
+  const sync = () => {
+    const box = menu.getBoundingClientRect();
+    const width = menu.dataset.split
+      ? box.width
+      : Math.min(MENU_GEOMETRY.WIDTH, room());
+    flyout.style.width = width + 'px';
+    flyout.style.maxHeight = menu.style.maxHeight;
+    flyout.style.left = box.right + MENU_GEOMETRY.FLYOUT_GAP + 'px';
+    flyout.style.top = menu.style.top;
+    flyout.style.bottom = menu.style.bottom;
+  };
+  const place = () => {
+    delete menu.dataset.split;
+    reposition();
+    if (room() < FLYOUT.MIN_WIDTH) {
+      menu.dataset.split = 'true';
+      reposition();
+    }
+    sync();
+  };
+  const closed = (event: Event) => {
+    if (event instanceof ToggleEvent && event.newState === 'closed') dismiss();
+  };
+  const outside = (event: Event) => {
+    const inside =
+      event.target instanceof Node &&
+      (menu.contains(event.target) || flyout.contains(event.target));
+    if (!inside) place();
+  };
+  menu.dataset.sellers = 'true';
+  flyout.showPopover();
+  place();
+  const observer = new ResizeObserver(sync);
+  observer.observe(menu);
+  menu.addEventListener('toggle', closed);
+  window.addEventListener('resize', place);
+  window.addEventListener('scroll', outside, true);
+  return () => {
+    observer.disconnect();
+    menu.removeEventListener('toggle', closed);
+    window.removeEventListener('resize', place);
+    window.removeEventListener('scroll', outside, true);
+    if (flyout.matches(':popover-open')) flyout.hidePopover();
+    delete menu.dataset.sellers;
+    delete menu.dataset.split;
+    reposition();
+  };
 }

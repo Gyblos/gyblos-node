@@ -21,13 +21,13 @@ export const CHANNEL_COPY = {
   openingPending: 'The channel is still opening. Check again later.',
   openingReady: 'Channel open. You can use this seller.',
   openingReturned: (amount: string) =>
-    'Deposit returned · ' + usdcDigits(amount) + ' USDC back in your wallet',
+    'Deposit returned, ' + usdcDigits(amount) + ' USDC back in your wallet',
   checking: 'Checking channels…',
   unavailable: 'Not available yet',
   noneOpen: 'No open channels.',
   heldForSellers: ' USDC held for sellers',
   openingOnly: ' USDC opening, not confirmed yet',
-  openingOnlyDetail: 'Not confirmed yet · ',
+  openingOnlyDetail: 'Not confirmed yet, ',
   openingFigure: ' opening',
   openingMore: ' more opening',
   recoverExplain:
@@ -42,11 +42,11 @@ export const CHANNEL_COPY = {
     minutes +
     ' minutes to claim what you already spent, then the rest comes back to your wallet. This needs a small SOL network fee.',
   closeDone: (refundedAtomic: string) =>
-    'Channel closed · ' +
+    'Channel closed, ' +
     usdcDigits(refundedAtomic) +
     ' USDC back to your wallet',
   closeNoAnswer: (minutes: number) =>
-    "The seller didn't answer · the rest of your deposit comes back in about " +
+    "The seller didn't answer. The rest of your deposit comes back in about " +
     minutes +
     ' minutes',
   closeFailed: 'Could not close this channel. Try again in a moment.',

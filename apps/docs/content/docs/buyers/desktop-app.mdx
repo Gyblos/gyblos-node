@@ -148,16 +148,25 @@ If no answer arrived at all, Chat says that it doesn't know yet whether the ques
 An earlier API key reservation whose charge isn't known yet pauses questions to its own seller only; other sellers keep answering in Chat and in connected tools. If you ask that seller, Chat shows that this turn incurred no charge and lets you check whether that seller can take new requests. The buyer checks the reservation by itself.
 For a channel refusal, open **Billing → Limits → Manage chat budget** to review its status or **Review sellers** to check changed terms or a replacement.
 
-If that session is no longer active, open **API keys** to review API key spending. For interrupted paid answers, **Check status** can update the local spending record when payment evidence is available. A session status alone cannot establish the charge for a particular answer.
+If that session is no longer active, open **Connect agents** to review API key spending. For interrupted paid answers, **Check status** can update the local spending record when payment evidence is available. A session status alone cannot establish the charge for a particular answer.
 
 The seller that runs the model can read your messages, and so can its engine provider, if it uses one.
 Don't send passwords, keys or other secrets. See [Data and privacy](/en/reference/data-and-privacy).
 
+## Choose a model [#choose-a-model]
+
+**Models** lists every model your buyer can use, with its context, number of offers and price per million
+tokens. Use **Free** and **Favorites**, or the lab, context and order menus, to shorten the list. The star
+saves a favorite on this computer. **Compare** puts two or three models side by side. Choose a model to see
+its sellers. If a free offer goes away while you are choosing, the app never switches you to a paid one: you pick it yourself. The model menu in Chat has the same favorites and a filter by lab.
+
+**Quick actions**, the magnifier in the sidebar or ⌘K on macOS (Ctrl+K on Linux), finds a screen, a model or a saved chat.
+
 ## Use Gyblos from other tools [#api-keys]
 
-**API keys** gives your coding agents and programs access to Gyblos through the app, with an API key
+**Connect agents** gives your coding agents and programs access to Gyblos through the app, with an API key
 and a spend limit. Tools use the OpenAI Chat Completions, OpenAI Responses and Anthropic Messages APIs,
-and **Connect a tool** sets up OpenCode, pi, Codex CLI and Claude Code for you. Chat has its own budget
+and the app sets up OpenCode, pi, Codex CLI and Claude Code for you. Chat has its own budget
 and doesn't use a key's limit.
 
 To create a key and connect your tools, see [Connect your coding tools](/en/buyers/use-from-code).
@@ -215,8 +224,8 @@ Conversation history keeps partial answers, the payment method, and any newer dr
 
 ### Mainnet and Testnet [#networks]
 
-The title bar shows the payment network. A new install opens on **Mainnet**, which pays with real USDC on Solana. The app remembers the network you choose, and an install that already used Testnet before mainnet became the default stays on Testnet.
-To test without real funds, choose **Testnet** (Solana devnet), which pays with test USDC from the Circle
+A new install opens on **Mainnet**, which pays with real USDC on Solana. To see and change the payment network in the title bar, turn on **Settings → Developer mode**. On Testnet the title bar always shows it. The app remembers the network you choose, and an install that already used Testnet before mainnet became the default stays on Testnet.
+To test without real funds, turn on **Developer mode** and choose **Testnet** (Solana devnet), which pays with test USDC from the Circle
 faucet. Switching networks restarts Gyblos. Each network needs its own session with the same GitHub account. Signing out here signs you out of both Desktop networks. If the switch fails, or does not finish within a minute, finish open payments and try again.
 
 On Mainnet, **Add funds** shows your buyer wallet address, its balance, and how much is still needed to

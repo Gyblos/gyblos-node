@@ -1,18 +1,25 @@
+import type { CatalogModel, ModelOption } from './model-types';
+import { generationSpeed } from '../response-metrics';
+import type { ChatMessage } from './chat-state';
+import { SignalMark } from './Signal';
 import { Notice } from './Notice';
 export { Notice };
 // Preview-only shared components: every mockup view composes these instead of route-local markup.
-import { ArrowCircleUp, ArrowsClockwise, CaretRight, ChatCircle, Check, Copy, DotsThree, FunnelSimple, GithubLogo, Info, MagnifyingGlass, Minus, PencilSimple, Plus, Prohibit, PushPin, Question, Trash, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
+import { PlugsConnected, ArrowCircleUp, ArrowsClockwise, CaretRight, ChatCircle, Check, Copy, DotsThree, FunnelSimple, GithubLogo, Info, MagnifyingGlass, Minus, PencilSimple, Plus, Prohibit, PushPin, QrCode, Question, Trash, Wallet, Warning, X, ArrowDownRight, ArrowRight, ArrowUp, ArrowUpRight, type Icon, type IconWeight } from './Icons';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
-import { MODEL_IDS } from '@gyblos/protocol/constants';
+import { MODEL_IDS, REASONING_LEVELS, type ReasoningLevel } from '@gyblos/protocol/constants';
 
 import { CHAT_FILTER, CHAT_STATE, PREVIEW_ACCOUNT, PREVIEW_CHANNEL_LIMIT, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CHANNEL_STATE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW, PREVIEW_FOOTER, PREVIEW_INSTALL, PREVIEW_ONBOARDING, PREVIEW_POOL, PREVIEW_PROMPT, PREVIEW_QUERY, PREVIEW_REPORT_BUG, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewChannelState, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
-import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic, previewMaxChannels } from '../../../../lab/tools/desktop-preview/funding';
+import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic, previewMainnet, previewMaxChannels } from '../../../../lab/tools/desktop-preview/funding';
+import { previewChannelStatus, PREVIEW_SIGNAL } from '../../../../lab/tools/desktop-preview/channel-status';
+import { exampleApiRequests } from '../../../../lab/tools/desktop-preview/example-keys';
 import { applicationsPromptCopy, parseInstallSource, parseInstalledCopy } from '../../../../lab/tools/desktop-preview/install-location';
 import { PREVIEW_MONEY_TURNS, previewChannelCheck, previewMoneyTurn, type PreviewMoneyTurn } from '../../../../lab/tools/desktop-preview/money-messages';
 import { previewSellerLabel } from '../../../../lab/tools/desktop-preview/seller-listings';
+import { JOURNEY, JOURNEY_BALANCE, JOURNEY_BALANCE_ATOMIC, JOURNEY_LOWERED_PRICE, JOURNEY_RAISED_PRICE, journeyChangePercent, JOURNEY_READY_DELAY_MS, JOURNEY_STEP, JOURNEY_TOPUP_ATOMIC, answerCostAtomic, approximateAnswers, formatApproximateAnswers, isPaid, journeyAcceptRaisedRoute, journeyBalanceAtomic, journeyBlocked, journeyChatRoute, journeyFromSearch, journeyKeepDraftRoute, journeyLeaveQuery, journeyPickRoute, journeyPriceNow, journeyQuery, journeyReadyRoute, journeySubmitRoute, journeyTopUpRoute, journeyUsdcDetail, type JourneyModel, type JourneyPaidModel, type JourneyPrice, type JourneyRoute } from '../../../../lab/tools/desktop-preview/paid-journey';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
 import { type BuyerFunding } from '../funding/model';
@@ -22,17 +29,29 @@ import type { ChatController } from './chat-controller';
 import { Dropdown } from './Dropdown';
 import { FailedTurn } from './FailedTurn';
 import { MoneyTurn } from './MoneyTurn';
-import { FormActions, FormField, FormInput } from './Form';
+import { FormActions, FormField, FormInput, InfoTip } from './Form';
+import { ChatComposer } from './ChatComposer';
+import { ChatUserMessage } from './ChatUserMessage';
+import { MessageText } from './MessageText';
+import { ModelDropdown } from './ModelDropdown';
+import { AnswerModel } from './AnswerModel';
+import { ModelMark } from './ModelMark';
+import { LogoArt } from './LogoArt';
+import { Swap } from './Swap';
+export { LogoArt, Swap };
+import { chatModelFamily } from './model-mark';
+import { MODEL_FAMILIES } from '@gyblos/protocol/model-family';
 import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
 import { Facts, Pair } from './Management';
 import { HoldButton } from './HoldButton';
 import { CODE_LANGUAGE, codeLanguageLabel, highlightCode, type CodeLanguage, type CodeToken } from './code-highlight';
-import { BUTTON_VARIANT, MODEL_CATEGORY, MODEL_SOURCE, PRIVATE_KEY, TURN_ACTIVITY, UI_VIEW } from './constants';
-import { similarFreeModel } from './market';
+import { BUTTON_VARIANT, MODEL_SOURCE, MODELS, PRIVATE_KEY, TURN_ACTIVITY, UI_VIEW } from './constants';
+import { similarFreeModel, offerRestriction } from './market';
 import { PREVIEW_THINKING_TEXT, previewThinkingState, subscribePreviewThinking, thinkingLabel } from './thinking';
 import { Modal } from './Modal';
+import { ReasoningDropdown } from './ReasoningDropdown';
 import { usdPerMtok } from './model-price';
-import type { CatalogModel, View } from './model-types';
+import type { View } from './model-types';
 import { ServiceLogo } from './ServiceLogo';
 import { MotionPresence } from './Motion';
 import { TONE, type Tone } from './status-tone';
@@ -42,17 +61,16 @@ import { useUsdcApiKeys } from './useUsdcApiKeys';
 
 export { statusTone, TONE } from './status-tone';
 export type { Tone } from './status-tone';
-export { comparableMedian, feeLabel, similarFreeModel } from './market';
+export { quickPicks, latencyOf, comparisonLimit, toggleComparison, activeSetup, offerRestriction, selectedOffer, comparableMedian, feeLabel, similarFreeModel } from './market';
 export { CODE_LANGUAGE } from './code-highlight';
 export { previewOutputSplit, previewReasoningName, previewThinkingLive, previewThinkingState } from './thinking';
 
-export function Tag({ tone = TONE.NEUTRAL, dot = false, busy = false, pill = false, children }: { tone?: Tone; dot?: boolean; busy?: boolean; pill?: boolean; children: ReactNode }) {
-  return (
-    <span className="pk-tag" data-tone={tone} data-pill={pill || undefined}>
-      {busy ? <PreviewInlineSpinner /> : dot && <span className="pk-dot" aria-hidden="true" />}
-      {children}
-    </span>
-  );
+export function Tag({ tone = TONE.NEUTRAL, dot = false, busy = false, done = false, left, children }: { tone?: Tone; dot?: boolean; busy?: boolean; done?: boolean; left?: number; children: ReactNode }) {
+  const mark = done ? <Check size={12} aria-hidden="true" />
+    : busy ? <PreviewInlineSpinner />
+    : left !== undefined ? <span className="pk-time-ring" style={{ backgroundImage: 'conic-gradient(currentColor ' + left + '%, color-mix(in srgb, currentColor 25%, transparent) 0)' }} aria-hidden="true" />
+    : dot && <span className="pk-dot" aria-hidden="true" />;
+  return <span className="pk-tag" data-tone={tone}>{mark}{children}</span>;
 }
 
 export function PreviewInlineSpinner() {
@@ -96,6 +114,28 @@ export function PreviewChoiceCards<T extends string>({ label, value, options, on
     </fieldset>
   );
 }
+const destinations = [
+  { value: UI_VIEW.CONNECT, title: 'Connect an agent', description: 'Set up Codex, Claude Code, OpenCode or Pi.', icon: PlugsConnected },
+  { value: UI_VIEW.MODELS, title: 'Explore models', description: 'Compare sellers, context and token prices.', icon: MagnifyingGlass },
+  { value: UI_VIEW.CHAT, title: 'Start chatting', description: 'Try a free model and see how it responds.', icon: ChatCircle },
+] as const;
+type Destination = (typeof destinations)[number]['value'];
+export function PreviewWelcome({ light, style, start }: { light: boolean; style: React.CSSProperties; start(value: Destination): void }) {
+  const [intent, setIntent] = useState<Destination>(destinations[0].value);
+  return (
+    <div style={style} className={'app desktop-frame wallet-onboarding ' + (light ? 'light' : '')}>
+      <main className="wallet-onboarding-sheet" aria-labelledby="welcome-title">
+        <header>
+          <div className="wallet-onboarding-brand"><SignalMark /> Gyblos <Tag tone={TONE.INFO}>Welcome</Tag></div>
+          <h1 id="welcome-title">What would you like to do?</h1>
+        </header>
+        <PreviewChoiceCards label="Starting point" value={intent} options={destinations} onChange={setIntent} />
+        <footer>Next, set up or restore your wallet. No deposit needed for free models.</footer>
+        <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => start(intent)}>Continue <CaretRight size={14} /></Button>
+      </main>
+    </div>
+  );
+}
 export const PREVIEW_EXHAUSTED_OPTIONS: readonly PreviewChoiceOption<PreviewExhaustedChoice>[] = [
   {
     value: PREVIEW_EXHAUSTED.CONTINUE,
@@ -134,7 +174,7 @@ export function Savings({ price, median }: { price: number; median: number | nul
   if (median == null || !(median > 0) || price >= median) return null;
   const percent = Math.round(((median - price) / median) * 100);
   return (
-    <span className="pk-delta" data-tone={TONE.SUCCESS} title={'Median of current offers: ' + usdPerMtok(median) + ' / 1M tokens'}>
+    <span className="pk-delta" title={'Median of current offers: ' + usdPerMtok(median) + ' / 1M tokens'}>
       {percent}% below median
     </span>
   );
@@ -389,19 +429,19 @@ export function PreviewKitShowcase() {
       </Panel>
       <Panel title="Tags">
         <div className="pk-row">
-          <Tag tone={TONE.SUCCESS} pill>Free</Tag>
-          <Tag pill>Paid</Tag>
+          <Tag>Free</Tag>
           <Tag tone={TONE.SUCCESS} dot>Active</Tag>
-          <Tag tone={TONE.INFO} dot>Session open</Tag>
-          <Tag tone={TONE.WARNING}>Demo</Tag>
+          <Tag tone={TONE.WARNING} dot>Needs review</Tag>
           <Tag tone={TONE.DANGER} dot>Failed</Tag>
-          <Tag>Revoked</Tag>
+          <Tag busy>Waiting for deposit</Tag>
+          <Tag left={20}>Ends in 12 min</Tag>
+          <Tag done>Returned 0.42 USDC</Tag>
         </div>
       </Panel>
       <Panel title="Payment channel states">
         <div className="pk-row">
           {Object.values(PREVIEW_CHANNEL_STATE).map((state) => (
-            <PreviewChannelTag key={state} channel={{ ...OPEN_CHANNEL, usedAtomic: 580_000n, state }} />
+            <PreviewChannelTag key={state} channel={{ ...OPEN_CHANNEL, usedAtomic: 580_000n, state, endsInMinutes: SHOWCASE_MINUTES[state] ?? OPEN_CHANNEL.endsInMinutes }} />
           ))}
         </div>
       </Panel>
@@ -417,6 +457,16 @@ export function PreviewKitShowcase() {
         <div className="pk-row">
           <Switch label="Example switch off" checked={false} onChange={() => undefined} />
           <Switch label="Example switch on" checked onChange={() => undefined} />
+        </div>
+      </Panel>
+      <Panel title="Thinking in the composer">
+        <div className="composer-leading">
+          {THINKING_EXAMPLES.map((levels) => <ThinkingExample key={levels.join()} levels={levels} />)}
+        </div>
+      </Panel>
+      <Panel title="Logos in ASCII">
+        <div className="pk-row">
+          {MODEL_FAMILIES.map((family) => <LogoArt key={family} family={family} />)}
         </div>
       </Panel>
       <Panel title="Short-wallet failed turn">
@@ -481,19 +531,15 @@ export function PreviewKitShowcase() {
 }
 
 /* Synthetic buyer balance for the funds-needed flow; it never reads or moves real funds. */
-declare global {
-  interface Window {
-    previewFunds?: { atomic: number; open: boolean; channelOpen?: boolean; host?: FundsHost };
-  }
-}
 export const FUNDS_HOST = { CHAT: 'chat', PAYMENTS: 'payments' } as const;
 type FundsHost = (typeof FUNDS_HOST)[keyof typeof FUNDS_HOST];
 const fundsListeners = new Set<() => void>();
 function fundsState() {
   const funding = new URLSearchParams(location.search).get('funding');
   const review = new URLSearchParams(location.search).get('review');
+  const route = journeyFromSearch(location.search, JOURNEY_MODELS);
   window.previewFunds ??= {
-    atomic: previewFundingAtomic(funding),
+    atomic: route ? journeyBalanceAtomic(route.balance) : previewFundingAtomic(funding),
     open: review === 'funds',
     host: review === 'funds' ? FUNDS_HOST.PAYMENTS : undefined,
   };
@@ -522,13 +568,18 @@ export function previewUsdcDigits(atomic: bigint) {
   return (Number(atomic) / PREVIEW_FUNDING.ATOMIC_PER_USDC).toFixed(2);
 }
 type FundsModel = { id: string; name: string; free: boolean };
-export function usePreviewFunds(model: { name: string; free: boolean }, applies: boolean, models: readonly FundsModel[]) {
+export function usePreviewFunds(model: { name: string; free: boolean; input: number; output: number; offerId?: string }, applies: boolean, models: readonly FundsModel[]) {
   const atomic = usePreviewBalance();
   const fallback = usePreviewSetting('freeFallback');
+  const spending = useSpending();
+  const restriction = applies && !model.offerId ? offerRestriction(model, previewRates, spending) : '';
   const broke = applies && !model.free && atomic === 0;
   // The free-model fallback needs a free model to answer; without one, sending stays blocked.
   const free = models.find((item) => item.free && item.name === model.name) ?? similarFreeModel(models, model.name);
-  return { model, free, blocked: broke && !(fallback && free), fallback: broke && fallback && !!free };
+  const unavailable = new URLSearchParams(location.search).get('alternative') === 'none';
+  if (restriction || (broke && unavailable))
+    return { model, restriction, free: unavailable ? undefined : free, blocked: true, fallback: false };
+  return { model, restriction, free, blocked: broke && !(fallback && free), fallback: broke && fallback && !!free };
 }
 
 /* Account-wide buyer settings (the buyer config.toml in the product); synthetic and kept until reload. */
@@ -540,7 +591,7 @@ export const PREVIEW_COPY = {
   sellerModeSoon: 'Available once real latency and reliability data exist',
   sellerModeSoonShort: 'Needs real performance data',
   freeFallbackLabel: 'Use a free model when out of funds',
-  needsFunds: 'Needs funds · Add funds, or turn on the free-model fallback in Settings.',
+  needsFunds: 'Needs funds. Add funds, or turn on the free-model fallback in Settings.',
   fallbackNext: (model: string) => 'Out of funds: answers will come from free model ' + model + '. Paid models resume when you add funds.',
   keyAtLimit: "At this key's limit, raise it in API keys.",
   fallbackUsed: (model: string) => 'Out of funds: answered with free model ' + model + '. Paid models resume when you add funds.',
@@ -563,7 +614,7 @@ export const PREVIEW_COPY = {
   channelsHelp: "Each seller you pay gets its own channel with a deposit. What you don't use comes back to your wallet on its own after the channel ends.",
   openingPending: 'The channel is still opening. Check again later.',
   openingReady: 'Channel open. You can use this seller.',
-  openingReturned: (amount: string) => 'Deposit returned · ' + amount + ' USDC back in your wallet',
+  openingReturned: (amount: string) => 'Deposit returned, ' + amount + ' USDC back in your wallet',
   channelsEmpty: 'No channels yet. Your first paid request opens one with its seller.',
   channelsStop: 'Stop is on: no new channels open. Requests use only the open channels below.',
   channelsNeedSol: 'A channel needs a little SOL for the network fee to return its deposit. It retries on its own once SOL arrives.',
@@ -574,14 +625,15 @@ export const PREVIEW_COPY = {
   recoverAddSol: (fee: string) => 'Add at least ' + fee + ' to your wallet. Try again only makes it retry sooner.',
   closeTitle: 'Close this channel?',
   closeExplain: (minutes: number) => "The seller is asked to settle now and your refund arrives right away. If the seller doesn't answer, your wallet closes the channel on chain: the seller has " + minutes + ' minutes to claim what you already spent, then the rest comes back to your wallet. This needs a small SOL network fee.',
-  closeDone: (amount: string) => 'Channel closed · ' + amount + ' USDC back to your wallet',
-  closeNoAnswer: (minutes: number) => "The seller didn't answer · the rest of your deposit comes back in about " + minutes + ' minutes',
+  closeDone: (amount: string) => 'Channel closed, ' + amount + ' USDC back to your wallet',
+  closeNoAnswer: (minutes: number) => "The seller didn't answer. The rest of your deposit comes back in about " + minutes + ' minutes',
 } as const;
 declare global {
   interface Window {
     previewChatSeed?: { ages: Record<string, number>; pinned: string[]; unread: string[] };
   }
 }
+const PREVIEW_OPENED_AT = Date.now();
 const settingsListeners = new Set<() => void>();
 function previewExhaustedChoice(
   value: string | null,
@@ -600,10 +652,10 @@ function settingsState() {
       ? account
       : PREVIEW_ACCOUNT.ACTIVE,
     freeFallback: query.get('fallback') === 'on',
-    showTestnet: query.get(PREVIEW_QUERY.TESTNET) !== PREVIEW_QUERY.TESTNET_HIDDEN,
+    automaticChannels: query.get(PREVIEW_CHANNELS.QUERY) !== PREVIEW_CHANNELS.OFF,
+    developerMode: query.get(PREVIEW_QUERY.DEVELOPER) === PREVIEW_QUERY.DEVELOPER_ON,
     sellerMode: 'Auto',
     promoCode: query.get('promo') ?? '',
-    automaticChannels: query.get(PREVIEW_CHANNELS.QUERY) !== PREVIEW_CHANNELS.OFF,
     channelDepositAtomic: previewChannelDepositAtomic(query),
     whenExhausted:
       previewExhaustedChoice(query.get(PREVIEW_EXHAUSTED.QUERY_KEY)) ??
@@ -765,32 +817,39 @@ function previewFooterState(): PreviewFooterState | null {
   const value = new URLSearchParams(location.search).get(PREVIEW_FOOTER.QUERY);
   return FOOTER_STATES.find((state) => state === value) ?? null;
 }
-export function PreviewCopyButton({ label, onCopy, disabled = false }: { label: string; onCopy(): boolean | Promise<boolean>; disabled?: boolean }) {
+export function PreviewCopyIcon({ label, copied, failed = false, disabled, onClick }: { label: string; copied: boolean; failed?: boolean; disabled?: boolean; onClick(): void }) {
+  const feedback = copied ? 'Copied' : failed ? 'Could not copy' : '';
+  return (
+    <IconButton label={label} title={feedback || label} disabled={disabled} onClick={onClick}>
+      {copied ? <Check size={16} weight="bold" color="var(--pk-success)" /> : failed ? <Warning size={16} color="var(--pk-danger)" /> : <Copy size={16} />}
+      <span className="sr-only" role="status">{feedback}</span>
+    </IconButton>
+  );
+}
+export function PreviewCopyButton({ label, text = 'Copy', onCopy, disabled = false, iconOnly = false }: { iconOnly?: boolean; label: string; text?: string; onCopy(): boolean | Promise<boolean>; disabled?: boolean }) {
   const [result, setResult] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
   useEffect(() => {
     if (result !== 'copied' && result !== 'failed') return;
     const timer = setTimeout(() => setResult('idle'), PREVIEW.copyFeedbackMs);
     return () => clearTimeout(timer);
   }, [result]);
+  const pending = disabled || result === 'copying';
+  const copy = () => {
+    setResult('copying');
+    Promise.resolve()
+      .then(onCopy)
+      .then((ok) => setResult(ok === true ? 'copied' : 'failed'), () => setResult('failed'));
+  };
+  if (iconOnly) return <PreviewCopyIcon label={label} copied={result === 'copied'} failed={result === 'failed'} disabled={pending} onClick={copy} />;
   return (
     <span className="pk-copy-action">
-      <Button
-        className="pk-copy"
-        aria-label={label}
-        disabled={disabled || result === 'copying'}
-        onClick={() => {
-          setResult('copying');
-          Promise.resolve()
-            .then(onCopy)
-            .then((ok) => setResult(ok === true ? 'copied' : 'failed'), () => setResult('failed'));
-        }}
-      >
+      <Button className="pk-copy" aria-label={label} disabled={pending} onClick={copy}>
         <Copy size={14} aria-hidden="true" />
-        Copy
+        {text}
       </Button>
       {result === 'copied' && (
         <span className="pk-copy-feedback" role="status">
-          <Tag tone={TONE.SUCCESS}><Check size={12} aria-hidden="true" />Copied</Tag>
+          <Tag tone={TONE.SUCCESS} done>Copied</Tag>
         </span>
       )}
       {result === 'failed' && (
@@ -852,6 +911,13 @@ export function PreviewApplicationsPrompt() {
 }
 export const PREVIEW_CLAIM_MINUTES = BATCH_SESSION_DEFAULTS.withdrawDelaySeconds / 60;
 export type PreviewChannel = { id: string; seller: string; nodeId: string; model: string; depositAtomic: bigint; usedAtomic: bigint; endsInMinutes: number; state: PreviewChannelState };
+const SHOWCASE_MINUTES: Partial<Record<PreviewChannelState, number>> = {
+  [PREVIEW_CHANNEL_STATE.EXPIRING]: 12,
+  [PREVIEW_CHANNEL_STATE.EXPIRED]: -3,
+  [PREVIEW_CHANNEL_STATE.RETURNING]: -21,
+  [PREVIEW_CHANNEL_STATE.CLOSED]: -60,
+  [PREVIEW_CHANNEL_STATE.NEEDS_SOL]: -60,
+};
 const previewChannel = (id: string, seller: string, model: string, usedAtomic: bigint, endsInMinutes: number, state: PreviewChannelState): PreviewChannel =>
   ({ id, seller, nodeId: seller.replace('…', '0'.repeat(56)), model, depositAtomic: 1_000_000n, usedAtomic, endsInMinutes, state });
 const OPEN_CHANNEL = previewChannel('c1', 'df01…a565', 'qwen3-0.6b', 250_000n, 42, PREVIEW_CHANNEL_STATE.OPEN);
@@ -929,37 +995,45 @@ export function previewChannelMoney(channels: readonly PreviewChannel[]) {
   if (!opening.length)
     return { figure: previewUsdcDigits(held), detail: count, summary: previewUsdcDigits(held) + ' USDC held for sellers' };
   if (opening.length === live.length)
-    return { figure: previewUsdcDigits(openingAtomic) + ' opening', detail: 'Not confirmed yet · ' + count, summary: previewUsdcDigits(openingAtomic) + ' USDC opening, not confirmed yet' };
+    return { figure: previewUsdcDigits(openingAtomic) + ' opening', detail: 'Not confirmed yet, ' + count, summary: previewUsdcDigits(openingAtomic) + ' USDC opening, not confirmed yet' };
   return {
     figure: previewUsdcDigits(held),
-    detail: count + ' · ' + previewUsdcDigits(openingAtomic) + ' more opening',
-    summary: previewUsdcDigits(held) + ' USDC held for sellers · ' + previewUsdcDigits(openingAtomic) + ' opening',
+    detail: count + ', ' + previewUsdcDigits(openingAtomic) + ' more opening',
+    summary: previewUsdcDigits(held) + ' USDC held for sellers, ' + previewUsdcDigits(openingAtomic) + ' opening',
   };
 }
-export function previewChannelEnds({ endsInMinutes: minutes, state }: PreviewChannel) {
-  const span = (value: number) => (value >= 60 ? Math.floor(value / 60) + ' h' : value + ' min');
-  if (state === PREVIEW_CHANNEL_STATE.CLOSED) return minutes < 0 ? 'Closed ' + span(-minutes) + ' ago' : 'Closed just now';
-  return minutes > 0 ? 'in ' + span(minutes) : 'Ended ' + span(-minutes) + ' ago';
-}
-const PREVIEW_BUSY_CHANNEL_STATES = new Set<PreviewChannelState>([PREVIEW_CHANNEL_STATE.OPENING, PREVIEW_CHANNEL_STATE.RETURNING, PREVIEW_CHANNEL_STATE.UNCERTAIN, PREVIEW_CHANNEL_STATE.CLOSING, PREVIEW_CHANNEL_STATE.NO_ANSWER]);
+const PREVIEW_DONE_MS = 2_000;
+const PREVIEW_FINISHED_STATES: ReadonlySet<PreviewChannelState> = new Set([PREVIEW_CHANNEL_STATE.OPEN, PREVIEW_CHANNEL_STATE.CLOSED]);
 export function PreviewChannelTag({ channel }: { channel: PreviewChannel }) {
-  const returns = previewUsdcDigits(channel.depositAtomic - channel.usedAtomic) + ' USDC';
-  const tag = {
-    [PREVIEW_CHANNEL_STATE.OPENING]: { tone: TONE.INFO, text: 'Opening' },
-    [PREVIEW_CHANNEL_STATE.OPEN]: { tone: TONE.SUCCESS, text: 'Open' },
-    [PREVIEW_CHANNEL_STATE.EXPIRING]: { tone: TONE.WARNING, text: 'Ends soon' },
-    [PREVIEW_CHANNEL_STATE.EXPIRED]: { tone: TONE.NEUTRAL, text: 'Returns ' + returns + ' soon' },
-    [PREVIEW_CHANNEL_STATE.RETURNING]: { tone: TONE.INFO, text: 'Returning ' + returns },
-    [PREVIEW_CHANNEL_STATE.CLOSED]: { tone: TONE.NEUTRAL, text: channel.usedAtomic < channel.depositAtomic ? 'Returned ' + returns : 'Closed · all used' },
-    [PREVIEW_CHANNEL_STATE.UNCERTAIN]: { tone: TONE.WARNING, text: 'Checking last payment' },
-    [PREVIEW_CHANNEL_STATE.NEEDS_SOL]: { tone: TONE.WARNING, text: 'Needs SOL to return ' + returns },
-    [PREVIEW_CHANNEL_STATE.CLOSING]: { tone: TONE.INFO, text: 'Closing…' },
-    [PREVIEW_CHANNEL_STATE.NO_ANSWER]: { tone: TONE.INFO, text: 'No answer · ' + returns + ' back in about ' + PREVIEW_CLAIM_MINUTES + ' min' },
-  }[channel.state];
-  return <Tag tone={tag.tone} dot={channel.state !== PREVIEW_CHANNEL_STATE.CLOSED} busy={PREVIEW_BUSY_CHANNEL_STATES.has(channel.state)}>{tag.text}</Tag>;
+  const previous = useRef(channel.state);
+  const [finished, setFinished] = useState(false);
+  useEffect(() => {
+    if (previous.current === channel.state) return;
+    previous.current = channel.state;
+    if (!PREVIEW_FINISHED_STATES.has(channel.state)) {
+      setFinished(false);
+      return;
+    }
+    setFinished(true);
+    const timer = window.setTimeout(() => setFinished(false), PREVIEW_DONE_MS);
+    return () => window.clearTimeout(timer);
+  }, [channel.state]);
+  const unspent = channel.depositAtomic - channel.usedAtomic;
+  const status = previewChannelStatus(channel, unspent > 0n ? previewUsdcDigits(unspent) + ' USDC' : null, PREVIEW_CLAIM_MINUTES);
+  return (
+    <span className="preview-channel-state">
+      <Tag tone={status.tone} done={finished} busy={status.signal === PREVIEW_SIGNAL.WORKING} dot={status.signal === PREVIEW_SIGNAL.STILL} left={status.left}>{status.text}</Tag>
+      {status.detail && <small>{status.detail}</small>}
+    </span>
+  );
+}
+function leaveJourney() {
+  window.location.search = journeyLeaveQuery(location.search);
 }
 function PreviewStatusBalance() {
-  const atomic = usePreviewBalance();
+  const stored = usePreviewBalance();
+  const journey = journeyFromSearch(location.search, JOURNEY_MODELS);
+  const atomic = journey ? journeyBalanceAtomic(journey.balance) : stored;
   const [checking, setChecking] = useState(false);
   const refresh = () => {
     if (checking) return;
@@ -972,7 +1046,7 @@ function PreviewStatusBalance() {
   return (
     <>
       <Button className="preview-status-trigger" aria-label={previewUsdc(atomic) + ' available. Open Billing'} title="Available in your wallet"
-        onClick={() => window.previewNavigate?.(UI_VIEW.PAYMENTS)}>
+        onClick={() => (journey ? leaveJourney() : window.previewNavigate?.(UI_VIEW.PAYMENTS))}>
         <Wallet size={13} aria-hidden="true" />
         <span className="preview-tabular">{previewUsdc(atomic)}</span>
       </Button>
@@ -1054,13 +1128,19 @@ function subscribeNetwork(listener: () => void) {
 }
 /** The one network reading for the title bar and the composer: the URL, or Mainnet while Testnet is hidden. */
 export function usePreviewNetwork(): PreviewNetworkName {
-  const showTestnet = usePreviewSetting('showTestnet');
   return useSyncExternalStore(subscribeNetwork, (): PreviewNetworkName =>
-    !showTestnet || new URLSearchParams(location.search).get(PREVIEW_QUERY.NETWORK) === PREVIEW_QUERY.NETWORK_MAINNET ? PREVIEW_NETWORK.MAINNET
-    : PREVIEW_NETWORK.TESTNET,
+    previewMainnet() ? PREVIEW_NETWORK.MAINNET : PREVIEW_NETWORK.TESTNET,
   );
 }
 
+export function usePreviewApiRequests() {
+  const keys = new Map((useUsdcApiKeys().state.snapshot?.keys ?? []).map((key) => [key.id, key.name]));
+  return exampleApiRequests(PREVIEW_OPENED_AT).flatMap((request) => {
+    const keyName = keys.get(request.keyId);
+    return keyName === undefined ? [] : [{ ...request, keyName }];
+  });
+}
+export const previewRates = { input: '0.50', output: '2.00' };
 export function useSpending() {
   const keys = useUsdcApiKeys().state.snapshot;
   const account = window.previewAccountBudget.current();
@@ -1068,7 +1148,7 @@ export function useSpending() {
   const spent = BigInt(account.spentAtomic) + keySpend;
   const limited = account.limited;
   const limit = BigInt(account.limitAtomic);
-  return { keys, spent, limit, limited, freeOnly: limited && limit === 0n, remaining: limit > spent ? limit - spent : 0n };
+  return { keys, spent, limit, limited, remaining: limit > spent ? limit - spent : 0n };
 }
 
 export function PreviewComposerTab({ funds, models, onSelectModel, refreshFunding }: {
@@ -1096,16 +1176,20 @@ export function PreviewComposerTab({ funds, models, onSelectModel, refreshFundin
             <>
               <Warning size={15} weight="fill" aria-hidden="true" />
               <p role="status">
-                <strong>{funds.model.name}</strong> needs USDC to send. Your draft is kept.
+                <strong><PreviewModelName model={funds.model} /></strong> {funds.restriction || 'needs USDC to send.'} Your draft is kept.
               </p>
               {free && (
                 <Button onClick={() => onSelectModel(free.id)}>
-                  {free.name === funds.model.name ? 'Use a free seller' : 'Use ' + free.name}
+                  {free.name === funds.model.name ? 'Use a free seller' : <>Use <PreviewModelName model={free} /></>}
                 </Button>
               )}
-              <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => openPreviewFunds()}>
-                Add funds
-              </Button>
+              {funds.restriction ? (
+                <Button onClick={() => window.previewNavigate?.(UI_VIEW.PAYMENTS)}>Review billing</Button>
+              ) : (
+                <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => openPreviewFunds()}>
+                  Add funds
+                </Button>
+              )}
             </>
           )}
         </div>
@@ -1118,11 +1202,12 @@ export function PreviewComposerTab({ funds, models, onSelectModel, refreshFundin
 export function PreviewFundsDialog({ host, description, refreshFunding }: { host: FundsHost; description?: string; refreshFunding?(): void }) {
   const open = useSyncExternalStore(subscribeFunds, () => fundsState().open && (fundsState().host ?? FUNDS_HOST.CHAT) === host);
   const network = usePreviewNetwork();
+  const developer = usePreviewSetting('developerMode');
   const funding = useBuyerFunding(undefined, undefined, open);
   return (
     <MotionPresence>
       {open && (
-        <Modal title={'Add funds · ' + network} description={description} close={() => updateFunds({ open: false })}>
+        <Modal title={developer ? 'Add funds on ' + network : 'Add funds'} description={description} close={() => updateFunds({ open: false })}>
           <AddFundsBody {...funding} />
           <Button className="wide" onClick={() => {
             updateFunds({ atomic: PREVIEW_FUNDING.READY_ATOMIC, open: false });
@@ -1185,7 +1270,7 @@ export function previewChannelLimitOffer(): CatalogModel | null {
     name: 'Qwen3 4B',
     source: MODEL_SOURCE.ANNOUNCED,
     family: 'Qwen',
-    category: MODEL_CATEGORY.EVERYDAY,
+    categories: ['general'],
     context: '256K',
     providers: 16,
     free: false,
@@ -1265,7 +1350,7 @@ export function PreviewShortWalletTurn({ onResendDraft, onRefreshBalance }: { on
           : PREVIEW_COPY.shortWallet(previewUsdcDigits(required), previewUsdcDigits(BigInt(shortfall.balanceAtomic)), shortfall.network) + ' Your draft is kept.'}
       </Notice>
       <div className="answer-actions">
-        {!enough && <PreviewCopyButton label="Copy wallet address" onCopy={copyAddress} />}
+        {!enough && <PreviewCopyButton label="Copy wallet address" text="Copy wallet address" onCopy={copyAddress} />}
         <Button variant={BUTTON_VARIANT.SECONDARY} disabled={checking} onClick={() => void refreshBalance()}>
           {checking && <PreviewInlineSpinner />}
           {checking ? 'Checking balance…' : 'Refresh balance'}
@@ -1295,7 +1380,7 @@ export function PreviewExhaustedTurn({ onResendDraft }: { onResendDraft?(): void
   const choice = usePreviewSetting('whenExhausted');
   const seller = window.previewExhausted?.seller ?? previewSellerLabel(MODEL_IDS.QWEN3_0_6B, Date.now());
   const deposit = BigInt(usePreviewSetting('channelDepositAtomic'));
-  const limit = BigInt(usePreviewSetting('continueAtomic'));
+  const limit = usePreviewSetting('continueAtomic');
   const [askOpen, setAskOpen] = useState(() => new URLSearchParams(location.search).get(PREVIEW_CHANNEL_DIALOG.QUERY) === PREVIEW_CHANNEL_DIALOG.OPEN);
   if (choice === PREVIEW_EXHAUSTED.STOP)
     return (
@@ -1333,9 +1418,23 @@ export function PreviewExhaustedTurn({ onResendDraft }: { onResendDraft?(): void
         />
       </>
     );
+  if (limit === null)
+    return (
+      <div className="answer-actions">
+        <Button
+          variant={BUTTON_VARIANT.PRIMARY}
+          onClick={() => {
+            updateFunds({ channelOpen: true });
+            onResendDraft?.();
+          }}
+        >
+          Send again
+        </Button>
+      </div>
+    );
   return (
     <>
-      <Notice tone={TONE.WARNING}>{PREVIEW_COPY.continueLimit(previewUsdcDigits(limit), seller)}</Notice>
+      <Notice tone={TONE.WARNING}>{PREVIEW_COPY.continueLimit(previewUsdcDigits(BigInt(limit)), seller)}</Notice>
       <div className="answer-actions">
         <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => window.previewNavigate?.(UI_VIEW.SETTINGS)}>
           Raise limit
@@ -1394,7 +1493,7 @@ export function previewIcon(size: number): { size: number; weight?: IconWeight }
 }
 export const PREVIEW_SHORTCUT = {
   NEW_CHAT: { label: '⌘N', aria: 'Meta+N' },
-  MODELS: { label: '⌘K', aria: 'Meta+K' },
+  COMMANDS: { label: '⌘K', aria: 'Meta+K' },
 } as const;
 type PreviewShortcut = (typeof PREVIEW_SHORTCUT)[keyof typeof PREVIEW_SHORTCUT];
 export function previewShortcut(shortcut: PreviewShortcut) {
@@ -1421,9 +1520,6 @@ export function PreviewEmptyLine({ icon: Glyph, children }: { icon: Icon; childr
       {children}
     </p>
   );
-}
-export function PreviewSectionIcon({ icon: Glyph }: { icon: Icon }) {
-  return previewCompact() ? <Glyph className="pk-section-icon" {...previewIcon(16)} aria-hidden="true" /> : null;
 }
 
 type PreviewToast = { id: number; text: string };
@@ -1582,7 +1678,7 @@ function subscribeConversations(listener: () => void) {
     conversationListeners.delete(listener);
   };
 }
-function usePreviewConversations() {
+export function usePreviewConversations() {
   return useSyncExternalStore(subscribeConversations, readConversations);
 }
 const without = (list: string[], id: string) => list.filter((item) => item !== id);
@@ -1604,7 +1700,7 @@ export function usePreviewConversationTitle(session: ChatSessionItem | undefined
   const { titles } = usePreviewConversations();
   return session ? conversationTitle(session, titles) : '';
 }
-function conversationTitle(session: ChatSessionItem, titles: Record<string, string>) {
+export function conversationTitle(session: ChatSessionItem, titles: Record<string, string>) {
   return titles[session.id] ?? (session.messages.length ? session.title : session.draft.trim() || session.title);
 }
 const DAY_GROUPS = ['Today', 'Yesterday', 'Previous 7 days', 'Older'] as const;
@@ -1680,10 +1776,10 @@ export function PreviewConversationPanel({ chat, view, collapsed, loading, onNew
         <Plus size={16} aria-hidden="true" />
         <span>New chat</span>
       </Button>
-      <Button className="ui-nav-row preview-agents-entry" onClick={onConnect}>
+      {view !== UI_VIEW.CONNECT && <Button className="ui-nav-row preview-agents-entry" onClick={onConnect}>
         <PreviewAgentLogos />
         <span>Connect agents</span>
-      </Button>
+      </Button>}
       <header className="preview-chat-panel-head">
         <h2 className="ui-sidebar-section-title">Chats</h2>
         <IconButton
@@ -1865,6 +1961,38 @@ function ConversationActions({ chat, sessionId, className, header = false }: { c
   );
 }
 
+function responseSeller(message: ChatMessage) {
+  return message.seller || ('sellerName' in message.model && typeof message.model.sellerName === 'string' ? message.model.sellerName : undefined);
+}
+
+export function PreviewModelName({ model }: { model: Pick<ChatMessage['model'], 'id' | 'name' | 'catalogId'> }) {
+  return (
+    <span className="preview-model-name">
+      <ModelMark family={chatModelFamily(model)} name={model.name} />
+      {model.name}
+    </span>
+  );
+}
+
+export function PreviewResponseSummary({ message }: { message: ChatMessage }) {
+  const speed = generationSpeed(message.metrics);
+  const ms = message.metrics?.responseMs;
+  const input = message.metrics?.inputTokens;
+  const output = message.metrics?.outputTokens;
+  const charge = message.metrics?.cost;
+  const cost = message.model.free ? 'Free' : charge ? charge.amount + ' ' + charge.unit : 'Cost unavailable';
+  const seller = responseSeller(message);
+  return (
+    <div className="preview-response-summary">
+      {seller && <span>{seller}</span>}
+      {speed !== null && <span>{speed.toFixed(1)} tok/s</span>}
+      {input != null && output != null && <span title={input + ' input, ' + output + ' output'}>{(input + output).toLocaleString()} tokens</span>}
+      {ms != null && <span title="Response time">{(ms / 1000).toFixed(2)} s</span>}
+      <span title="Response cost">{cost}</span>
+    </div>
+  );
+}
+
 export function PreviewChatDetails({ chat, onClose }: { chat: ChatController; onClose(): void }) {
   const { sessions, activeId } = useSyncExternalStore(chat.subscribe, chat.getSnapshot);
   const session = sessions.find((item) => item.id === activeId);
@@ -1881,7 +2009,7 @@ export function PreviewChatDetails({ chat, onClose }: { chat: ChatController; on
   const spend = Object.entries(totals)
     .filter(([, amount]) => amount > 0)
     .map(([unit, amount]) => amount.toLocaleString('en-US', { maximumFractionDigits: 6 }) + ' ' + unit)
-    .join(' · ');
+    .join(', ');
   return (
     <aside className="ui-context-panel preview-chat-details" aria-label="Conversation details">
       <header className="ui-context-heading">
@@ -1897,14 +2025,452 @@ export function PreviewChatDetails({ chat, onClose }: { chat: ChatController; on
         <p className="ui-help-text">Send a message to see its model, seller and cost.</p>
       ) : (
         <Facts compact>
-          <Pair label="Model" value={last?.model.name ?? '—'} />
-          <Pair label="Seller" value={last?.model.free ? 'Community seller · Free' : 'Chosen by Auto'} />
+          <Pair label="Model" value={last ? <PreviewModelName model={last.model} /> : '—'} />
+          <Pair label="Seller" value={last ? responseSeller(last) ?? 'Unavailable' : '—'} />
           <Pair label="Messages" value={String(session.messages.length)} />
-          <Pair label="Tokens" value={sum((metrics) => metrics.inputTokens).toLocaleString() + ' in · ' + sum((metrics) => metrics.outputTokens).toLocaleString() + ' out'} />
-          <Pair label="Spend" value={spend || 'Free'} />
+          <Pair label="Tokens" value={sum((metrics) => metrics.inputTokens).toLocaleString() + ' in, ' + sum((metrics) => metrics.outputTokens).toLocaleString() + ' out'} />
+          <Pair label="Spend" value={spend || (session.messages.some((item) => item.role !== 'user' && !item.model.free) ? 'Cost unavailable' : 'Free')} />
           <Pair label="Avg. response" value={latency === null ? '—' : (latency / 1000).toFixed(1) + ' s'} />
         </Facts>
       )}
     </aside>
   );
+}
+
+const PREVIEW_SERIES: readonly [lab: string, family: string, sizes: readonly string[], categories: CatalogModel['categories']][] = [
+  ['Qwen', 'Qwen3', ['0.6B', '4B', '8B', '14B', '32B', '235B-A22B'], ['general', 'coding', 'agentic']],
+  ['Qwen', 'Qwen3 Coder', ['7B', '30B-A3B', '480B-A35B'], ['coding', 'agentic']],
+  ['Qwen', 'QwQ', ['32B'], ['reasoning']],
+  ['OpenAI', 'gpt-oss', ['120B'], ['coding', 'agentic', 'reasoning']],
+  ['Meta', 'Llama 3', ['3.2 1B', '3.2 3B', '3.1 8B', '3.1 405B'], ['general']],
+  ['Meta', 'Llama 4', ['Scout', 'Maverick'], ['general', 'vision']],
+  ['Google', 'Gemma 3', ['1B', '4B', '12B', '27B'], ['general']],
+  ['Google', 'Gemma 4', ['4B', '12B'], ['general', 'vision', 'document-understanding']],
+  ['DeepSeek', 'DeepSeek V4', ['Pro', 'Lite'], ['coding', 'agentic']],
+  ['DeepSeek', 'DeepSeek R2', ['Distill 7B', 'Distill 32B', '671B'], ['reasoning']],
+  ['Mistral', 'Mistral Small', ['3.2 24B'], ['general', 'extraction']],
+  ['Mistral', 'Devstral', ['Small 24B', 'Medium'], ['coding', 'agentic']],
+  ['Mistral', 'Magistral', ['Small 24B'], ['reasoning']],
+];
+const SHIPPED_FAMILY: Record<string, string> = { qwen: 'Qwen3', oss: 'gpt-oss', llama: 'Llama 3', gemma: 'Gemma 4', deepseek: 'DeepSeek V4' };
+const PREVIEW_CONTEXTS = ['32K', '40K', '128K', '256K'] as const;
+const JOURNEY_QUESTION = {
+  FIRST: 'Summarize the v2 release notes in five bullets.',
+  SECOND: 'List the open questions for the launch.',
+  THIRD: 'Draft a release note for the desktop update.',
+} as const;
+const JOURNEY_ANSWER = {
+  FIRST: '- Connect agents comes first.\n- Models show the price per Mtok.\n- Top up stays one dialog away.',
+  SECOND: '1. Seller pricing copy\n2. Top-up receipts\n3. Balance refresh cadence',
+  THIRD: '- Paid use starts with a top-up.\n- A price rise asks once, before it is paid.\n- Closing the dialog keeps your draft.',
+} as const;
+
+function journeyCatalogModel(catalogId: string): CatalogModel {
+  const model = MODELS.find((item) => item.catalogId === catalogId);
+  if (!model) throw new Error('Journey model is missing from the desktop catalog');
+  return model;
+}
+const JOURNEY_DEEPSEEK = journeyCatalogModel(MODEL_IDS.DEEPSEEK_V4_1_FLASH);
+const JOURNEY_PAID_MODEL: JourneyPaidModel = {
+  id: 'deepseek-v4-1-flash',
+  name: JOURNEY_DEEPSEEK.name,
+  publisher: JOURNEY_DEEPSEEK.family,
+  modelId: MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+  seller: 'Seller 4b91…1f32',
+  price: {
+    input: Math.round(JOURNEY_DEEPSEEK.input * PREVIEW_FUNDING.ATOMIC_PER_USDC),
+    output: Math.round(JOURNEY_DEEPSEEK.output * PREVIEW_FUNDING.ATOMIC_PER_USDC),
+  },
+  raisedPrice: JOURNEY_RAISED_PRICE,
+  loweredPrice: JOURNEY_LOWERED_PRICE,
+};
+const JOURNEY_MODELS: readonly JourneyModel[] = [
+  { id: 'llama-3-2-1b', name: 'Llama 3.2 1B', publisher: 'Meta', modelId: 'meta/llama-3.2-1b', seller: 'Community node', price: null, raisedPrice: null, loweredPrice: null },
+  JOURNEY_PAID_MODEL,
+  { id: 'qwen3-coder-30b-a3b', name: 'Qwen3 Coder 30B-A3B', publisher: 'Qwen', modelId: 'qwen/qwen3-coder-30b-a3b', seller: 'Seller 7c02…9a1d', price: { input: 110_000, output: 330_000 }, raisedPrice: null, loweredPrice: null },
+  { id: 'gpt-oss-120b', name: 'gpt-oss 120B', publisher: 'OpenAI', modelId: 'openai/gpt-oss-120b', seller: 'Seller e13a…44b0', price: { input: 250_000, output: 750_000 }, raisedPrice: null, loweredPrice: null },
+];
+
+export function previewJourneyPage(): boolean {
+  return journeyFromSearch(location.search, JOURNEY_MODELS) !== null;
+}
+function journeyGo(route: JourneyRoute) {
+  window.location.search = journeyQuery(route, new URLSearchParams(location.search)).toString();
+}
+function journeyReplace(route: JourneyRoute) {
+  window.location.replace('?' + journeyQuery(route, new URLSearchParams(location.search)).toString());
+}
+function usdRate(atomicPerMtok: number) {
+  return usdPerMtok(atomicPerMtok / PREVIEW_FUNDING.ATOMIC_PER_USDC);
+}
+function priceText(price: JourneyPrice) {
+  return usdRate(price.input) + ' / ' + usdRate(price.output);
+}
+function journeyNamed(model: { id: string; name: string; modelId: string }) {
+  return { id: model.id, name: model.name, catalogId: model.modelId };
+}
+function costLine(price: JourneyPrice | null) {
+  return price ? 'Cost ' + journeyUsdcDetail(answerCostAtomic(price)) : 'Free';
+}
+function journeyTabText(route: JourneyRoute) {
+  const balance = previewUsdc(journeyBalanceAtomic(route.balance));
+  const price = journeyPriceNow(route);
+  if (price === null) return 'Free model, ' + balance;
+  if (route.balance === JOURNEY_BALANCE.EMPTY) return balance;
+  return 'Balance ' + balance + ', ' + formatApproximateAnswers(approximateAnswers(journeyBalanceAtomic(route.balance), price));
+}
+async function copyJourneyAddress() {
+  return navigator.clipboard.writeText(PREVIEW_ONBOARDING.ADDRESS).then(() => true, () => false);
+}
+function qrCellOn(x: number, y: number, hash: number, finders: [number, number][]) {
+  const finder = finders.find(([ox, oy]) => x >= ox && x < ox + 7 && y >= oy && y < oy + 7);
+  if (!finder) return (x * 7 + y * 13 + hash) % 5 < 2;
+  const rx = x - finder[0];
+  const ry = y - finder[1];
+  return rx === 0 || rx === 6 || ry === 0 || ry === 6 || (rx >= 2 && rx <= 4 && ry >= 2 && ry <= 4);
+}
+function qrPath(seed: string) {
+  const size = 21;
+  const finders: [number, number][] = [[0, 0], [size - 7, 0], [0, size - 7]];
+  let hash = 0;
+  for (const char of seed) hash = (hash * 31 + char.charCodeAt(0)) % 1_000_003;
+  let path = '';
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++)
+      if (qrCellOn(x, y, hash, finders)) path += `M${x} ${y}h1v1h-1z`;
+  return path;
+}
+function PreviewQrPlaceholder({ seed }: { seed: string }) {
+  return (
+    <svg className="preview-qr" viewBox="0 0 21 21" role="img" aria-label="Placeholder QR, not scannable" shapeRendering="crispEdges">
+      <path d={qrPath(seed)} fill="currentColor" />
+    </svg>
+  );
+}
+function shortAddress(value: string) {
+  return value.slice(0, 3) + '…' + value.slice(-3);
+}
+
+function PreviewJourneyTopUp({ route }: { route: JourneyRoute }) {
+  const [open, setOpen] = useState(true);
+  const [amount, setAmount] = useState(String(JOURNEY_TOPUP_ATOMIC.MEDIUM));
+  const network = usePreviewNetwork();
+  const developer = usePreviewSetting('developerMode');
+  if (!open) return null;
+  const model = isPaid(route.model) ? route.model : JOURNEY_PAID_MODEL;
+  const estimate = formatApproximateAnswers(approximateAnswers(Number(amount), model.price));
+  return (
+    <Modal
+      title="Top up"
+      description="Send USDC on Solana to this address"
+      aside={developer && <Tag>{network}</Tag>}
+      size="md"
+      close={() => setOpen(false)}
+    >
+      <div className="preview-topup">
+        <p className="preview-topup-balance">
+          <Wallet {...previewIcon(16)} aria-hidden="true" />
+          Balance
+          <strong>{previewUsdc(journeyBalanceAtomic(route.balance))}</strong>
+        </p>
+        <FilterChips
+          label="Amount"
+          value={amount}
+          onChange={setAmount}
+          segmented
+          options={Object.values(JOURNEY_TOPUP_ATOMIC).map((atomic) => ({ value: String(atomic), label: `+${atomic / PREVIEW_FUNDING.ATOMIC_PER_USDC} USDC` }))}
+        />
+        <p className="preview-topup-estimate" aria-live="polite">
+          <ChatCircle {...previewIcon(16)} aria-hidden="true" />
+          {estimate} with <PreviewModelName model={journeyNamed(model)} />
+          <InfoTip label="estimate" tip="At its listed price. One typical answer uses 1,000 input and 500 output tokens." />
+        </p>
+        <div className="preview-topup-deposit">
+          <PreviewQrPlaceholder seed={PREVIEW_ONBOARDING.ADDRESS} />
+          <div className="preview-topup-address">
+            <p className="preview-topup-label">
+              <QrCode {...previewIcon(16)} aria-hidden="true" />
+              Address
+            </p>
+            <span className="preview-topup-mono" title={PREVIEW_ONBOARDING.ADDRESS}>
+              {shortAddress(PREVIEW_ONBOARDING.ADDRESS)}
+            </span>
+            <div className="preview-topup-copy">
+              <PreviewCopyButton label="Copy" onCopy={copyJourneyAddress} />
+            </div>
+            <Tag busy>Waiting for deposit</Tag>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function JourneyUserTurn({ text, note }: { text: string; note?: string }) {
+  return <ChatUserMessage text={text} action={note ? <span>{note}</span> : undefined} />;
+}
+function JourneyAnswer({ text, model, cost, note }: { text: string; model: ReturnType<typeof journeyNamed>; cost: string; note?: string }) {
+  return (
+    <article className="chat-answer" aria-label="Answer">
+      <MessageText text={text} />
+      <div className="answer-actions">
+        <AnswerModel model={{ ...model, free: cost === 'Free' }} />
+        <div className="preview-response-summary">
+          <span>{cost}</span>
+          {note && <span>{note}</span>}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+const journeyModel = (id: string) => JOURNEY_MODELS.find((model) => model.id === id);
+const JOURNEY_CONTEXT: Record<string, string> = {
+  [JOURNEY_PAID_MODEL.id]: JOURNEY_DEEPSEEK.context,
+  'llama-3-2-1b': '128K',
+  'qwen3-coder-30b-a3b': '256K',
+  'gpt-oss-120b': '128K',
+};
+const JOURNEY_OPTIONS: readonly (ModelOption & { context: string; categories: CatalogModel['categories'] })[] = JOURNEY_MODELS.map((model) => ({
+  id: model.id,
+  name: model.name,
+  family: model.publisher,
+  free: !isPaid(model),
+  input: isPaid(model) ? model.price.input / PREVIEW_FUNDING.ATOMIC_PER_USDC : 0,
+  output: isPaid(model) ? model.price.output / PREVIEW_FUNDING.ATOMIC_PER_USDC : 0,
+  context: JOURNEY_CONTEXT[model.id] ?? '128K',
+  categories: MODELS.find((entry) => entry.catalogId === model.modelId)?.categories ?? [],
+}));
+
+function PreviewPriceRow({ label, from, to }: { label: string; from: number; to: number }) {
+  const change = journeyChangePercent(from, to);
+  return (
+    <div className="preview-price-row">
+      <span className="preview-price-label">
+        {label} <span className="preview-price-unit">per 1M</span>
+      </span>
+      <s className="preview-price-old">{usdRate(from)}</s>
+      <ArrowRight {...previewIcon(12)} aria-hidden="true" />
+      <span className="preview-price-new">{usdRate(to)}</span>
+      <Tag tone={change > 0 ? TONE.WARNING : TONE.SUCCESS}>
+        {change > 0 ? <ArrowUpRight {...previewIcon(12)} aria-hidden="true" /> : <ArrowDownRight {...previewIcon(12)} aria-hidden="true" />}
+        {(change > 0 ? '+' : '−') + Math.abs(change) + '%'}
+      </Tag>
+    </div>
+  );
+}
+function PreviewRaisedDialog({ route, paid, next }: { route: JourneyRoute; paid: JourneyPaidModel; next: JourneyPrice }) {
+  const answers = formatApproximateAnswers(approximateAnswers(journeyBalanceAtomic(route.balance), next));
+  return (
+    <Modal
+      title="Price went up"
+      lead={<ModelMark family={chatModelFamily({ id: paid.id, name: paid.name, catalogId: paid.modelId })} name={paid.name} />}
+      size="sm"
+      close={() => journeyGo(journeyKeepDraftRoute(route))}
+    >
+      <div className="preview-price-rows">
+        <PreviewPriceRow label="Input" from={paid.price.input} to={next.input} />
+        <PreviewPriceRow label="Output" from={paid.price.output} to={next.output} />
+      </div>
+      <p className="preview-price-note">
+        <ChatCircle {...previewIcon(16)} aria-hidden="true" />
+        {answers} with your balance at the new price
+      </p>
+      <div className="preview-price-actions">
+        <Button onClick={() => journeyGo(journeyPickRoute(route))}>Choose another model</Button>
+        <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => journeyGo(journeyAcceptRaisedRoute(route))}>
+          Continue at {priceText(next)}
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
+function PreviewJourneyPage({ route }: { route: JourneyRoute }) {
+  const step = route.step;
+  const paid = isPaid(route.model) ? route.model : JOURNEY_PAID_MODEL;
+  const leading = useRef<HTMLDivElement>(null);
+  const loweredNow = route.journey === JOURNEY.CHAT && step === JOURNEY_STEP.LOWERED ? paid.loweredPrice : null;
+  const options = loweredNow ? JOURNEY_OPTIONS.map((option) => (option.id === paid.id ? { ...option, input: loweredNow.input / PREVIEW_FUNDING.ATOMIC_PER_USDC, output: loweredNow.output / PREVIEW_FUNDING.ATOMIC_PER_USDC } : option)) : JOURNEY_OPTIONS;
+  const current = options.find((option) => option.id === route.model.id);
+  useEffect(() => {
+    if (route.journey === JOURNEY.PICK) leading.current?.querySelector<HTMLElement>('.ui-model-trigger')?.click();
+  }, [route.journey]);
+  const ready = journeyReadyRoute(route);
+  useEffect(() => {
+    if (!ready) return;
+    const timer = window.setTimeout(() => journeyReplace(ready), JOURNEY_READY_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [route.journey, route.step, route.model.id, route.balance]);
+  const blocked = journeyBlocked(route);
+  const preparing = route.journey === JOURNEY.CHAT && step === JOURNEY_STEP.PREPARING && !blocked;
+  const spending = isPaid(route.model) && route.balance === JOURNEY_BALANCE.LOW;
+  const raised = route.journey === JOURNEY.CHAT && step === JOURNEY_STEP.RAISED ? paid.raisedPrice : null;
+  const lowered = loweredNow;
+  const draft = blocked || step === JOURNEY_STEP.RAISED || step === JOURNEY_STEP.KEPT ? JOURNEY_QUESTION.THIRD : '';
+  return (
+    <div className="chat-root">
+      <main className="chat-page enhanced-chat preview-journey" data-journey={route.journey} data-step={step}>
+        <div className="chat-stage">
+          <div className="conversation">
+            <div className="chat-transcript">
+              <JourneyUserTurn text={JOURNEY_QUESTION.FIRST} />
+              <JourneyAnswer text={JOURNEY_ANSWER.FIRST} model={journeyNamed(route.model)} cost={costLine(route.model.price)} />
+              {!preparing && spending && (
+                <>
+                  <JourneyUserTurn text={JOURNEY_QUESTION.SECOND} />
+                  <JourneyAnswer
+                    text={JOURNEY_ANSWER.SECOND}
+                    model={journeyNamed(route.model)} cost={costLine(route.model.price)}
+                    note={`Balance ${previewUsdc(journeyBalanceAtomic(route.balance))}, down ${previewUsdc(JOURNEY_BALANCE_ATOMIC.READY - JOURNEY_BALANCE_ATOMIC.LOW)} in this chat`}
+                  />
+                </>
+              )}
+              {preparing && <JourneyUserTurn text={JOURNEY_QUESTION.THIRD} note="Waiting for payment" />}
+              {step === JOURNEY_STEP.SENT && (
+                <>
+                  <JourneyUserTurn text={JOURNEY_QUESTION.THIRD} />
+                  <JourneyAnswer text={JOURNEY_ANSWER.THIRD} model={journeyNamed(route.model)} cost={costLine(journeyPriceNow(route))} />
+                </>
+              )}
+              {blocked && route.journey === JOURNEY.CHAT && (
+                <article className="chat-answer preview-journey-failure" role="status">
+                  <p>Your balance is empty. Your draft is kept.</p>
+                  <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => journeyGo(journeyTopUpRoute(route, paid))}>
+                    Top up
+                  </Button>
+                </article>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="composer-wrap">
+          <div className="pk-composer-tab" data-warning={blocked || undefined} aria-live="polite">
+            {preparing ? (
+              <span className="pk-tab-item" aria-busy="true">
+                <PreviewInlineSpinner />
+                Preparing payment…
+              </span>
+            ) : (
+              <span className="pk-tab-item">
+                {lowered ? (
+                  <Tag tone={TONE.SUCCESS}>
+                    <ArrowDownRight {...previewIcon(12)} aria-hidden="true" />
+                    <ModelMark family={chatModelFamily(journeyNamed(paid))} name={paid.name} />
+                    {'−' + Math.abs(journeyChangePercent(paid.price.input, lowered.input)) + '% ' + paid.publisher + ' price dropped'}
+                  </Tag>
+                ) : (
+                  <>
+                    <Wallet size={14} aria-hidden="true" />
+                    {journeyTabText(route)}
+                  </>
+                )}
+              </span>
+            )}
+          </div>
+          <ChatComposer
+            disabled={preparing}
+            placeholder={preparing ? 'Your question is kept.' : 'Message'}
+            value={draft}
+            onChange={() => undefined}
+            onSubmit={() => {
+              const next = journeySubmitRoute(route);
+              if (next) journeyGo(next);
+            }}
+          >
+            <div className="composer-leading" ref={leading}>
+              {current && (
+                <ModelDropdown
+                  model={current}
+                  models={options}
+                  onSelect={(id) => {
+                    const model = journeyModel(id);
+                    if (model) journeyGo(journeyChatRoute(route, model));
+                  }}
+                  onTopUp={(id) => {
+                    const model = journeyModel(id);
+                    if (model && isPaid(model)) journeyGo(journeyTopUpRoute(route, model));
+                  }}
+                  onBrowse={() => window.previewNavigate?.(UI_VIEW.MODELS)}
+                />
+              )}
+            </div>
+            <div className="composer-actions">
+              <IconButton label="Send message" type="submit" variant={BUTTON_VARIANT.PRIMARY} disabled={preparing || step === JOURNEY_STEP.RAISED || blocked}>
+                <ArrowUp size={14} />
+              </IconButton>
+            </div>
+          </ChatComposer>
+        </div>
+      </main>
+      {raised && <PreviewRaisedDialog route={route} paid={paid} next={raised} />}
+    </div>
+  );
+}
+
+export function PreviewJourney() {
+  const route = journeyFromSearch(location.search, JOURNEY_MODELS);
+  if (!route) return null;
+  return (
+    <>
+      <PreviewJourneyPage route={route} />
+      {route.journey === JOURNEY.TOPUP && <PreviewJourneyTopUp route={route} />}
+    </>
+  );
+}
+
+export const PREVIEW_CATALOG: { model: CatalogModel; family: string }[] = [
+  ...MODELS.map((model) => ({ model, family: SHIPPED_FAMILY[model.id] ?? model.family })),
+  ...PREVIEW_SERIES.flatMap(([lab, family, sizes, categories], series) =>
+    sizes.map((size, index) => {
+      const seed = series * 7 + index * 3;
+      const free = seed % 4 === 0;
+      const input = free ? 0 : Math.round((0.04 + (seed % 9) * 0.07) * 100) / 100;
+      return {
+        family,
+        model: {
+          id: 'preview-' + (family + '-' + size).toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          name: /^\d+\.\d/.test(size) ? family.split(' ')[0] + ' ' + size : family + ' ' + size,
+          family: lab,
+          categories,
+          context: PREVIEW_CONTEXTS[seed % PREVIEW_CONTEXTS.length] ?? '32K',
+          providers: 1 + ((seed * 5) % 18),
+          free,
+          input,
+          output: Math.round(input * 3 * 100) / 100,
+        },
+      };
+    }),
+  ),
+];
+export const PREVIEW_MODELS = PREVIEW_CATALOG.map(({model}) => model);
+const FAVORITES_KEY = 'gyblos-preview-favorites';
+function readSavedFavorites(): string[] {
+  try {
+    const stored: unknown = JSON.parse(sessionStorage.getItem(FAVORITES_KEY) ?? '[]');
+    return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+export const savedFavorites = new Set<string>(readSavedFavorites());
+export function toggleSavedFavorite(id: string) {
+  if (!savedFavorites.delete(id)) savedFavorites.add(id);
+  try {
+    sessionStorage.setItem(FAVORITES_KEY, JSON.stringify([...savedFavorites]));
+  } catch {
+    return;
+  }
+}
+
+
+const THINKING_EXAMPLES: readonly (readonly ReasoningLevel[])[] = [
+  [REASONING_LEVELS.OFF],
+  [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
+  [REASONING_LEVELS.LOW, REASONING_LEVELS.MEDIUM, REASONING_LEVELS.HIGH],
+];
+function ThinkingExample({ levels }: { levels: readonly ReasoningLevel[] }) {
+  const [initial = REASONING_LEVELS.OFF] = levels;
+  const [value, setValue] = useState<ReasoningLevel>(initial);
+  return <ReasoningDropdown support={{ levels, defaultReasoning: initial }} value={value} onChange={setValue} />;
 }
