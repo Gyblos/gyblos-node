@@ -249,6 +249,17 @@ function Grid({ top, labels }: { top: number; labels: readonly string[] }) {
   ));
 }
 
+function AxisRoom({ label }: { label: string }) {
+  return (
+    <span
+      aria-hidden
+      className="invisible ml-1.5 h-0 min-w-[30px] text-xs whitespace-nowrap md:ml-2.5 md:min-w-[34px]"
+    >
+      {label}
+    </span>
+  );
+}
+
 function Ticks({
   points,
   steps,
@@ -360,12 +371,7 @@ export function BarChart({
           {point ? <Readout point={point} series={series} kind={kind} /> : null}
         </div>
       </div>
-      <span
-        aria-hidden
-        className="invisible ml-1.5 h-0 min-w-[30px] text-xs whitespace-nowrap md:ml-2.5 md:min-w-[34px]"
-      >
-        {axis.longest}
-      </span>
+      <AxisRoom label={axis.longest} />
       <Ticks points={points} steps={ticks} edges={edges} />
     </div>
   );
