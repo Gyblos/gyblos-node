@@ -504,12 +504,15 @@ A seller whose listing ends while the channel opens is treated like a quote that
 expired: the buyer asks the same seller once more and sends the question on the
 channel that is already funded.
 
-Any other failure between the confirmed deposit and the question, for example a
-seller that can no longer be verified, a refused permission, a lost connection
-or a time limit, ends the question with `gyblos_never_sent: true`. The buyer
-knows it because it records the moment before it writes the question. The
-channel stays open for the next question, and an API key gets its reserved
-amount back.
+A connection that is lost between the confirmed deposit and the question ends it
+with `gyblos_never_sent: true`. The buyer knows it because it records the moment
+before it writes the question. The channel stays open for the next question, and
+an API key gets its reserved amount back.
+
+Other failures at that moment still carry `gyblos_never_sent: false`, although
+the question did not leave: the last check of the seller, a refused permission,
+and a question that is stopped or whose time runs out. The amount reserved for
+an API key can then stay held until the buyer restarts.
 
 If there is no answer with the new quote either, the buyer says that the
 question was not sent only when no seller received it. If the seller received it

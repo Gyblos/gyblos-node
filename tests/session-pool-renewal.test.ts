@@ -72,7 +72,7 @@ void test('a question that cannot wait for a slow close of its spent channel was
   assert.deepEqual(f.b.calls, []);
 });
 
-void test('a question that is stopped during the slow close of its spent channel ends as stopped', async (t) => {
+void test('a question that is stopped during the slow close of its spent channel ends as stopped before it was sent', async (t) => {
   const { f, offer, ask, started } = await slowClose(t);
   const stop = new AbortController();
   const asked = ask(2, stop.signal);
@@ -80,7 +80,9 @@ void test('a question that is stopped during the slow close of its spent channel
   stop.abort();
   await assert.rejects(
     asked,
-    (error: unknown) => !(error instanceof UnsentChannelRequestError),
+    (error: unknown) =>
+      error instanceof UnsentChannelRequestError &&
+      error.code === PAID_EXECUTION_CODES.CANCELLED,
   );
   assert.equal(offer.generations(), 1);
   assert.deepEqual(f.a.calls, ['deposit']);

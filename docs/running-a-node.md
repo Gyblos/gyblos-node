@@ -1355,11 +1355,14 @@ details matter when you change or debug the endpoint:
   [payment sessions](payment-sessions.md#buyer-routing). Clients that retry 5xx
   on their own must check it: a retry would resend the prompt, possibly to
   another seller.
-- **Proved uncharged.** `gyblos_uncharged: true` is present only when a channel
-  did not open (`PAYMENT_SESSION_OPENING_ABSENT`, or a seller without SOL) and
-  the buyer proved on chain that its deposit moved no funds. Without the field,
-  such a refusal says nothing about the money, and the desktop app does not say
-  for it that no funds moved.
+- **Proved uncharged.** `gyblos_uncharged: true` is present only when the buyer
+  established the failure itself and this question cost nothing: a channel that
+  did not open, was refunded or is not confirmed yet, a channel or limit the
+  buyer checked before sending, or a question that the seller declined, or
+  refused as busy, for which the buyer had approved no payment. It speaks of the
+  question, not of a channel deposit, which `code` describes. Without the field,
+  `code` may only repeat what the seller said, and the desktop app says nothing
+  for it about a deposit, a refund, a charge, a limit or a closed channel.
 - **Refusals.** `FREE_BUYER_INVALID_REQUEST` (400) names the field in
   `error.param` and says why in `error.message`, using fixed text or the
   operator's own limits, never the prompt. In the Anthropic format errors take
