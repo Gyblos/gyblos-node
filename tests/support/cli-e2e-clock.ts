@@ -47,14 +47,15 @@ export async function cliE2eClock(directory: string) {
   };
 }
 
-export function cliE2eSendGate(skip = 0) {
+export function cliE2eSendSignal() {
   let arrive = () => {};
-  let release = () => {};
   const arrived = new Promise<void>((resolve, reject) => {
     const limit = setTimeout(
       () =>
         reject(
-          new Error('Timed out waiting: a transaction reaches the send gate'),
+          new Error(
+            'Timed out waiting: the buyer or the seller sends a transaction',
+          ),
         ),
       CLI_E2E.stepMs,
     );
@@ -64,6 +65,12 @@ export function cliE2eSendGate(skip = 0) {
     };
   });
   arrived.catch(() => undefined);
+  return { arrive, arrived };
+}
+
+export function cliE2eSendGate(skip = 0) {
+  const { arrive, arrived } = cliE2eSendSignal();
+  let release = () => {};
   const released = new Promise<void>((resolve) => (release = resolve));
   let open = false;
   let passed = 0;

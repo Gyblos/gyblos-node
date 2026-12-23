@@ -14,7 +14,7 @@ void test(
     t.after(() => clearInterval(alive));
     await assert.rejects(
       gate.arrived,
-      /Timed out waiting: a transaction reaches the send gate/,
+      /Timed out waiting: the buyer or the seller sends a transaction/,
     );
   },
 );

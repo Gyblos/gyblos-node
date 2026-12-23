@@ -50,9 +50,10 @@ log of the pull request. When a case is over half, split it into one case per
 cause, each with its own host and all of its checks. Do not raise the limit.
 
 Every wait needs its own limit that fails with a message, such as `cliE2eUntil`.
-When a case passes its `timeout`, its `finally` does not run, so a wait without
-a limit keeps the whole file running until CI cancels the group. Lint rejects a
-`while` loop that only sleeps, with no deadline and no signal.
+When a case passes its `timeout`, its `finally` does not run while a wait is
+still pending, so the child processes stay and the file runs until CI cancels
+the group. Lint rejects one form: a `while` loop whose only step awaits `delay`,
+`sleep`, `setTimeout` or `setImmediate`, with no clock and no signal.
 
 ## Layout
 
