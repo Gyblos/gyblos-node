@@ -4,6 +4,7 @@ export { createBatchSeller } from './batch-session-seller';
 export { batchFacilitatorFor } from './batch-session-facilitator';
 export {
   inspectBatchSession,
+  batchSessionSpent,
   batchSessionTerminal,
   type BatchStoredSession,
 } from './batch-session-state';
@@ -37,6 +38,7 @@ export {
 export {
   openingFundsRequirement,
   rpcOpeningFunds,
+  selfFundedOpeningFunds,
 } from './batch-opening-funds';
 export {
   recoverBatchBuyer,

@@ -30,6 +30,7 @@ export const CHAT_FAILURE = {
   CHANNEL_ASK: 'channel-ask',
   CHANNEL_STOP: 'channel-stop',
   CONTINUE_LIMIT: 'continue-limit',
+  WELCOME_CREDIT: 'welcome-credit-turn',
   WALLET_SHORT: PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE,
 } as const;
 export type ChatFailureReason =

@@ -10,6 +10,7 @@ import {
 } from 'react';
 
 import type { BuyerFunding } from '../funding/model';
+import { whenVisible, whenVisibleAfter } from './balance-watch';
 import {
   createBuyerFundingReads,
   createSharedBalance,
@@ -78,11 +79,15 @@ export function useUnreadWallet(
   useEffect(() => {
     if (!unread) return;
     let live = true;
-    void observeBuyerFunding(payer).then((read) => {
-      if (live) setOwn(read);
-    });
+    const cancel = whenVisible(
+      () =>
+        void observeBuyerFunding(payer).then((read) => {
+          if (live) setOwn(read);
+        }),
+    );
     return () => {
       live = false;
+      cancel();
     };
   }, [unread, payer, since]);
   return useSharedSnapshot(unread ? own : undefined);
@@ -94,7 +99,7 @@ function useBalanceReread(key: string | null | undefined, reread: () => void) {
     if (seen.current.key === key) return;
     const { known } = seen.current;
     seen.current = { key, known: known || key != null };
-    if (known && key != null) reread();
+    if (known && key != null) return whenVisible(reread);
   }, [key, reread]);
 }
 
@@ -134,8 +139,7 @@ function useBalanceRetry(
     );
     if (delay === null) return;
     retry.current.count += 1;
-    const timer = setTimeout(reread, delay);
-    return () => clearTimeout(timer);
+    return whenVisibleAfter(delay, reread);
   }, [snapshot, enabled, payer, offerId, attempt, reread]);
 }
 
@@ -178,8 +182,9 @@ export function useBuyerFunding(
     return newest?.funding ?? null;
   }, [payer, offerId, reads, read]);
   useLayoutEffect(() => {
-    if (enabled) void verify();
+    const cancel = enabled ? whenVisible(() => void verify()) : undefined;
     return () => {
+      cancel?.();
       reads.cancel();
     };
   }, [enabled, verify, reads]);

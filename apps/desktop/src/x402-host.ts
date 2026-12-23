@@ -32,7 +32,7 @@ import {
 } from './recovery/constants';
 import { RecoveryPayerError } from './recovery/errors';
 import { X402Budget } from './x402-budget';
-import { X402Client } from './x402-client';
+import { X402Client, type CreditPort } from './x402-client';
 import { buyerEnvironment, ManagedBuyer } from './x402-managed';
 import {
   channelTermsRefusal,
@@ -309,7 +309,7 @@ export function registerDesktopX402(
   wallet: PayingWallet,
   network: SolanaNetwork,
   sink: import('@gyblos/runtime/diagnostics').DiagnosticSink | undefined,
-  welcome: () => Promise<boolean>,
+  welcome: CreditPort,
   authorized: () => boolean,
 ) {
   const { budget, release } = ownedBudget(profile);

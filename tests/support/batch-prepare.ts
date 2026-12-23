@@ -99,6 +99,7 @@ export async function batchPrepareFixture(
     replied: (next: typeof replied) => {
       replied = next;
     },
+    dropConnection: wire.reset,
     async close() {
       await buyer.disconnect();
       await buyer.settled();

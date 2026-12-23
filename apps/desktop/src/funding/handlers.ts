@@ -38,9 +38,10 @@ interface FundingPorts {
   switching?(
     policy: BuyerApiPolicy,
     seller: BuyerSellerChoice,
+    balanceAtomic: string | null,
   ): Promise<Pick<
     BuyerFunding,
-    'poolLimited' | 'poolRefusal' | 'poolCommittedAtomic'
+    'poolLimited' | 'poolRefusal' | 'poolCommittedAtomic' | 'idleAtomic'
   > | null>;
   remaining(
     policy: BuyerApiPolicy,
@@ -197,7 +198,7 @@ export function fundingHandlers(ports: FundingPorts) {
           (channel.blocker === null ||
             channel.blocker === SESSION_CODES.REPLACEMENT_REQUIRED) &&
           channel.channelRemainingAtomic === null
-            ? await ports.switching?.(target.policy, seller)
+            ? await ports.switching?.(target.policy, seller, balanceAtomic)
             : null;
         code = CODES.BUYER_CHANGED;
         if (!target.current()) return null;

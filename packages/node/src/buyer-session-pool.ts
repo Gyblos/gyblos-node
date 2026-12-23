@@ -5,18 +5,15 @@ import { requiresAgentLimits } from '@gyblos/protocol/batch-channel';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { controlInteger } from '@gyblos/protocol/control-validation';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
-import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
-import {
-  BatchClientError,
-  type BatchDestination,
-} from '@gyblos/transport-iroh/batch-client';
+import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import {
   channelTurnAuthority,
   prepareOpening,
   verifyUnsentPoolQuote,
 } from './buyer-channel-prepare';
+import { remoteBusy } from './buyer-paid-error';
 import {
   allocateFunded,
   checkPoolInterrupted,
@@ -124,9 +121,37 @@ async function execute<Remote extends BatchDestination>(
     signal,
     onDelta,
   );
-  if (!(await (await catalog(state)).resolve(entry.terms.sellerNodeId)))
-    return sessionFail(SESSION_CODES.UNVERIFIED);
+  const { sellerNodeId } = entry.terms;
+  const settled = await catalog(state)
+    .then((pool) => pool.resolve(sellerNodeId))
+    .catch(() => false);
+  if (!settled) await doubt(state, sellerNodeId);
   return result;
+}
+async function doubt<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  id: string,
+) {
+  state.admission.uncertain(id);
+  await state.admission
+    .serial(async () => {
+      await (await catalog(state)).resolve(id);
+    })
+    .catch(() => undefined);
+}
+async function closeChannel<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  nodeId: string,
+  signal: AbortSignal,
+) {
+  const signed = (await state.options.inspect()).some(
+    ({ terms, stored }) =>
+      terms.sellerNodeId === nodeId && stored?.pending && stored.recoverable,
+  );
+  if (signed) await bounded(settleDoubt(state, nodeId), signal);
+  return maintained(state, signal, (ports) =>
+    closeSeller(ports, nodeId, signal),
+  );
 }
 async function run<Remote extends BatchDestination>(
   state: PoolState<Remote>,
@@ -152,21 +177,10 @@ async function run<Remote extends BatchDestination>(
             (!lease.sent || error instanceof UnsentSellerBusyError) &&
             (await resolveUnsentQuestion(state, id, lease.requestId))
           ) {
-            if (
-              error instanceof BatchClientError &&
-              error.remote &&
-              (error.code === SESSION_CODES.BUSY ||
-                error.code === PAID_EXECUTION_CODES.BUSY)
-            )
-              throw new UnsentSellerBusyError(id, true);
+            if (remoteBusy(error)) throw new UnsentSellerBusyError(id, true);
             throw await closedChannelError(state, quote, current, error);
           }
-          state.admission.uncertain(id);
-          await state.admission
-            .serial(async () => {
-              await (await catalog(state)).resolve(id);
-            })
-            .catch(() => undefined);
+          await doubt(state, id);
         }
         throw error;
       } finally {
@@ -325,7 +339,7 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
     settle: (signal: AbortSignal) =>
       maintained(state, signal, (ports) => summarizePool(ports, signal, true)),
     closeChannel: (nodeId: string, signal: AbortSignal) =>
-      maintained(state, signal, (ports) => closeSeller(ports, nodeId, signal)),
+      closeChannel(state, nodeId, signal),
     close: () => (state.closing ??= closePool(state)),
   });
 }

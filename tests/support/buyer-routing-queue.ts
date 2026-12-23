@@ -14,13 +14,16 @@ export async function routingQueueFixture(
   queueWaitMs = 1000,
   unresolved: () => Promise<boolean> = async () => false,
   allowPinnedFallback = true,
+  noCandidates?: (error: unknown) => boolean,
 ) {
   const source = await multisellerSession();
   let quotes = 0;
   const router = createBuyerRouter({
     now: source.a.now,
     policy: parseBuyerRoutingPolicy({
-      onBusy: BUYER_BUSY_POLICIES.WAIT,
+      onBusy: noCandidates
+        ? BUYER_BUSY_POLICIES.REROUTE
+        : BUYER_BUSY_POLICIES.WAIT,
       queueWaitMs,
       allowPinnedFallback,
     }),
@@ -30,6 +33,7 @@ export async function routingQueueFixture(
       outputAtomicPerMtok: '9000000',
     },
     unresolved,
+    noCandidates,
     reference: async () => source.offers[0]!.base.prices,
   });
   const ports: BuyerRoutePorts<string> = {

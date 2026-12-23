@@ -17,6 +17,7 @@ export const CLI_E2E_ENV = {
   pollMs: 'CLI_E2E_POLL_MS',
   readinessTickMs: 'CLI_E2E_READINESS_TICK_MS',
   catalogMs: 'CLI_E2E_CATALOG_MS',
+  publishTickMs: 'CLI_E2E_PUBLISH_TICK_MS',
   selectionRefreshMs: 'CLI_E2E_SELECTION_REFRESH_MS',
   legacyRoot: 'CLI_E2E_LEGACY_ROOT',
   desktopChosenPrices: 'CLI_E2E_DESKTOP_CHOSEN_PRICES',
@@ -25,6 +26,7 @@ export const CLI_E2E_ENV = {
   readLog: 'CLI_E2E_READ_LOG',
   channelWindow: 'CLI_E2E_CHANNEL_WINDOW',
   controlCuts: 'CLI_E2E_CONTROL_CUTS_FILE',
+  refusedMethod: 'CLI_E2E_REFUSED_METHOD_FILE',
 } as const;
 
 export const CLI_E2E_WRITE_METHODS: readonly string[] = ['sendTransaction'];

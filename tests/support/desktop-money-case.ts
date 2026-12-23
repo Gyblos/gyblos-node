@@ -32,6 +32,16 @@ export const MONEY_CASE = {
   EQUAL_TOP_UP: 'equal-top-up',
   SELLER_UNREAD: 'seller-unread',
   BUYER_STOPPED: 'buyer-stopped',
+  WATCH_RETURN: 'watch-return',
+  WATCH_OUTAGE: 'watch-outage',
+  WATCH_DEPOSIT: 'watch-deposit',
+  WATCH_LISTS: 'watch-lists',
+  WATCH_BILLING: 'watch-billing',
+  WATCH_OTHER_WALLET: 'watch-other-wallet',
+  WATCH_SLOW_LIST: 'watch-slow-list',
+  WATCH_SLOW_REFUND: 'watch-slow-refund',
+  WATCH_HIDDEN_REFUND: 'watch-hidden-refund',
+  WATCH_CROSSED_LIST: 'watch-crossed-list',
 } as const;
 export type MoneyCase = (typeof MONEY_CASE)[keyof typeof MONEY_CASE];
 export const MONEY_PAGE = {

@@ -18,6 +18,7 @@ import {
   paidPickMaximum,
   paidPickShortfall,
   paidPickStep,
+  paidPickWaitsForQuestion,
 } from '@gyblos/desktop/paid-pick';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
@@ -350,5 +351,38 @@ void test('a continue limit stops the pick when the buyer verdict does not cover
       covered: false,
     }),
     PAID_PICK_STEP.LIMIT,
+  );
+});
+
+void test('a pick only idle channels can fund waits for the question, so picking a seller closes nothing', () => {
+  const waits = (
+    balanceAtomic: string | null,
+    channelRemainingAtomic: string | null = null,
+  ) =>
+    paidPickWaitsForQuestion(
+      { balanceAtomic, channelRemainingAtomic },
+      '1000000',
+    );
+  assert.equal(waits('600'), true);
+  assert.equal(waits('9999'), true);
+  assert.equal(waits('10000'), false);
+  assert.equal(waits('600', '500000'), false);
+  assert.equal(waits(null), false);
+  assert.equal(paidPickWaitsForQuestion(null, '1000000'), false);
+});
+
+void test('every way to finish a paid pick tells the app whether the channel waits for the question', async () => {
+  const dialog = await readFile(
+    'apps/desktop/src/ui/PaidSellerDialog.tsx',
+    'utf8',
+  );
+  assert.match(
+    dialog,
+    /picked\.confirm\(\s*policyId,\s*paidPickWaitsForQuestion\(check\.funding, policy\?\.depositAtomic\),?\s*\)/,
+  );
+  const app = await readFile('apps/desktop/src/desktop-app.tsx', 'utf8');
+  assert.match(
+    app,
+    /preparation\.select\(waits \? undefined : paidModel\.offerId\)/,
   );
 });

@@ -103,15 +103,14 @@ function sessionExecutor(
       permission,
       onDelta,
       model,
-      onUnfit: () => {
-        unfit = true;
-      },
+      onUnfit: () => void (unfit = true),
       retries,
       long,
       select,
       listingGuard,
       renewal,
     });
+    ports.sellerBusy = options.onSellerBusy;
     const routed = await router
       .execute(ports, signal, chosenScope(request, prices, model?.sellerChoice))
       .catch(long.fail((error) => retries.selectionError(error, unfit)));

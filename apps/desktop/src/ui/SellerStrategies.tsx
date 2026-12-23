@@ -105,7 +105,11 @@ export function SellerStrategies({
         icon={CurrencyCircleDollar}
         label="Cheapest"
         detail={
-          lowest.free ? 'Free offer' : 'Lowest combined input and output rate'
+          lowest.free
+            ? 'Free offer'
+            : turnedPaid
+              ? 'The free offer is gone'
+              : 'Lowest combined input and output rate'
         }
         price={
           lowest.free ? 'Free' : turnedPaid ? undefined : priceRange(lowest)

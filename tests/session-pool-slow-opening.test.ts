@@ -4,6 +4,7 @@ import { test, type TestContext } from 'node:test';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
 import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { ExpiredFundedQuoteError } from '@gyblos/node/batch-buyer';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
@@ -101,6 +102,44 @@ void test(
     assert.equal(opened.stored.openingPending, undefined);
     assert.deepEqual(f.fixture.a.calls, ['deposit']);
     assert.deepEqual(f.released, []);
+  },
+);
+
+void test(
+  'only the first question waits the whole time for a deposit still on its way, and the channel is used when it lands',
+  { timeout: 60_000 },
+  async (t) => {
+    const limitMs = 2_000;
+    const { maxOpeningConfirmMs } = BATCH_SESSION_DEFAULTS;
+    const waitAtMost = (value: number) =>
+      Object.defineProperty(BATCH_SESSION_DEFAULTS, 'maxOpeningConfirmMs', {
+        value,
+        enumerable: true,
+        configurable: true,
+      });
+    const f = await leftOpening(t);
+    waitAtMost(limitMs);
+    t.after(() => waitAtMost(maxOpeningConfirmMs));
+    const refusedAfter = async (index: number) => {
+      const quote = await f.first.quote(index);
+      const started = performance.now();
+      await assert.rejects(f.buyer.execute(quote, f.first.input, t.signal), {
+        code: SESSION_CODES.OPENING_PENDING,
+      });
+      return performance.now() - started;
+    };
+    assert.ok((await refusedAfter(2)) >= limitMs);
+    for (const index of [3, 4])
+      assert.ok((await refusedAfter(index)) < limitMs / 2);
+    f.shows(OPENING_STATUS.PRESENT);
+    const answer = await f.buyer.execute(
+      await f.first.quote(5),
+      f.first.input,
+      t.signal,
+    );
+    assert.equal(answer.value.text, 'ok!');
+    assert.equal((await f.row())?.stored?.snapshot.channelId, f.channelId);
+    assert.deepEqual(f.fixture.a.calls, ['deposit']);
   },
 );
 

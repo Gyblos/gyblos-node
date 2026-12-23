@@ -14,6 +14,7 @@ import {
   type DesktopChannelList,
 } from '../channels-model';
 import { X402_ACTION, type X402Result } from '../x402-model';
+import { everyWhileVisible, whenVisible } from './balance-watch';
 import { CHANNEL_COPY, channelCloseMessage } from './channel-copy';
 import {
   CHANNEL_ROWS,
@@ -80,16 +81,17 @@ function useChannelList(enabled: boolean, scope: string | null) {
     setList(null);
     setFailed(false);
     if (!enabled) return;
-    void refresh();
-    const timer = window.setInterval(() => {
+    const cancel = whenVisible(() => void refresh());
+    const stop = everyWhileVisible(CHANNEL_ROWS.pollMs, () => {
       if (!reading.current) void refresh();
-    }, CHANNEL_ROWS.pollMs);
+    });
     return () => {
       cycle.current++;
       sequence.current++;
       reading.current = false;
       pendingNotice.current = null;
-      window.clearInterval(timer);
+      cancel();
+      stop();
     };
   }, [refresh, enabled, scope]);
   return { list, failed, now, cycle, refresh, awaitingNotice };

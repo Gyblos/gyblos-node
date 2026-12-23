@@ -89,12 +89,13 @@ void test(
         output += text;
       },
     });
-    assert.match(output, /No retry was made/);
+    assert.match(output, /synthetic paid answer/);
+    assert.match(output, /Approved this question/);
     assert.equal(host.engine.attempts(), 1);
     assert.equal(
       host.finance.approvals(),
-      2,
-      'the pool redelivers the same signed approval once to recover its acknowledgment',
+      1,
+      'the answer is delivered before its approval is acknowledged',
     );
     await host.restartBoth();
     questions = 0;
@@ -117,6 +118,6 @@ void test(
       'the recovered approval is not delivered again at startup; only the new usage is approved',
     );
     assert.deepEqual(host.finance.calls, ['deposit']);
-    assert.match(output, /Approved this question/);
+    assert.equal(output.split('Approved this question').length - 1, 2);
   },
 );

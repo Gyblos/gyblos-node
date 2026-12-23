@@ -395,7 +395,11 @@ each request (account addresses, including your wallet address, and transaction 
 buyer node ID and your GitHub account ID, so it can link your wallet to your GitHub account. It keeps no request
 bodies, addresses or keys in its logs; it counts calls per IP address, node and account to apply its limits. The
 provider sees the requests and the proxy's address, not yours. To use the proxy, the buyer asks the sign-in service
-for a short-lived RPC token about every four minutes while it makes these reads.
+for a short-lived RPC token about every four minutes while it makes these reads. While the desktop window is visible, the
+app reads the wallet balance every five minutes, every five seconds while **Add funds** is open and when you return to
+the window. It also reads the wallet's SOL balance from your configured RPC, not the proxy, when Chat lists your channels
+and every ten seconds while **Billing** shows them. While the window is hidden or minimized, the app makes none of these
+reads in the background; an action you started still finishes its own checks.
 
 When the proxy refuses a request or cannot be reached, the buyer sends the same request to the public RPC. If the
 proxy fails, answers too slowly or limits the buyer, the buyer skips it for five minutes: the public RPC gets those
