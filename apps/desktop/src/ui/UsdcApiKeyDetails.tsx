@@ -151,7 +151,7 @@ export function UsdcApiKeyDetails({
   const scope = state.snapshot?.scope;
   const key = state.snapshot?.keys.find((key) => key.id === id);
   if (!key || !state.url || !scope) return null;
-  const known = !state.error && !state.snapshot?.blocked;
+  const known = !state.error && !state.snapshot?.stopped;
   return (
     <section className="ui-section" aria-label="USDC API connection">
       <KeySummary

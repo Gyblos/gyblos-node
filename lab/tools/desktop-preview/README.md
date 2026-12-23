@@ -432,6 +432,10 @@ headless Chrome DevTools session as the layout probes and adds
 `Page.captureScreenshot`; no server is needed. Set `CHROME_BIN` when Chrome or
 Chromium is not `google-chrome` on `PATH`.
 
+On a loaded machine Chrome can announce its DevTools address seconds before it
+answers a connection. When that connection does not open, the tools stop that
+browser and start a fresh one, once. Nothing after the connection is repeated.
+
 ### Opening status proposal
 
 Open `?screen=payments&tab=channels&pool=several`. Use **Check status** on the

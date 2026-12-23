@@ -48,8 +48,8 @@ export async function generateMetadata({
   const discovery = await getDiscovery();
   const known = modelListed(discovery, model);
   const title = known
-    ? `${model.modelId} · ${SITE.name}`
-    : `Model · ${SITE.name}`;
+    ? `${model.modelId} | ${SITE.name}`
+    : `Model | ${SITE.name}`;
   const description = known
     ? `Sellers, prices, requests, first token and speed of ${model.modelId} on the Gyblos network.`
     : 'Model not currently listed on the Gyblos network.';

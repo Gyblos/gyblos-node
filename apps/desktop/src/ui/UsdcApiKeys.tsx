@@ -150,7 +150,7 @@ export function UsdcApiKeys({
   const [id, setId] = useState('');
   const guide = useAgentGuide(api);
   const key = snapshot?.keys.find((item) => item.id === id);
-  const locked = busy || !!state.error || !!snapshot?.blocked;
+  const locked = busy || !!state.error || !!snapshot?.stopped;
   const notice = usdcApiNotice(state);
   useEffect(() => {
     if (view !== 'created') return;
@@ -188,7 +188,7 @@ export function UsdcApiKeys({
           />
         ) : (
           <>
-            {snapshot.blocked && (
+            {snapshot.stopped && (
               <StatePanel
                 title="Spending needs review"
                 description="Resolve the pending operation to use your keys."
@@ -198,7 +198,7 @@ export function UsdcApiKeys({
                       void run({
                         action: USDC_API_ACTION.CHECK_PAYMENTS,
                       }).then((result) => {
-                        if (!result || result.snapshot?.blocked) onPayments();
+                        if (!result || result.snapshot?.stopped) onPayments();
                       })
                     }
                   >

@@ -159,15 +159,17 @@ balance again; reading the status also starts a stopped buyer. An unknown figure
 with no earlier amount reads "Unknown", never 0. If the chat has a spending
 limit, no error is shown, and the bar is not showing "Review payment", the bar
 shows the percent of it that is spent, and "Free models only" at a zero limit.
-"Review payment" appears whenever an unfinished payment needs review, with or
-without a limit. With no spending limit the bar shows no percent item. A pick
-the pool refuses opens one notice, and the pool's reason decides which one.
-**Channel spending limit reached** (`ChannelLimitNotice.tsx`) opens only when
-the continue limit you set does not cover the new deposit. It shows the limit,
-**Deposits in channels** (the full deposit of each open channel plus any locked
-deposit of a retired channel that the pool still counts; the bar's **In open
-channels** subtracts what the channels have spent), what is free under the limit
-and the minimum limit for one more channel. **Raise limit** runs
+"Review payment" appears, with or without a limit, only when an unfinished
+payment stops every new question; a question in doubt stops only its own seller
+and does not show it. The percent counts the most each question in doubt can
+cost. With no spending limit the bar shows no percent item. A pick the pool
+refuses opens one notice, and the pool's reason decides which one. **Channel
+spending limit reached** (`ChannelLimitNotice.tsx`) opens only when the continue
+limit you set does not cover the new deposit. It shows the limit, **Deposits in
+channels** (the full deposit of each open channel plus any locked deposit of a
+retired channel that the pool still counts; the bar's **In open channels**
+subtracts what the channels have spent), what is free under the limit and the
+minimum limit for one more channel. **Raise limit** runs
 `configure-when-exhausted` with the continue limit only after the user clicks
 it, checks that the saved value is the one requested, and then continues to the
 seller. **A channel is still opening** opens when the pool refuses the pick
@@ -324,11 +326,13 @@ and refreshes the observation. **Check channel status** in the chat budget
 requests a bounded pool check. Both can record a verified return without opening
 a channel, sending a question or starting a withdrawal. A budget check reads the
 pool again under the original deadline and leaves unsigned bills and uncertain
-requests blocked. If another pass is running, try again after it finishes. When
-an API key reservation needs review, **Check status** first checks for finalized
-evidence and reconciles the reservation when possible. **Refresh wallet** only
-updates the observation. When the key ledger needs review, **Connect agents →
-Review payments** runs the same check first and opens **Billing** only if the
+requests blocked for their own seller. If another pass is running, try again
+after it finishes. When an API key reservation needs review, **Check status**
+first checks for finalized evidence and reconciles the reservation when
+possible. **Refresh wallet** only updates the observation. The app checks an API
+key reservation in doubt by itself, and the keys stay usable with other sellers
+meanwhile. **Connect agents → Review payments** appears only when the key ledger
+itself cannot be used; it runs the same check first and opens **Billing** if the
 review remains. Before sending to a pinned paid seller, Chat checks the channel
 again and keeps the draft if spending is blocked. A known short wallet does not
 block the send: when idle channels cannot free enough balance either, the buyer
@@ -435,10 +439,13 @@ mainnet USDC mints are labelled USDC; other assets show atomic units.
 - Metadata and the Chat route require bearer authentication, reject any
   `Origin`, and bind each request to the buyer's policy identifier. A restarted
   or reconfigured buyer cannot run under an old approval.
-- The host saves a private Chat permission and reservation before each send.
-  Unfinished or unverified payments block new messages and closing, including
-  after a restart. Only buyer proof that a request was never sent releases its
-  reservation.
+- The host saves a private Chat permission and reservation before each send. A
+  question whose charge is unknown blocks only its own seller, including after a
+  restart. The most it can cost stays committed against the chat budget, and the
+  app checks it in the background until its charge is proven. A budget record
+  that cannot be read, or an unfinished question of an old version without a
+  payment reference, still blocks every new message. Only buyer proof that a
+  request was never sent releases its reservation.
 - There is no automatic prompt retry, and the app never removes or retries a
   financial journal entry. Resolve uncertain payments with the buyer
   [recovery](recovery.md) commands. Commands that sign, such as

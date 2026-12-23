@@ -169,14 +169,14 @@ void test('the scheduled read takes model identities from /models/catalog into t
 });
 
 void test('the heading names the family only when the lab does not already', () => {
-  assert.equal(modelMaker(modelView({}, 'qwen3-8b')), 'Alibaba · Qwen');
+  assert.equal(modelMaker(modelView({}, 'qwen3-8b')), 'Qwen by Alibaba');
   assert.equal(
     modelMaker(modelView({}, 'meta-llama/Llama-3.1-8B')),
-    'Meta · Llama',
+    'Llama by Meta',
   );
   assert.equal(
     modelMaker(modelView({}, 'google/gemma-3-4b')),
-    'Google DeepMind · Gemma',
+    'Gemma by Google DeepMind',
   );
   assert.equal(modelMaker(modelView({}, 'acme/x')), 'acme');
 });

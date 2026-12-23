@@ -12,6 +12,7 @@ import {
 } from 'react';
 
 import {
+  axisLabels,
   axisText,
   emptyChartText,
   highestValue,
@@ -229,8 +230,8 @@ function useReadout(points: readonly ChartPoint[]) {
   };
 }
 
-function Grid({ top, kind }: { top: number; kind: FlowKind }) {
-  return CHART_SCALE.gridLines.map((share) => (
+function Grid({ top, labels }: { top: number; labels: readonly string[] }) {
+  return CHART_SCALE.gridLines.map((share, at) => (
     <span
       key={share}
       aria-hidden
@@ -242,32 +243,49 @@ function Grid({ top, kind }: { top: number; kind: FlowKind }) {
       style={{ top: `${(1 - share) * WHOLE_PERCENT}%` }}
     >
       <i className="absolute -top-2 left-full ml-1.5 text-xs whitespace-nowrap text-dim not-italic md:ml-2.5">
-        {axisText(top * share, kind)}
+        {labels[at]}
       </i>
     </span>
   ));
 }
 
+function AxisRoom({ label }: { label: string }) {
+  return (
+    <span
+      aria-hidden
+      className="invisible ml-1.5 h-0 min-w-[30px] text-xs whitespace-nowrap md:ml-2.5 md:min-w-[34px]"
+    >
+      {label}
+    </span>
+  );
+}
+
 function Ticks({
   points,
   steps,
+  edges,
 }: {
   points: readonly ChartPoint[];
   steps: { wide: number; phone: number };
+  edges: readonly string[] | undefined;
 }) {
+  const texts = edges ?? points.map(({ tick }) => tick);
+  const last = texts.length - (edges?.at(-1) === '' ? 2 : 1);
   return (
-    <div aria-hidden className="mt-[7px] mr-9 flex text-xs text-dim md:mr-11">
-      {points.map((each, at) => {
-        const back = points.length - 1 - at;
+    <div aria-hidden className="mt-[7px] flex text-xs text-dim">
+      {texts.map((text, at) => {
+        const back = last - at;
         return (
           <span
             key={at}
             className={cx(
-              'flex w-0 flex-1 justify-center whitespace-nowrap',
+              'flex w-0 justify-center whitespace-nowrap',
+              at < points.length && 'flex-1',
+              edges && at < points.length && '-translate-x-1/2',
               back % steps.phone && 'max-md:invisible',
             )}
           >
-            {back % steps.wide ? '' : each.tick}
+            {back % steps.wide ? '' : text}
           </span>
         );
       })}
@@ -288,6 +306,7 @@ export function BarChart({
   kind,
   height,
   ticks = tickSteps(points.length),
+  edges,
   empty = emptyChartText(points),
 }: {
   label: string;
@@ -296,24 +315,26 @@ export function BarChart({
   kind: FlowKind;
   height: number;
   ticks?: { wide: number; phone: number };
+  edges?: readonly string[];
   empty?: string;
 }) {
   const { index, open, plotRef, tipRef, show, plotProps } = useReadout(points);
   const top = scaleTop(highestValue(points));
+  const axis = axisLabels(top, kind);
   const peak = peakBar(points);
   const point = points[index];
   return (
-    <>
+    <div className="grid grid-cols-[minmax(0,1fr)_auto]">
       <div
         ref={plotRef}
         role="group"
         aria-label={`${label}, use the arrow keys to read each bar`}
         tabIndex={0}
         {...plotProps}
-        className="relative mr-9 flex h-30 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-signal md:mr-11 md:h-(--plot-height)"
+        className="relative flex h-30 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-signal md:h-(--plot-height)"
         style={plotHeight(height)}
       >
-        <Grid top={top} kind={kind} />
+        <Grid top={top} labels={axis.labels} />
         {points.map((each, at) => (
           <span
             key={at}
@@ -353,7 +374,8 @@ export function BarChart({
           {point ? <Readout point={point} series={series} kind={kind} /> : null}
         </div>
       </div>
-      <Ticks points={points} steps={ticks} />
-    </>
+      <AxisRoom label={axis.longest} />
+      <Ticks points={points} steps={ticks} edges={edges} />
+    </div>
   );
 }

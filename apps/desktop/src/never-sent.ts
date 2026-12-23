@@ -33,6 +33,7 @@ const REASON = {
   LOCAL_BUYER: 'never-sent-local-buyer',
   CANCELLED: 'never-sent-cancelled',
   FREE_ALLOWANCE: 'never-sent-free-allowance',
+  SELLER_PAUSED: 'never-sent-seller-paused',
 } as const;
 export type NeverSentReason = (typeof REASON)[keyof typeof REASON];
 
@@ -82,6 +83,8 @@ const COPY: Record<NeverSentReason, string> = {
     'The request was stopped before it was sent. Your message was not sent.',
   [REASON.FREE_ALLOWANCE]:
     'The seller has reached its free allowance. Your message was not sent. Try another model or come back later.',
+  [REASON.SELLER_PAUSED]:
+    'This seller is not taking your questions right now. Your message was not sent. It will take them again within an hour. Until then, choose another seller.',
 };
 
 type CatalogCode =
@@ -118,6 +121,7 @@ const REASON_ENTRIES: readonly (readonly [CatalogCode, NeverSentReason])[] = [
   [PAID_BUYER_CODES.UNSUPPORTED, REASON.SINGLE_MESSAGE],
   [PAID_BUYER_CODES.BUSY, REASON.BUSY],
   [PAID_BUYER_CODES.BALANCE_FREEING, REASON.BUSY],
+  [PAID_BUYER_CODES.SELLER_PAUSED, REASON.SELLER_PAUSED],
   [PAID_BUYER_CODES.UNAUTHORIZED, REASON.LOCAL_BUYER],
   [PAID_BUYER_CODES.PAYER_LOCKED, REASON.PAYER_LOCKED],
   [PAID_EXECUTION_CODES.INVALID, REASON.REQUEST_REFUSED],

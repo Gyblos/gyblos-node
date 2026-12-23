@@ -219,7 +219,7 @@ void test('key setup uses the selected key and connects each coding tool in one 
   assert.doesNotMatch(tools, /GYBLOS_API_KEY|KeyConfiguration/);
   assert.match(
     tools,
-    /connectLocked:\s+busy \|\|\s+!!state\.snapshot\?\.blocked \|\|\s+\(!!state\.error && state\.error !== connection\.error\)/,
+    /connectLocked:\s+busy \|\|\s+!!state\.snapshot\?\.stopped \|\|\s+\(!!state\.error && state\.error !== connection\.error\)/,
   );
 });
 

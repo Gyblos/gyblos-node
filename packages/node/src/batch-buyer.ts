@@ -60,6 +60,7 @@ export {
 export { UnsentChannelPeerError } from './buyer-channel-prepare';
 export type {
   BuyerBatchSessionOptions,
+  BuyerStopping,
   OpeningProgress,
 } from './batch-buyer-types';
 type ChannelTransport<Remote extends BatchDestination> = Pick<

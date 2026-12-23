@@ -4,6 +4,7 @@ import { connect, createServer, type Socket } from 'node:net';
 
 import { LOCALHOST } from '@gyblos/config';
 import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
+import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 import type { RouteProbe } from '@gyblos/transport-iroh';
 import type {
   BatchConnection,
@@ -14,10 +15,12 @@ import {
   serveBatchChannelStream,
   type BatchChannelService,
 } from '@gyblos/transport-iroh/batch-server';
+import { serveSessionStop } from '@gyblos/transport-iroh/batch-stop-server';
 
 import { batchDeferred } from './batch-deferred';
 import { socketStream } from './control-loopback';
 
+const STOP_ALPN = Buffer.from(SESSION_STOP.alpn).toString('hex');
 const BLOCK_ALPN = Buffer.from(SESSION_BLOCKS.alpn).toString('hex');
 
 export async function batchLoopback(
@@ -88,6 +91,35 @@ export async function batchLoopback(
       throw new Error('Synthetic listener unavailable');
     return { server, port: address.port };
   };
+  const listenStops = async () => {
+    const server = createServer({ allowHalfOpen: true }, (socket) => {
+      const connection = new AbortController();
+      peer(socket.remotePort!).resolve(connection);
+      sockets.add(socket);
+      socket.once('close', () => {
+        connection.abort();
+        sockets.delete(socket);
+      });
+      void serveSessionStop(
+        socketStream(socket),
+        service,
+        ids.buyerNodeId,
+        connection.signal,
+        () => true,
+        () => socket.destroy(),
+      ).then(
+        () => socket.end(),
+        () => socket.destroy(),
+      );
+    });
+    server.listen(0, LOCALHOST);
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string')
+      throw new Error('Synthetic listener unavailable');
+    return { server, port: address.port };
+  };
+  const stops = service.stop ? await listenStops() : undefined;
   const plain = blocks === true ? undefined : await listen(false);
   const blockListener = blocks === false ? undefined : await listen(true);
   const portFor = (alpn: readonly number[]) => {
@@ -104,11 +136,13 @@ export async function batchLoopback(
   const endpoint: BatchEndpoint<typeof destination> = {
     id: () => ({ toString: () => ids.buyerNodeId }),
     async connect(_destination, alpn) {
-      connections++;
-      const port = portFor(alpn);
-      if (blocks === 'alpn' && live > 0)
+      const stopping = Buffer.from(alpn).toString('hex') === STOP_ALPN;
+      if (stopping && !stops) throw new Error('Synthetic protocol refused');
+      const port = stopping ? stops!.port : portFor(alpn);
+      if (!stopping) connections++;
+      if (!stopping && blocks === 'alpn' && live > 0)
         throw new Error('Synthetic admission refused a second data connection');
-      live++;
+      if (!stopping) live++;
       let open = true;
       const closed = batchDeferred<void>();
       const owned = new Set<Socket>();
@@ -118,7 +152,7 @@ export async function batchLoopback(
         paths: () => [],
         closed: () => closed.promise,
         close() {
-          if (open) live--;
+          if (open && !stopping) live--;
           open = false;
           for (const controller of controllers) controller.abort();
           for (const socket of owned) socket.destroy();
@@ -154,7 +188,7 @@ export async function batchLoopback(
       return connection;
     },
   };
-  const servers = [plain, blockListener].filter(
+  const servers = [plain, blockListener, stops].filter(
     (listener) => listener !== undefined,
   );
   return {

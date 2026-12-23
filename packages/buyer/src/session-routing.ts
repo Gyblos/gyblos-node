@@ -4,15 +4,18 @@ import type { SellerRequest } from '@gyblos/core/seller-selection';
 import {
   createBuyerRouter,
   UnsentSellerBusyError,
+  type BuyerRoutePorts,
   type BuyerRouteScope,
 } from '@gyblos/node/buyer-routing';
+import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
+import { bounded } from '@gyblos/node/operation';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { CONTROL_CODES, P2P_ROLES } from '@gyblos/protocol/constants';
 import type {
   PublicCatalogV2,
   TokenPricesV2,
 } from '@gyblos/protocol/control-types';
-import { sessionFail } from '@gyblos/protocol/payment-session';
+import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import type { KeyReviewState } from './api-key-follow-up';
 import {
@@ -106,6 +109,44 @@ export function doubtfulWithKeys(
     ...(await manager.doubtful()),
     ...(state.keySellers?.() ?? []),
   ];
+}
+export function reviewedSelection<T>(
+  select: BuyerRoutePorts<T>['select'],
+  sellers: (() => Promise<string[]>) | undefined,
+  unresolved: (nodeId: string) => Promise<boolean>,
+): Pick<BuyerRoutePorts<T>, 'select'> & { doubtful?: typeof sellers } {
+  if (!sellers) return { select };
+  let doubts: string[] = [];
+  let othersFailed = false;
+  let reviewed = false;
+  const settled = async (nodeId: string) => {
+    if (await unresolved(nodeId)) sessionFail(SESSION_CODES.UNVERIFIED);
+  };
+  return {
+    async doubtful() {
+      othersFailed = false;
+      return (doubts = await sellers());
+    },
+    async select(excluded, signal, policy) {
+      const asked = doubts.filter((nodeId) => !excluded.has(nodeId));
+      if (asked.length > 0 && othersFailed && !reviewed) {
+        reviewed = true;
+        await bounded(
+          Promise.any(asked.map(settled)),
+          AbortSignal.any([
+            signal,
+            AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs),
+          ]),
+        ).catch(() => signal.throwIfAborted());
+      }
+      try {
+        return await select(excluded, signal, policy);
+      } catch (error) {
+        othersFailed = asked.length === 0;
+        throw error;
+      }
+    },
+  };
 }
 export function noCandidateLeft(error: unknown) {
   return error instanceof FreeSelectionFailure;

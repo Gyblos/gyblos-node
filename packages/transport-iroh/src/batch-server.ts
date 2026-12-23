@@ -50,6 +50,10 @@ export interface BatchChannelService {
     signal: AbortSignal,
     ...tail: BatchExchangeTail
   ): Promise<BatchChannelResult>;
+  stop?(
+    target: import('@gyblos/protocol/session-stop').SessionStopTarget,
+    peer: string,
+  ): boolean;
 }
 // What an exchange takes after its request, peer and signal; layers that only forward it pass it whole.
 export type BatchExchangeTail = [
@@ -59,6 +63,7 @@ export type BatchExchangeTail = [
   // Reads the connection's selected path for the execution's telemetry, as free execution does.
   route?: RouteProbe,
   onFragment?: () => Promise<void>,
+  halt?: AbortSignal,
 ];
 export interface BatchStreamLimits {
   blocks?: boolean;
@@ -339,16 +344,7 @@ export function routedBatchService(
     ...(service.resumeBlock
       ? { resumeBlock: service.resumeBlock.bind(service) }
       : {}),
-    exchange: (
-      request,
-      peer,
-      signal,
-      onDelta,
-      blocks,
-      blockMode,
-      _route,
-      onFragment,
-    ) =>
+    exchange: (request, peer, signal, onDelta, blocks, blockMode, _, ...rest) =>
       service.exchange(
         request,
         peer,
@@ -357,7 +353,7 @@ export function routedBatchService(
         blocks,
         blockMode,
         route,
-        onFragment,
+        ...rest,
       ),
   };
 }

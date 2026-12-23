@@ -40,6 +40,7 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 import { runBuyerBlocks } from './batch-block-buyer';
 import { isBlockBuyer } from './batch-block-ports';
 import { executeOpenedBatchBuyer } from './batch-buyer-opened';
+import { stoppableContext } from './batch-buyer-stop';
 import type { BuyerBatchContext, OpeningProgress } from './batch-buyer-types';
 import {
   publishBuyerSessionReceipt,
@@ -47,7 +48,7 @@ import {
 } from './batch-receipts';
 import {
   RefusedChannelPreparation,
-  refusedLongRequest,
+  rejectRefusedQuestion,
   remotePreparationBusy,
   UnsentChannelRequestError,
   UnsentLongRequestError,
@@ -178,7 +179,7 @@ export async function verifyPreparation<Remote extends BatchDestination>(
     if (!('terms' in prepared)) return batchFail(SESSION_CODES.BINDING);
     matchBatchTerms(prepared.terms, terms);
   } catch (error) {
-    if (extended) throw refusedLongRequest(terms.sellerNodeId, error, signal);
+    rejectRefusedQuestion(terms.sellerNodeId, error, signal, extended);
     if (
       remotePreparationBusy(error) &&
       !options.buyer.snapshot().channelId &&
@@ -352,7 +353,7 @@ async function runBuyerSession<Remote extends BatchDestination>(
     onDelta?: (text: string) => Promise<void>;
   },
 ) {
-  const { options, terms, rpc, approve } = context;
+  const { options, terms, rpc, approve } = stoppableContext(context, request);
   const { signal, onDelta, started } = steps;
   const pending = await batchSessionRequest(request);
   let first: number | null = null;

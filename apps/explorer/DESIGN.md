@@ -122,11 +122,11 @@ every utility and double the indicator. Never combine `outline-none` with
 outline style variable stays `none` and the focus outline never paints.
 
 Controls share one coarse-pointer height: every interactive control —
-selects, segmented options, pagination, sort headers, the search field, select
+selects, segmented controls, pagination, sort headers, the search field, select
 option rows and text buttons — is 32 px (`h-8`, `size-8` or `min-h-8`) on
 coarse pointers, so a filter, a navbar select and a pager never read as
-different-sized controls. Composite tracks carry no extra coarse padding, so a
-segmented control's outer box sits level with the 32 px controls around it.
+different-sized controls. A segmented control measures 32 px with its border and
+the gap around its options, which are 26 px high, for every pointer.
 Precise pointers keep their compact sizes through the `pointer-fine:` pattern
 at any window width: density follows the pointer, so a narrow desktop window
 renders the same compact controls as a wide one. Sized controls stay above the
@@ -145,9 +145,10 @@ an action or a state, and after the name when it shows where a link or a pager
 button leads. It replaces the name only where the drawing is known by itself:
 the copy, close and phone search buttons, the GitHub mark of a verified seller
 and the GitHub and X links, which carry the name for assistive technology.
-Section titles have none, and a table header has only its sort arrow. The
-header's page links, figure strips, facts, filters and the cost calculator drop
-theirs on narrow screens, where the name needs the room.
+Section titles have none, a table header has only its sort arrow, and the
+options of a segmented control are words only. The header's page links, figure
+strips, facts and the cost calculator drop their icons on narrow screens, where
+the name needs the room.
 
 The header carries, in order, the brand, the page links, one wide search field
 and the network. Below `md` the page links move to a bar fixed at the bottom,
@@ -159,8 +160,9 @@ blue on light, white on dark, never under 16 px, with no effect or distortion.
 The footer repeats it before its name under the same rule.
 
 One soft highlight marks the selected option of a segmented control, a metric tab
-or a page link, and slides to the next one (`SlideHighlight`). Selection never
-changes the size or weight of a label.
+or a page link, and slides to the next one (`SlideHighlight`). Inside a segmented
+control the gap between the highlight and the border is the same on all four
+sides. Selection never changes the size or weight of a label.
 
 React Aria keyboard, focus and screen-reader behavior is part of the design.
 Do not replace it with native-only shortcuts or hand-built popups.
@@ -183,7 +185,13 @@ a page never restates them with its own markup.
   unit goes beside the section title, never in the column name. An unknown
   value is a dash (`NONE`), never a zero, and `≥` marks a lower bound.
 - `Sides` shows paid and free side by side at one size, paid first, each with the
-  mark of its side.
+  mark of its side. A figure is never cut: when both do not fit on one line, free
+  goes under paid.
+- The bars of a histogram are named by the edges between them (`edges` in
+  `BarChart`), with the unit on the last one. A bar with no upper
+  bound has no label after it, and the readout of a bar names its whole range.
+- Text is never separated with a middle dot. Use a comma, a word, more space or a
+  second line; a browser tab title uses "|".
 - A lowest price among sellers is written "from" when another seller charges more.
   A total of on-chain money or channels with periods missing is a lower bound
   (`≥`) or, when it adds up to zero, a dash (`floorFigure`). Requests and tokens

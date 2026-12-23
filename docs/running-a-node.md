@@ -1688,9 +1688,10 @@ when no answer arrived, so repeated cancellations across cheap NodeIds can
 exhaust the shared daily budget.
 
 Buyer cancellation or a failed response write during generation leaves cached
-engine readiness intact. An engine failure or a seller deadline invalidates
-readiness. The seller rechecks as soon as the engine is idle, and quotes stay
-closed until a check succeeds.
+engine readiness intact. A seller that leaves discovery while it answers signs
+its catalog again as soon as the answer ends. An engine failure or a seller
+deadline invalidates readiness. The seller rechecks as soon as the engine is
+idle, and quotes stay closed until a check succeeds.
 
 Free quotes keep the shared quote shape: `authorizer` and `feePayer` hold the
 owner's address as placeholders, and both prices and `maxAtomic` are zero. These

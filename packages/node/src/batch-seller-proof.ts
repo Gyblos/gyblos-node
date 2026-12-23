@@ -12,6 +12,7 @@ import { createDiagnostics } from '@gyblos/runtime/diagnostics';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import { closeBatchChannel } from './batch-buyer-close';
+import { stopAbandoned } from './batch-buyer-stop';
 import type {
   BuyerBatchContext,
   BuyerBatchSessionOptions,
@@ -24,6 +25,8 @@ export function sellerProof<Remote extends BatchDestination>(
   signal: AbortSignal,
 ) {
   return async (proof: SellerProof) => {
+    const freed = () => stopAbandoned(context, proof, signal);
+    const answered = await freed();
     for (
       let attempt = 0;
       attempt < BATCH_SESSION_DEFAULTS.sellerProofAttempts;
@@ -43,10 +46,8 @@ export function sellerProof<Remote extends BatchDestination>(
           result.snapshot.state === SESSION_STATES.OPEN &&
           result.snapshot.channelId === proof.channelId &&
           result.snapshot.cumulativeAtomic === proof.cumulativeAtomic;
-        return {
-          confirmed,
-          held: confirmed && result.snapshot.reservedAtomic !== '0',
-        };
+        const reserved = confirmed && result.snapshot.reservedAtomic !== '0';
+        return { confirmed, held: reserved && !answered && !(await freed()) };
       } catch {
         signal.throwIfAborted();
         if (attempt + 1 < BATCH_SESSION_DEFAULTS.sellerProofAttempts)

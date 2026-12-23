@@ -15,6 +15,7 @@ import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
 import {
   BoundFailure,
+  BrokenStream,
   callerCallback,
   FrameFailure,
   type EngineAttempt,
@@ -34,7 +35,7 @@ export function jsonFields(text: string): JsonFields {
   try {
     value = JSON.parse(text);
   } catch {
-    throw new FrameFailure();
+    throw new BrokenStream();
   }
   if (!isJsonFields(value)) throw new FrameFailure();
   return value;

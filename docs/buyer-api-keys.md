@@ -200,6 +200,7 @@ afterwards.
 | ----------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `BUYER_KEY_LIMIT_REACHED`     | 400                                                         | The key's remaining limit cannot cover this request; nothing was sent                                                                                                                                                                           |
 | `PAID_BUYER_BALANCE_FREEING`  | 429                                                         | An idle channel could not be checked or closed in time, so the request was not sent; the channel may still be closing. Send the request again later.                                                                                            |
+| `PAID_BUYER_SELLER_PAUSED`    | 429                                                         | The seller is not taking paid questions from this buyer right now; nothing was sent. It takes them again within an hour. Use another seller until then.                                                                                         |
 | `INSUFFICIENT_WALLET_BALANCE` | 402                                                         | The wallet cannot fund the channel deposit; nothing was sent or signed. The body carries `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (public address) and `gyblos_never_sent: true`, with `x-should-retry: false` |
 | `BUYER_KEY_REVOKED`           | 403                                                         | The key was revoked; nothing was sent                                                                                                                                                                                                           |
 | `BUYER_KEY_NEEDS_REVIEW`      | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger could not be saved, or a reservation is unclear.                                                                                                                                                                                 |
@@ -235,8 +236,7 @@ When the seller confirms that its channel holds no reservation, the buyer
 releases the request and the key reservation and returns 503
 `PAID_EXECUTION_ENGINE_UNAVAILABLE`. When that confirmation is not possible, the
 buyer's bounded automatic check releases a request it never signed a voucher
-for, and **Connect agents → Review payments** in Desktop runs the same check.
-Nothing that could have been charged is released.
+for. Nothing that could have been charged is released.
 
 Once streaming starts, the HTTP status stays 200. Chat Completions sends a final
 data event with `error.code`. Anthropic Messages sends an `error` event with
@@ -297,8 +297,8 @@ same key.
 A cancellation proven to precede financial preparation and dispatch releases its
 own reservation. An interrupted paid reservation, a failed write or an
 inconsistent state fails closed. An unknown reservation blocks requests to its
-own seller, from every key and from the operator, and the creation of new keys;
-requests to other sellers continue. Its amount stays counted against the key's
+own seller, from every key and from the operator; requests to other sellers
+continue and new keys can be created. Its amount stays counted against the key's
 limit. Revocation stays available and does not clear an obligation. After a
 restart, a reservation whose question no pool row, journal or closed channel of
 its seller holds is released at zero: the buyer records a question before it

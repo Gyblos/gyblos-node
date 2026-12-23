@@ -121,6 +121,7 @@ export async function reviewDesktopCharge(
       ref,
       policy,
       signal,
+      pool,
     );
     if (result) return result;
   }

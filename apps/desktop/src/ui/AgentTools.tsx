@@ -76,7 +76,7 @@ export function useAgentGuide(api: ReturnType<typeof useUsdcApiKeys>) {
     setKey: setGuideId,
     connectLocked:
       busy ||
-      !!state.snapshot?.blocked ||
+      !!state.snapshot?.stopped ||
       (!!state.error && state.error !== connection.error),
     connect: (id: string, choice: AgentTool) =>
       void run({ action: USDC_API_ACTION.WRITE_AGENT, id, tool: choice }).then(

@@ -2,7 +2,6 @@ import { MAINNET, MAINNET_USDC } from '@gyblos/config';
 import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { boundedText } from '@gyblos/core/engine-http';
 import {
-  CONTROL_METERING_MODES,
   FREE_CREDIT,
   FREE_EXECUTION_CODES,
   V2_PRICING,
@@ -27,7 +26,9 @@ import {
   type DiagnosticSink,
 } from '@gyblos/runtime/diagnostics';
 
+import type { DeclaredEstimate } from './declared-estimate';
 import type { FreeMeter } from './free-meter';
+import { runningUsage, stoppedResult } from './stopped-generation';
 
 const WELCOME_DIAGNOSTICS = {
   component: 'seller-credit',
@@ -191,16 +192,19 @@ type Deliver = (text: string) => Promise<void>;
 interface WelcomeStream {
   deliver: Deliver;
   meter: FreeMeter;
+  estimate?: DeclaredEstimate;
 }
 
 export interface WelcomeOutput {
   onText?: EngineInput['onText'];
   onFinalUsage?: (usage: InferenceUsage) => void;
+  onRunningUsage?: EngineInput['onRunningUsage'];
 }
 
 function capture(stream: WelcomeStream) {
   let text = '';
   let final: InferenceUsage | undefined;
+  const running = runningUsage(() => ({ text }));
   const output: WelcomeOutput = {
     async onText(delta) {
       text += delta;
@@ -209,10 +213,12 @@ function capture(stream: WelcomeStream) {
     onFinalUsage(usage) {
       final = usage;
     },
+    onRunningUsage: running.onRunningUsage,
   };
   return {
     output,
-    meter: stream.meter,
+    live: stream,
+    running,
     get text() {
       return text;
     },
@@ -227,25 +233,20 @@ async function reportCut(
   use: FreeCreditUsePayload,
   stream: ReturnType<typeof capture> | undefined,
   inputTokens: number,
-  request: FreeExecutionRequest,
-  disconnected: boolean,
+  { input }: FreeExecutionRequest,
 ) {
-  if (!stream || (!stream.text && !disconnected))
-    return report(seller, use, 0, 0);
-  const { text, final, meter } = stream;
-  const { maxTokens } = request.input;
-  if (meter.mode === CONTROL_METERING_MODES.DECLARED) {
-    if (!final) return refused(seller, FREE_CREDIT.reportPath, undefined);
-    return report(seller, use, final.inputTokens, final.outputTokens);
-  }
-  const output = text ? stream.meter.streamed(text) : 0;
-  if (
-    !Number.isSafeInteger(output) ||
-    output < (text ? 1 : 0) ||
-    output > maxTokens
-  )
+  if (!stream?.text) return report(seller, use, 0, 0);
+  const { text, final, live, running } = stream;
+  const usage =
+    final ?? stoppedResult(live, input, inputTokens, { text }, running).usage;
+  if (usage.outputTokens > input.maxTokens)
     return refused(seller, FREE_CREDIT.reportPath, undefined);
-  await report(seller, use, inputTokens, output);
+  await report(
+    seller,
+    use,
+    Math.min(usage.inputTokens, inputTokens),
+    usage.outputTokens,
+  );
 }
 
 async function reserveWelcome(
@@ -318,18 +319,17 @@ export async function serveWelcome(
     inputTokens,
     signal,
   );
-  let started = false;
   const progress = stream && capture(stream);
   let response: FreeExecutionResponse;
   try {
     const generation = generationWindow(signal, remainingMs);
-    const pending = run(generation, progress?.output);
-    started = true;
-    response = await pending.catch((error: unknown) => {
-      if (!signal.aborted && generation.aborted)
-        return fail(FREE_EXECUTION_CODES.TIMEOUT);
-      throw error;
-    });
+    response = await run(generation, progress?.output).catch(
+      (error: unknown) => {
+        if (!signal.aborted && generation.aborted)
+          return fail(FREE_EXECUTION_CODES.TIMEOUT);
+        throw error;
+      },
+    );
     if (
       !stream &&
       (generation.aborted || (remainingMs && remainingMs() <= REPORT_MS))
@@ -343,15 +343,8 @@ export async function serveWelcome(
     )
       return fail(FREE_EXECUTION_CODES.LIMIT);
   } catch (error) {
-    await reportCut(
-      seller,
-      use,
-      progress,
-      inputTokens,
-      request,
-      started && signal.aborted,
-    ).catch((failure: unknown) =>
-      refused(seller, FREE_CREDIT.reportPath, failure),
+    await reportCut(seller, use, progress, inputTokens, request).catch(
+      (failure: unknown) => refused(seller, FREE_CREDIT.reportPath, failure),
     );
     throw error;
   }

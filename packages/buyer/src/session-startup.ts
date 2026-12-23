@@ -14,6 +14,7 @@ import { recordChosenListing } from './listing-record';
 import { listingRenewal } from './listing-renewal';
 import { routedRequest } from './model-routes';
 import { withOpeningActivity } from './opening-activity';
+import { stopAnswers } from './paid-stop';
 import { delegatedFreeResends } from './quote-selection';
 import { classifyPaidError } from './session-errors';
 import { makeManager, type SessionState } from './session-manager';
@@ -27,6 +28,7 @@ import * as retiring from './session-retirement';
 import {
   chosenScope,
   doubtfulWithKeys,
+  reviewedSelection,
   sellerDoubts,
   sessionRouter,
 } from './session-routing';
@@ -78,13 +80,16 @@ function sessionExecutor(
       model?.sellerChoice,
       renewal,
     );
-    const select = withQuestion(
-      sessionPort,
-      manager.questionFor(input, request.selection.modelId),
-    );
     let unfit = false;
     const chosen = Boolean(model?.sellerChoice);
-    const doubtful = chosen ? undefined : doubtfulWithKeys(manager, state);
+    const { select, doubtful } = reviewedSelection(
+      withQuestion(
+        sessionPort,
+        manager.questionFor(input, request.selection.modelId),
+      ),
+      chosen ? undefined : doubtfulWithKeys(manager, state),
+      sellerDoubts(manager, state),
+    );
     const long = retiring.refusals(state, { ...config, chosen, doubtful });
     const ports = sessionPorts({
       context,
@@ -143,6 +148,7 @@ function sessionChat(
   policy: NonNullable<Context['prepared']['config']['session']>,
   token: Awaited<ReturnType<typeof endpointToken>>,
   settle: () => ReturnType<ReturnType<typeof makeManager>['settle']>,
+  stop: () => boolean,
 ) {
   const { prepared, role } = context;
   return (url: string) => ({
@@ -155,6 +161,7 @@ function sessionChat(
       { ...policy, settle },
     ),
     ...paidChatMode(role.mint),
+    stop,
   });
 }
 
@@ -217,8 +224,13 @@ export async function startSessionQuoteRuntime(
     requestMs: PAID_BUYER_HTTP_MS,
     classify: classifyPaidError,
     execute,
-    chat: sessionChat(context, policy, token, () =>
-      inspect(() => manager.settle(AbortSignal.timeout(PAID_BUYER_HTTP_MS))),
+    chat: sessionChat(
+      context,
+      policy,
+      token,
+      () =>
+        inspect(() => manager.settle(AbortSignal.timeout(PAID_BUYER_HTTP_MS))),
+      stopAnswers(state),
     ),
     inspect: (_digest, signal = AbortSignal.timeout(PAID_BUYER_HTTP_MS)) =>
       inspect(() => manager.reconcile(signal)),

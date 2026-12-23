@@ -9,6 +9,7 @@ import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import {
   SESSION_CODES,
   SESSION_STATES,
+  sessionFail,
 } from '@gyblos/protocol/payment-session';
 import type {
   DiagnosticRecord,
@@ -49,16 +50,9 @@ async function hangThirdRequest(
   { fixture, buyer, stuck }: Rig,
 ) {
   const offer = fixture.offers[0]!;
-  await buyer.execute(
-    await offer.quote(1),
-    offer.input,
-    new AbortController().signal,
-  );
-  await buyer.execute(
-    await offer.quote(2),
-    offer.input,
-    new AbortController().signal,
-  );
+  const { signal } = new AbortController();
+  for (const index of [1, 2])
+    await buyer.execute(await offer.quote(index), offer.input, signal);
   const seller = fixture.a.seller();
   const finish = seller.finish.bind(seller);
   let hang = true;
@@ -148,23 +142,33 @@ void test('a seller that still holds the cut question is asked to close that cha
   assert.equal(entry.stored.snapshot.cumulativeAtomic, cumulativeAtomic);
 });
 
-void test('a seller that refuses two questions in a row as busy because it still holds the cut one closes that channel, and the refused questions count as never sent', async (t) => {
+void test('an updated seller drops a cut question it still holds and answers the next one on the same channel', async (t) => {
+  const rig = await setup(t);
+  const { release, seller } = await hangThirdRequest(t, rig);
+  await release('0');
+  assert.equal(await bounded(poolUnresolved(rig.buyer)), false);
+  const { channelId } = seller.snapshot();
+  const same = rig.fixture.offers[0]!;
+  const signal = AbortSignal.timeout(WAIT_MS);
+  await rig.buyer.execute(await same.quote(4), same.input, signal);
+  assert.equal(seller.snapshot().channelId, channelId);
+  assert.equal(seller.snapshot().state, SESSION_STATES.OPEN);
+});
+
+void test('an earlier seller that refuses two questions in a row as busy because it still holds the cut one closes that channel, and the refused questions count as never sent', async (t) => {
   const rig = await setup(t);
   const hung = await hangThirdRequest(t, rig);
   await hung.release('0');
   assert.equal(hung.seller.snapshot().reservedAtomic, '0');
   assert.equal(await bounded(poolUnresolved(rig.buyer)), false);
-  assert.equal(hung.seller.snapshot().state, SESSION_STATES.OPEN);
+  t.mock.method(hung.seller, 'reserve', () => sessionFail(SESSION_CODES.BUSY));
+  const signal = AbortSignal.timeout(WAIT_MS);
   const same = rig.fixture.offers[0]!;
   const generated = same.generations();
   for (const index of [4, 5]) {
     assert.equal(hung.seller.snapshot().state, SESSION_STATES.OPEN);
     await assert.rejects(
-      rig.buyer.execute(
-        await same.quote(index),
-        same.input,
-        AbortSignal.timeout(WAIT_MS),
-      ),
+      rig.buyer.execute(await same.quote(index), same.input, signal),
       (error) => error instanceof UnsentSellerBusyError && error.waitable,
     );
   }

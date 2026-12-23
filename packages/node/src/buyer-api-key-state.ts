@@ -8,6 +8,7 @@ import {
   keyObject,
   parseBuyerApiKeySummary,
   parseBuyerKeyScope,
+  type BuyerApiKeysSnapshot,
   type BuyerApiKeySummary,
   type BuyerKeyCharge,
   type BuyerKeyScope,
@@ -265,4 +266,17 @@ export function provenKeyCharge(
   return bounded(prove(item, scope, deadline, earlierRun), deadline).catch(
     () => undefined,
   );
+}
+export function keysSnapshot(
+  state: BuyerKeyState,
+  inReview: boolean,
+  stopped: boolean,
+): BuyerApiKeysSnapshot {
+  return {
+    version: BUYER_API_KEYS.VERSION,
+    scope: structuredClone(state.scope),
+    keys: state.keys.map(({ digest: _digest, ...key }) => structuredClone(key)),
+    blocked: stopped || inReview,
+    ...(stopped && { stopped }),
+  };
 }
