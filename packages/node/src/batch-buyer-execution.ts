@@ -57,6 +57,7 @@ import { verifyDecline } from './buyer-declined-request';
 import {
   ExpiredFundedQuoteError,
   recoverBuyerOpening,
+  rejectUnopenedQuote,
   UnsentOpeningError,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
@@ -209,13 +210,6 @@ export async function verifyBuyerQuote<Remote extends BatchDestination>(
   signal.throwIfAborted();
 }
 
-function rejectExpiredUnsent(seller: string, error: unknown): never {
-  const failure = batchError(error);
-  if (failure.code === PAID_EXECUTION_CODES.EXPIRED)
-    throw new UnsentChannelRequestError(seller, failure);
-  throw error;
-}
-
 export function openingSink(
   sink: ((progress: OpeningProgress) => void) | undefined,
   requestId: string,
@@ -277,11 +271,11 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
   const { options, terms, blockMode } = context;
   const verify = (current: AbortSignal) =>
     verifyBuyerQuote(context, quote, current);
-  const unsent = rejectExpiredUnsent.bind(undefined, terms.sellerNodeId);
+  const unsent = rejectUnopenedQuote(terms.sellerNodeId);
   await verify(signal).catch(unsent);
   const extended = requiresAgentLimits(input);
   if (!options.preparation?.consume(quote, terms, blockMode, extended))
-    await verifyPreparation(context, quote, signal, extended);
+    await verifyPreparation(context, quote, signal, extended).catch(unsent);
   await verify(signal).catch(unsent);
   const release = options.unsentRelease?.(quote.offer.requestId);
   const { request, started } = await recoverBuyerOpening(
@@ -295,11 +289,11 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
           signal.throwIfAborted();
           verifyOpeningTime(quote, terms.expiresAt, options.now());
         },
-      );
+      ).catch(unsent);
       const channelId = options.buyer.snapshot().channelId;
       const prepared = buildBatchExecutionRequest(channelId, quote, input);
       const started = performance.now();
-      await verify(signal);
+      await verify(signal).catch(unsent);
       return async () => {
         await timedOpen(() =>
           openBuyerChannel(context, prepared, signal, payload),

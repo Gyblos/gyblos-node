@@ -21,6 +21,8 @@ interface SummaryHost {
     closeMs?: number,
   ): Promise<SummaryResult | undefined>;
   reconcile(signal: AbortSignal): Promise<SummaryResult | undefined>;
+  checkOpening(signal: AbortSignal): Promise<boolean>;
+  recordLanded(): Promise<void>;
 }
 interface SummaryPorts {
   inspect(): Promise<BatchPoolEntry[]>;
@@ -108,6 +110,24 @@ export async function summarizePool(
     : undefined;
 }
 
+async function openingChecked(
+  ports: SummaryPorts,
+  entry: BatchPoolEntry,
+  signal: AbortSignal,
+) {
+  const host = ports.host(entry);
+  const window = AbortSignal.any([
+    signal,
+    ports.lifetime,
+    AbortSignal.timeout(ports.operationMs),
+  ]);
+  try {
+    if (await host.checkOpening(window)) await host.recordLanded();
+  } catch {
+    signal.throwIfAborted();
+  }
+}
+
 export function closeSeller(
   ports: SummaryPorts,
   nodeId: string,
@@ -115,9 +135,13 @@ export function closeSeller(
 ): Promise<BuyerChannelClose> {
   const close = async () => {
     const pool = await ports.pool();
-    const entry = (await pool.list()).find(
-      (row) => row.terms.sellerNodeId === nodeId,
-    );
+    const listed = async () =>
+      (await pool.list()).find((row) => row.terms.sellerNodeId === nodeId);
+    let entry = await listed();
+    if (entry?.stored?.openingPending && !entry.uncertain && !entry.requestId) {
+      await openingChecked(ports, entry, signal);
+      entry = await listed();
+    }
     if (!entry)
       return (
         (await pool.retiredLegacy(nodeId)) ?? sessionFail(SESSION_CODES.INVALID)

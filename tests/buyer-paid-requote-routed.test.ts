@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { idleFreeing } from '@gyblos/buyer/idle-sparing';
 import type { ChatRequestDispatch } from '@gyblos/buyer/model-routes';
 import type { SessionState } from '@gyblos/buyer/session-manager';
 import {
+  ClosedChannelQuoteError,
   ExpiredFundedQuoteError,
   UnsentSessionPreflightError,
 } from '@gyblos/node/batch-buyer';
@@ -227,4 +229,46 @@ void test('routePorts: a re-quote whose channel check refuses a replacement ends
       failure instanceof UnsentSellerChoiceError &&
       failure.code === SESSION_CODES.UNAVAILABLE,
   );
+});
+
+void test('routePorts: a question quoted again before its channel opens still leaves the idle deposits alone when another seller has a usable open channel', async (t) => {
+  const setup = await routeSetup(t);
+  const { first, second, nodeId } = setup;
+  const state: SessionState = { selections: new Map(), sending: new Map() };
+  const mayFree = idleFreeing(state);
+  const seen: [string, boolean][] = [];
+  const manager: RoutedPorts['manager'] = {
+    preflight: async () => {},
+    checkChannel: async () => {},
+    execute: async ({ offer }): Promise<never> => {
+      seen.push([offer.requestId, mayFree(offer.requestId)]);
+      if (offer.requestId === first.offer.requestId)
+        throw new ClosedChannelQuoteError(nodeId);
+      throw new Error('stop after the second quote');
+    },
+    unresolved: async () => false,
+    pinned: async () => ({ blocker: null, channelRemainingAtomic: null }),
+    retired: async () => ({ blocker: null, channelRemainingAtomic: null }),
+  };
+  await assert.rejects(
+    portsFor(
+      setup,
+      manager,
+      {
+        selection: setup.request.selection,
+        maxTokens: 10,
+        dispatch: { paid: false, dispatched: false },
+      },
+      state,
+      [],
+      { usable: async () => ['another seller'] },
+    ).paid({ nodeId, quote: first }, new AbortController().signal, () => {}),
+    { message: 'stop after the second quote' },
+  );
+  const quotes = [first.offer.requestId, second.offer.requestId];
+  assert.deepEqual(
+    seen,
+    quotes.map((id) => [id, false]),
+  );
+  assert.deepEqual(quotes.map(mayFree), [true, true]);
 });

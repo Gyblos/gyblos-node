@@ -245,7 +245,7 @@ void test('a low balance probes pending openings and refreshes spendable funds b
     offer.input,
     new AbortController().signal,
   );
-  assert.deepEqual(calls, ['balance', 'prepared', 'balance']);
+  assert.deepEqual(calls, ['balance', 'prepared', 'balance', 'balance']);
 });
 
 void test('only a seller review may release the exact settled return of an abandoned opening', () => {

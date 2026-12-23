@@ -260,6 +260,11 @@ closing the old channel. It then verifies the final charge and refund. Missing
 or uncertain proof blocks replacement. Replacement never replays a failed
 inference or changes the seller or payment roles.
 
+A seller answers a close when its transaction is confirmed, which can be before
+it is final. The buyer marks the channel as closing and keeps reading the chain
+until the settlement is final; a failed read does not end the wait. After a
+close that the seller answered, the wait is at most `maxOpeningConfirmMs`.
+
 The next quote reserves the most that question can cost: its input plus up to
 4096 output tokens, at the seller's listing prices, never above the configured
 maximum. A request with reasoning, or whose input cannot be counted in time,
@@ -336,6 +341,19 @@ within the continue limit and `max_channels`. Under `"ask"` it needs the same
 explicit confirmation as a replacement, and under `"stop"` the request is
 refused with `PAYMENT_SESSION_CLOSED` before any deposit. A closed single-slot
 channel adopted from before the pool is not reopened.
+
+The question does not have to come after the close is final. When the channel of
+the chosen seller has expired or is closing, and it holds no request, no
+uncertain payment and no pending opening, the buyer finishes that close first.
+It reads the settlement; if there is none, it asks the seller to close, and it
+waits up to `closedConfirmMs` for the settlement to be final. It then asks the
+seller for a new quote and opens the new channel, so the first question after an
+expiry is answered. The new channel never opens before that final settlement: a
+seller accepts one channel per buyer, and the journal archives a channel only
+with its settlement. If the close cannot be proved, the question is refused with
+`PAYMENT_SESSION_CLOSED` and `gyblos_never_sent: true`, and an unpinned request
+can move to another seller. A channel that was closed below the total the buyer
+signed is not replaced this way.
 
 In Desktop, **Settings → Payment channels → When a channel runs out** stores one
 of the three modes, and **Continue limit** sets the continuation total; a change
@@ -433,21 +451,40 @@ its refund credited, a third seller can open.
 When the wallet cannot reach the opening floor for a new deposit, and
 `when_exhausted` is `continue` with `automatic` on, the buyer first observes its
 idle channels, least recently used first. For an unpinned request this runs only
-when no other seller holds a usable open channel. A channel the seller already
-settled counts as zero, because its refund is already in the wallet. The buyer
-then closes only as many of the others as the opening needs to reach the opening
-floor, not the full deposit. If the wallet balance plus their estimated refunds
-cannot reach the floor, none is closed. A refund can come in below its estimate;
-then the buyer may close further idle channels, and the question is refused if
-the floor is still not reached. If a close fails, the question is refused after
-earlier closes ran. An idle channel has no request, reservation, uncertain
-payment or pending state and is not opening or closing; the seller being opened
-is never closed. The `max_channels` and continue-limit checks run before any
-close. If an observation or a close fails or does not return in time, the
-question is not sent and is refused with HTTP 429 `PAID_BUYER_BALANCE_FREEING`
-and `gyblos_never_sent: true`. The idle channel may still be closing, and its
-refund returns to the wallet when the seller settles it. Send the question again
-later.
+when no other seller holds a usable open channel. A new quote for the same
+question does not change that. A channel the seller already settled counts as
+zero, because its refund is already in the wallet. The buyer then closes only as
+many of the others as the opening needs to reach the opening floor, not the full
+deposit. If the wallet balance plus their estimated refunds cannot reach the
+floor, none is closed. When a background check of a channel is running, the
+question waits for it, up to `operationMs`, and then looks again before it is
+refused for its balance. A refund can come in below its estimate; then the buyer
+may close further idle channels, and the question is refused if the floor is
+still not reached. If a close fails, the question is refused after earlier
+closes ran. An idle channel has no request, reservation, uncertain payment or
+pending state and is not opening or closing; the seller being opened is never
+closed. The `max_channels` and continue-limit checks run before any close. If an
+observation or a close fails or does not return in time, the question is not
+sent and is refused with HTTP 429 `PAID_BUYER_BALANCE_FREEING` and
+`gyblos_never_sent: true`. The idle channel may still be closing, and its refund
+returns to the wallet when the seller settles it. Send the question again later.
+Once the freed balance is in the wallet, the buyer asks the seller for a new
+quote before it opens the channel, because a quote lasts at most 30 seconds and
+can expire while the refund returns. Questions to other sellers do not wait for
+that refund. A second question that also needs an idle deposit releases another
+idle channel. If there is none, or if both choose the same one, it waits until
+the first release ends and then looks again. An unpinned request that may not
+free idle channels does not wait for that release, and neither does a channel
+opened ahead of a question.
+
+A question asks for a new quote whenever its quote ends before its channel is
+opened: a channel had to be closed, an idle deposit was freed, or the quote
+expired while the question waited, while the seller prepared the channel or as
+the deposit was signed. A deposit that was signed and not sent is sent with the
+new quote; no second one is signed. It does so at most three times, and once
+more when a quote expires while the new deposit lands. Each new quote is
+compared with the first one: its maximum cannot rise, and its rates stay within
+what the question allowed.
 
 The command-line buyer refuses to start from a `config.toml` that still sets
 `total_deposit_usdc`, with `BUYER_TOTAL_DEPOSIT_RETIRED` and a message to remove
@@ -861,8 +898,10 @@ seller that has just closed it. The seller refuses the opening exchange before
 generating; the buyer reports `PAYMENT_SESSION_CLOSED` with
 `gyblos_never_sent: true` at once, charges nothing, and does not wait for an
 opening proof: the buyer already held the channel as open before this request,
-and the refusal came before any generation. The next request reads the channel,
-finds it closed and opens a new one.
+and the refusal came before any generation. When the policy lets this request
+open a channel, the buyer waits for that close to be final, asks for a new quote
+and answers the same request on a new channel, so the refusal is reported only
+when the close cannot be proved.
 
 Free execution loads no payment signer, paid tokenizer or payment RPC and
 creates no journal, deposit or settlement. It still reads payment state: unsafe
@@ -1001,6 +1040,7 @@ seller's authorizer signs the close and its fee payer pays for it.
 | Buyer closes one channel (`gyblos buyer channels close`)       | The seller settles that channel only. If it does not answer, the buyer requests the close on chain for that channel, and a running buyer distributes it after the grace.        |
 | Terms expire                                                   | The online seller worker finalizes the latest accepted total. If both parties are offline, nothing is submitted until one returns.                                              |
 | A running buyer finds a channel expired                        | It checks for a seller close and credits a verified refund. After ten minutes past expiry, if still open, the buyer starts withdrawal and pays the fees.                        |
+| A question to a seller whose channel expired or is closing     | The buyer reads the settlement or asks the seller to close, waits until it is final, and answers the question on a new channel.                                                 |
 | Deposit is fully approved                                      | The seller worker finalizes; the refund is zero. There is no automatic top-up.                                                                                                  |
 | One hour idle with no request ever reserved                    | The seller closes the unused channel and verifies the full refund.                                                                                                              |
 | Ten minutes idle after every request was released              | The seller closes the channel and verifies the full refund.                                                                                                                     |
@@ -1056,7 +1096,9 @@ row is `uncertain` with an unknown return; a closing channel, or an open one
 more than `expiredWithdrawAfterMs` past its expiry, is `returning`; an open one
 past expiry is `expired`; one within `BUYER_CHANNEL_LISTING.expiringMs` (10
 minutes) of expiry is `expiring`. Rows that never funded a channel (proved not
-created, released or empty) are left out unless uncertain.
+created, released or empty) are left out unless uncertain. `refundSettled` is
+true while a channel is closing and the seller already settled it, so its refund
+is in the wallet but not final yet; the desktop does not count it as held.
 
 `gyblos buyer channels close <seller id prefix> [--yes] [--json]` ends one
 channel on purpose
@@ -1074,25 +1116,26 @@ refused while another buyer runs, and calls
 `closeChannel(sellerNodeId, signal)`. That pool operation runs as maintenance:
 it is refused with `PAYMENT_SESSION_BUSY` while any request is in flight,
 refuses a seller with no channel row with `PAYMENT_SESSION_INVALID`, a row whose
-opening is pending with `PAYMENT_SESSION_OPENING_PENDING`, and an uncertain,
-owned or pending row with `PAYMENT_SESSION_UNVERIFIED`, the same rows the expiry
-check skips. It asks that seller to settle through the same path as `/settle`.
-Only this call, from `gyblos buyer channels close` or the host's `closeChannel`,
-lets its CLOSE request wait `closeMs` (the seller's five operation steps plus a
-margin, in `BATCH_SESSION_DEFAULTS`) and adds the buyer's own `operationMs`
-observation, so only an unreachable or refusing seller falls back early. Every
-other CLOSE, including the one a renewal sends for the previous channel, still
-gives up at `operationMs`. A verified settlement frees the pool row as `/settle`
-does and returns `{ channelId, settlement: { chargedAtomic, refundedAtomic } }`.
-When the seller does not answer it returns `{ channelId }` with no settlement
-and the row stays as it was; the command then stops its buyer and runs the
-single-channel withdrawal (`buyerChannelWithdraw`, the desktop Recover path) for
-that channel, asking first on mainnet unless `--yes`. A requested close exits 2
-and names the remaining grace; a running buyer then finishes it automatically
-(see above), and `gyblos buyer withdraw` with the buyer stopped also does. The
-running buyer exposes the same `closeChannel` on its host, refused while the
-buyer's router has an active request, so the desktop app can reuse it. If the
-command's own buyer cannot start, nothing is closed and the refusal points to
+opening is still pending after a check on chain with
+`PAYMENT_SESSION_OPENING_PENDING`, and an uncertain, owned or pending row with
+`PAYMENT_SESSION_UNVERIFIED`, the same rows the expiry check skips. It asks that
+seller to settle through the same path as `/settle`. Only this call, from
+`gyblos buyer channels close` or the host's `closeChannel`, lets its CLOSE
+request wait `closeMs` (the seller's five operation steps plus a margin, in
+`BATCH_SESSION_DEFAULTS`) and adds the buyer's own `operationMs` observation, so
+only an unreachable or refusing seller falls back early. Every other CLOSE,
+including the one a renewal sends for the previous channel, still gives up at
+`operationMs`. A verified settlement frees the pool row as `/settle` does and
+returns `{ channelId, settlement: { chargedAtomic, refundedAtomic } }`. When the
+seller does not answer it returns `{ channelId }` with no settlement and the row
+stays as it was; the command then stops its buyer and runs the single-channel
+withdrawal (`buyerChannelWithdraw`, the desktop Recover path) for that channel,
+asking first on mainnet unless `--yes`. A requested close exits 2 and names the
+remaining grace; a running buyer then finishes it automatically (see above), and
+`gyblos buyer withdraw` with the buyer stopped also does. The running buyer
+exposes the same `closeChannel` on its host, refused while the buyer's router
+has an active request, so the desktop app can reuse it. If the command's own
+buyer cannot start, nothing is closed and the refusal points to
 `gyblos buyer withdraw`; a failure to stop that buyer afterwards keeps the close
 result and records a diagnostic ([diagnostics](diagnostics.md#coverage)).
 

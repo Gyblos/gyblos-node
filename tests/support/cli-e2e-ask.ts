@@ -4,6 +4,10 @@ import { PAID_BUYER } from '@gyblos/buyer/constants';
 import { HTTP_STATUS, ROUTES } from '@gyblos/config';
 import type { BatchPoolEntry } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API, type BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
+import {
+  BUYER_API_KEYS,
+  parseBuyerApiKeysReply,
+} from '@gyblos/protocol/buyer-api-keys';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 import { CLI_E2E } from './cli-e2e-constants';
@@ -72,6 +76,7 @@ export function cliE2eQuestions(buyer: CliE2eBuyer) {
     content: string,
     choice: BuyerSellerChoice | undefined,
     stream: boolean,
+    maxTokens = 16,
   ) {
     const headers = await authorized(buyer);
     return fetch(
@@ -87,16 +92,16 @@ export function cliE2eQuestions(buyer: CliE2eBuyer) {
           ...(choice && { [BUYER_API.SELLER_CHOICE_FIELD]: choice }),
           model: CLI_E2E_MODEL,
           messages: [{ role: 'user', content }],
-          max_tokens: 16,
+          max_tokens: maxTokens,
           stream,
         }),
       },
     );
   }
   return {
-    async ask(content: string, choice?: BuyerSellerChoice) {
+    async ask(content: string, choice?: BuyerSellerChoice, maxTokens = 16) {
       try {
-        const response = await post(content, choice, false);
+        const response = await post(content, choice, false, maxTokens);
         return cliE2eReply({
           status: response.status,
           text: await response.text(),
@@ -131,5 +136,29 @@ export function cliE2eQuestions(buyer: CliE2eBuyer) {
       });
       assert.equal(response.status, HTTP_STATUS.accepted);
     },
+  };
+}
+
+export async function cliE2eApiKey(buyer: CliE2eBuyer, limitAtomic: string) {
+  const headers = await authorized(buyer);
+  const path = buyer.url + BUYER_API_KEYS.PATH;
+  const reply = await fetch(path, {
+    method: 'POST',
+    headers: { ...headers, ...(await policyMatch(buyer, headers)) },
+    body: JSON.stringify({
+      action: 'create',
+      name: 'Synthetic tool',
+      limitAtomic,
+    }),
+  });
+  const { created } = parseBuyerApiKeysReply(await reply.json());
+  assert.ok(created);
+  const listed = async () => {
+    const answer = await fetch(path, { headers });
+    return parseBuyerApiKeysReply(await answer.json()).snapshot.keys[0];
+  };
+  return {
+    ...cliE2eQuestions({ ...buyer, token: async () => created.secret }),
+    listed,
   };
 }

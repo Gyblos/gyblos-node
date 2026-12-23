@@ -13,7 +13,10 @@ import {
   verifyPreparation,
 } from './batch-buyer-execution';
 import type { BuyerBatchContext } from './batch-buyer-types';
-import { recoverBuyerOpening } from './buyer-opening-retry';
+import {
+  recoverBuyerOpening,
+  rejectUnopenedQuote,
+} from './buyer-opening-retry';
 
 export async function runBuyerOpening<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
@@ -25,10 +28,11 @@ export async function runBuyerOpening<Remote extends BatchDestination>(
     return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
   const verify = (current: AbortSignal) =>
     verifyBuyerQuote(context, quote, current);
-  await verify(signal);
+  const unsent = rejectUnopenedQuote(terms.sellerNodeId);
+  await verify(signal).catch(unsent);
   if (!options.preparation?.consume(quote, terms, blockMode, false))
-    await verifyPreparation(context, quote, signal, false);
-  await verify(signal);
+    await verifyPreparation(context, quote, signal, false).catch(unsent);
+  await verify(signal).catch(unsent);
   await recoverBuyerOpening(
     options.buyer,
     async () => {
@@ -36,9 +40,9 @@ export async function runBuyerOpening<Remote extends BatchDestination>(
       const payload = await openSessionBuyer(options.buyer, blockMode, () => {
         signal.throwIfAborted();
         verifyOpeningTime(quote, terms.expiresAt, options.now());
-      });
+      }).catch(unsent);
       const channelId = options.buyer.snapshot().channelId;
-      await verify(signal);
+      await verify(signal).catch(unsent);
       return () =>
         openBuyerChannel(context, { quote, channelId }, signal, payload);
     },

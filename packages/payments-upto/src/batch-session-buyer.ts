@@ -32,6 +32,7 @@ import { atomic, billFor, termsFor } from './batch-session-checks';
 import {
   active,
   initialRecord,
+  recordClosing,
   recordLandedOpening,
   reserve,
   snapshot,
@@ -101,6 +102,7 @@ export async function createBatchBuyer(
         if (!observed) return undefined;
         return acceptClosedSettlement(store, observed, false);
       }),
+    closing: () => exclusive(() => recordClosing(store)),
     recoverApproval: () => exclusive(() => recoverApproval(options, store)),
     snapshot: () => snapshot(store),
     dispose: () =>

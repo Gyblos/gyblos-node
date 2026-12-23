@@ -14,10 +14,10 @@ import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const DEPOSIT = 1_000_000n;
 const CHARGE = 8n;
-const REFUSED = 'synthetic question on the closed channel';
+const QUESTION = 'synthetic question on the closed channel';
 
 void test(
-  'a channel the seller closed while the buyer reuse window is fresh is refused before generating, promptly, and the buyer reopens a paid channel with the same seller without losing money',
+  'a question on a channel the seller closed while the buyer reuse window is fresh is answered once, promptly, on a new paid channel with the same seller, without losing money',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
     const host = await cliE2eHost();
@@ -56,16 +56,10 @@ void test(
       await seller.start();
 
       const started = performance.now();
-      let failure: unknown;
-      const refused = await buyer.ask(REFUSED).catch((error: unknown) => {
-        failure = error;
-        return undefined;
-      });
-      const refusedMs = performance.now() - started;
-      assert.equal(generated(REFUSED), 0);
-
-      const reopened = await buyer.ask('synthetic question after the close');
+      const reopened = await buyer.ask(QUESTION);
+      const elapsedMs = performance.now() - started;
       assert.equal(reopened.execution, 'paid', JSON.stringify(reopened));
+      assert.equal(generated(QUESTION), 1);
       assert.equal(reopened.payment?.depositAtomic, String(DEPOSIT));
       assert.equal(reopened.payment?.cumulativeAtomic, String(CHARGE));
       assert.equal(host.chain.sent().length, sent + 2);
@@ -84,15 +78,9 @@ void test(
       );
       assert.equal(host.externalBlocked(), false);
 
-      assert.equal(
-        failure,
-        undefined,
-        `the refused ask did not answer within ${Math.round(refusedMs)} ms: ${String(failure)}`,
-      );
-      assert.equal(refused?.neverSent, true, JSON.stringify(refused));
       assert.ok(
-        refusedMs < BATCH_SESSION_DEFAULTS.operationMs,
-        `the refused ask took ${Math.round(refusedMs)} ms: ${JSON.stringify(refused)}`,
+        elapsedMs < BATCH_SESSION_DEFAULTS.operationMs,
+        `the answer took ${Math.round(elapsedMs)} ms: ${JSON.stringify(reopened)}`,
       );
     } finally {
       await host.close();

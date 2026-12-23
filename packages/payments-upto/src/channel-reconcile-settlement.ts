@@ -12,6 +12,7 @@ import type { BatchRecord } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
 import type { context } from './channel-reconcile-evidence-observer';
 import { openingProofKey } from './channel-reconcile-evidence-reuse';
+import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
 type Current = Awaited<ReturnType<typeof context>>;
 
@@ -100,6 +101,7 @@ export async function acceptClosedSettlement(
   await store.update((state) => {
     state.settlement = settlement;
     state.state = SESSION_STATES.CLOSED;
+    delete state.pending[BATCH_BUYER_CHECKPOINTS.CLOSE_SETTLED];
   });
   return settlement;
 }

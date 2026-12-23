@@ -29,6 +29,7 @@ export interface BuyerChannelRow {
   usedAtomic: string;
   depositAtomic: string;
   depositPending: boolean;
+  refundSettled: boolean;
   expiresAt: number;
   returnsAtomic: string | null;
   withdrawDelaySeconds: number;
@@ -115,6 +116,7 @@ export function buyerChannelRows(
         usedAtomic: entry.stored?.snapshot.cumulativeAtomic ?? '0',
         depositAtomic: entry.terms.depositAtomic,
         depositPending: depositPending(entry),
+        refundSettled: entry.stored?.settling === true,
         expiresAt: entry.terms.expiresAt,
         returnsAtomic: returns(entry, state),
         withdrawDelaySeconds: entry.terms.withdrawDelaySeconds,
