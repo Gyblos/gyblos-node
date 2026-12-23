@@ -259,6 +259,31 @@ void test('the brand is drawn once, in its own color and size, and no footer lin
   assert.doesNotMatch(footer, /<a\b[^>]* title=/);
 });
 
+void test('no page separates text with a middle dot', async () => {
+  const routes = [
+    ...PAGE_LINKS.map(({ href }) => href),
+    `/sellers/${NODE}`,
+    modelHref(MODEL),
+    modelHref({ ...MODEL, modelId: 'qwen3-0.6b' }),
+    `/addresses/${ADDRESS}`,
+    `/channels/${ADDRESS}`,
+  ];
+  const { pages } = await explorer.render(sources('populated'), routes);
+  for (const [index, route] of routes.entries())
+    assert.doesNotMatch(
+      (pages[index] ?? '').replaceAll(/<script\b.*?<\/script>/gs, ''),
+      /.{0,40}·.{0,20}/,
+      route,
+    );
+});
+
+void test('two figures that do not fit side by side go on two lines', async () => {
+  const { pages } = await explorer.render(sources('populated'), ['/']);
+  const [, box = ''] =
+    /class="([^"]*)"><span data-sides=""/.exec(pages[0] ?? '') ?? [];
+  assert.match(box, /\*:data-sides:flex-wrap/);
+});
+
 void test('a chart title wraps instead of being cut', async () => {
   const { pages } = await explorer.render(sources('populated'), [
     modelHref(MODEL),

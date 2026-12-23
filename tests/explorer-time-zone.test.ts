@@ -139,15 +139,15 @@ void test('each time carries its own offset across daylight saving time', () => 
 void test('the header names the active zone with its current offset, or UTC', () => {
   assert.equal(
     zoneLabel(zoneFormat('America/Santiago'), AT),
-    'America/Santiago · UTC−3',
+    'America/Santiago, UTC−3',
   );
   assert.equal(zoneLabel(zoneFormat('UTC'), AT), 'UTC');
 });
 
 void test('the switch name starts with its visible mode text', () => {
   assert.equal(
-    switchLabel('Local', 'UTC', 'Asia/Kolkata · UTC+5:30'),
-    'Local — times in Asia/Kolkata · UTC+5:30. Switch to UTC',
+    switchLabel('Local', 'UTC', 'Asia/Kolkata, UTC+5:30'),
+    'Local — times in Asia/Kolkata, UTC+5:30. Switch to UTC',
   );
   assert.equal(
     switchLabel('UTC', 'Local', 'UTC'),

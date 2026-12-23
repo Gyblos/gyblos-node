@@ -66,11 +66,11 @@ void test('first-token bars cover the filled buckets of both sides, three at lea
     latency([0, 5, 1, 0, 0]),
   );
   assert.deepEqual(
-    points.map(({ tick, values }) => [tick, values]),
+    points.map(({ label, tick, values }) => [label, tick, values]),
     [
-      ['100–200 ms', [2, 5]],
-      ['200–500 ms', [0, 1]],
-      ['500 ms–1 s', [0, 0]],
+      ['100–200 ms', '0.1', [2, 5]],
+      ['200–500 ms', '0.2', [0, 1]],
+      ['500 ms–1 s', '0.5 s', [0, 0]],
     ],
   );
   assert.deepEqual(
@@ -82,6 +82,13 @@ void test('first-token bars cover the filled buckets of both sides, three at lea
     ],
   );
   assert.deepEqual(latencyPoints(null, null), []);
+});
+
+void test('the first-token axis names the edges between bars in seconds, the unit once', () => {
+  assert.deepEqual(
+    latencyPoints(latency([1, 0, 0, 0, 1]), null).map(({ tick }) => tick),
+    ['', '0.1', '0.2', '0.5', '1 s'],
+  );
 });
 
 const OFFER = {
