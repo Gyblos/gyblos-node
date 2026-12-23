@@ -120,27 +120,60 @@ deposits and consumed amounts remain committed. The common buyer startup guard
 recognizes this terminal outcome, and the original slot cannot reopen.
 
 The [reconciliation job](channel-reconcile.md) checks openings with no request
-at startup, on a timer and before releasing idle deposits. It can also prove
-that the original deposit landed and the seller returned it in full. A later
-escrow increase or a failed receipt read prevents a new settlement write.
+at startup, on a timer and before releasing idle deposits. When the chain proves
+that the original deposit landed, it records the channel as open, so the next
+question can use it without a restart or a second deposit. It can also prove
+that the seller returned that deposit in full. A later escrow increase or a
+failed receipt read prevents a new settlement write.
 
 The buyer's eligibility check runs the absence proof, without the command, for a
 sent opening that is still pending, or whose absence is already recorded but not
 yet released. The proof needs the finalized blockhash expiry, so the reservation
 stays blocked until then. A proven absence releases only that reservation,
-through the pool the buyer process already holds. A refused release is retried
-on the next check. Requests owned by a live local request, and sellers that are
-retired in this process, are not probed, so this check leaves a pending opening
-of such a seller unchanged. While the buyer's key ledger requires review, this
-check probes no opening: the key state is read again before each probe and
-before the eligibility result, so a ledger that turns to review during a check
-stops the next probe. If this process still holds the opening's journal open,
-its own session runs the same status check on that journal and closes it only
-after a proven absence, then the probe runs again. All probes of one check share
-one budget of five seconds, so a slow RPC cannot hold a spend decision longer.
-Any uncertain result keeps spending blocked. The check never signs or broadcasts
-a transaction; it writes the absence checkpoint to the buyer's journal before it
-releases.
+through the pool the buyer process already holds.
+
+A question can also stop, or the buyer can end, while the opening is still being
+prepared or signed. The buyer hands an opening to the seller only after storing
+it in the journal, in the same write that marks it as sent. A journal without
+that stored opening proves that no deposit left the wallet, so the pool frees
+the reservation and the next question prepares a new opening.
+
+Earlier versions stored the opening first and the mark later, so a buyer that
+ended in between left an opening without a mark. When the pool opens and still
+holds the interrupted request of such an opening, it adds the mark, and the
+reconciliation job then checks the opening on chain. A preparation that never
+stored an opening and whose terms expired is replaced by the next question to
+that seller.
+
+If the buyer ended while a deposit was on its way, or before the first question
+on that channel was written, the journal shows that no request was ever sent.
+The reconciliation job frees such a request at the next start, and so does the
+next question; the funded channel is kept and used. The seller's check also
+frees it once the chain proves the deposit landed. Each paid question also marks
+the channel before it contacts the seller, and writing the request to the
+journal removes that mark. On a channel that already paid for an answer, the
+mark is the proof that the last question was never sent, and the next question
+frees it. Without the mark, and with a request in its journal, the channel stays
+blocked until `gyblos buyer withdraw` closes it and returns the unspent deposit.
+A refused release is retried on the next check. Requests owned by a live local
+request, and sellers that are retired in this process, are not probed, so this
+check leaves a pending opening of such a seller unchanged. While the buyer's key
+ledger requires review, this check probes no opening: the key state is read
+again before each probe and before the eligibility result, so a ledger that
+turns to review during a check stops the next probe. If this process still holds
+the opening's journal open, its own session runs the same status check on that
+journal and closes it only after a proven absence, then the probe runs again.
+All probes of one check share one budget of five seconds, so a slow RPC cannot
+hold a spend decision longer. Any uncertain result keeps spending blocked. The
+check never signs or broadcasts a transaction; it writes the absence checkpoint
+to the buyer's journal before it releases, or records a deposit that finalized
+history proves landed.
+
+A buyer that starts again while its deposit is on its way can ask every seller.
+A question to the seller being opened, or a new preparation of it, waits up to
+two minutes for finalized evidence of that deposit and then uses its channel.
+When the price quote expires during that wait, the buyer asks the same seller
+for a new one, and an API key's reserved amount is freed first.
 
 No prompt is replayed and no replacement channel is opened. Automatic
 same-seller channel rotation, protection against an older home backup and

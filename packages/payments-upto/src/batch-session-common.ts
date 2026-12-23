@@ -76,6 +76,11 @@ export function active(record: BatchRecord, now: number) {
   )
     sessionFail(SESSION_CODES.CLOSED);
 }
+export function recordLandedOpening(store: BatchStore) {
+  return store.update((state) => {
+    delete state.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT];
+  });
+}
 export async function reserve(
   store: BatchStore,
   input: unknown,

@@ -21,6 +21,7 @@ import { parseRecord, termsFor } from './batch-session-checks';
 import { initialRecord } from './batch-session-common';
 import { retirableGeneration, sameBatchParties } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
+import { emptyPreparation } from './batch-session-opening-release';
 import { readBatchRecord, renewalFull } from './batch-session-state';
 import type {
   BatchGeneration,
@@ -48,7 +49,9 @@ export async function renewBatchSession(
   try {
     const previous = await readBatchRecord(options.paths);
     if (!previous) return sessionFail(SESSION_CODES.UNAVAILABLE);
-    const unsigned = unsignedPreparation(previous);
+    const unsigned =
+      unsignedPreparation(previous) ||
+      expiredPreparation(previous, options.now());
     const same = canonicalJson(previous.terms) === canonicalJson(terms);
     const retried =
       same &&
@@ -123,7 +126,14 @@ function preparedGeneration(
   };
   const next = parseRecord(
     unsigned
-      ? { ...previous, terms, lastActivity: now }
+      ? {
+          ...previous,
+          terms,
+          lastActivity: now,
+          hints: null,
+          salt: '0',
+          pending: {},
+        }
       : {
           ...initialRecord(terms, now),
           version: BATCH_RENEWAL_STATE.version,
@@ -152,6 +162,14 @@ function unsignedPreparation(record: BatchRecord) {
     record.closing === null &&
     record.settlement === null &&
     record.blocks === undefined
+  );
+}
+
+function expiredPreparation(record: BatchRecord, now: number) {
+  return (
+    emptyPreparation(record) &&
+    record.blocks === undefined &&
+    now >= record.terms.expiresAt
   );
 }
 

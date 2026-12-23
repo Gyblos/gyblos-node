@@ -30,6 +30,7 @@ import { openBatchStore, type BatchStore } from './batch-session-store';
 import type { BatchPaths } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
+import { landedOpeningProof } from './channel-reconcile-evidence-landed';
 import { originalBatchOpening } from './channel-reconcile-evidence-original';
 import {
   evidenceReader,
@@ -56,7 +57,7 @@ export function proveUnsentBatchOpening(
     rpc?: ReturnType<typeof createSolanaRpc>;
     flights: UnsentOpeningFlights;
     reportRefundFailure?: () => void;
-    release: (channelId: string) => Promise<boolean>;
+    release: (channelId: string, landed: boolean) => Promise<boolean>;
   },
   signal: AbortSignal,
 ): Promise<boolean> {
@@ -71,10 +72,10 @@ export function proveUnsentBatchOpening(
       return proveUnsentBatchOpening(options, signal);
     });
   const proof = proveAt(options, paths, signal)
-    .then(async (channelId) => {
-      if (channelId === undefined) return false;
+    .then(async (proof) => {
+      if (proof === undefined) return false;
       signal.throwIfAborted();
-      return options.release(channelId);
+      return options.release(proof.channelId, proof.landed);
     })
     .finally(() => flights.delete(paths.state));
   flights.set(paths.state, { proof, owner: signal });
@@ -85,27 +86,38 @@ async function proveAt(
   options: Parameters<typeof proveUnsentBatchOpening>[0],
   paths: BatchPaths,
   signal: AbortSignal,
-): Promise<string | undefined> {
+): Promise<{ channelId: string; landed: boolean } | undefined> {
   const store = await openBatchStore(
     { terms: options.row.terms, paths, now: options.now },
     initialRecord(options.row.terms, options.now()),
     true,
   );
   let proven: boolean;
+  let landed = false;
   try {
-    proven =
-      (await resolveAbsentBatchOpening(
+    if (
+      await resolveAbsentBatchOpening(
         store,
         options.rpc ?? createBuyerObservationRpc(options.rpcUrl),
         signal,
-      )) || (await refundedOpeningProof(store, options, paths, signal));
+      )
+    )
+      proven = true;
+    else {
+      landed = await landedOpeningProof(store, options, paths, signal);
+      proven = landed
+        ? options.row.requestId !== null
+        : await refundedOpeningProof(store, options, paths, signal);
+    }
   } catch (error) {
     await store.dispose().catch(() => undefined);
     throw error;
   }
   const channelId = store.read().channelId;
   await store.dispose();
-  return proven && typeof channelId === 'string' ? channelId : undefined;
+  return proven && typeof channelId === 'string'
+    ? { channelId, landed }
+    : undefined;
 }
 
 export async function resolveAbsentBatchOpening(

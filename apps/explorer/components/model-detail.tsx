@@ -18,6 +18,7 @@ import { TextLink } from './board/text-link';
 import { CostCalculator } from './cost-calculator';
 import { DataTable } from './data-table';
 import { FirstTokenCard, RequestsCard } from './detail-charts';
+import { FACTS } from './facts';
 import {
   CONTEXT_COLUMN,
   isFreeOffer,
@@ -104,24 +105,33 @@ export async function ModelUsage({
       <FigureStrip
         items={[
           {
-            label: 'Input /1M',
+            ...FACTS.input,
             value: <Price value={prices.input} from={prices.above.input} />,
           },
           {
-            label: 'Output /1M',
+            ...FACTS.output,
             value: <Price value={prices.output} from={prices.above.output} />,
           },
           {
-            label: 'Requests',
+            ...FACTS.requests,
             value: (
               <Sides
                 value={figures.requests ?? (known && measured ? none : null)}
               />
             ),
           },
-          { label: 'Success', value: <Sides value={figures.success} /> },
-          { label: 'First token', value: <Sides value={figures.firstToken} /> },
-          { label: 'Tokens/s', value: <Sides value={figures.speed} /> },
+          {
+            ...FACTS.success,
+            value: <Sides value={figures.success} />,
+          },
+          {
+            ...FACTS.firstToken,
+            value: <Sides value={figures.firstToken} />,
+          },
+          {
+            ...FACTS.speed,
+            value: <Sides value={figures.speed} />,
+          },
         ]}
       />
       {paid.length ? (

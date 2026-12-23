@@ -9,6 +9,7 @@ import {
   nullable,
   num,
   record,
+  timestamp,
   type JsonRecord,
 } from './validate';
 
@@ -41,6 +42,7 @@ export interface ChainSnapshot {
   backfillDone: boolean | null;
   indexedAt?: number | null;
   historyFloorMs?: number | null;
+  payoutsReadTo?: number | null;
   days: ChainDay[];
   error: string | null;
 }
@@ -89,6 +91,11 @@ export function parseChainStats(
       index.historyFloorMs >= 0
         ? index.historyFloorMs
         : null,
+    payoutsReadTo: index
+      ? nullable(index.payoutsReadTo, (value) =>
+          timestamp(value, 'chain.index.payoutsReadTo'),
+        )
+      : null,
     indexedAt: index
       ? nullable(index.updatedAt, (value) =>
           num(value, 'chain.index.updatedAt'),

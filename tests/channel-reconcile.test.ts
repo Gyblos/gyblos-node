@@ -33,7 +33,7 @@ for (const [name, entry, action] of [
   ],
   [
     'opening sent but never seen needs absence evidence even after expiry',
-    row('absent', { openingPending: true, expiresAt: 0 }),
+    row('absent', { openingPending: true, cumulative: '0', expiresAt: 0 }),
     CHANNEL_ACTIONS.PROBE,
   ],
   [
@@ -44,6 +44,11 @@ for (const [name, entry, action] of [
   [
     'used channel idle-closed by the seller needs a settlement read',
     row('idle'),
+    CHANNEL_ACTIONS.OBSERVE,
+  ],
+  [
+    'used channel whose last question left the opening marked needs the same read',
+    row('marked', { openingPending: true, cumulative: '1' }),
     CHANNEL_ACTIONS.OBSERVE,
   ],
   [
@@ -332,4 +337,31 @@ void test('uncertain close waits for expiry and courtesy, never from manual revi
   entry.stored.settled = true;
   entry.stored.settlementRefundAtomic = '1000000';
   assert.equal(channelAction(entry, due), CHANNEL_ACTIONS.CREDIT);
+});
+
+void test('a request an unused channel does not hold is released, never one still pending there or one on a used channel', () => {
+  const entry = row('abandoned', { uncertain: true, requestId: 'a' });
+  assert.ok(entry.stored);
+  entry.stored.snapshot.cumulativeAtomic = '0';
+  for (const review of [undefined, {}, { seller: 'abandoned' }]) {
+    assert.equal(channelAction(entry, NOW, review), CHANNEL_ACTIONS.RELEASE);
+    for (const change of [
+      { pending: true, pendingRequestId: 'a' },
+      { snapshot: { ...entry.stored.snapshot, state: SESSION_STATES.OPENING } },
+      { snapshot: { ...entry.stored.snapshot, cumulativeAtomic: '1' } },
+    ])
+      assert.equal(
+        channelAction(
+          { ...entry, stored: { ...entry.stored, ...change } },
+          NOW,
+          review,
+        ),
+        CHANNEL_ACTIONS.HOLD,
+      );
+  }
+  const opening = { ...entry.stored, openingPending: true };
+  assert.equal(
+    channelAction({ ...entry, stored: opening }, NOW),
+    CHANNEL_ACTIONS.RELEASE,
+  );
 });

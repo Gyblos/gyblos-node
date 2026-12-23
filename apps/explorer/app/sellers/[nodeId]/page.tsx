@@ -125,7 +125,11 @@ export default async function SellerPage({ params, searchParams }: Props) {
         query={query}
       />
       <Suspense fallback={<Waiting className="mt-13" />}>
-        <SellerPayments owner={profile.owner} snapshot={snapshot} />
+        <SellerPayments
+          owner={profile.owner}
+          snapshot={snapshot}
+          days={query.days}
+        />
       </Suspense>
       <SellerRecord profile={profile} format={format} />
     </DetailFrame>

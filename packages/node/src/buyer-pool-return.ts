@@ -56,10 +56,16 @@ export async function admitReturningSeller(
       SESSION_CODES.REPLACEMENT_REQUIRED,
       quote.offer.nodeId,
     );
-  const cached = managers.get(quote.offer.nodeId);
-  managers.delete(quote.offer.nodeId);
-  await cached?.close();
+  await closeCached(managers, quote.offer.nodeId);
   return true;
+}
+export async function closeCached(
+  managers: Map<string, { close(): Promise<void> }>,
+  nodeId: string,
+) {
+  const cached = managers.get(nodeId);
+  managers.delete(nodeId);
+  await cached?.close();
 }
 export async function admitRetiredLegacy(
   quote: SignedOfferV2,

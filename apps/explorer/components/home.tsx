@@ -1,4 +1,3 @@
-import { Wallet } from 'lucide-react';
 import Link from 'next/link';
 
 import { getChainTxs } from '../lib/chain-txs';
@@ -20,6 +19,7 @@ import { cx } from './board/cx';
 import { Sides } from './board/figure-strip';
 import { RankList, type RankRow } from './board/rank-list';
 import { SURFACE } from './board/styles';
+import { AddressIcon } from './icons';
 import { MarkTile } from './mark-tile';
 import { ModelLogo } from './model-logo';
 import { Robot } from './robot';
@@ -97,7 +97,7 @@ function Payout({
         {nodeId ? (
           <Robot nodeId={nodeId} />
         ) : (
-          <MarkTile icon={<Wallet aria-hidden />} tone="payout" />
+          <MarkTile icon={AddressIcon} tone="payout" />
         )}
         <span className={cx(CODE, 'truncate')}>
           {nodeId

@@ -650,7 +650,8 @@ statements for the network answer, six for the seller answer, three in one batch
 for models, two for chain, whatever the range; the chain transaction list is one
 statement per page. Histograms are summed and lists are capped in SQL. The one
 read whose cost grows with history is the network answer's buyer totals: one
-grouped count over every first-seen buyer row, whatever the range.
+grouped count over every first-seen buyer row, whatever the range. The chain
+answer's `payoutsReadTo` reads the followed channels, whatever the range.
 
 ### Time windows
 
@@ -771,7 +772,15 @@ answer:
 - the settlements and payouts of a followed channel are read when the channel is
   polled, at most every 30 minutes and later when many channels wait
   ([chain index](#chain-index)), so they can reach `gyblosClaimed` after
-  `updatedAt` has passed them.
+  `updatedAt` has passed them. `payoutsReadTo` (epoch milliseconds) says up to
+  when they are read: the oldest complete poll among the followed USDC channels
+  that can still pay, or the open of one without any, and never after the last
+  run that read all the new signatures of the program's list. A poll or a list
+  read that stops half way does not move it. It is `null` when no known channel
+  can still pay and while `backfillDone` is false. A channel whose account is
+  distributed or closed counts until the payout that follows its seal is
+  indexed, and one dropped for flooding its list never counts. It describes the
+  index tables, so what it covers reaches `days` with the next run.
 
 `days` lists every day of the range with `program` and `gyblosClaimed`, each
 `null` without activity that day:
@@ -1191,6 +1200,11 @@ clears the row while the run still owns it; a failed release is logged
 separately as `release`, after the run's own failure if there was one. A secret
 that is set but rejected logs `COLLECTOR_CHAIN_INDEX_FAILED config`.
 
+`read_to`, on the cursor and on each followed channel, is the time of the last
+run that read everything new in that list. It moves with `updated_at` when there
+is nothing new, and stays when a read fails or stops half way; `followed_at`
+moves with every poll.
+
 **How a transaction is read** (`src/chain/decode.ts`, @x402/svm 2.28): every
 top-level program instruction by its one-byte discriminator — open (1), settle
 (2), top_up (3), settle_and_seal (4), request_close (5), seal (6), distribute
@@ -1356,6 +1370,7 @@ applied. Apply migrations to the remote database only with founder approval.
 | `src/schema-aggregates.ts`     | `0017_seller_speed.sql`                      | `collector_agg_seller_speed_daily` and `collector_agg_seller_speed_hourly`, the decode speed histograms per seller, model and paid flag; additive, apply before deploying the Worker, and formula 7 recomputes every day once                       |
 | `src/schema-aggregates.ts`     | `0018_seller_first_text.sql`                 | `collector_agg_seller_first_text_daily` and `collector_agg_seller_first_text_hourly`, the buyer end-to-end time to first text per seller, model and paid flag; additive, apply before deploying the Worker, and formula 8 recomputes every day once |
 | `src/schema-probe.ts`          | `0019_seller_probe.sql`                      | `collector_probe_observations`, `collector_agg_probe_hourly` and `collector_agg_probe_daily`, the [seller probe](#seller-probe) apart from real use; additive, apply before deploying the Worker                                                    |
+| `src/schema-chain.ts`          | `0020_chain_read_to.sql`                     | Adds `read_to` to `collector_chain_cursor` and `collector_chain_channels`: the last run that read everything new in that list                                                                                                                       |
 
 Drizzle cannot declare `WITHOUT ROWID`, so tables created by generated
 migrations are ordinary rowid tables, and a change that makes drizzle-kit
@@ -1448,7 +1463,7 @@ agg.day1             55          9            3        6           8
 agg.days31           1135        39           33       6           128
 window.network30     6           1            1        2           0
 window.networkAll    6           1            1        2           0
-window.chain30       5           1            1        8           5
+window.chain30       5           1            1        9           5
 ```
 
 Each pending day is one batch of 36 statements; the run adds its scan batch, the
@@ -1468,6 +1483,11 @@ Buyer observations with `firstTextMs` need a collector that knows the field: an
 older one refuses the whole upload, because ingest rejects any undeclared field,
 and the buyer drops observations it cannot send. Apply migration 0018 and deploy
 the collector before releasing buyers that send it.
+
+`payoutsReadTo` needs migration 0020, applied before deploying: it adds the
+`read_to` columns that every run writes. The field stays `null` until the first
+run of that version, and a channel counts from its open until its next poll, so
+the time can look old for about 30 minutes after deploying.
 
 The seller probe needs migration 0019 and a collector that reads
 `COLLECTOR_SELLER_PROBE_NODE_IDS`, with the probe's NodeId set in that secret,
