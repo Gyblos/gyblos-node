@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
+import { cliE2eSendSignal } from '../support/cli-e2e-clock';
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import { sellerChoice, sellerRow } from '../support/cli-e2e-cut-answer';
 import { paidReply } from '../support/cli-e2e-seller-failures';
@@ -14,11 +15,10 @@ async function endedWhileOpening(
   { host, first, buyer, deposits }: Awaited<ReturnType<typeof slowChain>>,
   signal: NodeJS.Signals,
 ) {
-  const sending = new Promise<void>((resolve) =>
-    host.chain.beforeSend(async () => resolve()),
-  );
+  const sending = cliE2eSendSignal();
+  host.chain.beforeSend(async () => sending.arrive());
   await buyer.prepare(sellerChoice(first));
-  await sending;
+  await sending.arrived;
   await buyer.current().stop(signal);
   assert.equal(deposits(), 0);
   const left = await sellerRow(buyer, first);
