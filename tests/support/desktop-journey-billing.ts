@@ -1,37 +1,91 @@
 import { usdcAmount } from './desktop-journey-amount';
-import { JOURNEY_FIGURES, JOURNEY_TIMES } from './desktop-journey-constants';
+import {
+  JOURNEY_DEPOSIT,
+  JOURNEY_FIGURES,
+  JOURNEY_TIMES,
+} from './desktop-journey-constants';
 import type { JourneyReport } from './desktop-journey-report';
 import type { JourneyScreen } from './desktop-journey-screen';
 
 const MAXIMUM = '18446744073709';
-const DEPOSIT = 1_000_000n;
-const RETURNED =
-  /\S+ \S+ [\d.]+ \/ 1\.00 USDC Closed [\w ]+ Returned [\d.]+ USDC ?/g;
+const NUMBER = '([\\d.]+)';
+const ROW = `(\\S+) (\\S+) ${NUMBER} / ${NUMBER} USDC `;
+const OPEN = new RegExp(`${ROW}in \\d+ \\w+ Open Close ?`, 'g');
+const RETURNED = new RegExp(
+  `${ROW}Closed [\\w ]+? Returned ${NUMBER} USDC ?`,
+  'g',
+);
 
 interface JourneyChannel {
   charged: bigint;
   deposit: bigint;
 }
-export type JourneyLedger = Map<string, JourneyChannel>;
-
-export function chargeLedger(
-  ledger: JourneyLedger,
-  model: string,
-  charge: bigint,
-  deposit = DEPOSIT,
-) {
-  const open = ledger.get(model) ?? { charged: 0n, deposit };
-  ledger.set(model, { ...open, charged: open.charged + charge });
+export interface JourneyLedger {
+  open: Map<string, JourneyChannel>;
+  returned: string[];
+  restored: boolean;
 }
 
-function rows(text: string) {
-  const table = /\tAction\n([\s\S]*?)\n(?:Scroll to see|See all channels)/.exec(
-    text,
-  )?.[1];
-  return (table ?? '')
-    .replace(/[\t\n]+/g, ' ')
-    .replace(RETURNED, '')
-    .trim();
+export const journeyLedger = (): JourneyLedger => ({
+  open: new Map(),
+  returned: [],
+  restored: false,
+});
+
+export function chargeLedger(
+  { open }: JourneyLedger,
+  model: string,
+  charge: bigint,
+  deposit = JOURNEY_DEPOSIT,
+) {
+  const channel = open.get(model) ?? { charged: 0n, deposit };
+  open.set(model, { ...channel, charged: channel.charged + charge });
+}
+
+export function closeLedger(ledger: JourneyLedger, model: string) {
+  const channel = ledger.open.get(model);
+  if (!channel) return;
+  ledger.open.delete(model);
+  ledger.returned.push(
+    `${openRow(model, channel)}, ${usdcAmount(channel.deposit - channel.charged)} returned`,
+  );
+}
+
+const openRow = (model: string, { charged, deposit }: JourneyChannel) =>
+  `${charged ? model : '—'} ${usdcAmount(charged)} / ${usdcAmount(deposit)}`;
+
+export function journeyRows(text: string) {
+  const table =
+    /\tAction\n([\s\S]*?)\n(?:Scroll to see|Returned channels|See all channels)/.exec(
+      text,
+    )?.[1];
+  const line = (table ?? '').replace(/[\t\n]+/g, ' ').trim() + ' ';
+  const named = ([, , model, used, deposit]: RegExpExecArray) =>
+    `${model} ${used} / ${deposit}`;
+  return {
+    open: [...line.matchAll(OPEN)].map(named).sort(),
+    returned: [...line.matchAll(RETURNED)]
+      .map((row) => `${named(row)}, ${row[5]} returned`)
+      .sort(),
+    other: line.replace(RETURNED, '').replace(OPEN, '').trim(),
+    line,
+  };
+}
+
+export function rowsMatch(
+  { open, returned, other }: ReturnType<typeof journeyRows>,
+  ledger: JourneyLedger,
+) {
+  const wanted = [...ledger.open].map(([model, channel]) =>
+    openRow(model, channel),
+  );
+  const gone = [...ledger.returned].sort();
+  return (
+    other === '' &&
+    open.join() === wanted.sort().join() &&
+    (returned.join() === gone.join() ||
+      (ledger.restored && returned.length === 0))
+  );
 }
 
 const value = (text: string, label: string) =>
@@ -75,35 +129,32 @@ export function journeyBilling(screen: JourneyScreen, report: JourneyReport) {
       let spent = value(billing, JOURNEY_FIGURES.spent);
       const known = await screen.until(async () => {
         spent = value(await screen.text(), JOURNEY_FIGURES.spent);
-        return !charged || spent === usdcAmount(charged);
+        return spent === usdcAmount(charged);
       }, JOURNEY_TIMES.settleMs);
       report.expect('Billing: Spent', known, spent, usdcAmount(charged));
       report.expect(
         'Billing: Paid models, with a paid channel open',
-        !ledger.size || !billing.includes('Free models only'),
+        !ledger.open.size || !billing.includes('Free models only'),
         'Free models only',
         'On',
       );
       await screen.channels();
-      const wanted = [...ledger].map(
-        ([model, { charged: used, deposit }]) =>
-          `${used ? model : '—'} ${usdcAmount(used)} / ${usdcAmount(deposit)} USDC`,
-      );
       let shown = '';
       const met = await screen.until(async () => {
-        shown = rows(await screen.text());
-        return (
-          wanted.every((row) => shown.includes(row)) &&
-          shown.split(' / ').length - 1 === wanted.length &&
-          shown.split('Open Close').length - 1 === wanted.length
-        );
+        const rows = journeyRows(await screen.text());
+        shown = rows.line;
+        return rowsMatch(rows, ledger);
       }, JOURNEY_TIMES.settleMs);
       await report.capture(screen, `${name}-channels`);
+      const wanted = [
+        ...[...ledger.open].map(([model, channel]) => openRow(model, channel)),
+        ...ledger.returned,
+      ];
       report.expect(
-        'Channels: one open row per channel',
+        'Channels: one row per channel, with what it used and returned',
         met,
-        shown || 'no rows',
-        wanted.join(' · ') || 'no rows',
+        shown.trim() || 'no rows',
+        wanted.join(' | ') || 'no rows',
       );
       report.expect(
         'Channels: settings line',

@@ -68,7 +68,17 @@ export const JOURNEY_FIGURES = {
 
 export const JOURNEY_DEPOSIT = 1_000_000n;
 
+export const JOURNEY_TEXT = {
+  answer: 'Hello world.',
+  ready: 'Enter to send',
+  unsure: /unknown|don't know/i,
+  stopped: /stopped|interrupted/i,
+  refused: /before charging you|No charge was made|before anything was charged/,
+} as const;
+
 export const JOURNEY_TIMES = {
+  caseMs: 900_000,
+  hostMs: 1_200_000,
   pollMs: 200,
   clickMs: 300,
   typedMs: 400,
@@ -82,6 +92,7 @@ export const JOURNEY_TIMES = {
   settleMs: 25_000,
   sampleMs: 300,
   unknownMs: 5_000,
+  unsureMs: 10_000,
 } as const;
 
 export interface JourneyFunding {

@@ -10,6 +10,7 @@ import {
   JOURNEY_TIMES,
   type JourneyDifference,
   type JourneyFunding,
+  type JourneyState,
 } from './desktop-journey-constants';
 import { JOURNEY_MODELS, type JourneyNetwork } from './desktop-journey-network';
 import type { JourneyScreen } from './desktop-journey-screen';
@@ -24,6 +25,7 @@ interface Span {
   from: number;
   to: number;
   read: string;
+  least: number;
 }
 
 const shownTruth = ({ total, available, held }: Truth) =>
@@ -51,6 +53,7 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
   let step = 'start';
   let captures = 0;
   let sampling = false;
+  let samples = 0;
   let sampler: Promise<void> | undefined;
   function add(what: string, read: string, expected: string, at = step) {
     const known = differences.find(
@@ -60,16 +63,16 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
     else if (!known.step.includes(at)) known.step += ` · ${at}`;
   }
 
-  function mark(kind: string, wrong: boolean, read: string, least: number) {
+  function mark(kind: string, wrong: boolean, read: string, least = 0) {
     const open = spans.get(kind);
     const now = Date.now();
     if (wrong) {
       if (open) open.to = now;
-      else spans.set(kind, { step, from: now, to: now, read });
+      else spans.set(kind, { step, from: now, to: now, read, least });
       return;
     }
     spans.delete(kind);
-    if (!open || open.to - open.from < least) return;
+    if (!open || open.to - open.from < open.least) return;
     const seconds = Math.round((open.to - open.from) / 1_000);
     add(`${kind} for ${seconds} s`, open.read, 'never', open.step);
   }
@@ -86,8 +89,8 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
       'more USDC on screen than exists',
       most > truth.total + 1_000n,
       shown.shown,
-      0,
     );
+    samples++;
     const { unknownMs } = JOURNEY_TIMES;
     mark('"Unknown" money', unknown, shown.shown, unknownMs);
     mark(
@@ -108,12 +111,19 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
         load: Math.round(loadavg()[0]!),
       });
     },
+    dialogs({ unexpected, windows }: JourneyState) {
+      for (const title of unexpected)
+        add('a dialog nobody expected', title, 'none');
+      if (windows.some(({ visible, focused }) => visible || focused))
+        add('the window came to the front', 'visible', 'hidden');
+    },
     expect(what: string, met: boolean, read: string, expected: string) {
       if (!met) add(what, read, expected);
       return met;
     },
     watch(screen: JourneyScreen, address: string) {
       sampling = true;
+      samples = 0;
       sampler = (async () => {
         while (sampling) {
           await sample(screen, address).catch(() => undefined);
@@ -124,7 +134,9 @@ export function journeyReport(directory: string, network: JourneyNetwork) {
     async unwatch() {
       sampling = false;
       await sampler;
-      for (const kind of [...spans.keys()]) mark(kind, false, '', 0);
+      for (const kind of [...spans.keys()]) mark(kind, false, '');
+      if (!samples)
+        add('the watch on the money', 'it read nothing', 'a reading');
     },
     async capture(screen: JourneyScreen, name: string) {
       captures++;

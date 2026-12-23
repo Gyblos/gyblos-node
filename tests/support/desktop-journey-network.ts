@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { MODEL_IDS } from '@gyblos/protocol/constants';
@@ -7,6 +7,7 @@ import {
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
   cliE2eHost,
+  type CliE2eHost,
   type CliE2eOffer,
   type CliE2ePrice,
 } from './cli-e2e-host';
@@ -16,6 +17,7 @@ import {
   buildJourneyApp,
   launchJourneyApp,
   type JourneyApp,
+  type JourneyBuild,
 } from './desktop-journey-app';
 import { journeyAuth } from './desktop-journey-auth';
 import { JOURNEY_TIMES } from './desktop-journey-constants';
@@ -50,7 +52,7 @@ function answerCost({ input, output }: CliE2ePrice) {
 }
 
 async function journeySellers(
-  host: Awaited<ReturnType<typeof cliE2eHost>>,
+  host: CliE2eHost,
   models: readonly string[],
   price: (model: string) => CliE2ePrice,
   alsoFree: readonly string[],
@@ -66,31 +68,47 @@ async function journeySellers(
       { model },
     );
   const sellers = new Map<string, Awaited<ReturnType<typeof seller>>>();
-  try {
-    for (const model of models)
-      sellers.set(model, await seller(model, CLI_E2E_OFFERS.PAID));
-    for (const model of alsoFree)
-      sellers.set(freeKey(model), await seller(model, CLI_E2E_OFFERS.FREE));
-    sellers.set(FREE_MODEL, await seller(FREE_MODEL, CLI_E2E_OFFERS.FREE));
-  } catch (error) {
-    await host.close();
-    throw error;
-  }
+  for (const model of models)
+    sellers.set(model, await seller(model, CLI_E2E_OFFERS.PAID));
+  for (const model of alsoFree)
+    sellers.set(freeKey(model), await seller(model, CLI_E2E_OFFERS.FREE));
+  sellers.set(FREE_MODEL, await seller(FREE_MODEL, CLI_E2E_OFFERS.FREE));
   return { completions, sellers };
 }
 
 export async function journeyNetwork(
   directory: string,
+  options: JourneyNetworkOptions = {},
+) {
+  const build = await buildJourneyApp(directory);
+  const host = await cliE2eHost(
+    undefined,
+    undefined,
+    undefined,
+    JOURNEY_TIMES.hostMs,
+  );
+  try {
+    return await journeyWorld({ directory, host, build }, options);
+  } catch (error) {
+    await host.close();
+    throw error;
+  }
+}
+
+async function journeyWorld(
+  {
+    directory,
+    host,
+    build,
+  }: { directory: string; host: CliE2eHost; build: JourneyBuild },
   {
     models = Object.values(JOURNEY_MODELS),
     usdc = FUNDS.usdc,
     prices,
     alsoFree = [],
-  }: JourneyNetworkOptions = {},
+  }: JourneyNetworkOptions,
 ) {
   const price = (model: string) => prices?.get(model) ?? CLI_E2E_PRICES.LOW;
-  const build = await buildJourneyApp(directory);
-  const host = await cliE2eHost();
   const { completions, sellers } = await journeySellers(
     host,
     models,
@@ -116,6 +134,8 @@ export async function journeyNetwork(
     JOURNEY_TIMES.slotMs,
   );
   let app: JourneyApp | undefined;
+  const opened: JourneyApp[] = [];
+  let closing: Promise<void> | undefined;
   let funded = 0n;
   let charged = 0n;
   let session = 0n;
@@ -138,8 +158,11 @@ export async function journeyNetwork(
         port,
         peers,
       });
+      opened.push(app);
       return app;
     },
+    blocked: async () =>
+      (await Promise.all(opened.map((entry) => entry.blocked()))).join(''),
     async fund(address: string) {
       await host.chain.fund(address, FUNDS.lamports, usdc);
       funded += usdc;
@@ -174,12 +197,13 @@ export async function journeyNetwork(
       const total = funded - charged;
       return { total, available, held: total - available };
     },
-    async close() {
-      clearInterval(slots);
-      if (app?.running()) await app.kill();
-      await auth.close();
-      await host.close();
-    },
+    close: () =>
+      (closing ??= (async () => {
+        clearInterval(slots);
+        if (app?.running()) await app.kill();
+        await auth.close();
+        await host.close();
+      })()),
   };
 }
 export type JourneyNetwork = Awaited<ReturnType<typeof journeyNetwork>>;

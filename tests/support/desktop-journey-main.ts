@@ -85,7 +85,7 @@ function isolatePaths() {
 }
 
 function stayHidden() {
-  app.setActivationPolicy('accessory');
+  if (process.platform === 'darwin') app.setActivationPolicy('accessory');
   app.dock?.hide();
   const quiet = () => {
     seen.shows += 1;

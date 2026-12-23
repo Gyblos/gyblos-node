@@ -63,8 +63,6 @@ export async function buildJourneyApp(directory: string) {
     cwd: REPOSITORY,
     stdio: 'ignore',
   });
-  const out = join(directory, 'app');
-  await mkdir(out, { recursive: true });
   const shared = {
     bundle: true,
     platform: 'node',

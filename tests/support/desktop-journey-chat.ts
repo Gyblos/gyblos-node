@@ -1,18 +1,21 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { JOURNEY_FIGURES, JOURNEY_TIMES } from './desktop-journey-constants';
+import { modelTitle } from '@gyblos/desktop/model-title';
+
+import {
+  JOURNEY_FIGURES,
+  JOURNEY_TEXT,
+  JOURNEY_TIMES,
+} from './desktop-journey-constants';
 import type { JourneyNetwork } from './desktop-journey-network';
 import type { JourneyReport } from './desktop-journey-report';
 import type { JourneyScreen } from './desktop-journey-screen';
 
-const ANSWER = 'Hello world.';
-const READY = 'Enter to send';
+const { answer: ANSWER, ready: READY } = JOURNEY_TEXT;
 const STALE = /^(Refresh the model list|The selected seller or terms changed)/;
-const STOPPED = /stopped|interrupted/i;
-const UNSURE = /unknown|don't know/i;
 const TRIES = 3;
 const FURNITURE =
-  /^(Activity|Waiting for response|Edit question|Edit in new chat|Review in Billing|Today|[\d.]+ s|\d{1,2}:\d{2} [AP]M)$/;
+  /^(Activity|Waiting for response|Edit question|Edit in new chat|Today|[\d.]+ s|\d{1,2}:\d{2} [AP]M)$/;
 
 function replyTo(text: string, question: string) {
   const conversation = text.split(`\n${JOURNEY_FIGURES.total}\n`)[0]!;
@@ -71,10 +74,23 @@ export function journeyChat(
     if (!started) throw new Error(`"${question}" never began its answer.`);
     await report.capture(screen, 'half-an-answer');
     await screen.click('Stop response');
+    const began = Date.now();
+    let first = '';
     await screen.until(async () => {
       const shown = replyTo(await screen.text(), question);
-      return STOPPED.test(shown) && !UNSURE.test(shown);
+      if (JOURNEY_TEXT.unsure.test(shown)) first ||= shown;
+      return (
+        JOURNEY_TEXT.stopped.test(shown) && !JOURNEY_TEXT.unsure.test(shown)
+      );
     }, JOURNEY_TIMES.settleMs);
+    const took = Date.now() - began;
+    report.note(`the stopped answer settled in ${took} ms`);
+    report.expect(
+      'a stopped answer that does not know its charge',
+      first === '' || took < JOURNEY_TIMES.unsureMs,
+      `${first} (${Math.round(took / 1_000)} s)`,
+      `it knows within ${JOURNEY_TIMES.unsureMs / 1_000} s`,
+    );
     return reply(question);
   }
   async function ask(model: string, question: string) {
@@ -122,7 +138,9 @@ export function journeyChat(
         );
         result = await ask(model, question);
       }
-      const met = result.shown.startsWith(ANSWER) && result.generated === 1;
+      const met =
+        [ANSWER, `${ANSWER} ${modelTitle(model)}`].includes(result.shown) &&
+        result.generated === 1;
       if (met) network.charge(network.cost(model));
       return report.expect(
         `the answer to "${question}"`,

@@ -873,7 +873,7 @@ run by hand, takes about fifteen minutes, and CI skips it. Run one at a time.
 To run only one case, name it:
 
 ```sh
-GYBLOS_DESKTOP_JOURNEY=1 CLI_E2E_HOST_MS=1200000 node --import tsx --test \
+GYBLOS_DESKTOP_JOURNEY=1 node --import tsx --test \
   --test-name-pattern="one deposit once" tests/lab/desktop-journey.test.ts
 ```
 
@@ -886,13 +886,19 @@ app runs hidden and never takes the focus, reads no installed profile and
 reaches no outside address.
 
 After every step the run compares what the window says (balance, openings,
-channels, charges and texts) with what the synthetic chain holds. Any difference
-fails the run, even when the payment itself is right. The temporary directory
-printed at the start keeps one numbered screenshot per view and `report.json`,
-with each difference as `read` and `expected`, and the machine load at each
-step. Look at the screenshots too: the run compares money and known texts, not
-layout. With a heavily loaded machine, repeat a timing difference before
-treating it as a defect.
+channels, charges, returned money and texts) with what the synthetic chain and
+the sellers' own records hold. A figure has 25 seconds to catch up with the
+chain; "Unknown" money is a difference after 5 seconds, a stopped answer that
+does not know its charge after 10 seconds, and more money than exists at once.
+Any difference fails the run, even when the payment itself is right. When a case
+ends it prints its temporary directory, which keeps one numbered screenshot per
+view and `report.json`, with each difference as `read` and `expected`, and the
+machine load at each step. Look at the screenshots too: the run compares money
+and known texts, not layout. With a heavily loaded machine, repeat a timing
+difference before treating it as a defect.
+
+The run needs Electron's own download. If it is missing the run fails and names
+the command: `node apps/desktop/node_modules/electron/install.js`.
 
 `desktop:package` builds an unsigned app for one target under
 `apps/desktop/dist/packages/`, and its release archives with `.sha256` files

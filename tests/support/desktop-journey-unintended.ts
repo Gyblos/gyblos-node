@@ -1,14 +1,13 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { journeyChat } from './desktop-journey-chat';
-import { JOURNEY_TIMES } from './desktop-journey-constants';
+import { JOURNEY_TEXT, JOURNEY_TIMES } from './desktop-journey-constants';
 import { JOURNEY_MODELS, type JourneyNetwork } from './desktop-journey-network';
 import type { JourneyReport } from './desktop-journey-report';
 import { begin, type Journey } from './desktop-journey-steps';
 
 const DRAFT = 'a draft I have not sent';
 const { FIRST, SECOND, WAITED } = JOURNEY_MODELS;
-const READY = 'Enter to send';
 const SEARCH = 'Search quick actions';
 const CHEAPEST = '[data-strategy]';
 
@@ -17,7 +16,7 @@ async function heldEnter({ screen, report, network }: Journey) {
   if (!(await chat.pick(WAITED)))
     throw new Error(`${WAITED} could not be chosen.`);
   await screen.until(
-    async () => (await screen.note()).startsWith(READY),
+    async () => (await screen.note()).startsWith(JOURNEY_TEXT.ready),
     JOURNEY_TIMES.settleMs,
   );
   await screen.focusComposer();
@@ -124,11 +123,14 @@ async function modelMenu(journey: Journey) {
   await report.capture(screen, 'menu-with-a-free-offer');
   await network.stopFree(SECOND);
   const alone = await screen.until(
-    async () => !(await screen.can(CHEAPEST, 'Free offer')),
+    async () =>
+      (await screen.exists(CHEAPEST)) &&
+      !(await screen.can(CHEAPEST, 'Free offer')),
     JOURNEY_TIMES.answerMs,
   );
   await report.capture(screen, 'menu-without-it');
-  if (!alone) throw new Error('The free offer never left the menu.');
+  if (!alone)
+    throw new Error('The menu closed, or the free offer never left it.');
   const usable = await screen.can(CHEAPEST, 'Cheapest');
   report.expect(
     'Cheapest in the menu when the free offer went away',

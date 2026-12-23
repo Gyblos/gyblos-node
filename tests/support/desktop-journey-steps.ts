@@ -4,13 +4,16 @@ import { CLI_E2E_SLOW } from './cli-e2e-slow';
 import type { JourneyApp } from './desktop-journey-app';
 import {
   chargeLedger,
+  closeLedger,
   journeyBilling,
+  journeyLedger,
   type JourneyLedger,
 } from './desktop-journey-billing';
 import { journeyChat } from './desktop-journey-chat';
 import {
   JOURNEY_DEPOSIT as DEPOSIT,
   JOURNEY_COMMANDS,
+  JOURNEY_TEXT,
   JOURNEY_TIMES,
 } from './desktop-journey-constants';
 import { JOURNEY_MODELS, type JourneyNetwork } from './desktop-journey-network';
@@ -115,7 +118,8 @@ async function refusedByTheEngine(journey: Journey) {
   await report.capture(screen, 'refused');
   report.expect(
     'a refused question that was not charged',
-    !/unknown|don't know/i.test(refused.shown) && refused.shown !== '',
+    JOURNEY_TEXT.refused.test(refused.shown) &&
+      !JOURNEY_TEXT.unsure.test(refused.shown),
     refused.shown,
     'the seller refused it and nothing was charged',
   );
@@ -142,8 +146,8 @@ async function stopHalfway(journey: Journey) {
   report.expect(
     'an answer the user stopped',
     stopped.includes(PARTIAL) &&
-      /stopped|interrupted/i.test(stopped) &&
-      !/unknown|don't know/i.test(stopped),
+      JOURNEY_TEXT.stopped.test(stopped) &&
+      !JOURNEY_TEXT.unsure.test(stopped),
     stopped,
     'the part that arrived, marked as stopped',
   );
@@ -153,6 +157,12 @@ async function stopHalfway(journey: Journey) {
     (await network.sellerCharged(SECOND)) - before - (answered ? CHARGE : 0n);
   network.charge(cost);
   chargeLedger(ledger, SECOND, cost + (answered ? CHARGE : 0n));
+  report.expect(
+    'what a stopped answer costs',
+    cost > 0n && cost <= 2n * CHARGE,
+    String(cost),
+    `more than 0 and at most ${2n * CHARGE}`,
+  );
   report.note(`stopping halfway cost ${cost}`);
 }
 
@@ -177,6 +187,7 @@ async function interruptOpening(journey: Journey) {
     JOURNEY_TIMES.settleMs,
   );
   await report.unwatch();
+  report.dialogs(await journey.app.state());
   await journey.app.kill();
   await open(journey, FIRST_COMPUTER);
   report.watch(journey.screen, address);
@@ -205,7 +216,7 @@ async function closeChannel(journey: Journey) {
     /(No answer[^\n]*|The seller didn't answer[^\n]*)/.exec(text)?.[1] ?? '',
     'closed, and the rest is back in the wallet',
   );
-  ledger.delete(FIRST);
+  closeLedger(ledger, FIRST);
   await screen.open('Chat');
   await review(journey, 'after-closing');
 }
@@ -213,7 +224,10 @@ async function closeChannel(journey: Journey) {
 async function restore(journey: Journey) {
   const { report } = journey;
   await report.unwatch();
-  const saved = (await journey.app.state()).paths.documents!;
+  const state = await journey.app.state();
+  report.dialogs(state);
+  const saved = state.paths.documents!;
+  journey.ledger.restored = true;
   await journey.app.quit();
   await open(journey, SECOND_COMPUTER);
   const { app, screen, address } = journey;
@@ -248,7 +262,7 @@ export async function begin(network: JourneyNetwork, report: JourneyReport) {
     app,
     screen: journeyScreen(app),
     address: '',
-    ledger: new Map(),
+    ledger: journeyLedger(),
   };
   const step = (name: string, run: () => Promise<void>) =>
     report.step(name, run, () => journey.screen);
@@ -266,9 +280,9 @@ async function moveDeposit(journey: Journey) {
   }
   await report.capture(screen, 'second-chosen');
   const { available } = await network.truth(address);
-  const free = available + DEPOSIT - ledger.get(FIRST)!.charged;
+  const free = available + DEPOSIT - ledger.open.get(FIRST)!.charged;
   if (await chat.answered(SECOND, 'question for the second seller')) {
-    ledger.delete(FIRST);
+    closeLedger(ledger, FIRST);
     const deposit = free < DEPOSIT ? free : DEPOSIT;
     chargeLedger(ledger, SECOND, network.cost(SECOND), deposit);
   }

@@ -63,6 +63,10 @@ export function journeyScreen(app: JourneyApp) {
   const text = () => read('document.body.innerText');
   const dialog = () =>
     read("document.querySelector('dialog[open]')?.innerText ?? ''");
+  const exists = async (selector: string) =>
+    (await read(
+      `document.querySelector(${JSON.stringify(selector)}) ? '1' : ''`,
+    )) === '1';
   async function until(check: () => Promise<boolean>, ms: number) {
     const end = Date.now() + ms;
     while (Date.now() < end) {
@@ -98,10 +102,7 @@ export function journeyScreen(app: JourneyApp) {
     shown: string,
     press: () => Promise<void>,
   ) {
-    const met = async () =>
-      (await read(
-        `document.querySelector(${JSON.stringify(shown)}) ? '1' : ''`,
-      )) === '1';
+    const met = () => exists(shown);
     const reached = await until(async () => {
       await press();
       return until(met, JOURNEY_TIMES.ignoredMs);
@@ -115,6 +116,7 @@ export function journeyScreen(app: JourneyApp) {
     text,
     dialog,
     until,
+    exists,
     click,
     clickUntil,
     type,
