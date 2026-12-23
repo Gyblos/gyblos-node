@@ -147,46 +147,54 @@ void test('a question waiting for a seller that becomes doubtful continues with 
   assert.equal((await second).result, b);
 });
 
-void test('a question that finds the healthy seller busy waits for it, not for one in doubt', async (t) => {
-  const { a, b, doubtful, selections, paid, ports, ask } = await sellers(t);
-  doubtful.add(b);
-  const steps: string[] = [];
-  const answering = batchDeferred<void>();
-  t.after(() => answering.resolve());
-  const questions = ['first', 'second'].map((question) => {
-    const { doubtful: doubts, select } = reviewedSelection(
-      ports.select,
-      async () => [b],
-      () => {
-        steps.push('review');
-        return new Promise(() => {});
-      },
-    );
-    return ask(undefined, {
-      ...ports,
-      select: async (excluded, signal, policy) => {
-        const avoid = await doubts!();
-        const others = new Set([...excluded, ...avoid]);
-        return select(others, signal, policy).catch(() =>
-          select(excluded, signal, policy),
-        );
-      },
-      sellerWait: (waiting) => {
-        if (waiting) answering.resolve();
-      },
-      paid: async (winner, ...rest) => {
-        steps.push(question);
-        await bounded(answering.promise, rest[0]);
-        return ports.paid(winner, ...rest);
-      },
+for (const [name, clears] of [
+  ['waits for it, not for one in doubt', false],
+  ['asks the one in doubt whose review ends at once', true],
+] as const)
+  void test(`a question that finds the healthy seller busy ${name}`, async (t) => {
+    const { a, b, doubtful, selections, paid, ports, ask } = await sellers(t);
+    doubtful.add(b);
+    const steps: string[] = [];
+    const answering = batchDeferred<void>();
+    t.after(() => answering.resolve());
+    const review = async () => {
+      steps.push('review');
+      if (!clears) return new Promise<boolean>(() => {});
+      return !doubtful.delete(b);
+    };
+    const questions = ['first', 'second'].map((question) => {
+      const { doubtful: doubts, select } = reviewedSelection(
+        ports.select,
+        async () => [...doubtful],
+        review,
+      );
+      return ask(undefined, {
+        ...ports,
+        select: async (excluded, signal, policy) => {
+          const others = new Set([...excluded, ...(await doubts!())]);
+          return select(others, signal, policy).catch(() =>
+            select(excluded, signal, policy),
+          );
+        },
+        sellerWait: (waiting) => {
+          if (waiting) answering.resolve();
+        },
+        paid: async (winner, ...rest) => {
+          steps.push(question);
+          if (winner.nodeId === a) await bounded(answering.promise, rest[0]);
+          return ports.paid(winner, ...rest);
+        },
+      });
     });
+    const second = await questions[1]!;
+    answering.resolve();
+    assert.equal((await questions[0]!).result, a);
+    assert.equal(second.result, clears ? b : a);
+    assert.deepEqual(steps, ['first', 'review', 'second']);
+    assert.deepEqual(new Set(paid), new Set([a, clears ? b : a]));
+    assert.equal(paid.length, 2);
+    assert.equal(
+      selections.some((excluded) => !excluded.includes(b)),
+      clears,
+    );
   });
-  const answers = await Promise.all(questions);
-  assert.deepEqual(
-    answers.map(({ result }) => result),
-    [a, a],
-  );
-  assert.deepEqual(steps, ['first', 'second']);
-  assert.ok(selections.every((excluded) => excluded.includes(b)));
-  assert.deepEqual(paid, [a, a]);
-});

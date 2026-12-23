@@ -119,6 +119,7 @@ export function reviewedSelection<T>(
   let doubts: string[] = [];
   let othersFailed: { error: unknown } | undefined;
   let reviewed = false;
+  let cleared = false;
   const settled = async (nodeId: string) => {
     if (await unresolved(nodeId)) sessionFail(SESSION_CODES.UNVERIFIED);
   };
@@ -131,18 +132,22 @@ export function reviewedSelection<T>(
       const { pinnedNodeId, sellerBusy } = policy;
       const left = doubts.filter((nodeId) => !excluded.has(nodeId));
       const asked = left.filter((id) => !pinnedNodeId || id === pinnedNodeId);
-      if (left.length > 0 && othersFailed && sellerBusy)
-        throw othersFailed.error;
       if (asked.length > 0 && othersFailed && !reviewed) {
-        reviewed = true;
-        await bounded(
+        reviewed = !sellerBusy;
+        const limit = sellerBusy
+          ? BUYER_PAYMENT_REVIEW.busySellerMs
+          : BUYER_PAYMENT_REVIEW.deadlineMs;
+        cleared = await bounded(
           Promise.any(asked.map(settled)),
-          AbortSignal.any([
-            signal,
-            AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs),
-          ]),
-        ).catch(() => signal.throwIfAborted());
+          AbortSignal.any([signal, AbortSignal.timeout(limit)]),
+        ).then(
+          () => true,
+          () => false,
+        );
+        signal.throwIfAborted();
       }
+      if (left.length > 0 && othersFailed && sellerBusy && !cleared)
+        throw othersFailed.error;
       try {
         return await select(excluded, signal, policy);
       } catch (error) {
